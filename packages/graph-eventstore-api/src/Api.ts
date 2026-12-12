@@ -178,7 +178,7 @@ const handlersOf = (group: RpcGroup.RpcGroup<any>, procedures: Record<string, Ha
 
 /**
  * The `Api` with request-context middleware: `context` builds, per request,
- * services the exposed commands declare with `.uses(Tag)` (the `Actor`, say),
+ * services the exposed commands' `handle` reads (the `Actor`, say),
  * and each handler runs with them. Its handlers no longer need what `context`
  * provides, and need what `context` itself needs. Applied again, the later
  * middleware runs first and the earlier one's services win on a clash.

@@ -112,7 +112,7 @@ export type CommandFailure<CR, N extends CommandName<CR>> =
 	| ChainExecutionError
 	| PersistedStorageError
 
-/** The services command `N` declares with `.uses(Tag)`. */
+/** The services command `N`'s `handle` reads. */
 export type CommandServices<CR, N extends CommandName<CR>> =
 	DefinitionIn<CR, N> extends CommandDefinition<any, any, any, any, infer R, string, any, string>
 		? R

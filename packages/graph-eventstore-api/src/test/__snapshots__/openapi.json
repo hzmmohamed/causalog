@@ -109,6 +109,7 @@
 						}
 					}
 				},
+				"description": "Add a book, with the member who brought it.",
 				"requestBody": {
 					"content": {
 						"application/json": {
@@ -126,7 +127,8 @@
 									"title",
 									"member"
 								],
-								"additionalProperties": false
+								"additionalProperties": false,
+								"description": "Add a book, with the member who brought it."
 							}
 						}
 					},
@@ -372,13 +374,15 @@
 						}
 					}
 				},
+				"description": "Register the member running it.",
 				"requestBody": {
 					"content": {
 						"application/json": {
 							"schema": {
 								"not": {
 									"type": "null"
-								}
+								},
+								"description": "Register the member running it."
 							}
 						}
 					},

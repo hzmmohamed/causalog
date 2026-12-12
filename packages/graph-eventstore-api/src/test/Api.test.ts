@@ -46,7 +46,7 @@ const expectScenario = (result: Effect.Success<ReturnType<typeof scenario>>) => 
 	expect(result.refused).toMatchObject({
 		_tag: "RequirementFailed",
 		errorTypeName: "BookAlreadyLoaned",
-		violations: [{ requirementName: "onShelf", errorTypeName: "BookAlreadyLoaned" }],
+		violations: [{ requirementName: "Book on the shelf", errorTypeName: "BookAlreadyLoaned" }],
 	})
 	expect(httpStatusOf(result.refused)).toBe(409)
 	expect(result.invalid).toBeInstanceOf(InvalidInput)

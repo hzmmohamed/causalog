@@ -90,7 +90,7 @@ describe("Api clients (U01)", () => {
 					tag: "RequirementFailed",
 					status: 409,
 					errorTypeName: "BookAlreadyLoaned",
-					violations: [["onShelf", "BookAlreadyLoaned"]],
+					violations: [["Book on the shelf", "BookAlreadyLoaned"]],
 				},
 				invalid: { isInvalidInput: true, status: 400 },
 				joined: { name: "Ada" },
