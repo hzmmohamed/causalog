@@ -11,7 +11,7 @@ import { SqliteClient } from "@effect/sql-sqlite-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option, Schema as S, Stream } from "effect"
 
-import { CommandRegistry } from "../../../graph-eventstore/src/CommandRegistry.js"
+import * as Model from "../../../graph-eventstore/src/Model.js"
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { hashEvent } from "../../../graph-eventstore/src/EventHash.js"
@@ -315,15 +315,21 @@ describe("deprecate", () => {
 				payload: { name: "x" },
 				backlinks: {},
 			}),
-			new CommandRegistry(registry)
-				.defineCommand("EmitOld", { version: "1.0.0", summary: "" })
-				.withInput(S.Struct({}))
+			Model.kit(registry).Command.make("EmitOld", {
+				description: "Emits the deprecated tag.",
+				offline: true,
+				input: {},
 				// @ts-expect-error -- OldThing is deprecated
-				.emits(["OldThing"]),
-			new CommandRegistry(registry)
-				.defineCommand("EmitNew", { version: "1.0.0", summary: "" })
-				.withInput(S.Struct({}))
-				.emits(["NewThing"]),
+				emits: ["OldThing"],
+				handle: (_input, chain) => chain,
+			}),
+			Model.kit(registry).Command.make("EmitNew", {
+				description: "Emits the tag that supersedes it.",
+				offline: true,
+				input: {},
+				emits: ["NewThing"],
+				handle: (_input, chain) => chain,
+			}),
 		]
 		expect(attempts).toBeTypeOf("function")
 	})
