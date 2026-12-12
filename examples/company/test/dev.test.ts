@@ -19,7 +19,11 @@ import { SqlClient } from "effect/sql"
 import { Api } from "graph-eventstore-api"
 import { Postgres } from "graph-eventstore-postgres"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { commandNames, company, CompanyApi, queryNames, tableName } from "../src/Company.ts"
+import { company, CompanyApi, tableName } from "../src/Company.ts"
+
+/** The Api built from the model's lists exposes every command and query, in the order listed. */
+const commandNames = ["DepotOpened", "CourierOnboarded", "PackageRegistered", "AssignPackage", "ShiftStarted", "ScanPackage", "OpenCase", "ResolveCase"]
+const queryNames = ["CurrentAssignment", "Scans", "PackageTimeline", "CasesAboutScan", "CasesByDepot", "CaseResolution"]
 
 const enabled = process.env["GES_ALCHEMY_DEV"] === "1"
 

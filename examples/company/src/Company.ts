@@ -11,7 +11,7 @@
  * the Worker (`src/Api.ts`) serves and what the in-browser demo runs on the memory store.
  */
 import { DateTime, Effect, Schema as S } from "effect"
-import { Actor, CommandRegistry, Model, Registry, Rule } from "graph-eventstore"
+import { Actor, Model, Registry, Rule } from "graph-eventstore"
 import { Api } from "graph-eventstore-api"
 
 // ============================================================================
@@ -307,27 +307,27 @@ export const OneAssignmentPerPackage = Rule.always("OneAssignmentPerPackage", {
 	over: CurrentAssignment,
 	forEach: "PackageRegistered",
 	holds: (assignments) => assignments.length <= 1,
-	merge: "coordinated",
+	underMerge: "needsCoordination",
 })
 
 /** A scan has at most one open case. `merge` says how it must fare when replicas merge (`makeOneOpenCasePerScan`). */
-export const makeOneOpenCasePerScan = (merge: Rule.Merge) =>
+export const makeOneOpenCasePerScan = (underMerge: Rule.UnderMerge) =>
 	Rule.always("OneOpenCasePerScan", {
 		over: CasesAboutScan,
 		forEach: "PackageScanned",
 		holds: (entries) => openCases(entries).length <= 1,
-		merge,
+		underMerge,
 	})
 
 /** OpenCase is online, so the rule is coordinated. */
-export const OneOpenCasePerScan = makeOneOpenCasePerScan("coordinated")
+export const OneOpenCasePerScan = makeOneOpenCasePerScan("needsCoordination")
 
 /** A resolved case stays resolved, and still does after replicas merge. */
 export const AResolvedCaseStaysResolved = Rule.stable("AResolvedCaseStaysResolved", {
 	over: CaseResolution,
 	forEach: "CaseOpened",
 	holds: ({ before, after }) => !before || after,
-	merge: "required",
+	underMerge: "holds",
 })
 
 // ============================================================================
@@ -338,42 +338,17 @@ export const queries = [CurrentAssignment, Scans, PackageTimeline, CasesAboutSca
 
 /** The commands, with `OpenCase` as given (the model's own is online). */
 export const makeCommands = (openCase: typeof OpenCase = OpenCase) =>
-	new CommandRegistry(company)
-		.add(DepotOpened)
-		.add(CourierOnboarded)
-		.add(PackageRegistered)
-		.add(AssignPackage)
-		.add(ShiftStarted)
-		.add(ScanPackage)
-		.add(openCase)
-		.add(ResolveCase)
+	[DepotOpened, CourierOnboarded, PackageRegistered, AssignPackage, ShiftStarted, ScanPackage, openCase, ResolveCase] as const
+
+/** Every command of the model, listed once. */
+export const commands = makeCommands()
 
 export const Company = Model.make("Company", {
-	registry: company,
-	commands: makeCommands(),
-	queries: [...queries],
+	events: company,
+	commands,
+	queries,
 	rules: [OneAssignmentPerPackage, OneOpenCasePerScan, AResolvedCaseStaysResolved],
 })
 
-/** Every command and query a client of the Worker may reach (DR-10: nothing else). */
-export const commandNames = [
-	"DepotOpened",
-	"CourierOnboarded",
-	"PackageRegistered",
-	"AssignPackage",
-	"ShiftStarted",
-	"ScanPackage",
-	"OpenCase",
-	"ResolveCase",
-] as const
-
-export const queryNames = [
-	"CurrentAssignment",
-	"Scans",
-	"PackageTimeline",
-	"CasesAboutScan",
-	"CasesByDepot",
-	"CaseResolution",
-] as const
-
-export const CompanyApi = Api.make(Company, { expose: { commands: [...commandNames], queries: [...queryNames] } })
+/** Every command and query a client of the Worker may reach, by value (DR-10: nothing else). */
+export const CompanyApi = Api.make(Company, { expose: { commands, queries } })
