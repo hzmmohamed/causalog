@@ -114,7 +114,7 @@ const queryEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 	)
 
 const definitionsOf = (api: Any) => ({
-	commands: api.exposed.commands.map((name) => api.model.commands.commands[name] as AnyCommandDefinition),
+	commands: api.exposed.commands.map((name) => api.model.commands[name] as AnyCommandDefinition),
 	queries: api.exposed.queries.map(
 		(name) => api.model.queries.find((query) => query.name === name) as AnyQuery
 	),

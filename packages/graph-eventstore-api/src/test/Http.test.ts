@@ -7,7 +7,7 @@ import { Context, Effect } from "effect"
 import { Memory } from "graph-eventstore/memory"
 
 import { Api, Http } from "../index.js"
-import { library, LibraryActor, libraryRegistry } from "./fixture.js"
+import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import type { Actor } from "graph-eventstore"
 
@@ -16,7 +16,7 @@ const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {
-		expose: { commands: ["AddBook", "LoanBook", "JoinLibrary"], queries: ["LoansOf", "Titles"] },
+		expose: { commands: [AddBook, LoanBook, JoinLibrary], queries: [LoansOf, Titles] },
 	}),
 	memberFromHeader
 )
@@ -200,8 +200,9 @@ describe("Http (U02)", () => {
 	)
 
 	it("leaves out a group with nothing exposed", () => {
-		const document = Http.openApi(Api.make(library, { expose: { queries: ["Titles"] } })) as unknown as Json
+		const document = Http.openApi(Api.make(library, { expose: { queries: [Titles] } })) as unknown as Json
 		expect(Object.keys(document.paths)).toEqual(["/queries/Titles"])
-		expect(Object.keys(Http.openApi(Api.make(library, { expose: {} })).paths)).toEqual([])
+		// An Api exposing nothing has a group of no procedures, which `Api.Any` does not admit (on main too, once bound).
+		expect(Object.keys(Http.openApi(Api.make(library, { expose: {} }) as unknown as Api.Any).paths)).toEqual([])
 	})
 })

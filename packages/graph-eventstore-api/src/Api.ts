@@ -1,11 +1,12 @@
 /**
  * `Api` (U01, R2C-17): the commands and queries of a model a client may
  * reach, and the RPC group that serves them. Nothing is exposed by default
- * (DR-10): a command or query is reachable only when `expose` names it.
+ * (DR-10): a command or query is reachable only when `expose` lists it, by
+ * value: the definitions themselves, as the model lists them.
  *
- *     const Library = Model.make("Library", { registry, commands, queries: [OpenLoans] })
+ *     const Library = Model.make("Library", { events, commands: [LoanBook, ReturnBook], queries: [OpenLoans] })
  *     const LibraryApi = Api.make(Library, {
- *       expose: { commands: ["LoanBook"], queries: ["OpenLoans"] },
+ *       expose: { commands: [LoanBook], queries: [OpenLoans] },
  *     })
  *
  *     LibraryApi.group      // an RpcGroup: one procedure per exposed command and query
@@ -46,10 +47,13 @@ export type QueryOf<Qs extends ReadonlyArray<AnyQuery>, N extends QueryName<Qs>>
 	{ readonly name: N }
 >
 
-/** The names of the commands and queries to expose; each list defaults to none. */
-export interface Expose<CN extends string, QN extends string> {
-	readonly commands?: ReadonlyArray<CN>
-	readonly queries?: ReadonlyArray<QN>
+/**
+ * The commands and queries to expose, by value (the definitions the model
+ * lists); each list defaults to none.
+ */
+export interface Expose<Cs extends ReadonlyArray<{ readonly name: string }>, Qs extends ReadonlyArray<AnyQuery>> {
+	readonly commands?: Cs
+	readonly queries?: Qs
 }
 
 /** The procedures of an `Api` exposing commands `CN` of `CR` and queries `QN` of `Qs`. */
@@ -116,35 +120,37 @@ export type Requirements<A extends Any> =
 	A["handlers"] extends Layer.Layer<any, any, infer R> ? R : never
 
 /**
- * An `Api` exposing the named commands and queries of `model`, and only
- * those. A name the model does not hold, a name given twice, or a command and
- * a query of the same name is a construction error.
+ * An `Api` exposing the given commands and queries of `model`, and only
+ * those, by value: `expose: { commands: [LoanBook], queries: [OpenLoans] }`.
+ * A definition the model does not hold (by name and identity), one given
+ * twice, or a command and a query of the same name is a construction error.
  */
 export const make = <
 	M extends AnyModel,
-	const CN extends CommandName<M["commands"]> = never,
-	const QN extends QueryName<M["queries"]> = never,
+	const Cs extends ReadonlyArray<M["commands"][CommandName<M["commands"]>]> = readonly [],
+	const Qs extends ReadonlyArray<M["queries"][number]> = readonly [],
 >(
 	model: M,
-	options: { readonly expose: Expose<CN, QN> }
-): Api<M, CN, QN> => {
-	const commandNames = options.expose.commands ?? []
-	const queryNames = options.expose.queries ?? []
+	options: { readonly expose: Expose<Cs, Qs> }
+): Api<M, Cs[number]["name"] & CommandName<M["commands"]>, Qs[number]["name"] & QueryName<M["queries"]>> => {
+	const commandsGiven: ReadonlyArray<{ readonly name: string }> = options.expose.commands ?? []
+	const queriesGiven: ReadonlyArray<AnyQuery> = options.expose.queries ?? []
+	const commandNames = commandsGiven.map((definition) => definition.name)
+	const queryNames = queriesGiven.map((query) => query.name)
 	const seen = new Set<string>()
 	for (const name of [...commandNames, ...queryNames]) {
 		if (seen.has(name)) throw new Error(`Api: "${name}" is exposed twice.`)
 		seen.add(name)
 	}
-	const commands = commandNames.map((name) => {
-		const definition = Object.hasOwn(model.commands.commands, name)
-			? model.commands.commands[name]
-			: undefined
-		if (definition === undefined) throw new Error(`Api: the model has no command "${name}".`)
+	const commands = commandsGiven.map((given) => {
+		const definition = Object.hasOwn(model.commands, given.name) ? model.commands[given.name] : undefined
+		if (definition === undefined || definition !== given)
+			throw new Error(`Api: the model has no command "${given.name}".`)
 		return definition
 	})
-	const queries = queryNames.map((name) => {
-		const query = model.queries.find((candidate) => candidate.name === name)
-		if (query === undefined) throw new Error(`Api: the model has no query "${name}".`)
+	const queries = queriesGiven.map((given) => {
+		const query = model.queries.find((candidate) => candidate.name === given.name)
+		if (query === undefined || query !== given) throw new Error(`Api: the model has no query "${given.name}".`)
 		return query
 	})
 
@@ -157,7 +163,7 @@ export const make = <
 	return {
 		_tag: "Api",
 		model,
-		exposed: { commands: [...commandNames], queries: [...queryNames] },
+		exposed: { commands: commandNames as never, queries: queryNames as never },
 		group: group as never,
 		handlers: handlersOf(group, procedures) as never,
 		procedures,

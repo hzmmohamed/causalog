@@ -10,7 +10,7 @@ import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Memory } from "graph-eventstore/memory"
 
 import { Ai, Api } from "../index.js"
-import { library, LibraryActor, libraryRegistry } from "./fixture.js"
+import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import type { Actor } from "graph-eventstore"
 
@@ -19,7 +19,7 @@ const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {
-		expose: { commands: ["AddBook", "LoanBook", "JoinLibrary"], queries: ["LoansOf", "Titles"] },
+		expose: { commands: [AddBook, LoanBook, JoinLibrary], queries: [LoansOf, Titles] },
 	}),
 	memberFromHeader
 )
