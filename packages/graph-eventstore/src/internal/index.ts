@@ -1,10 +1,12 @@
 /**
  * The store kit: what the store packages (`graph-eventstore-postgres`, `graph-eventstore-sqlite`) need
- * from the core beyond its root entry (T44a), and what graph-eventstore-testing's conformance suite and laws
- * need besides (T47). Not public API: no semver promise covers this entry, it may change in any release, and
- * only the store packages and the testing package of this repository import it.
+ * from the core beyond its root and `./store` entries (T44a), what graph-eventstore-testing's conformance
+ * suite and laws need besides (T47), and the command and query plumbing the Api package and the testing
+ * package read (the type helpers over a model's commands, the query registry, the error catalogue; AE10).
+ * Not public API: no semver promise covers this entry, it may change in any release, and only the store
+ * packages, the Api package and the testing package of this repository import it.
  *
- * It exports no symbol the root entry exports (one entry per symbol). The sync ports and the event chain
+ * It exports no symbol another entry exports (one entry per symbol). The sync ports and the event chain
  * (DR-15: outside every published entry point in 0.1) appear here as types only, because the store
  * layers name them in their types; no sync value is reachable from any entry.
  *
@@ -63,3 +65,28 @@ export type {
 	SyncStatus,
 } from "../SyncPorts.js"
 export { hashDdl } from "./DdlHash.js"
+
+// Command and query plumbing: what the Api and testing packages read to type and serve a model's
+// commands and queries (AE10; a model author names commands with the root's `CommandName`, `InputOf`,
+// `ErrorsOf` and `ReplyOf`).
+export { DEFAULT_REQUIREMENT_CONCURRENCY, type CommandLimits } from "../CommandBuilder.js"
+export type {
+	AnyBoundRequirement,
+	AnyCommandDefinition,
+	AnyCommands,
+	BoundRequirement,
+	CommandsByName,
+	CommandsOf,
+	DefinitionOf,
+	EmitsOf,
+	ErrorTypeNamesOf,
+	FactReader,
+	InputEncodedOf,
+	MaterializedContext,
+	RequirementDescription,
+	RequirementMetadata,
+} from "../CommandRegistry.js"
+export { queryKit, type QueryKit } from "../Query.js"
+export type { FoldKit } from "../Fold.js"
+export * as QueryRegistry from "../QueryRegistry.js"
+export { ErrorCatalogue, type ErrorCatalogueEntry, type ErrorLayer } from "../ErrorCatalogue.js"

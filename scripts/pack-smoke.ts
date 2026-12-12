@@ -122,12 +122,30 @@ else {
 
 	// The walkthrough, its imports of the core's source rewritten to the package's entries.
 	const examples = join(root, "packages", "graph-eventstore", "examples");
+	// Each name's entry, from the API report: the root, `./store` (AE10) or `./memory`.
+	const entryOf = new Map<string, string>();
+	{
+		let section: string | undefined;
+		for (const line of readFileSync(join(root, "api", "graph-eventstore.api.md"), "utf8").split("\n")) {
+			const heading = /^## `(\.[^`]*)`/.exec(line);
+			if (heading) section = heading[1];
+			else if (line.startsWith("## ")) section = undefined;
+			const row = /^\| `([^`]+)` \|/.exec(line);
+			if (row && section !== undefined && section !== "./internal")
+				entryOf.set(row[1]!, section === "." ? "graph-eventstore" : `graph-eventstore/${section.slice(2)}`);
+		}
+	}
 	const rewrite = (source: string, file: string): string => {
 		const out = source.replace(
 			/^import (type )?(\* as (\w+)|\{[^}]*\}) from "(?:\.\.\/)+src\/([\w/]+)\.js"$/gm,
-			(_m, type: string | undefined, clause: string, ns: string | undefined, module: string) => {
-				const entry = module === "memory" ? "graph-eventstore/memory" : "graph-eventstore";
-				return `import ${type ?? ""}${ns ? `{ ${ns} }` : clause} from "${entry}"`;
+			(whole, type: string | undefined, clause: string, ns: string | undefined) => {
+				const names = ns ? [ns] : clause.slice(1, -1).split(",").map((n) => n.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0]!).filter(Boolean);
+				const entries = [...new Set(names.map((n) => entryOf.get(n)))];
+				if (entries.length !== 1 || entries[0] === undefined) {
+					failures.push(`${file}: no single published entry exports ${names.join(", ")}: ${whole}`);
+					return whole;
+				}
+				return `import ${type ?? ""}${ns ? `{ ${ns} }` : clause} from "${entries[0]}"`;
 			}
 		);
 		if (/from "(\.\.\/)+src\//.test(out)) failures.push(`${file}: an import of the core's source is left after the rewrite`);
@@ -171,6 +189,20 @@ else {
 		if (!output.includes("Open loans of")) failures.push("the walkthrough ran but printed no open loans");
 		console.log(output.trimEnd().split("\n").map((l) => `  | ${l}`).join("\n"));
 		console.log("  runs on the installed tarballs");
+		// The store contract's entry (AE10), by package name, in both formats: the same class either way.
+		const storeCheck = [
+			`const { createRequire } = await import("node:module")`,
+			`const require = createRequire(import.meta.url)`,
+			`const esm = await import("graph-eventstore/store")`,
+			`const cjs = require("graph-eventstore/store")`,
+			`for (const [format, m] of [["ESM", esm], ["CJS", cjs]])`,
+			`  if (typeof m.DraftEventChain?.create !== "function" || typeof m.EventStoreReader !== "function") throw new Error(format + ": graph-eventstore/store lacks the store contract")`,
+			`if ("EventStore" in esm || "EventStore" in cjs) throw new Error("graph-eventstore/store re-exports the root's EventStore")`,
+			`console.log(Object.keys(esm).length + " ESM and " + Object.keys(cjs).length + " CJS exports")`,
+		].join("\n");
+		writeFileSync(join(app, "store-check.mjs"), storeCheck);
+		const storeOutput = run(process.execPath, [join(app, "store-check.mjs")], app);
+		console.log(`  graph-eventstore/store imports in ESM and CJS: ${storeOutput.trim()}`);
 	} catch (e) {
 		failures.push(`scratch project: ${(e as { stderr?: string; stdout?: string }).stdout ?? ""}${(e as { stderr?: string }).stderr ?? String(e)}`);
 	}

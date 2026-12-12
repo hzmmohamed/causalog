@@ -27,7 +27,10 @@
  *
  * `api/budget.json` caps each package's count of distinct exported declarations (across all its
  * entry points). Budgets start at today's counts; todos that remove exports lower them. Write mode
- * adds a budget for a new package but never raises one: going over it is a deliberate edit.
+ * adds a budget for a new package but never raises one: going over it is a deliberate edit. A
+ * package's budget is a number (its total), or an object with the total under `"total"` and a cap per
+ * entry subpath besides (`{ "total": 156, ".": 40, "./store": 115 }`; AE10: the root entry holds what a
+ * model author uses, so it has a budget of its own).
  *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency.
  */
@@ -43,7 +46,7 @@ const check = process.argv.includes("--check");
 type Entry = { subpath: string; source: string };
 type Decl = { name: string; kind: string; source: string };
 type ErrorDecl = { name: string; extends: string; source: string; entries: string[] };
-type Report = { pkg: string; file: string; text: string; count: number; violations: string[] };
+type Report = { pkg: string; file: string; text: string; count: number; perEntry: Record<string, number>; violations: string[] };
 
 /**
  * Per package, the source modules no entry point may export from (paths relative to the package).
@@ -192,6 +195,8 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 	const internal = new Set(INTERNAL[name] ?? []);
 	/** Distinct declarations reached from the internal entries only (not budgeted). */
 	const internalOnly = new Map<string, Decl>();
+	/** Exports per entry subpath. */
+	const perEntry: Record<string, number> = {};
 
 	for (const entry of entries) {
 		const sf = program.getSourceFile(entry.source);
@@ -231,6 +236,7 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 			}
 		}
 		decls.sort((a, b) => cmp(a.name, b.name) || cmp(a.source, b.source));
+		perEntry[entry.subpath] = decls.length;
 		const rows = decls.map((d) => `| \`${md(d.name)}\` | ${d.kind} | \`${d.source}\` |`);
 		sections.push(
 			[
@@ -274,16 +280,20 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 	].join("\n");
 
 	const file = `${name.replace(/^@/, "").replace(/\//g, "-")}.api.md`;
-	return { pkg: name, file, text, count: all.size, violations };
+	return { pkg: name, file, text, count: all.size, perEntry, violations };
 };
 
 const reports = workspacePackages()
 	.map(reportPackage)
 	.filter((r): r is Report => r !== undefined);
 
-const budgets: Record<string, number> = existsSync(budgetPath)
-	? (JSON.parse(readFileSync(budgetPath, "utf8")) as Record<string, number>)
+type Budget = number | ({ total: number } & Record<string, number>);
+const budgets: Record<string, Budget> = existsSync(budgetPath)
+	? (JSON.parse(readFileSync(budgetPath, "utf8")) as Record<string, Budget>)
 	: {};
+const totalOf = (b: Budget | undefined): number | undefined => (typeof b === "object" ? b.total : b);
+const entryBudgetsOf = (b: Budget | undefined): Array<[string, number]> =>
+	typeof b === "object" ? Object.entries(b).filter(([k]) => k !== "total") : [];
 
 const problems: string[] = [];
 const rel = (f: string) => posix(relative(root, f));
@@ -324,16 +334,35 @@ if (check) {
 
 for (const r of reports) problems.push(...r.violations);
 
-for (const r of reports)
-	if (budgets[r.pkg] !== undefined && r.count > budgets[r.pkg]!)
+for (const r of reports) {
+	const total = totalOf(budgets[r.pkg]);
+	if (total !== undefined && r.count > total)
 		problems.push(
-			`${r.pkg} exports ${r.count} declarations, over its budget of ${budgets[r.pkg]} in api/budget.json (raise it only deliberately)`,
+			`${r.pkg} exports ${r.count} declarations, over its budget of ${total} in api/budget.json (raise it only deliberately)`,
 		);
+	for (const [subpath, cap] of entryBudgetsOf(budgets[r.pkg])) {
+		const n = r.perEntry[subpath];
+		if (n === undefined) problems.push(`api/budget.json caps ${r.pkg} entry ${subpath}, which it does not have`);
+		else if (n > cap)
+			problems.push(
+				`${r.pkg} entry ${subpath} exports ${n} declarations, over its budget of ${cap} in api/budget.json (raise it only deliberately)`,
+			);
+	}
+}
 
 if (problems.length > 0) {
 	console.error(problems.join("\n"));
 	if (check) console.error("\napi-report: run `pnpm api-report` and commit api/ (budgets are edited by hand).");
 	process.exit(1);
 }
-if (check) console.log(`api-report: ${reports.map((r) => `${r.pkg} ${r.count}/${budgets[r.pkg]}`).join(", ")}; up to date`);
+if (check)
+	console.log(
+		`api-report: ${reports
+			.map((r) => {
+				const b = budgets[r.pkg];
+				const entries = entryBudgetsOf(b).map(([sub, cap]) => ` ${sub} ${r.perEntry[sub]}/${cap}`);
+				return `${r.pkg} ${r.count}/${totalOf(b)}${entries.length > 0 ? ` (${entries.join(",").trim()})` : ""}`;
+			})
+			.join(", ")}; up to date`,
+	);
 

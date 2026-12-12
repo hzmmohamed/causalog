@@ -3,6 +3,8 @@ import { defineConfig, type Options } from "tsup"
 export default defineConfig((options: Options) => ({
 	entry: [
 		"./src/index.ts",
+		// The store contract (AE10): store packages and code that appends or reads directly.
+		"./src/store.ts",
 		"./src/memory.ts",
 		// The store kit of graph-eventstore-postgres and -sqlite (T44a); not public API.
 		"./src/internal/index.ts",
