@@ -42,12 +42,17 @@ const scenario = (client: {
 	Effect.gen(function* () {
 		const tools = yield* client.list
 		const added = yield* client.call("AddBook", { title: "Seeing Like a State", member: "Mary" })
-		const { namedIds } = added.structuredContent as { namedIds: { book: string; member: string } }
-		const loaned = yield* client.call("LoanBook", namedIds)
-		const refused = yield* client.call("LoanBook", namedIds)
-		const malformed = yield* client.call("LoanBook", { book: 42, member: namedIds.member })
+		const answer = added.structuredContent as {
+			ids: { book: string; member: string }
+			all: Array<string>
+			appended: Array<string>
+		}
+		const { ids } = answer
+		const loaned = yield* client.call("LoanBook", ids)
+		const refused = yield* client.call("LoanBook", ids)
+		const malformed = yield* client.call("LoanBook", { book: 42, member: ids.member })
 		const joined = yield* client.call("JoinLibrary", {})
-		const loans = yield* client.call("LoansOf", { book: namedIds.book })
+		const loans = yield* client.call("LoansOf", { book: ids.book })
 		const titles = yield* client.call("Titles", {})
 		return {
 			tools: tools.map((tool) => ({
@@ -56,8 +61,14 @@ const scenario = (client: {
 				readOnly: tool.annotations?.readOnlyHint,
 				destructive: tool.annotations?.destructiveHint,
 			})),
+			// `ids` by name, `all` in chain order, `appended` what this call stored.
+			added: { all: answer.all.join() === [ids.book, ids.member].join(), appended: answer.appended.length },
 			loanBookInput: tools.find((tool) => tool.name === "LoanBook")?.inputSchema,
-			loaned: { isError: loaned.isError, ids: (loaned.structuredContent as { ids: Array<string> }).ids.length },
+			loaned: {
+				isError: loaned.isError,
+				all: (loaned.structuredContent as { all: Array<string> }).all.length,
+				ids: Object.keys((loaned.structuredContent as { ids: object }).ids),
+			},
 			refused: { isError: refused.isError, info: errorInfo(refused), json: jsonOf(refused) },
 			malformed: { isError: malformed.isError, info: errorInfo(malformed) },
 			joined: (joined.structuredContent as { reply: unknown }).reply,
@@ -79,7 +90,8 @@ const expected = (joinedAs: string) => ({
 		properties: { book: { type: "string" }, member: { type: "string" } },
 		required: ["book", "member"],
 	}),
-	loaned: { isError: false, ids: 1 },
+	added: { all: true, appended: 2 },
+	loaned: { isError: false, all: 1, ids: ["loan"] },
 	refused: {
 		isError: true,
 		info: { kind: "failure", tag: "RequirementFailed" },

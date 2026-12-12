@@ -106,7 +106,7 @@ const oldPlan = (
 		)
 
 		const ids: string[] = []
-		const namedIds: Record<string, string> = {}
+		const byName: Record<string, string> = {}
 		const nameToId = new Map<string, string>()
 		const resolvedNodes: Array<{ tag: string; resolvedBacklinks: Record<string, string> }> = []
 		for (let i = 0; i < chain.nodes.length; i++) {
@@ -134,7 +134,7 @@ const oldPlan = (
 			ids.push(nodeId)
 			if (node.name !== null) {
 				nameToId.set(node.name, nodeId)
-				namedIds[node.name] = nodeId
+				byName[node.name] = nodeId
 			}
 			resolvedNodes.push({ tag: node.tag, resolvedBacklinks })
 		}
@@ -183,7 +183,7 @@ const oldPlan = (
 
 		return {
 			ids,
-			namedIds,
+			byName,
 			resolved: resolvedNodes,
 			ancestorClosures: flatIdsPerNode,
 			backlinkPaths: backlinkPathsPerNode,
@@ -331,8 +331,8 @@ const remember = (stored: Map<string, StoredParent>, events: ReadonlyArray<Plann
 const appendThrough = (
 	store: EventStore["Service"],
 	chain: DraftEventChain<typeof registry>
-): Effect.Effect<{ readonly ids: ReadonlyArray<string>; readonly namedIds: Readonly<Record<string, string>> }, unknown> =>
-	(store.append as (chain: unknown) => Effect.Effect<{ ids: ReadonlyArray<string>; namedIds: Record<string, string> }, unknown>)(chain)
+): Effect.Effect<{ readonly all: ReadonlyArray<string>; readonly ids: Readonly<Record<string, string>> }, unknown> =>
+	(store.append as (chain: unknown) => Effect.Effect<{ all: ReadonlyArray<string>; ids: Record<string, string> }, unknown>)(chain)
 
 const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly chain: ReadonlyArray<StepValue> }) =>
 	Effect.gen(function* () {
@@ -359,7 +359,7 @@ const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly cha
 		if (firstMissing !== undefined) {
 			const refusedPlan = yield* newPlan(chain, now, stored).pipe(Effect.flip)
 			const refusedAppend = yield* appendThrough(store, chain).pipe(Effect.flip)
-			const notSeeded = old.ids.filter((id) => !seeded.ids.includes(id))
+			const notSeeded = old.ids.filter((id) => !seeded.all.includes(id))
 			const stored_ = yield* Effect.forEach(notSeeded, (id) =>
 				store.getById(id).pipe(
 					Effect.as(true),
@@ -367,7 +367,7 @@ const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly cha
 				)
 			)
 			return (
-				equal(seeded.ids, seedPlan.events.map((e) => e.id)) &&
+				equal(seeded.all, seedPlan.events.map((e) => e.id)) &&
 				equal(refusedPlan, expect.objectContaining(firstMissing)) &&
 				equal(refusedAppend, expect.objectContaining(firstMissing)) &&
 				stored_.every((held) => !held)
@@ -379,14 +379,14 @@ const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly cha
 		const readBack = yield* Effect.forEach(planned.events, (e) => store.getById(e.id))
 
 		return (
-			equal(seeded.ids, seedPlan.events.map((e) => e.id)) &&
+			equal(seeded.all, seedPlan.events.map((e) => e.id)) &&
 			equal(planned.events.map((e) => e.id), old.ids) &&
-			equal(planned.namedIds, old.namedIds) &&
+			equal(planned.ids, old.byName) &&
 			equal(planned.events.map((e) => e.ancestorClosure), old.ancestorClosures) &&
 			equal(planned.events.map((e) => e.backlinkPaths), old.backlinkPaths) &&
 			equal(planned.events.map((e) => e.encodedPayload), old.encodedPayloads) &&
-			equal(appended.ids, old.ids) &&
-			equal(appended.namedIds, old.namedIds) &&
+			equal(appended.all, old.ids) &&
+			equal(appended.ids, old.byName) &&
 			equal(readBack.map((node) => node.ancestors), old.ancestorClosures)
 		)
 	}).pipe(Effect.provide(Memory.layer(registry)))

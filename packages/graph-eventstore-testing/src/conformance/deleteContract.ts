@@ -26,7 +26,7 @@ const LOCAL_ONLY = { localOnlyTags: ["Draft"] } as const
 
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(
+	const { ids: byName } = yield* store.append(
 		DraftEventChain.create(deleteRegistry)
 			.add("network", { tag: "Network", payload: { name: "n" }, backlinks: {} })
 			.add("item", (ctx) => ({
@@ -50,7 +50,7 @@ const seed = Effect.gen(function* () {
 				backlinks: { item: ctx.refs.item },
 			}))
 	)
-	return namedIds
+	return byName
 })
 
 const idsOf = (tag: "Fix" | "Draft" | "Item", network: EventIdBrand<"Network">) =>

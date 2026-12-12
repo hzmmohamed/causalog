@@ -456,8 +456,7 @@ export const append = (chains: ReadonlyArray<RealisedChain>) =>
 		const store = yield* EventStore
 		const ids: Array<string> = []
 		for (const { events, chain } of chains) {
-			const { namedIds } = yield* store.append(chain)
-			const byName = namedIds as Readonly<Record<string, string>>
+			const byName = (yield* store.append(chain)).ids as Readonly<Record<string, string>>
 			for (const i of events) ids[i] = byName[nodeName(i)]
 		}
 		return ids as ReadonlyArray<string>

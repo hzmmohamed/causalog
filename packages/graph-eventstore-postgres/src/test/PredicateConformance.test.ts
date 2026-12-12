@@ -229,7 +229,7 @@ const throughStore = (rules: ReadonlyArray<JsonLogicValue>) =>
 					backlinks: {},
 				} as never)
 			)
-			labelOf.set(String((result.namedIds as Record<string, string>)["e"]), l)
+			labelOf.set(String((result.ids as Record<string, string>)["e"]), l)
 		}
 		const answers: Array<ReadonlyArray<string>> = []
 		for (const rule of rules) {

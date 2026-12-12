@@ -377,7 +377,7 @@ export const runDecision = (
 		const filters: Array<FilterExpr<SealedEventRegistry>> = []
 		const result = yield* (
 			decision.model.command.execute(decision.input) as Effect.Effect<
-				Result.Result<{ readonly insertedIds: ReadonlyArray<string> }, { readonly _tag: string }>,
+				Result.Result<{ readonly appended: ReadonlyArray<string> }, { readonly _tag: string }>,
 				unknown,
 				EventStore
 			>
@@ -389,7 +389,7 @@ export const runDecision = (
 		)
 		if (Result.isSuccess(result)) {
 			const store = yield* EventStore
-			const events = yield* Effect.forEach(result.success.insertedIds, (id) =>
+			const events = yield* Effect.forEach(result.success.appended, (id) =>
 				Effect.map(Effect.orDie(store.getById(id)), (node) => ({ id: node.id as string, tag: node.tag as string }))
 			)
 			return { outcome: { _tag: "Accepted", events } as Outcome, filters }

@@ -57,7 +57,7 @@ export interface ResolvedEvent {
 /** A chain, resolved: its events in chain order and the ids of its named nodes. */
 export interface ResolvedChain {
 	readonly events: ReadonlyArray<ResolvedEvent>
-	readonly namedIds: Readonly<Record<string, string>>
+	readonly ids: Readonly<Record<string, string>>
 }
 
 /** Encodes one node's payload; a payload that failed to decode when the chain was built fails here (`add` does not throw on it). */
@@ -125,7 +125,7 @@ export const resolveChain = (
 		})
 
 		const events: Array<ResolvedEvent> = []
-		const namedIds: Record<string, string> = {}
+		const byName: Record<string, string> = {}
 		const nameToId = new Map<string, string>()
 
 		for (let i = 0; i < chain.nodes.length; i++) {
@@ -168,7 +168,7 @@ export const resolveChain = (
 			const id = hashEvent({ tag: node.tag, payload: encodedPayloads[i], occurredAt, backlinks })
 			if (node.name !== null) {
 				nameToId.set(node.name, id)
-				namedIds[node.name] = id
+				byName[node.name] = id
 			}
 			events.push({
 				id,
@@ -181,5 +181,5 @@ export const resolveChain = (
 			})
 		}
 
-		return { events, namedIds }
+		return { events, ids: byName }
 	})

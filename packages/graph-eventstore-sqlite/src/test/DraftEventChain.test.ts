@@ -152,7 +152,7 @@ describe("DraftEventChain composition", () => {
 				const store = yield* EventStore
 				return yield* Effect.forEach(chains, (chain) => store.append(chain))
 			}).pipe(Effect.provide(Memory.layer(testRegistry)))
-			expect(batched.ids).toEqual(separate.flatMap((result) => result.ids))
+			expect(batched.all).toEqual(separate.flatMap((result) => result.all))
 		})
 	)
 
@@ -218,16 +218,16 @@ describe("DraftEventChain composition", () => {
 					const store = yield* EventStore
 					return yield* Effect.forEach(chains, (chain) => store.append(chain))
 				}).pipe(Effect.provide(Memory.layer(testRegistry)))
-				expect(batched.ids).toEqual(separate.flatMap((result) => result.ids))
-				expect(DraftEventChain.namedIdsPerChain(chains, batched.ids)).toEqual(
-					separate.map((result) => result.namedIds)
+				expect(batched.all).toEqual(separate.flatMap((result) => result.all))
+				expect(DraftEventChain.idsPerChain(chains, batched.all)).toEqual(
+					separate.map((result) => result.ids)
 				)
 			})
 	)
 
-	it("namedIdsPerChain throws when the ids are not the chains'", () => {
-		expect(() => DraftEventChain.namedIdsPerChain([userWithOrg("a", 0)], ["x"])).toThrow(
-			"DraftEventChain.namedIdsPerChain: the chains hold 3 events, the append returned 1 ids"
+	it("idsPerChain throws when the ids are not the chains'", () => {
+		expect(() => DraftEventChain.idsPerChain([userWithOrg("a", 0)], ["x"])).toThrow(
+			"DraftEventChain.idsPerChain: the chains hold 3 events, the append returned 1 ids"
 		)
 	})
 })
@@ -314,7 +314,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 		})
 	)
 
-	it.effect("an indexed concat types namedIds with the \"i:name\" keys the store returns", () =>
+	it.effect("an indexed concat types ids with the \"i:name\" keys the store returns", () =>
 		Effect.gen(function* () {
 			const chains = [namedUser("user"), namedUser("user")]
 			const scoped = DraftEventChain.concat(chains, { names: "indexed" })
@@ -326,9 +326,9 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 				const store = yield* EventStore
 				return yield* store.append(scoped)
 			}).pipe(Effect.provide(Memory.layer(testRegistry)))
-			const first: string | undefined = result.namedIds["0:user"]
-			expect(Object.keys(result.namedIds)).toEqual(["0:user", "1:user"])
-			expect(first).toBe(result.ids[0])
+			const first: string | undefined = result.ids["0:user"]
+			expect(Object.keys(result.ids)).toEqual(["0:user", "1:user"])
+			expect(first).toBe(result.all[0])
 		})
 	)
 

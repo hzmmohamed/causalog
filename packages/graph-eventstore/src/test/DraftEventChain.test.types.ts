@@ -69,7 +69,7 @@ const selfContainedChain = DraftEventChain.create(registry)
 
 // Append directly - no inputs required
 store.append(selfContainedChain)
-// result.namedIds.org: EventIdBrand<"OrganizationCreated">
+// result.ids.org: EventIdBrand<"OrganizationCreated">
 
 // ============================================================================
 // Example 2: Chain with input requirements (cannot append alone)
@@ -118,8 +118,8 @@ const satisfiedChain = zoneChain.provide({
 
 // Now it can be appended
 store.append(satisfiedChain)
-// result.namedIds.zone: EventIdBrand<"ZoneCreated">
-// result.namedIds.segment: EventIdBrand<"SegmentAdded">
+// result.ids.zone: EventIdBrand<"ZoneCreated">
+// result.ids.segment: EventIdBrand<"SegmentAdded">
 
 // ============================================================================
 // Example 4: Composing chains to satisfy inputs
@@ -149,10 +149,10 @@ const fullChain = projectChain
 
 // fullChain has NO unsatisfied inputs - it can be appended
 store.append(fullChain)
-// result.namedIds.org: EventIdBrand<"OrganizationCreated">
-// result.namedIds.project: EventIdBrand<"ProjectCreated">
-// result.namedIds.zone: EventIdBrand<"ZoneCreated">
-// result.namedIds.segment: EventIdBrand<"SegmentAdded">
+// result.ids.org: EventIdBrand<"OrganizationCreated">
+// result.ids.project: EventIdBrand<"ProjectCreated">
+// result.ids.zone: EventIdBrand<"ZoneCreated">
+// result.ids.segment: EventIdBrand<"SegmentAdded">
 
 // ============================================================================
 // Example 5: Reusable "template" chains
@@ -359,7 +359,7 @@ export type ComposeUndefinedKeepsSlot = Expect<
 	>
 >
 
-// B29: an indexed concat's names are the "i:name" keys the stores' namedIds carry
+// B29: an indexed concat's names are the "i:name" keys the stores' ids carry
 const indexedBatch = DraftEventChain.concat(
 	[projectChain.provide({ user: existingUserId }), projectChain.provide({ user: existingUserId })],
 	{ names: "indexed" }

@@ -69,13 +69,13 @@ const commands = new CommandRegistry(libraryRegistry).add(LoanBook).add(ReturnBo
 /** A book and two members. */
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(
+	const { ids } = yield* store.append(
 		DraftEventChain.create(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 			.add("mary", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 			.add("tom", { tag: "MemberRegistered", payload: { name: "Tom" }, backlinks: {} })
 	)
-	return namedIds
+	return ids
 })
 
 const loan = (book: BookId, member: EventIdBrand<"MemberRegistered">) =>
@@ -100,7 +100,7 @@ describe("Requirements are queries (Q04)", () => {
 			const { book, mary, tom } = yield* seed
 			const first = yield* loan(book, mary)
 			expect(first._tag).toBe("Success")
-			const marysLoan = first._tag === "Success" ? first.success.namedIds.loan : undefined
+			const marysLoan = first._tag === "Success" ? first.success.ids.loan : undefined
 
 			const second = yield* loan(book, tom)
 			expect(second._tag).toBe("Failure")
@@ -120,7 +120,7 @@ describe("Requirements are queries (Q04)", () => {
 		Effect.gen(function* () {
 			const { book, mary, tom } = yield* seed
 			const first = yield* loan(book, mary)
-			const marysLoan = first._tag === "Success" ? first.success.namedIds.loan! : ("" as LoanId)
+			const marysLoan = first._tag === "Success" ? first.success.ids.loan! : ("" as LoanId)
 			// `OpenLoans` folds in `(occurredAt, id)` order: the return comes after the loan.
 			yield* TestClock.adjust("1 second")
 			const store = yield* EventStore

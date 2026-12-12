@@ -21,7 +21,7 @@ export const BOOK = { title: "Seeing Like a State", isbn: "978-0300078152" }
 /** A member, a book and the member's loan of it, appended as one chain: three events. */
 export const seedLibrary = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(
+	const { ids } = yield* store.append(
 		DraftEventChain.create(libraryRegistry)
 			.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 			.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
@@ -31,5 +31,5 @@ export const seedLibrary = Effect.gen(function* () {
 				backlinks: { book: ctx.refs.book, member: ctx.refs.member },
 			}))
 	)
-	return namedIds
+	return ids
 })

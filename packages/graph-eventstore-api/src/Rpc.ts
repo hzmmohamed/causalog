@@ -148,12 +148,16 @@ export const commandFailure = S.Union([
 	PersistedStorageError,
 ])
 
-/** What a command answers on the wire: the ids it appended, its position and its reply. */
+/**
+ * What a command answers on the wire: its chain's ids (`ids` by the name given
+ * in the chain, `all` in chain order, `appended` those this call stored), its
+ * position and its reply.
+ */
 export const commandSuccess = (definition: AnyCommandDefinition) =>
 	S.Struct({
-		ids: S.Array(S.String),
-		namedIds: S.Record(S.String, S.String),
-		insertedIds: S.Array(S.String),
+		ids: S.Record(S.String, S.String),
+		all: S.Array(S.String),
+		appended: S.Array(S.String),
 		position: Position,
 		reply: definition.replySchema ?? S.optional(S.Undefined),
 	})

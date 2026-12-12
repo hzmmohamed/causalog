@@ -79,7 +79,7 @@ const at = (ms: number) => DateTime.makeUnsafe(ms)
  */
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(
+	const { ids } = yield* store.append(
 		DraftEventChain.create(libraryRegistry)
 			.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {}, occurredAt: at(T0) })
 			.add("book1", { tag: "BookAdded", payload: BOOK, backlinks: {}, occurredAt: at(T0) })
@@ -96,14 +96,14 @@ const seed = Effect.gen(function* () {
 				DraftEventChain.create(libraryRegistry).add("loan", {
 					tag: "BookLoaned",
 					payload: {},
-					backlinks: { book, member: namedIds.member },
+					backlinks: { book, member: ids.member },
 					occurredAt: at(ms),
 				})
 			),
-			(r) => r.namedIds.loan
+			(r) => r.ids.loan
 		)
-	const later = yield* loan(namedIds.book1, T0 + 2_000)
-	const earlier = yield* loan(namedIds.book1, T0 + 1_000)
+	const later = yield* loan(ids.book1, T0 + 2_000)
+	const earlier = yield* loan(ids.book1, T0 + 1_000)
 	// The head as a position, before the return: an empty context's `at`.
 	const beforeReturn = (yield* store.captureContext({})).at
 	yield* store.append(
@@ -114,8 +114,8 @@ const seed = Effect.gen(function* () {
 			occurredAt: at(T0 + 3_000),
 		})
 	)
-	yield* loan(namedIds.book2, T0 + 4_000)
-	return { book1: namedIds.book1, book2: namedIds.book2, member: namedIds.member, earlier, later, beforeReturn }
+	yield* loan(ids.book2, T0 + 4_000)
+	return { book1: ids.book1, book2: ids.book2, member: ids.member, earlier, later, beforeReturn }
 })
 
 export const describeQueryContract = (subject: ConformanceStore) => {
@@ -173,7 +173,7 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 					Effect.provideService(EventStore, store)
 				)
 				if (result._tag !== "Success") return expect.fail(`LoanBook failed: ${result.failure._tag}`)
-				const written = result.success.namedIds.loan
+				const written = result.success.ids.loan
 
 				const answer = yield* Queries.run(OpenLoans, { book: s.book1 }, { after: result.success })
 				// The command runs at the test clock, before the seed's loans: order by `occurredAt` aside, both are open.

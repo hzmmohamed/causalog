@@ -260,7 +260,7 @@ export const idempotence = <R>(
 					if (result._tag === "Failure") {
 						return yield* violation(`the ${round} append of events ${JSON.stringify(events)} failed: ${describeFailure(result.failure)}`)
 					}
-					const namedIds = result.success.namedIds as Readonly<Record<string, string>>
+					const namedIds = result.success.ids as Readonly<Record<string, string>>
 					for (const i of events) {
 						if (namedIds[History.nodeName(i)] !== history.events[i].id) {
 							return yield* violation(`the ${round} append gave event ${i} the id ${namedIds[History.nodeName(i)]}, expected ${history.events[i].id}`)

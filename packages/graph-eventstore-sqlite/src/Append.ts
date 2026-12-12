@@ -127,7 +127,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			})
 
 			const now = yield* DateTime.now
-			const { events, namedIds } = yield* planAppend(eventRegistry, chain, {
+			const { events, ids: byName } = yield* planAppend(eventRegistry, chain, {
 				now,
 				seed: options?.seed,
 				// The chain's own ids are exempt — see checkConflicts.
@@ -339,11 +339,11 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			// brand constructor does not apply here either (TS2345 on the
 			// constructor call itself, confirmed by trying it).
 			const result = {
-				ids: ids as unknown as ReadonlyArray<EventIdBrand<string>>,
-				namedIds: namedIds as {
+				all: ids as unknown as ReadonlyArray<EventIdBrand<string>>,
+				ids: byName as {
 					readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
 				},
-				insertedIds: insertedIds as unknown as ReadonlyArray<EventIdBrand<string>>,
+				appended: insertedIds as unknown as ReadonlyArray<EventIdBrand<string>>,
 				position: seqPositionFor(instanceId)(lastSequenceNumber),
 			}
 			return { result, insertedRows }

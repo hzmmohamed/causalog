@@ -29,13 +29,13 @@ import type { DateTime, Scope, Stream } from "effect"
  * **Determinism contract**: event IDs are content-addressed — the hash of each
  * event's canonical `(tag, payload, occurredAt, backlinks)`. Appending the same
  * chain to any store (Postgres, SQLite, memory) yields the *same* `ids` and
- * `namedIds`. IDs are derived, not allocated.
+ * `all`. IDs are derived, not allocated.
  *
  * **Idempotence contract**: because an ID *is* the content, appending an event
  * that already exists is a no-op rather than an error. Every store skips such
- * events on write. `ids`/`namedIds` therefore always describe the *whole* chain
+ * events on write. `ids`/`all` therefore always describe the *whole* chain
  * — they are pure functions of the content and do not depend on what the store
- * already held. `insertedIds` is the subset actually written by this call.
+ * already held. `appended` is the subset actually written by this call.
  *
  * Same ID means same content by construction, so a skipped event is not
  * "deduplicated" — it is *convergence*: two writers independently recording a
@@ -48,20 +48,23 @@ export type AppendResult<
 	Defined extends Record<string, string> = Record<string, never>,
 > = {
 	/**
-	 * All content-addressed event IDs in chain (topological) order, whether or
-	 * not this call is what wrote them.
+	 * The ids of the chain's named events, by the name given in the chain
+	 * (only populated when appending a DraftEventChain).
 	 */
-	readonly ids: ReadonlyArray<EventIdBrand<keyof Reg["events"] & string>>
-	/** Named event IDs (only populated when appending a DraftEventChain) */
-	readonly namedIds: {
+	readonly ids: {
 		readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
 	}
 	/**
-	 * The subset of `ids` this call actually persisted, in chain order. IDs in
-	 * `ids` but absent here already existed in the store and were skipped.
+	 * All content-addressed event IDs in chain (topological) order, whether or
+	 * not this call is what wrote them.
+	 */
+	readonly all: ReadonlyArray<EventIdBrand<keyof Reg["events"] & string>>
+	/**
+	 * The subset of `all` this call actually persisted, in chain order. IDs in
+	 * `all` but absent here already existed in the store and were skipped.
 	 * An empty array means the entire chain had already converged.
 	 */
-	readonly insertedIds: ReadonlyArray<EventIdBrand<keyof Reg["events"] & string>>
+	readonly appended: ReadonlyArray<EventIdBrand<keyof Reg["events"] & string>>
 	/**
 	 * The store position after the chain: past *all* of its events — newly
 	 * inserted and pre-existing alike. Reading it as "the store is at least

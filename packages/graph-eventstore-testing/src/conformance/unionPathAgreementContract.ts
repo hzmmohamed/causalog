@@ -127,8 +127,8 @@ const network = DraftEventChain.create(registry)
 const setup = Effect.gen(function* () {
 	const store = yield* EventStore
 	const inbox = yield* SyncInbox
-	const { namedIds } = yield* store.append(network)
-	return { store, ids: namedIds }
+	const { ids: byName } = yield* store.append(network)
+	return { store, ids: byName }
 })
 
 type Direction = DistributedEventIdBrand<(typeof DIRECTION)[number]>
@@ -184,9 +184,9 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const { namedIds } = yield* store.append(schedule(ids.r1, ids.d1, "s"))
-						const result = yield* store.append(reassign(namedIds.scheduled, ids.d1))
-						expect(result.namedIds.reassigned).toBeDefined()
+						const { ids: byName } = yield* store.append(schedule(ids.r1, ids.d1, "s"))
+						const result = yield* store.append(reassign(byName.scheduled, ids.d1))
+						expect(result.ids.reassigned).toBeDefined()
 					})
 				)
 			)
@@ -195,9 +195,9 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const { namedIds } = yield* store.append(schedule(ids.r1, ids.r1, "s"))
+						const { ids: byName } = yield* store.append(schedule(ids.r1, ids.r1, "s"))
 						const error = yield* store
-							.append(reassign(namedIds.scheduled, ids.d1))
+							.append(reassign(byName.scheduled, ids.d1))
 							.pipe(Effect.flip)
 						expect(error._tag).toBe("PathAgreementViolated")
 						expect(violationsOf(error)).toEqual([
@@ -217,9 +217,9 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const { namedIds } = yield* store.append(schedule(ids.r1, ids.r1, "s"))
+						const { ids: byName } = yield* store.append(schedule(ids.r1, ids.r1, "s"))
 						const error = yield* store
-							.append(reassign(namedIds.scheduled, ids.r2))
+							.append(reassign(byName.scheduled, ids.r2))
 							.pipe(Effect.flip)
 						expect(error._tag).toBe("PathAgreementViolated")
 					})
@@ -232,11 +232,11 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						const { store, ids } = yield* setup
 						const first = yield* store.append(schedule(ids.r2, ids.r2, "first"))
 						const second = yield* store.append(schedule(ids.r1, ids.r1, "second"))
-						const without = yield* store.append(reassign(second.namedIds.scheduled, ids.r1))
-						expect(without.namedIds.reassigned).toBeDefined()
+						const without = yield* store.append(reassign(second.ids.scheduled, ids.r1))
+						expect(without.ids.reassigned).toBeDefined()
 
 						const error = yield* store
-							.append(reassign(second.namedIds.scheduled, ids.r1, first.namedIds.scheduled))
+							.append(reassign(second.ids.scheduled, ids.r1, first.ids.scheduled))
 							.pipe(Effect.flip)
 						expect(violationsOf(error).map((v) => v.pathA)).toEqual(["earlierScheduling.direction"])
 					})
@@ -305,7 +305,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						const result = yield* store.append(
 							reassign(old.id as unknown as EventIdBrand<"Scheduled">, ids.r1)
 						)
-						expect(result.namedIds.reassigned).toBeDefined()
+						expect(result.ids.reassigned).toBeDefined()
 					})
 				)
 			)
@@ -340,8 +340,8 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						const { store, ids } = yield* setup
 						const forward = yield* store.append(schedule(ids.r1, ids.r1, "forward"))
 						const back = yield* store.append(schedule(ids.r1, ids.d1, "back"))
-						expect(forward.namedIds.scheduled).toBeDefined()
-						expect(back.namedIds.scheduled).toBeDefined()
+						expect(forward.ids.scheduled).toBeDefined()
+						expect(back.ids.scheduled).toBeDefined()
 
 						const other = yield* store.append(schedule(ids.r2, ids.r1, "x")).pipe(Effect.flip)
 						expect(violationsOf(other).map((v) => v.pathA)).toEqual(["direction[RouteDocumented]"])
@@ -367,11 +367,11 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
 						// previousDirection is omitted; readers derive it as d1.
-						const { namedIds } = yield* store.append(schedule(ids.r1, ids.d1, "s"))
-						const ok = yield* store.append(followed(namedIds.scheduled, ids.d1))
-						expect(ok.namedIds.followed).toBeDefined()
+						const { ids: byName } = yield* store.append(schedule(ids.r1, ids.d1, "s"))
+						const ok = yield* store.append(followed(byName.scheduled, ids.d1))
+						expect(ok.ids.followed).toBeDefined()
 						const error = yield* store
-							.append(followed(namedIds.scheduled, ids.r1))
+							.append(followed(byName.scheduled, ids.r1))
 							.pipe(Effect.flip)
 						expect(violationsOf(error)).toEqual([
 							{
@@ -413,7 +413,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 							},
 						])
 						const ok = yield* store.append(chain(ids.d1))
-						expect(ok.namedIds.followed).toBeDefined()
+						expect(ok.ids.followed).toBeDefined()
 					})
 				)
 			)
@@ -426,8 +426,8 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						const { store, ids } = yield* setup
 						const viaRoute = yield* store.append(evidence(ids.r1, ids.elsewhereA))
 						const viaReturn = yield* store.append(evidence(ids.d1, ids.elsewhereA))
-						expect(viaRoute.namedIds.evidence).toBeDefined()
-						expect(viaReturn.namedIds.evidence).toBeDefined()
+						expect(viaRoute.ids.evidence).toBeDefined()
+						expect(viaReturn.ids.evidence).toBeDefined()
 					})
 				)
 			)

@@ -169,12 +169,12 @@ describe("In-Memory Graph Event Store", () => {
 				// Query loans that trace to member 1
 				const filter = makeLineageEventFilter(libraryRegistry, "BookLoaned", {
 					lineage: {
-						MemberRegistered: [ids1.namedIds.member],
+						MemberRegistered: [ids1.ids.member],
 					},
 				})
 				const results = yield* (yield* store.query(filter)).pipe(Stream.runCollect)
 				expect(results.length).toBe(1)
-				expect(results[0].id).toBe(ids1.namedIds.loan)
+				expect(results[0].id).toBe(ids1.ids.loan)
 			})
 		)
 	})
@@ -425,7 +425,7 @@ describe("In-Memory Graph Event Store: positions across instances", () => {
 			expect(yield* second.head.current).toBe(0)
 			// The instance that captured it accepts it.
 			const accepted = yield* first.append(ledger, { validatedAgainst: context })
-			expect(accepted.insertedIds).toHaveLength(1)
+			expect(accepted.appended).toHaveLength(1)
 		})
 	)
 

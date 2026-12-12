@@ -48,8 +48,8 @@ const network = DraftEventChain.create(registry)
 const setup = Effect.gen(function* () {
 	const store = yield* EventStore
 	const inbox = yield* SyncInbox
-	const { namedIds } = yield* store.append(network)
-	return { store, ids: namedIds }
+	const { ids: byName } = yield* store.append(network)
+	return { store, ids: byName }
 })
 
 /** The wire shape an `asEventId`-style cast would have produced: a real id, the wrong brand. */
@@ -99,7 +99,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							backlinks: { assignment: ids.assignment },
 						})
 						const result = yield* store.append(chain)
-						expect(result.namedIds.refused).toBeDefined()
+						expect(result.ids.refused).toBeDefined()
 					})
 				)
 			)
@@ -115,7 +115,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 								backlinks: { assignment: ids.assignment },
 							})
 						)
-						expect(viaAssignment.namedIds.unionRefused).toBeDefined()
+						expect(viaAssignment.ids.unionRefused).toBeDefined()
 
 						const viaScheduled = yield* store.append(
 							DraftEventChain.create(registry).add("unionRefused", {
@@ -124,7 +124,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 								backlinks: { assignment: ids.scheduled },
 							})
 						)
-						expect(viaScheduled.namedIds.unionRefused).toBeDefined()
+						expect(viaScheduled.ids.unionRefused).toBeDefined()
 					})
 				)
 			)

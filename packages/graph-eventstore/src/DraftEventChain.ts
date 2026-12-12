@@ -476,8 +476,8 @@ export class DraftEventChain<
 	 * - existing `EventIdBrand` values
 	 *
 	 * A named node can be referenced by later nodes and appears in the append
-	 * result's `namedIds`. An anonymous node is appended and persisted like any
-	 * other, but nothing can reference it and it has no `namedIds` entry: for
+	 * result's `ids`. An anonymous node is appended and persisted like any
+	 * other, but nothing can reference it and it has no `ids` entry: for
 	 * side-effect events (an audit entry) in the same causal sequence.
 	 */
 	add<
@@ -836,7 +836,7 @@ type TagOfName<C, Name> = C extends unknown
 
 /**
  * The names an indexed concat defines: each chain's names as the
- * `"<index>:<name>"` keys the stores' `namedIds` carry (B29).
+ * `"<index>:<name>"` keys the stores' `ids` carry (B29).
  */
 type IndexedDefined<C> =
 	Simplify<{
@@ -916,8 +916,8 @@ function indexNode<EReg extends SealedEventRegistry>(
  * - `"indexed"`: each chain's names are renamed `"<index>:<name>"`, so two
  *   chains may define the same name and each resolves its own refs. The
  *   result defines the renamed names, which are the keys of the append's
- *   `namedIds` (`"0:stop"`, `"1:stop"`, …); `namedIdsPerChain` reads each
- *   chain's `namedIds` back out of the append's `ids`.
+ *   `ids` (`"0:stop"`, `"1:stop"`, …); `idsPerChain` reads each
+ *   chain's `ids` back out of the append's `all`.
  *
  * Nothing that goes into an event changes, so every id is the one appending
  * each chain separately gives. An empty list throws: it has no registry.
@@ -925,11 +925,11 @@ function indexNode<EReg extends SealedEventRegistry>(
  * @example
  * ```typescript
  * const merged = DraftEventChain.concat([chain1, chain2, chain3])
- * const { namedIds } = yield* store.append(merged)
+ * const { ids } = yield* store.append(merged)
  *
  * const chains = stops.map(stopChainFor)
- * const { ids } = yield* store.append(DraftEventChain.concat(chains, { names: "indexed" }))
- * const perStop = DraftEventChain.namedIdsPerChain(chains, ids) // [{ vehicleStopped }, …]
+ * const { all } = yield* store.append(DraftEventChain.concat(chains, { names: "indexed" }))
+ * const perStop = DraftEventChain.idsPerChain(chains, all) // [{ vehicleStopped }, …]
  * ```
  */
 const concatChains = <
@@ -995,11 +995,11 @@ const concatChains = <
 }
 
 /**
- * Each chain's `namedIds`, read out of the `ids` of appending
+ * Each chain's `ids`, read out of the `all` of appending
  * `concat(chains, { names: "indexed" })` (the same `chains`, in the same order).
  */
 // `any` for the same invariance reason as `AnyChain` above.
-const namedIdsOfChains = <
+const idsOfChains = <
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
 	C extends DraftEventChain<any, any, any, any>,
 >(
@@ -1011,7 +1011,7 @@ const namedIdsOfChains = <
 	const total = chains.reduce((n, chain) => n + chain.nodes.length, 0)
 	if (total !== ids.length) {
 		throw new Error(
-			`DraftEventChain.namedIdsPerChain: the chains hold ${total} events, the append returned ${ids.length} ids`
+			`DraftEventChain.idsPerChain: the chains hold ${total} events, the append returned ${ids.length} ids`
 		)
 	}
 	// `Object.fromEntries` rebuilds a plain index-signature `Record<string,
@@ -1074,7 +1074,7 @@ export namespace DraftEventChain {
 	export type InferRequired<T> = RequiredOf<T>
 
 	/**
-	 * The return type of append()'s namedIds for a given Defined map.
+	 * The return type of append()'s ids for a given Defined map.
 	 * Maps each node name to its resolved EventIdBrand.
 	 *
 	 * @example
@@ -1101,6 +1101,6 @@ export namespace DraftEventChain {
 	 */
 	export const concat = concatChains
 
-	/** Each chain's namedIds out of the ids of an indexed `concat`'s append; see `namedIdsOfChains`. */
-	export const namedIdsPerChain = namedIdsOfChains
+	/** Each chain's ids out of the `all` of an indexed `concat`'s append; see `idsOfChains`. */
+	export const idsPerChain = idsOfChains
 }

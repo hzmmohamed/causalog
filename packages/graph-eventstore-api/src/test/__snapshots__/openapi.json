@@ -22,18 +22,18 @@
 									"type": "object",
 									"properties": {
 										"ids": {
-											"type": "array",
-											"items": {
-												"type": "string"
-											}
-										},
-										"namedIds": {
 											"type": "object",
 											"additionalProperties": {
 												"type": "string"
 											}
 										},
-										"insertedIds": {
+										"all": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"appended": {
 											"type": "array",
 											"items": {
 												"type": "string"
@@ -55,8 +55,8 @@
 									},
 									"required": [
 										"ids",
-										"namedIds",
-										"insertedIds",
+										"all",
+										"appended",
 										"position"
 									],
 									"additionalProperties": false
@@ -153,18 +153,18 @@
 									"type": "object",
 									"properties": {
 										"ids": {
-											"type": "array",
-											"items": {
-												"type": "string"
-											}
-										},
-										"namedIds": {
 											"type": "object",
 											"additionalProperties": {
 												"type": "string"
 											}
 										},
-										"insertedIds": {
+										"all": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"appended": {
 											"type": "array",
 											"items": {
 												"type": "string"
@@ -186,8 +186,8 @@
 									},
 									"required": [
 										"ids",
-										"namedIds",
-										"insertedIds",
+										"all",
+										"appended",
 										"position"
 									],
 									"additionalProperties": false
@@ -284,18 +284,18 @@
 									"type": "object",
 									"properties": {
 										"ids": {
-											"type": "array",
-											"items": {
-												"type": "string"
-											}
-										},
-										"namedIds": {
 											"type": "object",
 											"additionalProperties": {
 												"type": "string"
 											}
 										},
-										"insertedIds": {
+										"all": {
+											"type": "array",
+											"items": {
+												"type": "string"
+											}
+										},
+										"appended": {
 											"type": "array",
 											"items": {
 												"type": "string"
@@ -319,8 +319,8 @@
 									},
 									"required": [
 										"ids",
-										"namedIds",
-										"insertedIds",
+										"all",
+										"appended",
 										"position",
 										"reply"
 									],

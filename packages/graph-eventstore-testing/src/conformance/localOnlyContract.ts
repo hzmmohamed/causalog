@@ -44,7 +44,7 @@ const draftAnswers = Effect.gen(function* () {
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const queue = yield* SyncQueue
-	const { namedIds } = yield* store.append(
+	const { ids } = yield* store.append(
 		DraftEventChain.create(localOnlyRegistry)
 			.add("network", { tag: "Network", payload: { name: "n" }, backlinks: {} })
 			.add("item", (ctx) => ({
@@ -53,7 +53,7 @@ const seed = Effect.gen(function* () {
 				backlinks: { network: ctx.refs.network },
 			}))
 	)
-	return namedIds
+	return ids
 })
 
 const appendDraft = (item: EventIdBrand<"Item">, answer: string) =>
@@ -67,7 +67,7 @@ const appendDraft = (item: EventIdBrand<"Item">, answer: string) =>
 				}))
 				.provide({ item })
 		)
-	).pipe(Effect.map((r) => r.namedIds.draft))
+	).pipe(Effect.map((r) => r.ids.draft))
 
 const defectMessage = (exit: Exit.Exit<unknown, unknown>): string =>
 	Exit.isFailure(exit)

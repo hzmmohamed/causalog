@@ -252,7 +252,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						.provide({ loan: remoteResponses.ids.loan as any })
 
 					const result = yield* store.append(returnChain)
-					expect(result.namedIds.returned).toBeDefined()
+					expect(result.ids.returned).toBeDefined()
 
 					// The return should be in pending (local, unsynced)
 					const pending = yield* pendingEvents
@@ -296,7 +296,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						})
 
 					const result = yield* store.append(chain)
-					return result.namedIds
+					return result.ids
 				}).pipe(Effect.provide(storeALayer))
 
 				// ── Step 2: Replicate store A → store B ──
@@ -337,7 +337,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						})
 
 					const result = yield* store.append(chain)
-					return result.namedIds.loan
+					return result.ids.loan
 				}).pipe(Effect.provide(storeBLayer))
 
 				// ── Step 4: Replicate store B loan → store A ──
@@ -390,8 +390,8 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					})
 					.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 				const userResult = yield* store.append(userChain)
-				const userId = userResult.namedIds.user
-				const bookId = userResult.namedIds.book
+				const userId = userResult.ids.user
+				const bookId = userResult.ids.book
 
 				// Submit a batch: a loan chain that references the member and the book
 				const now = yield* DateTime.now
@@ -449,8 +449,8 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						})
 						.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 				)
-				const userId = userResult.namedIds.user
-				const bookId = userResult.namedIds.book
+				const userId = userResult.ids.user
+				const bookId = userResult.ids.book
 
 				// The production shape: hashed over an x.5 ms instant, sent as the
 				// whole ms the wire carries. Built the old way (fraction included) so
@@ -507,8 +507,8 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					})
 					.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 				const userResult = yield* store.append(userChain)
-				const userId = userResult.namedIds.user
-				const bookId = userResult.namedIds.book
+				const userId = userResult.ids.user
+				const bookId = userResult.ids.book
 
 				const now = yield* DateTime.now
 

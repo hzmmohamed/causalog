@@ -73,13 +73,13 @@ describePg("Postgres append's parent cache", () => {
 	it.effect("reads an external parent once; later appends take it from the cache", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
-			const { namedIds } = yield* store.append(orgAndProject)
+			const { ids: byName } = yield* store.append(orgAndProject)
 			// The chain's own new events are never cached: the first child reads its parent.
-			const first = yield* parentReads(store.append(trip(namedIds.project, 2)))
+			const first = yield* parentReads(store.append(trip(byName.project, 2)))
 			expect(first.reads).toBe(1)
-			const second = yield* parentReads(store.append(trip(namedIds.project, 3)))
+			const second = yield* parentReads(store.append(trip(byName.project, 3)))
 			expect(second.reads).toBe(0)
-			const third = yield* parentReads(store.append(trip(namedIds.project, 4)))
+			const third = yield* parentReads(store.append(trip(byName.project, 4)))
 			expect(third.reads).toBe(0)
 		}).pipe(Effect.provide(storeOn("parent_cache_hit_events")))
 	)
@@ -89,17 +89,17 @@ describePg("Postgres append's parent cache", () => {
 			// Warm: the parent cached by an earlier child, then the child of interest.
 			const warm = yield* Effect.gen(function* () {
 				const store = yield* EventStore
-				const { namedIds } = yield* store.append(orgAndProject)
-				yield* store.append(trip(namedIds.project, 2))
-				const { result, reads } = yield* parentReads(store.append(trip(namedIds.project, 3)))
-				return { reads, row: yield* storedRow("parent_cache_warm_events", result.ids[0]!) }
+				const { ids: byName } = yield* store.append(orgAndProject)
+				yield* store.append(trip(byName.project, 2))
+				const { result, reads } = yield* parentReads(store.append(trip(byName.project, 3)))
+				return { reads, row: yield* storedRow("parent_cache_warm_events", result.all[0]!) }
 			}).pipe(Effect.provide(storeOn("parent_cache_warm_events")))
 			// Cold: the same child, its parent read from the table.
 			const cold = yield* Effect.gen(function* () {
 				const store = yield* EventStore
-				const { namedIds } = yield* store.append(orgAndProject)
-				const { result, reads } = yield* parentReads(store.append(trip(namedIds.project, 3)))
-				return { reads, row: yield* storedRow("parent_cache_cold_events", result.ids[0]!) }
+				const { ids: byName } = yield* store.append(orgAndProject)
+				const { result, reads } = yield* parentReads(store.append(trip(byName.project, 3)))
+				return { reads, row: yield* storedRow("parent_cache_cold_events", result.all[0]!) }
 			}).pipe(Effect.provide(storeOn("parent_cache_cold_events")))
 			expect(warm.reads).toBe(0)
 			expect(cold.reads).toBe(1)
@@ -112,11 +112,11 @@ describePg("Postgres append's parent cache", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const sql = yield* SqlClient.SqlClient
-			const { namedIds } = yield* store.append(orgAndProject)
+			const { ids: byName } = yield* store.append(orgAndProject)
 			// In a caller's transaction: a parent written in it, read by the next
 			// append, then the whole transaction rolled back.
 			const rolledBack = yield* Effect.gen(function* () {
-				const { namedIds: ids } = yield* store.append(trip(namedIds.project, 2))
+				const { ids: ids } = yield* store.append(trip(byName.project, 2))
 				yield* store.append(
 					DraftEventChain.create(stressRegistry).add({
 						tag: "Survey",
@@ -133,21 +133,21 @@ describePg("Postgres append's parent cache", () => {
 			)
 			expect(rolledBack).toBeDefined()
 			// The trip is gone, and its metadata was not cached: the read happens again.
-			const again = yield* parentReads(store.append(trip(namedIds.project, 2)))
-			expect(again.result.ids[0]).toBe(rolledBack)
+			const again = yield* parentReads(store.append(trip(byName.project, 2)))
+			expect(again.result.all[0]).toBe(rolledBack)
 			const child = yield* parentReads(
 				store.append(
 					DraftEventChain.create(stressRegistry).add({
 						tag: "Survey",
 						payload: {},
-						backlinks: { trip: again.result.ids[0] as EventIdBrand<"Trip"> },
+						backlinks: { trip: again.result.all[0] as EventIdBrand<"Trip"> },
 						occurredAt: at(3),
 					})
 				)
 			)
 			expect(child.reads).toBe(1)
 			expect(
-				(yield* storedRow("parent_cache_rollback_events", child.result.ids[0]!))?.flat_ids
+				(yield* storedRow("parent_cache_rollback_events", child.result.all[0]!))?.flat_ids
 			).toHaveLength(3)
 		}).pipe(Effect.provide(storeOn("parent_cache_rollback_events")))
 	)
@@ -155,17 +155,17 @@ describePg("Postgres append's parent cache", () => {
 	it.effect("concurrent appends off one parent all write its closure", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
-			const { namedIds } = yield* store.append(orgAndProject)
+			const { ids: byName } = yield* store.append(orgAndProject)
 			const results = yield* Effect.forEach(
 				Array.from({ length: 12 }, (_, i) => i + 2),
-				(minute) => store.append(trip(namedIds.project, minute)),
+				(minute) => store.append(trip(byName.project, minute)),
 				{ concurrency: 6 }
 			)
 			const rows = yield* Effect.forEach(results, (r) =>
-				storedRow("parent_cache_concurrent_events", r.ids[0]!)
+				storedRow("parent_cache_concurrent_events", r.all[0]!)
 			)
 			expect(rows.map((row) => [...(row?.flat_ids as ReadonlyArray<string>)].sort())).toEqual(
-				rows.map(() => [namedIds.org, namedIds.project].sort())
+				rows.map(() => [byName.org, byName.project].sort())
 			)
 		}).pipe(Effect.provide(storeOn("parent_cache_concurrent_events")))
 	)

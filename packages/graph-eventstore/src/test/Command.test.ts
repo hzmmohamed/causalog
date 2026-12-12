@@ -57,12 +57,12 @@ const LoanBook = Command.make("LoanBook", {
 /** A book and a member. */
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(
+	const { ids } = yield* store.append(
 		DraftEventChain.create(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 			.add("mary", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 	)
-	return namedIds
+	return ids
 })
 
 describe("Command.make(name, { … }) (AE05)", () => {
@@ -165,7 +165,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 			expect(returned._tag).toBe("Success")
 			const success = returned._tag === "Success" ? returned.success : undefined
 			expect(success?.reply.loan).toBeDefined()
-			expect(success?.reply.loan).not.toBe(success?.namedIds.return)
+			expect(success?.reply.loan).not.toBe(success?.ids.return)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 

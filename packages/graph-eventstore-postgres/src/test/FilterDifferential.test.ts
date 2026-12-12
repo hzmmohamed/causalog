@@ -122,7 +122,7 @@ const appendAll = (events: ReadonlyArray<Planned>) =>
 					occurredAt: DateTime.makeUnsafe(e.occurredAt),
 				} as never)
 			)
-			const id = String((result.namedIds as Record<string, string>)["e"])
+			const id = String((result.ids as Record<string, string>)["e"])
 			const parents = Object.entries(e.parents).map(([k, i]) => [k, stored[i]!] as const)
 			stored.push({
 				id,

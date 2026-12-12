@@ -29,7 +29,7 @@ type Client = Api.InProcessClient<Rpcs, any>
 const scenario = (client: Client) =>
 	Effect.gen(function* () {
 		const added = yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })
-		const { book, member } = added.namedIds
+		const { book, member } = added.ids
 		const loaned = yield* client.LoanBook({ book, member })
 		const refused = yield* Effect.flip(client.LoanBook({ book, member }))
 		const invalid = yield* Effect.flip(client.LoanBook({ book: 42, member } as never))
@@ -37,8 +37,8 @@ const scenario = (client: Client) =>
 		const loans = yield* client.LoansOf({ book })
 		const titles = yield* client.Titles({})
 		return {
-			added: { ids: added.ids.length, inserted: added.insertedIds.length, reply: added.reply },
-			loaned: { ids: loaned.ids.length, position: typeof loaned.position, reply: loaned.reply },
+			added: { ids: added.all.length, inserted: added.appended.length, reply: added.reply },
+			loaned: { ids: loaned.all.length, position: typeof loaned.position, reply: loaned.reply },
 			refused: {
 				tag: refused._tag,
 				status: httpStatusOf(refused),
@@ -104,9 +104,9 @@ describe("Api clients (U01)", () => {
 		Effect.gen(function* () {
 			const fetch = yield* serve
 			const client = yield* Api.clientHttp(LibraryApi, { baseUrl: "http://library.test", fetch })
-			const { namedIds } = yield* client.AddBook({ title: "Metis", member: "Mary" })
-			yield* client.LoanBook({ book: namedIds.book, member: namedIds.member })
-			const refused = yield* Effect.flip(client.LoanBook({ book: namedIds.book, member: namedIds.member }))
+			const { ids: byName } = yield* client.AddBook({ title: "Metis", member: "Mary" })
+			yield* client.LoanBook({ book: byName.book, member: byName.member })
+			const refused = yield* Effect.flip(client.LoanBook({ book: byName.book, member: byName.member }))
 			expect(refused.constructor.name).toBe("RequirementFailed")
 			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
 		}).pipe(Effect.scoped)

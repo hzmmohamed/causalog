@@ -184,8 +184,8 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 		it.effect("appending the same chain twice returns the same ids and stores it once", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				const first = (yield* store.append(libraryAtT0)).namedIds
-				const second = (yield* store.append(libraryAtT0)).namedIds
+				const first = (yield* store.append(libraryAtT0)).ids
+				const second = (yield* store.append(libraryAtT0)).ids
 				expect(second).toEqual(first)
 				const count = (tag: "BookAdded" | "MemberRegistered" | "BookLoaned") =>
 					store.count(makeLineageEventFilter(libraryRegistry, tag))
@@ -200,20 +200,20 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 		it.effect("an event's id is its content's hash, the same literal on every store", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				const { namedIds } = yield* store.append(
+				const { ids: byName } = yield* store.append(
 					libraryAtT0
 				)
-				expect(namedIds.book).toBe(BOOK_AT_T0)
-				expect(namedIds.loan).toBe(
+				expect(byName.book).toBe(BOOK_AT_T0)
+				expect(byName.loan).toBe(
 					hashEvent({
 						tag: "BookLoaned",
 						payload: {},
 						occurredAt: at(T0),
-						backlinks: { book: namedIds.book, member: namedIds.member },
+						backlinks: { book: byName.book, member: byName.member },
 					})
 				)
-				const read = yield* store.getById(namedIds.loan)
-				expect(read.id).toBe(namedIds.loan)
+				const read = yield* store.getById(byName.loan)
+				expect(read.id).toBe(byName.loan)
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
 	})

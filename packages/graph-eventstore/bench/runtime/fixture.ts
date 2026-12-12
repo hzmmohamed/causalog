@@ -35,7 +35,7 @@ export type AnyChain = any
 export const appendChain = (chain: AnyChain) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		return yield* (store.append(chain) as Effect.Effect<{ readonly namedIds: Record<string, string> }, unknown>)
+		return yield* (store.append(chain) as Effect.Effect<{ readonly ids: Record<string, string> }, unknown>)
 	})
 
 /** A run-wide prefix, so payloads (and so ids) never repeat across runs on one database. */
@@ -109,7 +109,7 @@ export const seed = (n: number) =>
 					const end = Math.min(count, start + 100)
 					for (let i = start; i < end; i++) chain = add(chain, i)
 					const result = yield* appendChain(chain)
-					for (let i = start; i < end; i++) ids.push(result.namedIds[`e${i}`])
+					for (let i = start; i < end; i++) ids.push(result.ids[`e${i}`])
 				}
 				return ids
 			})

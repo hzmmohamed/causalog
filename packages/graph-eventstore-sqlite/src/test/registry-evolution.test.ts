@@ -156,7 +156,7 @@ describe("addBacklink: read-time migration", () => {
 	it.effect("a new event carrying the key is never migrated", () =>
 		Effect.gen(function* () {
 			const store = yield* seed
-			const { namedIds } = yield* store.append(
+			const { ids: byName } = yield* store.append(
 				DraftEventChain.create(registry).add("trip", {
 					tag: "TripObserved",
 					payload: { count: 1 },
@@ -166,9 +166,9 @@ describe("addBacklink: read-time migration", () => {
 					},
 				})
 			)
-			const trip = (yield* store.getById(namedIds.trip)) as unknown as Trip
+			const trip = (yield* store.getById(byName.trip)) as unknown as Trip
 			expect(trip.parents.network).toBe(network.id)
-			expect((yield* storedFormOf(namedIds.trip)).parents).toEqual({
+			expect((yield* storedFormOf(byName.trip)).parents).toEqual({
 				route: route.id,
 				network: network.id,
 			})

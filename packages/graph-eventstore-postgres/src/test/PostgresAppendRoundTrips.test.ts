@@ -88,8 +88,8 @@ describePg("Postgres append: round trips (T18)", () => {
 	it.effect("a stored parent read from the table: the lock goes with that read, then insert + MAX", () =>
 		Effect.gen(function* () {
 			const events = yield* EventStore
-			const { namedIds } = yield* events.append(orgAndProject)
-			const { spans } = yield* roundTrips(events.append(trip(namedIds.project, 2)))
+			const { ids } = yield* events.append(orgAndProject)
+			const { spans } = yield* roundTrips(events.append(trip(ids.project, 2)))
 			expect(spans.length, spans.join(", ")).toBe(4)
 		}).pipe(Effect.provide(store))
 	)
@@ -97,12 +97,12 @@ describePg("Postgres append: round trips (T18)", () => {
 	it.effect("validated against a context: the lock goes with the conflict read, then the parents read", () =>
 		Effect.gen(function* () {
 			const events = yield* EventStore
-			const { namedIds } = yield* events.append(orgAndProject)
+			const { ids } = yield* events.append(orgAndProject)
 			const context = yield* events.captureContext({
 				trips: tripsFilter(),
 			})
 			const { spans } = yield* roundTrips(
-				events.append(trip(namedIds.project, 3), { validatedAgainst: context })
+				events.append(trip(ids.project, 3), { validatedAgainst: context })
 			)
 			expect(spans.length, spans.join(", ")).toBe(5)
 		}).pipe(Effect.provide(store))
@@ -114,11 +114,11 @@ describePg("Postgres append: round trips (T18)", () => {
 			const sql = yield* SqlClient.SqlClient
 			const first = yield* events.append(orgAndProject)
 			const again = yield* events.append(orgAndProject)
-			const second = yield* events.append(trip(first.namedIds.project, 4))
+			const second = yield* events.append(trip(first.ids.project, 4))
 			const pending = yield* sql<{ n: string }>`SELECT COUNT(*) AS n FROM ${sql(`${TABLE}_sync_status`)}`
 			expect({
-				firstInserted: first.insertedIds.length,
-				againInserted: again.insertedIds.length,
+				firstInserted: first.appended.length,
+				againInserted: again.appended.length,
 				againSequence: again.position === first.position,
 				secondAfter: seqOf(second.position) > seqOf(first.position),
 				pending: Number(pending[0].n),

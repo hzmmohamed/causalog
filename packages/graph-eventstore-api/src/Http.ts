@@ -12,7 +12,8 @@
  * Endpoints (all `POST`, JSON in and out):
  *
  * - `/commands/{name}`: the command's encoded input as the body; answers
- *   `{ ids, namedIds, insertedIds, position, reply }`.
+ *   `{ ids, all, appended, position, reply }` (`ids` by the name given in the
+ *   chain, `all` in chain order, `appended` those this call stored).
  * - `/queries/{name}`: the query's encoded parameters as the body; answers
  *   `{ value, frontier }`.
  * - `GET /openapi.json`: the document (`openApi`).

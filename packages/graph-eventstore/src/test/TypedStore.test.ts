@@ -37,25 +37,25 @@ describe("EventStore.for(registry)", () => {
 	it.effect("infers events, tags and filters from the store", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore.for(registry)
-			const { namedIds } = yield* store.append(seed)
-			expectTypeOf(namedIds.loan).toEqualTypeOf<EventIdBrand<"BookLoaned">>()
+			const { ids } = yield* store.append(seed)
+			expectTypeOf(ids.loan).toEqualTypeOf<EventIdBrand<"BookLoaned">>()
 
-			const loan = yield* store.getById(namedIds.loan, "BookLoaned")
+			const loan = yield* store.getById(ids.loan, "BookLoaned")
 			expectTypeOf(loan.payload).toEqualTypeOf<{ readonly days: number }>()
 			expect(loan.payload.days).toBe(14)
 
-			const any = yield* store.getById(namedIds.book)
+			const any = yield* store.getById(ids.book)
 			expectTypeOf(any.tag).toEqualTypeOf<"BookAdded" | "BookLoaned">()
 
-			const loans = makeLineageEventFilter(registry, "BookLoaned", { lineage: { BookAdded: [namedIds.book] } })
+			const loans = makeLineageEventFilter(registry, "BookLoaned", { lineage: { BookAdded: [ids.book] } })
 			const context = yield* store.captureContext({ loans })
 			const read = yield* Stream.runCollect(context.streams.loans)
 			expectTypeOf(read[0]!.payload).toEqualTypeOf<{ readonly days: number }>()
-			expect(read.map((event) => event.id)).toEqual([namedIds.loan])
+			expect(read.map((event) => event.id)).toEqual([ids.loan])
 			expect(yield* store.count(loans)).toBe(1)
 
 			// @ts-expect-error -- a tag the registry does not declare
-			store.getById(namedIds.book, "MemberRegistered")
+			store.getById(ids.book, "MemberRegistered")
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
@@ -74,9 +74,9 @@ describe("EventStore.for(registry)", () => {
 			// @ts-expect-error -- the untyped store refuses it too
 			const refusedUntyped = () => untyped.append(open)
 			expect(refusedUntyped).toBeTypeOf("function")
-			const { namedIds } = yield* store.append(seed)
-			const appended = yield* store.append(open.provide({ book: namedIds.book }))
-			expect(appended.insertedIds).toHaveLength(1)
+			const { ids } = yield* store.append(seed)
+			const appended = yield* store.append(open.provide({ book: ids.book }))
+			expect(appended.appended).toHaveLength(1)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
@@ -87,8 +87,8 @@ describe("EventStore.for(registry)", () => {
 			expect(typed).toBe(untyped)
 			const reader = yield* EventStoreReader.for(registry)
 			const writer = yield* EventStoreWriter.for(registry)
-			const { namedIds } = yield* writer.append(seed)
-			const book = yield* reader.getById(namedIds.book, "BookAdded")
+			const { ids } = yield* writer.append(seed)
+			const book = yield* reader.getById(ids.book, "BookAdded")
 			expectTypeOf(book.payload).toEqualTypeOf<{ readonly title: string }>()
 			expect(book.payload.title).toBe("Seeing Like a State")
 		}).pipe(Effect.provide(Memory.layer(registry)))

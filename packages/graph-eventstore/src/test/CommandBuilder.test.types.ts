@@ -52,7 +52,7 @@ Command.make("AnonymousUndeclared", {
 			.add((c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } })),
 })
 
-// Declared tags compile, and the result's namedIds are typed by the chain.
+// Declared tags compile, and the result's ids are typed by the chain.
 const declared = Command.make("Declared", {
 	description: "Opens an organization with a project.",
 	offline: true,
@@ -70,11 +70,11 @@ declare const success: Extract<
 		: never,
 	{ _tag: "Success" }
 >["success"]
-const orgId: EventIdBrand<"Organization"> = success.namedIds.org
+const orgId: EventIdBrand<"Organization"> = success.ids.org
 const position: Position = success.position
 const noReply: undefined = success.reply
 // @ts-expect-error -- the chain names no "project" node
-void success.namedIds.project
+void success.ids.project
 void orgId
 void position
 void noReply

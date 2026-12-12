@@ -74,7 +74,7 @@ const appendPlan = (plan: ReadonlyArray<PlannedEvent>) =>
 					occurredAt: DateTime.makeUnsafe(event.occurredAtMs),
 				} as never)
 			)
-			ids.push(String((result.namedIds as Record<string, string>).e))
+			ids.push(String((result.ids as Record<string, string>).e))
 		}
 		return ids
 	})

@@ -141,7 +141,7 @@ describe("A requirement of another registry (R04)", () => {
 			Effect.gen(function* () {
 				const issued = yield* issue.execute({ serial: "S-1" })
 				if (Result.isFailure(issued)) return expect.fail("issue refused")
-				const deviceIssue = issued.success.namedIds.issue
+				const deviceIssue = issued.success.ids.issue
 
 				const held = yield* scan.execute({ deviceIssue, at: "depot" })
 				expect(Result.isSuccess(held)).toBe(true)

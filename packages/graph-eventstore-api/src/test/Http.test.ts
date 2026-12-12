@@ -76,6 +76,15 @@ describe("Http (U02)", () => {
 		await expect(`${JSON.stringify(document, null, "\t")}\n`).toMatchFileSnapshot("./__snapshots__/openapi.json")
 	})
 
+	it("documents a command's answer: ids by name, all in chain order, appended, position", () => {
+		const document = Http.openApi(LibraryApi) as unknown as Json
+		const schema = document.paths["/commands/AddBook"].post.responses["200"].content["application/json"].schema
+		expect(schema.required).toEqual(["ids", "all", "appended", "position"])
+		expect(schema.properties.ids).toEqual({ type: "object", additionalProperties: { type: "string" } })
+		expect(schema.properties.all).toEqual({ type: "array", items: { type: "string" } })
+		expect(schema.properties.appended).toEqual({ type: "array", items: { type: "string" } })
+	})
+
 	it("documents only the exposed commands and queries, with their descriptions and catalogue statuses", () => {
 		const document = Http.openApi(LibraryApi) as unknown as Json
 		expect(Object.keys(document.paths).sort()).toEqual([
@@ -124,7 +133,7 @@ describe("Http (U02)", () => {
 			expect(answer.status).toBe(200)
 			const documented = resolve(document, operation.responses["200"].content["application/json"].schema)
 			for (const key of documented.required) expect(answer.body).toHaveProperty(key)
-			expect(answer.body.ids).toHaveLength(2)
+			expect(answer.body.all).toHaveLength(2)
 
 			const query = document.paths["/queries/Titles"].post
 			const titles = yield* post("/queries/Titles", sample(document, query.requestBody.content["application/json"].schema, "field"))
@@ -138,12 +147,16 @@ describe("Http (U02)", () => {
 			const { call, post } = yield* serve
 			const added = yield* post("/commands/AddBook", { title: "Seeing Like a State", member: "Mary" })
 			expect(added.status).toBe(200)
-			expect(added.body.insertedIds).toHaveLength(2)
-			const { book, member } = added.body.namedIds
+			// `ids` by the name given in the chain, `all` in chain order, `appended` what this call stored.
+			const { book, member } = added.body.ids
+			expect(added.body.all).toEqual([book, member])
+			expect(added.body.appended).toEqual([book, member])
+
 
 			const loaned = yield* post("/commands/LoanBook", { book, member })
 			expect(loaned.status).toBe(200)
-			expect(loaned.body.ids).toHaveLength(1)
+			expect(loaned.body.all).toHaveLength(1)
+			expect(Object.keys(loaned.body.ids)).toEqual(["loan"])
 
 			const refused = yield* post("/commands/LoanBook", { book, member })
 			expect(refused.status).toBe(409)

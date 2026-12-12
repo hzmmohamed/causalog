@@ -23,15 +23,15 @@ type Client = RpcClient.RpcClient<Api.RpcsOf<typeof LibraryApi>, RpcClientError.
 const scenario = (client: Client) =>
 	Effect.gen(function* () {
 		const added = yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })
-		const { book, member } = added.namedIds
+		const { book, member } = added.ids
 		const loaned = yield* client.LoanBook({ book, member })
 		const refused = yield* Effect.flip(client.LoanBook({ book, member }))
 		const invalid = yield* Effect.flip(client.LoanBook({ book: 42, member } as never))
 		const loans = yield* client.LoansOf({ book })
 		const titles = yield* client.Titles({})
 		return {
-			added: { ids: added.ids.length, inserted: added.insertedIds.length },
-			loaned: { ids: loaned.ids.length, position: typeof loaned.position },
+			added: { ids: added.all.length, inserted: added.appended.length },
+			loaned: { ids: loaned.all.length, position: typeof loaned.position },
 			refused,
 			invalid,
 			loans: loans.value,
@@ -111,12 +111,12 @@ describe("Api.make (U01)", () => {
 	it.effect("LoanBook's rule is a condition on OpenLoans, and the same query runs alone (Q04)", () =>
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(LibraryApi.group)
-			const { book, member } = (yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })).namedIds
+			const { book, member } = (yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })).ids
 			const loaned = yield* client.LoanBook({ book, member })
 			const refused = yield* Effect.flip(client.LoanBook({ book, member }))
 			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
 			const open = yield* Queries.run(OpenLoans, { book: book as EventIdBrand<"BookAdded"> })
-			expect(open.value).toEqual([loaned.namedIds.loan])
+			expect(open.value).toEqual([loaned.ids.loan])
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))

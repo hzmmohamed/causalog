@@ -38,14 +38,14 @@ export const describePositionContract = (subject: ConformanceStore) =>
 
 		const ledger = Effect.gen(function* () {
 			const store = yield* EventStore
-			const { namedIds } = yield* store.append(
+			const { ids } = yield* store.append(
 				DraftEventChain.create(positionRegistry).add("ledger", {
 					tag: "Ledger",
 					payload: { name: "main" },
 					backlinks: {},
 				})
 			)
-			return namedIds.ledger
+			return ids.ledger
 		})
 
 		const entry = (ledgerId: EventIdBrand<"Ledger">, amount: number) =>
@@ -104,7 +104,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				const second = yield* entry(ledgerId, 2)
 				yield* entry(ledgerId, 3)
 				const read = Array.from(yield* Stream.runCollect(yield* store.query(entries(ledgerId))))
-				const byId = yield* store.getById(String(second.ids[0]))
+				const byId = yield* store.getById(String(second.all[0]))
 				// The same event, read two ways, at the same place in the store.
 				expect(byId.stored.position).toBe(read[1]!.stored.position)
 				// The position of the event an append wrote is the append's position.

@@ -106,7 +106,7 @@ describe("InMemoryProjector over the memory store", () => {
 			const afterArrival = handlerCalls
 
 			// A rewrite of Bob's metadata: must NOT refold.
-			yield* Effect.flatMap(SyncQueue, (q) => q.recordSyncOutcome([bob.namedIds.user], { _tag: "Synced" }))
+			yield* Effect.flatMap(SyncQueue, (q) => q.recordSyncOutcome([bob.ids.user], { _tag: "Synced" }))
 			yield* Effect.sleep("200 millis")
 			expect(handlerCalls).toBe(afterArrival)
 		}).pipe(Effect.provide(storeLayer()))
