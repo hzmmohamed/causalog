@@ -170,7 +170,7 @@ const append = (chains: ReadonlyArray<DraftEventChain<typeof registry, {}, {}, a
 	Effect.flatMap(EventStore, (store) =>
 		Effect.map(
 			store.append(DraftEventChain.concat(chains)),
-			(r) => r.ids as ReadonlyArray<string>
+			(r) => r.all as ReadonlyArray<string>
 		)
 	)
 

@@ -38,7 +38,7 @@ const resultLine = (outcome: Outcome, surface: "HTTP" | "MCP"): Line => {
 	if (outcome._tag === "Appended")
 		return surface === "HTTP"
 			? [{ text: `→ 200  graph-commit-token: <position ${outcome.position}>`, kind: "muted" }]
-			: [{ text: `→ result: { namedIds, position: <position ${outcome.position}> }`, kind: "muted" }]
+			: [{ text: `→ result: { ids, all, appended, position: <position ${outcome.position}> }`, kind: "muted" }]
 	const failure = `{"_tag":"RequirementFailed","errorTypeName":"${outcome.errorTypeName}"}`
 	return surface === "HTTP"
 		? [{ text: `→ ${httpStatusOf({ _tag: "RequirementFailed" })}  ${failure}`, kind: "muted" }]

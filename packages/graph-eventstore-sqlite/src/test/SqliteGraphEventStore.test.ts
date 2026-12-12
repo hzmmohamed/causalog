@@ -74,7 +74,7 @@ describe("SQLite store", () => {
 			const store = yield* EventStore
 			const queue = yield* SyncQueue
 			const prunable = yield* Prunable
-			const { ids } = yield* store.append(
+			const { all: ids } = yield* store.append(
 				DraftEventChain.create(registry).add("t", {
 					tag: "Thing",
 					payload: { name: "a" },
@@ -99,10 +99,10 @@ describe("SQLite store", () => {
 			for (let i = 0; i < 25; i++)
 				chain = chain.add(`t${i}`, { tag: "Thing", payload: { name: `n${i}` }, backlinks: {} })
 			const result = yield* (store.append(chain) as Effect.Effect<
-				{ readonly insertedIds: ReadonlyArray<string> },
+				{ readonly appended: ReadonlyArray<string> },
 				unknown
 			>)
-			expect(result.insertedIds).toHaveLength(25)
+			expect(result.appended).toHaveLength(25)
 			expect(yield* sequenced.head.current).toBe(25)
 			const numbers = Array.from(
 				yield* store
@@ -158,7 +158,7 @@ describe("SQLite store", () => {
 				},
 			}
 			const writer = yield* make(withGone)
-			const { ids } = yield* writer.append(
+			const { all: ids } = yield* writer.append(
 				DraftEventChain.create(withGone).add("g", { tag: "Gone", payload: {}, backlinks: {} })
 			)
 			yield* writer.append(

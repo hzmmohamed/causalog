@@ -13,7 +13,7 @@
  * document shows too).
  *
  * A command's tool takes the command's encoded input and answers with what
- * the command's procedure answers (`ids`, `namedIds`, `insertedIds`,
+ * the command's procedure answers (`ids`, `all`, `appended`,
  * `position`, `reply`); a query's tool takes its parameters and answers with
  * `{ value, frontier }`. A query's tool is marked read-only; a command's tool
  * only appends, so it is marked neither read-only nor destructive.

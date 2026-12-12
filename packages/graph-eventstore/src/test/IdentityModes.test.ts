@@ -241,17 +241,17 @@ describe("occurrence events in a store", () => {
 			const store = yield* EventStore
 			const first = yield* store.append(counted())
 			const second = yield* store.append(counted())
-			expect(first.namedIds.c).not.toBe(second.namedIds.c)
+			expect(first.ids.c).not.toBe(second.ids.c)
 
 			const seed = new Uint8Array(32).fill(7)
 			const once = yield* store.append(counted(), { seed })
 			const retried = yield* store.append(counted(), { seed })
-			expect(retried.namedIds.c).toBe(once.namedIds.c)
-			expect(retried.insertedIds).toEqual([])
+			expect(retried.ids.c).toBe(once.ids.c)
+			expect(retried.appended).toEqual([])
 
 			// The stored payload keeps its nonce and decodes; the id re-hashes from it.
-			const node = yield* store.getById(once.namedIds.c)
-			expect((yield* storedFormOf(once.namedIds.c)).encodedPayload).toEqual({ count: 1, $nonce: deriveOccurrenceNonce(seed, "MicrobusCounted", 0) })
+			const node = yield* store.getById(once.ids.c)
+			expect((yield* storedFormOf(once.ids.c)).encodedPayload).toEqual({ count: 1, $nonce: deriveOccurrenceNonce(seed, "MicrobusCounted", 0) })
 			expect(node.payload.count).toBe(1)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)

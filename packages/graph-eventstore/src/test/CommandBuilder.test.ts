@@ -153,21 +153,21 @@ describe("The command pipeline - what execute returns (T32)", () => {
 				const first = yield* cmd.execute({})
 				expect(first._tag).toBe("Success")
 				if (first._tag !== "Success") return
-				const { ids, namedIds, insertedIds, position, reply } = first.success
-				expect(ids).toEqual([namedIds.org, namedIds.project])
-				expect(insertedIds).toEqual(ids)
+				const { ids, all, appended, position, reply } = first.success
+				expect(all).toEqual([ids.org, ids.project])
+				expect(appended).toEqual(all)
 				// The commit token's position: where the append left the store, so a
 				// read bounded by it sees the chain and nothing after.
 				expect(position).toBe((yield* store.captureContext({})).at)
 				expect(reply).toBeUndefined()
-				expect(yield* store.getById(namedIds.project)).toMatchObject({ tag: "Project" })
+				expect(yield* store.getById(ids.project)).toMatchObject({ tag: "Project" })
 
 				// Run again: the same ids, nothing inserted (the chain converged).
 				const again = yield* cmd.execute({})
 				expect(again._tag).toBe("Success")
 				if (again._tag !== "Success") return
-				expect(again.success.namedIds).toEqual(namedIds)
-				expect(again.success.insertedIds).toEqual([])
+				expect(again.success.ids).toEqual(ids)
+				expect(again.success.appended).toEqual([])
 			})
 		)
 	)
@@ -240,14 +240,14 @@ describe("The command pipeline - execution (T34)", () => {
 
 	const seedOrg = Effect.gen(function* () {
 		const store = yield* EventStore
-		const { namedIds } = yield* store.append(
+		const { ids: byName } = yield* store.append(
 			DraftEventChain.create(stressRegistry).add("org", {
 				tag: "Organization",
 				payload: {},
 				backlinks: {},
 			})
 		)
-		return namedIds.org
+		return byName.org
 	})
 
 	const postsOf = (org: string) =>
@@ -487,14 +487,14 @@ describe("The command pipeline - execution (T34)", () => {
 				expect(String(missing)).toContain("does not exist")
 
 				const org = yield* seedOrg
-				const { namedIds } = yield* store.append(
+				const { ids: byName } = yield* store.append(
 					DraftEventChain.create(stressRegistry).add("project", {
 						tag: "Project",
 						payload: {},
 						backlinks: { org },
 					})
 				)
-				const wrongTag = failureOf(yield* byId.execute({ org: namedIds.project }))
+				const wrongTag = failureOf(yield* byId.execute({ org: byName.project }))
 				expect(wrongTag._tag).toBe("SchemaError")
 			})
 		)
@@ -687,7 +687,7 @@ describe("The command pipeline - execution (T34)", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const org = yield* seedOrg
-				const { namedIds } = yield* store.append(
+				const { ids: byName } = yield* store.append(
 					DraftEventChain.create(stressRegistry)
 						.add("project", { tag: "Project", payload: {}, backlinks: { org } })
 						.add("post", { tag: "Post", payload: { title: "p" }, backlinks: { org } })
@@ -722,7 +722,7 @@ describe("The command pipeline - execution (T34)", () => {
 					handle: openOrg,
 				})
 
-				const result = yield* cmd.execute({ project: namedIds.project })
+				const result = yield* cmd.execute({ project: byName.project })
 				expect(result._tag).toBe("Success")
 				expect(resolvedOrgs).toEqual([org])
 			})

@@ -61,7 +61,7 @@ const seed = Effect.gen(function* () {
 					backlinks: {},
 				})
 			),
-			(r) => r.namedIds.network
+			(r) => r.ids.network
 		)
 	)
 	const [n1, n2] = [networks[0]!, networks[1]!]
@@ -81,7 +81,7 @@ const seed = Effect.gen(function* () {
 					occurredAt: DateTime.makeUnsafe(T0 + n * 1_000),
 				})
 			),
-			(r) => r.namedIds.item
+			(r) => r.ids.item
 		)
 	)
 	yield* store.append(

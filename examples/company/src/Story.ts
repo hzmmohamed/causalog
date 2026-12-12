@@ -45,7 +45,8 @@ export type Outcome =
 			readonly _tag: "Appended"
 			readonly call: Call
 			readonly input: Record<string, unknown>
-			readonly ids: ReadonlyArray<string>
+			/** The ids the call stored, in chain order. */
+			readonly appended: ReadonlyArray<string>
 			/** The store position after the call. */
 			readonly position: number
 	  }
@@ -251,12 +252,12 @@ export const snapshots: Effect.Effect<ReadonlyArray<Snapshot>> = Effect.gen(func
 			const input = call.input(ids)
 			const run = yield* Effect.result(runCall(call, ids))
 			if (Result.isSuccess(run)) {
-				for (const id of run.success.insertedIds) {
+				for (const id of run.success.appended) {
 					positions.set(id, positions.size + 1)
 					appended.push(id)
 				}
-				if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(run.success.namedIds)[0]!
-				outcomes.push({ _tag: "Appended", call, input, ids: run.success.insertedIds, position: positions.size })
+				if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(run.success.ids)[0]!
+				outcomes.push({ _tag: "Appended", call, input, appended: run.success.appended, position: positions.size })
 			} else {
 				const failure = run.failure as { requirementName?: string; errorTypeName?: string; message?: string; _tag?: string }
 				outcomes.push({

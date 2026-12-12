@@ -108,7 +108,7 @@ describePg("PostgresGraphEventStore Integration Tests", () => {
 					}))
 
 				const result = yield* store.append(chain)
-				const orgId = result.namedIds.org
+				const orgId = result.ids.org
 
 				const filter = makeLineageEventFilter(stressRegistry, "Project", {
 					lineage: { Organization: [orgId] },
@@ -252,8 +252,8 @@ describePg("Graph Polymorphism", () => {
 					}))
 
 				const result = yield* store.append(chain)
-				const orgId = result.namedIds.org
-				const commentId = result.namedIds.comment
+				const orgId = result.ids.org
+				const commentId = result.ids.comment
 
 				// --- TRAVERSAL ---
 
@@ -289,7 +289,7 @@ describePg("PostgresGraphEventStore concurrency", () => {
 			Effect.gen(function* () {
 				yield* truncate
 				const store = yield* EventStore
-				const { namedIds } = yield* store.append(
+				const { ids: byName } = yield* store.append(
 					DraftEventChain.create(stressRegistry).add("org", {
 						tag: "Organization",
 						payload: {},
@@ -297,7 +297,7 @@ describePg("PostgresGraphEventStore concurrency", () => {
 					})
 				)
 				const posts = makeLineageEventFilter(stressRegistry, "Post", {
-					lineage: { Organization: [namedIds.org] },
+					lineage: { Organization: [byName.org] },
 				})
 				const context = yield* store.captureContext(
 					{ posts }
@@ -311,7 +311,7 @@ describePg("PostgresGraphEventStore concurrency", () => {
 							DraftEventChain.create(stressRegistry).add("post", {
 								tag: "Post",
 								payload: { title },
-								backlinks: { org: namedIds.org },
+								backlinks: { org: byName.org },
 							}),
 							{ validatedAgainst: context }
 						)
@@ -669,7 +669,7 @@ describePg("live: false", () => {
 					limit: 10,
 				})
 				expect(range.items.map((i) => sequenceOf(i.item))).toEqual([head])
-				expect(appended.namedIds.org).toBeDefined()
+				expect(appended.ids.org).toBeDefined()
 
 				const latest = sequenced.head.changes
 				expect(yield* Stream.runCollect(latest)).toEqual([head])
@@ -745,12 +745,12 @@ describePg("readRange per tag", () => {
 				const all = yield* read(10)
 				expect(
 					all.items.map((i) => (i.item instanceof UndecodableEvent ? i.item.eventId : i.item.id))
-				).toEqual([mixed.namedIds.org, mixed.namedIds.p1, mixed.namedIds.p2])
+				).toEqual([mixed.ids.org, mixed.ids.p1, mixed.ids.p2])
 				expect(all.complete).toBe(next)
 				const cut = yield* read(2)
 				expect(
 					cut.items.map((i) => (i.item instanceof UndecodableEvent ? i.item.eventId : i.item.id))
-				).toEqual([mixed.namedIds.org, mixed.namedIds.p1])
+				).toEqual([mixed.ids.org, mixed.ids.p1])
 				expect(cut.complete).toBe(sequenceOf(cut.items[1]!.item))
 			}).pipe(Effect.scoped)
 		)
@@ -843,9 +843,9 @@ describePg("Postgres smaller defects (T08)", () => {
 				let rolledBack = ""
 				let seenTag = ""
 				yield* Effect.gen(function* () {
-					const { namedIds } = yield* store.append(orgChain())
-					const node = yield* store.getById(namedIds.org)
-					rolledBack = namedIds.org
+					const { ids: byName } = yield* store.append(orgChain())
+					const node = yield* store.getById(byName.org)
+					rolledBack = byName.org
 					seenTag = node.tag
 					return yield* Effect.fail("roll back")
 				}).pipe(sql.withTransaction, Effect.ignore)
@@ -860,15 +860,15 @@ describePg("Postgres smaller defects (T08)", () => {
 		it.effect("the cache-hit counter counts hits only", () =>
 			Effect.gen(function* () {
 				const store = yield* freshStore("t08_cache_events")
-				const { namedIds } = yield* store.append(orgChain())
+				const { ids: byName } = yield* store.append(orgChain())
 				const hits = Metric.value(
 					Metric.counter("graph_eventstore_cache_hits_total", { description: "Total cache hits" })
 				).pipe(Effect.map((s) => s.count))
 
 				const before = yield* hits
-				yield* store.getById(namedIds.org)
+				yield* store.getById(byName.org)
 				const afterMiss = yield* hits
-				yield* store.getById(namedIds.org)
+				yield* store.getById(byName.org)
 				const afterHit = yield* hits
 				expect(afterMiss - before).toBe(0)
 				expect(afterHit - afterMiss).toBe(1)
@@ -878,9 +878,9 @@ describePg("Postgres smaller defects (T08)", () => {
 		it.effect("an optimistic lock conflict is not logged as an error", () =>
 			Effect.gen(function* () {
 				const store = yield* freshStore("t08_conflict_events")
-				const { namedIds } = yield* store.append(orgChain())
+				const { ids: byName } = yield* store.append(orgChain())
 				const posts = makeLineageEventFilter(stressRegistry, "Post", {
-					lineage: { Organization: [namedIds.org] },
+					lineage: { Organization: [byName.org] },
 				})
 				const context = yield* store.captureContext(
 					{ posts }
@@ -890,7 +890,7 @@ describePg("Postgres smaller defects (T08)", () => {
 						DraftEventChain.create(stressRegistry).add("post", {
 							tag: "Post",
 							payload: { title },
-							backlinks: { org: namedIds.org },
+							backlinks: { org: byName.org },
 						}),
 						{ validatedAgainst: context }
 					)
@@ -927,8 +927,8 @@ describePg("Postgres smaller defects (T08)", () => {
 						Postgres.layer(stressRegistry, { tableName: table, schema })
 					)
 					const store = Context.get(context, EventStore)
-					const { namedIds } = yield* store.append(orgChain())
-					const node = yield* store.getById(namedIds.org)
+					const { ids: byName } = yield* store.append(orgChain())
+					const node = yield* store.getById(byName.org)
 					expect(node.tag).toBe("Organization")
 				}).pipe(
 					Effect.scoped,

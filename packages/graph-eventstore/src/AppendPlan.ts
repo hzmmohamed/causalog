@@ -15,7 +15,7 @@
  * 8. derive the backlinks pending migrations add (`derivePending`);
  * 9. check path agreements (`enforcePathAgreements`).
  *
- * The plan returns `{ events, namedIds }`; each store keeps its transaction,
+ * The plan returns `{ events, ids }` (`ids` by name); each store keeps its transaction,
  * its conflict check, its write and its notification.
  */
 import { Effect } from "effect"
@@ -55,7 +55,7 @@ export interface PlannedEvent extends ResolvedEvent {
 
 export interface AppendPlan {
 	readonly events: ReadonlyArray<PlannedEvent>
-	readonly namedIds: Readonly<Record<string, string>>
+	readonly ids: Readonly<Record<string, string>>
 }
 
 export interface AppendPlanOptions<EC, EP, EM, ER> {
@@ -172,7 +172,7 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 			registry,
 			chain.nodes.map((n) => n.tag)
 		)
-		const { events, namedIds } = yield* resolveChain(registry, chain, options.now, options.seed)
+		const { events, ids: byName } = yield* resolveChain(registry, chain, options.now, options.seed)
 		const ids = events.map((e) => e.id)
 
 		if (options.checkConflicts !== undefined) yield* options.checkConflicts(ids)
@@ -236,5 +236,5 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 			options.agreements
 		)
 
-		return { events: planned, namedIds }
+		return { events: planned, ids: byName }
 	})

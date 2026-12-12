@@ -54,7 +54,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const store = yield* EventStore
-						const { namedIds } = yield* store.append(
+						const { ids } = yield* store.append(
 							DraftEventChain.create(registry).add("e", {
 								tag: "Named",
 								payload: { name: NFD },
@@ -62,7 +62,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 								occurredAt: at,
 							})
 						)
-						const id = namedIds["e"]!
+						const id = ids["e"]!
 						expect(id).toBe(hashEvent({ tag: "Named", payload: { name: NFC }, occurredAt: at, backlinks: {} }))
 						expect((yield* storedFormOf(id)).encodedPayload).toEqual({ name: NFC })
 					})
@@ -92,13 +92,13 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const store = yield* EventStore
-						const { namedIds } = yield* store.append(
+						const { ids } = yield* store.append(
 							DraftEventChain.create(registry)
 								.add("named", { tag: "Named", payload: { name: "n" }, backlinks: {}, occurredAt: at })
 								.add("revised", { tag: "Revised", payload: { name: "r", city: "Giza" }, backlinks: {}, occurredAt: at })
 						)
-						const named = yield* storedFormOf(namedIds["named"]!)
-						const revised = yield* storedFormOf(namedIds["revised"]!)
+						const named = yield* storedFormOf(ids["named"]!)
+						const revised = yield* storedFormOf(ids["revised"]!)
 						expect(named.rev).toBe(0)
 						expect(revised.rev).toBe(1)
 						expect(revised.id).toBe(

@@ -104,7 +104,7 @@ const seed = (ageOfSecond: Duration.Duration) =>
 				.add("surveyB", () => ({
 					tag: "SurveyStarted" as const,
 					payload: { label: "B" },
-					backlinks: { startedBy: first.namedIds.user },
+					backlinks: { startedBy: first.ids.user },
 					occurredAt: now,
 				}))
 				.add("obsB", (ctx) => ({
@@ -112,13 +112,13 @@ const seed = (ageOfSecond: Duration.Duration) =>
 					payload: { note: "b1" },
 					backlinks: {
 						survey: ctx.refs.surveyB,
-						recordedBy: first.namedIds.user,
+						recordedBy: first.ids.user,
 					},
 					occurredAt: now,
 				}))
 		)
 
-		return { ...first.namedIds, ...second.namedIds }
+		return { ...first.ids, ...second.ids }
 	})
 
 const idsIn = (chains: ReadonlyArray<{ events: ReadonlyArray<{ id: string }> }>) =>

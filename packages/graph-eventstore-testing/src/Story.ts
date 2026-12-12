@@ -351,7 +351,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 								DraftEventChain.create(registry) as unknown
 							)
 				const result = yield* Effect.orDie(atTimeZero(store.append(chain as never)))
-				for (const [name, id] of Object.entries(result.namedIds as Record<string, string>)) refs.set(name, id)
+				for (const [name, id] of Object.entries(result.ids as Record<string, string>)) refs.set(name, id)
 			}
 		}
 

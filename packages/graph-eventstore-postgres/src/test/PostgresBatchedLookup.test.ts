@@ -73,11 +73,11 @@ const eventReads = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 const trips = (n: number) =>
 	Effect.gen(function* () {
 		const events = yield* EventStore
-		const { namedIds } = yield* events.append(orgAndProject)
+		const { ids: byName } = yield* events.append(orgAndProject)
 		const ids = yield* Effect.forEach(Arr.range(1, n), (i) =>
-			Effect.map(events.append(trip(namedIds.project, 1 + i)), (r) => r.namedIds.trip)
+			Effect.map(events.append(trip(byName.project, 1 + i)), (r) => r.ids.trip)
 		)
-		return { project: namedIds.project, ids }
+		return { project: byName.project, ids }
 	})
 
 describePg("Postgres getById: cache misses batched", () => {
@@ -143,7 +143,7 @@ describePg("Postgres getById: cache misses batched", () => {
 								occurredAt: at(40 + i),
 							})
 						),
-						(r) => events.getById(r.namedIds.survey)
+						(r) => events.getById(r.ids.survey)
 					)
 				)
 				const prefetched = yield* eventReads(prefetchParents(surveys))
@@ -185,7 +185,7 @@ describePg("Postgres getById: transactions and the batched lookup", () => {
 			// on A's connection B would see it; on B's or the pool's A would not.
 			const writer = rollBack(
 				Effect.gen(function* () {
-					const { namedIds } = yield* events.append(
+					const { ids: byName } = yield* events.append(
 						DraftEventChain.create(stressRegistry).add("org", {
 							tag: "Organization",
 							payload: {},
@@ -193,9 +193,9 @@ describePg("Postgres getById: transactions and the batched lookup", () => {
 							occurredAt: at(10),
 						})
 					)
-					yield* Deferred.succeed(written, namedIds.org)
+					yield* Deferred.succeed(written, byName.org)
 					yield* Deferred.await(ready)
-					return { id: namedIds.org, exit: yield* Effect.exit(events.getById(namedIds.org)) }
+					return { id: byName.org, exit: yield* Effect.exit(events.getById(byName.org)) }
 				})
 			)
 			const reader = rollBack(

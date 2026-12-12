@@ -56,12 +56,12 @@ const RoomForACourier = Requirements.make("RoomForACourier", {
 /** One depot, one hub. */
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(
+	const { ids } = yield* store.append(
 		DraftEventChain.create(depots)
 			.add("depot", { tag: "DepotOpened", payload: { name: "Cairo East", city: "Cairo" }, backlinks: {} })
 			.add("hub", { tag: "HubOpened", payload: { name: "Giza" }, backlinks: {} })
 	)
-	return namedIds
+	return ids
 })
 
 const fieldsOf = (schema: S.Top) =>
@@ -113,7 +113,7 @@ describe("Command.record(tag, { offline }) (AE06)", () => {
 			const { depot, hub } = yield* seed
 			const first = yield* CourierOnboarded.execute({ name: "Ada", depot, base: hub })
 			if (first._tag !== "Success") return expect.unreachable(String(first))
-			const ada = first.success.namedIds.courierOnboarded
+			const ada = first.success.ids.courierOnboarded
 			const stored = yield* (yield* EventStore).getById(ada)
 			expect(stored.tag).toBe("CourierOnboarded")
 			expect(stored.payload).toEqual({ name: "Ada" })
@@ -122,7 +122,7 @@ describe("Command.record(tag, { offline }) (AE06)", () => {
 			// The union takes either member; the optional backlink, when given, is appended.
 			const second = yield* CourierOnboarded.execute({ name: "Bo", depot, base: depot, trainedAt: hub })
 			if (second._tag !== "Success") return expect.unreachable(String(second))
-			const bo = yield* (yield* EventStore).getById(second.success.namedIds.courierOnboarded)
+			const bo = yield* (yield* EventStore).getById(second.success.ids.courierOnboarded)
 			expect(bo.parents).toEqual({ depot, base: depot, trainedAt: hub })
 		}).pipe(Effect.provide(Memory.layer(depots)))
 	)

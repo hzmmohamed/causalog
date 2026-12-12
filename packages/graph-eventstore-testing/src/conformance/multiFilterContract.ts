@@ -46,7 +46,7 @@ const seed = Effect.gen(function* () {
 					backlinks: {},
 				})
 			),
-			(r) => r.namedIds.root
+			(r) => r.ids.root
 		)
 	const account = (name: string) =>
 		Effect.map(
@@ -57,7 +57,7 @@ const seed = Effect.gen(function* () {
 					backlinks: {},
 				})
 			),
-			(r) => r.namedIds.root
+			(r) => r.ids.root
 		)
 	const item = (network: EventIdBrand<"Network">, name: string) =>
 		store.append(

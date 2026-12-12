@@ -139,7 +139,7 @@ const createUser = Effect.flatMap(EventStore, (store) =>
 			occurredAt: at(counter.n),
 		})
 	)
-).pipe(Effect.map((r) => r.namedIds.user as string))
+).pipe(Effect.map((r) => r.ids.user as string))
 
 /**
  * `count` Notes and Others inserted with raw SQL in ONE transaction held open
@@ -443,7 +443,7 @@ describePg("shared feed: Postgres", () => {
 						)
 					)
 				)
-				expect(appended.ids.length).toBe(30)
+				expect(appended.all.length).toBe(30)
 				yield* Deferred.await(entered)
 				// Another instance claims the projector: its epoch moves on.
 				yield* sql.unsafe(
@@ -458,8 +458,8 @@ describePg("shared feed: Postgres", () => {
 				const invocations = yield* Ref.get(rec.invocations)
 				// Every event of the fenced batch ran twice (rolled back, then committed once).
 				expect(
-					Arr.map(appended.ids as ReadonlyArray<string>, (id) => HashMap.get(invocations, id))
-				).toEqual(Arr.map(appended.ids as ReadonlyArray<string>, () => Option.some(2)))
+					Arr.map(appended.all as ReadonlyArray<string>, (id) => HashMap.get(invocations, id))
+				).toEqual(Arr.map(appended.all as ReadonlyArray<string>, () => Option.some(2)))
 				expect(yield* seenCount("zz_feed_fenced")).toBe(30)
 				yield* Fiber.interrupt(fiber)
 			}).pipe(

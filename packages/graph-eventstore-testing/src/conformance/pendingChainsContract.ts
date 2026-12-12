@@ -41,7 +41,7 @@ const appendRoot = (name: string, occurredAt = T0) =>
 				occurredAt,
 			})
 		)
-	).pipe(Effect.map((r) => String(r.namedIds.root)))
+	).pipe(Effect.map((r) => String(r.ids.root)))
 
 const appendChild = (root: string, name: string) =>
 	Effect.flatMap(EventStore, (store) =>
@@ -55,7 +55,7 @@ const appendChild = (root: string, name: string) =>
 				}))
 				.provide({ root: root as EventIdBrand<"Root"> })
 		)
-	).pipe(Effect.map((r) => String(r.namedIds.child)))
+	).pipe(Effect.map((r) => String(r.ids.child)))
 
 const appendGrand = (child: string, name: string) =>
 	Effect.flatMap(EventStore, (store) =>
@@ -69,7 +69,7 @@ const appendGrand = (child: string, name: string) =>
 				}))
 				.provide({ child: child as EventIdBrand<"Child"> })
 		)
-	).pipe(Effect.map((r) => String(r.namedIds.grand)))
+	).pipe(Effect.map((r) => String(r.ids.grand)))
 
 const chains = (options?: Parameters<SyncQueue["Service"]["getPendingChains"]>[1]) =>
 	Effect.flatMap(SyncQueue, (queue) => queue.getPendingChains("device-1", options))

@@ -952,6 +952,7 @@ flowchart LR
 
 - **Milestone** 0.1 · **size** M · **depends on** AE05 · **detail** [`architecture/api-ergonomics.md`](../architecture/api-ergonomics.md) §6 rows 1, 2; §5.4
 - **API ergonomics (owner, 2026-12-12):** AE08 (P8). Changes the HTTP and MCP answers.
+- **Done in PR109:** `Commands.run(command, input)` (`src/Commands.ts`, a namespace in the root entry beside `Queries`) succeeds with the command's `CommandSuccess` and fails with its refusal (`CommandDomainError`: `RequirementFailed`, `OptimisticLockError`, an undecodable input) or its infrastructure error, typed; it needs the store and the command's services. `execute` stays, for the Api. A result's lists are `ids` (by the chain's names; was `namedIds`), `all` (chain order; was `ids`) and `appended` (stored by this call; was `insertedIds`) in `AppendResult` on memory, SQLite and Postgres, `CommandSuccess`, the RPC schema, the HTTP answer and its OpenAPI schema, the MCP tool's answer and the typed clients; the internal append plan's names follow (`ids`), and `DraftEventChain.namedIdsPerChain` is `idsPerChain`. The example's `Verify` setup is six `Commands.run` calls (study §5.4); the demo's request log shows `{ ids, all, appended, position }`.
 
 #### AE09. Vocabulary: path agreements (`agree`, `PathAgreementViolated`), `_tag: "Requirement"`, `Memory.layer` and its siblings
 

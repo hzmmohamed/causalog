@@ -29,7 +29,7 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: advisory reads`, () => {
 		const seed = Effect.gen(function* () {
 			const store = yield* EventStore
-			const { namedIds } = yield* store.append(
+			const { ids } = yield* store.append(
 				DraftEventChain.create(advisoryRegistry)
 					.add("account", { tag: "Account", payload: { name: "fr" }, backlinks: {} })
 					.add("report", (ctx) => ({
@@ -38,7 +38,7 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 						backlinks: { account: ctx.refs.account },
 					}))
 			)
-			return namedIds.account
+			return ids.account
 		})
 
 		const reportAfter = (account: EventIdBrand<"Account">, level: number) =>

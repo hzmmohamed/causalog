@@ -110,14 +110,14 @@ describe("Path agreement enforcement", () => {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
-						origin: setup.namedIds.terminal1,
-						destination: setup.namedIds.terminal2,
-						agency: setup.namedIds.agency,
+						origin: setup.ids.terminal1,
+						destination: setup.ids.terminal2,
+						agency: setup.ids.agency,
 					},
 				})
 
 				const result = yield* store.append(tripChain)
-				expect(result.namedIds.trip).toBeDefined()
+				expect(result.ids.trip).toBeDefined()
 			})
 		)
 
@@ -172,9 +172,9 @@ describe("Path agreement enforcement", () => {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
-						origin: setup.namedIds.terminal1,
-						destination: setup.namedIds.terminal2,
-						agency: setup.namedIds.agency,
+						origin: setup.ids.terminal1,
+						destination: setup.ids.terminal2,
+						agency: setup.ids.agency,
 					},
 				})
 
@@ -200,13 +200,13 @@ describe("Path agreement enforcement", () => {
 					tag: "UnionEvent",
 					payload: {},
 					backlinks: {
-						ref: setup.namedIds.agency,
-						network: setup.namedIds.network,
+						ref: setup.ids.agency,
+						network: setup.ids.network,
 					},
 				})
 
 				const result = yield* store.append(chain)
-				expect(result.namedIds.unionEvent).toBeDefined()
+				expect(result.ids.unionEvent).toBeDefined()
 			})
 		)
 
@@ -243,8 +243,8 @@ describe("Path agreement enforcement", () => {
 					tag: "UnionEvent",
 					payload: {},
 					backlinks: {
-						ref: setup.namedIds.terminal,
-						network: setup.namedIds.network2,
+						ref: setup.ids.terminal,
+						network: setup.ids.network2,
 					},
 				})
 
@@ -266,14 +266,14 @@ describe("Path agreement enforcement", () => {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
-						origin: setup.namedIds.terminal1,
-						destination: setup.namedIds.terminal2,
-						agency: setup.namedIds.agency,
+						origin: setup.ids.terminal1,
+						destination: setup.ids.terminal2,
+						agency: setup.ids.agency,
 					},
 				})
 
 				const result = yield* store.append(tripChain)
-				expect(result.namedIds.trip).toBeDefined()
+				expect(result.ids.trip).toBeDefined()
 			})
 		)
 
@@ -318,9 +318,9 @@ describe("Path agreement enforcement", () => {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
-						origin: setup.namedIds.t1,
-						destination: setup.namedIds.t2,
-						agency: setup.namedIds.agency,
+						origin: setup.ids.t1,
+						destination: setup.ids.t2,
+						agency: setup.ids.agency,
 					},
 				})
 
@@ -346,7 +346,7 @@ describe("Path agreement enforcement", () => {
 					}))
 
 				const result = yield* store.append(chain)
-				expect(result.namedIds.noRules).toBeDefined()
+				expect(result.ids.noRules).toBeDefined()
 			})
 		)
 
@@ -386,8 +386,8 @@ describe("Path agreement enforcement", () => {
 					tag: "ConvergesToEvent",
 					payload: {},
 					backlinks: {
-						origin: setup.namedIds.t1,
-						destination: setup.namedIds.t2,
+						origin: setup.ids.t1,
+						destination: setup.ids.t2,
 					},
 				})
 
@@ -419,9 +419,9 @@ describe("Path agreement enforcement", () => {
 				)
 				const replicated = (name: string, network: string) =>
 					stored("Terminal", { name }, { network: network as never })
-				const t1 = replicated("T1", setup.namedIds.net1)
-				const t2 = replicated("T2", setup.namedIds.net2)
-				const agency = stored("Agency", {}, { network: setup.namedIds.net1 as never })
+				const t1 = replicated("T1", setup.ids.net1)
+				const t2 = replicated("T2", setup.ids.net2)
+				const agency = stored("Agency", {}, { network: setup.ids.net1 as never })
 				yield* Effect.forEach([t1, t2, agency], (event) => inbox.insertReplicatedEvent(event), {
 					discard: true,
 				})
@@ -483,15 +483,15 @@ describe("Path agreement enforcement", () => {
 					.add("ok", {
 						tag: "NoRulesEvent",
 						payload: {},
-						backlinks: { org: setup.namedIds.org },
+						backlinks: { org: setup.ids.org },
 					})
 					.add("bad", {
 						tag: "Trip",
 						payload: {},
 						backlinks: {
-							origin: setup.namedIds.t1,
-							destination: setup.namedIds.t2,
-							agency: setup.namedIds.agency,
+							origin: setup.ids.t1,
+							destination: setup.ids.t2,
+							agency: setup.ids.agency,
 						},
 					})
 

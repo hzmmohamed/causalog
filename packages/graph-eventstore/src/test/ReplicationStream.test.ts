@@ -149,7 +149,7 @@ const seedGraph = Effect.gen(function* () {
 		}))
 
 	const result = yield* store.append(chain)
-	return result.namedIds
+	return result.ids
 })
 
 // ============================================================================
@@ -381,13 +381,13 @@ describe("convergence", () => {
 									tag: "TerminalDocumented",
 									payload: { name: `T${i}` },
 									backlinks: {
-										networkCreation: base.namedIds.network,
-										documentedBy: base.namedIds.user,
+										networkCreation: base.ids.network,
+										documentedBy: base.ids.user,
 									},
 								})
 							)
 					)
-					return base.namedIds
+					return base.ids
 				})
 			)
 			const realSource = yield* Effect.provide(RemoteSource, sourceLayer)
@@ -546,7 +546,7 @@ describe("pinned occurredAt", () => {
 					backlinks: { createdBy: ctx.refs.user },
 				}))
 			const result = yield* store.append(chain)
-			return String(result.namedIds.network)
+			return String(result.ids.network)
 		}).pipe(Effect.orDie)
 
 	it.effect("converges: the same pinned instant yields the same id", () =>

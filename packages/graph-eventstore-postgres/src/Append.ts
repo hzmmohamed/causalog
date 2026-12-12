@@ -95,7 +95,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			// The rows `parents` read from the table (cache misses), cached
 			// after the commit (see rememberParents).
 			let parentsRead: ReadonlyArray<readonly [string, ParentMeta]> = []
-			const { events, namedIds } = yield* planAppend(eventRegistry, chain, {
+			const { events, ids: byName } = yield* planAppend(eventRegistry, chain, {
 				now,
 				seed: options?.seed,
 				checkConflicts: (ids) =>
@@ -297,11 +297,11 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 				// Branded-type coercion: ids are content addresses (`EventHash.ts`);
 				// `EventIdBrand`'s brand is a compile-time marker with nothing to
 				// check at run time (as in the SQLite and memory stores' append).
-				ids: ids as ReadonlyArray<string> as ReadonlyArray<EventIdBrand<string>>,
-				namedIds: namedIds as {
+				all: ids as ReadonlyArray<string> as ReadonlyArray<EventIdBrand<string>>,
+				ids: byName as {
 					readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
 				},
-				insertedIds: insertedIds as ReadonlyArray<string> as ReadonlyArray<EventIdBrand<string>>,
+				appended: insertedIds as ReadonlyArray<string> as ReadonlyArray<EventIdBrand<string>>,
 				position: seqPositionFor(instanceId)(lastSequenceNumber),
 				parentsRead: outermost ? parentsRead : [],
 			}
@@ -317,7 +317,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			// migrate failure can never roll the append back.
 			Effect.tap((result) =>
 				materialiseMigrations(
-					result.ids.filter((_, i) =>
+					result.all.filter((_, i) =>
 						lacksMigratedKey(
 							eventRegistry,
 							chain.nodes[i].tag,

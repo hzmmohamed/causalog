@@ -73,7 +73,7 @@ command's response carries its commit token in the `graph-commit-token` header.
 
 ```sh
 curl -X POST localhost:1337/commands/DepotOpened -d '{"name":"Cairo East","city":"Cairo"}'
-#   graph-commit-token: <position>     {"ids":[…],"namedIds":{"depotOpened":"<depot>"},…,"position":"<position>"}
+#   graph-commit-token: <position>     {"ids":{"depotOpened":"<depot>"},"all":[…],…,"position":"<position>"}
 curl -X POST localhost:1337/commands/CourierOnboarded -d '{"depot":"<depot>","name":"Ada"}'          # → <courier>
 curl -X POST localhost:1337/commands/PackageRegistered -d '{"ref":"PKG-1"}'                            # → <package>
 curl -X POST localhost:1337/commands/AssignPackage -d '{"package":"<package>","courier":"<courier>"}' # → <assignment>

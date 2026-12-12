@@ -36,7 +36,7 @@ type Reg = typeof registry
 
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore.for(registry)
-	const { namedIds } = yield* store.append(
+	const { ids: byName } = yield* store.append(
 		DraftEventChain.create(registry)
 			.add("org", { tag: "Organization", payload: { name: "Acme" }, backlinks: {} })
 			.add("post", (ctx) => ({ tag: "Post", payload: { title: "Hello" }, backlinks: { org: ctx.refs.org } }))
@@ -47,9 +47,9 @@ const seed = Effect.gen(function* () {
 				backlinks: { parent: ctx.refs.post, quotes: ctx.refs.post },
 			}))
 	)
-	const first = yield* store.getById(namedIds.first, "Comment")
-	const reply = yield* store.getById(namedIds.reply, "Comment")
-	return { ids: namedIds, first, reply }
+	const first = yield* store.getById(byName.first, "Comment")
+	const reply = yield* store.getById(byName.reply, "Comment")
+	return { ids: byName, first, reply }
 })
 
 const layer = () => Memory.layer(registry)

@@ -112,7 +112,7 @@ describe("serve: one fetch for HTTP, RPC and MCP", () => {
 				fetch,
 			})
 			const viaHttp = yield* http.RegisterPackage({ ref: "PKG-1" })
-			expect(Object.keys(viaHttp.namedIds)).toEqual(["pkg"])
+			expect(Object.keys(viaHttp.ids)).toEqual(["pkg"])
 
 			for (const [protocol, courier, ref] of [
 				[McpProtocol.v2025_11_25, "Grace", "PKG-2"],
@@ -123,7 +123,7 @@ describe("serve: one fetch for HTTP, RPC and MCP", () => {
 				expect(mcp.tools.map((tool) => tool.name)).toEqual(["RegisterPackage", "Packages"])
 				const registered = yield* mcp.call("RegisterPackage", { ref })
 				expect(registered.isError).not.toBe(true)
-				expect(Object.keys((registered.structuredContent as { namedIds: object }).namedIds)).toEqual(["pkg"])
+				expect(Object.keys((registered.structuredContent as { ids: object }).ids)).toEqual(["pkg"])
 			}
 
 			const expected = ["PKG-1 by Ada@company.test", "PKG-2 by Grace@company.test", "PKG-3 by Linus@company.test"]

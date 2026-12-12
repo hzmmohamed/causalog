@@ -226,8 +226,8 @@ describe("golden hashes (Effect 3.21 baseline)", () => {
 					backlinks: { parent: ctx.refs.other },
 					occurredAt: T1,
 				}))
-			const { namedIds } = yield* store.append(chain)
-			expect(namedIds).toEqual(GOLDEN)
+			const { ids: byName } = yield* store.append(chain)
+			expect(byName).toEqual(GOLDEN)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })

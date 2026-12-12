@@ -36,7 +36,7 @@ const appendLogin = (occurredAtMs: number, device = "d1") =>
 				occurredAt: at(occurredAtMs),
 			})
 		)
-	).pipe(Effect.map((r) => r.namedIds.login))
+	).pipe(Effect.map((r) => r.ids.login))
 
 type LoginId = Effect.Success<ReturnType<typeof appendLogin>>
 
@@ -50,7 +50,7 @@ const appendFix = (login: LoginId, n: number, occurredAtMs: number) =>
 				occurredAt: at(occurredAtMs),
 			})
 		)
-	).pipe(Effect.map((r) => r.namedIds.fix))
+	).pipe(Effect.map((r) => r.ids.fix))
 
 /** A live stream never ends: take what the test expects, and fail fast if it doesn't come. */
 const takeN = <A, E>(stream: Stream.Stream<A, E>, n: number) =>

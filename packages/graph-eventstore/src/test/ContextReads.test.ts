@@ -75,7 +75,7 @@ const countingCapture = (captured: Captured) =>
 const seedPosts = (posts: number) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const { namedIds } = yield* store.append(
+		const { ids: byName } = yield* store.append(
 			DraftEventChain.create(stressRegistry).add("org", {
 				tag: "Organization",
 				payload: {},
@@ -89,11 +89,11 @@ const seedPosts = (posts: number) =>
 					DraftEventChain.create(stressRegistry).add({
 						tag: "Post",
 						payload: { title: `post ${n}` },
-						backlinks: { org: namedIds.org },
+						backlinks: { org: byName.org },
 					})
 				)
 		)
-		return namedIds.org
+		return byName.org
 	})
 
 const posts = (org: EventIdBrand<"Organization">) =>

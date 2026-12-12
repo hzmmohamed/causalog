@@ -148,7 +148,7 @@ const withHistory = <A, E, R>(body: (written: Written) => Effect.Effect<A, E, R>
 						const seq = (id: string) =>
 							Number(seqs.find((r) => r.id === id)?.sequence_number ?? Number.NaN)
 						const store = yield* Layer.build(Postgres.layer(reader, { tableName: table }))
-						const ids = result.namedIds as Written["ids"]
+						const ids = result.ids as Written["ids"]
 						return yield* body({ ids, seq, head: seq(ids.gone), store })
 					})
 				),

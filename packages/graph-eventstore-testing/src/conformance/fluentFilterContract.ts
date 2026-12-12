@@ -45,7 +45,7 @@ const shipped = (ref: string) =>
 
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const first = (yield* store.append(shipped("first"))).namedIds.package as EventIdBrand<"Package">
+	const first = (yield* store.append(shipped("first"))).ids.package as EventIdBrand<"Package">
 	yield* store.append(shipped("second"))
 	return first
 })

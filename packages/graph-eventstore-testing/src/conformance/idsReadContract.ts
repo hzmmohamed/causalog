@@ -46,9 +46,9 @@ const seed = Effect.gen(function* () {
 			payload: { name: "n" },
 			backlinks: {},
 		})
-	)).namedIds.network
+	)).ids.network
 	const items = yield* Effect.forEach(["a", "b", "c"], (name) =>
-		Effect.map(store.append(item(network, name)), (r) => r.namedIds.item)
+		Effect.map(store.append(item(network, name)), (r) => r.ids.item)
 	)
 	yield* store.append(note("x"))
 	return { network, items }
@@ -123,7 +123,7 @@ export const describeIdsReadContract = (subject: ConformanceStore) =>
 				// One of the ids, absent from the snapshot, appended after it.
 				const second = yield* store.captureContext(filters)
 				const appended = yield* store.append(item(network, "later"))
-				expect(appended.namedIds.item).toBe(future)
+				expect(appended.ids.item).toBe(future)
 				const result = yield* store
 					.append(note("stale"), { validatedAgainst: second })
 					.pipe(Effect.result)

@@ -32,7 +32,7 @@ expectTypeOf<Effect.Success<ReturnType<typeof client.LoansOf>>["value"]>().toEqu
 expectTypeOf<Effect.Success<ReturnType<typeof client.Titles>>["value"]>().toEqualTypeOf<
 	ReadonlyArray<string>
 >()
-expectTypeOf<Effect.Success<ReturnType<typeof client.AddBook>>["namedIds"]["book"]>().toExtend<string>()
+expectTypeOf<Effect.Success<ReturnType<typeof client.AddBook>>["ids"]["book"]>().toExtend<string>()
 
 expectTypeOf<keyof typeof client>().toEqualTypeOf<"AddBook" | "LoanBook" | "LoansOf" | "Titles">()
 

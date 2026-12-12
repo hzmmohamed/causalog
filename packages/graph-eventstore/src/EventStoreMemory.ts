@@ -872,7 +872,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				const context = options?.validatedAgainst as ReadContext<Reg> | undefined
 				const conflicts = (state: StoreState, ids: ReadonlyArray<string>) =>
 					context === undefined ? Effect.void : checkConflicts(context, state, new Set(ids))
-				const { events, namedIds } = yield* planAppend(eventRegistry, chain, {
+				const { events, ids: byName } = yield* planAppend(eventRegistry, chain, {
 					now,
 					seed: options?.seed,
 					// Checked early so a stale context is reported before the chain's
@@ -987,11 +987,11 @@ export const make = <Reg extends SealedEventRegistry>(
 				// either, since its `Unbranded<X>` doesn't resolve back to plain
 				// `string` when X's Tag parameter is a union.
 				return {
-					ids: ids as unknown as ReadonlyArray<EventIdBrand<string>>,
-					namedIds: namedIds as {
+					all: ids as unknown as ReadonlyArray<EventIdBrand<string>>,
+					ids: byName as {
 						readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
 					},
-					insertedIds: insertedIds as unknown as ReadonlyArray<EventIdBrand<string>>,
+					appended: insertedIds as unknown as ReadonlyArray<EventIdBrand<string>>,
 					position: positionOf(lastSeq),
 				}
 			})

@@ -150,9 +150,12 @@ export interface CommandSuccess<
 	Named extends DraftEventChain.Defined = DraftEventChain.Defined,
 	Reply = unknown,
 > {
+	/** The chain's named events' ids, by the name given in the chain. */
 	readonly ids: AppendResult<EReg, Named>["ids"]
-	readonly namedIds: AppendResult<EReg, Named>["namedIds"]
-	readonly insertedIds: AppendResult<EReg, Named>["insertedIds"]
+	/** Every id of the chain, in chain order. */
+	readonly all: AppendResult<EReg, Named>["all"]
+	/** The ids this run stored, in chain order (the rest were already held). */
+	readonly appended: AppendResult<EReg, Named>["appended"]
 	readonly position: Position
 	readonly reply: Reply
 }
@@ -648,7 +651,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 					onSome: ({ context }) => store.append(eventChain, { validatedAgainst: context, ...seeded }),
 				}
 			)
-			const resolvedIds = appended.ids
+			const resolvedIds = appended.all
 
 			const durationMs = Duration.toMillis(DateTime.distance(startTime, yield* DateTime.now))
 
@@ -667,8 +670,8 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			// The chain's names are the handler's (`Command.make` types them).
 			const success: CommandSuccess<EReg> = {
 				ids: appended.ids,
-				namedIds: appended.namedIds,
-				insertedIds: appended.insertedIds,
+				all: appended.all,
+				appended: appended.appended,
 				position: appended.position,
 				reply,
 			}
