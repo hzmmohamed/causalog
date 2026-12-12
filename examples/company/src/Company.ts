@@ -223,15 +223,22 @@ export const CaseIsOpen = Requirement.make("CaseIsOpen", {
 })
 
 // ============================================================================
-// Commands: one definition each. An input naming an event decodes only if the store holds it (`Id.existing`)
+// Facts recorded from elsewhere: nothing is decided, so no command is written. Each is derived from its event
+// (`Command.record`): named by the tag, its input the payload fields and backlinks, flat, its description made
+// from the event's ("Records a courier's onboarding at a depot."). It appends that one event, under the tag in
+// camel case (`courierOnboarded`).
 // ============================================================================
 
-// A command that only records a fact is derived from the event (`Command.record`): named by its tag, its input the
-// event's payload fields and backlinks (`CourierOnboarded` takes `{ name, depot }`), its description made from the
-// event's ("Records a courier's onboarding at a depot."). It appends that one event, named `courierOnboarded`.
-export const DepotOpened = Command.record("DepotOpened", { offline: true })
-export const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
-export const PackageRegistered = Command.record("PackageRegistered", { offline: true })
+export const DepotOpened = Command.record("DepotOpened", { offline: true }) //             input: { name, city }
+export const CourierOnboarded = Command.record("CourierOnboarded", { offline: true }) //   input: { name, depot }
+export const PackageRegistered = Command.record("PackageRegistered", { offline: true }) // input: { ref }
+export const ShiftStarted = Command.record("ShiftStarted", { offline: true }) //           input: { day, everySeconds, courier }
+
+// ============================================================================
+// Commands: something is decided. One definition each; `description`, `offline`, `input`, `emits` and `handle`
+// are required, `requires` is optional. An input naming an event decodes only if the store holds it
+// (`Id.existing`).
+// ============================================================================
 
 /** Online only: two dispatchers deciding offline could give one package to two couriers. */
 export const AssignPackage = Command.make("AssignPackage", {
@@ -247,8 +254,6 @@ export const AssignPackage = Command.make("AssignPackage", {
 			backlinks: { package: input.package, courier: input.courier },
 		}),
 })
-
-export const ShiftStarted = Command.record("ShiftStarted", { offline: true })
 
 /** Offline: a courier's phone records a scan without a network. The courier comes from the request. */
 export const ScanPackage = Command.make("ScanPackage", {
@@ -267,9 +272,9 @@ export const ScanPackage = Command.make("ScanPackage", {
 })
 
 /**
- * `OpenCase`, decided online or offline. The model's is online (`offline: false`): two desks deciding offline
- * could both open a case about one scan, which `OneOpenCasePerScan` forbids. The demo's last step builds the
- * offline one on purpose, so `Verify` shows the merge that breaks the rule.
+ * `OpenCase`, decided online (the model's, below) or offline. Two desks deciding offline could both open a case
+ * about one scan, which `OneOpenCasePerScan` forbids; the demo's last step builds the offline one on purpose
+ * (`Checks.ts`), so `Verify` shows the merge that breaks the rule.
  */
 export const makeOpenCase = (offline: boolean) =>
 	Command.make("OpenCase", {
@@ -310,17 +315,13 @@ export const OneAssignmentPerPackage = Rule.always("OneAssignmentPerPackage", {
 	underMerge: "needsCoordination",
 })
 
-/** A scan has at most one open case. `underMerge` says how it must fare when replicas merge (`makeOneOpenCasePerScan`). */
-export const makeOneOpenCasePerScan = (underMerge: Rule.UnderMerge) =>
-	Rule.always("OneOpenCasePerScan", {
-		over: CasesAboutScan,
-		forEach: "PackageScanned",
-		holds: (entries) => openCases(entries).length <= 1,
-		underMerge,
-	})
-
-/** OpenCase is online, so the rule needs coordination under merge. */
-export const OneOpenCasePerScan = makeOneOpenCasePerScan("needsCoordination")
+/** A scan has at most one open case; under merge it needs coordination (OpenCase is online). */
+export const OneOpenCasePerScan = Rule.always("OneOpenCasePerScan", {
+	over: CasesAboutScan,
+	forEach: "PackageScanned",
+	holds: (entries) => openCases(entries).length <= 1,
+	underMerge: "needsCoordination",
+})
 
 /** A resolved case stays resolved, and still does after replicas merge. */
 export const AResolvedCaseStaysResolved = Rule.stable("AResolvedCaseStaysResolved", {
@@ -336,12 +337,17 @@ export const AResolvedCaseStaysResolved = Rule.stable("AResolvedCaseStaysResolve
 
 export const queries = [CurrentAssignment, Scans, PackageTimeline, CasesAboutScan, CasesByDepot, CaseResolution] as const
 
-/** The commands, with `OpenCase` as given (the model's own is online). */
-export const makeCommands = (openCase: typeof OpenCase = OpenCase) =>
-	[DepotOpened, CourierOnboarded, PackageRegistered, AssignPackage, ShiftStarted, ScanPackage, openCase, ResolveCase] as const
-
 /** Every command of the model, listed once. */
-export const commands = makeCommands()
+export const commands = [
+	DepotOpened,
+	CourierOnboarded,
+	PackageRegistered,
+	AssignPackage,
+	ShiftStarted,
+	ScanPackage,
+	OpenCase,
+	ResolveCase,
+] as const
 
 export const Company = Model.make("Company", {
 	events: company,

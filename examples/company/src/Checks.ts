@@ -2,12 +2,12 @@
  * What `Verify.model` checks the company with (`test/verify.test.ts`), and the model the demo's last step breaks
  * on purpose. Nothing here needs Node: the demo runs `Verify.model` in the browser, on the memory store.
  */
-import { Commands, Model } from "graph-eventstore"
+import { Commands, Model, Rule } from "graph-eventstore"
 import { Effect, Result } from "effect"
 import { Verify } from "graph-eventstore-testing"
 
-import { company, Courier, makeCommands, makeOneOpenCasePerScan, makeOpenCase, queries } from "./Company.ts"
-import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ScanPackage, ShiftStarted } from "./Company.ts"
+import { CasesAboutScan, company, Courier, makeOpenCase, openCases, queries } from "./Company.ts"
+import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ResolveCase, ScanPackage, ShiftStarted } from "./Company.ts"
 import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.ts"
 
 /**
@@ -46,9 +46,27 @@ export const verifyOptions = {
  */
 export const OfflineCases = Model.make("Company", {
 	events: company,
-	commands: makeCommands(makeOpenCase(true)),
+	commands: [
+		DepotOpened,
+		CourierOnboarded,
+		PackageRegistered,
+		AssignPackage,
+		ShiftStarted,
+		ScanPackage,
+		makeOpenCase(true),
+		ResolveCase,
+	],
 	queries,
-	rules: [OneAssignmentPerPackage, makeOneOpenCasePerScan("holds"), AResolvedCaseStaysResolved],
+	rules: [
+		OneAssignmentPerPackage,
+		Rule.always("OneOpenCasePerScan", {
+			over: CasesAboutScan,
+			forEach: "PackageScanned",
+			holds: (entries) => openCases(entries).length <= 1,
+			underMerge: "holds",
+		}),
+		AResolvedCaseStaysResolved,
+	],
 })
 
 /** `Verify.model` over `model` with {@link verifyOptions}; the courier who scans in a checked sequence is Amira. */
