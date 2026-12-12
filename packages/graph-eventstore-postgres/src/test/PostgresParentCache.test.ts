@@ -116,7 +116,7 @@ describePg("Postgres append's parent cache", () => {
 			// In a caller's transaction: a parent written in it, read by the next
 			// append, then the whole transaction rolled back.
 			const rolledBack = yield* Effect.gen(function* () {
-				const { ids: ids } = yield* store.append(trip(byName.project, 2))
+				const { ids } = yield* store.append(trip(byName.project, 2))
 				yield* store.append(
 					DraftEventChain.create(stressRegistry).add({
 						tag: "Survey",
