@@ -80,10 +80,12 @@ export type ChainOf<O> = O extends { readonly chain: infer C; readonly reply: un
  * `{ chain, reply }` when the command declares `reply`, the chain appending
  * only tags in `emits`. Otherwise an object type `O` lacks, so `handle` does
  * not compile, naming what is wrong. When another field is wrong, inference
- * stops before `O` and leaves it {@link Output}: then `unknown`, so the error
- * is that field's, not `handle`'s.
+ * stops before `O` and leaves it {@link Output}, both shapes at once (which no
+ * `handle` returns): then `unknown`, so the error is that field's, not
+ * `handle`'s. (Tested that way, not as `Output<Reg>` against `O`, which costs
+ * the type checker an assignability check over the registry per command.)
  */
-export type Handled<Reg extends SealedEventRegistry, O, Emits extends string, Reply> = [Output<Reg>] extends [O]
+export type Handled<O, Emits extends string, Reply> = boolean extends (O extends { readonly chain: unknown; readonly reply: unknown } ? true : false)
 	? unknown
 	: [Reply] extends [undefined]
 	? [O] extends [{ readonly chain: unknown; readonly reply: unknown }]
@@ -173,8 +175,8 @@ export interface Definition<
 		chain: DraftEventChain<Reg, {}, {}>,
 		context: HandleContext<Reg, Q>
 	) =>
-		| (O & Handled<Reg, O, Emits, ReplyType<RS>>)
-		| Effect.Effect<O & Handled<Reg, O, Emits, ReplyType<RS>>, never, R>
+		| (O & Handled<O, Emits, ReplyType<RS>>)
+		| Effect.Effect<O & Handled<O, Emits, ReplyType<RS>>, never, R>
 	/**
 	 * Optional: a typed value `handle` produces besides its chain (a link to
 	 * show once, say), returned by `execute` as `reply`.
@@ -246,7 +248,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		throw new Error(`Command "${name}": requires lists ${[...new Set(twice)].join(", ")} more than once`)
 
 	// The pipeline is the builder's (`CommandBuilder.ts`); its types are erased
-	// here, and `Made` states them.
+	// here, and `Make` states them.
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the builder's type state is erased
 	let builder: any = new CommandRegistry(registry)
 		.defineCommand(name, { offline: definition.offline })
