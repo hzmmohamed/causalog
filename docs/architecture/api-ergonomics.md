@@ -1,6 +1,6 @@
 # API ergonomics: a public API that reads like the domain
 
-**Status:** accepted (2026-12-12): the owner took all nine recommendations of section 9, recorded as DR-65 to DR-73 in [`../decisions/2026-12-api-ergonomics.md`](../decisions/2026-12-api-ergonomics.md) and carried out by the todos AE01–AE11 (pull requests PR100–PR112, [`../plans/threads/0.1/`](../plans/threads/0.1/README.md)) before 0.1, AE12–AE14 after. A design study (2026-12-12). It changes no library source. Every "after" in
+**Status:** landed. The owner took all nine recommendations of section 9 on 2026-12-12, recorded as DR-65 to DR-73 in [`../decisions/2026-12-api-ergonomics.md`](../decisions/2026-12-api-ergonomics.md); the batch AE01–AE11 carried them out before 0.1 (pull requests PR100–PR112, the last PR112, [`../plans/threads/0.1/`](../plans/threads/0.1/README.md)); AE12–AE14 come after. The library now holds the shape, and [`examples/company/src/Company.ts`](../../examples/company/src/Company.ts) is the rewritten example; the sketch layer below was retired in PR112 ([`api-ergonomics/README.md`](api-ergonomics/README.md)), so its file references point into git history at `de8ca04`. A design study (2026-12-12). It changes no library source. Every "after" in
 it is implemented as a thin layer over today's public API in [`api-ergonomics/`](api-ergonomics/README.md), where
 it type-checks with tsgo 7.0.0-dev.20260707.2 and tsc 5.9.3 against Effect 4.2.1 and runs: the company example,
 rewritten, runs the demo's day to the same event ids as today's, and passes `Verify.model`.
