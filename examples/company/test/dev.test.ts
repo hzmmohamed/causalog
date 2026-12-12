@@ -95,14 +95,14 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 			Effect.gen(function* () {
 				const client = yield* Api.clientHttp(CompanyApi, { baseUrl: dev.url, headers: { "x-courier": "Ada" } })
 				// A package can be scanned only on an assignment and a shift: the depot, a courier, both, first.
-				const depot = (yield* client.OpenDepot({ name: "Rotterdam West", city: "Rotterdam" })).namedIds.depot
-				const courier = (yield* client.OnboardCourier({ depot, name: "Ada" })).namedIds.courier
-				const { namedIds } = yield* client.RegisterPackage({ ref: "PKG-1" })
-				const assignment = (yield* client.AssignPackage({ package: namedIds.pkg, courier })).namedIds.assignment
-				const shift = (yield* client.StartShift({ courier, day: "2026-12-12", everySeconds: 30 })).namedIds.shift
+				const depot = (yield* client.DepotOpened({ name: "Rotterdam West", city: "Rotterdam" })).namedIds.depotOpened
+				const courier = (yield* client.CourierOnboarded({ depot, name: "Ada" })).namedIds.courierOnboarded
+				const pkg = (yield* client.PackageRegistered({ ref: "PKG-1" })).namedIds.packageRegistered
+				const assignment = (yield* client.AssignPackage({ package: pkg, courier })).namedIds.assignment
+				const shift = (yield* client.ShiftStarted({ courier, day: "2026-12-12", everySeconds: 30 })).namedIds.shiftStarted
 				const scan = yield* client.ScanPackage({ assignment, shift, at: "Cairo" })
-				const scans = yield* client.Scans({ pkg: namedIds.pkg })
-				return { pkg: namedIds.pkg, assignment, shift, scan: scan.namedIds.scan, scans: scans.value }
+				const scans = yield* client.Scans({ pkg })
+				return { pkg, assignment, shift, scan: scan.namedIds.scan, scans: scans.value }
 			})
 		)
 		expect(viaHttp.scans).toEqual([{ id: viaHttp.scan, at: "Cairo", by: "Ada" }])
@@ -148,12 +148,12 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 				headers: { "content-type": "application/json", "x-courier": "Linus" },
 				body: JSON.stringify(body),
 			})
-		const registered = await post("/commands/RegisterPackage", { ref: "PKG-2" })
-		const body = (await registered.json()) as { namedIds: { pkg: string }; position: string }
+		const registered = await post("/commands/PackageRegistered", { ref: "PKG-2" })
+		const body = (await registered.json()) as { namedIds: { packageRegistered: string }; position: string }
 		expect(registered.status, JSON.stringify(body)).toBe(200)
 		expect(registered.headers.get("graph-commit-token")).toBe(body.position)
 
-		const scans = await post("/queries/Scans", { pkg: body.namedIds.pkg })
+		const scans = await post("/queries/Scans", { pkg: body.namedIds.packageRegistered })
 		expect(scans.status).toBe(200)
 		expect(((await scans.json()) as { value: unknown }).value).toEqual([])
 

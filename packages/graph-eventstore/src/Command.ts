@@ -27,11 +27,22 @@
  * `advisory`, `reply`, `retryOnConflict`, `limits`. Leaving a required one
  * out does not compile.
  *
+ * A command that only records a fact is derived from the event's tag
+ * (AE06, DR-67), `Command.record(tag, { offline, description?, requires? })`:
+ *
+ *     export const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
+ *
+ * Its name is the tag; its input is the event's payload fields and its
+ * backlinks, flat (`{ name, depot }`); it appends that one event, named by
+ * the tag in camel case (`courierOnboarded`).
+ *
  * @module
  */
 import { Effect, Schema as S } from "effect"
 
 import { buildCommand } from "./CommandBuilder.js"
+import { backlinkTargets, isOptionalBacklink } from "./EventRegistry.js"
+import { existingIdOf } from "./StoreSchemas.js"
 
 import type {
 	CommandDefinition,
@@ -41,7 +52,16 @@ import type {
 } from "./CommandBuilder.js"
 import type { AnyBoundRequirement, ErrorTypeNamesOf, MaterializedContext } from "./CommandRegistry.js"
 import type { DraftEventChain } from "./DraftEventChain.js"
-import type { EmittableTag, SealedEventRegistry } from "./EventRegistry.js"
+import type {
+	EmittableTag,
+	OptionalBacklink,
+	OptionalBacklinkKeys,
+	RequiredBacklinkKeys,
+	SealedEventRegistry,
+	WritePayloadSchema,
+} from "./EventRegistry.js"
+import type { EventStoreReader } from "./EventStore.js"
+import type { DistributedEventIdBrand } from "./GraphNode.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { AdvisoryRead } from "./ReadContext.js"
 import type * as Requirement from "./Requirement.js"
@@ -302,5 +322,155 @@ export const make = <Reg extends SealedEventRegistry>(
 		},
 		...(retryOnConflict === undefined ? {} : { retryOnConflict }),
 		...(limits === undefined ? {} : { limits }),
+	})
+}
+
+// ============================================================================
+// Command.record: a command derived from a fact (AE06, DR-67)
+// ============================================================================
+
+type EventOf<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = Reg["events"][Tag]
+
+type BacklinksOf<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = EventOf<Reg, Tag>["backlinks"]
+
+/** The payload's fields as a writer gives them (the current revision's). */
+type PayloadFieldsOf<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> =
+	WritePayloadSchema<EventOf<Reg, Tag>> extends S.Struct<infer F extends InputFields> ? F : {}
+
+/** The tags a backlink definition may point at: one tag, a union's members, or an optional one's. */
+type TargetsOf<B> = B extends OptionalBacklink<infer T>
+	? T
+	: B extends ReadonlyArray<infer T extends string>
+		? T
+		: B & string
+
+/** An id field of a backlink: an id of a stored event of any of its tags (`Id.existing`). */
+type IdField<T extends string> = S.Codec<DistributedEventIdBrand<T>, string, EventStoreReader>
+
+/**
+ * The input fields of the command derived from `Tag`: its payload fields and
+ * its backlinks, flat. A required backlink is an `Id.existing` of its tag, a
+ * union backlink takes an id of any member tag, an optional backlink is an
+ * optional field. (`Registry.define` refuses a tag whose payload field and
+ * backlink share a name, so the record is unambiguous.)
+ */
+export type RecordFields<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = PayloadFieldsOf<Reg, Tag> & {
+	readonly [K in RequiredBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
+} & {
+	readonly [K in OptionalBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: S.optionalKey<
+		IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
+	>
+}
+
+/** `Command.record`'s options. */
+export interface RecordOptions<
+	Reg extends SealedEventRegistry,
+	Tag extends Tags<Reg>,
+	Rs extends ReadonlyArray<Requirement.AnyBound>,
+> {
+	/** Required, as for any command: may it be decided on a replica that cannot reach the others? */
+	readonly offline: boolean
+	/**
+	 * Optional (default: "Records " and the event's description, or "Records
+	 * a <tag in words>." when the event has none): one sentence; the OpenAPI
+	 * operation's and the MCP tool's description.
+	 */
+	readonly description?: string
+	/**
+	 * Optional (default: none): requirements over the command's own input, as
+	 * `Command.make`'s `requires` (the same list for every input). The first
+	 * step of upgrading a record when a rule appears; its name, route, tool and
+	 * input stay.
+	 */
+	readonly requires?: (input: InputType<RecordFields<Reg, Tag>>) => Rs
+}
+
+/**
+ * `record` as a kit gives it, typed by the kit's registry: the command
+ * derived from a fact, named by its tag, appending that one event.
+ */
+export type RecordCommand<Reg extends SealedEventRegistry> = <
+	const Tag extends EmittableTag<Reg> & Tags<Reg>,
+	const Rs extends ReadonlyArray<Requirement.AnyBound> = readonly [],
+>(
+	tag: Tag,
+	options: RecordOptions<Reg, Tag, Rs>
+) => CommandDefinition<
+	Reg,
+	S.Struct<RecordFields<Reg, Tag>>,
+	{ readonly [K in Uncapitalize<Tag>]: Tag },
+	undefined,
+	never,
+	Tag,
+	Tag,
+	ErrorsOfRequires<Rs>
+>
+
+/** The tag in camel case: the name of the event a record appends. */
+const camel = (tag: string): string => tag.charAt(0).toLowerCase() + tag.slice(1)
+
+/**
+ * A record's default description: "Records " and the event's description,
+ * or "Records a <tag in words>." when the event has none (`Registry.define`
+ * defaults an event's description to its tag).
+ */
+export const recordDescription = (tag: string, eventDescription: string | undefined): string => {
+	if (eventDescription === undefined || eventDescription === "" || eventDescription === tag) {
+		const words = tag.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()
+		return `Records ${/^[aeiou]/.test(words) ? "an" : "a"} ${words}.`
+	}
+	const sentence = eventDescription.replace(/\.$/, "")
+	const lowered = /^[A-Z](?![A-Z])/.test(sentence) ? sentence.charAt(0).toLowerCase() + sentence.slice(1) : sentence
+	return `Records ${lowered}.`
+}
+
+/**
+ * The command derived from the fact `tag` (a kit's `Command.record` passes
+ * its registry): named by the tag, its input the event's payload fields and
+ * backlinks, appending that one event under the tag in camel case.
+ */
+export const record = <Reg extends SealedEventRegistry>(
+	registry: Reg,
+	tag: string,
+	options: RecordOptions<Reg, Tags<Reg>, ReadonlyArray<Requirement.AnyBound>>
+): CommandDefinition<Reg> => {
+	const event = registry.events[tag]
+	if (event === undefined) throw new Error(`Command.record: "${tag}" is not a tag of the registry`)
+	// The writer's payload: `$`-prefixed members are the library's (an occurrence tag's `$nonce`).
+	const payload = (event.currentPayload ?? event.payload) as unknown as S.Struct<InputFields>
+	const payloadFields = Object.fromEntries(
+		Object.entries(payload.fields).filter(([key]) => !key.startsWith("$"))
+	) as InputFields
+	const backlinks = Object.keys(event.backlinks)
+	const clash = backlinks.filter((key) => Object.hasOwn(payloadFields, key))
+	if (clash.length > 0)
+		throw new Error(`Command.record: "${tag}" has a payload field and a backlink both named ${clash.join(", ")}`)
+	const idFields: Record<string, S.Top> = {}
+	for (const key of backlinks) {
+		const definition = event.backlinks[key]
+		const id = existingIdOf(backlinkTargets(definition))
+		idFields[key] = isOptionalBacklink(definition) ? S.optionalKey(id) : id
+	}
+	const name = camel(tag)
+	return make(registry, tag, {
+		description: options.description ?? recordDescription(tag, event.description),
+		offline: options.offline,
+		input: { ...payloadFields, ...idFields },
+		...(options.requires === undefined ? {} : { requires: options.requires as never }),
+		emits: [tag],
+		// The definition's types are erased here; `RecordCommand` states them.
+		handle: ((input: unknown, chain: DraftEventChain<Reg, {}, {}>) => {
+			const given = input as Readonly<Record<string, unknown>>
+			return chain.add(name, {
+				tag,
+				// A field the input leaves out (an optional one) stays out.
+				payload: Object.fromEntries(
+					Object.keys(payloadFields).filter((key) => Object.hasOwn(given, key)).map((key) => [key, given[key]])
+				),
+				backlinks: Object.fromEntries(
+					backlinks.filter((key) => given[key] !== undefined).map((key) => [key, given[key]])
+				),
+			} as never)
+		}) as never,
 	})
 }

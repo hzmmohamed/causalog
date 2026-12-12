@@ -49,16 +49,16 @@ export const steps: ReadonlyArray<Step> = [
 		story: "The depot opens and two couriers are onboarded at it. Each courier's event backlinks the depot's.",
 		aggregates: "A Depot aggregate would own its couriers' list, and every onboarding would load and lock it.",
 		calls: [
-			{ command: "OpenDepot", at: "07:00", input: () => ({ name: "Cairo East", city: "Cairo" }), saveAs: "depot" },
+			{ command: "DepotOpened", at: "07:00", input: () => ({ name: "Cairo East", city: "Cairo" }), saveAs: "depot" },
 			{
-				command: "OnboardCourier",
+				command: "CourierOnboarded",
 				at: "07:05",
 				input: (ids) => ({ depot: ids["depot"], name: "Amira Hassan" }),
 				saveAs: "amira",
 				notes: { depot: "Cairo East" },
 			},
 			{
-				command: "OnboardCourier",
+				command: "CourierOnboarded",
 				at: "07:06",
 				input: (ids) => ({ depot: ids["depot"], name: "Youssef Nabil" }),
 				saveAs: "youssef",
@@ -71,8 +71,8 @@ export const steps: ReadonlyArray<Step> = [
 		story: "Two packages arrive. A package is a root event: its id is the id of the event that registered it.",
 		aggregates: "Each package would be an aggregate with its own stream, created empty and then appended to.",
 		calls: [
-			{ command: "RegisterPackage", at: "07:30", input: () => ({ ref: "PKG-20261212-0041" }), saveAs: "pkg41" },
-			{ command: "RegisterPackage", at: "07:31", input: () => ({ ref: "PKG-20261212-0042" }), saveAs: "pkg42" },
+			{ command: "PackageRegistered", at: "07:30", input: () => ({ ref: "PKG-20261212-0041" }), saveAs: "pkg41" },
+			{ command: "PackageRegistered", at: "07:31", input: () => ({ ref: "PKG-20261212-0042" }), saveAs: "pkg42" },
 		],
 	},
 	{
@@ -96,7 +96,7 @@ export const steps: ReadonlyArray<Step> = [
 				notes: { package: "PKG-0042", courier: "Youssef Nabil" },
 			},
 			{
-				command: "StartShift",
+				command: "ShiftStarted",
 				at: "08:00",
 				input: (ids) => ({ courier: ids["amira"], day: date, everySeconds: 30 }),
 				saveAs: "shift",

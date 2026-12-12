@@ -41,38 +41,47 @@ const lookUp = (id: string) =>
 export const existingId = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
 	_registry: Reg,
 	tag: Tag
-) =>
-	EventIdString.pipe(
+) => existingIdOf<Tag>([tag])
+
+/**
+ * An event id that must name a stored event of one of `tags`: {@link existingId}
+ * for one tag, and for a union backlink's members (`Command.record`'s input).
+ * Its identifier names the tags joined by " | ".
+ */
+export const existingIdOf = <Tag extends string>(tags: ReadonlyArray<Tag>) => {
+	const named = tags.join(" | ")
+	return EventIdString.pipe(
 		// v4 checks the brand key is a single literal; a generic `Tag` cannot prove it.
-		S.brand<Tag>(tag as never),
+		S.brand<Tag>(named as never),
 		S.decode({
 			encode: SchemaGetter.passthrough(),
 			decode: SchemaGetter.checkEffect((id: EventIdBrand<Tag>) =>
 				lookUp(id).pipe(
 					Effect.map((node) =>
 						node === undefined
-							? `Referenced ${tag} ID ${id} does not exist in the Event Store`
-							: node.tag === tag
+							? `Referenced ${named} ID ${id} does not exist in the Event Store`
+							: (tags as ReadonlyArray<string>).includes(node.tag)
 								? true
-								: `Event ${id} has tag ${node.tag}, expected ${tag}`
+								: `Event ${id} has tag ${node.tag}, expected ${tags.length === 1 ? named : `one of ${named}`}`
 					),
 					Effect.withSpan("StoreSchemas.eventId", {
-						attributes: { "event.tag": tag, "event.id": id },
+						attributes: { "event.tag": named, "event.id": id },
 					})
 				)
 			),
 		}),
 		S.annotate({
-			message: `Referenced ${tag} ID does not exist in the Event Store`,
-			identifier: `ExistsInStore(${tag})`,
+			message: `Referenced ${named} ID does not exist in the Event Store`,
+			identifier: `ExistsInStore(${named})`,
 		})
 	)
+}
 
 const ID_FIELD = /^ExistsInStore\((.+)\)$/
 
 /**
  * The fields of a struct schema built with {@link existingId} (`Id.existing`), each with
- * the tag it names, in field order (found by the schema's identifier). Read by
+ * the tag it names (a union's first member: an id of it is a valid value), in field order (found by the schema's identifier). Read by
  * the command explorer and by footprint probing to fill such fields from the
  * store. Not part of the root's surface.
  */
@@ -81,7 +90,7 @@ export const eventIdFields = (schema: S.Top): ReadonlyArray<readonly [field: str
 		([key, field]) => {
 			const identifier = SchemaAST.resolve(field.ast)?.identifier
 			const match = typeof identifier === "string" ? ID_FIELD.exec(identifier) : null
-			return match === null ? [] : [[key, match[1]!] as const]
+			return match === null ? [] : [[key, match[1]!.split(" | ")[0]!] as const]
 		}
 	)
 

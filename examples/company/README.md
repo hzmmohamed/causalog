@@ -27,14 +27,17 @@ A synthetic shipping company, with no aggregates: every fact is an event, and it
 
 | Domain | Event | Backlinks | Command |
 |---|---|---|---|
-| Org | `DepotOpened` | | `OpenDepot` |
-| Org | `CourierOnboarded` | `depot` | `OnboardCourier` |
-| Shipping | `PackageRegistered` | | `RegisterPackage` |
+| Org | `DepotOpened` | | `DepotOpened` (a record: `Command.record`) |
+| Org | `CourierOnboarded` | `depot` | `CourierOnboarded` (a record: `Command.record`) |
+| Shipping | `PackageRegistered` | | `PackageRegistered` (a record: `Command.record`) |
 | Shipping | `PackageAssigned` | `package`, `courier` | `AssignPackage` (online; requires the package unassigned) |
-| Shipping | `ShiftStarted` | `courier` | `StartShift` |
+| Shipping | `ShiftStarted` | `courier` | `ShiftStarted` (a record: `Command.record`) |
 | Shipping | `PackageScanned` | `assignment`, `shift` | `ScanPackage` (the courier from the request) |
 | Cases | `CaseOpened` | `about` (a scan) | `OpenCase` (online; requires no open case about the scan) |
 | Cases | `CaseResolved` | `case` | `ResolveCase` (requires the case open) |
+
+A record is the command derived from its event (`Command.record(tag, { offline })`): named by the tag, its input
+the event's payload fields and backlinks, appending that one event under the tag in camel case (`courierOnboarded`).
 
 Queries: `CurrentAssignment`, `Scans` and `PackageTimeline` of a package, `CasesAboutScan`, `CasesByDepot` (the cases
 about scans on its couriers' shifts) and `CaseResolution`. Rules: `OneAssignmentPerPackage`, `OneOpenCasePerScan`
@@ -69,12 +72,12 @@ The courier who scans comes from the `x-courier` header (the Worker's request co
 command's response carries its commit token in the `graph-commit-token` header.
 
 ```sh
-curl -X POST localhost:1337/commands/OpenDepot -d '{"name":"Cairo East","city":"Cairo"}'
-#   graph-commit-token: <position>     {"ids":[…],"namedIds":{"depot":"<depot>"},…,"position":"<position>"}
-curl -X POST localhost:1337/commands/OnboardCourier -d '{"depot":"<depot>","name":"Ada"}'          # → <courier>
-curl -X POST localhost:1337/commands/RegisterPackage -d '{"ref":"PKG-1"}'                            # → <package>
+curl -X POST localhost:1337/commands/DepotOpened -d '{"name":"Cairo East","city":"Cairo"}'
+#   graph-commit-token: <position>     {"ids":[…],"namedIds":{"depotOpened":"<depot>"},…,"position":"<position>"}
+curl -X POST localhost:1337/commands/CourierOnboarded -d '{"depot":"<depot>","name":"Ada"}'          # → <courier>
+curl -X POST localhost:1337/commands/PackageRegistered -d '{"ref":"PKG-1"}'                            # → <package>
 curl -X POST localhost:1337/commands/AssignPackage -d '{"package":"<package>","courier":"<courier>"}' # → <assignment>
-curl -X POST localhost:1337/commands/StartShift -d '{"courier":"<courier>","day":"2026-12-12","everySeconds":30}'
+curl -X POST localhost:1337/commands/ShiftStarted -d '{"courier":"<courier>","day":"2026-12-12","everySeconds":30}'
 curl -X POST localhost:1337/commands/ScanPackage -H 'x-courier: Ada' \
   -d '{"assignment":"<assignment>","shift":"<shift>","at":"Cairo"}'
 curl -X POST localhost:1337/queries/Scans -d '{"pkg":"<package>"}'

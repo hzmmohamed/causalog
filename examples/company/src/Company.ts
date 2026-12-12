@@ -29,17 +29,20 @@ export const company = Registry.define({
 		DepotOpened: {
 			payload: { name: S.String, city: S.String },
 			oneFactPer: ["name"],
+			description: "a depot's opening in a city",
 		},
 		CourierOnboarded: {
 			payload: { name: S.String },
 			backlinks: { depot: "DepotOpened" },
 			oneFactPer: ["name"],
+			description: "a courier's onboarding at a depot",
 		},
 	},
 	Shipping: {
 		PackageRegistered: {
 			payload: { ref: S.String },
 			oneFactPer: ["ref"],
+			description: "a package's registration by its reference",
 		},
 		PackageAssigned: {
 			payload: {},
@@ -52,6 +55,7 @@ export const company = Registry.define({
 			payload: { day: S.String, everySeconds: S.Int },
 			backlinks: { courier: "CourierOnboarded" },
 			oneFactPer: ["courier", "day"],
+			description: "a courier's shift starting on a day, scanning every so many seconds",
 		},
 		PackageScanned: {
 			payload: { at: S.String, by: S.String },
@@ -222,30 +226,12 @@ export const CaseIsOpen = Requirement.make("CaseIsOpen", {
 // Commands: one definition each. An input naming an event decodes only if the store holds it (`Id.existing`)
 // ============================================================================
 
-export const OpenDepot = Command.make("OpenDepot", {
-	description: "Opens a depot in a city.",
-	offline: true,
-	input: { name: S.String, city: S.String },
-	emits: ["DepotOpened"],
-	handle: (input, chain) => chain.add("depot", { tag: "DepotOpened", payload: input, backlinks: {} }),
-})
-
-export const OnboardCourier = Command.make("OnboardCourier", {
-	description: "Onboards a courier at a depot.",
-	offline: true,
-	input: { depot: Id.existing("DepotOpened"), name: S.String },
-	emits: ["CourierOnboarded"],
-	handle: (input, chain) =>
-		chain.add("courier", { tag: "CourierOnboarded", payload: { name: input.name }, backlinks: { depot: input.depot } }),
-})
-
-export const RegisterPackage = Command.make("RegisterPackage", {
-	description: "Registers a package by its reference.",
-	offline: true,
-	input: { ref: S.String },
-	emits: ["PackageRegistered"],
-	handle: (input, chain) => chain.add("pkg", { tag: "PackageRegistered", payload: { ref: input.ref }, backlinks: {} }),
-})
+// A command that only records a fact is derived from the event (`Command.record`): named by its tag, its input the
+// event's payload fields and backlinks (`CourierOnboarded` takes `{ name, depot }`), its description made from the
+// event's ("Records a courier's onboarding at a depot."). It appends that one event, named `courierOnboarded`.
+export const DepotOpened = Command.record("DepotOpened", { offline: true })
+export const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
+export const PackageRegistered = Command.record("PackageRegistered", { offline: true })
 
 /** Online only: two dispatchers deciding offline could give one package to two couriers. */
 export const AssignPackage = Command.make("AssignPackage", {
@@ -262,18 +248,7 @@ export const AssignPackage = Command.make("AssignPackage", {
 		}),
 })
 
-export const StartShift = Command.make("StartShift", {
-	description: "Starts a courier's shift on a day, scanning every so many seconds.",
-	offline: true,
-	input: { courier: Id.existing("CourierOnboarded"), day: S.String, everySeconds: S.Int },
-	emits: ["ShiftStarted"],
-	handle: (input, chain) =>
-		chain.add("shift", {
-			tag: "ShiftStarted",
-			payload: { day: input.day, everySeconds: input.everySeconds },
-			backlinks: { courier: input.courier },
-		}),
-})
+export const ShiftStarted = Command.record("ShiftStarted", { offline: true })
 
 /** Offline: a courier's phone records a scan without a network. The courier comes from the request. */
 export const ScanPackage = Command.make("ScanPackage", {
@@ -364,11 +339,11 @@ export const queries = [CurrentAssignment, Scans, PackageTimeline, CasesAboutSca
 /** The commands, with `OpenCase` as given (the model's own is online). */
 export const makeCommands = (openCase: typeof OpenCase = OpenCase) =>
 	new CommandRegistry(company)
-		.add(OpenDepot)
-		.add(OnboardCourier)
-		.add(RegisterPackage)
+		.add(DepotOpened)
+		.add(CourierOnboarded)
+		.add(PackageRegistered)
 		.add(AssignPackage)
-		.add(StartShift)
+		.add(ShiftStarted)
 		.add(ScanPackage)
 		.add(openCase)
 		.add(ResolveCase)
@@ -382,11 +357,11 @@ export const Company = Model.make("Company", {
 
 /** Every command and query a client of the Worker may reach (DR-10: nothing else). */
 export const commandNames = [
-	"OpenDepot",
-	"OnboardCourier",
-	"RegisterPackage",
+	"DepotOpened",
+	"CourierOnboarded",
+	"PackageRegistered",
 	"AssignPackage",
-	"StartShift",
+	"ShiftStarted",
 	"ScanPackage",
 	"OpenCase",
 	"ResolveCase",

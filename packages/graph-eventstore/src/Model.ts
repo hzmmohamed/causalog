@@ -87,6 +87,13 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 		 * requires, emits, handle })`.
 		 */
 		readonly make: Command.Make<Reg>
+		/**
+		 * The command derived from a fact (AE06, DR-67):
+		 * `Command.record("CourierOnboarded", { offline: true })` is named by
+		 * the tag, takes the event's payload fields and backlinks, flat, and
+		 * appends that one event (`Command.ts`).
+		 */
+		readonly record: Command.RecordCommand<Reg>
 	}
 	readonly Requirement: {
 		/**
@@ -134,6 +141,7 @@ export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> =>
 		}) as never,
 		Command: {
 			make: ((name: string, definition: never) => Command.make(registry, name, definition)) as never,
+			record: ((tag: string, options: never) => Command.record(registry, tag, options)) as never,
 		},
 		Requirement: {
 			make: ((name: string, definition: Requirement.Refuses<string, string>) =>

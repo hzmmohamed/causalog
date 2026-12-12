@@ -190,19 +190,17 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	//   fluent  the same program as builder (since PR103)
 	//   list    today's commands and queries; the model from lists, `Model.make(name, { events, commands: [...] })`
 	//   object  the same commands as builder, with the list-built model (the same program as list since PR106)
-	//   record  as object, each plain fact as `Command.record(tag, { offline })`
+	//   record  as object, each plain fact as the library's `Command.record(tag, { offline })` (since PR107)
 	const commandsFile = (dom, regImport, regName) => {
 		const kitOf = (k) => `const { Command, Requirement, Query, Filter, Id, refuse } = ${k}.kit(${regName})`
 		const lines = [
 			`import { Schema as S } from "effect"`,
-			...(cmd === "record"
-				? [`import { Model as Next } from "${BENCH}/ergonomics.js"`]
-				: cmd === "builder" || cmd === "fluent"
-					? [`import { CommandRegistry, Model } from "${LIB}/index.js"`]
-					: [`import { Model } from "${LIB}/index.js"`, `import { Model as Next } from "${BENCH}/ergonomics.js"`]),
+			...(cmd === "builder" || cmd === "fluent"
+				? [`import { CommandRegistry, Model } from "${LIB}/index.js"`]
+				: [`import { Model } from "${LIB}/index.js"`, `import { Model as Next } from "${BENCH}/ergonomics.js"`]),
 			regImport,
 			``,
-			cmd === "record" ? kitOf("Next") : kitOf("Model"),
+			kitOf("Model"),
 			``,
 		]
 		const names = []
