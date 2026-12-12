@@ -971,6 +971,7 @@ flowchart LR
 
 - **Milestone** 0.1 · **size** M · **depends on** AE10 · **detail** [`architecture/api-ergonomics.md`](../architecture/api-ergonomics.md) §1–§3, §6, §7
 - **API ergonomics (owner, 2026-12-12):** AE11. Reads the result as a whole after each PR changed its names; retires the sketch layer under `docs/architecture/api-ergonomics/`.
+- **Done in PR112:** `examples/company/src/Company.ts` is laid out as the study's (events by domain, queries, requirements, the four facts as `Command.record` together, the commands that decide, rules, the model and its Api): 360 lines, against 433 before the batch and the study's 359 (whose 60 `was:` comments it does not carry); the demo's offline `OpenCase` and its rule move to `Checks.ts`, whose setup is commands. The day, the story and `Verify.model` run to the same outcomes. The root README shows a model in the new shape and lists the Alchemy package; the core README's status is this repository's; `docs-site/sync.md` says `underMerge`; `target-api.md` marks per section what the batch built and uses the decided spellings; the vocabulary gains `oneFactPer`, record and `underMerge`, and path agreement is `agree`. The study's sketch layer is retired (its code deleted; the README says where git keeps it) and the study's status says the batch landed. The side-by-side keeps `AddBook` and `RegisterMember` as written commands, to match Alchemy's commands one for one.
 
 #### DOC03. Getting started, one tested page per step, and the `create-graph-eventstore` template
 
