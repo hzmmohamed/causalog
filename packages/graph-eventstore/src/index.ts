@@ -20,6 +20,7 @@ export * as Model from "./Model.js"
 export * as Rule from "./Rule.js"
 export * as QueryRegistry from "./QueryRegistry.js"
 export * as Queries from "./Queries.js"
+export * as Commands from "./Commands.js"
 // The registry. It is written with `Registry.define` only (DR-65): the
 // `EventRegistry` builder behind it and its `.add` chain are not exported.
 // Helper types and functions only the registry itself reads (the
