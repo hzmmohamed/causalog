@@ -95,14 +95,14 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 			Effect.gen(function* () {
 				const client = yield* Api.clientHttp(CompanyApi, { baseUrl: dev.url, headers: { "x-courier": "Ada" } })
 				// A package can be scanned only on an assignment and a shift: the depot, a courier, both, first.
-				const depot = (yield* client.DepotOpened({ name: "Rotterdam West", city: "Rotterdam" })).namedIds.depotOpened
-				const courier = (yield* client.CourierOnboarded({ depot, name: "Ada" })).namedIds.courierOnboarded
-				const pkg = (yield* client.PackageRegistered({ ref: "PKG-1" })).namedIds.packageRegistered
-				const assignment = (yield* client.AssignPackage({ package: pkg, courier })).namedIds.assignment
-				const shift = (yield* client.ShiftStarted({ courier, day: "2026-12-12", everySeconds: 30 })).namedIds.shiftStarted
+				const depot = (yield* client.DepotOpened({ name: "Rotterdam West", city: "Rotterdam" })).ids.depotOpened
+				const courier = (yield* client.CourierOnboarded({ depot, name: "Ada" })).ids.courierOnboarded
+				const pkg = (yield* client.PackageRegistered({ ref: "PKG-1" })).ids.packageRegistered
+				const assignment = (yield* client.AssignPackage({ package: pkg, courier })).ids.assignment
+				const shift = (yield* client.ShiftStarted({ courier, day: "2026-12-12", everySeconds: 30 })).ids.shiftStarted
 				const scan = yield* client.ScanPackage({ assignment, shift, at: "Cairo" })
 				const scans = yield* client.Scans({ pkg })
-				return { pkg, assignment, shift, scan: scan.namedIds.scan, scans: scans.value }
+				return { pkg, assignment, shift, scan: scan.ids.scan, scans: scans.value }
 			})
 		)
 		expect(viaHttp.scans).toEqual([{ id: viaHttp.scan, at: "Cairo", by: "Ada" }])
@@ -129,7 +129,7 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 				const scans = yield* call("Scans", { pkg: viaHttp.pkg })
 				return {
 					tools: tools.map((tool) => tool.name),
-					scan: jsonOf(scan).namedIds.scan as string,
+					scan: jsonOf(scan).ids.scan as string,
 					scans: jsonOf(scans).value,
 				}
 			})
@@ -149,11 +149,11 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 				body: JSON.stringify(body),
 			})
 		const registered = await post("/commands/PackageRegistered", { ref: "PKG-2" })
-		const body = (await registered.json()) as { namedIds: { packageRegistered: string }; position: string }
+		const body = (await registered.json()) as { ids: { packageRegistered: string }; position: string }
 		expect(registered.status, JSON.stringify(body)).toBe(200)
 		expect(registered.headers.get("graph-commit-token")).toBe(body.position)
 
-		const scans = await post("/queries/Scans", { pkg: body.namedIds.packageRegistered })
+		const scans = await post("/queries/Scans", { pkg: body.ids.packageRegistered })
 		expect(scans.status).toBe(200)
 		expect(((await scans.json()) as { value: unknown }).value).toEqual([])
 

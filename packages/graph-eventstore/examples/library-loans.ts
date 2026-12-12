@@ -19,6 +19,7 @@ import * as DomainMap from "../src/DomainMap.js"
 import { EventStore } from "../src/EventStore.js"
 import { Memory } from "../src/memory.js"
 import * as Model from "../src/Model.js"
+import * as Commands from "../src/Commands.js"
 import * as Queries from "../src/Queries.js"
 import { LoanBook, lendingQueries, OpenLoans } from "./library/commands-lending.js"
 import { libraryRegistry } from "./library/registry.js"
@@ -88,35 +89,26 @@ const program = Effect.gen(function* () {
 			backlinks: {},
 		})
 
-	const { namedIds } = yield* store.append(seed)
+	const { ids } = yield* store.append(seed)
 
-	// Mary borrows the book. `execute` returns what the command created: the
-	// chain's ids by name, and a commit token (`position`).
-	const marysLoan = yield* commands.commands.LoanBook
-		.execute({ book: namedIds.book, member: namedIds.mary })
+	// Mary borrows the book. `Commands.run` succeeds with what the command
+	// appended: the chain's ids by name (`ids`), all of them in chain order
+	// (`all`), those this call stored (`appended`), and a commit token
+	// (`position`).
+	const marysLoan = yield* Commands.run(LoanBook, { book: ids.book, member: ids.mary })
 
 	// Tom tries to borrow the same (still out) book — a genuinely different
 	// fact (a different member), so it is not deduplicated by content address;
-	// the "Book is available" requirement rejects it instead.
-	const secondAttempt = yield* commands.commands.LoanBook
-		.execute({ book: namedIds.book, member: namedIds.tom })
+	// the "Book is available" requirement refuses it: `run` fails with the
+	// refusal (`RequirementFailed`), typed.
+	const secondAttempt = yield* Effect.flip(Commands.run(LoanBook, { book: ids.book, member: ids.tom }))
 
-	console.log(
-		"Mary's loan:",
-		marysLoan._tag === "Success"
-			? `succeeded, loan ${marysLoan.success.namedIds.loan}`
-			: "unexpectedly rejected"
-	)
-	console.log(
-		"Tom's loan on the same book:",
-		secondAttempt._tag === "Failure"
-			? `rejected (${secondAttempt.failure._tag})`
-			: "unexpectedly accepted"
-	)
+	console.log("Mary's loan:", `succeeded, loan ${marysLoan.ids.loan}`)
+	console.log("Tom's loan on the same book:", `rejected (${secondAttempt._tag})`)
 
 	// The requirement's query runs on its own too: the open loan is Mary's.
-	const open = yield* Queries.run(OpenLoans, { book: namedIds.book })
-	console.log(`Open loans of "${namedIds.book}":`, open.value)
+	const open = yield* Queries.run(OpenLoans, { book: ids.book })
+	console.log(`Open loans of "${ids.book}":`, open.value)
 	console.log(`Model "${Library.name}" warnings:`, Library.warnings.length)
 	console.log("Domain map:\n" + DomainMap.toMermaid(map))
 })

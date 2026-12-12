@@ -121,8 +121,8 @@ const seed = DraftEventChain.create(registry)
 
 const program = Effect.gen(function* () {
 	const store = yield* EventStore
-	const { namedIds } = yield* store.append(seed)
-	// namedIds.book, namedIds.mary — typed EventIdBrands
+	const { ids } = yield* store.append(seed)
+	// ids.book, ids.mary — typed EventIdBrands, by the names given in the chain
 })
 
 Effect.runPromise(program.pipe(Effect.provide(Memory.layer(registry))))
@@ -143,7 +143,7 @@ unfilled slots.
 import { Filter } from "graph-eventstore"
 import { Stream } from "effect"
 
-const filter = Filter.tag(registry, "BookLoaned").tracesTo(namedIds.book, { via: "book" })
+const filter = Filter.tag(registry, "BookLoaned").tracesTo(ids.book, { via: "book" })
 
 const loans = yield * store.query(filter).pipe(Effect.flatMap(Stream.runCollect))
 ```
@@ -351,10 +351,15 @@ scoped and ordered correctly — it says nothing about that parent's current
 state (not retracted, not superseded), which is what requirements like
 `BookIsAvailable` check.
 
-Note two things that surprise people the first time: a command's error
-outcome is a value (`Result`'s `Failure`/`Success`), not an `Effect` failure
-— `yield* cmd.execute(...)` resolves successfully either way, and you check
-`result._tag`. And two calls to the same command with **identical** payload,
+A command runs with `Commands.run(command, input)`, as a query runs with
+`Queries.run(query, params)`: it succeeds with what the command appended
+(`ids` by the name given in the chain, `all` in chain order, `appended` what
+this call stored, and the commit token `position`) and fails with its
+refusal (`RequirementFailed`), typed. (A command's own `execute` keeps the
+refusal as a value, a `Result`, for the Api, which answers it rather than
+failing.)
+
+Note one thing that surprises people the first time: two calls to the same command with **identical** payload,
 backlinks and timestamp produce the **same event id** (content-addressed) —
 that's a feature (two devices recording the same fact converge on one
 event), not a duplicate-submission bug, so a demo meant to show a rejected
@@ -377,9 +382,7 @@ example in `examples/library-loans.ts`).
   point loads it.
 - **Peer dependency on `effect`** is `^4.2.1`, the tested floor; it
   widens only when CI tests a newer minor. Effect 4 is a recent major and
-  its own API still moves (for instance, a command's error channel is
-  represented as a `Result` value rather than an `Effect` failure — see
-  above).
+  its own API still moves.
 - **Not exported at all in 0.1:** the projector builders (relational,
   in-memory and declarative), projector leases and setup, the
   replication/sync protocol and its ports (`SyncServer`, `SyncClient`,

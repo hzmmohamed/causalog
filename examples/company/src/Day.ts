@@ -205,8 +205,8 @@ export const runCall = (call: Call, ids: Ids) => {
 
 /** What a command's procedure answers (`Api`'s command result). */
 export interface CommandResult {
-	readonly ids: ReadonlyArray<string>
-	readonly namedIds: Readonly<Record<string, string>>
-	readonly insertedIds: ReadonlyArray<string>
+	readonly ids: Readonly<Record<string, string>>
+	readonly all: ReadonlyArray<string>
+	readonly appended: ReadonlyArray<string>
 	readonly position: string
 }

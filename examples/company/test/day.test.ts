@@ -25,7 +25,7 @@ const day = Effect.gen(function* () {
 		for (const call of step.calls) {
 			const result = yield* Effect.result(runCall(call, ids as Ids))
 			if (Result.isSuccess(result)) {
-				if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(result.success.namedIds)[0]!
+				if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(result.success.ids)[0]!
 				outcomes.push({ command: call.command })
 			} else {
 				outcomes.push({ command: call.command, refused: (result.failure as { errorTypeName?: string }).errorTypeName })

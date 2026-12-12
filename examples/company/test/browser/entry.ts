@@ -13,8 +13,8 @@ const day = Effect.gen(function* () {
 	for (const call of steps.flatMap((step) => step.calls)) {
 		const result = yield* Effect.result(runCall(call, ids))
 		if (Result.isSuccess(result)) {
-			appended += result.success.insertedIds.length
-			if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(result.success.namedIds)[0]!
+			appended += result.success.appended.length
+			if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(result.success.ids)[0]!
 		}
 	}
 	return appended
