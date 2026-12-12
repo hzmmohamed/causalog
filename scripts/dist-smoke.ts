@@ -39,7 +39,8 @@ for (const s of specifiers) {
 	modules[s] = ${load}(s)
 	if (Object.keys(modules[s]).length === 0) throw new Error(s + " exports nothing")
 }
-const { Registry, EventStore, DraftEventChain, makeLineageEventFilter, OptimisticLockError } = modules[${JSON.stringify(pkg.name)}]
+const { Registry, EventStore, OptimisticLockError } = modules[${JSON.stringify(pkg.name)}]
+const { DraftEventChain, makeLineageEventFilter } = modules[${JSON.stringify(`${pkg.name}/store`)}]
 const { Memory } = modules[${JSON.stringify(`${pkg.name}/memory`)}]
 const { Effect, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
@@ -59,7 +60,8 @@ console.log("  " + specifiers.length + " entries load; the memory store throws t
 /** The SQLite store package's scenario: its failure is the core's class (one copy of the core across packages). */
 const sqliteDir = join(root, "packages", "graph-eventstore-sqlite");
 const storeScenario = (load: string) => `
-const { Registry, EventStore, DraftEventChain, makeLineageEventFilter, OptimisticLockError } = ${load}("graph-eventstore")
+const { Registry, EventStore, OptimisticLockError } = ${load}("graph-eventstore")
+const { DraftEventChain, makeLineageEventFilter } = ${load}("graph-eventstore/store")
 const { Sqlite } = ${load}("graph-eventstore-sqlite")
 const { SqliteClient } = ${load}("@effect/sql-sqlite-node")
 const { Effect, Layer, Schema } = ${load}("effect")

@@ -32,6 +32,9 @@
 			"graph-eventstore/internal": [
 				"../../packages/graph-eventstore/src/internal/index.ts"
 			],
+			"graph-eventstore/store": [
+				"../../packages/graph-eventstore/src/store.ts"
+			],
 			"graph-eventstore/memory": [
 				"../../packages/graph-eventstore/src/memory.ts"
 			]

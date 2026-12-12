@@ -303,5 +303,5 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR108 | merged | [#128](https://github.com/hzmmohamed/graph-eventstore/pull/128) | delegated by T3 thread 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR109 | merged | [#129](https://github.com/hzmmohamed/graph-eventstore/pull/129) | delegated by T3 thread 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR110 | merged | [#124](https://github.com/hzmmohamed/graph-eventstore/pull/124) | delegated by T3 thread 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR111 | not started | | |
+| PR111 | merged | [#130](https://github.com/hzmmohamed/graph-eventstore/pull/130) | delegated by T3 thread 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR112 | not started | | |

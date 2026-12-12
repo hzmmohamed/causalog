@@ -1,8 +1,9 @@
 /** A stored SQLite row as a node: the row schemas, JSON columns, and the decoders every read shares. */
 import { Effect, Metric, Result } from "effect"
 import * as Schema from "effect/Schema"
-import { EventIdSchema, EventTagSchema } from "graph-eventstore"
-import type { Position, SealedEventRegistry, StoredEvent, UndecodableEvent } from "graph-eventstore"
+import { EventIdSchema, EventTagSchema } from "graph-eventstore/store"
+import type { StoredEvent } from "graph-eventstore"
+import type { Position, SealedEventRegistry, UndecodableEvent } from "graph-eventstore/store"
 import { buildStoredEvent, decodeStoredPayload } from "graph-eventstore/internal"
 import type { RawEventRecord } from "graph-eventstore/internal"
 

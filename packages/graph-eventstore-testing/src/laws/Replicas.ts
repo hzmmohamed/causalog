@@ -41,11 +41,12 @@
  *
  * @module
  */
-import { EventStore, Filter, Sequenced } from "graph-eventstore"
+import { EventStore, Filter } from "graph-eventstore"
+import { Sequenced } from "graph-eventstore/store"
 import { sequenceOf } from "graph-eventstore/internal"
 import { Memory } from "graph-eventstore/memory"
 import { SyncInbox } from "../internal/coreSource.js"
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import type { AnyRule, FetchEventResponse, Kind, UnderMerge } from "../internal/coreSource.js"
 import { Clock, Data, DateTime, Effect, Layer, Stream } from "effect"
 

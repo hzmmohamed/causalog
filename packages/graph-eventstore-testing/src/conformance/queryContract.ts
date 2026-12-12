@@ -13,7 +13,9 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S } from "effect"
 
-import { DraftEventChain, EventStore, Model, Queries, queryKit } from "graph-eventstore"
+import { EventStore, Model, Queries } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
+import { queryKit } from "graph-eventstore/internal"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
 import type { EventIdBrand } from "graph-eventstore"
 import { BOOK, libraryRegistry, MARY } from "../libraryRegistry.js"

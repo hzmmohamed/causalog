@@ -11,7 +11,7 @@ import { DomainLint, DomainMap, Model, Registry, Rule } from "graph-eventstore"
 import { libraryRegistry } from "graph-eventstore-testing"
 import { Lock } from "graph-eventstore-testing/laws"
 
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 
 const { Query, Filter, Id } = Model.kit(libraryRegistry)
 

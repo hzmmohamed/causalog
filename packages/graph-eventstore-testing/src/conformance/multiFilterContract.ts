@@ -8,8 +8,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Filter, makeLineageEventFilter, Registry } from "graph-eventstore"
-import type { EventIdBrand, FilterExpr } from "graph-eventstore"
+import { EventStore, Filter, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter } from "graph-eventstore/store"
+import type { EventIdBrand } from "graph-eventstore"
+import type { FilterExpr } from "graph-eventstore/store"
 import { itEffectUnless, itLiveSubscribingUnless } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"

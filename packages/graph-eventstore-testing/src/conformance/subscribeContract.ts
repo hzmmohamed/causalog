@@ -1,6 +1,7 @@
-import { DraftEventChain, EventStore, Filter, hashEvent, makeLineageEventFilter, Prunable, Registry } from "graph-eventstore"
+import { EventStore, Filter, Registry } from "graph-eventstore"
+import { DraftEventChain, hashEvent, makeLineageEventFilter, Prunable } from "graph-eventstore/store"
 import { SyncQueue } from "../internal/coreSource.js"
-import type { Position } from "graph-eventstore"
+import type { Position } from "graph-eventstore/store"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Fiber, Schema as S, Stream } from "effect"
 

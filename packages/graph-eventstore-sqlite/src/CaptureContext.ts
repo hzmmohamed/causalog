@@ -1,7 +1,8 @@
 /** The SQLite store's `captureContext`: every filter read at one sequence number. */
 import { DateTime, Duration, Effect } from "effect"
-import { PersistedStorageError, sequencePosition } from "graph-eventstore"
-import type { CaptureOptions, FilterExpr, ReadContext, SealedEventRegistry } from "graph-eventstore"
+import { PersistedStorageError } from "graph-eventstore"
+import { sequencePosition } from "graph-eventstore/store"
+import type { CaptureOptions, FilterExpr, ReadContext, SealedEventRegistry } from "graph-eventstore/store"
 import { ownPositions, seqPositionFor } from "graph-eventstore/internal"
 import type { SqliteStoreConfig } from "./Config.js"
 import type { Reads } from "./Read.js"

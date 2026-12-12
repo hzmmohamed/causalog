@@ -1,5 +1,9 @@
 {
-	"graph-eventstore": 183,
+	"graph-eventstore": {
+		"total": 156,
+		".": 40,
+		"./store": 115
+	},
 	"graph-eventstore-alchemy": 28,
 	"graph-eventstore-api": 12,
 	"graph-eventstore-postgres": 13,

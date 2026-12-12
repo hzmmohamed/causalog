@@ -3,7 +3,14 @@
  * held is not delivered again, nor announced as a new sequence number (B8); a reader view hears what a writer view of
  * the same store appends (B9, fixed by T20: memory and SQLite derive both views from one instance).
  */
-import { DraftEventChain, EventStore, EventStoreReader, EventStoreWriter, makeLineageEventFilter, Sequenced, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import {
+	DraftEventChain,
+	EventStoreReader,
+	EventStoreWriter,
+	makeLineageEventFilter,
+	Sequenced,
+} from "graph-eventstore/store"
 import { sequenceOf } from "graph-eventstore/internal"
 import { stored, SyncInbox } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"

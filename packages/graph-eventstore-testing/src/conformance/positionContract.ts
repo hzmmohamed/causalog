@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Option, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, makeLineageEventFilter, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter } from "graph-eventstore/store"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
-import type { EventIdBrand, PersistedStorageError, Position } from "graph-eventstore"
+import type { EventIdBrand, PersistedStorageError } from "graph-eventstore"
+import type { Position } from "graph-eventstore/store"
 
 import type { ConformanceStore } from "./store.js"
 

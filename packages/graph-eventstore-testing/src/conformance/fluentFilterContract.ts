@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Filter, Registry } from "graph-eventstore"
-import type { EventIdBrand, FilterExpr } from "graph-eventstore"
+import { EventStore, Filter, Registry } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
+import type { EventIdBrand } from "graph-eventstore"
+import type { FilterExpr } from "graph-eventstore/store"
 
 import type { ConformanceStore } from "./store.js"
 

@@ -48,10 +48,12 @@
  *
  * @module
  */
-import { EventStore, makeLineageEventFilter } from "graph-eventstore"
+import { EventStore } from "graph-eventstore"
+import { makeLineageEventFilter } from "graph-eventstore/store"
 import { sequenceOf } from "graph-eventstore/internal"
 import { eventIdFields, Footprint, paramsFor } from "../internal/coreSource.js"
-import type { FilterExpr, SealedEventRegistry, StoredEvent } from "graph-eventstore"
+import type { StoredEvent } from "graph-eventstore"
+import type { FilterExpr, SealedEventRegistry } from "graph-eventstore/store"
 import type { AnyRule, Kind } from "../internal/coreSource.js"
 import { Data, DateTime, Effect, Schema, Stream } from "effect"
 

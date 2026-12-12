@@ -8,9 +8,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer, Option, Schema as S } from "effect"
 
-import { EventStore, Prunable, Sequenced, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { Prunable, Sequenced } from "graph-eventstore/store"
 import { SyncInbox, SyncQueue, SyncStatus } from "../internal/coreSource.js"
-import type { EventStoreReader, LocalOnlyOptions, SealedEventRegistry } from "graph-eventstore"
+import type { EventStoreReader, LocalOnlyOptions, SealedEventRegistry } from "graph-eventstore/store"
 import { describeAdvisoryReadContract } from "./advisoryReadContract.js"
 import { describeAppendContract } from "./appendContract.js"
 import { describeBacklinkTagContract } from "./backlinkTagContract.js"

@@ -8,7 +8,7 @@ import { expect, it } from "@effect/vitest"
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Redacted } from "effect"
 
-import { StoreLayoutTooNew } from "graph-eventstore"
+import { StoreLayoutTooNew } from "graph-eventstore/store"
 import { postgresStoreSchema, readStoreSchema } from "graph-eventstore-postgres"
 
 import * as Graph from "../index.js"

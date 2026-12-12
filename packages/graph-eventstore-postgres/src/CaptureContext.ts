@@ -4,8 +4,10 @@
  */
 import { DateTime, Duration, Effect, Option, Stream } from "effect"
 import * as Arr from "effect/Array"
-import { PersistedStorageError, sequencePosition } from "graph-eventstore"
-import type { CaptureOptions, FilterExpr, Position, ReadContext, SealedEventRegistry, StoredEvent } from "graph-eventstore"
+import { PersistedStorageError } from "graph-eventstore"
+import { sequencePosition } from "graph-eventstore/store"
+import type { StoredEvent } from "graph-eventstore"
+import type { CaptureOptions, FilterExpr, Position, ReadContext, SealedEventRegistry } from "graph-eventstore/store"
 import { ownPositions, seqPositionFor } from "graph-eventstore/internal"
 import { decodeEntry, decodeOrReport } from "./Decode.js"
 import type { PgStoreConfig } from "./Config.js"

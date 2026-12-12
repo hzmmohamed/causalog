@@ -42,11 +42,12 @@
  */
 import { Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 
-import { backlinkTargets, DraftEventChain, EventStore, Filter, filterMatcher, makeLineageEventFilter } from "graph-eventstore"
+import { EventStore, Filter } from "graph-eventstore"
+import { backlinkTargets, DraftEventChain, filterMatcher, makeLineageEventFilter } from "graph-eventstore/store"
 import { backlinkPathEntry } from "graph-eventstore/internal"
 import { Memory } from "graph-eventstore/memory"
 import { deprecationOf, resolveChain, SyncInbox } from "../internal/coreSource.js"
-import type { FilterExpr, MatchableEvent, Position, SealedEventRegistry, SubscribeFrom } from "graph-eventstore"
+import type { FilterExpr, MatchableEvent, Position, SealedEventRegistry, SubscribeFrom } from "graph-eventstore/store"
 import type { ResolvedEvent } from "../internal/coreSource.js"
 import * as History from "./History.js"
 import * as Orders from "./Orders.js"

@@ -9,7 +9,8 @@
  * book and the member's loan of it as one chain.
  */
 import { Effect } from "effect"
-import { DraftEventChain, EventStore } from "graph-eventstore"
+import { EventStore } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
 
 import { libraryRegistry } from "./library/registry.js"
 

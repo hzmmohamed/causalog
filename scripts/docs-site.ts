@@ -7,7 +7,8 @@
  *                                         and `docs/spec/*.md` (run by `pnpm docs:build`)
  *   node scripts/docs-site.ts examples    extract every code block marked as an example and type-check it
  *
- * Reference: one page per API report (one per workspace package), the error catalogue and each spec,
+ * Reference: one page per entry point of each API report (a package with one entry gets one page; the
+ * root entry's page carries the report's error catalogue; AE10), the error catalogue and each spec,
  * copied with a frontmatter title. Links that point outside the copied file (to the repository) are
  * rewritten to GitHub, so the site's dead-link check stays strict for its own pages. The folder is
  * generated, so it is git-ignored; the reports themselves stay the source (`pnpm api-report:check`).
@@ -47,12 +48,35 @@ const firstHeading = (text: string, fallback: string) => /^#\s+(.+)$/m.exec(text
 
 type Page = { file: string; title: string; source: string; section: string };
 
+/**
+ * An API report cut into one page per entry point: the report's title and summary, then the entry's
+ * section; the root entry's page (or the only entry's) also carries the error catalogue. A report with
+ * one entry is one page, as written.
+ */
+const entryPages = (report: string): Array<{ suffix: string; text: string }> => {
+	const parts = report.split(/^(?=## )/m);
+	const head = parts[0]!;
+	const entries = parts.filter((p) => /^## `\.[^`]*`/.test(p));
+	const rest = parts.slice(1).filter((p) => !entries.includes(p)).join("");
+	if (entries.length <= 1) return [{ suffix: "", text: report }];
+	const pkg = /^# API report: `([^`]+)`/m.exec(head)?.[1] ?? "";
+	return entries.map((section) => {
+		const subpath = /^## `(\.[^`]*)`/.exec(section)![1]!;
+		const specifier = subpath === "." ? pkg : `${pkg}/${subpath.slice(2)}`;
+		const title = head.replace(/^# API report: `[^`]+`/m, `# API report: \`${specifier}\``);
+		return {
+			suffix: subpath === "." ? "" : `-${subpath.slice(2).replace(/\//g, "-")}`,
+			text: title + section + (subpath === "." ? rest : ""),
+		};
+	});
+};
+
 const reference = () => {
 	rmSync(referenceDir, { recursive: true, force: true });
 	mkdirSync(referenceDir, { recursive: true });
 	const pages: Page[] = [];
-	const copy = (sourceRel: string, file: string, section: string) => {
-		const text = readFileSync(join(root, sourceRel), "utf8");
+	const copy = (sourceRel: string, file: string, section: string, content?: string) => {
+		const text = content ?? readFileSync(join(root, sourceRel), "utf8");
 		const title = firstHeading(text, file);
 		const body = rewriteLinks(text, sourceRel);
 		const header = `---\ntitle: ${JSON.stringify(title)}\neditLink: false\n---\n\n`;
@@ -67,7 +91,12 @@ const reference = () => {
 		.filter((f) => f.endsWith(".api.md"))
 		.sort();
 	if (reports.length === 0) throw new Error("no api/*.api.md: run `pnpm api-report` first");
-	for (const f of reports) copy(`api/${f}`, f.replace(/\.api\.md$/, ".md"), "Packages");
+	for (const f of reports) {
+		const sourceRel = `api/${f}`;
+		const base = f.replace(/\.api\.md$/, "");
+		for (const entry of entryPages(readFileSync(join(root, sourceRel), "utf8")))
+			copy(sourceRel, `${base}${entry.suffix}.md`, "Packages", entry.text);
+	}
 	if (existsSync(join(root, "api", "errors.md"))) copy("api/errors.md", "errors.md", "Errors");
 	const specDir = join(root, "docs", "spec");
 	if (existsSync(specDir))

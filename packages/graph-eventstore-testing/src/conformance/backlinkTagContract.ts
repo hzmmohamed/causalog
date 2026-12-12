@@ -9,7 +9,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S } from "effect"
 
-import { DraftEventChain, EventStore, EventStoreReader, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, EventStoreReader } from "graph-eventstore/store"
 import { stored, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventIdBrand } from "graph-eventstore"
 

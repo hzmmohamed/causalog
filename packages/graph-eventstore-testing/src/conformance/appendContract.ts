@@ -9,7 +9,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Result, Scheduler, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, hashEvent, makeLineageEventFilter, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, hashEvent, makeLineageEventFilter } from "graph-eventstore/store"
 import type { EventIdBrand } from "graph-eventstore"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../libraryRegistry.js"
 import { itEffectUnless } from "./store.js"

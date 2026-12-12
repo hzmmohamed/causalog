@@ -3,8 +3,8 @@
  * options with their defaults, and its metrics. Built once per store.
  */
 import { PgClient } from "@effect/sql-pg"
-import { resolveLocalOnlyTags } from "graph-eventstore"
-import type { SealedEventRegistry } from "graph-eventstore"
+import { resolveLocalOnlyTags } from "graph-eventstore/store"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import { Duration, Effect, Metric } from "effect"
 import type { PostgresStoreOptions } from "./Options.js"
 

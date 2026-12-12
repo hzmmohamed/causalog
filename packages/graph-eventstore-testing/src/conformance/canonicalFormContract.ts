@@ -8,7 +8,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Result, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, EventStoreReader, hashEvent, makeLineageEventFilter, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, EventStoreReader, hashEvent, makeLineageEventFilter } from "graph-eventstore/store"
 import { Fetcher, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 

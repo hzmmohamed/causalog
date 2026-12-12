@@ -10,6 +10,7 @@ export default defineConfig({
 		alias: [
 			{ find: /^graph-eventstore$/, replacement: fileURLToPath(new URL("../graph-eventstore/src/index.ts", import.meta.url)) },
 			{ find: /^graph-eventstore\/internal$/, replacement: fileURLToPath(new URL("../graph-eventstore/src/internal/index.ts", import.meta.url)) },
+			{ find: /^graph-eventstore\/store$/, replacement: fileURLToPath(new URL("../graph-eventstore/src/store.ts", import.meta.url)) },
 			{ find: /^graph-eventstore\/memory$/, replacement: fileURLToPath(new URL("../graph-eventstore/src/memory.ts", import.meta.url)) },
 		],
 	},

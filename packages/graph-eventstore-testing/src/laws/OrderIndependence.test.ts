@@ -8,7 +8,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
 import * as fc from "fast-check"
 
-import { queryKit } from "graph-eventstore"
+import { queryKit } from "graph-eventstore/internal"
 // A test, never published: it may reach a core module no entry exports.
 import { foldKit } from "../../../graph-eventstore/src/Fold.js"
 import { OpenLoans } from "../conformance/queryContract.js"

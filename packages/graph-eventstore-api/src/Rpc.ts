@@ -22,25 +22,33 @@ import { Effect, Result, Schema as S } from "effect"
 import { Rpc } from "effect/rpc"
 import {
 	ChainExecutionError,
-	ErrorCatalogue,
 	PersistedStorageError,
-	Position,
 	Queries,
 	RequirementFailed,
 } from "graph-eventstore"
+import {
+	Position,
+} from "graph-eventstore/store"
+import {
+	ErrorCatalogue,
+} from "graph-eventstore/internal"
 
 import type {
-	AnyCommandDefinition,
 	CommandDefinition,
 	CommandName,
 	CommandSuccess,
-	DefinitionOf,
 	ErrorsOf,
 	EventStore,
+} from "graph-eventstore"
+import type {
 	EventStoreReader,
+} from "graph-eventstore/store"
+import type {
+	AnyCommandDefinition,
+	DefinitionOf,
 	InputEncodedOf,
 	QueryRegistry,
-} from "graph-eventstore"
+} from "graph-eventstore/internal"
 
 /** Any query of a model. */
 export type AnyQuery = QueryRegistry.AnyQuery

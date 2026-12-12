@@ -9,8 +9,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, makeLineageEventFilter, Model, Requirement } from "graph-eventstore"
-import type { AnyCommandDefinition, EventIdBrand } from "graph-eventstore"
+import { EventStore, Model, Requirement } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter } from "graph-eventstore/store"
+import type { EventIdBrand } from "graph-eventstore"
+import type { AnyCommandDefinition } from "graph-eventstore/internal"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
 

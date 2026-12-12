@@ -33,10 +33,12 @@
 import { Arbitrary, DateTime, Effect, Option, Schema } from "effect"
 import * as fc from "fast-check"
 
-import { backlinkTargets, DraftEventChain, EventStore, isOptionalBacklink } from "graph-eventstore"
+import { EventStore } from "graph-eventstore"
+import { backlinkTargets, DraftEventChain, isOptionalBacklink } from "graph-eventstore/store"
 import { Memory } from "graph-eventstore/memory"
 import { deprecationOf, isCanonicalValue } from "../internal/coreSource.js"
-import type { PathAgreement, PathAgreementViolated, PathStep, SealedEventRegistry } from "graph-eventstore"
+import type { PathAgreementViolated } from "graph-eventstore"
+import type { PathAgreement, PathStep, SealedEventRegistry } from "graph-eventstore/store"
 
 
 // ============================================================================

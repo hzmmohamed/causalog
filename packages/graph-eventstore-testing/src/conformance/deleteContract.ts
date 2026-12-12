@@ -1,4 +1,5 @@
-import { DraftEventChain, EventStore, makeLineageEventFilter, Prunable, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter, Prunable } from "graph-eventstore/store"
 import { SyncQueue, SyncStatus } from "../internal/coreSource.js"
 import type { EventIdBrand } from "graph-eventstore"
 import { describe, expect, it } from "@effect/vitest"

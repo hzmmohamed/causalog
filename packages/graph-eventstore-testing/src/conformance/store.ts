@@ -1,7 +1,8 @@
 import { it } from "@effect/vitest"
 
 import type { Layer } from "effect"
-import type { EventStore, EventStoreReader, EventStoreWriter, LocalOnlyOptions, SealedEventRegistry } from "graph-eventstore"
+import type { EventStore } from "graph-eventstore"
+import type { EventStoreReader, EventStoreWriter, LocalOnlyOptions, SealedEventRegistry } from "graph-eventstore/store"
 import type { Capabilities, Capability, KnownGap } from "./capabilities.js"
 
 /**

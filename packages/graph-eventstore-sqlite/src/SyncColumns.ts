@@ -5,7 +5,7 @@
 import { buildPendingChains, checkReplicated, isPending, refusalOf, replicateFromRemote as replicateShared } from "graph-eventstore/internal"
 import type { EventChain, FetchEventResponse, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent } from "graph-eventstore/internal"
 import { PersistedStorageError } from "graph-eventstore"
-import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "graph-eventstore"
+import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "graph-eventstore/store"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"

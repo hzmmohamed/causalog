@@ -17,7 +17,7 @@ import { Memory } from "graph-eventstore/memory"
 import * as History from "./laws/History.js"
 import { libraryRegistry } from "./libraryRegistry.js"
 
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 
 /** A store under the differential test: an empty store of `registry` each time it is built. */
 export type DifferentialLayer<R = never> = (registry: SealedEventRegistry) => Layer.Layer<EventStore, unknown, R>

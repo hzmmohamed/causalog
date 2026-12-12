@@ -15,7 +15,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
+import { EventStore, Model, Rule } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Replicas from "./Replicas.js"
 

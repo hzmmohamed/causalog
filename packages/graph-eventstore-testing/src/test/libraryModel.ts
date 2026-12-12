@@ -4,7 +4,8 @@
  */
 import { Effect, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
+import { EventStore, Model, Rule } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
 import { libraryRegistry } from "../libraryRegistry.js"
 
 import type * as Verify from "../Verify.js"

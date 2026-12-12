@@ -3,8 +3,8 @@
  * defaults, its in-process notifications, and its metrics. Built once per store.
  */
 import * as SqlClient from "effect/sql/SqlClient"
-import { resolveLocalOnlyTags } from "graph-eventstore"
-import type { SealedEventRegistry } from "graph-eventstore"
+import { resolveLocalOnlyTags } from "graph-eventstore/store"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import { Effect, Metric, PubSub, Ref } from "effect"
 import { placeholders } from "./FilterSql.js"
 import type { SqlWithParams } from "./FilterSql.js"

@@ -8,9 +8,11 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Option, Schema as S } from "effect"
 
-import { DraftEventChain, EventStore, EventStoreReader, withAncestors, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, EventStoreReader, withAncestors } from "graph-eventstore/store"
 import { stored, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
-import type { PathAgreementViolated, DistributedEventIdBrand, EventIdBrand, StoredEventSingle } from "graph-eventstore"
+import type { PathAgreementViolated, EventIdBrand } from "graph-eventstore"
+import type { DistributedEventIdBrand, StoredEventSingle } from "graph-eventstore/store"
 
 import type { ConformanceStore } from "./store.js"
 import type { Capability } from "./capabilities.js"

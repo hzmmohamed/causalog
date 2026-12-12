@@ -1,6 +1,13 @@
 /** The SQLite store's subscriptions and safe head, fed by its in-process notifications. */
-import { filterMatcher, PersistedStorageError } from "graph-eventstore"
-import type { EventStoreShape, FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "graph-eventstore"
+import { PersistedStorageError } from "graph-eventstore"
+import { filterMatcher } from "graph-eventstore/store"
+import type {
+	EventStoreShape,
+	FilterExpr,
+	Position,
+	SealedEventRegistry,
+	SubscribeOptions,
+} from "graph-eventstore/store"
 import { Duration, Effect, Exit, Filter, identity, PubSub, Ref, Scope, Stream } from "effect"
 import { leavesOf, reportUndecodable, seqPositionFor, sequenceOf, sequenceStart } from "graph-eventstore/internal"
 import { placeholders } from "./FilterSql.js"

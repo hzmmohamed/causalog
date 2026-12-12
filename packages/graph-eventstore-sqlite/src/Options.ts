@@ -1,5 +1,5 @@
 /** The SQLite store's options. */
-import type { LocalOnlyOptions } from "graph-eventstore"
+import type { LocalOnlyOptions } from "graph-eventstore/store"
 
 // Filter expressions compile to SQL in `SqliteFilterSql.ts` (T23): every
 // field path and literal is a bound parameter, never text spliced into the

@@ -5,7 +5,7 @@
 import { Effect } from "effect"
 import { backlinkPathEntry, hashDdl, knownLayoutVersion } from "graph-eventstore/internal"
 import type { MigrationStep } from "graph-eventstore/internal"
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import type { SqliteStoreConfig } from "./Config.js"
 
 /** A stored event's tag and `backlink_paths`, as its children's paths need them. */

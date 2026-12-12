@@ -10,7 +10,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
+import { EventStore, Model, Registry, Rule } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
 import { Footprint } from "../internal/coreSource.js"
 import { libraryDomains } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"

@@ -23,7 +23,8 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Layer, Redacted } from "effect"
-import { Registry, StoreLayoutTooNew } from "graph-eventstore"
+import { Registry } from "graph-eventstore"
+import { StoreLayoutTooNew } from "graph-eventstore/store"
 import { applyStoreSchema, postgresStoreSchema } from "graph-eventstore-postgres"
 
 import { Provider, ProviderLayer, Resource } from "./internal/alchemy.js"

@@ -2,7 +2,16 @@
 import { Cache, Effect, Filter, identity, Metric, Stream } from "effect"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, reportUndecodable, sequenceBounds } from "graph-eventstore/internal"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "graph-eventstore"
-import type { FilterExpr, Position, QueryBounds, QueryOptions, ReadContext, SealedEventRegistry, StoredEvent, TagsOfFilter } from "graph-eventstore"
+import type { StoredEvent } from "graph-eventstore"
+import type {
+	FilterExpr,
+	Position,
+	QueryBounds,
+	QueryOptions,
+	ReadContext,
+	SealedEventRegistry,
+	TagsOfFilter,
+} from "graph-eventstore/store"
 import { allOf, placeholders } from "./FilterSql.js"
 import type { SqlWithParams } from "./FilterSql.js"
 import { SEQUENCE_KEY } from "./Schema.js"

@@ -13,8 +13,16 @@
 import { OptimisticLockError, Registry } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 import { hashDdl } from "graph-eventstore/internal"
+import { DraftEventChain } from "graph-eventstore/store"
 
-export const resolved = [Registry.fingerprint, OptimisticLockError, Memory.layer, hashDdl]
+export const resolved = [Registry.fingerprint, OptimisticLockError, Memory.layer, hashDdl, DraftEventChain.create]
+
+// @ts-expect-error -- the store contract is graph-eventstore/store, not the root (DR-71, AE10)
+import { DraftEventChain as _DraftEventChain_root } from "graph-eventstore"
+// @ts-expect-error -- the store contract is graph-eventstore/store, not the root (DR-71, AE10)
+import { EventStoreReader as _EventStoreReader_root } from "graph-eventstore"
+// @ts-expect-error -- one home per name: EventStore is the root's (AE10)
+import { EventStore as _EventStore_store } from "graph-eventstore/store"
 
 // @ts-expect-error -- entry removed: the Postgres store is graph-eventstore-postgres (T44a)
 import { Postgres as _Postgres } from "graph-eventstore/postgres"

@@ -1,7 +1,7 @@
 /** The SQLite store's layer, as `graph-eventstore-sqlite` exports it (`Sqlite.layer`). */
 import * as SqlClient from "effect/sql/SqlClient"
-import { StoreLayoutTooNew } from "graph-eventstore"
-import type { SealedEventRegistry } from "graph-eventstore"
+import { StoreLayoutTooNew } from "graph-eventstore/store"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import { allSyncPorts, storeLayer } from "graph-eventstore/internal"
 import type { SyncedStoreServices } from "graph-eventstore/internal"
 import type * as SqlError from "effect/sql/SqlError"
