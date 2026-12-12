@@ -8,7 +8,7 @@
  *   tag (in sequence order, so an index keeps naming the same event as the
  *   store grows) and a lag. It is interpreted at run time against the store.
  * - **Event-id inputs come from the store.** A field built with
- *   `eventIdSchema(registry, tag)` (or named in {@link CommandInputs.ids})
+ *   `Id.existing(tag)` (or named in {@link CommandInputs.ids})
  *   takes every id of its tag the snapshot holds; the other fields come from
  *   {@link CommandInputs.values} or are drawn from the input schema's
  *   arbitrary by seed.
@@ -142,7 +142,7 @@ export interface CommandOutcomes {
 export interface CommandInputs {
 	/**
 	 * Fields that hold an event id, with the tag the id is drawn from. Fields
-	 * built with `eventIdSchema(registry, tag)` are found without this.
+	 * built with `Id.existing(tag)` are found without this.
 	 */
 	readonly ids?: Readonly<Record<string, string>>
 	/** Encoded values to try for other fields; every combination is a base input. */
