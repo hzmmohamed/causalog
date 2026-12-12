@@ -126,7 +126,7 @@ else {
 		const out = source.replace(
 			/^import (type )?(\* as (\w+)|\{[^}]*\}) from "(?:\.\.\/)+src\/([\w/]+)\.js"$/gm,
 			(_m, type: string | undefined, clause: string, ns: string | undefined, module: string) => {
-				const entry = module === "EventStoreMemory" ? "graph-eventstore/memory" : "graph-eventstore";
+				const entry = module === "memory" ? "graph-eventstore/memory" : "graph-eventstore";
 				return `import ${type ?? ""}${ns ? `{ ${ns} }` : clause} from "${entry}"`;
 			}
 		);
