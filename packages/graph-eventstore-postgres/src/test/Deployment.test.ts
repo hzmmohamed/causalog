@@ -3,7 +3,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Schema as S } from "effect"
 
-import { CommandRegistry } from "../../../graph-eventstore/src/CommandRegistry.js"
 import * as Deployment from "../../../graph-eventstore/src/Deployment.js"
 import { postgresStoreSchema } from "../Schema.js"
 import * as Model from "../../../graph-eventstore/src/Model.js"
@@ -41,11 +40,11 @@ const ScansAt = shippingKit.Query.make("ScansAt", {
 	bound: { events: 1_000 },
 })
 
-const commands = new CommandRegistry(company)
+const commands = [] as const
 const store = postgresStoreSchema({ tableName: "company_events" })
 
 const companyOf = (registry: Pick<typeof company, "events">, queries: ReadonlyArray<Model.Model["queries"][number]>) =>
-	Model.make("Company", { registry, commands, queries })
+	Model.make("Company", { events: registry, commands, queries })
 
 const Company = companyOf(company, [DeviceHolder, PackageTimeline, ScansAt])
 
@@ -163,7 +162,7 @@ describe("Deployment.diff (L02)", () => {
 			},
 		})
 		const next = Deployment.manifest(
-			Model.make("Company", { registry: grown, commands, queries: [DeviceHolder, ScansAt] }),
+			Model.make("Company", { events: grown, commands, queries: [DeviceHolder, ScansAt] }),
 			{ store: postgresStoreSchema({ tableName: "company_events", trackPending: true }) }
 		)
 		expect(Deployment.diff(base, next)).toEqual([
