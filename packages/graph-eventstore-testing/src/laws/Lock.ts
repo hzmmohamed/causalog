@@ -5,15 +5,15 @@
  * A lock file per model (`Library.lock.json`, say) holds one {@link Entry}
  * per rule: its name, kind, the query it reads (with `forEach` and `param`),
  * its tag-level footprint (`Footprint.of(rule).reads`), its merge class (the
- * `merge` declaration and the classification under merge) and the source
+ * `underMerge` declaration and the `classification` under merge) and the source
  * text of its `holds`. {@link compare} fails a run on:
  *
  * - **a missing rule**: locked, no longer in the model;
  * - **a changed kind**: `always` or `stable` turned into another kind;
  * - **a narrower footprint**: a tag the locked rule read and the rule no
  *   longer reads (a wider footprint only makes the lock stale);
- * - **a changed class**: the `merge` declaration, or the classification
- *   under merge (`holds` / `needs-coordination`);
+ * - **a changed class**: the `underMerge` declaration, or the classification
+ *   under merge (`holds` / `needsCoordination`);
  * - **changed text**: the source of `holds` (whitespace runs collapsed), or
  *   the query, `forEach` or `param` it is checked over.
  *
@@ -55,10 +55,10 @@ export const Entry = Schema.Struct({
 	param: Schema.NullOr(Schema.String),
 	/** The tags the rule reads, sorted; `null` when no parameters reached its sources (it may read anything). */
 	footprint: Schema.NullOr(Schema.Array(Schema.String)),
-	/** The `merge` declaration, if any. */
-	merge: Schema.NullOr(Schema.Literals(["required", "coordinated"])),
+	/** The `underMerge` declaration, if any. */
+	underMerge: Schema.NullOr(Schema.Literals(["holds", "needsCoordination"])),
 	/** The classification under merge: `null` for a sometimes rule, or when the run did not classify it. */
-	underMerge: Schema.NullOr(Schema.Literals(["holds", "needs-coordination"])),
+	classification: Schema.NullOr(Schema.Literals(["holds", "needsCoordination"])),
 	/** The source text of `holds`, whitespace runs collapsed to one space. */
 	source: Schema.String,
 })
@@ -82,7 +82,7 @@ const isSet = (value: string | undefined): boolean => value !== undefined && val
 const sourceOf = (rule: AnyRule): string => rule.holds.toString().replace(/\s+/g, " ").trim()
 
 /** One rule's entry, given its classification under merge (if the run made one). */
-export const entryOf = (rule: AnyRule, underMerge: Replicas.MergeResult["classification"] | undefined): Effect.Effect<Entry> =>
+export const entryOf = (rule: AnyRule, classification: Replicas.MergeResult["classification"] | undefined): Effect.Effect<Entry> =>
 	Effect.map(Footprint.of(rule), (footprint) => ({
 		name: rule.name,
 		kind: rule.kind,
@@ -90,8 +90,8 @@ export const entryOf = (rule: AnyRule, underMerge: Replicas.MergeResult["classif
 		forEach: rule.forEach ?? null,
 		param: rule.param ?? null,
 		footprint: footprint.reads === undefined ? null : [...footprint.reads],
-		merge: rule.merge ?? null,
-		underMerge: underMerge ?? null,
+		underMerge: rule.underMerge ?? null,
+		classification: classification ?? null,
 		source: sourceOf(rule),
 	}))
 
@@ -161,9 +161,10 @@ export const compare = (locked: LockFile, current: LockFile): Comparison => {
 			if (was.footprint === null) fail("footprint", `footprint narrower: was unbounded, now ${is.footprint.join(", ")}`)
 			else stale.push({ rule: was.name, detail: `footprint wider: now also reads ${is.footprint.filter((tag) => !was.footprint!.includes(tag)).join(", ")}` })
 		}
-		if (is.merge !== was.merge) fail("class", `merge declaration changed from ${show(was.merge)} to ${show(is.merge)}`)
-		if (is.underMerge !== null && is.underMerge !== was.underMerge)
-			fail("class", `class under merge changed from ${show(was.underMerge)} to ${show(is.underMerge)}`)
+		if (is.underMerge !== was.underMerge)
+			fail("class", `underMerge declaration changed from ${show(was.underMerge)} to ${show(is.underMerge)}`)
+		if (is.classification !== null && is.classification !== was.classification)
+			fail("class", `class under merge changed from ${show(was.classification)} to ${show(is.classification)}`)
 		for (const field of ["over", "forEach", "param"] as const)
 			if (is[field] !== was[field]) fail("text", `${field} changed from ${show(was[field])} to ${show(is[field])}`)
 		if (is.source !== was.source) fail("text", `source changed: was ${was.source}; now ${is.source}`)

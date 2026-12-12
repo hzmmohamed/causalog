@@ -49,22 +49,22 @@ describe("Verify.model", () => {
 		})
 	)
 
-	it.effect("a rule declared merge: required that breaks under merge fails the run; coordinated does not", () =>
+	it.effect("a rule declared underMerge: holds that breaks under merge fails the run; needsCoordination does not", () =>
 		Effect.gen(function* () {
 			const required = Rule.always("OneOpenLoanPerBook", {
 				over: OpenLoans,
 				forEach: "BookAdded",
 				holds: (open) => open <= 1,
-				merge: "required",
+				underMerge: "holds",
 			})
 			const error = yield* Effect.flip(Verify.model(library([required], [OpenLoans]), options))
 			const failing = error.report.summary.lines.filter((l) => l.fails)
 			expect(failing.map((l) => [l.section, l.subject])).toEqual([["Under merge", "OneOpenLoanPerBook"]])
-			expect(error.message).toContain('contradiction: declared merge: "required", but broken under merge')
+			expect(error.message).toContain('contradiction: declared underMerge: "holds", but broken under merge')
 
 			const passed = yield* Verify.model(library([OneOpenLoanPerBook], [OpenLoans]), options)
 			const line = passed.summary.lines.find((l) => l.section === "Under merge")
-			expect(line).toMatchObject({ mark: "✗", detail: "always, coordinated: needs coordination", fails: false })
+			expect(line).toMatchObject({ mark: "✗", detail: "always (underMerge: needsCoordination): needs coordination", fails: false })
 		})
 	)
 

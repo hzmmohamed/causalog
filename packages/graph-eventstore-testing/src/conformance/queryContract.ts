@@ -13,7 +13,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S } from "effect"
 
-import { CommandRegistry, DraftEventChain, EventStore, Model, Queries, queryKit } from "graph-eventstore"
+import { DraftEventChain, EventStore, Model, Queries, queryKit } from "graph-eventstore"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
 import type { EventIdBrand } from "graph-eventstore"
 import { BOOK, libraryRegistry, MARY } from "../libraryRegistry.js"
@@ -33,7 +33,7 @@ const LoanBook = Model.kit(libraryRegistry).Command.make("LoanBook", {
 		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
 })
 
-const commands = new CommandRegistry(libraryRegistry).add(LoanBook)
+const { commands } = Model.make("Library", { events: libraryRegistry, commands: [LoanBook], queries: [] })
 
 /** A book's loans that have not been returned, in the order they were made. */
 export const OpenLoans = Query.make("OpenLoans", {
@@ -169,7 +169,7 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 			Effect.gen(function* () {
 				const s = yield* seed
 				const store = yield* EventStore
-				const result = yield* commands.commands.LoanBook.execute({ book: s.book1, member: s.member }).pipe(
+				const result = yield* commands.LoanBook.execute({ book: s.book1, member: s.member }).pipe(
 					Effect.provideService(EventStore, store)
 				)
 				if (result._tag !== "Success") return expect.fail(`LoanBook failed: ${result.failure._tag}`)

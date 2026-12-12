@@ -12,8 +12,8 @@
         "BookLoaned",
         "BookReturned"
       ],
-      "merge": null,
       "underMerge": null,
+      "classification": null,
       "source": "(open) => open === 1"
     },
     {
@@ -26,8 +26,8 @@
         "BookLoaned",
         "BookReturned"
       ],
-      "merge": "required",
       "underMerge": "holds",
+      "classification": "holds",
       "source": "({ before, after }) => before !== \"Returned\" || after === \"Returned\""
     },
     {
@@ -41,8 +41,8 @@
         "BookLoaned",
         "BookReturned"
       ],
-      "merge": "coordinated",
-      "underMerge": "needs-coordination",
+      "underMerge": "needsCoordination",
+      "classification": "needsCoordination",
       "source": "(open) => open <= 1"
     }
   ]

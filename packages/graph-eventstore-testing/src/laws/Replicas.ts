@@ -46,7 +46,7 @@ import { sequenceOf } from "graph-eventstore/internal"
 import { Memory } from "graph-eventstore/memory"
 import { SyncInbox } from "../internal/coreSource.js"
 import type { SealedEventRegistry } from "graph-eventstore"
-import type { AnyRule, FetchEventResponse, Kind, Merge } from "../internal/coreSource.js"
+import type { AnyRule, FetchEventResponse, Kind, UnderMerge } from "../internal/coreSource.js"
 import { Clock, Data, DateTime, Effect, Layer, Stream } from "effect"
 
 import * as Explore from "./Explore.js"
@@ -281,13 +281,13 @@ const insert = (wire: FetchEventResponse) =>
  * logical time 0 (see the module comment). The stores live as long as the scope.
  */
 export const make = (
-	registry: Explore.AnyCommandRegistry,
+	model: Explore.ModelCommands,
 	options: ReplicasOptions = {}
 ): Effect.Effect<Cluster, never, Scope.Scope> =>
 	Effect.gen(function* () {
 		const k = options.replicas ?? 3
 		if (!Number.isInteger(k) || k < 1) return yield* Effect.die(new RangeError(`Replicas: ${k} replicas`))
-		const eventRegistry = registry.eventRegistry
+		const eventRegistry = model.registry
 		const stores = yield* Effect.forEach(Array.from({ length: k }), () =>
 			Effect.map(Layer.build(Memory.layer(eventRegistry)), (context) => Layer.succeedContext(context))
 		)
@@ -316,7 +316,7 @@ export const make = (
 
 		const run: Cluster["run"] = (replica, command, input) =>
 			Effect.gen(function* () {
-				const definition = registry.commands[command]
+				const definition = model.commands[command]
 				if (definition === undefined) return yield* Effect.die(new Error(`Replicas: no command "${command}" in the registry`))
 				const time = ++tick
 				const outcome = yield* on(
@@ -599,7 +599,7 @@ const drawRun = (
  * differ.
  */
 export const converge = <A = undefined>(
-	registry: Explore.AnyCommandRegistry,
+	model: Explore.ModelCommands,
 	options: ConvergeOptions<A> = {}
 ): Effect.Effect<ConvergenceReport<A>, Diverged> =>
 	Effect.gen(function* () {
@@ -609,9 +609,9 @@ export const converge = <A = undefined>(
 		const length = options.steps ?? 10
 		const runShare = options.runShare ?? 60
 		const groups = options.partition ?? defaultPartition(k)
-		const names = options.commands ?? Object.keys(registry.commands)
+		const names = options.commands ?? Object.keys(model.commands)
 		const models = yield* Effect.forEach(names, (name) => {
-			const command = registry.commands[name]
+			const command = model.commands[name]
 			return command === undefined
 				? Effect.die(new Error(`Replicas: no command "${name}" in the registry`))
 				: Explore.modelOf(command, options.inputs?.[name])
@@ -623,7 +623,7 @@ export const converge = <A = undefined>(
 			const schedule = yield* Effect.scoped(
 				Effect.gen(function* () {
 					const next = generator(scheduleSeed)
-					const cluster = yield* make(registry, options)
+					const cluster = yield* make(model, options)
 					if (groups !== false) yield* cluster.partition(groups)
 					for (let s = 0; s < length; s++) {
 						const replica = next(k)
@@ -730,18 +730,18 @@ export type MergeCounterexample =
 export interface MergeResult {
 	readonly rule: string
 	readonly kind: Exclude<Kind, "sometimes">
-	/** The rule's `merge` declaration, if any. */
-	readonly declared: Merge | undefined
-	/** `"holds"`: no merge broke it; `"needs-coordination"`: one did (see `counterexample`). */
-	readonly classification: "holds" | "needs-coordination"
+	/** The rule's `underMerge` declaration, if any. */
+	readonly declared: UnderMerge | undefined
+	/** `"holds"`: no merge broke it; `"needsCoordination"`: one did (see `counterexample`). */
+	readonly classification: UnderMerge
 	readonly counterexample: MergeCounterexample | undefined
 	/**
-	 * Why the classification contradicts the declarations: a `required` rule
-	 * broken under merge, or a `coordinated` rule broken by commands all
+	 * Why the classification contradicts the declarations: a rule declared to
+	 * hold broken under merge, or one declared to need coordination broken by commands all
 	 * marked `offline: true` (`offlineCounterexample`).
 	 */
 	readonly contradiction: string | undefined
-	/** For a `coordinated` rule: a counterexample using only the commands marked `offline: true`, if one was found. */
+	/** For a rule declared `underMerge: "needsCoordination"`: a counterexample using only the commands marked `offline: true`, if one was found. */
 	readonly offlineCounterexample: MergeCounterexample | undefined
 }
 
@@ -757,7 +757,7 @@ export interface MergeReport {
 	readonly text: string
 }
 
-/** A rule whose classification under merge contradicts its `merge` or its commands' `offline` declarations. */
+/** A rule whose classification under merge contradicts its `underMerge` or its commands' `offline` declarations. */
 export class MergeContradiction extends Data.TaggedError("MergeContradiction")<{
 	readonly rule: string
 	readonly report: MergeReport
@@ -815,8 +815,8 @@ const twoBranches = (
 ) =>
 	Effect.gen(function* () {
 		const found: Found = new Map()
-		const registry = model.commands.eventRegistry
-		const exploration = yield* Explore.run(model.commands, {
+		const registry = model.registry
+		const exploration = yield* Explore.run(model, {
 			depth: options.branch ?? 1,
 			staleness: 0,
 			commands: names,
@@ -842,7 +842,7 @@ const twoBranches = (
 			merged++
 			yield* Effect.scoped(
 				Effect.gen(function* () {
-					const cluster = yield* make(model.commands, { replicas: 3, ...(options.setup === undefined ? {} : { setup: options.setup }) })
+					const cluster = yield* make(model, { replicas: 3, ...(options.setup === undefined ? {} : { setup: options.setup }) })
 					const past = (yield* cluster.on(2, heldEvents(registry))).map((held) => ({ id: held.stored.id, tag: held.stored.tag }))
 					const a = yield* runBranch(cluster, 0, branches[i]!)
 					const b = yield* runBranch(cluster, 1, branches[j]!)
@@ -859,7 +859,7 @@ const twoBranches = (
 						const answerOn = (replica: number) => cluster.on(replica, Rules.answerHere(rule, failure.params))
 						const sequential = yield* Effect.scoped(
 							Effect.gen(function* () {
-								const single = yield* make(model.commands, { replicas: 1, ...(options.setup === undefined ? {} : { setup: options.setup }) })
+								const single = yield* make(model, { replicas: 1, ...(options.setup === undefined ? {} : { setup: options.setup }) })
 								const first = yield* runBranch(single, 0, branches[i]!, true)
 								if (first.some((step) => step.outcome._tag !== "Accepted")) return first
 								return [...first, ...(yield* runBranch(single, 0, branches[j]!, true))]
@@ -893,8 +893,8 @@ const sampled = (
 	Effect.gen(function* () {
 		const count = options.schedules ?? 20
 		if (count === 0 || found.size === rules.length) return 0
-		const registry = model.commands.eventRegistry
-		const report = yield* converge(model.commands, {
+		const registry = model.registry
+		const report = yield* converge(model, {
 			...options,
 			commands: names,
 			schedules: count,
@@ -930,8 +930,8 @@ const search = (
  * schedules of `k` replicas under a partition that heal and converge (see
  * {@link converge}), each re-check every rule on the merged store
  * (`Rules.failuresHere`). The first failure found is the rule's
- * counterexample. Then the declarations: a rule declared `merge: "required"`
- * that needs coordination, or one declared `"coordinated"` that the commands
+ * counterexample. Then the declarations: a rule declared `underMerge: "holds"`
+ * that needs coordination, or one declared `"needsCoordination"` that the commands
  * marked `offline: true` break on their own (the search re-run with only
  * them), is a contradiction. Never fails on a rule (see {@link checkUnderMerge});
  * fails with {@link Diverged} if replicas do not converge.
@@ -941,12 +941,12 @@ export const classify = (
 	options: UnderMergeOptions = {}
 ): Effect.Effect<MergeReport, Diverged> =>
 	Effect.gen(function* () {
-		const names = options.commands ?? Object.keys(model.commands.commands)
+		const names = options.commands ?? Object.keys(model.commands)
 		const indexed = model.rules.flatMap((rule) => (rule.kind === "sometimes" ? [] : [rule]))
-		const offline = names.filter((name) => model.commands.commands[name]?.metadata.offline === true)
+		const offline = names.filter((name) => model.commands[name]?.metadata.offline === true)
 		const all = yield* search(model, indexed, names, options)
 
-		const coordinated = indexed.filter((rule, r) => rule.merge === "coordinated" && all.found.has(r))
+		const coordinated = indexed.filter((rule, r) => rule.underMerge === "needsCoordination" && all.found.has(r))
 		const offlineFound: Found = new Map()
 		if (coordinated.length > 0 && offline.length > 0) {
 			const { found } = yield* search(model, coordinated, offline, options)
@@ -957,16 +957,16 @@ export const classify = (
 			const counterexample = all.found.get(r)
 			const offlineCounterexample = offlineFound.get(r)
 			const contradiction =
-				counterexample !== undefined && rule.merge === "required"
-					? `declared merge: "required", but broken under merge`
+				counterexample !== undefined && rule.underMerge === "holds"
+					? `declared underMerge: "holds", but broken under merge`
 					: offlineCounterexample !== undefined
-						? `declared merge: "coordinated", but commands all marked offline: true (${commandsOf(offlineCounterexample).join(", ")}) break it under merge`
+						? `declared underMerge: "needsCoordination", but commands all marked offline: true (${commandsOf(offlineCounterexample).join(", ")}) break it under merge`
 						: undefined
 			return {
 				rule: rule.name,
 				kind: rule.kind as Exclude<Kind, "sometimes">,
-				declared: rule.merge,
-				classification: counterexample === undefined ? "holds" : "needs-coordination",
+				declared: rule.underMerge,
+				classification: counterexample === undefined ? "holds" : "needsCoordination",
 				counterexample,
 				contradiction,
 				offlineCounterexample,
@@ -1046,7 +1046,7 @@ const describeMerge = (
 	const width = Math.max(0, ...report.results.map((result) => result.rule.length))
 	const rules = new Map(model.rules.map((rule) => [rule.name, rule]))
 	for (const result of report.results) {
-		const declared = result.declared === undefined ? "" : `, ${result.declared}`
+		const declared = result.declared === undefined ? "" : ` (underMerge: ${result.declared})`
 		const name = result.rule.padEnd(width)
 		if (result.counterexample === undefined) lines.push(`  ✓ ${name}  ${result.kind}${declared}: holds under merge`)
 		else {

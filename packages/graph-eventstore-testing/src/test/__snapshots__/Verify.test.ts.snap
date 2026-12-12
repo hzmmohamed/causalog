@@ -20,13 +20,13 @@ Checked: every history of up to 3 commands from the setup, each snapshot up to 1
       positions: 78 subscriptions resumed, 28 of them before the tail arrived
 
 Under merge: 6 pairs of branches of up to 1 command from the setup; 4 sampled schedules of 3 replicas (partition {r0, r1} | {r2}, healed) re-checked after convergence
-  ✗ OneOpenLoanPerBook          always, coordinated: needs coordination
+  ✗ OneOpenLoanPerBook          always (underMerge: needsCoordination): needs coordination
       common past   BookAdded ba1 · MemberRegistered mr1 · MemberRegistered mr2
       replica A     LoanBook {"book":ba1,"member":mr1}  → BookLoaned bl1    OpenLoans {"book":ba1} = 1
       replica B     LoanBook {"book":ba1,"member":mr2}  → BookLoaned bl2    OpenLoans {"book":ba1} = 1
       merged        OpenLoans {"book":ba1} = 2
       On one store, replica A's commands then replica B's: LoanBook {"book":ba1,"member":mr2} is refused (BookAlreadyLoaned).
-  ✓ AReturnedLoanStaysReturned  stable, required: holds under merge
+  ✓ AReturnedLoanStaysReturned  stable (underMerge: holds): holds under merge
 
 Reached
   ✓ ABookCanBeLoaned  LoanBook {book: #0, member: #0}
@@ -122,14 +122,14 @@ exports[`Verify.model > the machine-readable summary is a Schema value, round-tr
       "subject": "memory",
     },
     {
-      "detail": "always, coordinated: needs coordination",
+      "detail": "always (underMerge: needsCoordination): needs coordination",
       "fails": false,
       "mark": "✗",
       "section": "Under merge",
       "subject": "OneOpenLoanPerBook",
     },
     {
-      "detail": "stable, required: holds under merge",
+      "detail": "stable (underMerge: holds): holds under merge",
       "fails": false,
       "mark": "✓",
       "section": "Under merge",

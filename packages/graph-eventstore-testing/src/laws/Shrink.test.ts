@@ -42,8 +42,8 @@ const AtMostThreeMembers = Rule.always("AtMostThreeMembers", { over: MemberCount
 describe("Shrink.counterexample", () => {
 	it.effect("a seeded walk of 8 commands that breaks a rule shrinks to the one loan that breaks it", () =>
 		Effect.gen(function* () {
-			const model = Model.make("Library", { registry, commands, queries: [LoansEver], rules: [NeverLoaned] })
-			const walked = yield* Explore.walk(commands, { setup, seed: 3, walks: 1, depth: 8, staleness: 1 })
+			const model = Model.make("Library", { events: registry, commands, queries: [LoansEver], rules: [NeverLoaned] })
+			const walked = yield* Explore.walk(model, { setup, seed: 3, walks: 1, depth: 8, staleness: 1 })
 			const longest = walked.sequences.reduce((a, b) => (b.length > a.length ? b : a))
 			// The whole walk as the one history checked, so its counterexample is the walk itself.
 			const report = yield* Rules.evaluate(model, { setup, exploration: { ...walked, sequences: [longest] } })
@@ -60,7 +60,7 @@ describe("Shrink.counterexample", () => {
 
 	it.effect("each pass: drop a command with what depends on it, staleness to 0, payloads to the first base input", () =>
 		Effect.gen(function* () {
-			const model = Model.make("Library", { registry, commands, queries: [MemberCount], rules: [AtMostThreeMembers] })
+			const model = Model.make("Library", { events: registry, commands, queries: [MemberCount], rules: [AtMostThreeMembers] })
 			const inputs = { RegisterMember: { values: { name: ["Ann", "Zoe", "Yan"] } } }
 			// Setup's two members, then three more: the third member breaks the rule, the fourth and fifth are extra.
 			const played = yield* Story.play(

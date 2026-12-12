@@ -9,20 +9,21 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, EventStore, makeLineageEventFilter, Model, Requirement } from "graph-eventstore"
-import type { EventIdBrand } from "graph-eventstore"
+import { DraftEventChain, EventStore, makeLineageEventFilter, Model, Requirement } from "graph-eventstore"
+import type { AnyCommandDefinition, EventIdBrand } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
 
 
 const registry = libraryRegistry
-const commands = new CommandRegistry(registry)
+/** A model of the library's registry with `commands`: what the explorer reads. */
+const commands = (...list: ReadonlyArray<AnyCommandDefinition>) => Model.make("Library", { events: registry, commands: list, queries: [] })
 
 const isEmpty = <A>(stream: Stream.Stream<A>) => Effect.map(Stream.runCollect(stream), (rows) => rows.length === 0)
 
 /** "The book has no loan". */
 const bookIsAvailable =
-	Requirement.make(commands, "Book is available", {
+	Requirement.make(registry, "Book is available", {
 		otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
 		description: "The book has no loan.",
 	})
@@ -34,7 +35,7 @@ const bookIsAvailable =
 		}))
 		.validate((_input, context) => isEmpty(context.loans))
 
-const MemberHasNoLoan = Requirement.make(commands, "Member has no loan", {
+const MemberHasNoLoan = Requirement.make(registry, "Member has no loan", {
 	otherwise: Requirement.refuse("MemberHasALoan", "This member already has a book."),
 	description: "A member borrows one book at a time.",
 })
@@ -46,7 +47,7 @@ const MemberHasNoLoan = Requirement.make(commands, "Member has no loan", {
 	}))
 	.validate((_input, context) => isEmpty(context.loans))
 
-const LoanIsOpen = Requirement.make(commands, "Loan is open", {
+const LoanIsOpen = Requirement.make(registry, "Loan is open", {
 	otherwise: Requirement.refuse("LoanAlreadyReturned", "This loan was already returned."),
 	description: "The loan has not been returned.",
 })
@@ -126,7 +127,7 @@ const tags = (sequence: ReadonlyArray<Explore.Step>) => sequence.map((step) => s
 describe("Explore (V05)", () => {
 	it.effect("two LoanBook commands for one book against the same snapshot: one Accepted, one Conflict", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false)), {
 				setup,
 				depth: 2,
 				staleness: 1,
@@ -142,7 +143,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("with the pinned filter removed from the requirement, both are Accepted", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(true)), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(true)), {
 				setup,
 				depth: 2,
 				staleness: 1,
@@ -155,7 +156,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("decided against the current store, the second loan is Refused", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false)), {
 				setup,
 				depth: 2,
 				staleness: 0,
@@ -175,7 +176,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("a refusal carries every violation", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(strictLoanBook), {
+			const exploration = yield* Explore.run(commands(strictLoanBook), {
 				depth: 2,
 				staleness: 0,
 				setup,
@@ -199,7 +200,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("draws event-id inputs from the store by tag: no ReturnBook before a loan", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)).add(returnBook), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false), returnBook), {
 				setup,
 				depth: 2,
 				staleness: 0,
@@ -222,7 +223,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("command-fixed time: independent commands run in one order only; a repeat is a new event", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(registerMember), {
+			const exploration = yield* Explore.run(commands(registerMember), {
 				depth: 2,
 				staleness: 0,
 				inputs: { RegisterMember: { values: { name: ["Ann", "Ben"] } } },
@@ -243,7 +244,7 @@ describe("Explore (V05)", () => {
 			// LoanBook then RegisterMember, and RegisterMember then LoanBook for an
 			// existing member: dependent through the new member's id input, so
 			// both orders run, and the second meets the first's state.
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)).add(registerMember), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false), registerMember), {
 				setup,
 				depth: 3,
 				staleness: 0,
@@ -256,7 +257,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("stops at the budget and says so", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false)), {
 				setup,
 				depth: 3,
 				staleness: 1,
@@ -275,7 +276,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("the outcomes table: each event and refusal with its shortest sequence", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)).add(returnBook), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false), returnBook), {
 				setup,
 				depth: 3,
 				staleness: 0,
@@ -307,7 +308,7 @@ describe("Explore (V05)", () => {
 	it.effect("a refusal no sequence reaches shows as unreachable", () =>
 		Effect.gen(function* () {
 			// The scratch edit: two commands deep, a loan cannot be returned twice.
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)).add(returnBook), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false), returnBook), {
 				setup,
 				depth: 2,
 				staleness: 0,
@@ -320,7 +321,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("a conflict is a row, with its stale step marked", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)), { setup, depth: 2, staleness: 1 })
+			const exploration = yield* Explore.run(commands(loanBookCommand(false)), { setup, depth: 2, staleness: 1 })
 			expect(exploration.outcomes[0]!.conflict).toHaveLength(2)
 			expect(Explore.report(exploration)).toContain(
 				"  conflict: LoanBook {book: #0, member: #0} → LoanBook {book: #0, member: #0} (stale 1)"
@@ -330,7 +331,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("a truncated search says not reached, not unreachable", () =>
 		Effect.gen(function* () {
-			const exploration = yield* Explore.run(commands.add(loanBookCommand(false)).add(returnBook), {
+			const exploration = yield* Explore.run(commands(loanBookCommand(false), returnBook), {
 				setup,
 				depth: 3,
 				staleness: 0,
@@ -346,7 +347,7 @@ describe("Explore (V05)", () => {
 	// Live clock: the walk's ids must not depend on when it runs.
 	it.live("a seeded walk is reproducible from its seed", () =>
 		Effect.gen(function* () {
-			const explored = commands.add(strictLoanBook).add(returnBook).add(registerMember)
+			const explored = commands(strictLoanBook, returnBook, registerMember)
 			const options = {
 				setup,
 				depth: 6,
@@ -369,7 +370,7 @@ describe("Explore (V05)", () => {
 
 	it.effect("a walk's prefixes are its sequences, each once", () =>
 		Effect.gen(function* () {
-			const walked = yield* Explore.walk(commands.add(loanBookCommand(false)).add(returnBook), {
+			const walked = yield* Explore.walk(commands(loanBookCommand(false), returnBook), {
 				setup,
 				depth: 4,
 				staleness: 1,

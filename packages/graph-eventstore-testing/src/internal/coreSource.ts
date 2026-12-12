@@ -29,7 +29,7 @@ export type { FetchEventResponse, FoldKind, ParamsOf, ResolvedEvent } from "grap
 
 export type AnyRule = Rule.AnyRule
 export type Kind = Rule.Kind
-export type Merge = Rule.Merge
+export type UnderMerge = Rule.UnderMerge
 
 export { EventNotFoundInRemoteError, Fetcher, SyncInbox, SyncQueue, SyncStatus } from "./syncPorts.js"
 export { pendingIds, stored, storedFormOf } from "./fixtures.js"

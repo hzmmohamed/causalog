@@ -12,8 +12,8 @@ const entry: Lock.Entry = {
 	forEach: "A",
 	param: null,
 	footprint: ["A", "B"],
-	merge: "required",
 	underMerge: "holds",
+	classification: "holds",
 	source: "(x) => x <= 1",
 }
 const lock = (...rules: ReadonlyArray<Partial<Lock.Entry>>): Lock.LockFile => ({ model: "M", rules: rules.map((r) => ({ ...entry, ...r })) })
@@ -35,12 +35,12 @@ describe("Lock.compare", () => {
 	})
 
 	it("a changed class fails, declared or under merge", () => {
-		expect(Lock.compare(lock({}), lock({ merge: "coordinated" })).failures.map((f) => f.problem)).toEqual(["class"])
-		expect(Lock.compare(lock({}), lock({ underMerge: "needs-coordination" })).failures.map((f) => f.detail)).toEqual([
-			'class under merge changed from "holds" to "needs-coordination"',
+		expect(Lock.compare(lock({}), lock({ underMerge: "needsCoordination" })).failures.map((f) => f.problem)).toEqual(["class"])
+		expect(Lock.compare(lock({}), lock({ classification: "needsCoordination" })).failures.map((f) => f.detail)).toEqual([
+			'class under merge changed from "holds" to "needsCoordination"',
 		])
 		// A run that did not classify the rule does not compare its class.
-		expect(Lock.compare(lock({}), lock({ underMerge: null })).failures).toEqual([])
+		expect(Lock.compare(lock({}), lock({ classification: null })).failures).toEqual([])
 	})
 
 	it("changed text fails: the source, the query, forEach or param", () => {

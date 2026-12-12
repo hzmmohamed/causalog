@@ -72,7 +72,8 @@ export const isRef = (value: unknown): value is Ref =>
 /** What a story reads of a model: its commands and its rules (a `Model.Model` is one). */
 export interface StoryModel {
 	readonly name?: string
-	readonly commands: Explore.AnyCommandRegistry
+	readonly registry: Explore.ModelCommands["registry"]
+	readonly commands: Explore.ModelCommands["commands"]
 	readonly rules: ReadonlyArray<AnyRule>
 }
 
@@ -174,8 +175,8 @@ export class Story<Reg extends SealedEventRegistry = SealedEventRegistry, Comman
 	}
 }
 
-type ModelRegistry<M extends StoryModel> = M["commands"]["eventRegistry"]
-type ModelCommands<M extends StoryModel> = keyof M["commands"]["commands"] & string
+type ModelRegistry<M extends StoryModel> = M["registry"]
+type ModelCommands<M extends StoryModel> = keyof M["commands"] & string
 
 /** A story of `model`, with nothing given yet. */
 export const make = <M extends StoryModel>(model: M): Story<ModelRegistry<M>, ModelCommands<M>> => new Story(model)
@@ -322,8 +323,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 	options: PlayOptions = {}
 ): Effect.Effect<Played> =>
 	Effect.gen(function* () {
-		const { commands, rules } = story.model
-		const registry = commands.eventRegistry
+		const { registry, commands, rules } = story.model
 		const store = yield* EventStore
 		const sequenced = yield* Sequenced
 		const position = Effect.orDie(sequenced.head.current)
@@ -363,7 +363,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 		let complete = true
 
 		for (const [i, when] of story.steps.entries()) {
-			const command = commands.commands[when.command]
+			const command = commands[when.command]
 			if (command === undefined) {
 				problem = { step: i, reason: `no command "${when.command}" in the model` }
 				complete = false
@@ -421,7 +421,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 			: []
 		const broken = failures.flatMap((failure, i) => (failure === undefined ? [] : [{ rule: rules[i]!.name, failure }]))
 		return { steps, events, refs, problem, broken } satisfies Played
-	}).pipe(Effect.provide(Memory.layer(story.model.commands.eventRegistry)))
+	}).pipe(Effect.provide(Memory.layer(story.model.registry)))
 
 /** Plays `story` (see {@link play}); fails with {@link StoryFailed} on the first step that differed, or a rule broken at the end. */
 export const run = <Reg extends SealedEventRegistry, Commands extends string>(

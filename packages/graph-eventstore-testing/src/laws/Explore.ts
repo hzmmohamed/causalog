@@ -176,9 +176,9 @@ export interface WalkOptions extends Omit<ExploreOptions, "budget"> {
 	readonly depth?: number
 }
 
-/** What the explorer reads of a command registry. */
-export interface AnyCommandRegistry {
-	readonly eventRegistry: SealedEventRegistry
+/** What the explorer reads of a model: its event registry and its commands by name (a `Model.Model` is one). */
+export interface ModelCommands {
+	readonly registry: SealedEventRegistry
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
@@ -471,13 +471,13 @@ const stateKey = (view: StateView, sequence: ReadonlyArray<Taken>, staleness: nu
 }
 
 /** The commands of a search, how a sequence is replayed, and the decisions a state offers. */
-const searchSpace = (registry: AnyCommandRegistry, options: ExploreOptions) =>
+const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 	Effect.gen(function* () {
 		const staleness = options.staleness ?? 1
-		const eventRegistry = registry.eventRegistry
-		const names = options.commands ?? Object.keys(registry.commands)
+		const eventRegistry = model.registry
+		const names = options.commands ?? Object.keys(model.commands)
 		const models = yield* Effect.forEach(names, (name) => {
-			const command = registry.commands[name]
+			const command = model.commands[name]
 			return command === undefined
 				? Effect.die(new Error(`Explore: no command "${name}" in the registry`))
 				: modelOf(command, options.inputs?.[name])
@@ -557,11 +557,11 @@ const searchSpace = (registry: AnyCommandRegistry, options: ExploreOptions) =>
  * Explores every sequence of up to `depth` commands of `registry` on a fresh
  * memory store per sequence (see the module comment).
  */
-export const run = (registry: AnyCommandRegistry, options: ExploreOptions = {}): Effect.Effect<Exploration> =>
+export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.Effect<Exploration> =>
 	Effect.gen(function* () {
 		const depth = options.depth ?? 3
 		const budget = options.budget ?? 10_000
-		const { staleness, eventRegistry, models, onReplay, viewOf, decisionsAt } = yield* searchSpace(registry, options)
+		const { staleness, eventRegistry, models, onReplay, viewOf, decisionsAt } = yield* searchSpace(model, options)
 
 		const sequences: Array<ReadonlyArray<Step>> = []
 		const visited = new Map<string, Array<{ readonly remaining: number; readonly sleep: ReadonlySet<string> }>>()
@@ -645,7 +645,7 @@ export const run = (registry: AnyCommandRegistry, options: ExploreOptions = {}):
  * each history this way.
  */
 export const replay = <A, E>(
-	registry: AnyCommandRegistry,
+	model: ModelCommands,
 	steps: ReadonlyArray<Step>,
 	then: Effect.Effect<A, E, EventStore>,
 	options: Pick<ExploreOptions, "setup"> = {}
@@ -654,7 +654,7 @@ export const replay = <A, E>(
 		if (options.setup !== undefined)
 			yield* Effect.orDie(options.setup).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
 		for (const step of steps) {
-			const command = registry.commands[step.plan.command]
+			const command = model.commands[step.plan.command]
 			if (command === undefined) return yield* Effect.die(new Error(`Explore.replay: no command "${step.plan.command}" in the registry`))
 			yield* runDecision(
 				{ model: { command }, input: step.input as Readonly<Record<string, unknown>>, snapshot: step.snapshot },
@@ -662,7 +662,7 @@ export const replay = <A, E>(
 			)
 		}
 		return yield* then
-	}).pipe(Effect.provide(Memory.layer(registry.eventRegistry)))
+	}).pipe(Effect.provide(Memory.layer(model.registry)))
 
 // ============================================================================
 // Seeded walks
@@ -690,13 +690,13 @@ const generator = (seed: number) => {
  * reachable.
  */
 export const walk = (
-	registry: AnyCommandRegistry,
+	model: ModelCommands,
 	options: WalkOptions
 ): Effect.Effect<Exploration> =>
 	Effect.gen(function* () {
 		const depth = options.depth ?? 10
 		const walks = options.walks ?? 100
-		const { staleness, models, onReplay, viewOf, decisionsAt } = yield* searchSpace(registry, options)
+		const { staleness, models, onReplay, viewOf, decisionsAt } = yield* searchSpace(model, options)
 		const draw = generator(options.seed)
 
 		const sequences: Array<ReadonlyArray<Step>> = []
