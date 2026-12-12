@@ -1,8 +1,30 @@
 # graph-eventstore
 
-Entity-less event sourcing over a graph event store: content-addressed events,
-DAG backlinks, declarative commands with payload requirements, projectors, and
-Postgres / SQLite / KV / memory backends. Built with Effect.
+Entity-less event sourcing over a graph event store: content-addressed events
+linked by typed backlinks into a DAG, commands that check requirements over
+queries, rules checked under merge by `Verify`, and memory, SQLite and Postgres
+stores. Built with [Effect](https://effect.website).
+
+```ts
+import { Schema as S } from "effect"
+import { Model, Registry } from "graph-eventstore"
+
+const events = Registry.define({
+	Shipping: {
+		PackageRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+	},
+})
+
+const { Command } = Model.kit(events)
+
+// A fact recorded, not decided: the command is derived from the event (input `{ ref }`).
+const PackageRegistered = Command.record("PackageRegistered", { offline: true })
+
+export const Shipping = Model.make("Shipping", { events, commands: [PackageRegistered], queries: [] })
+```
+
+The whole example, with queries, requirements, rules and its Api, is
+[`examples/company/src/Company.ts`](examples/company/src/Company.ts).
 
 Extracted from the RouteLab monorepo on 2026-12-10 to be developed in the open.
 
@@ -10,11 +32,13 @@ Extracted from the RouteLab monorepo on 2026-12-10 to be developed in the open.
 depot, run in your browser on the memory store, ending with Verify breaking a rule on purpose. The
 [docs site](https://hzmmohamed.github.io/graph-eventstore/) has the reference pages.
 
-- `packages/graph-eventstore` — the library: the core and the memory store
+- `packages/graph-eventstore` — the library: what a model is written with (the root entry), the store
+  contract (`graph-eventstore/store`) and the memory store (`graph-eventstore/memory`)
 - `packages/graph-eventstore-postgres` — the Postgres store (`@effect/sql-pg` and `pg` as peers)
 - `packages/graph-eventstore-sqlite` — the SQLite store (`@effect/sql-sqlite-node` as a peer)
 - `packages/graph-eventstore-api` — a model's exposed commands and queries as RPC and HTTP
-- `packages/graph-eventstore-testing` — the conformance suite, the differential test, the library fixture and the laws
+- `packages/graph-eventstore-testing` — `Verify.model`, `Story`, the conformance suite, the differential test, the library fixture and the laws
+- `packages/graph-eventstore-alchemy` — a model on Cloudflare, wired by Alchemy (`GraphCloudflare`)
 - `packages/json-logic-effect` — JSONLogic with Effect Schema (a dependency)
 
 ## Development

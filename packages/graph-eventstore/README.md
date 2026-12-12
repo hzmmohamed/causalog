@@ -9,9 +9,8 @@ Extracted from [RouteLab](https://github.com/transportforcairo/routelab-oss) —
 platform that has run production write and sync traffic on this engine since
 2026 — and prepared here as a standalone package.
 
-> **Status: beta, not yet published.** This README documents the package as
-> it exists in RouteLab's monorepo today. See [Status](#status) before
-> depending on it.
+> **Status: beta, not yet published;** the first npm release is 0.1. See
+> [Limits and status](#limits-and-status) before depending on it.
 
 ## Why not aggregates?
 
@@ -368,11 +367,10 @@ example in `examples/library-loans.ts`).
 
 ## Limits and status
 
-- **Beta, RouteLab-internal today.** This code has run production write and
+- **Beta, not yet released.** This code has run production write and
   sync traffic inside RouteLab since 2026, but it has not shipped a single
-  npm release, has no independent semver history, and its test suite today
-  runs inside RouteLab's monorepo (some integration tests need a real
-  Postgres; most do not).
+  npm release and has no independent semver history. Its tests run in this
+  repository (`pnpm test`; the Postgres suites need `GES_PG_URL`).
 - **`json-logic-effect`** (the predicate engine `LineageEventFilter` and
   the SQL stores' compilers use) is a sibling package of this repository,
   published alongside the core.
