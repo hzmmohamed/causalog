@@ -317,6 +317,21 @@ when it reads a service (`Effect.service(Actor)`); the service then joins
 what running the command needs. Appending a tag outside `emits` does not
 compile.
 
+A command that only records a fact is derived from the event:
+`Command.record(tag, { offline, description?, requires? })`. Its name is the
+tag; its input is the event's payload fields and backlinks, flat (a required
+backlink an `Id.existing` of its tag, a union one an id of any member, an
+optional one an optional field); it appends that one event, named by the tag
+in camel case. Its description defaults to "Records " and the event's
+description. In the Api it is an ordinary command, under the tag.
+
+```ts
+// Registry.define({ … CourierOnboarded: { payload: { name: S.String }, backlinks: { depot: "DepotOpened" },
+//   oneFactPer: ["name"], description: "a courier's onboarding at a depot" } … })
+const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
+// input { name, depot }; namedIds.courierOnboarded; "Records a courier's onboarding at a depot."
+```
+
 `requires` is a function of the input, but **its list is the same for every
 input; only the parameters differ**: the library calls it once, when the
 command is defined, to read the requirements' names (the Api documents a
