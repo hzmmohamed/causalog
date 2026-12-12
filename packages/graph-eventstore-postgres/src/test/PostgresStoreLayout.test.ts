@@ -5,7 +5,7 @@ import { SqlClient } from "effect/sql"
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { StoreLayoutTooNew } from "../../../graph-eventstore/src/Migrations.js"
 import { describeLayoutContract, layoutRegistry } from "../../../graph-eventstore/src/test/layoutContract.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
@@ -20,7 +20,7 @@ const clean = Effect.gen(function* () {
 })
 
 const store = (options?: { readonly migrate?: boolean }) =>
-	PostgresStoreLayer(layoutRegistry, { tableName: table, ...options }).pipe(Layer.provideMerge(TestSqlLayer))
+	Postgres.layer(layoutRegistry, { tableName: table, ...options }).pipe(Layer.provideMerge(TestSqlLayer))
 
 describePg("Postgres store", () => {
 	describeLayoutContract("Postgres store", {

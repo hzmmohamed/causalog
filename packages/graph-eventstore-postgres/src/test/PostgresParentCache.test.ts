@@ -4,14 +4,14 @@ import { DateTime, Effect, Layer, Ref } from "effect"
 
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import type { EventIdBrand } from "../../../graph-eventstore/src/GraphNode.js"
 import { stressRegistry } from "../../../graph-eventstore/src/test/fixtures.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 
 /** A Postgres store on its own table, emptied every time the layer builds. */
 const storeOn = (tableName: string) =>
-	PostgresStoreLayer(stressRegistry, { tableName }).pipe(
+	Postgres.layer(stressRegistry, { tableName }).pipe(
 		Layer.provideMerge(TestSqlLayer),
 		Layer.tap((context) =>
 			Effect.gen(function* () {

@@ -16,8 +16,8 @@ import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { and, or } from "../../../graph-eventstore/src/Filter.js"
 import { filterMatcher } from "../../../graph-eventstore/src/FilterMatch.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { SqliteStoreLayerWith } from "../Layers.js"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Sqlite } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { rolePathJsonPaths } from "../FilterSql.js"
 import { SyncInbox } from "../../../graph-eventstore/src/SyncPorts.js"
@@ -80,7 +80,7 @@ const appendPlan = (plan: ReadonlyArray<PlannedEvent>) =>
 	})
 
 const sqliteLayer = (options?: { readonly maxBoundParameters?: number }) =>
-	SqliteStoreLayerWith(registry, options).pipe(
+	Sqlite.layer(registry, options).pipe(
 		Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" }))
 	)
 
@@ -193,7 +193,7 @@ describe("SQLite filter compiler (T23)", () => {
 			// Written at the latest layout, then rewound to what a layout-3 build
 			// left: no backlink_paths or rev column, no record of steps 4 and 5.
 			const ids = yield* appendPlan(smallPlan).pipe(
-				Effect.provide(SqliteStoreLayerWith(registry, { maxBoundParameters: 2 }))
+				Effect.provide(Sqlite.layer(registry, { maxBoundParameters: 2 }))
 			)
 			const written = yield* pathsNow()
 			yield* sql`ALTER TABLE events DROP COLUMN backlink_paths`
@@ -207,7 +207,7 @@ describe("SQLite filter compiler (T23)", () => {
 				const store = yield* EventStore
 				expect(store.layout.version).toBe(5)
 				return yield* rolePathReads(ids)
-			}).pipe(Effect.provide(SqliteStoreLayerWith(registry, { maxBoundParameters: 2 })))
+			}).pipe(Effect.provide(Sqlite.layer(registry, { maxBoundParameters: 2 })))
 			expect(reads).toEqual(expectedRolePathReads)
 			expect(yield* pathsNow()).toEqual(written)
 		}).pipe(Effect.provide(SqliteClient.layer({ filename: ":memory:" })))
@@ -389,7 +389,7 @@ describe("SQLite filter compiler: differential (T23)", () => {
 						const ids = yield* appendPlan(plan)
 						const filters = specs.map((s) => toFilter(s, plan, ids))
 						return { ids, answers: yield* answers(filters) }
-					}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+					}).pipe(Effect.provide(Memory.layer(registry)))
 				)
 				const sqlite = await Effect.runPromise(
 					Effect.gen(function* () {

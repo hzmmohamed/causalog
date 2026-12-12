@@ -4,9 +4,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Schema } from "effect"
 import type { EventRegistry } from "../../src/EventRegistry.js"
-import type { TypedCommutativityRule } from "../../src/CommutativityPath.js"
+import type { TypedPathAgreement } from "../../src/PathAgreement.js"
 import { EventModule, rebuild } from "./compose.js"
-import type { AnyReg, GroupMetadata, Cast, EventsC, EventsOf, OrEmpty, PathTerminal, RuleFn, U2I } from "./compose.js"
+import type { AnyReg, GroupMetadata, Cast, EventsC, EventsOf, OrEmpty, PathTerminal, SameFn, U2I } from "./compose.js"
 
 type Struct = Schema.Struct<Schema.Struct.Fields>
 
@@ -83,7 +83,7 @@ export const literalModule = <const G extends Record<string, GroupMetadata>, con
 // ---------------------------------------------------------------------------
 // Style 3: a class per event, `class T extends Event("T", { backlinks: { k: OtherClass } }) {}`.
 // Backlinks name classes, so a link is checked by the import graph, not against a registry type, and a
-// commutativity path is typed from the classes alone (no registry needed while defining).
+// path-agreement path is typed from the classes alone (no registry needed while defining).
 // ---------------------------------------------------------------------------
 
 export interface AnyEventClass {
@@ -95,7 +95,7 @@ export interface AnyEventClass {
 export type ClassLinks = { readonly [key: string]: AnyEventClass | readonly AnyEventClass[] }
 
 type Inc<N extends number> = [1, 2, 3, 4, 5, 6, 6][N]
-/** The commutativity path builder over class references (depth-limited like today's `PathBuilder`). */
+/** The path-agreement path builder over class references (depth-limited like today's `PathBuilder`). */
 export type ClassPath<C extends { tag: string; backlinks: ClassLinks }, D extends number = 0> = D extends 6
 	? PathTerminal<C["tag"]>
 	: {
@@ -118,20 +118,20 @@ export const Event = <
 		description?: string
 		payload: P
 		backlinks: B
-		commutes?: (
+		agree?: (
 			path: ClassPath<{ tag: Tag; backlinks: B }>,
-			rule: RuleFn
-		) => ReadonlyArray<TypedCommutativityRule<any>>
+			rule: SameFn
+		) => ReadonlyArray<TypedPathAgreement<any>>
 	}
 ) => {
 	// Kept as the callback: the core does not export its path builder, and the benchmark never runs this.
-	const commutes = def.commutes
+	const agree = def.agree
 	return class {
 		static readonly tag: Tag = tag
 		static readonly payload: P = def.payload
 		static readonly backlinks: B = def.backlinks
 		static readonly domain: Domain = def.domain as Domain
-		static readonly commutes: unknown = commutes
+		static readonly agree: unknown = agree
 	}
 }
 
@@ -165,7 +165,7 @@ const classRuntime = (ns: Record<string, unknown>) =>
 					backlinks: Object.fromEntries(
 						Object.entries(c.backlinks).map(([k, v]: [string, any]) => [k, Array.isArray(v) ? v.map((x) => x.tag) : v.tag])
 					),
-					commutes: c.commutes,
+					agree: c.agree,
 				},
 			])
 	)

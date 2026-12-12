@@ -14,7 +14,7 @@ import { EventRegistry, type SealedEventRegistry } from "../EventRegistry.js"
 import * as Registry from "../Registry.js"
 
 const noMigrate = () => Effect.succeed(Option.none())
-/** A registry's definitions with the bookkeeping fields (`commutes`, `deprecation`) its per-tag type leaves out. */
+/** A registry's definitions with the bookkeeping fields (`agree`, `deprecation`) its per-tag type leaves out. */
 const read = (registry: SealedEventRegistry) => registry.events
 
 // The shipping company of `examples/company/src/Company.ts`, both ways: the chain as the example wrote it before
@@ -246,7 +246,7 @@ describe("Registry.define", () => {
 					upcast: (old) => ({ ...old, weight: 0 }),
 				})
 				.addBacklink("PackageRegistered", { key: "depot", target: "DepotOpened", migrate: noMigrate })
-				.addRules("PackageAssigned", (path, rule) => [rule(path.courier, path.courier)])
+				.agree("PackageAssigned", (path, same) => [same(path.courier, path.courier)])
 				.deprecate("DepotOpened", { reason: "depots became hubs" })
 			expect(evolved.events.PackageRegistered.revision).toBe(1)
 			expect(Registry.describe(evolved).PackageRegistered!.backlinks.depot).toEqual({
@@ -254,7 +254,7 @@ describe("Registry.define", () => {
 				union: false,
 				required: false,
 			})
-			expect(read(evolved).PackageAssigned!.commutes).toHaveLength(1)
+			expect(read(evolved).PackageAssigned!.agree).toHaveLength(1)
 			expect(read(evolved).DepotOpened!.deprecation).toEqual({ reason: "depots became hubs", supersededBy: [] })
 			expect(Registry.evolution(Registry.describe(base), Registry.describe(evolved))).toEqual([])
 			expect(base.events.PackageRegistered.revision).toBe(0)

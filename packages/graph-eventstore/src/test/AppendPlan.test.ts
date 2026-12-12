@@ -32,7 +32,7 @@ import { ChainExecutionError, DraftEventChain, isInputSlot, isNodeRef } from "..
 import { hashEvent, isCanonicalValue } from "../EventHash.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 
 import type { SealedEventRegistry } from "../EventRegistry.js"
 
@@ -318,7 +318,7 @@ const newPlan = (chain: DraftEventChain<typeof registry>, now: DateTime.Utc, sto
 			Effect.succeed(new Map(ids.flatMap((id) => (stored.has(id) ? [[id, stored.get(id)!] as const] : [])))),
 		backlinkPaths: true,
 		derivePending: noMigrations,
-		commutativity: noStoredReads,
+		agreements: noStoredReads,
 	})
 
 const remember = (stored: Map<string, StoredParent>, events: ReadonlyArray<PlannedEvent>) => {
@@ -389,7 +389,7 @@ const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly cha
 			equal(appended.namedIds, old.namedIds) &&
 			equal(readBack.map((node) => node.ancestors), old.ancestorClosures)
 		)
-	}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+	}).pipe(Effect.provide(Memory.layer(registry)))
 
 const equal = (a: unknown, b: unknown): boolean => {
 	try {

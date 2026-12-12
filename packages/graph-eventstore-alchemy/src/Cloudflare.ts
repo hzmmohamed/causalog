@@ -9,7 +9,7 @@ import { PgClient } from "@effect/sql-pg"
 import { Context, Effect, Layer, Option, Ref, Scope } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Ai, Api, Http, httpStatusOf } from "graph-eventstore-api"
-import { PostgresStoreLayer } from "graph-eventstore-postgres"
+import { Postgres } from "graph-eventstore-postgres"
 import type { PostgresStoreOptions } from "graph-eventstore-postgres"
 import type { Position, SealedEventRegistry } from "graph-eventstore"
 import type { HttpServerError } from "effect/http"
@@ -50,7 +50,7 @@ export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
 const storeLayerOf = (options: WorkerPostgresOptions) => {
 	const { registry, ...rest } = options
-	return PostgresStoreLayer(registry, {
+	return Postgres.layer(registry, {
 		...rest,
 		live: false,
 		migrate: false,

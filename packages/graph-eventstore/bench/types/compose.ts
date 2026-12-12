@@ -1,6 +1,6 @@
 // Prototype composition helpers over today's EventRegistry (types are the point; runtime is minimal).
 // From docs/architecture/composable-registries/type-cost-harness.md, with three additions for the benchmark:
-// the helper types are exported for styles.ts, EventModule gains `revisePayload` and `addRules`, and `rebuild` no
+// the helper types are exported for styles.ts, EventModule gains `revisePayload` and `agree`, and `rebuild` no
 // longer builds a schema graph (T11 removed it from the registry). Since T11's second half the registry has no
 // groups either (a tag's `domain` is a plain label): the `groups` arguments here are the prototype's own module
 // declarations, typed by the local `GroupMetadata` and dropped at run time.
@@ -69,20 +69,20 @@ export const own = <R extends AnyReg, const K extends keyof EventsOf<R> & string
 import type { Schema } from "effect"
 import type { OptionalBacklink } from "../../src/EventRegistry.js"
 import type {
-	AnyTypedCommutativityRule,
-	CommutativityRule,
+	AnyTypedPathAgreement,
+	PathAgreement,
 	PathBuilder,
-	TypedCommutativityRule,
-} from "../../src/CommutativityPath.js"
+	TypedPathAgreement,
+} from "../../src/PathAgreement.js"
 
-// The path-agreement option of `EventRegistry.add`, from what the core exports (its own `CommutesOption`,
-// `PathTerminal` and `RuleFn` are the registry's internals).
-export type PathTerminal<T extends string> = TypedCommutativityRule<T>["pathA"]
-export type RuleFn = <T extends string>(pathA: PathTerminal<T>, pathB: PathTerminal<NoInfer<T>>) => TypedCommutativityRule<T>
+// The path-agreement option of `EventRegistry.add`, from what the core exports (its own `AgreeOption`,
+// `PathTerminal` and `SameFn` are the registry's internals).
+export type PathTerminal<T extends string> = TypedPathAgreement<T>["pathA"]
+export type SameFn = <T extends string>(pathA: PathTerminal<T>, pathB: PathTerminal<NoInfer<T>>) => TypedPathAgreement<T>
 type PathEvents = Record<string, { backlinks: Record<string, string | readonly string[] | OptionalBacklink<string>> }>
-export type CommutesOption<Events extends PathEvents, Tag extends string> =
-	| ReadonlyArray<CommutativityRule>
-	| ((path: PathBuilder<Events, Tag>, rule: RuleFn) => ReadonlyArray<AnyTypedCommutativityRule | CommutativityRule>)
+export type AgreeOption<Events extends PathEvents, Tag extends string> =
+	| ReadonlyArray<PathAgreement>
+	| ((path: PathBuilder<Events, Tag>, rule: SameFn) => ReadonlyArray<AnyTypedPathAgreement | PathAgreement>)
 
 type Visible<Own, Imports> = keyof (Own & Imports) & string
 
@@ -112,7 +112,7 @@ export class EventModule<
 			payload: Payload
 			backlinks: Links & Record<string, string | readonly string[]>
 			// Kept for parity with `EventRegistry.add`, so the comparison is fair.
-			commutes?: CommutesOption<
+			agree?: AgreeOption<
 				Own & Imports & {
 					[K in Tag]: { tag: Tag; payload: Payload; backlinks: Links; domain: GroupName; description: string }
 				},
@@ -156,9 +156,9 @@ export class EventModule<
 		return new EventModule((this.registry as AnyReg).revisePayload(tag, options as any) as any)
 	}
 
-	/** As `EventRegistry.addRules`: commutativity rules typed by own and imported tags. */
-	addRules<Tag extends keyof Own & string>(tag: Tag, commutes: CommutesOption<Own & Imports, Tag>): EventModule<G, Own, Imports> {
-		return new EventModule((this.registry as AnyReg).addRules(tag, commutes as any) as any)
+	/** As `EventRegistry.agree`: path agreements typed by own and imported tags. */
+	agree<Tag extends keyof Own & string>(tag: Tag, agree: AgreeOption<Own & Imports, Tag>): EventModule<G, Own, Imports> {
+		return new EventModule((this.registry as AnyReg).agree(tag, agree as any) as any)
 	}
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -65,12 +65,12 @@ instantiations, which do not vary between runs, the chain does 8.9 times the lit
 one registry it fails at 600 tags with "type instantiation is excessively deep" in a command file, and modules
 should stay an option, not a requirement for a large registry; it also makes every backlink an import, so the
 domain graph has to be acyclic at the file level before any module exists. The literal style's one cost is that a
-commutativity rule cannot sit inside the literal (its type is not known while the literal is being inferred): it is
-a second step, `.addRules(tag, (path, rule) => …)`, typed by the finished registry.
+path agreement cannot sit inside the literal (its type is not known while the literal is being inferred): it is
+a second step, `.agree(tag, (path, same) => …)`, typed by the finished registry.
 
 The realistic model costs more than the harness's three-field one: today's chain at 600 events took 11.3 s in
 [`type-cost-harness.md`](../../../../docs/architecture/composable-registries/type-cost-harness.md) and 19.3 s here,
-with realistic payloads, revisions and commutativity rules (finding B-16).
+with realistic payloads, revisions and path agreements (finding B-16).
 
 **DR-03 (`EventStore.for(registry)`): confirmed.** A kit typed once by its registry (`Model.kit(registry)`) costs
 the same as free functions that take the registry at every call (1.17× against 1.17× of the command file for the
@@ -96,7 +96,7 @@ definition style", and a runtime check is named only where the literal style its
 | Feature | Literal (one / modules) | Chained | Classes | Recommendation | Fallback if over budget |
 |---|---|---|---|---|---|
 | Revisions (one tag in 50) | no measurable cost (0.99–1.01×, whole program) | 0.97–0.98× | 0.99–1.00× | keep typed (`revise(old, new, upcast)` in the literal) | — |
-| Commutativity rules (17% of tags, in every fixture) | in the baseline | in the baseline | in the baseline | keep typed; in the literal, `.addRules` after the literal | — |
+| Path agreements (17% of tags, in every fixture) | in the baseline | in the baseline | in the baseline | keep typed; in the literal, `.agree` after the literal | — |
 | A filter leaf over 5 tags with one common narrowing | 1.18× / 2.04× | 3.57× / 3.87× | 1.06× / 1.42× | typed (`Filter.tag(a, b, c, d, e).tracesTo(id)`, the key checked against the tags' common lineage) | `tracesTo` typed by any visible tag (checked at run time against each tag's lineage) for a domain whose command files exceed the budget; at one leaf per five commands the estimate is about 1.2× |
 | A relation with a two-hop leg | 1.01× / 1.04× | 1.10× / 1.06× | 1.03× / 1.07× | typed (`Relation.make(tag, ["assignment", "courier"])`) | — |
 | A `PathRef` of depth 4 for requirement params | 1.01× / 1.03× | 1.07× / 1.02× | 1.03× / 1.08× | typed; a `PathRef` is not an `Id` and not a string (probed) | — |
@@ -118,7 +118,7 @@ cheap to begin with (852k instantiations); in absolute terms they add 80–100k 
 - **The merge step alone** is within run-to-run noise in every style (at most ±0.05 s); it adds 31k instantiations
   at 600 events for chained modules and about 1k for the other two (`mergeModules` intersects the modules' own
   events, whose keys are disjoint).
-- **One commutativity rule and one lineage filter across an import:** in every fixture (rules whose last step is an
+- **One path agreement and one lineage filter across an import:** in every fixture (rules whose last step is an
   imported tag, the `actor` paths; `consumer.ts` filters by an imported tag); the probes check that a tag another
   module did not export to this one is an error in the module and visible on the merged registry, and that a
   command typed by a module registers in the merged command registry.

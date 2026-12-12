@@ -118,7 +118,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		go(tag, [])
 		return outw
 	}
-	// Commutativity: RouteLab has rules on 51 of 324 tags. Two paths from different first keys to one tag,
+	// Path agreements: RouteLab has rules on 51 of 324 tags. Two paths from different first keys to one tag,
 	// preferring a target other than the root actor.
 	for (const e of all) {
 		const ws = walks(e.tag, 3)
@@ -127,7 +127,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			for (const b of ws)
 				if (a.keys[0] !== b.keys[0] && a.tag === b.tag && (best === null || (best.a.tag === tagName(0, 0) && a.tag !== tagName(0, 0))))
 					best = { a, b }
-		if (best !== null && rnd() < 0.3) e.commutes = best
+		if (best !== null && rnd() < 0.3) e.agree = best
 	}
 	// Lineage as a domain's module types it: through own tags, ending at directly imported ones.
 	const lineage = new Map()
@@ -151,13 +151,13 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	const currentFields = (e) => (e.revised ? revisedFields(e) : e.fields)
 	const payloadValue = (e) => `{ ${currentFields(e).filter(([, , v]) => v !== null).map(([n, , v]) => `${n}: ${v}`).join(", ")} }`
 	const pathExpr = (keys) => `path.${keys.join(".")}`
-	const commutesSrc = (e) => `(path, rule) => [rule(${pathExpr(e.commutes.a.keys)}, ${pathExpr(e.commutes.b.keys)})]`
+	const agreeSrc = (e) => `(path, same) => [same(${pathExpr(e.agree.a.keys)}, ${pathExpr(e.agree.b.keys)})]`
 	const groupsLit = (ds) => `{ ${ds.map((x) => `${x.name}: { label: "${x.name}", description: "domain ${x.d}" }`).join(", ")} }`
 	const first = (v) => (Array.isArray(v) ? v[0] : v)
 	const upcast = `(old) => ({ ...old, revision: "r0" })`
 
 	const addCall = (e) =>
-		`\t.add("${e.tag}", {\n\t\tdomain: "${e.group}",\n\t\tpayload: ${struct(e.fields)},\n\t\tbacklinks: { ${Object.entries(e.links).map(([k, v]) => `${k}: ${lit(v)}`).join(", ")} },${e.commutes ? `\n\t\tcommutes: ${commutesSrc(e)},` : ""}\n\t})` +
+		`\t.add("${e.tag}", {\n\t\tdomain: "${e.group}",\n\t\tpayload: ${struct(e.fields)},\n\t\tbacklinks: { ${Object.entries(e.links).map(([k, v]) => `${k}: ${lit(v)}`).join(", ")} },${e.agree ? `\n\t\tagree: ${agreeSrc(e)},` : ""}\n\t})` +
 		(e.revised ? `\n\t.revisePayload("${e.tag}", { payload: ${struct(revisedFields(e))}, upcast: ${upcast} })` : "")
 	const literalPayload = (e) => (e.revised ? `revise(${struct(e.fields)}, ${struct(revisedFields(e))}, ${upcast})` : struct(e.fields))
 	const literalEntry = (e) =>
@@ -170,10 +170,10 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		[...new Set(es.map((e) => e.group))].map((g) => `\t${g}: {\n${es.filter((e) => e.group === g).map(defineEntry).join("\n")}\n\t},`).join("\n")
 	const defineRevisions = (es) =>
 		es.filter((e) => e.revised).map((e) => `\t.revisePayload("${e.tag}", { payload: ${struct(revisedFields(e))}, upcast: ${upcast} })`).join("\n")
-	const literalRules = (es) => es.filter((e) => e.commutes).map((e) => `\t.addRules("${e.tag}", ${commutesSrc(e)})`).join("\n")
+	const literalRules = (es) => es.filter((e) => e.agree).map((e) => `\t.agree("${e.tag}", ${agreeSrc(e)})`).join("\n")
 	const classRef = (v) => (Array.isArray(v) ? `[${v.join(", ")}]` : v)
 	const classDecl = (e) =>
-		`export class ${e.tag} extends Event("${e.tag}", {\n\tdomain: "${e.group}",\n\tpayload: ${literalPayload(e)},\n\tbacklinks: { ${Object.entries(e.links).map(([k, v]) => `${k}: ${classRef(v)}`).join(", ")} },${e.commutes ? `\n\tcommutes: ${commutesSrc(e)},` : ""}\n}) {}`
+		`export class ${e.tag} extends Event("${e.tag}", {\n\tdomain: "${e.group}",\n\tpayload: ${literalPayload(e)},\n\tbacklinks: { ${Object.entries(e.links).map(([k, v]) => `${k}: ${classRef(v)}`).join(", ")} },${e.agree ? `\n\tagree: ${agreeSrc(e)},` : ""}\n}) {}`
 
 	// A command decides (a requirement over a query: no other event of its tag under the same parent) on every
 	// fifth tag with a backlink (RouteLab: 114 of 243 commands); the others record a plain fact, their input the
@@ -412,12 +412,12 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		if (style === "chained") P.push(`// @ts-expect-error unknown backlink target`, `export const b1 = ${form === "one" ? "registry" : "defineModule({ X: { label: \"X\", description: \"x\" } })"}.add("Bad", { payload: S.Struct({}), backlinks: { x: "Nope" } })`)
 		if (style === "literal") P.push(`// @ts-expect-error unknown backlink target`, `export const b1 = Registry.define({ X: { A: { payload: {}, backlinks: { x: "Nope" }, oneFactPer: "occurrence" } } })`)
 		if (style === "classes") P.push(`// @ts-expect-error a backlink names a class, not a string`, `export class B1 extends Event("B1", { payload: S.Struct({}), backlinks: { x: "Nope" } }) {}`)
-		// A commutativity rule whose paths end on different tags, then a correct one.
+		// A path agreement whose paths end on different tags, then a correct one.
 		if (two.length === 2 && form === "one") {
 			const [a, b] = two
-			if (style === "chained") P.push(`export const r0 = registry.add("Good", { payload: S.Struct({}), backlinks: { a: "${a.tag}", b: "${b.tag}" }, commutes: (path, rule) => [rule(path.a.actor, path.b.actor)] })`, `// @ts-expect-error the paths end on different tags`, `export const r1 = registry.add("Bad2", { payload: S.Struct({}), backlinks: { a: "${a.tag}", b: "${b.tag}" }, commutes: (path, rule) => [rule(path.a, path.b)] })`)
-			if (style === "literal") P.push(`export const r0 = registry.addRules("${a.tag}", (path, rule) => [rule(path.actor, path.actor)])`, `// @ts-expect-error the paths end on different tags`, `export const r1 = registry.addRules("${a.tag}", (path, rule) => [rule(path.actor, path)])`)
-			if (style === "classes") P.push(`import { ${a.tag}, ${b.tag} } from "./classes.js"`, `export class R0 extends Event("R0", { payload: S.Struct({}), backlinks: { a: ${a.tag}, b: ${b.tag} }, commutes: (path, rule) => [rule(path.a.actor, path.b.actor)] }) {}`, `// @ts-expect-error the paths end on different tags`, `export class R1 extends Event("R1", { payload: S.Struct({}), backlinks: { a: ${a.tag}, b: ${b.tag} }, commutes: (path, rule) => [rule(path.a, path.b)] }) {}`)
+			if (style === "chained") P.push(`export const r0 = registry.add("Good", { payload: S.Struct({}), backlinks: { a: "${a.tag}", b: "${b.tag}" }, agree: (path, same) => [same(path.a.actor, path.b.actor)] })`, `// @ts-expect-error the paths end on different tags`, `export const r1 = registry.add("Bad2", { payload: S.Struct({}), backlinks: { a: "${a.tag}", b: "${b.tag}" }, agree: (path, same) => [same(path.a, path.b)] })`)
+			if (style === "literal") P.push(`export const r0 = registry.agree("${a.tag}", (path, same) => [same(path.actor, path.actor)])`, `// @ts-expect-error the paths end on different tags`, `export const r1 = registry.agree("${a.tag}", (path, same) => [same(path.actor, path)])`)
+			if (style === "classes") P.push(`import { ${a.tag}, ${b.tag} } from "./classes.js"`, `export class R0 extends Event("R0", { payload: S.Struct({}), backlinks: { a: ${a.tag}, b: ${b.tag} }, agree: (path, same) => [same(path.a.actor, path.b.actor)] }) {}`, `// @ts-expect-error the paths end on different tags`, `export class R1 extends Event("R1", { payload: S.Struct({}), backlinks: { a: ${a.tag}, b: ${b.tag} }, agree: (path, same) => [same(path.a, path.b)] }) {}`)
 		}
 		const e0 = last.events[0]
 		const anc = [...lineage.get(e0.tag)][0]
@@ -458,7 +458,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	return {
 		sizes,
 		backlinks: all.reduce((a, e) => a + Object.keys(e.links).length, 0),
-		commutes: all.filter((e) => e.commutes).length,
+		agree: all.filter((e) => e.agree).length,
 		revisions: all.filter((e) => e.revised).length,
 		commands: all.filter((e) => e.i % 4 !== 3).length,
 		lastDomain: last.d,

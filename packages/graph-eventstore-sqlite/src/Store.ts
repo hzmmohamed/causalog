@@ -65,7 +65,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			/** Reads, counts and the conflict check build their WHERE clause here (T23). */
 			const { compileFilter } = makeSqliteFilterCompiler(eventRegistry)
 
-			const { cache, migrator, transactionMigrator, commutativityReader } = yield* makeCaches(config, { eventPosition })
+			const { cache, migrator, transactionMigrator, agreementReader } = yield* makeCaches(config, { eventPosition })
 			const reads = makeReads(config, { instanceId, eventPosition, schemaMetaTable, compileFilter, cache, migrator })
 			const writes = makeWrites(config, { schemaMetaTable, latestSequenceNumber: reads.latestSequenceNumber })
 			const sync = makeSyncColumns(config, { writes, cache })
@@ -73,7 +73,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				instanceId,
 				writes,
 				checkConflicts: reads.checkConflicts,
-				commutativityReader,
+				agreementReader,
 				transactionMigrator,
 				latestSequenceNumber: reads.latestSequenceNumber,
 			})

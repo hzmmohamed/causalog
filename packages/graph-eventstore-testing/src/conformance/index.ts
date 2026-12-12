@@ -29,7 +29,7 @@ import { describeQueryWindowContract } from "./queryWindowContract.js"
 import { describeReadContract } from "./readContract.js"
 import { describeReplicationContract } from "./replicationContract.js"
 import { describeSubscribeContract } from "./subscribeContract.js"
-import { describeUnionCommutativityContract } from "./unionCommutativityContract.js"
+import { describeUnionPathAgreementContract } from "./unionPathAgreementContract.js"
 
 import type { CapabilitiesOf, Capability, KnownGap } from "./capabilities.js"
 import { notLive, subscribes } from "./store.js"
@@ -45,7 +45,7 @@ export type {
 	ConformanceStore,
 	ConformanceViewsFactory,
 } from "./store.js"
-export { describeUnionCommutativityContract } from "./unionCommutativityContract.js"
+export { describeUnionPathAgreementContract } from "./unionPathAgreementContract.js"
 
 const capabilityRegistry = Registry.define({
 	Test: {
@@ -141,7 +141,7 @@ export const runConformance = <Caps extends Capability>(
 		describeEncodedReadContract(subject)
 		describeLocalOnlyContract(subject)
 		describeDeleteContract(subject)
-		describeUnionCommutativityContract(subject)
+		describeUnionPathAgreementContract(subject)
 		describeBacklinkTagContract(subject)
 		describeAppendContract(subject)
 		describeMultiFilterContract(subject)

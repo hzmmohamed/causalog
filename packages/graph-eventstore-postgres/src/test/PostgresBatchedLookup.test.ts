@@ -6,7 +6,7 @@ import * as Arr from "effect/Array"
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { hashEvent, toWireEventId } from "../../../graph-eventstore/src/EventHash.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import type { EventIdBrand } from "../../../graph-eventstore/src/GraphNode.js"
 import { prefetchParents } from "../../../graph-eventstore/src/projector/CatchUp.js"
 import { stressRegistry } from "../../../graph-eventstore/src/test/fixtures.js"
@@ -16,7 +16,7 @@ import { SyncInbox } from "../../../graph-eventstore/src/SyncPorts.js"
 const TABLE = "batched_lookup_events"
 
 /** A Postgres store on its own table, emptied every time the layer builds. */
-const store = PostgresStoreLayer(stressRegistry, { tableName: TABLE }).pipe(
+const store = Postgres.layer(stressRegistry, { tableName: TABLE }).pipe(
 	Layer.provideMerge(TestSqlLayer),
 	Layer.tap((context) =>
 		Effect.gen(function* () {
@@ -131,7 +131,7 @@ describePg("Postgres getById: cache misses batched", () => {
 				// one now also checks its trip's tag (`backlinkTagMismatch`,
 				// 2026-11-08 incident) — but against `externalParents`, the batch
 				// read `append` already does for `flat_ids`/`backlink_paths`
-				// regardless of commutativity rules, not against the `getById`
+				// regardless of path agreements, not against the `getById`
 				// cache this file tests. So it adds no read here.
 				const surveys = yield* Effect.forEach(ids, (id, i) =>
 					Effect.flatMap(

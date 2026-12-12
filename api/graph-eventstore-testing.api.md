@@ -28,7 +28,7 @@ Source: `src/index.ts` · 26 exports
 | `TodoId` | type | `src/conformance/capabilities.ts` |
 | `Verify` | namespace | `src/Verify.ts` |
 | `compare` | const | `src/differential.ts` |
-| `describeUnionCommutativityContract` | const | `src/conformance/unionCommutativityContract.ts` |
+| `describeUnionPathAgreementContract` | const | `src/conformance/unionPathAgreementContract.ts` |
 | `differential` | const | `src/differential.ts` |
 | `everyCapability` | const | `src/conformance/capabilities.ts` |
 | `libraryRegistry` | const | `src/library/registry.ts` |

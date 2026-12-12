@@ -13,7 +13,7 @@ import {
 	readerOf,
 	writerOf,
 } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 
 type Store = EventStore["Service"]
 
@@ -57,6 +57,6 @@ describe("reader and writer views", () => {
 			expect("head" in reader).toBe(false)
 			expect("getPendingChains" in reader).toBe(false)
 			expect(Object.keys(writer).sort()).toEqual(["append", "registry"])
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })

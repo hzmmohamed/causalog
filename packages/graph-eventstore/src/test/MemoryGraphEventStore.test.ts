@@ -8,7 +8,7 @@ import * as Registry from "../Registry.js"
 import { and, or } from "../Filter.js"
 import { EventStore } from "../EventStore.js"
 import { StoredPayloadUndecodable } from "../StoreErrors.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
@@ -25,7 +25,7 @@ import type { FetchEventResponse } from "../SyncPorts.js"
 // Layer Factory
 // ============================================================================
 
-const makeMemoryLayer = () => InMemoryStoreLayer(libraryRegistry)
+const makeMemoryLayer = () => Memory.layer(libraryRegistry)
 
 /**
  * Runs a test against a FRESH in-memory store, isolated from every other test.
@@ -350,7 +350,7 @@ describe("In-Memory Graph Event Store: undecodable stored rows", () => {
 		return store
 	})
 	const withThings = <A, E>(self: Effect.Effect<A, E, EventStore | SyncInbox | Scope.Scope>) =>
-		self.pipe(Effect.scoped, Effect.provide(InMemoryStoreLayer(thingRegistry)))
+		self.pipe(Effect.scoped, Effect.provide(Memory.layer(thingRegistry)))
 
 	it.effect("subscribe reports a row that does not decode to a caller that asks, and skips it", () =>
 		withThings(
@@ -409,7 +409,7 @@ describe("In-Memory Graph Event Store: positions across instances", () => {
 	})
 	const instance = Effect.provide(
 		Effect.map(Effect.all([EventStore, Sequenced]), ([store, sequenced]) => ({ ...store, ...sequenced })),
-		InMemoryStoreLayer(positionRegistry)
+		Memory.layer(positionRegistry)
 	)
 
 	it.effect("a context one instance captured is refused by another", () =>

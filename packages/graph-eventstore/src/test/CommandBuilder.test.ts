@@ -13,7 +13,7 @@ import * as Requirement from "../Requirement.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
 import {
-	CommutativityViolationError,
+	PathAgreementViolated,
 	DeprecatedEventEmitted,
 	EventNotFoundError,
 	InvalidBacklinkTag,
@@ -638,7 +638,7 @@ describe("CommandBuilder - execution (T34)", () => {
 				actualTag: "Video",
 				expectedTags: ["Organization"],
 			}),
-			new CommutativityViolationError({ violations: [] }),
+			new PathAgreementViolated({ violations: [] }),
 			new EventNotFoundError({ id: "e" }),
 			new DeprecatedEventEmitted({ tag: "Organization", reason: "r", supersededBy: [] }),
 		]

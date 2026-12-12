@@ -1,7 +1,7 @@
 /**
  * Plan properties of `History.arbitrary` (V01, first half) and realisation
  * through the memory store (V01, second half), on the library
- * fixture, `unionCommutativityContract.ts`'s registry and a registry with a
+ * fixture, `unionPathAgreementContract.ts`'s registry and a registry with a
  * deprecated tag. The checker below reads the registry on its own, so it does
  * not share the generator's mistakes.
  */
@@ -10,10 +10,10 @@ import { Effect, Option } from "effect"
 import * as fc from "fast-check"
 
 import { backlinkTargets, EventStore, isOptionalBacklink } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
-import type { CommutativityRule, PathStep, SealedEventRegistry } from "graph-eventstore"
+import { Memory } from "graph-eventstore/memory"
+import type { PathAgreement, PathStep, SealedEventRegistry } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
-import { registry as unionRegistry } from "../conformance/unionCommutativityContract.js"
+import { registry as unionRegistry } from "../conformance/unionPathAgreementContract.js"
 import * as History from "./History.js"
 
 
@@ -28,7 +28,7 @@ const deprecatedRegistry = libraryRegistry.deprecate("BookReturned", {
 
 const fixtures = [
 	["library", libraryRegistry],
-	["unionCommutativity", unionRegistry],
+	["unionPathAgreement", unionRegistry],
 	["library with BookReturned deprecated", deprecatedRegistry],
 ] as const satisfies ReadonlyArray<readonly [string, History.HistoryRegistry]>
 
@@ -66,7 +66,7 @@ const causalPast = (plan: History.HistoryPlan, index: number): Set<number> => {
 const ruleHolds = (
 	plan: History.HistoryPlan,
 	event: History.PlannedEvent,
-	rule: CommutativityRule
+	rule: PathAgreement
 ): boolean => {
 	if ("convergesTo" in rule) {
 		const [a, b] = rule.via.map((key) => event.parents[key])
@@ -106,7 +106,7 @@ const problems = (registry: History.HistoryRegistry, plan: History.HistoryPlan):
 			if (!isOptionalBacklink(declared) && event.parents[key] === undefined)
 				found.push(`#${i}.${key}: required backlink missing`)
 		}
-		for (const rule of definition.commutes ?? []) {
+		for (const rule of definition.agree ?? []) {
 			if (!ruleHolds(plan, event, rule)) found.push(`#${i}: rule ${JSON.stringify(rule)} broken`)
 		}
 		if (Object.values(definition.backlinks).every(isOptionalBacklink))
@@ -240,7 +240,7 @@ const appendAndAgree = (registry: History.HistoryRegistry, plan: History.History
 					Object.entries(event.parents).map(([key, parent]) => [key, ids[parent]])
 				)
 				expect(stored, `#${i} ${event.tag}`).toEqual(planned)
-				for (const rule of registry.events[event.tag].commutes ?? []) {
+				for (const rule of registry.events[event.tag].agree ?? []) {
 					if ("convergesTo" in rule) continue
 					for (const path of [rule.pathA, rule.pathB]) {
 						const inPlan = resolve(plan, event, path)
@@ -250,7 +250,7 @@ const appendAndAgree = (registry: History.HistoryRegistry, plan: History.History
 					}
 				}
 			}
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry as SealedEventRegistry)))
+		}).pipe(Effect.provide(Memory.layer(registry as SealedEventRegistry)))
 	)
 
 const realiseFixtures = fixtures.slice(0, 2)

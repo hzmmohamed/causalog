@@ -260,7 +260,7 @@ export class Builder<
 			)
 
 		return named({
-			_tag: "Global",
+			_tag: "Requirement",
 			metadata: this.metadata,
 			inputSchema,
 			definition,
@@ -313,7 +313,7 @@ const overQuery = <
 			return holds(answer, params) || (fails === undefined ? false : fails(params, answer))
 		})
 	return named({
-		_tag: "Global",
+		_tag: "Requirement",
 		metadata,
 		inputSchema: query.params,
 		over: query,

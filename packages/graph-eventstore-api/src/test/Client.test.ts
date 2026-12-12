@@ -4,7 +4,7 @@
 // command that uses the `Actor` the value the request supplied.
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Context, Effect, Exit } from "effect"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { Api, httpStatusOf, InvalidInput } from "../index.js"
 import { library, LibraryActor, libraryRegistry } from "./fixture.js"
@@ -57,7 +57,7 @@ const scenario = (client: Client) =>
 
 /** A web `fetch` serving `LibraryApi` against a fresh store, disposed with the scope. */
 const serve = Effect.gen(function* () {
-	const web = Api.toWebHandler(LibraryApi, InMemoryStoreLayer(libraryRegistry))
+	const web = Api.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
 	yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 	return ((input: RequestInfo | URL, init?: RequestInit) =>
 		web.fetch(new Request(input, init))) as typeof globalThis.fetch
@@ -74,7 +74,7 @@ const overHttp = Effect.gen(function* () {
 }).pipe(Effect.scoped)
 
 const inProcess = scenario(Api.clientInProcess(LibraryApi, { headers: { "x-member": "Ada" } })).pipe(
-	Effect.provide(InMemoryStoreLayer(libraryRegistry))
+	Effect.provide(Memory.layer(libraryRegistry))
 )
 
 describe("Api clients (U01)", () => {
@@ -138,7 +138,7 @@ describe("request-context middleware (U01, T33)", () => {
 			expect((yield* grace.JoinLibrary({})).reply).toEqual({ name: "Grace" })
 			const anonymous = Api.clientInProcess(LibraryApi)
 			expect((yield* anonymous.JoinLibrary({})).reply).toEqual({ name: "nobody" })
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("without middleware, the caller provides the Actor", () =>
@@ -147,7 +147,7 @@ describe("request-context middleware (U01, T33)", () => {
 			const client = Api.clientInProcess(bare)
 			const joined = yield* client.JoinLibrary({}).pipe(Effect.provideService(LibraryActor, { name: "Lin" }))
 			expect(joined.reply).toEqual({ name: "Lin" })
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("a later middleware runs first; the earlier one's services win", () =>
@@ -162,7 +162,7 @@ describe("request-context middleware (U01, T33)", () => {
 			const joined = yield* Api.clientInProcess(outer, { headers: { "x-member": "Ada" } }).JoinLibrary({})
 			expect(joined.reply).toEqual({ name: "Ada" })
 			expect(seen).toEqual(["JoinLibrary"])
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("a defect in the middleware reaches the caller with no detail", () =>
@@ -177,7 +177,7 @@ describe("request-context middleware (U01, T33)", () => {
 				expect(Cause.squash(exit.cause)).toBe("Internal error")
 			}
 		}).pipe(
-			Effect.provide(InMemoryStoreLayer(libraryRegistry)),
+			Effect.provide(Memory.layer(libraryRegistry)),
 			Effect.provideService(LibraryActor, { name: "unused" })
 		)
 	)

@@ -8,7 +8,7 @@ import { Effect, Result, Schema as S, Stream } from "effect"
 import { CommandRegistry } from "../CommandRegistry.js"
 import * as Requirement from "../Requirement.js"
 import * as Registry from "../Registry.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { stressRegistry } from "./fixtures.js"
 
@@ -138,7 +138,7 @@ describe("A requirement of another registry (R04)", () => {
 		)
 		.build()
 
-	it.layer(InMemoryStoreLayer(company))("memory", (it) =>
+	it.layer(Memory.layer(company))("memory", (it) =>
 		it.effect("passes while the device is held, refuses once it is returned", () =>
 			Effect.gen(function* () {
 				const issued = yield* issue.execute({ serial: "S-1" })

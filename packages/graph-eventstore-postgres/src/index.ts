@@ -1,8 +1,4 @@
-export {
-	PostgresReaderLayer,
-	PostgresStoreLayer,
-	PostgresWriterLayer,
-} from "./Layers.js"
+export * as Postgres from "./Layers.js"
 export { liveNodesCreatedTotal } from "./Decode.js"
 export { postgresStoreSchema } from "./Schema.js"
 export type { PostgresStoreSchema } from "./Schema.js"

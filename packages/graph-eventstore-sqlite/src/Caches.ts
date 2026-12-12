@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema"
 import { EventNotFoundError, PersistedStorageError } from "graph-eventstore"
 import type { Position, SealedEventRegistry } from "graph-eventstore"
 import { makeBacklinkMigrator, presentBacklinks } from "graph-eventstore/internal"
-import type { CommutativityReader } from "graph-eventstore/internal"
+import type { PathAgreementReader } from "graph-eventstore/internal"
 import { EntrySql, parseJsonFields, toStoredEvent } from "./Decode.js"
 import type { SqliteStoreConfig } from "./Config.js"
 
@@ -123,7 +123,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 		})
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const commutativityReader: CommutativityReader<EventNotFoundError | PersistedStorageError> = {
+		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
 			node: (id) =>
 				readUncached(id).pipe(
 					Effect.flatMap(transactionMigrator.apply),
@@ -146,7 +146,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 						),
 		}
 
-		return { cache, migrator, transactionMigrator, commutativityReader }
+		return { cache, migrator, transactionMigrator, agreementReader }
 	})
 
 /** A store's {@link makeCaches}. */

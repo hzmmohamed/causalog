@@ -2,7 +2,7 @@
 // refused one appends, the refusal names its requirement, and the queries answer what the demo shows.
 import { DateTime, Effect, Result } from "effect"
 import { Queries } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -44,7 +44,7 @@ const day = Effect.gen(function* () {
 		timeline: (yield* Queries.run(PackageTimeline, { pkg })).value,
 		casesAboutHub: (yield* Queries.run(CasesAboutScan, { scan: ids["scanHub"] as never })).value,
 	}
-}).pipe(Effect.provide(InMemoryStoreLayer(company)))
+}).pipe(Effect.provide(Memory.layer(company)))
 
 /**
  * The day's event ids, as the registry built with the `.add` chain gave them before `Registry.define` (PR101).

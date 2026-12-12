@@ -4,7 +4,7 @@ import { Effect, Layer, Schema as S, SubscriptionRef } from "effect"
 import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { InMemoryProjector } from "../InMemoryProjector.js"
 import { SyncQueue } from "../SyncPorts.js"
 
@@ -31,7 +31,7 @@ const appendUser = (name: string) =>
 		)
 	)
 
-const storeLayer = () => InMemoryStoreLayer(registry)
+const storeLayer = () => Memory.layer(registry)
 
 describe("InMemoryProjector over the memory store", () => {
 	it.live("execute folds history without sequence bounds", () =>

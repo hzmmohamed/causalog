@@ -22,7 +22,7 @@ import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.j
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { EventStore, UndecodableEvent } from "../../../graph-eventstore/src/EventStore.js"
 import { payloadFieldIndexOf, tagLineageIndexOf } from "../Schema.js"
-import { PostgresReaderLayer, PostgresStoreLayer, PostgresWriterLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import type { PostgresStoreOptions } from "../Options.js"
 import { tagLineageCondition } from "../FilterSql.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
@@ -30,7 +30,7 @@ import { stressRegistry } from "../../../graph-eventstore/src/test/fixtures.js"
 import { describePg, MainTestLayer, pgLayer, TestSqlLayer, truncate } from "./postgresFixtures.js"
 import { SyncQueue } from "../../../graph-eventstore/src/SyncPorts.js"
 import {
-	describeUnionCommutativityContract,
+	describeUnionPathAgreementContract,
 	everyCapability,
 	runConformance,
 	runDifferential,
@@ -51,7 +51,7 @@ const postgresTestLayer =
 		// Bound before returning: a contextually typed return narrows the tap's
 		// context to EventStore, and SqlClient then looks unprovided.
 		// The conformance suite tests the outbound queue: keep it (T07).
-		const layer = PostgresStoreLayer(registry, { tableName, trackPending: true, ...localOnly }).pipe(
+		const layer = Postgres.layer(registry, { tableName, trackPending: true, ...localOnly }).pipe(
 			Layer.provideMerge(sqlLayer),
 			Layer.tap((context) =>
 				Effect.gen(function* () {
@@ -72,8 +72,8 @@ const postgresTestLayer =
 const postgresViews =
 	(tableName: string): ConformanceViewsFactory =>
 	(registry) => {
-		const layer = PostgresWriterLayer(registry, { tableName, trackPending: true }).pipe(
-			Layer.provideMerge(PostgresReaderLayer(registry, { tableName, trackPending: true })),
+		const layer = Postgres.writerLayer(registry, { tableName, trackPending: true }).pipe(
+			Layer.provideMerge(Postgres.readerLayer(registry, { tableName, trackPending: true })),
 			Layer.provideMerge(TestSqlLayer),
 			Layer.tap((context) =>
 				Effect.gen(function* () {
@@ -393,11 +393,11 @@ describePg("Postgres store contracts", () => {
 	// an append never waits on a second connection.
 	const oneConnection: ConformanceStore = {
 		name: "Postgres store, one pooled connection",
-		layer: postgresTestLayer("union_commutativity_events", pgLayer({ maxConnections: 1 })),
+		layer: postgresTestLayer("union_path_agreement_events", pgLayer({ maxConnections: 1 })),
 		capabilities: everyCapability,
 		knownBugs: [],
 	}
-	describeUnionCommutativityContract(oneConnection)
+	describeUnionPathAgreementContract(oneConnection)
 
 	// Random histories here and on the memory store: the same events, parents first. Each history builds
 	// a store, so fewer than the default.
@@ -414,7 +414,7 @@ describePg("lineage index (tag, ancestor)", () => {
 	const pathOpsIndex = `${table}_lineage_pathops_idx`
 	const concurrentBuild = 120_000
 	const initStore = Effect.scoped(
-		Layer.build(PostgresStoreLayer(stressRegistry, { tableName: table }))
+		Layer.build(Postgres.layer(stressRegistry, { tableName: table }))
 	)
 	const indexesOnTable = Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
@@ -515,7 +515,7 @@ describePg("payload field index (decode-time lookups)", () => {
 	const emailIndex = payloadFieldIndexOf(table, "PersonHired", "email")
 	const initStore = Effect.scoped(
 		Layer.build(
-			PostgresStoreLayer(stressRegistry, {
+			Postgres.layer(stressRegistry, {
 				tableName: table,
 				payloadIndexes: [
 					{ tag: "PersonHired", field: "authSystemId" },
@@ -543,7 +543,7 @@ describePg("payload field index (decode-time lookups)", () => {
 					yield* sql.unsafe(
 						`DROP TABLE IF EXISTS "${bare}", "${bare}_sync_status", "${bare}_backlink_migrations", "${bare}_schema_meta" CASCADE`
 					)
-					yield* Effect.scoped(Layer.build(PostgresStoreLayer(stressRegistry, { tableName: bare })))
+					yield* Effect.scoped(Layer.build(Postgres.layer(stressRegistry, { tableName: bare })))
 					const names = yield* sql<{ name: string }>`
 						SELECT c.relname AS name FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
 						WHERE i.indrelid = to_regclass(quote_ident(${bare}))
@@ -641,12 +641,12 @@ describePg("live: false", () => {
 				// The deploy step's store: it migrates (explicitly), still without the live machinery.
 				yield* Effect.scoped(
 					Layer.build(
-						PostgresStoreLayer(stressRegistry, { tableName: table, live: false, migrate: true })
+						Postgres.layer(stressRegistry, { tableName: table, live: false, migrate: true })
 					)
 				)
 				const before = yield* listenSessions
 				const context = yield* Layer.build(
-					PostgresStoreLayer(stressRegistry, { tableName: table, live: false })
+					Postgres.layer(stressRegistry, { tableName: table, live: false })
 				)
 				const store = Context.get(context, EventStore)
 				const sequenced = Context.get(context, Sequenced)
@@ -695,7 +695,7 @@ describePg("readRange per tag", () => {
 		it.effect("merges the tags' reads in sequence order, cut at the limit", () =>
 			Effect.gen(function* () {
 				const context = yield* Layer.build(
-					PostgresStoreLayer(stressRegistry, { tableName: table, live: false, migrate: true })
+					Postgres.layer(stressRegistry, { tableName: table, live: false, migrate: true })
 				)
 				const sql = yield* SqlClient.SqlClient
 				yield* sql`DELETE FROM ${sql(table)}`
@@ -774,7 +774,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				yield* sql.unsafe(`DROP TABLE IF EXISTS "${table}${suffix}" CASCADE`)
 			}
 			const context = yield* Layer.build(
-				PostgresStoreLayer(stressRegistry, { tableName: table, ...options })
+				Postgres.layer(stressRegistry, { tableName: table, ...options })
 			)
 			return {
 				...Context.get(context, EventStore),
@@ -823,7 +823,7 @@ describePg("Postgres smaller defects (T08)", () => {
 					yield* sql.unsafe(`DROP TABLE IF EXISTS "${table}${suffix}" CASCADE`)
 				}
 				const exit = yield* Effect.exit(
-					Layer.build(PostgresStoreLayer(stressRegistry, { tableName: table, live: false }))
+					Layer.build(Postgres.layer(stressRegistry, { tableName: table, live: false }))
 				)
 				expect(Exit.isFailure(exit)).toBe(true)
 				if (Exit.isFailure(exit)) {
@@ -924,7 +924,7 @@ describePg("Postgres smaller defects (T08)", () => {
 
 				const inSchema = Effect.gen(function* () {
 					const context = yield* Layer.build(
-						PostgresStoreLayer(stressRegistry, { tableName: table, schema })
+						Postgres.layer(stressRegistry, { tableName: table, schema })
 					)
 					const store = Context.get(context, EventStore)
 					const { namedIds } = yield* store.append(orgChain())

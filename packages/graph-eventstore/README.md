@@ -104,7 +104,7 @@ nodes so later ones can reference them without juggling ids by hand:
 ```ts
 import { DraftEventChain } from "graph-eventstore"
 import { EventStore } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { Effect } from "effect"
 
 const seed = DraftEventChain.create(registry)
@@ -125,7 +125,7 @@ const program = Effect.gen(function* () {
 	// namedIds.book, namedIds.mary — typed EventIdBrands
 })
 
-Effect.runPromise(program.pipe(Effect.provide(InMemoryStoreLayer(registry))))
+Effect.runPromise(program.pipe(Effect.provide(Memory.layer(registry))))
 ```
 
 `DraftEventChain` is the composable builder for multi-event appends:

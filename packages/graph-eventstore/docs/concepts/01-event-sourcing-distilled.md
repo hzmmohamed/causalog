@@ -473,7 +473,7 @@ WHERE payload.coursePublishedId = 'd4e5f6a7-b8c9-4012-d4e5-f6a7b8c9d012'
    OR payload.scopes.coursePublishedId = 'd4e5f6a7-b8c9-4012-d4e5-f6a7b8c9d012'
 ```
 
-> **In RouteLab:** the store does this recording, not the author. An event declares only its direct parents (e.g. `RouteDocumented` → `originTerminalAddition`, `destinationTerminalAddition`, `vehicleTypeAddition`, `actorAccountCreation`); on append every store computes the ancestor closure and keeps it with the event (`flat_ids`, GIN-indexed in Postgres). A lineage filter — `Filter.tag(registry, "RouteDocumented").tracesTo(id, { anyRole: "TerminalDocumented" })` — becomes `flat_ids @> [id]`. Where two paths must reach the same ancestor (both terminals in the same network model), the event declares a `commutes` rule that is checked at append.
+> **In RouteLab:** the store does this recording, not the author. An event declares only its direct parents (e.g. `RouteDocumented` → `originTerminalAddition`, `destinationTerminalAddition`, `vehicleTypeAddition`, `actorAccountCreation`); on append every store computes the ancestor closure and keeps it with the event (`flat_ids`, GIN-indexed in Postgres). A lineage filter — `Filter.tag(registry, "RouteDocumented").tracesTo(id, { anyRole: "TerminalDocumented" })` — becomes `flat_ids @> [id]`. Where two paths must reach the same ancestor (both terminals in the same network model), the event declares a `agree` rule that is checked at append.
 
 ### Retroactive Scope Creation
 
@@ -1464,7 +1464,7 @@ An event store for this architecture must support:
 
 The simplest implementation uses a single table in a relational database[^26]:
 
-> **In RouteLab:** the Postgres store (`GraphEventStoreClientPostgres.ts`) uses one table of `id TEXT PRIMARY KEY` (the content address), `sequence_number` (identity column), `tag`, `payload JSONB`, `backlinks JSONB` (direct parents only), `flat_ids JSONB` (ancestor closure, GIN-indexed), `occurred_at`, `persisted_at`, `synced_at`. The two limitations listed below are answered by `flat_ids` (closure computed by the store, so nothing to forget) and by named backlink keys plus `commutes` rules declared in the registry. The same `EventStore` interface is also implemented over SQLite (mobile), a key-value store and memory.
+> **In RouteLab:** the Postgres store (`GraphEventStoreClientPostgres.ts`) uses one table of `id TEXT PRIMARY KEY` (the content address), `sequence_number` (identity column), `tag`, `payload JSONB`, `backlinks JSONB` (direct parents only), `flat_ids JSONB` (ancestor closure, GIN-indexed), `occurred_at`, `persisted_at`, `synced_at`. The two limitations listed below are answered by `flat_ids` (closure computed by the store, so nothing to forget) and by named backlink keys plus `agree` rules declared in the registry. The same `EventStore` interface is also implemented over SQLite (mobile), a key-value store and memory.
 
 ```sql
 CREATE TABLE events (

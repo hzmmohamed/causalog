@@ -36,7 +36,7 @@ import { Arbitrary, Effect, Exit, Layer, Option, Result, Schema, Stream } from "
 
 import { isCanonicalValue } from "./EventHash.js"
 import { EventStore } from "./EventStore.js"
-import { InMemoryStoreLayer } from "./EventStoreMemory.js"
+import { Memory } from "./memory.js"
 import { leavesOf } from "./FilterLeaves.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import { sourceTags } from "./QueryProbe.js"
@@ -387,7 +387,7 @@ const commandFootprint = (
 				return yield* (
 					command.execute(fillIds(input.value, idFields, pools, n)) as Effect.Effect<unknown, unknown, EventStore>
 				).pipe(Effect.provide(probeStore))
-			}).pipe(Effect.provide(InMemoryStoreLayer(eventRegistry)))
+			}).pipe(Effect.provide(Memory.layer(eventRegistry)))
 			const exit = yield* Effect.exit(probe)
 			if (captured === before) missed.add(missReason(exit))
 		}

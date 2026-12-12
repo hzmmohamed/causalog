@@ -148,7 +148,7 @@ describe("check (V04)", () => {
 		const footprint = (e: Ev) => [e.name === "c" || e.name === "d" ? "cd" : "ab"]
 		const independent = OrderIndependence.check(total, subject, { footprint })
 		expect(independent._tag).toBe("Independent")
-		// Classes: c, d ordered either way; the (a, b) chain commutes with both: 2 orders run of 12.
+		// Classes: c, d ordered either way; the (a, b) chain agree with both: 2 orders run of 12.
 		expect(independent.stats).toMatchObject({ ordersRun: 2, possible: 12n, footprints: true })
 		console.log(`sum with footprints: ${OrderIndependence.describeStats(independent.stats)}`)
 

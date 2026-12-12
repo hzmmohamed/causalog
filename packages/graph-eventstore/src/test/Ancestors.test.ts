@@ -13,7 +13,7 @@ import type { AncestorError } from "../Ancestors.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore, EventStoreReader } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { InMemoryProjector } from "../InMemoryProjector.js"
 import { EventNotFoundError, EventTagMismatchError } from "../StoreErrors.js"
 
@@ -52,7 +52,7 @@ const seed = Effect.gen(function* () {
 	return { ids: namedIds, first, reply }
 })
 
-const layer = () => InMemoryStoreLayer(registry)
+const layer = () => Memory.layer(registry)
 
 /** The event with one parent id replaced: a record the store would never hand out. */
 const withParent = (event: StoredEvent<Reg, "Comment">, parent: string): StoredEvent<Reg, "Comment"> => ({

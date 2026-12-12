@@ -44,7 +44,7 @@ import { Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 
 import { backlinkTargets, DraftEventChain, EventStore, Filter, filterMatcher, makeLineageEventFilter } from "graph-eventstore"
 import { backlinkPathEntry } from "graph-eventstore/internal"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { deprecationOf, resolveChain, SyncInbox } from "../internal/coreSource.js"
 import type { FilterExpr, MatchableEvent, Position, SealedEventRegistry, SubscribeFrom } from "graph-eventstore"
 import type { ResolvedEvent } from "../internal/coreSource.js"
@@ -688,7 +688,7 @@ const identities = (a: Expr, b: Expr, c: Expr): ReadonlyArray<{ readonly name: s
 	([["or", or], ["and", and]] as const).flatMap(([name, op]) => {
 		const f = op as (...parts: ReadonlyArray<Expr>) => Expr
 		return [
-			{ name: `${name} is commutative`, sides: [f(a, b), f(b, a)] },
+			{ name: `${name} is order-free`, sides: [f(a, b), f(b, a)] },
 			{ name: `${name} is associative`, sides: [f(a, f(b, c)), f(f(a, b), c), f(a, b, c)] },
 			{ name: `${name} is idempotent`, sides: [f(a, a), a] },
 		]
@@ -773,7 +773,7 @@ export const filters = <R>(
 						const read = events.filter((e) => matches(e)).map((e) => e.id).sort()
 						return { read, count: read.length, subscribed: until === undefined ? [] : read }
 					})
-				: (yield* answers(((r: SealedEventRegistry) => InMemoryStoreLayer(r)) as StoreLayer<never>)).map(([a]) => a)
+				: (yield* answers(((r: SealedEventRegistry) => Memory.layer(r)) as StoreLayer<never>)).map(([a]) => a)
 		for (const [k, { sides: [expr] }] of exprs.entries()) {
 			const [mine] = got[k]
 			if (want[k].read.length > 0) nonEmpty++

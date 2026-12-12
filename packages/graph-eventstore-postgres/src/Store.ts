@@ -65,7 +65,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			const { compileFilter } = makePostgresFilterCompiler(sql, eventRegistry)
 
 			const { parentMetaCache, rememberParents, cache, getCached } = yield* makeCaches(config, { eventPosition })
-			const { migrator, getByIdMigrated, commutativityReader, materialiseMigrations } = yield* makeBacklinks(
+			const { migrator, getByIdMigrated, agreementReader, materialiseMigrations } = yield* makeBacklinks(
 				config,
 				{ getCached }
 			)
@@ -92,7 +92,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				parentMetaCache,
 				rememberParents,
 				migrator,
-				commutativityReader,
+				agreementReader,
 				materialiseMigrations,
 			})
 			const { captureContext } = makeCaptureContext(config, {

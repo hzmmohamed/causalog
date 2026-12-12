@@ -53,7 +53,7 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  * - its deprecation: absent, or the tags that supersede it (sorted). The
  *   reason is prose and is not described.
  *
- * Not described: the domain label, the description, commutativity rules
+ * Not described: the domain label, the description, path agreements
  * (checked on append, never stored) and backlink migrations (functions).
  * Plain JSON data, so a deploy can keep the previous one and compare
  * ({@link evolution}).

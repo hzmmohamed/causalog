@@ -7,7 +7,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S } from "effect"
 
 import { CommandRegistry } from "../CommandRegistry.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
 import * as Registry from "../Registry.js"
@@ -77,7 +77,7 @@ describe("Model.kit (MD01)", () => {
 			expect(Result.isSuccess(result)).toBe(true)
 			const answer = yield* Queries.run(ScanTags, {})
 			expect(answer.value).toBe(0)
-		}).pipe(Effect.provide(InMemoryStoreLayer(company)))
+		}).pipe(Effect.provide(Memory.layer(company)))
 	)
 })
 

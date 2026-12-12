@@ -48,12 +48,12 @@ export {
 // interface is never inlined there; the type aliases it is built from are).
 export type { DefinedRegistry } from "./RegistryDefine.js"
 export {
-	type AnyTypedCommutativityRule,
-	type CommutativityRule,
+	type AnyTypedPathAgreement,
+	type PathAgreement,
 	type PathBuilder,
 	type PathStep,
-	type TypedCommutativityRule,
-} from "./CommutativityPath.js"
+	type TypedPathAgreement,
+} from "./PathAgreement.js"
 export { ensureEmittable } from "./AppendChecks.js"
 export { eventIdSchema, liveEventNodeSchema } from "./StoreSchemas.js"
 export * as Registry from "./Registry.js"

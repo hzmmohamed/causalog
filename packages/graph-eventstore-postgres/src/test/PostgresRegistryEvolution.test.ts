@@ -5,7 +5,7 @@ import * as Arr from "effect/Array"
 
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import { SyncInbox } from "../../../graph-eventstore/src/SyncPorts.js"
@@ -44,7 +44,7 @@ const storeLayer = (
 		readonly backlinkMigrationCacheCapacity?: number
 	}
 ) =>
-	PostgresStoreLayer(reg, { tableName: table, ...options }).pipe(Layer.provideMerge(TestSqlLayer))
+	Postgres.layer(reg, { tableName: table, ...options }).pipe(Layer.provideMerge(TestSqlLayer))
 
 const sideRows = Effect.gen(function* () {
 	const sql = yield* SqlClient.SqlClient

@@ -10,7 +10,7 @@ Source: `src/index.ts` · 2 exports
 
 | Name | Kind | Source |
 |---|---|---|
-| `SqliteStoreLayerWith` | const | `src/Layers.ts` |
+| `Sqlite` | namespace | `src/Layers.ts` |
 | `SqliteStoreOptions` | interface | `src/Options.ts` |
 
 ## Error catalogue

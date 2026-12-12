@@ -36,7 +36,7 @@ describe("Registry.fingerprint", () => {
 		expect(Registry.fingerprint(baFirst())).toBe(base)
 	})
 
-	it("ignores the domain, the description and commutativity rules", () => {
+	it("ignores the domain, the description and path agreements", () => {
 		const labelled = Registry.define({
 			Left: {
 				A: { payload: { a: S.String }, oneFactPer: ["a"], description: "a" },
@@ -48,7 +48,7 @@ describe("Registry.fingerprint", () => {
 				C: { payload: {}, backlinks: { a: "A", either: ["A", "B"] }, oneFactPer: ["a"] },
 			},
 		})
-			.addRules("C", [{ pathA: ["a"], pathB: ["either"] }])
+			.agree("C", [{ pathA: ["a"], pathB: ["either"] }])
 		expect(Registry.fingerprint(labelled)).toBe(base)
 	})
 

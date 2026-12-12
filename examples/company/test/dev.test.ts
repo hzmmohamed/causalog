@@ -17,7 +17,7 @@ import type { McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { Api } from "graph-eventstore-api"
-import { PostgresStoreLayer } from "graph-eventstore-postgres"
+import { Postgres } from "graph-eventstore-postgres"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { commandNames, company, CompanyApi, queryNames, tableName } from "../src/Company.ts"
 
@@ -28,7 +28,7 @@ const devOrigin = "postgres://postgres:password@localhost:5416/ges"
 
 /** The deploy step's part (L07 will own it): the schema, then an empty table. */
 const deploySchema = Effect.gen(function* () {
-	yield* Effect.scoped(Layer.build(PostgresStoreLayer(company, { tableName, live: false, migrate: true })))
+	yield* Effect.scoped(Layer.build(Postgres.layer(company, { tableName, live: false, migrate: true })))
 	const sql = yield* SqlClient.SqlClient
 	yield* sql`DELETE FROM ${sql(tableName)}`
 }).pipe(Effect.provide(PgClient.layer({ url: Redacted.make(devOrigin) })))

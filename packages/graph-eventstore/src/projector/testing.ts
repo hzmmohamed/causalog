@@ -16,7 +16,7 @@ import type { Context, Scope } from "effect"
 import type { SealedEventRegistry } from "../EventRegistry.js"
 import { or } from "../Filter.js"
 import { EventStoreReader } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import type { BuiltRelationalProjector } from "../RelationalProjector.js"
 import type { SequencedPrunableServices } from "../StoreCapabilities.js"
@@ -198,7 +198,7 @@ export interface Harness {
 export const memoryStore = (
 	registry: SealedEventRegistry
 ): Effect.Effect<Context.Context<StoreContext>, never, Scope.Scope> =>
-	Layer.build(InMemoryStoreLayer(registry))
+	Layer.build(Memory.layer(registry))
 
 /**
  * Builds the projector of `spec` in a scratch schema with a fresh in-memory

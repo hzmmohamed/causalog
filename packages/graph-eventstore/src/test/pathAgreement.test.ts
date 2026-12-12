@@ -4,9 +4,9 @@ import { Effect, Schema as S } from "effect"
 
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
-import { type CommutativityViolationError } from "../StoreErrors.js"
+import { type PathAgreementViolated } from "../StoreErrors.js"
 import * as Registry from "../Registry.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { stored } from "./registryEvolutionFixtures.js"
 import { SyncInbox } from "../SyncPorts.js"
 
@@ -18,7 +18,7 @@ import type { EventIdBrand } from "../GraphNode.js"
 // SAME event (convergence). To model genuinely-distinct branches — e.g. two
 // networks that must NOT share an ancestor — the branches must differ in
 // content. `name` provides that distinguishing content.
-const commutativityRegistry = Registry.define({
+const agreementRegistry = Registry.define({
 	Test: {
 		Org: { payload: { name: S.optional(S.String) }, oneFactPer: ["name"] },
 		Network: { payload: { name: S.optional(S.String) }, backlinks: { org: "Org" }, oneFactPer: ["name", "org"] },
@@ -54,26 +54,26 @@ const commutativityRegistry = Registry.define({
 		},
 	},
 })
-	.addRules("Trip", [
+	.agree("Trip", [
 		{ pathA: ["origin", "network"], pathB: ["destination", "network"] },
 		{ pathA: ["origin", "network"], pathB: ["agency", "network"] },
 	])
-	.addRules("UnionEvent", [
+	.agree("UnionEvent", [
 		{
 			pathA: [{ key: "ref", narrow: "Terminal" }, "network"],
 			pathB: ["network"],
 		},
 	])
-	.addRules("ConvergesToEvent", [{ convergesTo: "Org", via: ["origin", "destination"] as const }])
+	.agree("ConvergesToEvent", [{ convergesTo: "Org", via: ["origin", "destination"] as const }])
 
 // --- Test Layer ---
 // Runs each test against a FRESH in-memory store — isolation replaces the
 // per-test DELETE that a shared Postgres table required.
 const commTest = (name: string, self: Effect.Effect<void, unknown, EventStore | SyncInbox>) =>
-	it.effect(name, () => self.pipe(Effect.provide(InMemoryStoreLayer(commutativityRegistry))))
+	it.effect(name, () => self.pipe(Effect.provide(Memory.layer(agreementRegistry))))
 
 // --- Helper: build the standard "same network" graph ---
-const sameNetworkChain = DraftEventChain.create(commutativityRegistry)
+const sameNetworkChain = DraftEventChain.create(agreementRegistry)
 	.add("org", { tag: "Org", payload: {}, backlinks: {} })
 	.add("network", (ctx) => ({
 		tag: "Network",
@@ -96,17 +96,17 @@ const sameNetworkChain = DraftEventChain.create(commutativityRegistry)
 		backlinks: { network: ctx.refs.network },
 	}))
 
-describe("Commutativity Enforcement", () => {
-	describe("commutativity tests", () => {
-		// 1. Append succeeds when all paths commute
+describe("Path agreement enforcement", () => {
+	describe("path agreement tests", () => {
+		// 1. Append succeeds when all paths agree
 		commTest(
-			"append succeeds when all paths commute",
+			"append succeeds when all paths agree",
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
 				const setup = yield* store.append(sameNetworkChain)
 
-				const tripChain = DraftEventChain.create(commutativityRegistry).add("trip", {
+				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -121,15 +121,15 @@ describe("Commutativity Enforcement", () => {
 			})
 		)
 
-		// 2. Append fails when paths don't commute
+		// 2. Append fails when paths don't agree
 		commTest(
-			"append fails when paths don't commute",
+			"append fails when paths don't agree",
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
 				// Two genuinely-distinct networks (distinct root Orgs) — so
 				// origin.network ≠ destination.network and the rule is violated.
-				const divergentChain = DraftEventChain.create(commutativityRegistry)
+				const divergentChain = DraftEventChain.create(agreementRegistry)
 					.add("org1", {
 						tag: "Org",
 						payload: { name: "Org 1" },
@@ -168,7 +168,7 @@ describe("Commutativity Enforcement", () => {
 
 				const setup = yield* store.append(divergentChain)
 
-				const tripChain = DraftEventChain.create(commutativityRegistry).add("trip", {
+				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -179,8 +179,8 @@ describe("Commutativity Enforcement", () => {
 				})
 
 				const result = yield* store.append(tripChain).pipe(Effect.flip)
-				expect(result._tag).toBe("CommutativityViolationError")
-				const violation = (result as CommutativityViolationError).violations[0]
+				expect(result._tag).toBe("PathAgreementViolated")
+				const violation = (result as PathAgreementViolated).violations[0]
 				expect(violation.eventTag).toBe("Trip")
 				expect(violation.pathA).toBe("origin.network")
 				expect(violation.pathB).toBe("destination.network")
@@ -196,7 +196,7 @@ describe("Commutativity Enforcement", () => {
 				const setup = yield* store.append(sameNetworkChain)
 
 				// UnionEvent with ref pointing to Agency — narrow("Terminal") should skip
-				const chain = DraftEventChain.create(commutativityRegistry).add("unionEvent", {
+				const chain = DraftEventChain.create(agreementRegistry).add("unionEvent", {
 					tag: "UnionEvent",
 					payload: {},
 					backlinks: {
@@ -218,7 +218,7 @@ describe("Commutativity Enforcement", () => {
 
 				// network1 and network2 are genuinely distinct (distinct names) —
 				// so terminal.network (network1) ≠ network2 and the rule is violated.
-				const divergent = DraftEventChain.create(commutativityRegistry)
+				const divergent = DraftEventChain.create(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("network1", (ctx) => ({
 						tag: "Network",
@@ -239,7 +239,7 @@ describe("Commutativity Enforcement", () => {
 				const setup = yield* store.append(divergent)
 
 				// ref=Terminal (narrow matches), but terminal's network ≠ network2
-				const chain = DraftEventChain.create(commutativityRegistry).add("unionEvent", {
+				const chain = DraftEventChain.create(agreementRegistry).add("unionEvent", {
 					tag: "UnionEvent",
 					payload: {},
 					backlinks: {
@@ -249,7 +249,7 @@ describe("Commutativity Enforcement", () => {
 				})
 
 				const result = yield* store.append(chain).pipe(Effect.flip)
-				expect(result._tag).toBe("CommutativityViolationError")
+				expect(result._tag).toBe("PathAgreementViolated")
 			})
 		)
 
@@ -262,7 +262,7 @@ describe("Commutativity Enforcement", () => {
 				const setup = yield* store.append(sameNetworkChain)
 
 				// Trip in same network — origin.network.org is walkable (3 hops)
-				const tripChain = DraftEventChain.create(commutativityRegistry).add("trip", {
+				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -284,7 +284,7 @@ describe("Commutativity Enforcement", () => {
 				const store = yield* EventStore
 
 				// origin in network1, destination AND agency in network2
-				const chain = DraftEventChain.create(commutativityRegistry)
+				const chain = DraftEventChain.create(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("net1", (ctx) => ({
 						tag: "Network",
@@ -314,7 +314,7 @@ describe("Commutativity Enforcement", () => {
 
 				const setup = yield* store.append(chain)
 
-				const tripChain = DraftEventChain.create(commutativityRegistry).add("trip", {
+				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -325,19 +325,19 @@ describe("Commutativity Enforcement", () => {
 				})
 
 				const result = yield* store.append(tripChain).pipe(Effect.flip)
-				expect(result._tag).toBe("CommutativityViolationError")
+				expect(result._tag).toBe("PathAgreementViolated")
 				// Both rules fail: origin.network ≠ destination.network, origin.network ≠ agency.network
-				expect((result as CommutativityViolationError).violations).toHaveLength(2)
+				expect((result as PathAgreementViolated).violations).toHaveLength(2)
 			})
 		)
 
-		// 7. Event with no commutes rules passes through
+		// 7. Event with no agree rules passes through
 		commTest(
-			"event with no commutes rules passes through",
+			"event with no agree rules passes through",
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
-				const chain = DraftEventChain.create(commutativityRegistry)
+				const chain = DraftEventChain.create(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("noRules", (ctx) => ({
 						tag: "NoRulesEvent",
@@ -356,7 +356,7 @@ describe("Commutativity Enforcement", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
-				const chain = DraftEventChain.create(commutativityRegistry)
+				const chain = DraftEventChain.create(agreementRegistry)
 					.add("org1", { tag: "Org", payload: { name: "Org 1" }, backlinks: {} })
 					.add("org2", { tag: "Org", payload: { name: "Org 2" }, backlinks: {} })
 					.add("net1", (ctx) => ({
@@ -382,7 +382,7 @@ describe("Commutativity Enforcement", () => {
 
 				const setup = yield* store.append(chain)
 
-				const convergesToChain = DraftEventChain.create(commutativityRegistry).add("evt", {
+				const convergesToChain = DraftEventChain.create(agreementRegistry).add("evt", {
 					tag: "ConvergesToEvent",
 					payload: {},
 					backlinks: {
@@ -392,7 +392,7 @@ describe("Commutativity Enforcement", () => {
 				})
 
 				const result = yield* store.append(convergesToChain).pipe(Effect.flip)
-				expect(result._tag).toBe("CommutativityViolationError")
+				expect(result._tag).toBe("PathAgreementViolated")
 			})
 		)
 
@@ -404,7 +404,7 @@ describe("Commutativity Enforcement", () => {
 				const inbox = yield* SyncInbox
 
 				const setup = yield* store.append(
-					DraftEventChain.create(commutativityRegistry)
+					DraftEventChain.create(agreementRegistry)
 						.add("org", { tag: "Org", payload: {}, backlinks: {} })
 						.add("net1", (ctx) => ({
 							tag: "Network",
@@ -426,7 +426,7 @@ describe("Commutativity Enforcement", () => {
 					discard: true,
 				})
 
-				const tripChain = DraftEventChain.create(commutativityRegistry).add("trip", {
+				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -437,8 +437,8 @@ describe("Commutativity Enforcement", () => {
 				})
 
 				const result = yield* store.append(tripChain).pipe(Effect.flip)
-				expect(result._tag).toBe("CommutativityViolationError")
-				expect((result as CommutativityViolationError).violations[0].pathA).toBe("origin.network")
+				expect(result._tag).toBe("PathAgreementViolated")
+				expect((result as PathAgreementViolated).violations[0].pathA).toBe("origin.network")
 			})
 		)
 
@@ -448,7 +448,7 @@ describe("Commutativity Enforcement", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
-				const setupChain = DraftEventChain.create(commutativityRegistry)
+				const setupChain = DraftEventChain.create(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("net1", (ctx) => ({
 						tag: "Network",
@@ -479,7 +479,7 @@ describe("Commutativity Enforcement", () => {
 				const setup = yield* store.append(setupChain)
 
 				// Chain with: valid NoRulesEvent first, then invalid Trip second
-				const mixedChain = DraftEventChain.create(commutativityRegistry)
+				const mixedChain = DraftEventChain.create(agreementRegistry)
 					.add("ok", {
 						tag: "NoRulesEvent",
 						payload: {},
@@ -496,13 +496,13 @@ describe("Commutativity Enforcement", () => {
 					})
 
 				const result = yield* store.append(mixedChain).pipe(Effect.flip)
-				expect(result._tag).toBe("CommutativityViolationError")
+				expect(result._tag).toBe("PathAgreementViolated")
 			})
 		)
 	})
 })
 
-describe("typed commutativity paths", () => {
+describe("typed path agreements", () => {
 	it("valid builder paths compile and produce correct steps", () => {
 		const typedRegistry = Registry.define({
 			Test: {
@@ -521,12 +521,12 @@ describe("typed commutativity paths", () => {
 				},
 			},
 		})
-			.addRules("Trip", (path, rule) => [
-				rule(path.origin.network, path.destination.network),
-				rule(path.origin.network, path.agency.network),
+			.agree("Trip", (path, same) => [
+				same(path.origin.network, path.destination.network),
+				same(path.origin.network, path.agency.network),
 			])
 
-		const rules = (typedRegistry.events.Trip as any).commutes
+		const rules = (typedRegistry.events.Trip as any).agree
 		expect(rules).toEqual([
 			{ pathA: ["origin", "network"], pathB: ["destination", "network"] },
 			{ pathA: ["origin", "network"], pathB: ["agency", "network"] },
@@ -550,9 +550,9 @@ describe("typed commutativity paths", () => {
 				},
 			},
 		})
-			.addRules("UnionEvent", (path, rule) => [rule(path.ref.narrow("Terminal").network, path.network)])
+			.agree("UnionEvent", (path, same) => [same(path.ref.narrow("Terminal").network, path.network)])
 
-		const rules = (typedRegistry.events.UnionEvent as any).commutes
+		const rules = (typedRegistry.events.UnionEvent as any).agree
 		expect(rules).toEqual([
 			{
 				pathA: [{ key: "ref", narrow: "Terminal" }, "network"],
@@ -574,14 +574,14 @@ describe("typed commutativity paths", () => {
 				},
 			},
 		})
-			.addRules("Trip", [
+			.agree("Trip", [
 				{
 					pathA: ["origin", "network"],
 					pathB: ["destination", "network"],
 				},
 			])
 
-		const rules = (registry.events.Trip as any).commutes
+		const rules = (registry.events.Trip as any).agree
 		expect(rules).toEqual([{ pathA: ["origin", "network"], pathB: ["destination", "network"] }])
 	})
 
@@ -598,12 +598,12 @@ describe("typed commutativity paths", () => {
 				},
 			},
 		})
-			.addRules("Trip", (path, rule) => [
-				rule(path.origin.network, path.destination.network),
+			.agree("Trip", (path, same) => [
+				same(path.origin.network, path.destination.network),
 				{ convergesTo: "Org", via: ["origin", "destination"] as const },
 			])
 
-		const rules = (registry.events.Trip as any).commutes
+		const rules = (registry.events.Trip as any).agree
 		expect(rules).toHaveLength(2)
 		expect(rules[0]).toEqual({
 			pathA: ["origin", "network"],

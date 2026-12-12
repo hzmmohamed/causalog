@@ -13,24 +13,24 @@
  * 6. derive each event's ancestor closure and `backlink_paths` in one pass;
  * 7. check every backlink's target tag (`enforceBacklinkTags`, over the parents in hand);
  * 8. derive the backlinks pending migrations add (`derivePending`);
- * 9. check commutativity (`enforceCommutativity`).
+ * 9. check path agreements (`enforcePathAgreements`).
  *
  * The plan returns `{ events, namedIds }`; each store keeps its transaction,
  * its conflict check, its write and its notification.
  */
 import { Effect } from "effect"
 
-import { backlinkPathEntry, enforceBacklinkTags, enforceCommutativity, ensureEmittable } from "./AppendChecks.js"
+import { backlinkPathEntry, enforceBacklinkTags, enforcePathAgreements, ensureEmittable } from "./AppendChecks.js"
 import { resolveChain } from "./ChainResolution.js"
 import { EventNotFoundError, MissingCausalParent } from "./StoreErrors.js"
 
 import type { DateTime } from "effect"
-import type { CommutativityNode, CommutativityReader } from "./AppendChecks.js"
+import type { PathAgreementNode, PathAgreementReader } from "./AppendChecks.js"
 import type { SourceEvent } from "./BacklinkMigration.js"
 import type { DraftChain, ResolvedEvent } from "./ChainResolution.js"
 import type { ChainExecutionError } from "./DraftEventChain.js"
 import type {
-	CommutativityViolationError,
+	PathAgreementViolated,
 	DeprecatedEventEmitted,
 	InvalidBacklinkTag,
 } from "./StoreErrors.js"
@@ -73,8 +73,8 @@ export interface AppendPlanOptions<EC, EP, EM, ER> {
 	readonly derivePending: (
 		pending: ReadonlyArray<SourceEvent>
 	) => Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, EM>
-	/** How commutativity rules read stored events. */
-	readonly commutativity: CommutativityReader<ER>
+	/** How path agreements read stored events. */
+	readonly agreements: PathAgreementReader<ER>
 }
 
 /**
@@ -161,7 +161,7 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 	| ChainExecutionError
 	| MissingCausalParent
 	| InvalidBacklinkTag
-	| CommutativityViolationError
+	| PathAgreementViolated
 	| EC
 	| EP
 	| EM
@@ -192,7 +192,7 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 		// A real id of the wrong tag, checked against the
 		// tags already in hand: in-chain from the chain, external from the one
 		// parents read (every one of them is stored: refused above otherwise).
-		const asNode = (event: PlannedEvent): CommutativityNode => ({
+		const asNode = (event: PlannedEvent): PathAgreementNode => ({
 			id: event.id,
 			tag: event.tag,
 			backlinks: event.backlinks,
@@ -230,10 +230,10 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 				ancestors: event.ancestorClosure,
 			}))
 		)
-		yield* enforceCommutativity(
+		yield* enforcePathAgreements(
 			registry,
 			planned.map((event, i) => ({ ...asNode(event), backlinks: effectiveBacklinks[i] })),
-			options.commutativity
+			options.agreements
 		)
 
 		return { events: planned, namedIds }

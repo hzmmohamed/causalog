@@ -2,7 +2,7 @@
 // declaration, and request-context middleware removes what it provides from
 // what the handlers need.
 import { expectTypeOf } from "vitest"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { Api } from "../index.js"
 import { library, libraryRegistry } from "./fixture.js"
@@ -25,8 +25,8 @@ expectTypeOf<Api.Requirements<typeof served>>().toEqualTypeOf<EventStore | Event
 
 // So serving the bare `Api` with only a store does not compile.
 // @ts-expect-error -- the Actor is missing
-Api.toWebHandler(bare, InMemoryStoreLayer(libraryRegistry))
-Api.toWebHandler(served, InMemoryStoreLayer(libraryRegistry))
+Api.toWebHandler(bare, Memory.layer(libraryRegistry))
+Api.toWebHandler(served, Memory.layer(libraryRegistry))
 
 // Middleware needing a service of its own passes the need on.
 declare const Verifier: Context.Service<"Verifier", { readonly verify: (token: string) => string }>

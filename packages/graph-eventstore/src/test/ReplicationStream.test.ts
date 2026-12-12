@@ -14,7 +14,7 @@ import { DateTime, Effect, Fiber, Layer, Logger, Option, Schema as S } from "eff
 import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import {
 	constant,
@@ -86,7 +86,7 @@ const registry = Registry.define({
 // ============================================================================
 
 /** The remote: a store plus the SyncServer that serves it. */
-const remoteLayer = SyncServerLive.pipe(Layer.provideMerge(InMemoryStoreLayer(registry)))
+const remoteLayer = SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))
 
 /**
  * Build a `RemoteSource` from an isolated remote store, seed it, and return
@@ -272,7 +272,7 @@ describe("result-set closure", () => {
 // ============================================================================
 
 describe("convergence", () => {
-	const localLayer = InMemoryStoreLayer(registry)
+	const localLayer = Memory.layer(registry)
 
 	it.effect("pulls a scope's seeds AND their full ancestor closure", () =>
 		Effect.gen(function* () {
@@ -558,7 +558,7 @@ describe("pinned occurredAt", () => {
 			const first = yield* appendLogin(pinned)
 			const second = yield* appendLogin(pinned)
 			expect(second).toBe(first)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("diverges when the instant is not pinned", () =>
@@ -569,7 +569,7 @@ describe("pinned occurredAt", () => {
 			const first = yield* appendLogin(DateTime.makeUnsafe(1_700_000_000_000))
 			const second = yield* appendLogin(DateTime.makeUnsafe(1_700_000_000_001))
 			expect(second).not.toBe(first)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })
 
@@ -670,7 +670,7 @@ describe("stream state", () => {
 // ============================================================================
 
 describe("probe", () => {
-	const localLayer = InMemoryStoreLayer(registry)
+	const localLayer = Memory.layer(registry)
 
 	it.effect("reports stale with no watermark — the cold-start fallback", () =>
 		Effect.gen(function* () {

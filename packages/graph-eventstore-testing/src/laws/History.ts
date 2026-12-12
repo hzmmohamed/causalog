@@ -13,7 +13,7 @@
  *   (any member of a union backlink);
  * - every required backlink is filled; an optional one may be absent;
  * - deprecated tags never appear;
- * - every structural commutativity rule (`{ pathA, pathB }` and
+ * - every path agreement (`{ pathA, pathB }` and
  *   `{ convergesTo, via }`) holds, or is skipped exactly as the store skips it
  *   (an optional backlink absent on the way, a `narrow` step meeting another
  *   variant, an empty `convergesTo` set).
@@ -34,9 +34,9 @@ import { Arbitrary, DateTime, Effect, Option, Schema } from "effect"
 import * as fc from "fast-check"
 
 import { backlinkTargets, DraftEventChain, EventStore, isOptionalBacklink } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { deprecationOf, isCanonicalValue } from "../internal/coreSource.js"
-import type { CommutativityRule, CommutativityViolationError, PathStep, SealedEventRegistry } from "graph-eventstore"
+import type { PathAgreement, PathAgreementViolated, PathStep, SealedEventRegistry } from "graph-eventstore"
 
 
 // ============================================================================
@@ -100,7 +100,7 @@ interface KeyModel {
 interface TagModel {
 	readonly tag: string
 	readonly keys: ReadonlyArray<KeyModel>
-	readonly rules: ReadonlyArray<CommutativityRule>
+	readonly rules: ReadonlyArray<PathAgreement>
 	readonly isRoot: boolean
 }
 
@@ -109,7 +109,7 @@ const modelOf = (registry: HistoryRegistry): ReadonlyArray<TagModel> =>
 		.filter(([tag]) => Option.isNone(deprecationOf(registry as SealedEventRegistry, tag)))
 		.map(([tag, definition]) => {
 			// A writer may omit an optional key `addBacklink` added, but readers
-			// (and the commutativity check) then derive it with `migrate`, which
+			// (and the path-agreement check) then derive it with `migrate`, which
 			// the plan cannot run. Filling it keeps the plan's view the store's.
 			const added = new Set((definition.backlinkMigrations ?? []).map((spec) => spec.key))
 			const keys = Object.entries(definition.backlinks).map(
@@ -123,7 +123,7 @@ const modelOf = (registry: HistoryRegistry): ReadonlyArray<TagModel> =>
 			return {
 				tag,
 				keys,
-				rules: definition.commutes ?? [],
+				rules: definition.agree ?? [],
 				isRoot: Object.values(definition.backlinks).every(isOptionalBacklink),
 			}
 		})
@@ -182,7 +182,7 @@ const walk = (events: ReadonlyArray<Built>, first: number, path: ReadonlyArray<P
 /** The tokens one side of a rule yields for a candidate of its first key: meeting points, or `[SKIP]`. */
 const sideTokens = (
 	events: ReadonlyArray<Built>,
-	rule: CommutativityRule,
+	rule: PathAgreement,
 	side: 0 | 1
 ): ((candidate: number) => ReadonlyArray<number>) => {
 	if ("convergesTo" in rule) {
@@ -196,7 +196,7 @@ const sideTokens = (
 	return (candidate) => [candidate === ABSENT ? SKIP : walk(events, candidate, path)]
 }
 
-const ruleKeys = (rule: CommutativityRule): readonly [string, string] =>
+const ruleKeys = (rule: PathAgreement): readonly [string, string] =>
 	"convergesTo" in rule ? rule.via : [stepKey(rule.pathA[0]), stepKey(rule.pathB[0])]
 
 const satisfied = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean =>
@@ -478,10 +478,10 @@ export interface DiscardStats {
 /** The outcome of appending a realised plan to a fresh memory store. */
 export type Acceptance =
 	| { readonly _tag: "Accepted"; readonly ids: ReadonlyArray<string> }
-	| { readonly _tag: "Refused"; readonly error: CommutativityViolationError }
+	| { readonly _tag: "Refused"; readonly error: PathAgreementViolated }
 
 /**
- * Realises `plan` and appends it to a fresh memory store. A commutativity
+ * Realises `plan` and appends it to a fresh memory store. A path agreement
  * refusal is `Refused` (the rejection fallback); any other failure is a bug in
  * the generator or the store and throws.
  */
@@ -489,16 +489,16 @@ export const tryAppend = (registry: HistoryRegistry, plan: HistoryPlan): Accepta
 	Effect.runSync(
 		append(realise(registry, plan)).pipe(
 			Effect.map((ids): Acceptance => ({ _tag: "Accepted", ids })),
-			Effect.catchTag("CommutativityViolationError", (error) =>
+			Effect.catchTag("PathAgreementViolated", (error) =>
 				Effect.succeed<Acceptance>({ _tag: "Refused", error })
 			),
-			Effect.provide(InMemoryStoreLayer(registry as SealedEventRegistry))
+			Effect.provide(Memory.layer(registry as SealedEventRegistry))
 		) as Effect.Effect<Acceptance>
 	)
 
 /**
  * Plans of {@link arbitrary} that the memory store takes: the rejection
- * fallback for any commutativity rule construction misses. `stats()` reports
+ * fallback for any path agreement construction misses. `stats()` reports
  * the discard rate so far. Shrinking goes through the same filter, so a shrunk
  * plan is one the store takes too.
  */

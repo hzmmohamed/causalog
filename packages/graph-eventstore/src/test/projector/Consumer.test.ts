@@ -15,7 +15,7 @@ import * as Arr from "effect/Array"
 import { DraftEventChain } from "../../DraftEventChain.js"
 import * as Registry from "../../Registry.js"
 import { EventStore } from "../../EventStore.js"
-import { InMemoryStoreLayer } from "../../EventStoreMemory.js"
+import { Memory } from "../../memory.js"
 import * as Consumer from "../../projector/Consumer.js"
 import * as Feed from "../../projector/Feed.js"
 import { Freshness } from "../../projector/Freshness.js"
@@ -73,7 +73,7 @@ describe("consumer freshness", () => {
 			yield* Fiber.join(woke)
 			const taken = yield* consumer.take(0, yield* consumer.position, consumer.limit(1_000))
 			expect(Arr.map(taken.items, (i) => sequenceOf(i))).toEqual([1, 2])
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("linger 0 takes the first item at once", () =>
@@ -84,7 +84,7 @@ describe("consumer freshness", () => {
 			yield* settle
 			yield* Fiber.join(woke)
 			expect(consumer.limit(1_000)).toBe(200)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("the cap ends the linger early", () =>
@@ -100,7 +100,7 @@ describe("consumer freshness", () => {
 			yield* append("Mine", 2)
 			yield* settle
 			yield* Fiber.join(woke)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("an idle advance (nothing of its tags) never lingers", () =>
@@ -110,7 +110,7 @@ describe("consumer freshness", () => {
 			yield* append("Other", 1)
 			yield* settle
 			yield* Fiber.join(woke)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("samples count in the SLI only after the first catch-up, and never while paused", () =>
@@ -131,7 +131,7 @@ describe("consumer freshness", () => {
 			yield* consumer.committed(taken.items, Option.some(committedAt))
 			expect(yield* counter(Feed.metrics.applyTotal, "sli")).toBe(2)
 			expect(yield* gauge(Feed.metrics.slaPaused, "sli")).toBe(1)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("the current latency is 0 at the position and the pending event's age otherwise", () =>
@@ -151,6 +151,6 @@ describe("consumer freshness", () => {
 			yield* consumer.idle(taken.upTo)
 			yield* TestClock.adjust("1 second")
 			expect(yield* gauge(Feed.metrics.currentLatency, "gauge")).toBe(0)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })

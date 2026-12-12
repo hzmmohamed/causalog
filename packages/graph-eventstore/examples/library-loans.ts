@@ -17,7 +17,7 @@ import { CommandRegistry } from "../src/CommandRegistry.js"
 import { DraftEventChain } from "../src/DraftEventChain.js"
 import * as DomainMap from "../src/DomainMap.js"
 import { EventStore } from "../src/EventStore.js"
-import { InMemoryStoreLayer } from "../src/EventStoreMemory.js"
+import { Memory } from "../src/memory.js"
 import * as Model from "../src/Model.js"
 import * as Queries from "../src/Queries.js"
 import { LoanBook, lendingQueries, OpenLoans } from "./library/commands-lending.js"
@@ -121,7 +121,7 @@ const program = Effect.gen(function* () {
 	console.log("Domain map:\n" + DomainMap.toMermaid(map))
 })
 
-Effect.runPromise(program.pipe(Effect.provide(InMemoryStoreLayer(registry))))
+Effect.runPromise(program.pipe(Effect.provide(Memory.layer(registry))))
 	.then(() => console.log("done"))
 	.catch((error) => {
 		console.error(error)

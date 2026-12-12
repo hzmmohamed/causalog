@@ -11,15 +11,15 @@
  * gone from every entry: `Registry.define` is the only way to write a registry (DR-65).
  */
 import { OptimisticLockError, Registry } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { hashDdl } from "graph-eventstore/internal"
 
-export const resolved = [Registry.fingerprint, OptimisticLockError, InMemoryStoreLayer, hashDdl]
+export const resolved = [Registry.fingerprint, OptimisticLockError, Memory.layer, hashDdl]
 
 // @ts-expect-error -- entry removed: the Postgres store is graph-eventstore-postgres (T44a)
-import { PostgresStoreLayer as _PostgresStoreLayer } from "graph-eventstore/postgres"
+import { Postgres as _Postgres } from "graph-eventstore/postgres"
 // @ts-expect-error -- entry removed: the SQLite store is graph-eventstore-sqlite (T44a)
-import { SqliteStoreLayerWith as _SqliteStoreLayerWith } from "graph-eventstore/sqlite"
+import { Sqlite as _Sqlite } from "graph-eventstore/sqlite"
 
 // @ts-expect-error -- not exported: a registry is written with Registry.define (DR-65)
 import { EventRegistry as _EventRegistry_root } from "graph-eventstore"

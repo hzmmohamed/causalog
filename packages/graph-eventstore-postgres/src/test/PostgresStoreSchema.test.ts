@@ -5,7 +5,7 @@ import { SqlClient } from "effect/sql"
 
 import { StoreLayoutTooNew } from "../../../graph-eventstore/src/Migrations.js"
 import { layoutRegistry } from "../../../graph-eventstore/src/test/layoutContract.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { POSTGRES_LAYOUT_VERSION, postgresStoreSchema } from "../Schema.js"
 import { applyStoreSchema, readStoreSchema } from "../StoreSchema.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
@@ -47,7 +47,7 @@ describePg("applyStoreSchema", () => {
 			yield* clean
 			yield* applyStoreSchema(options)
 			const exit = yield* Effect.exit(
-				Layer.build(PostgresStoreLayer(layoutRegistry, { ...options, migrate: false })).pipe(Effect.scoped)
+				Layer.build(Postgres.layer(layoutRegistry, { ...options, migrate: false })).pipe(Effect.scoped)
 			)
 			expect(Exit.isSuccess(exit)).toBe(true)
 		}).pipe(Effect.provide(TestSqlLayer))

@@ -41,7 +41,6 @@ import {
 	getByIdWithTag,
 	queryOf,
 } from "./EventStore.js"
-import { allSyncPorts, storeLayer } from "./StoreCapabilities.js"
 import {
 	ContentAddressMismatch,
 	EventNotFoundError,
@@ -54,11 +53,11 @@ import { makeUuid7s } from "./Uuid7.js"
 import { ID_FORMAT_VERSION } from "./Migrations.js"
 
 import type { EventChain, PersistedEvent } from "./EventChain.js"
-import type { CommutativityReader } from "./AppendChecks.js"
+import type { PathAgreementReader } from "./AppendChecks.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import { pinnedFilters } from "./ReadContext.js"
 import type { CaptureOptions, ReadContext } from "./ReadContext.js"
-import type { StoreInstance, SyncedStoreServices } from "./StoreCapabilities.js"
+import type { StoreInstance } from "./StoreCapabilities.js"
 import type {
 	AppendableChain,
 	AppendError,
@@ -422,7 +421,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			getByIdRaw<R, T>(id).pipe(Effect.flatMap((node) => migrator.apply(node)))
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const commutativityReader: CommutativityReader<EventNotFoundError | PersistedStorageError> = {
+		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
 			node: (id) =>
 				Effect.all([getById(id), Effect.tx(TxRef.get(stateRef))]).pipe(
 					Effect.map(([node, state]) => ({
@@ -908,7 +907,7 @@ export const make = <Reg extends SealedEventRegistry>(
 						),
 					backlinkPaths: true,
 					derivePending: migrator.derivePending,
-					commutativity: commutativityReader,
+					agreements: agreementReader,
 				})
 				const ids = events.map((event) => event.id)
 
@@ -1086,15 +1085,3 @@ export const make = <Reg extends SealedEventRegistry>(
 			replicateFromRemote,
 		}
 	})
-
-// ============================================================================
-// Layer Factories
-// ============================================================================
-
-/**
- * The in-memory store's layer, held with transactional (`Effect.tx`)
- * concurrency: `EventStore`, its reader and writer views, `Sequenced`,
- * `Prunable` and the three sync ports, all from one instance.
- */
-export const InMemoryStoreLayer = (registry: SealedEventRegistry, options?: LocalOnlyOptions) =>
-	storeLayer<SyncedStoreServices, never, never>(make(registry, options), allSyncPorts)

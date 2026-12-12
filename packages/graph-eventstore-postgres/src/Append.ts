@@ -21,7 +21,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 		readonly parentMetaCache: Caches["parentMetaCache"]
 		readonly rememberParents: Caches["rememberParents"]
 		readonly migrator: Backlinks<Reg>["migrator"]
-		readonly commutativityReader: Backlinks<Reg>["commutativityReader"]
+		readonly agreementReader: Backlinks<Reg>["agreementReader"]
 		readonly materialiseMigrations: Backlinks<Reg>["materialiseMigrations"]
 	}
 ) => {
@@ -45,7 +45,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 		parentMetaCache,
 		rememberParents,
 		migrator,
-		commutativityReader,
+		agreementReader,
 		materialiseMigrations,
 	} = deps
 
@@ -162,7 +162,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 					}),
 				backlinkPaths: true,
 				derivePending: migrator.derivePending,
-				commutativity: commutativityReader,
+				agreements: agreementReader,
 			})
 			const ids = events.map((event) => event.id)
 			// Only an outermost transaction's commit makes the rows read

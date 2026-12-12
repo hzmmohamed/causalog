@@ -4,7 +4,7 @@
 import { Schema as S } from "effect"
 
 import * as Registry from "../Registry.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 
 // Simulating a realistic 5-level domain hierarchy
 export const stressRegistry = Registry.define({
@@ -30,4 +30,4 @@ export const stressRegistry = Registry.define({
 // MemoryTestLayer is a fresh in-memory store per build — store-agnostic tests
 // (e.g. CommandBuilder) use this to avoid a DB dependency. A fresh layer per
 // test replaces a per-test truncate.
-export const MemoryTestLayer = () => InMemoryStoreLayer(stressRegistry)
+export const MemoryTestLayer = () => Memory.layer(stressRegistry)

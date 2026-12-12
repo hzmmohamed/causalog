@@ -20,9 +20,9 @@ import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { and, or } from "../../../graph-eventstore/src/Filter.js"
 import { filterMatcher } from "../../../graph-eventstore/src/FilterMatch.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { PostgresStoreLayer } from "../Layers.js"
-import { SqliteStoreLayerWith } from "graph-eventstore-sqlite"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Postgres } from "../index.js"
+import { Sqlite } from "graph-eventstore-sqlite"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { pgEnabled, TestSqlLayer } from "./postgresFixtures.js"
 
@@ -255,16 +255,16 @@ const differential = (layer: () => Layer.Layer<EventStore, unknown>) =>
 		return { checked, nonEmpty }
 	})
 
-const memoryLayer = () => InMemoryStoreLayer(registry as unknown as SealedEventRegistry)
+const memoryLayer = () => Memory.layer(registry as unknown as SealedEventRegistry)
 
 /** A fresh in-memory database per dataset. */
 const sqliteLayer = () =>
-	SqliteStoreLayerWith(registry as unknown as SealedEventRegistry).pipe(
+	Sqlite.layer(registry as unknown as SealedEventRegistry).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
 
 const postgresLayer = () =>
-	PostgresStoreLayer(registry as unknown as SealedEventRegistry, {
+	Postgres.layer(registry as unknown as SealedEventRegistry, {
 		tableName: "filter_differential_events",
 	}).pipe(
 		Layer.provideMerge(TestSqlLayer),
