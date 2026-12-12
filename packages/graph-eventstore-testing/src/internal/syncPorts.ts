@@ -6,7 +6,7 @@
  * layer fills. `src/test/syncPorts.test.ts` checks each key against the core's.
  */
 import { Context, Schema as S } from "effect"
-import { EventIdSchema } from "graph-eventstore"
+import { EventIdSchema } from "graph-eventstore/store"
 import type {
 	Fetcher as CoreFetcher,
 	SyncInbox as CoreSyncInbox,

@@ -9,7 +9,7 @@
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Option } from "effect"
 import { readLayoutVersion } from "graph-eventstore/internal"
-import { StoreLayoutTooNew } from "graph-eventstore"
+import { StoreLayoutTooNew } from "graph-eventstore/store"
 import type * as SqlError from "effect/sql/SqlError"
 import { makeMigrations } from "./Migrate.js"
 import { POSTGRES_LAYOUT_VERSION, postgresStoreSchema, quoteIdentifier } from "./Schema.js"

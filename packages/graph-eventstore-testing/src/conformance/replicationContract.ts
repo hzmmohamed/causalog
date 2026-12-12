@@ -5,7 +5,8 @@
  * tags, all before the "already held" shortcut; `replicateFromRemote` fetches
  * parents first and derives each closure locally.
  */
-import { EventStore, EventStoreReader, hashEvent, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { EventStoreReader, hashEvent } from "graph-eventstore/store"
 import { sequenceOf } from "graph-eventstore/internal"
 import { EventNotFoundInRemoteError, Fetcher, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "graph-eventstore"

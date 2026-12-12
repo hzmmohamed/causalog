@@ -33,7 +33,8 @@ import type { Handler, Request as RequestInfo, RequestContext } from "./Middlewa
 import type { CommandRpc, CommandServices, QueryRpc } from "./Rpc.js"
 import type { Rpc } from "effect/rpc"
 import type { AnyQuery } from "./Rpc.js"
-import type { CommandName, EventStore, EventStoreReader, Model } from "graph-eventstore"
+import type { CommandName, EventStore, Model } from "graph-eventstore"
+import type { EventStoreReader } from "graph-eventstore/store"
 
 /** What an `Api` is made from: any `Model`. */
 export type AnyModel = Model.Model

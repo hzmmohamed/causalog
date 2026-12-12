@@ -37,7 +37,7 @@ it checks a lock file).
 import { describe } from "@effect/vitest"
 import { everyCapability, runConformance, runDifferential } from "graph-eventstore-testing"
 import { MyStoreLayer } from "my-graph-eventstore-store"
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 
 // An empty store of `registry` every time the layer is built.
 const layer = (registry: SealedEventRegistry) => MyStoreLayer(registry)
@@ -62,8 +62,8 @@ and Postgres stores in theirs.
 
 Published with the other 0.1 packages (T47) and built like them (`dist/`, ESM and CommonJS). Its peers are
 `graph-eventstore`, `effect`, `vitest` and `@effect/vitest`: the suite runs on the application's own copy of the
-core. It reaches the core only through the core's entries (`graph-eventstore`, `graph-eventstore/memory`, and the
-store kit `graph-eventstore/internal`); the sync ports' service keys, which DR-15 keeps out of every published
+core. It reaches the core only through the core's entries (`graph-eventstore`, the store contract
+`graph-eventstore/store`, `graph-eventstore/memory`, and the store kit `graph-eventstore/internal`); the sync ports' service keys, which DR-15 keeps out of every published
 entry until 0.2, are declared here with the core's keys (`src/internal/syncPorts.ts`), and the library registry
 is a copy of the core's walkthrough's (`src/library/`). `src/internal/coreSource.ts` lists each. Within this
 repository the store packages' tests still load the package from its source, through vitest aliases and

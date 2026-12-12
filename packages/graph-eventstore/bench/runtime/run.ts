@@ -20,7 +20,8 @@ import { parseArgs } from "node:util"
 import { Context, Effect, Stream } from "effect"
 import type { Layer } from "effect"
 
-import { EventStore, Filter, Sequenced, makeLineageEventFilter } from "graph-eventstore"
+import { EventStore, Filter } from "graph-eventstore"
+import { Sequenced, makeLineageEventFilter } from "graph-eventstore/store"
 import pg from "pg"
 
 import { measureBundles } from "./bundle.ts"

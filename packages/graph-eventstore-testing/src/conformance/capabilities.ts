@@ -10,7 +10,7 @@
  * A case that needs a capability is skipped, visibly, on a store that does not
  * have it.
  */
-import type { Prunable, Sequenced } from "graph-eventstore"
+import type { Prunable, Sequenced } from "graph-eventstore/store"
 import type { SyncInbox, SyncQueue, SyncStatus } from "../internal/coreSource.js"
 
 /** The capability and sync-port services a store layer may provide. */

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, makeLineageEventFilter, Registry } from "graph-eventstore"
+import { EventStore, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter } from "graph-eventstore/store"
 import { pendingIds, SyncQueue, SyncStatus } from "../internal/coreSource.js"
 import type { EventIdBrand } from "graph-eventstore"
 

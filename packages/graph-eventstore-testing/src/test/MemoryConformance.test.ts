@@ -11,7 +11,7 @@ import { Memory } from "graph-eventstore/memory"
 import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../index.js"
 import * as History from "../laws/History.js"
 
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 
 runConformance("in-memory store", Memory.layer, everyCapability, [], (registry) => Memory.layer(registry))
 

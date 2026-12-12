@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, SchemaTransformation, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Filter, makeLineageEventFilter, Registry } from "graph-eventstore"
+import { EventStore, Filter, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter } from "graph-eventstore/store"
 import { sequenceOf } from "graph-eventstore/internal"
 import { sequenceRange } from "../internal/coreSource.js"
-import type { EventIdBrand, LineageEventFilter, QueryBounds } from "graph-eventstore"
+import type { EventIdBrand } from "graph-eventstore"
+import type { LineageEventFilter, QueryBounds } from "graph-eventstore/store"
 
 import type { ConformanceStore } from "./store.js"
 

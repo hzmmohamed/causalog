@@ -1,5 +1,5 @@
 /** The Postgres store's options. */
-import type { LocalOnlyOptions } from "graph-eventstore"
+import type { LocalOnlyOptions } from "graph-eventstore/store"
 import { Duration, Effect } from "effect"
 
 /** A partial expression index on one payload field of one tag ({@link payloadFieldIndexOf}). */

@@ -7,9 +7,10 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Filter, makeLineageEventFilter, StoredPayloadUndecodable, Registry } from "graph-eventstore"
+import { EventStore, Filter, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter, StoredPayloadUndecodable } from "graph-eventstore/store"
 import { stored, SyncInbox } from "../internal/coreSource.js"
-import type { UndecodableEvent } from "graph-eventstore"
+import type { UndecodableEvent } from "graph-eventstore/store"
 import { BOOK, libraryRegistry, MARY } from "../libraryRegistry.js"
 import { itEffectUnless, itSubscribingUnless } from "./store.js"
 

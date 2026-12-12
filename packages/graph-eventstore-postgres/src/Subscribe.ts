@@ -2,8 +2,15 @@
  * The Postgres store's live delivery and subscriptions: the safe frontier and
  * its LISTEN session (`live`), `subscribe`, and the safe head.
  */
-import { filterMatcher, PersistedStorageError } from "graph-eventstore"
-import type { EventStoreShape, FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "graph-eventstore"
+import { PersistedStorageError } from "graph-eventstore"
+import { filterMatcher } from "graph-eventstore/store"
+import type {
+	EventStoreShape,
+	FilterExpr,
+	Position,
+	SealedEventRegistry,
+	SubscribeOptions,
+} from "graph-eventstore/store"
 import {
 	Filter,
 	DateTime,

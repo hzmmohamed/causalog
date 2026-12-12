@@ -8,7 +8,8 @@
  */
 import { Effect, Schema as S, Stream } from "effect"
 
-import { DraftEventChain, EventStore, Filter, makeLineageEventFilter, Registry } from "graph-eventstore"
+import { EventStore, Filter, Registry } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter } from "graph-eventstore/store"
 
 export const registry = Registry.define({
 	Catalog: {

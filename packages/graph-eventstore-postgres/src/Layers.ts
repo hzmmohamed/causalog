@@ -6,8 +6,18 @@ import { PgClient } from "@effect/sql-pg"
 import { allSyncPorts, coreOf, sequencedOf, storeLayer } from "graph-eventstore/internal"
 import type { SequencedPrunableServices, SyncedStoreServices, SyncInbox, SyncStatus } from "graph-eventstore/internal"
 import { Context, Effect, Layer, Scope } from "effect"
-import { EventStore, EventStoreReader, EventStoreSchemaPendingError, EventStoreWriter, projectLayer, readerOf, Sequenced, StoreLayoutTooNew, writerOf } from "graph-eventstore"
-import type { SealedEventRegistry } from "graph-eventstore"
+import { EventStore } from "graph-eventstore"
+import {
+	EventStoreReader,
+	EventStoreSchemaPendingError,
+	EventStoreWriter,
+	projectLayer,
+	readerOf,
+	Sequenced,
+	StoreLayoutTooNew,
+	writerOf,
+} from "graph-eventstore/store"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import type * as SqlError from "effect/sql/SqlError"
 import type { PostgresStoreOptions } from "./Options.js"
 import { make } from "./Store.js"

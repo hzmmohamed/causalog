@@ -4,9 +4,10 @@
  * `registryEvolutionFixtures.ts`), written against the core's entries.
  */
 import { DateTime, Effect, Option, Stream } from "effect"
-import { EventStoreReader, hashEvent, makeLineageEventFilter } from "graph-eventstore"
+import { EventStoreReader, hashEvent, makeLineageEventFilter } from "graph-eventstore/store"
 import { toWireEventId } from "graph-eventstore/internal"
-import type { EncodedEventNode, EventId } from "graph-eventstore"
+import type { EventId } from "graph-eventstore"
+import type { EncodedEventNode } from "graph-eventstore/store"
 
 import { SyncQueue } from "./syncPorts.js"
 

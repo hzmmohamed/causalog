@@ -9,7 +9,8 @@ import { JoinLibrary, library, libraryRegistry, LoanBook, Titles } from "./fixtu
 
 import type { Refusal } from "../index.js"
 import type { Context, Effect } from "effect"
-import type { Actor, EventStore, EventStoreReader } from "graph-eventstore"
+import type { Actor, EventStore } from "graph-eventstore"
+import type { EventStoreReader } from "graph-eventstore/store"
 
 const bare = Api.make(library, {
 	expose: { commands: [LoanBook, JoinLibrary], queries: [Titles] },

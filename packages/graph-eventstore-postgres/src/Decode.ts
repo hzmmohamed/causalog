@@ -1,8 +1,9 @@
 /** A stored Postgres row as a node: the row schemas and the decoders every read shares. */
 import { Effect, Result, Metric, Option, SchemaTransformation } from "effect"
 import * as Schema from "effect/Schema"
-import { EventIdSchema, EventTagSchema, UndecodableEvent } from "graph-eventstore"
-import type { OnUndecodable, Position, SealedEventRegistry, StoredEvent } from "graph-eventstore"
+import { EventIdSchema, EventTagSchema, UndecodableEvent } from "graph-eventstore/store"
+import type { StoredEvent } from "graph-eventstore"
+import type { OnUndecodable, Position, SealedEventRegistry } from "graph-eventstore/store"
 import { buildStoredEvent, decodeStoredPayload, reportUndecodable } from "graph-eventstore/internal"
 import type { RawEventRecord } from "graph-eventstore/internal"
 

@@ -42,11 +42,20 @@
  *
  * @module
  */
-import { EventStore, filterMatcher, makeLineageEventFilter, Sequenced, sequencePosition } from "graph-eventstore"
+import { EventStore } from "graph-eventstore"
+import { filterMatcher, makeLineageEventFilter, Sequenced, sequencePosition } from "graph-eventstore/store"
 import { ownPositions, sequenceOf } from "graph-eventstore/internal"
 import { Memory } from "graph-eventstore/memory"
 import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
-import type { AnyCommandDefinition, CaptureOptions, FilterExpr, MatchableEvent, ReadContext, RequirementViolation, SealedEventRegistry } from "graph-eventstore"
+import type { RequirementViolation } from "graph-eventstore"
+import type {
+	CaptureOptions,
+	FilterExpr,
+	MatchableEvent,
+	ReadContext,
+	SealedEventRegistry,
+} from "graph-eventstore/store"
+import type { AnyCommandDefinition } from "graph-eventstore/internal"
 import { Arbitrary, Clock, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 
 

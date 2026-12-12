@@ -55,6 +55,9 @@
 			"graph-eventstore/internal": [
 				"../graph-eventstore/src/internal/index.ts"
 			],
+			"graph-eventstore/store": [
+				"../graph-eventstore/src/store.ts"
+			],
 			"graph-eventstore/memory": [
 				"../graph-eventstore/src/memory.ts"
 			],

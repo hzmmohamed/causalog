@@ -10,8 +10,8 @@
 import { DateTime } from "effect"
 import { introspectSchema, jsonLogicToPostgresWhere } from "json-logic-effect"
 
-import { backlinkTargets, isUnionBacklink } from "graph-eventstore"
-import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "graph-eventstore"
+import { backlinkTargets, isUnionBacklink } from "graph-eventstore/store"
+import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "graph-eventstore/store"
 import { lineageConditions } from "graph-eventstore/internal"
 import type { LineageCondition } from "graph-eventstore/internal"
 

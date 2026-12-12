@@ -37,14 +37,15 @@
  * @module
  */
 import { Clock, Data, Effect, Stream } from "effect"
-import { DraftEventChain, EventStore, makeLineageEventFilter, Sequenced } from "graph-eventstore"
+import { EventStore } from "graph-eventstore"
+import { DraftEventChain, makeLineageEventFilter, Sequenced } from "graph-eventstore/store"
 import { sequenceOf } from "graph-eventstore/internal"
 import { Memory } from "graph-eventstore/memory"
 
 import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
 
-import type { SealedEventRegistry } from "graph-eventstore"
+import type { SealedEventRegistry } from "graph-eventstore/store"
 import type { AnyRule } from "./internal/coreSource.js"
 
 // ============================================================================
