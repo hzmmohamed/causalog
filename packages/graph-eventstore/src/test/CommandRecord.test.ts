@@ -8,6 +8,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, SchemaAST } from "effect"
 
+import { recordDescription } from "../Command.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
 import { Memory } from "../memory.js"
@@ -100,6 +101,9 @@ describe("Command.record(tag, { offline }) (AE06)", () => {
 		)
 		expect(SchemaAST.resolveDescription(HubOpened.inputSchema.ast)).toBe("Records a hub's opening.")
 		expect(SchemaAST.resolveDescription(DepotOpened.inputSchema.ast)).toBe("Records a depot opened.")
+		expect(recordDescription("OrderPlaced", "OrderPlaced")).toBe("Records an order placed.")
+		expect(recordDescription("CourierOnboarded", "A courier's onboarding.")).toBe("Records a courier's onboarding.")
+		expect(recordDescription("SlaBreached", "SLA breach of a route")).toBe("Records SLA breach of a route.")
 		const described = Command.record("DepotOpened", { offline: false, description: "Opens a depot." })
 		expect(SchemaAST.resolveDescription(described.inputSchema.ast)).toBe("Opens a depot.")
 	})

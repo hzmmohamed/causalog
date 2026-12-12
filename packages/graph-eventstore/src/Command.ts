@@ -415,8 +415,10 @@ const camel = (tag: string): string => tag.charAt(0).toLowerCase() + tag.slice(1
  * defaults an event's description to its tag).
  */
 export const recordDescription = (tag: string, eventDescription: string | undefined): string => {
-	if (eventDescription === undefined || eventDescription === "" || eventDescription === tag)
-		return `Records a ${tag.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()}.`
+	if (eventDescription === undefined || eventDescription === "" || eventDescription === tag) {
+		const words = tag.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase()
+		return `Records ${/^[aeiou]/.test(words) ? "an" : "a"} ${words}.`
+	}
 	const sentence = eventDescription.replace(/\.$/, "")
 	const lowered = /^[A-Z](?![A-Z])/.test(sentence) ? sentence.charAt(0).toLowerCase() + sentence.slice(1) : sentence
 	return `Records ${lowered}.`
@@ -461,7 +463,10 @@ export const record = <Reg extends SealedEventRegistry>(
 			const given = input as Readonly<Record<string, unknown>>
 			return chain.add(name, {
 				tag,
-				payload: Object.fromEntries(Object.keys(payloadFields).map((key) => [key, given[key]])),
+				// A field the input leaves out (an optional one) stays out.
+				payload: Object.fromEntries(
+					Object.keys(payloadFields).filter((key) => Object.hasOwn(given, key)).map((key) => [key, given[key]])
+				),
 				backlinks: Object.fromEntries(
 					backlinks.filter((key) => given[key] !== undefined).map((key) => [key, given[key]])
 				),
