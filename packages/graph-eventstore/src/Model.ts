@@ -39,18 +39,23 @@
  */
 import { Data, Option } from "effect"
 
+import type { Schema as S } from "effect"
+
+import * as Command from "./Command.js"
 import { CommandRegistry } from "./CommandRegistry.js"
 import { queryKit } from "./Query.js"
 import { sourceTags } from "./QueryProbe.js"
 import * as Requirement from "./Requirement.js"
 import { bindingOf } from "./RuleParams.js"
+import { eventIdSchema } from "./StoreSchemas.js"
 
 import type {
 	AnyCommandDefinition,
 	RequirementDescription,
 	RequirementMetadata,
 } from "./CommandRegistry.js"
-import type { CommandMetadata } from "./CommandBuilder.js"
+import type { EventStoreReader } from "./EventStore.js"
+import type { EventIdBrand } from "./GraphNode.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { Query, QueryKit } from "./Query.js"
 import type { AnyQuery } from "./QueryRegistry.js"
@@ -65,14 +70,24 @@ import type { AnyRule } from "./Rule.js"
  * `Id` (the query kit, Q02), `Command` and `Requirement` (the command
  * registry's builders, T35).
  */
-export interface Kit<Reg extends SealedEventRegistry> extends QueryKit<Reg> {
+export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>, "Id"> {
+	/**
+	 * The schema of an id of a tag: `Id(tag)` is a typed id and looks nothing
+	 * up (for query parameters); `Id.existing(tag)` decodes only if the store
+	 * holds an event of that tag (for command inputs).
+	 */
+	readonly Id: QueryKit<Reg>["Id"] & {
+		readonly existing: <const T extends keyof Reg["events"] & string>(
+			tag: T
+		) => S.Codec<EventIdBrand<T>, string, EventStoreReader>
+	}
 	readonly Command: {
 		/**
-		 * Starts a command typed by the registry, as
-		 * `CommandRegistry.defineCommand`:
-		 * `Command.make(name, metadata).withInput(schema).emits([...])…build()`.
+		 * A command typed by the registry, as one definition object
+		 * (`Command.ts`): `Command.make(name, { description, offline, input,
+		 * requires, emits, handle })`.
 		 */
-		readonly make: CommandRegistry<Reg>["defineCommand"]
+		readonly make: Command.Make<Reg>
 	}
 	readonly Requirement: {
 		/**
@@ -112,11 +127,14 @@ export interface Kit<Reg extends SealedEventRegistry> extends QueryKit<Reg> {
 /** The kit of `registry`: every definition made from it is typed by it. */
 export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> => {
 	const commands = new CommandRegistry(registry)
+	const queries = queryKit(registry)
 	return {
-		...queryKit(registry),
+		...queries,
+		Id: Object.assign((tag: string) => queries.Id(tag as never), {
+			existing: (tag: string) => eventIdSchema(registry, tag as never),
+		}) as never,
 		Command: {
-			make: <const Name extends string>(name: Name, metadata: CommandMetadata) =>
-				commands.defineCommand(name, metadata),
+			make: ((name: string, definition: never) => Command.make(registry, name, definition)) as never,
 		},
 		Requirement: {
 			make: ((name: string, definition: Requirement.Refuses<string, string>) =>
