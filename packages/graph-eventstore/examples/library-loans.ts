@@ -13,7 +13,6 @@
  */
 import { Effect } from "effect"
 
-import { CommandRegistry } from "../src/CommandRegistry.js"
 import { DraftEventChain } from "../src/DraftEventChain.js"
 import * as DomainMap from "../src/DomainMap.js"
 import { EventStore } from "../src/EventStore.js"
@@ -47,20 +46,18 @@ const registry = libraryRegistry
 // They live in `./library/commands-lending.ts`: the query `OpenLoans`, the
 // requirement "Book is available" over it, and the command `LoanBook`.
 
-// The command registry is a value: `add` returns a new one whose type records
-// the command by name (its input, errors, emitted tags and reply). Every
-// command file's commands are added to this one registry; a second domain's
-// command file would add its commands to the same expression.
-const commands = new CommandRegistry(registry).add(LoanBook)
-
-// The model checks itself when it is made: a command emitting, or a query
-// selecting, a tag outside the registry throws; an unbounded query warns.
-const Library = Model.make("Library", { registry, commands, queries: [...lendingQueries] })
+// The model lists its commands once; it holds them by name, and its type
+// records each one (its input, errors, emitted tags and reply):
+// `Library.commands.LoanBook`. A second domain's command file would add its
+// commands to the same list. The model checks itself when it is made: a
+// command emitting, or a query selecting, a tag outside the registry throws;
+// a name listed twice throws; an unbounded query warns.
+const Library = Model.make("Library", { events: registry, commands: [LoanBook], queries: [...lendingQueries] })
 
 // The domain map of the split registry: Lending links Catalog twice (the two
 // backlinks of BookLoaned), and nothing links back, so the files are in a
 // valid order. `docs/guides/registry-by-domain.md` shows this diagram.
-const map = DomainMap.domainMap(registry, { commands })
+const map = DomainMap.domainMap(registry, { commands: Library.commands })
 
 // ---------------------------------------------------------------------------
 // 3. Run it: append a DraftEventChain, run the command, query by lineage.

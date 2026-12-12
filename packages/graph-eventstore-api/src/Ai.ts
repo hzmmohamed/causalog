@@ -74,7 +74,7 @@ const parametersOf = (schema: S.Top): S.Top => {
 
 const toolsOf = (api: Any): ReadonlyArray<Tool.Any> => {
 	const commands = api.exposed.commands.map((name) => {
-		const definition = api.model.commands.commands[name]!
+		const definition = api.model.commands[name]!
 		return Tool.make(name, {
 			description: descriptionOf(definition.inputSchema, `Runs the command ${name}.`),
 			parameters: parametersOf(definition.inputSchema),

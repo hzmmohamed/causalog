@@ -76,7 +76,7 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`
   over: CasesAboutScan,
   forEach: <span class="string">"PackageScanned"</span>,
   holds: (cases) =&gt; openCases(cases).length &lt;= <span class="number">1</span>,
-  merge: <span class="string">"{{ state._tag === 'Done' && state.fixed ? 'coordinated' : 'required' }}"</span>,
+  underMerge: <span class="string">"{{ state._tag === 'Done' && state.fixed ? 'needsCoordination' : 'holds' }}"</span>,
 })</code></pre>
 
 		<div v-if="!(state._tag === 'Done' && state.fixed)" class="block warning">
@@ -139,7 +139,7 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 			</p>
 			<div class="block tip">
 				<p class="block-title">Fix: decide OpenCase online</p>
-				<code class="icode">offline: false</code>, and the rule is declared <code class="icode">coordinated</code>. The
+				<code class="icode">offline: false</code>, and the rule is declared <code class="icode">underMerge: "needsCoordination"</code>. The
 				desks then share one store, so the second is refused.
 				<div class="actions">
 					<button type="button" class="btn brand sm" @click="run(true)">Apply the fix and run again</button>

@@ -9,7 +9,8 @@ import { Clock, Effect } from "effect"
 import { Api } from "graph-eventstore-api"
 
 import { CompanyApi, Courier } from "./Company.ts"
-import type { commandNames } from "./Company.ts"
+import type { CommandName } from "graph-eventstore"
+import type { Company } from "./Company.ts"
 
 /** The date of the day: every call runs on it. */
 export const date = "2026-12-12"
@@ -19,7 +20,7 @@ export type Ids = Readonly<Record<string, string>>
 
 /** One command call of the day. */
 export interface Call {
-	readonly command: (typeof commandNames)[number]
+	readonly command: CommandName<typeof Company.commands>
 	/** The time of day it runs at, `HH:MM` (UTC): its events' `occurredAt`. */
 	readonly at: string
 	/** Its input, from the ids earlier calls returned. */

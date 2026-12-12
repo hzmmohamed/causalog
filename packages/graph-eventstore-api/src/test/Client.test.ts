@@ -7,7 +7,7 @@ import { Cause, Context, Effect, Exit } from "effect"
 import { Memory } from "graph-eventstore/memory"
 
 import { Api, httpStatusOf, InvalidInput } from "../index.js"
-import { library, LibraryActor, libraryRegistry } from "./fixture.js"
+import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import type { Actor } from "graph-eventstore"
 
@@ -17,7 +17,7 @@ const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {
-		expose: { commands: ["AddBook", "LoanBook", "JoinLibrary"], queries: ["LoansOf", "Titles"] },
+		expose: { commands: [AddBook, LoanBook, JoinLibrary], queries: [LoansOf, Titles] },
 	}),
 	memberFromHeader
 )
@@ -143,7 +143,7 @@ describe("request-context middleware (U01, T33)", () => {
 
 	it.effect("without middleware, the caller provides the Actor", () =>
 		Effect.gen(function* () {
-			const bare = Api.make(library, { expose: { commands: ["JoinLibrary"] } })
+			const bare = Api.make(library, { expose: { commands: [JoinLibrary] } })
 			const client = Api.clientInProcess(bare)
 			const joined = yield* client.JoinLibrary({}).pipe(Effect.provideService(LibraryActor, { name: "Lin" }))
 			expect(joined.reply).toEqual({ name: "Lin" })
@@ -168,7 +168,7 @@ describe("request-context middleware (U01, T33)", () => {
 	it.effect("a defect in the middleware reaches the caller with no detail", () =>
 		Effect.gen(function* () {
 			const broken = Api.withRequestContext(
-				Api.make(library, { expose: { commands: ["JoinLibrary"] } }),
+				Api.make(library, { expose: { commands: [JoinLibrary] } }),
 				() => Effect.die(new Error("the token store is down"))
 			)
 			const exit = yield* Effect.exit(Api.clientInProcess(broken).JoinLibrary({}))

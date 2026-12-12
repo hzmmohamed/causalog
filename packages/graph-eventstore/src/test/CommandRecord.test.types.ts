@@ -3,7 +3,6 @@
 // input, the event's name in the result, the refusals `requires` adds, and the
 // tags a record refuses. Checked by `pnpm typecheck`.
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { CourierOnboarded, depots } from "./CommandRecord.test.js"
@@ -14,7 +13,7 @@ import type { EventIdBrand } from "../GraphNode.js"
 
 const { Command, Query, Filter, Id, Requirement: Requirements } = Model.kit(depots)
 
-const commands = new CommandRegistry(depots).add(CourierOnboarded)
+const commands = Model.make("Depots", { events: depots, commands: [CourierOnboarded], queries: [] }).commands
 
 // The input: the payload's fields, a required backlink's id, a union's id of either member, an optional backlink.
 export const input: {
@@ -56,10 +55,7 @@ const OneCourier = Command.record("CourierOnboarded", {
 	offline: false,
 	requires: (input) => [RoomForACourier.for({ depot: input.depot })],
 })
-export const refusals: "DepotFull" = null as unknown as ErrorsOf<
-	CommandRegistry<typeof depots, { readonly CourierOnboarded: typeof OneCourier }>,
-	"CourierOnboarded"
->
+export const refusals: "DepotFull" = null as unknown as ErrorsOf<{ readonly CourierOnboarded: typeof OneCourier }, "CourierOnboarded">
 Command.record("CourierOnboarded", {
 	offline: false,
 	// @ts-expect-error -- a field the input does not have

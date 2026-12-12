@@ -16,7 +16,7 @@
  *     })
  *
  *     export const Library = Model.make("Library", {
- *       registry: library, commands, queries: [OpenLoans],
+ *       events: library, commands: [LoanBook, ReturnBook], queries: [OpenLoans],
  *     })
  *
  * A domain's kit is a kit over the domain's own registry: the registry the
@@ -42,7 +42,6 @@ import { Data, Option } from "effect"
 import type { Schema as S } from "effect"
 
 import * as Command from "./Command.js"
-import { CommandRegistry } from "./CommandRegistry.js"
 import { queryKit } from "./Query.js"
 import { sourceTags } from "./QueryProbe.js"
 import * as Requirement from "./Requirement.js"
@@ -51,6 +50,8 @@ import { existingId } from "./StoreSchemas.js"
 
 import type {
 	AnyCommandDefinition,
+	AnyCommands,
+	CommandsByName,
 	RequirementDescription,
 	RequirementMetadata,
 } from "./CommandRegistry.js"
@@ -132,7 +133,6 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 
 /** The kit of `registry`: every definition made from it is typed by it. */
 export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> => {
-	const commands = new CommandRegistry(registry)
 	const queries = queryKit(registry)
 	return {
 		...queries,
@@ -145,7 +145,7 @@ export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> =>
 		},
 		Requirement: {
 			make: ((name: string, definition: Requirement.Refuses<string, string>) =>
-				Requirement.make(commands, name, definition as never)) as never,
+				Requirement.make(registry, name, definition as never)) as never,
 		},
 		refuse: Requirement.refuse,
 	}
@@ -166,6 +166,10 @@ export type ModelProblem =
 			readonly _tag: "QuerySelectsUnknownTag"
 			readonly query: string
 			readonly tag: string
+	  }
+	| {
+			readonly _tag: "DuplicateCommandName"
+			readonly command: string
 	  }
 	| {
 			readonly _tag: "DuplicateQueryName"
@@ -233,6 +237,8 @@ const problemText = (problem: ModelProblem): string => {
 			return `command "${problem.command}" emits "${problem.tag}", which is not in the registry`
 		case "QuerySelectsUnknownTag":
 			return `query "${problem.query}" selects "${problem.tag}", which is not in the registry`
+		case "DuplicateCommandName":
+			return `command "${problem.command}" is listed more than once`
 		case "DuplicateQueryName":
 			return `query "${problem.query}" is listed more than once`
 		case "HorizonTagUnknown":
@@ -262,10 +268,6 @@ export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
 // Model
 // ============================================================================
 
-/** A command registry of any registry and commands. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the commands vary per model
-export type AnyCommandRegistry = CommandRegistry<any, any>
-
 /**
  * A model: a registry, the commands and queries over it, and the rules that
  * must hold. Made by {@link make}, which checks it.
@@ -273,13 +275,15 @@ export type AnyCommandRegistry = CommandRegistry<any, any>
 export interface Model<
 	Name extends string = string,
 	Reg extends SealedEventRegistry = SealedEventRegistry,
-	Commands extends AnyCommandRegistry = AnyCommandRegistry,
+	Commands extends AnyCommands = AnyCommands,
 	Queries extends ReadonlyArray<AnyQuery> = ReadonlyArray<AnyQuery>,
 	Rules extends ReadonlyArray<AnyRule> = ReadonlyArray<AnyRule>,
 > {
 	readonly _tag: "Model"
 	readonly name: Name
+	/** The event registry, given to {@link make} as `events`. */
 	readonly registry: Reg
+	/** The commands by name, built from the list given to {@link make}: `Company.commands.AssignPackage`. */
 	readonly commands: Commands
 	/** The queries, as listed. Every one is exposed in 0.1. */
 	readonly queries: Queries
@@ -293,17 +297,20 @@ export interface Model<
 
 /**
  * Makes a model and checks it. Throws {@link ModelInvalid} when a command
- * emits, or a query selects, a tag not in `registry`, when a query name is
- * listed twice, when a `horizonOnly` tag is not in `registry`, or when a rule
- * fails its static check; returns the model with its `warnings` otherwise.
+ * emits, or a query selects, a tag not in `events`, when a command or query
+ * name is listed twice, when a `horizonOnly` tag is not in `events`, or when a
+ * rule fails its static check; returns the model with its `warnings` otherwise.
  *
- * - `commands`: a command registry; its commands' emitted tags are checked
- *   (their requirements are typed by their own registries, R04).
+ * - `events`: the event registry the model is over.
+ * - `commands`: every command, as a list (each may be typed by a domain's
+ *   own registry); the model holds them by name
+ *   (`model.commands.AssignPackage`). Their emitted tags are checked (their
+ *   requirements are typed by their own registries, R04).
  * - `queries`: every query the model exposes. Each one's tags are found by
  *   probing its sources with generated parameters; a query no probe reaches
  *   is warned about (`QuerySourcesUnprobed`), not refused.
  * - `rules`: each rule's query sources (probed) and `forEach` tag must be in
- *   `registry`, and its `forEach` must fill a parameter (`param`, or the
+ *   `events`, and its `forEach` must fill a parameter (`param`, or the
  *   query's only one); a rule whose query no probe reaches is warned about
  *   (`RuleSourcesUnprobed`).
  * - `horizonOnly`: the tags a copy holds only as stubs; a query that can
@@ -312,20 +319,20 @@ export interface Model<
 export const make = <
 	const Name extends string,
 	Reg extends SealedEventRegistry,
-	Commands extends AnyCommandRegistry,
+	const Commands extends ReadonlyArray<AnyCommandDefinition>,
 	const Queries extends ReadonlyArray<AnyQuery>,
 	const Rules extends ReadonlyArray<AnyRule> = readonly [],
 >(
 	name: Name,
 	definition: {
-		readonly registry: Reg
+		readonly events: Reg
 		readonly commands: Commands
 		readonly queries: Queries
 		readonly rules?: Rules
 		readonly horizonOnly?: ReadonlyArray<keyof Reg["events"] & string>
 	}
-): Model<Name, Reg, Commands, Queries, Rules> => {
-	const { registry, commands, queries } = definition
+): Model<Name, Reg, CommandsByName<Commands>, Queries, Rules> => {
+	const { events: registry, commands: list, queries } = definition
 	const known = (tag: string) => Object.hasOwn(registry.events, tag)
 	const horizonOnly: ReadonlyArray<string> = [...(definition.horizonOnly ?? [])]
 	const problems: Array<ModelProblem> = []
@@ -333,9 +340,13 @@ export const make = <
 
 	for (const tag of horizonOnly) if (!known(tag)) problems.push({ _tag: "HorizonTagUnknown", tag })
 
-	for (const command of Object.values(commands.commands as Record<string, AnyCommandDefinition>))
+	const commands: Record<string, AnyCommandDefinition> = {}
+	for (const command of list as ReadonlyArray<AnyCommandDefinition>) {
+		if (Object.hasOwn(commands, command.name)) problems.push({ _tag: "DuplicateCommandName", command: command.name })
+		commands[command.name] = command
 		for (const tag of command.emits)
 			if (!known(tag)) problems.push({ _tag: "CommandEmitsUnknownTag", command: command.name, tag })
+	}
 
 	const seen = new Set<string>()
 	for (const query of queries as ReadonlyArray<Query<string, unknown, unknown>>) {
@@ -401,7 +412,7 @@ export const make = <
 		_tag: "Model",
 		name,
 		registry,
-		commands,
+		commands: Object.freeze(commands) as unknown as CommandsByName<Commands>,
 		queries: Object.freeze([...queries]) as unknown as Queries,
 		rules: Object.freeze([...(definition.rules ?? [])]) as unknown as Rules,
 		horizonOnly: Object.freeze(horizonOnly),

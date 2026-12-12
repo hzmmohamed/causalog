@@ -85,10 +85,8 @@ export interface DomainMap {
 }
 
 export interface DomainMapOptions {
-	/** A command registry (or anything with `commands` by name, each with `emits`). */
-	readonly commands?: {
-		readonly commands: Readonly<Record<string, { readonly emits: ReadonlyArray<string> }>>
-	}
+	/** A model's commands by name (`model.commands`), or anything by name with `emits`. */
+	readonly commands?: Readonly<Record<string, { readonly emits: ReadonlyArray<string> }>>
 	/** The domain of tags with no `domain` label. Default `"(none)"`. */
 	readonly unassigned?: string
 }
@@ -249,7 +247,7 @@ export const domainMap = (registry: SealedEventRegistry, options: DomainMapOptio
 		breakBy: breakCycle(component, edges),
 	}))
 
-	const commands: ReadonlyArray<CommandDomains> = Object.entries(options.commands?.commands ?? {})
+	const commands: ReadonlyArray<CommandDomains> = Object.entries(options.commands ?? {})
 		.map(([command, definition]) => ({
 			command,
 			emits: sorted(definition.emits),

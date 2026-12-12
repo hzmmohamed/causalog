@@ -21,7 +21,7 @@ describe("Verify.model over the company", () => {
 		if (!Result.isFailure(result)) return
 		const failure = result.failure as Verify.VerifyFailed
 		const merged = failure.report.merge?.results.find((r) => r.rule === "OneOpenCasePerScan")
-		expect(merged?.classification).toBe("needs-coordination")
+		expect(merged?.classification).toBe("needsCoordination")
 		expect(merged?.contradiction).toBeDefined()
 		expect(merged?.counterexample?._tag).toBe("TwoBranches")
 		// Only the merge breaks it: on one store the requirement refuses the second case.

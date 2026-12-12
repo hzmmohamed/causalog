@@ -4,14 +4,14 @@
 import { expectTypeOf } from "vitest"
 
 import { Api } from "../index.js"
-import { library } from "./fixture.js"
+import { AddBook, library, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import type { InvalidInput, Refusal } from "../index.js"
 import type { Effect } from "effect"
 import type { RpcClient } from "effect/rpc"
 
 const LibraryApi = Api.make(library, {
-	expose: { commands: ["AddBook", "LoanBook"], queries: ["LoansOf", "Titles"] },
+	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
 })
 declare const client: RpcClient.RpcClient<Api.RpcsOf<typeof LibraryApi>>
 
@@ -36,7 +36,7 @@ expectTypeOf<Effect.Success<ReturnType<typeof client.AddBook>>["ids"]["book"]>()
 
 expectTypeOf<keyof typeof client>().toEqualTypeOf<"AddBook" | "LoanBook" | "LoansOf" | "Titles">()
 
-// @ts-expect-error -- "BurnBook" is not a command of the model
-Api.make(library, { expose: { commands: ["BurnBook"] } })
+// @ts-expect-error -- `expose` takes the definitions, not their names
+Api.make(library, { expose: { commands: ["AddBook"] } })
 // @ts-expect-error -- "AddBook" is a command, not a query
-Api.make(library, { expose: { queries: ["AddBook"] } })
+Api.make(library, { expose: { queries: [AddBook] } })

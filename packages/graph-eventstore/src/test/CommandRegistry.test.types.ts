@@ -1,13 +1,13 @@
 /** @effect-diagnostics floatingEffect:skip-file */
-// Type tests for T35 (first half) and R04: the command registry's type
-// records each command's name, input, errors, emitted tags and reply; a
-// duplicate name does not compile; a command may list in `requires` a
+// Type tests for T35 (first half), AE07 and R04: a model's commands, built by
+// `Model.make` from a list, record each command's name, input, errors,
+// emitted tags and reply, one level down (`model.commands.LoanBook`); a
+// command may list in `requires` a
 // requirement from another domain's kit, typed by that domain's registry, and
 // its refusals are in the command's type. Checked by `pnpm typecheck`.
 
 import { Effect, Schema as S, Stream } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import * as Registry from "../Registry.js"
@@ -30,12 +30,11 @@ import type { StoredEvent } from "../Event.js"
 type Equals<A, B> =
 	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 
-// --- A registry that records its commands -------------------------------------
+// --- A model that records its commands ----------------------------------------
 
-const library = new CommandRegistry(stressRegistry)
 const { Command } = Model.kit(stressRegistry)
 
-const NotOnLoan = Requirement.make(library, "Not on loan", {
+const NotOnLoan = Requirement.make(stressRegistry, "Not on loan", {
 	otherwise: Requirement.refuse("BookOnLoan", "This copy is on loan."),
 	description: "The copy is on the shelf.",
 	alsoRefusesWith: [Requirement.refuse("MemberSuspended", "Suspended.")],
@@ -65,7 +64,8 @@ const openProject = Command.make("OpenProject", {
 			.add("org", { tag: "Organization", payload: {}, backlinks: {} })
 			.add((c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } })),
 })
-const commands = library.add(loanBook).add(openProject)
+const model = Model.make("Library", { events: stressRegistry, commands: [loanBook, openProject], queries: [] })
+const commands = model.commands
 type Commands = typeof commands
 
 const names: Equals<CommandName<Commands>, "LoanBook" | "OpenProject"> = true
@@ -82,31 +82,19 @@ const noErrors: Equals<ErrorsOf<Commands, "OpenProject">, never> = true
 const emits: Equals<EmitsOf<Commands, "OpenProject">, "Organization" | "Project"> = true
 const reply: Equals<ReplyOf<Commands, "LoanBook">, { readonly due: string }> = true
 const noReply: Equals<ReplyOf<Commands, "OpenProject">, undefined> = true
-// The registry it was added to is unchanged.
-const empty: Equals<CommandName<typeof library>, never> = true
+// A model with no commands has no command names.
+const none = Model.make("Empty", { events: stressRegistry, commands: [], queries: [] })
+const empty: Equals<CommandName<typeof none.commands>, never> = true
 void [names, input, encoded, errors, noErrors, emits, reply, noReply, empty]
 
-// @ts-expect-error -- "Nope" is not a command of this registry
+// @ts-expect-error -- "Nope" is not a command of this model
 type _Missing = InputOf<Commands, "Nope">
 
-// A command is looked up by name, typed.
-const looked: typeof loanBook = commands.commands.LoanBook
+// A command is looked up by name, one level down, typed.
+const looked: typeof loanBook = commands.LoanBook
 void looked
-
-// A duplicate name does not compile.
-// @ts-expect-error -- "LoanBook" is already registered
-commands.add(loanBook)
-
-// A name that is not a literal does not compile: the registry could not record it.
-declare const anyName: string
-const wide = Command.make(anyName, {
-	description: "Has a name that is not a literal.",
-	offline: true,
-	input: {},
-	emits: ["Organization"],
-	handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
-})// @ts-expect-error -- the name is `string`
-library.add(wide)
+// @ts-expect-error -- the model's commands are the definitions by name, not a registry
+void commands.commands
 
 // --- R04: a requirement of another registry -----------------------------------
 // The refused case of composable-registries §3.2: Assets owns the rule over its
@@ -203,7 +191,7 @@ const issued: Stream.Stream<StoredEvent<typeof assets, "DeviceIssued">> = return
 void issued
 
 const scanErrors: Equals<
-	ErrorsOf<CommandRegistry<typeof shipping, { ScanPackage: typeof scan }>, "ScanPackage">,
+	ErrorsOf<{ readonly ScanPackage: typeof scan }, "ScanPackage">,
 	"DeviceReturned"
 > = true
 void scanErrors

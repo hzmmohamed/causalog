@@ -36,7 +36,6 @@
  * @module
  */
 import type {
-	CommandRegistry,
 	FactReader,
 	MaterializedContext,
 	RequirementDescription,
@@ -325,11 +324,11 @@ const overQuery = <
 }
 
 /**
- * A requirement named `name`, typed by `registry`'s event registry. With a
+ * A requirement named `name`, typed by the event registry `registry`. With a
  * query, the condition on its answer (Q04):
- * `Requirement.make(commands, "Name", { over, holds, otherwise })`. Without
+ * `Requirement.make(registry, "Name", { over, holds, otherwise })`. Without
  * one, the builder:
- * `Requirement.make(commands, "Name", { otherwise }).input(schema).filters(…).validate(…)`.
+ * `Requirement.make(registry, "Name", { otherwise }).input(schema).filters(…).validate(…)`.
  */
 export function make<
 	EReg extends SealedEventRegistry,
@@ -340,7 +339,7 @@ export function make<
 	const E extends string,
 	const Also extends string = never,
 >(
-	registry: CommandRegistry<EReg, any>,
+	registry: EReg,
 	name: Name,
 	condition: Over<QueryName, P, A, EReg, E, Also>
 ): Definition<P, EReg, OverFilters<QueryName, EReg>, MetadataOf<Name, E, Also>, A>
@@ -350,12 +349,12 @@ export function make<
 	const E extends string,
 	const Also extends string = never,
 >(
-	registry: CommandRegistry<EReg, any>,
+	registry: EReg,
 	name: Name,
 	refuses: Refuses<E, Also>
 ): Builder<unknown, EReg, {}, MetadataOf<Name, E, Also>>
 export function make<EReg extends SealedEventRegistry>(
-	_registry: CommandRegistry<EReg, any>,
+	_registry: EReg,
 	name: string,
 	definition: Refuses<string, string> & { readonly over?: unknown }
 ): Builder<unknown, EReg, {}, RequirementMetadata> | Definition<unknown, EReg, OverFilters<string, EReg>, RequirementMetadata> {

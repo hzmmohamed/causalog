@@ -45,10 +45,10 @@ export const verifyOptions = {
  * `OneOpenCasePerScan` is declared to survive merges. Two desks offline can each open a case about one scan.
  */
 export const OfflineCases = Model.make("Company", {
-	registry: company,
+	events: company,
 	commands: makeCommands(makeOpenCase(true)),
-	queries: [...queries],
-	rules: [OneAssignmentPerPackage, makeOneOpenCasePerScan("required"), AResolvedCaseStaysResolved],
+	queries,
+	rules: [OneAssignmentPerPackage, makeOneOpenCasePerScan("holds"), AResolvedCaseStaysResolved],
 })
 
 /** `Verify.model` over `model` with {@link verifyOptions}; the courier who scans in a checked sequence is Amira. */

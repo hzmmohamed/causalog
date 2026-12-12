@@ -9,7 +9,7 @@ import { Context, Effect, Layer, Schema as S } from "effect"
 import { McpClient, McpProtocol, McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import * as HttpEffect from "effect/http/HttpEffect"
-import { Actor, CommandRegistry, Model, Registry } from "graph-eventstore"
+import { Actor, Model, Registry } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 import { Api } from "graph-eventstore-api"
 
@@ -45,11 +45,11 @@ const Packages = Query.make("Packages", {
 })
 
 const company = Model.make("Company", {
-	registry,
-	commands: new CommandRegistry(registry).add(RegisterPackage),
+	events: registry,
+	commands: [RegisterPackage],
 	queries: [Packages],
 })
-const CompanyApi = Api.make(company, { expose: { commands: ["RegisterPackage"], queries: ["Packages"] } })
+const CompanyApi = Api.make(company, { expose: { commands: [RegisterPackage], queries: [Packages] } })
 
 /** The Worker adapter: the courier from a header, and the host the Worker request reached. */
 const courierFromRequest: WorkerRequestContext<Actor.Identifier> = ({ headers, request }) =>

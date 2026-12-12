@@ -51,7 +51,7 @@ describe("Verify.model with a rule lock", () => {
 				over: OpenLoans,
 				forEach: "BookAdded",
 				holds: (open) => open <= 2,
-				merge: "coordinated",
+				underMerge: "needsCoordination",
 			})
 			const error = yield* Effect.flip(
 				Verify.model(library([weakened, AReturnedLoanStaysReturned, ABookCanBeLoaned]), { ...options, lock: quiet })
@@ -74,7 +74,7 @@ describe("Verify.model with a rule lock", () => {
 			)
 			expect(failingLines(error).map(([, subject, detail]) => [subject, detail])).toEqual([
 				["OneOpenLoanPerBook", "lock: kind changed from always to sometimes"],
-				["OneOpenLoanPerBook", 'lock: merge declaration changed from "coordinated" to none'],
+				["OneOpenLoanPerBook", 'lock: underMerge declaration changed from "needsCoordination" to none'],
 			])
 		})
 	)

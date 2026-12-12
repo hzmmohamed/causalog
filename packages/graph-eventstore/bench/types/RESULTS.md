@@ -37,9 +37,10 @@ a written one, and the gain grows with the model.
   and no leaf's typed predicate is assignable to it (TS2719, or TS2322 in the class style). The builder requirement
   (`.filters(…)`) fails the same way, which was the third of §5.7's errors. The default model therefore has no
   revisions; the `rev` extra measures the registry with them, and records that its whole program does not compile.
-- *A module's command is not accepted by the merged registry.* `new CommandRegistry(merged).add(command)` refuses a
-  command typed by one module's registry, because its success carries `ids` branded by that registry's tags. The
-  probe now expects that error, so it fails when the gap closes.
+- *A module's command in a model of the merged registry* (closed in PR108). `new CommandRegistry(merged).add(command)`
+  refused a command typed by one module's registry, because its success carries `ids` branded by that registry's
+  tags. `Model.make(name, { events: merged, commands: [command], queries })` takes it, as `Model.make` took a
+  domain's command registry before, so the probe compiles again and expects no error.
 
 The class style in one registry still does not compile at 600 events (TS2589, PR10's finding); the run records that
 as an expected failure, not a timing.
@@ -121,7 +122,7 @@ cheap to begin with (852k instantiations); in absolute terms they add 80–100k 
 - **One path agreement and one lineage filter across an import:** in every fixture (rules whose last step is an
   imported tag, the `actor` paths; `consumer.ts` filters by an imported tag); the probes check that a tag another
   module did not export to this one is an error in the module and visible on the merged registry, and that a
-  command typed by a module registers in the merged command registry.
+  command typed by a module is listed in a model of the merged registry.
 - **A domain graph with cycles, resolved by seam modules:** one seam event per pair of neighbouring domains,
   linking both; as modules each is a seam module importing both sides. It compiles in every style and costs about
   1% (instantiations).

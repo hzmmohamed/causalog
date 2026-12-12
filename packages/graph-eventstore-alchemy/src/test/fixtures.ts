@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { CommandRegistry, DomainLint, DomainMap, Model, Registry, Rule } from "graph-eventstore"
+import { DomainLint, DomainMap, Model, Registry, Rule } from "graph-eventstore"
 import { libraryRegistry } from "graph-eventstore-testing"
 import { Lock } from "graph-eventstore-testing/laws"
 
@@ -43,15 +43,15 @@ export const Weakened = Rule.always("OneOpenLoanPerBook", {
 
 export const library = (rule: typeof OneOpenLoanPerBook = OneOpenLoanPerBook) =>
 	Model.make("Library", {
-		registry: libraryRegistry,
-		commands: new CommandRegistry(libraryRegistry),
+		events: libraryRegistry,
+		commands: [],
 		queries: [OpenLoans],
 		rules: [rule],
 	})
 
 /** A model of a registry alone: no queries, no rules. */
 export const bare = (registry: SealedEventRegistry) =>
-	Model.make("Library", { registry, commands: new CommandRegistry(registry), queries: [], rules: [] })
+	Model.make("Library", { events: registry, commands: [], queries: [], rules: [] })
 
 /**
  * The library's domain blocks, as graph-eventstore-testing's `src/library/` defines them: a registry with one more

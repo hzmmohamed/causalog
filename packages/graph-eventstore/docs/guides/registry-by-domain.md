@@ -14,7 +14,7 @@ The worked example is the library example, split under
 | [`lending.ts`](../../examples/library/lending.ts) | `lending`: the Lending block, `BookLoaned` and `BookReturned` |
 | [`registry.ts`](../../examples/library/registry.ts) | `libraryRegistry = Registry.define({ Catalog: catalog, Lending: lending })`, the one every other file imports |
 | [`commands-lending.ts`](../../examples/library/commands-lending.ts) | Lending's query `OpenLoans`, requirement "Book is available" and command `LoanBook` |
-| [`library-loans.ts`](../../examples/library-loans.ts) | the entry point: the one `CommandRegistry`, the model, the store, a run |
+| [`library-loans.ts`](../../examples/library-loans.ts) | the entry point: the model listing every command, the store, a run |
 
 ```sh
 pnpm exec tsx examples/library-loans.ts   # from packages/graph-eventstore
@@ -69,7 +69,7 @@ the file of its own domain.
 Two domains that link each other are a cycle in the domain map, and the map names the links to move (section 5).
 The usual fix is to move the tag whose link closes the cycle into the domain it links.
 
-## 4. Command files register into one `CommandRegistry`
+## 4. Command files meet in one model
 
 A command file is typed by the whole registry, not by its own domain's block: a command's emits and its
 requirements' sources may name any tag, and the store it runs against holds all of them. So
@@ -92,21 +92,24 @@ export const LoanBook = Command.make("LoanBook", { description: "Loans a book to
 export const lendingQueries = [OpenLoans] as const
 ```
 
-The entry point builds the one `CommandRegistry` from every command file and the one model from it:
+The entry point lists every command file's commands in the one model:
 
 ```ts
 // library-loans.ts
-const commands = new CommandRegistry(libraryRegistry).add(LoanBook) // .add(…) for each other command file's commands
-const Library = Model.make("Library", { registry: libraryRegistry, commands, queries: [...lendingQueries] })
+const Library = Model.make("Library", {
+	events: libraryRegistry,
+	commands: [LoanBook], // and each other command file's commands
+	queries: [...lendingQueries],
+})
 ```
 
 Command files import the registry and nothing else of each other's. Keep a domain's commands in its own file
-(`commands-<domain>.ts`) next to its events, and split it further when it grows; the `CommandRegistry` is the only
-place they meet.
+(`commands-<domain>.ts`) next to its events, and split it further when it grows; the model's `commands` list is the
+only place they meet.
 
 ## 5. Let the domain map find the seams
 
-`DomainMap.domainMap(registry, { commands })` (R01) reads the `domain` labels and the backlinks, and gives what a
+`DomainMap.domainMap(registry, { commands: Library.commands })` (R01) reads the `domain` labels and the backlinks, and gives what a
 split needs:
 
 - `edges`: one per pair of domains that link, `from` → `to`, with the links behind it.

@@ -63,9 +63,8 @@ import * as Orders from "./Orders.js"
 // Options and results
 // ============================================================================
 
-/** What the checker reads of a model: its commands and its rules. */
-export interface RuleModel {
-	readonly commands: Explore.AnyCommandRegistry
+/** What the checker reads of a model: its registry, its commands and its rules (a `Model.Model` is one). */
+export interface RuleModel extends Explore.ModelCommands {
 	readonly rules: ReadonlyArray<AnyRule>
 }
 
@@ -216,13 +215,13 @@ interface Footprints {
 
 const footprintsOf = (model: RuleModel, options: CheckOptions) =>
 	Effect.gen(function* () {
-		const names = options.commands ?? Object.keys(model.commands.commands)
+		const names = options.commands ?? Object.keys(model.commands)
 		const setup = options.probeSetup ?? options.setup
 		const commands = yield* Effect.forEach(names, (name) => {
-			const command = model.commands.commands[name]
+			const command = model.commands[name]
 			return command === undefined
 				? Effect.die(new Error(`Rules: no command "${name}" in the registry`))
-				: Footprint.of(command, model.commands.eventRegistry, {
+				: Footprint.of(command, model.registry, {
 						...(options.probes === undefined ? {} : { probes: options.probes }),
 						...(setup === undefined ? {} : { setup }),
 					})
@@ -256,7 +255,7 @@ export const lint = (model: RuleModel, options: CheckOptions = {}): Effect.Effec
 const coneOf = (model: RuleModel, footprints: Footprints, options: CheckOptions): ReadonlyArray<string> => {
 	const all = footprints.commands.map((command) => command.command)
 	if (footprints.rules.some((rule) => rule.reads === undefined)) return all
-	const everyTag = Object.keys(model.commands.eventRegistry.events)
+	const everyTag = Object.keys(model.registry.events)
 	const read = new Set(footprints.rules.flatMap((rule) => rule.reads!))
 	const inCone = new Set<string>()
 	for (let grew = true; grew; ) {
@@ -265,7 +264,7 @@ const coneOf = (model: RuleModel, footprints: Footprints, options: CheckOptions)
 			if (inCone.has(command.command) || !command.emits.some((tag) => read.has(tag))) continue
 			inCone.add(command.command)
 			grew = true
-			const definition = model.commands.commands[command.command]!
+			const definition = model.commands[command.command]!
 			const reads =
 				command.probes.captured === 0
 					? everyTag
@@ -495,8 +494,8 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
 				? []
 				: footprints.commands.map((command) => command.command).filter((name) => !explored.includes(name))
 		const exploration =
-			options.exploration ?? (yield* Explore.run(model.commands, { ...options, commands: explored }))
-		const registry = model.commands.eventRegistry
+			options.exploration ?? (yield* Explore.run(model, { ...options, commands: explored }))
+		const registry = model.registry
 		const limit = options.downSets ?? 10_000
 		// Shortest first, in the order explored among equals.
 		const histories = [[], ...exploration.sequences]
@@ -510,7 +509,7 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
 			const open = trackers.filter((tracker) => tracker.verdict === undefined)
 			if (open.length === 0) break
 			yield* Explore.replay(
-				model.commands,
+				model,
 				history,
 				Effect.gen(function* () {
 					const view = yield* readHistory(registry)

@@ -31,7 +31,7 @@
  *    parent, filter algebra, agreement and conformance, convergence,
  *    positions. Evolution needs two registry revisions and is *Left out*.
  * 4. **Under merge** (`Replicas.classify`): each always and stable rule after
- *    replicas merge, with its counterexample; a contradiction with a `merge`
+ *    replicas merge, with its counterexample; a contradiction with an `underMerge`
  *    or `offline` declaration fails.
  * 5. **Walks** (`Explore.walk`, then `Rules.evaluate` over them): seeded
  *    sequences beyond the exhaustive depth, *Sampled*.
@@ -362,7 +362,7 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 			...(options.setup === undefined ? {} : { setup: options.setup }),
 			...(options.inputs === undefined ? {} : { inputs: options.inputs }),
 		}
-		const ruleModel: Rules.RuleModel = { commands: model.commands, rules: model.rules }
+		const ruleModel: Rules.RuleModel = { registry: model.registry, commands: model.commands, rules: model.rules }
 		const sections: Record<Report.SectionName, Array<Report.Line>> = {
 			"By construction": [],
 			Checked: [],
@@ -582,7 +582,7 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 					else if (groups.length > 0) groups.at(-1)!.push(text.replace(/^ {6}/, ""))
 				}
 				for (const [i, result] of merge.results.entries()) {
-					const declared = result.declared === undefined ? "" : `, ${result.declared}`
+					const declared = result.declared === undefined ? "" : ` (underMerge: ${result.declared})`
 					const holds = result.classification === "holds"
 					sections["Under merge"].push(
 						Report.line(
@@ -617,13 +617,13 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 
 		// 5. Walks.
 		const walkOptions = options.walks ?? {}
-		const walked = yield* Explore.walk(model.commands, {
+		const walked = yield* Explore.walk(model, {
 			...common,
 			seed: walkOptions.seed ?? 1,
 			walks: walkOptions.count ?? 50,
 			depth: walkOptions.length ?? 8,
 			staleness,
-			commands: Object.keys(model.commands.commands).filter((name) => !rules.skipped.includes(name)),
+			commands: Object.keys(model.commands).filter((name) => !rules.skipped.includes(name)),
 		})
 		const walks = yield* Rules.evaluate(ruleModel, {
 			...common,
@@ -663,7 +663,7 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 		const report: Report.Report = {
 			model: model.name,
 			header:
-				`${model.name}: ${plural(Object.keys(model.commands.commands).length, "command")}, ` +
+				`${model.name}: ${plural(Object.keys(model.commands).length, "command")}, ` +
 				`${plural(model.queries.length, "query", "queries")}, ${plural(model.rules.length, "rule")}; ` +
 				`stores ${stores.map((store) => store.name).join(", ")}`,
 			sections: ordered,

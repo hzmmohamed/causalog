@@ -1,4 +1,4 @@
-// U01 (first half): an `Api` exposes only what it names, as an RPC group whose
+// U01 (first half): an `Api` exposes only what it lists, as an RPC group whose
 // procedures run commands and answer queries; a refusal arrives as its error
 // catalogue tag, in process and over the `fetch` that serves the group.
 import { describe, expect, it } from "@effect/vitest"
@@ -9,12 +9,12 @@ import { Queries } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 
 import { Api, ConflictRetryExhausted, httpStatusOf, InvalidInput } from "../index.js"
-import { library, libraryRegistry, OpenLoans } from "./fixture.js"
+import { AddBook, library, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
 import type { EventIdBrand } from "graph-eventstore"
 
 const LibraryApi = Api.make(library, {
-	expose: { commands: ["AddBook", "LoanBook"], queries: ["LoansOf", "Titles"] },
+	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
 })
 
 type Client = RpcClient.RpcClient<Api.RpcsOf<typeof LibraryApi>, RpcClientError.RpcClientError>
@@ -56,7 +56,7 @@ const expectScenario = (result: Effect.Success<ReturnType<typeof scenario>>) => 
 }
 
 describe("Api.make (U01)", () => {
-	it("exposes only the names it is given", () => {
+	it("exposes only the definitions it is given, under their names", () => {
 		const procedures = [...LibraryApi.group.requests.keys()]
 		expect(procedures).toEqual(["AddBook", "LoanBook", "LoansOf", "Titles"])
 		expect(procedures).not.toContain("ReturnBook")
@@ -71,23 +71,27 @@ describe("Api.make (U01)", () => {
 		expect([...none.group.requests.keys()]).toEqual([])
 	})
 
-	it("refuses a name the model lacks, a name given twice, and a command and query of one name", () => {
+	it("refuses a definition the model lacks, one given twice, and a command and query of one name", () => {
 		const untyped = Api.make as (model: unknown, options: unknown) => unknown
-		expect(() => untyped(library, { expose: { commands: ["BurnBook"] } })).toThrow(
+		expect(() => untyped(library, { expose: { commands: [{ name: "BurnBook" }] } })).toThrow(
 			'Api: the model has no command "BurnBook".'
 		)
-		expect(() => untyped(library, { expose: { queries: ["Members"] } })).toThrow(
+		// A definition of the same name that is not the model's own is not exposed in its place.
+		expect(() => untyped(library, { expose: { commands: [{ ...AddBook }] } })).toThrow(
+			'Api: the model has no command "AddBook".'
+		)
+		expect(() => untyped(library, { expose: { queries: [{ name: "Members" }] } })).toThrow(
 			'Api: the model has no query "Members".'
 		)
-		expect(() => untyped(library, { expose: { commands: ["AddBook", "AddBook"] } })).toThrow(
+		expect(() => untyped(library, { expose: { commands: [AddBook, AddBook] } })).toThrow(
 			'Api: "AddBook" is exposed twice.'
 		)
 		const clash = { ...library, queries: [{ ...library.queries[1], name: "AddBook" }] }
-		expect(() => untyped(clash, { expose: { commands: ["AddBook"], queries: ["AddBook"] } })).toThrow(
+		expect(() => untyped(clash, { expose: { commands: [AddBook], queries: [AddBook] } })).toThrow(
 			'Api: "AddBook" is exposed twice.'
 		)
-		// @ts-expect-error -- "BurnBook" is not a command of the model
-		expect(() => Api.make(library, { expose: { commands: ["BurnBook"] } })).toThrow()
+		// @ts-expect-error -- `expose` takes the definitions, not their names
+		expect(() => Api.make(library, { expose: { commands: ["AddBook"] } })).toThrow()
 	})
 
 	it("maps each wire error to its catalogue status", () => {

@@ -8,14 +8,14 @@
  *
  * Rules under merge (V07, second half): `OneOpenLoanPerBook` needs
  * coordination, with the two-branch counterexample of the evaluation's §3.5,
- * and `AReturnedLoanStaysReturned` holds under merge; a `required` rule
- * broken under merge, or a `coordinated` one that offline commands break,
+ * and `AReturnedLoanStaysReturned` holds under merge; a rule declared to hold
+ * broken under merge, or one declared to need coordination that offline commands break,
  * fails the check, and nothing else does.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
+import { DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Replicas from "./Replicas.js"
 
@@ -71,7 +71,7 @@ const returnBookAs = ({ offline }: { readonly offline: boolean }) =>
 /** ReturnBook, offline: a return can be recorded on a disconnected device. */
 const returnBook = returnBookAs({ offline: true })
 
-const commands = new CommandRegistry(registry).add(loanBook).add(returnBook)
+const commands = Model.make("Library", { events: registry, commands: [loanBook, returnBook], queries: [] })
 
 /** One book and two members, Mary and Bob. */
 const setup = Effect.gen(function* () {
@@ -110,19 +110,19 @@ const LoanStatus = Query.make("LoanStatus", {
 	bound: { events: 10 },
 })
 
-const oneOpenLoanPerBook = (merge?: Rule.Merge) =>
+const oneOpenLoanPerBook = (underMerge?: Rule.UnderMerge) =>
 	Rule.always("OneOpenLoanPerBook", {
 		over: OpenLoans,
 		forEach: "BookAdded",
 		holds: (open) => open <= 1,
-		...(merge === undefined ? {} : { merge }),
+		...(underMerge === undefined ? {} : { underMerge }),
 	})
 
 const AReturnedLoanStaysReturned = Rule.stable("AReturnedLoanStaysReturned", {
 	over: LoanStatus,
 	forEach: "BookLoaned",
 	holds: ({ before, after }) => before !== "Returned" || after === "Returned",
-	merge: "required",
+	underMerge: "holds",
 })
 
 const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
@@ -138,8 +138,8 @@ const library = (
 	ret: typeof returnBook = returnBook
 ) =>
 	Model.make("Library", {
-		registry,
-		commands: new CommandRegistry(registry).add(loan).add(ret),
+		events: registry,
+		commands: [loan, ret],
 		queries: [OpenLoans, LoanStatus],
 		rules,
 	})
@@ -310,10 +310,10 @@ describe("Replicas", () => {
 describe("Rules under merge (V07)", () => {
 	it.effect("OneOpenLoanPerBook needs coordination (the two-branch counterexample); AReturnedLoanStaysReturned holds", () =>
 		Effect.gen(function* () {
-			const model = library([oneOpenLoanPerBook("coordinated"), AReturnedLoanStaysReturned, ABookCanBeLoaned])
+			const model = library([oneOpenLoanPerBook("needsCoordination"), AReturnedLoanStaysReturned, ABookCanBeLoaned])
 			const report = yield* Replicas.checkUnderMerge(model, mergeOptions)
 			expect(report.results.map((r) => [r.rule, r.classification, r.contradiction])).toEqual([
-				["OneOpenLoanPerBook", "needs-coordination", undefined],
+				["OneOpenLoanPerBook", "needsCoordination", undefined],
 				["AReturnedLoanStaysReturned", "holds", undefined],
 			])
 			expect(report.offline).toEqual(["ReturnBook"])
@@ -338,7 +338,7 @@ describe("Rules under merge (V07)", () => {
 			// On one store, the second loan is refused by the pinned requirement.
 			expect(example.sequential.map((step) => step.outcome._tag)).toEqual(["Accepted", "Refused"])
 
-			expect(report.text).toContain("✗ OneOpenLoanPerBook          always, coordinated: needs coordination")
+			expect(report.text).toContain("✗ OneOpenLoanPerBook          always (underMerge: needsCoordination): needs coordination")
 			expect(report.text).toContain("common past   BookAdded ba1 · MemberRegistered mr1 · MemberRegistered mr2")
 			expect(report.text).toMatch(/replica A     LoanBook \{"book":ba1,"member":mr1\}  → BookLoaned bl1    OpenLoans \{"book":ba1\} = 1/)
 			expect(report.text).toMatch(/replica B     LoanBook \{"book":ba1,"member":mr2\}  → BookLoaned bl2    OpenLoans \{"book":ba1\} = 1/)
@@ -346,7 +346,7 @@ describe("Rules under merge (V07)", () => {
 			expect(report.text).toContain(
 				`On one store, replica A's commands then replica B's: LoanBook {"book":ba1,"member":mr2} is refused (BookAlreadyLoaned).`
 			)
-			expect(report.text).toContain("✓ AReturnedLoanStaysReturned  stable, required: holds under merge")
+			expect(report.text).toContain("✓ AReturnedLoanStaysReturned  stable (underMerge: holds): holds under merge")
 			expect(report.text).not.toContain("ABookCanBeLoaned")
 		})
 	)
@@ -385,25 +385,25 @@ describe("Rules under merge (V07)", () => {
 
 	it.effect("a required rule broken under merge fails the check", () =>
 		Effect.gen(function* () {
-			const model = library([oneOpenLoanPerBook("required"), AReturnedLoanStaysReturned])
+			const model = library([oneOpenLoanPerBook("holds"), AReturnedLoanStaysReturned])
 			const failure = yield* Effect.flip(Replicas.checkUnderMerge(model, mergeOptions))
 			if (failure._tag !== "MergeContradiction") throw new Error(failure.message)
 			expect(failure.rule).toBe("OneOpenLoanPerBook")
-			expect(failure.report.results[0]!.contradiction).toBe(`declared merge: "required", but broken under merge`)
-			expect(failure.message).toContain(`‼ contradiction: declared merge: "required", but broken under merge`)
+			expect(failure.report.results[0]!.contradiction).toBe(`declared underMerge: "holds", but broken under merge`)
+			expect(failure.message).toContain(`‼ contradiction: declared underMerge: "holds", but broken under merge`)
 			expect(failure.message).toContain("replica B     LoanBook")
 		})
 	)
 
-	it.effect("a coordinated rule that commands all marked offline break fails the check", () =>
+	it.effect("a rule declared to need coordination that commands all marked offline break fails the check", () =>
 		Effect.gen(function* () {
-			const model = library([oneOpenLoanPerBook("coordinated"), AReturnedLoanStaysReturned], loanBookAs({ offline: true }))
+			const model = library([oneOpenLoanPerBook("needsCoordination"), AReturnedLoanStaysReturned], loanBookAs({ offline: true }))
 			const failure = yield* Effect.flip(Replicas.checkUnderMerge(model, mergeOptions))
 			if (failure._tag !== "MergeContradiction") throw new Error(failure.message)
 			expect(failure.rule).toBe("OneOpenLoanPerBook")
 			const result = failure.report.results[0]!
 			expect(result.contradiction).toBe(
-				`declared merge: "coordinated", but commands all marked offline: true (LoanBook) break it under merge`
+				`declared underMerge: "needsCoordination", but commands all marked offline: true (LoanBook) break it under merge`
 			)
 			expect(result.offlineCounterexample?._tag).toBe("TwoBranches")
 			expect(failure.report.offline).toEqual(["LoanBook", "ReturnBook"])
@@ -416,21 +416,21 @@ describe("Rules under merge (V07)", () => {
 			// Undeclared: classified and reported, never failed.
 			const undeclared = yield* Replicas.checkUnderMerge(library([oneOpenLoanPerBook()]), mergeOptions)
 			expect(undeclared.results.map((r) => [r.classification, r.declared, r.contradiction])).toEqual([
-				["needs-coordination", undefined, undefined],
+				["needsCoordination", undefined, undefined],
 			])
 			// Coordinated, with LoanBook's offline unset (a definition's metadata may lack it; `Command.make`
 			// always sets it): it is not counted as offline.
 			const unsetOffline = <D extends { readonly metadata: object }>(definition: D): D => ({ ...definition, metadata: {} })
 			const unset = yield* Replicas.checkUnderMerge(
 				library(
-					[oneOpenLoanPerBook("coordinated")],
+					[oneOpenLoanPerBook("needsCoordination")],
 					unsetOffline(loanBookAs({ offline: false })),
 					unsetOffline(returnBookAs({ offline: true }))
 				),
 				mergeOptions
 			)
 			expect(unset.offline).toEqual([])
-			expect(unset.results[0]).toMatchObject({ classification: "needs-coordination", contradiction: undefined })
+			expect(unset.results[0]).toMatchObject({ classification: "needsCoordination", contradiction: undefined })
 		})
 	)
 })

@@ -4,7 +4,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Schema as S } from "effect"
 import { RpcTest } from "effect/rpc"
-import { CommandRegistry, Model, Registry } from "graph-eventstore"
+import { Model, Registry } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 
 import { Ai, Api, Http } from "../index.js"
@@ -28,11 +28,11 @@ const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
 
 const DepotsApi = Api.make(
 	Model.make("Depots", {
-		registry: depots,
-		commands: new CommandRegistry(depots).add(DepotOpened).add(CourierOnboarded),
+		events: depots,
+		commands: [DepotOpened, CourierOnboarded],
 		queries: [],
 	}),
-	{ expose: { commands: ["DepotOpened", "CourierOnboarded"], queries: [] } }
+	{ expose: { commands: [DepotOpened, CourierOnboarded], queries: [] } }
 )
 
 type Json = { readonly [key: string]: any }

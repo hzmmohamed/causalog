@@ -5,14 +5,14 @@ import { expectTypeOf } from "vitest"
 import { Memory } from "graph-eventstore/memory"
 
 import { Api } from "../index.js"
-import { library, libraryRegistry } from "./fixture.js"
+import { JoinLibrary, library, libraryRegistry, LoanBook, Titles } from "./fixture.js"
 
 import type { Refusal } from "../index.js"
 import type { Context, Effect } from "effect"
 import type { Actor, EventStore, EventStoreReader } from "graph-eventstore"
 
 const bare = Api.make(library, {
-	expose: { commands: ["LoanBook", "JoinLibrary"], queries: ["Titles"] },
+	expose: { commands: [LoanBook, JoinLibrary], queries: [Titles] },
 })
 declare const fromRequest: Api.RequestContext<Actor.Identifier>
 const served = Api.withRequestContext(bare, fromRequest)

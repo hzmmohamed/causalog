@@ -25,8 +25,8 @@ takes about forty minutes on a 12th Gen i7-12700H (`tsgo` runs single-threaded; 
 
 The generated files are written in today's public API, as `examples/company` writes it: `Model.kit(registry)`,
 queries with `Filter.tag(tag).tracesTo(id, { via })`, requirements over queries, commands as
-`Command.make(name, { … })` with `Id.existing` inputs and `chain.add` (the builder chain left in PR106), a command registry and
-`Model.make` per domain; `compose.ts` and `styles.ts` import only names
+`Command.make(name, { … })` with `Id.existing` inputs and `chain.add` (the builder chain left in PR106), and
+`Model.make(name, { events, commands: [...], queries })` per domain; `compose.ts` and `styles.ts` import only names
 the core exports. Before timing a fixture, `run.mjs` checks it with `tsgo --noEmit`; one that does not compile is
 not timed, and the run ends by naming every such fixture with its first errors and exits 1 without writing
 `results.json` or `RESULTS.md` (the partial results go to `out/results.partial.json`). CI's `type benchmark` job runs
@@ -42,16 +42,15 @@ and literal registries in both forms:
 
 | Style | Commands | Filters | Model |
 |---|---|---|---|
-| `builder` | `Command.make(name, { description, offline, input, requires, emits, handle })` (since PR106; the builder chain before) | `Filter.tag(tag).tracesTo(id, { via })` | `new CommandRegistry(reg).add(…)`, `Model.make({ registry, commands })` |
+| `builder` | `Command.make(name, { description, offline, input, requires, emits, handle })` (since PR106; the builder chain before) | `Filter.tag(tag).tracesTo(id, { via })` | `Model.make(name, { events, commands: [...], queries })` (since PR108; `new CommandRegistry(reg).add(…)` before) |
 | `fluent` | as today | as today (the same program as `builder` since PR103) | as today |
-| `list` | as today | as today | `Model.make(name, { events, commands: [...], queries })` |
-| `object` | as today (until PR106 the only style with `Command.make`) | fluent | from lists (the same program as `list` since PR106) |
-| `record` | as `object`, each plain fact `Command.record(tag, { offline })` (the library's since PR107) | fluent | from lists |
+| `list` | as today | as today | as today (the same program as `builder` since PR108) |
+| `object` | as today (until PR106 the only style with `Command.make`) | fluent | as today (the same program as `builder` since PR108) |
+| `record` | as `object`, each plain fact `Command.record(tag, { offline })` (the library's since PR107) | fluent | as today |
 
-Until the library has these shapes, the styles take them from [`ergonomics.ts`](ergonomics.ts), a bench-only copy
-of the part of the study's sketch (`docs/architecture/api-ergonomics/sketch.ts`) they need. It is not published and
-nothing outside this directory imports it. Each PR of the batch switches its style to the library and deletes its
-part of the copy:
+Until the library had these shapes, the styles took them from `ergonomics.ts`, a bench-only copy of the part of
+the study's sketch (`docs/architecture/api-ergonomics/sketch.ts`) they needed. Each PR of the batch switched its
+style to the library and deleted its part of the copy; PR108 deleted the last part, and the file with it:
 
 | Todo (PR) | What it removes from `ergonomics.ts` | Style switched to the library |
 |---|---|---|
@@ -59,6 +58,6 @@ part of the copy:
 | AE04 (PR104), done | P4: `Refusal`, `refuse`, `Requirement`, `Required`; the kit's `Query` and `Requirement` (`Answers` stays, over the library's bound requirement, until AE05 gives the handler its answers) | the queries and requirements of every style |
 | AE05 (PR105), done | P2: the object form of `Command.make`, `Id.existing` (`record` builds on the library's) | `object` (its commands; its model stays the copy's until AE07) |
 | AE06 (PR107), done | P5: `Command.record`, `FactInput`, `FactInputEncoded` | `record` (its commands; its model stays the copy's until AE07) |
-| AE07 (PR108) | P6: `Model.make` from lists | `list` |
+| AE07 (PR108), done | P6: `Model.make` from lists | `list` (the same program as `builder`), and every style's model |
 
-When the last of them lands the file goes, and `builder` becomes whatever today's API is then.
+Every style is now written in the library's API; `builder`, `fluent`, `list` and `object` are one program.

@@ -94,13 +94,11 @@ mkdirSync(OUT, { recursive: true })
 const t0 = Date.now()
 const log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`)
 
-// 0. The floor: a file that only imports the library's entry and effect (and one that also imports the sketch copy).
-writeFileSync(join(OUT, "floor.ts"), `import { CommandRegistry, Model, Registry } from "../../../src/index.js"\nexport const r = [new CommandRegistry(Registry.define({})), Model.kit]\n`)
-writeFileSync(join(OUT, "floor-next.ts"), `import { CommandRegistry, Model, Registry } from "../../../src/index.js"\nimport { Model as Next } from "../ergonomics.js"\nexport const r = [new CommandRegistry(Registry.define({})), Model.kit, Next.make]\n`)
-for (const f of ["floor", "floor-next"]) compiles(f, [`bench/types/out/${f}.ts`])
+// 0. The floor: a file that only imports the library's entry and effect.
+writeFileSync(join(OUT, "floor.ts"), `import { Model, Registry } from "../../../src/index.js"\nexport const r = [Model.make("Floor", { events: Registry.define({}), commands: [], queries: [] }), Model.kit]\n`)
+compiles("floor", ["bench/types/out/floor.ts"])
 results.floor = measure(["bench/types/out/floor.ts"])
-results.floorNext = measure(["bench/types/out/floor-next.ts"])
-log(`floor ${results.floor.check}s, with the sketch copy ${results.floorNext.check}s`)
+log(`floor ${results.floor.check}s`)
 
 // 1. Probes: the prototypes reject what they should (each `@ts-expect-error` must be used) and accept the rest.
 for (const style of STYLES)
@@ -223,7 +221,7 @@ const ratio = (a, b) => (b > 0 ? (a / b).toFixed(2) + "×" : "—")
 const md = []
 const RUNS_ = results.runs
 const flag = (m) => (m.ok ? "" : ` (**${m.errors.map((e) => e.match(/error (TS\d+)/)?.[1]).join(", ")}**)`)
-md.push(`Machine: ${results.machine}. \`tsgo\` ${results.tsgo}. Median of ${RUNS_} single-threaded run${RUNS_ > 1 ? "s" : ""}. Every fixture timed compiles (the run fails otherwise). Floor (a file importing only the library's entry and \`effect\`): ${s(results.floor.check)} s check, ${k(results.floor.inst)} instantiations, ${results.floor.mem} MB; with the sketch copy (\`ergonomics.ts\`) as well: ${s(results.floorNext.check)} s, ${k(results.floorNext.inst)}, ${results.floorNext.mem} MB.`, "")
+md.push(`Machine: ${results.machine}. \`tsgo\` ${results.tsgo}. Median of ${RUNS_} single-threaded run${RUNS_ > 1 ? "s" : ""}. Every fixture timed compiles (the run fails otherwise). Floor (a file importing only the library's entry and \`effect\`): ${s(results.floor.check)} s check, ${k(results.floor.inst)} instantiations, ${results.floor.mem} MB.`, "")
 md.push("### Probes", "", "| Style | Form | Expected errors raised, nothing else |", "|---|---|---|")
 for (const p of results.probes) md.push(`| ${p.style} | ${p.form} | ${p.ok ? "yes" : "**no**: " + p.errors.slice(0, 2).join("; ").replace(/\|/g, "\\|")} |`)
 const builder = results.styles.filter((r) => r.cmd === "builder")
@@ -233,7 +231,7 @@ for (const r of builder)
 	md.push(r.failsWith !== undefined ? `| ${r.style} | ${r.form} | ${r.N} | does not compile (${r.failsWith.join(", ")}) | — | — | — | — | — | — | — |` : `| ${r.style} | ${r.form} | ${r.N} | ${s(r.whole.check)}${flag(r.whole)} | ${k(r.whole.inst)} | ${r.whole.mem} | ${s(r.domain.check)}${flag(r.domain)} | ${k(r.domain.inst)} | ${r.domain.mem} | ${s(r.events.check)}${flag(r.events)} | ${k(r.events.inst)} |`)
 md.push("", "The merge step alone (modules): events with the merge against every module without it.", "", "| Style | Events | Modules only (s) | With merge (s) | Merge (s) | Merge inst. |", "|---|---:|---:|---:|---:|---:|")
 for (const r of builder.filter((x) => x.form === "modules" && x.failsWith === undefined)) md.push(`| ${r.style} | ${r.N} | ${s(r.modulesOnly.check)} | ${s(r.events.check)} | ${s(r.events.check - r.modulesOnly.check)} | ${k(r.events.inst - r.modulesOnly.inst)} |`)
-md.push("", "### Command and model styles", "", "The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (from `ergonomics.ts` until the library has them; the object form of `Command.make` is the library's since PR105, `Command.record` since PR107): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`. Against the builder row of the same style, form and size.", "")
+md.push("", "### Command and model styles", "", "The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (all the library's: the object form of `Command.make` since PR105, `Command.record` since PR107, the model from lists since PR108): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`. Against the builder row of the same style, form and size.", "")
 md.push("| Style | Form | Events | Commands | Whole (s) | Whole inst. | Whole MB | Domain (s) | Domain inst. | Against the builder, whole (time, inst.) |", "|---|---|---:|---|---:|---:|---:|---:|---:|---|")
 for (const r of results.styles.filter((x) => CMD_STYLES.includes(x.style)).sort((a, b) => a.N - b.N || CMD_STYLES.indexOf(a.style) - CMD_STYLES.indexOf(b.style) || FORMS.indexOf(a.form) - FORMS.indexOf(b.form) || CMDS.indexOf(a.cmd) - CMDS.indexOf(b.cmd))) {
 	const b = builderRow(r.style, r.form, r.N)

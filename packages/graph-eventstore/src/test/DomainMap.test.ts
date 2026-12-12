@@ -6,7 +6,6 @@ import { join, relative, sep } from "node:path"
 import { Schema as S } from "effect"
 import { describe, expect, it } from "vitest"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as DomainMap from "../DomainMap.js"
 import * as Registry from "../Registry.js"
 import * as Model from "../Model.js"
@@ -27,7 +26,7 @@ const AddBook = Kit.Command.make("AddBook", {
 	emits: ["BookAdded", "MemberRegistered"],
 	handle: (_input, chain) => chain,
 })
-const libraryCommands = new CommandRegistry(libraryRegistry).add(LoanBook).add(AddBook)
+const libraryCommands = { LoanBook, AddBook }
 
 /**
  * A synthetic shipping company with a deliberate two-domain cycle: Shipping

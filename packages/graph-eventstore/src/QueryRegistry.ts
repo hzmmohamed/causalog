@@ -1,7 +1,6 @@
 /**
  * The registry of queries (`docs/architecture/queries.md` §10, Q05): an
- * immutable set of queries typed by one event registry, as `CommandRegistry`
- * is for commands. A model and an API enumerate it with each query's
+ * immutable set of queries typed by one event registry. A model and an API enumerate it with each query's
  * parameter and answer types (`ParamsOf`, `AnswerOf` with a name).
  *
  * Imported as a namespace, like `Requirement` and `Registry`:
@@ -11,9 +10,8 @@
  *
  * A typed registry only in 0.1; merging with modules is R07, later.
  *
- * The duplicate-name check repeats `CommandRegistry`'s pattern rather than
- * sharing it: the shared part is one conditional type and one `hasOwn`, and
- * its compile error names the kind ("query name already registered").
+ * A duplicate name does not compile: the compile error names the kind
+ * ("query name already registered").
  */
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { Query } from "./Query.js"

@@ -8,7 +8,7 @@
  * condition on a query's answer, checked by `Verify.model`.
  */
 import { Effect, Schema as S } from "effect"
-import { CommandRegistry, DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
+import { DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
 import { Api } from "graph-eventstore-api"
 
 // #region events
@@ -125,7 +125,7 @@ export const ReturnBook = Command.make("ReturnBook", {
 	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
 })
 
-export const commands = new CommandRegistry(registry).add(AddBook).add(RegisterMember).add(LoanBook).add(ReturnBook)
+export const commands = [AddBook, RegisterMember, LoanBook, ReturnBook] as const
 
 // #endregion commands
 
@@ -139,7 +139,7 @@ export const OneOpenLoanPerBook = Rule.always("OneOpenLoanPerBook", {
 	over: OpenLoans,
 	forEach: "BookAdded",
 	holds: (open) => open <= 1,
-	merge: "coordinated",
+	underMerge: "needsCoordination",
 })
 
 /** A returned loan stays returned, and still does after replicas merge. */
@@ -147,7 +147,7 @@ export const AReturnedLoanStaysReturned = Rule.stable("AReturnedLoanStaysReturne
 	over: LoanStatus,
 	forEach: "BookLoaned",
 	holds: ({ before, after }) => before !== "Returned" || after === "Returned",
-	merge: "required",
+	underMerge: "holds",
 })
 
 /** Some sequence of commands lends a book. */
@@ -161,16 +161,16 @@ export const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
 // The model and its Api
 // ============================================================================
 
+export const queries = [OpenLoans, LoanStatus] as const
+
 export const Library = Model.make("Library", {
-	registry,
+	events: registry,
 	commands,
-	queries: [OpenLoans, LoanStatus],
+	queries,
 	rules: [OneOpenLoanPerBook, AReturnedLoanStaysReturned, ABookCanBeLoaned],
 })
 
-export const LibraryApi = Api.make(Library, {
-	expose: { commands: ["AddBook", "RegisterMember", "LoanBook", "ReturnBook"], queries: ["OpenLoans", "LoanStatus"] },
-})
+export const LibraryApi = Api.make(Library, { expose: { commands, queries } })
 
 // #endregion model
 

@@ -4,7 +4,6 @@
 
 import { Schema as S } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import { assetsKit, company, shippingKit } from "./modelFixtures.js"
 
@@ -45,8 +44,8 @@ assetsKit.Command.make("Scan", {
 
 // A model takes queries of several domains over the registry holding them all.
 const model = Model.make("Company", {
-	registry: company,
-	commands: new CommandRegistry(company),
+	events: company,
+	commands: [],
 	queries: [Scans],
 	horizonOnly: ["DeviceReturned"],
 })
@@ -56,8 +55,8 @@ void name
 void first
 
 Model.make("Company", {
-	registry: company,
-	commands: new CommandRegistry(company),
+	events: company,
+	commands: [],
 	queries: [],
 	// @ts-expect-error -- a horizon-only tag must be in the registry
 	horizonOnly: ["Unknown"],

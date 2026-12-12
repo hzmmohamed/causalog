@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Exit, Option, Record as Rec, Ref, Schema as S, Stream } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import {
@@ -343,11 +342,10 @@ describe("readContext", () => {
 
 // The builder: a `.query()` and two requirements declaring the same filter
 // read it once, and the handler and both validations see the same rows.
-const cmdRegistry = new CommandRegistry(stressRegistry)
 const { Command } = Model.kit(stressRegistry)
 
 const PostsCounted = (label: string, seen: Array<string>) =>
-	Requirement.make(cmdRegistry, `Posts counted ${label}`, {
+	Requirement.make(stressRegistry, `Posts counted ${label}`, {
 		otherwise: Requirement.refuse("NoPostsError", "No posts."),
 		description: "Reads the organization's posts twice.",
 	})

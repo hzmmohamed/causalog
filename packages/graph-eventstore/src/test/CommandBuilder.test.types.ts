@@ -10,7 +10,6 @@ import { Effect, Schema as S, Stream } from "effect"
 
 import * as Actor from "../Actor.js"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { EventStoreReader } from "../EventStore.js"
@@ -23,7 +22,7 @@ import type { EventStore } from "../EventStore.js"
 import type { EventIdBrand } from "../GraphNode.js"
 import type { Position } from "../Position.js"
 
-const registry = new CommandRegistry(stressRegistry)
+const registry = stressRegistry
 const { Command } = Model.kit(stressRegistry)
 
 // A named node with an undeclared tag does not compile.

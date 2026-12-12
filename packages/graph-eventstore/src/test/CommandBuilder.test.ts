@@ -9,7 +9,6 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Option, Result, Schema as S, Stream } from "effect"
 
 import * as Actor from "../Actor.js"
-import { CommandRegistry } from "../CommandRegistry.js"
 import {
 	DEFAULT_REQUIREMENT_CONCURRENCY,
 	RequirementFailed,
@@ -33,7 +32,6 @@ import { MemoryTestLayer, stressRegistry } from "./fixtures.js"
 import type { EventIdBrand } from "../GraphNode.js"
 
 // Use the stressRegistry from fixtures which has proper versioned events
-const cmdRegistry = new CommandRegistry(stressRegistry)
 const { Command, Filter, Id } = Model.kit(stressRegistry)
 
 describe("The command pipeline - services and the Actor (T33)", () => {
@@ -50,7 +48,9 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 					handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
 				})
 
-				expect(cmdRegistry.add(registerOrgCmd).commands.RegisterOrg).toBe(registerOrgCmd)
+				expect(
+					Model.make("Orgs", { events: stressRegistry, commands: [registerOrgCmd], queries: [] }).commands.RegisterOrg
+				).toBe(registerOrgCmd)
 				const result = yield* registerOrgCmd.execute({ name: "Test Org" })
 				expect(result._tag).toBe("Success")
 			})
@@ -61,7 +61,7 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 		it.effect("the handler reads the Actor with yield*; a requirement does not see it", () =>
 			Effect.gen(function* () {
 				const seenByRequirement: Array<boolean> = []
-				const noActorRule = Requirement.make(cmdRegistry, "Actor-free", {
+				const noActorRule = Requirement.make(stressRegistry, "Actor-free", {
 					otherwise: Requirement.refuse("ActorSeenError", "A requirement saw the Actor."),
 					description: "Records whether the Actor is in its context.",
 				})
@@ -235,7 +235,7 @@ describe("The command pipeline - what execute returns (T32)", () => {
 })
 
 describe("The command pipeline - execution (T34)", () => {
-	const registry = cmdRegistry
+	const registry = stressRegistry
 	type Reg = typeof stressRegistry
 
 	const seedOrg = Effect.gen(function* () {

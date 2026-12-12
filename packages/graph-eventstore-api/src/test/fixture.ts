@@ -6,7 +6,7 @@
  * the `LibraryActor`.
  */
 import { Effect, Schema as S } from "effect"
-import { Actor, CommandRegistry, Model, Requirement, Registry } from "graph-eventstore"
+import { Actor, Model, Requirement, Registry } from "graph-eventstore"
 
 import type { EventIdBrand } from "graph-eventstore"
 
@@ -22,8 +22,6 @@ export const libraryRegistry = Registry.define({
 		BookReturned: { payload: {}, backlinks: { loan: "BookLoaned" }, oneFactPer: ["loan"] },
 	},
 })
-
-const empty = new CommandRegistry(libraryRegistry)
 
 /** Who runs a command of the library: a member, by name. */
 export const LibraryActor = Actor.Service<{ readonly name: string }>()
@@ -44,14 +42,14 @@ export const OpenLoans = Query.make("OpenLoans", {
 })
 
 /** One open loan per book: a condition on `OpenLoans` (Q04). */
-const BookOnShelf = Requirement.make(empty, "Book on the shelf", {
+const BookOnShelf = Requirement.make(libraryRegistry, "Book on the shelf", {
 	over: OpenLoans,
 	holds: (loans) => loans.length === 0,
 	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is on loan."),
 	description: "The book has no open loan.",
 })
 
-const AddBook = Command.make("AddBook", {
+export const AddBook = Command.make("AddBook", {
 	description: "Add a book, with the member who brought it.",
 	offline: true,
 	input: { title: S.String, member: S.String },
@@ -62,7 +60,7 @@ const AddBook = Command.make("AddBook", {
 			.add("member", { tag: "MemberRegistered", payload: { name: input.member }, backlinks: {} }),
 })
 
-const LoanBook = Command.make("LoanBook", {
+export const LoanBook = Command.make("LoanBook", {
 	description: "Loan a book to a member.",
 	offline: false,
 	input: { book: S.String, member: S.String },
@@ -79,7 +77,7 @@ const LoanBook = Command.make("LoanBook", {
 		}),
 })
 
-const ReturnBook = Command.make("ReturnBook", {
+export const ReturnBook = Command.make("ReturnBook", {
 	description: "Return a loaned book.",
 	offline: true,
 	input: { loan: S.String },
@@ -92,7 +90,7 @@ const ReturnBook = Command.make("ReturnBook", {
 		}),
 })
 
-const JoinLibrary = Command.make("JoinLibrary", {
+export const JoinLibrary = Command.make("JoinLibrary", {
 	description: "Register the member running it.",
 	offline: true,
 	input: {},
@@ -105,16 +103,16 @@ const JoinLibrary = Command.make("JoinLibrary", {
 		})),
 })
 
-export const commands = empty.add(AddBook).add(LoanBook).add(ReturnBook).add(JoinLibrary)
+export const commands = [AddBook, LoanBook, ReturnBook, JoinLibrary] as const
 
-const LoansOf = Query.make("LoansOf", {
+export const LoansOf = Query.make("LoansOf", {
 	description: "How many times a book was loaned.",
 	params: { book: Id("BookAdded") },
 	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
 	fold: (f) => f.count(),
 })
 
-const Titles = Query.make("Titles", {
+export const Titles = Query.make("Titles", {
 	description: "Every book's title, in the order they were added.",
 	params: {},
 	sources: () => Filter.tag("BookAdded"),
@@ -122,7 +120,7 @@ const Titles = Query.make("Titles", {
 })
 
 export const library = Model.make("Library", {
-	registry: libraryRegistry,
+	events: libraryRegistry,
 	commands,
 	queries: [LoansOf, Titles],
 })

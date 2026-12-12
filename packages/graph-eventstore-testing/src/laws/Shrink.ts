@@ -124,7 +124,7 @@ export const counterexample = (
 
 		const bases = new Map<string, { readonly ids: ReadonlySet<string>; readonly base: Readonly<Record<string, unknown>> | undefined }>()
 		for (const name of new Set(current.map((when) => when.command))) {
-			const command = model.commands.commands[name]
+			const command = model.commands[name]
 			if (command === undefined) continue
 			const shape = yield* Explore.modelOf(command, options.inputs?.[name])
 			bases.set(name, { ids: new Set(shape.ids.map(([field]) => field)), base: shape.bases[0] })

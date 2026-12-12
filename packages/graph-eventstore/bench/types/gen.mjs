@@ -8,7 +8,7 @@
 //             form, prototyped in styles.ts) | classes (a class per event)
 //   form:     one (one registry; commands typed by all of it) | modules (a module per domain, per-tag imports)
 //   commands: builder (today's API, the default) | fluent | list | object | record (the shapes of
-//             docs/architecture/api-ergonomics.md, from ergonomics.ts; see `commandsFile`)
+//             docs/architecture/api-ergonomics.md, the library's since PR108; see `commandsFile`)
 //   feature:  leaf5 | relation | pathref | ghosts | foldkit | curried | kit | free | store | rev | seam | param
 //
 // Files written: events.ts (the registry), commands<d>.ts (one per domain: its queries, requirements, commands
@@ -183,21 +183,19 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	const factPayload = (e, v) => `{ ${currentFields(e).map(([n]) => `${n}: ${v}.${n}`).join(", ")} }`
 	const linksFrom = (e, v) => `{ ${Object.keys(e.links).map((k) => `${k}: ${v}.${k}`).join(", ")} }`
 	// The command and model styles (AE01): `builder` is today's API; the others use the shapes of
-	// docs/architecture/api-ergonomics.md, from `ergonomics.ts` until the library has them. Every style writes the
+	// docs/architecture/api-ergonomics.md, all of them the library's since PR108. Every style writes the
 	// queries' filters as the library's `Filter.tag(…).tracesTo(id, { via })` (AE03, PR103) and its commands as the
 	// library's `Command.make(name, { … })` with `Id.existing` (AE05; since PR106 the only way to write a command).
-	//   builder today's commands, filters and model: `new CommandRegistry(reg).add(…)`, `Model.make({ registry, commands })`
+	//   builder today's commands, filters and model: `Model.make(name, { events, commands: [...] })` (since PR108)
 	//   fluent  the same program as builder (since PR103)
-	//   list    today's commands and queries; the model from lists, `Model.make(name, { events, commands: [...] })`
-	//   object  the same commands as builder, with the list-built model (the same program as list since PR106)
+	//   list    the same program as builder (since PR108: the model from lists is the library's)
+	//   object  the same program as builder (since PR106 and PR108)
 	//   record  as object, each plain fact as the library's `Command.record(tag, { offline })` (since PR107)
 	const commandsFile = (dom, regImport, regName) => {
 		const kitOf = (k) => `const { Command, Requirement, Query, Filter, Id, refuse } = ${k}.kit(${regName})`
 		const lines = [
 			`import { Schema as S } from "effect"`,
-			...(cmd === "builder" || cmd === "fluent"
-				? [`import { CommandRegistry, Model } from "${LIB}/index.js"`]
-				: [`import { Model } from "${LIB}/index.js"`, `import { Model as Next } from "${BENCH}/ergonomics.js"`]),
+			`import { Model } from "${LIB}/index.js"`,
 			regImport,
 			``,
 			kitOf("Model"),
@@ -233,12 +231,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			names.push(`c${id}`)
 			queries.push(`q${id}`)
 		})
-		if (cmd === "builder" || cmd === "fluent")
-			lines.push(
-				`export const commands${dom.d} = new CommandRegistry(${regName})\n${names.map((n) => `\t.add(${n})`).join("\n")}`,
-				`export const model${dom.d} = Model.make("${dom.name}", { registry: ${regName}, commands: commands${dom.d}, queries: [${queries.join(", ")}] })`
-			)
-		else lines.push(`export const model${dom.d} = Next.make("${dom.name}", { events: ${regName}, commands: [${names.join(", ")}], queries: [${queries.join(", ")}] })`)
+		lines.push(`export const model${dom.d} = Model.make("${dom.name}", { events: ${regName}, commands: [${names.join(", ")}], queries: [${queries.join(", ")}] })`)
 		return lines.join("\n") + "\n"
 	}
 
@@ -398,7 +391,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		const regFile = form === "one" ? "./events.js" : `./events${last.d}.js`
 		const two = last.events.filter((e) => e.links.actor).slice(0, 2)
 		const notImported = doms[2].events.map((e) => e.tag).find((t) => ![...(last.imports.get(2) ?? [])].includes(t))
-		const P = [`import { Schema as S } from "effect"`, `import { makeLineageEventFilter } from "${LIB}/LineageEventFilter.js"`, `import { CommandRegistry } from "${LIB}/CommandRegistry.js"`, `import { kit } from "${BENCH}/shapes.js"`, `import type { Id } from "${BENCH}/shapes.js"`, ...(form === "one" ? [`import { registry } from "./events.js"`] : [`import { ${reg} } from "${regFile}"`, `import { registry } from "./events.js"`]), `import { Event } from "${BENCH}/styles.js"`, `import * as Registry from "${LIB}/Registry.js"`, `import { defineModule } from "${BENCH}/compose.js"`, `import { c${last.d}_0 } from "./commands${last.d}.js"`, ``, `const K = kit(${reg})`, ``]
+		const P = [`import { Schema as S } from "effect"`, `import { makeLineageEventFilter } from "${LIB}/LineageEventFilter.js"`, `import { Model } from "${LIB}/index.js"`, `import { kit } from "${BENCH}/shapes.js"`, `import type { Id } from "${BENCH}/shapes.js"`, ...(form === "one" ? [`import { registry } from "./events.js"`] : [`import { ${reg} } from "${regFile}"`, `import { registry } from "./events.js"`]), `import { Event } from "${BENCH}/styles.js"`, `import * as Registry from "${LIB}/Registry.js"`, `import { defineModule } from "${BENCH}/compose.js"`, `import { c${last.d}_0 } from "./commands${last.d}.js"`, ``, `const K = kit(${reg})`, ``]
 		// A backlink to a tag that does not exist.
 		if (style === "chained") P.push(`// @ts-expect-error unknown backlink target`, `export const b1 = ${form === "one" ? "registry" : "defineModule({ X: { label: \"X\", description: \"x\" } })"}.add("Bad", { payload: S.Struct({}), backlinks: { x: "Nope" } })`)
 		if (style === "literal") P.push(`// @ts-expect-error unknown backlink target`, `export const b1 = Registry.define({ X: { A: { payload: {}, backlinks: { x: "Nope" }, oneFactPer: "occurrence" } } })`)
@@ -431,15 +424,10 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			`export const q1 = K.Query.make("Q", { params: S.Struct({}), sources: () => K.Filter.tag("${e0.tag}"), fold: (f) => f.reduce(0, (s, e) => (e._tag === "${anc}" ? 1 : s)) })`,
 			`// @ts-expect-error the same, curried`,
 			`export const q2 = K.Query.curried("Q", { params: S.Struct({}), sources: () => K.Filter.tag("${e0.tag}") }).fold(0, (s, e) => (e._tag === "${anc}" ? 1 : s))`,
-			...(form === "one"
-				? [`export const merged = new CommandRegistry(registry).add(c${last.d}_0)`]
-				: [
-						// A command typed by a module's registry should be accepted by the merged one; since the
-						// command's success carries `ids` branded by its registry's tags (T09), it is not. Today's gap:
-						// when this line compiles again, the expect-error fails and the probe is turned back.
-						`// @ts-expect-error today's gap: a module's command is not accepted by the merged registry (RESULTS.md)`,
-						`export const merged = new CommandRegistry(registry).add(c${last.d}_0)`,
-					])
+			// A command typed by a module's registry is accepted by a model of the merged one (since PR108 the
+			// model takes a list of commands, each typed by its own registry, as `Model.make` took a domain's
+			// command registry before; the gap of `.add` on the merged registry went with it).
+			`export const merged = Model.make("Merged", { events: registry, commands: [c${last.d}_0], queries: [] })`
 		)
 		if (form === "modules" && notImported)
 			P.push(`// @ts-expect-error a tag of another module that this module does not import`, `export const hidden = makeLineageEventFilter(${reg}, "${notImported}", {})`, `export const visibleOnMerged = makeLineageEventFilter(registry, "${notImported}", {})`)

@@ -25,7 +25,7 @@
  * Declarations only: `Model.make` checks them statically (the query's sources
  * and the `forEach` tag are in the registry, the parameter is bound), and
  * graph-eventstore-testing's `laws/Rules.ts` checks them over the command explorer's histories (V05).
- * `merge` is read by the under-merge check (`laws/Replicas.ts`, V07).
+ * `underMerge` is read by the under-merge check (`laws/Replicas.ts`, V07).
  *
  * Imported as a namespace: `Rule.always(name, …)`.
  *
@@ -38,11 +38,12 @@ import type { Query } from "./Query.js"
 export type Kind = "always" | "stable" | "sometimes"
 
 /**
- * How a rule must fare when replicas merge (V07): `"required"` must survive
- * offline decisions; `"coordinated"` documents that the commands that can
+ * How a rule fares when replicas merge (V07), in the words `Verify`'s report
+ * prints: `"holds"` must survive offline decisions; `"needsCoordination"`
+ * documents that the commands that can
  * break it run online only.
  */
-export type Merge = "required" | "coordinated"
+export type UnderMerge = "holds" | "needsCoordination"
 
 /** An answer before and after: what a {@link stable} rule relates. */
 export interface Transition<A> {
@@ -70,7 +71,7 @@ export interface Rule<
 	/** The predicate: of an answer, or of a {@link Transition} for a `stable` rule. */
 	readonly holds: (value: K extends "stable" ? Transition<A> : A, params: P) => boolean
 	/** How the rule must fare under merge (V07). */
-	readonly merge?: Merge
+	readonly underMerge?: UnderMerge
 }
 
 /** A rule of any kind, name, query or registry. */
@@ -91,7 +92,7 @@ const make = <K extends Kind, Name extends string, P, A, Reg extends SealedEvent
 	name: Name,
 	definition: Definition<P, A, Reg> & {
 		readonly holds: Rule<K, Name, P, A, Reg>["holds"]
-		readonly merge?: Merge
+		readonly underMerge?: UnderMerge
 	}
 ): Rule<K, Name, P, A, Reg> =>
 	Object.freeze({
@@ -102,7 +103,7 @@ const make = <K extends Kind, Name extends string, P, A, Reg extends SealedEvent
 		holds: definition.holds,
 		...(definition.forEach === undefined ? {} : { forEach: definition.forEach }),
 		...(definition.param === undefined ? {} : { param: definition.param }),
-		...(definition.merge === undefined ? {} : { merge: definition.merge }),
+		...(definition.underMerge === undefined ? {} : { underMerge: definition.underMerge }),
 	}) as Rule<K, Name, P, A, Reg>
 
 /** The answer satisfies `holds` in every reachable history, for every `forEach` event. */
@@ -110,7 +111,7 @@ export const always = <const Name extends string, P, A, Reg extends SealedEventR
 	name: Name,
 	definition: Definition<P, A, Reg> & {
 		readonly holds: (answer: A, params: P) => boolean
-		readonly merge?: Merge
+		readonly underMerge?: UnderMerge
 	}
 ): Rule<"always", Name, P, A, Reg> => make("always", name, definition)
 
@@ -123,7 +124,7 @@ export const stable = <const Name extends string, P, A, Reg extends SealedEventR
 	name: Name,
 	definition: Definition<P, A, Reg> & {
 		readonly holds: (transition: Transition<A>, params: P) => boolean
-		readonly merge?: Merge
+		readonly underMerge?: UnderMerge
 	}
 ): Rule<"stable", Name, P, A, Reg> => make("stable", name, definition)
 

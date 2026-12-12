@@ -1,5 +1,5 @@
 /**
- * Footprints: what each command of a command registry pins, reads and emits,
+ * Footprints: what each command of a model pins, reads and emits,
  * derived without declarations (P03, `docs/architecture/dynamic-placement.md`
  * §2.3 and §7.4). The one owner of `Footprint`: V06's lint reads it, storage
  * classes read the free-tag list from it.
@@ -64,7 +64,7 @@ export type Anchor =
 
 /**
  * `(event tag, anchor)`: the shape of a key some command pins, a property of
- * the command registry (dynamic-placement §2.1). Defined here for 0.1; P02
+ * the model's commands (dynamic-placement §2.1). Defined here for 0.1; P02
  * adds role paths and `field = value` refinements.
  */
 export interface WatchShape {
@@ -400,25 +400,25 @@ const commandFootprint = (
 		}
 	})
 
-/** What footprints read of a command registry: its event registry and its commands. */
-export interface AnyCommandRegistry {
-	readonly eventRegistry: SealedEventRegistry
+/** What footprints read of a model: its event registry and its commands by name. */
+export interface ModelCommands {
+	readonly registry: SealedEventRegistry
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
 /** Every command's footprint, by name in registration order. */
 export const all = (
-	registry: AnyCommandRegistry,
+	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<ReadonlyArray<CommandFootprint>> =>
-	Effect.forEach(Object.values(registry.commands), (command) => of(command, registry.eventRegistry, options))
+	Effect.forEach(Object.values(model.commands), (command) => of(command, model.registry, options))
 
-/** The watch-shape set of a command registry: every shape some command pins. */
+/** The watch-shape set of a model's commands: every shape some command pins. */
 export const shapes = (
-	registry: AnyCommandRegistry,
+	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<ReadonlyArray<WatchShape>> =>
-	Effect.map(all(registry, options), (footprints) => normalise(footprints.flatMap((f) => f.pins)))
+	Effect.map(all(model, options), (footprints) => normalise(footprints.flatMap((f) => f.pins)))
 
 /** The registry's tags that no shape in `watched` has as its event tag, sorted. */
 const freeOf = (eventRegistry: SealedEventRegistry, watched: ReadonlyArray<WatchShape>): ReadonlyArray<string> => {
@@ -429,15 +429,15 @@ const freeOf = (eventRegistry: SealedEventRegistry, watched: ReadonlyArray<Watch
 }
 
 /**
- * The free tags of a command registry: its event registry's tags that no
+ * The free tags of a model: its event registry's tags that no
  * command pins (no watch shape has them as its event tag). An event of a free
  * tag is a free append: any unit may take it (dynamic-placement §2.3).
  */
 export const freeTags = (
-	registry: AnyCommandRegistry,
+	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<ReadonlyArray<string>> =>
-	Effect.map(shapes(registry, options), (watched) => freeOf(registry.eventRegistry, watched))
+	Effect.map(shapes(model, options), (watched) => freeOf(model.registry, watched))
 
 /**
  * The printed report: one footprint record per command, then the watch-shape
@@ -445,10 +445,10 @@ export const freeTags = (
  * miss a branch, and the {@link recorder} is the backstop.
  */
 export const report = (
-	registry: AnyCommandRegistry,
+	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<string> =>
-	Effect.map(all(registry, options), (footprints) => {
+	Effect.map(all(model, options), (footprints) => {
 		const watched = normalise(footprints.flatMap((f) => f.pins))
 		const list = (items: ReadonlyArray<string>) => (items.length === 0 ? "—" : items.join(" "))
 		const lines: Array<string> = []
@@ -471,6 +471,6 @@ export const report = (
 		}
 		lines.push("")
 		lines.push(`watch shapes  ${list(watched.map(formatShape))}`)
-		lines.push(`free tags     ${list(freeOf(registry.eventRegistry, watched))}`)
+		lines.push(`free tags     ${list(freeOf(model.registry, watched))}`)
 		return lines.join("\n")
 	})

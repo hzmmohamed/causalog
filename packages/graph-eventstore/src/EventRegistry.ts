@@ -882,7 +882,7 @@ export const optionalBacklink = <const T extends string>(target: T | ReadonlyArr
 /**
  * A registry's read-only surface: its `events` and nothing else.
  *
- * All downstream consumers (CommandRegistry, DraftEventChain, store clients,
+ * All downstream consumers (Model, DraftEventChain, store clients,
  * GraphNode) use `EReg extends SealedEventRegistry` as their constraint, so
  * they accept what `Registry.define` returns (and a plain `{ events }` object,
  * such as a domain's slice of a model's registry).

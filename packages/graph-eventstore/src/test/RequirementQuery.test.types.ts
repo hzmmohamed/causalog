@@ -4,7 +4,6 @@
 
 import { Schema as S } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { libraryRegistry } from "./libraryFixture.js"
@@ -43,10 +42,8 @@ Requirements.make("Wrong", { over: LoanCount, holds: (count) => count.length ===
 // @ts-expect-error -- a requirement says how it refuses: `otherwise` is required
 Requirements.make("NoRefusal", { over: LoanCount, holds: (count) => count === 0 })
 
-const commands = new CommandRegistry(libraryRegistry)
-
-// The same form from `Requirement.make` with a command registry.
-export const ViaRegistry = Requirement.make(commands, "ViaRegistry", {
+// The same form from `Requirement.make` with the event registry.
+export const ViaRegistry = Requirement.make(libraryRegistry, "ViaRegistry", {
 	over: LoanCount,
 	holds: (count) => count === 0,
 	otherwise: Requirement.refuse("BookLoanedBefore", "This book was loaned before."),

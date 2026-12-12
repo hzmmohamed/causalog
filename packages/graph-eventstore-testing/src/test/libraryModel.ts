@@ -4,7 +4,7 @@
  */
 import { Effect, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
+import { DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
 
 import type * as Verify from "../Verify.js"
@@ -62,7 +62,7 @@ export const registerMember = Command.make("RegisterMember", {
 	handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} }),
 })
 
-export const commands = new CommandRegistry(registry).add(loanBook).add(returnBook).add(registerMember)
+export const commands = [loanBook, returnBook, registerMember] as const
 
 /** One book and two members, Mary and Bob. */
 export const setup = Effect.gen(function* () {
@@ -121,14 +121,14 @@ export const OneOpenLoanPerBook = Rule.always("OneOpenLoanPerBook", {
 	over: OpenLoans,
 	forEach: "BookAdded",
 	holds: (open) => open <= 1,
-	merge: "coordinated",
+	underMerge: "needsCoordination",
 })
 
 export const AReturnedLoanStaysReturned = Rule.stable("AReturnedLoanStaysReturned", {
 	over: LoanStatus,
 	forEach: "BookLoaned",
 	holds: ({ before, after }) => before !== "Returned" || after === "Returned",
-	merge: "required",
+	underMerge: "holds",
 })
 
 export const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
@@ -140,7 +140,7 @@ export const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
 export const library = (
 	rules: ReadonlyArray<Rule.AnyRule>,
 	queries: ReadonlyArray<typeof OpenLoans | typeof LoanStatus | typeof MemberCount> = [OpenLoans, LoanStatus, MemberCount]
-) => Model.make("Library", { registry, commands, queries, rules })
+) => Model.make("Library", { events: registry, commands, queries, rules })
 
 export const Library = library([OneOpenLoanPerBook, AReturnedLoanStaysReturned, ABookCanBeLoaned])
 

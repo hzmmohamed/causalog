@@ -10,7 +10,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
+import { DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
 import { Footprint } from "../internal/coreSource.js"
 import { libraryDomains } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
@@ -142,14 +142,14 @@ const OneOpenLoanPerBook = Rule.always("OneOpenLoanPerBook", {
 	over: OpenLoans,
 	forEach: "BookAdded",
 	holds: (open) => open <= 1,
-	merge: "coordinated",
+	underMerge: "needsCoordination",
 })
 
 const AReturnedLoanStaysReturned = Rule.stable("AReturnedLoanStaysReturned", {
 	over: LoanStatus,
 	forEach: "BookLoaned",
 	holds: ({ before, after }) => before !== "Returned" || after === "Returned",
-	merge: "required",
+	underMerge: "holds",
 })
 
 const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
@@ -161,8 +161,8 @@ const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
 /** The library, with LoanBook's pin advisory when `advisory`, and `rules`. */
 const library = (advisory: boolean, rules: ReadonlyArray<Rule.AnyRule>) =>
 	Model.make("Library", {
-		registry,
-		commands: new CommandRegistry(registry).add(loanBook(advisory)).add(returnBook).add(reviewBook),
+		events: registry,
+		commands: [loanBook(advisory), returnBook, reviewBook],
 		queries: [OpenLoans, LoanStatus],
 		rules,
 	})
@@ -353,7 +353,7 @@ describe("Rules (V06)", () => {
 				holds: (open) => open === 2,
 			})
 			const model = library(false, [TwoOpenLoans])
-			const exploration = yield* Explore.walk(model.commands, { seed: 1, walks: 5, depth: 3, staleness: 1, setup })
+			const exploration = yield* Explore.walk(model, { seed: 1, walks: 5, depth: 3, staleness: 1, setup })
 			const report = yield* Rules.evaluate(model, { exploration, setup })
 			expect(report.results[0]!.verdict._tag).toBe("NotReached")
 		})

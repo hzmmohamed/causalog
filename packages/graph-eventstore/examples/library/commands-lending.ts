@@ -2,8 +2,8 @@
  * Lending's commands, and the query and requirement they need. A command file
  * is typed by the whole registry (`./registry.js`), not by its domain's part
  * of the chain: a command's emits and its requirements' sources may name any
- * tag. Every command file's commands go into the one `CommandRegistry` that
- * the entry point builds (`../library-loans.ts`).
+ * tag. Every command file's commands go into the one model's `commands` list
+ * that the entry point makes (`../library-loans.ts`).
  */
 import type { EventIdBrand } from "../../src/GraphNode.js"
 import * as Model from "../../src/Model.js"
