@@ -191,7 +191,7 @@ export interface ProbeOptions {
  *
  * - `pins`: the watch shapes of the filters it pins;
  * - `reads`: every tag its context reads, pinned or advisory;
- * - `emits`: the tags it declares in `.emits([...])`;
+ * - `emits`: the tags it declares in `emits`;
  * - `probes`: how many generated inputs ran, how many reached
  *   `captureContext`, and why the others did not (distinct reasons, sorted).
  */

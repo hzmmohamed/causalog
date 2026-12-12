@@ -2,7 +2,7 @@
  * A command's context reads, deduplicated and memoized (chained lineage
  * filters §3e2, §5 step 3).
  *
- * - **Dedupe.** Filters declared under different keys (a `.query()` and
+ * - **Dedupe.** Filters declared under different keys (a command's `reads` and
  *   several requirements, each namespaced) that read the same events are
  *   captured once: {@link contextReadKey} is their structural identity.
  * - **Memoize.** A captured stream is lazy and re-runnable, and each run

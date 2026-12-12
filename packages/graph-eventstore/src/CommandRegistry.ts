@@ -272,7 +272,7 @@ export type ErrorsOf<R, N extends CommandName<R>> = DefinitionOf<
 	N
 >["requirementErrors"][number]["errorTypeName"]
 
-/** The tags command `N` declares in `.emits([...])`. */
+/** The tags command `N` declares in `emits`. */
 export type EmitsOf<R, N extends CommandName<R>> = DefinitionOf<R, N>["emits"][number]
 
 /** The reply command `N` declares with `.reply(schema)`; `undefined` without one. */

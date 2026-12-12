@@ -126,7 +126,7 @@ export interface Reached {
 /** One command's part of the outcomes table. */
 export interface CommandOutcomes {
 	readonly command: string
-	/** Each tag the command declares in `.emits([...])`. */
+	/** Each tag the command declares in `emits`. */
 	readonly events: ReadonlyArray<Reached>
 	/** Each refusal its requirements declare (`errorTypeName`), in declaration order. */
 	readonly refusals: ReadonlyArray<Reached>

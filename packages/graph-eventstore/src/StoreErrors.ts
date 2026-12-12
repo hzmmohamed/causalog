@@ -230,7 +230,7 @@ export class PathAgreementViolated extends Data.TaggedError("PathAgreementViolat
  * (`EventRegistry.deprecate`). Deprecated events stay readable — stored and
  * replicated ones decode, and projectors still subscribe to them — but nothing
  * may write a new one. The type level already rejects the tag in
- * `DraftEventChain` and `.emits([...])`; this is the runtime backstop for
+ * `DraftEventChain` and `emits`; this is the runtime backstop for
  * chains built around the types.
  */
 export class DeprecatedEventEmitted extends Schema.TaggedError<DeprecatedEventEmitted>()(
