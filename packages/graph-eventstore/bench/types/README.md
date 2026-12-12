@@ -46,7 +46,7 @@ and literal registries in both forms:
 | `fluent` | as today | as today (the same program as `builder` since PR103) | as today |
 | `list` | as today | as today | `Model.make(name, { events, commands: [...], queries })` |
 | `object` | as today (until PR106 the only style with `Command.make`) | fluent | from lists (the same program as `list` since PR106) |
-| `record` | as `object`, each plain fact `Command.record(tag, { offline })` | fluent | from lists |
+| `record` | as `object`, each plain fact `Command.record(tag, { offline })` (the library's since PR107) | fluent | from lists |
 
 Until the library has these shapes, the styles take them from [`ergonomics.ts`](ergonomics.ts), a bench-only copy
 of the part of the study's sketch (`docs/architecture/api-ergonomics/sketch.ts`) they need. It is not published and
@@ -58,7 +58,7 @@ part of the copy:
 | AE03 (PR103), done | P3: `PathsTo`, `Leaf`, `Source`, the kit's `Filter` | `fluent` (every style's filters are the library's) |
 | AE04 (PR104), done | P4: `Refusal`, `refuse`, `Requirement`, `Required`; the kit's `Query` and `Requirement` (`Answers` stays, over the library's bound requirement, until AE05 gives the handler its answers) | the queries and requirements of every style |
 | AE05 (PR105), done | P2: the object form of `Command.make`, `Id.existing` (`record` builds on the library's) | `object` (its commands; its model stays the copy's until AE07) |
-| AE06 (PR107) | P5: `Command.record`, `FactInput`, `FactInputEncoded` | `record` |
+| AE06 (PR107), done | P5: `Command.record`, `FactInput`, `FactInputEncoded` | `record` (its commands; its model stays the copy's until AE07) |
 | AE07 (PR108) | P6: `Model.make` from lists | `list` |
 
 When the last of them lands the file goes, and `builder` becomes whatever today's API is then.
