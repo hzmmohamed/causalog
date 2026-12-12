@@ -109,7 +109,7 @@ Every event (except root events) has backlinks to parent events:
 - ✅ Scope — lineage traces to creation events, and `agree` rules keep linked parents in one scope
 - ✅ Chain order — a chain's events reference events earlier in it
 
-**Requirements enforce (via CommandRegistry):**
+**Requirements enforce (via commands' `requires`):**
 - ✅ Negatives and current state — "still in the network", "this assertion stands", "the project is paused", "its current name". Each is defined **once**, in `packages/commands/src/lineage.ts` (a `{ filters, fold }` pair: `inNetwork`, `directionInNetwork`, `assertionStands` / `standing`, `projectStanding`, `latestAttribute`, `currentTrace`); a requirement or handler uses the fold, never re-derives the fact
 - ✅ Uniqueness — Segment names unique within a zone
 - ✅ Cardinality — Min/max constraints on collections
@@ -411,7 +411,7 @@ qualifiers.
 
 ## Command Definition Guide
 
-Commands are defined in `commands.ts`, each one definition object from the registry's kit (`Model.kit(registry)`), and added to the one `CommandRegistry`. Each command produces one or more events.
+Commands are defined in `commands.ts`, each one definition object from the registry's kit (`Model.kit(registry)`), and listed once in the model (`Model.make(name, { events, commands: [...], queries })`). Each command produces one or more events.
 
 ### Command Structure
 
@@ -515,7 +515,7 @@ Requirements are reusable validators for payload-based business rules.
 #### Defining a Requirement
 
 ```typescript
-export const TerminalNameIsUnique = Requirement.make(cmdRegistry, "TerminalNameIsUnique", {
+export const TerminalNameIsUnique = Requirement.make(registry, "TerminalNameIsUnique", {
     otherwise: Requirement.refuse("TerminalNameTaken", "A terminal with this name already exists in the network model."),
     description: "Terminal name must be unique within a network model.",
   })
@@ -526,10 +526,10 @@ export const TerminalNameIsUnique = Requirement.make(cmdRegistry, "TerminalNameI
     })
   )
   .filters(({ nameEn, networkModelId }) => ({
-    conflicting: Filter.tag(cmdRegistry.eventRegistry, "TerminalDocumented")
+    conflicting: Filter.tag(registry, "TerminalDocumented")
       .where({ nameEn })
       .tracesTo(networkModelId, { anyRole: "NetworkModelCreated" }),
-    archivals: Filter.tag(cmdRegistry.eventRegistry, "TerminalDisproved")
+    archivals: Filter.tag(registry, "TerminalDisproved")
       .tracesTo(networkModelId, { anyRole: "NetworkModelCreated" }),
   }))
   .validate((input, context) =>
@@ -627,4 +627,4 @@ requires: ({ nameEn, networkModelId, terminalId }) => [
 - Event definitions: `events.ts`
 - Command definitions: `commands.ts`
 - Registry: `Registry.define` in `packages/graph-eventstore/src/RegistryDefine.ts`
-- CommandRegistry implementation: `packages/graph-eventstore/src/CommandRegistry.ts`
+- A model's commands and their types (`InputOf`, `ErrorsOf`, …): `packages/graph-eventstore/src/CommandRegistry.ts`

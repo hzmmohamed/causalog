@@ -212,7 +212,7 @@ The rule, as the company model writes it (trimmed to the three events it needs; 
 
 ```ts example
 import { Schema as S } from "effect"
-import { CommandRegistry, Model, Registry } from "graph-eventstore"
+import { Model, Registry } from "graph-eventstore"
 
 export const shipping = Registry.define({
 	Org: {
@@ -262,7 +262,8 @@ export const AssignPackage = Command.make("AssignPackage", {
 		}),
 })
 
-export const commands = new CommandRegistry(shipping).add(AssignPackage)
+// The model lists its commands and queries once.
+export const Shipping = Model.make("Shipping", { events: shipping, commands: [AssignPackage], queries: [CurrentAssignment] })
 ```
 
 What runs when `AssignPackage` is called, in order:
@@ -285,7 +286,7 @@ name (`PackageAssigned`), not a DCB-style label.
 
 `offline: false` says something the other two approaches have no word for: this command must run where it can see
 every concurrent assignment, because two dispatchers deciding offline could each assign the package. The rule that
-states it, `OneAssignmentPerPackage`, is declared `merge: "coordinated"`, and `Verify` checks the two declarations
+states it, `OneAssignmentPerPackage`, is declared `underMerge: "needsCoordination"`, and `Verify` checks the two declarations
 agree (see [Synchronisation and coordination](/sync)).
 
 ## When the model changes

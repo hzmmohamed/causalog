@@ -41,7 +41,7 @@ the event's payload fields and backlinks, appending that one event under the tag
 
 Queries: `CurrentAssignment`, `Scans` and `PackageTimeline` of a package, `CasesAboutScan`, `CasesByDepot` (the cases
 about scans on its couriers' shifts) and `CaseResolution`. Rules: `OneAssignmentPerPackage`, `OneOpenCasePerScan`
-(both coordinated: their commands run online) and `AResolvedCaseStaysResolved`. Everything runs in a browser too:
+(both declared `underMerge: "needsCoordination"`: their commands run online) and `AResolvedCaseStaysResolved`. Everything runs in a browser too:
 `test/browser.test.ts` bundles the day and `Verify.model` for one and runs them without Node. Two lazy imports of
 `node:fs/promises` remain in the bundle, behind options the demo does not use: Verify's rule lock file (`lock:`)
 and the domain map's baseline.

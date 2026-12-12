@@ -395,7 +395,7 @@ describe("Rules under merge (V07)", () => {
 		})
 	)
 
-	it.effect("a coordinated rule that commands all marked offline break fails the check", () =>
+	it.effect("a rule declared to need coordination that commands all marked offline break fails the check", () =>
 		Effect.gen(function* () {
 			const model = library([oneOpenLoanPerBook("needsCoordination"), AReturnedLoanStaysReturned], loanBookAs({ offline: true }))
 			const failure = yield* Effect.flip(Replicas.checkUnderMerge(model, mergeOptions))

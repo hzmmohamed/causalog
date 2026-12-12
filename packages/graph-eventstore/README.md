@@ -231,7 +231,7 @@ flowchart LR
 
 To split a large registry and its command files one file per domain with
 today's API (a domain's block per file, defined together; seam events in the
-linking domain's file; one `CommandRegistry`), see the guide
+linking domain's file; one model listing every command), see the guide
 [One file per domain](./docs/guides/registry-by-domain.md).
 
 ## The three stores
@@ -268,7 +268,7 @@ it may append, and a handler that builds a `DraftEventChain`. A requirement
 is a condition on a query's answer, named once.
 
 ```ts
-import { CommandRegistry, Model, type ErrorsOf, type InputOf } from "graph-eventstore"
+import { Model, type ErrorsOf, type InputOf } from "graph-eventstore"
 
 const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
 
@@ -300,11 +300,11 @@ const LoanBook = Command.make("LoanBook", {
 		}),
 })
 
-// The command registry is an immutable value: `add` returns a new one whose
-// type records the command by name. A name already added does not compile.
-const commands = new CommandRegistry(registry).add(LoanBook)
-type LoanInput = InputOf<typeof commands, "LoanBook"> // { readonly book: EventIdBrand<"BookAdded">; readonly member: … }
-type LoanErrors = ErrorsOf<typeof commands, "LoanBook"> // "BookAlreadyLoaned"
+// The model lists its commands and queries once and holds the commands by
+// name: `Library.commands.LoanBook`. A name listed twice is a `ModelInvalid`.
+const Library = Model.make("Library", { events: registry, commands: [LoanBook], queries: [OpenLoans] })
+type LoanInput = InputOf<typeof Library.commands, "LoanBook"> // { readonly book: EventIdBrand<"BookAdded">; readonly member: … }
+type LoanErrors = ErrorsOf<typeof Library.commands, "LoanBook"> // "BookAlreadyLoaned"
 // EmitsOf<…> is "BookLoaned"; ReplyOf<…> is the `reply` schema's type, `undefined` here.
 ```
 

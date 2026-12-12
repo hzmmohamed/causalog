@@ -130,8 +130,8 @@ The model states this in two places, and `Verify` checks that they agree with ea
 | Declaration | Where | Meaning |
 |---|---|---|
 | `offline: true` or `false` | on a command | whether it may be decided on a replica that cannot reach the others |
-| `merge: "required"` | on a rule | the rule must hold after any merge, whatever runs offline |
-| `merge: "coordinated"` | on a rule | the rule can break under merge; the commands that break it run online |
+| `underMerge: "holds"` | on a rule | the rule must hold after any merge, whatever runs offline |
+| `underMerge: "needsCoordination"` | on a rule | the rule can break under merge; the commands that break it run online |
 
 `Verify.model` (0.1) classifies each `always` and `stable` rule as **holds** or **needs coordination**. It starts
 two replicas from the same setup, runs a branch of commands on each, merges them into a third, and re-checks every
@@ -139,11 +139,11 @@ rule there; then it samples longer schedules on more replicas under a partition.
 counterexample, printed with the same commands run one after the other on a single store, which is what
 coordination would have done instead. The run fails on a **contradiction**:
 
-- a rule declared `merge: "required"` that a merge breaks, or
-- a rule declared `merge: "coordinated"` that the commands marked `offline: true` break on their own.
+- a rule declared `underMerge: "holds"` that a merge breaks, or
+- a rule declared `underMerge: "needsCoordination"` that the commands marked `offline: true` break on their own.
 
-The company declares `OneOpenCasePerScan` as `"coordinated"` and `OpenCase` as `offline: false`, so it passes. The
-demo's last step builds `OfflineCases`, the same model with `OpenCase` offline and the rule declared `"required"`,
+The company declares `OneOpenCasePerScan` as `underMerge: "needsCoordination"` and `OpenCase` as `offline: false`, so it passes. The
+demo's last step builds `OfflineCases`, the same model with `OpenCase` offline and the rule declared `underMerge: "holds"`,
 and `Verify` fails with the two-desk counterexample above
 ([`examples/company/src/Checks.ts`](https://github.com/hzmmohamed/graph-eventstore/blob/main/examples/company/src/Checks.ts)).
 

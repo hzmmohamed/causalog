@@ -310,7 +310,7 @@ export const OneAssignmentPerPackage = Rule.always("OneAssignmentPerPackage", {
 	underMerge: "needsCoordination",
 })
 
-/** A scan has at most one open case. `merge` says how it must fare when replicas merge (`makeOneOpenCasePerScan`). */
+/** A scan has at most one open case. `underMerge` says how it must fare when replicas merge (`makeOneOpenCasePerScan`). */
 export const makeOneOpenCasePerScan = (underMerge: Rule.UnderMerge) =>
 	Rule.always("OneOpenCasePerScan", {
 		over: CasesAboutScan,
@@ -319,7 +319,7 @@ export const makeOneOpenCasePerScan = (underMerge: Rule.UnderMerge) =>
 		underMerge,
 	})
 
-/** OpenCase is online, so the rule is coordinated. */
+/** OpenCase is online, so the rule needs coordination under merge. */
 export const OneOpenCasePerScan = makeOneOpenCasePerScan("needsCoordination")
 
 /** A resolved case stays resolved, and still does after replicas merge. */

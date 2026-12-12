@@ -150,13 +150,13 @@ Checked: every history of up to 3 commands from the setup, each snapshot up to 1
       positions: 78 subscriptions resumed, 28 of them before the tail arrived
 
 Under merge: 10 pairs of branches of up to 1 command from the setup; 4 sampled schedules of 3 replicas (partition {r0, r1} | {r2}, healed) re-checked after convergence
-  ✗ OneOpenLoanPerBook          always, coordinated: needs coordination
+  ✗ OneOpenLoanPerBook          always (underMerge: needsCoordination): needs coordination
       common past   BookAdded ba1 · MemberRegistered mr1 · MemberRegistered mr2
       replica A     LoanBook {"book":ba1,"member":mr1}  → BookLoaned bl1    OpenLoans {"book":ba1} = 1
       replica B     LoanBook {"book":ba1,"member":mr2}  → BookLoaned bl2    OpenLoans {"book":ba1} = 1
       merged        OpenLoans {"book":ba1} = 2
       On one store, replica A's commands then replica B's: LoanBook {"book":ba1,"member":mr2} is refused (BookAlreadyLoaned).
-  ✓ AReturnedLoanStaysReturned  stable, required: holds under merge
+  ✓ AReturnedLoanStaysReturned  stable (underMerge: holds): holds under merge
 
 Reached
   ✓ ABookCanBeLoaned  LoanBook {book: #0, member: #0}
@@ -211,8 +211,8 @@ Passed: every check was done and held.
   not solved for; the report lists that under *Assumed*.
 - **Under merge.** It decides commands on separate replicas, merges them, and re-checks each rule.
   `OneOpenLoanPerBook` breaks there, with the counterexample, and passes only because it is declared
-  `merge: "coordinated"` (`LoanBook` is online-only). `AReturnedLoanStaysReturned` holds under merge, as its
-  `merge: "required"` declares. Alchemy's verification has no counterpart: its manual declares local copies, and
+  `underMerge: "needsCoordination"` (`LoanBook` is online-only). `AReturnedLoanStaysReturned` holds under merge, as its
+  `underMerge: "holds"` declares. Alchemy's verification has no counterpart: its manual declares local copies, and
   devices that decide offline, out of scope.
 - **Order-independence** of each query a rule reads (`OpenLoans`, `LoanStatus`), over the legal orders of
   generated histories.
