@@ -263,7 +263,8 @@ export const AssignPackage = Command.make("AssignPackage", {
 })
 
 // The model lists its commands and queries once.
-export const Shipping = Model.make("Shipping", { events: shipping, commands: [AssignPackage], queries: [CurrentAssignment] })
+const Shipping = Model.make("Shipping", { events: shipping, commands: [AssignPackage], queries: [CurrentAssignment] })
+void Shipping
 ```
 
 What runs when `AssignPackage` is called, in order:
