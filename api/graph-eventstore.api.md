@@ -17,6 +17,7 @@ Source: `src/index.ts` · 178 exports
 | `AnswerOf` | type | `src/Query.ts` |
 | `AnyBoundRequirement` | type | `src/CommandRegistry.ts` |
 | `AnyCommandDefinition` | type | `src/CommandRegistry.ts` |
+| `AnyCommands` | type | `src/CommandRegistry.ts` |
 | `AnyTypedPathAgreement` | type | `src/PathAgreement.ts` |
 | `AppendResult` | type | `src/EventStore.ts` |
 | `BacklinkMigrationError` | class | `src/StoreErrors.ts` |
@@ -37,9 +38,9 @@ Source: `src/index.ts` · 178 exports
 | `CommandInfrastructureError` | type | `src/CommandBuilder.ts` |
 | `CommandLimits` | interface | `src/CommandBuilder.ts` |
 | `CommandName` | type | `src/CommandRegistry.ts` |
-| `CommandRegistry` | class | `src/CommandRegistry.ts` |
 | `CommandSuccess` | interface | `src/CommandBuilder.ts` |
 | `Commands` | namespace | `src/Commands.ts` |
+| `CommandsByName` | type | `src/CommandRegistry.ts` |
 | `CommandsOf` | type | `src/CommandRegistry.ts` |
 | `ContentAddressMismatch` | class | `src/StoreErrors.ts` |
 | `DEFAULT_REQUIREMENT_CONCURRENCY` | const | `src/CommandBuilder.ts` |
@@ -98,7 +99,6 @@ Source: `src/index.ts` · 178 exports
 | `MaterializedContext` | type | `src/CommandRegistry.ts` |
 | `MissingCausalParent` | class | `src/StoreErrors.ts` |
 | `Model` | namespace | `src/Model.ts` |
-| `NewCommandName` | type | `src/CommandRegistry.ts` |
 | `OccurredAtWindow` | interface | `src/LineageEventFilter.ts` |
 | `OnUndecodable` | type | `src/EventStore.ts` |
 | `OptimisticLockError` | class | `src/StoreErrors.ts` |
