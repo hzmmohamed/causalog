@@ -55,10 +55,7 @@ const OneCourier = Command.record("CourierOnboarded", {
 	offline: false,
 	requires: (input) => [RoomForACourier.for({ depot: input.depot })],
 })
-export const refusals: "DepotFull" = null as unknown as ErrorsOf<
-	CommandRegistry<typeof depots, { readonly CourierOnboarded: typeof OneCourier }>,
-	"CourierOnboarded"
->
+export const refusals: "DepotFull" = null as unknown as ErrorsOf<{ readonly CourierOnboarded: typeof OneCourier }, "CourierOnboarded">
 Command.record("CourierOnboarded", {
 	offline: false,
 	// @ts-expect-error -- a field the input does not have
