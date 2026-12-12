@@ -411,87 +411,76 @@ qualifiers.
 
 ## Command Definition Guide
 
-Commands are defined in `commands.ts` using the `CommandRegistry`. Each command produces one or more events.
+Commands are defined in `commands.ts`, each one definition object from the registry's kit (`Model.kit(registry)`), and added to the one `CommandRegistry`. Each command produces one or more events.
 
 ### Command Structure
 
 ```typescript
-cmdRegistry.registerCommand(
-  cmdRegistry
-    .defineCommand("CreateTerminal", {
-      version: "1.0.0",
-      summary: "Creates a new terminal in the network model",
-    })
-    .withInput(
-      S.Struct({
-        nameEn: S.NonEmptyTrimmedString,
-        networkModelId: eventIdSchema(cmdRegistry.eventRegistry, "NetworkModelCreated"),
-        // ... other fields
+const { Command, Id } = Model.kit(registry)
+
+export const CreateTerminal = Command.make("CreateTerminal", {
+  description: "Creates a new terminal in the network model.",
+  offline: false,
+  input: {
+    nameEn: S.NonEmptyTrimmedString,
+    networkModelId: Id.existing("NetworkModelCreated"),
+    // ... other fields
+  },
+  requires: ({ nameEn, networkModelId }) => [TerminalNameIsUnique.for({ nameEn, networkModelId })],
+  emits: ["TerminalDocumented"],
+  handle: (input, chain) =>
+    Effect.gen(function* () {
+      const actor = yield* AppActor
+      return chain.add("terminal", {
+        tag: "TerminalDocumented",
+        payload: { nameEn: input.nameEn, ... },
+        backlinks: {
+          networkModel: input.networkModelId,
+          actorAccountCreation: actor.accountId,
+        },
       })
-    )
-    .emits(["TerminalDocumented"])
-    .require("uniqueness", TerminalNameIsUnique, ({ nameEn, networkModelId }) => ({
-      nameEn,
-      networkModelId,
-    }))
-    .uses(AppActor)
-    .handlerEffect(({ payload }, chain) =>
-      Effect.gen(function* () {
-        const actor = yield* AppActor
-        return chain.add("terminal", {
-          tag: "TerminalDocumented",
-          payload: { nameEn: payload.nameEn, ... },
-          backlinks: {
-            networkModel: payload.networkModelId,
-            actorAccountCreation: actor.accountId,
-          },
-        })
-      })
-    )
-)
+    }),
+})
 ```
+
+**Required:** `description`, `offline`, `input`, `emits`, `handle`. **Optional:** `requires` (default: none), `reads`, `advisory`, `reply`, `retryOnConflict`, `limits`.
 
 ### Key Command Patterns
 
-#### 1. Input Schema with Event ID References
+#### 1. Input Fields with Event ID References
 
-Use `eventIdSchema(registry, tag)` (from `graph-eventstore`) to reference parent entities; decoding it reads the store, so it needs `EventStoreReader` in context:
+Use `Id.existing(tag)` (from the kit) to reference parent entities; decoding it reads the store, so it needs `EventStoreReader` in context (the pipeline provides it). `Id(tag)` is a typed id that looks nothing up, for query parameters:
 
 ```typescript
-.withInput(
-  S.Struct({
-    terminalId: eventIdSchema(cmdRegistry.eventRegistry, "TerminalDocumented"),
-    networkModelId: eventIdSchema(cmdRegistry.eventRegistry, "NetworkModelCreated"),
-  })
-)
+input: {
+  terminalId: Id.existing("TerminalDocumented"),
+  networkModelId: Id.existing("NetworkModelCreated"),
+},
 ```
 
 This ensures type-safe references to existing entities.
 
 #### 2. Declaring Emitted Events
 
-Always declare which events the command can emit:
+Always declare which events the command can emit; appending another does not compile:
 
 ```typescript
-.emits(["TerminalDocumented"])
+emits: ["TerminalDocumented"],
 // Or multiple events:
-.emits(["NetworkModelCreated", "NetworkSurveyProjectCreated"])
+emits: ["NetworkModelCreated", "NetworkSurveyProjectCreated"],
 ```
 
 #### 3. The Actor for Actor Backlinks
 
 The acting user comes from the `Actor` service, whose value type the
-application declares; the host provides it per request. A command declares it
-with `.uses(…)` and the handler reads it with `yield*`; requirements never see
-it.
+application declares; the host provides it per request. A command's `handle`
+reads it with `yield*` (or `Effect.service`), which adds it to what running the
+command needs; requirements never see it.
 
 ```typescript
 import { Actor } from "graph-eventstore"
 
 const AppActor = Actor.Service<{ readonly accountId: EventIdBrand<"UserAccountCreated"> }>()
-
-// …
-.uses(AppActor)
 
 // The host, per request:
 command.execute(input).pipe(Effect.provideService(AppActor, { accountId }))
@@ -502,22 +491,21 @@ command.execute(input).pipe(Effect.provideService(AppActor, { accountId }))
 When a command emits multiple related events, use the chain builder:
 
 ```typescript
-.handlerEffect(({ payload }, chain) =>
+handle: (input, chain) =>
   Effect.gen(function* () {
     const actor = yield* AppActor
     return chain
       .add("networkModel", {
         tag: "NetworkModelCreated",
-        payload: { city: payload.city },
-        backlinks: { organizationCreation: payload.organizationId, actorAccountCreation: actor.accountId },
+        payload: { city: input.city },
+        backlinks: { organizationCreation: input.organizationId, actorAccountCreation: actor.accountId },
       })
       .add("project", (ctx) => ({
         tag: "NetworkSurveyProjectCreated",
-        payload: { name: payload.name },
+        payload: { name: input.name },
         backlinks: { networkModelCreation: ctx.refs.networkModel, actorAccountCreation: actor.accountId },
       }))
-  })
-)
+  }),
 ```
 
 ### Requirement Definition
@@ -605,16 +593,13 @@ return activeTrips === 0
 ### Using Requirements in Commands
 
 ```typescript
-.require("uniqueness", TerminalNameIsUnique, ({ nameEn, networkModelId }) => ({
-  nameEn,
-  networkModelId,
-}))
-.require("notArchived", TerminalIsNotArchived, ({ terminalId }) => ({
-  terminalId,
-}))
+requires: ({ nameEn, networkModelId, terminalId }) => [
+  TerminalNameIsUnique.for({ nameEn, networkModelId }),
+  TerminalIsNotArchived.for({ terminalId }),
+],
 ```
 
-The third argument maps command input to requirement input.
+`requires` maps the command's input to each requirement's input. The list is the same for every input (the library reads it once, when the command is defined); only the parameters differ.
 
 ### What Requirements Should Check
 
@@ -630,9 +615,9 @@ The third argument maps command input to requirement input.
 ### Adding a New Command — Checklist
 
 1. **Command name is imperative?** `CreateTerminal`, `ArchiveZone`, not `TerminalCreated`
-2. **Version and summary provided?** For documentation
-3. **Input uses event IDs for references?** `eventIdSchema(registry, "...")`
-4. **Emitted events declared?** `.emits([...])`
+2. **Description provided?** One sentence: the OpenAPI operation's and the MCP tool's description
+3. **Input uses event IDs for references?** `Id.existing("...")`
+4. **Emitted events declared?** `emits: [...]`
 5. **Requirements defined and required?** For uniqueness, cardinality, state
 6. **User data provided?** For the `actorAccountCreation` backlink
 7. **Handler returns correct event structure?** Tag, payload, backlinks

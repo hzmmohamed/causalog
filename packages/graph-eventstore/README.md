@@ -260,61 +260,75 @@ it on the 0.1 store contract.
 > returns connections to the pool between transactions and silently drops
 > the `LISTEN` registration.
 
-## Commands and requirements (`CommandRegistry`)
+## Commands and requirements
 
-A `CommandRegistry` wraps the event registry and gives you declarative
-commands: an input schema, named `.require(...)` requirements (reusable,
-each its own lineage-filtered read), and a handler that
-builds a `DraftEventChain`.
+A command is one definition object from the registry's kit: its input (plain
+fields; the library makes the struct), the requirements it checks, the tags
+it may append, and a handler that builds a `DraftEventChain`. A requirement
+is a condition on a query's answer, named once.
 
 ```ts
-import { CommandRegistry, Requirement, type ErrorsOf, type InputOf } from "graph-eventstore"
+import { CommandRegistry, Model, type ErrorsOf, type InputOf } from "graph-eventstore"
 
-const cmdRegistry = new CommandRegistry(registry)
+const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
 
-const BookIsAvailable = Requirement.make(cmdRegistry, "BookIsAvailable", {
-		otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
-		description: "The book has no open loan.",
-	})
-	.input(S.Struct({ book: S.String }))
-	.filters(({ book }) => ({ loans: openLoansForBook(book) }))
-	.validate((_input, context) =>
-		Effect.gen(function* () {
-			const rows = yield* Stream.runCollect(context.loans)
-			return rows.length === 0 // true passes, false (or a Requirement.Refused) rejects
-		})
-	)
+const OpenLoans = Query.make("OpenLoans", {
+	description: "A book's open loans.",
+	params: { book: Id("BookAdded") },
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.count(),
+})
 
-const loanBookCmd = cmdRegistry
-	.defineCommand("LoanBook", { version: "1.0.0" })
-	.withInput(S.Struct({ book: S.String, member: S.String }))
-	.emits(["BookLoaned"])
-	.require("available", BookIsAvailable, (p) => ({ book: p.book }))
-	.handler(({ payload }, chain) =>
+const BookIsAvailable = Requirement.make("BookIsAvailable", {
+	over: OpenLoans,
+	holds: (loans) => loans === 0,
+	otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
+})
+
+const LoanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member; refused if the book is on loan.",
+	offline: false,
+	// `Id.existing(tag)` decodes only an id of an event of that tag the store holds.
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	requires: (input) => [BookIsAvailable.for({ book: input.book })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
 		chain.add("loan", {
 			tag: "BookLoaned",
 			payload: {},
-			backlinks: { book: payload.book, member: payload.member },
-		})
-	)
-	.build()
+			backlinks: { book: input.book, member: input.member },
+		}),
+})
 
 // The command registry is an immutable value: `add` returns a new one whose
 // type records the command by name. A name already added does not compile.
-const commands = cmdRegistry.add(loanBookCmd)
-type LoanInput = InputOf<typeof commands, "LoanBook"> // { readonly book: string; readonly member: string }
+const commands = new CommandRegistry(registry).add(LoanBook)
+type LoanInput = InputOf<typeof commands, "LoanBook"> // { readonly book: EventIdBrand<"BookAdded">; readonly member: … }
 type LoanErrors = ErrorsOf<typeof commands, "LoanBook"> // "BookAlreadyLoaned"
-// EmitsOf<…> is "BookLoaned"; ReplyOf<…> is the `.reply(schema)` type, `undefined` here.
+// EmitsOf<…> is "BookLoaned"; ReplyOf<…> is the `reply` schema's type, `undefined` here.
 ```
 
-A command may `.require` a requirement defined against another registry
-(a rule one domain owns over its own tags): it runs over the one store, and
-its context in the handler is typed by the requirement's registry.
+**Required:** `description` (the OpenAPI operation's and the MCP tool's),
+`offline` (may it be decided on a replica that cannot reach the others?),
+`input`, `emits`, `handle`. **Optional:** `requires` (default: none), `reads`
+(other events the handler reads, by key), `advisory`, `reply`,
+`retryOnConflict`, `limits`. `handle` returns the chain, or an Effect of it
+when it reads a service (`Effect.service(Actor)`); the service then joins
+what running the command needs. Appending a tag outside `emits` does not
+compile.
+
+`requires` is a function of the input, but **its list is the same for every
+input; only the parameters differ**: the library calls it once, when the
+command is defined, to read the requirements' names (the Api documents a
+command's refusals from them), and a run whose list differs dies with a
+defect naming the command. A requirement from another domain's kit may be
+listed too (a rule one domain owns over its own tags): it runs over the one
+store.
 
 A requirement's filtered reads are **deduplicated and memoized** within one
-command execution: two requirements (or a requirement and a `.query()`)
+command execution: two requirements (or a requirement and a `reads` entry)
 that read the same lineage filter read it once, not twice. Requirements only
-ever see the command's **payload** plus whatever their filters pull from the
+ever see the command's **input** plus whatever their filters pull from the
 store — this is the rule of thumb for the whole library: _if it's about
 event relationships, the DAG enforces it; if it's about payload contents,
 a requirement enforces it._ A backlink guarantees its parent event exists,

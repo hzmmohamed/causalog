@@ -23,11 +23,10 @@
  * failure 503. A defect answers 500 with no detail; its cause is logged on
  * the server.
  *
- * A query's `description` (`Query.make(name, { description, … })`), or a
- * `description` annotation on a command's input schema, is its operation's
- * description in the document:
- *
- *     .withInput(S.Struct({ book: S.String, member: S.String }).annotate({ description: "Loan a book to a member." }))
+ * A query's or a command's `description` (`Query.make(name, { description, … })`,
+ * `Command.make(name, { description, … })`, which sets it as the input
+ * schema's `description` annotation) is its operation's description in the
+ * document.
  *
  * The request-context middleware of the `Api` (`Api.withRequestContext`)
  * runs for every endpoint, with the request's HTTP headers.

@@ -88,7 +88,7 @@ export const BookIsAvailable = Requirement.make("BookIsAvailable", {
 	holds: (loans) => loans.length === 0,
 	otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
 })
-export const LoanBook = Command.make("LoanBook", { version: "1.0.0" }) /* … */ .build()
+export const LoanBook = Command.make("LoanBook", { description: "Loans a book to a member.", offline: false, /* input, requires, emits, handle */ })
 export const lendingQueries = [OpenLoans] as const
 ```
 

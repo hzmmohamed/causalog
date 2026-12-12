@@ -2,8 +2,8 @@
  * The `Actor` service: who is running a command (DR-29).
  *
  * In 0.1 the library ships only the key; the application declares the value
- * type with `Actor.Service<A>()`. A command declares it with `.uses(…)` and
- * its handler reads it with `yield*`; the command pipeline provides it to the
+ * type with `Actor.Service<A>()`. A command's `handle` reads it with
+ * `Effect.service(…)` (or `yield*`), which declares it; the command pipeline provides it to the
  * handler and removes it from the environment of requirements, which never
  * read the actor. A missing actor is a compile error, not a default: a command
  * that uses it has `Actor.Identifier` in its `execute` environment.
@@ -20,18 +20,17 @@
  *
  * const AppActor = Actor.Service<{ readonly userId: string }>()
  *
- * const openCase = registry
- *   .defineCommand("OpenCase", {})
- *   .withInput(S.Struct({ title: S.String }))
- *   .emits(["CaseOpened"])
- *   .uses(AppActor)
- *   .handlerEffect((_input, chain) =>
+ * const openCase = Command.make("OpenCase", {
+ *   description: "Opens a case, by the actor.",
+ *   offline: true,
+ *   input: { title: S.String },
+ *   emits: ["CaseOpened"],
+ *   handle: (_input, chain) =>
  *     Effect.gen(function* () {
  *       const actor = yield* AppActor
  *       return chain.add("case", { tag: "CaseOpened", payload: { by: actor.userId }, backlinks: {} })
- *     })
- *   )
- *   .build()
+ *     }),
+ * })
  *
  * openCase.execute({ title: "…" }).pipe(Effect.provideService(AppActor, { userId: "u-1" }))
  * ```
