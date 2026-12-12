@@ -45,7 +45,7 @@ import { DraftEventChain } from "../../../../graph-eventstore/src/DraftEventChai
 import * as Registry from "../../../../graph-eventstore/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../graph-eventstore/src/EventStore.js"
 import type { UndecodableEvent } from "../../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../../Layers.js"
+import { Postgres } from "../../index.js"
 import { makeLineageEventFilter } from "../../../../graph-eventstore/src/LineageEventFilter.js"
 import { RelationalProjector } from "../../../../graph-eventstore/src/RelationalProjector.js"
 import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
@@ -137,7 +137,7 @@ const withHistory = <A, E, R>(body: (written: Written) => Effect.Effect<A, E, R>
 			(table) =>
 				Effect.scoped(
 					Effect.gen(function* () {
-						const written = yield* Layer.build(PostgresStoreLayer(writer, { tableName: table }))
+						const written = yield* Layer.build(Postgres.layer(writer, { tableName: table }))
 						const result = yield* Effect.provide(
 							Effect.flatMap(EventStore, (s) => s.append(history)),
 							written
@@ -147,7 +147,7 @@ const withHistory = <A, E, R>(body: (written: Written) => Effect.Effect<A, E, R>
 						`.withoutTransform
 						const seq = (id: string) =>
 							Number(seqs.find((r) => r.id === id)?.sequence_number ?? Number.NaN)
-						const store = yield* Layer.build(PostgresStoreLayer(reader, { tableName: table }))
+						const store = yield* Layer.build(Postgres.layer(reader, { tableName: table }))
 						const ids = result.namedIds as Written["ids"]
 						return yield* body({ ids, seq, head: seq(ids.gone), store })
 					})

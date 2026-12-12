@@ -10,7 +10,7 @@ import { Cause, Effect, Exit, Schema as S, Stream } from "effect"
 import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore, EventStoreReader, EventStoreWriter } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { StoreRegistryMismatch } from "../StoreErrors.js"
 
@@ -56,7 +56,7 @@ describe("EventStore.for(registry)", () => {
 
 			// @ts-expect-error -- a tag the registry does not declare
 			store.getById(namedIds.book, "MemberRegistered")
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("refuses a chain with an unfilled input slot at the argument", () =>
@@ -77,7 +77,7 @@ describe("EventStore.for(registry)", () => {
 			const { namedIds } = yield* store.append(seed)
 			const appended = yield* store.append(open.provide({ book: namedIds.book }))
 			expect(appended.insertedIds).toHaveLength(1)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("is the instance the layer provides, and so are the typed views", () =>
@@ -91,14 +91,14 @@ describe("EventStore.for(registry)", () => {
 			const book = yield* reader.getById(namedIds.book, "BookAdded")
 			expectTypeOf(book.payload).toEqualTypeOf<{ readonly title: string }>()
 			expect(book.payload.title).toBe("Seeing Like a State")
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("accepts an `{ events }` view of the registry and a store opened with the view", () =>
 		Effect.gen(function* () {
 			const sealed = { events: registry.events }
-			const a = yield* EventStore.for(sealed).pipe(Effect.provide(InMemoryStoreLayer(registry)))
-			const b = yield* EventStore.for(registry).pipe(Effect.provide(InMemoryStoreLayer(sealed)))
+			const a = yield* EventStore.for(sealed).pipe(Effect.provide(Memory.layer(registry)))
+			const b = yield* EventStore.for(registry).pipe(Effect.provide(Memory.layer(sealed)))
 			expect(a.registry).toBe(registry)
 			expect(b.registry).toBe(sealed)
 		})
@@ -107,7 +107,7 @@ describe("EventStore.for(registry)", () => {
 	it.effect("is a defect for a registry with an event the store does not declare the same way", () =>
 		Effect.gen(function* () {
 			// `other` declares `BookAdded` with its own definition.
-			const exit = yield* Effect.exit(EventStore.for(other).pipe(Effect.provide(InMemoryStoreLayer(registry))))
+			const exit = yield* Effect.exit(EventStore.for(other).pipe(Effect.provide(Memory.layer(registry))))
 			expect(Exit.isFailure(exit)).toBe(true)
 			if (Exit.isFailure(exit)) {
 				const defect = Cause.squash(exit.cause)
@@ -115,7 +115,7 @@ describe("EventStore.for(registry)", () => {
 				expect((defect as StoreRegistryMismatch).service).toBe("EventStore")
 			}
 			const reader = yield* Effect.exit(
-				EventStoreReader.for(registry).pipe(Effect.provide(InMemoryStoreLayer(other)))
+				EventStoreReader.for(registry).pipe(Effect.provide(Memory.layer(other)))
 			)
 			expect(Exit.isFailure(reader)).toBe(true)
 		})

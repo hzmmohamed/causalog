@@ -43,7 +43,7 @@
  */
 import { EventStore, Filter, Sequenced } from "graph-eventstore"
 import { sequenceOf } from "graph-eventstore/internal"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { SyncInbox } from "../internal/coreSource.js"
 import type { SealedEventRegistry } from "graph-eventstore"
 import type { AnyRule, FetchEventResponse, Kind, Merge } from "../internal/coreSource.js"
@@ -289,7 +289,7 @@ export const make = (
 		if (!Number.isInteger(k) || k < 1) return yield* Effect.die(new RangeError(`Replicas: ${k} replicas`))
 		const eventRegistry = registry.eventRegistry
 		const stores = yield* Effect.forEach(Array.from({ length: k }), () =>
-			Effect.map(Layer.build(InMemoryStoreLayer(eventRegistry)), (context) => Layer.succeedContext(context))
+			Effect.map(Layer.build(Memory.layer(eventRegistry)), (context) => Layer.succeedContext(context))
 		)
 		const parkedAt: Array<Map<string, FetchEventResponse>> = stores.map(() => new Map())
 		const steps: Array<Step> = []

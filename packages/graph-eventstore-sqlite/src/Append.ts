@@ -79,7 +79,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 		readonly instanceId: string
 		readonly writes: Writes
 		readonly checkConflicts: Reads<Reg>["checkConflicts"]
-		readonly commutativityReader: Caches<Reg>["commutativityReader"]
+		readonly agreementReader: Caches<Reg>["agreementReader"]
 		readonly transactionMigrator: Caches<Reg>["transactionMigrator"]
 		readonly latestSequenceNumber: Effect.Effect<number, PersistedStorageError>
 	}
@@ -97,7 +97,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 	const {
 		instanceId,
 		checkConflicts,
-		commutativityReader,
+		agreementReader,
 		transactionMigrator,
 		latestSequenceNumber,
 	} = deps
@@ -187,7 +187,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 				// Materialised into `backlink_paths` (layout 4), for role paths.
 				backlinkPaths: true,
 				derivePending: transactionMigrator.derivePending,
-				commutativity: commutativityReader,
+				agreements: agreementReader,
 			})
 			const ids = events.map((event) => event.id)
 

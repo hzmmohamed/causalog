@@ -6,17 +6,17 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Layer, Stream } from "effect"
 import * as fc from "fast-check"
 import { EventStore } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../index.js"
 import * as History from "../laws/History.js"
 
 import type { SealedEventRegistry } from "graph-eventstore"
 
-runConformance("in-memory store", InMemoryStoreLayer, everyCapability, [], (registry) => InMemoryStoreLayer(registry))
+runConformance("in-memory store", Memory.layer, everyCapability, [], (registry) => Memory.layer(registry))
 
 describe("in-memory store: differential", () => {
-	runDifferential("in-memory store", (registry) => InMemoryStoreLayer(registry))
+	runDifferential("in-memory store", (registry) => Memory.layer(registry))
 })
 
 /** The memory store with its reads changed by `change`: a store that diverges, for the test to catch. */
@@ -30,7 +30,7 @@ const divergent = (change: <A>(read: ReadonlyArray<A>) => ReadonlyArray<A>) => (
 					Stream.fromIterableEffect(Effect.map(Stream.runCollect(stream), (all) => change(all)))
 				)) as unknown as typeof store.query,
 		}))
-	).pipe(Layer.provide(InMemoryStoreLayer(registry)))
+	).pipe(Layer.provide(Memory.layer(registry)))
 
 describe("the differential test catches a divergent store", () => {
 	// Histories with at least one backlink, so order and parents can differ.
@@ -55,5 +55,5 @@ describe("the differential test catches a divergent store", () => {
 		})
 	)
 
-	it.effect("the memory store itself", () => compare((registry) => InMemoryStoreLayer(registry), plan))
+	it.effect("the memory store itself", () => compare((registry) => Memory.layer(registry), plan))
 })

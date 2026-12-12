@@ -4,7 +4,7 @@
 [`docs/architecture/target-api.md`](../../../../docs/architecture/target-api.md) (Identity, HR, Assets, Shipping,
 Cases, then Fleet, Depots, Billing, Customs, Routing…) scaled to N tags in D domains with RouteLab's counts (6% of
 tags in a root domain, 80% of events with an `actor` backlink to it, 2.1 backlinks a tag, a quarter of the rest
-crossing domains, one union in ten, 3–8 payload fields of ten kinds, commutativity rules on about 17% of tags,
+crossing domains, one union in ten, 3–8 payload fields of ten kinds, path agreements on about 17% of tags,
 three commands per four tags, one in five deciding (a requirement over a query) and the rest recording a plain fact; RouteLab's registry
 itself stays out, DR-17), in one of three definition styles (`chained`: today's `.add`; `literal`: the library's
 `Registry.define({...})` (AE02), every tag with its `oneFactPer` — `"content"` with its `actor` backlink, else

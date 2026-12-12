@@ -4,7 +4,7 @@
 // the document alone (path and body schema) is answered as the document says.
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect } from "effect"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { Api, Http } from "../index.js"
 import { library, LibraryActor, libraryRegistry } from "./fixture.js"
@@ -23,7 +23,7 @@ const LibraryApi = Api.withRequestContext(
 
 /** A web `fetch` serving `LibraryApi` over plain HTTP against a fresh store, disposed with the scope. */
 const serve = Effect.gen(function* () {
-	const web = Http.toWebHandler(LibraryApi, InMemoryStoreLayer(libraryRegistry))
+	const web = Http.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
 	yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 	const call = (method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
 		Effect.promise(async () => {

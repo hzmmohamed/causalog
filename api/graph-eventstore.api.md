@@ -17,7 +17,7 @@ Source: `src/index.ts` · 181 exports
 | `AnswerOf` | type | `src/Query.ts` |
 | `AnyBoundRequirement` | type | `src/CommandRegistry.ts` |
 | `AnyCommandDefinition` | type | `src/CommandRegistry.ts` |
-| `AnyTypedCommutativityRule` | type | `src/CommutativityPath.ts` |
+| `AnyTypedPathAgreement` | type | `src/PathAgreement.ts` |
 | `AppendResult` | type | `src/EventStore.ts` |
 | `BacklinkMigrationError` | class | `src/StoreErrors.ts` |
 | `BacklinkMigrationSpec` | interface | `src/BacklinkMigration.ts` |
@@ -41,8 +41,6 @@ Source: `src/index.ts` · 181 exports
 | `CommandRegistry` | class | `src/CommandRegistry.ts` |
 | `CommandSuccess` | interface | `src/CommandBuilder.ts` |
 | `CommandsOf` | type | `src/CommandRegistry.ts` |
-| `CommutativityRule` | type | `src/CommutativityPath.ts` |
-| `CommutativityViolationError` | class | `src/StoreErrors.ts` |
 | `ContentAddressMismatch` | class | `src/StoreErrors.ts` |
 | `DEFAULT_REQUIREMENT_CONCURRENCY` | const | `src/CommandBuilder.ts` |
 | `DefinedRegistry` | interface | `src/RegistryDefine.ts` |
@@ -107,8 +105,10 @@ Source: `src/index.ts` · 181 exports
 | `OptionalBacklink` | type | `src/EventRegistry.ts` |
 | `OptionalBacklinkKeys` | type | `src/EventRegistry.ts` |
 | `Parents` | type | `src/Event.ts` |
-| `PathBuilder` | type | `src/CommutativityPath.ts` |
-| `PathStep` | type | `src/CommutativityPath.ts` |
+| `PathAgreement` | type | `src/PathAgreement.ts` |
+| `PathAgreementViolated` | class | `src/StoreErrors.ts` |
+| `PathBuilder` | type | `src/PathAgreement.ts` |
+| `PathStep` | type | `src/PathAgreement.ts` |
 | `PayloadNotCanonical` | class | `src/EventHash.ts` |
 | `PendingChainsOptions` | interface | `src/PendingChains.ts` |
 | `PersistedStorageError` | class | `src/StoreErrors.ts` |
@@ -154,7 +154,7 @@ Source: `src/index.ts` · 181 exports
 | `SubscribeFrom` | type | `src/Position.ts` |
 | `SubscribeOptions` | interface | `src/Position.ts` |
 | `TagsOfFilter` | type | `src/LineageEventFilter.ts` |
-| `TypedCommutativityRule` | type | `src/CommutativityPath.ts` |
+| `TypedPathAgreement` | type | `src/PathAgreement.ts` |
 | `UndeclaredEventEmitted` | class | `src/CommandBuilder.ts` |
 | `UndecodableEvent` | class | `src/EventStore.ts` |
 | `UndecodableReason` | type | `src/EventStore.ts` |
@@ -202,7 +202,6 @@ Source: `src/internal/index.ts` · 74 exports · internal (not public API, not b
 | `AppendOptions` | interface | `src/EventStore.ts` |
 | `AppendableChain` | type | `src/EventStore.ts` |
 | `BacklinkMigrator` | interface | `src/BacklinkMigration.ts` |
-| `CommutativityReader` | interface | `src/AppendChecks.ts` |
 | `DeprecationInfo` | interface | `src/EventRegistry.ts` |
 | `EventChain` | namespace + type | `src/EventChain.ts` |
 | `FetchEventResponse` | type | `src/SyncPorts.ts` |
@@ -215,6 +214,7 @@ Source: `src/internal/index.ts` · 74 exports · internal (not public API, not b
 | `MigrationRun` | interface | `src/Migrations.ts` |
 | `MigrationStep` | interface | `src/Migrations.ts` |
 | `ParamsOf` | type | `src/Query.ts` |
+| `PathAgreementReader` | interface | `src/AppendChecks.ts` |
 | `PendingMeta` | interface | `src/PendingChains.ts` |
 | `PersistedEvent` | type | `src/EventChain.ts` |
 | `RawEventRecord` | interface | `src/Event.ts` |
@@ -279,7 +279,7 @@ Source: `src/memory.ts` · 1 exports
 
 | Name | Kind | Source |
 |---|---|---|
-| `InMemoryStoreLayer` | const | `src/EventStoreMemory.ts` |
+| `Memory` | namespace | `src/MemoryLayer.ts` |
 
 ## Error catalogue
 
@@ -289,7 +289,6 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 |---|---|---|---|
 | `BacklinkMigrationError` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `ChainExecutionError` | `Schema.TaggedError` | `src/DraftEventChain.ts` | `.` |
-| `CommutativityViolationError` | `Data.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `ContentAddressMismatch` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `DeprecatedEventEmitted` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `EventDeletionRefused` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
@@ -299,6 +298,7 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `InvalidBacklinkTag` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `MissingCausalParent` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `OptimisticLockError` | `Data.TaggedError` | `src/StoreErrors.ts` | `.` |
+| `PathAgreementViolated` | `Data.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `PayloadNotCanonical` | `Schema.TaggedError` | `src/EventHash.ts` | `.` |
 | `PersistedStorageError` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `PositionAhead` | `Schema.TaggedError` | `src/Position.ts` | `.` |

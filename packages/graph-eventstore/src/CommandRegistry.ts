@@ -81,8 +81,8 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 }
 
 /**
- * LAYER 1: The Base Blueprint
- * Defined once, against the registry whose tags its filters name: from a
+ * A requirement, as written: a condition a command's input must meet against
+ * the store before the command appends. Defined once, against the registry whose tags its filters name: from a
  * query and a condition on its answer (`Requirement.make(…, { over, holds })`,
  * Q04), or from filters and a validation (the builder). A command
  * of another registry may `.require` it (R04): at run time it is filters and
@@ -94,7 +94,7 @@ export interface RequirementDescription<
 	Filters extends Record<string, FilterExpr<EReg>>,
 	Metadata extends RequirementMetadata = RequirementMetadata,
 > {
-	readonly _tag: "Global"
+	readonly _tag: "Requirement"
 	readonly metadata: Metadata
 	readonly inputSchema: S.Top
 	/**
@@ -104,8 +104,8 @@ export interface RequirementDescription<
 	 */
 	readonly over?: AnyQuery
 	/**
-	 * A factory that produces the filters and the validation logic.
-	 * This is the "blueprint" of the business rule. It reads only when the
+	 * A factory that produces the filters and the validation logic: what the
+	 * requirement reads and the condition it checks on what it read. It reads only when the
 	 * filters are scoped by facts it resolves first (`.resolvedFilters`),
 	 * before the context is captured, and then only through `facts`.
 	 */
@@ -126,8 +126,8 @@ export interface RequirementDescription<
 }
 
 /**
- * LAYER 2: The Binding
- * Made by a command's `.require(key, requirement, map)`. Allows static
+ * A requirement as one command uses it: the requirement, and how the
+ * command's input maps to the requirement's. Made by a command's `.require(key, requirement, map)`. Allows static
  * introspection. `EReg` is the requirement's registry, which need not be
  * the command's (R04).
  */

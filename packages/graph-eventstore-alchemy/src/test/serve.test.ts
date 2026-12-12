@@ -10,7 +10,7 @@ import { McpClient, McpProtocol, McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import * as HttpEffect from "effect/http/HttpEffect"
 import { Actor, CommandRegistry, Model, queryKit, Registry } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { Api } from "graph-eventstore-api"
 
 import { commitTokenHeader, serve } from "../Cloudflare.js"
@@ -58,7 +58,7 @@ const courierFromRequest: WorkerRequestContext<Actor.Identifier> = ({ headers, r
 	)
 
 /** A fresh in-memory store's services, built once: what a request's `fetch` is given. */
-const memoryStore = Effect.map(Layer.build(InMemoryStoreLayer(registry)), (services) => Layer.succeedContext(services))
+const memoryStore = Effect.map(Layer.build(Memory.layer(registry)), (services) => Layer.succeedContext(services))
 
 /**
  * `serve`'s `fetch` as a web `fetch`. Each request is given the store `storeFor()` answers then, as a Worker
@@ -216,7 +216,7 @@ describe("serve: the store's Layer", () => {
 	it.effect("is built per request; one that fails to build answers 503", () =>
 		Effect.gen(function* () {
 			let builds = 0
-			const counted = Layer.unwrap(Effect.sync(() => (builds++, InMemoryStoreLayer(registry))))
+			const counted = Layer.unwrap(Effect.sync(() => (builds++, Memory.layer(registry))))
 			const served = yield* serve(CompanyApi, { store: counted, context: courierFromRequest })
 			const fetch = (request: Request) => HttpEffect.toWebHandler(served.fetch)(request)
 			const titles = () =>

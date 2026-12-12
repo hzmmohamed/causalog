@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema"
 import { backlinkMigrationsOf, EventNotFoundError, PersistedStorageError } from "graph-eventstore"
 import type { SealedEventRegistry } from "graph-eventstore"
 import { makeBacklinkMigrator, presentBacklinks } from "graph-eventstore/internal"
-import type { CommutativityReader } from "graph-eventstore/internal"
+import type { PathAgreementReader } from "graph-eventstore/internal"
 import * as SqlResolver from "effect/sql/SqlResolver"
 import type * as SqlError from "effect/sql/SqlError"
 import { quoteIdentifier } from "./Schema.js"
@@ -122,7 +122,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 			)
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const commutativityReader: CommutativityReader<EventNotFoundError | PersistedStorageError> = {
+		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
 			node: (id) =>
 				Effect.all([
 					getByIdMigrated(id),
@@ -164,7 +164,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 				)
 			)
 
-		return { migrator, getByIdMigrated, commutativityReader, materialiseMigrations }
+		return { migrator, getByIdMigrated, agreementReader, materialiseMigrations }
 	})
 
 /** A store's {@link makeBacklinks}. */

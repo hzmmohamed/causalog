@@ -7,7 +7,7 @@
  */
 import { DateTime, Effect, Result, Stream } from "effect"
 import { EventStoreReader, Model, Queries } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { CasesByDepot, company, CurrentAssignment, openCases, PackageTimeline, Scans } from "./Company.ts"
 import { runCall, steps } from "./Day.ts"
@@ -286,7 +286,7 @@ export const snapshots: Effect.Effect<ReadonlyArray<Snapshot>> = Effect.gen(func
 		})
 	}
 	return result
-}).pipe(Effect.provide(InMemoryStoreLayer(company)), Effect.orDie)
+}).pipe(Effect.provide(Memory.layer(company)), Effect.orDie)
 
 /** The snapshots, as a promise: what the demo awaits once. */
 export const loadSnapshots = (): Promise<ReadonlyArray<Snapshot>> => Effect.runPromise(snapshots)

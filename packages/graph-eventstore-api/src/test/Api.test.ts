@@ -6,7 +6,7 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient, RpcClientError, RpcSerialization, RpcTest } from "effect/rpc"
 import { Queries } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { Api, ConflictRetryExhausted, httpStatusOf, InvalidInput } from "../index.js"
 import { library, libraryRegistry, OpenLoans } from "./fixture.js"
@@ -104,7 +104,7 @@ describe("Api.make (U01)", () => {
 			expectScenario(yield* scenario(client))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(InMemoryStoreLayer(libraryRegistry))))
+			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 		)
 	)
 
@@ -119,13 +119,13 @@ describe("Api.make (U01)", () => {
 			expect(open.value).toEqual([loaned.namedIds.loan])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(InMemoryStoreLayer(libraryRegistry))))
+			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 		)
 	)
 
 	it.effect("over HTTP: the fetch serving the group answers the same", () =>
 		Effect.gen(function* () {
-			const web = Api.toWebHandler(LibraryApi, InMemoryStoreLayer(libraryRegistry))
+			const web = Api.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
 			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 			// The client's requests go to the handler instead of the network. The
 			// fetch client reads `Fetch` from the calling fiber, so it is provided there.

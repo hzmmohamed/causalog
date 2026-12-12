@@ -9,7 +9,7 @@
  *         commands: { depth: 3, staleness: 1 },
  *         replicas: { count: 3, branch: 1, schedules: 20 },
  *         walks: { count: 50, length: 8, seed: 1 },
- *         stores: [{ name: "memory", layer: InMemoryStoreLayer }],
+ *         stores: [{ name: "memory", layer: Memory.layer }],
  *       }))
  *
  * One run does, in order:
@@ -66,7 +66,7 @@
  */
 import { Data, Effect, Schema } from "effect"
 import * as fc from "fast-check"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { paramsFor } from "./internal/coreSource.js"
 import * as Explore from "./laws/Explore.js"
@@ -102,7 +102,7 @@ export interface QueryOptions {
 	readonly params?: (history: OrderIndependence.GeneratedHistory) => ReadonlyArray<unknown>
 	/**
 	 * The cells of the answer an event touches: two causally unrelated events
-	 * with disjoint footprints commute, so one order per class runs. The
+	 * with disjoint footprints reorder freely, so one order per class runs. The
 	 * report names it as an assumption.
 	 */
 	readonly footprint?: (event: OrderIndependence.QueryEvent, index: number) => ReadonlyArray<string>
@@ -505,7 +505,7 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 						}
 						if (given?.footprint !== undefined)
 							sections.Assumed.push(
-								Report.line("-", `${query.name}'s footprint`, "events with disjoint footprints commute in its fold")
+								Report.line("-", `${query.name}'s footprint`, "events with disjoint footprints reorder freely in its fold")
 							)
 					}
 				}
@@ -526,7 +526,7 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 		}
 
 		// 3. The store laws on each store.
-		const stores = options.stores ?? [{ name: "memory", layer: InMemoryStoreLayer }]
+		const stores = options.stores ?? [{ name: "memory", layer: Memory.layer }]
 		let storeHistories = 0
 		for (const store of stores) {
 			const outcome = yield* Effect.result(storeLaws(model.registry, store, options))

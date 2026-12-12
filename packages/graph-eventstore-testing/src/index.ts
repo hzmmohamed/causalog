@@ -13,7 +13,7 @@
  * The suite imports nothing Node-only, so it also runs where vitest runs in a Worker.
  */
 export {
-	describeUnionCommutativityContract,
+	describeUnionPathAgreementContract,
 	everyCapability,
 	noCapability,
 	runConformance,

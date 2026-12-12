@@ -9,8 +9,8 @@ import { SqlClient } from "effect/sql"
 
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { SqliteStoreLayerWith } from "../Layers.js"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Sqlite } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { describeLayoutContract, layoutRegistry } from "../../../graph-eventstore/src/test/layoutContract.js"
 
@@ -41,7 +41,7 @@ describeLayoutContract("SQLite store", {
 	table,
 	latest: 5,
 	db,
-	store: () => SqliteStoreLayerWith(layoutRegistry, { tableName: table }).pipe(Layer.provideMerge(db())),
+	store: () => Sqlite.layer(layoutRegistry, { tableName: table }).pipe(Layer.provideMerge(db())),
 	clean: Effect.gen(function* () {
 		mark = undefined
 		const sql = yield* SqlClient.SqlClient
@@ -73,7 +73,7 @@ describeLayoutContract("SQLite store", {
 describe("SQLite store: instance id", () => {
 	const instanceTable = "instance_events"
 	const store = () =>
-		SqliteStoreLayerWith(layoutRegistry, { tableName: instanceTable }).pipe(Layer.provideMerge(db()))
+		Sqlite.layer(layoutRegistry, { tableName: instanceTable }).pipe(Layer.provideMerge(db()))
 	const things = makeLineageEventFilter(layoutRegistry, "Thing", {})
 	const append = (name: string) =>
 		Effect.gen(function* () {
@@ -133,6 +133,6 @@ describe("memory store: layout (MG01)", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			expect(store.layout).toEqual({ version: 1, idFormat: 1 })
-		}).pipe(Effect.provide(InMemoryStoreLayer(layoutRegistry)))
+		}).pipe(Effect.provide(Memory.layer(layoutRegistry)))
 	)
 })

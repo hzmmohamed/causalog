@@ -13,9 +13,9 @@ import { hashEvent, toWireEventId } from "../../../graph-eventstore/src/EventHas
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
 import { Sequenced } from "../../../graph-eventstore/src/StoreCapabilities.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { PostgresStoreLayer } from "../Layers.js"
-import { SqliteStoreLayerWith } from "graph-eventstore-sqlite"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Postgres } from "../index.js"
+import { Sqlite } from "graph-eventstore-sqlite"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { decodeStoredPayload } from "../../../graph-eventstore/src/Event.js"
 import { SyncServer, SyncServerLive } from "../../../graph-eventstore/src/SyncServer.js"
@@ -107,12 +107,12 @@ const stores: ReadonlyArray<{
 	readonly skip: boolean
 	readonly layer: (registry: SealedEventRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox, unknown>
 }> = [
-	{ name: "in-memory store", skip: false, layer: (r) => InMemoryStoreLayer(r) },
+	{ name: "in-memory store", skip: false, layer: (r) => Memory.layer(r) },
 	{
 		name: "SQLite store",
 		skip: false,
 		layer: (r) =>
-			SqliteStoreLayerWith(r).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" }))),
+			Sqlite.layer(r).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" }))),
 	},
 	{
 		name: pgEnabled ? "Postgres store" : `Postgres store (${pgSkipReason})`,
@@ -120,7 +120,7 @@ const stores: ReadonlyArray<{
 		layer: (r) => {
 			// Bound before returning: a contextually typed return narrows the
 			// tap's context to EventStore, and SqlClient then looks unprovided.
-			const layer = PostgresStoreLayer(r, { tableName: "revise_payload_events" }).pipe(
+			const layer = Postgres.layer(r, { tableName: "revise_payload_events" }).pipe(
 				Layer.provideMerge(TestSqlLayer),
 				Layer.tap((context) =>
 					Effect.gen(function* () {

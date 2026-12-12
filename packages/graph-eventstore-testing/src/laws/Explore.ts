@@ -44,7 +44,7 @@
  */
 import { EventStore, filterMatcher, makeLineageEventFilter, Sequenced, sequencePosition } from "graph-eventstore"
 import { ownPositions, sequenceOf } from "graph-eventstore/internal"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
 import type { AnyCommandDefinition, CaptureOptions, FilterExpr, MatchableEvent, ReadContext, RequirementViolation, SealedEventRegistry } from "graph-eventstore"
 import { Arbitrary, Clock, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
@@ -504,7 +504,7 @@ const searchSpace = (registry: AnyCommandRegistry, options: ExploreOptions) =>
 					positions.push(yield* position)
 				}
 				return yield* then(positions)
-			}).pipe(Effect.provide(InMemoryStoreLayer(eventRegistry)))
+			}).pipe(Effect.provide(Memory.layer(eventRegistry)))
 
 		/** The state after replaying a sequence, as the search sees it. */
 		const viewOf = (positions: ReadonlyArray<number>) =>
@@ -662,7 +662,7 @@ export const replay = <A, E>(
 			)
 		}
 		return yield* then
-	}).pipe(Effect.provide(InMemoryStoreLayer(registry.eventRegistry)))
+	}).pipe(Effect.provide(Memory.layer(registry.eventRegistry)))
 
 // ============================================================================
 // Seeded walks

@@ -6,7 +6,7 @@ import { DraftEventChain } from "../DraftEventChain.js"
 import { EventChainSchema } from "../EventChain.js"
 import { hashCanonical, hashEvent, toWireEventId } from "../EventHash.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { SyncServer, SyncServerLive } from "../SyncServer.js"
 import { SyncProtocol } from "../SyncProtocol.js"
@@ -30,7 +30,7 @@ import type { FetchEventResponse } from "../SyncPorts.js"
  * the SyncServer share the exact same store.
  */
 const makeNodeLayer = (_node: string = "events") => {
-	const eventStoreLayer = InMemoryStoreLayer(libraryRegistry)
+	const eventStoreLayer = Memory.layer(libraryRegistry)
 	// `fresh`: v4 memoizes a layer already built by an enclosing provide, and
 	// `SyncServerLive` is one module-level value; each node must get its own
 	// server over its own store.

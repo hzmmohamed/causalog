@@ -11,7 +11,7 @@ import { SqlClient } from "effect/sql"
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
 import { notifyChannelOf, notifyFunctionOf, notifyTriggerOf, POSTGRES_LAYOUT_VERSION, postgresStoreSchema } from "../Schema.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { layoutRegistry } from "../../../graph-eventstore/src/test/layoutContract.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 
@@ -26,7 +26,7 @@ const dropStore = (table: string) =>
 
 /** Builds a store on `table` in the current scope. */
 const openStore = (table: string) =>
-	Layer.build(PostgresStoreLayer(layoutRegistry, { tableName: table })).pipe(
+	Layer.build(Postgres.layer(layoutRegistry, { tableName: table })).pipe(
 		Effect.map((context) => ({ ...Context.get(context, EventStore), ...Context.get(context, Sequenced) }))
 	)
 

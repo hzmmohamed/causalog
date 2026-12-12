@@ -1,10 +1,10 @@
 /**
  * Checks every store's `append` runs before writing: deprecated tags
- * (`ensureEmittable`), backlink tags (`enforceBacklinkTags`) and commutativity
- * rules (`enforceCommutativity`).
+ * (`ensureEmittable`), backlink tags (`enforceBacklinkTags`) and path
+ * agreements (`enforcePathAgreements`).
  *
- * A rule names two backlink paths that must reach the same event (see
- * `CommutativityRule`). Paths are walked over the materialised
+ * A path agreement names two backlink paths that must reach the same event (see
+ * `PathAgreement`). Paths are walked over the materialised
  * `backlink_paths` where a store keeps them; where a step's key is not there —
  * an event stored before `addBacklink` added the key, a replicated event (no
  * paths are materialised for those), or a store that keeps none (SQLite) — the
@@ -14,13 +14,13 @@
 import { Effect, HashMap, Option, Predicate } from "effect"
 
 import { backlinkTagMismatch, backlinkTargets, deprecationOf, isUnionBacklink } from "./EventRegistry.js"
-import { CommutativityViolationError, DeprecatedEventEmitted, InvalidBacklinkTag } from "./StoreErrors.js"
+import { PathAgreementViolated, DeprecatedEventEmitted, InvalidBacklinkTag } from "./StoreErrors.js"
 
-import type { CommutativityRule, PathStep } from "./CommutativityPath.js"
+import type { PathAgreement, PathStep } from "./PathAgreement.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 
 /** What rule checking needs to know about one event. */
-export interface CommutativityNode {
+export interface PathAgreementNode {
 	readonly id: string
 	readonly tag: string
 	/**
@@ -35,8 +35,8 @@ export interface CommutativityNode {
 }
 
 /** How the checker reads stored events. */
-export interface CommutativityReader<E> {
-	readonly node: (id: string) => Effect.Effect<CommutativityNode, E>
+export interface PathAgreementReader<E> {
+	readonly node: (id: string) => Effect.Effect<PathAgreementNode, E>
 	/** The ids among `ids` whose event has tag `tag`. */
 	readonly withTag: (
 		ids: ReadonlyArray<string>,
@@ -44,7 +44,7 @@ export interface CommutativityReader<E> {
 	) => Effect.Effect<ReadonlyArray<string>, E>
 }
 
-type Violation = CommutativityViolationError["violations"][number]
+type Violation = PathAgreementViolated["violations"][number]
 
 type Paths = Readonly<Record<string, unknown>>
 
@@ -81,13 +81,13 @@ export const presentBacklinks = (parents: unknown): Record<string, string> =>
 		)
 	)
 
-export const formatCommutativityPath = (path: ReadonlyArray<PathStep>): string =>
+export const formatAgreementPath = (path: ReadonlyArray<PathStep>): string =>
 	path.map((s) => (typeof s === "string" ? s : `${s.key}[${s.narrow}]`)).join(".")
 
-const rulesOf = (registry: SealedEventRegistry, tag: string): ReadonlyArray<CommutativityRule> => {
+const rulesOf = (registry: SealedEventRegistry, tag: string): ReadonlyArray<PathAgreement> => {
 	const definition: unknown = registry.events[tag]
-	return Predicate.hasProperty(definition, "commutes") && Array.isArray(definition.commutes)
-		? (definition.commutes as ReadonlyArray<CommutativityRule>)
+	return Predicate.hasProperty(definition, "agree") && Array.isArray(definition.agree)
+		? (definition.agree as ReadonlyArray<PathAgreement>)
 		: []
 }
 
@@ -114,14 +114,14 @@ const unionBranch = (entry: Paths): Option.Option<Cursor> => {
  * Check every rule of every event in `chain` (the events being appended, in
  * chain order); fails with all violations at once.
  */
-export const enforceCommutativity = <E>(
+export const enforcePathAgreements = <E>(
 	registry: SealedEventRegistry,
-	chain: ReadonlyArray<CommutativityNode>,
-	reader: CommutativityReader<E>
-): Effect.Effect<void, CommutativityViolationError | E> => {
+	chain: ReadonlyArray<PathAgreementNode>,
+	reader: PathAgreementReader<E>
+): Effect.Effect<void, PathAgreementViolated | E> => {
 	const inChain = HashMap.fromIterable(chain.map((node) => [node.id, node] as const))
 
-	const lookup = (id: string): Effect.Effect<CommutativityNode, E> =>
+	const lookup = (id: string): Effect.Effect<PathAgreementNode, E> =>
 		Option.match(HashMap.get(inChain, id), {
 			onSome: Effect.succeed,
 			onNone: () => reader.node(id),
@@ -168,7 +168,7 @@ export const enforceCommutativity = <E>(
 	}
 
 	const resolve = (
-		root: CommutativityNode,
+		root: PathAgreementNode,
 		path: ReadonlyArray<PathStep>
 	): Effect.Effect<Option.Option<string>, E> =>
 		Effect.reduce(
@@ -183,7 +183,7 @@ export const enforceCommutativity = <E>(
 
 	/** Events of `tag` in the causal past of `root.backlinks[key]`, the linked event included. */
 	const reach = (
-		root: CommutativityNode,
+		root: PathAgreementNode,
 		key: string,
 		tag: string
 	): Effect.Effect<Option.Option<ReadonlyArray<string>>, E> =>
@@ -205,8 +205,8 @@ export const enforceCommutativity = <E>(
 		})
 
 	const check = (
-		node: CommutativityNode,
-		rule: CommutativityRule
+		node: PathAgreementNode,
+		rule: PathAgreement
 	): Effect.Effect<Option.Option<Violation>, E> =>
 		"convergesTo" in rule
 			? Effect.all([
@@ -236,8 +236,8 @@ export const enforceCommutativity = <E>(
 								? Option.none()
 								: Option.some({
 										eventTag: node.tag,
-										pathA: formatCommutativityPath(rule.pathA),
-										pathB: formatCommutativityPath(rule.pathB),
+										pathA: formatAgreementPath(rule.pathA),
+										pathB: formatAgreementPath(rule.pathB),
 										resolvedA,
 										resolvedB,
 									})
@@ -252,7 +252,7 @@ export const enforceCommutativity = <E>(
 		Effect.flatMap((violations) =>
 			violations.length === 0
 				? Effect.void
-				: Effect.fail(new CommutativityViolationError({ violations }))
+				: Effect.fail(new PathAgreementViolated({ violations }))
 		)
 	)
 }
@@ -260,7 +260,7 @@ export const enforceCommutativity = <E>(
 /**
  * Every backlink in `chain` names a tag the registry declares for that key;
  * fails on the first one that doesn't, shared by every store's `append` the
- * same way {@link enforceCommutativity} is.
+ * same way {@link enforcePathAgreements} is.
  *
  * Existence (the DAG) and payload shape (requirements) are checked elsewhere;
  * neither looks at a backlink's target's TAG, which is how a real id of the
@@ -276,8 +276,8 @@ export const enforceCommutativity = <E>(
  */
 export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
 	registry: SealedEventRegistry,
-	chain: ReadonlyArray<CommutativityNode>,
-	reader: CommutativityReader<E>
+	chain: ReadonlyArray<PathAgreementNode>,
+	reader: PathAgreementReader<E>
 ): Effect.Effect<void, InvalidBacklinkTag | E> => {
 	const inChain = HashMap.fromIterable(chain.map((node) => [node.id, node] as const))
 

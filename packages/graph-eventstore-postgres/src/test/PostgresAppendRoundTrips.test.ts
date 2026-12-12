@@ -18,7 +18,7 @@ import { DateTime, Effect, Layer, Option, Tracer } from "effect"
 
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { decodePosition } from "../../../graph-eventstore/src/Position.js"
 import type { EventIdBrand } from "../../../graph-eventstore/src/GraphNode.js"
@@ -32,7 +32,7 @@ const seqOf = (position: Position) => Option.getOrThrow(decodePosition(position)
 const TABLE = "append_round_trip_events"
 
 /** A Postgres store on its own table, emptied every time the layer builds. */
-const store = PostgresStoreLayer(stressRegistry, { tableName: TABLE, trackPending: true }).pipe(
+const store = Postgres.layer(stressRegistry, { tableName: TABLE, trackPending: true }).pipe(
 	Layer.provideMerge(TestSqlLayer),
 	Layer.tap((context) =>
 		Effect.gen(function* () {

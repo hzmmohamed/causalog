@@ -106,7 +106,7 @@ Every event (except root events) has backlinks to parent events:
 
 **DAG enforces (via backlinks):**
 - ✅ Existence of parents — an event names parents that exist (can't correct an entity before it is created)
-- ✅ Scope — lineage traces to creation events, and `commutes` rules keep linked parents in one scope
+- ✅ Scope — lineage traces to creation events, and `agree` rules keep linked parents in one scope
 - ✅ Chain order — a chain's events reference events earlier in it
 
 **Requirements enforce (via CommandRegistry):**

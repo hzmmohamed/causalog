@@ -19,9 +19,9 @@ import { Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
 import * as fc from "fast-check"
 
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { PostgresStoreLayer } from "../Layers.js"
-import { SqliteStoreLayerWith } from "graph-eventstore-sqlite"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Postgres } from "../index.js"
+import { Sqlite } from "graph-eventstore-sqlite"
 import { libraryRegistry } from "graph-eventstore-testing"
 import { History, StoreLaws } from "graph-eventstore-testing/laws"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
@@ -138,7 +138,7 @@ const runStoreLaws = <R>(config: LawConfig<R>): void => {
 		law(which, title, histories, (plan, seed) =>
 			StoreLaws.filters(libraryRegistry, config.layer, plan, check, { seed }).pipe(Effect.map((filters) => ({ filters })))
 		)
-	filterLaw("filterAlgebra", "algebra", "or and and are commutative, associative and idempotent on the store")
+	filterLaw("filterAlgebra", "algebra", "or and and are order-free, associative and idempotent on the store")
 	filterLaw("filterAgreement", "agreement", "reads, counts and subscriptions select exactly what filterMatcher selects")
 	filterLaw("conformance", "conformance", "reads, counts and subscriptions equal the memory store's")
 	law("convergence", "two replicas exchanging halves through insertReplicatedEvent, in any legal order, hold the same events", histories, (plan, seed) =>
@@ -166,7 +166,7 @@ const PG_CHOOSE: Orders.ChooseOptions = { exhaustiveUpTo: 4, samples: 3, seed: 5
 describe("store laws: memory (V03)", () => {
 	runStoreLaws({
 		name: "memory",
-		layer: (registry) => InMemoryStoreLayer(registry),
+		layer: (registry) => Memory.layer(registry),
 		outside: Layer.empty,
 		maxEvents: 10,
 		choose: CHOOSE,
@@ -179,7 +179,7 @@ describe("store laws: memory (V03)", () => {
 describe("store laws: SQLite (V03)", () => {
 	runStoreLaws({
 		name: "SQLite",
-		layer: (registry) => SqliteStoreLayerWith(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" }))),
+		layer: (registry) => Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" }))),
 		outside: Layer.empty,
 		maxEvents: 10,
 		choose: CHOOSE,
@@ -194,7 +194,7 @@ describePg("store laws: Postgres (V03)", () => {
 	runStoreLaws({
 		name: "Postgres",
 		layer: (registry) =>
-			PostgresStoreLayer(registry, { tableName }).pipe(
+			Postgres.layer(registry, { tableName }).pipe(
 				Layer.tap((context) =>
 					Effect.gen(function* () {
 						const sql = yield* SqlClient.SqlClient

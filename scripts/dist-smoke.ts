@@ -40,7 +40,7 @@ for (const s of specifiers) {
 	if (Object.keys(modules[s]).length === 0) throw new Error(s + " exports nothing")
 }
 const { Registry, EventStore, DraftEventChain, makeLineageEventFilter, OptimisticLockError } = modules[${JSON.stringify(pkg.name)}]
-const { InMemoryStoreLayer } = modules[${JSON.stringify(`${pkg.name}/memory`)}]
+const { Memory } = modules[${JSON.stringify(`${pkg.name}/memory`)}]
 const { Effect, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
 const note = (text) => DraftEventChain.create(registry).add({ tag: "Note", payload: { text }, backlinks: {} })
@@ -50,7 +50,7 @@ const program = Effect.gen(function* () {
 	yield* store.append(note("first"))
 	return yield* Effect.flip(store.append(note("second"), { validatedAgainst: context }))
 })
-const failure = await Effect.runPromise(program.pipe(Effect.provide(InMemoryStoreLayer(registry))))
+const failure = await Effect.runPromise(program.pipe(Effect.provide(Memory.layer(registry))))
 if (!(failure instanceof OptimisticLockError))
 	throw new Error("the memory store's failure is not the root's OptimisticLockError: " + String(failure?._tag))
 console.log("  " + specifiers.length + " entries load; the memory store throws the root's OptimisticLockError")
@@ -60,7 +60,7 @@ console.log("  " + specifiers.length + " entries load; the memory store throws t
 const sqliteDir = join(root, "packages", "graph-eventstore-sqlite");
 const storeScenario = (load: string) => `
 const { Registry, EventStore, DraftEventChain, makeLineageEventFilter, OptimisticLockError } = ${load}("graph-eventstore")
-const { SqliteStoreLayerWith } = ${load}("graph-eventstore-sqlite")
+const { Sqlite } = ${load}("graph-eventstore-sqlite")
 const { SqliteClient } = ${load}("@effect/sql-sqlite-node")
 const { Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
@@ -71,7 +71,7 @@ const program = Effect.gen(function* () {
 	yield* store.append(note("first"))
 	return yield* Effect.flip(store.append(note("second"), { validatedAgainst: context }))
 })
-const layer = SqliteStoreLayerWith(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
+const layer = Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
 const failure = await Effect.runPromise(program.pipe(Effect.provide(layer)))
 if (!(failure instanceof OptimisticLockError))
 	throw new Error("the SQLite store's failure is not the core's OptimisticLockError: " + String(failure?._tag))

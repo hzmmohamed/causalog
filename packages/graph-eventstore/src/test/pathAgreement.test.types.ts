@@ -1,6 +1,6 @@
 /** @effect-diagnostics floatingEffect:skip-file */
 /**
- * Type tests for commutativity paths over union backlinks and for union-target
+ * Type tests for path agreements over union backlinks and for union-target
  * `addBacklink` (checked by tsc, not run).
  */
 import { Effect, Option, Schema as S } from "effect"
@@ -49,23 +49,23 @@ const base = Registry.define({
 // Union-path rules
 // ============================================================================
 
-base.addRules("Reassigned", (path, rule) => [
+base.agree("Reassigned", (path, same) => [
 		// Two paths ending on the same union backlink type compare by id.
-		rule(path.scheduling.direction, path.direction),
-		rule(path.direction, path.scheduling.direction),
-		rule(path.scheduling.place, path.place),
+		same(path.scheduling.direction, path.direction),
+		same(path.direction, path.scheduling.direction),
+		same(path.scheduling.place, path.place),
 		// `.narrow()` still walks through a branch.
-		rule(path.direction.narrow("RouteDocumented").org, path.scheduling.stop.org),
-		rule(path.direction.narrow("RouteDocumented"), path.route),
+		same(path.direction.narrow("RouteDocumented").org, path.scheduling.stop.org),
+		same(path.direction.narrow("RouteDocumented"), path.route),
 
 		// @ts-expect-error -- a union compares only with the same union
-		rule(path.direction, path.place),
+		same(path.direction, path.place),
 		// @ts-expect-error -- a union never compares with one of its members
-		rule(path.direction, path.scheduling.direction.narrow("RouteDocumented")),
+		same(path.direction, path.scheduling.direction.narrow("RouteDocumented")),
 		// @ts-expect-error -- nor a member with a union
-		rule(path.route, path.direction),
+		same(path.route, path.direction),
 		// @ts-expect-error -- nothing follows an un-narrowed union: the branch is unknown
-		rule(path.direction.org, path.route.org),
+		same(path.direction.org, path.route.org),
 ])
 
 // ============================================================================
@@ -88,15 +88,15 @@ const evolved = legacy
 	})
 
 // The added unions flow into path builders like a union declared in `define`.
-evolved.addRules("Child", (path, rule) => [
-		rule(path.legacy.direction, path.direction),
-		rule(path.legacy.maybeDirection, path.direction),
-		rule(path.legacy.direction.narrow("RouteDocumented").org, path.org),
-		rule(path.legacy.maybeDirection.narrow("RouteDocumented").org, path.org),
+evolved.agree("Child", (path, same) => [
+		same(path.legacy.direction, path.direction),
+		same(path.legacy.maybeDirection, path.direction),
+		same(path.legacy.direction.narrow("RouteDocumented").org, path.org),
+		same(path.legacy.maybeDirection.narrow("RouteDocumented").org, path.org),
 		// @ts-expect-error -- an added union is a union: no step without `.narrow()`
-		rule(path.legacy.maybeDirection.org, path.org),
+		same(path.legacy.maybeDirection.org, path.org),
 		// @ts-expect-error -- and it compares only with the same union
-		rule(path.legacy.maybeDirection, path.legacy.route),
+		same(path.legacy.maybeDirection, path.legacy.route),
 ])
 
 legacy.addBacklink("Legacy", {

@@ -11,7 +11,7 @@
  * @internal
  */
 export { backlinkPathEntry, presentBacklinks } from "../AppendChecks.js"
-export type { CommutativityReader } from "../AppendChecks.js"
+export type { PathAgreementReader } from "../AppendChecks.js"
 export { planAppend } from "../AppendPlan.js"
 export { lacksMigratedKey, makeBacklinkMigrator } from "../BacklinkMigration.js"
 export type { BacklinkMigrator } from "../BacklinkMigration.js"

@@ -3,11 +3,11 @@ import { Cause, Effect, Exit, Layer, Schema as S } from "effect"
 
 import { EventStoreReader } from "../EventStore.js"
 import { PersistedStorageError } from "../StoreErrors.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { eventIdSchema, liveEventNodeSchema } from "../StoreSchemas.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
-const memory = InMemoryStoreLayer(libraryRegistry)
+const memory = Memory.layer(libraryRegistry)
 
 /** A reader whose every lookup fails with a storage error. */
 const storageError = new PersistedStorageError({ message: "disk on fire" })

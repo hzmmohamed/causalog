@@ -114,7 +114,7 @@ export const ErrorCatalogue = {
 	InvalidBacklinkTag: expected("append", 400, "A backlink names an event of a tag the registry does not declare for that key.", {
 		sync: "refused",
 	}),
-	CommutativityViolationError: defect("append", "An event's commutativity rule resolved two paths to different events."),
+	PathAgreementViolated: defect("append", "An event's path agreement resolved two paths to different events."),
 	DeprecatedEventEmitted: defect("append", "A chain emits an event tag the registry has deprecated (runtime backstop to the type check)."),
 	EventDeletionRefused: expected("append", 409, "`deleteEvents` refused the call and deleted nothing; lists every refused id with its reason."),
 	OptimisticLockError: expected(

@@ -46,7 +46,7 @@ import { pgEnabled, pgLayer } from "../postgresFixtures.js"
 import { hashEvent } from "../../../../graph-eventstore/src/EventHash.js"
 import type { SealedEventRegistry } from "../../../../graph-eventstore/src/EventRegistry.js"
 import * as Registry from "../../../../graph-eventstore/src/Registry.js"
-import { PostgresStoreLayer } from "../../Layers.js"
+import { Postgres } from "../../index.js"
 import * as LeaseSession from "../../../../graph-eventstore/src/LeaseSession.js"
 import { readCheckpoint } from "../../../../graph-eventstore/src/projector/Checkpoint.js"
 import * as Consumer from "../../../../graph-eventstore/src/projector/Consumer.js"
@@ -283,7 +283,7 @@ const applyLatency = Effect.gen(function* () {
 // Layers per path
 // ============================================================================
 
-const storeLayer = PostgresStoreLayer(registry, {
+const storeLayer = Postgres.layer(registry, {
 	migrate: true,
 	...(path === "feed" ? { gapTimeout: "60 seconds" } : {}),
 }).pipe(Layer.provide(connection(database, app("eventstore"), path === "feed" ? 16 : 62)))

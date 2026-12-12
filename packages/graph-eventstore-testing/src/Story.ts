@@ -39,7 +39,7 @@
 import { Clock, Data, Effect, Stream } from "effect"
 import { DraftEventChain, EventStore, makeLineageEventFilter, Sequenced } from "graph-eventstore"
 import { sequenceOf } from "graph-eventstore/internal"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
@@ -421,7 +421,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 			: []
 		const broken = failures.flatMap((failure, i) => (failure === undefined ? [] : [{ rule: rules[i]!.name, failure }]))
 		return { steps, events, refs, problem, broken } satisfies Played
-	}).pipe(Effect.provide(InMemoryStoreLayer(story.model.commands.eventRegistry)))
+	}).pipe(Effect.provide(Memory.layer(story.model.commands.eventRegistry)))
 
 /** Plays `story` (see {@link play}); fails with {@link StoryFailed} on the first step that differed, or a rule broken at the end. */
 export const run = <Reg extends SealedEventRegistry, Commands extends string>(

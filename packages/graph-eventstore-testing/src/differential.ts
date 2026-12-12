@@ -12,7 +12,7 @@ import { it } from "@effect/vitest"
 import { Data, Effect, Layer, ManagedRuntime, Stream } from "effect"
 import * as fc from "fast-check"
 import { EventStore, Filter } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import * as History from "./laws/History.js"
 import { libraryRegistry } from "./libraryRegistry.js"
@@ -126,7 +126,7 @@ export const compare = <R>(
 		const mismatch = (message: string) => new DifferentialMismatch({ plan, message })
 		const appendAndRead = Effect.flatMap(History.append(chains), () => readAll(registry))
 		// The memory store accepted the plan when it was drawn: a failure there is a broken test, not a finding.
-		const want = yield* appendAndRead.pipe(Effect.provide(InMemoryStoreLayer(registry)), Effect.orDie)
+		const want = yield* appendAndRead.pipe(Effect.provide(Memory.layer(registry)), Effect.orDie)
 		const got = yield* appendAndRead.pipe(
 			Effect.provide(Layer.orDie(layer(registry))),
 			Effect.mapError((error) => mismatch(`the store under test failed where the memory store did not: ${describe(error)}`))

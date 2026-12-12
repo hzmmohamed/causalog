@@ -6,7 +6,7 @@ import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.j
 import { hashEvent } from "../../../graph-eventstore/src/EventHash.js"
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 
@@ -30,7 +30,7 @@ const storeLayer = (options: {
 	readonly livePollInterval: Duration.Input
 	readonly gapTimeout: Duration.Input
 }) =>
-	PostgresStoreLayer(subscribeRegistry, { tableName: table, ...options }).pipe(
+	Postgres.layer(subscribeRegistry, { tableName: table, ...options }).pipe(
 		Layer.provideMerge(TestSqlLayer),
 		Layer.tap((context) =>
 			Effect.gen(function* () {

@@ -1,2 +1,1 @@
-export { InMemoryStoreLayer } from "./EventStoreMemory.js"
-
+export * as Memory from "./MemoryLayer.js"

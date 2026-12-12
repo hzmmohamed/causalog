@@ -13,7 +13,7 @@ import * as Arr from "effect/Array"
 import { DraftEventChain } from "../../DraftEventChain.js"
 import * as Registry from "../../Registry.js"
 import { EventStore } from "../../EventStore.js"
-import { InMemoryStoreLayer } from "../../EventStoreMemory.js"
+import { Memory } from "../../memory.js"
 import * as Feed from "../../projector/Feed.js"
 import type { Entry, FeedItem, WindowState } from "../../projector/Feed.js"
 
@@ -245,7 +245,7 @@ describe("feed over the memory store", () => {
 
 				const stats = yield* feed.stats
 				expect(stats.takes).toEqual({ window: 1, database: 1, empty: 1 })
-			}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+			}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect(
@@ -260,7 +260,7 @@ describe("feed over the memory store", () => {
 				const taken = yield* feed.take("t", 0, new Set(["B"]), head, 100)
 				expect(taken.source).toBe("database")
 				expect(seqs(taken.items)).toEqual([1, 3, 5])
-			}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+			}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
 	it.effect("startAt within the window: a restart near the head is served from memory", () =>
@@ -275,6 +275,6 @@ describe("feed over the memory store", () => {
 			const taken = yield* feed.take("t", 15, new Set(["A", "B"]), 20, 100)
 			expect(taken.source).toBe("window")
 			expect(seqs(taken.items)).toEqual([16, 17, 18, 19, 20])
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })

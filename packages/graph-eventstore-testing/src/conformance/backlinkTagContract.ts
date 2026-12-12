@@ -4,7 +4,7 @@
  * `QuestionnaireSurveyScheduled` id, declared target
  * `ScheduledSurveyAssignedToFR`) — is refused by `append` and by
  * `insertReplicatedEvent`, in every store. A contract every store runs, same
- * shape as `unionCommutativityContract.ts`.
+ * shape as `unionPathAgreementContract.ts`.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S } from "effect"

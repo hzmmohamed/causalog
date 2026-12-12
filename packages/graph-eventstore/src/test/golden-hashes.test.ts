@@ -22,7 +22,7 @@ import { DraftEventChain } from "../DraftEventChain.js"
 import { hashEvent } from "../EventHash.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 
 // --- payload features -------------------------------------------------------
 
@@ -228,6 +228,6 @@ describe("golden hashes (Effect 3.21 baseline)", () => {
 				}))
 			const { namedIds } = yield* store.append(chain)
 			expect(namedIds).toEqual(GOLDEN)
-		}).pipe(Effect.provide(InMemoryStoreLayer(registry)))
+		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })

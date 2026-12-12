@@ -45,7 +45,7 @@ import { DraftEventChain } from "../../../../graph-eventstore/src/DraftEventChai
 import { hashEvent } from "../../../../graph-eventstore/src/EventHash.js"
 import * as Registry from "../../../../graph-eventstore/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../../Layers.js"
+import { Postgres } from "../../index.js"
 import * as LeaseSession from "../../../../graph-eventstore/src/LeaseSession.js"
 import { FreeRelationalProjector, RelationalProjector } from "../../../../graph-eventstore/src/RelationalProjector.js"
 import { readCheckpoint } from "../../../../graph-eventstore/src/projector/Checkpoint.js"
@@ -97,7 +97,7 @@ const counter = { n: 0 }
 const next = () => ++counter.n
 const at = (n: number) => DateTime.add(base, { milliseconds: n })
 
-const storeLayer = PostgresStoreLayer(registry, {
+const storeLayer = Postgres.layer(registry, {
 	livePollInterval: "200 millis",
 	gapTimeout: "10 seconds",
 }).pipe(Layer.provideMerge(connection(database, "feed-it:store", 24)))

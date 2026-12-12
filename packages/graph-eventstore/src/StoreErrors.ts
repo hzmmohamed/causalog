@@ -208,7 +208,7 @@ export class UnregisteredEventTag extends Schema.TaggedError<UnregisteredEventTa
 	}
 }
 
-export class CommutativityViolationError extends Data.TaggedError("CommutativityViolationError")<{
+export class PathAgreementViolated extends Data.TaggedError("PathAgreementViolated")<{
 	readonly violations: ReadonlyArray<{
 		readonly eventTag: string
 		readonly pathA: string
@@ -221,7 +221,7 @@ export class CommutativityViolationError extends Data.TaggedError("Commutativity
 		const details = this.violations
 			.map((v) => `${v.eventTag}: ${v.pathA} (${v.resolvedA}) ≠ ${v.pathB} (${v.resolvedB})`)
 			.join("; ")
-		return `Commutativity violation: ${details}`
+		return `Path agreement violated: ${details}`
 	}
 }
 
@@ -273,5 +273,5 @@ export type GraphStoreError =
 	| InvalidBacklinkTag
 	| PersistedStorageError
 	| EventNotFoundError
-	| CommutativityViolationError
+	| PathAgreementViolated
 	| DeprecatedEventEmitted

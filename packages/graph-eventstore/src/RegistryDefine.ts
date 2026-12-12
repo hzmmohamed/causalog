@@ -9,7 +9,7 @@ import { Schema as S } from "effect"
 
 import { addBacklinkTo, EventRegistry, optionalBacklink, personalUnderContent, sealRegistry } from "./EventRegistry.js"
 
-import type { CommutesOption } from "./CommutativityPath.js"
+import type { AgreeOption } from "./PathAgreement.js"
 import type {
 	AddBacklinkOptions,
 	DeprecateOptions,
@@ -149,10 +149,10 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 		tag: Tag,
 		options: AddBacklinkOptions<Events, Tag, Key, Target, Req>
 	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, Req>>
-	/** Path agreements on `tag`, checked on append (`EventRegistry.addRules`). */
-	addRules<Tag extends keyof Events & string>(
+	/** Path agreements on `tag`, checked on append (`EventRegistry.agree`). */
+	agree<Tag extends keyof Events & string>(
 		tag: Tag,
-		commutes: CommutesOption<Events, Tag>
+		agree: AgreeOption<Events, Tag>
 	): DefinedRegistry<Events>
 	/** Retires `tag`: no longer emitted, still read (`EventRegistry.deprecate`). */
 	deprecate<Tag extends keyof Events & string, const SupersededBy extends keyof Events & string = never>(
@@ -191,7 +191,7 @@ const defined = <Events extends RegistryEvents>(registry: AnyRegistry): DefinedR
 		events: sealed.events,
 		revisePayload: (tag, options) => defined(registry.revisePayload(tag, options as never)),
 		addBacklink: (tag, options) => defined(addBacklinkTo(registry, tag, options as never, "acyclic")),
-		addRules: (tag, commutes) => defined(registry.addRules(tag, commutes as never)),
+		agree: (tag, agree) => defined(registry.agree(tag, agree as never)),
 		deprecate: (tag, options) => defined(registry.deprecate(tag, options)),
 	}
 	return Object.freeze(result) as unknown as DefinedRegistry<Events>
@@ -233,7 +233,7 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  *
  * The result is a sealed registry: it has no `.add` and no `.seal()`; evolution
  * (`revisePayload`, `addBacklink`, `deprecate`) and path agreements
- * (`addRules`) are methods on it ({@link DefinedRegistry}).
+ * (`agree`) are methods on it ({@link DefinedRegistry}).
  */
 export const define = <const D extends DomainsDefinition>(domains: D & Checked<D>): DefinedRegistry<EventsOf<D>> => {
 	const all = new Map<string, EventDefinition & { readonly domain: string }>()

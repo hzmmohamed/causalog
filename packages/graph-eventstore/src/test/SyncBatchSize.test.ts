@@ -5,7 +5,7 @@ import { DateTime, Effect, Layer, Schema as S } from "effect"
 import { type EventChain, EventChainSchema } from "../EventChain.js"
 import { hashEvent, toWireEventId } from "../EventHash.js"
 import * as Registry from "../Registry.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { submitWithinBytes } from "../SyncClient.js"
 import {
 	BatchTooLargeError,
@@ -94,7 +94,7 @@ const TestAuthClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request,
 const rpcLayer = (maxBytes: number) =>
 	EventSyncHandlers.pipe(
 		Layer.provideMerge(TestAuthClient),
-		Layer.provideMerge(SyncServerLive.pipe(Layer.provideMerge(InMemoryStoreLayer(registry)))),
+		Layer.provideMerge(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))),
 		Layer.provideMerge(TestAuth),
 		Layer.provide(Layer.succeed(SyncMaxBatchBytes, maxBytes))
 	)

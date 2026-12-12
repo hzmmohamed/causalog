@@ -9,7 +9,7 @@ import { Effect, Layer, Schema as S } from "effect"
 import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { PushSchedulerLive } from "../PushScheduler.js"
 import { Sender, pushOnce } from "../SyncClient.js"
 import { ChainValidationError } from "../SyncPorts.js"
@@ -49,7 +49,7 @@ describe("pushOnce", () => {
 		}).pipe(
 			Effect.provide(
 				Layer.mergeAll(PushSchedulerLive("device-1"), rejectingSender).pipe(
-					Layer.provideMerge(InMemoryStoreLayer(registry))
+					Layer.provideMerge(Memory.layer(registry))
 				)
 			)
 		)

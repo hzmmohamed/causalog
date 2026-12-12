@@ -7,7 +7,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer } from "effect"
 import { McpClient, McpProtocol, McpSchema, McpTest } from "effect/ai"
 import { FetchHttpClient, HttpRouter } from "effect/http"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { Ai, Api } from "../index.js"
 import { library, LibraryActor, libraryRegistry } from "./fixture.js"
@@ -114,13 +114,13 @@ describe("Api as MCP tools (U02)", () => {
 			})
 			// No HTTP request, so no headers: the middleware names nobody.
 			expect(result).toEqual(expected("nobody"))
-		}).pipe(Effect.scoped, Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.scoped, Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("over HTTP (McpClient): the endpoint beside the RPC group answers the same, with the request's headers", () => {
 		const web = HttpRouter.toWebHandler(
 			Layer.mergeAll(Api.layerHttp(LibraryApi), Ai.toMcp(LibraryApi)).pipe(
-				Layer.provide(InMemoryStoreLayer(libraryRegistry))
+				Layer.provide(Memory.layer(libraryRegistry))
 			),
 			{ disableLogger: true }
 		)

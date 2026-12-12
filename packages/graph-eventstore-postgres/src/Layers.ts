@@ -1,4 +1,7 @@
-/** The Postgres store's layers: the whole store, and its standalone reader and writer. */
+/**
+ * The Postgres store's layers, as `graph-eventstore-postgres` exports them (`Postgres.layer`,
+ * `Postgres.readerLayer`, `Postgres.writerLayer`): the whole store, and its standalone reader and writer.
+ */
 import { PgClient } from "@effect/sql-pg"
 import { allSyncPorts, coreOf, sequencedOf, storeLayer } from "graph-eventstore/internal"
 import type { SequencedPrunableServices, SyncedStoreServices, SyncInbox, SyncStatus } from "graph-eventstore/internal"
@@ -10,27 +13,27 @@ import type { PostgresStoreOptions } from "./Options.js"
 import { make } from "./Store.js"
 
 /** Why the Postgres store's layer fails to build. */
-type PostgresStoreLayerError = SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew
+type LayerError = SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew
 
 /**
  * The Postgres store's layer: `EventStore`, its reader and writer views,
  * `Sequenced`, `Prunable`, `SyncInbox` and `SyncStatus`, all from one
  * instance; with `trackPending: true`, also `SyncQueue`.
  */
-export function PostgresStoreLayer(
+export function layer(
 	registry: SealedEventRegistry,
 	options: PostgresStoreOptions & { readonly trackPending: true }
-): Layer.Layer<SyncedStoreServices, PostgresStoreLayerError, PgClient.PgClient>
-export function PostgresStoreLayer(
+): Layer.Layer<SyncedStoreServices, LayerError, PgClient.PgClient>
+export function layer(
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-): Layer.Layer<SequencedPrunableServices | SyncInbox | SyncStatus, PostgresStoreLayerError, PgClient.PgClient>
-export function PostgresStoreLayer(
+): Layer.Layer<SequencedPrunableServices | SyncInbox | SyncStatus, LayerError, PgClient.PgClient>
+export function layer(
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-): Layer.Layer<SyncedStoreServices, PostgresStoreLayerError, PgClient.PgClient> {
+): Layer.Layer<SyncedStoreServices, LayerError, PgClient.PgClient> {
 	const trackPending = options?.trackPending ?? false
-	return storeLayer<SyncedStoreServices, PostgresStoreLayerError, PgClient.PgClient | Scope.Scope>(
+	return storeLayer<SyncedStoreServices, LayerError, PgClient.PgClient | Scope.Scope>(
 		make(registry, options),
 		trackPending ? allSyncPorts : { queue: false, inbox: true, status: true }
 	)
@@ -40,9 +43,9 @@ export function PostgresStoreLayer(
  * Standalone read-side layer: `EventStoreReader` and `Sequenced` over an event
  * store instance of its own on the same database. It reads what any writer on
  * that database committed, and hears it through the database's notifications.
- * Use PostgresStoreLayer instead when reads and writes coexist in one process.
+ * Use {@link layer} instead when reads and writes coexist in one process.
  */
-export const PostgresReaderLayer = (
+export const readerLayer = (
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
 ): Layer.Layer<
@@ -61,9 +64,9 @@ export const PostgresReaderLayer = (
 /**
  * Standalone write-side layer. Creates its own event store instance over the
  * same database.
- * Use PostgresStoreLayer instead when reads and writes coexist in one process.
+ * Use {@link layer} instead when reads and writes coexist in one process.
  */
-export const PostgresWriterLayer = (
+export const writerLayer = (
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
 ) =>

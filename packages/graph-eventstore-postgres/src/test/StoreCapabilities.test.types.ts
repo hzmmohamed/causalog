@@ -7,9 +7,9 @@
 import { Effect, Layer, Schema as S } from "effect"
 
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresReaderLayer, PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { Prunable, Sequenced } from "../../../graph-eventstore/src/StoreCapabilities.js"
 import { SyncInbox, SyncQueue, SyncStatus } from "../../../graph-eventstore/src/SyncPorts.js"
 
@@ -31,7 +31,7 @@ const head = Effect.flatMap(Sequenced, (sequenced) => sequenced.head.current)
 // The memory layer provides the core, `Sequenced` and `Prunable`: nothing is left to provide.
 export const onMemory: Effect.Effect<number, unknown, never> = Effect.provide(
 	Effect.andThen(head, prune),
-	InMemoryStoreLayer(registry)
+	Memory.layer(registry)
 )
 
 // A layer without `Prunable` (the Postgres reader: `EventStoreReader` and
@@ -39,12 +39,12 @@ export const onMemory: Effect.Effect<number, unknown, never> = Effect.provide(
 // where nothing else provides it.
 export const headOnReader: Effect.Effect<number, unknown, PgClient.PgClient> = Effect.provide(
 	head,
-	PostgresReaderLayer(registry)
+	Postgres.readerLayer(registry)
 )
 // @ts-expect-error -- `Prunable` is not provided by the reader layer
 export const pruneOnReader: Effect.Effect<number, unknown, PgClient.PgClient> = Effect.provide(
 	prune,
-	PostgresReaderLayer(registry)
+	Postgres.readerLayer(registry)
 )
 
 // A core-only layer satisfies neither capability.
@@ -62,20 +62,20 @@ const progress = Effect.andThen(SyncInbox, Effect.flatMap(SyncStatus, (status) =
 
 export const pendingOnMemory: Effect.Effect<unknown, unknown, never> = Effect.provide(
 	Effect.andThen(pending, progress),
-	InMemoryStoreLayer(registry)
+	Memory.layer(registry)
 )
 export const pendingOnTrackingPostgres: Effect.Effect<unknown, unknown, PgClient.PgClient> = Effect.provide(
 	pending,
-	PostgresStoreLayer(registry, { trackPending: true })
+	Postgres.layer(registry, { trackPending: true })
 )
 export const progressOnPostgres: Effect.Effect<unknown, unknown, PgClient.PgClient> = Effect.provide(
 	progress,
-	PostgresStoreLayer(registry)
+	Postgres.layer(registry)
 )
 // @ts-expect-error -- `SyncQueue` is not provided by a Postgres layer without `trackPending`
 export const pendingOnPostgres: Effect.Effect<unknown, unknown, PgClient.PgClient> = Effect.provide(
 	pending,
-	PostgresStoreLayer(registry)
+	Postgres.layer(registry)
 )
 // @ts-expect-error -- the core carries no sync member
 export const pendingOnCore = Effect.flatMap(EventStore, (store) => store.getPendingChains("device"))

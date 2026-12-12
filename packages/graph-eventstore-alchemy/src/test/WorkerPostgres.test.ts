@@ -5,7 +5,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Option, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
-import { PostgresStoreLayer } from "graph-eventstore-postgres"
+import { Postgres } from "graph-eventstore-postgres"
 
 import { postgres } from "../Cloudflare.js"
 import type { WorkerPostgresOptions } from "../Cloudflare.js"
@@ -54,7 +54,7 @@ const workerLayer = (options: WorkerPostgresOptions) =>
 const deployed = (registry: SealedEventRegistry, tableName: string) =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
-			yield* Effect.scoped(Layer.build(PostgresStoreLayer(registry, { tableName, live: false, migrate: true })))
+			yield* Effect.scoped(Layer.build(Postgres.layer(registry, { tableName, live: false, migrate: true })))
 			const sql = yield* SqlClient.SqlClient
 			yield* sql`DELETE FROM ${sql(tableName)}`
 		}).pipe(Effect.orDie)

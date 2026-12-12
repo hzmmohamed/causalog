@@ -16,8 +16,8 @@ import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.j
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { hashEvent } from "../../../graph-eventstore/src/EventHash.js"
 import { EventStoreReader } from "../../../graph-eventstore/src/EventStore.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { SqliteStoreLayerWith } from "../Layers.js"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Sqlite } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { SyncServer, SyncServerLive } from "../../../graph-eventstore/src/SyncServer.js"
 import {
@@ -42,9 +42,9 @@ import { storedFormOf } from "../../../graph-eventstore/src/test/storedForm.js"
 // Store layers
 // ============================================================================
 
-const memoryLayer = (reg: SealedEventRegistry) => InMemoryStoreLayer(reg)
+const memoryLayer = (reg: SealedEventRegistry) => Memory.layer(reg)
 const sqliteLayer = (reg: SealedEventRegistry) =>
-	SqliteStoreLayerWith(reg).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
+	Sqlite.layer(reg).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
 
 const stores = [
 	["memory", memoryLayer],

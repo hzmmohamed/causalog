@@ -11,7 +11,7 @@ import { TestClock } from "effect/testing"
 import { CommandRegistry } from "../CommandRegistry.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore, EventStoreReader } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
 import * as Requirement from "../Requirement.js"
@@ -112,7 +112,7 @@ describe("Requirements are queries (Q04)", () => {
 
 			const open = yield* Queries.run(OpenLoans, { book })
 			expect(open.value).toEqual([marysLoan])
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("holds again once the loan is returned: the condition is on the fold, not the rows", () =>
@@ -131,7 +131,7 @@ describe("Requirements are queries (Q04)", () => {
 			const again = yield* loan(book, tom)
 			expect(again._tag === "Failure" ? again.failure : again._tag).toBe("Success")
 			expect((yield* Queries.run(OpenLoans, { book })).value).toHaveLength(1)
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("answers the requirement from the captured context, not the live store", () =>
@@ -152,7 +152,7 @@ describe("Requirements are queries (Q04)", () => {
 				_tag: "RequirementFailed",
 				errorTypeName: "BookAlreadyLoaned",
 			})
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("a payload-only requirement is still the builder form", () =>

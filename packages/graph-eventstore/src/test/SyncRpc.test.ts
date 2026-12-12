@@ -6,7 +6,7 @@ import { DraftEventChain } from "../DraftEventChain.js"
 import { EventChainSchema } from "../EventChain.js"
 import { hashEvent, toWireEventId } from "../EventHash.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { decodePosition } from "../Position.js"
 import type { Position } from "../Position.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
@@ -37,7 +37,7 @@ const TestAuthMiddleware = Layer.succeed(SyncAuthMiddleware, (effect, _options) 
 )
 
 const makeRpcTestLayer = () => {
-	const eventStoreLayer = InMemoryStoreLayer(libraryRegistry)
+	const eventStoreLayer = Memory.layer(libraryRegistry)
 	const syncServerLayer = SyncServerLive.pipe(Layer.provideMerge(eventStoreLayer))
 	return EventSyncHandlers.pipe(
 		Layer.provideMerge(syncServerLayer),
@@ -271,7 +271,7 @@ const TestGatekeeper = Layer.succeed(SyncGatekeeper, {
 })
 
 const makeGatedRpcTestLayer = () => {
-	const eventStoreLayer = InMemoryStoreLayer(libraryRegistry)
+	const eventStoreLayer = Memory.layer(libraryRegistry)
 	// Fresh: `it.layer` shares one memo map across the file, so the other
 	// blocks already built the module-level layers, against their own store
 	// and without a gate.

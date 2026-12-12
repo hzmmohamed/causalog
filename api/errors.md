@@ -26,13 +26,13 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `CommutativityViolationError` | defect | no | yes | 500 | internal-error | — | An event's commutativity rule resolved two paths to different events. | `src/StoreErrors.ts` (`.`) |
 | `ContentAddressMismatch` | expected | no | yes | 400 | tool-error | refused | An event's content does not hash to the id it claims. | `src/StoreErrors.ts` (`.`) |
 | `DeprecatedEventEmitted` | defect | no | yes | 500 | internal-error | — | A chain emits an event tag the registry has deprecated (runtime backstop to the type check). | `src/StoreErrors.ts` (`.`) |
 | `EventDeletionRefused` | expected | no | yes | 409 | tool-error | — | `deleteEvents` refused the call and deleted nothing; lists every refused id with its reason. | `src/StoreErrors.ts` (`.`) |
 | `InvalidBacklinkTag` | expected | no | yes | 400 | tool-error | refused | A backlink names an event of a tag the registry does not declare for that key. | `src/StoreErrors.ts` (`.`) |
 | `MissingCausalParent` | expected | no | yes | 409 | tool-error | refused | A backlink names an event that is neither stored nor earlier in the same chain (rule 1); from `append` it names the event's `tag` and the `backlink` key. | `src/StoreErrors.ts` (`.`) |
 | `OptimisticLockError` | expected | yes | no | 409 | tool-error | — | The events read by a context changed before the append (internal; a command surfaces a conflict that outlived its retries as `ConflictRetryExhausted`). | `src/StoreErrors.ts` (`.`) |
+| `PathAgreementViolated` | defect | no | yes | 500 | internal-error | — | An event's path agreement resolved two paths to different events. | `src/StoreErrors.ts` (`.`) |
 | `PayloadNotCanonical` | expected | no | yes | 400 | tool-error | refused | A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6). | `src/EventHash.ts` (`.`) |
 | `PersistedStorageError` | expected | yes | yes | 503 | tool-error | — | The underlying storage failed (connection, SQL, or a stored row that cannot be read). | `src/StoreErrors.ts` (`.`) |
 | `UnregisteredEventTag` | expected | no | yes | 400 | tool-error | refused | A replicated event's tag is not declared by this store's registry (`insertReplicatedEvent`, `replicateFromRemote`). | `src/StoreErrors.ts` (`.`) |

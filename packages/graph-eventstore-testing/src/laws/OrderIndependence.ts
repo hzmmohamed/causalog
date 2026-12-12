@@ -23,7 +23,7 @@
  *   on them (an ancestor before its descendant).
  * - **Footprints.** A footprint names the cells of the answer an event touches
  *   (a loan's book, an account). Two causally unrelated events with disjoint
- *   footprints commute, so the law runs one order per class of orders that
+ *   footprints reorder freely, so the law runs one order per class of orders that
  *   differ only by such swaps (a Mazurkiewicz trace), found by a depth-first
  *   search with sleep sets. Without a footprint every pair is dependent and
  *   every order runs. A footprint is an assumption the report names.
@@ -43,7 +43,7 @@ import { Data, DateTime, Effect, Equal, Stream } from "effect"
 import * as fc from "fast-check"
 
 import { EventStore } from "graph-eventstore"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 import type { AnswerOf, Fold, Query, SealedEventRegistry, StoredEvent } from "graph-eventstore"
 import type { FoldKind, ParamsOf } from "../internal/coreSource.js"
 import * as History from "./History.js"
@@ -67,7 +67,7 @@ export interface CheckOptions<Ev, A> extends Orders.ChooseOptions {
 	readonly sees?: (event: Ev, index: number) => boolean
 	/**
 	 * The cells of the answer `event` touches. Two causally unrelated events
-	 * with disjoint footprints are assumed to commute, and only one of their
+	 * with disjoint footprints are assumed to reorder freely, and only one of their
 	 * orders is run. Default: none given, so every pair is dependent.
 	 */
 	readonly footprint?: (event: Ev, index: number) => ReadonlyArray<string>
@@ -615,5 +615,5 @@ const checkHistory = <P, A>(query: Query<string, P, A>, plan: History.HistoryPla
 		return results
 	}).pipe(
 		Effect.orDie,
-		Effect.provide(InMemoryStoreLayer(options.registry))
+		Effect.provide(Memory.layer(options.registry))
 	)

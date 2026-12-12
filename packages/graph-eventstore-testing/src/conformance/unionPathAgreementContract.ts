@@ -1,5 +1,5 @@
 /**
- * Commutativity over union backlinks, union-target `addBacklink`, and
+ * Path agreements over union backlinks, union-target `addBacklink`, and
  * `convergesTo` — a contract every store runs.
  *
  * "Scheduled" gained a union `direction` (a route, or a route's return
@@ -10,7 +10,7 @@ import { Effect, Option, Schema as S } from "effect"
 
 import { DraftEventChain, EventStore, EventStoreReader, withAncestors, Registry } from "graph-eventstore"
 import { stored, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
-import type { CommutativityViolationError, DistributedEventIdBrand, EventIdBrand, StoredEventSingle } from "graph-eventstore"
+import type { PathAgreementViolated, DistributedEventIdBrand, EventIdBrand, StoredEventSingle } from "graph-eventstore"
 
 import type { ConformanceStore } from "./store.js"
 import type { Capability } from "./capabilities.js"
@@ -69,19 +69,19 @@ export const registry = base
 		migrate: (event) => Effect.succeed(Option.some(event.parents.direction)),
 	})
 	// A rule over the added key: the direction belongs to the scheduled route.
-	.addRules("Scheduled", (path, rule) => [
-		rule(path.direction.narrow("RouteDocumented"), path.route),
-		rule(path.direction.narrow("RouteReturnDirectionDocumented").route, path.route),
+	.agree("Scheduled", (path, same) => [
+		same(path.direction.narrow("RouteDocumented"), path.route),
+		same(path.direction.narrow("RouteReturnDirectionDocumented").route, path.route),
 	])
 	// Rules over the added keys, on tags that point at Scheduled.
-	.addRules("Reassigned", (path, rule) => [
-		rule(path.scheduling.direction, path.direction),
-		rule(path.earlierScheduling.direction, path.direction),
+	.agree("Reassigned", (path, same) => [
+		same(path.scheduling.direction, path.direction),
+		same(path.earlierScheduling.direction, path.direction),
 	])
 	// A rule over an optional ADDED key: a writer may omit it, and the rule
 	// must still see the value readers derive.
-	.addRules("Followed", (path, rule) => [rule(path.scheduling.previousDirection, path.direction)])
-	.addRules("Evidence", [{ convergesTo: "Org", via: ["subject", "elsewhere"] }])
+	.agree("Followed", (path, same) => [same(path.scheduling.previousDirection, path.direction)])
+	.agree("Evidence", [{ convergesTo: "Org", via: ["subject", "elsewhere"] }])
 
 type Scheduled = StoredEventSingle<typeof registry, "Scheduled">
 
@@ -158,7 +158,7 @@ const reassign = (
 const oldScheduled = (route: EventIdBrand<"RouteDocumented">) =>
 	stored("Scheduled", { name: "old" }, { route: toWireEventId(route) })
 
-const violationsOf = (error: unknown) => (error as CommutativityViolationError).violations
+const violationsOf = (error: unknown) => (error as PathAgreementViolated).violations
 
 // ============================================================================
 // Tests
@@ -171,8 +171,8 @@ const evidence = (subject: Direction, elsewhere: EventIdBrand<"Elsewhere">) =>
 		backlinks: { subject, elsewhere },
 	})
 
-export const describeUnionCommutativityContract = (subject: ConformanceStore) =>
-	describe(`${subject.name}: commutativity over unions`, () => {
+export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
+	describe(`${subject.name}: path agreements over unions`, () => {
 		const run = <A, E>(self: Effect.Effect<A, E, EventStore | EventStoreReader | Capability>) =>
 			self.pipe(
 				Effect.provideServiceEffect(EventStoreReader, EventStore),
@@ -199,7 +199,7 @@ export const describeUnionCommutativityContract = (subject: ConformanceStore) =>
 						const error = yield* store
 							.append(reassign(namedIds.scheduled, ids.d1))
 							.pipe(Effect.flip)
-						expect(error._tag).toBe("CommutativityViolationError")
+						expect(error._tag).toBe("PathAgreementViolated")
 						expect(violationsOf(error)).toEqual([
 							{
 								eventTag: "Reassigned",
@@ -221,7 +221,7 @@ export const describeUnionCommutativityContract = (subject: ConformanceStore) =>
 						const error = yield* store
 							.append(reassign(namedIds.scheduled, ids.r2))
 							.pipe(Effect.flip)
-						expect(error._tag).toBe("CommutativityViolationError")
+						expect(error._tag).toBe("PathAgreementViolated")
 					})
 				)
 			)
@@ -259,7 +259,7 @@ export const describeUnionCommutativityContract = (subject: ConformanceStore) =>
 								backlinks: { scheduling: ctx.refs.scheduled, direction: ids.r1 },
 							}))
 						const error = yield* store.append(chain).pipe(Effect.flip)
-						expect(error._tag).toBe("CommutativityViolationError")
+						expect(error._tag).toBe("PathAgreementViolated")
 					})
 				)
 			)
@@ -333,7 +333,7 @@ export const describeUnionCommutativityContract = (subject: ConformanceStore) =>
 			)
 		})
 
-		describe("addRules", () => {
+		describe("agree", () => {
 			it.effect("checks rules over an added key on every branch", () =>
 				run(
 					Effect.gen(function* () {
@@ -447,7 +447,7 @@ export const describeUnionCommutativityContract = (subject: ConformanceStore) =>
 							},
 						])
 						const other = yield* store.append(evidence(ids.r3, ids.elsewhereA)).pipe(Effect.flip)
-						expect(other._tag).toBe("CommutativityViolationError")
+						expect(other._tag).toBe("PathAgreementViolated")
 					})
 				)
 			)

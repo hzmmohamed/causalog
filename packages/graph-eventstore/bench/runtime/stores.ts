@@ -2,10 +2,10 @@
  * The three stores of the benchmarks, each as a layer that provides
  * `EventStore` over the library fixture's registry.
  *
- * - memory: `InMemoryStoreLayer`, nothing persisted.
- * - sqlite: `SqliteStoreLayerWith` over a file in a temporary directory (a file,
+ * - memory: `Memory.layer`, nothing persisted.
+ * - sqlite: `Sqlite.layer` over a file in a temporary directory (a file,
  *   not `:memory:`, so a second layer can start up over the same events).
- * - postgres: `PostgresStoreLayer` over a database the bench creates on the
+ * - postgres: `Postgres.layer` over a database the bench creates on the
  *   server `GES_PG_URL` names (`ges_bench`, dropped and created again for
  *   every scenario, so each starts from no table and no index).
  */
@@ -16,9 +16,9 @@ import { join } from "node:path"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { PgClient } from "@effect/sql-pg"
 import { Layer, Redacted } from "effect"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
-import { PostgresStoreLayer } from "graph-eventstore-postgres"
-import { SqliteStoreLayerWith } from "graph-eventstore-sqlite"
+import { Memory } from "graph-eventstore/memory"
+import { Postgres } from "graph-eventstore-postgres"
+import { Sqlite } from "graph-eventstore-sqlite"
 import pg from "pg"
 
 import { registry } from "./fixture.ts"
@@ -88,11 +88,11 @@ export const freshPlace = async (store: StoreName, pgUrl: string | undefined): P
 export const storeLayer = (place: Place) => {
 	switch (place.store) {
 		case "memory":
-			return InMemoryStoreLayer(registry)
+			return Memory.layer(registry)
 		case "sqlite":
-			return SqliteStoreLayerWith(registry).pipe(Layer.provide(SqliteClient.layer({ filename: place.file! })))
+			return Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: place.file! })))
 		case "postgres":
-			return PostgresStoreLayer(registry, { tableName: "bench_events" }).pipe(
+			return Postgres.layer(registry, { tableName: "bench_events" }).pipe(
 				Layer.provide(PgClient.layer({ url: Redacted.make(place.url!) }))
 			)
 	}

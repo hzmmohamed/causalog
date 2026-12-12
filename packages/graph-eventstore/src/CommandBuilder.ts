@@ -38,7 +38,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { AdvisoryRead } from "./ReadContext.js"
 import type { AppendResult, EventStoreReaderShape } from "./EventStore.js"
 import type {
-	CommutativityViolationError,
+	PathAgreementViolated,
 	DeprecatedEventEmitted,
 	EventNotFoundError,
 	InvalidBacklinkTag,
@@ -82,7 +82,7 @@ export type CommandInfrastructureError = PersistedStorageError | ChainExecutionE
  * - InvalidBacklinkTag: handler pointed a backlink at an event of a tag the
  *   registry doesn't declare for that key — the input schema's `eventId()`
  *   brand says what it should be; this is the runtime backstop
- * - CommutativityViolationError: handler violated commutativity rules
+ * - PathAgreementViolated: handler violated path agreements
  * - EventNotFoundError: the store could not find an event the command needed
  *   (a `.queryById` miss is a SchemaError, not this)
  * - DeprecatedEventEmitted: handler emitted a deprecated event (the type level
@@ -94,7 +94,7 @@ export type CommandInfrastructureError = PersistedStorageError | ChainExecutionE
 export type CommandHandlerDefect =
 	| MissingCausalParent
 	| InvalidBacklinkTag
-	| CommutativityViolationError
+	| PathAgreementViolated
 	| EventNotFoundError
 	| DeprecatedEventEmitted
 	| UndeclaredEventEmitted
@@ -1422,7 +1422,7 @@ export class CommandBuilder<
 					Effect.catchTags({
 						MissingCausalParent: (e) => Effect.die(e),
 						InvalidBacklinkTag: (e) => Effect.die(e),
-						CommutativityViolationError: (e) => Effect.die(e),
+						PathAgreementViolated: (e) => Effect.die(e),
 						EventNotFoundError: (e) => Effect.die(e),
 						DeprecatedEventEmitted: (e) => Effect.die(e),
 						// The context came from the store the command appends to, so a

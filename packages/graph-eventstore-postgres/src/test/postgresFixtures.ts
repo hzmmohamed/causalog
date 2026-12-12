@@ -7,7 +7,7 @@ import { PgClient } from "@effect/sql-pg"
 import { Effect, Layer, Redacted } from "effect"
 import { describe } from "@effect/vitest"
 
-import { PostgresStoreLayer } from "../Layers.js"
+import { Postgres } from "../index.js"
 import { stressRegistry } from "../../../graph-eventstore/src/test/fixtures.js"
 
 /** The Postgres the tests use, or `undefined` when `GES_PG_URL` is unset (the tests skip). */
@@ -48,7 +48,7 @@ export const TestSqlLayer = pgLayer()
 
 // MainTestLayer is Postgres-backed — used by the PostgresGraphEventStore
 // integration/perf tests, whose whole purpose is exercising the Postgres impl.
-export const MainTestLayer = PostgresStoreLayer(stressRegistry, {
+export const MainTestLayer = Postgres.layer(stressRegistry, {
 	tableName: "test_events",
 }).pipe(Layer.provideMerge(TestSqlLayer))
 

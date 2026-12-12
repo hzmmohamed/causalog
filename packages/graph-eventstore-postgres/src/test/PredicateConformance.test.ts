@@ -24,10 +24,10 @@ import { matchesJsonLogic } from "json-logic-effect"
 
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { PostgresStoreLayer } from "../Layers.js"
-import { SqliteStoreLayerWith } from "graph-eventstore-sqlite"
+import { Postgres } from "../index.js"
+import { Sqlite } from "graph-eventstore-sqlite"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { pgEnabled, TestSqlLayer } from "./postgresFixtures.js"
 
@@ -240,15 +240,15 @@ const throughStore = (rules: ReadonlyArray<JsonLogicValue>) =>
 		return answers
 	})
 
-const memoryLayer = () => InMemoryStoreLayer(registry as unknown as SealedEventRegistry)
+const memoryLayer = () => Memory.layer(registry as unknown as SealedEventRegistry)
 
 const sqliteLayer = () =>
-	SqliteStoreLayerWith(registry as unknown as SealedEventRegistry).pipe(
+	Sqlite.layer(registry as unknown as SealedEventRegistry).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
 
 const postgresLayer = () =>
-	PostgresStoreLayer(registry as unknown as SealedEventRegistry, {
+	Postgres.layer(registry as unknown as SealedEventRegistry, {
 		tableName: "predicate_conformance_events",
 	}).pipe(
 		Layer.provideMerge(TestSqlLayer),

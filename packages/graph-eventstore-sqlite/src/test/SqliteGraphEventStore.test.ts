@@ -10,7 +10,7 @@ import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
 import { StoredPayloadUndecodable } from "../../../graph-eventstore/src/StoreErrors.js"
 import { make } from "../Store.js"
-import { SqliteStoreLayerWith } from "../Layers.js"
+import { Sqlite } from "../index.js"
 import { makeLineageEventFilter } from "../../../graph-eventstore/src/LineageEventFilter.js"
 import { everyCapability, runConformance, runDifferential } from "graph-eventstore-testing"
 import { stored } from "../../../graph-eventstore/src/test/registryEvolutionFixtures.js"
@@ -25,7 +25,7 @@ import type { LocalOnlyOptions } from "../../../graph-eventstore/src/LocalOnly.j
  * with ConfigError, which is why the contract helpers accept a failable layer.
  */
 const sqliteTestLayer = (registry: SealedEventRegistry, options?: LocalOnlyOptions) =>
-	SqliteStoreLayerWith(registry, options).pipe(
+	Sqlite.layer(registry, options).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
 
@@ -112,7 +112,7 @@ describe("SQLite store", () => {
 			expect(numbers).toEqual(Array.from({ length: 25 }, (_, i) => i + 1))
 		}).pipe(
 			Effect.provide(
-				SqliteStoreLayerWith(registry, { maxBoundParameters: 100 }).pipe(
+				Sqlite.layer(registry, { maxBoundParameters: 100 }).pipe(
 					Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 				)
 			)

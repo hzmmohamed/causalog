@@ -2,10 +2,10 @@ import { Effect, Option, SchemaGetter, SchemaIssue, Predicate, Schema as S } fro
 import * as Schema from "effect/Schema"
 
 import { OccurrenceNonceSchema, RESERVED_PAYLOAD_MEMBERS } from "./EventHash.js"
-import { resolveCommutes } from "./CommutativityPath.js"
+import { resolveAgreements } from "./PathAgreement.js"
 
 import type { BacklinkMigrationSpec, ClosureNodeSingle } from "./BacklinkMigration.js"
-import type { CommutativityRule, CommutesOption } from "./CommutativityPath.js"
+import type { PathAgreement, AgreeOption } from "./PathAgreement.js"
 import type { DistributedEventIdBrand } from "./GraphNode.js"
 
 /**
@@ -269,11 +269,11 @@ export const personalUnderContent = (tag: string, payload: unknown, identity: Id
  * cast: tsgo TS2322, "Type '... { [x: string]: V } ...' is not assignable to
  * type '... { [K in Tag]: V } ...'". Each mutator also carries its own gap
  * between this internal literal and its public return shape — `.add()`'s
- * runtime object also carries `commutes` bookkeeping the per-event type
+ * runtime object also carries `agree` bookkeeping the per-event type
  * never declares, and its `description` is typed required in the
  * return shape (every real caller supplies them) though the input type
- * allows omitting them; `.addBacklink()`/`.addRules()` similarly carry
- * `backlinkMigrations`/`commutes` fields the record type doesn't model. None
+ * allows omitting them; `.addBacklink()`/`.agree()` similarly carry
+ * `backlinkMigrations`/`agree` fields the record type doesn't model. None
  * of that changes what a caller may pass in or read back — it is this one
  * assertion, reviewed once here instead of once per mutator, from the
  * literal actually built to the shape the mutator promises.
@@ -298,10 +298,10 @@ export type RegistryEvents = Record<
 		/** The tag's domain: a label for documentation and the domain map, never read at run time. */
 		domain?: string
 		// Bookkeeping the per-call mutator return types don't model (every
-		// `.add`/`.addBacklink`/`.addRules`/`.deprecate` definition carries
+		// `.add`/`.addBacklink`/`.agree`/`.deprecate` definition carries
 		// some of these at runtime; declaring them here as optional lets
 		// readers access them without a cast).
-		commutes?: ReadonlyArray<CommutativityRule>
+		agree?: ReadonlyArray<PathAgreement>
 		backlinkMigrations?: ReadonlyArray<BacklinkMigrationSpec>
 		deprecation?: DeprecationInfo
 		/** The index of the current payload revision: 0 from `.add`, one more per `.revisePayload`. */
@@ -396,7 +396,7 @@ export type WithDeprecation<Events extends RegistryEvents, Tag extends string, S
 /**
  * The builder behind `Registry.define` (DR-65): not exported by any entry point, so a model author has one way
  * to write a registry. `define` adds each tag through `.add` and returns `sealRegistry`'s surface with the
- * evolution methods (`revisePayload`, `addBacklink`, `addRules`, `deprecate`) wrapped.
+ * evolution methods (`revisePayload`, `addBacklink`, `agree`, `deprecate`) wrapped.
  *
  * @internal
  */
@@ -443,7 +443,7 @@ export class EventRegistry<
 			backlinks:
 				| (Links & Record<string, string | readonly string[]>)
 				| ((opt: OptFn<RegisteredEvents>) => Links)
-			commutes?: CommutesOption<
+			agree?: AgreeOption<
 				RegisteredEvents & {
 					[K in Tag]: {
 						tag: Tag
@@ -477,7 +477,7 @@ export class EventRegistry<
 		// Resolve backlinks — plain record or callback
 		const resolvedBacklinks: Links =
 			typeof options.backlinks === "function" ? options.backlinks(mkOptional) : options.backlinks
-		const resolvedCommutes = resolveCommutes(options.commutes)
+		const resolvedAgreements = resolveAgreements(options.agree)
 		const identity = normalizeIdentity(options.identity)
 		const actorBacklinks = [...(options.actorBacklinks ?? [])]
 		for (const key of actorBacklinks) {
@@ -511,7 +511,7 @@ export class EventRegistry<
 				payload,
 				currentPayload: payload,
 				backlinks: resolvedBacklinks,
-				commutes: resolvedCommutes,
+				agree: resolvedAgreements,
 				revision: 0,
 				identity,
 				actorBacklinks,
@@ -693,7 +693,7 @@ export class EventRegistry<
 	}
 
 	/**
-	 * Adds commutativity rules to an existing event.
+	 * Adds path agreements to an existing event.
 	 *
 	 * Rules are checked when an event is appended, never against stored events,
 	 * so they can be added at any time. Use this for rules over keys that
@@ -705,20 +705,20 @@ export class EventRegistry<
 	 * ```typescript
 	 * registry
 	 *   .addBacklink("SessionScheduled", { key: "terminal", target: "Terminal", required: true, migrate })
-	 *   .addRules("SessionScheduled", (path, rule) => [
-	 *     rule(path.route.originTerminal, path.terminal),
+	 *   .agree("SessionScheduled", (path, same) => [
+	 *     same(path.route.originTerminal, path.terminal),
 	 *   ])
 	 * ```
 	 */
-	addRules<Tag extends keyof RegisteredEvents & string>(
+	agree<Tag extends keyof RegisteredEvents & string>(
 		tag: Tag,
-		commutes: CommutesOption<RegisteredEvents, Tag>
+		agree: AgreeOption<RegisteredEvents, Tag>
 	): EventRegistry<RegisteredEvents> {
-		const previous: ReadonlyArray<CommutativityRule> = this.events[tag].commutes ?? []
+		const previous: ReadonlyArray<PathAgreement> = this.events[tag].agree ?? []
 		return new EventRegistry(
 			withEntry<RegisteredEvents, RegisteredEvents>(this.events, tag, {
 				...this.events[tag],
-				commutes: [...previous, ...resolveCommutes(commutes)],
+				agree: [...previous, ...resolveAgreements(agree)],
 			})
 		)
 	}
@@ -763,7 +763,7 @@ export class EventRegistry<
 
 /**
  * The read-only surface of `registry`: a new, frozen object holding `events` and nothing else. The `events`
- * record, each definition and its `backlinks`, `actorBacklinks`, identity key, `commutes`, `backlinkMigrations`
+ * record, each definition and its `backlinks`, `actorBacklinks`, identity key, `agree`, `backlinkMigrations`
  * and `deprecation` are frozen. `Registry.define` and its evolution methods return this; the registry it is
  * given is left usable (it never mutates what it holds).
  *
@@ -776,7 +776,7 @@ export const sealRegistry = <RegisteredEvents extends RegistryEvents>(
 		Object.freeze(definition.backlinks)
 		if (definition.actorBacklinks !== undefined) Object.freeze(definition.actorBacklinks)
 		if (typeof definition.identity === "object") Object.freeze(definition.identity.key)
-		if (definition.commutes !== undefined) Object.freeze(definition.commutes)
+		if (definition.agree !== undefined) Object.freeze(definition.agree)
 		if (definition.backlinkMigrations !== undefined) Object.freeze(definition.backlinkMigrations)
 		if (definition.deprecation !== undefined) {
 			Object.freeze(definition.deprecation.supersededBy)

@@ -18,7 +18,7 @@ import { DraftEventChain } from "../DraftEventChain.js"
 import { tagsReaching } from "../EventRegistry.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { make as makeScheduler } from "../PushScheduler.js"
 import { define } from "../ReplicationStream.js"
@@ -55,7 +55,7 @@ const surveyScope = define("surveyScope", (p: { survey: EventIdBrand<"SurveyStar
 ])
 
 /** Fresh store per test — the scheduler reads the store, so state must not leak. */
-const makeLayer = () => InMemoryStoreLayer(registry)
+const makeLayer = () => Memory.layer(registry)
 
 const schedulerTest = (name: string, self: Effect.Effect<void, unknown, EventStore | SyncQueue>) =>
 	it.effect(name, () => self.pipe(Effect.provide(makeLayer())))

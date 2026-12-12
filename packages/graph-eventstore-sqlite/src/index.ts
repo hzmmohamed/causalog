@@ -1,2 +1,2 @@
-export { SqliteStoreLayerWith } from "./Layers.js"
+export * as Sqlite from "./Layers.js"
 export type { SqliteStoreOptions } from "./Options.js"

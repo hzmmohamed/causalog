@@ -1,7 +1,7 @@
 // The browser bundle's entry for `test/browser.test.ts`: the day on the memory store, then `Verify.model` over
 // the company and over `OfflineCases`, reported to a global the sandbox reads. Nothing here may need Node.
 import { Effect, Result } from "effect"
-import { InMemoryStoreLayer } from "graph-eventstore/memory"
+import { Memory } from "graph-eventstore/memory"
 
 import { OfflineCases, verify } from "../../src/Checks.ts"
 import { Company, company } from "../../src/Company.ts"
@@ -18,7 +18,7 @@ const day = Effect.gen(function* () {
 		}
 	}
 	return appended
-}).pipe(Effect.provide(InMemoryStoreLayer(company)))
+}).pipe(Effect.provide(Memory.layer(company)))
 
 const report = (globalThis as unknown as { report: (value: unknown) => void }).report
 

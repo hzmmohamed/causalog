@@ -1,12 +1,12 @@
 /**
- * The commutativity path builder: the `PathBuilder` a `commutes` callback
+ * The path-agreement builder: the `PathBuilder` an `agree` callback
  * walks, the rules it produces, and how they reduce to `PathStep` arrays.
  * Pure types and functions; checking rules at append is `AppendChecks.ts`.
  */
 import type { OptionalBacklink } from "./EventRegistry.js"
 
 /**
- * A step in a commutativity path.
+ * A step in a path agreement's path.
  *
  * Plain string: follow this backlink key. On a union backlink it lands on
  * whichever member the event links (the typed builder allows that only as the
@@ -18,7 +18,7 @@ import type { OptionalBacklink } from "./EventRegistry.js"
 export type PathStep = string | { readonly key: string; readonly narrow: string }
 
 /**
- * A structural commutativity rule — two backlink paths that must
+ * A path agreement — two backlink paths that must
  * resolve to the same ancestor event for the event to be semantically coherent.
  *
  * Explicit form: `{ pathA, pathB }` — walk each path from the event's backlinks
@@ -34,11 +34,11 @@ export type PathStep = string | { readonly key: string; readonly narrow: string 
  * included). The two sets must share an event; the rule is skipped when a
  * `via` backlink is absent or either set is empty.
  *
- * Use `CommutesOption` with the typed `PathBuilder` callback for compile-time
+ * Use `AgreeOption` with the typed `PathBuilder` callback for compile-time
  * validation of path steps against the schema graph. Raw arrays are still
  * accepted for backward compatibility.
  */
-export type CommutativityRule =
+export type PathAgreement =
 	| {
 			readonly pathA: ReadonlyArray<PathStep>
 			readonly pathB: ReadonlyArray<PathStep>
@@ -54,7 +54,7 @@ export type CommutativityRule =
  *
  * The phantom type parameter `ResolvedTag` tracks which event tag — or, for
  * a path ending on an un-narrowed union backlink, which union of tags — this
- * path points at. It is neither covariant nor contravariant, so `rule()` accepts only paths that
+ * path points at. It is neither covariant nor contravariant, so `same()` accepts only paths that
  * resolve to exactly the same tag or the same union.
  */
 declare const PathTerminalSymbol: unique symbol
@@ -122,87 +122,87 @@ export type PathBuilder<
 		: PathTerminal<Tag>
 
 /**
- * A typed commutativity rule produced by the path builder.
+ * A typed path agreement produced by the path builder.
  * Both paths must resolve to the same event tag — enforced by the
  * shared `ResolvedTag` phantom type on `PathTerminal`.
  */
-export type TypedCommutativityRule<ResolvedTag extends string = string> = {
+export type TypedPathAgreement<ResolvedTag extends string = string> = {
 	readonly pathA: PathTerminal<ResolvedTag>
 	readonly pathB: PathTerminal<ResolvedTag>
 }
 
-/** A typed rule with its resolved tag erased — what a `commutes` callback returns. */
-export type AnyTypedCommutativityRule = {
+/** A typed rule with its resolved tag erased — what an `agree` callback returns. */
+export type AnyTypedPathAgreement = {
 	readonly pathA: AnyPathTerminal
 	readonly pathB: AnyPathTerminal
 }
 
 /**
- * Helper function passed to `commutes` callbacks. Infers the resolved
+ * Helper function passed to `agree` callbacks. Infers the resolved
  * tag from `pathA` and constrains `pathB` to the same tag, guaranteeing
- * both sides of a commutativity rule converge to the same event type.
+ * both sides of a path agreement converge to the same event type.
  *
  * @example
  * ```typescript
- * commutes: (path, rule) => [
- *   rule(path.origin.network, path.destination.network),          // OK — both end at "Network"
- *   rule(path.origin.network, path.destination),                  // Error — "Terminal" ≠ "Network"
+ * agree: (path, same) => [
+ *   same(path.origin.network, path.destination.network),          // OK — both end at "Network"
+ *   same(path.origin.network, path.destination),                  // Error — "Terminal" ≠ "Network"
  * ]
  * ```
  *
  * **Union backlinks:** two paths that end on the same union backlink type
  * (e.g. both reach `direction: ["RouteDocumented", "RouteReturnDirectionDocumented"]`)
- * compare without `.narrow()`: `rule(path.a.direction, path.b.direction)`.
+ * compare without `.narrow()`: `same(path.a.direction, path.b.direction)`.
  * The store compares the linked event ids, so different branches are a
  * violation. A union never compares with another union or with one of its
  * members. To compare something reached THROUGH a branch, `.narrow()` both
  * sides per variant.
  */
-export type RuleFn = <T extends string>(
+export type SameFn = <T extends string>(
 	pathA: PathTerminal<T>,
 	pathB: PathTerminal<NoInfer<T>>
-) => TypedCommutativityRule<T>
+) => TypedPathAgreement<T>
 
 /**
- * The commutes option: either raw arrays (backward compat) or
+ * The agree option: either raw arrays (backward compat) or
  * a callback receiving a typed PathBuilder and a `rule` helper.
  */
-export type CommutesOption<Events extends PathEvents, Tag extends string> =
-	| ReadonlyArray<CommutativityRule>
+export type AgreeOption<Events extends PathEvents, Tag extends string> =
+	| ReadonlyArray<PathAgreement>
 	| ((
 			path: PathBuilder<Events, Tag>,
-			rule: RuleFn
-	  ) => ReadonlyArray<AnyTypedCommutativityRule | CommutativityRule>)
+			same: SameFn
+	  ) => ReadonlyArray<AnyTypedPathAgreement | PathAgreement>)
 
 /**
- * Runtime implementation of `RuleFn` — constructs a TypedCommutativityRule
+ * Runtime implementation of `SameFn` — constructs a TypedPathAgreement
  * from two PathTerminal values. At runtime these are just Proxy objects;
  * the type-level constraint does the real work.
  */
-const makeRule: RuleFn = (pathA, pathB) => ({ pathA, pathB })
+const makeSame: SameFn = (pathA, pathB) => ({ pathA, pathB })
 
 /**
  * Rules as stored on a definition: a callback is invoked with a path builder
  * and its PathTerminals reduced to PathStep arrays.
  */
-export const resolveCommutes = (
-	// Any registry's `CommutesOption`; its shape is checked below.
-	rawCommutes: unknown
-): ReadonlyArray<CommutativityRule> => {
-	if (rawCommutes === undefined) return []
-	if (Array.isArray(rawCommutes)) return rawCommutes as ReadonlyArray<CommutativityRule>
+export const resolveAgreements = (
+	// Any registry's `AgreeOption`; its shape is checked below.
+	rawAgree: unknown
+): ReadonlyArray<PathAgreement> => {
+	if (rawAgree === undefined) return []
+	if (Array.isArray(rawAgree)) return rawAgree as ReadonlyArray<PathAgreement>
 	const builder = createPathBuilder()
-	const rules = (rawCommutes as Function)(builder, makeRule)
-	return (rules as ReadonlyArray<AnyTypedCommutativityRule | CommutativityRule>).map(
-		(rule): CommutativityRule => {
-			if ("convergesTo" in rule) return rule as CommutativityRule
+	const rules = (rawAgree as Function)(builder, makeSame)
+	return (rules as ReadonlyArray<AnyTypedPathAgreement | PathAgreement>).map(
+		(rule): PathAgreement => {
+			if ("convergesTo" in rule) return rule as PathAgreement
 			if (PATH_BUILDER_BRAND in rule.pathA) {
 				return {
-					pathA: extractPathSteps((rule as AnyTypedCommutativityRule).pathA),
-					pathB: extractPathSteps((rule as AnyTypedCommutativityRule).pathB),
+					pathA: extractPathSteps((rule as AnyTypedPathAgreement).pathA),
+					pathB: extractPathSteps((rule as AnyTypedPathAgreement).pathB),
 				}
 			}
-			return rule as CommutativityRule
+			return rule as PathAgreement
 		}
 	)
 }

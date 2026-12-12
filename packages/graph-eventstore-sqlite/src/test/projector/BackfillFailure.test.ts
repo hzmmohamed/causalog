@@ -32,7 +32,7 @@ import * as Arr from "effect/Array"
 import { TestClock } from "effect/testing"
 
 import * as Registry from "../../../../graph-eventstore/src/Registry.js"
-import { SqliteStoreLayerWith } from "../../Layers.js"
+import { Sqlite } from "../../index.js"
 import { ApplyFailed, StepFailed, StepOutcome } from "../../../../graph-eventstore/src/projector/CatchUp.js"
 import type { CatchUpUnit } from "../../../../graph-eventstore/src/projector/CatchUp.js"
 import * as Drain from "../../../../graph-eventstore/src/projector/Drain.js"
@@ -153,7 +153,7 @@ const registry = Registry.define({
 })
 
 /** A store and a SQL client with no projector tables: every unit's row reads as absent. */
-const StoreLayer = SqliteStoreLayerWith(registry).pipe(
+const StoreLayer = Sqlite.layer(registry).pipe(
 	Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" }))
 )
 

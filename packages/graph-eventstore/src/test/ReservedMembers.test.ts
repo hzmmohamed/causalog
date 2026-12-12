@@ -10,7 +10,7 @@ import { DateTime, Effect, Exit, Schema as S } from "effect"
 import { PersonalCommitmentSchema, OccurrenceNonceSchema, hashEvent, toWireEventId } from "../EventHash.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { SyncInbox } from "../SyncPorts.js"
 
 describe("reserved payload members", () => {
@@ -57,7 +57,7 @@ describe("strict payload decoding", () => {
 			expect(Exit.isFailure(read)).toBe(true)
 		}).pipe(
 			Effect.provide(
-				InMemoryStoreLayer(
+				Memory.layer(
 					Registry.define({
 						Test: {
 							Named: { payload: { name: S.String }, oneFactPer: ["name"] },

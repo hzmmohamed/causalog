@@ -8,7 +8,7 @@ import { CommandRegistry } from "../CommandRegistry.js"
 import * as Footprint from "../Footprint.js"
 import * as Requirement from "../Requirement.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
@@ -201,6 +201,6 @@ describe("Footprint (P03)", () => {
 			expect(outcome._tag).toBe("Failure")
 			expect(recorder.shapes().map(Footprint.formatShape)).toEqual(["(BookLoaned, BookAdded)"])
 			expect(recorder.reads()).toEqual(["BookLoaned"])
-		}).pipe(Effect.provide(recorder.layer.pipe(Layer.provide(InMemoryStoreLayer(registry)))))
+		}).pipe(Effect.provide(recorder.layer.pipe(Layer.provide(Memory.layer(registry)))))
 	})
 })

@@ -5,8 +5,8 @@ import { DateTime, Effect, Layer, Schema as S } from "effect"
 import { DraftEventChain } from "../../../graph-eventstore/src/DraftEventChain.js"
 import * as Registry from "../../../graph-eventstore/src/Registry.js"
 import { EventStore } from "../../../graph-eventstore/src/EventStore.js"
-import { InMemoryStoreLayer } from "../../../graph-eventstore/src/EventStoreMemory.js"
-import { SqliteStoreLayerWith } from "../Layers.js"
+import { Memory } from "../../../graph-eventstore/src/memory.js"
+import { Sqlite } from "../index.js"
 
 const testRegistry = Registry.define({
 	Identity: {
@@ -147,11 +147,11 @@ describe("DraftEventChain composition", () => {
 			const batched = yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* store.append(DraftEventChain.concat(chains))
-			}).pipe(Effect.provide(InMemoryStoreLayer(testRegistry)))
+			}).pipe(Effect.provide(Memory.layer(testRegistry)))
 			const separate = yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* Effect.forEach(chains, (chain) => store.append(chain))
-			}).pipe(Effect.provide(InMemoryStoreLayer(testRegistry)))
+			}).pipe(Effect.provide(Memory.layer(testRegistry)))
 			expect(batched.ids).toEqual(separate.flatMap((result) => result.ids))
 		})
 	)
@@ -213,11 +213,11 @@ describe("DraftEventChain composition", () => {
 				const batched = yield* Effect.gen(function* () {
 					const store = yield* EventStore
 					return yield* store.append(DraftEventChain.concat(chains, { names: "indexed" }))
-				}).pipe(Effect.provide(InMemoryStoreLayer(testRegistry)))
+				}).pipe(Effect.provide(Memory.layer(testRegistry)))
 				const separate = yield* Effect.gen(function* () {
 					const store = yield* EventStore
 					return yield* Effect.forEach(chains, (chain) => store.append(chain))
-				}).pipe(Effect.provide(InMemoryStoreLayer(testRegistry)))
+				}).pipe(Effect.provide(Memory.layer(testRegistry)))
 				expect(batched.ids).toEqual(separate.flatMap((result) => result.ids))
 				expect(DraftEventChain.namedIdsPerChain(chains, batched.ids)).toEqual(
 					separate.map((result) => result.namedIds)
@@ -290,10 +290,10 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 	})
 
 	it.effect.each([
-		["memory", InMemoryStoreLayer(testRegistry)],
+		["memory", Memory.layer(testRegistry)],
 		[
 			"SQLite",
-			SqliteStoreLayerWith(testRegistry).pipe(
+			Sqlite.layer(testRegistry).pipe(
 				Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 			),
 		],
@@ -325,7 +325,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 			const result = yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* store.append(scoped)
-			}).pipe(Effect.provide(InMemoryStoreLayer(testRegistry)))
+			}).pipe(Effect.provide(Memory.layer(testRegistry)))
 			const first: string | undefined = result.namedIds["0:user"]
 			expect(Object.keys(result.namedIds)).toEqual(["0:user", "1:user"])
 			expect(first).toBe(result.ids[0])
