@@ -14,6 +14,8 @@ import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
 
+import type { EventIdBrand } from "../GraphNode.js"
+
 const { Command, Query, Filter, Id, Requirement: Requirements } = Model.kit(libraryRegistry)
 
 const Loans = Query.make("Loans", {
@@ -164,6 +166,60 @@ describe("Command.make(name, { … }) (AE05)", () => {
 			const success = returned._tag === "Success" ? returned.success : undefined
 			expect(success?.reply.loan).toBeDefined()
 			expect(success?.reply.loan).not.toBe(success?.namedIds.return)
+		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+	)
+
+	it.effect("advisory: a read or a requirement named there is left out of the conflict check", () =>
+		Effect.gen(function* () {
+			const { book } = yield* seed
+			const store = yield* EventStore
+			// Whether each append was checked against the captured context.
+			const checked: Array<boolean> = []
+			const spy = {
+				...store,
+				append: ((chain: never, options?: { readonly validatedAgainst?: unknown }) => {
+					checked.push(options?.validatedAgainst !== undefined)
+					return store.append(chain, options as never)
+				}) as typeof store.append,
+			}
+			const input = { book: Id.existing("BookAdded"), isbn: S.String }
+			const reads = (input: { readonly book: EventIdBrand<"BookAdded"> }) => ({
+				loans: Filter.tag("BookLoaned").tracesTo(input.book, { via: "book" }),
+			})
+			const handle = (input: { readonly isbn: string }, chain: DraftEventChain<typeof libraryRegistry, {}, {}>) =>
+				chain.add("book", { tag: "BookAdded", payload: { title: "Another", isbn: input.isbn }, backlinks: {} })
+			const pinned = Command.make("Pinned", {
+				description: "Adds a book, reading another book's loans.",
+				offline: true,
+				input,
+				reads,
+				emits: ["BookAdded"],
+				handle,
+			})
+			const advisoryRead = Command.make("AdvisoryRead", {
+				description: "Adds a book, reading another book's loans for display.",
+				offline: true,
+				input,
+				reads,
+				advisory: { loans: { reason: "display" } },
+				emits: ["BookAdded"],
+				handle,
+			})
+			const advisoryRequirement = Command.make("AdvisoryRequirement", {
+				description: "Adds a book, if another is not on loan, both reads advisory.",
+				offline: true,
+				input,
+				requires: (input) => [NotOnLoan.for({ book: input.book })],
+				reads,
+				advisory: { loans: { reason: "display" }, NotOnLoan: { reason: "the pin removed, for the test" } },
+				emits: ["BookAdded"],
+				handle,
+			})
+			for (const [command, isbn] of [[pinned, "1"], [advisoryRead, "2"], [advisoryRequirement, "3"]] as const) {
+				const result = yield* command.execute({ book, isbn }).pipe(Effect.provideService(EventStore, spy))
+				expect(result._tag).toBe("Success")
+			}
+			expect(checked).toEqual([true, false, false])
 		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
 	)
 })

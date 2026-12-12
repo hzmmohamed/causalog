@@ -182,27 +182,34 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	const factInput = (e, id) => [...currentFields(e).map(([n, sch]) => `${n}: ${sch}`), ...Object.entries(e.links).map(([k, v]) => `${k}: ${id(first(v))}`)].join(", ")
 	const factPayload = (e, v) => `{ ${currentFields(e).map(([n]) => `${n}: ${v}.${n}`).join(", ")} }`
 	const linksFrom = (e, v) => `{ ${Object.keys(e.links).map((k) => `${k}: ${v}.${k}`).join(", ")} }`
-	// The command and model styles (AE01): `builder` is today's API; the others use the shapes of
-	// docs/architecture/api-ergonomics.md from `ergonomics.ts` until the library has them. Every style writes the
-	// queries' filters as the library's `Filter.tag(…).tracesTo(id, { via })` (AE03, PR103).
+	// The command and model styles (AE01): `builder` is the builder chain (`CommandRegistry.defineCommand`, until
+	// PR106 removes it); the others use the shapes of docs/architecture/api-ergonomics.md, from `ergonomics.ts` until
+	// the library has them. Every style writes the queries' filters as the library's
+	// `Filter.tag(…).tracesTo(id, { via })` (AE03, PR103); `object` and `record` write commands with the library's
+	// `Command.make(name, { … })` and `Id.existing` (AE05, PR105).
 	//   fluent  today's commands, filters and model (since PR103 the same program as builder)
 	//   list    today's commands and queries; the model from lists, `Model.make(name, { events, commands: [...] })`
 	//   object  every command as `Command.make(name, { … })`, with the fluent filter and the list-built model
 	//   record  as object, each plain fact as `Command.record(tag, { offline })`
 	const commandsFile = (dom, regImport, regName) => {
 		const next = cmd !== "builder"
-		const kitOf = (k) => `const { Command, Requirement, Query, Filter, Id, refuse } = ${k}.kit(${regName})`
+		const objects = cmd === "object" || cmd === "record"
+		const kitOf = (k) => `const { ${objects ? "Command, " : ""}Requirement, Query, Filter, Id, refuse } = ${k}.kit(${regName})`
 		const lines = [
 			`import { Schema as S } from "effect"`,
-			...(cmd === "object" || cmd === "record"
-				? [`import { Model as Next } from "${BENCH}/ergonomics.js"`]
-				: [
-						`import { ${cmd === "list" ? "" : "CommandRegistry, "}eventIdSchema, Model } from "${LIB}/index.js"`,
-						...(cmd === "list" ? [`import { Model as Next } from "${BENCH}/ergonomics.js"`] : []),
-					]),
+			...(cmd === "object"
+				? [`import { Model } from "${LIB}/index.js"`, `import { Model as Next } from "${BENCH}/ergonomics.js"`]
+				: cmd === "record"
+					? [`import { Model as Next } from "${BENCH}/ergonomics.js"`]
+					: [
+							`import { CommandRegistry, eventIdSchema, Model } from "${LIB}/index.js"`,
+							...(cmd === "list" ? [`import { Model as Next } from "${BENCH}/ergonomics.js"`] : []),
+						]),
 			regImport,
 			``,
-			cmd === "object" || cmd === "record" ? kitOf("Next") : kitOf("Model"),
+			cmd === "record" ? kitOf("Next") : kitOf("Model"),
+			// The builder chain is the command registry's (`defineCommand`) until PR106 removes it.
+			...(objects ? [] : [`const builder = new CommandRegistry(${regName})`]),
 			``,
 		]
 		const names = []
@@ -216,7 +223,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 				else if (cmd === "object")
 					lines.push(`export const c${id} = Command.make("Record${e.tag}", {\n\tdescription: "Records ${e.tag}.",\n\toffline: true,\n\tinput: { ${factInput(e, (t) => `Id.existing("${t}")`)} },\n\temits: ["${e.tag}"],\n\thandle: (input, chain) => chain.add("made", { tag: "${e.tag}", payload: ${factPayload(e, "input")}, backlinks: ${linksFrom(e, "input")} }),\n})`)
 				else
-					lines.push(`export const c${id} = Command.make("Record${e.tag}", { offline: true })\n\t.withInput(S.Struct({ ${factInput(e, (t) => `eventIdSchema(${regName}, "${t}")`)} }).annotate({ description: "Records ${e.tag}." }))\n\t.emits(["${e.tag}"])\n\t.handler(({ payload }, chain) => chain.add("made", { tag: "${e.tag}", payload: ${factPayload(e, "payload")}, backlinks: ${linksFrom(e, "payload")} }))\n\t.build()`)
+					lines.push(`export const c${id} = builder.defineCommand("Record${e.tag}", { offline: true })\n\t.withInput(S.Struct({ ${factInput(e, (t) => `eventIdSchema(${regName}, "${t}")`)} }).annotate({ description: "Records ${e.tag}." }))\n\t.emits(["${e.tag}"])\n\t.handler(({ payload }, chain) => chain.add("made", { tag: "${e.tag}", payload: ${factPayload(e, "payload")}, backlinks: ${linksFrom(e, "payload")} }))\n\t.build()`)
 				names.push(`c${id}`)
 				return
 			}
@@ -237,7 +244,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 				)
 			else
 				lines.push(
-					`export const c${id} = Command.make("Do${e.tag}", { offline: true })\n\t.withInput(S.Struct({ ${input} }).annotate({ description: "Does ${e.tag}." }))\n\t.emits(["${e.tag}"])\n\t.require("unique", r${id}, (input) => ({ parent: input.${k} }))\n\t.handler(({ payload }, chain) => ${made("payload")})\n\t.build()`
+					`export const c${id} = builder.defineCommand("Do${e.tag}", { offline: true })\n\t.withInput(S.Struct({ ${input} }).annotate({ description: "Does ${e.tag}." }))\n\t.emits(["${e.tag}"])\n\t.require("unique", r${id}, (input) => ({ parent: input.${k} }))\n\t.handler(({ payload }, chain) => ${made("payload")})\n\t.build()`
 				)
 			names.push(`c${id}`)
 			queries.push(`q${id}`)
