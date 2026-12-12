@@ -12,6 +12,7 @@ export default defineConfig({
 		alias: [
 			{ find: /^graph-eventstore$/, replacement: core("index.ts") },
 			{ find: /^graph-eventstore\/internal$/, replacement: core("internal/index.ts") },
+			{ find: /^graph-eventstore\/store$/, replacement: core("store.ts") },
 			{ find: /^graph-eventstore\/memory$/, replacement: core("memory.ts") },
 		],
 	},

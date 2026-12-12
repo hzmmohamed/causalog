@@ -8,7 +8,7 @@
  * condition on a query's answer, checked by `Verify.model`.
  */
 import { Effect, Schema as S } from "effect"
-import { DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
+import { Commands, Model, Registry, Rule } from "graph-eventstore"
 import { Api } from "graph-eventstore-api"
 
 // #region events
@@ -179,22 +179,14 @@ export const LibraryApi = Api.make(Library, { expose: { commands, queries } })
 // ============================================================================
 
 export const setup = Effect.gen(function* () {
-	const store = yield* EventStore
-	yield* store.append(
-		DraftEventChain.create(registry)
-			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
-			.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
-			.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
-	)
+	yield* Commands.run(AddBook, { title: "Seeing Like a State", isbn: "978-0300078152" })
+	yield* Commands.run(RegisterMember, { name: "Mary" })
+	yield* Commands.run(RegisterMember, { name: "Bob" })
 })
 
 /** The setup and a loan, so ReturnBook, whose input names a loan, is probed too. */
 export const probeSetup = Effect.gen(function* () {
-	const store = yield* EventStore
-	yield* store.append(
-		DraftEventChain.create(registry)
-			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
-			.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
-			.add("loan", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book, member: ctx.refs.mary } }))
-	)
+	const book = (yield* Commands.run(AddBook, { title: "Seeing Like a State", isbn: "978-0300078152" })).ids.book
+	const mary = (yield* Commands.run(RegisterMember, { name: "Mary" })).ids.member
+	yield* Commands.run(LoanBook, { book, member: mary })
 })

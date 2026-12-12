@@ -6,7 +6,7 @@
  * The ids are content addresses and the clock is stopped per call, so the snapshots are the same on every run.
  */
 import { DateTime, Effect, Result, Stream } from "effect"
-import { EventStoreReader, Model, Queries } from "graph-eventstore"
+import { EventStore, Model, Queries } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 
 import { CasesByDepot, company, CurrentAssignment, openCases, PackageTimeline, Scans } from "./Company.ts"
@@ -141,7 +141,7 @@ interface Stored {
 }
 
 const readAll = Effect.gen(function* () {
-	const store = yield* EventStoreReader
+	const store = yield* EventStore
 	const stream = yield* store.query(Filter.tag(allTags))
 	const events = yield* Stream.runCollect(stream)
 	return new Map<string, Stored>(

@@ -102,7 +102,7 @@ in place.
 nodes so later ones can reference them without juggling ids by hand:
 
 ```ts
-import { DraftEventChain } from "graph-eventstore"
+import { DraftEventChain } from "graph-eventstore/store"
 import { EventStore } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 import { Effect } from "effect"
@@ -389,7 +389,11 @@ example in `examples/library-loans.ts`).
   `SyncQueue`, `SyncInbox`, `SyncStatus`, `Replicator`, `ReplicationStream`,
   `PushScheduler`, …) and `DisplayAlias` (DR-15). They stay in the source
   tree, compiled and tested, but no entry point exports them: the root
-  (`graph-eventstore`) exports the core and `./memory` the memory store;
+  (`graph-eventstore`) exports what a model is written and run with,
+  `./store` the store contract (readers, writers, positions, capabilities,
+  the draft event chain, filters as data, hashing, store errors) for store
+  packages and code that appends or reads directly, and `./memory` the
+  memory store;
   `graph-eventstore-sqlite` and `graph-eventstore-postgres` are the SQL
   stores. The `./internal` entry is the store packages' kit, not public API.
   Sync is rebuilt in 0.2, projections in 0.3.
