@@ -1,13 +1,14 @@
 /** @effect-diagnostics floatingEffect:skip-file */
 // Type tests for T35 (first half) and R04: the command registry's type
 // records each command's name, input, errors, emitted tags and reply; a
-// duplicate name does not compile; a command may `.require` a requirement
-// defined against another registry, and its context is typed by that
-// registry. Checked by `pnpm typecheck`.
+// duplicate name does not compile; a command may list in `requires` a
+// requirement from another domain's kit, typed by that domain's registry, and
+// its refusals are in the command's type. Checked by `pnpm typecheck`.
 
 import { Effect, Schema as S, Stream } from "effect"
 
 import { CommandRegistry } from "../CommandRegistry.js"
+import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import * as Registry from "../Registry.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
@@ -19,6 +20,7 @@ import type {
 	ErrorsOf,
 	InputEncodedOf,
 	InputOf,
+	MaterializedContext,
 	ReplyOf,
 } from "../CommandRegistry.js"
 import type { EventIdBrand } from "../GraphNode.js"
@@ -31,6 +33,7 @@ type Equals<A, B> =
 // --- A registry that records its commands -------------------------------------
 
 const library = new CommandRegistry(stressRegistry)
+const { Command } = Model.kit(stressRegistry)
 
 const NotOnLoan = Requirement.make(library, "Not on loan", {
 	otherwise: Requirement.refuse("BookOnLoan", "This copy is on loan."),
@@ -40,29 +43,28 @@ const NotOnLoan = Requirement.make(library, "Not on loan", {
 	.input(S.Struct({ title: S.String }))
 	.validate(() => Effect.succeed(true))
 
-const loanBook = library
-	.defineCommand("LoanBook", { version: "1.0.0" })
-	.withInput(S.Struct({ member: S.String, title: S.String, days: S.NumberFromString }))
-	.emits(["Organization"])
-	.require("free", NotOnLoan, (p) => ({ title: p.title }))
-	.reply(S.Struct({ due: S.String }))
-	.handler((_input, chain) => ({
+const loanBook = Command.make("LoanBook", {
+	description: "Loans a copy; replies with when it is due.",
+	offline: false,
+	input: { member: S.String, title: S.String, days: S.NumberFromString },
+	requires: (input) => [NotOnLoan.for({ title: input.title })],
+	emits: ["Organization"],
+	reply: S.Struct({ due: S.String }),
+	handle: (_input, chain) => ({
 		chain: chain.add("loan", { tag: "Organization", payload: {}, backlinks: {} }),
 		reply: { due: "2026-12-25" },
-	}))
-	.build()
-
-const openProject = library
-	.defineCommand("OpenProject", {})
-	.withInput(S.Struct({}))
-	.emits(["Organization", "Project"])
-	.handler((_input, chain) =>
+	}),
+})
+const openProject = Command.make("OpenProject", {
+	description: "Opens an organization with a project.",
+	offline: true,
+	input: {},
+	emits: ["Organization", "Project"],
+	handle: (_input, chain) =>
 		chain
 			.add("org", { tag: "Organization", payload: {}, backlinks: {} })
-			.add((c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } }))
-	)
-	.build()
-
+			.add((c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } })),
+})
 const commands = library.add(loanBook).add(openProject)
 type Commands = typeof commands
 
@@ -97,13 +99,13 @@ commands.add(loanBook)
 
 // A name that is not a literal does not compile: the registry could not record it.
 declare const anyName: string
-const wide = library
-	.defineCommand(anyName, {})
-	.withInput(S.Struct({}))
-	.emits(["Organization"])
-	.handler((_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }))
-	.build()
-// @ts-expect-error -- the name is `string`
+const wide = Command.make(anyName, {
+	description: "Has a name that is not a literal.",
+	offline: true,
+	input: {},
+	emits: ["Organization"],
+	handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
+})// @ts-expect-error -- the name is `string`
 library.add(wide)
 
 // --- R04: a requirement of another registry -----------------------------------
@@ -153,8 +155,11 @@ void shared
 // @ts-expect-error -- Shipping does not hold DeviceReturned
 makeLineageEventFilter(shipping, "DeviceReturned", {})
 
-// A rule Assets owns and offers to others: typed by Assets' own registry.
-const DeviceStillHeld = Requirement.make(new CommandRegistry(assets), "Device still held", {
+// A rule Assets owns and offers to others, from Assets' kit: typed by Assets'
+// own registry.
+const Assets = Model.kit(assets)
+const Shipping = Model.kit(shipping)
+const DeviceStillHeld = Assets.Requirement.make("Device still held", {
 	otherwise: Requirement.refuse("DeviceReturned", "This device was returned."),
 	description: "The issue has no return.",
 })
@@ -168,27 +173,34 @@ const DeviceStillHeld = Requirement.make(new CommandRegistry(assets), "Device st
 		Effect.map(Stream.runCollect(context.returns), (rows) => rows.length === 0)
 	)
 
-const shippingCommands = new CommandRegistry(shipping)
-const scan = shippingCommands
-	.defineCommand("ScanPackage", { version: "1.0.0" })
-	.withInput(S.Struct({ package: S.String, deviceIssue: S.String, at: S.String }))
-	.emits(["PackageScanned"])
-	.require("held", DeviceStillHeld, (p) => ({ issue: p.deviceIssue }))
-	.handler(({ payload, filterResults }, chain) => {
-		// The requirement's context is typed by Assets' registry, not Shipping's.
-		const returns: Stream.Stream<StoredEvent<typeof assets, "DeviceReturned">> =
-			filterResults.requirements.held.returns
-		void returns
-		return chain.add("scan", {
+// Shipping's command lists it in `requires`: Shipping's kit takes a
+// requirement of another registry.
+const scan = Shipping.Command.make("ScanPackage", {
+	description: "Scans a package with an issued device; refused once the device is returned.",
+	offline: false,
+	input: { package: S.String, deviceIssue: S.String, at: S.String },
+	requires: (input) => [DeviceStillHeld.for({ issue: input.deviceIssue })],
+	emits: ["PackageScanned"],
+	handle: (input, chain) =>
+		chain.add("scan", {
 			tag: "PackageScanned",
-			payload: { at: payload.at },
+			payload: { at: input.at },
 			backlinks: {
-				package: payload.package as EventIdBrand<"PackageRegistered">,
-				deviceIssue: payload.deviceIssue as EventIdBrand<"DeviceIssued">,
+				package: input.package as EventIdBrand<"PackageRegistered">,
+				deviceIssue: input.deviceIssue as EventIdBrand<"DeviceIssued">,
 			},
-		})
-	})
-	.build()
+		}),
+})
+
+// The requirement is typed by Assets' registry, not Shipping's: its reads are
+// Assets' events.
+type ReadsOf<D> =
+	D extends Requirement.Definition<any, infer PReg, infer F, any, any> ? MaterializedContext<PReg, F> : never
+const returns: Stream.Stream<StoredEvent<typeof assets, "DeviceReturned">> =
+	null as unknown as ReadsOf<typeof DeviceStillHeld>["returns"]
+// @ts-expect-error -- the stream holds DeviceReturned events, not DeviceIssued
+const issued: Stream.Stream<StoredEvent<typeof assets, "DeviceIssued">> = returns
+void issued
 
 const scanErrors: Equals<
 	ErrorsOf<CommandRegistry<typeof shipping, { ScanPackage: typeof scan }>, "ScanPackage">,
@@ -197,8 +209,11 @@ const scanErrors: Equals<
 void scanErrors
 
 // The command is still typed by Shipping: it cannot emit an Assets tag.
-shippingCommands
-	.defineCommand("ReturnFromShipping", {})
-	.withInput(S.Struct({}))
+Shipping.Command.make("ReturnFromShipping", {
+	description: "Tries to return a device from Shipping.",
+	offline: true,
+	input: {},
 	// @ts-expect-error -- DeviceReturned is not a Shipping tag
-	.emits(["DeviceReturned"])
+	emits: ["DeviceReturned"],
+	handle: (_input, chain) => chain,
+})

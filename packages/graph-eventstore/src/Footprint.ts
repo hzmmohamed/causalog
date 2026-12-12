@@ -13,12 +13,12 @@
  * is appended and no handler runs.
  *
  * Probing can miss a branch: an input that never takes it, an input that fails
- * to decode (an `eventIdSchema` field names no stored event), a
+ * to decode (an `Id.existing` field names no stored event), a
  * `.resolvedFilters` step whose facts are absent. The record says how many
  * probes reached `captureContext`, and {@link recorder} is the backstop: a
  * layer over a real store that logs the shapes every captured context pins.
  * A `setup` ({@link ProbeOptions}) seeds each probe's store first, and an
- * event-id field (`eventIdSchema`) takes an id of its tag from that store, so
+ * event-id field (`Id.existing`) takes an id of its tag from that store, so
  * a command whose input names stored events can be probed too.
  *
  * A rule's footprint ({@link of} given a rule, V06) is what it reads: the tags

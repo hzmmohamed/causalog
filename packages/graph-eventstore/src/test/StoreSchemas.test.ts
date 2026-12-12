@@ -4,7 +4,7 @@ import { Cause, Effect, Exit, Layer, Schema as S } from "effect"
 import { EventStoreReader } from "../EventStore.js"
 import { PersistedStorageError } from "../StoreErrors.js"
 import { Memory } from "../memory.js"
-import { eventIdSchema, liveEventNodeSchema } from "../StoreSchemas.js"
+import { existingId, liveEventNodeSchema } from "../StoreSchemas.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
 const memory = Memory.layer(libraryRegistry)
@@ -19,7 +19,7 @@ const failingReader = Layer.effect(
 	}))
 ).pipe(Layer.provide(memory))
 
-const bookId = eventIdSchema(libraryRegistry, "BookAdded")
+const bookId = existingId(libraryRegistry, "BookAdded")
 const bookNode = liveEventNodeSchema(libraryRegistry, "BookAdded")
 const missing = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -27,7 +27,7 @@ const missing = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 const issueOf = <A, R>(decoded: Effect.Effect<A, S.SchemaError, R>) =>
 	Effect.flip(decoded).pipe(Effect.map((error) => String(error)))
 
-describe("eventIdSchema", () => {
+describe("Id.existing (existingId)", () => {
 	it.effect("decodes an existing id of the tag", () =>
 		Effect.gen(function* () {
 			const ids = yield* seedLibrary

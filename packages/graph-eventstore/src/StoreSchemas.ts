@@ -25,7 +25,8 @@ const lookUp = (id: string) =>
 	)
 
 /**
- * An event id of an event tagged `tag` that exists in the store.
+ * An event id of an event tagged `tag` that exists in the store: what a
+ * kit's `Id.existing(tag)` returns (`Model.ts`), the only way to reach it.
  *
  * Event ids are content-addressed (multibase base32). This builds on the
  * unbranded `EventIdString`, so the output carries a single tag brand
@@ -34,10 +35,10 @@ const lookUp = (id: string) =>
  *
  * @example
  * ```typescript
- * const input = S.Struct({ projectId: eventIdSchema(registry, "ProjectCreated") })
+ * const input = { projectId: Id.existing("ProjectCreated") }
  * ```
  */
-export const eventIdSchema = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
+export const existingId = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
 	_registry: Reg,
 	tag: Tag
 ) =>
@@ -70,7 +71,7 @@ export const eventIdSchema = <Reg extends SealedEventRegistry, Tag extends keyof
 const ID_FIELD = /^ExistsInStore\((.+)\)$/
 
 /**
- * The fields of a struct schema built with {@link eventIdSchema}, each with
+ * The fields of a struct schema built with {@link existingId} (`Id.existing`), each with
  * the tag it names, in field order (found by the schema's identifier). Read by
  * the command explorer and by footprint probing to fill such fields from the
  * store. Not part of the root's surface.

@@ -6,6 +6,7 @@ import { Effect, Layer, Schema as S, Stream } from "effect"
 
 import { CommandRegistry } from "../CommandRegistry.js"
 import * as Footprint from "../Footprint.js"
+import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { EventStore } from "../EventStore.js"
 import { Memory } from "../memory.js"
@@ -54,58 +55,59 @@ const LoanIsOpen = Requirement.make(commands, "Loan is open", {
 	}))
 	.validate((_input, context) => isEmpty(context.returns))
 
-const addBook = commands
-	.defineCommand("AddBook", {})
-	.withInput(S.Struct({ title: S.String, isbn: S.String }))
-	.emits(["BookAdded"])
-	.require("isbnIsNew", IsbnIsNew, (p) => ({ isbn: p.isbn }))
-	.handler(({ payload }, chain) => chain.add("book", { tag: "BookAdded", payload, backlinks: {} }))
-	.build()
+const { Command } = Model.kit(registry)
 
-const registerMember = commands
-	.defineCommand("RegisterMember", {})
-	.withInput(S.Struct({ name: S.String }))
-	.emits(["MemberRegistered"])
-	.handler(({ payload }, chain) => chain.add("member", { tag: "MemberRegistered", payload, backlinks: {} }))
-	.build()
+const addBook = Command.make("AddBook", {
+	description: "Adds a book; refused if its ISBN is taken.",
+	offline: false,
+	input: { title: S.String, isbn: S.String },
+	requires: (input) => [IsbnIsNew.for({ isbn: input.isbn })],
+	emits: ["BookAdded"],
+	handle: (input, chain) => chain.add("book", { tag: "BookAdded", payload: input, backlinks: {} }),
+})
 
-const loanBook = commands
-	.defineCommand("LoanBook", {})
-	.withInput(S.Struct({ book: S.String, member: S.String }))
-	.emits(["BookLoaned"])
-	.require("available", BookIsAvailable, (p) => ({ book: p.book }))
+const registerMember = Command.make("RegisterMember", {
+	description: "Registers a member.",
+	offline: true,
+	input: { name: S.String },
+	emits: ["MemberRegistered"],
+	handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: input, backlinks: {} }),
+})
+
+const loanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member; refused if it is on loan.",
+	offline: false,
+	input: { book: S.String, member: S.String },
+	requires: (input) => [BookIsAvailable.for({ book: input.book })],
 	// Read, not pinned: the member's other loans do not decide this one.
-	.query(
-		(p) => ({
-			memberLoans: makeLineageEventFilter(registry, "BookLoaned", {
-				lineage: { MemberRegistered: [p.member as EventIdBrand<"MemberRegistered">] },
-			}),
+	reads: (input) => ({
+		memberLoans: makeLineageEventFilter(registry, "BookLoaned", {
+			lineage: { MemberRegistered: [input.member as EventIdBrand<"MemberRegistered">] },
 		}),
-		{ advisory: { reason: "shown to the librarian only" } }
-	)
-	.handler(({ payload }, chain) =>
+	}),
+	advisory: { memberLoans: { reason: "shown to the librarian only" } },
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
 		chain.add("loan", {
 			tag: "BookLoaned",
 			payload: {},
-			backlinks: { book: payload.book as never, member: payload.member as never },
-		})
-	)
-	.build()
+			backlinks: { book: input.book as never, member: input.member as never },
+		}),
+})
 
-const returnBook = commands
-	.defineCommand("ReturnBook", {})
-	.withInput(S.Struct({ loan: S.String }))
-	.emits(["BookReturned"])
-	.require("open", LoanIsOpen, (p) => ({ loan: p.loan }))
-	// The loan by its own id. (`.queryById` would read the same, but its builder
-	// drops the command's name literal, so `add` would not take the command.)
-	.query((p) => ({
-		loan: makeLineageEventFilter(registry, "BookLoaned", { ids: [p.loan as EventIdBrand<"BookLoaned">] }),
-	}))
-	.handler(({ payload }, chain) =>
-		chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: payload.loan as never } })
-	)
-	.build()
+const returnBook = Command.make("ReturnBook", {
+	description: "Returns a loan; refused if it was returned already.",
+	offline: false,
+	input: { loan: S.String },
+	requires: (input) => [LoanIsOpen.for({ loan: input.loan })],
+	// The loan by its own id.
+	reads: (input) => ({
+		loan: makeLineageEventFilter(registry, "BookLoaned", { ids: [input.loan as EventIdBrand<"BookLoaned">] }),
+	}),
+	emits: ["BookReturned"],
+	handle: (input, chain) =>
+		chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan as never } }),
+})
 
 const library = commands.add(addBook).add(registerMember).add(loanBook).add(returnBook)
 
@@ -172,15 +174,14 @@ describe("Footprint (P03)", () => {
 					}),
 				}))
 				.validate((_input, context) => isEmpty(context.members))
-			const registerUniqueMember = commands
-				.defineCommand("RegisterUniqueMember", {})
-				.withInput(S.Struct({ name: S.String }))
-				.emits(["MemberRegistered"])
-				.require("nameIsNew", NameIsNew, (p) => ({ name: p.name }))
-				.handler(({ payload }, chain) =>
-					chain.add("member", { tag: "MemberRegistered", payload, backlinks: {} })
-				)
-				.build()
+			const registerUniqueMember = Command.make("RegisterUniqueMember", {
+				description: "Registers a member; refused if the name is taken.",
+				offline: false,
+				input: { name: S.String },
+				requires: (input) => [NameIsNew.for({ name: input.name })],
+				emits: ["MemberRegistered"],
+				handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: input, backlinks: {} }),
+			})
 
 			const withIt = library.add(registerUniqueMember)
 			expect(yield* Footprint.freeTags(withIt)).toEqual([])

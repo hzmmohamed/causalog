@@ -1,11 +1,13 @@
 // T35 (first half) and R04 at run time: `add` returns a new registry and
 // leaves the one it was called on unchanged; a duplicate name is a
-// construction error; a command runs a requirement defined against another
-// registry over the one store. The types are in CommandRegistry.test.types.ts.
+// construction error; a command lists in `requires` a requirement from
+// another domain's kit and runs it over the one store. The types are in
+// CommandRegistry.test.types.ts.
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S, Stream } from "effect"
 
 import { CommandRegistry } from "../CommandRegistry.js"
+import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import * as Registry from "../Registry.js"
 import { Memory } from "../memory.js"
@@ -14,20 +16,21 @@ import { stressRegistry } from "./fixtures.js"
 
 import type { EventIdBrand } from "../GraphNode.js"
 
-const openOrg = (registry: CommandRegistry<typeof stressRegistry>) =>
-	registry
-		.defineCommand("OpenOrg", {})
-		.withInput(S.Struct({}))
-		.emits(["Organization"])
-		.handler((_input, chain) =>
-			chain.add("org", { tag: "Organization", payload: {}, backlinks: {} })
-		)
-		.build()
+const { Command } = Model.kit(stressRegistry)
+
+const openOrg = () =>
+	Command.make("OpenOrg", {
+		description: "Opens an organization.",
+		offline: true,
+		input: {},
+		emits: ["Organization"],
+		handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
+	})
 
 describe("CommandRegistry (T35)", () => {
 	it("add returns a new registry; the one it was called on is unchanged", () => {
 		const empty = new CommandRegistry(stressRegistry)
-		const command = openOrg(empty)
+		const command = openOrg()
 		const one = empty.add(command)
 		expect(one).not.toBe(empty)
 		expect(Object.keys(empty.commands)).toEqual([])
@@ -38,11 +41,11 @@ describe("CommandRegistry (T35)", () => {
 
 	it("a duplicate name is a construction error", () => {
 		const empty = new CommandRegistry(stressRegistry)
-		const one = empty.add(openOrg(empty))
+		const one = empty.add(openOrg())
 		// The type rejects it too (CommandRegistry.test.types.ts); the cast
 		// stands for a caller the types do not see.
 		const untypedAdd = one.add.bind(one) as (definition: unknown) => unknown
-		expect(() => untypedAdd(openOrg(empty))).toThrow(
+		expect(() => untypedAdd(openOrg())).toThrow(
 			'Command "OpenOrg" is already in this command registry.'
 		)
 	})
@@ -77,8 +80,10 @@ describe("A requirement of another registry (R04)", () => {
 		},
 	}
 
-	const assetCommands = new CommandRegistry(assets)
-	const DeviceStillHeld = Requirement.make(assetCommands, "Device still held", {
+	// Each domain's kit: Assets' requirement is typed by Assets' registry.
+	const Assets = Model.kit(assets)
+	const Shipping = Model.kit(shipping)
+	const DeviceStillHeld = Assets.Requirement.make("Device still held", {
 		otherwise: Requirement.refuse("DeviceReturned", "This device was returned."),
 		description: "The issue has no return.",
 	})
@@ -92,51 +97,44 @@ describe("A requirement of another registry (R04)", () => {
 			Effect.map(Stream.runCollect(context.returns), (rows) => rows.length === 0)
 		)
 
-	const issue = assetCommands
-		.defineCommand("IssueDevice", {})
-		.withInput(S.Struct({ serial: S.String }))
-		.emits(["DeviceRegistered", "DeviceIssued"])
-		.handler(({ payload }, chain) =>
+	const issue = Assets.Command.make("IssueDevice", {
+		description: "Registers a device and issues it.",
+		offline: true,
+		input: { serial: S.String },
+		emits: ["DeviceRegistered", "DeviceIssued"],
+		handle: (input, chain) =>
 			chain
-				.add("device", {
-					tag: "DeviceRegistered",
-					payload: { serial: payload.serial },
-					backlinks: {},
-				})
-				.add("issue", (c) => ({
-					tag: "DeviceIssued",
-					payload: {},
-					backlinks: { device: c.refs.device },
-				}))
-		)
-		.build()
+				.add("device", { tag: "DeviceRegistered", payload: { serial: input.serial }, backlinks: {} })
+				.add("issue", (c) => ({ tag: "DeviceIssued", payload: {}, backlinks: { device: c.refs.device } })),
+	})
 
-	const giveBack = assetCommands
-		.defineCommand("ReturnDevice", {})
-		.withInput(S.Struct({ issue: S.String }))
-		.emits(["DeviceReturned"])
-		.handler(({ payload }, chain) =>
+	const giveBack = Assets.Command.make("ReturnDevice", {
+		description: "Returns an issued device.",
+		offline: true,
+		input: { issue: S.String },
+		emits: ["DeviceReturned"],
+		handle: (input, chain) =>
 			chain.add("return", {
 				tag: "DeviceReturned",
 				payload: {},
-				backlinks: { issue: payload.issue as EventIdBrand<"DeviceIssued"> },
-			})
-		)
-		.build()
+				backlinks: { issue: input.issue as EventIdBrand<"DeviceIssued"> },
+			}),
+	})
 
-	const scan = new CommandRegistry(shipping)
-		.defineCommand("ScanPackage", {})
-		.withInput(S.Struct({ deviceIssue: S.String, at: S.String }))
-		.emits(["PackageScanned"])
-		.require("held", DeviceStillHeld, (p) => ({ issue: p.deviceIssue }))
-		.handler(({ payload }, chain) =>
+	// Shipping's command lists Assets' requirement in `requires`.
+	const scan = Shipping.Command.make("ScanPackage", {
+		description: "Scans a package with an issued device; refused once the device is returned.",
+		offline: false,
+		input: { deviceIssue: S.String, at: S.String },
+		requires: (input) => [DeviceStillHeld.for({ issue: input.deviceIssue })],
+		emits: ["PackageScanned"],
+		handle: (input, chain) =>
 			chain.add("scan", {
 				tag: "PackageScanned",
-				payload: { at: payload.at },
-				backlinks: { deviceIssue: payload.deviceIssue as EventIdBrand<"DeviceIssued"> },
-			})
-		)
-		.build()
+				payload: { at: input.at },
+				backlinks: { deviceIssue: input.deviceIssue as EventIdBrand<"DeviceIssued"> },
+			}),
+	})
 
 	it.layer(Memory.layer(company))("memory", (it) =>
 		it.effect("passes while the device is held, refuses once it is returned", () =>

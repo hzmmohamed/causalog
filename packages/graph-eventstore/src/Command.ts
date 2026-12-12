@@ -31,7 +31,7 @@
  */
 import { Effect, Schema as S } from "effect"
 
-import { CommandRegistry } from "./CommandRegistry.js"
+import { buildCommand } from "./CommandBuilder.js"
 
 import type {
 	CommandDefinition,
@@ -39,7 +39,7 @@ import type {
 	EmitsWithin,
 	SatisfiedChain,
 } from "./CommandBuilder.js"
-import type { ErrorTypeNamesOf, MaterializedContext } from "./CommandRegistry.js"
+import type { AnyBoundRequirement, ErrorTypeNamesOf, MaterializedContext } from "./CommandRegistry.js"
 import type { DraftEventChain } from "./DraftEventChain.js"
 import type { EmittableTag, SealedEventRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
@@ -148,7 +148,7 @@ export interface Definition<
 	readonly requires?: (input: InputType<In>) => Rs
 	/**
 	 * Optional (default: none): events the handler reads besides its
-	 * requirements' (today's `.query`), by key, as filters from the input; an
+	 * requirements', by key, as filters from the input; an
 	 * event by its id is `Filter.tag(tag).only(id)`. They are read in the
 	 * command's snapshot and pinned like a requirement's reads; `handle` gets
 	 * them as `{ reads }`.
@@ -247,14 +247,6 @@ export const make = <Reg extends SealedEventRegistry>(
 	if (twice.length > 0)
 		throw new Error(`Command "${name}": requires lists ${[...new Set(twice)].join(", ")} more than once`)
 
-	// The pipeline is the builder's (`CommandBuilder.ts`); its types are erased
-	// here, and `Make` states them.
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the builder's type state is erased
-	let builder: any = new CommandRegistry(registry)
-		.defineCommand(name, { offline: definition.offline })
-		.withInput(S.Struct(definition.input).annotate({ description: definition.description }) as never)
-		.emits(definition.emits as never)
-
 	// The run's list, read once per run (by the first requirement's map) and
 	// checked against the one read at definition.
 	const runList = new WeakMap<object, ReadonlyArray<Requirement.AnyBound>>()
@@ -271,50 +263,44 @@ export const make = <Reg extends SealedEventRegistry>(
 		if (key !== undefined) runList.set(key, list)
 		return list
 	}
+	const advised = advisory as Readonly<Record<string, AdvisoryRead | undefined>>
+	// Each requirement under its name, in the order `requires` lists them.
+	const requirements: Record<string, AnyBoundRequirement> = {}
 	for (const [index, bound] of listed.entries()) {
 		const required = bound.requirement.name
-		const why = (advisory as Readonly<Record<string, AdvisoryRead | undefined>>)[required]
-		builder = builder.require(
-			required,
-			bound.requirement,
-			(input: unknown) => listFor(input)[index]!.params,
-			why === undefined ? undefined : { advisory: why }
-		)
-	}
-
-	if (reads !== undefined) {
-		const advisoryKeys = Object.entries(advisory as Readonly<Record<string, AdvisoryRead | undefined>>).filter(
-			([key]) => !names.includes(key)
-		)
-		builder = builder.query((input: unknown) => {
-			const declared = reads(input as never)
-			return Object.fromEntries(
-				Object.entries(declared).filter(([key]) => !advisoryKeys.some(([advised]) => advised === key))
-			)
-		})
-		for (const [key, why] of advisoryKeys)
-			if (why !== undefined)
-				builder = builder.query(
-					(input: unknown) => {
-						const filter = reads(input as never)[key]
-						return filter === undefined ? {} : { [key]: filter }
-					},
-					{ advisory: why }
-				)
-	}
-
-	if (reply !== undefined) builder = builder.reply(reply)
-
-	builder = builder.handlerEffect(
-		(
-			{ payload, filterResults }: { readonly payload: unknown; readonly filterResults: { readonly queries: unknown } },
-			chain: DraftEventChain<Reg, {}, {}>
-		) => {
-			const made = definition.handle(payload as never, chain, { reads: filterResults.queries as never })
-			return Effect.isEffect(made) ? made : Effect.succeed(made)
+		const why = advised[required]
+		requirements[required] = {
+			description: bound.requirement,
+			map: (input: unknown) => listFor(input)[index]!.params,
+			...(why === undefined ? {} : { advisory: why }),
 		}
-	)
-	if (retryOnConflict !== undefined) builder = builder.retryOnConflict(retryOnConflict)
-	if (limits !== undefined) builder = builder.limits(limits)
-	return builder.build() as CommandDefinition<Reg>
+	}
+	// The `reads` keys declared advisory (a requirement's name is not one).
+	const readAdvisory: Record<string, AdvisoryRead> = {}
+	for (const [key, why] of Object.entries(advised))
+		if (why !== undefined && !names.includes(key)) readAdvisory[key] = why
+
+	// The pipeline (`CommandBuilder.ts`) runs it with its types erased; `Make`
+	// states them.
+	return buildCommand(registry, {
+		name,
+		metadata: { offline: definition.offline },
+		inputSchema: S.Struct(definition.input).annotate({ description: definition.description }) as never,
+		emits: definition.emits,
+		requirements,
+		reads: (input) => (reads === undefined ? {} : reads(input as never)),
+		readAdvisory,
+		replySchema: reply,
+		handler: ({ payload, reads: streams }, chain) => {
+			const made = definition.handle(payload as never, chain, { reads: streams as never })
+			const output = (Effect.isEffect(made) ? made : Effect.succeed(made)) as Effect.Effect<unknown>
+			return Effect.map(output, (out) =>
+				reply === undefined
+					? { chain: out as SatisfiedChain<Reg>, reply: undefined }
+					: (out as { readonly chain: SatisfiedChain<Reg>; readonly reply: unknown })
+			)
+		},
+		...(retryOnConflict === undefined ? {} : { retryOnConflict }),
+		...(limits === undefined ? {} : { limits }),
+	})
 }
