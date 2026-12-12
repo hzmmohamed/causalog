@@ -163,7 +163,7 @@ Command.make("Bad", {
 	handle: (_input, chain) => chain,
 })
 
-// A missing required field. (Inference stops at the object, so the message may name `handle`.)
+// A missing required field.
 // @ts-expect-error -- `offline` is required
 Command.make("Bad", { description: "", input: {}, emits: [], handle: (_input, chain) => chain })
 // @ts-expect-error -- `description` is required

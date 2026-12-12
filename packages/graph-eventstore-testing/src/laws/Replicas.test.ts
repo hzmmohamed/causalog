@@ -15,7 +15,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, eventIdSchema, EventStore, Model, Rule } from "graph-eventstore"
+import { CommandRegistry, DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Replicas from "./Replicas.js"
 
@@ -44,26 +44,29 @@ const loanIsOpen = Requirement.make("Loan is open", {
 	.filters(({ loan }) => ({ returns: Filter.tag("BookReturned").tracesTo(loan as never, { via: "loan" }) }))
 	.validate((_input, context) => isEmpty(context.returns))
 
-const loanBookAs = (metadata: { readonly offline?: boolean }) =>
-	Command.make("LoanBook", metadata)
-	.withInput(S.Struct({ book: eventIdSchema(registry, "BookAdded"), member: eventIdSchema(registry, "MemberRegistered") }))
-	.emits(["BookLoaned"])
-	.require("available", bookIsAvailable, (p) => ({ book: p.book }))
-	.handler(({ payload }, chain) =>
-		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-	)
-	.build()
+const loanBookAs = ({ offline }: { readonly offline: boolean }) =>
+	Command.make("LoanBook", {
+		description: "Loans a book to a member.",
+		offline,
+		input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+		requires: (input) => [bookIsAvailable.for({ book: input.book })],
+		emits: ["BookLoaned"],
+		handle: (input, chain) =>
+			chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+	})
 
 /** LoanBook, online only: it reads the book's loans, so two replicas cannot both decide it safely. */
 const loanBook = loanBookAs({ offline: false })
 
-const returnBookAs = (metadata: { readonly offline?: boolean }) =>
-	Command.make("ReturnBook", metadata)
-	.withInput(S.Struct({ loan: eventIdSchema(registry, "BookLoaned") }))
-	.emits(["BookReturned"])
-	.require("open", loanIsOpen, (p) => ({ loan: p.loan }))
-	.handler(({ payload }, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: payload.loan } }))
-	.build()
+const returnBookAs = ({ offline }: { readonly offline: boolean }) =>
+	Command.make("ReturnBook", {
+		description: "Returns a loan.",
+		offline,
+		input: { loan: Id.existing("BookLoaned") },
+		requires: (input) => [loanIsOpen.for({ loan: input.loan })],
+		emits: ["BookReturned"],
+		handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
+	})
 
 /** ReturnBook, offline: a return can be recorded on a disconnected device. */
 const returnBook = returnBookAs({ offline: true })
@@ -415,9 +418,15 @@ describe("Rules under merge (V07)", () => {
 			expect(undeclared.results.map((r) => [r.classification, r.declared, r.contradiction])).toEqual([
 				["needs-coordination", undefined, undefined],
 			])
-			// Coordinated, with LoanBook's offline unset: it is not counted as offline.
+			// Coordinated, with LoanBook's offline unset (a definition's metadata may lack it; `Command.make`
+			// always sets it): it is not counted as offline.
+			const unsetOffline = <D extends { readonly metadata: object }>(definition: D): D => ({ ...definition, metadata: {} })
 			const unset = yield* Replicas.checkUnderMerge(
-				library([oneOpenLoanPerBook("coordinated")], loanBookAs({}), returnBookAs({})),
+				library(
+					[oneOpenLoanPerBook("coordinated")],
+					unsetOffline(loanBookAs({ offline: false })),
+					unsetOffline(returnBookAs({ offline: true }))
+				),
 				mergeOptions
 			)
 			expect(unset.offline).toEqual([])

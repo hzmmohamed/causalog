@@ -34,10 +34,14 @@ shippingKit.Id("DeviceReturned")
 assetsKit.Filter.tag("PackageScanned")
 
 // A command from a kit emits only that domain's tags.
-assetsKit.Command.make("Scan", {})
-	.withInput(S.Struct({}))
+assetsKit.Command.make("Scan", {
+	description: "Scans a package.",
+	offline: true,
+	input: {},
 	// @ts-expect-error -- "PackageScanned" is not an assets tag
-	.emits(["PackageScanned"])
+	emits: ["PackageScanned"],
+	handle: (_input, chain) => chain,
+})
 
 // A model takes queries of several domains over the registry holding them all.
 const model = Model.make("Company", {

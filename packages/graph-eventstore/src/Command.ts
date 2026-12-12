@@ -79,9 +79,13 @@ export type ChainOf<O> = O extends { readonly chain: infer C; readonly reply: un
  * `unknown` when `O` is what `handle` must return: the chain, or
  * `{ chain, reply }` when the command declares `reply`, the chain appending
  * only tags in `emits`. Otherwise an object type `O` lacks, so `handle` does
- * not compile, naming what is wrong.
+ * not compile, naming what is wrong. When another field is wrong, inference
+ * stops before `O` and leaves it {@link Output}: then `unknown`, so the error
+ * is that field's, not `handle`'s.
  */
-export type Handled<O, Emits extends string, Reply> = [Reply] extends [undefined]
+export type Handled<Reg extends SealedEventRegistry, O, Emits extends string, Reply> = [Output<Reg>] extends [O]
+	? unknown
+	: [Reply] extends [undefined]
 	? [O] extends [{ readonly chain: unknown; readonly reply: unknown }]
 		? { readonly "handle returns the chain: the command declares no reply": never }
 		: EmitsWithin<O, Emits>
@@ -168,7 +172,9 @@ export interface Definition<
 		input: InputType<In>,
 		chain: DraftEventChain<Reg, {}, {}>,
 		context: HandleContext<Reg, Q>
-	) => (O & Handled<O, Emits, ReplyType<RS>>) | Effect.Effect<O & Handled<O, Emits, ReplyType<RS>>, never, R>
+	) =>
+		| (O & Handled<Reg, O, Emits, ReplyType<RS>>)
+		| Effect.Effect<O & Handled<Reg, O, Emits, ReplyType<RS>>, never, R>
 	/**
 	 * Optional: a typed value `handle` produces besides its chain (a link to
 	 * show once, say), returned by `execute` as `reply`.
@@ -184,28 +190,10 @@ export interface Definition<
 	readonly limits?: CommandLimits
 }
 
-/** The definition `make` builds: today's {@link CommandDefinition}, which the model, the Api, `Verify` and `Story` take. */
-export type Made<
-	Reg extends SealedEventRegistry,
-	Name extends string,
-	In extends InputFields,
-	Emits extends Tags<Reg>,
-	O,
-	Rs extends ReadonlyArray<Requirement.AnyBound>,
-	RS extends S.Top | undefined,
-	R,
-> = CommandDefinition<
-	Reg,
-	S.Struct<In>,
-	DraftEventChain.InferDefined<ChainOf<O>>,
-	ReplyType<RS>,
-	R,
-	Name,
-	Emits,
-	ErrorsOfRequires<Rs>
->
-
-/** `make` as a kit gives it, typed by the kit's registry. */
+/**
+ * `make` as a kit gives it, typed by the kit's registry. It builds today's
+ * {@link CommandDefinition}, which the model, the Api, `Verify` and `Story` take.
+ */
 export type Make<Reg extends SealedEventRegistry> = <
 	const Name extends string,
 	In extends InputFields,
@@ -218,7 +206,16 @@ export type Make<Reg extends SealedEventRegistry> = <
 >(
 	name: Name,
 	definition: Definition<Reg, In, Emits, O, Rs, Q, RS, R>
-) => Made<Reg, Name, In, Emits, O, Rs, RS, R>
+) => CommandDefinition<
+	Reg,
+	S.Struct<In>,
+	DraftEventChain.InferDefined<ChainOf<O>>,
+	ReplyType<RS>,
+	R,
+	Name,
+	Emits,
+	ErrorsOfRequires<Rs>
+>
 
 /**
  * A stand-in for a command's input, to read the list `requires` returns once,

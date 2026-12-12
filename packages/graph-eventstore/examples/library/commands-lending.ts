@@ -5,8 +5,6 @@
  * tag. Every command file's commands go into the one `CommandRegistry` that
  * the entry point builds (`../library-loans.ts`).
  */
-import { Schema as S } from "effect"
-
 import type { EventIdBrand } from "../../src/GraphNode.js"
 import * as Model from "../../src/Model.js"
 import { libraryRegistry } from "./registry.js"
@@ -39,18 +37,22 @@ export const BookIsAvailable = Requirement.make("BookIsAvailable", {
 	otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
 })
 
-export const LoanBook = Command.make("LoanBook", { version: "1.0.0" })
-	.withInput(S.Struct({ book: Id("BookAdded"), member: Id("MemberRegistered") }))
-	.emits(["BookLoaned"])
-	.require("available", BookIsAvailable, ({ book }) => ({ book }))
-	.handler(({ payload }, chain) =>
+// A command is one definition: its input (an id the store must hold is
+// `Id.existing`), the requirements it checks, the tags it may append, and the
+// chain it appends.
+export const LoanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member; refused if the book is on loan.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	requires: (input) => [BookIsAvailable.for({ book: input.book })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
 		chain.add("loan", {
 			tag: "BookLoaned",
 			payload: {},
-			backlinks: { book: payload.book, member: payload.member },
-		})
-	)
-	.build()
+			backlinks: { book: input.book, member: input.member },
+		}),
+})
 
 /** Lending's queries, for `Model.make`. */
 export const lendingQueries = [OpenLoans] as const

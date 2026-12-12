@@ -42,13 +42,13 @@ const ScanTags = shippingKit.Query.make("ScanTags", {
 	bound: { events: 1_000 },
 })
 
-const RegisterDevice = assetsKit.Command.make("RegisterDevice", {})
-	.withInput(S.Struct({ serial: S.String }))
-	.emits(["DeviceRegistered"])
-	.handler(({ payload: { serial } }, chain) =>
-		chain.add("device", { tag: "DeviceRegistered", payload: { serial }, backlinks: {} })
-	)
-	.build()
+const RegisterDevice = assetsKit.Command.make("RegisterDevice", {
+	description: "Registers a device by its serial.",
+	offline: true,
+	input: { serial: S.String },
+	emits: ["DeviceRegistered"],
+	handle: ({ serial }, chain) => chain.add("device", { tag: "DeviceRegistered", payload: { serial }, backlinks: {} }),
+})
 
 // A command registry is typed by one registry, so a domain's commands sit in
 // the domain's command registry (merging several is later work).
@@ -110,14 +110,13 @@ describe("Model.make (MD01)", () => {
 				...Registry.define({ Fleet: { VehicleRegistered: { payload: {}, oneFactPer: "occurrence" } } }).events,
 			},
 		}
-		const RegisterVehicle = Model.kit(fleet)
-			.Command.make("RegisterVehicle", {})
-			.withInput(S.Struct({}))
-			.emits(["VehicleRegistered"])
-			.handler((_input, chain) =>
-				chain.add("vehicle", { tag: "VehicleRegistered", payload: {}, backlinks: {} })
-			)
-			.build()
+		const RegisterVehicle = Model.kit(fleet).Command.make("RegisterVehicle", {
+			description: "Registers a vehicle.",
+			offline: true,
+			input: {},
+			emits: ["VehicleRegistered"],
+			handle: (_input, chain) => chain.add("vehicle", { tag: "VehicleRegistered", payload: {}, backlinks: {} }),
+		})
 		const fleetCommands = new CommandRegistry(fleet).add(RegisterVehicle)
 
 		const make = () =>

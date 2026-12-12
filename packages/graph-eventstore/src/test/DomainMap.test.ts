@@ -13,16 +13,20 @@ import * as Model from "../Model.js"
 import { libraryRegistry } from "./libraryFixture.js"
 
 const Kit = Model.kit(libraryRegistry)
-const LoanBook = Kit.Command.make("LoanBook", {})
-	.withInput(S.Struct({}))
-	.emits(["BookLoaned"])
-	.handler((_input, chain) => chain)
-	.build()
-const AddBook = Kit.Command.make("AddBook", {})
-	.withInput(S.Struct({}))
-	.emits(["BookAdded", "MemberRegistered"])
-	.handler((_input, chain) => chain)
-	.build()
+const LoanBook = Kit.Command.make("LoanBook", {
+	description: "Loans a book.",
+	offline: false,
+	input: {},
+	emits: ["BookLoaned"],
+	handle: (_input, chain) => chain,
+})
+const AddBook = Kit.Command.make("AddBook", {
+	description: "Adds a book or a member.",
+	offline: true,
+	input: {},
+	emits: ["BookAdded", "MemberRegistered"],
+	handle: (_input, chain) => chain,
+})
 const libraryCommands = new CommandRegistry(libraryRegistry).add(LoanBook).add(AddBook)
 
 /**

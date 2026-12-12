@@ -46,22 +46,23 @@ const BookNotOnLoan = Requirements.make("BookNotOnLoan", {
 	fails: (_params, loans) => new Requirement.Refused({ subjectId: loans[0]! }),
 })
 
-const LoanBook = Command.make("LoanBook", {})
-	.withInput(S.Struct({ book: Id("BookAdded"), member: Id("MemberRegistered") }))
-	.emits(["BookLoaned"])
-	.require("available", BookNotOnLoan, ({ book }) => ({ book }))
-	.handler(({ payload }, chain) =>
-		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-	)
-	.build()
+const LoanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member; refused if it is on loan.",
+	offline: false,
+	input: { book: Id("BookAdded"), member: Id("MemberRegistered") },
+	requires: ({ book }) => [BookNotOnLoan.for({ book })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
 
-const ReturnBook = Command.make("ReturnBook", {})
-	.withInput(S.Struct({ loan: Id("BookLoaned") }))
-	.emits(["BookReturned"])
-	.handler(({ payload }, chain) =>
-		chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: payload.loan } })
-	)
-	.build()
+const ReturnBook = Command.make("ReturnBook", {
+	description: "Returns a loan.",
+	offline: true,
+	input: { loan: Id("BookLoaned") },
+	emits: ["BookReturned"],
+	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
+})
 
 const commands = new CommandRegistry(libraryRegistry).add(LoanBook).add(ReturnBook)
 
@@ -107,7 +108,7 @@ describe("Requirements are queries (Q04)", () => {
 				_tag: "RequirementFailed",
 				errorTypeName: "BookAlreadyLoaned",
 				subjectId: marysLoan,
-				violations: [{ requirementName: "available", errorTypeName: "BookAlreadyLoaned" }],
+				violations: [{ requirementName: "BookNotOnLoan", errorTypeName: "BookAlreadyLoaned" }],
 			})
 
 			const open = yield* Queries.run(OpenLoans, { book })

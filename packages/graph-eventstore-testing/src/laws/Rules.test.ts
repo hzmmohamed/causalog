@@ -10,7 +10,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, eventIdSchema, EventStore, Model, Registry, Rule } from "graph-eventstore"
+import { CommandRegistry, DraftEventChain, EventStore, Model, Registry, Rule } from "graph-eventstore"
 import { Footprint } from "../internal/coreSource.js"
 import { libraryDomains } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
@@ -58,39 +58,37 @@ const loanIsOpen = Requirement.make("Loan is open", {
 	.validate((_input, context) => isEmpty(context.returns))
 
 const loanBook = (advisory: boolean) =>
-	Command.make("LoanBook", {})
-		.withInput(
-			S.Struct({ book: eventIdSchema(registry, "BookAdded"), member: eventIdSchema(registry, "MemberRegistered") })
-		)
-		.emits(["BookLoaned"])
-		.require(
-			"available",
-			bookIsAvailable,
-			(p) => ({ book: p.book }),
-			// Pinned unless `advisory`: the read declared advisory removes the pin.
-			advisory ? { advisory: { reason: "the pin removed, for the test" } } : {}
-		)
-		.handler(({ payload }, chain) => {
+	Command.make("LoanBook", {
+		description: "Loans a book to a member.",
+		offline: false,
+		input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+		requires: (input) => [bookIsAvailable.for({ book: input.book })],
+		// Pinned unless `advisory`: the read declared advisory removes the pin.
+		...(advisory ? { advisory: { "Book is available": { reason: "the pin removed, for the test" } } } : {}),
+		emits: ["BookLoaned"],
+		handle: (input, chain) => {
 			loanHandlerRuns++
-			return chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-		})
-		.build()
+			return chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } })
+		},
+	})
 
-const returnBook = Command.make("ReturnBook", {})
-	.withInput(S.Struct({ loan: eventIdSchema(registry, "BookLoaned") }))
-	.emits(["BookReturned"])
-	.require("open", loanIsOpen, (p) => ({ loan: p.loan }))
-	.handler(({ payload }, chain) =>
-		chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: payload.loan } })
-	)
-	.build()
+const returnBook = Command.make("ReturnBook", {
+	description: "Returns a loan.",
+	offline: true,
+	input: { loan: Id.existing("BookLoaned") },
+	requires: (input) => [loanIsOpen.for({ loan: input.loan })],
+	emits: ["BookReturned"],
+	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
+})
 
 /** A review of a book: no rule reads reviews, and no requirement guards one. */
-const reviewBook = Command.make("ReviewBook", {})
-	.withInput(S.Struct({ book: eventIdSchema(registry, "BookAdded") }))
-	.emits(["BookReviewed"])
-	.handler(({ payload }, chain) => chain.add("review", { tag: "BookReviewed", payload: {}, backlinks: { book: payload.book } }))
-	.build()
+const reviewBook = Command.make("ReviewBook", {
+	description: "Reviews a book.",
+	offline: true,
+	input: { book: Id.existing("BookAdded") },
+	emits: ["BookReviewed"],
+	handle: (input, chain) => chain.add("review", { tag: "BookReviewed", payload: {}, backlinks: { book: input.book } }),
+})
 
 /** One book and two members, Mary and Bob. */
 const setup = Effect.gen(function* () {
