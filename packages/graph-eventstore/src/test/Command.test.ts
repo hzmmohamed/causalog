@@ -9,7 +9,7 @@ import { Cause, Effect, Exit, Option, Schema as S, SchemaAST, Stream } from "eff
 
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
-import { InMemoryStoreLayer } from "../EventStoreMemory.js"
+import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
@@ -87,7 +87,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 				requirementName: "NotOnLoan",
 				errorTypeName: "BookOnLoan",
 			})
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("Id.existing decodes only an id of an event of that tag the store holds", () =>
@@ -97,7 +97,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 			expect(wrongTag._tag === "Failure" ? wrongTag.failure._tag : wrongTag._tag).toBe("SchemaError")
 			const missing = yield* LoanBook.execute({ book, member: "bafyreinotanevent" })
 			expect(missing._tag === "Failure" ? missing.failure._tag : missing._tag).toBe("SchemaError")
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("refuses at run time a requires list that differs from the one read at definition (DR-69)", () =>
@@ -124,7 +124,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 			const defect = Exit.isFailure(other) ? Cause.squash(other.cause) : undefined
 			expect(Exit.isFailure(other) && Cause.hasDies(other.cause)).toBe(true)
 			expect(String(defect)).toContain(`Command "Branching": requires returned [NoLoansYet]`)
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it("refuses at definition a requirement listed twice", () => {
@@ -166,7 +166,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 			const success = returned._tag === "Success" ? returned.success : undefined
 			expect(success?.reply.loan).toBeDefined()
 			expect(success?.reply.loan).not.toBe(success?.namedIds.return)
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("advisory: a read or a requirement named there is left out of the conflict check", () =>
@@ -220,6 +220,6 @@ describe("Command.make(name, { … }) (AE05)", () => {
 				expect(result._tag).toBe("Success")
 			}
 			expect(checked).toEqual([true, false, false])
-		}).pipe(Effect.provide(InMemoryStoreLayer(libraryRegistry)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })
