@@ -47,7 +47,7 @@ that still uses it is out of date.
 | **request event** | An offline act that needs approval, recorded as "someone asked" (`…Requested`); a later authorized command decides it | sync-time re-authorization |
 | **rule** | A statement over all reachable histories, verified (`Rule.always`, `Rule.stable`, `Rule.sometimes`, "under merge") | R1–R7 numbers; "commutativity rule" |
 | **law** | A property the library guarantees and tests (store, placement, access laws), named `law:<area>-<n>` | A1–A9, L1–L15 |
-| **path agreement** | The append-time check that two backlink paths reach the same event (today `commutes`) | "commutativity rule" |
+| **path agreement** | The append-time check that two backlink paths reach the same event, declared with the registry's `agree` (DR-70); a broken one is `PathAgreementViolated` | "commutativity rule", `commutes` |
 | **filter**, **leaf** | A filter expression; a leaf is one tag set plus its narrowing (contract rule 3) | "leaf" for tags |
 | **role path** | The backlink path a `tracesTo` leaf follows (`via`); path-free lineage is written `anyRole` | — |
 | **terminal tag** | A tag nothing backlinks. Derived from the registry, never declared | `traits.leaf` |
@@ -72,6 +72,9 @@ that still uses it is out of date.
 | **personal field** | A payload field declared `Personal.field`; it enters the id as a salted **commitment**, its value lives in the **sidecar** encrypted per **subject** (`docs/spec/event-id.md`, `docs/architecture/personal-data.md`) | "shreddable field" |
 | **erasure** | Destroying a subject's key, so its personal values can no longer be read anywhere; no id changes | "deleting personal data" |
 | **identity mode** | Per tag: `content` (equal content is the same fact) or `occurrence` (each recording is distinct; a nonce is added) | — |
+| **`oneFactPer`** | Per tag, in `Registry.define`: what makes two recordings one fact. A natural key (payload fields and backlinks), `"occurrence"` or `"content"` (DR-65) | `identity: { key }` |
+| **record** | A command derived from its event (`Command.record(tag, …)`): named by the tag, its input the payload fields and backlinks, appending that one event; for a fact that is recorded, not decided (DR-67) | a hand-written command that copies its input into one event |
+| **`underMerge`** | On a rule: `"holds"` (it must hold after any merge) or `"needsCoordination"` (a merge can break it; the commands that can are online only) (DR-70) | `merge: "required"`, `merge: "coordinated"` |
 | **id format** | The written, versioned rule that turns an event into its id (`docs/spec/event-id.md`) | "what `EventHash.ts` does" |
 | **milestone** | A published release: 0.1, 0.2, 0.3, 0.4, then later (`docs/plans/2026-12-11-rebuild-plan.md`) | wave (as a unit of release) |
 
