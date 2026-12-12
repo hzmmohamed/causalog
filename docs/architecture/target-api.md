@@ -7,6 +7,20 @@ one and says so. Words follow `docs/decisions/2026-12-domains-and-vocabulary.md`
 (R2A-07, R2A-08, R2A-19, R2A-20, R2A-21, R2B-01, R2B-10): the sketches below are written in the shapes that
 type-check (folds take a kit, definitions hang off their registry, path expressions have their own type).
 
+**Built in 0.1 by the API ergonomics batch** (PR100–PR112, 2026-12-12; [`api-ergonomics.md`](api-ergonomics.md),
+DR-65 to DR-73). Where a sketch below and the library differ on these, the library wins; the running reference is
+[`examples/company/src/Company.ts`](../../examples/company/src/Company.ts).
+
+| Section | Built, as the library spells it | Still a sketch |
+|---|---|---|
+| §1 | `Registry.define({ Org: { DepotOpened: { payload, backlinks?, oneFactPer, actor?, description? } } })`: one literal grouped by domain, no `.add` chain and no `.seal()`; `revisePayload`, `addBacklink`, `deprecate` and `agree` (path agreements) on its result (DR-65, DR-66, DR-70) | domain modules (`Domain.make`, `use`), `horizon`, `authoring`, `storage`, `Personal.field` |
+| §2 | `Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })`, `.only(…)`, `.where(…)`, `Filter.or`, `Filter.and` (the ancestor's tag is the id's own; `via` is typed) | `.window` |
+| §3 | `Query.make(name, { description, params: { … }, sources, fold, bound? })`, params as plain fields | `materialize`, `Query.accelerate`, `Queries.watch` |
+| §4 | `Requirement.make(name, { over, holds, otherwise: refuse(tag, message) })`; `Command.make(name, { description, offline, input, requires?, emits, handle })` (DR-68) with `requires: (input) => [R.for({ … })]` (DR-69); `Command.record(tag, { offline })` for a fact recorded, not decided (DR-67); `Commands.run` succeeds with `ids` by the names the chain gave | `PathRef` params, actor backlinks filled by the pipeline, `Access.policy` |
+| §5 | `Memory.layer(registry)`, `Postgres.layer(registry, …)`, `Sqlite.layer(registry, …)` (DR-70); the store contract under `graph-eventstore/store` (DR-71) | storage-class drivers, the KV store |
+| §7 | `Rule.always` / `Rule.stable` / `Rule.sometimes` with `underMerge: "holds" \| "needsCoordination"` (DR-70); `Model.make(name, { events, commands, queries, rules })` from lists (DR-70 for `events:`) | `Verify.contract`, `Verify.evolves`, `stores:` in `Verify.model` |
+| §8 | `Api.make(Model, { expose: { commands, queries } })` by value; HTTP with OpenAPI, RPC and MCP | `access:`, `Api.cli` |
+
 The example is a shipping company: HR hires couriers, asset management issues them phones, couriers scan
 packages and their phones record where they are, and customer service opens cases about shipments. It is one
 story told across four domains, which is the point of the library: you describe what happens, and the backlinks
@@ -295,21 +309,22 @@ export const DeviceStillHeld = Requirement.make("DeviceStillHeld", {
 })
 
 export const ScanPackage = Command.make("ScanPackage", {
-  input: S.Struct({ assignment: Id("PackageAssigned"), shift: Id("ShiftStarted"), at: Geo.Point }),
-  requires: {
-    // `path(shift).deviceIssue` is a `PathRef<"DeviceIssued">`, not an `Id`: a lazy walk the pipeline resolves
-    // from getById and backlink walks before the requirement runs. Only a requirement's params accept a PathRef,
-    // so `"" + ref` or `ref === other` do not type-check.
-    held: DeviceStillHeld.with(({ shift }, path) => ({ issue: path(shift).deviceIssue })),
-  },
+  description: "Records that the courier scanned a package at a place, on a shift.",
+  offline: true,
+  input: { assignment: Id.existing("PackageAssigned"), shift: Id.existing("ShiftStarted"), at: Geo.Point },
+  // `path(shift).deviceIssue` is a `PathRef<"DeviceIssued">`, not an `Id`: a lazy walk the pipeline resolves
+  // from getById and backlink walks before the requirement runs. Only a requirement's params accept a PathRef,
+  // so `"" + ref` or `ref === other` do not type-check. (Sketch: 0.1's `requires` takes the input only.)
+  requires: (input, path) => [DeviceStillHeld.for({ issue: path(input.shift).deviceIssue })],
   emits: ["PackageScanned"],
   handle: ({ assignment, shift, at }, chain) =>
     chain.add("scan", { tag: "PackageScanned", payload: { at }, backlinks: { assignment, shift } }),
 })
 
 export const OpenCase = Model.kit(cases).Command.make("OpenCase", {
-  input: S.Struct({ about: Model.kit(cases).Id("PackageRegistered", "PackageScanned"), reason: CaseReason }),
-  requires: {},
+  description: "Opens a case about a package or a scan.",
+  offline: false,
+  input: { about: Model.kit(cases).Id.existing("PackageRegistered", "PackageScanned"), reason: CaseReason },
   emits: ["CaseOpened"],
   // `openedBy` is an actor backlink: the pipeline fills it from the Actor; the handler cannot set it.
   handle: ({ about, reason }, chain) =>
@@ -410,17 +425,17 @@ import { Rule, Model } from "graph-eventstore"
 export const ScansUseTheCouriersDevice = Rule.always("ScansUseTheCouriersDevice", {
   over: PackageTimeline, forEach: "PackageRegistered",
   holds: (timeline) => Timeline.everyScanByAssignedCourier(timeline),
-  merge: "required",                 // must survive offline scans
+  underMerge: "holds",               // must survive offline scans
 })
 
 export const AResolvedCaseStaysResolved = Rule.stable("AResolvedCaseStaysResolved", {
   over: OpenCasesByRegion, forEach: "CaseOpened",
   holds: ({ before, after }) => !before.resolved || after.resolved,
-  merge: "required",
+  underMerge: "holds",
 })
 
 export const Company = Model.make("Company", {
-  registry, commands,
+  events: registry, commands,
   queries: [DeviceHolder, PackageTimeline, CourierTrack, OpenCasesByRegion],
   rules: [ScansUseTheCouriersDevice, AResolvedCaseStaysResolved],
 })

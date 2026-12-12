@@ -270,7 +270,7 @@ from the access policy (A06). The `Actor` value and authentication that admissio
 |---|---|
 | Content-addressed ids, rule 1 on every store | **0.1** |
 | Replicated insert that re-hashes and derives closures | **0.1**, internal entry point |
-| `offline` on commands, `merge` on rules | **0.1** |
+| `offline` on commands, `underMerge` on rules | **0.1** |
 | `Verify`: convergence of simulated replicas, order-independence of folds, rules under merge with counterexamples | **0.1** |
 | `Model.make`'s `horizonOnly` warning | **0.1** |
 | The sync protocol, the phone's store, pushing and receiving | 0.2 (SP01, T12–T14, T31) |
