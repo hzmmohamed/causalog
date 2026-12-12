@@ -6,7 +6,7 @@
  * the `LibraryActor`.
  */
 import { Effect, Schema as S } from "effect"
-import { Actor, CommandRegistry, Model, queryKit, Requirement, Registry } from "graph-eventstore"
+import { Actor, CommandRegistry, Model, Requirement, Registry } from "graph-eventstore"
 
 import type { EventIdBrand } from "graph-eventstore"
 
@@ -28,7 +28,7 @@ const empty = new CommandRegistry(libraryRegistry)
 /** Who runs a command of the library: a member, by name. */
 export const LibraryActor = Actor.Service<{ readonly name: string }>()
 
-const { Query, Filter, Id } = queryKit(libraryRegistry)
+const { Command, Query, Filter, Id } = Model.kit(libraryRegistry)
 
 /** A book's loans that have not been returned. */
 export const OpenLoans = Query.make("OpenLoans", {
@@ -51,60 +51,59 @@ const BookOnShelf = Requirement.make(empty, "Book on the shelf", {
 	description: "The book has no open loan.",
 })
 
-const AddBook = empty
-	.defineCommand("AddBook", {})
-	.withInput(S.Struct({ title: S.String, member: S.String }))
-	.emits(["BookAdded", "MemberRegistered"])
-	.handler(({ payload }, chain) =>
+const AddBook = Command.make("AddBook", {
+	description: "Add a book, with the member who brought it.",
+	offline: true,
+	input: { title: S.String, member: S.String },
+	emits: ["BookAdded", "MemberRegistered"],
+	handle: (input, chain) =>
 		chain
-			.add("book", { tag: "BookAdded", payload: { title: payload.title }, backlinks: {} })
-			.add("member", { tag: "MemberRegistered", payload: { name: payload.member }, backlinks: {} })
-	)
-	.build()
+			.add("book", { tag: "BookAdded", payload: { title: input.title }, backlinks: {} })
+			.add("member", { tag: "MemberRegistered", payload: { name: input.member }, backlinks: {} }),
+})
 
-const LoanBook = empty
-	.defineCommand("LoanBook", {})
-	.withInput(S.Struct({ book: S.String, member: S.String }).annotate({ description: "Loan a book to a member." }))
-	.emits(["BookLoaned"])
-	.require("onShelf", BookOnShelf, (p) => ({ book: p.book as EventIdBrand<"BookAdded"> }))
-	.handler(({ payload }, chain) =>
+const LoanBook = Command.make("LoanBook", {
+	description: "Loan a book to a member.",
+	offline: false,
+	input: { book: S.String, member: S.String },
+	requires: (input) => [BookOnShelf.for({ book: input.book as EventIdBrand<"BookAdded"> })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
 		chain.add("loan", {
 			tag: "BookLoaned",
 			payload: {},
 			backlinks: {
-				book: payload.book as EventIdBrand<"BookAdded">,
-				member: payload.member as EventIdBrand<"MemberRegistered">,
+				book: input.book as EventIdBrand<"BookAdded">,
+				member: input.member as EventIdBrand<"MemberRegistered">,
 			},
-		})
-	)
-	.build()
+		}),
+})
 
-const ReturnBook = empty
-	.defineCommand("ReturnBook", {})
-	.withInput(S.Struct({ loan: S.String }))
-	.emits(["BookReturned"])
-	.handler(({ payload }, chain) =>
+const ReturnBook = Command.make("ReturnBook", {
+	description: "Return a loaned book.",
+	offline: true,
+	input: { loan: S.String },
+	emits: ["BookReturned"],
+	handle: (input, chain) =>
 		chain.add("return", {
 			tag: "BookReturned",
 			payload: {},
-			backlinks: { loan: payload.loan as EventIdBrand<"BookLoaned"> },
-		})
-	)
-	.build()
+			backlinks: { loan: input.loan as EventIdBrand<"BookLoaned"> },
+		}),
+})
 
-const JoinLibrary = empty
-	.defineCommand("JoinLibrary", {})
-	.withInput(S.Struct({}))
-	.emits(["MemberRegistered"])
-	.uses(LibraryActor)
-	.reply(S.Struct({ name: S.String }))
-	.handlerEffect((_input, chain) =>
+const JoinLibrary = Command.make("JoinLibrary", {
+	description: "Register the member running it.",
+	offline: true,
+	input: {},
+	emits: ["MemberRegistered"],
+	reply: S.Struct({ name: S.String }),
+	handle: (_input, chain) =>
 		Effect.map(Effect.service(LibraryActor), (actor) => ({
 			chain: chain.add("member", { tag: "MemberRegistered", payload: { name: actor.name }, backlinks: {} }),
 			reply: { name: actor.name },
-		}))
-	)
-	.build()
+		})),
+})
 
 export const commands = empty.add(AddBook).add(LoanBook).add(ReturnBook).add(JoinLibrary)
 

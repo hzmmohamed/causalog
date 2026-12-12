@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Exit, Option, Record as Rec, Ref, Schema as S, Stream } from "effect"
 
 import { CommandRegistry } from "../CommandRegistry.js"
+import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import {
 	contextReadKey,
@@ -343,6 +344,7 @@ describe("readContext", () => {
 // The builder: a `.query()` and two requirements declaring the same filter
 // read it once, and the handler and both validations see the same rows.
 const cmdRegistry = new CommandRegistry(stressRegistry)
+const { Command } = Model.kit(stressRegistry)
 
 const PostsCounted = (label: string, seen: Array<string>) =>
 	Requirement.make(cmdRegistry, `Posts counted ${label}`, {
@@ -360,31 +362,32 @@ const PostsCounted = (label: string, seen: Array<string>) =>
 			})
 		)
 
-describe("CommandBuilder context reads", () => {
+describe("A command's context reads", () => {
 	it.layer(MemoryTestLayer())("dedupe across requirements and queries", (it) => {
 		it.effect("reads an equal filter once for the whole command", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const org = yield* seedPosts(2)
 				const seen: Array<string> = []
-				const command = cmdRegistry
-					.defineCommand("CountPosts", { version: "1.0.0" })
-					.withInput(S.Struct({ org: S.String }))
-					.emits(["Video"])
-					.require("first", PostsCounted("first", seen), (p) => ({ org: p.org }))
-					.require("second", PostsCounted("second", seen), (p) => ({ org: p.org }))
-					.query((p) => ({ posts: posts(p.org as EventIdBrand<"Organization">) }))
-					.handlerEffect(({ payload, filterResults }, chain) =>
-						Effect.map(Stream.runCollect(filterResults.queries.posts), (rows) => {
+				const first = PostsCounted("first", seen)
+				const second = PostsCounted("second", seen)
+				const command = Command.make("CountPosts", {
+					description: "Counts an organization's posts twice, reads them once more, then opens a video.",
+					offline: true,
+					input: { org: S.String },
+					requires: (input) => [first.for({ org: input.org }), second.for({ org: input.org })],
+					reads: (input) => ({ posts: posts(input.org as EventIdBrand<"Organization">) }),
+					emits: ["Video"],
+					handle: (input, chain, { reads }) =>
+						Effect.map(Stream.runCollect(reads.posts), (rows) => {
 							seen.push(`handler:${rows.length}`)
 							return chain.add({
 								tag: "Video",
 								payload: { url: "v" },
-								backlinks: { org: payload.org as EventIdBrand<"Organization"> },
+								backlinks: { org: input.org as EventIdBrand<"Organization"> },
 							})
-						})
-					)
-					.build()
+						}),
+				})
 
 				const captured: Captured = { filters: 0, runs: 0 }
 				const counted = yield* countingStore(captured)

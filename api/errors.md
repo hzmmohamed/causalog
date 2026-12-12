@@ -56,7 +56,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `ChainExecutionError` | expected | no | yes | 400 | tool-error | — | A chain node's payload failed to decode or encode, so the chain could not be executed. | `src/DraftEventChain.ts` (`.`) |
 | `ConflictRetryExhausted` | expected | yes | yes | 409 | tool-error | — | A command's append conflicted with a concurrent one more often than its retries allow (the public name of `OptimisticLockError`). | `src/Rpc.ts` (`.`) |
 | `RequirementFailed` | expected | no | yes | 409 | tool-error | — | The command's requirements refused it; `violations` lists each failed requirement. | `src/CommandBuilder.ts` (`.`) |
-| `UndeclaredEventEmitted` | defect | no | yes | 500 | internal-error | — | A handler's chain holds a tag its command does not declare in `.emits([...])`. | `src/CommandBuilder.ts` (`.`) |
+| `UndeclaredEventEmitted` | defect | no | yes | 500 | internal-error | — | A handler's chain holds a tag its command does not declare in `emits`. | `src/CommandBuilder.ts` (`.`) |
 
 ## query
 

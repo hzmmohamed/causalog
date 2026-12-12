@@ -23,8 +23,7 @@
  *
  * Its input is the query's parameters: `BookNotOnLoan.for({ book })` is the
  * requirement bound to these parameters (a {@link Bound}), what a command's
- * `requires` lists (AE05); `.require(key, BookNotOnLoan, (payload) => params)`
- * binds it from a command's payload until then. Its pinned read is the
+ * `requires` lists (AE05). Its pinned read is the
  * query's sources, so a command's consistency boundary is exactly what its
  * requirements read; and the command answers the query from the context it
  * captured, never the live store. The same query runs on its own with

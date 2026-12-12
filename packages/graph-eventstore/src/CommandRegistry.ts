@@ -1,6 +1,4 @@
-import { CommandBuilder } from "./CommandBuilder.js"
-
-import type { CommandDefinition, CommandMetadata, NoHandler } from "./CommandBuilder.js"
+import type { CommandDefinition } from "./CommandBuilder.js"
 import type * as Requirement from "./Requirement.js"
 import type {
 	EmittableTag,
@@ -85,7 +83,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
  * the store before the command appends. Defined once, against the registry whose tags its filters name: from a
  * query and a condition on its answer (`Requirement.make(…, { over, holds })`,
  * Q04), or from filters and a validation (the builder). A command
- * of another registry may `.require` it (R04): at run time it is filters and
+ * of another registry may list it in `requires` (R04): at run time it is filters and
  * a function evaluated by the one store.
  */
 export interface RequirementDescription<
@@ -127,7 +125,8 @@ export interface RequirementDescription<
 
 /**
  * A requirement as one command uses it: the requirement, and how the
- * command's input maps to the requirement's. Made by a command's `.require(key, requirement, map)`. Allows static
+ * command's input maps to the requirement's. `Command.make` makes one per
+ * requirement its `requires` lists. Allows static
  * introspection. `EReg` is the requirement's registry, which need not be
  * the command's (R04).
  */
@@ -140,7 +139,7 @@ export interface BoundRequirement<
 > {
 	readonly description: RequirementDescription<I, EReg, Filters, Metadata>
 	readonly map: (payload: Payload) => I
-	/** Declared advisory (`.require(…, { advisory })`): its reads are left out of the conflict check. */
+	/** Declared advisory (the command's `advisory`, by the requirement's name): its reads are left out of the conflict check. */
 	readonly advisory?: AdvisoryRead
 }
 
@@ -162,11 +161,6 @@ export type ErrorTypeNamesOf<M extends RequirementMetadata> =
 			? E
 			: never)
 
-/** The error type names every bound requirement of a command may refuse with. */
-export type RequirementErrors<Bound extends Record<string, AnyBoundRequirement>> = {
-	[K in keyof Bound]: ErrorTypeNamesOf<Bound[K]["description"]["metadata"]>
-}[keyof Bound]
-
 /**
  * Materializes the raw filters into highly-typed Streams of event results.
  * By indexing Filters[K], we preserve the specific Tag and Payload for each key.
@@ -180,22 +174,6 @@ export type MaterializedContext<
 		never,
 		never
 	>
-}
-
-/**
- * The contexts of a command's requirements, one per requirement key, each
- * typed by its requirement's own registry (R04), not the command's.
- */
-export type CombinedContext<Bound extends Record<string, AnyBoundRequirement>> = {
-	readonly [Name in keyof Bound]: Bound[Name] extends BoundRequirement<
-		any,
-		any,
-		infer PReg,
-		infer F,
-		any
-	>
-		? MaterializedContext<PReg, F>
-		: never
 }
 
 // --- The Command Registry ---
@@ -239,30 +217,6 @@ export class CommandRegistry<
 	}
 
 	/**
-	 * Starts a command typed by this registry. Its handler context is derived
-	 * from its requirements' and queries' filters.
-	 */
-	defineCommand<const Name extends string>(name: Name, metadata: CommandMetadata) {
-		return {
-			withInput: <P extends S.Codec<unknown, unknown, EventStoreReader | never, never>>(
-				input: P
-			) => ({
-				// Deprecated tags are excluded: a command can no longer emit them.
-				emits: <E extends EmittableTag<EReg> & keyof EReg["events"] & string>(
-					tags: ReadonlyArray<E>
-				) =>
-					new CommandBuilder<EReg, P, E, never, {}, {}, NoHandler, undefined, {}, Name>(
-						this.eventRegistry,
-						name,
-						metadata,
-						input,
-						tags
-					),
-			}),
-		}
-	}
-
-	/**
 	 * A new registry with `definition` added under its name. A name already
 	 * in this registry, or one that is not a literal, does not compile; an
 	 * existing name also fails here, when the registry is constructed.
@@ -300,7 +254,7 @@ export type CommandName<R> = keyof CommandsOf<R> & string
 /** The definition of command `N` in registry `R`. */
 export type DefinitionOf<R, N extends CommandName<R>> = CommandsOf<R>[N]
 
-/** The decoded input of command `N`: what its handler's `payload` is. */
+/** The decoded input of command `N`: what its `handle` is given. */
 export type InputOf<R, N extends CommandName<R>> = S.Schema.Type<DefinitionOf<R, N>["inputSchema"]>
 
 /** The encoded input of command `N`: what a caller passes to `execute`. */
@@ -318,7 +272,7 @@ export type ErrorsOf<R, N extends CommandName<R>> = DefinitionOf<
 	N
 >["requirementErrors"][number]["errorTypeName"]
 
-/** The tags command `N` declares in `.emits([...])`. */
+/** The tags command `N` declares in `emits`. */
 export type EmitsOf<R, N extends CommandName<R>> = DefinitionOf<R, N>["emits"][number]
 
 /** The reply command `N` declares with `.reply(schema)`; `undefined` without one. */

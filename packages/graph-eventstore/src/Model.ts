@@ -47,7 +47,7 @@ import { queryKit } from "./Query.js"
 import { sourceTags } from "./QueryProbe.js"
 import * as Requirement from "./Requirement.js"
 import { bindingOf } from "./RuleParams.js"
-import { eventIdSchema } from "./StoreSchemas.js"
+import { existingId } from "./StoreSchemas.js"
 
 import type {
 	AnyCommandDefinition,
@@ -67,8 +67,7 @@ import type { AnyRule } from "./Rule.js"
 
 /**
  * Everything a domain defines, typed by its registry: `Query`, `Filter` and
- * `Id` (the query kit, Q02), `Command` and `Requirement` (the command
- * registry's builders, T35).
+ * `Id` (the query kit, Q02), `Command` (AE05) and `Requirement` (T35).
  */
 export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>, "Id"> {
 	/**
@@ -131,7 +130,7 @@ export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> =>
 	return {
 		...queries,
 		Id: Object.assign((tag: string) => queries.Id(tag as never), {
-			existing: (tag: string) => eventIdSchema(registry, tag as never),
+			existing: (tag: string) => existingId(registry, tag as never),
 		}) as never,
 		Command: {
 			make: ((name: string, definition: never) => Command.make(registry, name, definition)) as never,

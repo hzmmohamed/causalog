@@ -9,7 +9,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, eventIdSchema, EventStore, makeLineageEventFilter, Requirement } from "graph-eventstore"
+import { CommandRegistry, DraftEventChain, EventStore, makeLineageEventFilter, Model, Requirement } from "graph-eventstore"
 import type { EventIdBrand } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
@@ -58,55 +58,48 @@ const LoanIsOpen = Requirement.make(commands, "Loan is open", {
 	}))
 	.validate((_input, context) => isEmpty(context.returns))
 
+const { Command, Id } = Model.kit(registry)
+
 const loanBookCommand = (advisory: boolean) =>
-	commands
-		.defineCommand("LoanBook", {})
-		.withInput(
-			S.Struct({ book: eventIdSchema(registry, "BookAdded"), member: eventIdSchema(registry, "MemberRegistered") })
-		)
-		.emits(["BookLoaned"])
-		.require(
-			"available",
-			bookIsAvailable,
-			(p) => ({ book: p.book }),
-			// Pinned unless `advisory`: the read declared advisory removes the pin.
-			advisory ? { advisory: { reason: "the pin removed, for the test" } } : {}
-		)
-		.handler(({ payload }, chain) =>
-			chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-		)
-		.build()
+	Command.make("LoanBook", {
+		description: "Loans a book to a member; refused if it is on loan.",
+		offline: false,
+		input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+		requires: (input) => [bookIsAvailable.for({ book: input.book })],
+		// Pinned unless `advisory`: the read declared advisory removes the pin.
+		...(advisory ? { advisory: { "Book is available": { reason: "the pin removed, for the test" } } } : {}),
+		emits: ["BookLoaned"],
+		handle: (input, chain) =>
+			chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+	})
 
 /** LoanBook with both requirements: one book per member, one loan per book. */
-const strictLoanBook = commands
-	.defineCommand("LoanBook", {})
-	.withInput(
-		S.Struct({ book: eventIdSchema(registry, "BookAdded"), member: eventIdSchema(registry, "MemberRegistered") })
-	)
-	.emits(["BookLoaned"])
-	.require("available", bookIsAvailable, (p) => ({ book: p.book }))
-	.require("oneLoan", MemberHasNoLoan, (p) => ({ member: p.member }))
-	.handler(({ payload }, chain) =>
-		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-	)
-	.build()
+const strictLoanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member; refused if it is on loan or the member has one.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	requires: (input) => [bookIsAvailable.for({ book: input.book }), MemberHasNoLoan.for({ member: input.member })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
 
-const returnBook = commands
-	.defineCommand("ReturnBook", {})
-	.withInput(S.Struct({ loan: eventIdSchema(registry, "BookLoaned") }))
-	.emits(["BookReturned"])
-	.require("open", LoanIsOpen, (p) => ({ loan: p.loan }))
-	.handler(({ payload }, chain) =>
-		chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: payload.loan } })
-	)
-	.build()
+const returnBook = Command.make("ReturnBook", {
+	description: "Returns a loan; refused if it was returned already.",
+	offline: false,
+	input: { loan: Id.existing("BookLoaned") },
+	requires: (input) => [LoanIsOpen.for({ loan: input.loan })],
+	emits: ["BookReturned"],
+	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
+})
 
-const registerMember = commands
-	.defineCommand("RegisterMember", {})
-	.withInput(S.Struct({ name: S.String }))
-	.emits(["MemberRegistered"])
-	.handler(({ payload }, chain) => chain.add("member", { tag: "MemberRegistered", payload, backlinks: {} }))
-	.build()
+const registerMember = Command.make("RegisterMember", {
+	description: "Registers a member.",
+	offline: true,
+	input: { name: S.String },
+	emits: ["MemberRegistered"],
+	handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: input, backlinks: {} }),
+})
 
 /** One book and two members, Mary and Bob. */
 const setup = Effect.gen(function* () {

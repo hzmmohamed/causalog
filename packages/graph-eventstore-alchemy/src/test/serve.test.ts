@@ -9,7 +9,7 @@ import { Context, Effect, Layer, Schema as S } from "effect"
 import { McpClient, McpProtocol, McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import * as HttpEffect from "effect/http/HttpEffect"
-import { Actor, CommandRegistry, Model, queryKit, Registry } from "graph-eventstore"
+import { Actor, CommandRegistry, Model, Registry } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 import { Api } from "graph-eventstore-api"
 
@@ -24,19 +24,19 @@ const registry = Registry.define({
 
 const Courier = Actor.Service<{ readonly name: string }>()
 
-const RegisterPackage = new CommandRegistry(registry)
-	.defineCommand("RegisterPackage", {})
-	.withInput(S.Struct({ ref: S.String }).annotate({ description: "Registers a package." }))
-	.emits(["PackageRegistered"])
-	.uses(Courier)
-	.handlerEffect(({ payload }, chain) =>
-		Effect.map(Effect.service(Courier), (courier) =>
-			chain.add("pkg", { tag: "PackageRegistered", payload: { ref: payload.ref, by: courier.name }, backlinks: {} })
-		)
-	)
-	.build()
+const { Command, Query, Filter } = Model.kit(registry)
 
-const { Query, Filter } = queryKit(registry)
+const RegisterPackage = Command.make("RegisterPackage", {
+	description: "Registers a package.",
+	offline: true,
+	input: { ref: S.String },
+	emits: ["PackageRegistered"],
+	handle: (input, chain) =>
+		Effect.map(Effect.service(Courier), (courier) =>
+			chain.add("pkg", { tag: "PackageRegistered", payload: { ref: input.ref, by: courier.name }, backlinks: {} })
+		),
+})
+
 const Packages = Query.make("Packages", {
 	description: "The Packages query.",
 	params: {},

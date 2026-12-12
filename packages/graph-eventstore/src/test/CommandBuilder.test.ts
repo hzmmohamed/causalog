@@ -1,3 +1,9 @@
+/**
+ * The command pipeline (`CommandBuilder.ts`) behind `Command.make` (AE05):
+ * what `execute` returns, the services `handle` reads, requirements and
+ * reads, conflicts and retries, and which store errors are defects. The
+ * definition object itself is `Command.test.ts`'s.
+ */
 import { Sequenced } from "../StoreCapabilities.js"
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Option, Result, Schema as S, Stream } from "effect"
@@ -9,6 +15,7 @@ import {
 	RequirementFailed,
 	UndeclaredEventEmitted,
 } from "../CommandBuilder.js"
+import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
@@ -27,21 +34,21 @@ import type { EventIdBrand } from "../GraphNode.js"
 
 // Use the stressRegistry from fixtures which has proper versioned events
 const cmdRegistry = new CommandRegistry(stressRegistry)
+const { Command, Filter, Id } = Model.kit(stressRegistry)
 
-describe("CommandBuilder - services and the Actor (T33)", () => {
+describe("The command pipeline - services and the Actor (T33)", () => {
 	const AppActor = Actor.Service<{ readonly userId: string }>()
 
 	it.layer(MemoryTestLayer())("test layer", (it) =>
 		it.effect("a command without services runs with its input alone", () =>
 			Effect.gen(function* () {
-				const registerOrgCmd = cmdRegistry
-					.defineCommand("RegisterOrg", { version: "1.0.0" })
-					.withInput(S.Struct({ name: S.String }))
-					.emits(["Organization"])
-					.handler((_input, chain) =>
-						chain.add("org", { tag: "Organization", payload: {}, backlinks: {} })
-					)
-					.build()
+				const registerOrgCmd = Command.make("RegisterOrg", {
+					description: "Registers an organization.",
+					offline: true,
+					input: { name: S.String },
+					emits: ["Organization"],
+					handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
+				})
 
 				expect(cmdRegistry.add(registerOrgCmd).commands.RegisterOrg).toBe(registerOrgCmd)
 				const result = yield* registerOrgCmd.execute({ name: "Test Org" })
@@ -68,23 +75,22 @@ describe("CommandBuilder - services and the Actor (T33)", () => {
 						})
 					)
 
-				const cmd = cmdRegistry
-					.defineCommand("OpenOrgAsActor", {})
-					.withInput(S.Struct({}))
-					.emits(["Organization"])
-					.uses(AppActor)
-					.require("actorFree", noActorRule, () => ({}))
-					.reply(S.String)
-					.handlerEffect((_input, chain) =>
+				const cmd = Command.make("OpenOrgAsActor", {
+					description: "Opens an organization; replies with who ran it.",
+					offline: true,
+					input: {},
+					requires: () => [noActorRule.for({})],
+					emits: ["Organization"],
+					reply: S.String,
+					handle: (_input, chain) =>
 						Effect.gen(function* () {
 							const actor = yield* AppActor
 							return {
 								chain: chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
 								reply: actor.userId,
 							}
-						})
-					)
-					.build()
+						}),
+				})
 
 				const result = yield* cmd
 					.execute({})
@@ -100,14 +106,13 @@ describe("CommandBuilder - services and the Actor (T33)", () => {
 	it.layer(MemoryTestLayer())("test layer", (it) =>
 		it.effect("invalid input is a domain outcome, not a failure", () =>
 			Effect.gen(function* () {
-				const cmd = cmdRegistry
-					.defineCommand("FailCommand", { version: "1.0.0" })
-					.withInput(S.Struct({ data: S.String }))
-					.emits(["Organization"])
-					.handler((_input, chain) =>
-						chain.add("org", { tag: "Organization", payload: {}, backlinks: {} })
-					)
-					.build()
+				const cmd = Command.make("FailCommand", {
+					description: "Takes a string.",
+					offline: true,
+					input: { data: S.String },
+					emits: ["Organization"],
+					handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
+				})
 
 				const result = yield* Effect.result(cmd.execute({ data: 42 }))
 
@@ -125,28 +130,25 @@ describe("CommandBuilder - services and the Actor (T33)", () => {
 	)
 })
 
-describe("CommandBuilder - what execute returns (T32)", () => {
-	const registry = new CommandRegistry(stressRegistry)
-
+describe("The command pipeline - what execute returns (T32)", () => {
 	it.layer(MemoryTestLayer())("test layer", (it) =>
 		it.effect("returns the chain's ids, its named ids, the inserted ids and a position", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				// No version: it is optional.
-				const cmd = registry
-					.defineCommand("OpenOrgWithProject", {})
-					.withInput(S.Struct({}))
-					.emits(["Organization", "Project"])
-					.handler((_input, chain) =>
+				const cmd = Command.make("OpenOrgWithProject", {
+					description: "Opens an organization with a project.",
+					offline: true,
+					input: {},
+					emits: ["Organization", "Project"],
+					handle: (_input, chain) =>
 						chain
 							.add("org", { tag: "Organization", payload: {}, backlinks: {} })
 							.add("project", (c) => ({
 								tag: "Project",
 								payload: {},
 								backlinks: { org: c.refs.org },
-							}))
-					)
-					.build()
+							})),
+				})
 
 				const first = yield* cmd.execute({})
 				expect(first._tag).toBe("Success")
@@ -173,16 +175,17 @@ describe("CommandBuilder - what execute returns (T32)", () => {
 	it.layer(MemoryTestLayer())("test layer", (it) =>
 		it.effect("returns the reply the handler produced", () =>
 			Effect.gen(function* () {
-				const cmd = registry
-					.defineCommand("OpenOrgWithReply", { version: "1.0.0" })
-					.withInput(S.Struct({ label: S.String }))
-					.emits(["Organization"])
-					.reply(S.Struct({ greeting: S.String }))
-					.handler(({ payload }, chain) => ({
+				const cmd = Command.make("OpenOrgWithReply", {
+					description: "Opens an organization; replies with a greeting.",
+					offline: true,
+					input: { label: S.String },
+					emits: ["Organization"],
+					reply: S.Struct({ greeting: S.String }),
+					handle: (input, chain) => ({
 						chain: chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
-						reply: { greeting: `hello ${payload.label}` },
-					}))
-					.build()
+						reply: { greeting: `hello ${input.label}` },
+					}),
+				})
 
 				const result = yield* cmd.execute({ label: "org" })
 				expect(result._tag).toBe("Success")
@@ -194,28 +197,26 @@ describe("CommandBuilder - what execute returns (T32)", () => {
 	)
 
 	it.layer(MemoryTestLayer())("test layer", (it) =>
-		it.effect("a chain with a tag outside .emits is a defect, and nothing is appended", () =>
+		it.effect("a chain with a tag outside emits is a defect, and nothing is appended", () =>
 			Effect.gen(function* () {
-				const store = yield* EventStore
 				const sequenced = yield* Sequenced
 				const before = yield* sequenced.head.current
-				const cmd = registry
-					.defineCommand("SneaksAProject", { version: "1.0.0" })
-					.withInput(S.Struct({}))
-					.emits(["Organization"])
+				const cmd = Command.make("SneaksAProject", {
+					description: "Declares Organization, appends a Project too.",
+					offline: true,
+					input: {},
+					emits: ["Organization"],
 					// The handler's type rejects the undeclared tag (see
 					// CommandBuilder.test.types.ts); the cast reaches the runtime check.
-					.handler(
-						((_input: unknown, chain: DraftEventChain<typeof stressRegistry, {}, {}>) =>
-							chain
-								.add("org", { tag: "Organization", payload: {}, backlinks: {} })
-								.add("project", (c) => ({
-									tag: "Project",
-									payload: {},
-									backlinks: { org: c.refs.org },
-								}))) as never
-					)
-					.build()
+					handle: ((_input: unknown, chain: DraftEventChain<typeof stressRegistry, {}, {}>) =>
+						chain
+							.add("org", { tag: "Organization", payload: {}, backlinks: {} })
+							.add("project", (c) => ({
+								tag: "Project",
+								payload: {},
+								backlinks: { org: c.refs.org },
+							}))) as never,
+				})
 
 				const exit = yield* Effect.exit(cmd.execute({}))
 				expect(Exit.isFailure(exit)).toBe(true)
@@ -233,8 +234,8 @@ describe("CommandBuilder - what execute returns (T32)", () => {
 	)
 })
 
-describe("CommandBuilder - execution (T34)", () => {
-	const registry = new CommandRegistry(stressRegistry)
+describe("The command pipeline - execution (T34)", () => {
+	const registry = cmdRegistry
 	type Reg = typeof stressRegistry
 
 	const seedOrg = Effect.gen(function* () {
@@ -283,6 +284,17 @@ describe("CommandBuilder - execution (T34)", () => {
 	const openOrg = (_input: unknown, chain: DraftEventChain<Reg, {}, {}>) =>
 		chain.add("org", { tag: "Organization", payload: {}, backlinks: {} })
 
+	/** A command that opens an organization once `requires` holds. */
+	const opening = (name: string, requires: () => ReadonlyArray<Requirement.AnyBound>) =>
+		Command.make(name, {
+			description: `${name}: opens an organization.`,
+			offline: true,
+			input: {},
+			requires,
+			emits: ["Organization"],
+			handle: openOrg,
+		})
+
 	const failureOf = <A, E>(result: Result.Result<A, E>): E => {
 		expect(result._tag).toBe("Failure")
 		return (result as Result.Failure<A, E>).failure
@@ -313,25 +325,19 @@ describe("CommandBuilder - execution (T34)", () => {
 	it.layer(MemoryTestLayer())("test layer", (it) => {
 		it.effect("a rejection comes back through execute, and nothing is appended", () =>
 			Effect.gen(function* () {
-				const store = yield* EventStore
 				const sequenced = yield* Sequenced
 				const before = yield* sequenced.head.current
-				const cmd = registry
-					.defineCommand("Rejected", {})
-					.withInput(S.Struct({}))
-					.emits(["Organization"])
-					.require("closed", rule("Closed", false), () => ({}))
-					.handler(openOrg)
-					.build()
+				const closed = rule("Closed", false)
+				const cmd = opening("Rejected", () => [closed.for({})])
 
 				const error = failureOf(yield* cmd.execute({}))
 				expect(error).toBeInstanceOf(RequirementFailed)
 				expect(error).toMatchObject({
-					requirementName: "closed",
+					requirementName: "Closed",
 					errorTypeName: "ClosedError",
 					message: "Closed refused.",
 					violations: [
-						{ requirementName: "closed", errorTypeName: "ClosedError", message: "Closed refused." },
+						{ requirementName: "Closed", errorTypeName: "ClosedError", message: "Closed refused." },
 					],
 				})
 				expect(yield* sequenced.head.current).toBe(before)
@@ -341,28 +347,19 @@ describe("CommandBuilder - execution (T34)", () => {
 		it.effect("every violation is reported, in declaration order, whatever finishes first", () =>
 			Effect.gen(function* () {
 				const seen: Array<string> = []
-				const cmd = registry
-					.defineCommand("TwoViolations", {})
-					.withInput(S.Struct({}))
-					.emits(["Organization"])
-					.require("slow", rule("Slow", false, { yields: 20, seen }), () => ({}))
-					.require("passes", rule("Passes", true, { seen }), () => ({}))
-					.require(
-						"fast",
-						rule("Fast", new Requirement.Refused({ subjectId: "s-1" }), { seen }),
-						() => ({})
-					)
-					.handler(openOrg)
-					.build()
+				const slow = rule("Slow", false, { yields: 20, seen })
+				const passes = rule("Passes", true, { seen })
+				const fast = rule("Fast", new Requirement.Refused({ subjectId: "s-1" }), { seen })
+				const cmd = opening("TwoViolations", () => [slow.for({}), passes.for({}), fast.for({})])
 
 				const error = failureOf(yield* cmd.execute({}))
 				// The slow one finished last; it is still reported first.
 				expect(seen).toEqual(["Passes", "Fast", "Slow"])
-				expect(error).toMatchObject({ requirementName: "slow", errorTypeName: "SlowError" })
+				expect(error).toMatchObject({ requirementName: "Slow", errorTypeName: "SlowError" })
 				expect((error as RequirementFailed).violations).toEqual([
-					{ requirementName: "slow", errorTypeName: "SlowError", message: "Slow refused." },
+					{ requirementName: "Slow", errorTypeName: "SlowError", message: "Slow refused." },
 					{
-						requirementName: "fast",
+						requirementName: "Fast",
 						errorTypeName: "FastError",
 						message: "Fast refused.",
 						subjectId: "s-1",
@@ -374,20 +371,16 @@ describe("CommandBuilder - execution (T34)", () => {
 		it.effect("a refusal names one of alsoRefusesWith; an undeclared one is a defect", () =>
 			Effect.gen(function* () {
 				const alsoRefusesWith = [Requirement.refuse("Overbooked", "Too many.")]
-				const command = (outcome: Requirement.Outcome) =>
-					registry
-						.defineCommand("AlsoRefuses", {})
-						.withInput(S.Struct({}))
-						.emits(["Organization"])
-						.require("capacity", rule("Capacity", outcome, { alsoRefusesWith }), () => ({}))
-						.handler(openOrg)
-						.build()
+				const command = (outcome: Requirement.Outcome) => {
+					const capacity = rule("Capacity", outcome, { alsoRefusesWith })
+					return opening("AlsoRefuses", () => [capacity.for({})])
+				}
 
 				const named = failureOf(
 					yield* command(new Requirement.Refused({ errorTypeName: "Overbooked" })).execute({})
 				)
 				expect(named).toMatchObject({
-					requirementName: "capacity",
+					requirementName: "Capacity",
 					errorTypeName: "Overbooked",
 					message: "Too many.",
 				})
@@ -412,34 +405,32 @@ describe("CommandBuilder - execution (T34)", () => {
 					Effect.gen(function* () {
 						let running = 0
 						let max = 0
-						const counted = Requirement.make(registry, "Counted", {
-							otherwise: Requirement.refuse("CountedError", "never"),
-							description: "Counts the requirements in flight.",
+						// Twelve requirements: a command lists each at most once.
+						const counted = Array.from({ length: 12 }, (_, i) =>
+							Requirement.make(registry, `Counted${i}`, {
+								otherwise: Requirement.refuse("CountedError", "never"),
+								description: "Counts the requirements in flight.",
+							})
+								.input(S.Struct({}))
+								.validate(() =>
+									Effect.gen(function* () {
+										running += 1
+										max = Math.max(max, running)
+										for (let i = 0; i < 5; i++) yield* Effect.yieldNow
+										running -= 1
+										return true
+									})
+								)
+						)
+						const cmd = Command.make("ManyRequirements", {
+							description: "Lists twelve requirements.",
+							offline: true,
+							input: {},
+							requires: () => counted.map((requirement) => requirement.for({})),
+							emits: ["Organization"],
+							handle: openOrg,
+							...(limit === undefined ? {} : { limits: { requirementConcurrency: limit } }),
 						})
-							.input(S.Struct({}))
-							.validate(() =>
-								Effect.gen(function* () {
-									running += 1
-									max = Math.max(max, running)
-									for (let i = 0; i < 5; i++) yield* Effect.yieldNow
-									running -= 1
-									return true
-								})
-							)
-						const base = registry
-							.defineCommand("ManyRequirements", {})
-							.withInput(S.Struct({}))
-							.emits(["Organization"])
-						const withLimit =
-							limit === undefined ? base : base.limits({ requirementConcurrency: limit })
-						const cmd = Array.from({ length: 12 }, (_, i) => i)
-							.reduce(
-								(builder, i) =>
-									builder.require(`r${i}`, counted, () => ({})) as unknown as typeof withLimit,
-								withLimit
-							)
-							.handler(openOrg)
-							.build()
 						const result = yield* cmd.execute({})
 						expect(result._tag).toBe("Success")
 						return max
@@ -447,25 +438,35 @@ describe("CommandBuilder - execution (T34)", () => {
 
 				expect(yield* peak()).toBe(DEFAULT_REQUIREMENT_CONCURRENCY)
 				expect(yield* peak(1)).toBe(1)
-				expect(() => registry.defineCommand("Bad", {}).withInput(S.Struct({})).emits(["Organization"]).limits({ requirementConcurrency: 0 })).toThrow()
+				expect(() =>
+					Command.make("Bad", {
+						description: "Runs no requirement at all.",
+						offline: true,
+						input: {},
+						emits: ["Organization"],
+						handle: openOrg,
+						limits: { requirementConcurrency: 0 },
+					})
+				).toThrow()
 			})
 		)
 	})
 
 	it.layer(MemoryTestLayer())("test layer", (it) => {
-		const byId = registry
-			.defineCommand("ProjectForOrg", {})
-			.withInput(S.Struct({ org: S.String }))
-			.emits(["Project"])
-			.queryById("org", (p) => p.org, "Organization")
-			.handlerEffect(({ filterResults }, chain) =>
-				Effect.map(Stream.runCollect(filterResults.queries.org), ([org]) =>
+		// An event by its id: an `Id.existing` input and a `reads` entry on it.
+		const byId = Command.make("ProjectForOrg", {
+			description: "Opens a project under an organization it reads by id.",
+			offline: true,
+			input: { org: Id.existing("Organization") },
+			reads: (input) => ({ org: Filter.tag("Organization").only(input.org) }),
+			emits: ["Project"],
+			handle: (_input, chain, { reads }) =>
+				Effect.map(Stream.runCollect(reads.org), ([org]) =>
 					chain.add("project", { tag: "Project", payload: {}, backlinks: { org: org!.id } })
-				)
-			)
-			.build()
+				),
+		})
 
-		it.effect(".queryById reads its event inside the captured context", () =>
+		it.effect("a reads entry by id is read inside the captured context", () =>
 			Effect.gen(function* () {
 				const org = yield* seedOrg
 				const spied: Spied = { captures: 0, appends: [] }
@@ -478,12 +479,12 @@ describe("CommandBuilder - execution (T34)", () => {
 			})
 		)
 
-		it.effect("a .queryById miss, or an event of another tag, is a SchemaError", () =>
+		it.effect("an Id.existing miss, or an event of another tag, is a SchemaError", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				const missing = failureOf(yield* byId.execute({ org: "0".repeat(64) }))
+				const missing = failureOf(yield* byId.execute({ org: "b" + "a".repeat(58) }))
 				expect(missing._tag).toBe("SchemaError")
-				expect(String(missing)).toContain('.queryById "org"')
+				expect(String(missing)).toContain("does not exist")
 
 				const org = yield* seedOrg
 				const { namedIds } = yield* store.append(
@@ -498,25 +499,31 @@ describe("CommandBuilder - execution (T34)", () => {
 			})
 		)
 
-		it.effect("a .queryById key a .query() also computes dies", () =>
+		it.effect("handle gets each reads key's events, as the captured context holds them", () =>
 			Effect.gen(function* () {
+				const store = yield* EventStore
 				const org = yield* seedOrg
-				// `.query()` keys are computed: the type check sees `string`, so only
-				// the run catches this one.
-				const key: string = "org"
-				const cmd = registry
-					.defineCommand("Clash", {})
-					.withInput(S.Struct({ org: S.String }))
-					.emits(["Organization"])
-					.queryById("org", (p) => p.org, "Organization")
-					.query((p) => ({ [key]: postsOf(p.org) }) as Record<"other", ReturnType<typeof postsOf>>)
-					.handler(openOrg)
-					.build()
-				const exit = yield* Effect.exit(cmd.execute({ org }))
-				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
-				expect(String(Cause.squash((exit as Exit.Failure<unknown, unknown>).cause))).toContain(
-					"also declared by .query()"
+				yield* store.append(
+					DraftEventChain.create(stressRegistry)
+						.add("a", { tag: "Post", payload: { title: "a" }, backlinks: { org } })
+						.add("b", { tag: "Post", payload: { title: "b" }, backlinks: { org } })
 				)
+				const titles: Array<string> = []
+				const cmd = Command.make("ReadsPosts", {
+					description: "Reads an organization's posts, then opens a video.",
+					offline: true,
+					input: { org: Id.existing("Organization") },
+					reads: (input) => ({ posts: postsOf(input.org) }),
+					emits: ["Video"],
+					handle: (input, chain, { reads }) =>
+						Effect.map(Stream.runCollect(reads.posts), (posts) => {
+							titles.push(...posts.map((post) => post.payload.title))
+							return chain.add({ tag: "Video", payload: { url: "v" }, backlinks: { org: input.org } })
+						}),
+				})
+				const result = yield* cmd.execute({ org })
+				expect(result._tag).toBe("Success")
+				expect([...titles].sort()).toEqual(["a", "b"])
 			})
 		)
 
@@ -531,30 +538,29 @@ describe("CommandBuilder - execution (T34)", () => {
 						yield* cmd.execute({ org }).pipe(Effect.provideService(EventStore, yield* spyStore(spied)))
 						return spied
 					})
-				const base = registry
-					.defineCommand("Pins", {})
-					.withInput(S.Struct({ org: S.String }))
-					.emits(["Organization"])
+				const base = {
+					description: "Opens an organization.",
+					offline: true,
+					input: { org: S.String },
+					emits: ["Organization" as const],
+					handle: openOrg,
+				}
 
 				// No reads at all: no capture, nothing to check against.
-				expect(yield* run(base.handler(openOrg).build())).toEqual({ captures: 0, appends: [false] })
+				expect(yield* run(Command.make("Pins", base))).toEqual({ captures: 0, appends: [false] })
 				// Advisory reads only: captured to be read, but checked against nothing.
 				expect(
 					yield* run(
-						base
-							.query((p) => ({ posts: postsOf(p.org) }), { advisory: { reason: "display" } })
-							.handler(openOrg)
-							.build()
+						Command.make("Pins", {
+							...base,
+							reads: (input) => ({ posts: postsOf(input.org) }),
+							advisory: { posts: { reason: "display" } },
+						})
 					)
 				).toEqual({ captures: 1, appends: [false] })
 				// A pinned read: captured and checked.
 				expect(
-					yield* run(
-						base
-							.query((p) => ({ posts: postsOf(p.org) }))
-							.handler(openOrg)
-							.build()
-					)
+					yield* run(Command.make("Pins", { ...base, reads: (input) => ({ posts: postsOf(input.org) }) }))
 				).toEqual({ captures: 1, appends: [true] })
 			})
 		)
@@ -566,17 +572,17 @@ describe("CommandBuilder - execution (T34)", () => {
 	 * follows conflicts with the context the command captured.
 	 */
 	let injected = 0
-	const racing = (injections: number, runs: { count: number }) =>
-		registry
-			.defineCommand("Racing", {})
-			.withInput(S.Struct({ org: S.String }))
-			.emits(["Video"])
-			.uses(EventStore)
-			.query((p) => ({ posts: postsOf(p.org) }))
-			.handlerEffect(({ payload }, chain) =>
+	const racing = (injections: number, runs: { count: number }, retryOnConflict?: number) =>
+		Command.make("Racing", {
+			description: "Opens a video while another writer races it.",
+			offline: true,
+			input: { org: S.String },
+			reads: (input) => ({ posts: postsOf(input.org) }),
+			emits: ["Video"],
+			handle: (input, chain) =>
 				Effect.gen(function* () {
 					runs.count += 1
-					const org = payload.org as EventIdBrand<"Organization">
+					const org = input.org as EventIdBrand<"Organization">
 					if (runs.count <= injections) {
 						const store = yield* EventStore
 						yield* Effect.orDie(
@@ -591,25 +597,26 @@ describe("CommandBuilder - execution (T34)", () => {
 						)
 					}
 					return chain.add({ tag: "Video", payload: { url: "v" }, backlinks: { org } })
-				})
-			)
+				}),
+			...(retryOnConflict === undefined ? {} : { retryOnConflict }),
+		})
 
 	it.layer(MemoryTestLayer())("test layer", (it) => {
 		it.effect("a conflict is an OptimisticLockError", () =>
 			Effect.gen(function* () {
 				const org = yield* seedOrg
 				const runs = { count: 0 }
-				const error = failureOf(yield* racing(1, runs).build().execute({ org }))
+				const error = failureOf(yield* racing(1, runs).execute({ org }))
 				expect(error._tag).toBe("OptimisticLockError")
 				expect(runs.count).toBe(1)
 			})
 		)
 
-		it.effect("with retryOnConflict(2), the pipeline runs again and succeeds", () =>
+		it.effect("with retryOnConflict: 2, the pipeline runs again and succeeds", () =>
 			Effect.gen(function* () {
 				const org = yield* seedOrg
 				const runs = { count: 0 }
-				const result = yield* racing(1, runs).retryOnConflict(2).build().execute({ org })
+				const result = yield* racing(1, runs, 2).execute({ org })
 				expect(result._tag).toBe("Success")
 				expect(runs.count).toBe(2)
 			})
@@ -619,9 +626,7 @@ describe("CommandBuilder - execution (T34)", () => {
 			Effect.gen(function* () {
 				const org = yield* seedOrg
 				const runs = { count: 0 }
-				const error = failureOf(
-					yield* racing(3, runs).retryOnConflict(2).build().execute({ org })
-				)
+				const error = failureOf(yield* racing(3, runs, 2).execute({ org }))
 				expect(error._tag).toBe("OptimisticLockError")
 				expect(runs.count).toBe(3)
 			})
@@ -651,12 +656,7 @@ describe("CommandBuilder - execution (T34)", () => {
 				}
 				return failing
 			})
-		const cmd = registry
-			.defineCommand("Appends", {})
-			.withInput(S.Struct({}))
-			.emits(["Organization"])
-			.handler(openOrg)
-			.build()
+		const cmd = opening("Appends", () => [])
 
 		for (const defect of defects) {
 			it.effect(`${defect._tag} from the store is a defect`, () =>
@@ -713,13 +713,14 @@ describe("CommandBuilder - execution (T34)", () => {
 					.validate((_input, context) =>
 						Effect.map(Stream.runCollect(context.posts), (posts) => posts.length > 0)
 					)
-				const cmd = registry
-					.defineCommand("NeedsPosts", {})
-					.withInput(S.Struct({ project: S.String }))
-					.emits(["Organization"])
-					.require("posts", OrgHasPosts, (p) => ({ project: p.project }))
-					.handler(openOrg)
-					.build()
+				const cmd = Command.make("NeedsPosts", {
+					description: "Opens an organization if the project's has a post.",
+					offline: true,
+					input: { project: S.String },
+					requires: (input) => [OrgHasPosts.for({ project: input.project })],
+					emits: ["Organization"],
+					handle: openOrg,
+				})
 
 				const result = yield* cmd.execute({ project: namedIds.project })
 				expect(result._tag).toBe("Success")

@@ -1,6 +1,6 @@
 /**
  * Request-context middleware (U01, T33): builds, per request, the services an
- * exposed command declares with `.uses(Tag)` (the `Actor` among them) from
+ * exposed command's `handle` reads (the `Actor` among them) from
  * what the request carries, and provides them to its handler.
  *
  * The middleware is a plain function of the request (its procedure, headers

@@ -68,9 +68,9 @@ const scenario = (client: {
 
 const expected = (joinedAs: string) => ({
 	tools: [
-		{ name: "AddBook", description: "Runs the command AddBook.", readOnly: false, destructive: false },
+		{ name: "AddBook", description: "Add a book, with the member who brought it.", readOnly: false, destructive: false },
 		{ name: "LoanBook", description: "Loan a book to a member.", readOnly: false, destructive: false },
-		{ name: "JoinLibrary", description: "Runs the command JoinLibrary.", readOnly: false, destructive: false },
+		{ name: "JoinLibrary", description: "Register the member running it.", readOnly: false, destructive: false },
 		{ name: "LoansOf", description: "How many times a book was loaned.", readOnly: true, destructive: false },
 		{ name: "Titles", description: "Every book's title, in the order they were added.", readOnly: true, destructive: false },
 	],
@@ -86,7 +86,7 @@ const expected = (joinedAs: string) => ({
 		json: expect.objectContaining({
 			_tag: "RequirementFailed",
 			errorTypeName: "BookAlreadyLoaned",
-			violations: [expect.objectContaining({ requirementName: "onShelf", errorTypeName: "BookAlreadyLoaned" })],
+			violations: [expect.objectContaining({ requirementName: "Book on the shelf", errorTypeName: "BookAlreadyLoaned" })],
 		}),
 	},
 	malformed: { isError: true, info: { kind: "invalidInput" } },

@@ -7,7 +7,6 @@ export {
 	type CommandInfrastructureError,
 	type CommandHandlerDefect,
 	type CommandLimits,
-	type ReadDeclarationOptions,
 	type CommandSuccess,
 	DEFAULT_REQUIREMENT_CONCURRENCY,
 	type RequirementErrorInfo,
@@ -55,7 +54,7 @@ export {
 	type TypedPathAgreement,
 } from "./PathAgreement.js"
 export { ensureEmittable } from "./AppendChecks.js"
-export { eventIdSchema, liveEventNodeSchema } from "./StoreSchemas.js"
+export { liveEventNodeSchema } from "./StoreSchemas.js"
 export * as Registry from "./Registry.js"
 export * as DomainMap from "./DomainMap.js"
 export * as DomainLint from "./DomainLint.js"

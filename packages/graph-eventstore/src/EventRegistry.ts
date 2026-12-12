@@ -727,7 +727,7 @@ export class EventRegistry<
 	 * Retires an event: it can no longer be emitted, but stays readable.
 	 *
 	 * - Type level: the tag drops out of `EmittableTag`, so `DraftEventChain`'s
-	 *   `add` and a command's `.emits([...])` reject it.
+	 *   `add` and a command's `emits` reject it.
 	 * - Runtime: every store's `append` fails with `DeprecatedEventEmitted`
 	 *   for a chain containing it. Replicated events (`insertReplicatedEvent`)
 	 *   are still accepted — an offline device running an older build may
@@ -903,7 +903,7 @@ export interface DeprecationInfo<SupersededBy extends string = string> {
 
 /**
  * The tags that may still be emitted: every registered tag except deprecated
- * ones. Writers (`DraftEventChain`, `.emits([...])`) are constrained to it;
+ * ones. Writers (`DraftEventChain`, `emits`) are constrained to it;
  * readers (filters, subscriptions, decoding) use every tag.
  */
 export type EmittableTag<Reg extends SealedEventRegistry> = {
