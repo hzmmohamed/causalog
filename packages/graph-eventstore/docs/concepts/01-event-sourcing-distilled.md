@@ -702,7 +702,7 @@ A **command slice** implements a state-changing operation following the CCC patt
 7. **Command handler**: Business logic, validation, event generation
 8. **Integration points**: API routes, UI hooks, GraphQL mutations
 
-> **In RouteLab:** a command is one declarative definition rather than a hand-written class — `cmdRegistry.defineCommand("CreateNetworkSurveyProject", { version, summary }).withInput(S.Struct(...)).emits(["NetworkSurveyProjectCreated", "NetworkModelCreated"]).require("uniqueness", ProjectNameIsUnique, (p) => ({...})).withUserData(S.Struct({ id: eventId("UserAccountCreated") })).handlerEffect(({ payload, userData }, chain) => ...)` in `packages/commands/src/commands.ts`. The handler returns a `DraftEventChain` (`addWithRef` / `add` / `compose` / `provide`) that the store appends atomically; `apps/gql-api` turns every registered command into a GraphQL mutation. The pseudocode below shows the pattern, not this API.
+> **In RouteLab:** a command is one declarative definition rather than a hand-written class — a builder chain on its command registry (the command's name and version, its input struct, the tags it emits, a uniqueness requirement, the user's account id, and an effectful handler) in `packages/commands/src/commands.ts`; graph-eventstore writes the same as one definition object, `Command.make("CreateNetworkSurveyProject", { description, offline, input, requires, emits, handle })`. The handler returns a `DraftEventChain` (`addWithRef` / `add` / `compose` / `provide`) that the store appends atomically; `apps/gql-api` turns every registered command into a GraphQL mutation. The pseudocode below shows the pattern, not this API.
 
 **Example: EnrollStudent command slice**
 

@@ -522,7 +522,7 @@ export const TerminalNameIsUnique = Requirement.make(cmdRegistry, "TerminalNameI
   .input(
     S.Struct({
       nameEn: S.NonEmptyTrimmedString,
-      networkModelId: eventIdSchema(cmdRegistry.eventRegistry, "NetworkModelCreated"),
+      networkModelId: Id.existing("NetworkModelCreated"),
     })
   )
   .filters(({ nameEn, networkModelId }) => ({

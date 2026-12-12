@@ -24,8 +24,8 @@ takes about forty minutes on a 12th Gen i7-12700H (`tsgo` runs single-threaded; 
 ## Every fixture compiles (AE01)
 
 The generated files are written in today's public API, as `examples/company` writes it: `Model.kit(registry)`,
-queries with `Filter.tag(tag).tracesTo(id, { via })`, requirements over queries, commands from the builder chain
-(`new CommandRegistry(reg).defineCommand(…)…build()`, until PR106 removes it) with `chain.add`, a command registry and
+queries with `Filter.tag(tag).tracesTo(id, { via })`, requirements over queries, commands as
+`Command.make(name, { … })` with `Id.existing` inputs and `chain.add` (the builder chain left in PR106), a command registry and
 `Model.make` per domain; `compose.ts` and `styles.ts` import only names
 the core exports. Before timing a fixture, `run.mjs` checks it with `tsgo --noEmit`; one that does not compile is
 not timed, and the run ends by naming every such fixture with its first errors and exits 1 without writing
@@ -36,16 +36,16 @@ recorded instead of gated: the §3.3 sketch of the parametrised module (`param`)
 
 ## Command and model styles
 
-Beside today's builder (`builder`), the command files can be written in the shapes of
+Beside today's API (`builder`), the command files can be written in the shapes of
 [`api-ergonomics.md`](../../../../docs/architecture/api-ergonomics.md) (`gen.mjs … cmd=<style>`), over the chained
 and literal registries in both forms:
 
 | Style | Commands | Filters | Model |
 |---|---|---|---|
-| `builder` | `defineCommand(name, { offline })….build()` | `Filter.tag(tag).tracesTo(id, { via })` | `new CommandRegistry(reg).add(…)`, `Model.make({ registry, commands })` |
-| `fluent` | builder | as today (the same program as `builder` since PR103) | as today |
-| `list` | builder | as today | `Model.make(name, { events, commands: [...], queries })` |
-| `object` | `Command.make(name, { description, offline, input, requires, emits, handle })` | fluent | from lists |
+| `builder` | `Command.make(name, { description, offline, input, requires, emits, handle })` (since PR106; the builder chain before) | `Filter.tag(tag).tracesTo(id, { via })` | `new CommandRegistry(reg).add(…)`, `Model.make({ registry, commands })` |
+| `fluent` | as today | as today (the same program as `builder` since PR103) | as today |
+| `list` | as today | as today | `Model.make(name, { events, commands: [...], queries })` |
+| `object` | as today (until PR106 the only style with `Command.make`) | fluent | from lists (the same program as `list` since PR106) |
 | `record` | as `object`, each plain fact `Command.record(tag, { offline })` | fluent | from lists |
 
 Until the library has these shapes, the styles take them from [`ergonomics.ts`](ergonomics.ts), a bench-only copy
