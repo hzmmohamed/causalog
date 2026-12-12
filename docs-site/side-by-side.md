@@ -29,7 +29,7 @@ Two rules matter: **a book has at most one open loan**, and **a returned loan st
 |---|---|---|
 | Unit of consistency | An aggregate instance (`Book`, `Member`) with a state, folded by `evolve` | None: every fact is an event in one DAG |
 | A loan | The book's state, `OnLoan`, under a `LoanId` the caller picks | A `BookLoaned` event; its id is its content hash |
-| "The member exists" | A `Decision` reads the `Member` instance next to the `Book`, and refuses with `NoSuchMember` | `BookLoaned` backlinks a `MemberRegistered`; an event with a missing parent is refused by the store, and the command input `eventIdSchema(registry, "MemberRegistered")` decodes only an id the store holds |
+| "The member exists" | A `Decision` reads the `Member` instance next to the `Book`, and refuses with `NoSuchMember` | `BookLoaned` backlinks a `MemberRegistered`; an event with a missing parent is refused by the store, and the command input `Id.existing("MemberRegistered")` decodes only an id the store holds |
 | "One open loan" | `decide` refuses `LoanBook` on a book that is `OnLoan` | A requirement on the `OpenLoans` query, checked where `LoanBook` runs |
 | Where rules live | `invariants` and `transitions` on an aggregate; `invariants`, `eventually`, `sometimes` on the model | `Rule.always`, `Rule.stable`, `Rule.sometimes`: each a condition on a query, for each event of a tag |
 | Returning | `ReturnBook` names the book (it is routed to the `Book` instance) and the loan | `ReturnBook` names the loan |

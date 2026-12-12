@@ -11,7 +11,7 @@
  * the Worker (`src/Api.ts`) serves and what the in-browser demo runs on the memory store.
  */
 import { DateTime, Effect, Schema as S } from "effect"
-import { Actor, CommandRegistry, eventIdSchema, Model, Registry, Rule } from "graph-eventstore"
+import { Actor, CommandRegistry, Model, Registry, Rule } from "graph-eventstore"
 import { Api } from "graph-eventstore-api"
 
 // ============================================================================
@@ -219,94 +219,76 @@ export const CaseIsOpen = Requirement.make("CaseIsOpen", {
 })
 
 // ============================================================================
-// Commands: an input naming an event decodes only if the store holds it (`eventIdSchema`)
+// Commands: one definition each. An input naming an event decodes only if the store holds it (`Id.existing`)
 // ============================================================================
 
-export const OpenDepot = Command.make("OpenDepot", { offline: true })
-	.withInput(S.Struct({ name: S.String, city: S.String }).annotate({ description: "Opens a depot in a city." }))
-	.emits(["DepotOpened"])
-	.handler(({ payload }, chain) => chain.add("depot", { tag: "DepotOpened", payload, backlinks: {} }))
-	.build()
+export const OpenDepot = Command.make("OpenDepot", {
+	description: "Opens a depot in a city.",
+	offline: true,
+	input: { name: S.String, city: S.String },
+	emits: ["DepotOpened"],
+	handle: (input, chain) => chain.add("depot", { tag: "DepotOpened", payload: input, backlinks: {} }),
+})
 
-export const OnboardCourier = Command.make("OnboardCourier", { offline: true })
-	.withInput(
-		S.Struct({ depot: eventIdSchema(company, "DepotOpened"), name: S.String }).annotate({
-			description: "Onboards a courier at a depot.",
-		})
-	)
-	.emits(["CourierOnboarded"])
-	.handler(({ payload }, chain) =>
-		chain.add("courier", { tag: "CourierOnboarded", payload: { name: payload.name }, backlinks: { depot: payload.depot } })
-	)
-	.build()
+export const OnboardCourier = Command.make("OnboardCourier", {
+	description: "Onboards a courier at a depot.",
+	offline: true,
+	input: { depot: Id.existing("DepotOpened"), name: S.String },
+	emits: ["CourierOnboarded"],
+	handle: (input, chain) =>
+		chain.add("courier", { tag: "CourierOnboarded", payload: { name: input.name }, backlinks: { depot: input.depot } }),
+})
 
-export const RegisterPackage = Command.make("RegisterPackage", { offline: true })
-	.withInput(S.Struct({ ref: S.String }).annotate({ description: "Registers a package by its reference." }))
-	.emits(["PackageRegistered"])
-	.handler(({ payload }, chain) =>
-		chain.add("pkg", { tag: "PackageRegistered", payload: { ref: payload.ref }, backlinks: {} })
-	)
-	.build()
+export const RegisterPackage = Command.make("RegisterPackage", {
+	description: "Registers a package by its reference.",
+	offline: true,
+	input: { ref: S.String },
+	emits: ["PackageRegistered"],
+	handle: (input, chain) => chain.add("pkg", { tag: "PackageRegistered", payload: { ref: input.ref }, backlinks: {} }),
+})
 
 /** Online only: two dispatchers deciding offline could give one package to two couriers. */
-export const AssignPackage = Command.make("AssignPackage", { offline: false })
-	.withInput(
-		S.Struct({
-			package: eventIdSchema(company, "PackageRegistered"),
-			courier: eventIdSchema(company, "CourierOnboarded"),
-		}).annotate({ description: "Assigns a package to a courier; refused if it is assigned already." })
-	)
-	.emits(["PackageAssigned"])
-	.require("unassigned", PackageIsUnassigned, (input) => ({ pkg: input.package }))
-	.handler(({ payload }, chain) =>
+export const AssignPackage = Command.make("AssignPackage", {
+	description: "Assigns a package to a courier; refused if it is assigned already.",
+	offline: false,
+	input: { package: Id.existing("PackageRegistered"), courier: Id.existing("CourierOnboarded") },
+	requires: (input) => [PackageIsUnassigned.for({ pkg: input.package })],
+	emits: ["PackageAssigned"],
+	handle: (input, chain) =>
 		chain.add("assignment", {
 			tag: "PackageAssigned",
 			payload: {},
-			backlinks: { package: payload.package, courier: payload.courier },
-		})
-	)
-	.build()
+			backlinks: { package: input.package, courier: input.courier },
+		}),
+})
 
-export const StartShift = Command.make("StartShift", { offline: true })
-	.withInput(
-		S.Struct({ courier: eventIdSchema(company, "CourierOnboarded"), day: S.String, everySeconds: S.Int }).annotate({
-			description: "Starts a courier's shift on a day, scanning every so many seconds.",
-		})
-	)
-	.emits(["ShiftStarted"])
-	.handler(({ payload }, chain) =>
+export const StartShift = Command.make("StartShift", {
+	description: "Starts a courier's shift on a day, scanning every so many seconds.",
+	offline: true,
+	input: { courier: Id.existing("CourierOnboarded"), day: S.String, everySeconds: S.Int },
+	emits: ["ShiftStarted"],
+	handle: (input, chain) =>
 		chain.add("shift", {
 			tag: "ShiftStarted",
-			payload: { day: payload.day, everySeconds: payload.everySeconds },
-			backlinks: { courier: payload.courier },
-		})
-	)
-	.build()
+			payload: { day: input.day, everySeconds: input.everySeconds },
+			backlinks: { courier: input.courier },
+		}),
+})
 
 /** Offline: a courier's phone records a scan without a network. The courier comes from the request. */
-export const ScanPackage = Command.make("ScanPackage", { offline: true })
-	.withInput(
-		S.Struct({
-			assignment: eventIdSchema(company, "PackageAssigned"),
-			shift: eventIdSchema(company, "ShiftStarted"),
-			at: S.String,
-		}).annotate({ description: "Records that the courier scanned a package at a place, on a shift." })
-	)
-	.emits(["PackageScanned"])
-	.uses(Courier)
-	.handlerEffect(({ payload }, chain) =>
+export const ScanPackage = Command.make("ScanPackage", {
+	description: "Records that the courier scanned a package at a place, on a shift.",
+	offline: true,
+	input: { assignment: Id.existing("PackageAssigned"), shift: Id.existing("ShiftStarted"), at: S.String },
+	emits: ["PackageScanned"],
+	handle: (input, chain) =>
 		Effect.map(Effect.service(Courier), (courier) =>
 			chain.add("scan", {
 				tag: "PackageScanned",
-				payload: { at: payload.at, by: courier.name },
-				backlinks: { assignment: payload.assignment, shift: payload.shift },
+				payload: { at: input.at, by: courier.name },
+				backlinks: { assignment: input.assignment, shift: input.shift },
 			})
-		)
-	)
-	.build()
-
-const openCaseInput = S.Struct({ about: eventIdSchema(company, "PackageScanned"), reason: CaseReason }).annotate({
-	description: "Opens a case about a scan; refused if the scan has an open case.",
+		),
 })
 
 /**
@@ -315,33 +297,31 @@ const openCaseInput = S.Struct({ about: eventIdSchema(company, "PackageScanned")
  * offline one on purpose, so `Verify` shows the merge that breaks the rule.
  */
 export const makeOpenCase = (offline: boolean) =>
-	Command.make("OpenCase", { offline })
-		.withInput(openCaseInput)
-		.emits(["CaseOpened"])
-		.require("noOpenCase", NoOpenCase, ({ about }) => ({ scan: about }))
-		.handler(({ payload }, chain) =>
-			chain.add("case", { tag: "CaseOpened", payload: { reason: payload.reason }, backlinks: { about: payload.about } })
-		)
-		.build()
+	Command.make("OpenCase", {
+		description: "Opens a case about a scan; refused if the scan has an open case.",
+		offline,
+		input: { about: Id.existing("PackageScanned"), reason: CaseReason },
+		requires: (input) => [NoOpenCase.for({ scan: input.about })],
+		emits: ["CaseOpened"],
+		handle: (input, chain) =>
+			chain.add("case", { tag: "CaseOpened", payload: { reason: input.reason }, backlinks: { about: input.about } }),
+	})
 
 export const OpenCase = makeOpenCase(false)
 
-export const ResolveCase = Command.make("ResolveCase", { offline: true })
-	.withInput(
-		S.Struct({ case: eventIdSchema(company, "CaseOpened"), outcome: S.String }).annotate({
-			description: "Resolves an open case with an outcome.",
-		})
-	)
-	.emits(["CaseResolved"])
-	.require("open", CaseIsOpen, (input) => ({ case: input.case }))
-	.handler(({ payload }, chain) =>
+export const ResolveCase = Command.make("ResolveCase", {
+	description: "Resolves an open case with an outcome.",
+	offline: true,
+	input: { case: Id.existing("CaseOpened"), outcome: S.String },
+	requires: (input) => [CaseIsOpen.for({ case: input.case })],
+	emits: ["CaseResolved"],
+	handle: (input, chain) =>
 		chain.add("resolution", {
 			tag: "CaseResolved",
-			payload: { outcome: payload.outcome },
-			backlinks: { case: payload.case },
-		})
-	)
-	.build()
+			payload: { outcome: input.outcome },
+			backlinks: { case: input.case },
+		}),
+})
 
 // ============================================================================
 // Rules: conditions on queries, over every event of a tag

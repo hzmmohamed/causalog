@@ -8,10 +8,9 @@
  *     Ai.toMcp(LibraryApi)                            // an MCP endpoint on a host's HttpRouter
  *
  * A tool is named as its command or query. Its description is the query's
- * `description`, or the `description` annotation of the command's input
- * schema (what the OpenAPI document shows too):
- *
- *     .withInput(S.Struct({ book: S.String, member: S.String }).annotate({ description: "Loan a book to a member." }))
+ * or the command's `description` (for a command, the `description`
+ * annotation `Command.make` sets on its input schema; what the OpenAPI
+ * document shows too).
  *
  * A command's tool takes the command's encoded input and answers with what
  * the command's procedure answers (`ids`, `namedIds`, `insertedIds`,

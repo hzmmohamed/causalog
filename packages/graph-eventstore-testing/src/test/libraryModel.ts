@@ -4,7 +4,7 @@
  */
 import { Effect, Schema as S, Stream } from "effect"
 
-import { CommandRegistry, DraftEventChain, eventIdSchema, EventStore, Model, Rule } from "graph-eventstore"
+import { CommandRegistry, DraftEventChain, EventStore, Model, Rule } from "graph-eventstore"
 import { libraryRegistry } from "../libraryRegistry.js"
 
 import type * as Verify from "../Verify.js"
@@ -33,29 +33,34 @@ const loanIsOpen = Requirement.make("LoanIsOpen", {
 	.validate((_input, context) => isEmpty(context.returns))
 
 /** LoanBook, online only: it reads the book's loans, so two replicas cannot both decide it safely. */
-export const loanBook = Command.make("LoanBook", { offline: false })
-	.withInput(S.Struct({ book: eventIdSchema(registry, "BookAdded"), member: eventIdSchema(registry, "MemberRegistered") }))
-	.emits(["BookLoaned"])
-	.require("available", bookIsAvailable, (p) => ({ book: p.book }))
-	.handler(({ payload }, chain) =>
-		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-	)
-	.build()
+export const loanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member; refused if it is on loan.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	requires: (input) => [bookIsAvailable.for({ book: input.book })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
 
 /** ReturnBook, offline: a return can be recorded on a disconnected device. */
-export const returnBook = Command.make("ReturnBook", { offline: true })
-	.withInput(S.Struct({ loan: eventIdSchema(registry, "BookLoaned") }))
-	.emits(["BookReturned"])
-	.require("open", loanIsOpen, (p) => ({ loan: p.loan }))
-	.handler(({ payload }, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: payload.loan } }))
-	.build()
+export const returnBook = Command.make("ReturnBook", {
+	description: "Returns a loan; refused if it was returned already.",
+	offline: true,
+	input: { loan: Id.existing("BookLoaned") },
+	requires: (input) => [loanIsOpen.for({ loan: input.loan })],
+	emits: ["BookReturned"],
+	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
+})
 
 /** RegisterMember: LoanBook's input names a member, so it stays in the search. */
-export const registerMember = Command.make("RegisterMember", { offline: true })
-	.withInput(S.Struct({ name: S.String }))
-	.emits(["MemberRegistered"])
-	.handler(({ payload }, chain) => chain.add("member", { tag: "MemberRegistered", payload: { name: payload.name }, backlinks: {} }))
-	.build()
+export const registerMember = Command.make("RegisterMember", {
+	description: "Registers a member.",
+	offline: true,
+	input: { name: S.String },
+	emits: ["MemberRegistered"],
+	handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} }),
+})
 
 export const commands = new CommandRegistry(registry).add(loanBook).add(returnBook).add(registerMember)
 

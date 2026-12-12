@@ -212,7 +212,7 @@ The rule, as the company model writes it (trimmed to the three events it needs; 
 
 ```ts example
 import { Schema as S } from "effect"
-import { CommandRegistry, eventIdSchema, Model, Registry } from "graph-eventstore"
+import { CommandRegistry, Model, Registry } from "graph-eventstore"
 
 export const shipping = Registry.define({
 	Org: {
@@ -247,24 +247,20 @@ export const PackageIsUnassigned = Requirement.make("PackageIsUnassigned", {
 	otherwise: refuse("PackageAlreadyAssigned", "This package is already assigned to a courier."),
 })
 
-// `eventIdSchema` decodes an id only if the store holds an event of that tag: "the courier exists" needs no query.
-export const AssignPackage = Command.make("AssignPackage", { offline: false })
-	.withInput(
-		S.Struct({
-			package: eventIdSchema(shipping, "PackageRegistered"),
-			courier: eventIdSchema(shipping, "CourierOnboarded"),
-		})
-	)
-	.emits(["PackageAssigned"])
-	.require("unassigned", PackageIsUnassigned, (input) => ({ pkg: input.package }))
-	.handler(({ payload }, chain) =>
+// `Id.existing` decodes an id only if the store holds an event of that tag: "the courier exists" needs no query.
+export const AssignPackage = Command.make("AssignPackage", {
+	description: "Assigns a package to a courier; refused if it is assigned already.",
+	offline: false,
+	input: { package: Id.existing("PackageRegistered"), courier: Id.existing("CourierOnboarded") },
+	requires: (input) => [PackageIsUnassigned.for({ pkg: input.package })],
+	emits: ["PackageAssigned"],
+	handle: (input, chain) =>
 		chain.add("assignment", {
 			tag: "PackageAssigned",
 			payload: {},
-			backlinks: { package: payload.package, courier: payload.courier },
-		})
-	)
-	.build()
+			backlinks: { package: input.package, courier: input.courier },
+		}),
+})
 
 export const commands = new CommandRegistry(shipping).add(AssignPackage)
 ```
@@ -277,7 +273,7 @@ What runs when `AssignPackage` is called, in order:
    `RequirementFailed` (`PackageAlreadyAssigned`) and nothing is written.
 4. The handler builds the chain, and the store appends it with the context. The append fails with
    `OptimisticLockError` if a `PackageAssigned` that traces to this package was stored after the captured
-   position. A command built with `.retryOnConflict(n)` re-runs from step 1 instead; the generated API reports a
+   position. A command defined with `retryOnConflict: n` re-runs from step 1 instead; the generated API reports a
    conflict that outlived the retries as `ConflictRetryExhausted`, HTTP 409 ([error catalogue](/reference/errors)).
 5. The append also refuses a backlink to an event the store does not hold (`MissingCausalParent`, contract rule 1).
 

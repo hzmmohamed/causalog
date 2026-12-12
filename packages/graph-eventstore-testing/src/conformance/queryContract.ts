@@ -24,14 +24,14 @@ const { Query, Filter, Id } = queryKit(libraryRegistry)
 
 type LoanId = EventIdBrand<"BookLoaned">
 
-const LoanBook = Model.kit(libraryRegistry)
-	.Command.make("LoanBook", {})
-	.withInput(S.Struct({ book: Id("BookAdded"), member: Id("MemberRegistered") }))
-	.emits(["BookLoaned"])
-	.handler(({ payload }, chain) =>
-		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: payload.book, member: payload.member } })
-	)
-	.build()
+const LoanBook = Model.kit(libraryRegistry).Command.make("LoanBook", {
+	description: "Loans a book to a member.",
+	offline: false,
+	input: { book: Id("BookAdded"), member: Id("MemberRegistered") },
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
 
 const commands = new CommandRegistry(libraryRegistry).add(LoanBook)
 

@@ -67,12 +67,22 @@ NeverLoaned.for({ book: member })
 // @ts-expect-error -- the parameter is named `book`
 NeverLoaned.for({ loan: book })
 
-const base = Command.make("Loan", {})
-	.withInput(S.Struct({ book: Id("BookAdded"), title: S.String }))
-	.emits(["BookLoaned"])
+// A command's `requires` binds it from the input: the input's field fills the query's parameter.
+Command.make("Loan", {
+	description: "Loans a book.",
+	offline: false,
+	input: { book: Id("BookAdded"), title: S.String },
+	requires: ({ book }) => [NeverLoaned.for({ book })],
+	emits: [],
+	handle: (_input, chain) => chain,
+})
 
-// The binding maps the payload to the query's parameters.
-base.require("never", NeverLoaned, ({ book }) => ({ book }))
-
-// @ts-expect-error -- a string is not a BookAdded id
-base.require("never", NeverLoaned, ({ title }) => ({ book: title }))
+Command.make("Loan", {
+	description: "Loans a book by its title.",
+	offline: false,
+	input: { book: Id("BookAdded"), title: S.String },
+	// @ts-expect-error -- a string is not a BookAdded id
+	requires: ({ title }) => [NeverLoaned.for({ book: title })],
+	emits: [],
+	handle: (_input, chain) => chain,
+})

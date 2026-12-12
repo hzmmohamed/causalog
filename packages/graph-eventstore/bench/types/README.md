@@ -24,8 +24,9 @@ takes about forty minutes on a 12th Gen i7-12700H (`tsgo` runs single-threaded; 
 ## Every fixture compiles (AE01)
 
 The generated files are written in today's public API, as `examples/company` writes it: `Model.kit(registry)`,
-queries with `Filter.tag(tag).tracesTo(id, { via })`, requirements over queries, commands from `Command.make(…)…build()`
-with `chain.add`, a command registry and `Model.make` per domain; `compose.ts` and `styles.ts` import only names
+queries with `Filter.tag(tag).tracesTo(id, { via })`, requirements over queries, commands from the builder chain
+(`new CommandRegistry(reg).defineCommand(…)…build()`, until PR106 removes it) with `chain.add`, a command registry and
+`Model.make` per domain; `compose.ts` and `styles.ts` import only names
 the core exports. Before timing a fixture, `run.mjs` checks it with `tsgo --noEmit`; one that does not compile is
 not timed, and the run ends by naming every such fixture with its first errors and exits 1 without writing
 `results.json` or `RESULTS.md` (the partial results go to `out/results.partial.json`). CI's `type benchmark` job runs
@@ -41,7 +42,7 @@ and literal registries in both forms:
 
 | Style | Commands | Filters | Model |
 |---|---|---|---|
-| `builder` | `Command.make(name, { offline })….build()` | `Filter.tag(tag).tracesTo(id, { via })` | `new CommandRegistry(reg).add(…)`, `Model.make({ registry, commands })` |
+| `builder` | `defineCommand(name, { offline })….build()` | `Filter.tag(tag).tracesTo(id, { via })` | `new CommandRegistry(reg).add(…)`, `Model.make({ registry, commands })` |
 | `fluent` | builder | as today (the same program as `builder` since PR103) | as today |
 | `list` | builder | as today | `Model.make(name, { events, commands: [...], queries })` |
 | `object` | `Command.make(name, { description, offline, input, requires, emits, handle })` | fluent | from lists |
@@ -56,7 +57,7 @@ part of the copy:
 |---|---|---|
 | AE03 (PR103), done | P3: `PathsTo`, `Leaf`, `Source`, the kit's `Filter` | `fluent` (every style's filters are the library's) |
 | AE04 (PR104), done | P4: `Refusal`, `refuse`, `Requirement`, `Required`; the kit's `Query` and `Requirement` (`Answers` stays, over the library's bound requirement, until AE05 gives the handler its answers) | the queries and requirements of every style |
-| AE05 (PR105) | P2: the object form of `Command.make`, `Id.existing` | `object` |
+| AE05 (PR105), done | P2: the object form of `Command.make`, `Id.existing` (`record` builds on the library's) | `object` (its commands; its model stays the copy's until AE07) |
 | AE06 (PR107) | P5: `Command.record`, `FactInput`, `FactInputEncoded` | `record` |
 | AE07 (PR108) | P6: `Model.make` from lists | `list` |
 
