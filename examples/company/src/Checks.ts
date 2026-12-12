@@ -7,7 +7,7 @@ import { Effect, Result } from "effect"
 import { Verify } from "graph-eventstore-testing"
 
 import { company, Courier, makeCommands, makeOneOpenCasePerScan, makeOpenCase, queries } from "./Company.ts"
-import { AssignPackage, OnboardCourier, OpenCase, OpenDepot, RegisterPackage, ScanPackage, StartShift } from "./Company.ts"
+import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ScanPackage, ShiftStarted } from "./Company.ts"
 import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.ts"
 
 /**
@@ -15,11 +15,11 @@ import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.t
  * before: a depot, a courier on a shift, and one package scanned once. The courier who scans is Amira.
  */
 export const setup = Effect.gen(function* () {
-	const depot = (yield* Commands.run(OpenDepot, { name: "Cairo East", city: "Cairo" })).ids.depot
-	const amira = (yield* Commands.run(OnboardCourier, { depot, name: "Amira Hassan" })).ids.courier
-	const pkg = (yield* Commands.run(RegisterPackage, { ref: "PKG-20261212-0041" })).ids.pkg
+	const depot = (yield* Commands.run(DepotOpened, { name: "Cairo East", city: "Cairo" })).ids.depotOpened
+	const amira = (yield* Commands.run(CourierOnboarded, { depot, name: "Amira Hassan" })).ids.courierOnboarded
+	const pkg = (yield* Commands.run(PackageRegistered, { ref: "PKG-20261212-0041" })).ids.packageRegistered
 	const assignment = (yield* Commands.run(AssignPackage, { package: pkg, courier: amira })).ids.assignment
-	const shift = (yield* Commands.run(StartShift, { courier: amira, day: "2026-12-12", everySeconds: 30 })).ids.shift
+	const shift = (yield* Commands.run(ShiftStarted, { courier: amira, day: "2026-12-12", everySeconds: 30 })).ids.shiftStarted
 	return (yield* Commands.run(ScanPackage, { assignment, shift, at: "Heliopolis hub" })).ids.scan
 }).pipe(Effect.provideService(Courier, { name: "Amira" }), Effect.orDie)
 

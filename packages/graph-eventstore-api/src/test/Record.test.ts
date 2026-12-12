@@ -60,9 +60,9 @@ describe("Command.record in the Api (AE06)", () => {
 	it.effect("is an RPC procedure named by the tag: the flat input in, the event named in camel case out", () =>
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(DepotsApi.group)
-			const depot = (yield* client.DepotOpened({ name: "Cairo East", city: "Cairo" })).namedIds.depotOpened
+			const depot = (yield* client.DepotOpened({ name: "Cairo East", city: "Cairo" })).ids.depotOpened
 			const courier = yield* client.CourierOnboarded({ name: "Ada", depot })
-			expect(Object.keys(courier.namedIds)).toEqual(["courierOnboarded"])
+			expect(Object.keys(courier.ids)).toEqual(["courierOnboarded"])
 			const missing = yield* Effect.flip(client.CourierOnboarded({ name: "Bo", depot: "bafyreinotanevent" } as never))
 			expect(missing._tag).toBe("InvalidInput")
 		}).pipe(Effect.scoped, Effect.provide(DepotsApi.handlers.pipe(Layer.provideMerge(Memory.layer(depots)))))

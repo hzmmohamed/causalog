@@ -329,7 +329,7 @@ description. In the Api it is an ordinary command, under the tag.
 // Registry.define({ … CourierOnboarded: { payload: { name: S.String }, backlinks: { depot: "DepotOpened" },
 //   oneFactPer: ["name"], description: "a courier's onboarding at a depot" } … })
 const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
-// input { name, depot }; namedIds.courierOnboarded; "Records a courier's onboarding at a depot."
+// input { name, depot }; ids.courierOnboarded; "Records a courier's onboarding at a depot."
 ```
 
 `requires` is a function of the input, but **its list is the same for every
