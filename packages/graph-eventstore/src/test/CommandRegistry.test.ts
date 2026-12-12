@@ -1,12 +1,11 @@
-// T35 (first half) and R04 at run time: `add` returns a new registry and
-// leaves the one it was called on unchanged; a duplicate name is a
-// construction error; a command lists in `requires` a requirement from
+// T35 (first half), AE07 and R04 at run time: `Model.make` holds the listed
+// commands by name; a command name listed twice is a `ModelInvalid` problem;
+// a command lists in `requires` a requirement from
 // another domain's kit and runs it over the one store. The types are in
 // CommandRegistry.test.types.ts.
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S, Stream } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import * as Registry from "../Registry.js"
@@ -27,27 +26,25 @@ const openOrg = () =>
 		handle: (_input, chain) => chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
 	})
 
-describe("CommandRegistry (T35)", () => {
-	it("add returns a new registry; the one it was called on is unchanged", () => {
-		const empty = new CommandRegistry(stressRegistry)
+describe("A model's commands (T35, AE07)", () => {
+	it("Model.make holds the listed commands by name, one level down, frozen", () => {
 		const command = openOrg()
-		const one = empty.add(command)
-		expect(one).not.toBe(empty)
-		expect(Object.keys(empty.commands)).toEqual([])
-		expect(one.commands.OpenOrg).toBe(command)
-		expect(one.eventRegistry).toBe(stressRegistry)
-		expect(Object.isFrozen(one.commands)).toBe(true)
+		const model = Model.make("Orgs", { events: stressRegistry, commands: [command], queries: [] })
+		expect(model.commands.OpenOrg).toBe(command)
+		expect(Object.keys(model.commands)).toEqual(["OpenOrg"])
+		expect(model.registry).toBe(stressRegistry)
+		expect(Object.isFrozen(model.commands)).toBe(true)
 	})
 
-	it("a duplicate name is a construction error", () => {
-		const empty = new CommandRegistry(stressRegistry)
-		const one = empty.add(openOrg())
-		// The type rejects it too (CommandRegistry.test.types.ts); the cast
-		// stands for a caller the types do not see.
-		const untypedAdd = one.add.bind(one) as (definition: unknown) => unknown
-		expect(() => untypedAdd(openOrg())).toThrow(
-			'Command "OpenOrg" is already in this command registry.'
-		)
+	it("a command name listed twice is a ModelInvalid problem", () => {
+		const make = () => Model.make("Orgs", { events: stressRegistry, commands: [openOrg(), openOrg()], queries: [] })
+		expect(make).toThrow(Model.ModelInvalid)
+		expect(make).toThrow('Model "Orgs" is invalid: command "OpenOrg" is listed more than once.')
+		try {
+			make()
+		} catch (error) {
+			expect((error as Model.ModelInvalid).problems).toEqual([{ _tag: "DuplicateCommandName", command: "OpenOrg" }])
+		}
 	})
 })
 

@@ -6,7 +6,6 @@
 
 import { Context, Effect, Option, Schema as S, Stream } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { libraryRegistry } from "./libraryFixture.js"
@@ -49,7 +48,7 @@ const AddBook = Command.make("AddBook", {
 	handle: (input, chain) => chain.add("book", { tag: "BookAdded", payload: input, backlinks: {} }),
 })
 
-const commands = new CommandRegistry(libraryRegistry).add(LoanBook).add(AddBook)
+const commands = Model.make("Library", { events: libraryRegistry, commands: [LoanBook, AddBook], queries: [] }).commands
 
 // The refusals a command may give are in its type; a command without requirements has none.
 export const refusals: "BookAlreadyLoaned" = null as unknown as ErrorsOf<typeof commands, "LoanBook">
@@ -94,10 +93,7 @@ const Tagged = Command.make("Tagged", {
 		reply: { isbn: input.isbn },
 	}),
 })
-export const reply: { readonly isbn: string } = null as unknown as ReplyOf<
-	CommandRegistry<typeof libraryRegistry, { readonly Tagged: typeof Tagged }>,
-	"Tagged"
->
+export const reply: { readonly isbn: string } = null as unknown as ReplyOf<{ readonly Tagged: typeof Tagged }, "Tagged">
 Command.make("Tagged", {
 	description: "Declares a reply but returns only the chain.",
 	offline: true,

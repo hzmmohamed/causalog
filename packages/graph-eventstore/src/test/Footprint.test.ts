@@ -1,10 +1,9 @@
-// P03: footprints from the command registry, on the library fixture. The
+// P03: footprints from a model's commands, on the library fixture. The
 // shapes are listed (snapshot) and stable across runs; a command that pins a
 // tag removes it from the free list; the recorder sees what a real run pins.
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Schema as S, Stream } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import * as Footprint from "../Footprint.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
@@ -16,12 +15,11 @@ import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 import type { EventIdBrand } from "../GraphNode.js"
 
 const registry = libraryRegistry
-const commands = new CommandRegistry(registry)
 
 const isEmpty = <A>(stream: Stream.Stream<A>) =>
 	Effect.map(Stream.runCollect(stream), (rows) => rows.length === 0)
 
-const IsbnIsNew = Requirement.make(commands, "ISBN is new", {
+const IsbnIsNew = Requirement.make(registry, "ISBN is new", {
 	otherwise: Requirement.refuse("IsbnTaken", "A book with this ISBN is already in the catalogue."),
 	description: "No book with this ISBN was added.",
 })
@@ -31,7 +29,7 @@ const IsbnIsNew = Requirement.make(commands, "ISBN is new", {
 	}))
 	.validate((_input, context) => isEmpty(context.books))
 
-const BookIsAvailable = Requirement.make(commands, "Book is available", {
+const BookIsAvailable = Requirement.make(registry, "Book is available", {
 	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
 	description: "The book has no loan.",
 })
@@ -43,7 +41,7 @@ const BookIsAvailable = Requirement.make(commands, "Book is available", {
 	}))
 	.validate((_input, context) => isEmpty(context.loans))
 
-const LoanIsOpen = Requirement.make(commands, "Loan is open", {
+const LoanIsOpen = Requirement.make(registry, "Loan is open", {
 	otherwise: Requirement.refuse("LoanAlreadyReturned", "This loan was already returned."),
 	description: "The loan has not been returned.",
 })
@@ -109,7 +107,8 @@ const returnBook = Command.make("ReturnBook", {
 		chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan as never } }),
 })
 
-const library = commands.add(addBook).add(registerMember).add(loanBook).add(returnBook)
+const commands = [addBook, registerMember, loanBook, returnBook] as const
+const library = Model.make("Library", { events: registry, commands, queries: [] })
 
 describe("Footprint (P03)", () => {
 	it.effect("lists the library fixture's footprints and watch shapes", () =>
@@ -163,7 +162,7 @@ describe("Footprint (P03)", () => {
 		Effect.gen(function* () {
 			expect(yield* Footprint.freeTags(library)).toEqual(["MemberRegistered"])
 
-			const NameIsNew = Requirement.make(commands, "Name is new", {
+			const NameIsNew = Requirement.make(registry, "Name is new", {
 				otherwise: Requirement.refuse("NameTaken", "A member with this name is already registered."),
 				description: "No member with this name is registered.",
 			})
@@ -183,7 +182,7 @@ describe("Footprint (P03)", () => {
 				handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: input, backlinks: {} }),
 			})
 
-			const withIt = library.add(registerUniqueMember)
+			const withIt = Model.make("Library", { events: registry, commands: [...commands, registerUniqueMember], queries: [] })
 			expect(yield* Footprint.freeTags(withIt)).toEqual([])
 			expect((yield* Footprint.shapes(withIt)).map(Footprint.formatShape)).toContain(
 				"(MemberRegistered, ⊤)"

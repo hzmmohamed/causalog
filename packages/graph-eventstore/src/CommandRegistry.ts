@@ -176,82 +176,30 @@ export type MaterializedContext<
 	>
 }
 
-// --- The Command Registry ---
+// --- A model's commands ---
 
 /** A built command of any registry, input, reply, services, name, tags or errors. */
 export type AnyCommandDefinition = CommandDefinition<any, any, any, any, any, string, string, string>
 
-/**
- * `unknown` when `Name` is a literal not yet in `Taken`; otherwise an object
- * type the definition lacks, so `add` fails to compile naming the problem.
- */
-export type NewCommandName<Name extends string, Taken> = string extends Name
-	? { readonly "command name must be a string literal": Name }
-	: [Extract<Name, Taken>] extends [never]
-		? unknown
-		: { readonly "command name already registered": Name }
+/** Commands by name, as a model holds them (`Model.make` builds them from its list). */
+export type AnyCommands = Readonly<Record<string, AnyCommandDefinition>>
 
 /**
- * An immutable set of commands typed by one event registry. `add` returns a
- * new registry whose type records the command under its name, with its input,
- * errors, emitted tags and reply (`InputOf`, `ErrorsOf`, `EmitsOf`,
- * `ReplyOf`); the registry it was called on is unchanged.
- *
- * ```ts
- * const commands = new CommandRegistry(registry).add(loanBook).add(returnBook)
- * type In = InputOf<typeof commands, "LoanBook">
- * ```
+ * The commands of a list, by name: a flat mapped type, so a model's
+ * `commands` is `{ AssignPackage: typeof AssignPackage, … }` and
+ * `InputOf<typeof Company.commands, "AssignPackage">` reads one level.
  */
-export class CommandRegistry<
-	EReg extends SealedEventRegistry,
-	Commands extends Record<string, AnyCommandDefinition> = {},
-> {
-	/** The commands by name (frozen). Looked up by name, a command's services are its own. */
-	readonly commands: Commands
-
-	constructor(
-		readonly eventRegistry: EReg,
-		commands: Commands = {} as Commands
-	) {
-		this.commands = Object.freeze({ ...commands })
-	}
-
-	/**
-	 * A new registry with `definition` added under its name. A name already
-	 * in this registry, or one that is not a literal, does not compile; an
-	 * existing name also fails here, when the registry is constructed.
-	 */
-	add<
-		D extends CommandDefinition<
-			EReg,
-			any,
-			any,
-			any,
-			any,
-			string,
-			any,
-			string
-		>,
-	>(
-		definition: D & NewCommandName<D["name"], keyof Commands>
-	): CommandRegistry<EReg, Commands & { readonly [K in D["name"]]: D }> {
-		const { name } = definition
-		if (Object.hasOwn(this.commands, name))
-			throw new Error(`Command "${name}" is already in this command registry.`)
-		return new CommandRegistry(this.eventRegistry, {
-			...this.commands,
-			[name]: definition,
-		} as Commands & { readonly [K in D["name"]]: D })
-	}
+export type CommandsByName<Cs extends ReadonlyArray<AnyCommandDefinition>> = {
+	readonly [D in Cs[number] as D["name"]]: D
 }
 
-/** The commands of a command registry, by name. */
-export type CommandsOf<R> = R extends CommandRegistry<infer _EReg, infer C> ? C : never
+/** The commands of `R` by name: `R` itself when it is commands by name (a model's `commands`). */
+export type CommandsOf<R> = R extends AnyCommands ? R : never
 
-/** The names of a command registry's commands. */
+/** The names of the commands in `R` (a model's `commands`). */
 export type CommandName<R> = keyof CommandsOf<R> & string
 
-/** The definition of command `N` in registry `R`. */
+/** The definition of command `N` in `R` (a model's `commands`). */
 export type DefinitionOf<R, N extends CommandName<R>> = CommandsOf<R>[N]
 
 /** The decoded input of command `N`: what its `handle` is given. */

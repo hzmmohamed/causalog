@@ -8,7 +8,6 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
 import { TestClock } from "effect/testing"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore, EventStoreReader } from "../EventStore.js"
 import { Memory } from "../memory.js"
@@ -64,7 +63,7 @@ const ReturnBook = Command.make("ReturnBook", {
 	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
 })
 
-const commands = new CommandRegistry(libraryRegistry).add(LoanBook).add(ReturnBook)
+const { commands } = Model.make("Library", { events: libraryRegistry, commands: [LoanBook, ReturnBook], queries: [] })
 
 /** A book and two members. */
 const seed = Effect.gen(function* () {
@@ -81,7 +80,7 @@ const seed = Effect.gen(function* () {
 const loan = (book: BookId, member: EventIdBrand<"MemberRegistered">) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		return yield* commands.commands.LoanBook.execute({ book, member }).pipe(Effect.provideService(EventStore, store))
+		return yield* commands.LoanBook.execute({ book, member }).pipe(Effect.provideService(EventStore, store))
 	})
 
 describe("Requirements are queries (Q04)", () => {
@@ -124,7 +123,7 @@ describe("Requirements are queries (Q04)", () => {
 			// `OpenLoans` folds in `(occurredAt, id)` order: the return comes after the loan.
 			yield* TestClock.adjust("1 second")
 			const store = yield* EventStore
-			const returned = yield* commands.commands.ReturnBook.execute({ loan: marysLoan }).pipe(
+			const returned = yield* commands.ReturnBook.execute({ loan: marysLoan }).pipe(
 				Effect.provideService(EventStore, store)
 			)
 			expect(returned._tag).toBe("Success")
@@ -145,7 +144,7 @@ describe("Requirements are queries (Q04)", () => {
 				...store,
 				query: () => Effect.die(new Error("a requirement read the live store")),
 			} as typeof store
-			const second = yield* commands.commands.LoanBook.execute({ book, member: tom }).pipe(
+			const second = yield* commands.LoanBook.execute({ book, member: tom }).pipe(
 				Effect.provideService(EventStore, contextOnly),
 				Effect.provideService(EventStoreReader, contextOnly)
 			)

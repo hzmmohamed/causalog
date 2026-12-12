@@ -6,7 +6,6 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S } from "effect"
 
-import { CommandRegistry } from "../CommandRegistry.js"
 import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
@@ -50,9 +49,8 @@ const RegisterDevice = assetsKit.Command.make("RegisterDevice", {
 	handle: ({ serial }, chain) => chain.add("device", { tag: "DeviceRegistered", payload: { serial }, backlinks: {} }),
 })
 
-// A command registry is typed by one registry, so a domain's commands sit in
-// the domain's command registry (merging several is later work).
-const commands = new CommandRegistry(assets).add(RegisterDevice)
+// The model lists its commands; it holds them by name.
+const commands = [RegisterDevice] as const
 
 describe("Model.kit (MD01)", () => {
 	it("binds every definition to its registry", () => {
@@ -87,7 +85,7 @@ describe("Model.make (MD01)", () => {
 			Rule.always("AReturnIsOfAnIssue", { over: DeviceHolder, forEach: "DeviceIssued", holds: () => true }),
 		] as const
 		const model = Model.make("Company", {
-			registry: company,
+			events: company,
 			commands,
 			queries: [DeviceHolder, ScanTags],
 			rules,
@@ -95,7 +93,7 @@ describe("Model.make (MD01)", () => {
 		expect(model._tag).toBe("Model")
 		expect(model.name).toBe("Company")
 		expect(model.registry).toBe(company)
-		expect(model.commands).toBe(commands)
+		expect(model.commands).toEqual({ RegisterDevice })
 		expect(model.queries).toEqual([DeviceHolder, ScanTags])
 		expect(model.rules).toEqual(rules)
 		expect(model.warnings).toEqual([])
@@ -117,10 +115,10 @@ describe("Model.make (MD01)", () => {
 			emits: ["VehicleRegistered"],
 			handle: (_input, chain) => chain.add("vehicle", { tag: "VehicleRegistered", payload: {}, backlinks: {} }),
 		})
-		const fleetCommands = new CommandRegistry(fleet).add(RegisterVehicle)
+		const fleetCommands = [RegisterVehicle]
 
 		const make = () =>
-			Model.make("Company", { registry: company, commands: fleetCommands, queries: [] })
+			Model.make("Company", { events: company, commands: fleetCommands, queries: [] })
 		expect(make).toThrow(Model.ModelInvalid)
 		expect(make).toThrow(
 			'Model "Company" is invalid: command "RegisterVehicle" emits "VehicleRegistered", which is not in the registry.'
@@ -131,8 +129,8 @@ describe("Model.make (MD01)", () => {
 		// Shipping alone: the assets query selects DeviceReturned, which it lacks.
 		const make = () =>
 			Model.make("Shipping", {
-				registry: shipping,
-				commands: new CommandRegistry(shipping),
+				events: shipping,
+				commands: [],
 				queries: [DeviceHolder, DeviceHolder],
 			})
 		let error: unknown
@@ -153,8 +151,8 @@ describe("Model.make (MD01)", () => {
 		const untyped = Model.make as (name: string, definition: unknown) => unknown
 		expect(() =>
 			untyped("Shipping", {
-				registry: shipping,
-				commands: new CommandRegistry(shipping),
+				events: shipping,
+				commands: [],
 				queries: [],
 				horizonOnly: ["DeviceReturned"],
 			})
@@ -172,7 +170,7 @@ describe("Model.make (MD01)", () => {
 			bound: { events: 10 },
 		})
 		const model = Model.make("Company", {
-			registry: company,
+			events: company,
 			commands,
 			queries: [ScanTags, PackageTimeline, DeviceHolder, Unprobed],
 			horizonOnly: ["PackageScanned", "DeviceRegistered"],
@@ -226,7 +224,7 @@ describe("Model.make (MD01)", () => {
 		]
 		let error: unknown
 		try {
-			Model.make("Shipping", { registry: shipping, commands: new CommandRegistry(shipping), queries: [], rules })
+			Model.make("Shipping", { events: shipping, commands: [], queries: [], rules })
 		} catch (e) {
 			error = e
 		}
@@ -246,7 +244,7 @@ describe("Model.make (MD01)", () => {
 		const untyped = Model.make as (name: string, definition: unknown) => unknown
 		expect(() =>
 			untyped("Assets", {
-				registry: assets,
+				events: assets,
 				commands,
 				queries: [],
 				rules: [Rule.always("Packages", { over: ScanTags, forEach: "PackageRegistered" as never, holds: () => true })],
@@ -267,7 +265,7 @@ describe("Model.make (MD01)", () => {
 			bound: { events: 10 },
 		})
 		const model = Model.make("Company", {
-			registry: company,
+			events: company,
 			commands,
 			queries: [],
 			rules: [Rule.always("Anything", { over: Unprobed, holds: () => true })],

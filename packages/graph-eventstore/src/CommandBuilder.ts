@@ -775,7 +775,7 @@ export interface CommandMetadata {
 	 * Whether the command may be decided on a replica that cannot reach the
 	 * others (V07): `true` says it runs offline, `false` that it runs online
 	 * only. The under-merge check (`laws/Replicas.ts`) reads it: a rule
-	 * declared `merge: "coordinated"` that commands all marked `offline: true`
+	 * declared `underMerge: "needsCoordination"` that commands all marked `offline: true`
 	 * can break under merge is a contradiction. Unset, the command is not
 	 * counted as offline.
 	 */
