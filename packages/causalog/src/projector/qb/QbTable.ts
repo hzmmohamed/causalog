@@ -1,5 +1,5 @@
 /**
- * Projector tables declared with effect-qb's `Table.make` (QL06; DR-74;
+ * Projector tables declared with effect-qb's `Table.make` (QL06; DR-79;
  * findings F§4.6), beside the DDL-string form, which stays the escape hatch
  * for PostGIS columns, views, functions and anything below.
  *

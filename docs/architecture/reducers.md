@@ -4,7 +4,7 @@
 2026-12-13 (§8.1; DR-76 as revised in `query-decisions-explained.md` §2, which replaces §6.3's `foldVersion`).
 Built in memory by QL02 and, as the public fold kit with SQL on Postgres and SQLite, by QL03a (§10 lists what
 QL03a changed). It
-settles the decision DR-74 took in direction (`query-language.md` §5, items 1–4): a query's fold may be a record
+settles the decision DR-79 took in direction (`query-language.md` §5, items 1–4): a query's fold may be a record
 of **reducers** from a closed set, from which the in-memory answer, one SQL statement per store, an incremental
 state, a witness per field and a printed pattern all follow. It is written for the todos that build from it
 (QL02, QL03a, QL03b, QL07) and for T36a, which is built beside it and reads §5. Three points need the owner and

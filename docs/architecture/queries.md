@@ -33,7 +33,7 @@ with `f: FoldKit<Event<T>>` checks on both compilers, and so does `Match.exhaust
 `Filter` and `Id` come from the registry they are typed by (`Model.kit(registry)` or `registry.query(…)`), never
 as free functions that would need one global registry.
 
-**Sources as a template** (QL05, DR-74). When the parameters only go where ids go, `sources` may be a template
+**Sources as a template** (QL05, DR-79). When the parameters only go where ids go, `sources` may be a template
 over their slots instead of a function of their values:
 
 ```ts
@@ -81,7 +81,7 @@ RETURN collect(DISTINCT CASE WHEN e:BookLoaned AND NOT EXISTS { (:BookReturned)-
 
 `rows(handlers)` is not a fold kind (DR-75): a table is derived from reducers (QL03b) or declared (Q08).
 
-**Reducers** (DR-74, QL03a; their design note is [`reducers.md`](reducers.md)). A fold may be a reducer, or a
+**Reducers** (DR-79, QL03a; their design note is [`reducers.md`](reducers.md)). A fold may be a reducer, or a
 record of them, from a closed set, each over one tag of the sources and reading a value through a selector string
 (`"id"`, `"occurredAt"`, `"payload.<field>"`, `"parents.<key>"`), typed against the tag's events. From one
 definition come the in-memory answer, one SQL statement per store (`ReducerSql`, provided by Postgres and SQLite:

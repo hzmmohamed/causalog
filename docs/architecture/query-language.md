@@ -1,10 +1,10 @@
 # A query language for the event DAG: effect-qb, Acadia, and where they would apply
 
 **Date:** 2026-12-13. **Status:** research study; its direction was **accepted by the owner on 2026-12-13
-(DR-74)**, nothing built yet. Section 3.7 (Cypher and GQL) was added the same day at the owner's question. Written
+(DR-79)**, nothing built yet. Section 3.7 (Cypher and GQL) was added the same day at the owner's question. Written
 for the owner, who finds a principled query language interesting for this project. It surveys two sources of ideas, effect-qb and Acadia,
 asks where each would apply in the library, sketches a constrained query algebra over the event DAG, and ends with
-options, a recommendation and todos placed after 0.1. Its decision is DR-74 (`../decisions/README.md`). Words follow `../decisions/2026-12-domains-and-vocabulary.md`.
+options, a recommendation and todos placed after 0.1. Its decision is DR-79 (`../decisions/README.md`). Words follow `../decisions/2026-12-domains-and-vocabulary.md`.
 
 Citations: paths in this repository are relative to its root, with line numbers as of commit `e966486`
 (`origin/main` on 2026-12-13). effect-qb is cited at **0.24.1**, the copy vendored read-only in RouteLab's monorepo
@@ -469,7 +469,7 @@ index probe and from Acadia's C1–C9:
 
 ## 5. Recommendation
 
-*Kept apart from the study above. Items 1–4 were accepted by the owner on 2026-12-13 (DR-74); item 5 was added the same day with section 3.7 and is recommended, not yet decided.*
+*Kept apart from the study above. Items 1–4 were accepted by the owner on 2026-12-13 (DR-79); item 5 was added the same day with section 3.7 and is recommended, not yet decided.*
 
 1. **0.1: nothing changes.** The milestone's query design is accepted (DR-07) and built (Q02–Q05). No option needs
    anything from it.
@@ -500,7 +500,7 @@ index probe and from Acadia's C1–C9:
 
 ## 6. Todos
 
-In the plan's brief format (`docs/plans/2026-12-11-rebuild-plan.md`, "For every todo"). DR-74 is decided, and
+In the plan's brief format (`docs/plans/2026-12-11-rebuild-plan.md`, "For every todo"). DR-79 is decided, and
 the owner pulled the batch forward on 2026-12-13: it starts now, ahead of 0.1's close, with the 0.3 todos it needs
 (T36a, Q06, T37, T38). The plan lists QL01–QL07 under 0.3 as "pulled forward". Two changes from the bodies
 below: QL01 no longer waits for T36a (the note is written beside it, and T36a reads it), and QL03 is split into
@@ -509,7 +509,7 @@ QL03a, T36a and Q06). QL08 stays later.
 
 #### QL01. Design note: reducers as the analysable fold
 
-- **Milestone** 0.3 · **size** M · **depends on** T36a; DR-74 · **detail** this study §3
+- **Milestone** 0.3 · **size** M · **depends on** T36a; DR-79 · **detail** this study §3
 - **Goal:** the reducer set, its laws (semilattice or exactly-once monoid per reducer), its SQL per store, its
   intent per reducer, the witness per reducer, the `Option` rule for empty reducers, and how `groupBy` keys meet
   T36a's creating-event rule. States which of `Fold`'s kinds and `rows(handlers)` it replaces.
@@ -550,7 +550,7 @@ QL03a, T36a and Q06). QL08 stays later.
 
 #### QL06. effect-qb for projector declarations and emission (conditional)
 
-- **Milestone** 0.3 · **size** L · **depends on** QL04, T37, T38; DR-74 · **detail** `2026-10-15-sharded-projectors-and-projector-api-findings.md` §4.6
+- **Milestone** 0.3 · **size** L · **depends on** QL04, T37, T38; DR-79 · **detail** `2026-10-15-sharded-projectors-and-projector-api-findings.md` §4.6
 - **Goal:** `.table(Table.make(…))` beside the DDL-string form; `Row<"x">` as `Table.SelectOf`; the emitter's
   statements as effect-qb plans rendered for Postgres and SQLite (C10a). Smart tags, PostGIS columns, views and
   functions stay on the string path.
