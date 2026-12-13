@@ -1308,6 +1308,7 @@ flowchart LR
 #### T27d. Positions and command contexts in the key-value store
 
 - **Milestone** 0.2 · **size** M · **depends on** T27a, T31 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md) (T27)
+- **Done in PR124** ([#164](https://github.com/hzmmohamed/causalog/pull/164)): PR114 had already built the key-value store's opaque positions (the instance id in `meta:instance`), `captureContext` and the conflict check, with no `it.fails` marks; this adds the rest of the "Done when". A backing restored under a new instance id refuses every earlier position and context (`PositionFromAnotherInstance`); the same backing reopened keeps its id. The conformance suite gains `commandContract.ts` (the command pipeline's store-facing cases: reads from the captured context, conflicts, `retryOnConflict`, advisory reads, refusals), run on all four stores with no capability skip. The company example's day runs on the key-value store too.
 
 #### T44b. Workspace packages for the key-value store and sync
 
