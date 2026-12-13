@@ -2,6 +2,7 @@ import { Cause, Exit, Schema } from "effect"
 
 import type { DateTime } from "effect"
 import { withDecodeFailure } from "./ChainDecodeFailure.js"
+import { actorPrincipalsOf } from "./EventRegistry.js"
 import type {
 	EmittableTag,
 	OptionalBacklink,
@@ -206,6 +207,38 @@ function decodeNode<EReg extends SealedEventRegistry, Tag extends keyof EReg["ev
 	return withDecodeFailure(node, error instanceof Error ? error.message : String(error))
 }
 
+/** The actor's principal ids an actor backlink is filled from (`Actor.Principals`). */
+export type ActorPrincipals = {
+	readonly account?: string
+	readonly person?: string
+	readonly device?: string
+	readonly service?: string
+}
+
+/**
+ * `node` with each of its tag's actor backlinks that it does not set filled
+ * from the principal of its kind; one the actor lacks stays absent, and one
+ * the node sets is kept (the command pipeline refuses a value that is not the
+ * actor's, `ActorBacklinkMismatch`).
+ */
+function fillActor<EReg extends SealedEventRegistry>(
+	registry: EReg,
+	node: DraftNode<EReg>,
+	principals: ActorPrincipals
+): DraftNode<EReg> {
+	const actorKeys = actorPrincipalsOf(registry, node.tag)
+	if (actorKeys.length === 0) return node
+	const backlinks: Record<string, unknown> = { ...(node.backlinks as object) }
+	let filled = false
+	for (const [key, kind] of actorKeys) {
+		const id = principals[kind]
+		if (backlinks[key] !== undefined || id === undefined) continue
+		backlinks[key] = id
+		filled = true
+	}
+	return filled ? ({ ...node, backlinks } as DraftNode<EReg>) : node
+}
+
 /**
  * The required inputs after adding the input slots among `backlinks`. A slot
  * name already required with another tag is an error, not an overwrite.
@@ -259,8 +292,11 @@ type ConstrainedBacklinks<
 	Tag extends keyof EReg["events"] & string,
 	Defined extends DefinedNodes,
 > = {
-	// Required backlinks — must be provided
-	readonly [K in WriteRequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]> &
+	// Required backlinks — must be provided (an actor backlink is filled, never given)
+	readonly [K in Exclude<
+		WriteRequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]>,
+		ActorKeysOf<EReg["events"][Tag]>
+	> &
 		string]: EReg["events"][Tag]["backlinks"][K] extends readonly string[]
 		?
 				| DistributedEventIdBrand<EReg["events"][Tag]["backlinks"][K][number] & string>
@@ -277,14 +313,31 @@ type ConstrainedBacklinks<
 				| InputSlotForBacklink<EReg["events"][Tag]["backlinks"][K] & string>
 } & {
 	// Optional backlinks — may be omitted
-	readonly [K in WriteOptionalBacklinkKeys<EReg["events"][Tag]["backlinks"]> & string]?:
+	readonly [K in Exclude<
+		WriteOptionalBacklinkKeys<EReg["events"][Tag]["backlinks"]>,
+		ActorKeysOf<EReg["events"][Tag]>
+	> &
+		string]?:
 		| DistributedEventIdBrand<UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string>
 		| ValidNodeRefForBacklink<
 				UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string,
 				Defined
 		  >
 		| InputSlotForBacklink<UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string>
+} & {
+	// Actor backlinks — pre-filled from the running actor (`Registry.define`'s `actor`); not settable
+	readonly [K in ActorKeysOf<EReg["events"][Tag]>]?: never
 }
+
+/**
+ * The actor backlink keys of an event definition, as `Registry.define` types
+ * them; none for a registry that types them as plain strings (`.add`).
+ */
+export type ActorKeysOf<Definition> = Definition extends { readonly actorBacklinks: ReadonlyArray<infer K> }
+	? string extends K
+		? never
+		: K & string
+	: never
 
 // ============================================================================
 // Refs Object for Callbacks
@@ -460,16 +513,39 @@ export class DraftEventChain<
 		readonly registry: EReg,
 		readonly nodes: ReadonlyArray<DraftNode<EReg>>,
 		private readonly definedNames: Map<string, string>,
-		private readonly requiredInputs: Map<string, string>
+		private readonly requiredInputs: Map<string, string>,
+		private readonly principals: ActorPrincipals | undefined = undefined
 	) {}
 
 	/**
-	 * Creates a new empty draft chain.
+	 * Creates a new empty draft chain. With `principals` (the command pipeline
+	 * passes the running actor's), each actor backlink of an added event is
+	 * pre-filled from the principal of its kind (`Registry.define`'s `actor`);
+	 * the type does not let `add` set one.
 	 */
 	static create<EReg extends SealedEventRegistry>(
-		registry: EReg
+		registry: EReg,
+		options?: { readonly principals?: ActorPrincipals }
 	): DraftEventChain<EReg, {}, {}, never> {
-		return new DraftEventChain(registry, [], new Map(), new Map())
+		return new DraftEventChain(registry, [], new Map(), new Map(), options?.principals)
+	}
+
+	/**
+	 * This chain with every actor backlink still absent filled from
+	 * `principals` (a principal the actor lacks fills nothing). The command
+	 * pipeline calls it on the handler's chain, so nodes of a chain composed in
+	 * from elsewhere are filled too.
+	 *
+	 * @internal
+	 */
+	withActor(principals: ActorPrincipals): DraftEventChain<EReg, Defined, Required, Appended> {
+		return new DraftEventChain(
+			this.registry,
+			this.nodes.map((node) => fillActor(this.registry, node, principals)),
+			new Map(this.definedNames),
+			new Map(this.requiredInputs),
+			principals
+		)
 	}
 
 	/**
@@ -524,11 +600,13 @@ export class DraftEventChain<
 		const event = typeof eventOrFn === "function" ? eventOrFn(this.buildContext()) : eventOrFn
 		const newDefined = new Map(this.definedNames)
 		if (name !== null) newDefined.set(name, event.tag)
+		const node = decodeNode(this.registry, name, event)
 		return new DraftEventChain(
 			this.registry,
-			[...this.nodes, decodeNode(this.registry, name, event)],
+			[...this.nodes, this.principals === undefined ? node : fillActor(this.registry, node, this.principals)],
 			newDefined,
-			requireSlots(this.requiredInputs, event.backlinks)
+			requireSlots(this.requiredInputs, event.backlinks),
+			this.principals
 		)
 	}
 
@@ -648,7 +726,8 @@ export class DraftEventChain<
 			this.registry,
 			[...this.nodes, ...transformedNodes],
 			newDefined,
-			newRequired
+			newRequired,
+			this.principals
 		)
 	}
 
@@ -693,7 +772,8 @@ export class DraftEventChain<
 			this.registry,
 			transformedNodes,
 			new Map(this.definedNames),
-			newRequired
+			newRequired,
+			this.principals
 		)
 	}
 

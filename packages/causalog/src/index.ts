@@ -34,6 +34,7 @@ export type { EventId } from "./EventHash.js"
 export type { EventIdBrand } from "./GraphNode.js"
 export type { StoredEvent } from "./Event.js"
 export {
+	ActorBacklinkMismatch,
 	type CommandDefinition,
 	type CommandDomainError,
 	type CommandInfrastructureError,

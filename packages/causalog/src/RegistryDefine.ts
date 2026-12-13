@@ -12,10 +12,12 @@ import { addBacklinkTo, EventRegistry, optionalBacklink, personalUnderContent, s
 import type { AgreeOption } from "./PathAgreement.js"
 import type {
 	AddBacklinkOptions,
+	Authoring,
 	AddFromNowBacklinkOptions,
 	DeprecateOptions,
 	IdentityMode,
 	OptionalBacklink,
+	PrincipalKind,
 	RegistryEvents,
 	RevisedEvents,
 	RevisePayloadOptions,
@@ -41,16 +43,33 @@ export type BacklinkDefinition = string | ReadonlyArray<string> | OptionalBackli
  *                            "content-per-run"          as "content", for a tag with a personal field; only
  *                                                       with an `actor`
  *   backlinks    optional  default: none (a root event); a tag, a list of tags (a union) or `optional(…)`
- *   actor        optional  default: none; the backlink keys that name who did it
+ *   actor        optional  default: none; the backlinks that name who did it, filled by the command pipeline
+ *                          from the running actor's principal: a list of keys (each filled from the
+ *                          actor's `account`), or `{ key: "account" | "person" | "device" | "service" }`;
+ *                          at most one per principal kind
+ *   authoring    optional  default: "hub"; who may author the tag: "device" (a device may submit it to the
+ *                          hub) or "hub" (only the hub writes it; a device's submission holding one is
+ *                          refused with `AuthoringClassRefused`)
  *   description  optional  default: the tag
  */
 export interface EventDefinition {
 	readonly payload: { readonly [field: string]: SchemaNoContext }
 	readonly oneFactPer: OneFactPer
 	readonly backlinks?: { readonly [key: string]: BacklinkDefinition }
-	readonly actor?: ReadonlyArray<string>
+	readonly actor?: ActorDefinition
+	readonly authoring?: Authoring
 	readonly description?: string
 }
+
+/** An event's actor backlinks as `define` takes them: keys (each filled from the `account`), or keys by principal kind. */
+export type ActorDefinition = ReadonlyArray<string> | { readonly [key: string]: PrincipalKind }
+
+/** The actor backlink keys an event definition declares. */
+export type ActorKeysOf<Def> = Def extends { readonly actor: infer A }
+	? A extends ReadonlyArray<infer K extends string>
+		? K
+		: keyof A & string
+	: never
 
 /** The literal `define` takes: domains, each a record of events by tag. */
 export type DomainsDefinition = { readonly [domain: string]: { readonly [tag: string]: EventDefinition } }
@@ -71,7 +90,7 @@ type PayloadOf<Def> = Def extends { readonly payload: infer P } ? P : {}
  * What `define` checks in the type, per event:
  * - a tag is defined in one domain only;
  * - a backlink names a tag of some domain;
- * - an `actor` entry names one of the event's own backlinks;
+ * - an `actor` entry names one of the event's own backlinks (and, by kind, a principal kind);
  * - a `oneFactPer` key names one of the event's own payload fields or backlinks;
  * - `"content"` and `"content-per-run"` need an `actor`.
  */
@@ -83,16 +102,23 @@ type Checked<D> = {
 					readonly backlinks?: {
 						readonly [key: string]: TagsOf<D> | ReadonlyArray<TagsOf<D>> | OptionalBacklink<TagsOf<D>>
 					}
-					readonly actor?: ReadonlyArray<keyof BacklinksOf<D[Dom][Tag]> & string>
+					readonly actor?:
+						| ReadonlyArray<keyof BacklinksOf<D[Dom][Tag]> & string>
+						| ActorRecordChecked<D[Dom][Tag]>
 					readonly oneFactPer:
 						| "occurrence"
-						| (D[Dom][Tag] extends { readonly actor: readonly [string, ...Array<string>] }
-								? "content" | "content-per-run"
-								: never)
+						| ([ActorKeysOf<D[Dom][Tag]>] extends [never] ? never : "content" | "content-per-run")
 						| ReadonlyArray<(keyof PayloadOf<D[Dom][Tag]> | keyof BacklinksOf<D[Dom][Tag]>) & string>
 				}
 	}
 }
+
+/** The record form of `actor`, checked: each key one of the event's backlinks, each value a principal kind. */
+type ActorRecordChecked<Def> = Def extends { readonly actor: infer A }
+	? A extends ReadonlyArray<unknown>
+		? never
+		: { readonly [K in keyof A]: K extends keyof BacklinksOf<Def> ? PrincipalKind : never }
+	: never
 
 type UnionToIntersection<U> = (U extends unknown ? (u: U) => void : never) extends (i: infer I) => void ? I : never
 
@@ -119,7 +145,9 @@ export type EventsOf<D extends DomainsDefinition> = {
 				domain: { [Dom in keyof D]: Tag extends keyof D[Dom] ? Dom : never }[keyof D] & string
 				revision: number
 				identity: IdentityMode
-				actorBacklinks: ReadonlyArray<string>
+				actorBacklinks: ReadonlyArray<ActorKeysOf<Def>>
+				actorPrincipals: Readonly<Record<string, PrincipalKind>>
+				authoring: Authoring
 			}
 		: never
 }
@@ -215,6 +243,16 @@ const defined = <Events extends RegistryEvents>(registry: AnyRegistry): DefinedR
 const identityOf = (oneFactPer: OneFactPer): IdentityMode =>
 	typeof oneFactPer === "string" ? oneFactPer : { key: [...oneFactPer] }
 
+/** `define`'s `actor` as `EventRegistry.add` takes it: the keys, and the principal kind of each. */
+const actorOptions = (
+	actor: ActorDefinition | undefined
+): { actorBacklinks: never; actorPrincipals?: never } =>
+	actor === undefined
+		? ({ actorBacklinks: [] } as never)
+		: Array.isArray(actor)
+			? ({ actorBacklinks: [...actor] } as never)
+			: ({ actorBacklinks: Object.keys(actor), actorPrincipals: { ...actor } } as never)
+
 const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
 	typeof link === "string" || !Array.isArray(link) ? link : [...(link as ReadonlyArray<string>)]
 
@@ -234,8 +272,8 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  * })
  * ```
  *
- * Per event, `payload` and `oneFactPer` are required; `backlinks`, `actor`
- * and `description` are optional ({@link EventDefinition}). The type refuses
+ * Per event, `payload` and `oneFactPer` are required; `backlinks`, `actor`,
+ * `authoring` and `description` are optional ({@link EventDefinition}). The type refuses
  * a tag defined in two domains, a backlink to a tag no domain defines, an
  * `actor` that is not one of the event's backlinks, a `oneFactPer` key that
  * is neither a payload field nor a backlink of the event, and `"content"` (or
@@ -243,8 +281,9 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  *
  * When it runs, it refuses (throws) a backlink cycle, naming it, and a tag
  * whose payload field and backlink share a name (DR-67), a reserved payload
- * member, a personal field in `oneFactPer`'s key, and a personal field under
- * `"content"` (the type cannot see personal fields).
+ * member, a personal field in `oneFactPer`'s key, a personal field under
+ * `"content"` (the type cannot see personal fields), and two actor backlinks
+ * filled from the same principal kind.
  *
  * The result is a sealed registry: it has no `.add` and no `.seal()`; evolution
  * (`revisePayload`, `addBacklink`, `deprecate`) and path agreements
@@ -288,7 +327,8 @@ export const define = <const D extends DomainsDefinition>(domains: D & Checked<D
 			payload: S.Struct(definition.payload),
 			backlinks: Object.fromEntries(backlinks.map(([key, link]) => [key, copyBacklink(link)])) as never,
 			identity: identityOf(definition.oneFactPer),
-			actorBacklinks: [...(definition.actor ?? [])] as never,
+			...actorOptions(definition.actor),
+			...(definition.authoring === undefined ? {} : { authoring: definition.authoring }),
 		})
 		state.set(tag, "added")
 	}

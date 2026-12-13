@@ -357,8 +357,45 @@ export type RegistryEvents = Record<
 		identity?: IdentityMode
 		/** The backlinks that name the act's actor (`Registry.define`'s `actor`). */
 		actorBacklinks?: ReadonlyArray<string>
+		/** The principal kind each actor backlink is filled from (`account` unless declared). */
+		actorPrincipals?: Readonly<Record<string, PrincipalKind>>
+		/** Who may author the tag (`docs/architecture/authentication.md` I05); absent means `"hub"`. */
+		authoring?: Authoring
 	}
 >
+
+/**
+ * The kinds of principal an actor carries (`Actor.Principals`' keys): what an
+ * actor backlink is filled from. `account` is the default principal (DR-40).
+ */
+export type PrincipalKind = "account" | "person" | "device" | "service"
+
+/** The principal kinds, in their canonical order. */
+export const principalKinds: ReadonlyArray<PrincipalKind> = ["account", "person", "device", "service"]
+
+/**
+ * Who may author a tag (DR-E): `"device"`, any authenticated device may submit
+ * it to the hub; `"hub"` (the default), only the hub writes it, and a device's
+ * submission holding one is refused (`AuthoringClassRefused`).
+ */
+export type Authoring = "device" | "hub"
+
+/** The authoring class of `tag` in `registry`: `"hub"` unless the tag declares `"device"`. */
+export const authoringOf = (registry: { readonly events: RegistryEvents }, tag: string): Authoring =>
+	registry.events[tag]?.authoring ?? "hub"
+
+/**
+ * The actor backlinks of `tag`, each with the principal kind it is filled from,
+ * in declaration order (none for an unknown tag).
+ */
+export const actorPrincipalsOf = (
+	registry: { readonly events: RegistryEvents },
+	tag: string
+): ReadonlyArray<readonly [key: string, principal: PrincipalKind]> => {
+	const definition = registry.events[tag]
+	if (definition === undefined) return []
+	return (definition.actorBacklinks ?? []).map((key) => [key, definition.actorPrincipals?.[key] ?? "account"] as const)
+}
 
 /** The options of `revisePayload` on a registry holding `Events`. */
 export type RevisePayloadOptions<
@@ -505,6 +542,13 @@ export class EventRegistry<
 			 * a tag with one may keep `"content"` identity.
 			 */
 			actorBacklinks?: ReadonlyArray<keyof Links & string>
+			/**
+			 * The principal kind each actor backlink is filled from, by key (`account` for a key not
+			 * named). At most one actor backlink per principal kind.
+			 */
+			actorPrincipals?: { readonly [K in keyof Links & string]?: PrincipalKind }
+			/** Who may author the tag: `"device"` or `"hub"` (the default). */
+			authoring?: Authoring
 			// The plain form forbids optional markers (they come from `opt`): its
 			// values are strings or arrays, and `Links`' constraint already makes
 			// them registered tags. Intersecting with the tag union itself instead
@@ -550,10 +594,28 @@ export class EventRegistry<
 		const resolvedAgreements = resolveAgreements(options.agree)
 		const identity = normalizeIdentity(options.identity)
 		const actorBacklinks = [...(options.actorBacklinks ?? [])]
+		const actorPrincipals: Record<string, PrincipalKind> = {}
+		const byKind = new Map<PrincipalKind, string>()
 		for (const key of actorBacklinks) {
 			if (!Object.hasOwn(resolvedBacklinks, key)) {
 				throw new Error(`Registry.define: "${tag}" names "${key}" as an actor backlink, but declares no backlink "${key}"`)
 			}
+			const kind: PrincipalKind = (options.actorPrincipals as Record<string, PrincipalKind> | undefined)?.[key] ?? "account"
+			if (!principalKinds.includes(kind)) {
+				throw new Error(`Registry.define: "${tag}" fills "${key}" from "${kind}", which is not a principal kind (${principalKinds.join(", ")})`)
+			}
+			const earlier = byKind.get(kind)
+			if (earlier !== undefined) {
+				throw new Error(
+					`Registry.define: "${tag}" has two actor backlinks filled from the actor's ${kind}, "${earlier}" and "${key}"; at most one per principal kind`
+				)
+			}
+			byKind.set(kind, key)
+			actorPrincipals[key] = kind
+		}
+		const authoring = options.authoring ?? "hub"
+		if (authoring !== "hub" && authoring !== "device") {
+			throw new Error(`Registry.define: "${tag}" has authoring "${String(authoring)}"; it is "device" or "hub"`)
 		}
 		checkIdentityKey(tag, identity, options.payload, resolvedBacklinks)
 		const payload = withOccurrenceNonce(identity, options.payload)
@@ -585,6 +647,8 @@ export class EventRegistry<
 				revision: 0,
 				identity,
 				actorBacklinks,
+				actorPrincipals,
+				authoring,
 			})
 		)
 	}
@@ -851,7 +915,7 @@ export class EventRegistry<
 
 /**
  * The read-only surface of `registry`: a new, frozen object holding `events` and nothing else. The `events`
- * record, each definition and its `backlinks`, `actorBacklinks`, identity key, `agree`, `backlinkMigrations`
+ * record, each definition and its `backlinks`, `actorBacklinks`, `actorPrincipals`, identity key, `agree`, `backlinkMigrations`
  * and `deprecation` are frozen. `Registry.define` and its evolution methods return this; the registry it is
  * given is left usable (it never mutates what it holds).
  *
@@ -863,6 +927,7 @@ export const sealRegistry = <RegisteredEvents extends RegistryEvents>(
 	for (const definition of Object.values(registry.events)) {
 		Object.freeze(definition.backlinks)
 		if (definition.actorBacklinks !== undefined) Object.freeze(definition.actorBacklinks)
+		if (definition.actorPrincipals !== undefined) Object.freeze(definition.actorPrincipals)
 		if (typeof definition.identity === "object") Object.freeze(definition.identity.key)
 		if (definition.agree !== undefined) Object.freeze(definition.agree)
 		if (definition.backlinkMigrations !== undefined) Object.freeze(definition.backlinkMigrations)

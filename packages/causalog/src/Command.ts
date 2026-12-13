@@ -42,7 +42,7 @@ import { Effect, Schema as S } from "effect"
 
 import { buildCommand } from "./CommandBuilder.js"
 import { declare } from "./DeclaredReads.js"
-import { backlinkTargets, isWriteOptionalBacklink } from "./EventRegistry.js"
+import { actorPrincipalsOf, backlinkTargets, isWriteOptionalBacklink } from "./EventRegistry.js"
 import { existingIdOf } from "./StoreSchemas.js"
 
 import type { DeclaredReads } from "./DeclaredReads.js"
@@ -53,7 +53,7 @@ import type {
 	SatisfiedChain,
 } from "./CommandBuilder.js"
 import type { AnyBoundRequirement, ErrorTypeNamesOf, MaterializedContext } from "./CommandRegistry.js"
-import type { DraftEventChain } from "./DraftEventChain.js"
+import type { ActorKeysOf, DraftEventChain } from "./DraftEventChain.js"
 import type {
 	EmittableTag,
 	OptionalBacklink,
@@ -404,13 +404,16 @@ type IdField<T extends string> = S.Codec<DistributedEventIdBrand<T>, string, Eve
  * The input fields of the command derived from `Tag`: its payload fields and
  * its backlinks, flat. A required backlink is an `Id.existing` of its tag, a
  * union backlink takes an id of any member tag, an optional backlink is an
- * optional field. (`Registry.define` refuses a tag whose payload field and
- * backlink share a name, so the record is unambiguous.)
+ * optional field. An actor backlink is not an input: the pipeline fills it
+ * from the running actor. (`Registry.define` refuses a tag whose payload field
+ * and backlink share a name, so the record is unambiguous.)
  */
 export type RecordFields<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = PayloadFieldsOf<Reg, Tag> & {
-	readonly [K in WriteRequiredBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
+	readonly [K in Exclude<WriteRequiredBacklinkKeys<BacklinksOf<Reg, Tag>>, ActorKeysOf<EventOf<Reg, Tag>>> &
+		string]: IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
 } & {
-	readonly [K in WriteOptionalBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: S.optionalKey<
+	readonly [K in Exclude<WriteOptionalBacklinkKeys<BacklinksOf<Reg, Tag>>, ActorKeysOf<EventOf<Reg, Tag>>> &
+		string]: S.optionalKey<
 		IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
 	>
 }
@@ -480,7 +483,8 @@ export const recordDescription = (tag: string, eventDescription: string | undefi
 /**
  * The command derived from the fact `tag` (a kit's `Command.record` passes
  * its registry): named by the tag, its input the event's payload fields and
- * backlinks, appending that one event under the tag in camel case.
+ * backlinks (but its actor backlinks, which the pipeline fills), appending that
+ * one event under the tag in camel case.
  */
 export const record = <Reg extends SealedEventRegistry>(
 	registry: Reg,
@@ -494,7 +498,9 @@ export const record = <Reg extends SealedEventRegistry>(
 	const payloadFields = Object.fromEntries(
 		Object.entries(payload.fields).filter(([key]) => !key.startsWith("$"))
 	) as InputFields
-	const backlinks = Object.keys(event.backlinks)
+	// An actor backlink is filled by the pipeline, not given.
+	const actorKeys = new Set(actorPrincipalsOf(registry, tag).map(([key]) => key))
+	const backlinks = Object.keys(event.backlinks).filter((key) => !actorKeys.has(key))
 	const clash = backlinks.filter((key) => Object.hasOwn(payloadFields, key))
 	if (clash.length > 0)
 		throw new Error(`Command.record: "${tag}" has a payload field and a backlink both named ${clash.join(", ")}`)

@@ -174,6 +174,10 @@ export const ErrorCatalogue = {
 	// command
 	RequirementFailed: expected("command", 409, "The command's requirements refused it; `violations` lists each failed requirement."),
 	UndeclaredEventEmitted: defect("command", "A handler's chain holds a tag its command does not declare in `emits`."),
+	ActorBacklinkMismatch: defect(
+		"command",
+		"An actor backlink of a handler's chain is not the running actor's principal: the handler set it (the pipeline fills it), or the actor has no principal of its kind and the backlink is required (I05).",
+	),
 	ChainExecutionError: expected("command", 400, "A chain node's payload failed to decode or encode, so the chain could not be executed."),
 	ConflictRetryExhausted: expected(
 		"command",
