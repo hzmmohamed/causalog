@@ -62,6 +62,57 @@ export const stamp = (event: {
 	event: event.id,
 })
 
+/**
+ * Which write of a stamp group wins (QL03b, `reducers.md` §5.5): the greatest
+ * `(rank, stamp)` (`"latest"`, last-writer-wins) or the least (`"earliest"`,
+ * first-writer-wins). Both are a max in some total order, so the laws hold
+ * either way. A group always takes one of them: every write of a group carries
+ * the same `wins` and a rank of the same length (a declared table names both,
+ * `Declaration.LwwGroup`).
+ */
+export type Wins = "latest" | "earliest"
+
+/** A scalar compared before the stamp within a group (`min`, `max`): ordered as {@link compareRankValues}. */
+export type RankValue = string | number | boolean | DateTime.Utc
+
+const rankTypeOrder = (v: RankValue): number =>
+	typeof v === "boolean" ? 0 : typeof v === "number" ? 1 : typeof v === "string" ? 2 : 3
+
+/** Strings by Unicode code point (what Postgres' `COLLATE "C"` gives for UTF-8), not by UTF-16 unit. */
+const compareCodePoints = (a: string, b: string): number => {
+	let i = 0
+	let j = 0
+	while (i < a.length && j < b.length) {
+		const x = a.codePointAt(i) ?? 0
+		const y = b.codePointAt(j) ?? 0
+		if (x !== y) return x < y ? -1 : 1
+		i += x > 0xffff ? 2 : 1
+		j += y > 0xffff ? 2 : 1
+	}
+	return i < a.length ? 1 : j < b.length ? -1 : 0
+}
+
+/** Rank values: numbers numerically, strings by code point, `false < true`, `DateTime` by instant. */
+export const compareRankValues = (a: RankValue, b: RankValue): number => {
+	const ta = rankTypeOrder(a)
+	const tb = rankTypeOrder(b)
+	if (ta !== tb) return ta < tb ? -1 : 1
+	if (typeof a === "number" && typeof b === "number") return a < b ? -1 : a > b ? 1 : 0
+	if (typeof a === "string" && typeof b === "string") return compareCodePoints(a, b)
+	if (typeof a === "boolean" && typeof b === "boolean") return a === b ? 0 : a ? 1 : -1
+	const d = DateTime.toEpochMillis(a as DateTime.Utc) - DateTime.toEpochMillis(b as DateTime.Utc)
+	return d < 0 ? -1 : d > 0 ? 1 : 0
+}
+
+/** Two ranks, element by element (a shorter one first on a common prefix). */
+export const RankOrder: Order.Order<ReadonlyArray<RankValue>> = (a, b) => {
+	for (let i = 0; i < Math.min(a.length, b.length); i++) {
+		const c = compareRankValues(a[i]!, b[i]!)
+		if (c !== 0) return c < 0 ? -1 : 1
+	}
+	return a.length < b.length ? -1 : a.length > b.length ? 1 : 0
+}
+
 /** The group an upsert without `group` belongs to: the whole row is one group. */
 export const ROW_GROUP = "row"
 
@@ -94,6 +145,15 @@ export interface Upsert {
 	readonly stamp: Stamp
 	readonly group: string
 	readonly insert?: Values | undefined
+	/** Which write of the group wins; absent is `"latest"` (QL03b). */
+	readonly wins?: Wins | undefined
+	/**
+	 * Compared before the stamp within the group (`min`/`max`, QL03b): the
+	 * winner is the greatest (`latest`) or least (`earliest`) `(rank, stamp)`.
+	 * A declared table names the columns of `set` that hold it
+	 * (`LwwGroup.rank`), and the emitter compares those.
+	 */
+	readonly rank?: ReadonlyArray<RankValue> | undefined
 }
 
 /**
@@ -144,7 +204,12 @@ export const upsert = (
 	key: Key,
 	set: Values,
 	at: Stamp,
-	options: { readonly group?: string | undefined; readonly insert?: Values | undefined } = {}
+	options: {
+		readonly group?: string | undefined
+		readonly insert?: Values | undefined
+		readonly wins?: Wins | undefined
+		readonly rank?: ReadonlyArray<RankValue> | undefined
+	} = {}
 ): Upsert => ({
 	kind: "upsert",
 	table,
@@ -153,6 +218,8 @@ export const upsert = (
 	stamp: at,
 	group: options.group ?? ROW_GROUP,
 	insert: options.insert,
+	...(options.wins === undefined || options.wins === "latest" ? {} : { wins: options.wins }),
+	...(options.rank === undefined || options.rank.length === 0 ? {} : { rank: options.rank }),
 })
 
 /**

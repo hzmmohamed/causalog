@@ -244,6 +244,18 @@ const groupColumnRules = (table: TableModel): ReadonlyArray<Diagnostic> => {
 						: Option.none()
 			)
 		),
+		// An ordered group's rank columns are its own (QL03b).
+		...Arr.flatMap(Object.entries(table.groupOrder ?? {}), ([group, order]) =>
+			Arr.map(
+				Arr.filter(order.rank, (c) => !Arr.contains(table.groupColumns[group] ?? [], c)),
+				(c) =>
+					diagnostic(
+						"LWW_COLUMNS",
+						table.name,
+						`${table.name}.${c} ranks the ${group} group and is not one of its columns`
+					)
+			)
+		),
 		...Arr.getSomes(
 			Arr.map(
 				Arr.filter(

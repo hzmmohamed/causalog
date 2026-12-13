@@ -13,7 +13,8 @@ import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 
 import type { SourceColumn } from "../Carriers.js"
-import type { ColumnModel, TableModel } from "../Declaration.js"
+import type { ColumnModel, GroupOrder, TableModel } from "../Declaration.js"
+import type { CombinedUpsert } from "../Combine.js"
 import type { Key, TableName } from "../Intent.js"
 import { quoteIdent } from "../SqlText.js"
 
@@ -31,6 +32,8 @@ export class EmitError extends Data.TaggedError("EmitError")<{
 		| "KEY_MISMATCH"
 		| "UNDO_WITHOUT_LOG"
 		| "NO_PRIMARY_KEY"
+		| "GROUP_ORDER"
+		| "ORDERED_DELETE"
 	readonly detail: string
 }> {}
 
@@ -110,7 +113,64 @@ export const stampColumnsOf = (model: TableModel, group: string): readonly [stri
 	return stamp === undefined ? [`${group}_at`, `${group}_event`] : [stamp.at, stamp.event]
 }
 
-/** The count of a CTE's rows as `touched`, with no misses. */
+/** A group's order (QL03b): plain last-writer-wins unless the declaration says otherwise. */
+export const orderOf = (model: TableModel, group: string): GroupOrder =>
+	model.groupOrder?.[group] ?? { wins: "latest", rank: [] }
+
+/** Whether a group is not plain last-writer-wins: it wins earliest, or has a rank. */
+export const isOrdered = (order: GroupOrder): boolean => order.wins === "earliest" || order.rank.length > 0
+
+const isTextColumn = (model: TableModel, name: string): boolean =>
+	Arr.some(model.columns, (c) => c.name === name && (c.pgType === "text" || c.pgType.startsWith("character varying")))
+
+/**
+ * `incoming`'s write of `group` beats `target`'s: a greater stamp, or for an
+ * ordered group (QL03b) a greater (`latest`) or lesser (`earliest`) `(rank,
+ * stamp)`, text compared by code point. An unwritten target group (its
+ * event `''`) loses to any write of an ordered group, as `-infinity` loses to
+ * any stamp of a plain one.
+ */
+export const beatsSql = (model: TableModel, group: string, incoming: string, target: string): string => {
+	const [at, event] = stampColumnsOf(model, group)
+	const order = orderOf(model, group)
+	const tuple = (alias: string) =>
+		`(${[
+			...Arr.map(order.rank, (c) => `${alias}.${quoteIdent(c)}${isTextColumn(model, c) ? ` COLLATE "C"` : ""}`),
+			`${alias}.${quoteIdent(at)}`,
+			`${alias}.${quoteIdent(event)} COLLATE "C"`,
+		].join(", ")})`
+	return isOrdered(order)
+		? `(${target}.${quoteIdent(event)} = '' OR ${tuple(incoming)} ${order.wins === "earliest" ? "<" : ">"} ${tuple(target)})`
+		: `${tuple(incoming)} > ${tuple(target)}`
+}
+
+/**
+ * Every write of a declared group carries the group's order (QL03b): its
+ * `wins`, and a rank exactly when the group declares rank columns.
+ */
+export const checkGroupOrder = (
+	model: TableModel,
+	upserts: ReadonlyArray<CombinedUpsert>
+): Result.Result<void, EmitError> => {
+	for (const u of upserts)
+		for (const [group, write] of u.groups) {
+			if (!Arr.contains(model.lww, group)) continue
+			const order = orderOf(model, group)
+			const wins = write.wins ?? "latest"
+			const ranked = (write.rank?.length ?? 0) > 0
+			if (wins !== order.wins || ranked !== order.rank.length > 0)
+				return Result.map(
+					fail(
+						model.name,
+						"GROUP_ORDER",
+						`${model.name}: a write of group ${group} wins ${wins}${ranked ? " with a rank" : ""}; the group is declared to win ${order.wins}${order.rank.length > 0 ? ` ranked by ${order.rank.join(", ")}` : ""}`
+					),
+					() => undefined
+				)
+		}
+	return Result.void
+}
+
 /** A column's empty value as SQL: its declared default, or `NULL` (T36c). */
 export const emptySql = (model: TableModel, name: string): string =>
 	Option.getOrElse(

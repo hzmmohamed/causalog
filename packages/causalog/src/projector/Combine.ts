@@ -12,7 +12,8 @@
  * batching of a multiset of intents combines to the same value. The algebra's
  * properties, named so reducers can map onto them:
  *
- * - **LWW upsert = max by stamp**, per stamp group.
+ * - **LWW upsert = max by stamp**, per stamp group; with `wins: "earliest"`
+ *   min by stamp, and with a `rank` max (min) by `(rank, stamp)` (QL03b).
  * - **insert-once = min by stamp**: the insert-only columns come from the
  *   creating intent with the least stamp.
  * - **delta = sum once per event id**: the `add` vectors are kept per event;
@@ -46,9 +47,11 @@ import { Chunk, HashMap, HashSet, Match, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 
-import { keyString, stampLessThanOrEqualTo, stampMax, StampOrder } from "./Intent.js"
+import { keyString, RankOrder, stampLessThanOrEqualTo, stampMax, StampOrder } from "./Intent.js"
 import type {
 	AddVector,
+	RankValue,
+	Wins,
 	DataIntent,
 	EventId,
 	Key,
@@ -82,6 +85,9 @@ export interface RawLike {
 export interface GroupWrite {
 	readonly stamp: Stamp
 	readonly set: Values
+	/** Absent: `"latest"`. */
+	readonly wins?: Wins | undefined
+	readonly rank?: ReadonlyArray<RankValue> | undefined
 }
 
 export interface InsertPart {
@@ -173,9 +179,29 @@ export const pruneDeleted = (intents: TableIntents): TableIntents => ({
 	),
 })
 
-/** The write with the greater stamp (max by stamp). */
-export const laterGroupWrite = (a: GroupWrite, b: GroupWrite): GroupWrite =>
-	Order.isGreaterThan(StampOrder)(b.stamp, a.stamp) ? b : a
+/** A group write's place in its group's order: `(rank, stamp)`. */
+const WriteOrder: Order.Order<GroupWrite> = Order.combine(
+	Order.mapInput(RankOrder, (w: GroupWrite) => w.rank ?? []),
+	Order.mapInput(StampOrder, (w: GroupWrite) => w.stamp)
+)
+
+/**
+ * The winning write of a group: the greater `(rank, stamp)` (max by stamp
+ * when there is no rank), or the lesser when the group's writes win
+ * earliest. A total order, so the join is associative, commutative and
+ * idempotent either way.
+ */
+export const winningGroupWrite = (a: GroupWrite, b: GroupWrite): GroupWrite =>
+	(b.wins ?? a.wins) === "earliest"
+		? Order.isLessThan(WriteOrder)(b, a)
+			? b
+			: a
+		: Order.isGreaterThan(WriteOrder)(b, a)
+			? b
+			: a
+
+/** The write with the greater stamp (max by stamp), as {@link winningGroupWrite} for a plain LWW group. */
+export const laterGroupWrite = winningGroupWrite
 
 /** The insert part with the lesser stamp (min by stamp: the creating intent). */
 export const earlierInsert = (a: InsertPart, b: InsertPart): InsertPart =>
@@ -191,11 +217,24 @@ const joinAt =
 const joinMap = <K, V>(a: HashMap.HashMap<K, V>, b: HashMap.HashMap<K, V>, f: (x: V, y: V) => V) =>
 	HashMap.reduce(b, a, (acc, v, k) => HashMap.modifyAt(acc, k, joinAt(f, v)))
 
-/** Per group the later write. */
+/** Per group the winning write. */
 export const mergeGroups = (
 	a: HashMap.HashMap<string, GroupWrite>,
 	b: HashMap.HashMap<string, GroupWrite>
-): HashMap.HashMap<string, GroupWrite> => joinMap(a, b, laterGroupWrite)
+): HashMap.HashMap<string, GroupWrite> => joinMap(a, b, winningGroupWrite)
+
+/** A group write as an upsert carries it: its order only when it is not plain LWW. */
+export const groupWriteOf = (u: {
+	readonly stamp: Stamp
+	readonly set: Values
+	readonly wins?: Wins | undefined
+	readonly rank?: ReadonlyArray<RankValue> | undefined
+}): GroupWrite => ({
+	stamp: u.stamp,
+	set: u.set,
+	...(u.wins === undefined || u.wins === "latest" ? {} : { wins: u.wins }),
+	...(u.rank === undefined || u.rank.length === 0 ? {} : { rank: u.rank }),
+})
 
 /** The creating intent's insert part: min by stamp. */
 export const mergeInsert = (
@@ -263,7 +302,7 @@ const singletonTable = (intent: DataIntent): TableIntents =>
 					keyString(u.key),
 					{
 						key: u.key,
-						groups: HashMap.make([u.group, { stamp: u.stamp, set: u.set }]),
+						groups: HashMap.make([u.group, groupWriteOf(u)]),
 						insert: Option.map(Option.fromNullishOr(u.insert), (values) => ({
 							stamp: u.stamp,
 							values,
@@ -393,7 +432,12 @@ export const describe = (batch: Batch): unknown =>
 				Data: (s) => ({
 					tables: sortedEntries(s.tables, (t) => ({
 						upserts: sortedEntries(t.upserts, (u) => ({
-							groups: sortedEntries(u.groups, (g) => ({ stamp: stampJson(g.stamp), set: g.set })),
+							groups: sortedEntries(u.groups, (g) => ({
+								stamp: stampJson(g.stamp),
+								set: g.set,
+								...(g.wins === undefined ? {} : { wins: g.wins }),
+								...(g.rank === undefined ? {} : { rank: g.rank }),
+							})),
 							insert: Option.getOrNull(
 								Option.map(u.insert, (i) => ({ stamp: stampJson(i.stamp), values: i.values }))
 							),

@@ -43,7 +43,7 @@ import type { Carrier, SourceColumn } from "../Carriers.js"
 import { baseType } from "../Declaration.js"
 import type { TableModel } from "../Declaration.js"
 import * as Tombstone from "../Tombstone.js"
-import { emptySql, groupColumnsOf } from "../statements/Statement.js"
+import { emptySql, groupColumnsOf, isOrdered, orderOf } from "../statements/Statement.js"
 import type { Rendered, TombstonedPlan } from "../statements/Statement.js"
 
 // ============================================================================
@@ -143,6 +143,41 @@ const compare = (
 	op: ">" | "<" | "<=",
 	right: readonly [Side, string, string]
 ): Expr => fragment([...stamp(table, ...left), ` ${op} `, ...stamp(table, ...right)])
+
+/**
+ * The excluded write of `group` beats the stored one (`Statement.beatsSql`):
+ * a greater stamp, or for an ordered group (QL03b) a greater (`latest`) or
+ * lesser (`earliest`) `(rank, stamp)`, an unwritten stored group losing.
+ */
+const beats = (
+	table: Readonly<Record<string, Expr>>,
+	model: TableModel,
+	group: string,
+	at: string,
+	event: string
+): Expr => {
+	const order = orderOf(model, group)
+	if (!isOrdered(order)) return compare(table, ["excluded", at, event], ">", ["target", at, event])
+	const isText = (c: string) =>
+		Arr.some(model.columns, (m) => m.name === c && (m.pgType === "text" || m.pgType.startsWith("character varying")))
+	const tuple = (side: Side) => [
+		"(",
+		...Arr.flatMap(order.rank, (c) => [e(ref(table, side, c)), isText(c) ? ` COLLATE "C", ` : ", "]),
+		e(ref(table, side, at)),
+		", ",
+		e(ref(table, side, event)),
+		` COLLATE "C")`,
+	]
+	return fragment([
+		"(",
+		e(ref(table, "target", event)),
+		" = '' OR ",
+		...tuple("excluded"),
+		order.wins === "earliest" ? " < " : " > ",
+		...tuple("target"),
+		")",
+	])
+}
 
 const or = (conditions: ReadonlyArray<Expr>): Expr =>
 	conditions.length === 1
@@ -286,7 +321,7 @@ export const tombstonedUpsert = (input: {
 		const [at, event] = input.stampColumns(group)
 		return fragment([
 			"(",
-			e(compare(table, ["excluded", at, event], ">", ["target", at, event])),
+			e(beats(table, model, group, at, event)),
 			" AND (",
 			e(isNull(table, Tombstone.DELETED_AT)),
 			" OR ",
