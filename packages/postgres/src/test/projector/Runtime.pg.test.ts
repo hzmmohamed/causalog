@@ -339,8 +339,9 @@ describePg("runtime: Postgres", () => {
 						const checkpoint = yield* h.run
 						expect(checkpoint).toBe(yield* h.withStore(seqOf(renames[149]!)))
 						const [txns] = yield* sql.unsafe<{ n: number; renamed: number }>(
-							`SELECT count(DISTINCT xmin::text)::int AS n, count(*) FILTER (WHERE name LIKE 'renamed%')::int AS renamed FROM "${h.schema}".things`
+							`SELECT count(DISTINCT xmin::text)::int AS n, count(*) FILTER (WHERE name LIKE 'renamed%')::int AS renamed FROM "${h.schema}".things__rows`
 						).withoutTransform
+						// xmin is the stored table's: `things` is its row view (T36b).
 						expect(txns).toEqual({ n: 1, renamed: 150 })
 						// 150 restates of 150 keys: once each.
 						expect(yield* Ref.get(runs)).toBe(150)

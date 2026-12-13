@@ -207,6 +207,25 @@ export const rowView = (table: TableModel): ViewModel => ({
 	),
 })
 
+/**
+ * The columns of a row view, in order, when `view` is the row view of one of
+ * the physical declaration's stored `tables`.
+ */
+export const rowViewColumns = (
+	view: Pick<ViewModel, "name" | "dependsOn">,
+	tables: ReadonlyArray<Pick<TableModel, "name" | "columns">>
+): Option.Option<ReadonlyArray<string>> =>
+	view.dependsOn.length === 1 && view.dependsOn[0] === storedName(view.name)
+		? Option.map(
+				Arr.findFirst(tables, (t) => t.name === storedName(view.name)),
+				(t) =>
+					Arr.filter(
+						Arr.map(t.columns, (c) => c.name),
+						(c) => !Arr.some(hiddenColumns, (h) => h.name === c)
+					)
+			)
+		: Option.none()
+
 /** An index on a tombstoned table, retargeted to the stored table. */
 const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, DdlParseError> =>
 	Effect.map(parseDeclaration(index.text), (parsed) => ({
