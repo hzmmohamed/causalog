@@ -133,6 +133,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 				description: "Lists one requirement twice.",
 				offline: false,
 				input: { book: Id.existing("BookAdded"), other: Id.existing("BookAdded") },
+				// @ts-expect-error -- a requirement listed twice does not compile (`answers` would be ambiguous)
 				requires: (input) => [NotOnLoan.for({ book: input.book }), NotOnLoan.for({ book: input.other })],
 				emits: [],
 				handle: (_input, chain) => chain,
@@ -220,6 +221,82 @@ describe("Command.make(name, { … }) (AE05)", () => {
 				expect(result._tag).toBe("Success")
 			}
 			expect(checked).toEqual([true, false, false])
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+	)
+})
+
+describe("handle(input, chain, { answers }) (AE12)", () => {
+	const OpenLoanIds = Query.make("OpenLoanIds", {
+		description: "The ids of a book's loans.",
+		params: { book: Id("BookAdded") },
+		sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+		fold: (f) => f.list((loan) => loan.id),
+	})
+
+	const OnLoan = Requirements.make("OnLoan", {
+		over: OpenLoanIds,
+		holds: (loans) => loans.length > 0,
+		otherwise: Requirement.refuse("BookNotOnLoan", "The book is not on loan."),
+	})
+
+	it.effect("a handler backlinks the id its requirement's answer holds, folded once", () =>
+		Effect.gen(function* () {
+			const { book, mary } = yield* seed
+			const seen: Array<unknown> = []
+			const ReturnBook = Command.make("ReturnBook", {
+				description: "Returns a book's loan; refused if it is not on loan.",
+				offline: false,
+				input: { book: Id.existing("BookAdded") },
+				requires: (input) => [OnLoan.for({ book: input.book })],
+				emits: ["BookReturned"],
+				handle: (_input, chain, { answers }) => {
+					seen.push(answers)
+					return chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: answers.OnLoan.at(-1)! } })
+				},
+			})
+			const loaned = yield* LoanBook.execute({ book, member: mary })
+			const loan = loaned._tag === "Success" ? loaned.success.ids.loan : undefined
+			expect(loan).toBeDefined()
+			const returned = yield* ReturnBook.execute({ book })
+			expect(returned._tag).toBe("Success")
+			const store = yield* EventStore
+			const stored = yield* store.getById(returned._tag === "Success" ? returned.success.ids.return : ("" as never))
+			expect(stored.parents).toEqual({ loan })
+			// Keyed by the requirement's name; the value its `holds` received.
+			expect(seen).toEqual([{ OnLoan: [loan] }])
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("a builder requirement's answer is undefined, and a record command runs with answers too", () =>
+		Effect.gen(function* () {
+			const { book } = yield* seed
+			const seen: Array<unknown> = []
+			const Always = Requirements.make("Always", { otherwise: Requirement.refuse("Never", "Never refused.") })
+				.input(S.Struct({}))
+				.validate(() => Effect.succeed(true))
+			const Checked = Command.make("Checked", {
+				description: "Adds a book, if its requirements hold.",
+				offline: true,
+				input: { book: Id.existing("BookAdded"), isbn: S.String },
+				requires: (input) => [Always.for({}), NotOnLoan.for({ book: input.book })],
+				emits: ["BookAdded"],
+				handle: (input, chain, { answers }) => {
+					seen.push(answers)
+					return chain.add("book", { tag: "BookAdded", payload: { title: "T", isbn: input.isbn }, backlinks: {} })
+				},
+			})
+			const result = yield* Checked.execute({ book, isbn: "1" })
+			expect(result._tag).toBe("Success")
+			expect(seen).toEqual([{ Always: undefined, NotOnLoan: 0 }])
+			// A record's requirements are checked as a written command's; their answers reach its derived handler.
+			const { mary } = yield* seed
+			const Loaned = Command.record("BookLoaned", {
+				offline: false,
+				requires: (input) => [NotOnLoan.for({ book: input.book })],
+			})
+			expect((yield* Loaned.execute({ book, member: mary }))._tag).toBe("Success")
+			const again = yield* Loaned.execute({ book, member: mary })
+			expect(again._tag === "Failure" ? again.failure._tag : again._tag).toBe("RequirementFailed")
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

@@ -115,10 +115,53 @@ export type Handled<O, Emits extends string, Reply> = boolean extends (O extends
 		? { readonly chain: EmitsWithin<C, Emits>; readonly reply: Reply }
 		: { readonly "handle returns { chain, reply }: the command declares a reply": Reply }
 
+/** The answer a bound requirement is checked against: its query's (`undefined` for a builder requirement). */
+export type AnswerOf<B> = B extends Requirement.Bound<any, any, any, any, infer A> ? A : never
+
+/**
+ * The answers the requirements `Rs` were checked against, keyed by each
+ * requirement's name (the first argument of `Requirement.make`), each typed
+ * by its query's answer.
+ */
+export type AnswersOf<Rs extends ReadonlyArray<Requirement.AnyBound>> = {
+	readonly [B in Rs[number] as B["requirement"]["name"]]: AnswerOf<B>
+}
+
+/** The names `Rs` lists more than once (`never` when each is listed once). */
+export type RepeatedNames<Rs, Seen = never> = Rs extends readonly [infer H extends Requirement.AnyBound, ...infer T]
+	? {} extends Record<H["requirement"]["name"], unknown>
+		? RepeatedNames<T, Seen> // a name that is not one literal (`string`, a template) is checked at run time only
+		: H["requirement"]["name"] extends Seen
+			? H["requirement"]["name"] | RepeatedNames<T, Seen>
+			: RepeatedNames<T, Seen | H["requirement"]["name"]>
+	: never
+
+/**
+ * `unknown` when `requires` lists each requirement once; otherwise an object
+ * type the list lacks, naming the repeated requirement, so the list does not
+ * compile (`answers` would be ambiguous). Checked at run time as well.
+ */
+export type NamedOnce<Rs> = [RepeatedNames<Rs>] extends [never]
+	? unknown
+	: { readonly "requires lists a requirement more than once": RepeatedNames<Rs> }
+
 /** What `handle` is given besides the input and the chain. */
-export interface HandleContext<Reg extends SealedEventRegistry, Q extends Reads<Reg>> {
+export interface HandleContext<
+	Reg extends SealedEventRegistry,
+	Q extends Reads<Reg>,
+	Rs extends ReadonlyArray<Requirement.AnyBound> = readonly [],
+> {
 	/** The events `reads` declared, by key, as the command's context holds them. */
 	readonly reads: MaterializedContext<Reg, Q>
+	/**
+	 * The answer each requirement `requires` lists was checked against, by the
+	 * requirement's name, typed by its query's answer: the value its `holds`
+	 * received, as of the command's context (`undefined` for a requirement
+	 * made with the builder). A handler backlinks the fact a requirement saw
+	 * instead of folding the events again:
+	 * `backlinks: { device: answers.DeviceWasReceived.at(-1)! }`.
+	 */
+	readonly answers: AnswersOf<Rs>
 }
 
 /**
@@ -163,9 +206,10 @@ export interface Definition<
 	 * documentation and `Verify`'s declared outcomes read them); so it must not
 	 * branch on the input. A run whose list names other requirements, or names
 	 * them in another order, dies with a defect naming the command. A
-	 * requirement is listed at most once.
+	 * requirement is listed at most once (a repeated one does not compile:
+	 * `handle` gets each one's answer by its name, `{ answers }`).
 	 */
-	readonly requires?: (input: InputType<In>) => Rs
+	readonly requires?: (input: InputType<In>) => Rs & NamedOnce<Rs>
 	/**
 	 * Optional (default: none): events the handler reads besides its
 	 * requirements', by key, as filters from the input; an
@@ -193,7 +237,7 @@ export interface Definition<
 	readonly handle: (
 		input: InputType<In>,
 		chain: DraftEventChain<Reg, {}, {}>,
-		context: HandleContext<Reg, Q>
+		context: HandleContext<Reg, Q, Rs>
 	) =>
 		| (O & Handled<O, Emits, ReplyType<RS>>)
 		| Effect.Effect<O & Handled<O, Emits, ReplyType<RS>>, never, R>
@@ -311,8 +355,8 @@ export const make = <Reg extends SealedEventRegistry>(
 		reads: (input) => (reads === undefined ? {} : reads(input as never)),
 		readAdvisory,
 		replySchema: reply,
-		handler: ({ payload, reads: streams }, chain) => {
-			const made = definition.handle(payload as never, chain, { reads: streams as never })
+		handler: ({ payload, reads: streams, answers }, chain) => {
+			const made = definition.handle(payload as never, chain, { reads: streams as never, answers: answers as never })
 			const output = (Effect.isEffect(made) ? made : Effect.succeed(made)) as Effect.Effect<unknown>
 			return Effect.map(output, (out) =>
 				reply === undefined
@@ -382,7 +426,7 @@ export interface RecordOptions<
 	 * step of upgrading a record when a rule appears; its name, route, tool and
 	 * input stay.
 	 */
-	readonly requires?: (input: InputType<RecordFields<Reg, Tag>>) => Rs
+	readonly requires?: (input: InputType<RecordFields<Reg, Tag>>) => Rs & NamedOnce<Rs>
 }
 
 /**

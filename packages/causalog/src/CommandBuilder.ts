@@ -239,7 +239,7 @@ interface ResolvedRequirement<EReg extends SealedEventRegistry> {
 		readonly validate: (
 			input: unknown,
 			ctx: MaterializedContext<EReg, Record<string, FilterExpr<EReg>>>
-		) => Effect.Effect<Requirement.Outcome>
+		) => Effect.Effect<Requirement.Checked>
 	}
 	readonly metadata: RequirementMetadata
 	/** Declared advisory: its reads are left out of the conflict check. */
@@ -330,13 +330,15 @@ export type EmitsWithin<C, Emits extends string> = [Exclude<ChainTags<C>, Emits>
 
 /**
  * The handler as the pipeline runs it: types erased (`Command.make` states
- * them), given the decoded input and the streams of the command's reads, and
+ * them), given the decoded input, the streams of the command's reads and the
+ * answers its requirements were checked against (by requirement name), and
  * returning `{ chain, reply }`.
  */
 export type PipelineHandler<EReg extends SealedEventRegistry> = (
 	input: {
 		readonly payload: unknown
 		readonly reads: Readonly<Record<string, Stream.Stream<StoredEvent<EReg>>>>
+		readonly answers: Readonly<Record<string, unknown>>
 	},
 	chain: DraftEventChain<EReg, {}, {}>
 ) => Effect.Effect<{ readonly chain: SatisfiedChain<EReg>; readonly reply: unknown }>
@@ -553,11 +555,15 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				requirementCount: runtimeRequirements.length,
 			})
 
+			// The answer each requirement was checked against, by position: the
+			// handler gets them by name (AE12), with no second fold.
+			const checkedAnswers: Array<unknown> = runtimeRequirements.map(() => undefined)
 			const outcomes = yield* Effect.forEach(
 				runtimeRequirements,
 				({ key, input, rule, metadata }, index) =>
 					Effect.gen(function* () {
-						const outcome = yield* rule.validate(input, requirementStreams[index]!)
+						const { outcome, answer } = yield* rule.validate(input, requirementStreams[index]!)
+						checkedAnswers[index] = answer
 						if (outcome === true) {
 							yield* Effect.logTrace("Requirement validated", { requirement: key })
 							return Option.none<RequirementViolation>()
@@ -611,8 +617,10 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			yield* Effect.logTrace("Building event chain from handler")
 			const chainBuilder = DraftEventChain.create(eventRegistry)
 
+			const answers: Record<string, unknown> = {}
+			for (const [index, { key }] of runtimeRequirements.entries()) answers[key] = checkedAnswers[index]
 			const { chain: eventChain, reply } = yield* chainHandlerFn(
-				{ payload, reads: queryResults },
+				{ payload, reads: queryResults, answers },
 				chainBuilder
 			)
 
