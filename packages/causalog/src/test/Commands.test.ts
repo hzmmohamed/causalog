@@ -6,6 +6,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
 
+import * as Actor from "../Actor.js"
 import * as Commands from "../Commands.js"
 import type { CommandDomainError, CommandInfrastructureError, RequirementFailed } from "../CommandBuilder.js"
 import { DraftEventChain } from "../DraftEventChain.js"
@@ -79,7 +80,7 @@ describe("Commands.run (AE08)", () => {
 			expect(again.all).toEqual(first.all)
 			expect(again.appended).toEqual([])
 			expect(again.position).toBe(first.position)
-		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+		}).pipe(Actor.provide(Actor.test(undefined)), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("fails with the refusal, typed", () =>
@@ -93,7 +94,7 @@ describe("Commands.run (AE08)", () => {
 			expect(typed).toMatchObject({ _tag: "RequirementFailed", requirementName: "NotOnLoan", errorTypeName: "BookOnLoan" })
 			const failed = refused as RequirementFailed
 			expect(failed.violations.map((violation) => violation.errorTypeName)).toEqual(["BookOnLoan"])
-		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+		}).pipe(Actor.provide(Actor.test(undefined)), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("fails with an input that does not decode", () =>
@@ -101,6 +102,6 @@ describe("Commands.run (AE08)", () => {
 			const { mary } = yield* seed
 			const refused = yield* Effect.flip(Commands.run(LoanBook, { book: mary, member: mary }))
 			expect(refused._tag).toBe("SchemaError")
-		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+		}).pipe(Actor.provide(Actor.test(undefined)), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })
