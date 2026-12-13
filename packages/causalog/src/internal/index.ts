@@ -97,6 +97,6 @@ export type {
 	RequirementMetadata,
 } from "../CommandRegistry.js"
 export { queryKit, type QueryKit } from "../Query.js"
-export type { FoldKit } from "../Fold.js"
+export { foldKit, type FoldKit } from "../Fold.js"
 export * as QueryRegistry from "../QueryRegistry.js"
 export { ErrorCatalogue, type ErrorCatalogueEntry, type ErrorLayer } from "../ErrorCatalogue.js"

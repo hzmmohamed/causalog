@@ -106,19 +106,25 @@ export const courierName = (actor: Actor.Value<{ readonly name: string }>): stri
 const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(company)
 
 // ============================================================================
-// Queries: sources computed from parameters, and a fold. Every one is a `list` or an `exists`, so each is
-// order-independent by construction. The queries requirements are over give their sources as a template
-// (`{ template: (p) => … }`, QL05): the parameter only goes where an id goes, so what a command pins through
-// them is read from the template without running the command (`Footprint.of`). The others keep the function
-// form, which is probed.
+// Queries: sources computed from parameters, and a fold. Four of the six folds are reducers
+// (`docs/architecture/reducers.md` §7.3): data, answered by one SQL statement on Postgres and SQLite and in
+// process on memory, order-independent by their laws. The two timelines stay lists. The queries requirements are
+// over give their sources as a template (`{ template: (p) => … }`, QL05): the parameter only goes where an id
+// goes, so what a command pins through them is read from the template without running the command
+// (`Footprint.of`). The others keep the function form, which is probed.
 // ============================================================================
 
-/** A package's assignments: more than one would break `OneAssignmentPerPackage`. */
+/** A package's assignments, and the latest one: more than one would break `OneAssignmentPerPackage`. */
 export const CurrentAssignment = Query.make("CurrentAssignment", {
 	description: "Who a package is assigned to.",
 	params: { pkg: Id("PackageRegistered") },
 	sources: { template: (p) => Filter.tag("PackageAssigned").tracesTo(p.pkg, { via: "package" }) },
-	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.parents.courier })),
+	fold: (f) =>
+		f.all({
+			assignments: f.count(),
+			assignment: f.latest("PackageAssigned", "id"),
+			courier: f.latest("PackageAssigned", "parents.courier"),
+		}),
 	bound: { events: 100 },
 })
 
@@ -177,18 +183,9 @@ export const PackageTimeline = Query.make("PackageTimeline", {
 	bound: { events: 10_000 },
 })
 
-/** A case event, as the case queries list it: an opening, or the resolution of a case. */
-export type CaseEntry = { readonly opened: string } | { readonly resolved: string }
-
-/** The cases still open in a list of case entries. */
-export const openCases = (entries: ReadonlyArray<CaseEntry>): ReadonlyArray<string> => {
-	const resolved = new Set(entries.flatMap((entry) => ("resolved" in entry ? [entry.resolved] : [])))
-	return entries.flatMap((entry) => ("opened" in entry && !resolved.has(entry.opened) ? [entry.opened] : []))
-}
-
-/** The cases about a scan, opened and resolved (`openCases` gives the open ones). */
+/** The cases opened about a scan and not resolved: an anti-join of the openings and the resolutions. */
 export const CasesAboutScan = Query.make("CasesAboutScan", {
-	description: "The cases opened about a scan.",
+	description: "The open cases about a scan.",
 	params: { scan: Id("PackageScanned") },
 	sources: {
 		template: (p) =>
@@ -197,22 +194,20 @@ export const CasesAboutScan = Query.make("CasesAboutScan", {
 				Filter.tag("CaseResolved").tracesTo(p.scan, { via: "case.about" })
 			),
 	},
-	fold: (f) =>
-		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
+	fold: (f) => f.set("CaseOpened", "id").exclude("CaseResolved", "case"),
 	bound: { events: 1_000 },
 })
 
-/** The cases about packages scanned on the shifts of a depot's couriers (`openCases` gives the open ones). */
+/** The open cases about packages scanned on the shifts of a depot's couriers. */
 export const CasesByDepot = Query.make("CasesByDepot", {
-	description: "The cases about a depot's scans.",
+	description: "The open cases about a depot's scans.",
 	params: { depot: Id("DepotOpened") },
 	sources: ({ depot }) =>
 		Filter.or(
 			Filter.tag("CaseOpened").tracesTo(depot, { via: "about.shift.courier.depot" }),
 			Filter.tag("CaseResolved").tracesTo(depot, { via: "case.about.shift.courier.depot" })
 		),
-	fold: (f) =>
-		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
+	fold: (f) => f.set("CaseOpened", "id").exclude("CaseResolved", "case"),
 	bound: { events: 10_000 },
 })
 
@@ -231,13 +226,13 @@ export const CaseResolution = Query.make("CaseResolution", {
 
 export const PackageIsUnassigned = Requirement.make("PackageIsUnassigned", {
 	over: CurrentAssignment,
-	holds: (assignments) => assignments.length === 0,
+	holds: ({ assignments }) => assignments === 0,
 	otherwise: refuse("PackageAlreadyAssigned", "This package is already assigned to a courier."),
 })
 
 export const NoOpenCase = Requirement.make("NoOpenCase", {
 	over: CasesAboutScan,
-	holds: (entries) => openCases(entries).length === 0,
+	holds: (open) => open.length === 0,
 	otherwise: refuse("CaseAlreadyOpen", "This scan already has an open case."),
 })
 
@@ -336,7 +331,7 @@ export const ResolveCase = Command.make("ResolveCase", {
 export const OneAssignmentPerPackage = Rule.always("OneAssignmentPerPackage", {
 	over: CurrentAssignment,
 	forEach: "PackageRegistered",
-	holds: (assignments) => assignments.length <= 1,
+	holds: ({ assignments }) => assignments <= 1,
 	underMerge: "needsCoordination",
 })
 
@@ -344,7 +339,7 @@ export const OneAssignmentPerPackage = Rule.always("OneAssignmentPerPackage", {
 export const OneOpenCasePerScan = Rule.always("OneOpenCasePerScan", {
 	over: CasesAboutScan,
 	forEach: "PackageScanned",
-	holds: (entries) => openCases(entries).length <= 1,
+	holds: (open) => open.length <= 1,
 	underMerge: "needsCoordination",
 })
 

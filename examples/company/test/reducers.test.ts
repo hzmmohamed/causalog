@@ -1,5 +1,6 @@
-// QL02's spike: the company's query folds rewritten as reducers (`docs/architecture/reducers.md` §7.3), checked on
-// generated histories (V01's generator, the memory store) against the folds `Company.ts` declares today.
+// QL02's spike, kept by QL03a: the company's query folds as reducers (`docs/architecture/reducers.md` §7.3), checked
+// on generated histories (V01's generator, the memory store) against the list folds `Company.ts` declared before
+// QL03a (copied below as the baseline), and `Queries.run` of `Company.ts`'s reducer queries against both.
 //
 // For every history and every parameter value a query can take in it:
 //
@@ -13,27 +14,18 @@
 // their logical time, so a child may claim to be older than its parent (nothing refuses that: §5.4), and arrival
 // orders deliver older events after newer ones.
 //
-// The kit is internal (`packages/causalog/src/internal/Reducers.ts`, reached by path: no entry point
-// exports it until QL03a).
+// The triples are read from the folds with the internal entry's `tripleOf`.
 import { DateTime, Effect, Option, Stream } from "effect"
 import * as fc from "fast-check"
-import { EventStore, Model, Queries } from "causalog"
-import type { StoredEvent } from "causalog"
+import { EventStore, Model, Queries, ReducerValueNotInteger } from "causalog"
+import type { AnswerOfReducer, Fold, StoredEvent } from "causalog"
+import { compareCodePoints, foldKit, runBatched, stateOf, tripleOf } from "causalog/internal"
+import type { Triple } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { History, Orders } from "@causalog/testing/laws"
 import { beforeAll, describe, expect, it } from "vitest"
 
-import * as R from "../../../packages/causalog/src/internal/Reducers.ts"
-import {
-	CaseResolution,
-	CasesAboutScan,
-	CasesByDepot,
-	company,
-	CurrentAssignment,
-	openCases,
-	PackageTimeline,
-} from "../src/Company.ts"
-import type { CaseEntry } from "../src/Company.ts"
+import { CaseResolution, CasesAboutScan, CasesByDepot, company, CurrentAssignment, PackageTimeline } from "../src/Company.ts"
 
 type Company = typeof company
 type Ev<T extends keyof Company["events"] & string = keyof Company["events"] & string> = StoredEvent<Company, T>
@@ -44,23 +36,71 @@ const PER_QUERY = 500
 const SEED = 20261213
 
 // ============================================================================
-// The reducer forms (§7.3)
+// The reducer forms (§7.3), and the list folds they replaced
 // ============================================================================
 
-const assignment = R.reducerKit<Ev<"PackageAssigned">>()
-/** CurrentAssignment: how many assignments, and the latest one's courier. */
-const CurrentAssignmentR = assignment.all({
-	assignments: assignment.count(),
-	courier: assignment.latest("PackageAssigned", "parents.courier"),
+/** The kit's triples and engines, under the names the spike used. */
+const R = {
+	reducerKit: <E>() => foldKit<E>(),
+	triple: <A>(fold: Fold<A, never>): Triple<A> => tripleOf(fold as never) as Triple<A>,
+	stateOf,
+	runBatched,
+	compareCodePoints,
+	run: <A>(triple: Triple<A>, events: Iterable<Ev>, ctx: { readonly lookup?: (id: string) => Ev | undefined } = {}): A =>
+		triple.answer(stateOf(triple, events, ctx)),
+}
+
+/** A case event, as the list folds gave it: an opening, or the resolution of a case. */
+type CaseEntry = { readonly opened: string } | { readonly resolved: string }
+
+/** The cases still open in a list of case entries (what the callers computed before QL03a). */
+const openCases = (entries: ReadonlyArray<CaseEntry>): ReadonlyArray<string> => {
+	const resolved = new Set(entries.flatMap((entry) => ("resolved" in entry ? [entry.resolved] : [])))
+	return entries.flatMap((entry) => ("opened" in entry && !resolved.has(entry.opened) ? [entry.opened] : []))
+}
+
+const baseline = Model.kit(company)
+const CurrentAssignmentList = baseline.Query.make("CurrentAssignment", {
+	description: "Who a package is assigned to.",
+	params: { pkg: baseline.Id("PackageRegistered") },
+	sources: (p) => baseline.Filter.tag("PackageAssigned").tracesTo(p.pkg, { via: "package" }),
+	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.parents.courier })),
 })
+const CasesAboutScanList = baseline.Query.make("CasesAboutScan", {
+	description: "The cases opened about a scan.",
+	params: { scan: baseline.Id("PackageScanned") },
+	sources: (p) =>
+		baseline.Filter.or(
+			baseline.Filter.tag("CaseOpened").tracesTo(p.scan, { via: "about" }),
+			baseline.Filter.tag("CaseResolved").tracesTo(p.scan, { via: "case.about" })
+		),
+	fold: (f) =>
+		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
+})
+const CasesByDepotList = baseline.Query.make("CasesByDepot", {
+	description: "The cases about a depot's scans.",
+	params: { depot: baseline.Id("DepotOpened") },
+	sources: ({ depot }) =>
+		baseline.Filter.or(
+			baseline.Filter.tag("CaseOpened").tracesTo(depot, { via: "about.shift.courier.depot" }),
+			baseline.Filter.tag("CaseResolved").tracesTo(depot, { via: "case.about.shift.courier.depot" })
+		),
+	fold: (f) =>
+		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
+})
+
+/** CurrentAssignment: how many assignments, and the latest one and its courier (`Company.ts`'s fold). */
+const CurrentAssignmentF = CurrentAssignment.fold
+const CurrentAssignmentR = R.triple(CurrentAssignmentF)
 
 const cases = R.reducerKit<Ev<"CaseOpened" | "CaseResolved">>()
 /** CasesAboutScan and CasesByDepot: the open cases, an anti-join. */
-const OpenCasesR = cases.set("CaseOpened", "id").exclude("CaseResolved", "case")
+const OpenCasesF = cases.set("CaseOpened", "id").exclude("CaseResolved", "case")
+const OpenCasesR = R.triple(OpenCasesF)
 
-const resolution = R.reducerKit<Ev<"CaseResolved">>()
-/** CaseResolution: as today. */
-const CaseResolutionR = resolution.exists()
+/** CaseResolution: as before, `exists()`. */
+const CaseResolutionF = CaseResolution.fold
+const CaseResolutionR = R.triple(CaseResolutionF)
 
 /** Not a company query: the open cases per package, over every case event, to exercise `groupBy`. */
 const perPackage = cases.all({
@@ -68,28 +108,32 @@ const perPackage = cases.all({
 	opened: cases.count("CaseOpened"),
 	lastReason: cases.latest("CaseOpened", "payload.reason"),
 })
-const OpenCasesByPackageR = cases.groupBy(
+const OpenCasesByPackageR = R.triple(cases.groupBy(
 	"PackageRegistered",
 	{ CaseOpened: "about.assignment.package", CaseResolved: "case.about.assignment.package" },
 	perPackage
-)
+))
 /** The same, with the revoker given no path: the note's §2.2 says a revoker needs none. */
-const OpenCasesByPackageNoRevokerPathR = cases.groupBy(
+const OpenCasesByPackageNoRevokerPathR = R.triple(cases.groupBy(
 	"PackageRegistered",
 	{ CaseOpened: "about.assignment.package" },
 	perPackage
-)
+))
 
 // Compile-time: the answers are typed by the selected fields.
 type Expect<T extends true> = T
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 export type _TypeChecks = [
-	Expect<Same<R.AnswerOfReducer<typeof CaseResolutionR>, boolean>>,
-	Expect<Same<R.AnswerOfReducer<typeof OpenCasesR>, ReadonlyArray<Ev<"CaseOpened">["id"]>>>,
+	Expect<Same<AnswerOfReducer<typeof CaseResolutionF>, boolean>>,
+	Expect<Same<AnswerOfReducer<typeof OpenCasesF>, ReadonlyArray<Ev<"CaseOpened">["id"]>>>,
 	Expect<
 		Same<
-			R.AnswerOfReducer<typeof CurrentAssignmentR>,
-			{ readonly assignments: number; readonly courier: Option.Option<Ev<"PackageAssigned">["parents"]["courier"]> }
+			AnswerOfReducer<typeof CurrentAssignmentF>,
+			{
+				readonly assignments: number
+				readonly assignment: Option.Option<Ev<"PackageAssigned">["id"]>
+				readonly courier: Option.Option<Ev<"PackageAssigned">["parents"]["courier"]>
+			}
 		>
 	>,
 ]
@@ -117,7 +161,10 @@ interface Realised {
 interface QueryRun {
 	readonly query: string
 	readonly params: unknown
+	/** The baseline's answer (the list fold before QL03a, or the query itself when it did not change). */
 	readonly value: unknown
+	/** `Company.ts`'s query's answer, through `Queries.run`. */
+	readonly reducer: unknown
 	readonly sources: ReadonlyArray<Ev>
 }
 
@@ -131,11 +178,11 @@ const skewed = (plan: History.HistoryPlan, skew: ReadonlyArray<number>): History
 
 /** The company's queries, with the parameter values a history offers each. */
 const queryRuns = [
-	{ query: CurrentAssignment, tag: "PackageRegistered", param: "pkg" },
-	{ query: PackageTimeline, tag: "PackageRegistered", param: "pkg" },
-	{ query: CasesAboutScan, tag: "PackageScanned", param: "scan" },
-	{ query: CasesByDepot, tag: "DepotOpened", param: "depot" },
-	{ query: CaseResolution, tag: "CaseOpened", param: "case" },
+	{ query: CurrentAssignmentList, current: CurrentAssignment, tag: "PackageRegistered", param: "pkg" },
+	{ query: PackageTimeline, current: PackageTimeline, tag: "PackageRegistered", param: "pkg" },
+	{ query: CasesAboutScanList, current: CasesAboutScan, tag: "PackageScanned", param: "scan" },
+	{ query: CasesByDepotList, current: CasesByDepot, tag: "DepotOpened", param: "depot" },
+	{ query: CaseResolution, current: CaseResolution, tag: "CaseOpened", param: "case" },
 ] as const
 
 const realise = (plan: History.HistoryPlan): Realised =>
@@ -147,14 +194,15 @@ const realise = (plan: History.HistoryPlan): Realised =>
 			const byId = new Map(all.map((e) => [e.id as string, e]))
 			const events = ids.map((id) => byId.get(id) as Ev)
 			const runs: Array<QueryRun> = []
-			for (const { query, tag, param } of queryRuns) {
+			for (const { query, current, tag, param } of queryRuns) {
 				for (const event of events) {
 					if (event.tag !== tag) continue
 					const params = { [param]: event.id } as never
 					const value = (yield* Queries.run(query as never, params)).value
+					const reducer = (yield* Queries.run(current as never, params)).value
 					const read = yield* store.query((query.sources as (p: unknown) => never)(params))
 					const sources = Array.from(yield* Stream.runCollect(read)) as Array<Ev>
-					runs.push({ query: query.name, params, value, sources })
+					runs.push({ query: query.name, params, value, reducer, sources })
 				}
 			}
 			const at = (e: Ev) => DateTime.toEpochMillis(e.occurredAt)
@@ -245,13 +293,13 @@ const coverage = (): Coverage => ({ checks: 0, orders: 0, folds: 0, exhaustive: 
  */
 const checkIncremental = <A>(
 	name: string,
-	reducer: R.Triple<A>,
+	reducer: Triple<A>,
 	h: Realised,
 	sources: ReadonlyArray<Ev>,
 	expected: unknown,
 	cov: Coverage
 ): void => {
-	const ctx: R.ReducerContext = { lookup: (id) => h.byId.get(id) }
+	const ctx = { lookup: (id: string) => h.byId.get(id) }
 	const index = new Map(h.ids.map((id, i) => [id, i]))
 	const seen = sources.map((e) => index.get(e.id) as number).sort((a, b) => a - b)
 	const local = projected(h, seen)
@@ -310,7 +358,7 @@ describe("QL02: the company's folds as reducers", () => {
 		expect(withCases).toBeGreaterThan(HISTORIES / 10)
 	})
 
-	it("CurrentAssignment: all({ assignments: count(), courier: latest(PackageAssigned, parents.courier) })", () => {
+	it("CurrentAssignment: all({ assignments: count(), assignment: latest(PackageAssigned, id), courier: latest(PackageAssigned, parents.courier) })", () => {
 		const cov = coverage()
 		let twoOrMore = 0
 		for (const { h, run } of runsOf("CurrentAssignment")) {
@@ -319,9 +367,11 @@ describe("QL02: the company's folds as reducers", () => {
 			// §7.3's mapping: the count is the list's length, the courier the last one's (the list is in stamp order).
 			const expected = {
 				assignments: list.length,
+				assignment: list.length === 0 ? Option.none() : Option.some(list[list.length - 1].id),
 				courier: list.length === 0 ? Option.none() : Option.some(list[list.length - 1].courier),
 			}
 			expect(same(R.run(CurrentAssignmentR, run.sources), expected)).toBe(true)
+			expect(same(run.reducer, expected)).toBe(true)
 			checkIncremental("CurrentAssignment", CurrentAssignmentR, h, run.sources, expected, cov)
 		}
 		console.log(`QL02 CurrentAssignment: ${historiesOf("CurrentAssignment")} histories, ${JSON.stringify(cov)}, ${twoOrMore} with two or more assignments`)
@@ -341,6 +391,7 @@ describe("QL02: the company's folds as reducers", () => {
 				if (expected.length > 0) open++
 				if (entries.some((entry) => "resolved" in entry)) resolved++
 				expect(same(R.run(OpenCasesR, run.sources), expected)).toBe(true)
+				expect(same(run.reducer, expected)).toBe(true)
 				checkIncremental(query, OpenCasesR, h, run.sources, expected, cov)
 				// The witness names every resolved case and its resolution.
 				const witness = OpenCasesR.witness(R.stateOf(OpenCasesR, run.sources))
@@ -430,7 +481,7 @@ describe("QL02: the reducer kit", () => {
 
 	it("refuses a sum over a non-integer", () => {
 		const kit = R.reducerKit<Ev<"ShiftStarted">>()
-		const sum = kit.sum("ShiftStarted", "payload.everySeconds")
+		const sum = R.triple(kit.sum("ShiftStarted", "payload.everySeconds"))
 		const shift = (everySeconds: number) =>
 			({
 				tag: "ShiftStarted",
@@ -440,6 +491,6 @@ describe("QL02: the reducer kit", () => {
 				parents: { courier: "c" },
 			}) as unknown as Ev<"ShiftStarted">
 		expect(R.run(sum, [shift(2), shift(3)])).toBe(5)
-		expect(() => R.run(sum, [shift(1.5)])).toThrow(R.ReducerValueNotInteger)
+		expect(() => R.run(sum, [shift(1.5)])).toThrow(ReducerValueNotInteger)
 	})
 })

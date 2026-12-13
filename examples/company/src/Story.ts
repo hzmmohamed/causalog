@@ -5,11 +5,11 @@
  *
  * The ids are content addresses and the clock is stopped per call, so the snapshots are the same on every run.
  */
-import { DateTime, Effect, Result, Stream } from "effect"
+import { DateTime, Effect, Option, Result, Stream } from "effect"
 import { EventStore, Model, Queries } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { CasesByDepot, company, CurrentAssignment, openCases, PackageTimeline, Scans } from "./Company.ts"
+import { CasesByDepot, company, CurrentAssignment, PackageTimeline, Scans } from "./Company.ts"
 import { runCall, steps } from "./Day.ts"
 import type { Call, Ids } from "./Day.ts"
 
@@ -203,13 +203,13 @@ const answer = (ids: Ids, byId: ReadonlyMap<string, Stored>) =>
 		const depot = ids["depot"]
 		const nameOf = (id: string) => String(byId.get(id)?.payload["name"] ?? "")
 		const atOf = (id: string) => timeOf(byId.get(id)?.occurredAt ?? "")
-		const cases = depot === undefined ? [] : (yield* Queries.run(CasesByDepot, { depot: depot as never })).value
-		if (pkg === undefined) return { openCases: openCases(cases).length, scans: [], timeline: [], assignment: [] }
+		const open = depot === undefined ? [] : (yield* Queries.run(CasesByDepot, { depot: depot as never })).value
+		if (pkg === undefined) return { openCases: open.length, scans: [], timeline: [], assignment: [] }
 		const scans = (yield* Queries.run(Scans, { pkg: pkg as never })).value
 		const timeline = (yield* Queries.run(PackageTimeline, { pkg: pkg as never })).value
 		const assignment = (yield* Queries.run(CurrentAssignment, { pkg: pkg as never })).value
 		return {
-			openCases: openCases(cases).length,
+			openCases: open.length,
 			scans: scans.map((scan) => ({ ...scan, time: atOf(scan.id) })),
 			timeline: timeline.map((entry): TimelineLine => {
 				const time = timeOf(entry.occurredAt)
@@ -226,7 +226,10 @@ const answer = (ids: Ids, byId: ReadonlyMap<string, Stored>) =>
 						return { time, kind: entry.kind, text: `Case resolved: ${entry.outcome}` }
 				}
 			}),
-			assignment: assignment.map((a) => ({ id: a.id, courier: nameOf(a.courier) })),
+			assignment: Option.match(Option.all({ id: assignment.assignment, courier: assignment.courier }), {
+				onNone: () => [],
+				onSome: (a) => [{ id: a.id as string, courier: nameOf(a.courier) }],
+			}),
 		} satisfies QueryAnswers
 	})
 

@@ -255,6 +255,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@effect/sql-sqlite-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -264,6 +267,9 @@ importers:
       fast-check:
         specifier: ^4.3.0
         version: 4.10.2
+      @causalog/sqlite:
+        specifier: workspace:*
+        version: link:../../packages/sqlite
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

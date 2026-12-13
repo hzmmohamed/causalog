@@ -627,28 +627,30 @@ with the greatest `(e.occurredAt, e.id)`"), as a user-defined aggregate would be
 in the study's "drop" table for authoring; in the printout it appears only where it means exactly an `Option`
 reducer.
 
-### 7.2 The company queries as written today
+### 7.2 The company queries as written since QL03a
 
-`examples/company/src/Company.ts:94-201`; every fold there is a `list` or an `exists`. This is the text
-`Query.describe` prints, character for character: `examples/company/test/describe.test.ts` reads each block below
-and compares. A long `UNION` leg stays on one line (QL07 changed this note: its first draft wrapped the longest
-legs by hand, which a printer does not do).
+`examples/company/src/Company.ts:96-201`: four folds are reducers (§7.3), the two timelines lists. This is the
+text `Query.describe` prints, character for character: `examples/company/test/describe.test.ts` reads each block
+below and compares. A long `UNION` leg stays on one line (QL07 changed this note: its first draft wrapped the
+longest legs by hand, which a printer does not do). QL03a changed the four reducer blocks: before it, every fold
+here was a `list` or an `exists` and printed as `RETURN e ORDER BY …`.
 
-**CurrentAssignment** (`:94-100`)
+**CurrentAssignment** (`:98-109`)
 
 ```cypher
-MATCH (e:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg})
-RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
+MATCH (e:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}), (e)-[:courier]->(courier)
+RETURN count(e) AS assignments, latest(e.id) AS assignment, latest(courier.id) AS courier
+// latest(x), first(x): x of the row with the greatest, least (e.occurredAt, e.id)
 ```
 
-**Scans** (`:103-110`)
+**Scans** (`:112-119`)
 
 ```cypher
 MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg})
 RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 ```
 
-**PackageTimeline** (`:121-155`)
+**PackageTimeline** (`:130-164`)
 
 ```cypher
 CALL {
@@ -661,24 +663,24 @@ CALL {
 RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 ```
 
-**CasesAboutScan** (`:167-178`)
+**CasesAboutScan** (`:167-179`)
 
 ```cypher
 CALL {
   MATCH (e:CaseOpened)-[:about]->(:PackageScanned {id: $scan}) RETURN e
   UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned {id: $scan}) RETURN e
 }
-RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
+RETURN collect(DISTINCT CASE WHEN e:CaseOpened AND NOT EXISTS { (:CaseResolved)-[:case]->(e) } THEN e.id END)
 ```
 
-**CasesByDepot** (`:181-192`)
+**CasesByDepot** (`:182-192`)
 
 ```cypher
 CALL {
   MATCH (e:CaseOpened)-[:about]->(:PackageScanned)-[:shift]->(:ShiftStarted)-[:courier]->(:CourierOnboarded)-[:depot]->(:DepotOpened {id: $depot}) RETURN e
   UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned)-[:shift]->(:ShiftStarted)-[:courier]->(:CourierOnboarded)-[:depot]->(:DepotOpened {id: $depot}) RETURN e
 }
-RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
+RETURN collect(DISTINCT CASE WHEN e:CaseOpened AND NOT EXISTS { (:CaseResolved)-[:case]->(e) } THEN e.id END)
 ```
 
 **CaseResolution** (`:195-201`)
@@ -696,27 +698,16 @@ rules over them change with them.
 
 | Query | Reducer fold | Fits? | The caller then reads |
 |---|---|---|---|
-| CurrentAssignment | `f.all({ assignments: f.count(), courier: f.latest("PackageAssigned", "parents.courier") })` | yes | `assignments === 0` (requirement), `<= 1` (rule) |
+| CurrentAssignment | `f.all({ assignments: f.count(), courier: f.latest("PackageAssigned", "parents.courier") })` (QL03a adds `assignment: f.latest("PackageAssigned", "id")`, which the company's story shows) | yes | `assignments === 0` (requirement), `<= 1` (rule) |
 | Scans | `list` as today | a list, not `reduce` | — |
 | PackageTimeline | `list` as today | a list | — |
 | CasesAboutScan | `f.set("CaseOpened", "id").exclude("CaseResolved", "case")` (the open cases) | yes: `openCases` becomes the anti-join | `open.length === 0`, `<= 1` |
 | CasesByDepot | as CasesAboutScan | yes | as above |
 | CaseResolution | `f.exists()` as today | yes (already) | unchanged |
 
-Printed, two of them:
-
-```cypher
-// CurrentAssignment, as reducers
-MATCH (e:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}), (e)-[:courier]->(courier)
-RETURN count(e) AS assignments, latest(courier.id) AS courier
-
-// CasesAboutScan, as reducers
-CALL {
-  MATCH (e:CaseOpened)-[:about]->(:PackageScanned {id: $scan}) RETURN e
-  UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned {id: $scan}) RETURN e
-}
-RETURN collect(DISTINCT CASE WHEN e:CaseOpened AND NOT EXISTS { (:CaseResolved)-[:case]->(e) } THEN e.id END) AS open
-```
+Printed, they are §7.2's blocks since QL03a. Two details differ from this section's first sketch: a reducer that
+is the whole fold (CasesAboutScan's `set`) prints with no alias, as `exists()` always did; and a fold using
+`latest` or `first` ends with the one-line legend of §7.1 (open point O7).
 
 In CasesAboutScan the revoker's leaf (`CaseResolved` tracing to the scan by `case.about`) is implied by the edge
 `(:CaseResolved)-[:case]->(e)` and `e`'s own leaf, so the braces carry no conditions. Four of six fit reducers,
