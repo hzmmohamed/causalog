@@ -53,7 +53,7 @@ describePg("Postgres store", () => {
 
 			const tooNew = yield* Effect.flip(Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store({ migrate: false }))))
 			expect(tooNew).toBeInstanceOf(StoreLayoutTooNew)
-			expect(tooNew).toMatchObject({ recorded: 4, known: 3 })
+			expect(tooNew).toMatchObject({ recorded: 5, known: 4 })
 
 			// At an older layout a reader waits for an owner to migrate instead.
 			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '0' WHERE key = 'layout_version'`
