@@ -103,6 +103,7 @@
 		"@types/node": "^24.0.0",
 		"@types/pg": "^8.23.1",
 		"effect": "4.2.1",
+		"effect-qb": "0.26.1",
 		"effect-wide-event": "^0.3.0",
 		"fast-check": "^4.3.0",
 		"pg": "^8.16.3",
