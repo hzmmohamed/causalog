@@ -44,8 +44,8 @@ import type {
 import { appliedLogDdl, appliedLogName } from "./statements/Delta.js"
 import { commentLiteral, literal, qualified, quoteIdent } from "./SqlText.js"
 import { orderViews } from "./Lint.js"
-import { normaliseExpression, qualifiedIndex } from "./Parse.js"
-import type { DdlParseError } from "./Parse.js"
+import type { DdlParseError } from "./Ast.js"
+import { normaliseExpression, qualifiedIndex as parsedQualifiedIndex } from "./ParseLazy.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
 
@@ -288,6 +288,24 @@ const columnPlan = (
 
 const keyText = (keys: ReadonlyArray<string>) => keys.join(",")
 
+/**
+ * A declared index as the statement the diff runs outside its transaction
+ * (`CONCURRENTLY` unless `concurrently` is false, `IF NOT EXISTS`, the table
+ * qualified). An effect-qb index (QL06) has plain columns and is written from
+ * its model, since effect-qb renders neither `CONCURRENTLY` nor a schema the
+ * projector binds at run time; a DDL string is parsed and rewritten.
+ */
+const qualifiedIndex = (
+	index: IndexModel,
+	schema: string,
+	options: { readonly concurrently: boolean }
+): Effect.Effect<string, DdlParseError> =>
+	index.source === "effect-qb"
+		? Effect.succeed(
+				`CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${options.concurrently ? "CONCURRENTLY " : ""}IF NOT EXISTS ${quoteIdent(index.name)} ON ${qualified(schema, index.table)} USING ${index.method} (${Arr.map(index.columns, quoteIdent).join(", ")})`
+			)
+		: parsedQualifiedIndex(index.text, schema, options)
+
 const tablePlan = (
 	schema: string,
 	declaration: ProjectorDeclaration,
@@ -457,11 +475,11 @@ const indexPlan = (
 					phase: "concurrent",
 					kind: "create",
 					object: `index ${index.name}`,
-					sql: yield* qualifiedIndex(index.text, schema, { concurrently: true }),
+					sql: yield* qualifiedIndex(index, schema, { concurrently: true }),
 					index: {
 						name: index.name,
 						table: index.table,
-						plain: yield* qualifiedIndex(index.text, schema, { concurrently: false }),
+						plain: yield* qualifiedIndex(index, schema, { concurrently: false }),
 					},
 				}
 				return Option.isSome(present)
