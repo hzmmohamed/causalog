@@ -1,5 +1,5 @@
-// docs-site/guide/install.md: the packages the page installs bring every peer dependency they need, and the first
-// program of the page (`src/first.ts`: an empty registry on the memory store) runs.
+// docs-site/guide/install.md: the packages the page installs bring every required peer dependency they need, and
+// the first program of the page (`src/first.ts`: an empty registry on the memory store) runs.
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
@@ -20,6 +20,7 @@ const manifestOf = (dir: string) =>
 	JSON.parse(readFileSync(join(root, "packages", dir, "package.json"), "utf8")) as {
 		readonly name: string
 		readonly peerDependencies?: Record<string, string>
+		readonly peerDependenciesMeta?: Record<string, { readonly optional?: boolean }>
 	}
 
 describe("install", () => {
@@ -31,7 +32,11 @@ describe("install", () => {
 		for (const dir of ours) {
 			const manifest = manifestOf(dir)
 			if (!names.includes(manifest.name)) continue
-			for (const peer of Object.keys(manifest.peerDependencies ?? {})) expect(names, `${manifest.name} needs ${peer}`).toContain(peer)
+			// An optional peer (effect-qb for the core, QL06) is installed only by whoever uses it.
+			const required = Object.keys(manifest.peerDependencies ?? {}).filter(
+				(peer) => manifest.peerDependenciesMeta?.[peer]?.optional !== true
+			)
+			for (const peer of required) expect(names, `${manifest.name} needs ${peer}`).toContain(peer)
 		}
 	})
 
