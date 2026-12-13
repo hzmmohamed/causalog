@@ -203,6 +203,111 @@ describe("key-value store: layout and reopening", () => {
 	)
 })
 
+// The instance id lives in the layout meta key (`meta:instance`); a restore
+// is a new instance (`docs/architecture/operations.md` §1), so every position
+// and context issued before it is foreign to the restored store (T27d).
+describe("key-value store: instance id", () => {
+	/** The backing's every key, copied into a fresh memory backing: a snapshot restored. */
+	const restore = (from: ListenableKeyValueStore, newInstance: boolean) => {
+		const to = ListenableKeyValueStore.memory()
+		for (const key of from.keys("")) to.set(key, from.get(key)!)
+		if (newInstance) to.set("causalog:meta:instance", "restored-0123456789abcdef")
+		return to
+	}
+	const append = (name: string) =>
+		Effect.flatMap(EventStore, (store) =>
+			store.append(DraftEventChain.create(registry).add({ tag: "Thing", payload: { name }, backlinks: {} }))
+		)
+
+	const before = (store: ListenableKeyValueStore) =>
+		Effect.gen(function* () {
+			const events = yield* EventStore
+			const appended = yield* events.append(
+				DraftEventChain.create(registry).add("thing", { tag: "Thing", payload: { name: "before" }, backlinks: {} })
+			)
+			const filters = { things }
+			const context = yield* events.captureContext(filters)
+			return { appended, context }
+		}).pipe(Effect.provide(Kv.layer(registry, { store })))
+
+	it.effect("a restore under a new instance id refuses the positions and contexts issued before it", () =>
+		Effect.gen(function* () {
+			const original = ListenableKeyValueStore.memory()
+			const issued = yield* before(original)
+			const restored = restore(original, true)
+
+			yield* Effect.gen(function* () {
+				const events = yield* EventStore
+				const read = yield* events.query(things, { upTo: issued.appended.position }).pipe(Effect.flip)
+				expect(read._tag).toBe("PositionFromAnotherInstance")
+				const count = yield* events.count(things, { upTo: issued.appended.position }).pipe(Effect.flip)
+				expect(count._tag).toBe("PositionFromAnotherInstance")
+				yield* append("after")
+				const stale = yield* events
+					.append(
+						DraftEventChain.create(registry).add({
+							tag: "Thing",
+							payload: { name: "against the old context" },
+							backlinks: {},
+						}),
+						{ validatedAgainst: issued.context }
+					)
+					.pipe(Effect.flip)
+				expect(stale._tag).toBe("PositionFromAnotherInstance")
+				// A fresh position reads every event, the restored ones included.
+				const filters = { things }
+				const now = yield* events.captureContext(filters)
+				const names = Array.from(yield* Stream.runCollect(yield* events.query(things, { upTo: now.at }))).map(
+					(e) => e.payload.name
+				)
+				expect(names).toEqual(["before", "after"])
+			}).pipe(Effect.provide(Kv.layer(registry, { store: restored })))
+		})
+	)
+
+	it.effect("the same backing reopened keeps its instance id: its positions and contexts still hold", () =>
+		Effect.gen(function* () {
+			const store = ListenableKeyValueStore.memory()
+			const issued = yield* before(store)
+			const instance = store.get("causalog:meta:instance")
+			expect(instance).toMatch(/^[0-9a-f]{32}$/)
+
+			yield* Effect.gen(function* () {
+				const events = yield* EventStore
+				expect(yield* events.count(things, { upTo: issued.appended.position })).toBe(1)
+				// Nothing matched since the context: the append goes through.
+				yield* events.append(
+					DraftEventChain.create(registry).add({ tag: "Part", payload: { name: "x" }, backlinks: { thing: issued.appended.ids.thing } }),
+					{ validatedAgainst: issued.context }
+				)
+				// A match since the context: the append conflicts.
+				yield* append("later")
+				const conflict = yield* events
+					.append(DraftEventChain.create(registry).add({ tag: "Thing", payload: { name: "late" }, backlinks: {} }), {
+						validatedAgainst: issued.context,
+					})
+					.pipe(Effect.flip)
+				expect(conflict._tag).toBe("OptimisticLockError")
+			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			expect(store.get("causalog:meta:instance")).toBe(instance)
+		})
+	)
+
+	it.effect("two fresh backings mint different instance ids", () =>
+		Effect.gen(function* () {
+			const a = ListenableKeyValueStore.memory()
+			const issued = yield* before(a)
+			const b = ListenableKeyValueStore.memory()
+			yield* Layer.build(Kv.layer(registry, { store: b })).pipe(Effect.scoped)
+			expect(b.get("causalog:meta:instance")).not.toBe(a.get("causalog:meta:instance"))
+			const read = yield* Effect.flatMap(EventStore, (events) =>
+				Effect.flip(events.count(things, { upTo: issued.appended.position }))
+			).pipe(Effect.provide(Kv.layer(registry, { store: b })))
+			expect(read._tag).toBe("PositionFromAnotherInstance")
+		})
+	)
+})
+
 describe("key-value store: metrics", () => {
 	it.effect("reports a measured call, labelled", () =>
 		Effect.gen(function* () {
