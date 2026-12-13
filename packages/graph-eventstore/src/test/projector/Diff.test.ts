@@ -520,6 +520,29 @@ describe("Diff.plan", () => {
 			})
 	)
 
+	it.effect(
+		"a row view the server cannot render yet (its stored table lacks a column the plan adds) is replaced when its columns only grow",
+		() =>
+			Effect.gen(function* () {
+				const tags = yield* Declaration.declare([
+					Declaration.table("tags", ddl`CREATE TABLE tags (id TEXT PRIMARY KEY, label TEXT)`),
+				])
+				const base = yield* applied(tags)
+				const narrower: CatalogModel = {
+					...withTable(base, "tags__rows", (t) => ({
+						...t,
+						columns: Arr.filter(t.columns, (c) => c.name !== "label"),
+					})),
+					views: HashMap.modify(base.views, "tags", (v) => ({
+						...v,
+						columns: [{ name: "id", pgType: "text" }],
+					})),
+				}
+				const plan = yield* planOf(tags, narrower, renderedAs(narrower, { tags: Option.none() }))
+				expect(kinds(plan)).toEqual(["add column tags__rows.label", "replace view tags"])
+			})
+	)
+
 	it.effect("relations the declaration does not name are left alone and reported", () =>
 		Effect.gen(function* () {
 			const d = yield* declared

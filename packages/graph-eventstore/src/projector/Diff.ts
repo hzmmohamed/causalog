@@ -563,6 +563,7 @@ type ViewChange = "same" | "create" | "replace" | "rebuild"
 
 const viewChange = (
 	view: ViewModel,
+	tables: ReadonlyArray<TableModel>,
 	catalog: CatalogModel,
 	rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
 ): ViewChange =>
@@ -572,7 +573,16 @@ const viewChange = (
 			if (present.materialized !== view.materialized) return "rebuild"
 			if (view.materialized) return "same"
 			return Option.match(Option.flatten(HashMap.get(rendered, view.name)), {
-				onNone: () => "rebuild",
+				// A tombstoned table's row view cannot be rendered before the
+				// columns the plan adds to its stored table exist; it only ever
+				// appends them, so it is replaced in place while its present
+				// columns are a prefix of the table's.
+				onNone: () =>
+					Option.exists(Tombstone.rowViewColumns(view, tables), (names) =>
+						Arr.every(present.columns, (c, i) => names[i] === c.name)
+					)
+						? "replace"
+						: "rebuild",
 				onSome: (r) => {
 					const sameColumns = (n: number) =>
 						Arr.every(
@@ -618,7 +628,7 @@ const viewPlan = (
 		}),
 		onSuccess: (ordered) => {
 			const changes = HashMap.fromIterable(
-				Arr.map(ordered, (v) => [v.name, viewChange(v, catalog, rendered)] as const)
+				Arr.map(ordered, (v) => [v.name, viewChange(v, declaration.tables, catalog, rendered)] as const)
 			)
 			const existing = (v: ViewModel) => HashMap.has(catalog.views, v.name)
 			// Rebuilt: changed beyond appended columns, reading a reshaped table, or
