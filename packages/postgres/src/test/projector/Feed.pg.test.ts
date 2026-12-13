@@ -248,7 +248,7 @@ const seenDeclaration = [
 	Declaration.table(
 		"seen",
 		ddl`CREATE TABLE seen (id TEXT PRIMARY KEY, seq BIGINT NOT NULL, tag TEXT NOT NULL)`,
-		{ lww: ["row"] }
+		{ lww: ["row"], insertOnly: ["seq", "tag"] }
 	),
 ]
 

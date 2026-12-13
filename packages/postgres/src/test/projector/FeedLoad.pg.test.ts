@@ -121,6 +121,7 @@ const projectorOf = (i: number) =>
 		declaration: [
 			Declaration.table("seen", ddl`CREATE TABLE seen (id TEXT PRIMARY KEY, seq BIGINT NOT NULL)`, {
 				lww: ["row"],
+				insertOnly: ["seq"],
 			}),
 		],
 		handlers: Object.fromEntries(
