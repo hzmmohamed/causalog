@@ -218,7 +218,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					events: [{ id: loanId, tag: "BookLoaned", payload: {}, backlinks, occurredAt: DateTime.formatIso(occurredAt) }],
 				})
 				const [result] = yield* (yield* SyncServer).processBatch({ chains: [chain], deviceId: "newer-device" })
-				expect(Result.isSuccess(result!)).toBe(true)
+				expect(Result.isSuccess(result!.result)).toBe(true)
 				const loan = yield* store.getById(loanId as never)
 				expect([...loan.ancestors].sort()).toEqual([shelf.id, ids.member].sort())
 			})
