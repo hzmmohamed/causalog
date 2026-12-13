@@ -1,7 +1,11 @@
 /**
  * The emitter against Postgres (projector runtime plan P0.4), through the SQL
- * harness (P0.6): the combine property crossing into SQL, idempotence of a
+ * harness (P0.6): the Postgres table equals `ModelTable` (T36a) on histories
+ * that keep the creating-event rule and delete causally, idempotence of a
  * replayed batch, the array and PostGIS carriers. Runs with `GES_PG_URL` set.
+ *
+ * Outside that domain the emitter differs from the algebra until T36b stores
+ * tombstones and shadow rows: the `it.effect.fails` cases below pin where.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
@@ -12,7 +16,7 @@ import * as Order from "effect/Order"
 
 import { describePg } from "../postgresFixtures.js"
 import type { Batch, BatchItem } from "../../../../causalog/src/projector/Combine.js"
-import { combine, sequential } from "../../../../causalog/src/projector/Combine.js"
+import { combine } from "../../../../causalog/src/projector/Combine.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
 import type { TableModel } from "../../../../causalog/src/projector/Declaration.js"
@@ -26,7 +30,7 @@ import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js
 const RUNS = 100
 
 // ============================================================================
-// Intents: the Combine property generator, with deltas on their own table
+// Intents: histories the emitter can store today (until T36b)
 // ============================================================================
 
 const stampAt = (seconds: number, event: string): Stamp => ({
@@ -43,10 +47,9 @@ type Op =
 			readonly value: string
 			readonly at: number
 	  }
-	| { readonly t: "delete"; readonly at: number }
-	| { readonly t: "delta"; readonly ev: number; readonly n: number; readonly m: number }
+	| { readonly t: "delete" }
+	| { readonly t: "delta"; readonly ev: number }
 	| { readonly t: "undo"; readonly ev: number }
-	| { readonly t: "sequential" }
 
 const opArb: fc.Arbitrary<Op> = fc.oneof(
 	{
@@ -55,83 +58,80 @@ const opArb: fc.Arbitrary<Op> = fc.oneof(
 			t: fc.constant("write" as const),
 			group: fc.constantFrom("name" as const, "basis" as const),
 			value: fc.constantFrom("a", "b", "c"),
-			at: fc.integer({ min: 0, max: 4 }),
+			at: fc.integer({ min: 1, max: 4 }),
 		}),
 	},
-	{
-		weight: 1,
-		arbitrary: fc.record({ t: fc.constant("delete" as const), at: fc.integer({ min: 0, max: 4 }) }),
-	},
+	{ weight: 1, arbitrary: fc.constant({ t: "delete" as const }) },
 	{
 		weight: 3,
-		arbitrary: fc.record({
-			t: fc.constant("delta" as const),
-			ev: fc.integer({ min: 0, max: 5 }),
-			n: fc.integer({ min: -5, max: 5 }),
-			m: fc.integer({ min: 0, max: 3 }),
-		}),
+		arbitrary: fc.record({ t: fc.constant("delta" as const), ev: fc.integer({ min: 0, max: 5 }) }),
 	},
 	{
 		weight: 1,
 		arbitrary: fc.record({ t: fc.constant("undo" as const), ev: fc.integer({ min: 0, max: 5 }) }),
-	},
-	{ weight: 1, arbitrary: fc.constant({ t: "sequential" as const }) }
+	}
 )
 
-const defineKey = (ns: string, k: string): ReadonlyArray<BatchItem> => [
-	upsert("t", { id: k }, { name: "defined" }, stampAt(0, `${ns}a-${k}`), {
+/** A key's creating event: both groups at second 0, the `name` group carrying the insert-only columns. */
+const defineKey = (k: string): ReadonlyArray<BatchItem> => [
+	upsert("t", { id: k }, { name: "defined" }, stampAt(0, `a-${k}`), {
 		group: "name",
-		insert: { created_at: 0, defined_by: ns },
+		insert: { created_at: 0, defined_by: "def" },
 	}),
-	upsert("t", { id: k }, { basis: "guess" }, stampAt(0, `${ns}a-${k}`), { group: "basis" }),
+	upsert("t", { id: k }, { basis: "guess" }, stampAt(0, `a-${k}`), { group: "basis" }),
 ]
 
-const opIntents = (ns: string, k: string, op: Op, i: number): ReadonlyArray<BatchItem> =>
+/** One vector per event and key (the algebra's precondition). */
+const vectorOf = (ev: number, k: string) => ({ n: ((ev * 7 + k.length * 3) % 11) - 5, m: ev % 4 })
+
+const opIntents = (k: string, op: Op, i: number): ReadonlyArray<BatchItem> =>
 	pipe(
 		Match.value(op),
 		Match.discriminatorsExhaustive("t")({
 			write: (w): ReadonlyArray<BatchItem> => [
-				upsert("t", { id: k }, { [w.group]: w.value }, stampAt(w.at, `${ns}r${i}`), {
-					group: w.group,
-				}),
+				upsert("t", { id: k }, { [w.group]: w.value }, stampAt(w.at, `r${i}`), { group: w.group }),
 			],
-			delete: (d): ReadonlyArray<BatchItem> => [del("t", { id: k }, stampAt(d.at, `${ns}x${i}`))],
-			delta: (d): ReadonlyArray<BatchItem> => [
-				delta("c", { id: k }, { n: d.n, m: d.m }, `p${d.ev}`),
-			],
+			// Stamped after every write: the delete is the key's last write (causal).
+			delete: (): ReadonlyArray<BatchItem> => [del("t", { id: k }, stampAt(5, `x${i}`))],
+			delta: (d): ReadonlyArray<BatchItem> => [delta("c", { id: k }, vectorOf(d.ev, k), `p${d.ev}`)],
 			undo: (u): ReadonlyArray<BatchItem> => [undo("c", { id: k }, `p${u.ev}`)],
-			sequential: (): ReadonlyArray<BatchItem> => [sequential(i)],
 		})
 	)
 
-const intentsArb = (ns: string): fc.Arbitrary<ReadonlyArray<BatchItem>> =>
-	fc
-		.record({
-			defined: fc.array(fc.boolean(), { minLength: KEYS.length, maxLength: KEYS.length }),
-			ops: fc.array(fc.record({ k: fc.integer({ min: 0, max: KEYS.length - 1 }), op: opArb }), {
-				maxLength: 40,
-			}),
+/**
+ * A history in arrival order that keeps the creating-event rule (a key's
+ * creating event, when it has one, arrives before every other intent on the
+ * key) and deletes causally (stamped after every write of the key). Writes
+ * older than a delete still arrive after it, in the same batch or a later
+ * one. A key never created only gets shadow writes, which both hide.
+ */
+const historyArb: fc.Arbitrary<ReadonlyArray<BatchItem>> = fc
+	.record({
+		defined: fc.array(fc.boolean(), { minLength: KEYS.length, maxLength: KEYS.length }),
+		ops: fc.array(fc.record({ k: fc.integer({ min: 0, max: KEYS.length - 1 }), op: opArb }), {
+			maxLength: 60,
+		}),
+	})
+	.map(({ defined, ops }) => {
+		const seen = new Set<number>()
+		const out = Arr.flatMap(ops, ({ k, op }, i) => {
+			const first = !seen.has(k)
+			seen.add(k)
+			return [
+				...(first && defined[k] === true ? defineKey(KEYS[k]!) : []),
+				...opIntents(KEYS[k]!, op, i),
+			]
 		})
-		.map(({ defined, ops }) => {
-			const step = Arr.reduce(
-				ops,
-				{ seen: HashSet.empty<number>(), out: Arr.empty<BatchItem>() },
-				(acc, { k, op }, i) => ({
-					seen: HashSet.add(acc.seen, k),
-					out: [
-						...acc.out,
-						...(!HashSet.has(acc.seen, k) && defined[k] === true ? defineKey(ns, KEYS[k]!) : []),
-						...opIntents(ns, KEYS[k]!, op, i),
-					],
-				})
-			)
-			const unseen = Arr.flatMap(KEYS, (key, k) =>
-				!HashSet.has(step.seen, k) && defined[k] === true ? defineKey(ns, key) : []
-			)
-			return [...step.out, ...unseen]
-		})
+		const unseen = Arr.flatMap(KEYS, (key, k) => (!seen.has(k) && defined[k] === true ? defineKey(key) : []))
+		return [...out, ...unseen]
+	})
 
-const caseArb = fc.record({ prefix: intentsArb("P"), batch: intentsArb("B") })
+const caseArb = fc
+	.tuple(historyArb, fc.nat())
+	.map(([history, n]) => {
+		const [prefix, batch] = Arr.splitAt(history, history.length === 0 ? 0 : n % (history.length + 1))
+		return { prefix, batch }
+	})
 
 // ============================================================================
 // Tables
@@ -288,9 +288,23 @@ const truncate = (schema: string) =>
 		sql.unsafe(`TRUNCATE "${schema}".t, "${schema}".c, "${schema}".c__applied`)
 	)
 
+/** Emits `batches`, each combined, into a truncated schema and reads the tables back. */
+const emitAndRead = (
+	schema: string,
+	tables: HashMap.HashMap<string, TableModel>,
+	batches: ReadonlyArray<ReadonlyArray<BatchItem>>
+) =>
+	Effect.gen(function* () {
+		yield* truncate(schema)
+		yield* Effect.forEach(batches, (b) => inSchema(schema, emitBatch(tables, combine(b))), {
+			discard: true,
+		})
+		return yield* readModel(schema)
+	})
+
 describePg("emit: Postgres", () => {
 	it.effect(
-		"a combined batch gives the rows of applying its intents one by one (and of the model)",
+		"the Postgres table equals ModelTable: one batch, one intent at a time, and a replay",
 		() =>
 			ProjectorTesting.withScratchSchema("emit", (schema) =>
 				Effect.gen(function* () {
@@ -476,6 +490,47 @@ describePg("emit: Postgres", () => {
 					`emit N=${n}: unnest ${unnest} ms, jsonb_to_recordset ${recordset} ms`
 				)
 				expect(yield* ProjectorTesting.rows(schema, "t")).toHaveLength(n / 2)
+			})
+		).pipe(Effect.provide(ProjectorTesting.layer))
+	)
+
+	// TODO(T36b): the emitter deletes causally; a stored tombstone column
+	// (waiting on DR-30) makes these pass, and then they lose `.fails`.
+	it.effect.fails("T36b: an upsert older than the delete, in a later batch, does not resurrect the row (B12)", () =>
+		ProjectorTesting.withScratchSchema("b12", (schema) =>
+			Effect.gen(function* () {
+				const tables = yield* declared
+				yield* inSchema(schema, install(schema, yield* Declaration.declare(items)))
+				const batches = [
+					[
+						upsert("t", { id: "k" }, { name: "x" }, stampAt(1, "e1"), {
+							group: "name",
+							insert: { created_at: 1, defined_by: "e1" },
+						}),
+						del("t", { id: "k" }, stampAt(3, "e3")),
+					],
+					[
+						upsert("t", { id: "k" }, { name: "late" }, stampAt(2, "e2"), {
+							group: "name",
+							insert: { created_at: 2, defined_by: "e2" },
+						}),
+					],
+				]
+				expect(yield* emitAndRead(schema, tables, batches)).toEqual(modelRows(Arr.flatten(batches)))
+			})
+		).pipe(Effect.provide(ProjectorTesting.layer))
+	)
+
+	it.effect.fails("T36b: an upsert arriving before its row's creation is kept as a shadow row", () =>
+		ProjectorTesting.withScratchSchema("shadow", (schema) =>
+			Effect.gen(function* () {
+				const tables = yield* declared
+				yield* inSchema(schema, install(schema, yield* Declaration.declare(items)))
+				const batches = [
+					[upsert("t", { id: "k" }, { basis: "early" }, stampAt(2, "e2"), { group: "basis" })],
+					defineKey("k"),
+				]
+				expect(yield* emitAndRead(schema, tables, batches)).toEqual(modelRows(Arr.flatten(batches)))
 			})
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)
