@@ -134,7 +134,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR141 | not started | | |
 | PR142 | not started | | |
 | PR143 | not started | | |
-| PR144 | not started | | |
+| PR144 | merged | [#182](https://github.com/hzmmohamed/causalog/pull/182) | pr/144-handshake-fingerprints, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR145 | not started | | |
 | PR146 | not started | | |
 | PR147 | not started | | |
