@@ -249,6 +249,9 @@ importers:
       '@causalog/kv':
         specifier: workspace:*
         version: link:../../packages/kv
+      '@causalog/sqlite':
+        specifier: workspace:*
+        version: link:../../packages/sqlite
       '@cloudflare/workers-types':
         specifier: ^5.20261209.1
         version: 5.20261209.1
@@ -267,9 +270,6 @@ importers:
       fast-check:
         specifier: ^4.3.0
         version: 4.10.2
-      @causalog/sqlite:
-        specifier: workspace:*
-        version: link:../../packages/sqlite
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
