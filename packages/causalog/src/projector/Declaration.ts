@@ -2,7 +2,9 @@
  * The declaration model (projector runtime plan P0.2; findings F§4.1, §4.6).
  *
  * A projector declares its tables, indexes, views and enums as `ddl`
- * statements plus options (comment, smart tags, column comments, LWW groups).
+ * statements plus options (comment, column comments, LWW groups). Smart tags
+ * are not part of the model: the PostGraphile layer
+ * (`postgraphile/SmartTags.ts`) holds them beside it (T37).
  * `declare` parses them into `TableModel` / `IndexModel` / `ViewModel` /
  * `EnumModel`, shaped like effect-qb's `TableModel` / `ColumnModel` so the
  * Effect 4 port is a swap. Statements that cannot be read become `problems`
@@ -25,34 +27,12 @@ import type { AstNode, ParsedStatement, StatementKind } from "./Parse.js"
 // Options (what the author writes beside the DDL)
 // ============================================================================
 
-/** A PostGraphile `@foreignKey` smart tag: `references` is `schema.table (cols)`. */
-export interface ForeignKeyTag {
-	readonly columns: ReadonlyArray<string>
-	readonly references: string
-	readonly fieldName?: string
-	readonly foreignFieldName?: string
-}
-
-/** `true` renders `@omit`; a list renders `@omit create,update,delete`. */
-export type OmitTag = true | ReadonlyArray<string>
-
-export interface SmartTagSpec {
-	readonly omit?: OmitTag
-	readonly primaryKey?: ReadonlyArray<string>
-	readonly unique?: ReadonlyArray<ReadonlyArray<string>>
-	readonly foreignKey?: ReadonlyArray<ForeignKeyTag>
-	readonly name?: string
-}
-
 export interface ColumnSpec {
 	readonly comment?: string
-	readonly omit?: OmitTag
-	/** PostGraphile `@name`. */
-	readonly rename?: string
 	/**
-	 * PostGraphile `@notNull`, for a view column (views' columns are nullable
-	 * to PostGraphile). A tombstoned table's row view sets it from the
-	 * column's `NOT NULL`.
+	 * A view column that is never null (a view's columns are nullable to its
+	 * readers otherwise). A tombstoned table's row view sets it from the
+	 * column's `NOT NULL`; the PostGraphile layer renders it as `@notNull`.
 	 */
 	readonly notNull?: boolean
 }
@@ -67,13 +47,19 @@ export type LwwGroup =
 
 export interface TableOptions {
 	readonly comment?: string
-	readonly tags?: SmartTagSpec
-	/** Column comments: the text, or the text with column smart tags. */
+	/** Column comments: the text, or a {@link ColumnSpec}. */
 	readonly columns?: Readonly<Record<string, string | ColumnSpec>>
 	/**
+	 * Tables whose rows this table's rows reference (its parents): the emitter
+	 * writes parents first and deletes children first. The PostGraphile layer
+	 * adds its `@foreignKey` targets.
+	 */
+	readonly dependsOn?: ReadonlyArray<string>
+	/**
 	 * LWW stamp groups. A named group adds `<g>_at TIMESTAMPTZ NOT NULL` and
-	 * `<g>_event TEXT NOT NULL` (`@omit`) unless the DDL declares them; a group
-	 * with its own stamp columns uses those, which the DDL must declare.
+	 * `<g>_event TEXT NOT NULL` unless the DDL declares them (the PostGraphile
+	 * layer omits both); a group with its own stamp columns uses those, which
+	 * the DDL must declare.
 	 */
 	readonly lww?: ReadonlyArray<LwwGroup>
 	/**
@@ -97,7 +83,6 @@ export interface TableOptions {
 
 export interface ViewOptions {
 	readonly comment?: string
-	readonly tags?: SmartTagSpec
 	readonly columns?: Readonly<Record<string, string | ColumnSpec>>
 }
 
@@ -115,9 +100,6 @@ export interface ColumnModel {
 	/** `GENERATED ALWAYS AS (…) STORED` expression, deparsed. */
 	readonly generated?: string
 	readonly comment?: string
-	readonly omit?: OmitTag
-	/** PostGraphile `@name`. */
-	readonly rename?: string
 }
 
 export interface TableModel {
@@ -131,7 +113,8 @@ export interface TableModel {
 	readonly checks: ReadonlyArray<string>
 	readonly partitioned: boolean
 	readonly comment?: string
-	readonly tags: SmartTagSpec
+	/** Parent tables (`TableOptions.dependsOn`), unqualified. */
+	readonly dependsOn: ReadonlyArray<string>
 	/** The LWW group names. */
 	readonly lww: ReadonlyArray<string>
 	/** Each LWW group's stamp columns. */
@@ -174,7 +157,6 @@ export interface ViewModel {
 	readonly dependsOn: ReadonlyArray<string>
 	readonly materialized: boolean
 	readonly comment?: string
-	readonly tags: SmartTagSpec
 	readonly columns: ReadonlyArray<{ readonly name: string } & ColumnSpec>
 }
 
@@ -352,8 +334,6 @@ const columnSpec = (spec: string | ColumnSpec | undefined): ColumnSpec =>
 const withSpec = (column: ColumnModel, spec: ColumnSpec): ColumnModel => ({
 	...column,
 	...(spec.comment === undefined ? {} : { comment: spec.comment }),
-	...(spec.omit === undefined ? {} : { omit: spec.omit }),
-	...(spec.rename === undefined ? {} : { rename: spec.rename }),
 })
 
 const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions): TableModel => {
@@ -424,10 +404,8 @@ const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions
 		const spec = columnSpec(options.columns?.[column.name])
 		return HashSet.has(stampNames, column.name)
 			? withSpec(column, {
-					omit: true,
 					comment:
 						spec.comment ?? `Stamp of the act that set ${column.name.replace(/_(at|event)$/, "")}.`,
-					...(spec.rename === undefined ? {} : { rename: spec.rename }),
 				})
 			: withSpec(column, spec)
 	})
@@ -471,7 +449,7 @@ const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions
 		),
 		partitioned: Option.isSome(field(parsed.ast, "partspec")),
 		...(options.comment === undefined ? {} : { comment: options.comment }),
-		tags: options.tags ?? {},
+		dependsOn: options.dependsOn ?? [],
 		lww,
 		stamps,
 		restated: options.restated ?? [],
@@ -546,7 +524,6 @@ const viewModel = (name: string, parsed: ParsedStatement, options: ViewOptions):
 		dependsOn: rangeTables(query),
 		materialized: parsed.kind === "materialized_view",
 		...(options.comment === undefined ? {} : { comment: options.comment }),
-		tags: options.tags ?? {},
 		columns: Arr.map(Object.entries(options.columns ?? {}), ([column, spec]) => ({
 			name: column,
 			...columnSpec(spec),

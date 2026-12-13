@@ -2,10 +2,10 @@
  * The declaration lint (projector runtime plan P0.2; findings F§4.2).
  *
  * Kinds checked here: `NOT_A_CREATE` (from `declare`), `NAME_MISMATCH`,
- * `UNKNOWN_FK_TARGET`, `UNTYPED_COLUMN`, `VIEW_ORDER`, `LWW_COLUMNS`.
- * `COMMENT_DRIFT` comes from the catalog diff (P0.7); `MISSING_SHARD_COLUMN`
- * and `PARTITION_KEY` from the shard declaration (P1.1). Tables declared
- * `unchecked` are skipped by every rule but the name rules.
+ * `UNTYPED_COLUMN`, `VIEW_ORDER`, `LWW_COLUMNS`. `UNKNOWN_FK_TARGET` checks
+ * the smart tags, and the PostGraphile layer runs it
+ * (`postgraphile/SmartTags.ts`, `lint`). Tables declared `unchecked` are
+ * skipped by every rule but the name rules.
  *
  * Not exported by any published entry point (DR-15, T43): kept compiled and
  * tested until a later milestone rebuilds or removes it.
@@ -16,7 +16,7 @@ import { Result, HashMap, HashSet, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 
 import { baseType, KNOWN_COLUMN_TYPES } from "./Declaration.js"
-import type { ProjectorDeclaration, SmartTagSpec, TableModel, ViewModel } from "./Declaration.js"
+import type { ProjectorDeclaration, TableModel, ViewModel } from "./Declaration.js"
 
 export type DiagnosticKind =
 	| "NOT_A_CREATE"
@@ -25,9 +25,6 @@ export type DiagnosticKind =
 	| "UNTYPED_COLUMN"
 	| "VIEW_ORDER"
 	| "LWW_COLUMNS"
-	| "COMMENT_DRIFT"
-	| "MISSING_SHARD_COLUMN"
-	| "PARTITION_KEY"
 
 export interface Diagnostic {
 	readonly kind: DiagnosticKind
@@ -157,58 +154,6 @@ const nameRules = (declaration: ProjectorDeclaration): ReadonlyArray<Diagnostic>
 	]
 }
 
-const FK_REFERENCE = /^\s*(?:([A-Za-z_][\w$]*)\.)?([A-Za-z_][\w$]*)\s*\(([^)]*)\)\s*$/
-
-const foreignKeyRules = (
-	declaration: ProjectorDeclaration,
-	options: LintOptions
-): ReadonlyArray<Diagnostic> => {
-	const own = HashSet.fromIterable([
-		...Arr.map(declaration.tables, (t) => t.name),
-		...Arr.map(declaration.views, (v) => v.name),
-	])
-	const external = HashSet.fromIterable(options.knownExternalTables ?? [])
-	const check = (relation: string, tags: SmartTagSpec): ReadonlyArray<Diagnostic> =>
-		Arr.getSomes(
-			Arr.map(tags.foreignKey ?? [], (fk) =>
-				pipe(
-					Option.fromNullishOr(FK_REFERENCE.exec(fk.references)),
-					Option.match({
-						onNone: () =>
-							Option.some(
-								diagnostic(
-									"UNKNOWN_FK_TARGET",
-									relation,
-									`cannot read "${fk.references}" (expected "schema.table (columns)")`
-								)
-							),
-						onSome: ([, schema, target]) => {
-							const inOwnSchema = schema === undefined || schema === options.schema
-							const known = inOwnSchema
-								? HashSet.has(own, target ?? "")
-								: HashSet.has(external, `${schema}.${target}`)
-							return known
-								? Option.none()
-								: Option.some(
-										diagnostic(
-											"UNKNOWN_FK_TARGET",
-											relation,
-											inOwnSchema
-												? `@foreignKey references ${target}, which this projector does not declare`
-												: `@foreignKey references ${schema}.${target}, which is neither declared nor a known external table`
-										)
-									)
-						},
-					})
-				)
-			)
-		)
-	return [
-		...Arr.flatMap(checkedTables(declaration), (t) => check(t.name, t.tags)),
-		...Arr.flatMap(declaration.views, (v) => check(v.name, v.tags)),
-	]
-}
-
 const typeRules = (
 	declaration: ProjectorDeclaration,
 	options: LintOptions
@@ -293,7 +238,6 @@ export const lint = (
 ): ReadonlyArray<Diagnostic> => [
 	...declaration.problems,
 	...nameRules(declaration),
-	...foreignKeyRules(declaration, options),
 	...typeRules(declaration, options),
 	...Arr.flatMap(checkedTables(declaration), lwwRules),
 	...viewOrderRules(declaration),

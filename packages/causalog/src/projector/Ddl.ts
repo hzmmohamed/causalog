@@ -19,3 +19,7 @@ export const DdlText = Brand.nominal<DdlText>()
 
 export const ddl = (strings: TemplateStringsArray, ...values: never[]): DdlText =>
 	DdlText(String.raw({ raw: strings.raw }, ...values))
+
+/** A comment text as an `E'…'` literal: backslashes, quotes and newlines escaped. */
+export const commentLiteral = (text: string): string =>
+	`E'${text.replaceAll("\\", "\\\\").replaceAll("'", "''").replaceAll("\n", "\\n")}'`

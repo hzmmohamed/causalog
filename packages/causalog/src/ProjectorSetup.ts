@@ -133,7 +133,9 @@ export const recordSetup = (
 		readonly version?: number
 		readonly modelHash?: string
 		readonly details?: unknown
-	}
+	},
+	/** `postgraphile`: the table is `@omit` (the default, as the old builders write it). */
+	options: { readonly postgraphile?: boolean } = {}
 ) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
 		Effect.gen(function* () {
@@ -158,7 +160,9 @@ export const recordSetup = (
 						ADD COLUMN IF NOT EXISTS details JSONB
 				`
 			}
-			yield* sql`COMMENT ON TABLE ${sql(schema)}.projection_setup IS E'@omit\nThe setup DDL last applied per projector (hash, declared version, what it did), so unchanged setups are skipped at start'`
+			yield* options.postgraphile === false
+				? sql`COMMENT ON TABLE ${sql(schema)}.projection_setup IS 'The setup DDL last applied per projector (hash, declared version, what it did), so unchanged setups are skipped at start'`
+				: sql`COMMENT ON TABLE ${sql(schema)}.projection_setup IS E'@omit\nThe setup DDL last applied per projector (hash, declared version, what it did), so unchanged setups are skipped at start'`
 			const version = record.version ?? null
 			const details = record.details === undefined ? null : JSON.stringify(record.details)
 			yield* sql`

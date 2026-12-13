@@ -225,7 +225,9 @@ describePg("builder, catalog diff, .version", () => {
 								SELECT version, model_hash, details FROM ${sql(h.schema)}.projection_setup WHERE projection_id = 'toy'
 							`.withoutTransform
 							expect(record?.version).toBe(0)
-							expect(record?.model_hash).toBe(Setup.modelHash(yield* h.projector.declaration))
+							expect(record?.model_hash).toBe(
+								Setup.modelHash(yield* h.projector.declaration, h.projector.spec.smartTags)
+							)
 							expect(record?.details.plan).toContain("create table things__rows")
 							expect(yield* columnsOf(h.schema, "escape_marker")).toHaveLength(1)
 							yield* h.run
@@ -234,6 +236,7 @@ describePg("builder, catalog diff, .version", () => {
 								schema: h.schema,
 								projectorId: "toy",
 								declaration: yield* h.projector.declaration,
+								smartTags: h.projector.spec.smartTags,
 							})
 							expect(Diff.describe(plan)).toEqual([])
 							expect(plan.undeclared).toEqual(["escape_marker"])
@@ -272,7 +275,8 @@ describePg("builder, catalog diff, .version", () => {
 							const stats = yield* Metadata.catalogStats(
 								h.schema,
 								"toy",
-								yield* h.projector.declaration
+								yield* h.projector.declaration,
+								h.projector.spec.smartTags
 							)
 							expect([stats.drift, stats.blocked, stats.undeclared]).toEqual([
 								[],

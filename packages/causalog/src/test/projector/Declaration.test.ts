@@ -7,16 +7,12 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Option } from "effect"
 import * as Arr from "effect/Array"
 
-import { ddl } from "../../projector/Ddl.js"
+import { commentLiteral, ddl } from "../../projector/Ddl.js"
 import * as Declaration from "../../projector/Declaration.js"
-import type {
-	ColumnSpec,
-	DeclarationItem,
-	ProjectorDeclaration,
-} from "../../projector/Declaration.js"
+import type { ProjectorDeclaration } from "../../projector/Declaration.js"
 import * as Lint from "../../projector/Lint.js"
 import type { LintOptions } from "../../projector/Lint.js"
-import * as SmartTags from "../../projector/SmartTags.js"
+import * as SmartTags from "../../projector/postgraphile/SmartTags.js"
 
 /** The external tables (auth, geo) the runner's declared projectors may read, as far as these projectors need it. */
 const knownExternalTables = [
@@ -125,7 +121,7 @@ const demandPeriodsLww = ddl`
 		updated_at TIMESTAMPTZ NOT NULL
 	)`
 
-const demandPeriodsItems = (table: typeof demandPeriodsAsToday): ReadonlyArray<DeclarationItem> => [
+const demandPeriodsItems = (table: typeof demandPeriodsAsToday): ReadonlyArray<SmartTags.Item> => [
 	Declaration.enumType(
 		"demand_period_basis",
 		["STARTING_GUESS", "BACKED_BY_DATA", "REVISED_BY_DATA"],
@@ -134,7 +130,7 @@ const demandPeriodsItems = (table: typeof demandPeriodsAsToday): ReadonlyArray<D
 				"What a demand period rests on: a starting guess, backed by survey data, or revised by survey data.",
 		}
 	),
-	Declaration.table("demand_periods", table, demandPeriodsOptions),
+	SmartTags.table("demand_periods", table, demandPeriodsOptions),
 	Declaration.index(
 		ddl`CREATE INDEX idx_demand_periods_network ON demand_periods (network_model_id)`
 	),
@@ -168,10 +164,10 @@ const directionForeignKeys = (routeFieldName?: string) => [
 	},
 ]
 
-const coverageItems: ReadonlyArray<DeclarationItem> = [
+const coverageItems: ReadonlyArray<SmartTags.Item> = [
 	// `towards_terminal_id` is folded into the statement: today's setup adds it
 	// with ALTER TABLE … ADD COLUMN IF NOT EXISTS.
-	Declaration.table(
+	SmartTags.table(
 		"active_assertions",
 		ddl`
 			CREATE TABLE active_assertions (
@@ -202,7 +198,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 	Declaration.index(
 		ddl`CREATE INDEX idx_active_assertions_direction_scope ON active_assertions(project_id, module, day_of_week, route_id, towards_terminal_id)`
 	),
-	Declaration.table(
+	SmartTags.table(
 		"count_revisions",
 		ddl`
 			CREATE TABLE count_revisions (
@@ -217,7 +213,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 			tags: { omit: true },
 		}
 	),
-	Declaration.table(
+	SmartTags.table(
 		"coverage_blocks",
 		ddl`
 			CREATE TABLE coverage_blocks (
@@ -245,7 +241,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 	Declaration.index(
 		ddl`CREATE INDEX idx_coverage_blocks_direction_scope ON coverage_blocks(project_id, module, day_of_week, route_id, towards_terminal_id)`
 	),
-	Declaration.table(
+	SmartTags.table(
 		"coverage_block_segments",
 		ddl`
 			CREATE TABLE coverage_block_segments (
@@ -269,7 +265,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 			},
 		}
 	),
-	Declaration.view(
+	SmartTags.view(
 		"scope_targets",
 		ddl`
 			CREATE VIEW scope_targets AS
@@ -289,7 +285,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 			tags: { omit: mutationOmit, foreignKey: directionForeignKeys("route") },
 		}
 	),
-	Declaration.table(
+	SmartTags.table(
 		"descopes",
 		ddl`
 			CREATE TABLE descopes (
@@ -309,7 +305,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 	Declaration.index(
 		ddl`CREATE INDEX idx_descopes_direction ON descopes(project_id, route_id, towards_terminal_id)`
 	),
-	Declaration.table(
+	SmartTags.table(
 		"coverage_acts",
 		ddl`
 			CREATE TABLE coverage_acts (
@@ -337,7 +333,7 @@ const coverageItems: ReadonlyArray<DeclarationItem> = [
 		}
 	),
 	Declaration.index(ddl`CREATE INDEX idx_coverage_acts_assertion ON coverage_acts(assertion_id)`),
-	Declaration.view(
+	SmartTags.view(
 		"coverage_history",
 		ddl`
 			CREATE VIEW coverage_history AS
@@ -385,8 +381,23 @@ const tableOf = (declaration: ProjectorDeclaration, name: string) =>
 const viewOf = (declaration: ProjectorDeclaration, name: string) =>
 	Option.getOrThrow(Arr.findFirst(declaration.views, (v) => v.name === name))
 
-const kinds = (items: ReadonlyArray<DeclarationItem>, options: LintOptions = {}) =>
-	Effect.map(Declaration.declare(items), (d) => Arr.map(Lint.lint(d, options), (x) => x.kind))
+/** The declaration without its smart tags. */
+const declare = (items: ReadonlyArray<SmartTags.Item>) =>
+	Effect.map(SmartTags.declare(items), (d) => d.declaration)
+
+/** The declaration with its smart tags rendered into its comments. */
+const annotated = (items: ReadonlyArray<SmartTags.Item>) =>
+	Effect.map(SmartTags.declare(items), (d) => SmartTags.annotate(d.layer, d.declaration))
+
+/** The declaration lint and the PostGraphile layer's. */
+const lintAll = (items: ReadonlyArray<SmartTags.Item>, options: LintOptions = {}) =>
+	Effect.map(SmartTags.declare(items), (d) => [
+		...Lint.lint(d.declaration, options),
+		...SmartTags.lint(d.layer, d.declaration, options),
+	])
+
+const kinds = (items: ReadonlyArray<SmartTags.Item>, options: LintOptions = {}) =>
+	Effect.map(lintAll(items, options), Arr.map((x) => x.kind))
 
 // ============================================================================
 // The model
@@ -395,7 +406,7 @@ const kinds = (items: ReadonlyArray<DeclarationItem>, options: LintOptions = {})
 describe("declare: DemandPeriods", () => {
 	it.effect("reads columns, types, nullability, the primary key and the generated column", () =>
 		Effect.gen(function* () {
-			const d = yield* Declaration.declare(demandPeriodsItems(demandPeriodsAsToday))
+			const d = yield* declare(demandPeriodsItems(demandPeriodsAsToday))
 			const t = tableOf(d, "demand_periods")
 			expect(t.primaryKey).toEqual(["id"])
 			expect(t.lww).toEqual(["name", "schedule", "days", "basis", "archive"])
@@ -442,11 +453,11 @@ describe("declare: DemandPeriods", () => {
 	it.effect("lww adds the stamp columns the DDL leaves out: either way the model is the same", () =>
 		Effect.gen(function* () {
 			const today = tableOf(
-				yield* Declaration.declare(demandPeriodsItems(demandPeriodsAsToday)),
+				yield* declare(demandPeriodsItems(demandPeriodsAsToday)),
 				"demand_periods"
 			)
 			const lww = tableOf(
-				yield* Declaration.declare(demandPeriodsItems(demandPeriodsLww)),
+				yield* declare(demandPeriodsItems(demandPeriodsLww)),
 				"demand_periods"
 			)
 			expect(lww.columns).toEqual(today.columns)
@@ -455,8 +466,17 @@ describe("declare: DemandPeriods", () => {
 					name: "archive_event",
 					pgType: "text",
 					nullable: false,
-					omit: true,
 					comment: "Stamp of the latest archive or restore.",
+				})
+			)
+			// The PostGraphile layer omits the stamp columns.
+			const tagged = tableOf(yield* annotated(demandPeriodsItems(demandPeriodsLww)), "demand_periods")
+			expect(Arr.findFirst(tagged.columns, (c) => c.name === "archive_event")).toEqual(
+				Option.some({
+					name: "archive_event",
+					pgType: "text",
+					nullable: false,
+					comment: "@omit\nStamp of the latest archive or restore.",
 				})
 			)
 		})
@@ -464,12 +484,7 @@ describe("declare: DemandPeriods", () => {
 
 	it.effect("lints clean", () =>
 		Effect.gen(function* () {
-			expect(
-				Lint.lint(
-					yield* Declaration.declare(demandPeriodsItems(demandPeriodsLww)),
-					demandPeriodsLint
-				)
-			).toEqual([])
+			expect(yield* lintAll(demandPeriodsItems(demandPeriodsLww), demandPeriodsLint)).toEqual([])
 		})
 	)
 })
@@ -477,7 +492,7 @@ describe("declare: DemandPeriods", () => {
 describe("declare: CoverageTargets", () => {
 	it.effect("reads composite keys, smallints and the views' range tables", () =>
 		Effect.gen(function* () {
-			const d = yield* Declaration.declare(coverageItems)
+			const d = yield* declare(coverageItems)
 			expect(tableOf(d, "active_assertions").primaryKey).toEqual(["id", "day_of_week"])
 			expect(tableOf(d, "coverage_block_segments").primaryKey).toEqual([
 				"block_id",
@@ -494,7 +509,7 @@ describe("declare: CoverageTargets", () => {
 
 	it.effect("lints clean", () =>
 		Effect.gen(function* () {
-			expect(Lint.lint(yield* Declaration.declare(coverageItems), coverageLint)).toEqual([])
+			expect(yield* lintAll(coverageItems, coverageLint)).toEqual([])
 		})
 	)
 })
@@ -506,11 +521,8 @@ describe("declare: CoverageTargets", () => {
 describe("SmartTags", () => {
 	it.effect("demand_periods: the table comment of DemandPeriodsProjector.ts:118", () =>
 		Effect.gen(function* () {
-			const t = tableOf(
-				yield* Declaration.declare(demandPeriodsItems(demandPeriodsLww)),
-				"demand_periods"
-			)
-			expect(SmartTags.literal(SmartTags.render(t))).toBe(
+			const t = tableOf(yield* annotated(demandPeriodsItems(demandPeriodsLww)), "demand_periods")
+			expect(commentLiteral(t.comment ?? "")).toBe(
 				String.raw`E'@omit create,update,delete\n@foreignKey (network_model_id) references network_model.network_models (id)\nNetwork-scoped demand periods: the hypothesis of when a level of demand recurs (days + time window). Shared by every project observing the network.'`
 			)
 		})
@@ -518,10 +530,7 @@ describe("SmartTags", () => {
 
 	it.effect("demand_periods: the column comments, stamps omitted", () =>
 		Effect.gen(function* () {
-			const t = tableOf(
-				yield* Declaration.declare(demandPeriodsItems(demandPeriodsLww)),
-				"demand_periods"
-			)
+			const t = tableOf(yield* annotated(demandPeriodsItems(demandPeriodsLww)), "demand_periods")
 			const statements = SmartTags.statements("demand_periods", { kind: "table", table: t })
 			expect(statements).toContain(
 				String.raw`COMMENT ON COLUMN "demand_periods"."demand_periods"."name_at" IS E'@omit\nStamp of the act that set the name.'`
@@ -536,8 +545,8 @@ describe("SmartTags", () => {
 
 	it.effect("coverage_block_segments: the table comment of CoverageTargetsProjector.ts:565", () =>
 		Effect.gen(function* () {
-			const t = tableOf(yield* Declaration.declare(coverageItems), "coverage_block_segments")
-			expect(SmartTags.literal(SmartTags.render(t))).toBe(
+			const t = tableOf(yield* annotated(coverageItems), "coverage_block_segments")
+			expect(commentLiteral(t.comment ?? "")).toBe(
 				String.raw`E'@omit create,update,delete\n@foreignKey (block_id) references coverage_targets.coverage_blocks (block_id)|@fieldName block\nContiguous time segments of a solved coverage block. A block may own several disjoint segments when a nested pin punches a hole.'`
 			)
 		})
@@ -545,7 +554,7 @@ describe("SmartTags", () => {
 
 	it.effect("coverage_history: a view comment with a quote and three foreign keys", () =>
 		Effect.gen(function* () {
-			const v = viewOf(yield* Declaration.declare(coverageItems), "coverage_history")
+			const v = viewOf(yield* annotated(coverageItems), "coverage_history")
 			expect(SmartTags.statements("coverage_targets", { kind: "view", view: v })).toEqual([
 				String.raw`COMMENT ON VIEW "coverage_targets"."coverage_history" IS E'@omit create,update,delete\n@foreignKey (project_id) references network_model.projects (id)\n@foreignKey (route_id) references network_model.routes (id)|@fieldName route\n@foreignKey (towards_terminal_id) references network_model.terminals (id)|@fieldName towardsTerminal\nEvery act on a project''s sampling targets and scope, newest last by at: ASSERTED, REVISED (with before_count), RETRACTED, DESCOPED, DESCOPE_RETRACTED, each with what it touched and who.'`,
 			])
@@ -554,16 +563,27 @@ describe("SmartTags", () => {
 
 	it.effect("count_revisions: @omit alone", () =>
 		Effect.gen(function* () {
-			const t = tableOf(yield* Declaration.declare(coverageItems), "count_revisions")
-			expect(SmartTags.literal(SmartTags.render(t))).toBe(
+			const t = tableOf(yield* annotated(coverageItems), "count_revisions")
+			expect(commentLiteral(t.comment ?? "")).toBe(
 				String.raw`E'@omit\nLatest CoverageAssertionCountRevised per assertion, by (occurred_at, event id). active_assertions.count already reflects it.'`
 			)
 		})
 	)
 
+	it.effect("the @foreignKey targets become the table's dependsOn; without the layer, plain comments", () =>
+		Effect.gen(function* () {
+			const t = tableOf(yield* declare(coverageItems), "coverage_block_segments")
+			expect(t.dependsOn).toEqual(["coverage_blocks"])
+			expect(t.comment).toBe(
+				"Contiguous time segments of a solved coverage block. A block may own several disjoint segments when a nested pin punches a hole."
+			)
+			expect("tags" in t).toBe(false)
+		})
+	)
+
 	it.effect("a column with @name and no comment", () =>
 		Effect.sync(() => {
-			const spec: ColumnSpec = { rename: "towardsTerminal" }
+			const spec: SmartTags.ColumnTags = { rename: "towardsTerminal" }
 			expect(SmartTags.renderColumn(spec)).toEqual(Option.some("@name towardsTerminal"))
 			expect(SmartTags.renderColumn({})).toEqual(Option.none())
 		})
@@ -624,7 +644,7 @@ describe("lint", () => {
 				expect(
 					yield* kinds(
 						[
-							Declaration.table(
+							SmartTags.table(
 								"a",
 								ddl`CREATE TABLE a (id TEXT PRIMARY KEY, b TEXT, c TEXT, d TEXT)`,
 								{

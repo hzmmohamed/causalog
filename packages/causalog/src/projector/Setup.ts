@@ -13,13 +13,14 @@ import type * as SqlError from "effect/sql/SqlError"
 import { hashDdl } from "../internal/DdlHash.js"
 import { lockForSetup, readSetupRecord, recordSetup } from "../ProjectorSetup.js"
 import * as Catalog from "./Catalog.js"
-import { CHECKPOINT_TABLE_DDL } from "./Checkpoint.js"
+import { checkpointTableDdl } from "./Checkpoint.js"
 import type { ProjectorDeclaration } from "./Declaration.js"
 import * as Diff from "./Diff.js"
 import type { DdlPlan, DeclarationDriftError, Step } from "./Diff.js"
 import { appliedLogName, quoteIdent } from "./Emit.js"
 import type { FreshnessRecord } from "./Freshness.js"
 import type { DdlParseError } from "./Parse.js"
+import type * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
 
 // v2: tombstoned tables (T36b) change every declared table's stored shape.
@@ -82,6 +83,11 @@ export interface SetupSpec {
 	readonly version: number
 	readonly escapes: ReadonlyArray<Escape>
 	readonly migrations: ReadonlyArray<Migration>
+	/**
+	 * The PostGraphile layer: its smart tags are rendered into the comments,
+	 * and the bookkeeping tables are `@omit`. Without it, plain comments.
+	 */
+	readonly smartTags?: SmartTags.Layer | undefined
 	/** The declared latency requirement: a change is a recorded setup change, not a replay. */
 	readonly freshness?: FreshnessRecord
 }
@@ -96,28 +102,39 @@ export interface SetupOutcome {
 	readonly durationMs: number
 }
 
-/** The model's hash: what the declaration says, without the version and escapes. */
-export const modelHash = (declaration: ProjectorDeclaration): string =>
+/**
+ * The model's hash: what the declaration says, and its PostGraphile layer
+ * when it has one, without the version and escapes.
+ */
+export const modelHash = (declaration: ProjectorDeclaration, smartTags?: SmartTags.Layer): string =>
 	hashDdl([
 		JSON.stringify({
 			tables: declaration.tables,
 			indexes: declaration.indexes,
 			views: declaration.views,
 			enums: declaration.enums,
+			...(smartTags === undefined ? {} : { smartTags }),
 		}),
 	])
 
-/** The gate's hash: the model, the version, the escapes, the migrations, the checkpoint DDL. */
+const postgraphile = (spec: Pick<SetupSpec, "smartTags">) => ({
+	postgraphile: spec.smartTags !== undefined,
+})
+
+/**
+ * The gate's hash: the model, the smart tags, the version, the escapes, the
+ * migrations, the checkpoint DDL.
+ */
 export const setupHash = (spec: SetupSpec): string =>
 	hashDdl([
 		SETUP_VERSION,
 		spec.schema,
 		spec.projectorId,
-		modelHash(spec.declaration),
+		modelHash(spec.declaration, spec.smartTags),
 		String(spec.version),
 		...Arr.map(spec.escapes, (e) => e.text),
 		...Arr.map(spec.migrations, (m) => `${m.from}:${m.sql}`),
-		...CHECKPOINT_TABLE_DDL,
+		...checkpointTableDdl(postgraphile(spec)),
 		...(spec.freshness === undefined ? [] : [`freshness:${JSON.stringify(spec.freshness)}`]),
 	])
 
@@ -126,7 +143,7 @@ const run = (statement: string) =>
 
 /** Reads the catalog and plans; inside a transaction with `search_path` set. */
 export const planFor = (
-	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration">
+	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
 	DeclarationDriftError | DdlParseError | SqlError.SqlError,
@@ -142,6 +159,7 @@ export const planFor = (
 			declaration: spec.declaration,
 			catalog,
 			rendered,
+			smartTags: spec.smartTags,
 		})
 	})
 
@@ -159,7 +177,7 @@ class RolledBack extends Data.TaggedError("RolledBack")<{ readonly plan: DdlPlan
  * Writes nothing: what a port checks against dev before it is switched on.
  */
 export const dryRun = (
-	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration">
+	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
 	DeclarationDriftError | DdlParseError | SqlError.SqlError,
@@ -250,7 +268,7 @@ export const runSetup = (
 			if (unchanged(record)) return Option.none()
 			if (spec.schema !== "public") yield* sql`CREATE SCHEMA IF NOT EXISTS ${sql(spec.schema)}`
 			yield* setSearchPath(spec.schema)
-			yield* Effect.forEach(CHECKPOINT_TABLE_DDL, run, { discard: true })
+			yield* Effect.forEach(checkpointTableDdl(postgraphile(spec)), run, { discard: true })
 
 			const fromVersion = Option.map(record, (r) => r.version)
 			const replay = Option.exists(fromVersion, (v) => v < spec.version)
@@ -300,24 +318,29 @@ export const runSetup = (
 			}
 			const concurrent = Arr.filter(plan.steps, (s) => s.phase === "concurrent")
 			const described = Diff.describe(plan)
-			yield* recordSetup(spec.schema, spec.projectorId, {
-				// Recorded once the concurrent steps are done, so an interrupted
-				// build is redone at the next start.
-				hash: concurrent.length === 0 ? hash : "",
-				version: spec.version,
-				modelHash: modelHash(spec.declaration),
-				details: {
-					plan: described,
-					layout: {
-						version: LAYOUT_VERSION,
-						changed: Arr.filter(layout, (l) => l.changed.length > 0),
+			yield* recordSetup(
+				spec.schema,
+				spec.projectorId,
+				{
+					// Recorded once the concurrent steps are done, so an interrupted
+					// build is redone at the next start.
+					hash: concurrent.length === 0 ? hash : "",
+					version: spec.version,
+					modelHash: modelHash(spec.declaration, spec.smartTags),
+					details: {
+						plan: described,
+						layout: {
+							version: LAYOUT_VERSION,
+							changed: Arr.filter(layout, (l) => l.changed.length > 0),
+						},
+						undeclared: plan.undeclared,
+						replay,
+						fromVersion: Option.getOrNull(fromVersion),
+						toVersion: spec.version,
 					},
-					undeclared: plan.undeclared,
-					replay,
-					fromVersion: Option.getOrNull(fromVersion),
-					toVersion: spec.version,
 				},
-			})
+				postgraphile(spec)
+			)
 			yield* Effect.logInfo(
 				`Setup of ${spec.schema}.${spec.projectorId} applied: ${described.length === 0 ? "nothing to change" : described.join("; ")}${replay ? `; version ${Option.getOrNull(fromVersion)} → ${spec.version}: tables truncated, checkpoint reset` : ""}`
 			)
@@ -356,12 +379,14 @@ export const runSetup = (
  * Brings `schema` to `declaration` without the gate, the record or the
  * version: the layout steps, then plan against the catalog and run every
  * step (concurrent ones plainly). For tests and the harness, inside a
- * transaction with `search_path` set to the schema.
+ * transaction with `search_path` set to the schema. `smartTags`: the
+ * PostGraphile layer, as in {@link SetupSpec}.
  */
 export const install = (
 	schema: string,
 	declaration: ProjectorDeclaration,
-	projectorId = "install"
+	projectorId = "install",
+	smartTags?: SmartTags.Layer
 ): Effect.Effect<
 	DdlPlan,
 	DeclarationDriftError | DdlParseError | SqlError.SqlError,
@@ -369,7 +394,7 @@ export const install = (
 > =>
 	Effect.gen(function* () {
 		yield* migrateLayout(schema, declaration)
-		const plan = yield* planFor({ schema, projectorId, declaration })
+		const plan = yield* planFor({ schema, projectorId, declaration, smartTags })
 		yield* Effect.forEach(
 			plan.steps,
 			(s) => run(s.phase === "concurrent" && s.index !== undefined ? s.index.plain : s.sql),

@@ -19,8 +19,14 @@ export const TABLE = "projection_undecodable_events"
 
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
 
-/** Creates the log table when it is missing (a race with another projector of the schema is harmless). */
-export const ensureTable = (schema: string) =>
+/**
+ * Creates the log table when it is missing (a race with another projector of
+ * the schema is harmless). `postgraphile` (the default): the table is `@omit`.
+ */
+export const ensureTable = (
+	schema: string,
+	options: { readonly postgraphile: boolean } = { postgraphile: true }
+) =>
 	Effect.flatMap(
 		SqlClient.SqlClient,
 		(sql) =>
@@ -37,7 +43,7 @@ export const ensureTable = (schema: string) =>
 						skipped_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 						PRIMARY KEY (projection_id, sequence_number)
 					);
-					COMMENT ON TABLE ${quote(schema)}.${TABLE} IS E'@omit\\nEvents this schema''s projectors skipped because the store could not decode them.';
+					COMMENT ON TABLE ${quote(schema)}.${TABLE} IS E'${options.postgraphile ? "@omit\\n" : ""}Events this schema''s projectors skipped because the store could not decode them.';
 				END IF;
 			EXCEPTION WHEN duplicate_table OR unique_violation THEN NULL;
 			END $undecodable$

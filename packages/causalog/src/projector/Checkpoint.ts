@@ -16,7 +16,13 @@ export const leaseKey = (schema: string, projectorId: string): string =>
 	`projector:${schema}.${projectorId}`
 
 /** The checkpoint table with its fencing column, unqualified (run with `search_path` set). */
-export const CHECKPOINT_TABLE_DDL: ReadonlyArray<string> = [
+/**
+ * The checkpoint table's DDL. With `postgraphile`, the table is `@omit`;
+ * without, its comment says what it is.
+ */
+export const checkpointTableDdl = (options: {
+	readonly postgraphile: boolean
+}): ReadonlyArray<string> => [
 	`CREATE TABLE IF NOT EXISTS projection_checkpoints (
 		projection_id TEXT PRIMARY KEY,
 		last_sequence_number BIGINT NOT NULL
@@ -31,8 +37,13 @@ export const CHECKPOINT_TABLE_DDL: ReadonlyArray<string> = [
 		ADD COLUMN IF NOT EXISTS oldest_pending_persisted_at TIMESTAMPTZ,
 		ADD COLUMN IF NOT EXISTS requirement_ms INTEGER,
 		ADD COLUMN IF NOT EXISTS paused BOOLEAN`,
-	`COMMENT ON TABLE projection_checkpoints IS E'@omit'`,
+	options.postgraphile
+		? `COMMENT ON TABLE projection_checkpoints IS E'@omit'`
+		: `COMMENT ON TABLE projection_checkpoints IS 'Each projection''s checkpoint, owner epoch and freshness'`,
 ]
+
+/** The checkpoint table's DDL as the builders before the declared runtime write it: `@omit`. */
+export const CHECKPOINT_TABLE_DDL: ReadonlyArray<string> = checkpointTableDdl({ postgraphile: true })
 
 export interface Claim {
 	readonly checkpoint: number

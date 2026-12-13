@@ -12,7 +12,7 @@
  * | index changed, invalid, or no longer declared | `DROP INDEX CONCURRENTLY` (+ `CREATE … CONCURRENTLY`) |
  * | view changed, columns only appended | `CREATE OR REPLACE VIEW` |
  * | view changed otherwise | drop it and its dependents (dependents first), recreate in dependency order |
- * | comment or smart tag differs | `COMMENT ON` |
+ * | comment differs (with the PostGraphile layer, its smart tags rendered in: `postgraphile/SmartTags.ts`) | `COMMENT ON` |
  * | a tombstoned table (`Tombstone.ts`) | planned as its stored table `<t>__rows` and the row view `<t>`; renaming a table created before T36b is `Tombstone.migrate`'s, which runs first |
  * | anything else: a type change, `NOT NULL` tightened, a `NOT NULL` column added without a default, a generated expression changed, a key changed, an enum value removed or reordered | **drift**: no plan; the projector stops with {@link DeclarationDriftError} until the author bumps `.version(n)` and, for a type change, supplies `.migration(from, sql)` |
  *
@@ -41,11 +41,12 @@ import type {
 	TableModel,
 	ViewModel,
 } from "./Declaration.js"
+import { commentLiteral } from "./Ddl.js"
 import { appliedLogDdl, appliedLogName, quoteIdent } from "./Emit.js"
 import { orderViews } from "./Lint.js"
 import { normaliseExpression, qualifiedIndex } from "./Parse.js"
 import type { DdlParseError } from "./Parse.js"
-import * as SmartTags from "./SmartTags.js"
+import * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
 
 // ============================================================================
@@ -115,11 +116,8 @@ const commentStep = (object: string, target: string, text: Option.Option<string>
 	step(
 		"comment",
 		object,
-		`COMMENT ON ${target} IS ${Option.match(text, { onNone: () => "NULL", onSome: SmartTags.literal })}`
+		`COMMENT ON ${target} IS ${Option.match(text, { onNone: () => "NULL", onSome: commentLiteral })}`
 	)
-
-const optionText = (text: string): Option.Option<string> =>
-	text === "" ? Option.none() : Option.some(text)
 
 const sameOption = (a: Option.Option<string>, b: Option.Option<string>) =>
 	Option.getOrNull(a) === Option.getOrNull(b)
@@ -225,7 +223,7 @@ const tableComments = (
 	}>
 ): ReadonlyArray<Step> => {
 	const target = `TABLE ${qualified(schema, table.name)}`
-	const wanted = optionText(SmartTags.render(table))
+	const wanted = Option.fromNullishOr(table.comment)
 	const tableStep = Option.match(existing, {
 		onNone: () => [commentStep(`table ${table.name}`, target, wanted)],
 		onSome: (e) =>
@@ -233,7 +231,7 @@ const tableComments = (
 	})
 	const columnSteps = Arr.getSomes(
 		Arr.map(table.columns, (c) => {
-			const declared = SmartTags.renderColumn(c)
+			const declared = Option.fromNullishOr(c.comment)
 			const present = Option.flatMap(existing, (e) =>
 				Option.flatMap(
 					Arr.findFirst(e.columns, (x) => x.name === c.name),
@@ -407,14 +405,18 @@ const tablePlan = (
 	)
 
 /** Contribution logs of undoable delta tables that do not exist yet. */
-const logPlan = (declaration: ProjectorDeclaration, catalog: CatalogModel): ReadonlyArray<Step> =>
+const logPlan = (
+	declaration: ProjectorDeclaration,
+	catalog: CatalogModel,
+	postgraphile: boolean
+): ReadonlyArray<Step> =>
 	Arr.flatMap(
 		Arr.filter(
 			declaration.tables,
 			(t) => t.deltas?.undo === true && !HashMap.has(catalog.tables, appliedLogName(t.name))
 		),
 		(t: TableModel) =>
-			Arr.map(appliedLogDdl(t.name), (sql, i) =>
+			Arr.map(appliedLogDdl(t.name, { postgraphile }), (sql, i) =>
 				step(i === 0 ? "create" : "comment", `table ${appliedLogName(t.name)}`, sql)
 			)
 	)
@@ -517,7 +519,7 @@ const viewComments = (
 	}>
 ): ReadonlyArray<Step> => {
 	const target = `${view.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${qualified(schema, view.name)}`
-	const wanted = optionText(SmartTags.render(view))
+	const wanted = Option.fromNullishOr(view.comment)
 	const declaredColumns = HashSet.fromIterable(Arr.map(view.columns, (c) => c.name))
 	return [
 		...(Option.exists(existing, (e) => sameOption(e.comment, wanted))
@@ -525,7 +527,7 @@ const viewComments = (
 			: [commentStep(`view ${view.name}`, target, wanted)]),
 		...Arr.getSomes(
 			Arr.map(view.columns, (c) => {
-				const declared = SmartTags.renderColumn(c)
+				const declared = Option.fromNullishOr(c.comment)
 				const present = Option.flatMap(existing, (e) => HashMap.get(e.columnComments, c.name))
 				return Option.isSome(existing) && sameOption(present, declared)
 					? Option.none()
@@ -677,7 +679,9 @@ const viewPlan = (
  * (`Tombstone.physical`): a tombstoned table as its stored table and its row
  * view, which this diff owns like any declared view. `rendered` holds the
  * physical declaration's views as the server prints them
- * (`Catalog.renderViews`).
+ * (`Catalog.renderViews`). With `smartTags`, the PostGraphile layer's tags are
+ * rendered into the comments (`SmartTags.annotate`) and the contribution
+ * logs are `@omit`; without it, the comments are the declaration's own.
  */
 export const plan = (options: {
 	readonly projectorId: string
@@ -685,10 +689,13 @@ export const plan = (options: {
 	readonly declaration: ProjectorDeclaration
 	readonly catalog: CatalogModel
 	readonly rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
+	readonly smartTags?: SmartTags.Layer | undefined
 }): Effect.Effect<DdlPlan, DeclarationDriftError | DdlParseError> =>
 	Effect.gen(function* () {
-		const { schema, catalog } = options
-		const declaration = yield* Tombstone.physical(options.declaration)
+		const { schema, catalog, smartTags } = options
+		const physical = yield* Tombstone.physical(options.declaration)
+		const declaration =
+			smartTags === undefined ? physical : SmartTags.annotate(smartTags, physical)
 		const enums = enumPlan(schema, declaration, catalog)
 		const tables = yield* tablePlan(schema, declaration, catalog)
 		const views = viewPlan(schema, declaration, catalog, options.rendered, tables.reshaped)
@@ -714,7 +721,7 @@ export const plan = (options: {
 			...Arr.filter(enums.steps, (s) => s.kind !== "comment"),
 			...views.drops,
 			...Arr.filter(tables.steps, (s) => s.kind !== "comment"),
-			...logPlan(declaration, catalog),
+			...logPlan(declaration, catalog, smartTags !== undefined),
 			...Arr.filter(indexes, (s) => s.phase === "transaction"),
 			...Arr.filter(views.creates, (s) => s.kind !== "comment"),
 			...Arr.filter(enums.steps, (s) => s.kind === "comment"),
