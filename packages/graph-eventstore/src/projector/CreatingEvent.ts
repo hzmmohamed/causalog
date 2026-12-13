@@ -4,9 +4,11 @@
  * The intent algebra is order-independent (`Combine.ts`,
  * `internal/ModelTable.ts`): an upsert that reaches a row before its creating
  * intent makes a shadow row, and the creating intent completes it. The emitter
- * cannot store a shadow row yet (T36b) and counts it as a miss, so a declared
- * projector's result is order-independent *by construction* only when no
- * intent can reach a row before its creation: every tag that writes a table
+ * stores shadow rows on tombstoned tables (`Tombstone.ts`, T36b); on a plain
+ * one it counts the write as a miss. The check names where a shadow row can
+ * arise, which is still worth knowing (it stays hidden until its creation
+ * arrives): a declared projector never makes one when no intent can reach a
+ * row before its creation: every tag that writes a table
  * without creating its row must have one of the table's creating tags in the
  * ancestor closure of every event it can have, through required backlinks
  * alone. Arrival is causal (an event arrives after its ancestors), so the

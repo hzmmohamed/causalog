@@ -13,6 +13,7 @@
  * | view changed, columns only appended | `CREATE OR REPLACE VIEW` |
  * | view changed otherwise | drop it and its dependents (dependents first), recreate in dependency order |
  * | comment or smart tag differs | `COMMENT ON` |
+ * | a tombstoned table (`Tombstone.ts`) | planned as its stored table `<t>__rows` and the row view `<t>`; renaming a table created before T36b is `Tombstone.migrate`'s, which runs first |
  * | anything else: a type change, `NOT NULL` tightened, a `NOT NULL` column added without a default, a generated expression changed, a key changed, an enum value removed or reordered | **drift**: no plan; the projector stops with {@link DeclarationDriftError} until the author bumps `.version(n)` and, for a type change, supplies `.migration(from, sql)` |
  *
  * Tables, views and indexes the declaration does not name are left alone
@@ -45,6 +46,7 @@ import { orderViews } from "./Lint.js"
 import { normaliseExpression, qualifiedIndex } from "./Parse.js"
 import type { DdlParseError } from "./Parse.js"
 import * as SmartTags from "./SmartTags.js"
+import * as Tombstone from "./Tombstone.js"
 
 // ============================================================================
 // Plan
@@ -661,8 +663,11 @@ const viewPlan = (
 
 /**
  * The DDL that brings `catalog` (the schema as it is) to `declaration`, or
- * the drift that stops it. `rendered` holds the declared views as the server
- * prints them (`Catalog.renderViews`).
+ * the drift that stops it. The declaration is planned as it is stored
+ * (`Tombstone.physical`): a tombstoned table as its stored table and its row
+ * view, which this diff owns like any declared view. `rendered` holds the
+ * physical declaration's views as the server prints them
+ * (`Catalog.renderViews`).
  */
 export const plan = (options: {
 	readonly projectorId: string
@@ -672,7 +677,8 @@ export const plan = (options: {
 	readonly rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
 }): Effect.Effect<DdlPlan, DeclarationDriftError | DdlParseError> =>
 	Effect.gen(function* () {
-		const { schema, declaration, catalog } = options
+		const { schema, catalog } = options
+		const declaration = yield* Tombstone.physical(options.declaration)
 		const enums = enumPlan(schema, declaration, catalog)
 		const tables = yield* tablePlan(schema, declaration, catalog)
 		const views = viewPlan(schema, declaration, catalog, options.rendered, tables.reshaped)

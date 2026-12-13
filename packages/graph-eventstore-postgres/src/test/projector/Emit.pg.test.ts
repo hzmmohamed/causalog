@@ -1,11 +1,10 @@
 /**
  * The emitter against Postgres (projector runtime plan P0.4), through the SQL
- * harness (P0.6): the Postgres table equals `ModelTable` (T36a) on histories
- * that keep the creating-event rule and delete causally, idempotence of a
- * replayed batch, the array and PostGIS carriers. Runs with `GES_PG_URL` set.
- *
- * Outside that domain the emitter differs from the algebra until T36b stores
- * tombstones and shadow rows: the `it.effect.fails` cases below pin where.
+ * harness (P0.6): the Postgres table equals `ModelTable` (T36a) over any
+ * multiset of intents in any arrival order and batching, now that the stored
+ * table keeps tombstones and shadow rows (T36b, `Tombstone.ts`); idempotence
+ * of replayed batches; the array and PostGIS carriers; the tombstone
+ * migration of a table created before T36b. Runs with `GES_PG_URL` set.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
@@ -30,7 +29,7 @@ import * as ProjectorTesting from "../../../../graph-eventstore/src/projector/te
 const RUNS = 100
 
 // ============================================================================
-// Intents: histories the emitter can store today (until T36b)
+// Intents: any multiset, in any arrival order (T36b)
 // ============================================================================
 
 const stampAt = (seconds: number, event: string): Stamp => ({
@@ -46,24 +45,29 @@ type Op =
 			readonly group: "name" | "basis"
 			readonly value: string
 			readonly at: number
+			readonly creates: boolean
 	  }
-	| { readonly t: "delete" }
+	| { readonly t: "delete"; readonly at: number }
 	| { readonly t: "delta"; readonly ev: number }
 	| { readonly t: "undo"; readonly ev: number }
 
 const opArb: fc.Arbitrary<Op> = fc.oneof(
 	{
-		weight: 4,
+		weight: 5,
 		arbitrary: fc.record({
 			t: fc.constant("write" as const),
 			group: fc.constantFrom("name" as const, "basis" as const),
 			value: fc.constantFrom("a", "b", "c"),
-			at: fc.integer({ min: 1, max: 4 }),
+			at: fc.integer({ min: 0, max: 8 }),
+			creates: fc.boolean(),
 		}),
 	},
-	{ weight: 1, arbitrary: fc.constant({ t: "delete" as const }) },
 	{
 		weight: 3,
+		arbitrary: fc.record({ t: fc.constant("delete" as const), at: fc.integer({ min: 1, max: 5 }) }),
+	},
+	{
+		weight: 2,
 		arbitrary: fc.record({ t: fc.constant("delta" as const), ev: fc.integer({ min: 0, max: 5 }) }),
 	},
 	{
@@ -84,54 +88,93 @@ const defineKey = (k: string): ReadonlyArray<BatchItem> => [
 /** One vector per event and key (the algebra's precondition). */
 const vectorOf = (ev: number, k: string) => ({ n: ((ev * 7 + k.length * 3) % 11) - 5, m: ev % 4 })
 
-const opIntents = (k: string, op: Op, i: number): ReadonlyArray<BatchItem> =>
+/**
+ * One intent per op, with an event id of its own (one event writes a group of
+ * a key once). A creating write carries the insert-only columns, its own
+ * event as `defined_by`, so the least-stamped creation must win. Deletes are
+ * stamped anywhere, before or after the writes they compete with.
+ */
+const opIntent = (k: string, op: Op, i: number): BatchItem =>
 	pipe(
 		Match.value(op),
 		Match.discriminatorsExhaustive("t")({
-			write: (w): ReadonlyArray<BatchItem> => [
-				upsert("t", { id: k }, { [w.group]: w.value }, stampAt(w.at, `r${i}`), { group: w.group }),
-			],
-			// Stamped after every write: the delete is the key's last write (causal).
-			delete: (): ReadonlyArray<BatchItem> => [del("t", { id: k }, stampAt(5, `x${i}`))],
-			delta: (d): ReadonlyArray<BatchItem> => [delta("c", { id: k }, vectorOf(d.ev, k), `p${d.ev}`)],
-			undo: (u): ReadonlyArray<BatchItem> => [undo("c", { id: k }, `p${u.ev}`)],
+			write: (w): BatchItem =>
+				upsert("t", { id: k }, { [w.group]: w.value }, stampAt(w.at, `r${i}`), {
+					group: w.group,
+					insert: w.creates ? { created_at: w.at, defined_by: `r${i}` } : undefined,
+				}),
+			delete: (d): BatchItem => del("t", { id: k }, stampAt(d.at, `x${i}`)),
+			delta: (d): BatchItem => delta("c", { id: k }, vectorOf(d.ev, k), `p${d.ev}`),
+			undo: (u): BatchItem => undo("c", { id: k }, `p${u.ev}`),
 		})
 	)
 
-/**
- * A history in arrival order that keeps the creating-event rule (a key's
- * creating event, when it has one, arrives before every other intent on the
- * key) and deletes causally (stamped after every write of the key). Writes
- * older than a delete still arrive after it, in the same batch or a later
- * one. A key never created only gets shadow writes, which both hide.
- */
-const historyArb: fc.Arbitrary<ReadonlyArray<BatchItem>> = fc
-	.record({
-		defined: fc.array(fc.boolean(), { minLength: KEYS.length, maxLength: KEYS.length }),
-		ops: fc.array(fc.record({ k: fc.integer({ min: 0, max: KEYS.length - 1 }), op: opArb }), {
-			maxLength: 60,
-		}),
-	})
-	.map(({ defined, ops }) => {
-		const seen = new Set<number>()
-		const out = Arr.flatMap(ops, ({ k, op }, i) => {
-			const first = !seen.has(k)
-			seen.add(k)
-			return [
-				...(first && defined[k] === true ? defineKey(KEYS[k]!) : []),
-				...opIntents(KEYS[k]!, op, i),
-			]
-		})
-		const unseen = Arr.flatMap(KEYS, (key, k) => (!seen.has(k) && defined[k] === true ? defineKey(key) : []))
-		return [...out, ...unseen]
+/** Splits `xs` before every index whose cut is set. */
+const batchesOf = <A>(xs: ReadonlyArray<A>, cuts: ReadonlyArray<boolean>) =>
+	Arr.reduce(xs, [] as Array<Array<A>>, (acc, x, i) => {
+		if (acc.length === 0 || cuts[i] === true) acc.push([x])
+		else acc[acc.length - 1]!.push(x)
+		return acc
 	})
 
-const caseArb = fc
-	.tuple(historyArb, fc.nat())
-	.map(([history, n]) => {
-		const [prefix, batch] = Arr.splitAt(history, history.length === 0 ? 0 : n % (history.length + 1))
-		return { prefix, batch }
+/**
+ * A key's life around a delete: maybe created, each group written before the
+ * delete, the delete, then a write stamped after it (reviving the row, with
+ * the other group unwritten) and a stale write stamped before it. Random ops
+ * alone rarely revive a row that has a group hidden under its tombstone.
+ */
+const aroundDeleteArb: fc.Arbitrary<ReadonlyArray<{ readonly k: number; readonly op: Op }>> = fc
+	.record({
+		k: fc.integer({ min: 0, max: KEYS.length - 1 }),
+		created: fc.option(fc.integer({ min: 0, max: 4 }), { nil: undefined }),
+		before: fc.tuple(fc.integer({ min: 0, max: 4 }), fc.integer({ min: 0, max: 4 })),
+		deleted: fc.integer({ min: 4, max: 5 }),
+		revive: fc.record({ group: fc.constantFrom("name" as const, "basis" as const), at: fc.integer({ min: 5, max: 8 }) }),
+		stale: fc.record({ group: fc.constantFrom("name" as const, "basis" as const), at: fc.integer({ min: 0, max: 4 }) }),
 	})
+	.map(({ k, created, before, deleted, revive, stale }) => {
+		const write = (group: "name" | "basis", at: number, creates = false): Op => ({
+			t: "write",
+			group,
+			value: `${group[0]}${at}`,
+			at,
+			creates,
+		})
+		return Arr.map(
+			[
+				...(created === undefined ? [] : [write("name", created, true)]),
+				write("name", before[0]),
+				write("basis", before[1]),
+				{ t: "delete" as const, at: deleted },
+				write(revive.group, revive.at),
+				write(stale.group, stale.at),
+			],
+			(op) => ({ k, op })
+		)
+	})
+
+/**
+ * A multiset of intents in an arbitrary arrival order, cut into batches: an
+ * update before its row's creation, a delete before the row or after a newer
+ * write, an older write after the delete, in one batch or across several.
+ */
+const caseArb = fc
+	.tuple(
+		fc.array(fc.record({ k: fc.integer({ min: 0, max: KEYS.length - 1 }), op: opArb }), {
+			maxLength: 40,
+		}),
+		fc.array(aroundDeleteArb, { maxLength: 3 })
+	)
+	.map(([ops, lives]) =>
+		Arr.map([...ops, ...Arr.flatten(lives)], ({ k, op }, i) => opIntent(KEYS[k]!, op, i))
+	)
+	.chain((xs) =>
+		fc.record({
+			arrival: fc.shuffledSubarray([...xs], { minLength: xs.length, maxLength: xs.length }),
+			cuts: fc.array(fc.boolean(), { minLength: xs.length, maxLength: xs.length }),
+		})
+	)
+	.map(({ arrival, cuts }) => batchesOf(arrival, cuts))
 
 // ============================================================================
 // Tables
@@ -283,9 +326,10 @@ const modelRows = (xs: ReadonlyArray<BatchItem>) =>
 		r.table === "t" ? { table: r.table, key: r.key, lww: r.lww, counters: r.counters } : r
 	)
 
+/** `t` is stored as `t__rows` under the row view `t` (`Tombstone.ts`); `c`, a counter table, as itself. */
 const truncate = (schema: string) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql.unsafe(`TRUNCATE "${schema}".t, "${schema}".c, "${schema}".c__applied`)
+		sql.unsafe(`TRUNCATE "${schema}".t__rows, "${schema}".c, "${schema}".c__applied`)
 	)
 
 /** Emits `batches`, each combined, into a truncated schema and reads the tables back. */
@@ -304,38 +348,41 @@ const emitAndRead = (
 
 describePg("emit: Postgres", () => {
 	it.effect(
-		"the Postgres table equals ModelTable: one batch, one intent at a time, and a replay",
+		"the Postgres table equals ModelTable in every arrival order: in batches, one intent at a time, and a replay",
 		() =>
 			ProjectorTesting.withScratchSchema("emit", (schema) =>
 				Effect.gen(function* () {
 					const tables = yield* declared
 					yield* inSchema(schema, install(schema, yield* Declaration.declare(items)))
-					const cases = fc.sample(caseArb, { numRuns: RUNS, seed: 20261015 })
+					const cases = fc.sample(caseArb, { numRuns: RUNS, seed: 20261213 })
 					yield* Effect.forEach(
 						cases,
-						({ prefix, batch }) =>
+						(batches) =>
 							Effect.gen(function* () {
-								const expected = modelRows([...prefix, ...batch])
+								const all = Arr.flatten(batches)
+								const expected = modelRows(all)
 
-								yield* truncate(schema)
-								yield* inSchema(schema, emitSequentially(tables, prefix))
-								yield* inSchema(schema, emitBatch(tables, combine(batch)))
-								expect(yield* readModel(schema)).toEqual(expected)
+								// In batches, each combined.
+								expect(yield* emitAndRead(schema, tables, batches)).toEqual(expected)
 
-								// The same batch again: stamps, causal deletes and the log make it a no-op.
-								yield* inSchema(schema, emitBatch(tables, combine(batch)))
+								// Every batch again, in reverse: stamps, tombstones and the log make it a no-op.
+								yield* Effect.forEach(
+									Arr.reverse(batches),
+									(b) => inSchema(schema, emitBatch(tables, combine(b))),
+									{ discard: true }
+								)
 								expect(yield* readModel(schema)).toEqual(expected)
 
 								// One intent at a time.
 								yield* truncate(schema)
-								yield* inSchema(schema, emitSequentially(tables, [...prefix, ...batch]))
+								yield* inSchema(schema, emitSequentially(tables, all))
 								expect(yield* readModel(schema)).toEqual(expected)
 							}),
 						{ discard: true }
 					)
 				})
 			).pipe(Effect.provide(ProjectorTesting.layer)),
-		120_000
+		240_000
 	)
 
 	it.effect("arrays travel through jsonb_to_recordset, PostGIS as EWKT", () =>
@@ -429,7 +476,7 @@ describePg("emit: Postgres", () => {
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)
 
-	it.effect("an update without an insert part on a missing row counts as an upsert miss", () =>
+	it.effect("an update without an insert part on a missing row is kept as a hidden shadow row, counted as a miss", () =>
 		ProjectorTesting.withScratchSchema("misses", (schema) =>
 			Effect.gen(function* () {
 				const tables = yield* declared
@@ -450,8 +497,18 @@ describePg("emit: Postgres", () => {
 						? yield* inSchema(schema, Emit.emit(tables, segment.tables, { projector: "emit-test" }))
 						: []
 				expect(Arr.map(results, (r) => [r.kind, r.rows, r.touched, r.missed])).toEqual([
-					["update", 2, 1, 1],
+					["update", 2, 2, 1],
 				])
+				// The shadow row is stored, and the view hides it.
+				const sql = yield* SqlClient.SqlClient
+				const stored = yield* sql.unsafe<{ id: string; created: boolean }>(
+					`SELECT id, __created_event IS NOT NULL AS created FROM "${schema}".t__rows ORDER BY id`
+				).withoutTransform
+				expect(stored).toEqual([
+					{ id: "a", created: true },
+					{ id: "missing", created: false },
+				])
+				expect(Arr.map(yield* ProjectorTesting.rows(schema, "t"), (r) => r["id"])).toEqual(["a"])
 			})
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)
@@ -494,9 +551,7 @@ describePg("emit: Postgres", () => {
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)
 
-	// TODO(T36b): the emitter deletes causally; a stored tombstone column
-	// (waiting on DR-30) makes these pass, and then they lose `.fails`.
-	it.effect.fails("T36b: an upsert older than the delete, in a later batch, does not resurrect the row (B12)", () =>
+	it.effect("an upsert older than the delete, in a later batch, does not resurrect the row (B12)", () =>
 		ProjectorTesting.withScratchSchema("b12", (schema) =>
 			Effect.gen(function* () {
 				const tables = yield* declared
@@ -521,7 +576,7 @@ describePg("emit: Postgres", () => {
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)
 
-	it.effect.fails("T36b: an upsert arriving before its row's creation is kept as a shadow row", () =>
+	it.effect("an upsert arriving before its row's creation is kept as a shadow row", () =>
 		ProjectorTesting.withScratchSchema("shadow", (schema) =>
 			Effect.gen(function* () {
 				const tables = yield* declared

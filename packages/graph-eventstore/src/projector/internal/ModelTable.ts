@@ -174,7 +174,7 @@ export const isLive = (row: ModelRow): boolean =>
 export const isShadow = (row: ModelRow): boolean =>
 	Option.isNone(row.insert) && !HashMap.isEmpty(row.groups)
 
-/** Shadow rows per table: the upsert misses the emitter would count (T36b stores them). */
+/** Shadow rows per table: what the emitter stores hidden on a tombstoned table (T36b) and counts as misses. */
 export const shadows = (model: Model): Readonly<Record<TableName, number>> =>
 	Object.fromEntries(
 		Arr.filter(

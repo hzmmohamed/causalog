@@ -49,6 +49,12 @@ export interface ColumnSpec {
 	readonly omit?: OmitTag
 	/** PostGraphile `@name`. */
 	readonly rename?: string
+	/**
+	 * PostGraphile `@notNull`, for a view column (views' columns are nullable
+	 * to PostGraphile). A tombstoned table's row view sets it from the
+	 * column's `NOT NULL`.
+	 */
+	readonly notNull?: boolean
 }
 
 /**
@@ -134,6 +140,13 @@ export interface TableModel {
 	readonly touch?: string
 	readonly deltas?: { readonly undo: boolean }
 	readonly unchecked: boolean
+	/**
+	 * Whether the table is stored with tombstones and shadow rows (DR-30,
+	 * T36b; `Tombstone.ts`): every checked table without `deltas`. A counter
+	 * table keeps its plain shape: its rows exist while something counts in
+	 * them, and a delete on it stays causal.
+	 */
+	readonly tombstones: boolean
 	readonly text: string
 	/** Columns the model adds to what the DDL creates (LWW stamps it leaves out). */
 	readonly addedColumns: ReadonlyArray<string>
@@ -465,6 +478,7 @@ const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions
 		...(options.touch === undefined ? {} : { touch: options.touch }),
 		...(options.deltas === undefined ? {} : { deltas: options.deltas }),
 		unchecked: options.unchecked === true,
+		tombstones: options.unchecked !== true && options.deltas === undefined,
 		text: parsed.text,
 		addedColumns: Arr.map(stampColumns, (c) => c.name),
 	}

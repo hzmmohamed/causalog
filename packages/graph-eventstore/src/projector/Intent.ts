@@ -78,8 +78,8 @@ export const keyString = (key: Key): KeyString =>
  *
  * An upsert without `insert` on a row nothing has created yet makes a shadow
  * row: its group writes are kept, hidden, and a later creating intent
- * completes the row (T36a). The emitter cannot store a shadow row yet and
- * counts it as a miss (T36b).
+ * completes the row (T36a). The emitter stores it on a tombstoned table,
+ * hidden by the row view (`Tombstone.ts`, T36b).
  */
 export interface Upsert {
 	readonly kind: "upsert"
@@ -110,11 +110,9 @@ export interface Delta {
  * below it is hidden, in any arrival order. A write stamped after the
  * tombstone revives the row; groups not written since read as unwritten.
  *
- * The algebra and `internal/ModelTable.ts` hold the tombstone. The emitter
- * still deletes causally (it removes the row, and prunes the upserts of the
- * same batch the delete dominates): equal to the tombstone only when the
- * delete is the key's last write by stamp and arrives after the creation. The
- * stored tombstone column is T36b.
+ * The algebra, `internal/ModelTable.ts` and the emitter (`Tombstone.ts`,
+ * T36b: the `__deleted` columns) hold the tombstone. A table without
+ * tombstones (a counter table) still deletes causally.
  */
 export interface Delete {
 	readonly kind: "delete"
