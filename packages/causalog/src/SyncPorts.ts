@@ -116,7 +116,8 @@ export class SyncPersistenceError extends S.TaggedError<SyncPersistenceError>()(
 ) {}
 
 /**
- * Authorization error when gatekeeper rejects a request.
+ * The hub refused a chain for its caller: a backlink outside the caller's
+ * standing, or no authenticated caller (`Sync.hub`, SEC04).
  */
 export class AuthorizationError extends S.TaggedError<AuthorizationError>()("AuthorizationError", {
 	reason: S.String,

@@ -47,7 +47,8 @@ export const SyncAuthErrorSchema: S.Union<
 /**
  * The authentication middleware of every sync RPC. It provides the caller
  * twice: as `Authenticated` ({@link SyncCaller}) and as the library's `Actor`,
- * which the hub hands to the host's `SyncGatekeeper`.
+ * which the hub hands to the host's functions (`Sync.hub`'s `admit` and
+ * `receive`).
  */
 export class SyncAuthMiddleware extends RpcMiddleware.Service<
 	SyncAuthMiddleware,

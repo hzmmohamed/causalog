@@ -172,8 +172,9 @@ export const splitByBytes = <C>(
  * Authorization metadata attached to sync requests.
  *
  * This is an opaque bag at the protocol level - the application
- * defines the concrete schema and uses it in both client enricher
- * and server gatekeeper.
+ * defines the concrete schema. The hub does not read it: admission judges
+ * a device by its own record of it (`DeviceLedger`), never by what the
+ * request claims.
  */
 export const AuthzMetadataSchema = S.Record(S.String, S.Unknown).annotate({
 	identifier: "AuthzMetadata",

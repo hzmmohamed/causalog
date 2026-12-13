@@ -12,7 +12,7 @@ Three entry points, each a set of namespaces:
 | Entry | What it holds |
 |---|---|
 | `@causalog/sync` | The protocol: `SyncProtocol` (versions, request and response schemas, byte limits), `SyncRpc` (the RPC group `EventSyncRpcs`), `SyncRpcMiddleware` (the version and authentication middlewares: `syncAuthentication()` on the hub, `syncBearerClient(token)` on a device; `SyncCaller`), `WireChain` (a chain on the wire), and `SyncHub`, the `Hub` client a device talks to its hub through |
-| `@causalog/sync/hub` | The hub: `SyncServer` (admits pushed chains into the hub's store, answers fetches; `gatekeeper` for the host's authorization, per caller `Actor`) and `SyncRpcServer` (the RPC handlers, `EventSyncHandlers`) |
+| `@causalog/sync/hub` | The hub: `Sync.hub({ admit, receive })` (the hub configured in one place, judging each device by the application's functions: `Admission.make(registry, { relations, standing })`, as of the device's last acknowledged position, and what a device may `receive`), `SyncServer` (admits pushed chains into the hub's store, answers fetches; `SyncServerLive` judges no caller; the actor is the one the authentication middleware provides) and `SyncRpcServer` (the RPC handlers, `EventSyncHandlers`) |
 | `@causalog/sync/device` | The device: `SyncClient` (`pushOnce`, the `SyncWorker`), `PushScheduler`, `Replicator`, `ReplicationStream` and `StreamState` |
 
 The ports a store implements for sync (`Hub`, `SyncQueue`, `SyncInbox`, `SyncStatus`) are the core's: every
@@ -25,13 +25,14 @@ The hub authenticates every RPC through the core's `Authentication` port (I03): 
 (`Authentication.layer(provider)`, built from values) and the middleware `syncAuthentication()`, which reads the
 request's credential (a bearer token unless `credential` says otherwise), provides the caller as
 `Authenticated` (`SyncCaller`) and as the library's `Actor` (`actor`; `Authentication.toActor` unless given), and
-hands the actor to the host's gatekeeper. A missing or refused credential is `SyncAuthDenied`; a provider that
+hands the actor to the host's own functions (`Sync.hub`'s `admit` and `receive`, SEC04). A missing or refused credential is `SyncAuthDenied`; a provider that
 could not be reached is `AuthenticationUnavailable`, which a device reads as no answer (`HubUnreachable`).
 
 ```ts
-const hub = EventSyncHandlers.pipe(
-  Layer.provideMerge(SyncServerLive),
-  Layer.provideMerge(SyncServer.gatekeeper<{ readonly userId: string }>({ forCaller: (actor) => gateFor(actor) })),
+const hub = Sync.hub<{ readonly userId: string }>({
+  admit: Admission.make(registry, { standing: (actor, asOf) => standingOf(actor, asOf) }),
+  receive: (actor, { nodes }) => receivable(actor, nodes),
+}).pipe(
   Layer.provideMerge(syncAuthentication({ actor: (a) => Authentication.toActor(a, { app: (a) => ({ userId: a.subject.id }) }) })),
   Layer.provide(Authentication.layer(provider)),
 )
@@ -40,7 +41,7 @@ const hub = EventSyncHandlers.pipe(
 ### Migrating from `CurrentUser`
 
 Before I03 the host wrote its own middleware that provided `SyncCaller` as its own caller type (RouteLab's
-`CurrentUser { sub, email }`), and its gatekeeper took that type (`gatekeeper<Caller>`). Now:
+`CurrentUser { sub, email }`), and its gatekeeper took that type (`gatekeeper<Caller>`). Now (with SEC04, the gatekeeper is gone: see `Sync.hub`):
 
 - **The middleware.** Replace the host's `Layer.succeed(SyncAuthMiddleware, …)` with `syncAuthentication()` and a
   provider behind the `Authentication` port. Token verification moves into the provider's `authenticate`
@@ -49,9 +50,9 @@ Before I03 the host wrote its own middleware that provided `SyncCaller` as its o
   both `SyncCaller` (an `Authentication.Authenticated`) and the `Actor`.
 - **`SyncCaller`** is the provider's `Authenticated`: `sub` is `subject.id` (with `subject.issuer`); claims such as a
   verified email are in `claims`, typed by the provider.
-- **The gatekeeper.** `forCaller` takes the caller's `Actor`: the account is `actor.principals.account` (the
-  subject's id unless `actor` maps it), how it signed in is `actor.authentication`, and the application's own
-  attributes are `actor.app` (`gatekeeper<App>`).
+- **The hub's functions.** `admit`'s standing and relations and `receive` take the caller's `Actor`: the account
+  is `actor.principals.account` (the subject's id unless `actor` maps it), how it signed in is
+  `actor.authentication`, and the application's own attributes are `actor.app` (`Sync.hub<App>`).
 - **Devices.** Send the credentials with `syncBearerClient(token)` (or `syncCredentialsClient(headers)`) as the
   client half of `SyncAuthMiddleware`. A device handles `SyncAuthDenied` as before (sign in again); the new
   `AuthenticationUnavailable` arrives as `HubUnreachable` (wait), as any other answer it does not know.

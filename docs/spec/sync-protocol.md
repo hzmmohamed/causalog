@@ -197,7 +197,8 @@ devices must read it (the event is not synced and not refused: keep it, do not r
    `ChainValidationError`; a second chain with a `chainId` already in the batch fails with
    `ChainValidationError`. Results are answered in the request's order whatever the processing order.
 3. **Per chain**, in that order: a chain depending on a chain that failed gets `PendingDependencyError` with
-   `retryAfterMs: 0`; otherwise the application's gatekeeper may refuse it (`AuthorizationError`); the chain must
+   `retryAfterMs: 0`; otherwise the hub's admission may refuse it (`AuthorizationError`: in 0.2, a backlink to a held event outside the
+   caller's standing as of the device's last acknowledged position, SEC04); the chain must
    be internally valid (backlinks only to earlier events, canonical strings, `event-id.md` §6) and every event
    must re-hash to its `id` (`ChainValidationError`); every backlink leaving the chain must name an event the hub
    holds (`MissingParentError`) of a tag the backlink allows (`BacklinkTagMismatchError`); then the events are
@@ -213,7 +214,7 @@ order is a convenience, not the contract.
 
 A host that takes batches from a queue maps these results to the queue's partial-batch response (section 14).
 
-Errors of the call: `BatchTooLargeError`, `AuthorizationError` (reserved; hubs return the gatekeeper's
+Errors of the call: `BatchTooLargeError`, `AuthorizationError` (reserved; hubs return admission's
 refusal per chain), `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
 
 ## 6. `FetchEvent`
@@ -277,7 +278,7 @@ The whole call failed; nothing it asked for was done. They arrive as the `Fail` 
 | `SyncAuthDenied` | none | all | no valid credentials (deliberately without detail) | sign in again; not "offline" |
 | `AuthenticationUnavailable` | none | all | the hub's identity provider could not be reached, so the credentials were not judged (I03, PR136) | wait and retry: as "offline" (a device of this library reads it as `HubUnreachable`) |
 | `BatchTooLargeError` | `bytes`, `maxBytes`, `chains: number` | `SubmitBatch` | the batch is over the hub's byte limit; nothing stored | split and resend |
-| `AuthorizationError` | `reason: string`, `metadata?: object` | `SubmitBatch` | the gatekeeper refused the call | final |
+| `AuthorizationError` | `reason: string`, `metadata?: object` | `SubmitBatch` | the hub refused the call | final |
 | `EventNotFoundInRemoteError` | `eventId` | `FetchEvent` | no such event, or not readable by the caller | final for that id |
 | `PersistedStorageError` | `message?: string`, `cause?: any` | `FetchEvent`, `FetchByFilter` | the hub could not read, or the request (filters, cursor) is not one it can answer | retry later if it was a read failure |
 
@@ -293,7 +294,7 @@ depend on it.
 | `BacklinkTagMismatchError` | `chainId`, `eventId`, `backlinkKey`, `targetId`, `actualTag: string`, `expectedTags: string[]` | a backlink names an event of a tag it may not point at | no |
 | `PendingDependencyError` | `chainId`, `dependsOnChainId`, `retryAfterMs: number` | the chain depends on a chain of the batch that failed (`retryAfterMs: 0`) or was not yet stored | yes |
 | `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed: retryable when the hub's store failed (a read or a write), final when the event itself is wrong (its tag unknown here, say) | as `retryable` says |
-| `AuthorizationError` | `reason: string`, `metadata?: object` | the gatekeeper refused this chain | no |
+| `AuthorizationError` | `reason: string`, `metadata?: object` | admission refused this chain | no |
 | `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |
 
 `DuplicateChainError` was version 1's and is gone. `ChainTooLargeError { chainId, bytes, maxBytes }` is the
@@ -373,7 +374,9 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   a store failure are retried (a batch too large split first), the version and authentication refusals are not.
 - **The caller and telemetry.** The hub's authentication middleware (`syncAuthentication()`, over the core's
   `Authentication` port; I03) provides the caller as `Authenticated` (`SyncCaller`) and as the library's `Actor`;
-  the hub hands the actor only to the host's gatekeeper (`gatekeeper`'s `forCaller`). A `SubmitBatch` span
+  the hub hands the actor only to the host's own functions (`Sync.hub`'s `admit` and `receive`, SEC04). After each
+  `SubmitBatch` the hub records, per `origin`, the highest position it acknowledged; admission judges the device's
+  next batch as of it. A `SubmitBatch` span
   carries the batch's attributes under a prefix, `causalog.sync` by default (`SyncSpanPrefix`; DR-25), and
   `enduser.id` when the actor has an account. Neither is on the wire.
 - **`AuthenticationUnavailable` within version 3.** PR136 (I03) added it to the authentication middleware's
