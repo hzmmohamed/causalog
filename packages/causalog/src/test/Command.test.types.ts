@@ -170,3 +170,68 @@ Command.make("Bad", { description: "", offline: true, emits: [], handle: (_input
 Command.make("Bad", { description: "", offline: true, input: {}, handle: (_input, chain) => chain })
 // @ts-expect-error -- `handle` is required
 Command.make("Bad", { description: "", offline: true, input: {}, emits: [] })
+
+// AE12: `handle` gets the answers its requirements were checked against, by
+// requirement name, typed by each query's answer.
+const LoanIds = Query.make("LoanIds", {
+	description: "The ids of a book's loans.",
+	params: { book: Id("BookAdded") },
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.list((loan) => loan.id),
+})
+
+const BookOnLoan = Requirements.make("BookOnLoan", {
+	over: LoanIds,
+	holds: (loans) => loans.length > 0,
+	otherwise: Requirement.refuse("BookNotOnLoan", "This book is not on loan."),
+})
+
+Command.make("ReturnBook", {
+	description: "Returns a book's last loan.",
+	offline: false,
+	input: { book: Id.existing("BookAdded") },
+	requires: (input) => [BookOnLoan.for({ book: input.book }), BookNotOnLoan.for({ book: input.book })],
+	emits: ["BookReturned"],
+	handle: (_input, chain, { answers }) => {
+		const loans: ReadonlyArray<EventIdBrand<"BookLoaned">> = answers.BookOnLoan
+		const open: number = answers.BookNotOnLoan
+		// @ts-expect-error -- a count is not a list
+		const notAList: ReadonlyArray<unknown> = answers.BookNotOnLoan
+		// @ts-expect-error -- no requirement of that name is listed
+		void answers.BookMissing
+		void open
+		void notAList
+		return chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: loans.at(-1)! } })
+	},
+})
+
+// A command without requirements has no answers.
+Command.make("NoAnswers", {
+	description: "Adds nothing.",
+	offline: true,
+	input: {},
+	emits: [],
+	handle: (_input, chain, { answers }) => {
+		// @ts-expect-error -- nothing is required, so nothing is answered
+		void answers.BookOnLoan
+		return chain
+	},
+})
+
+// A requirement listed twice does not compile: `answers` would be ambiguous.
+Command.make("Twice", {
+	description: "Lists one requirement twice.",
+	offline: true,
+	input: { book: Id.existing("BookAdded"), other: Id.existing("BookAdded") },
+	// @ts-expect-error -- BookOnLoan is listed twice
+	requires: (input) => [BookOnLoan.for({ book: input.book }), BookOnLoan.for({ book: input.other })],
+	emits: [],
+	handle: (_input, chain) => chain,
+})
+
+// The same for a record's requirements.
+Command.record("BookReturned", {
+	offline: false,
+	// @ts-expect-error -- BookOnLoan is listed twice
+	requires: () => [BookOnLoan.for({ book: "" as EventIdBrand<"BookAdded"> }), BookOnLoan.for({ book: "" as EventIdBrand<"BookAdded"> })],
+})

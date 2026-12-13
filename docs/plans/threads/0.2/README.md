@@ -106,7 +106,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR113 | not started | | |
 | PR114 | merged | [#151](https://github.com/hzmmohamed/causalog/pull/151) | 8f704813-d888-4f7f-b80d-4fd4c2618f44 (coordinator) |
 | PR115 | not started | | |
-| PR116 | not started | | |
+| PR116 | merged | [#150](https://github.com/hzmmohamed/causalog/pull/150) | PR116 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR117 | not started | | |
 | PR118 | not started | | |
 | PR119 | merged | [#154](https://github.com/hzmmohamed/causalog/pull/154) | 8f704813-d888-4f7f-b80d-4fd4c2618f44 (coordinator) |

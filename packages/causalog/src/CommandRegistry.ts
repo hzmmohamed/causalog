@@ -116,7 +116,7 @@ export interface RequirementDescription<
 			readonly validate: (
 				input: I,
 				context: MaterializedContext<EReg, Filters>
-			) => Effect.Effect<Requirement.Outcome>
+			) => Effect.Effect<Requirement.Checked>
 		},
 		never,
 		never

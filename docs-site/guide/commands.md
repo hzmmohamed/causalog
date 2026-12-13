@@ -39,6 +39,18 @@ Each command says whether it may run **offline** (decided on a replica without a
 online. `LoanBook` is online: two desks deciding offline could each lend the same copy. Step 5 checks that this
 choice is right.
 
+### Reading what a requirement saw
+
+`handle` gets, besides the input and the chain, `{ answers }`: the answer each requirement was checked against, by
+the requirement's name and typed by its query. It is the value `holds` received, from the same snapshot, so a
+handler backlinks the fact a requirement saw instead of reading the events again. Returning a book by the book,
+the loan to close is the one `BookIsOnLoan` found open:
+
+<<< @/../examples/getting-started/src/commands.ts#answers
+
+A name `requires` does not list does not compile, and neither does a requirement listed twice (its answer would be
+ambiguous).
+
 ## Running them
 
 `Commands.run` runs a command against whatever store the program is given; here, the memory store. Its result

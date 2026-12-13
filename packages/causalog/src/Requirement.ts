@@ -66,6 +66,17 @@ export class Refused extends Data.TaggedClass("RequirementRefused")<{
 export type Outcome = boolean | Refused
 
 /**
+ * A requirement checked: its outcome, and the answer it was checked against
+ * (its query's, for a requirement over one; `undefined` for one made with the
+ * builder). The command's handler gets the answers by requirement name
+ * (`handle(input, chain, { answers })`, AE12).
+ */
+export interface Checked {
+	readonly outcome: Outcome
+	readonly answer: unknown
+}
+
+/**
  * The refusal a requirement gives when it does not hold: the error name a
  * client matches on (a literal in the type, so it reaches the command's error
  * union) and the message it is told.
@@ -244,13 +255,18 @@ export class Builder<
 			input: I,
 			context: MaterializedContext<EReg, F>
 		) => Effect.Effect<Outcome, never, never>
-	): Definition<I, EReg, F, M> {
+	): Definition<I, EReg, F, M, undefined> {
 		// A requirement may omit `.filters()` entirely (payload-only checks that
 		// validate purely from `input`). In that case there are no lineage filters
 		// to materialize — default to an empty filter set instead of crashing.
 		const filtersFn = this._filtersFn ?? (() => Effect.succeed({} as F))
 		const definition = (input: I, facts: FactReader<EReg>) =>
-			Effect.map(filtersFn(input, facts), (filters) => ({ filters, validate: fn }))
+			Effect.map(filtersFn(input, facts), (filters) => ({
+				filters,
+				// No query: the answer a handler reads is `undefined`.
+				validate: (input: I, context: MaterializedContext<EReg, F>) =>
+					Effect.map(fn(input, context), (outcome): Checked => ({ outcome, answer: undefined })),
+			}))
 		const inputSchema = this._input
 		if (inputSchema === undefined)
 			throw new Error(
@@ -304,11 +320,13 @@ const overQuery = <
 	{ over: query, holds, fails }: Over<Name, P, A, EReg, string, string>
 ): Definition<P, EReg, OverFilters<Name, EReg>, M, A> => {
 	const validate = (params: P, context: MaterializedContext<EReg, OverFilters<Name, EReg>>) =>
-		Effect.map(Stream.runCollect(context[query.name]), (events): Outcome => {
+		Effect.map(Stream.runCollect(context[query.name]), (events): Checked => {
 			// The context's rows are the sources' events as of the captured
-			// context; the answer folds them as `Queries.run` would.
+			// context; the answer folds them as `Queries.run` would, once: the
+			// handler gets the same answer.
 			const answer = runInOrder(query.fold as never, events) as A
-			return holds(answer, params) || (fails === undefined ? false : fails(params, answer))
+			const outcome = holds(answer, params) || (fails === undefined ? false : fails(params, answer))
+			return { outcome, answer }
 		})
 	return named({
 		_tag: "Requirement",
