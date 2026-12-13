@@ -122,6 +122,23 @@ jobs:
       # and runs the walkthrough (T47).
       - run: pnpm pack-smoke
 
+  create:
+    name: create (npm create graph-eventstore, from the packed packages)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Every public package packed; the creator run from its tarball as `npm create` (npm exec) and `pnpm create`
+      # (pnpm dlx) run it; the scaffolded project (the guide's end state) installed from the tarballs, then its
+      # `test` and `typecheck` scripts (DOC03).
+      - run: pnpm create-smoke
+
   bench-types:
     # Timings never fail it; a fixture that does not compile does (run.mjs exits 1 naming it, AE01).
     name: type benchmark (quick; fails on a fixture that does not compile)

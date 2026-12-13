@@ -1,0 +1,18 @@
+{
+	"include": ["src/**/*.ts", "test/**/*.ts", "template.ts", "vitest.config.ts"],
+	"compilerOptions": {
+		"types": ["node"],
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"target": "ES2022",
+		"module": "NodeNext",
+		"moduleResolution": "NodeNext",
+		"allowImportingTsExtensions": true,
+		"rewriteRelativeImportExtensions": false,
+		"erasableSyntaxOnly": true,
+		"isolatedModules": true,
+		"moduleDetection": "force",
+		"lib": ["ES2023"]
+	}
+}

@@ -1,0 +1,47 @@
+{
+	"name": "create-graph-eventstore",
+	"version": "0.1.0",
+	"type": "module",
+	"description": "npm create graph-eventstore: a new graph-eventstore project, the getting-started guide's end state (a domain, commands with a requirement, queries, a rule checked by Verify.model, an Api, and a Postgres server), with its tests.",
+	"keywords": [
+		"graph-eventstore",
+		"create",
+		"template",
+		"effect",
+		"event-sourcing"
+	],
+	"license": "MIT",
+	"author": "Hazem Fahmi",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hzmmohamed/graph-eventstore.git",
+		"directory": "packages/create-graph-eventstore"
+	},
+	"homepage": "https://github.com/hzmmohamed/graph-eventstore/tree/main/packages/create-graph-eventstore#readme",
+	"bugs": "https://github.com/hzmmohamed/graph-eventstore/issues",
+	"bin": {
+		"create-graph-eventstore": "./dist/cli.js"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22.18"
+	},
+	"scripts": {
+		"build": "tsup src/cli.ts --format esm --target node22 --clean && node template.ts",
+		"clean": "rm -rf dist node_modules",
+		"lint": "oxlint .",
+		"prepack": "pnpm run build",
+		"test": "vitest run",
+		"typecheck": "tsgo --noEmit"
+	},
+	"devDependencies": {
+		"@types/node": "^24.0.0",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.3",
+		"vitest": "^5.0.5"
+	}
+}
