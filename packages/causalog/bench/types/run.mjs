@@ -357,7 +357,7 @@ for (const r of results.styles.filter((x) => CMD_STYLES.includes(x.style) && !QL
 		const di = r.whole.inst - b.whole.inst
 		const ct = (b.whole.check - b.events.check) / b.info.commands
 		const ci = (b.whole.inst - b.events.inst) / b.info.commands
-		md.push(`| ${r.style} | ${r.form} | ${r.N} | ${r.cmd} | ${added} | ${s(r.whole.check)} | ${k(r.whole.inst)} | +${s(dt)}, +${k(di)} | ${ms(dt / added)}, ${Math.round(di / added).toLocaleString("en-US")} | ${ms(ct)}, ${Math.round(ci).toLocaleString("en-US")} | ${(di / added / ci).toFixed(2)} | ${di / added < ci ? "yes" : "**no**"} |`)
+		md.push(`| ${r.style} | ${r.form} | ${r.N} | ${r.cmd} | ${added} | ${s(r.whole.check)} | ${k(r.whole.inst)} | ${dt < 0 ? "" : "+"}${s(dt)}, ${di < 0 ? "" : "+"}${k(di)} | ${ms(dt / added)}, ${Math.round(di / added).toLocaleString("en-US")} | ${ms(ct)}, ${Math.round(ci).toLocaleString("en-US")} | ${(di / added / ci).toFixed(2)} | ${di / added < ci ? "yes" : "**no**"} |`)
 	}
 	const alone = ql.filter((r) => r.tables !== undefined)
 	if (alone.length > 0) {
