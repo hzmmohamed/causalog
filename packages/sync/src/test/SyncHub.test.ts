@@ -16,23 +16,19 @@ import * as SyncHub from "../protocol/SyncHub.js"
 import { Hub, SyncAuthDenied } from "../../../causalog/src/SyncPorts.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { SyncCaller, SyncAuthMiddleware, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { TestAuth, testAuthClient } from "./testAuthentication.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry, MARY } from "../../../causalog/src/test/libraryFixture.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
-const signedIn = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(effect, SyncCaller, { sub: "test-user-id" })
-)
-const denied = Layer.succeed(SyncAuthMiddleware, () => Effect.fail(new SyncAuthDenied()))
-const authClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) => next(request))
 
 /**
  * A device's `Hub`: `SyncHub.rpc` over an RPC client of a hub on its own memory
  * store, the client speaking `version` (this code's by default).
  */
-const rpcHub = (options: { readonly version?: number; readonly auth?: typeof signedIn } = {}) =>
+const rpcHub = (options: { readonly version?: number; readonly token?: string } = {}) =>
 	Layer.effect(
 		Hub,
 		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => SyncHub.rpc(client, { origin: "phone-1" }))
@@ -40,8 +36,8 @@ const rpcHub = (options: { readonly version?: number; readonly auth?: typeof sig
 		Layer.provide(
 			Layer.fresh(EventSyncHandlers).pipe(
 				Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
-				Layer.provideMerge(options.auth ?? signedIn),
-				Layer.provideMerge(authClient),
+				Layer.provideMerge(TestAuth),
+				Layer.provideMerge(testAuthClient(options.token)),
 				Layer.provideMerge(syncProtocolClient(options.version))
 			)
 		)
@@ -110,6 +106,16 @@ describe("SyncHub.rpc", () => {
 			const cycle = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
 			expect(cycle._tag).toBe("Unreachable")
 			expect(yield* pendingEvents).toHaveLength(1)
-		}).pipe(Effect.provide(device(rpcHub({ auth: denied }))))
+		}).pipe(Effect.provide(device(rpcHub({ token: "token-eve" }))))
+	)
+
+	it.effect("reads the hub's identity provider unreachable as no answer, not as denied", () =>
+		Effect.gen(function* () {
+			const hub = yield* Hub
+			const error = yield* hub
+				.fetchByFilter([{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }], 10)
+				.pipe(Effect.flip)
+			expect(error._tag).toBe("HubUnreachable")
+		}).pipe(Effect.provide(device(rpcHub({ token: "token-unreachable" }))))
 	)
 })

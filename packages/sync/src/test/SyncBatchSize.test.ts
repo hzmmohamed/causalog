@@ -16,7 +16,8 @@ import {
 } from "../protocol/SyncProtocol.js"
 import type { ChainResult } from "../../../causalog/src/SyncPorts.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { SyncCaller, SyncAuthMiddleware, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 import { EventSyncHandlers, SyncMaxBatchBytes } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 
@@ -79,17 +80,6 @@ describe("splitByBytes", () => {
 	})
 })
 
-const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(
-		effect,
-		SyncCaller, { sub: "test-user-id", email: "test@example.com" }
-	)
-)
-
-/** The client half of the auth middleware: passes the request on. */
-const TestAuthClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) =>
-	next(request)
-)
 
 const rpcLayer = (maxBytes: number) =>
 	EventSyncHandlers.pipe(

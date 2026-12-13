@@ -17,6 +17,7 @@ import {
 } from "./SyncProtocol.js"
 
 import type { RpcClient, RpcClientError } from "effect/rpc"
+import type { Authentication } from "causalog"
 
 import type { EventSyncRpcs } from "./SyncRpc.js"
 import type { ChainReply, ChainResult, EventChain, HubService, SyncError } from "causalog/internal"
@@ -153,11 +154,15 @@ const HUB_ERRORS = new Set([
 
 /**
  * Keeps the hub's typed errors and turns everything else the client fails with
- * (a transport failure, an answer that did not decode) into {@link HubUnreachable}.
+ * (a transport failure, an answer that did not decode, the hub's identity
+ * provider unreachable: `AuthenticationUnavailable`) into {@link HubUnreachable}:
+ * each is a state the device waits out.
  */
-const classify = <E>(error: E): Exclude<E, RpcClientError.RpcClientError> | HubUnreachable =>
+const classify = <E>(
+	error: E
+): Exclude<E, RpcClientError.RpcClientError | Authentication.AuthenticationUnavailable> | HubUnreachable =>
 	typeof error === "object" && error !== null && "_tag" in error && HUB_ERRORS.has(String(error._tag))
-		? (error as Exclude<E, RpcClientError.RpcClientError>)
+		? (error as Exclude<E, RpcClientError.RpcClientError | Authentication.AuthenticationUnavailable>)
 		: new HubUnreachable({ message: String(error), cause: error })
 
 /** What {@link rpc} needs besides the client. */

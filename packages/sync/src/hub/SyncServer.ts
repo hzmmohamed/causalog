@@ -7,6 +7,7 @@
  * @module
  */
 import { EventStore, Filter, InvalidBacklinkTag, PersistedStorageError } from "causalog"
+import type { Actor } from "causalog"
 import {
 	checkCanonical,
 	decodePosition,
@@ -86,12 +87,12 @@ export interface SyncCallerGate {
 
 /**
  * Server-side hook, injected by the application layer: the authorization of
- * the signed-in caller (`SyncCaller`, from the auth middleware), of the host's
- * own caller type `Caller`. Absent, the server authorizes nothing beyond
- * authentication.
+ * the signed-in caller, as the library's `Actor` the authentication middleware
+ * provides (I03), with the application's type `App` as its `app`. Absent, the
+ * server authorizes nothing beyond authentication.
  */
-export interface SyncGatekeeperService<Caller = unknown> {
-	readonly forCaller: (caller: Caller) => Effect.Effect<SyncCallerGate>
+export interface SyncGatekeeperService<App = unknown> {
+	readonly forCaller: (actor: Actor.Value<App>) => Effect.Effect<SyncCallerGate>
 }
 
 /** The {@link SyncGatekeeperService} the hub asks; build its layer with {@link gatekeeper}. */
@@ -100,10 +101,10 @@ export class SyncGatekeeper extends Context.Service<SyncGatekeeper, SyncGatekeep
 ) {}
 
 /**
- * A {@link SyncGatekeeper} for callers of the host's type `Caller`: the value
- * its authentication middleware provides as `SyncCaller`.
+ * A {@link SyncGatekeeper} for actors whose `app` is of the application's type
+ * `App`: the actor the authentication middleware provides (its `actor` option).
  */
-export const gatekeeper = <Caller>(service: SyncGatekeeperService<Caller>): Layer.Layer<SyncGatekeeper> =>
+export const gatekeeper = <App = unknown>(service: SyncGatekeeperService<App>): Layer.Layer<SyncGatekeeper> =>
 	Layer.succeed(SyncGatekeeper, service as SyncGatekeeperService)
 
 // ============================================================================
