@@ -17,7 +17,7 @@ import {
 	buildEncodedEventNode,
 	buildPendingChains,
 	buildStoredEvent,
-	checkReplicated,
+	checkReplicatedChain,
 	closeOverPendingAncestors,
 	deviceLedgerOver,
 	decodeStoredPayload,
@@ -27,6 +27,7 @@ import {
 	ID_FORMAT_VERSION,
 	isPending,
 	makeBacklinkMigrator,
+	parentIdsOf,
 	pinnedFilters,
 	planAppend,
 	positionSequence,
@@ -664,44 +665,54 @@ export const make = <Reg extends SealedEventRegistry>(
 		// ------------------------------------------------------------
 
 		/**
-		 * Inserts a replicated event: `checkReplicated` over the stored parents,
-		 * then the write, unless the event is already held.
+		 * Inserts a chain of replicated events: `checkReplicatedChain` over the
+		 * stored parents and the chain's earlier events, then one write of every
+		 * event not already held (`setMany` when the backing has it), or nothing
+		 * when one fails (SC01). Checked and written under the write permit.
 		 */
+		const insertReplicatedEvents = (
+			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>
+		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+			events.length === 0
+				? Effect.void
+				: writePermit.withPermits(1)(
+						Effect.gen(function* () {
+							const now = yield* DateTime.now
+							const stored = new Map<string, ReplicatedParent>()
+							for (const parentId of parentIdsOf(events)) {
+								const parent = index.byId.get(parentId)
+								if (parent !== undefined) stored.set(parentId, { tag: parent.tag, flatIds: parent.flatIds })
+							}
+							const derived = checkReplicatedChain(eventRegistry, events, stored)
+							if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
+							const seen = new Set<string>()
+							const nodes: Array<EventNode> = []
+							events.forEach((event, i) => {
+								if (index.byId.has(event.id) || seen.has(event.id)) return
+								seen.add(event.id)
+								nodes.push({
+									id: event.id,
+									tag: event.tag,
+									payload: event.payload,
+									backlinks: event.backlinks as Record<string, string>,
+									flatIds: derived.success[i]!,
+									backlinkPaths: {},
+									sequenceNumber: index.nextSequence + nodes.length,
+									occurredAt: event.occurredAt,
+									persistedAt: event.persistedAt ?? now,
+									rev: event.rev,
+									isReplicated: true,
+									isSynced: true,
+								})
+							})
+							yield* writeNodes(nodes)
+						})
+					)
+
+		/** {@link insertReplicatedEvents} with one event. */
 		const insertReplicatedEvent = (
 			event: Parameters<StoreInstance["insertReplicatedEvent"]>[0]
-		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
-			Effect.gen(function* () {
-				const now = yield* DateTime.now
-				const parents = new Map<string, ReplicatedParent>()
-				for (const parentId of Object.values(event.backlinks as Record<string, string>)) {
-					const parent = index.byId.get(parentId)
-					if (parent !== undefined) parents.set(parentId, { tag: parent.tag, flatIds: parent.flatIds })
-				}
-				const derived = checkReplicated(eventRegistry, event, parents)
-				if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
-				yield* writePermit.withPermits(1)(
-					Effect.suspend(() =>
-						index.byId.has(event.id)
-							? Effect.void
-							: writeNodes([
-									{
-										id: event.id,
-										tag: event.tag,
-										payload: event.payload,
-										backlinks: event.backlinks as Record<string, string>,
-										flatIds: derived.success,
-										backlinkPaths: {},
-										sequenceNumber: index.nextSequence,
-										occurredAt: event.occurredAt,
-										persistedAt: event.persistedAt ?? now,
-										rev: event.rev,
-										isReplicated: true,
-										isSynced: true,
-									},
-								])
-					)
-				)
-			})
+		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> => insertReplicatedEvents([event])
 
 		const replicateFromRemote = (eventId: string) =>
 			replicateShared(
@@ -932,6 +943,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			captureContext,
 			append,
 			insertReplicatedEvent,
+			insertReplicatedEvents,
 			replicateFromRemote,
 			deleteEvents,
 			getPendingChains,

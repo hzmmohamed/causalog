@@ -14,4 +14,11 @@ Its options include the store's retention options (`RetentionOptions` of `causal
 `localOnlyTags` (kept, never sent) and `negatingTags` (a revocation, a return: never deleted while
 an event it backlinks stays, `NEGATES_HELD`), for example `Postgres.layer(registry, { tableName, negatingTags })`.
 
+A replicated chain (`SyncInbox.insertReplicatedEvents`, which a sync hub calls once per chain) is
+stored in one transaction: one append lock, one parents read, one multi-row insert, one commit, holding
+one connection for the batch. A hub function serving one request at a time needs a pool of **2
+connections** (the chain's transaction and the reads around it); `n` requests at once need `n + 1`
+(`docs/spec/sync-protocol.md` §14). The append lock is held for the whole chain, so the hub passes at
+most 500 events per call.
+
 MIT — see [LICENSE](./LICENSE).

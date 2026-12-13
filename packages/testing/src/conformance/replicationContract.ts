@@ -1,5 +1,6 @@
 /**
- * Replication (T19): `replicateFromRemote` and `insertReplicatedEvent` behave
+ * Replication (T19): `replicateFromRemote`, `insertReplicatedEvent` and
+ * `insertReplicatedEvents` (SC01: a chain, whole or not at all) behave
  * the same on every store, through `src/Replication.ts`. A replicated event is
  * re-hashed and its parents must be stored with declared tags, all before the
  * "already held" shortcut (an unknown tag is kept: `unknownTagContract.ts`);
@@ -117,6 +118,67 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						const error = yield* inbox.insertReplicatedEvent(child).pipe(Effect.flip)
 						expect(error).toMatchObject({ _tag: "MissingCausalParent", id: root.id })
 						expect(yield* isHeld(store, child.id)).toBe(false)
+					})
+				)
+			)
+		})
+
+		describe("insertReplicatedEvents (SC01)", () => {
+			const missingChild = remoteEvent("Child", { name: "never sent" }, { root: root.id })
+			const orphan = remoteEvent("Grand", { name: "orphan" }, { child: missingChild.id })
+
+			it.effect("stores a chain whose parents come earlier in it, deriving each closure, in order", () =>
+				run(
+					Effect.gen(function* () {
+						const store = yield* EventStore
+						yield* (yield* SyncInbox).insertReplicatedEvents([root, child, grand])
+						const held = yield* store.getById(grand.id as never)
+						expect([...held.ancestors].sort()).toEqual([child.id, root.id].sort())
+						const seq = (id: string) =>
+							store.getById(id as never).pipe(Effect.map((node) => sequenceOf(node)))
+						expect(yield* seq(root.id)).toBeLessThan(yield* seq(child.id))
+						expect(yield* seq(child.id)).toBeLessThan(yield* seq(grand.id))
+					})
+				)
+			)
+
+			it.effect("a chain whose third event has a missing parent stores none of it", () =>
+				run(
+					Effect.gen(function* () {
+						const store = yield* EventStore
+						const error = yield* (yield* SyncInbox)
+							.insertReplicatedEvents([root, child, orphan, grand])
+							.pipe(Effect.flip)
+						expect(error).toMatchObject({ _tag: "MissingCausalParent", id: missingChild.id })
+						for (const event of [root, child, orphan, grand]) {
+							expect(yield* isHeld(store, event.id)).toBe(false)
+						}
+					})
+				)
+			)
+
+			it.effect("resolves in-chain parents in order: a child before its parent is refused", () =>
+				run(
+					Effect.gen(function* () {
+						const store = yield* EventStore
+						const error = yield* (yield* SyncInbox).insertReplicatedEvents([child, root]).pipe(Effect.flip)
+						expect(error).toMatchObject({ _tag: "MissingCausalParent", id: root.id })
+						expect(yield* isHeld(store, root.id)).toBe(false)
+					})
+				)
+			)
+
+			it.effect("ignores events already held, and an empty chain stores nothing", () =>
+				run(
+					Effect.gen(function* () {
+						const store = yield* EventStore
+						const inbox = yield* SyncInbox
+						yield* inbox.insertReplicatedEvents([])
+						yield* inbox.insertReplicatedEvent(root)
+						const before = yield* store.getById(root.id as never).pipe(Effect.map(sequenceOf))
+						yield* inbox.insertReplicatedEvents([root, child, child])
+						expect(yield* store.getById(root.id as never).pipe(Effect.map(sequenceOf))).toBe(before)
+						expect(yield* isHeld(store, child.id)).toBe(true)
 					})
 				)
 			)

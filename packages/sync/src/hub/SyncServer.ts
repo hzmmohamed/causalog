@@ -268,6 +268,30 @@ const canonicalRefusal = (event: Parameters<typeof checkCanonical>[0]): PayloadN
 	}
 }
 
+/**
+ * The most events the hub stores in one store transaction (SC01): the device's
+ * `maxEventsPerBatch` default. The store holds its append lock for the whole
+ * transaction, so a chain longer than this (a device sends its first chain
+ * whole whatever its size) is stored in slices of this many, each whole or
+ * not at all.
+ */
+const maxEventsPerTransaction = 500
+
+/**
+ * The event of `events` an {@link InvalidBacklinkTag} refusal names: the first
+ * of that tag whose backlink `backlinkKey` points at `targetId`, as
+ * `insertReplicatedEvents` reports the first event that fails.
+ */
+const refusedEventId = (
+	events: ReadonlyArray<{ readonly id: string; readonly tag: string; readonly backlinks: unknown }>,
+	refusal: InvalidBacklinkTag
+): string =>
+	events.find(
+		(event) =>
+			event.tag === refusal.eventTag &&
+			(event.backlinks as Record<string, string>)[refusal.backlinkKey] === refusal.targetId
+	)?.id ?? refusal.targetId
+
 /** A stored event as served to a peer: its stored form, as the id was hashed from it. */
 type ServedNode = EncodedEventNode
 
@@ -439,15 +463,16 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 	 * **No longer recomputes ancestor closures here.** It used to, in about sixty
 	 * lines that walked in-chain and external parents and folded their closures
 	 * together — necessary back when a closure could be supplied over the wire
-	 * and had to be distrusted. `insertReplicatedEvent` now derives it in the
+	 * and had to be distrusted. `insertReplicatedEvents` now derives it in the
 	 * store, so this would be the same derivation written twice, in two places
 	 * free to disagree.
 	 *
-	 * That works because the loop below is sequential in chain order and a chain
-	 * is topologically sorted by contract, so an event's in-chain parents are
-	 * already persisted when its turn comes. Where the old code silently used an
-	 * empty closure for an external parent it could not find — quietly storing a
-	 * wrong answer — the store now refuses the insert.
+	 * The chain goes to the store in one call (SC01): one transaction, one
+	 * parent read, one multi-row insert. A chain is topologically sorted by
+	 * contract, so each event's in-chain parents come before it and the store
+	 * resolves them inside the batch, in order. An external parent the store
+	 * cannot find refuses the chain and nothing of it is stored. A chain longer
+	 * than {@link maxEventsPerTransaction} goes in slices of that many.
 	 */
 	const persistChain = (
 		chain: EventChainType
@@ -456,18 +481,23 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 			const now = yield* DateTime.now
 			const events = chain.events
 
-			// Insert each event using insertReplicatedEvent (idempotent via ON CONFLICT DO NOTHING)
-			for (const event of events) {
+			const replicated = events.map((event) => ({
+				id: event.id,
+				tag: event.tag,
+				payload: event.payload,
+				backlinks: event.backlinks,
+				occurredAt: event.occurredAt ?? now,
+				persistedAt: now,
+				...(event.rev === undefined ? {} : { rev: event.rev }),
+			}))
+
+			// One store transaction per slice of at most `maxEventsPerTransaction`
+			// events (idempotent via ON CONFLICT DO NOTHING); a chain no longer
+			// than that is stored whole or not at all.
+			for (let start = 0; start < replicated.length; start += maxEventsPerTransaction) {
+				const slice = replicated.slice(start, start + maxEventsPerTransaction)
 				yield* inbox
-					.insertReplicatedEvent({
-						id: event.id,
-						tag: event.tag,
-						payload: event.payload,
-						backlinks: event.backlinks,
-						occurredAt: event.occurredAt ?? now,
-						persistedAt: now,
-						...(event.rev === undefined ? {} : { rev: event.rev }),
-					})
+					.insertReplicatedEvents(slice)
 					.pipe(
 						// `InvalidBacklinkTag` is a verdict, not a transient failure —
 						// surfaced as its own final SyncError rather than folded into
@@ -481,7 +511,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 								Effect.fail(
 									new BacklinkTagMismatchError({
 										chainId: chain.chainId,
-										eventId: EventIdSchema.make(event.id),
+										eventId: EventIdSchema.make(refusedEventId(slice, e)),
 										backlinkKey: e.backlinkKey,
 										targetId: EventIdSchema.make(e.targetId),
 										actualTag: e.actualTag,

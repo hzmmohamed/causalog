@@ -383,6 +383,14 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   errors without a new version: a device of version 3 that predates it cannot decode it and reads the answer as
   no answer (`HubUnreachable`), which is the response the error asks for (wait and retry). The shapes of every
   RPC are unchanged.
+- **Store transactions and the pool.** The hub stores each chain in one store transaction
+  (`insertReplicatedEvents`, SC01): one append lock, one parents read, one multi-row insert, one commit; a chain
+  longer than 500 events (the device's `maxEventsPerBatch`) goes in slices of 500, each stored whole or not at
+  all. A chain's transaction holds one connection, and the chains of a batch are stored one at a time, so a hub
+  function (one execution, one request at a time, as on a serverless or per-execution pool) needs a Postgres
+  pool of **2 connections**: the chain's transaction, and the reads around it (the admission and receive
+  functions' reads, the head read). A host serving `n` requests at once on one pool sizes it at `n + 1`; the
+  append lock serialises their commits whatever the pool's size.
 - **Devices.** This library's device side calls the hub through one port, `Hub` (`handshake`, `submit`,
   `fetchEvent`, `fetchByFilter`); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
   `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains

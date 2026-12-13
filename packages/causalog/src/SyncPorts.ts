@@ -742,6 +742,23 @@ export class SyncInbox extends Context.Service<
 		readonly insertReplicatedEvent: (
 			event: FetchEventResponse
 		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
+
+		/**
+		 * Stores a chain of events received from a remote, in one transaction:
+		 * the checks of {@link insertReplicatedEvent} run on every event in
+		 * order, an event's parents being the events before it in `events` or
+		 * stored ones (read in one lookup). The first event that fails them
+		 * fails the call with its refusal, and nothing of the chain is stored;
+		 * events already held are ignored. `insertReplicatedEvent` is this
+		 * member with one event.
+		 *
+		 * The store holds its write lock (Postgres: the append lock) for the
+		 * whole batch, so a caller bounds its size: the hub passes at most
+		 * `maxEventsPerBatch` (500) events per call.
+		 */
+		readonly insertReplicatedEvents: (
+			events: ReadonlyArray<FetchEventResponse>
+		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
 	}
 >()("SyncInbox") {}
 

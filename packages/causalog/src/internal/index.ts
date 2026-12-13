@@ -51,7 +51,7 @@ export {
 export type { ParamsOf } from "../Query.js"
 export { pinnedFilters } from "../ReadContext.js"
 export { paramsFor } from "../RuleParams.js"
-export { checkReplicated, checkRequiredFrom, replicateFromRemote } from "../Replication.js"
+export { checkReplicated, checkReplicatedChain, checkRequiredFrom, parentIdsOf, replicateFromRemote } from "../Replication.js"
 export { deviceLedgerOver, LEDGER_ORIGIN_POSITION } from "../DeviceLedger.js"
 export type { DeviceRecords } from "../DeviceLedger.js"
 export type { RecordedEvent, ReplicatedEventRefused, ReplicatedParent } from "../Replication.js"

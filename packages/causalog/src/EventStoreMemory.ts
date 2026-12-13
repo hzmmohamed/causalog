@@ -86,7 +86,7 @@ import {
 	type TagsOfFilter,
 } from "./LineageEventFilter.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
-import { checkReplicated, replicateFromRemote as replicateShared } from "./Replication.js"
+import { checkReplicatedChain, parentIdsOf, replicateFromRemote as replicateShared } from "./Replication.js"
 import { deviceLedgerOver } from "./DeviceLedger.js"
 import type { ReplicatedEventRefused, ReplicatedParent } from "./Replication.js"
 import type { Context } from "effect"
@@ -716,76 +716,76 @@ export const make = <Reg extends SealedEventRegistry>(
 		// ================================================================
 
 		/**
-		 * Insert a replicated event: `checkReplicated` over the stored parents,
-		 * then the write, unless the event is already held.
+		 * Insert a chain of replicated events in one transaction:
+		 * `checkReplicatedChain` over the stored parents and the chain's earlier
+		 * events, then the write of every event not already held, or nothing
+		 * when one fails (SC01).
 		 *
 		 * Same rule as the other stores, and it matters that they agree: this is
 		 * the store the tests and training mode run on, so a version that trusted
 		 * the wire here would make the test suite prove something the device does
 		 * not do.
 		 */
-		const insertReplicatedEvent = (
-			event: FetchEventResponse
+		const insertReplicatedEvents = (
+			events: ReadonlyArray<FetchEventResponse>
 		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 			Effect.gen(function* () {
+				if (events.length === 0) return
 				const now = yield* DateTime.now
 
 				// Checked inside the transaction, before the "already held" shortcut.
 				const derived = yield* Effect.tx(
 					TxRef.get(stateRef).pipe(
-						Effect.map((state) => {
-							const parents = new Map<string, ReplicatedParent>()
-							for (const parentId of Object.values(event.backlinks as Record<string, string>)) {
+						Effect.flatMap((state) => {
+							const stored = new Map<string, ReplicatedParent>()
+							for (const parentId of parentIdsOf(events)) {
 								const parent = nodeOf(state, parentId)
 								if (Option.isSome(parent)) {
-									parents.set(parentId, { tag: parent.value.tag, flatIds: parent.value.flatIds })
+									stored.set(parentId, { tag: parent.value.tag, flatIds: parent.value.flatIds })
 								}
 							}
-							return checkReplicated(eventRegistry, event, parents)
-						})
-					)
-				)
-				if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
-				const closure = derived.success
-
-				yield* Effect.tx(
-					TxRef.get(stateRef).pipe(
-						Effect.flatMap((state) => {
-							// Skip if already exists
-							if (HashMap.has(state.byId, event.id)) {
-								return Effect.void
-							}
-
-							const next = withNode(state, {
-								id: event.id,
-								tag: event.tag,
-								payload: event.payload,
-								backlinks: event.backlinks as Record<string, string>,
-								flatIds: closure,
-								backlinkPaths: {},
-								sequenceNumber: state.nextSequence,
-								occurredAt: event.occurredAt,
-								persistedAt: event.persistedAt ?? now,
-								rev: event.rev,
-								isReplicated: true,
-								isSynced: true,
+							const checked = checkReplicatedChain(eventRegistry, events, stored)
+							const verdict: Result.Result<ReadonlyArray<ReadonlyArray<string>>, ReplicatedEventRefused> = checked
+							if (Result.isFailure(checked)) return Effect.succeed(verdict)
+							let next = state
+							const inserted: Array<{ id: string; sequence_number: number }> = []
+							events.forEach((event, i) => {
+								if (HashMap.has(next.byId, event.id)) return
+								inserted.push({ id: event.id, sequence_number: next.nextSequence })
+								next = withNode(next, {
+									id: event.id,
+									tag: event.tag,
+									payload: event.payload,
+									backlinks: event.backlinks as Record<string, string>,
+									flatIds: checked.success[i]!,
+									backlinkPaths: {},
+									sequenceNumber: next.nextSequence,
+									occurredAt: event.occurredAt,
+									persistedAt: event.persistedAt ?? now,
+									rev: event.rev,
+									isReplicated: true,
+									isSynced: true,
+								})
 							})
-
 							return TxRef.set(stateRef, next).pipe(
-								Effect.tap(() =>
-									TxPubSub.publish(pubsub, {
-										id: event.id,
-										sequence_number: state.nextSequence,
-									})
-								)
+								Effect.andThen(
+									Effect.forEach(inserted, (row) => TxPubSub.publish(pubsub, row), { discard: true })
+								),
+								Effect.as(verdict)
 							)
 						})
 					)
 				)
-				// No blanket `Effect.mapError` here: the gen block's only typed
-				// failures are `checkReplicated`'s refusals, and wrapping them in
+				// No blanket `Effect.mapError` here: the only typed failures are
+				// `checkReplicatedChain`'s refusals, and wrapping them in
 				// `PersistedStorageError` would hide them behind one tag.
+				if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
 			})
+
+		/** {@link insertReplicatedEvents} with one event. */
+		const insertReplicatedEvent = (
+			event: FetchEventResponse
+		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> => insertReplicatedEvents([event])
 
 		/** The last hub commit token a `Synced` outcome carried. */
 		const hubTokenRef = yield* TxRef.make<Option.Option<HubCommitToken>>(Option.none())
@@ -1092,6 +1092,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			getPendingChains,
 			append,
 			insertReplicatedEvent,
+			insertReplicatedEvents,
 			recordSyncOutcome,
 			hubToken: () => Effect.tx(TxRef.get(hubTokenRef)),
 			// No parking in this store, so nothing is ever blocked.
