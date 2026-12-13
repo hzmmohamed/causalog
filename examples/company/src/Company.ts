@@ -87,14 +87,17 @@ const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(company)
 
 // ============================================================================
 // Queries: sources computed from parameters, and a fold. Every one is a `list` or an `exists`, so each is
-// order-independent by construction.
+// order-independent by construction. The queries requirements are over give their sources as a template
+// (`{ template: (p) => … }`, QL05): the parameter only goes where an id goes, so what a command pins through
+// them is read from the template without running the command (`Footprint.of`). The others keep the function
+// form, which is probed.
 // ============================================================================
 
 /** A package's assignments: more than one would break `OneAssignmentPerPackage`. */
 export const CurrentAssignment = Query.make("CurrentAssignment", {
 	description: "Who a package is assigned to.",
 	params: { pkg: Id("PackageRegistered") },
-	sources: ({ pkg }) => Filter.tag("PackageAssigned").tracesTo(pkg, { via: "package" }),
+	sources: { template: (p) => Filter.tag("PackageAssigned").tracesTo(p.pkg, { via: "package" }) },
 	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.parents.courier })),
 	bound: { events: 100 },
 })
@@ -167,11 +170,13 @@ export const openCases = (entries: ReadonlyArray<CaseEntry>): ReadonlyArray<stri
 export const CasesAboutScan = Query.make("CasesAboutScan", {
 	description: "The cases opened about a scan.",
 	params: { scan: Id("PackageScanned") },
-	sources: ({ scan }) =>
-		Filter.or(
-			Filter.tag("CaseOpened").tracesTo(scan, { via: "about" }),
-			Filter.tag("CaseResolved").tracesTo(scan, { via: "case.about" })
-		),
+	sources: {
+		template: (p) =>
+			Filter.or(
+				Filter.tag("CaseOpened").tracesTo(p.scan, { via: "about" }),
+				Filter.tag("CaseResolved").tracesTo(p.scan, { via: "case.about" })
+			),
+	},
 	fold: (f) =>
 		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
 	bound: { events: 1_000 },
@@ -195,7 +200,7 @@ export const CasesByDepot = Query.make("CasesByDepot", {
 export const CaseResolution = Query.make("CaseResolution", {
 	description: "Whether a case was resolved.",
 	params: { case: Id("CaseOpened") },
-	sources: (params) => Filter.tag("CaseResolved").tracesTo(params.case, { via: "case" }),
+	sources: { template: (p) => Filter.tag("CaseResolved").tracesTo(p.case, { via: "case" }) },
 	fold: (f) => f.exists(),
 	bound: { events: 100 },
 })
