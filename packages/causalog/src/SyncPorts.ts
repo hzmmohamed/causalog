@@ -369,6 +369,12 @@ export interface LocalTagStats {
 	readonly received: number
 	/** Authored here and kept here: a local-only tag, never sent (`LocalOnlyOptions`). */
 	readonly localOnly: number
+	/**
+	 * `occurredAt` (epoch milliseconds) of the oldest of the tag's `pending`
+	 * events, or `null` when none pends. Blocked events are not counted: they
+	 * are not leaving until what holds them resolves.
+	 */
+	readonly oldestPendingAt: number | null
 }
 
 // ============================================================================

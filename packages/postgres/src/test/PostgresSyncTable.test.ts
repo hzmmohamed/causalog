@@ -103,7 +103,7 @@ describePg("Postgres sync side table is opt-in (T07)", () => {
 					expect(Option.isNone(store.queue)).toBe(true)
 					const stats = yield* Option.getOrThrow(store.status).syncProgress()
 					expect(stats).toEqual([
-						{ tag: "Thing", uploaded: 0, pending: 0, blocked: 0, received: 1_000, localOnly: 0 },
+						{ tag: "Thing", uploaded: 0, pending: 0, blocked: 0, received: 1_000, localOnly: 0, oldestPendingAt: null },
 					])
 				}).pipe(Effect.scoped),
 			120_000
