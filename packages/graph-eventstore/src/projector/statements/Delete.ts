@@ -19,6 +19,7 @@ import { quoteIdent } from "../SqlText.js"
 import * as Tombstone from "../Tombstone.js"
 import {
 	checkKey,
+	fail,
 	emptySql,
 	groupColumnsOf,
 	keyColumns,
@@ -55,6 +56,14 @@ export const renderDeletes = (
 		: Result.gen(function* () {
 				const pk = yield* primaryKey(model)
 				yield* Result.all(Arr.map(keys, (k) => checkKey(model, k)))
+				// An ordered group keeps only its winner, which a tombstone cannot split (QL03b).
+				const ordered = Object.keys(model.groupOrder ?? {})
+				if (ordered.length > 0)
+					return yield* fail(
+						model.name,
+						"ORDERED_DELETE",
+						`${model.name} has ordered groups (${ordered.join(", ")}): its rows are never deleted`
+					)
 				const names = Arr.map(pk, (c) => c.name)
 				const relation = quoteIdent(Tombstone.relationOf(model))
 				if (!model.tombstones) {

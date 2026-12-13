@@ -20,6 +20,8 @@ import * as QbStatements from "../qb/QbStatements.js"
 import { quoteIdent } from "../SqlText.js"
 import * as Tombstone from "../Tombstone.js"
 import {
+	beatsSql,
+	checkGroupOrder,
 	checkKey,
 	columnsOf,
 	emptySql,
@@ -50,10 +52,8 @@ const signatureOf = (u: CombinedUpsert): Signature => ({
 	),
 })
 
-const newer = (model: TableModel, group: string, incoming: string, target: string) => {
-	const [at, event] = Arr.map(stampColumnsOf(model, group), quoteIdent)
-	return `(${incoming}.${at}, ${incoming}.${event} COLLATE "C") > (${target}.${at}, ${target}.${event} COLLATE "C")`
-}
+const newer = (model: TableModel, group: string, incoming: string, target: string) =>
+	beatsSql(model, group, incoming, target)
 
 /**
  * On a tombstoned table, a stamped group's write sets only the columns the
@@ -109,6 +109,7 @@ const renderUpsertGroup = (
 			)
 		}
 		if (model.tombstones) yield* checkGroupColumns(model, signature)
+		yield* checkGroupOrder(model, upserts)
 		const keys = Arr.map(upserts, (u) => u.key)
 		yield* Result.all(Arr.map(keys, (k) => checkKey(model, k)))
 		const writeOf = (u: CombinedUpsert, g: string) => HashMap.getUnsafe(u.groups, g)
@@ -346,7 +347,7 @@ const renderTombstoned = (
 	const groupWins = (group: string) => {
 		const [at, event] = stampColumnsOf(model, group)
 		const incoming = Tombstone.stampTuple("EXCLUDED", at, event)
-		return `(${incoming} > ${Tombstone.stampTuple("t", at, event)} AND (t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${incoming} > ${tombstone}))`
+		return `(${beatsSql(model, group, "EXCLUDED", "t")} AND (t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${incoming} > ${tombstone}))`
 	}
 	const insertWins = `(t.${quoteIdent(Tombstone.CREATED_EVENT)} IS NULL OR ${Tombstone.stampTuple("EXCLUDED", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)} < ${Tombstone.stampTuple("t", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)})`
 	const when = (condition: string, c: string, value = `EXCLUDED.${quoteIdent(c)}`) =>

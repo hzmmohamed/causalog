@@ -64,7 +64,29 @@ export type LwwGroup =
 			readonly at?: string
 			readonly event?: string
 			readonly columns?: ReadonlyArray<string>
+			/**
+			 * Which write wins (QL03b): the latest stamp (the default) or the
+			 * earliest. Every upsert of the group must say the same.
+			 */
+			readonly wins?: "latest" | "earliest"
+			/**
+			 * Columns of the group compared before the stamp, in order (`min`,
+			 * `max`): the winner is the greatest (or, `earliest`, the least)
+			 * `(rank, stamp)`. Text compares by code point (`COLLATE "C"`).
+			 */
+			readonly rank?: ReadonlyArray<string>
 	  }
+
+/**
+ * A stamp group's order when it is not plain last-writer-wins (QL03b): which
+ * write wins and the columns compared before the stamp. A table with one takes
+ * no delete (an ordered group keeps only its winner, which a tombstone cannot
+ * split).
+ */
+export interface GroupOrder {
+	readonly wins: "latest" | "earliest"
+	readonly rank: ReadonlyArray<string>
+}
 
 export interface TableOptions {
 	readonly comment?: string
@@ -151,6 +173,8 @@ export interface TableModel {
 	 * to empty and what a write of the group sets (T36c).
 	 */
 	readonly groupColumns: Readonly<Record<string, ReadonlyArray<string>>>
+	/** The groups that are not plain last-writer-wins, and their order (QL03b); absent when none. */
+	readonly groupOrder?: Readonly<Record<string, GroupOrder>>
 	readonly restated: ReadonlyArray<string>
 	readonly touch?: string
 	readonly deltas?: { readonly undo: boolean }
@@ -592,6 +616,11 @@ export const assemble = (name: string, options: TableOptions, table: DeclaredTab
 				})
 			: withSpec(column, spec)
 	})
+	const ordered = Arr.flatMap(groups, (g) =>
+		typeof g === "string" || ((g.wins ?? "latest") === "latest" && (g.rank ?? []).length === 0)
+			? []
+			: [[g.group, { wins: g.wins ?? "latest", rank: g.rank ?? [] }] as const]
+	)
 	return {
 		name,
 		statementName: table.statementName,
@@ -605,6 +634,7 @@ export const assemble = (name: string, options: TableOptions, table: DeclaredTab
 		lww,
 		stamps,
 		groupColumns: groupColumnsOf(options, table, lww, stamps),
+		...(ordered.length === 0 ? {} : { groupOrder: Object.fromEntries(ordered) }),
 		restated: options.restated ?? [],
 		...(options.touch === undefined ? {} : { touch: options.touch }),
 		...(options.deltas === undefined ? {} : { deltas: options.deltas }),

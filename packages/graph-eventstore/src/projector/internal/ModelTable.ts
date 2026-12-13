@@ -8,7 +8,13 @@
  * only on the multiset of intents applied (the permutation law):
  *
  * - groups: per stamp group the write with the greatest stamp (LWW upsert =
- *   max by stamp).
+ *   max by stamp); for a group whose writes win `"earliest"` the least, and
+ *   with a `rank` the greatest (least) `(rank, stamp)` (QL03b).
+ *   An ordered group (earliest or ranked) keeps one write, so a tombstone
+ *   above it hides the group even when a write it lost to is stamped after
+ *   the tombstone: such groups are for keys that are never deleted (a
+ *   reducer's warm table; the emitter refuses a delete on a table that has
+ *   one).
  * - insert: the insert part with the least stamp (insert-once = min by
  *   stamp). A row with an insert part is *created*; one without, whose groups
  *   were written by upserts that arrived first, is a *shadow* row: hidden,
@@ -40,7 +46,7 @@ import { HashMap, HashSet, Match, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 
-import { mergeContributions, mergeGroups, mergeInsert } from "../Combine.js"
+import { groupWriteOf, mergeContributions, mergeGroups, mergeInsert } from "../Combine.js"
 import type { Batch, BatchItem, GroupWrite, InsertPart, TableIntents } from "../Combine.js"
 import { keyString, stampLessThanOrEqualTo, stampMax } from "../Intent.js"
 import type { AddVector, EventId, Key, KeyString, Stamp, TableName } from "../Intent.js"
@@ -114,7 +120,7 @@ export const apply = (model: Model, intent: BatchItem): Model =>
 			upsert: (u) =>
 				joinInto(model, u.table, {
 					...emptyRow(u.key),
-					groups: HashMap.make([u.group, { stamp: u.stamp, set: u.set }]),
+					groups: HashMap.make([u.group, groupWriteOf(u)]),
 					insert: Option.map(Option.fromNullishOr(u.insert), (values) => ({
 						stamp: u.stamp,
 						values,

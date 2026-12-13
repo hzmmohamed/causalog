@@ -480,3 +480,136 @@ describe("intent algebra: examples", () => {
 		})
 	)
 })
+
+// ============================================================================
+// Ordered groups: `wins: "earliest"` and `rank` (QL03b, `reducers.md` §5.5)
+// ============================================================================
+
+/**
+ * A reducer's warm row: `first` (earliest stamp), `lo` (least `(rank, stamp)`,
+ * a `min`), `hi` (greatest `(rank, stamp)`, a `max`) and `last` (plain LWW),
+ * a counter, every write carrying the same insert part. No deletes: an ordered
+ * group's table takes none.
+ */
+type OrderedOp =
+	| { readonly t: "write"; readonly group: "first" | "lo" | "hi" | "last"; readonly rank: number | string; readonly at: number }
+	| { readonly t: "delta"; readonly ev: number }
+
+const orderedOpArb: fc.Arbitrary<OrderedOp> = fc.oneof(
+	{
+		weight: 5,
+		arbitrary: fc.record({
+			t: fc.constant("write" as const),
+			group: fc.constantFrom("first" as const, "lo" as const, "hi" as const, "last" as const),
+			// Ranks tie often; strings include one outside the BMP and one in U+E000–U+FFFF.
+			rank: fc.oneof(fc.integer({ min: -2, max: 2 }), fc.constantFrom("a", "b", "\u{1F600}", "｡")),
+			at: fc.integer({ min: 0, max: 4 }),
+		}),
+	},
+	{ weight: 2, arbitrary: fc.record({ t: fc.constant("delta" as const), ev: fc.integer({ min: 0, max: 5 }) }) }
+)
+
+const orderOf = (group: "first" | "lo" | "hi" | "last") =>
+	group === "first"
+		? { wins: "earliest" as const }
+		: group === "lo"
+			? { wins: "earliest" as const, ranked: true }
+			: group === "hi"
+				? { wins: "latest" as const, ranked: true }
+				: { wins: "latest" as const }
+
+const orderedIntent = (k: string, op: OrderedOp, i: number): BatchItem =>
+	op.t === "delta"
+		? delta(TABLE, { id: k }, { n: 1 }, `d${op.ev}`)
+		: upsert(TABLE, { id: k }, { [op.group]: op.rank }, stampAt(op.at, `w${String(i).padStart(3, "0")}`), {
+				group: op.group,
+				insert: {},
+				wins: orderOf(op.group).wins,
+				...(orderOf(op.group).ranked === true ? { rank: [op.rank] } : {}),
+			})
+
+const orderedArb = fc
+	.array(fc.record({ k: fc.integer({ min: 0, max: 2 }), op: orderedOpArb }), { maxLength: 40 })
+	.map((ops) => Arr.map(ops, ({ k, op }, i) => orderedIntent(KEYS[k]!, op, i)))
+	.chain((xs) =>
+		fc.record({
+			xs: fc.constant(xs),
+			permuted: fc.shuffledSubarray([...xs], { minLength: xs.length, maxLength: xs.length }),
+			cuts: fc.array(fc.boolean(), { minLength: xs.length, maxLength: xs.length }),
+		})
+	)
+
+/** The oracle: per key and group, the chosen write's value, by the group's order over every write. */
+const expectedWinners = (xs: ReadonlyArray<BatchItem>) => {
+	const out: Record<string, Record<string, unknown>> = {}
+	const byCodePoint = (a: string, b: string) => {
+		const x = [...a].map((c) => c.codePointAt(0)!)
+		const y = [...b].map((c) => c.codePointAt(0)!)
+		for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i]! - y[i]!
+		return x.length - y.length
+	}
+	const cmpRank = (a: number | string, b: number | string) =>
+		typeof a !== typeof b ? (typeof a === "number" ? -1 : 1) : typeof a === "number" ? (a as number) - (b as number) : byCodePoint(a as string, b as string)
+	const cmpStamp = (a: Stamp, b: Stamp) =>
+		a.at.epochMilliseconds - b.at.epochMilliseconds || (a.event < b.event ? -1 : a.event > b.event ? 1 : 0)
+	const best: Record<string, { value: number | string; stamp: Stamp }> = {}
+	for (const x of xs) {
+		if (x.kind !== "upsert") continue
+		const value = x.set[x.group] as number | string
+		const id = `${String(x.key["id"])}\u0000${x.group}`
+		const had = best[id]
+		const order = orderOf(x.group as "first")
+		const c =
+			had === undefined
+				? 1
+				: (order.ranked === true ? cmpRank(value, had.value) : 0) || cmpStamp(x.stamp, had.stamp)
+		if (had === undefined || (order.wins === "earliest" ? c < 0 : c > 0)) best[id] = { value, stamp: x.stamp }
+	}
+	for (const [id, { value }] of Object.entries(best)) {
+		const [k, group] = id.split("\u0000") as [string, string]
+		out[k] = { ...out[k], [group]: value }
+	}
+	return out
+}
+
+describe("intent algebra: ordered groups (QL03b)", () => {
+	it.effect("every permutation and batching gives the same ModelTable, whose groups hold the oracle's winners", () =>
+		property(orderedArb, ({ xs, permuted, cuts }) => {
+			const expected = ModelTable.applyAll(ModelTable.empty, xs)
+			expect(ModelTable.state(ModelTable.applyAll(ModelTable.empty, permuted))).toEqual(ModelTable.state(expected))
+			const batched = applyBatches(ModelTable.empty, Arr.map(batchesOf(permuted, cuts), combine))
+			expect(ModelTable.state(batched)).toEqual(ModelTable.state(expected))
+			const winners = Object.fromEntries(
+				Arr.map(
+					Arr.filter(ModelTable.rows(batched), (r) => r.lww !== null),
+					(r) => [
+						JSON.parse(r.key)[0][1] as string,
+						Object.fromEntries(
+							Arr.filter(Object.entries(r.lww!), ([c]) => ["first", "lo", "hi", "last"].includes(c))
+						),
+					]
+				)
+			)
+			expect(winners).toEqual(expectedWinners(xs))
+		})
+	)
+
+	it("a rank decides before the stamp; earliest takes the least", () => {
+		const w = (group: "lo" | "hi" | "first", rank: number, at: number, ev: string) =>
+			upsert(TABLE, { id: "k" }, { [group]: rank }, stampAt(at, ev), {
+				group,
+				insert: {},
+				wins: orderOf(group).wins,
+				...(orderOf(group).ranked === true ? { rank: [rank] } : {}),
+			})
+		const model = ModelTable.applyAll(ModelTable.empty, [
+			w("lo", 2, 0, "e1"),
+			w("lo", 1, 9, "e2"),
+			w("hi", 1, 9, "e3"),
+			w("hi", 2, 0, "e4"),
+			w("first", 7, 5, "e5"),
+			w("first", 8, 1, "e6"),
+		])
+		expect(ModelTable.rows(model)[0]!.lww).toMatchObject({ lo: 1, lo_event: "e2", hi: 2, hi_event: "e4", first: 8 })
+	})
+})
