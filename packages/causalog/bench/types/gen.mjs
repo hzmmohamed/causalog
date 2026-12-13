@@ -184,10 +184,10 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	const decides = (e) => e.i % 5 === 1 && Object.keys(e.links).length > 0
 	const factInput = (e, id) => [...currentFields(e).map(([n, sch]) => `${n}: ${sch}`), ...Object.entries(e.links).map(([k, v]) => `${k}: ${id(first(v))}`)].join(", ")
 	const factPayload = (e, v) => `{ ${currentFields(e).map(([n]) => `${n}: ${v}.${n}`).join(", ")} }`
-	// The literal style declares `actor` as an actor backlink (`actor: ["actor"]`): the command pipeline fills it
+	// The literal style in one file (`Registry.define`) declares `actor` as an actor backlink (`actor: ["actor"]`): the command pipeline fills it
 	// from the running actor and a handler's chain cannot set it (I05, PR138).
 	const linksFrom = (e, v) =>
-		`{ ${Object.keys(e.links).filter((k) => !(style === "literal" && k === "actor")).map((k) => `${k}: ${v}.${k}`).join(", ")} }`
+		`{ ${Object.keys(e.links).filter((k) => !(style === "literal" && form === "one" && k === "actor")).map((k) => `${k}: ${v}.${k}`).join(", ")} }`
 	// The command and model styles (AE01): `builder` is today's API; the others use the shapes of
 	// docs/architecture/api-ergonomics.md, all of them the library's since PR108. Every style writes the
 	// queries' filters as the library's `Filter.tag(…).tracesTo(id, { via })` (AE03, PR103) and its commands as the
