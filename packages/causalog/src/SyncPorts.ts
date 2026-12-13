@@ -8,8 +8,8 @@
  * sync modules, which import the store: no store entry point reaches the sync
  * client. Pure moves; every signature is as it was.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
+ * Exported from `causalog/internal`, the kit of this repository's store and sync
+ * packages: the stores implement these ports and `@causalog/sync` uses them (T44b).
  *
  * @internal
  * @module
@@ -19,7 +19,7 @@ import { Context, Data, Schema as S } from "effect"
 import { EventIdSchema } from "./EventHash.js"
 import { Position } from "./Position.js"
 
-import type { Effect } from "effect"
+import type { Effect, Option } from "effect"
 
 import type { EventChain } from "./EventChain.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -723,3 +723,16 @@ export class SyncStatus extends Context.Service<
 		readonly syncProgress: () => Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError>
 	}
 >()("SyncStatus") {}
+
+/**
+ * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.
+ * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
+ * on the key-value store keeps replication state in the same backing (T31).
+ */
+export interface StreamStateKV {
+	readonly getString: (key: string) => Option.Option<string>
+	readonly set: (key: string, value: string) => void
+	/** Deletes the key; returns whether it existed. */
+	readonly remove: (key: string) => boolean
+	readonly getAllKeys: () => ReadonlyArray<string>
+}

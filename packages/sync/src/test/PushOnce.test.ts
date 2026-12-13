@@ -6,15 +6,15 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Schema as S } from "effect"
 
-import { DraftEventChain } from "../DraftEventChain.js"
-import * as Registry from "../Registry.js"
-import { EventStore } from "../EventStore.js"
-import { Memory } from "../memory.js"
-import { PushSchedulerLive } from "../PushScheduler.js"
-import { pushOnce } from "../SyncClient.js"
-import { ChainValidationError } from "../SyncPorts.js"
+import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
+import * as Registry from "../../../causalog/src/Registry.js"
+import { EventStore } from "../../../causalog/src/EventStore.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { PushSchedulerLive } from "../device/PushScheduler.js"
+import { pushOnce } from "../device/SyncClient.js"
+import { ChainValidationError } from "../../../causalog/src/SyncPorts.js"
 import { stubHub } from "./hubInProcess.js"
-import { pendingEvents } from "./pendingEvents.js"
+import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
 const registry = Registry.define({
 	Notes: {

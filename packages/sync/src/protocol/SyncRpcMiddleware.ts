@@ -9,7 +9,7 @@ import { Headers } from "effect/http"
 import { RpcMiddleware } from "effect/rpc"
 import { Context, Effect, Layer, Schema } from "effect"
 
-import { ProtocolVersionErrorSchema, SyncAuthDenied } from "./SyncPorts.js"
+import { ProtocolVersionErrorSchema, SyncAuthDenied } from "causalog/internal"
 import {
 	checkProtocolVersion,
 	parseProtocolHeader,

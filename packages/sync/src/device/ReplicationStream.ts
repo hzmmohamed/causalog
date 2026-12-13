@@ -43,12 +43,12 @@
  */
 import { Data } from "effect"
 
-import { hashCanonical } from "./EventHash.js"
-import { lineageIds } from "./FilterLeaves.js"
+import { hashCanonical } from "causalog/store"
+import { lineageIds } from "causalog/internal"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
-import type { LineageEventFilter, LineageIds } from "./LineageEventFilter.js"
-import type { StreamSeed } from "./SyncPorts.js"
+import type { SealedEventRegistry } from "causalog/store"
+import type { LineageEventFilter, LineageIds } from "causalog/store"
+import type { StreamSeed } from "causalog/internal"
 
 // ============================================================================
 // Wire-shaped seed
@@ -59,7 +59,7 @@ import type { StreamSeed } from "./SyncPorts.js"
  * tag, payload predicate, and tag-keyed lineage reachability. Declared once,
  * as `SeedFilterSchema` (`SyncPorts.ts`).
  */
-export type { StreamSeed } from "./SyncPorts.js"
+export type { StreamSeed } from "causalog/internal"
 
 /**
  * Normalize a seed so that semantically-equal seeds canonicalize identically:

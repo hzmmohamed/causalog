@@ -13,7 +13,7 @@ import {
 	deriveSeedKey,
 	deriveStreamKey,
 	ReplicationStreamDescriptor,
-} from "../ReplicationStream.js"
+} from "../device/ReplicationStream.js"
 import {
 	isCold,
 	isFresh,
@@ -23,11 +23,11 @@ import {
 	RUN_HISTORY_LIMIT,
 	scopeConvergedAt,
 	unconfirmedSeeds,
-} from "../StreamState.js"
+} from "../device/StreamState.js"
 
-import type { StreamStateKV } from "../StreamState.js"
-import type { StreamSeed } from "../ReplicationStream.js"
-import type { RunStats } from "../Replicator.js"
+import type { StreamStateKV } from "../../../causalog/src/SyncPorts.js"
+import type { StreamSeed } from "../device/ReplicationStream.js"
+import type { RunStats } from "../device/Replicator.js"
 
 const seed = (eventTag: string): StreamSeed => ({
 	eventTag,

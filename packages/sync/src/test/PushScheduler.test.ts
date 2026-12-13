@@ -14,17 +14,17 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Duration, Effect, Layer, Option, Schema as S } from "effect"
 
-import { DraftEventChain } from "../DraftEventChain.js"
-import { tagsReaching } from "../EventRegistry.js"
-import * as Registry from "../Registry.js"
-import { EventStore } from "../EventStore.js"
-import { Memory } from "../memory.js"
-import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import { make as makeScheduler } from "../PushScheduler.js"
-import { define } from "../ReplicationStream.js"
-import { SyncQueue } from "../SyncPorts.js"
+import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
+import { tagsReaching } from "../../../causalog/src/EventRegistry.js"
+import * as Registry from "../../../causalog/src/Registry.js"
+import { EventStore } from "../../../causalog/src/EventStore.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
+import { make as makeScheduler } from "../device/PushScheduler.js"
+import { define } from "../device/ReplicationStream.js"
+import { SyncQueue } from "../../../causalog/src/SyncPorts.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 
 // ============================================================================
 // Registry — a survey shaped like the real one

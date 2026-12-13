@@ -12,20 +12,20 @@
  */
 import { Schema as S, SchemaGetter } from "effect"
 
-import { EventChainSchema } from "./EventChain.js"
-import { EventIdSchema } from "./EventHash.js"
-import { ID_FORMAT_VERSION } from "./Migrations.js"
-import { describe as describeRegistry, fingerprint as registryFingerprint } from "./Registry.js"
+import { EventChainSchema } from "./WireChain.js"
+import { EventIdSchema } from "causalog/store"
+import { ID_FORMAT_VERSION } from "causalog/internal"
+import { Registry } from "causalog"
 import {
 	ChainResultSchema,
 	ProtocolTooNew,
 	ProtocolTooOld,
 	SeedFilterSchema,
 	SyncErrorSchema,
-} from "./SyncPorts.js"
+} from "causalog/internal"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
-import type { HandshakeRequest, SyncError } from "./SyncPorts.js"
+import type { SealedEventRegistry } from "causalog/store"
+import type { HandshakeRequest, SyncError } from "causalog/internal"
 
 // ============================================================================
 // Protocol version (`docs/spec/sync-protocol.md`, DR-21)
@@ -80,9 +80,9 @@ export const handshakeRequest = (
 ): HandshakeRequest => ({
 	protocolVersion: PROTOCOL_VERSION,
 	registry: {
-		fingerprint: registryFingerprint(registry),
+		fingerprint: Registry.fingerprint(registry),
 		revisions: Object.fromEntries(
-			Object.entries(describeRegistry(registry)).map(([tag, d]) => [tag, d.revision])
+			Object.entries(Registry.describe(registry)).map(([tag, d]) => [tag, d.revision])
 		),
 	},
 	idFormat: ID_FORMAT_VERSION,

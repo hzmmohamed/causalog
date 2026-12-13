@@ -11,11 +11,11 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Fiber, Layer, Logger, Option, Schema as S } from "effect"
 
-import { DraftEventChain } from "../DraftEventChain.js"
-import * as Registry from "../Registry.js"
-import { EventStore } from "../EventStore.js"
-import { Memory } from "../memory.js"
-import { makeLineageEventFilter } from "../LineageEventFilter.js"
+import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
+import * as Registry from "../../../causalog/src/Registry.js"
+import { EventStore } from "../../../causalog/src/EventStore.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import {
 	constant,
 	define,
@@ -23,22 +23,22 @@ import {
 	deriveStreamKey,
 	isUnfiltered,
 	ReplicationStreamDescriptor,
-} from "../ReplicationStream.js"
+} from "../device/ReplicationStream.js"
 import {
 	isCold,
 	isFresh,
 	makeMemoryStreamStateStore,
 	scopeConvergedAt,
 	StreamStateStore,
-} from "../StreamState.js"
-import { makeReplicator } from "../Replicator.js"
-import { Hub, HubUnreachable } from "../SyncPorts.js"
+} from "../device/StreamState.js"
+import { makeReplicator } from "../device/Replicator.js"
+import { Hub, HubUnreachable } from "../../../causalog/src/SyncPorts.js"
 import { inProcess } from "./hubInProcess.js"
-import { SyncServer, SyncServerLive } from "../SyncServer.js"
+import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
-import type { StreamKey, StreamSeed } from "../ReplicationStream.js"
-import { withAncestors } from "../Ancestors.js"
+import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { StreamKey, StreamSeed } from "../device/ReplicationStream.js"
+import { withAncestors } from "../../../causalog/src/Ancestors.js"
 
 // ============================================================================
 // Registry — an assignment graph shaped like the real one

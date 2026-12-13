@@ -14,8 +14,8 @@
  * What remains is what is actually used: {@link pushOnce} and
  * {@link SyncWorker}, which ask the {@link PushScheduler} what to send, send it
  * through the {@link Hub} port (`SyncPorts.ts`, so the stores need not load
- * this module) and mark what came back; and {@link submitWithinBytes}, the
- * byte-capped batching a hub implementation's `submit` uses.
+ * this module) and mark what came back. The byte-capped batching a hub
+ * implementation's `submit` uses, `submitWithinBytes`, is `SyncHub.ts`'s.
  *
  * Not exported by any published entry point (DR-15, T43): kept compiled and
  * tested until a later milestone rebuilds or removes it.
@@ -43,131 +43,15 @@ import {
 	type SizedChain,
 	splitByBytes,
 	SyncProtocol,
-} from "./SyncProtocol.js"
-import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError, SyncQueue } from "./SyncPorts.js"
-import type { ChainReply, ChainResult, SyncError } from "./SyncPorts.js"
+} from "../protocol/SyncProtocol.js"
+import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError, SyncQueue } from "causalog/internal"
+import type { ChainReply, ChainResult, SyncError } from "causalog/internal"
 
-import type { EventChain } from "./EventChain.js"
+import type { EventChain } from "../protocol/WireChain.js"
 import type { PushBatch } from "./PushScheduler.js"
 
 /** A chain the device answers for itself (not sent, or too large): no verdicts. */
 const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, verdicts: [], error })
-
-// ============================================================================
-// Batches within a byte cap
-// ============================================================================
-
-const isBatchTooLarge = Schema.is(BatchTooLargeError)
-
-/** One chain's fate in {@link submitWithinBytes}: the hub's verdict, or not sent. */
-type ChainOutcome =
-	| { readonly index: number; readonly verdict: ChainReply }
-	| { readonly index: number; readonly unsent: string }
-
-/**
- * Submit `chains` in batches of at most `maxBytes` (their JSON encoding,
- * `encodedChainBytes`), one after the other, and answer one reply per chain
- * in the input's order: what a hub's `submit` ({@link Hub}) must return. The hub's results are paired with the chains by `chainId`; a chain
- * the hub answered nothing for gets a retryable reply.
- *
- * - A chain over the cap alone is never sent: its verdict is a
- *   {@link ChainTooLargeError}, final, so the worker parks it instead of
- *   retrying it forever.
- * - A batch the hub refuses as too large (its cap is lower than ours) is
- *   halved and the halves sent; a single chain it refuses is too large.
- * - A transport failure stops the run. With nothing answered it fails the call
- *   ({@link HubUnreachable}: counts against no event); after an answer,
- *   the chains not sent get a retryable verdict (not evidence against them)
- *   and the answered ones keep theirs, so their acks are not lost.
- */
-export const submitWithinBytes = <E>(options: {
-	readonly chains: ReadonlyArray<EventChain>
-	readonly maxBytes: number
-	/** One SubmitBatch. Fails with `BatchTooLargeError` (the hub's verdict) or a transport failure. */
-	readonly send: (
-		chains: ReadonlyArray<EventChain>
-	) => Effect.Effect<ReadonlyArray<ChainResult>, BatchTooLargeError | E>
-}): Effect.Effect<ReadonlyArray<ChainReply>, HubUnreachable> => {
-	const { batches, oversized } = splitByBytes(options.chains, options.maxBytes, encodedChainBytes)
-
-	const tooLarge = (c: SizedChain<EventChain>, maxBytes: number): ChainOutcome => ({
-		index: c.index,
-		verdict: ownReply(c.chain.chainId, new ChainTooLargeError({ chainId: c.chain.chainId, bytes: c.bytes, maxBytes })),
-	})
-
-	const sendGroup = (
-		group: ReadonlyArray<SizedChain<EventChain>>
-	): Effect.Effect<ReadonlyArray<ChainOutcome>> =>
-		options.send(group.map((c) => c.chain)).pipe(
-			Effect.map((results) => {
-				const byChain = new Map(results.map((result) => [result.chainId, result] as const))
-				return group.map((c): ChainOutcome => {
-					const verdict = byChain.get(c.chain.chainId)
-					return verdict === undefined
-						? { index: c.index, unsent: "the hub answered no result for this chain" }
-						: { index: c.index, verdict }
-				})
-			}),
-			Effect.catch((error: BatchTooLargeError | E) => {
-				if (isBatchTooLarge(error)) {
-					return group.length === 1
-						? Effect.succeed(group.map((c) => tooLarge(c, error.maxBytes)))
-						: sendGroups([
-								group.slice(0, Math.ceil(group.length / 2)),
-								group.slice(Math.ceil(group.length / 2)),
-							])
-				}
-				return Effect.succeed(
-					group.map((c): ChainOutcome => ({ index: c.index, unsent: String(error) }))
-				)
-			})
-		)
-
-	/** One group after the other; after a transport failure the rest are not sent. */
-	const sendGroups = (
-		groups: ReadonlyArray<ReadonlyArray<SizedChain<EventChain>>>
-	): Effect.Effect<ReadonlyArray<ChainOutcome>> =>
-		Effect.reduce(
-			groups,
-			(): ReadonlyArray<ChainOutcome> => [],
-			(done, group) =>
-				done.some((o) => "unsent" in o)
-					? Effect.succeed([
-							...done,
-							...group.map((c): ChainOutcome => ({ index: c.index, unsent: "not sent" })),
-						])
-					: Effect.map(sendGroup(group), (outcomes) => [...done, ...outcomes])
-		)
-
-	return Effect.gen(function* () {
-		const outcomes = [
-			...oversized.map((c) => tooLarge(c, options.maxBytes)),
-			...(yield* sendGroups(batches)),
-		]
-		const firstUnsent = outcomes.find((o) => "unsent" in o)
-		if (
-			firstUnsent !== undefined &&
-			"unsent" in firstUnsent &&
-			!outcomes.some((o) => "verdict" in o)
-		) {
-			return yield* new HubUnreachable({ message: firstUnsent.unsent })
-		}
-		const byIndex = new Map(outcomes.map((o) => [o.index, o] as const))
-		return options.chains.map((chain, index): ChainReply => {
-			const outcome = byIndex.get(index)
-			return outcome !== undefined && "verdict" in outcome
-				? outcome.verdict
-				: ownReply(
-						chain.chainId,
-						new SyncPersistenceError({
-							chainId: chain.chainId,
-							message: `not sent: ${outcome !== undefined && "unsent" in outcome ? outcome.unsent : "no outcome"}`,
-							retryable: true,
-						})
-					)
-		})
-	})
-}
 
 // ============================================================================
 // SyncWorker Service

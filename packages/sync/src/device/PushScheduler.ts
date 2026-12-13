@@ -53,13 +53,13 @@
 import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream } from "effect"
 
 import * as ReplicationStream from "./ReplicationStream.js"
-import { SyncQueue } from "./SyncPorts.js"
+import { SyncQueue } from "causalog/internal"
 
-import type { EventChain } from "./EventChain.js"
-import type { ChainBounds, PendingChainsOptions } from "./PendingChains.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
-import type { LineageEventFilter } from "./LineageEventFilter.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { EventChain } from "../protocol/WireChain.js"
+import type { ChainBounds, PendingChainsOptions } from "causalog/store"
+import type { SealedEventRegistry } from "causalog/store"
+import type { LineageEventFilter } from "causalog/store"
+import type { PersistedStorageError } from "causalog"
 import type { ReplicationStreamDescriptor } from "./ReplicationStream.js"
 
 // ============================================================================

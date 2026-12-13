@@ -17,13 +17,13 @@ import { join } from "node:path"
 import { Rpc, RpcClient, RpcMiddleware, RpcTest } from "effect/rpc"
 import { Effect, Exit, Layer, Schema } from "effect"
 
-import { Memory } from "../memory.js"
-import { parseProtocolHeader, SYNC_PROTOCOL_HEADER } from "../SyncProtocol.js"
-import { EventSyncRpcs } from "../SyncRpc.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolMiddleware } from "../SyncRpcMiddleware.js"
-import { EventSyncHandlers, SyncHubInstance } from "../SyncRpcServer.js"
-import { SyncServerLive } from "../SyncServer.js"
-import { libraryRegistry } from "./libraryFixture.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { parseProtocolHeader, SYNC_PROTOCOL_HEADER } from "../protocol/SyncProtocol.js"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
+import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
+import { SyncServerLive } from "../hub/SyncServer.js"
+import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 
 export const TRAFFIC_DIR = join(import.meta.dirname, "sync-traffic")
 

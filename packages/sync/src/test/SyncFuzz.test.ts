@@ -10,8 +10,8 @@ import { describe, expect, it } from "vitest"
 import { Cause, Exit, Schema } from "effect"
 import * as fc from "fast-check"
 
-import { EventSyncRpcs } from "../SyncRpc.js"
-import { PROTOCOL_VERSION } from "../SyncProtocol.js"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { PROTOCOL_VERSION } from "../protocol/SyncProtocol.js"
 import { sessionsOf } from "./syncTraffic.js"
 
 type Json = unknown

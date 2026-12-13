@@ -11,7 +11,10 @@
  * 3. The built @causalog/sqlite (T44a) and @causalog/kv (T31), each loaded the same two ways from its own
  *    package directory, fail a stale append with the core's own `OptimisticLockError`: a store package uses the
  *    core's classes, not copies.
- * 4. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
+ * 4. The built @causalog/sync (T44b), loaded the same two ways from its own directory: its three entries load,
+ *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
+ *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/internal`, not copies).
+ * 5. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile.
  *
  * Plain Node (>= 22.18 strips the types).
@@ -23,8 +26,8 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const pkgDir = join(root, "packages", "causalog");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
-if (["causalog", "sqlite", "kv"].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
-	console.error("dist-smoke: packages/causalog/dist, packages/sqlite/dist or packages/kv/dist is missing; run `pnpm build` first");
+if (["causalog", "sqlite", "kv", "sync"].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
+	console.error("dist-smoke: the dist of packages/causalog, sqlite, kv or sync is missing; run `pnpm build` first");
 	process.exit(1);
 }
 
@@ -102,6 +105,32 @@ const stores = [
 	},
 ];
 
+/** @causalog/sync: its entries load, and its hub fails with the core's own sync errors. */
+const syncScenario = (load: string) => `
+const sync = ${load}("@causalog/sync")
+const { SyncServer } = ${load}("@causalog/sync/hub")
+const device = ${load}("@causalog/sync/device")
+for (const [name, m] of [["@causalog/sync", sync], ["@causalog/sync/device", device]])
+	if (Object.keys(m).length === 0) throw new Error(name + " exports nothing")
+const { Registry } = ${load}("causalog")
+const { hashEvent } = ${load}("causalog/store")
+const { Memory } = ${load}("causalog/memory")
+const { EventNotFoundInRemoteError, toWireEventId } = ${load}("causalog/internal")
+const { DateTime, Effect, Layer, Schema } = ${load}("effect")
+const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
+const eventId = toWireEventId(hashEvent({ tag: "Note", payload: { text: "absent" }, backlinks: {}, occurredAt: DateTime.makeUnsafe(0) }))
+const program = Effect.gen(function* () {
+	const hub = yield* SyncServer.SyncServer
+	return yield* Effect.flip(hub.fetchEvent({ eventId }))
+})
+const failure = await Effect.runPromise(
+	program.pipe(Effect.provide(SyncServer.SyncServerLive.pipe(Layer.provide(Memory.layer(registry)))))
+)
+if (!(failure instanceof EventNotFoundInRemoteError))
+	throw new Error("the sync hub's failure is not the core's EventNotFoundInRemoteError: " + String(failure?._tag))
+console.log("  @causalog/sync: 3 entries load; its hub throws the core's EventNotFoundInRemoteError")
+`;
+
 const run = (format: "esm" | "cjs") => {
 	console.log(`${format}:`);
 	const body =
@@ -110,7 +139,7 @@ const run = (format: "esm" | "cjs") => {
 			: `(async () => {${scenario("require")}})().catch((e) => { console.error(e); process.exit(1) })`;
 	const args = format === "esm" ? ["--input-type=module", "-e", body] : ["--input-type=commonjs", "-e", body];
 	execFileSync(process.execPath, args, { cwd: pkgDir, stdio: "inherit" });
-	for (const store of stores) {
+	for (const store of [...stores, { dir: join(root, "packages", "sync"), scenario: syncScenario }]) {
 		const storeBody =
 			format === "esm"
 				? store.scenario("await import")

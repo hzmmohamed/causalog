@@ -64,7 +64,7 @@ export * as Deployment from "./Deployment.js"
 export * as DomainMap from "./DomainMap.js"
 export * as DomainLint from "./DomainLint.js"
 
-// Not exported by any entry point (DR-15, T43): sync and its ports, the
-// replicator, the push scheduler, leases, and the relational and in-memory
-// projectors stay in the source tree, compiled and tested, until later
-// milestones rebuild them.
+// Sync is the package @causalog/sync (T44b); the ports the stores implement for
+// it are in `causalog/internal`. Not exported by any entry point (DR-15, T43):
+// leases and the relational and in-memory projectors stay in the source tree,
+// compiled and tested, until later milestones rebuild them.

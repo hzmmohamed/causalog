@@ -12,7 +12,7 @@ import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import type { EventIdBrand } from "causalog"
 // The sync ports' keys and the stream state store are in no published entry yet (DR-15; they move with the
 // sync package, PR132): read from the core's sources, as the SQLite tests do.
-import { makeKVStreamStateStore } from "../../../causalog/src/StreamState.js"
+import { makeKVStreamStateStore } from "../../../sync/src/device/StreamState.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
 
 import { Kv, ListenableKeyValueStore, streamStateBacking } from "../index.js"

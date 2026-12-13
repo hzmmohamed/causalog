@@ -40,11 +40,11 @@ import {
 } from "effect"
 
 import { deriveSeedKey, isUnfiltered } from "./ReplicationStream.js"
-import { Hub, SyncInbox } from "./SyncPorts.js"
+import { Hub, SyncInbox } from "causalog/internal"
 import { StreamStateStore } from "./StreamState.js"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
-import type { FetchByFilterResult, FetchEventResponse, HubService, StreamSeed } from "./SyncPorts.js"
+import type { FetchByFilterResult, FetchEventResponse, HubService, StreamSeed } from "causalog/internal"
 
 // ============================================================================
 // Errors

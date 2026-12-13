@@ -1,20 +1,20 @@
-import { Sequenced } from "../StoreCapabilities.js"
+import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Result, Layer, Schema as S, Stream } from "effect"
 
-import { DraftEventChain } from "../DraftEventChain.js"
-import { EventChainSchema } from "../EventChain.js"
-import { hashCanonical, hashEvent, toWireEventId } from "../EventHash.js"
-import { EventStore } from "../EventStore.js"
-import { Memory } from "../memory.js"
-import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import { SyncServer, SyncServerLive } from "../SyncServer.js"
-import { SyncProtocol } from "../SyncProtocol.js"
-import { BOOK, libraryRegistry, MARY, seedLibrary } from "./libraryFixture.js"
-import { SyncInbox, SyncQueue } from "../SyncPorts.js"
-import { pendingEvents } from "./pendingEvents.js"
+import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
+import { EventChainSchema } from "../protocol/WireChain.js"
+import { hashCanonical, hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
+import { EventStore } from "../../../causalog/src/EventStore.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
+import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncProtocol } from "../protocol/SyncProtocol.js"
+import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
+import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
+import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
-import type { FetchEventResponse } from "../SyncPorts.js"
+import type { FetchEventResponse } from "../../../causalog/src/SyncPorts.js"
 
 // ============================================================================
 // Layer Factories — each call creates a fresh in-memory SQLite store

@@ -2,31 +2,31 @@ import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Option, Result, Layer, Schema as S } from "effect"
 
-import { DraftEventChain } from "../DraftEventChain.js"
-import { EventChainSchema } from "../EventChain.js"
-import { hashEvent, toWireEventId } from "../EventHash.js"
-import { EventStore } from "../EventStore.js"
-import { Memory } from "../memory.js"
-import { decodePosition } from "../Position.js"
-import type { Position } from "../Position.js"
-import { EventSyncRpcs } from "../SyncRpc.js"
-import { AuthorizationError } from "../SyncPorts.js"
+import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
+import { EventChainSchema } from "../protocol/WireChain.js"
+import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
+import { EventStore } from "../../../causalog/src/EventStore.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { decodePosition } from "../../../causalog/src/Position.js"
+import type { Position } from "../../../causalog/src/Position.js"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { AuthorizationError } from "../../../causalog/src/SyncPorts.js"
 import {
 	CurrentUser,
 	CurrentUserTag,
 	SyncAuthMiddleware,
 	SyncProtocolClient,
 	syncProtocolClient,
-} from "../SyncRpcMiddleware.js"
+} from "../protocol/SyncRpcMiddleware.js"
 import {
 	isSubmitBatchResponseV2,
 	type SubmitBatchResponse,
 	type SubmitBatchResponseV1,
 	type SubmitBatchResponseV2,
-} from "../SyncProtocol.js"
-import { EventSyncHandlers } from "../SyncRpcServer.js"
-import { type SyncCallerGate, SyncGatekeeper, SyncServer, SyncServerLive } from "../SyncServer.js"
-import { libraryRegistry, MARY, seedLibrary } from "./libraryFixture.js"
+} from "../protocol/SyncProtocol.js"
+import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
+import { type SyncCallerGate, SyncGatekeeper, SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 
 // ============================================================================
 // Layer Factories

@@ -10,7 +10,7 @@
  */
 import { Context, DateTime, Effect, Layer, Result, Option, Ref } from "effect"
 
-import { EventIdSchema } from "./EventHash.js"
+import { EventIdSchema } from "causalog/store"
 import {
 	BatchTooLargeError,
 	checkProtocolVersion,
@@ -21,14 +21,14 @@ import {
 	SYNC_MAX_BATCH_BYTES,
 	SYNC_PROTOCOL_HEADER,
 	SyncProtocol,
-} from "./SyncProtocol.js"
-import { DuplicateChainError, ProtocolTooNew } from "./SyncPorts.js"
-import { EventSyncRpcs } from "./SyncRpc.js"
-import { CurrentUserTag, SyncProtocolCheck } from "./SyncRpcMiddleware.js"
+} from "../protocol/SyncProtocol.js"
+import { DuplicateChainError, ProtocolTooNew } from "causalog/internal"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { CurrentUserTag, SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
 
-import type { ChainResultV1 } from "./SyncProtocol.js"
-import type { ChainResult } from "./SyncPorts.js"
+import type { ChainResultV1 } from "../protocol/SyncProtocol.js"
+import type { ChainResult } from "causalog/internal"
 import type { ChainOutcome } from "./SyncServer.js"
 
 /**

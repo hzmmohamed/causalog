@@ -7,26 +7,26 @@ import { RpcMiddleware, RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
-import { ID_FORMAT_VERSION } from "../Migrations.js"
-import { Memory } from "../memory.js"
-import * as Registry from "../Registry.js"
+import { ID_FORMAT_VERSION } from "../../../causalog/src/Migrations.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import * as Registry from "../../../causalog/src/Registry.js"
 import {
 	handshakeRequest,
 	MINIMUM_PROTOCOL_VERSION,
 	PROTOCOL_VERSION,
-} from "../SyncProtocol.js"
-import { ProtocolTooNew, ProtocolTooOld } from "../SyncPorts.js"
-import { EventSyncRpcs } from "../SyncRpc.js"
+} from "../protocol/SyncProtocol.js"
+import { ProtocolTooNew, ProtocolTooOld } from "../../../causalog/src/SyncPorts.js"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import {
 	CurrentUser,
 	CurrentUserTag,
 	SyncAuthMiddleware,
 	syncProtocolClient,
 	SyncProtocolMiddleware,
-} from "../SyncRpcMiddleware.js"
-import { EventSyncHandlers, SyncHubInstance } from "../SyncRpcServer.js"
-import { SyncServerLive } from "../SyncServer.js"
-import { libraryRegistry } from "./libraryFixture.js"
+} from "../protocol/SyncRpcMiddleware.js"
+import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
+import { SyncServerLive } from "../hub/SyncServer.js"
+import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 
 const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
 	Effect.provideService(effect, CurrentUserTag, new CurrentUser({ sub: "test-user-id" }))

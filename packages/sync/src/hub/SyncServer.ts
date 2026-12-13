@@ -10,30 +10,31 @@
  * @internal
  * @module
  */
-import { Sequenced } from "./StoreCapabilities.js"
-import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect"
-
-import { EventChain, type EventChain as EventChainType } from "./EventChain.js"
+import { EventStore, Filter, InvalidBacklinkTag, PersistedStorageError } from "causalog"
 import {
-	EventIdSchema,
-	PayloadNotCanonical,
 	checkCanonical,
-	hashEvent,
+	decodePosition,
+	sequenceOf,
 	toWireBacklinks,
 	toWireEventId,
 	toWireEventIds,
-} from "./EventHash.js"
-import { or } from "./Filter.js"
-import { EventStore } from "./EventStore.js"
-import type { EncodedEventNode } from "./EventStore.js"
-import { InvalidBacklinkTag, PersistedStorageError, StoredPayloadUndecodable } from "./StoreErrors.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
-import type { EventIdBrand } from "./GraphNode.js"
-import { makeLineageEventFilter } from "./LineageEventFilter.js"
-import type { LineageEventFilter } from "./LineageEventFilter.js"
-import { decodePosition, sequenceOf, sequencePosition } from "./Position.js"
-import type { Position, QueryBounds } from "./Position.js"
-import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "./SyncProtocol.js"
+} from "causalog/internal"
+import {
+	EventIdSchema,
+	PayloadNotCanonical,
+	Sequenced,
+	StoredPayloadUndecodable,
+	hashEvent,
+	makeLineageEventFilter,
+	sequencePosition,
+} from "causalog/store"
+import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect"
+
+import { EventChain, type EventChain as EventChainType } from "../protocol/WireChain.js"
+
+import type { EventIdBrand } from "causalog"
+import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
+import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import {
 	type AuthorizationError,
 	type ChainError,
@@ -47,7 +48,7 @@ import {
 	type SyncError,
 	SyncInbox,
 	SyncPersistenceError,
-} from "./SyncPorts.js"
+} from "causalog/internal"
 
 // ============================================================================
 // Authorization Hooks
@@ -835,7 +836,7 @@ export const make = Effect.gen(function* () {
 
 			// 3. Count matching events
 			const totalCount = yield* eventStore
-				.count(or(...(filters as unknown as AnyLineageFilters)), bounds)
+				.count(Filter.or(...(filters as unknown as AnyLineageFilters)), bounds)
 				.pipe(
 					Effect.catch(
 						(e) =>
@@ -848,7 +849,7 @@ export const make = Effect.gen(function* () {
 
 			// 4. Stream matching events up to limit
 			const stream = yield* eventStore
-				.query(or(...(filters as unknown as AnyLineageFilters)), { ...bounds, decode: false })
+				.query(Filter.or(...(filters as unknown as AnyLineageFilters)), { ...bounds, decode: false })
 				.pipe(
 					Effect.catch(
 						(e) =>

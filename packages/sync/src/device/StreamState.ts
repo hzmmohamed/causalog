@@ -64,21 +64,10 @@ import {
 
 import { deriveSeedKey } from "./ReplicationStream.js"
 
+import type { StreamStateKV } from "causalog/internal"
+
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
 import type { RemoteCounts, RunStats } from "./Replicator.js"
-
-/**
- * The key-value surface {@link makeKVStreamStateStore} reads and writes.
- * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
- * on the key-value store keeps replication state in the same backing (T31).
- */
-export interface StreamStateKV {
-	readonly getString: (key: string) => Option.Option<string>
-	readonly set: (key: string, value: string) => void
-	/** Deletes the key; returns whether it existed. */
-	readonly remove: (key: string) => boolean
-	readonly getAllKeys: () => ReadonlyArray<string>
-}
 
 /** How many transferring runs to keep per scope. */
 export const RUN_HISTORY_LIMIT = 20

@@ -10,13 +10,13 @@
  */
 import { DateTime, Effect, Layer } from "effect"
 
-import { EventIdSchema } from "../EventHash.js"
-import { checkProtocolVersion, MINIMUM_PROTOCOL_VERSION } from "../SyncProtocol.js"
-import { Hub } from "../SyncPorts.js"
-import { chainResult } from "../SyncRpcServer.js"
-import { SyncServer } from "../SyncServer.js"
+import { EventIdSchema } from "../../../causalog/src/EventHash.js"
+import { checkProtocolVersion, MINIMUM_PROTOCOL_VERSION } from "../protocol/SyncProtocol.js"
+import { Hub } from "../../../causalog/src/SyncPorts.js"
+import { chainResult } from "../hub/SyncRpcServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 
-import type { HubService } from "../SyncPorts.js"
+import type { HubService } from "../../../causalog/src/SyncPorts.js"
 
 /** A hub in process over the `SyncServer` in context; `deviceId` names the device's batches. */
 export const inProcess = (deviceId = "device-1"): Layer.Layer<Hub, never, SyncServer> =>

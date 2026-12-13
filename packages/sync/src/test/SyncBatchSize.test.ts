@@ -2,23 +2,23 @@ import { RpcMiddleware, RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Schema as S } from "effect"
 
-import { type EventChain, EventChainSchema } from "../EventChain.js"
-import { hashEvent, toWireEventId } from "../EventHash.js"
-import * as Registry from "../Registry.js"
-import { Memory } from "../memory.js"
-import { submitWithinBytes } from "../SyncClient.js"
+import { type EventChain, EventChainSchema } from "../protocol/WireChain.js"
+import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
+import * as Registry from "../../../causalog/src/Registry.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import { submitWithinBytes } from "../protocol/SyncHub.js"
 import {
 	BatchTooLargeError,
 	encodedBatchBytes,
 	isSubmitBatchResponseV2,
 	encodedChainBytes,
 	splitByBytes,
-} from "../SyncProtocol.js"
-import type { ChainResult } from "../SyncPorts.js"
-import { EventSyncRpcs } from "../SyncRpc.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../SyncRpcMiddleware.js"
-import { EventSyncHandlers, SyncMaxBatchBytes } from "../SyncRpcServer.js"
-import { SyncServerLive } from "../SyncServer.js"
+} from "../protocol/SyncProtocol.js"
+import type { ChainResult } from "../../../causalog/src/SyncPorts.js"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { EventSyncHandlers, SyncMaxBatchBytes } from "../hub/SyncRpcServer.js"
+import { SyncServerLive } from "../hub/SyncServer.js"
 
 const registry = Registry.define({
 	Identity: {

@@ -16,15 +16,15 @@ import { join } from "node:path"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect } from "effect"
 
-import { hashEvent, toWireEventId } from "../EventHash.js"
+import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import {
 	handshakeRequest,
 	MINIMUM_PROTOCOL_VERSION,
 	PROTOCOL_VERSION,
 	SYNC_PROTOCOL_HEADER,
-} from "../SyncProtocol.js"
-import { EventSyncRpcs } from "../SyncRpc.js"
-import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
+} from "../protocol/SyncProtocol.js"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { BOOK, libraryRegistry, MARY } from "../../../causalog/src/test/libraryFixture.js"
 import {
 	answerIsFixed,
 	decodeRequest,

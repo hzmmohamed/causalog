@@ -6,9 +6,9 @@
  * Not public API: no semver promise covers this entry, it may change in any release, and only the store
  * packages, the Api package and the testing package of this repository import it.
  *
- * It exports no symbol another entry exports (one entry per symbol). The sync ports and the event chain
- * (DR-15: outside every published entry point in 0.1) appear here as types only, because the store
- * layers name them in their types; no sync value is reachable from any entry.
+ * It exports no symbol another entry exports (one entry per symbol). The sync ports (`SyncPorts.ts`: the
+ * `Hub` port, the sync queue, inbox and status, the wire schemas they name) are here as values: the stores
+ * implement them and `@causalog/sync` (T44b) uses them. The sync client, hub and protocol are that package's.
  *
  * @internal
  */
@@ -26,7 +26,7 @@ export type { DeprecationInfo } from "../EventRegistry.js"
 export type { EventChain, PersistedEvent } from "../EventChain.js"
 export { backlinkIdsOf, descendantsFirst, refusalOf } from "../EventDeletion.js"
 export { resolveNegatingTags } from "../Retention.js"
-export { isCanonicalValue, toWireEventId } from "../EventHash.js"
+export { checkCanonical, isCanonicalValue, toWireBacklinks, toWireEventId, toWireEventIds } from "../EventHash.js"
 export { coreOf, getByIdWithTag, queryOf } from "../EventStore.js"
 export type { AppendableChain, AppendError, AppendOptions } from "../EventStore.js"
 export type { FoldKind } from "../Fold.js"
@@ -56,18 +56,9 @@ export type { ReplicatedEventRefused, ReplicatedParent } from "../Replication.js
 export { allSyncPorts, sequencedOf, storeLayer } from "../StoreCapabilities.js"
 export type { SequencedPrunableServices, StoreInstance, SyncedStoreServices } from "../StoreCapabilities.js"
 export { eventIdFields } from "../StoreSchemas.js"
-export type {
-	FetchEventResponse,
-	Hub,
-	HubService,
-	LocalTagStats,
-	SyncInbox,
-	SyncQueue,
-	SyncStatus,
-} from "../SyncPorts.js"
-// The key-value surface replication state is kept in: a type only, so a key-value store package can adapt its
-// backing to it without the sync values (T31).
-export type { StreamStateKV } from "../StreamState.js"
+// The sync ports (values: the stores implement them, @causalog/sync uses them), and the key-value surface
+// replication state is kept in, which a key-value store package adapts its backing to (T31).
+export * from "../SyncPorts.js"
 export { hashDdl } from "./DdlHash.js"
 
 // Command and query plumbing: what the Api and testing packages read to type and serve a model's

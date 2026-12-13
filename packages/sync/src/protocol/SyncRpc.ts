@@ -8,7 +8,7 @@
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Schema } from "effect"
 
-import { PersistedStorageError } from "./StoreErrors.js"
+import { PersistedStorageError } from "causalog"
 import {
 	AuthorizationError,
 	EventNotFoundInRemoteError,
@@ -17,7 +17,7 @@ import {
 	HandshakeRequestSchema,
 	HandshakeResponseSchema,
 	ProtocolVersionErrorSchema,
-} from "./SyncPorts.js"
+} from "causalog/internal"
 import {
 	BatchTooLargeError,
 	FetchByFilterRequestSchema,

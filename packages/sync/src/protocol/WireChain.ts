@@ -17,7 +17,7 @@
  */
 import { Brand, Schema as S } from "effect"
 
-import { EventIdSchema } from "./EventHash.js"
+import { EventIdSchema } from "causalog/store"
 
 import type { DateTime } from "effect"
 
