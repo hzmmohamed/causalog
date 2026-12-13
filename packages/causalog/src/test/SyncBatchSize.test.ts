@@ -15,7 +15,7 @@ import {
 	splitByBytes,
 } from "../SyncProtocol.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware } from "../SyncRpcMiddleware.js"
+import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncMaxBatchBytes } from "../SyncRpcServer.js"
 import { SyncServerLive } from "../SyncServer.js"
 
@@ -94,6 +94,7 @@ const TestAuthClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request,
 const rpcLayer = (maxBytes: number) =>
 	EventSyncHandlers.pipe(
 		Layer.provideMerge(TestAuthClient),
+		Layer.provideMerge(SyncProtocolClient),
 		Layer.provideMerge(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))),
 		Layer.provideMerge(TestAuth),
 		Layer.provide(Layer.succeed(SyncMaxBatchBytes, maxBytes))

@@ -14,9 +14,131 @@ import { Schema as S } from "effect"
 
 import { EventChainSchema } from "./EventChain.js"
 import { EventIdSchema } from "./EventHash.js"
+import { ID_FORMAT_VERSION } from "./Migrations.js"
+import { describe as describeRegistry, fingerprint as registryFingerprint } from "./Registry.js"
 import { ChainValidationError, MissingParentError, SyncErrorSchema, SyncPersistenceError } from "./SyncPorts.js"
 
+import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { SyncError } from "./SyncPorts.js"
+
+// ============================================================================
+// Protocol version (`docs/spec/sync-protocol.md`, DR-21)
+// ============================================================================
+
+/**
+ * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
+ * Every change to the wire edits the spec and bumps it in the same pull request.
+ */
+export const PROTOCOL_VERSION = 1
+
+/**
+ * The oldest protocol version a hub of this code still answers: the current and
+ * the previous version (DR-21), never below 1.
+ */
+export const MINIMUM_PROTOCOL_VERSION = 1
+
+/**
+ * The request header that carries the protocol version on every RPC but
+ * `Handshake` (which carries it in its body). Like the RPC marker header it
+ * rides in the RPC envelope's headers, so it reaches the server's middleware
+ * whatever the transport.
+ */
+export const SYNC_PROTOCOL_HEADER = "x-causalog-protocol"
+
+/**
+ * The device speaks a protocol version older than the hub still answers:
+ * `minimum` is the oldest it does ("update required"). Final for that build.
+ */
+export class ProtocolTooOld extends S.TaggedError<ProtocolTooOld>()("ProtocolTooOld", {
+	minimum: S.Number,
+}) {}
+
+/**
+ * The device speaks a protocol version newer than the hub knows: `maximum` is
+ * the newest the hub does. Hubs deploy first, so this is a deployment fault.
+ */
+export class ProtocolTooNew extends S.TaggedError<ProtocolTooNew>()("ProtocolTooNew", {
+	maximum: S.Number,
+}) {}
+
+/** Refusal of a protocol version outside the hub's window. */
+export const ProtocolVersionErrorSchema = S.Union([ProtocolTooOld, ProtocolTooNew])
+
+/**
+ * Checks a requested version against the window
+ * [`MINIMUM_PROTOCOL_VERSION`, `PROTOCOL_VERSION`]. A missing or non-integer
+ * version is older than every version (`ProtocolTooOld`).
+ */
+export const checkProtocolVersion = (
+	version: number | undefined
+): ProtocolTooOld | ProtocolTooNew | undefined =>
+	version === undefined || !Number.isInteger(version) || version < MINIMUM_PROTOCOL_VERSION
+		? new ProtocolTooOld({ minimum: MINIMUM_PROTOCOL_VERSION })
+		: version > PROTOCOL_VERSION
+			? new ProtocolTooNew({ maximum: PROTOCOL_VERSION })
+			: undefined
+
+/** Reads the version header's value: a decimal integer, or `undefined`. */
+export const parseProtocolHeader = (value: string | undefined): number | undefined =>
+	value !== undefined && /^[0-9]{1,9}$/.test(value.trim()) ? Number(value.trim()) : undefined
+
+// ============================================================================
+// Handshake
+// ============================================================================
+
+/**
+ * What a device opens a session with: the protocol version it speaks, its
+ * registry's fingerprint and per-tag payload revisions, the id format version
+ * it writes, and optionally its origin (a device or replica name).
+ */
+export const HandshakeRequestSchema = S.Struct({
+	protocolVersion: S.Number,
+	registry: S.Struct({
+		fingerprint: S.String,
+		revisions: S.Record(S.String, S.Number),
+	}),
+	idFormat: S.Number,
+	origin: S.optional(S.Trimmed.check(S.isNonEmpty())),
+}).annotate({
+	identifier: "HandshakeRequest",
+	title: "Handshake Request",
+	description: "Opens a sync session: protocol version, registry fingerprint and revisions, id format",
+})
+
+export type HandshakeRequest = typeof HandshakeRequestSchema.Type
+
+/**
+ * The hub's answer: the version the session speaks, the oldest version the hub
+ * answers, the hub instance's id and the hub's clock.
+ */
+export const HandshakeResponseSchema = S.Struct({
+	protocolVersion: S.Number,
+	minimumVersion: S.Number,
+	hubInstance: S.String,
+	serverTime: S.DateTimeUtcFromString,
+}).annotate({
+	identifier: "HandshakeResponse",
+	title: "Handshake Response",
+	description: "The negotiated protocol version, the hub's minimum, its instance id and clock",
+})
+
+export type HandshakeResponse = typeof HandshakeResponseSchema.Type
+
+/** A device's handshake for `registry` at this code's protocol and id format versions. */
+export const handshakeRequest = (
+	registry: SealedEventRegistry,
+	origin?: string
+): HandshakeRequest => ({
+	protocolVersion: PROTOCOL_VERSION,
+	registry: {
+		fingerprint: registryFingerprint(registry),
+		revisions: Object.fromEntries(
+			Object.entries(describeRegistry(registry)).map(([tag, d]) => [tag, d.revision])
+		),
+	},
+	idFormat: ID_FORMAT_VERSION,
+	...(origin === undefined ? {} : { origin }),
+})
 
 // ============================================================================
 // Error Types

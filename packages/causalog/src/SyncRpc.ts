@@ -14,6 +14,9 @@ import { PersistedStorageError } from "./StoreErrors.js"
 import {
 	AuthzMetadataSchema,
 	BatchTooLargeError,
+	HandshakeRequestSchema,
+	HandshakeResponseSchema,
+	ProtocolVersionErrorSchema,
 	SubmitBatchResponseSchema,
 } from "./SyncProtocol.js"
 import {
@@ -21,7 +24,7 @@ import {
 	EventNotFoundInRemoteError,
 	FetchEventResponseSchema,
 } from "./SyncPorts.js"
-import { SyncAuthMiddleware } from "./SyncRpcMiddleware.js"
+import { SyncAuthMiddleware, SyncProtocolMiddleware } from "./SyncRpcMiddleware.js"
 
 /**
  * The RPC wire-protocol marker, carried as a request header in the RPC
@@ -76,6 +79,12 @@ export const FetchByFilterResponseSchema = Schema.Struct({
 	ancestorIds: Schema.Array(EventIdSchema),
 })
 
+/**
+ * The sync RPCs (`docs/spec/sync-protocol.md`). Every RPC but `Handshake`
+ * carries the protocol version in the `x-causalog-protocol` header and is
+ * refused outside the hub's window; `Handshake` carries it in its body. All of
+ * them are behind the authentication middleware.
+ */
 export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("SubmitBatch", {
 		payload: {
@@ -114,4 +123,13 @@ export class EventSyncRpcs extends RpcGroup.make(
 		payload: { chainId: Schema.String.check(Schema.isUUID()) },
 		success: Schema.Struct({ processed: Schema.Boolean }),
 	})
-).middleware(SyncAuthMiddleware) {}
+)
+	.middleware(SyncProtocolMiddleware)
+	.add(
+		Rpc.make("Handshake", {
+			payload: HandshakeRequestSchema,
+			success: HandshakeResponseSchema,
+			error: ProtocolVersionErrorSchema,
+		})
+	)
+	.middleware(SyncAuthMiddleware) {}
