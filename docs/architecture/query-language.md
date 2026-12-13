@@ -1,10 +1,10 @@
 # A query language for the event DAG: effect-qb, Acadia, and where they would apply
 
-**Date:** 2026-12-13. **Status:** research study, nothing decided or built. Written for the owner, who finds a
-principled query language interesting for this project. It surveys two sources of ideas, effect-qb and Acadia,
+**Date:** 2026-12-13. **Status:** research study; its direction was **accepted by the owner on 2026-12-13
+(DR-74)**, nothing built yet. Section 3.7 (Cypher and GQL) was added the same day at the owner's question. Written
+for the owner, who finds a principled query language interesting for this project. It surveys two sources of ideas, effect-qb and Acadia,
 asks where each would apply in the library, sketches a constrained query algebra over the event DAG, and ends with
-options, a recommendation and todos placed after 0.1. The open decision it raises is DR-74
-(`../decisions/README.md`). Words follow `../decisions/2026-12-domains-and-vocabulary.md`.
+options, a recommendation and todos placed after 0.1. Its decision is DR-74 (`../decisions/README.md`). Words follow `../decisions/2026-12-domains-and-vocabulary.md`.
 
 Citations: paths in this repository are relative to its root, with line numbers as of commit `e966486`
 (`origin/main` on 2026-12-13). effect-qb is cited at **0.24.1**, the copy vendored read-only in RouteLab's monorepo
@@ -56,6 +56,13 @@ as `acadia-docs: Module.name`). Anything marked **(unverified)** comes from memo
    T36a and spike it on the company example before Q06/Q07; measure effect-qb's type cost on the projector
    declaration before T37 and adopt it there only if it fits the budget; keep JSONLogic as the predicate wire
    format and do not replace it with effect-qb expressions. Evidence that would change this is listed with it.
+6. **Cypher and GQL (section 3.7).** The sources are already a subset of the standard graph pattern language
+   (GQL and SQL/PGQ share it): fixed-length upward paths labelled by role keys, `-[*]->` answered by the stored
+   closure, one shared variable for agreements, `NOT EXISTS` for revocation. The reducers are a restricted
+   `RETURN`. Cutting Cypher down the way Acadia cut SQL means keeping exactly what one index probe answers, and
+   dropping descendant hops mid-pattern, bounded quantifiers, `WITH` pipelines, `SKIP`, writes and `null`.
+   Take the notation as documentation and as a printed form; keep TypeScript as the authoring surface; parse the
+   subset later, only for untyped callers (inspect CLI, MCP); take no Cypher engine.
 
 ---
 
@@ -345,6 +352,106 @@ say which events produced each field, not only which events were folded: the `ho
   is about 40 names (DR-71); these live on the kit, not the root.
 - **Types.** A reducer record is a mapped type per query (QL04).
 
+### 3.7 Cypher and GQL: are we converging on the same thing?
+
+Added on 2026-12-13 at the owner's question. The question is whether the sources and reducers above are a graph
+query language in disguise, whether that language is a standard, and whether Cypher can be cut down the way
+Acadia cut down SQL.
+
+**The standards** (from memory unless cited; **unverified**). Cypher began as Neo4j's language, and its grammar
+was published as openCypher. Its pattern syntax, `(a:Label)-[:REL]->(b)`, became the Graph Pattern Matching
+Language that two ISO standards share: **GQL** (ISO/IEC 39075:2024), a standalone graph query language, and
+**SQL/PGQ** (ISO/IEC 9075-16:2023; this number is cited by
+<https://neon.com/postgresql/postgresql-19/sql-pgq-graph-queries.md>), which puts `MATCH` patterns inside SQL as
+`GRAPH_TABLE`. So the *pattern* is the standard part. `RETURN`, `WITH` and the write clauses differ between
+Cypher and GQL.
+
+**Postgres made the same cut, then withdrew it.** PostgreSQL 19's beta carried SQL/PGQ: a property graph was
+declared as a read-only view over tables, and `GRAPH_TABLE (g MATCH … COLUMNS …)` compiled to joins. Its first
+cut had "no variable-length paths … no quantified path patterns … fixed depth only", with recursive CTEs left for
+transitive closure. On 2026-09-07 it was reverted from 19, so it can return in 20 at the earliest (same source,
+which links commit `b1f106c8`; the PostgreSQL 19 docs page `queries-graph.html` now returns "Page not found").
+That first cut was a constrained pattern language for the same reason as Acadia's C1: fixed-length patterns are
+joins, while unbounded ones are recursion.
+
+**codemix's graph** (`@codemix/graph` 0.3.0, MIT, last published 2026-04-10, `npm view`; vendored in RouteLab's
+`.repos/code-mix-graph`, commit `fcd1d32`) is an in-memory property graph. Cypher is parsed by a PEG grammar
+(`packages/graph/src/grammar.peggy`) into a Gremlin-style step plan (`astToSteps.ts`, 3,350 lines; `Steps.ts`,
+7,503 lines). Its feature list is close to full read-and-write Cypher: `MATCH`, `WHERE`, `WITH`, `UNWIND`,
+`UNION`, `CREATE`, `MERGE`, `SET`, `DELETE`, quantified path patterns, shortest path, `REDUCE` and procedures
+(`README.md`, "Supported Cypher Features"). It evaluates a variable-length edge as a `RepeatStep` at query time
+(`astToSteps.ts:1700-1760`), with a default maximum depth of 100 for shortest paths (`:1267`). A Cypher query is
+a string, so its results are untyped. Only its separate Gremlin-style `GraphTraversal` API is typed by the schema
+(`README.md`, "Type-safe Gremlin-style traversals"). It is a good reference interpreter for Cypher. It is not a
+model for this library, because it keeps every part that this study removes: recursion at query time, mutations,
+arbitrary pipelines, and untyped strings.
+
+**The event DAG as a property graph.** Nodes are events, labelled by tag. Edges are backlinks, labelled by role
+key, always pointing from the newer event to the older. Node properties are the payload. Edges carry no
+properties, and the graph only grows and has no cycles. Under that reading, **today's sources already are
+Cypher patterns**, in one restricted shape:
+
+| This library (`examples/company/src/Company.ts`) | Cypher / GQL pattern |
+|---|---|
+| `Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })` (`:107`) | `MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(p:PackageRegistered {id: $pkg}) RETURN e` |
+| `.tracesTo(depot, { via: "about.shift.courier.depot" })` (`:186`) | a fixed four-hop pattern with edge labels `about`, `shift`, `courier`, `depot` |
+| `.tracesTo(x, { anyRole: "AccountOpened" })` | `MATCH (e:Tag)-[*]->(a:AccountOpened {id: $x})`: an unbounded quantifier |
+| a union backlink (`about: ["PackageRegistered", "PackageScanned"]`) | a label disjunction, `(:PackageRegistered|PackageScanned)` |
+| `Filter.or(leaf, leaf)` | `UNION` of single-node results, not a join |
+| a path agreement, `agree: (path, same) => [same(path.assignment.courier, path.shift.courier)]` (target-api §1) | one shared variable in two legs: `(e)-[:assignment]->()-[:courier]->(c), (e)-[:shift]->()-[:courier]->(c)` |
+| a relation grant with two legs (`authorization.md` §5.3) | `(g:Grant)-[:team]->()-[:depot]->(d {id:$D}), (g)-[:person]->(p {id:$P})` |
+| revocation, and `CasesAboutScan` + `openCases` (`:161-178`) | `WHERE NOT EXISTS { (:CaseResolved)-[:case]->(c) }` |
+| the reducers of 3.2 | `RETURN` with aggregation: `count(*)`, `collect(…)`, `min`/`max`, grouping by the non-aggregated keys |
+
+So yes, the design is converging on a **subset of GQL's pattern language plus a restricted `RETURN`**. That
+subset is answerable without recursion at query time, because the closure and the role paths are stored at
+append (3.1).
+
+**Cypher cut down the way Acadia cut down SQL.** The constraints follow from what the stores can answer with one
+index probe and from Acadia's C1–C9:
+
+| Keep | Why it is cheap here |
+|---|---|
+| One **anchor** node bound by an id parameter, and one **selected** node with a literal label (or a label disjunction) | a `(tag, ancestor)` probe (`FilterSql.ts:42-47`) |
+| Edges in **one direction**, towards ancestors, labelled with role keys, fixed length (`-[:a]->()-[:b]->`) | a containment test on `backlink_paths` (`FilterSql.ts:111-118`) |
+| `-[*]->` with no labels and no bounds, only between the selected node and the anchor | membership in the stored closure; it is not a traversal |
+| One **shared variable** between two upward legs from the selected node (agreement, grant legs) | two path reads on the same row |
+| `NOT EXISTS { (:Revoker)-[:role]->(x) }` with exactly one edge from a child to the selected node | an anti-join along a backlink (Acadia's `exclude`) |
+| `WHERE` on the selected node's properties | the payload predicate (JSONLogic, DR-02's null rule) |
+| `RETURN` restricted to the reducers, grouping only by an anchor reached by a path | 3.2's table |
+| `ORDER BY … LIMIT` with an order on `(occurredAt, id)` or a key | Acadia's C6 |
+
+| Drop | Why |
+|---|---|
+| `<-` (descendant) hops in the middle of a pattern, cycles, and comma patterns without a shared variable | a join of unbounded fan-out (1+N), and a Cartesian product |
+| Bounded `{n,m}` and quantified path patterns with inline `WHERE` | they need recursion at query time. The one exception is the declared-depth chain of nested groups (`authorization.md` §5.1 item 4, A16) |
+| `shortestPath`, path variables, returning paths | a search, and there is only one path for each role key anyway |
+| `WITH` pipelines, `UNWIND`, several `MATCH` clauses chained on bindings | rows in the middle of a query (Acadia's C2) |
+| `OPTIONAL MATCH` | becomes an `Option` reducer (Acadia's `diff`) |
+| `SKIP` | Acadia's C6 |
+| `CREATE`, `MERGE`, `SET`, `DELETE` | writes are commands. The log is append-only |
+| `REDUCE`, list comprehensions, `CASE` over aggregates | the `reduce` escape hatch, reported as unanalysed |
+| Cypher's `null` and three-valued logic | DR-02 |
+
+**What to take from Cypher, and what not.**
+
+- **Take the notation as the documented meaning.** A role path *is* a fixed-length GQL path pattern. Writing
+  each source in pattern notation in `queries.md`, in `Queries.explain`, and in the MCP tool descriptions the Api
+  generates gives readers, analysts and LLM agents a standard notation they already know. This is a printer from
+  the definition's data, about a day's work (QL07).
+- **Keep authoring in TypeScript.** The typed builder is what checks `via` against the registry (`PathsTo`,
+  `Filter.ts:63-87`) and what types the fold's events. A Cypher string would have to be parsed in the type system
+  to keep those types. That costs instantiations, which are the library's scaling limit (section 2), and codemix
+  shows the alternative: untyped strings beside a separate typed API.
+- **Parse the constrained subset only for callers without types.** Such callers are the inspect CLI (DX01),
+  ad-hoc questions over MCP, and the docs site. They would get a small grammar for the "keep" table (not
+  codemix's full grammar, though its MIT `grammar.peggy` is a reference), checked against the registry at run
+  time and compiled to the same filter expression and reducers. A query outside the subset is refused with the
+  rule it breaks, the way Acadia's hints explain its refusals. This is later, on demand (QL08).
+- **Do not take a Cypher engine.** Neither codemix, a graph database, nor Postgres SQL/PGQ (absent from 19) is
+  needed: the stored closure answers every pattern in the "keep" table, as `authorization.md` §4.3 already
+  concluded for graph engines.
+
 ---
 
 ## 4. Options
@@ -362,7 +469,7 @@ say which events produced each field, not only which events were folded: the `ho
 
 ## 5. Recommendation
 
-*Kept apart from the study above; the owner decides (DR-74).*
+*Kept apart from the study above. Items 1–4 were accepted by the owner on 2026-12-13 (DR-74); item 5 was added the same day with section 3.7 and is recommended, not yet decided.*
 
 1. **0.1: nothing changes.** The milestone's query design is accepted (DR-07) and built (Q02–Q05). No option needs
    anything from it.
@@ -374,6 +481,8 @@ say which events produced each field, not only which events were folded: the `ho
    runtime SQL onto it.
 4. **Keep JSONLogic.** It is the predicate's wire form and its three engines agree by test (T25). Revisit B2 only
    if authors find the surface the main obstacle.
+5. **GQL pattern notation as the printed form, no Cypher engine** (section 3.7): print each query's sources as a
+   pattern (QL07), and parse the constrained subset only when an untyped caller needs it (QL08).
 
 **What would change it.**
 
@@ -391,8 +500,8 @@ say which events produced each field, not only which events were folded: the `ho
 
 ## 6. Todos
 
-In the plan's brief format (`docs/plans/2026-12-11-rebuild-plan.md`, "For every todo"). They are proposals: none
-is in the plan until DR-74 is decided; a PR that adds them updates the plan in the same PR.
+In the plan's brief format (`docs/plans/2026-12-11-rebuild-plan.md`, "For every todo"). DR-74 is decided; the
+plan does not list them yet, and the PR that schedules them adds them to it.
 
 #### QL01. Design note: reducers as the analysable fold
 
@@ -444,6 +553,23 @@ is in the plan until DR-74 is decided; a PR that adds them updates the plan in t
 - **Done when:** one projector family runs on both stores from one declaration, its type cost is within QL04's
   figure, and `pgsql-parser` is only loaded for the string path.
 
+#### QL07. Sources printed as GQL patterns
+
+- **Milestone** 0.3 · **size** S · **depends on** QL01 · **detail** this study §3.7
+- **Goal:** `Query.describe(q)` prints a query's sources as GQL/Cypher pattern text and its fold as a `RETURN`
+  with reducers (`reduce` printed as an opaque call); the Api puts it in each exposed query's MCP and OpenAPI
+  description, and `queries.md` uses the notation.
+- **Done when:** every query in `examples/company` prints a pattern that a Cypher reader would accept as meaning
+  the same events, checked by a snapshot test.
+
+#### QL08. A parser for the constrained pattern subset (on demand)
+
+- **Milestone** later · **size** M · **depends on** QL03, QL07, DX01 · **detail** this study §3.7, the "keep" and "drop" tables
+- **Goal:** parse the subset at run time, check it against the registry, and compile it to the same filter
+  expression and reducers; refuse anything in the "drop" table with the rule it breaks.
+- **Done when:** QL07's printed form parses back to an equal definition for every company query, and each "drop"
+  row has a refusal test.
+
 ---
 
 ## 7. Sources
@@ -457,6 +583,12 @@ is in the plan until DR-74 is decided; a PR that adds them updates the plan in t
 history: `2026-10-28-read-side-without-postgres-and-plan-algebra.md`, `2026-10-15-sharded-projectors-and-projector-api-findings.md`
 (§4.6, §5, §8), `2026-10-11-read-model-portability.md`, `2026-08-20-pg-trickle-ts-api-design.md`,
 `2026-11-08-effect-native-graphql-stack-deep-dive.md` (§6).
+
+**Cypher and GQL (§3.7):** `@codemix/graph` 0.3.0 (`npm view`, 2026-12-13), vendored at RouteLab's
+`.repos/code-mix-graph` (commit `fcd1d32`): `README.md`, `packages/graph/src/{AST,astToSteps}.ts`; PostgreSQL 19's
+SQL/PGQ and its revert, from <https://neon.com/postgresql/postgresql-19/sql-pgq-graph-queries.md> (2026-09-08) and
+<https://www.postgresql.org/docs/19/queries-graph.html> (now "Page not found"). GQL's and openCypher's history
+from memory (**unverified**).
 
 **effect-qb:** vendored 0.24.1 at RouteLab's `.repos/effect-qb` (read only); npm `effect-qb` 0.26.1
 (`npm view`, 2026-12-13); <https://github.com/relsunkaev/effect-qb> (`README.md`, `CHANGELOG.md` at `main`,
