@@ -294,6 +294,23 @@ export const makeMigrations = (config: MigrationConfig) => {
 				},
 			]),
 		},
+		{
+			// Layout 4: the sync-status sidecar keeps the hub's verdict on an
+			// event it refused or quarantined, and why (`SyncOutcome`, PR133);
+			// NULL while the event is pending. A store without the sidecar
+			// (no `trackPending`) has nothing to alter: the sidecar is created
+			// with the columns below.
+			id: 4,
+			name: "sync_verdicts",
+			run: runDdl([
+				{
+					span: "add_sync_verdict_columns",
+					statement: `ALTER TABLE IF EXISTS ${quoteIdentifier(syncStatusTable)}
+						ADD COLUMN IF NOT EXISTS verdict TEXT,
+						ADD COLUMN IF NOT EXISTS reason TEXT`,
+				},
+			]),
+		},
 	]
 	const knownLayout = knownLayoutVersion(migrationSteps)
 
@@ -539,7 +556,9 @@ export const makeMigrations = (config: MigrationConfig) => {
 		if (trackPending) {
 			yield* sql`
 						CREATE TABLE IF NOT EXISTS ${sql(syncStatusTable)} (
-							event_id TEXT PRIMARY KEY REFERENCES ${sql(table)} (id) ON DELETE CASCADE
+							event_id TEXT PRIMARY KEY REFERENCES ${sql(table)} (id) ON DELETE CASCADE,
+							verdict TEXT,
+							reason TEXT
 						)`.withoutTransform.pipe(
 				Effect.withSpan("causalog.init.create_sync_status_table", {
 					attributes: { "db.table": syncStatusTable },

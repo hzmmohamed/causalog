@@ -22,6 +22,11 @@
  *   A mark is a few bytes, so recording a sync outcome no longer rewrites the
  *   event's record (payload and all); a mark without its event is ignored.
  *   Layout 1 kept the flag inside the record (`synced: true`).
+ * - `verdict:<id>` (layout 3): the event, authored here and unsynced, was
+ *   refused or quarantined by the hub: `{ outcome, reason }` as JSON
+ *   (`SyncOutcome`). It is no longer pending; a `synced:` mark outranks it.
+ * - `meta:hubToken` (layout 3): the last hub commit token recorded with a
+ *   `Synced` outcome, as JSON.
  *
  * The index (every event by id, in sequence order, and per tag in sequence
  * order) is not stored: each store builds it from the `event:` keys when it
@@ -30,7 +35,7 @@
 import { DateTime } from "effect"
 
 /** The layout version this code writes and reads. */
-export const KV_LAYOUT_VERSION = 2
+export const KV_LAYOUT_VERSION = 3
 
 /** The store's keys under its prefix. */
 export const keysFor = (prefix: string) => ({
@@ -41,6 +46,9 @@ export const keysFor = (prefix: string) => ({
 	event: (id: string) => `${prefix}event:${id}`,
 	syncedPrefix: `${prefix}synced:`,
 	synced: (id: string) => `${prefix}synced:${id}`,
+	verdictPrefix: `${prefix}verdict:`,
+	verdict: (id: string) => `${prefix}verdict:${id}`,
+	hubToken: `${prefix}meta:hubToken`,
 	migration: (step: number) => `${prefix}meta:migration:${step}`,
 })
 

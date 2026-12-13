@@ -69,7 +69,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			const { cache, migrator, transactionMigrator, agreementReader } = yield* makeCaches(config, { eventPosition })
 			const reads = makeReads(config, { instanceId, eventPosition, schemaMetaTable, compileFilter, cache, migrator })
 			const writes = makeWrites(config, { schemaMetaTable, latestSequenceNumber: reads.latestSequenceNumber })
-			const sync = makeSyncColumns(config, { writes, cache })
+			const sync = makeSyncColumns(config, { writes, cache, compileFilter, schemaMetaTable })
 			const append = makeAppend(config, {
 				instanceId,
 				writes,
@@ -95,8 +95,9 @@ export const make = <Reg extends SealedEventRegistry>(
 				layout: { version: knownLayout, idFormat: ID_FORMAT_VERSION },
 				replicateFromRemote: sync.replicateFromRemote,
 				insertReplicatedEvent: sync.insertReplicatedEvent,
-				recordSyncOutcome: (eventIds) => sync.markEventsSynced(eventIds),
+				recordSyncOutcome: sync.recordSyncOutcome,
 				syncProgress: sync.syncProgress,
+				hubToken: sync.hubToken,
 				deleteEvents: sync.deleteEvents,
 				getPendingChains: sync.getPendingChains,
 				append,

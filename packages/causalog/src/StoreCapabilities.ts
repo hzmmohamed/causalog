@@ -171,6 +171,7 @@ export const syncInboxOf = (store: SyncInbox["Service"]): SyncInbox["Service"] =
 /** The {@link SyncStatus} service of a store instance. */
 export const syncStatusOf = (store: SyncStatus["Service"]): SyncStatus["Service"] => ({
 	syncProgress: store.syncProgress,
+	hubToken: store.hubToken,
 })
 
 /** What a store that is sequenced and prunable builds: one object with every member. */

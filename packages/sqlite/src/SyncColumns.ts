@@ -2,29 +2,35 @@
  * The SQLite store's sync ports: replicated inserts, the `is_synced` and
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
-import { backlinkIdsOf, buildPendingChains, checkReplicated, isPending, refusalOf, replicateFromRemote as replicateShared } from "causalog/internal"
-import type { EventChain, FetchEventResponse, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent } from "causalog/internal"
+import { backlinkIdsOf, buildPendingChains, checkReplicated, closeOverPendingAncestors, HubCommitTokenSchema, isPending, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
+import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
 import { placeholders } from "./FilterSql.js"
-import { type StoredPaths, parsePaths, backlinkPathsOf, chunksOf } from "./Schema.js"
+import { type StoredPaths, HUB_TOKEN_KEY, parsePaths, backlinkPathsOf, chunksOf } from "./Schema.js"
 import { EntrySql, decodeReplicateRow, parseJsonFields } from "./Decode.js"
 import type { SqliteStoreConfig } from "./Config.js"
 import type { Caches } from "./Caches.js"
 import type { Writes } from "./Append.js"
+import type { SqliteFilterCompiler } from "./FilterSql.js"
+
+/** The pending rule (`isPending`) in SQL, before the local-only condition. */
+const PENDING_SQL = "is_replicated = 0 AND is_synced = 0 AND sync_verdict IS NULL"
 
 export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly writes: Writes
 		readonly cache: Caches<Reg>["cache"]
+		readonly compileFilter: SqliteFilterCompiler["compileFilter"]
+		readonly schemaMetaTable: string
 	}
 ) => {
 	const { eventRegistry, sql, table, localOnly, negating, isLocalOnly, maxBound } = config
-	const { cache } = deps
+	const { cache, compileFilter, schemaMetaTable } = deps
 	const { allocateSequenceNumbers, byIdChunks, insertRows, publishInserted } = deps.writes
 
 	// ================================================================
@@ -120,28 +126,54 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 		)
 
 	/**
-	 * Mark events as synced to remotes.
+	 * Record what became of sent events (`SyncOutcome`), in one transaction
+	 * with the hub token: `Synced` sets `is_synced` and clears a verdict,
+	 * `Refused` and `Quarantined` set `sync_verdict` on events still
+	 * unsynced. Received and local-only events are left as they are.
 	 */
-	const markEventsSynced = (
-		eventIds: ReadonlyArray<string>
+	const recordSyncOutcome = (
+		eventIds: ReadonlyArray<string>,
+		outcome: SyncOutcome
 	): Effect.Effect<void, PersistedStorageError> =>
 		Effect.gen(function* () {
-			if (eventIds.length === 0) return
-
-			yield* byIdChunks([...new Set(eventIds)], isLocalOnly.params.length, (chunk) =>
+			const [set, setParams, guard] =
+				outcome._tag === "Synced"
+					? ["is_synced = 1, sync_verdict = NULL, sync_reason = NULL", [], "is_replicated = 0"]
+					: ["sync_verdict = ?, sync_reason = ?", [outcome._tag, outcome.reason], PENDING_SQL]
+			yield* byIdChunks([...new Set(eventIds)], setParams.length + isLocalOnly.params.length, (chunk) =>
 				sql.unsafe(
 					`
 						UPDATE ${table}
-						SET is_synced = 1
-						WHERE id IN (${placeholders(chunk)}) AND NOT ${isLocalOnly.sql}
+						SET ${set}
+						WHERE id IN (${placeholders(chunk)}) AND ${guard} AND NOT ${isLocalOnly.sql}
 					`,
-					[...chunk, ...isLocalOnly.params]
+					[...setParams, ...chunk, ...isLocalOnly.params]
 				)
-			).pipe(Effect.mapError((e) => new PersistedStorageError({ message: String(e) })))
+			)
+			if (outcome._tag === "Synced" && outcome.token !== undefined) {
+				const value = JSON.stringify(Schema.encodeSync(HubCommitTokenSchema)(outcome.token))
+				yield* sql`
+					INSERT INTO ${sql(schemaMetaTable)} (key, value) VALUES (${HUB_TOKEN_KEY}, ${value})
+					ON CONFLICT (key) DO UPDATE SET value = excluded.value
+				`
+			}
 		}).pipe(
-			Effect.withSpan("causalog.sqlite.mark_events_synced", {
-				attributes: { "event.count": eventIds.length },
+			sql.withTransaction,
+			Effect.mapError((e) => new PersistedStorageError({ message: String(e), cause: e })),
+			Effect.withSpan("causalog.sqlite.record_sync_outcome", {
+				attributes: { "event.count": eventIds.length, "sync.outcome": outcome._tag },
 			})
+		)
+
+	/** The last hub token recorded (`SyncStatus.hubToken`). */
+	const hubToken = (): Effect.Effect<Option.Option<HubCommitToken>, PersistedStorageError> =>
+		sql<{ value: string }>`SELECT value FROM ${sql(schemaMetaTable)} WHERE key = ${HUB_TOKEN_KEY}`.pipe(
+			Effect.map((rows) =>
+				Option.map(Arr.head(rows), (row) =>
+					Schema.decodeUnknownSync(HubCommitTokenSchema)(JSON.parse(row.value))
+				)
+			),
+			Effect.mapError((e) => new PersistedStorageError({ message: String(e), cause: e }))
 		)
 
 	/**
@@ -154,12 +186,12 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 		options?: PendingChainsOptions
 	): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
 		Effect.gen(function* () {
-					// 1. Fetch all unsynced, non-replicated events
+					// 1. Fetch all pending events
 					const rows = yield* sql
 						.unsafe(
 							`SELECT id, tag, payload, backlinks, flat_ids, occurred_at, persisted_at, synced_at, rev, sequence_number
 							FROM ${table}
-							WHERE is_replicated = 0 AND is_synced = 0 AND NOT ${isLocalOnly.sql}
+							WHERE ${PENDING_SQL} AND NOT ${isLocalOnly.sql}
 							ORDER BY sequence_number ASC`,
 							isLocalOnly.params
 						)
@@ -167,13 +199,40 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 
 					if (rows.length === 0) return []
 
-					// 2. Group them (the shared builder; rows are in queue order)
+					// EntrySql already decodes id/backlinks/flat_ids as branded EventIds.
+					const entries = rows.map((row) =>
+						Schema.decodeUnknownSync(EntrySql)(parseJsonFields(row as Record<string, unknown>))
+					)
+
+					// 2. A filter selects the pending events it matches, as a read
+					// does (the read's compiler), and their pending ancestors.
+					const filter = options?.filter
+					const seeds =
+						filter === undefined
+							? undefined
+							: yield* Effect.gen(function* () {
+									const where = compileFilter(filter)
+									const matched = yield* sql
+										.unsafe(
+											`SELECT id FROM ${table} WHERE ${PENDING_SQL} AND NOT ${isLocalOnly.sql} AND ${where.sql}`,
+											[...isLocalOnly.params, ...where.params]
+										)
+										.pipe(Effect.mapError((e) => new PersistedStorageError({ message: String(e) })))
+									return new Set(matched.map((row) => String((row as { id: unknown }).id)))
+								})
+					const selected =
+						seeds === undefined
+							? entries
+							: closeOverPendingAncestors(
+									entries,
+									(entry) => String(entry.id),
+									(entry) => entry.flat_ids.map(String),
+									(entry) => seeds.has(String(entry.id))
+								)
+
+					// 3. Group them (the shared builder; rows are in queue order)
 					return yield* buildPendingChains(
-						rows.map((row): PersistedEvent => {
-							// EntrySql already decodes id/backlinks/flat_ids as branded EventIds.
-							const entry = Schema.decodeUnknownSync(EntrySql)(
-								parseJsonFields(row as Record<string, unknown>)
-							)
+						selected.map((entry): PersistedEvent => {
 							return {
 								id: entry.id,
 								tag: entry.tag,
@@ -239,8 +298,9 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 					readonly tag: string
 					readonly is_replicated: number | string
 					readonly is_synced: number | string
+					readonly sync_verdict: string | null
 					readonly backlinks: string
-				}>`SELECT id, tag, is_replicated, is_synced, backlinks FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
+				}>`SELECT id, tag, is_replicated, is_synced, sync_verdict, backlinks FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
 			)
 			// Stored descendants of the ids, outside the call.
 			const descendants = yield* byIdChunks(ids, 0, (chunk) =>
@@ -258,6 +318,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 						{
 							isReplicated: Number(row.is_replicated) !== 0,
 							isSynced: Number(row.is_synced) !== 0,
+							verdict: row.sync_verdict as "Refused" | "Quarantined" | null,
 							tag: row.tag,
 						},
 						localOnly
@@ -298,21 +359,42 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 			.unsafe(
 				`SELECT tag,
 							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 1 THEN 1 ELSE 0 END) AS uploaded,
-							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 THEN 1 ELSE 0 END) AS pending,
+							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 AND sync_verdict IS NULL THEN 1 ELSE 0 END) AS pending,
+							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 AND sync_verdict = 'Refused' THEN 1 ELSE 0 END) AS refused,
+							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 AND sync_verdict = 'Quarantined' THEN 1 ELSE 0 END) AS quarantined,
 							        SUM(CASE WHEN is_replicated = 1 THEN 1 ELSE 0 END) AS received,
 							        SUM(CASE WHEN is_replicated = 0 AND is_local THEN 1 ELSE 0 END) AS local_only,
-							        MIN(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 THEN occurred_at END) AS oldest_pending_at
-							 FROM (SELECT tag, is_replicated, is_synced, occurred_at, ${isLocalOnly.sql} AS is_local FROM ${table})
+							        MIN(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 AND sync_verdict IS NULL THEN occurred_at END) AS oldest_pending_at
+							 FROM (SELECT tag, is_replicated, is_synced, sync_verdict, occurred_at, ${isLocalOnly.sql} AS is_local FROM ${table})
 							 GROUP BY tag`,
 				isLocalOnly.params
 			)
 			.pipe(
-				Effect.map((rows) =>
-					(
+				Effect.flatMap((rows) =>
+					sql
+						.unsafe(
+							`SELECT tag, sync_verdict AS outcome, COALESCE(sync_reason, '') AS reason, COUNT(*) AS n
+							 FROM ${table}
+							 WHERE is_replicated = 0 AND is_synced = 0 AND sync_verdict IS NOT NULL AND NOT ${isLocalOnly.sql}
+							 GROUP BY tag, sync_verdict, sync_reason`,
+							isLocalOnly.params
+						)
+						.pipe(Effect.map((reasons) => ({ rows, reasons })))
+				),
+				Effect.map(({ rows, reasons }) => {
+					const byTag = new Map<string, Array<{ outcome: "Refused" | "Quarantined"; reason: string; count: number }>>()
+					for (const r of reasons as ReadonlyArray<{ tag: string; outcome: "Refused" | "Quarantined"; reason: string; n: number }>) {
+						const list = byTag.get(r.tag) ?? []
+						list.push({ outcome: r.outcome, reason: r.reason, count: Number(r.n) })
+						byTag.set(r.tag, list)
+					}
+					return (
 						rows as ReadonlyArray<{
 							tag: string
 							uploaded: number
 							pending: number
+							refused: number
+							quarantined: number
 							received: number
 							local_only: number
 							// `DateTime.formatIso` text, fixed-width UTC: its MIN is the earliest.
@@ -324,18 +406,22 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							uploaded: Number(r.uploaded),
 							pending: Number(r.pending),
 							blocked: 0,
+							refused: Number(r.refused),
+							quarantined: Number(r.quarantined),
+							reasons: verdictReasons(byTag.get(r.tag) ?? []),
 							received: Number(r.received),
 							localOnly: Number(r.local_only),
 							oldestPendingAt: r.oldest_pending_at === null ? null : Date.parse(r.oldest_pending_at),
 						})
 					)
-				),
+				}),
 				Effect.mapError((e) => new PersistedStorageError({ message: String(e) }))
 			)
 
 	return {
 		insertReplicatedEvent,
-		markEventsSynced,
+		recordSyncOutcome,
+		hubToken,
 		getPendingChains,
 		replicateFromRemote,
 		deleteEvents,

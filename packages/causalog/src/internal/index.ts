@@ -35,7 +35,7 @@ export { leavesOf, lineageConditions, lineageIds } from "../FilterLeaves.js"
 export type { LineageCondition } from "../FilterLeaves.js"
 export { ID_FORMAT_VERSION, ensureMetaTable, knownLayoutVersion, readLayoutVersion, runMigrations } from "../Migrations.js"
 export type { MigrationRun, MigrationStep } from "../Migrations.js"
-export { buildPendingChains, isPending } from "../PendingChains.js"
+export { buildPendingChains, closeOverPendingAncestors, isPending } from "../PendingChains.js"
 export type { PendingMeta } from "../PendingChains.js"
 export {
 	decodePosition,

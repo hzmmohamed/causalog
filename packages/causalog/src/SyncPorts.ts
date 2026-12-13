@@ -572,8 +572,39 @@ export type ReplicationResult =
 	| { readonly _tag: "Fetched"; readonly event: FetchEventResponse }
 	| { readonly _tag: "AlreadyExists"; readonly event: FetchEventResponse }
 
+/** One reason the hub gave for refusing or quarantining a tag's events, with how many. */
+export interface VerdictReason {
+	readonly outcome: "Refused" | "Quarantined"
+	readonly reason: string
+	readonly count: number
+}
+
 /**
- * One event tag's share of a store, by sync state. The five counts partition
+ * The per-tag {@link VerdictReason}s of `verdicts` (one per refused or
+ * quarantined event), sorted by outcome then reason: the one ordering every
+ * store reports.
+ */
+export const verdictReasons = (
+	verdicts: Iterable<{
+		readonly outcome: "Refused" | "Quarantined"
+		readonly reason: string
+		/** How many events this entry stands for; 1 when absent. */
+		readonly count?: number
+	}>
+): ReadonlyArray<VerdictReason> => {
+	const counts = new Map<string, VerdictReason>()
+	for (const { outcome, reason, count = 1 } of verdicts) {
+		const key = `${outcome}\u0000${reason}`
+		const prev = counts.get(key)
+		counts.set(key, { outcome, reason, count: (prev?.count ?? 0) + count })
+	}
+	return [...counts.values()].sort((a, b) =>
+		a.outcome === b.outcome ? (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : 0) : a.outcome < b.outcome ? -1 : 1
+	)
+}
+
+/**
+ * One event tag's share of a store, by sync state. The seven counts partition
  * the tag's events: every event is exactly one of them.
  */
 export interface LocalTagStats {
@@ -587,6 +618,21 @@ export interface LocalTagStats {
 	 * waiting behind a parked ancestor.
 	 */
 	readonly blocked: number
+	/**
+	 * Authored here and refused by the hub at admission: not stored there,
+	 * never offered again, kept here (sync deletes nothing).
+	 */
+	readonly refused: number
+	/**
+	 * Authored here and quarantined by the hub at admission: held apart there
+	 * until an authorized hub command decides (DR-26), never offered again.
+	 */
+	readonly quarantined: number
+	/**
+	 * Why the tag's refused and quarantined events were, one entry per
+	 * outcome and reason with its count, sorted by outcome then reason.
+	 */
+	readonly reasons: ReadonlyArray<VerdictReason>
 	/** Arrived from another store — never this device's to upload. */
 	readonly received: number
 	/** Authored here and kept here: a local-only tag, never sent (`LocalOnlyOptions`). */
@@ -604,11 +650,25 @@ export interface LocalTagStats {
 // ============================================================================
 
 /**
- * What became of events a device sent. In 0.1 the one outcome a store records
- * is `Synced` (the hub acknowledged them); rejection and retry are recorded
- * by nothing yet, and come with the sync redesign (0.2).
+ * What became of events a device sent, as the hub's verdicts say:
+ *
+ * - `Synced`: admitted (stored by the hub). They leave the pending events;
+ *   `token`, the hub commit token of their chain, becomes the store's
+ *   {@link SyncStatus} `hubToken`, so a read `{ after: token }` against the
+ *   hub sees them (read-your-writes after sync).
+ * - `Refused`: not stored by the hub, for `reason`.
+ * - `Quarantined`: held apart by the hub, for `reason`, until an authorized
+ *   hub command decides (DR-26).
+ *
+ * Refused and quarantined events leave the pending events too, so they are
+ * never offered again; they stay stored here, marked (sync deletes nothing),
+ * and `syncProgress` counts them with their reasons. A retryable answer is no
+ * outcome: nothing is recorded and the events stay pending.
  */
-export type SyncOutcome = { readonly _tag: "Synced" }
+export type SyncOutcome =
+	| { readonly _tag: "Synced"; readonly token?: HubCommitToken | undefined }
+	| { readonly _tag: "Refused"; readonly reason: string }
+	| { readonly _tag: "Quarantined"; readonly reason: string }
 
 /**
  * The outbound queue: the events authored here that are still to be sent, as
@@ -621,10 +681,12 @@ export class SyncQueue extends Context.Service<
 	{
 		/**
 		 * The pending events (authored here, not received from a remote, not
-		 * local-only, and not yet recorded `Synced`) as chains ready to send:
+		 * local-only, and with no outcome recorded) as chains ready to send:
 		 * each chain is causally closed over its pending ancestors and lists
-		 * its events in topological order. `options` bounds the selection by a
-		 * time window and a batch budget ({@link PendingChainsOptions}).
+		 * its events in topological order. `options` narrows the selection to
+		 * the pending events a filter matches (and their pending ancestors) and
+		 * bounds it by a time window and a batch budget
+		 * ({@link PendingChainsOptions}).
 		 */
 		readonly getPendingChains: (
 			origin: string,
@@ -632,9 +694,13 @@ export class SyncQueue extends Context.Service<
 		) => Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError>
 
 		/**
-		 * Records the outcome of sending these events. `Synced`: they leave the
-		 * pending events. An id the store does not hold, or of a local-only
-		 * event, is ignored.
+		 * Records the outcome of sending these events ({@link SyncOutcome}),
+		 * atomically: all of them or none. `Synced` applies to any event
+		 * authored here and replaces an earlier `Refused` or `Quarantined`;
+		 * `Refused` and `Quarantined` apply only to events still unsynced (a
+		 * synced event stays synced). An id the store does not hold, of a
+		 * replicated event or of a local-only event, is ignored. A `Synced`
+		 * token is recorded even when no id is.
 		 */
 		readonly recordSyncOutcome: (
 			eventIds: ReadonlyArray<string>,
@@ -687,6 +753,13 @@ export class SyncStatus extends Context.Service<
 		 * ({@link LocalTagStats}), counted without reading any payload.
 		 */
 		readonly syncProgress: () => Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError>
+
+		/**
+		 * The hub commit token last recorded with a `Synced` outcome
+		 * ({@link SyncOutcome}), or none before the first: read the hub
+		 * `{ after: token }` to see everything this device has had admitted.
+		 */
+		readonly hubToken: () => Effect.Effect<Option.Option<HubCommitToken>, PersistedStorageError>
 	}
 >()("SyncStatus") {}
 
