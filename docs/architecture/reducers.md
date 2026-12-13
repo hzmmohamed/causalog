@@ -833,9 +833,14 @@ Changed or settled while building:
   spike appended to an array, quadratic over a fold); `set`, `exclude` and `groupBy` gain a batch `addMany` that
   copies their maps once per batch, which `run` and fold caches use. The laws are tested on `add` and `combine`,
   and `addMany` against `add`.
-- **`groupBy`'s paths are typed** by `PathsTo` from the registry's events (`FoldKit<Ev, Events>`); `Query.make`
-  passes `Reg["events"]`. A path that does not end at the key's tag is a type error and, through a cast,
-  `ReducerPathMissing`. `inner` may be a reducer or a record (an implicit `all`).
+- **`groupBy`'s paths are typed** against the registry's events (`FoldKit<Ev, Events>`; `Query.make` passes
+  `Reg["events"]`), by walking the given path step by step rather than with `PathsTo` (which enumerates every path
+  to depth 6: about 1,500 instantiations per query, `bench/types/RESULTS.md`, "QL03a"). A path that does not end
+  at the key's tag is a type error and, through a cast, `ReducerPathMissing`. `inner` may be a reducer or a record
+  (an implicit `all`).
+- **Type cost** (O10, re-measured): on the literal registry at 300 events a reducer query costs 2,099 (one
+  registry) and 3,159 (modules) instantiations, under a command's 3,804 and 3,630, and its check time is at or
+  under a command's; the chained registry does not fit, as QL04 found.
 - **The SQL plan declines** what it cannot answer exactly, and the reference engine answers instead: a `payload`
   selector over a tag with a payload revision (stored rows may hold an older shape, which only decoding
   upcasts), a tag with an added backlink (`parents` derived on read), `min`/`max`/`set`/`sum` over a field with a
