@@ -1,6 +1,6 @@
 // docs-site/guide/queries.md: the queries of `src/queries.ts` answer from what the commands appended.
 import { Effect, Queue, Stream } from "effect"
-import { Commands, Queries } from "causalog"
+import { Actor, Commands, Queries } from "causalog"
 import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
@@ -23,7 +23,7 @@ const reading = Effect.gen(function* () {
 	const ever = yield* Queries.run(EverLoaned, { book }, { after: loaned })
 	const never = yield* Queries.run(EverLoaned, { book: unread })
 	return { book, loan: loaned.ids.loan, marys: marys.value, open: openLoans(history.value), ever: ever.value, never: never.value }
-}).pipe(Effect.provide(Memory.layer(library)))
+}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 // #endregion run
 
 // #region watch
@@ -36,7 +36,7 @@ const watching = Effect.gen(function* () {
 	const loaned = yield* Commands.run(LoanBook, { book, member: mary, day: "2026-12-14" })
 	const after = yield* Queue.take(answers)
 	return { before: before.value, after: after.value, frontier: after.frontier, token: loaned.position }
-}).pipe(Effect.scoped, Effect.provide(Memory.layer(library)))
+}).pipe(Effect.scoped, Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 // #endregion watch
 
 describe("queries", () => {

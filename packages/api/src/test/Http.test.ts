@@ -9,10 +9,10 @@ import { Memory } from "causalog/memory"
 import { Api, Http } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import type { Actor } from "causalog"
+import { Actor } from "causalog"
 
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
-	Effect.succeed(Context.make(LibraryActor, { name: headers["x-member"] ?? "nobody" }))
+	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {

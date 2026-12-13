@@ -11,8 +11,18 @@
  *
  *     const AppActor = Actor.Service<{ readonly userId: string }>()
  *
- *     const fromHeader: RequestContext<Actor.Identifier> = ({ headers }) =>
- *       Effect.succeed(Context.make(AppActor, { userId: headers["x-user"] ?? "anonymous" }))
+ *     const fromHeader: RequestContext<Actor.Identifier> = ({ headers }) => {
+ *       const userId = headers["x-user"]
+ *       return Effect.succeed(Context.make(AppActor, userId === undefined ? Actor.anonymous : Actor.make({
+ *         principals: { account: userId },
+ *         authentication: { method: "EXTERNAL", strength: "SINGLE", at: DateTime.nowUnsafe() },
+ *         app: { userId },
+ *       })))
+ *     }
+ *
+ * The context holds the library's `Actor` value (I02), with the application's
+ * type as its `app` field; until the `Authentication` port (I03) a request
+ * context builds it with `Actor.make` from what it trusts.
  *
  *     const served = Api.withRequestContext(LibraryApi, fromHeader)
  *

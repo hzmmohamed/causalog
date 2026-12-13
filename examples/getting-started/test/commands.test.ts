@@ -1,7 +1,7 @@
 // docs-site/guide/commands.md: running the commands of `src/commands.ts` on the memory store; the second loan of a
 // book on loan is refused by `BookIsAvailable`.
 import { Effect, Result } from "effect"
-import { Commands, EventStore } from "causalog"
+import { Actor, Commands, EventStore } from "causalog"
 import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
@@ -22,7 +22,7 @@ const lending = Effect.gen(function* () {
 	// Returned: Ali may borrow it now.
 	const again = yield* Commands.run(LoanBook, { book, member: ali, day: "2026-12-21" })
 	return { loan, refused, again }
-}).pipe(Effect.provide(Memory.layer(library)))
+}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 // #endregion run
 
 describe("commands", () => {
@@ -44,7 +44,7 @@ describe("commands", () => {
 				const returned = (yield* Commands.run(ReturnBookOnLoan, { book })).ids.return
 				const store = yield* EventStore
 				return { loan, returned: yield* store.getById(returned) }
-			}).pipe(Effect.provide(Memory.layer(library)))
+			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 		)
 		expect(returned.parents).toEqual({ loan })
 	})

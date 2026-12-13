@@ -97,10 +97,13 @@ export const JoinLibrary = Command.make("JoinLibrary", {
 	emits: ["MemberRegistered"],
 	reply: S.Struct({ name: S.String }),
 	handle: (_input, chain) =>
-		Effect.map(Effect.service(LibraryActor), (actor) => ({
-			chain: chain.add("member", { tag: "MemberRegistered", payload: { name: actor.name }, backlinks: {} }),
-			reply: { name: actor.name },
-		})),
+		Effect.map(Effect.service(LibraryActor), (actor) => {
+			const name = actor.kind === "person" ? actor.app.name : actor.kind
+			return {
+				chain: chain.add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} }),
+				reply: { name },
+			}
+		}),
 })
 
 export const commands = [AddBook, LoanBook, ReturnBook, JoinLibrary] as const

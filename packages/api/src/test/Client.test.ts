@@ -9,11 +9,11 @@ import { Memory } from "causalog/memory"
 import { Api, httpStatusOf, InvalidInput } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import type { Actor } from "causalog"
+import { Actor } from "causalog"
 
 /** The actor is the member the request names in `x-member`. */
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
-	Effect.succeed(Context.make(LibraryActor, { name: headers["x-member"] ?? "nobody" }))
+	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {
@@ -148,7 +148,7 @@ describe("request-context middleware (U01, T33)", () => {
 		Effect.gen(function* () {
 			const bare = Api.make(library, { expose: { commands: [JoinLibrary] } })
 			const client = Api.clientInProcess(bare)
-			const joined = yield* client.JoinLibrary({}).pipe(Effect.provideService(LibraryActor, { name: "Lin" }))
+			const joined = yield* client.JoinLibrary({}).pipe(Actor.provide(Actor.test({ name: "Lin" })))
 			expect(joined.reply).toEqual({ name: "Lin" })
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
@@ -159,7 +159,7 @@ describe("request-context middleware (U01, T33)", () => {
 			const outer = Api.withRequestContext(LibraryApi, ({ procedure }) =>
 				Effect.sync(() => {
 					seen.push(procedure)
-					return Context.make(LibraryActor, { name: "outer" })
+					return Context.make(LibraryActor, Actor.test({ name: "outer" }))
 				})
 			)
 			const joined = yield* Api.clientInProcess(outer, { headers: { "x-member": "Ada" } }).JoinLibrary({})
@@ -181,7 +181,7 @@ describe("request-context middleware (U01, T33)", () => {
 			}
 		}).pipe(
 			Effect.provide(Memory.layer(libraryRegistry)),
-			Effect.provideService(LibraryActor, { name: "unused" })
+			Actor.provide(Actor.test({ name: "unused" }))
 		)
 	)
 })
