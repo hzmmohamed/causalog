@@ -588,7 +588,11 @@
 											"contentSchema": {
 												"type": "object",
 												"properties": {
-													"value": {},
+													"value": {
+														"type": "integer",
+														"minimum": -9007199254740991,
+														"maximum": 9007199254740991
+													},
 													"frontier": {
 														"type": "string"
 													}
