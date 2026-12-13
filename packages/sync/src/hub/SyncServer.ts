@@ -29,12 +29,14 @@ import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect
 
 import { externalBacklinks, internalIds, validateInternal } from "../protocol/WireChain.js"
 
+import type { Admission, ReadableNode, Receive, ReceiveVia } from "./Admission.js"
+
 import type { EventIdBrand } from "causalog"
 import type { EventChain as EventChainType } from "causalog/internal"
 import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import {
-	type AuthorizationError,
+	AuthorizationError,
 	type ChainError,
 	type FetchByFilterResult,
 	BacklinkTagMismatchError,
@@ -44,68 +46,31 @@ import {
 	MissingParentError,
 	PendingDependencyError,
 	type SyncError,
+	DeviceLedger,
 	SyncInbox,
 	SyncPersistenceError,
 } from "causalog/internal"
 
 // ============================================================================
-// Authorization Hooks
+// The hub's options (SEC04)
 // ============================================================================
 
-/** What a gate sees of a stored event when deciding whether to serve it. */
-export interface GateReadableNode {
-	readonly id: string
-	readonly tag: string
-	readonly ancestors: ReadonlyArray<string>
+/**
+ * What a hub judges its devices by (`Sync.hub`): `admit`, the application's
+ * write relations and standing, judged as of the device's last acknowledged
+ * position, and `receive`, what a device may receive. Both take the caller's
+ * `Actor` as the authentication middleware provides it (I03), with the
+ * application's type `App` as its `app`.
+ */
+export interface HubOptions<App = unknown> {
+	readonly admit: Admission<Actor.Value<App>>
+	readonly receive: Receive<Actor.Value<App>>
 }
 
-/**
- * One caller's authorization, for the length of one RPC. The application
- * decides what it means (membership, designations, actor binding); this
- * package only asks.
- */
-export interface SyncCallerGate {
-	/**
-	 * Refuse one chain of a SubmitBatch. A refused chain fails (and the chains
-	 * that depend on it); the batch's other chains still go through.
-	 * `SyncPersistenceError` (retryable) when the decision itself couldn't be
-	 * made, e.g. a lookup failed.
-	 */
-	readonly authorizeChain: (
-		chain: EventChainType
-	) => Effect.Effect<void, AuthorizationError | SyncPersistenceError>
-	/**
-	 * Of the events about to be served, which this caller may see, in order.
-	 * An unreadable event is answered as not found (FetchEvent) or left out of
-	 * the page (FetchByFilter).
-	 */
-	readonly canRead: (
-		nodes: ReadonlyArray<GateReadableNode>,
-		via: "FetchEvent" | "FetchByFilter"
-	) => Effect.Effect<ReadonlyArray<boolean>, PersistedStorageError>
+/** Who is calling: the `Actor` the RPC's authentication middleware provided. */
+export interface Caller {
+	readonly actor: Actor.Value
 }
-
-/**
- * Server-side hook, injected by the application layer: the authorization of
- * the signed-in caller, as the library's `Actor` the authentication middleware
- * provides (I03), with the application's type `App` as its `app`. Absent, the
- * server authorizes nothing beyond authentication.
- */
-export interface SyncGatekeeperService<App = unknown> {
-	readonly forCaller: (actor: Actor.Value<App>) => Effect.Effect<SyncCallerGate>
-}
-
-/** The {@link SyncGatekeeperService} the hub asks; build its layer with {@link gatekeeper}. */
-export class SyncGatekeeper extends Context.Service<SyncGatekeeper, SyncGatekeeperService>()(
-	"@causalog/SyncGatekeeper"
-) {}
-
-/**
- * A {@link SyncGatekeeper} for actors whose `app` is of the application's type
- * `App`: the actor the authentication middleware provides (its `actor` option).
- */
-export const gatekeeper = <App = unknown>(service: SyncGatekeeperService<App>): Layer.Layer<SyncGatekeeper> =>
-	Layer.succeed(SyncGatekeeper, service as SyncGatekeeperService)
 
 // ============================================================================
 // Dependency Graph Types
@@ -157,12 +122,15 @@ export interface SyncServerService {
 	/**
 	 * Process multiple chains, handling cross-chain dependencies: chains are
 	 * processed in dependency order, and the outcomes are answered **in the
-	 * request's order**, one per chain. With a `gate`, each chain is
-	 * authorized before it is processed.
+	 * request's order**, one per chain. On a hub built with {@link HubOptions},
+	 * each chain is admitted for the `caller` as of the device's last
+	 * acknowledged position (the {@link DeviceLedger}'s, by the request's
+	 * `origin`) before it is processed. The highest position the batch
+	 * reached is then recorded as the device's.
 	 */
 	readonly processBatch: (
 		request: SubmitBatchRequest,
-		gate?: SyncCallerGate
+		caller?: Caller
 	) => Effect.Effect<ReadonlyArray<ChainOutcome>>
 
 	/**
@@ -177,17 +145,18 @@ export interface SyncServerService {
 	 */
 	readonly fetchEvent: (
 		request: FetchEventRequest,
-		gate?: SyncCallerGate
+		caller?: Caller
 	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError>
 
 	/**
 	 * Fetch events matching filters with pagination.
 	 * Used by mobile clients to replicate server-owned events.
-	 * With a `gate`, events the caller may not read are left out of the page.
+	 * On a hub built with {@link HubOptions}, events the caller may not
+	 * receive are left out of the page.
 	 */
 	readonly fetchByFilter: (
 		request: FetchByFilterRequest,
-		gate?: SyncCallerGate
+		caller?: Caller
 	) => Effect.Effect<FetchByFilterResult, PersistedStorageError>
 }
 
@@ -303,12 +272,103 @@ const canonicalRefusal = (event: Parameters<typeof checkCanonical>[0]): PayloadN
 type ServedNode = EncodedEventNode
 
 /**
- * Create the SyncServer service.
+ * Create the SyncServer service. Without `options` the hub admits by
+ * structure only and serves every event to every caller.
  */
-export const make = Effect.gen(function* () {
+export const make = (options?: HubOptions) => Effect.gen(function* () {
 	const eventStore = yield* EventStore
 	const inbox = yield* SyncInbox
 	const sequenced = yield* Sequenced
+	const ledger = yield* DeviceLedger
+
+	/**
+	 * Of the events about to be served, which the caller may receive. With
+	 * no options, all; with options and no caller, none (fail closed).
+	 */
+	const receivable = (
+		caller: Caller | undefined,
+		via: ReceiveVia,
+		nodes: ReadonlyArray<ReadableNode>
+	): Effect.Effect<ReadonlyArray<boolean>, PersistedStorageError> =>
+		options === undefined
+			? Effect.succeed(nodes.map(() => true))
+			: caller === undefined
+				? Effect.succeed(nodes.map(() => false))
+				: options.receive(caller.actor, { via, nodes })
+
+	/**
+	 * The position the device `origin` is judged as of: the last the hub
+	 * acknowledged to it, or, for a device it never acknowledged anything
+	 * to, the hub's head now.
+	 */
+	const asOfFor = (origin: string): Effect.Effect<Position, PersistedStorageError> =>
+		ledger.device(origin).pipe(
+			Effect.flatMap(
+				Option.match({
+					onSome: (record) => Effect.succeed(record.position),
+					onNone: () => Effect.map(sequenced.head.current, sequencePosition),
+				})
+			)
+		)
+
+	/** A held event as a hub function sees it (id, tag, causal past); none when not held. */
+	const readableNode = (id: string): Effect.Effect<Option.Option<ReadableNode>, PersistedStorageError> =>
+		heldTag(id).pipe(
+			Effect.flatMap(
+				Option.match({
+					onNone: () => Effect.succeed(Option.none<ReadableNode>()),
+					onSome: (tag) =>
+						eventStore
+							.query(
+								makeLineageEventFilter(eventStore.registry, tag as never, { lineage: {}, ids: [id as EventIdBrand] }),
+								{ decode: false }
+							)
+							.pipe(
+								Effect.flatMap(Stream.runHead),
+								Effect.map(Option.map((node): ReadableNode => node)),
+								Effect.mapError(
+									(e) => new PersistedStorageError({ message: `reading ${id}: ${String(e)}`, cause: e })
+								)
+							),
+				})
+			)
+		)
+
+	/**
+	 * Admission of one chain for `actor` as of `asOf`, before admission's own
+	 * checks (SEC02): every backlink to an event the hub already holds must
+	 * point inside the actor's standing as of `asOf`. A chain that fails is
+	 * refused (`AuthorizationError`); quarantine replaces the refusal with
+	 * PR140.
+	 */
+	const admitChain = (
+		admission: Admission<Actor.Value>,
+		actor: Actor.Value,
+		asOf: Position,
+		chain: EventChainType
+	): Effect.Effect<void, AuthorizationError | SyncPersistenceError> =>
+		Effect.gen(function* () {
+			const externals = externalBacklinks(chain)
+			if (externals.length === 0) return
+			const retryable = (e: PersistedStorageError) =>
+				new SyncPersistenceError({
+					chainId: chain.chainId,
+					message: `could not judge the chain's standing: ${String(e)}`,
+					retryable: true,
+				})
+			const standing = yield* admission.standing(actor, asOf).pipe(Effect.mapError(retryable))
+			for (const ext of externals) {
+				const node = yield* readableNode(ext.targetId).pipe(Effect.mapError(retryable))
+				// A parent the hub does not hold is the structural check's to refuse.
+				if (Option.isNone(node)) continue
+				const inside = yield* standing.includes(node.value).pipe(Effect.mapError(retryable))
+				if (!inside) {
+					return yield* new AuthorizationError({
+						reason: `backlink ${ext.backlinkKey} of ${ext.eventId} points outside the author's standing as of ${asOf}`,
+					})
+				}
+			}
+		})
 
 	/**
 	 * The tag of the event `id` as held, whether or not this registry reads it:
@@ -593,7 +653,7 @@ export const make = Effect.gen(function* () {
 	 */
 	const processBatch = (
 		request: SubmitBatchRequest,
-		gate?: SyncCallerGate
+		caller?: Caller
 	): Effect.Effect<ReadonlyArray<ChainOutcome>> =>
 		Effect.gen(function* () {
 			const { chains } = request
@@ -601,6 +661,35 @@ export const make = Effect.gen(function* () {
 			if (chains.length === 0) {
 				return []
 			}
+
+			// What each chain is admitted by: nothing beyond structure without
+			// options; with options, the caller's standing as of the device's
+			// last acknowledged position, read once for the batch.
+			const admit: (chain: EventChainType) => Effect.Effect<void, ChainError> =
+				options === undefined
+					? () => Effect.void
+					: caller === undefined
+						? () =>
+								Effect.fail(
+									new AuthorizationError({ reason: "no authenticated actor: the hub admits nothing" })
+								)
+						: yield* asOfFor(request.origin).pipe(
+								Effect.map(
+									(asOf) => (chain: EventChainType) =>
+										admitChain(options.admit, caller.actor, asOf, chain)
+								),
+								Effect.catch((e) =>
+									Effect.succeed((chain: EventChainType) =>
+										Effect.fail(
+											new SyncPersistenceError({
+												chainId: chain.chainId,
+												message: `could not read the device's acknowledged position: ${String(e)}`,
+												retryable: true,
+											})
+										)
+									)
+								)
+							)
 
 			// A chain id names one chain of the batch: a later chain with the same
 			// id is refused (its result could not be told from the first's).
@@ -675,12 +764,9 @@ export const make = Effect.gen(function* () {
 					continue
 				}
 
-				// Authorize, then process the chain. A refusal fails this chain
+				// Admit, then process the chain. A refusal fails this chain
 				// only (and, below, the chains that depend on it).
-				const result = yield* (gate === undefined ? Effect.void : gate.authorizeChain(chain)).pipe(
-					Effect.andThen(processChain(chain)),
-					Effect.result
-				)
+				const result = yield* admit(chain).pipe(Effect.andThen(processChain(chain)), Effect.result)
 
 				byChain.set(chain.chainId, result)
 				if (result._tag === "Success") {
@@ -688,6 +774,28 @@ export const make = Effect.gen(function* () {
 				} else {
 					failedChainIds.add(chain.chainId)
 				}
+			}
+
+			// The device has now been told of every admitted chain's position:
+			// record the highest as its own (the ledger never moves it back). A
+			// failure to record leaves the older position, which only judges
+			// the device's next batch as of an earlier point; it does not undo
+			// what was stored.
+			const reached = [...byChain.values()].reduce<ChainAdmitted | undefined>(
+				(highest, result) =>
+					Result.isSuccess(result) && (highest === undefined || result.success.sequence > highest.sequence)
+						? result.success
+						: highest,
+				undefined
+			)
+			if (reached !== undefined) {
+				yield* ledger
+					.acknowledge(request.origin, { sequence: reached.sequence, position: reached.position })
+					.pipe(
+						Effect.catch((e) =>
+							Effect.logWarning(`[sync] could not record device ${request.origin}'s position: ${String(e)}`)
+						)
+					)
 			}
 
 			// One outcome per chain, in the request's order.
@@ -734,7 +842,7 @@ export const make = Effect.gen(function* () {
 	 */
 	const fetchEvent = (
 		request: FetchEventRequest,
-		gate?: SyncCallerGate
+		caller?: Caller
 	): Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError> =>
 		Effect.gen(function* () {
 			// Of any tag it holds, decodable here or not (evolution rule 2).
@@ -768,7 +876,7 @@ export const make = Effect.gen(function* () {
 
 			// An event the caller may not read is answered as absent: whether it
 			// exists is not theirs to learn.
-			const readable = gate === undefined ? [true] : yield* gate.canRead([node], "FetchEvent")
+			const readable = yield* receivable(caller, "FetchEvent", [node])
 			if (readable[0] !== true) {
 				return yield* new EventNotFoundInRemoteError({ eventId: request.eventId })
 			}
@@ -800,7 +908,7 @@ export const make = Effect.gen(function* () {
 	 */
 	const fetchByFilter = (
 		request: FetchByFilterRequest,
-		gate?: SyncCallerGate
+		caller?: Caller
 	): Effect.Effect<FetchByFilterResult, PersistedStorageError> =>
 		Effect.gen(function* () {
 			// 1. Parse cursor: an encoded store position (the one `nextCursor`
@@ -888,14 +996,12 @@ export const make = Effect.gen(function* () {
 				)
 			)
 
-			// 5. Leave out what the caller may not read. The cursor below still
-			// follows `matched`, so a page thinned by the gate doesn't end the
+			// 5. Leave out what the caller may not receive. The cursor below still
+			// follows `matched`, so a page thinned by `receive` doesn't end the
 			// paging early. `totalCount` stays the unfiltered count: clients use
 			// it only to notice change.
-			const readable =
-				gate === undefined ? undefined : yield* gate.canRead(matched, "FetchByFilter")
-			const nodes =
-				readable === undefined ? matched : matched.filter((_, i) => readable[i] === true)
+			const readable = yield* receivable(caller, "FetchByFilter", matched)
+			const nodes = matched.filter((_, i) => readable[i] === true)
 
 			// 6. Map to response format — payloads and backlinks go out exactly as
 			// stored (see fetchEvent), never re-encoded from the decoded view.
@@ -966,10 +1072,19 @@ export const make = Effect.gen(function* () {
 	} satisfies SyncServerService
 })
 
+/** The services a hub's {@link SyncServer} runs on: its store's, with the {@link DeviceLedger}. */
+export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger
+
 /**
- * Layer that provides the SyncServer service.
+ * The {@link SyncServer} of a hub judging its devices by `options` (what
+ * `Sync.hub` builds the hub from).
  */
-export const SyncServerLive: Layer.Layer<SyncServer, never, EventStore | Sequenced | SyncInbox> = Layer.effect(
-	SyncServer,
-	make
-)
+export const layer = <App = unknown>(options: HubOptions<App>): Layer.Layer<SyncServer, never, HubStore> =>
+	Layer.effect(SyncServer, make(options as HubOptions))
+
+/**
+ * The {@link SyncServer} of a hub that admits by structure only and serves
+ * every event to every caller: a trusted hub, or a test's. It still records
+ * each device's acknowledged position.
+ */
+export const SyncServerLive: Layer.Layer<SyncServer, never, HubStore> = Layer.effect(SyncServer, make())

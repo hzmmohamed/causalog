@@ -23,10 +23,10 @@ import {
 import { ProtocolTooNew } from "causalog/internal"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
-import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
+import { SyncServer } from "./SyncServer.js"
 
 import type { ChainResult } from "causalog/internal"
-import type { ChainOutcome } from "./SyncServer.js"
+import type { Caller, ChainOutcome } from "./SyncServer.js"
 
 /**
  * The largest SubmitBatch this server accepts, in bytes of its chains' JSON
@@ -90,27 +90,22 @@ const requestVersion = (headers: Readonly<Record<string, string | undefined>>): 
 	parseProtocolHeader(headers[SYNC_PROTOCOL_HEADER]) ?? PROTOCOL_VERSION
 
 /**
- * When the application provides a `SyncGatekeeper` (to this layer), every
- * SubmitBatch, FetchEvent and FetchByFilter is authorized for the signed-in
- * caller (its `Actor`, from the authentication middleware).
+ * Every SubmitBatch, FetchEvent and FetchByFilter is admitted or served for
+ * the signed-in caller (its `Actor`, from the authentication middleware), by the hub's
+ * options (`Sync.hub`); a `SyncServerLive` hub judges no caller.
  */
 const handlers = EventSyncRpcs.toLayer(
 	Effect.gen(function* () {
 		const syncServer = yield* SyncServer
 		const maxBytes = yield* SyncMaxBatchBytes
 		const hubInstance = yield* SyncHubInstance
-		const gatekeeper = yield* Effect.serviceOption(SyncGatekeeper)
 		const prefix = yield* SyncSpanPrefix
-		yield* Effect.logInfo(
-			Option.isSome(gatekeeper)
-				? "[sync] gatekeeper on: batches and fetches are authorized per caller"
-				: "[sync] no gatekeeper: callers are authenticated only"
-		)
 
-		const callerGate = Option.match(gatekeeper, {
-			onNone: () => Effect.succeed(undefined),
-			onSome: (keeper) => Effect.flatMap(Actor.Any, (actor) => keeper.forCaller(actor)),
-		})
+		/** The caller's actor, as the authentication middleware provided it; none without one. */
+		const currentCaller = Effect.map(
+			Effect.serviceOption(Actor.Any),
+			Option.match({ onNone: (): Caller | undefined => undefined, onSome: (actor): Caller => ({ actor }) })
+		)
 
 		return {
 			Handshake: ({ protocolVersion }) =>
@@ -155,8 +150,7 @@ const handlers = EventSyncRpcs.toLayer(
 							chains: request.chains.length,
 						})
 					}
-					const gate = yield* callerGate
-					const outcomes = yield* syncServer.processBatch(request, gate)
+					const outcomes = yield* syncServer.processBatch(request, yield* currentCaller)
 					const failed = outcomes.filter((o) => Result.isFailure(o.result)).length
 					yield* Effect.annotateCurrentSpan({
 						[`${prefix}.outcome`]: failed === 0 ? "ok" : failed === outcomes.length ? "failed" : "partial",
@@ -168,10 +162,10 @@ const handlers = EventSyncRpcs.toLayer(
 				}),
 
 			FetchEvent: ({ eventId }) =>
-				Effect.flatMap(callerGate, (gate) => syncServer.fetchEvent({ eventId }, gate)),
+				Effect.flatMap(currentCaller, (c) => syncServer.fetchEvent({ eventId }, c)),
 
 			FetchByFilter: (payload) =>
-				Effect.flatMap(callerGate, (gate) => syncServer.fetchByFilter(payload, gate)),
+				Effect.flatMap(currentCaller, (c) => syncServer.fetchByFilter(payload, c)),
 
 			// Version 1 only, and version 1 has left the window: a version 2 device
 			// is told the RPC ended at version 1.
