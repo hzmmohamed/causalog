@@ -7,6 +7,8 @@
  * `Api.clientInProcess` are its typed clients. `Http.toHttpApi` serves the
  * same `Api` as plain HTTP endpoints with an OpenAPI document;
  * `Ai.toToolkit` and `Ai.toMcp` give it to agents as tools, over MCP (U02).
+ * Each exposed query is also watched (U03): a `<name>.watch` RPC stream and
+ * Server-Sent Events at `GET /queries/<name>/watch`.
  *
  * @module
  */

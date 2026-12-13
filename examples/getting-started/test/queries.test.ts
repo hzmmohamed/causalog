@@ -1,5 +1,5 @@
 // docs-site/guide/queries.md: the queries of `src/queries.ts` answer from what the commands appended.
-import { Effect } from "effect"
+import { Effect, Queue, Stream } from "effect"
 import { Commands, Queries } from "causalog"
 import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
@@ -26,6 +26,19 @@ const reading = Effect.gen(function* () {
 }).pipe(Effect.provide(Memory.layer(library)))
 // #endregion run
 
+// #region watch
+const watching = Effect.gen(function* () {
+	const book = (yield* Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" })).ids.bookAdded
+	const mary = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+	// The answer now, then one each time an append changes what the query reads.
+	const answers = yield* Stream.toQueue(Queries.watch(EverLoaned, { book }), { capacity: "unbounded" })
+	const before = yield* Queue.take(answers)
+	const loaned = yield* Commands.run(LoanBook, { book, member: mary, day: "2026-12-14" })
+	const after = yield* Queue.take(answers)
+	return { before: before.value, after: after.value, frontier: after.frontier, token: loaned.position }
+}).pipe(Effect.scoped, Effect.provide(Memory.layer(library)))
+// #endregion watch
+
 describe("queries", () => {
 	it("answer from the events their sources select", async () => {
 		const result = await Effect.runPromise(reading)
@@ -33,5 +46,12 @@ describe("queries", () => {
 		expect(result.open).toEqual([])
 		expect(result.ever).toBe(true)
 		expect(result.never).toBe(false)
+	})
+
+	it("watch: answer again when an append changes what they read", async () => {
+		const result = await Effect.runPromise(watching)
+		expect(result.before).toBe(false)
+		expect(result.after).toBe(true)
+		expect(result.frontier).toBe(result.token)
 	})
 })
