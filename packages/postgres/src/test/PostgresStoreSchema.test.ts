@@ -16,7 +16,7 @@ const options = { tableName: table, trackPending: true }
 const clean = Effect.gen(function* () {
 	const sql = yield* SqlClient.SqlClient
 	yield* sql.unsafe(
-		`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_schema_meta" CASCADE`
+		`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_devices", "${table}_schema_meta" CASCADE`
 	)
 })
 
