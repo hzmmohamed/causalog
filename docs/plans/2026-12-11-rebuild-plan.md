@@ -1361,6 +1361,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** S · **depends on** AE05; DR-73 · **detail** [`architecture/api-ergonomics.md`](../architecture/api-ergonomics.md) §4, §6 row 3
 - **API ergonomics (owner, 2026-12-12):** AE12 (P11). After 0.1 by DR-73; additive (the answers are already computed to check the requirements).
+- **Done in PR116** ([#150](https://github.com/hzmmohamed/causalog/pull/150)): `handle(input, chain, { reads, answers })`; `answers` is keyed by each requirement's name and typed by its query's answer (`Command.AnswersOf`), the value `holds` received, passed by the pipeline with no second fold (a builder requirement's is `undefined`). A requirement listed twice in `requires` does not compile (`NamedOnce`) and is refused at definition. Guide: "Reading what a requirement saw" in `docs-site/guide/commands.md`.
 
 #### AE13. Design note, then build: a backlink required of new events and absent on old ones, with `rev` and the skew rules
 
