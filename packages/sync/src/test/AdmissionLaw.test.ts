@@ -238,6 +238,23 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 		}).pipe(Effect.provide(makeHub(grants, asked)))
 	})
 
+	it.effect("a backlink into the same submission is inside the standing", () => {
+		const grants: Array<Grant> = []
+		return Effect.gen(function* () {
+			const now = yield* DateTime.now
+			const book = yield* onHub("BookAdded", BOOK)
+			// The device registers a member and loans it in one batch, as two
+			// chains: the loan's member is in the submission, not in the standing.
+			const member = ownMember("phone-new", now, "Registered here")
+			const memberId = member.events[0]!.id
+			const outcomes = yield* (yield* SyncServer).processBatch(
+				{ chains: [member, loan("phone-new", later(now, 1), book.id, memberId)], origin: "phone-new" },
+				courier
+			)
+			expect(outcomes.map((o) => Result.isSuccess(o.result))).toEqual([true, true])
+		}).pipe(Effect.provide(makeHub(grants, [])))
+	})
+
 	it.effect("a hub with the application's functions admits nothing for a caller it was not given", () =>
 		Effect.gen(function* () {
 			const now = yield* DateTime.now

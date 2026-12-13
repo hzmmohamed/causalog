@@ -337,7 +337,8 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 	/**
 	 * Admission of one chain for `actor` as of `asOf`, before admission's own
 	 * checks (SEC02): every backlink to an event the hub already holds must
-	 * point inside the actor's standing as of `asOf`. A chain that fails is
+	 * point inside the actor's standing as of `asOf`, or into the same
+	 * submission (`submitted`, the batch's event ids). A chain that fails is
 	 * refused (`AuthorizationError`); quarantine replaces the refusal with
 	 * PR140.
 	 */
@@ -345,10 +346,11 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 		admission: Admission<Actor.Value>,
 		actor: Actor.Value,
 		asOf: Position,
+		submitted: ReadonlySet<string>,
 		chain: EventChainType
 	): Effect.Effect<void, AuthorizationError | SyncPersistenceError> =>
 		Effect.gen(function* () {
-			const externals = externalBacklinks(chain)
+			const externals = externalBacklinks(chain).filter((ext) => !submitted.has(ext.targetId))
 			if (externals.length === 0) return
 			const retryable = (e: PersistedStorageError) =>
 				new SyncPersistenceError({
@@ -662,6 +664,8 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 				return []
 			}
 
+			const submitted = new Set(chains.flatMap((chain) => chain.events.map((event) => event.id)))
+
 			// What each chain is admitted by: nothing beyond structure without
 			// options; with options, the caller's standing as of the device's
 			// last acknowledged position, read once for the batch.
@@ -676,7 +680,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 						: yield* asOfFor(request.origin).pipe(
 								Effect.map(
 									(asOf) => (chain: EventChainType) =>
-										admitChain(options.admit, caller.actor, asOf, chain)
+										admitChain(options.admit, caller.actor, asOf, submitted, chain)
 								),
 								Effect.catch((e) =>
 									Effect.succeed((chain: EventChainType) =>
