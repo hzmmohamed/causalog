@@ -116,7 +116,7 @@ export type Handled<O, Emits extends string, Reply> = boolean extends (O extends
 		: { readonly "handle returns { chain, reply }: the command declares a reply": Reply }
 
 /** The answer a bound requirement is checked against: its query's (`undefined` for a builder requirement). */
-export type AnswerOf<B> = B extends Requirement.Bound<any, any, any, any, infer A> ? A : never
+export type CheckedAnswer<B> = B extends Requirement.Bound<any, any, any, any, infer A> ? A : never
 
 /**
  * The answers the requirements `Rs` were checked against, keyed by each
@@ -124,7 +124,7 @@ export type AnswerOf<B> = B extends Requirement.Bound<any, any, any, any, infer 
  * by its query's answer.
  */
 export type AnswersOf<Rs extends ReadonlyArray<Requirement.AnyBound>> = {
-	readonly [B in Rs[number] as B["requirement"]["name"]]: AnswerOf<B>
+	readonly [B in Rs[number] as B["requirement"]["name"]]: CheckedAnswer<B>
 }
 
 /** The names `Rs` lists more than once (`never` when each is listed once). */

@@ -1,11 +1,11 @@
 // docs-site/guide/commands.md: running the commands of `src/commands.ts` on the memory store; the second loan of a
 // book on loan is refused by `BookIsAvailable`.
 import { Effect, Result } from "effect"
-import { Commands } from "causalog"
+import { Commands, EventStore } from "causalog"
 import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
-import { BookAdded, LoanBook, MemberRegistered, ReturnBook } from "../src/commands.ts"
+import { BookAdded, LoanBook, MemberRegistered, ReturnBook, ReturnBookOnLoan } from "../src/commands.ts"
 import { library } from "../src/events.ts"
 
 // #region run
@@ -33,5 +33,19 @@ describe("commands", () => {
 			expect(refused.failure).toMatchObject({ errorTypeName: "BookAlreadyLoaned", message: "This book is on loan." })
 		}
 		expect(again.ids.loan).not.toBe(loan)
+	})
+
+	it("returns a book by the loan its requirement saw", async () => {
+		const { loan, returned } = await Effect.runPromise(
+			Effect.gen(function* () {
+				const book = (yield* Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" })).ids.bookAdded
+				const mary = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+				const loan = (yield* Commands.run(LoanBook, { book, member: mary, day: "2026-12-14" })).ids.loan
+				const returned = (yield* Commands.run(ReturnBookOnLoan, { book })).ids.return
+				const store = yield* EventStore
+				return { loan, returned: yield* store.getById(returned) }
+			}).pipe(Effect.provide(Memory.layer(library)))
+		)
+		expect(returned.parents).toEqual({ loan })
 	})
 })

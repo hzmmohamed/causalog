@@ -30,9 +30,9 @@ export const LoansOfBook = Query.make("LoansOfBook", {
 })
 
 /** The loans in a book's history that were not returned. */
-export const openLoans = (entries: ReadonlyArray<{ loaned: string } | { returned: string }>) => {
-	const returned = new Set(entries.flatMap((entry) => ("returned" in entry ? [entry.returned] : [])))
-	return entries.flatMap((entry) => ("loaned" in entry && !returned.has(entry.loaned) ? [entry.loaned] : []))
+export const openLoans = <Loan extends string>(entries: ReadonlyArray<{ loaned?: Loan; returned?: Loan }>) => {
+	const returned = new Set(entries.flatMap((entry) => (entry.returned === undefined ? [] : [entry.returned])))
+	return entries.flatMap((entry) => (entry.loaned !== undefined && !returned.has(entry.loaned) ? [entry.loaned] : []))
 }
 
 /** A condition on a query's answer, named once, with the refusal a command fails with when it does not hold. */
@@ -85,5 +85,30 @@ export const ReturnBook = Command.make("ReturnBook", {
 	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
 })
 // #endregion command
+
+// #region answers
+/** The other side of `BookIsAvailable`: the book has a loan not yet returned. */
+export const BookIsOnLoan = Requirement.make("BookIsOnLoan", {
+	over: LoansOfBook,
+	holds: (entries) => openLoans(entries).length > 0,
+	otherwise: refuse("BookNotOnLoan", "This book is not on loan."),
+})
+
+/** A return by the book, at the desk: the loan it closes is the one the requirement saw. */
+export const ReturnBookOnLoan = Command.make("ReturnBookOnLoan", {
+	description: "Records the return of a book's open loan; refused if it is not on loan.",
+	offline: false,
+	input: { book: Id.existing("BookAdded") },
+	requires: (input) => [BookIsOnLoan.for({ book: input.book })],
+	emits: ["BookReturned"],
+	// `answers.BookIsOnLoan` is `LoansOfBook`'s answer, as `holds` received it: no second read.
+	handle: (_input, chain, { answers }) =>
+		chain.add("return", {
+			tag: "BookReturned",
+			payload: {},
+			backlinks: { loan: openLoans(answers.BookIsOnLoan).at(-1)! },
+		}),
+})
+// #endregion answers
 
 export const commands = [BookAdded, MemberRegistered, LoanBook, ReturnBook] as const
