@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-58 tags.
+60 tags.
 
 ## definition
 
@@ -108,4 +108,6 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
+| `AuthenticationUnavailable` | expected | yes | yes | 503 | tool-error | — | The identity provider could not be reached, so the credential was not judged (I03): repeat later. | `src/Authentication.ts` (`.`) |
 | `InvalidInput` | expected | no | yes | 400 | tool-error | — | The input of an exposed command did not decode with its schema; nothing was read or appended. | `src/Rpc.ts` (`.`) |
+| `Unauthenticated` | expected | no | yes | 401 | tool-error | — | The request's credential is missing, malformed, expired or unknown (I03; deliberately without detail): sign in again. | `src/Authentication.ts` (`.`) |
