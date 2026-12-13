@@ -1,8 +1,10 @@
-// The day of `src/Day.ts` on the memory store, through the in-process client of `CompanyApi`: every call but the
-// refused one appends, the refusal names its requirement, and the queries answer what the demo shows.
+// The day of `src/Day.ts` on the memory store and on the key-value store, through the in-process client of
+// `CompanyApi`: every call but the refused one appends, the refusal names its requirement, and the queries answer
+// what the demo shows.
 import { DateTime, Effect, Result } from "effect"
 import { Queries } from "causalog"
 import { Memory } from "causalog/memory"
+import { Kv, ListenableKeyValueStore } from "@causalog/kv"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -44,7 +46,17 @@ const day = Effect.gen(function* () {
 		timeline: (yield* Queries.run(PackageTimeline, { pkg })).value,
 		casesAboutHub: (yield* Queries.run(CasesAboutScan, { scan: ids["scanHub"] as never })).value,
 	}
-}).pipe(Effect.provide(Memory.layer(company)))
+})
+
+/** The stores the day runs on, each fresh per run. */
+const stores = [
+	{ name: "the memory store", run: () => Effect.runPromise(day.pipe(Effect.provide(Memory.layer(company)))) },
+	{
+		name: "the key-value store",
+		run: () =>
+			Effect.runPromise(day.pipe(Effect.provide(Kv.layer(company, { store: ListenableKeyValueStore.memory() })))),
+	},
+] as const
 
 /**
  * The day's event ids, as the registry built with the `.add` chain gave them before `Registry.define` (PR101).
@@ -65,9 +77,9 @@ const dayIds = {
 	resolution: "bciqhhxoqzb7jok5p7xtwl55gpgbcbbi7gia7t3ptubzrgwipmg2bx4y",
 }
 
-describe("a day at Cairo East", () => {
+describe.each(stores)("a day at Cairo East, on $name", ({ run }) => {
 	it("runs every step, refuses the second assignment, and the queries follow", async () => {
-		const result = await Effect.runPromise(day)
+		const result = await run()
 
 		expect(result.outcomes.filter((o) => o.refused !== undefined)).toEqual([
 			{ command: "AssignPackage", refused: "PackageAlreadyAssigned" },
@@ -94,7 +106,7 @@ describe("a day at Cairo East", () => {
 	})
 
 	it("gives the same ids on every run: they are content addresses", async () => {
-		const [first, second] = await Promise.all([Effect.runPromise(day), Effect.runPromise(day)])
+		const [first, second] = await Promise.all([run(), run()])
 		expect(second.ids).toEqual(first.ids)
 	})
 })
