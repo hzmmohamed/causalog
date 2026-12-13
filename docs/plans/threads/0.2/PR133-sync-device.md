@@ -63,8 +63,8 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 ## Decisions that bind it
 
-- **DR-21** **(recommended, not yet accepted)** — Sync protocol versioning: one normative spec (`docs/spec/sync-protocol.md`); the hub supports the current and the previous protocol version; `ProtocolTooOld` and `ProtocolTooNew` (`evolution.md` §3). (`docs/decisions/README.md` DR-21 (recommended); [decision card](decision-card.md#dr-21-sync-protocol-versioning-in-sp01))
-- **DR-25** **(recommended, not yet accepted)** — Field names of sync wire changes: `deviceId` → `origin`, push selectors as data, neutral header names (`x-ges-rpc`, `ges.sync.*`), as written in T44's body. (`docs/decisions/README.md` DR-25 (recommended); [decision card](decision-card.md#dr-25-field-names-of-the-sync-wire-in-t44b))
+- **DR-21** **(decided 2026-12-13)** — Sync protocol versioning: one normative spec (`docs/spec/sync-protocol.md`); the hub supports the current and the previous protocol version; `ProtocolTooOld` and `ProtocolTooNew` (`evolution.md` §3). (`docs/decisions/README.md` DR-21 (recommended); [decision card](decision-card.md#dr-21-sync-protocol-versioning-in-sp01))
+- **DR-25** **(decided 2026-12-13)** — Field names of sync wire changes: `deviceId` → `origin`, push selectors as data, neutral header names (`x-ges-rpc`, `ges.sync.*`), as written in T44's body. (`docs/decisions/README.md` DR-25 (recommended); [decision card](decision-card.md#dr-25-field-names-of-the-sync-wire-in-t44b))
 - **DR-26** — Admission judges an act's standing as of the device's last acknowledged sync; events outside it are quarantined, never dropped, until an authorized hub command accepts or rejects them. (`docs/decisions/README.md` DR-26 (decided 2026-12-11))
 - **DR-15** — No compatibility is kept: no aliases, no deprecated second spelling. 0.2 replaces sync (T12–T14, T44b), deleting what has no successor; nothing is kept for RouteLab. (`docs/decisions/README.md` DR-15 (decided 2026-12-11))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).

@@ -2242,6 +2242,9 @@ flowchart LR
 | M00 | One authoritative plan every thread starts from (this file) | done: Done in review round 1, revised in round 2. Kept current by every pull request that adds, splits or finishes a todo; `scripts/plan-graph.ts`, written by RD01, checks dangling ids, cycles, milestone order and table order in CI. |
 | D00 | One register of open and decided owner decisions | done: Done in review round 1; each milestone starts with an owner session that clears its decisions. |
 | T01 | Record the four contract rules | done: Decided 2026-12-10; rule 1′ added 2026-12-11. |
+| EV01 | Owner accepts the evolution and skew rules | done: DR-20 decided 2026-12-13 (OA-6). |
+| RW01 | Owner accepts the history-rewrite design | done: DR-24 decided 2026-12-13 (OA-6). |
+| SEC01 | Owner accepts the threat model | done: DR-22 decided 2026-12-13 (OA-6), with a ping-volume check on the parked budget before PR145. |
 | T26 | Design note: positions | withdrawn: Absorbed by Q01 (`queries.md` §4). |
 | T41 | Split the Postgres store file | withdrawn: Merged into T44a: files move straight into the package folders (C-05). |
 | T42 | Split the SQLite and key-value store files | withdrawn: Merged into T44a (SQLite) and T44b (key-value). |

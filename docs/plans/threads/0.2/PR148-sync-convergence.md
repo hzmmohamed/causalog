@@ -43,7 +43,7 @@ The design is in this plan (the entry above); V07's design in `docs/plans/thread
 ## Decisions that bind it
 
 - **DR-26** — Admission judges an act's standing as of the device's last acknowledged sync; events outside it are quarantined, never dropped, until an authorized hub command accepts or rejects them. (`docs/decisions/README.md` DR-26 (decided 2026-12-11))
-- **DR-22** **(recommended, not yet accepted)** — The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2); the budgets are options whose defaults are stated there (2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a device, 8 MB a request). (`docs/decisions/README.md` DR-22 (recommended); [decision card](decision-card.md#dr-22-the-threat-model-and-admission-budgets-todo-sec01))
+- **DR-22** **(decided 2026-12-13)** — The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2); the budgets are options whose defaults are stated there (2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a device, 8 MB a request). (`docs/decisions/README.md` DR-22 (recommended); [decision card](decision-card.md#dr-22-the-threat-model-and-admission-budgets-todo-sec01))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
 
 ## Scope

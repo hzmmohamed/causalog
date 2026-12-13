@@ -20,7 +20,7 @@ One file per pull request of milestone 0.2, sync and phones (the section "Milest
 
 | Id | What | Before |
 |---|---|---|
-| OA-6 | Accept (or amend) the pending 0.2 decisions in one pass: DR-20, DR-21, DR-22, DR-23, DR-24, DR-25, DR-40 ([decision card](decision-card.md)). This is the plan's todos **EV01**, **RW01**, **SEC01** and TM01's acceptance. Record it in `docs/decisions/README.md` (status `decided <date>`) and mark the four todos done in the plan | any PR with a pending-decision box (see the card's "Blocks" column) |
+| OA-6 | **Done 2026-12-13** (all accepted; DR-25 with causalog prefixes, DR-22 with a budget check in PR145). Accept (or amend) the pending 0.2 decisions in one pass: DR-20, DR-21, DR-22, DR-23, DR-24, DR-25, DR-40 ([decision card](decision-card.md)). This is the plan's todos **EV01**, **RW01**, **SEC01** and TM01's acceptance. Record it in `docs/decisions/README.md` (status `decided <date>`) and mark the four todos done in the plan | any PR with a pending-decision box (see the card's "Blocks" column) |
 | OA-2 | (from 0.1) The npm names of `release.md` §4 already include `@causalog/kv`, `@causalog/sync`, `@causalog/atom` and `@causalog/auth-oidc`, the four packages 0.2 adds | publishing them (PR93's workflow), not these PRs |
 
 Which briefs each pending decision blocks (directly or through a dependency):

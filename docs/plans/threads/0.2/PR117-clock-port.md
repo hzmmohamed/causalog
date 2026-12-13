@@ -37,7 +37,7 @@ The design is in `docs/architecture/threat-model.md` §5 ("Clocks"): read it the
 
 ## Decisions that bind it
 
-- **DR-23** **(recommended, not yet accepted)** — Time policy: claimed versus recorded time; an event more than 5 minutes ahead of hub time is quarantined (`ClockAhead`) until the hub's clock passes it or a hub command accepts it, never refused (`threat-model.md` §5). (`docs/decisions/README.md` DR-23 (recommended); [decision card](decision-card.md#dr-23-time-policy-todo-tm01s-acceptance))
+- **DR-23** **(decided 2026-12-13)** — Time policy: claimed versus recorded time; an event more than 5 minutes ahead of hub time is quarantined (`ClockAhead`) until the hub's clock passes it or a hub command accepts it, never refused (`threat-model.md` §5). (`docs/decisions/README.md` DR-23 (recommended); [decision card](decision-card.md#dr-23-time-policy-todo-tm01s-acceptance))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
 
 ## Scope

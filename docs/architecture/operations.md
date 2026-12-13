@@ -31,9 +31,9 @@ import, devices reconnect) is BK01's, milestone 0.3.
 
 ## 2. Observability
 
-- **Spans** are named `ges.<area>.<operation>`: `ges.store.append`, `ges.store.query`, `ges.command.run`,
-  `ges.query.run`, `ges.sync.submit`, `ges.sync.admit`, `ges.projection.step`. Attributes use the `ges.` prefix:
-  `ges.tag`, `ges.command`, `ges.query`, `ges.store.kind`, `ges.position` (as a string), `ges.chain.size`.
+- **Spans** are named `causalog.<area>.<operation>`: `causalog.store.append`, `causalog.store.query`, `causalog.command.run`,
+  `causalog.query.run`, `causalog.sync.submit`, `causalog.sync.admit`, `causalog.projection.step`. Attributes use the `causalog.` prefix:
+  `causalog.tag`, `causalog.command`, `causalog.query`, `causalog.store.kind`, `causalog.position` (as a string), `causalog.chain.size`.
   Application names never appear in library span names; T09 and T44a's renames converge on this scheme.
 - **Metrics** (Effect metrics, exported by the host): append latency and events appended per tag; conflict and
   refusal counts per command and error tag; query latency and events folded per query; sync admission refusals per
