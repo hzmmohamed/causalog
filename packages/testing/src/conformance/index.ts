@@ -31,11 +31,13 @@ import { describeReadContract } from "./readContract.js"
 import { describeReplicationContract } from "./replicationContract.js"
 import { describeSubscribeContract } from "./subscribeContract.js"
 import { describeUnionPathAgreementContract } from "./unionPathAgreementContract.js"
+import { describeUnknownTagContract } from "./unknownTagContract.js"
 
 import type { CapabilitiesOf, Capability, KnownGap } from "./capabilities.js"
 import { notLive, subscribes } from "./store.js"
 import type {
 	ConformanceLayerFactory,
+	ConformanceReopenFactory,
 	ConformanceStore,
 	ConformanceViewsFactory,
 } from "./store.js"
@@ -43,6 +45,7 @@ import type {
 export * from "./capabilities.js"
 export type {
 	ConformanceLayerFactory,
+	ConformanceReopenFactory,
 	ConformanceStore,
 	ConformanceViewsFactory,
 } from "./store.js"
@@ -118,7 +121,7 @@ export const runConformance = <Caps extends Capability>(
 	capabilities: CapabilitiesOf<Caps>,
 	knownBugs: ReadonlyArray<KnownGap> = [],
 	views?: ConformanceViewsFactory,
-	options: { readonly live?: boolean } = {}
+	options: { readonly live?: boolean; readonly reopen?: ConformanceReopenFactory } = {}
 ) => {
 	const subject: ConformanceStore = {
 		name,
@@ -129,6 +132,7 @@ export const runConformance = <Caps extends Capability>(
 		knownBugs,
 		...(views === undefined ? {} : { views }),
 		...(options.live === undefined ? {} : { live: options.live }),
+		...(options.reopen === undefined ? {} : { reopen: options.reopen }),
 	}
 	const live = subscribes(subject)
 	describe(`${name}: conformance`, () => {
@@ -152,6 +156,7 @@ export const runConformance = <Caps extends Capability>(
 		else describe.skip(`${name}: delivery ${notLive}`, () => {})
 		describeQueryContract(subject)
 		describeReplicationContract(subject)
+		describeUnknownTagContract(subject)
 		describeCanonicalFormContract(subject)
 		describePendingChainsContract(subject)
 	})

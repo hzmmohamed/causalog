@@ -137,5 +137,4 @@ export {
 	type GraphStoreError,
 	StoreRegistryMismatch,
 	StoredPayloadUndecodable,
-	UnregisteredEventTag,
 } from "./StoreErrors.js"

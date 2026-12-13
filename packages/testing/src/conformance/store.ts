@@ -24,6 +24,15 @@ export type ConformanceViewsFactory = (
 	registry: SealedEventRegistry
 ) => Layer.Layer<EventStoreReader | EventStoreWriter, unknown>
 
+/**
+ * Opens one backing under several registries, as an app that updates reopens
+ * its data: each call gives a fresh, empty backing, and every layer the
+ * returned function builds opens that same backing under its registry.
+ */
+export type ConformanceReopenFactory = () => (
+	registry: SealedEventRegistry
+) => Layer.Layer<EventStore | EventStoreReader | Capability, unknown>
+
 /** One store under the conformance suite. */
 export interface ConformanceStore {
 	readonly name: string
@@ -43,6 +52,12 @@ export interface ConformanceStore {
 	 * visibly. Defaults to `true`.
 	 */
 	readonly live?: boolean
+	/**
+	 * The store's backing reopened under another registry, when it outlives a
+	 * layer (not the memory store): the cases that read the same data after
+	 * the registry learns a tag run only with it.
+	 */
+	readonly reopen?: ConformanceReopenFactory
 }
 
 /** Whether the store under test subscribes ({@link ConformanceStore.live}). */

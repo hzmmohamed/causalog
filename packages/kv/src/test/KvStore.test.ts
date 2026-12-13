@@ -29,7 +29,14 @@ runConformance(
 	kvCapabilities,
 	// The key-value store's divergences from the contract (`docs/architecture/module-analysis.md` §2): none.
 	[],
-	(registry) => kvTestLayer(registry)
+	(registry) => kvTestLayer(registry),
+	{
+		// One memory backing, opened under each registry in turn.
+		reopen: () => {
+			const store = ListenableKeyValueStore.memory()
+			return (registry) => Kv.layer(registry, { store })
+		},
+	}
 )
 
 describe("key-value store: differential", () => {

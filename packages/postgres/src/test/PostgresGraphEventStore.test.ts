@@ -385,7 +385,22 @@ describePg("Postgres store contracts", () => {
 		everyCapability,
 		// Postgres's divergences from the contract (`docs/architecture/module-analysis.md` §2): none.
 		[],
-		postgresViews("conformance_view_events")
+		postgresViews("conformance_view_events"),
+		{
+			// One table: the first open empties it, later ones open what it holds.
+			reopen: () => {
+				let opened = false
+				return (registry) => {
+					if (!opened) {
+						opened = true
+						return postgresTestLayer("reopen_events")(registry)
+					}
+					return Postgres.layer(registry, { tableName: "reopen_events", trackPending: true }).pipe(
+						Layer.provideMerge(TestSqlLayer)
+					)
+				}
+			},
+		}
 	)
 
 	// The union contract again on a pool of ONE connection: rule checking reads

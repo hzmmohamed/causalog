@@ -1,5 +1,8 @@
 import { sequenceOf } from "../../../causalog/src/Position.js"
 import { Sequenced, Prunable } from "../../../causalog/src/StoreCapabilities.js"
+import { mkdtempSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Cause, Effect, Exit, Layer, Schema as S, Stream } from "effect"
@@ -28,6 +31,13 @@ const sqliteTestLayer = (registry: SealedEventRegistry, options?: RetentionOptio
 	Sqlite.layer(registry, options).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
+
+/** One SQLite file per call, opened under each registry in turn. */
+const sqliteReopen = () => {
+	const filename = join(mkdtempSync(join(tmpdir(), "causalog-reopen-")), "events.db")
+	return (registry: SealedEventRegistry) =>
+		Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename })))
+}
 
 /** The reader and writer views of the store layer: one instance. */
 const sqliteViews = (registry: SealedEventRegistry) => sqliteTestLayer(registry)
@@ -209,7 +219,8 @@ runConformance(
 	everyCapability,
 	// SQLite's divergences from the contract (`docs/architecture/module-analysis.md` §2): none.
 	[],
-	sqliteViews
+	sqliteViews,
+	{ reopen: sqliteReopen }
 )
 
 describe("SQLite store: differential", () => {
