@@ -43,7 +43,8 @@ import type { Carrier, SourceColumn } from "../Carriers.js"
 import { baseType } from "../Declaration.js"
 import type { TableModel } from "../Declaration.js"
 import * as Tombstone from "../Tombstone.js"
-import type { Rendered } from "../statements/Statement.js"
+import { emptySql, groupColumnsOf } from "../statements/Statement.js"
+import type { Rendered, TombstonedPlan } from "../statements/Statement.js"
 
 // ============================================================================
 // The relation as an effect-qb table
@@ -157,6 +158,10 @@ const caseWhen = (when: Expr, then: Expr, otherwise: Expr): Expr =>
 		.when(when, then)
 		.else(otherwise)
 
+/** `GREATEST(…)`: nulls ignored, as Postgres does. */
+const greatest = (parts: ReadonlyArray<Expr>): Expr =>
+	fragment(["GREATEST(", ...Arr.flatMap(parts, (p, i) => (i === 0 ? [e(p)] : [", ", e(p)])), ")"])
+
 const isNull = (table: Readonly<Record<string, Expr>>, name: string): Expr =>
 	fragment([e(ref(table, "target", name)), " IS NULL"])
 
@@ -252,6 +257,7 @@ export const tombstonedUpsert = (input: {
 	readonly touch: Option.Option<string>
 	readonly rows: number
 	readonly stampColumns: (group: string) => readonly [string, string]
+	readonly plan: TombstonedPlan
 }): Rendered => {
 	const { model, written, rows } = input
 	const table = relationTable(model)
@@ -302,13 +308,24 @@ export const tombstonedUpsert = (input: {
 		),
 		")",
 	])
-	const when = (condition: Expr, c: string) =>
-		[c, caseWhen(condition, ref(table, "excluded", c), ref(table, "target", c))] as const
+	const when = (condition: Expr, c: string, value: Expr = ref(table, "excluded", c)) =>
+		[c, caseWhen(condition, value, ref(table, "target", c))] as const
+	const winner = (condition: Expr, c: string) =>
+		caseWhen(condition, ref(table, "excluded", c), ref(table, "target", c))
+	const touchParts: ReadonlyArray<Expr> = [
+		creating ? winner(insertWins, Tombstone.CREATED_AT) : ref(table, "target", Tombstone.CREATED_AT),
+		...Arr.map(input.plan.stamps, ({ group, at, written: isWritten }) =>
+			isWritten ? winner(groupWins(group), at) : ref(table, "target", at)
+		),
+	]
 	const set = Object.fromEntries([
 		...Arr.flatMap(written, ({ group, stamped, columns: cs }) =>
 			Arr.map(cs, (c) =>
 				stamped ? when(groupWins(group), c) : ([c, ref(table, "excluded", c)] as const)
 			)
+		),
+		...Arr.map(input.plan.omitted, ({ group, column: c }) =>
+			when(groupWins(group), c, fragment([emptySql(model, c)]))
 		),
 		...(creating
 			? Arr.map([...input.insertNames, Tombstone.CREATED_AT, Tombstone.CREATED_EVENT], (c) =>
@@ -317,12 +334,7 @@ export const tombstonedUpsert = (input: {
 			: []),
 		...Option.match(input.touch, {
 			onNone: () => [],
-			onSome: (t) => [
-				[
-					t,
-					fragment(["GREATEST(", e(ref(table, "target", t)), ", ", e(ref(table, "excluded", t)), ")"]),
-				] as const,
-			],
+			onSome: (t) => [[t, greatest(touchParts)] as const],
 		}),
 	])
 	// Restated groups write unconditionally, so a statement that has one has no guard.
@@ -382,13 +394,35 @@ export const tombstonedDelete = (input: {
 		}),
 	]
 	const tombstone = ["excluded", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT] as const
+	const dominated = (g: string) => {
+		const [at, event] = input.stampColumns(g)
+		return compare(table, ["target", at, event], "<=", tombstone)
+	}
+	const resetTo = (g: string, c: string, value: string) =>
+		[c, caseWhen(dominated(g), fragment([value]), ref(table, "target", c))] as const
+	// A reset group is unwritten: its stamp, and every column it owns empty (T36c).
 	const reset = Arr.flatMap(model.lww, (g) => {
 		const [at, event] = input.stampColumns(g)
-		const dominated = compare(table, ["target", at, event], "<=", tombstone)
 		return [
-			[at, caseWhen(dominated, fragment([Tombstone.UNWRITTEN_AT]), ref(table, "target", at))] as const,
-			[event, caseWhen(dominated, fragment([Tombstone.UNWRITTEN_EVENT]), ref(table, "target", event))] as const,
+			resetTo(g, at, Tombstone.UNWRITTEN_AT),
+			resetTo(g, event, Tombstone.UNWRITTEN_EVENT),
+			...Arr.map(groupColumnsOf(model, g), (c) => resetTo(g, c, emptySql(model, c))),
 		]
+	})
+	// The touch column: the greatest stamp time among the parts the delete leaves visible.
+	const touch = Option.match(Option.fromNullishOr(model.touch), {
+		onNone: () => [],
+		onSome: (t) => [
+			[
+				t,
+				greatest([
+					ref(table, "target", Tombstone.CREATED_AT),
+					...Arr.map(model.lww, (g) =>
+						caseWhen(dominated(g), fragment(["NULL"]), ref(table, "target", input.stampColumns(g)[0]))
+					),
+				]),
+			] as const,
+		],
 	})
 	const statement = renderInsert({
 		model,
@@ -397,6 +431,7 @@ export const tombstonedDelete = (input: {
 			[Tombstone.DELETED_AT, ref(table, "excluded", Tombstone.DELETED_AT)],
 			[Tombstone.DELETED_EVENT, ref(table, "excluded", Tombstone.DELETED_EVENT)],
 			...reset,
+			...touch,
 		]),
 		where: Option.some(
 			or([

@@ -10,8 +10,13 @@
  * - `__deleted`, `__deleted_event`: the row's tombstone, the greatest delete
  *   stamp (delete = max by stamp). A delete never removes the row; it sets the
  *   tombstone and resets every stamped group written at or below it to
- *   unwritten (`-infinity`, `''`). A group write stamped at or below the
- *   tombstone loses in any arrival order; one stamped after it revives the row.
+ *   unwritten: its stamp `(-infinity, '')` and the columns it owns
+ *   (`TableModel.groupColumns`) their empty value, the default or null, so a
+ *   revival by another group does not show them (T36c). A group write stamped
+ *   at or below the tombstone loses in any arrival order; one stamped after it
+ *   revives the row. The touch column is the greatest stamp time among the
+ *   parts left visible (the creating stamp and the written groups'), kept by
+ *   every upsert and delete.
  * - `__created_at`, `__created_event`: the stamp of the creating intent (the
  *   insert part, min by stamp). `NULL` marks a **shadow row**: an upsert that
  *   arrived before its row's creation, kept hidden until the creating intent

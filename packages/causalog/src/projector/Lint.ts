@@ -219,6 +219,50 @@ const lwwRules = (table: TableModel): ReadonlyArray<Diagnostic> =>
 		)
 	})
 
+/**
+ * The columns each LWW group owns (T36c): declared, not a key or a stamp
+ * column, and owned by one group only.
+ */
+const groupColumnRules = (table: TableModel): ReadonlyArray<Diagnostic> => {
+	const stampColumns = Arr.flatMap(Object.values(table.stamps), (s) => [s.at, s.event])
+	const owned = Arr.flatMap(Object.entries(table.groupColumns), ([g, cs]) => Arr.map(cs, (c) => [g, c] as const))
+	return [
+		...Arr.getSomes(
+			Arr.map(owned, ([group, name]) =>
+				!Arr.some(table.columns, (c) => c.name === name)
+					? Option.some(
+							diagnostic("LWW_COLUMNS", table.name, `${table.name}.${name} is in the ${group} group and is not declared`)
+						)
+					: Arr.contains(table.primaryKey, name) || Arr.contains(stampColumns, name)
+						? Option.some(
+								diagnostic(
+									"LWW_COLUMNS",
+									table.name,
+									`${table.name}.${name} is in the ${group} group and is a key or stamp column`
+								)
+							)
+						: Option.none()
+			)
+		),
+		...Arr.getSomes(
+			Arr.map(
+				Arr.filter(
+					Object.entries(Arr.groupBy(owned, ([, c]) => c)),
+					([, owners]) => owners.length > 1
+				),
+				([name, owners]) =>
+					Option.some(
+						diagnostic(
+							"LWW_COLUMNS",
+							table.name,
+							`${table.name}.${name} is in more than one LWW group (${Arr.map(owners, ([g]) => g).join(", ")}): give the groups their columns`
+						)
+					)
+			)
+		),
+	]
+}
+
 const viewOrderRules = (declaration: ProjectorDeclaration): ReadonlyArray<Diagnostic> =>
 	Result.match(orderViews(declaration.views), {
 		onSuccess: () => [],
@@ -240,5 +284,6 @@ export const lint = (
 	...nameRules(declaration),
 	...typeRules(declaration, options),
 	...Arr.flatMap(checkedTables(declaration), lwwRules),
+	...Arr.flatMap(checkedTables(declaration), groupColumnRules),
 	...viewOrderRules(declaration),
 ]

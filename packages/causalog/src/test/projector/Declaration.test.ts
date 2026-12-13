@@ -60,7 +60,14 @@ const demandPeriodsColumns: Readonly<Record<string, string>> = {
 }
 
 const demandPeriodsOptions = {
-	lww: ["name", "schedule", "days", "basis", "archive"],
+	// `name` owns `name`; the others name their columns (T36c).
+	lww: [
+		"name",
+		{ group: "schedule", columns: ["start_time", "end_time"] },
+		{ group: "days", columns: ["days_of_week"] },
+		{ group: "basis", columns: ["basis", "basis_evidence_note"] },
+		{ group: "archive", columns: ["archived_at"] },
+	],
 	comment: demandPeriodsComment,
 	tags: {
 		omit: mutationOmit,

@@ -92,17 +92,16 @@ describePg("effect-qb projector tables (QL06)", () => {
 								).toEqual(Arr.map(TABLES, (t) => [t, 0, 0, [], []]))
 
 								// And the rows are the history's answer, not two equal mistakes: b's
-								// rename at 45 revives it after its removal at 30. (Its size group,
-								// stamped 2, is reset by the tombstone; the reset keeps the value, so
-								// the size shown depends on arrival order in both emitters: T36b's
-								// behaviour, not compared here.)
+								// rename at 45 revives it after its removal at 30. Its size group,
+								// stamped 2, was reset by the tombstone, so it reads its default (0),
+								// not the 30 it had (T36c).
 								const byId = <A extends ReadonlyArray<unknown>>(rows: ReadonlyArray<A>) =>
 									[...rows].sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))
 								const visible = yield* q.rows("things", { orderBy: ["id"] })
-								expect(Arr.map(visible, (r) => [r["id"], r["name"]])).toEqual(
+								expect(Arr.map(visible, (r) => [r["id"], r["name"], r["size"]])).toEqual(
 									byId([
-										[a, "a-late"],
-										[b, "b-revived"],
+										[a, "a-late", 3],
+										[b, "b-revived", 0],
 									])
 								)
 								const stored = yield* q.rows("things__rows", { orderBy: ["id"] })

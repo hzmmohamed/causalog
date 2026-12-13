@@ -75,8 +75,9 @@ export const keyString = (key: Key): KeyString =>
 
 /**
  * Last-writer-wins by stamp, per attribute group (the group's value is the
- * write with the maximum stamp). `set` holds the group's columns; groups own
- * disjoint columns. `insert` holds insert-only columns (`created_at`,
+ * write with the maximum stamp, whole: a column of the group it leaves out
+ * reads empty). `set` holds the group's columns; groups own disjoint columns,
+ * which a declared table names (`Declaration.LwwGroup`, T36c). `insert` holds insert-only columns (`created_at`,
  * `defined_by`): an upsert carrying them is a *creating* intent, and when two
  * create one row the one with the minimum stamp wins.
  *
@@ -112,7 +113,9 @@ export interface Delta {
  * Removes the row as a stamped tombstone: the row's tombstone is the maximum
  * delete stamp, and every upsert part (group write, insert part) stamped at or
  * below it is hidden, in any arrival order. A write stamped after the
- * tombstone revives the row; groups not written since read as unwritten.
+ * tombstone revives the row; groups not written since read as unwritten:
+ * stamp `(-infinity, '')`, columns empty (default or null), whichever group
+ * or creating intent revived it (T36c).
  *
  * The algebra, `internal/ModelTable.ts` and the emitter (`Tombstone.ts`,
  * T36b: the `__deleted` columns) hold the tombstone. A table without
