@@ -1,0 +1,19 @@
+/** The key-value store's options. */
+import type { LocalOnlyOptions } from "causalog/store"
+import type { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"
+import type { KvStoreMetric } from "./Metrics.js"
+
+export interface KvStoreOptions extends LocalOnlyOptions {
+	/** The backing the store reads and writes. */
+	readonly store: ListenableKeyValueStore
+	/**
+	 * The prefix of every key the store writes (default `"causalog:"`), so
+	 * one backing can hold several stores, or other data beside one.
+	 */
+	readonly prefix?: string
+	/**
+	 * Called once per measured store call (see `Metrics.ts`). Absent by
+	 * default, and then each measured site costs one `undefined` check.
+	 */
+	readonly onMetric?: (metric: KvStoreMetric) => void
+}

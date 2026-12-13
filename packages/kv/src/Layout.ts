@@ -1,0 +1,179 @@
+/**
+ * The key-value store's layout: its keys, the record one event is stored as,
+ * and the index of the events it holds.
+ *
+ * Under the store's prefix (default `causalog:`):
+ *
+ * - `meta:layout`: the layout version (this code knows {@link KV_LAYOUT_VERSION}).
+ *   A store recorded at a newer one is refused (`StoreLayoutTooNew`).
+ * - `meta:instance`: the store's identity, minted on first open; positions
+ *   carry it.
+ * - `meta:next`: the next sequence number. Written with every append, so a
+ *   deleted event's number is never reused; on open the store takes the larger
+ *   of it and one past the highest stored number, so a write that stored an
+ *   event but not the counter reuses nothing either.
+ * - `event:<id>`: one event, everything the store keeps about it
+ *   ({@link EventRecord}). The record is the commit: an event is held exactly
+ *   when its key is there.
+ *
+ * The index (every event by id, in sequence order, and per tag in sequence
+ * order) is not stored: each store builds it from the `event:` keys when it
+ * opens and keeps it current from the backing's listener.
+ */
+import { DateTime } from "effect"
+
+/** The layout version this code writes and reads. */
+export const KV_LAYOUT_VERSION = 1
+
+/** The store's keys under its prefix. */
+export const keysFor = (prefix: string) => ({
+	layout: `${prefix}meta:layout`,
+	instance: `${prefix}meta:instance`,
+	next: `${prefix}meta:next`,
+	eventPrefix: `${prefix}event:`,
+	event: (id: string) => `${prefix}event:${id}`,
+})
+
+export type Keys = ReturnType<typeof keysFor>
+
+/** One event as the store holds it, in its index. */
+export interface EventNode {
+	readonly id: string
+	readonly tag: string
+	/** The encoded payload, as hashed. */
+	readonly payload: unknown
+	readonly backlinks: Record<string, string>
+	/** The event's ancestors (its causal past). */
+	readonly flatIds: ReadonlyArray<string>
+	/** The materialised backlink paths; none for a replicated event. */
+	readonly backlinkPaths: Record<string, unknown>
+	readonly sequenceNumber: number
+	readonly occurredAt: DateTime.Utc
+	readonly persistedAt: DateTime.Utc
+	/** The payload revision (`docs/spec/event-id.md` §2), outside the id's preimage. */
+	readonly rev?: number | undefined
+	readonly isReplicated: boolean
+	readonly isSynced: boolean
+}
+
+/** `event:<id>`'s value, as JSON. */
+interface EventRecord {
+	readonly tag: string
+	readonly payload: unknown
+	readonly backlinks: Record<string, string>
+	readonly flatIds: ReadonlyArray<string>
+	readonly backlinkPaths: Record<string, unknown>
+	readonly sequence: number
+	/** Epoch milliseconds. */
+	readonly occurredAt: number
+	/** Epoch milliseconds. */
+	readonly persistedAt: number
+	readonly rev?: number
+	readonly replicated: boolean
+	readonly synced: boolean
+}
+
+export const encodeNode = (node: EventNode): string => {
+	const record: EventRecord = {
+		tag: node.tag,
+		payload: node.payload,
+		backlinks: node.backlinks,
+		flatIds: node.flatIds,
+		backlinkPaths: node.backlinkPaths,
+		sequence: node.sequenceNumber,
+		occurredAt: DateTime.toEpochMillis(node.occurredAt),
+		persistedAt: DateTime.toEpochMillis(node.persistedAt),
+		...(node.rev === undefined ? {} : { rev: node.rev }),
+		replicated: node.isReplicated,
+		synced: node.isSynced,
+	}
+	return JSON.stringify(record)
+}
+
+/** A stored record as a node; throws when it is not one. */
+export const decodeNode = (id: string, raw: string): EventNode => {
+	const record = JSON.parse(raw) as EventRecord
+	if (
+		typeof record !== "object" ||
+		record === null ||
+		typeof record.tag !== "string" ||
+		typeof record.sequence !== "number" ||
+		typeof record.occurredAt !== "number" ||
+		typeof record.persistedAt !== "number"
+	) {
+		throw new Error(`not an event record: ${raw.slice(0, 200)}`)
+	}
+	return {
+		id,
+		tag: record.tag,
+		payload: record.payload,
+		backlinks: record.backlinks ?? {},
+		flatIds: record.flatIds ?? [],
+		backlinkPaths: record.backlinkPaths ?? {},
+		sequenceNumber: record.sequence,
+		occurredAt: DateTime.makeUnsafe(record.occurredAt),
+		persistedAt: DateTime.makeUnsafe(record.persistedAt),
+		rev: record.rev,
+		isReplicated: record.replicated === true,
+		isSynced: record.synced === true,
+	}
+}
+
+/** Where `node` goes in a list sorted by sequence number: after every lower one. */
+const insertSorted = (list: Array<EventNode>, node: EventNode) => {
+	if (list.length === 0 || list[list.length - 1]!.sequenceNumber < node.sequenceNumber) {
+		list.push(node)
+		return
+	}
+	let lo = 0
+	let hi = list.length
+	while (lo < hi) {
+		const mid = (lo + hi) >>> 1
+		if (list[mid]!.sequenceNumber < node.sequenceNumber) lo = mid + 1
+		else hi = mid
+	}
+	list.splice(lo, 0, node)
+}
+
+/**
+ * The events a store holds: by id, in sequence order, and per tag in
+ * sequence order. Every list is replaced, not changed in place, by a
+ * deletion, and only appended to (or inserted into) by an admission, so a
+ * read that copied a list reads a snapshot.
+ */
+export class EventIndex {
+	readonly byId = new Map<string, EventNode>()
+	inSequence: Array<EventNode> = []
+	byTag = new Map<string, Array<EventNode>>()
+	/** The number the next event written here gets. */
+	nextSequence = 1
+
+	/** The highest number at or below which nothing more will appear. */
+	get head(): number {
+		return this.nextSequence - 1
+	}
+
+	/** Adds `node`; false when the index already holds its id. */
+	admit(node: EventNode): boolean {
+		if (this.byId.has(node.id)) return false
+		this.byId.set(node.id, node)
+		insertSorted(this.inSequence, node)
+		const tagged = this.byTag.get(node.tag)
+		if (tagged === undefined) this.byTag.set(node.tag, [node])
+		else insertSorted(tagged, node)
+		if (node.sequenceNumber >= this.nextSequence) this.nextSequence = node.sequenceNumber + 1
+		return true
+	}
+
+	/** Removes these ids; numbers are never reused. */
+	remove(ids: ReadonlySet<string>) {
+		let removed = false
+		for (const id of ids) removed = this.byId.delete(id) || removed
+		if (!removed) return
+		const kept = (node: EventNode) => !ids.has(node.id)
+		this.inSequence = this.inSequence.filter(kept)
+		const byTag = new Map<string, Array<EventNode>>()
+		for (const [tag, nodes] of this.byTag) byTag.set(tag, nodes.filter(kept))
+		this.byTag = byTag
+	}
+}

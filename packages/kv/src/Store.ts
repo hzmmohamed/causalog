@@ -1,0 +1,755 @@
+/**
+ * The key-value event store: one instance over a {@link ListenableKeyValueStore}.
+ * The layer that provides it is in `Layers.ts`; the keys and the index are in
+ * `Layout.ts`.
+ *
+ * Reads answer from the index (built when the store opens, kept current from
+ * the backing's listener); writes go to the backing first and reach the index
+ * only once written. Writes are serialised in this instance: the conflict check
+ * of an append and its write run under one permit, so no append validated
+ * against the same context lands in between. One instance appends to a backing
+ * at a time (the sequence counter is not shared); others over the same backing
+ * read, and hear each write through the listener.
+ */
+import { Clock, DateTime, Effect, Filter, Option, PubSub, Random, Result, Semaphore, Stream } from "effect"
+import type { Context } from "effect"
+import {
+	buildEncodedEventNode,
+	buildStoredEvent,
+	checkReplicated,
+	decodeStoredPayload,
+	descendantsFirst,
+	getByIdWithTag,
+	ID_FORMAT_VERSION,
+	isPending,
+	makeBacklinkMigrator,
+	pinnedFilters,
+	planAppend,
+	positionSequence,
+	presentBacklinks,
+	queryOf,
+	refusalOf,
+	replicateFromRemote as replicateShared,
+	reportUndecodable,
+	seqPositionFor,
+	sequenceBounds,
+	sequenceStart,
+} from "causalog/internal"
+import type {
+	AppendableChain,
+	AppendError,
+	AppendOptions,
+	PathAgreementReader,
+	RawEventRecord,
+	ReplicatedEventRefused,
+	ReplicatedParent,
+	StoreInstance,
+} from "causalog/internal"
+import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
+import type { EventStore, StoredEvent } from "causalog"
+import { filterMatcher, resolveLocalOnlyTags, StoreLayoutTooNew } from "causalog/store"
+import type {
+	AppendResult,
+	CaptureOptions,
+	DistributedEventIdBrand,
+	EncodedEventNode,
+	EventDeletionRefused,
+	FilterExpr,
+	OnUndecodable,
+	Position,
+	PositionFromAnotherInstance,
+	QueryBounds,
+	QueryOptions,
+	ReadContext,
+	SealedEventRegistry,
+	SubscribeOptions,
+	TagsOfFilter,
+	UndecodableEvent,
+} from "causalog/store"
+
+import { decodeNode, encodeNode, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
+import type { EventNode } from "./Layout.js"
+import type { KeyValueEntry } from "./ListenableKeyValueStore.js"
+import { elapsedMs, resolveCallLabel } from "./Metrics.js"
+import type { KvStoreMetric, KvStoreOp } from "./Metrics.js"
+import type { KvStoreOptions } from "./Options.js"
+
+type EventStoreService = Context.Service.Shape<typeof EventStore>
+
+/** What a subscriber hears: an event the index admitted. */
+interface Arrival {
+	readonly id: string
+	readonly sequence: number
+}
+
+const storageError = (cause: unknown, message?: string) =>
+	new PersistedStorageError({ ...(message === undefined ? {} : { message }), cause })
+
+// ============================================================================
+// Reading the index (the memory store's semantics)
+// ============================================================================
+
+/**
+ * The tags an expression can select, or `undefined` when it can select any
+ * (an `and` of nothing matches every event).
+ */
+const tagBound = <Reg extends SealedEventRegistry>(filter: FilterExpr<Reg>): ReadonlySet<string> | undefined => {
+	if (filter._tag === "LineageEventFilter") return new Set([filter.eventTag])
+	const parts = filter.filters.map(tagBound)
+	if (filter._tag === "FilterOr") {
+		const union = new Set<string>()
+		for (const part of parts) {
+			if (part === undefined) return undefined
+			for (const tag of part) union.add(tag)
+		}
+		return union
+	}
+	const bounded = parts.filter((part): part is ReadonlySet<string> => part !== undefined)
+	if (bounded.length === 0) return undefined
+	return new Set([...bounded[0]!].filter((tag) => bounded.every((part) => part.has(tag))))
+}
+
+/** The events a filter can select, in sequence order: its tags' lists, merged. */
+const candidates = <Reg extends SealedEventRegistry>(index: EventIndex, filter: FilterExpr<Reg>): Array<EventNode> => {
+	const bound = tagBound(filter)
+	if (bound === undefined) return [...index.inSequence]
+	const tags = [...bound]
+	const nodes = tags.flatMap((tag) => index.byTag.get(tag) ?? [])
+	if (tags.length > 1) nodes.sort((a, b) => a.sequenceNumber - b.sequenceNumber)
+	return nodes
+}
+
+/**
+ * What the matcher needs of a stored node. A node with backlinks but no
+ * materialised paths (a replicated event) gives none, so a role path matches
+ * it as path-free lineage rather than never.
+ */
+const matchable = (node: EventNode) => ({
+	id: node.id,
+	tag: node.tag,
+	occurredAt: DateTime.toEpochMillis(node.occurredAt),
+	payload: node.payload,
+	ancestors: node.flatIds,
+	...(Object.keys(node.backlinkPaths).length === 0 && Object.keys(node.backlinks).length > 0
+		? {}
+		: { backlinkPaths: node.backlinkPaths }),
+})
+
+/** A held node as the store-agnostic raw record, at its position in this store. */
+const rawOf = (node: EventNode, positionOf: (seq: number) => Position): RawEventRecord => ({
+	id: node.id,
+	tag: node.tag,
+	backlinks: node.backlinks,
+	position: positionOf(node.sequenceNumber),
+	occurredAt: node.occurredAt,
+	persistedAt: node.persistedAt,
+	ancestorClosure: node.flatIds,
+	rev: node.rev,
+})
+
+const decodeEventNode = <
+	Reg extends SealedEventRegistry,
+	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
+>(
+	registry: Reg,
+	node: EventNode,
+	positionOf: (seq: number) => Position
+): Result.Result<StoredEvent<Reg, Tag>, UndecodableEvent> =>
+	Result.map(
+		decodeStoredPayload(registry, {
+			id: node.id,
+			tag: node.tag,
+			sequenceNumber: node.sequenceNumber,
+			payload: node.payload,
+			rev: node.rev,
+		}),
+		(payload) => buildStoredEvent<Reg, Tag>(registry, rawOf(node, positionOf), payload)
+	)
+
+// ============================================================================
+// The store
+// ============================================================================
+
+export const make = <Reg extends SealedEventRegistry>(
+	eventRegistry: Reg,
+	options: KvStoreOptions
+) =>
+	Effect.gen(function* () {
+		const kv = options.store
+		const prefix = options.prefix ?? "causalog:"
+		const keys = keysFor(prefix)
+		const onMetric = options.onMetric
+		const localOnly = yield* resolveLocalOnlyTags(eventRegistry, options)
+
+		/** One call to the backing; a throw is a `PersistedStorageError`. */
+		const backing = <A>(what: string, f: () => A): Effect.Effect<A, PersistedStorageError> =>
+			Effect.try({ try: f, catch: (cause) => storageError(cause, `key-value store: ${what} failed`) })
+
+		/** Reports one metric of `op`, when `onMetric` is set. */
+		const emit = (op: KvStoreOp, startNanos: bigint, scanned: number, hits: number) =>
+			onMetric === undefined
+				? Effect.void
+				: Effect.gen(function* () {
+						const label = yield* resolveCallLabel
+						const end = yield* Clock.currentTimeNanos
+						const metric: KvStoreMetric = { op, label, ms: elapsedMs(startNanos, end), scanned, hits }
+						onMetric(metric)
+					})
+		const startClock = onMetric === undefined ? Effect.succeed(0n) : Clock.currentTimeNanos
+
+		// ------------------------------------------------------------
+		// Layout and identity
+		// ------------------------------------------------------------
+
+		const recorded = yield* backing("reading the layout", () => kv.get(keys.layout))
+		if (recorded !== undefined && Number(recorded) > KV_LAYOUT_VERSION) {
+			return yield* new StoreLayoutTooNew({ table: prefix, recorded: Number(recorded), known: KV_LAYOUT_VERSION })
+		}
+		if (recorded === undefined) yield* backing("writing the layout", () => kv.set(keys.layout, String(KV_LAYOUT_VERSION)))
+
+		const instanceId = yield* Effect.gen(function* () {
+			const held = yield* backing("reading the instance id", () => kv.get(keys.instance))
+			if (held !== undefined) return held
+			// Minted from the fiber's Random: no `crypto` global needed.
+			const bytes = yield* Effect.forEach(Array.from({ length: 16 }), () => Random.nextIntBetween(0, 255))
+			const minted = bytes.map((b) => b.toString(16).padStart(2, "0")).join("")
+			yield* backing("writing the instance id", () => kv.set(keys.instance, minted))
+			return minted
+		})
+		const positionOf = seqPositionFor(instanceId)
+		const boundsOf = (bounds: QueryBounds | undefined) => Effect.fromResult(sequenceBounds(bounds, instanceId))
+
+		// ------------------------------------------------------------
+		// The index, built from the backing
+		// ------------------------------------------------------------
+
+		const index = new EventIndex()
+		const buildStart = yield* startClock
+		const eventKeys = yield* backing("listing events", () => kv.keys(keys.eventPrefix))
+		for (const key of eventKeys) {
+			const raw = yield* backing("reading an event", () => kv.get(key))
+			if (raw === undefined) continue
+			const id = key.slice(keys.eventPrefix.length)
+			const node = yield* Effect.try({
+				try: () => decodeNode(id, raw),
+				catch: (cause) => storageError(cause, `key-value store: the record of ${id} is not an event`),
+			})
+			index.admit(node)
+		}
+		const counter = Number((yield* backing("reading the counter", () => kv.get(keys.next))) ?? "1")
+		if (Number.isFinite(counter) && counter > index.nextSequence) index.nextSequence = counter
+		yield* emit("INDEX_BUILD", buildStart, eventKeys.length, index.byId.size)
+
+		const pubsub = yield* PubSub.unbounded<Arrival>()
+		const latestSequenceNumber = Effect.sync(() => index.head)
+
+		/** Admits a node held in the backing, and tells subscribers when it is new here. */
+		const admit = (node: EventNode): boolean => {
+			if (!index.admit(node)) return false
+			PubSub.publishUnsafe(pubsub, { id: node.id, sequence: node.sequenceNumber })
+			return true
+		}
+
+		// Another handle over the same backing wrote or deleted an event: the
+		// index follows. This instance's own writes come through here too, and
+		// are already admitted or admitted next (`admit` is idempotent).
+		const stopListening = kv.listen((key) => {
+			if (!key.startsWith(keys.eventPrefix)) return
+			const id = key.slice(keys.eventPrefix.length)
+			try {
+				const raw = kv.get(key)
+				if (raw === undefined) index.remove(new Set([id]))
+				else if (!index.byId.has(id)) admit(decodeNode(id, raw))
+			} catch {
+				// A record this build cannot read stays out of the index until the store reopens.
+			}
+		})
+		yield* Effect.addFinalizer(() => Effect.sync(stopListening))
+
+		/** One writer at a time: an append's conflict check and its write, a deletion, an insert. */
+		const writePermit = yield* Semaphore.make(1)
+
+		/**
+		 * Writes `nodes` (parents first) and the counter, then admits them.
+		 * With `setMany`, all or nothing. Without, each event in order, then
+		 * the counter: a failure midway leaves a valid prefix (the events
+		 * written so far, each with its parents), which the index admits before
+		 * the write fails; a store opened later numbers after the prefix's
+		 * highest event (see `Layout.ts`).
+		 */
+		const writeNodes = (nodes: ReadonlyArray<EventNode>): Effect.Effect<void, PersistedStorageError> =>
+			Effect.suspend(() => {
+				if (nodes.length === 0) return Effect.void
+				const next = String(Math.max(...nodes.map((node) => node.sequenceNumber)) + 1)
+				const entries: Array<KeyValueEntry> = nodes.map((node) => [keys.event(node.id), encodeNode(node)])
+				const setMany = kv.setMany
+				if (setMany !== undefined) {
+					return backing("writing a chain", () => setMany([...entries, [keys.next, next]])).pipe(
+						Effect.tap(() => Effect.sync(() => nodes.forEach(admit)))
+					)
+				}
+				return Effect.forEach(
+					entries,
+					([key, value], i) =>
+						backing("writing an event", () => kv.set(key, value)).pipe(
+							Effect.tap(() => Effect.sync(() => admit(nodes[i]!)))
+						),
+					{ discard: true }
+				).pipe(Effect.andThen(backing("writing the counter", () => kv.set(keys.next, next))))
+			}).pipe(
+				Effect.tap(() =>
+					onMetric === undefined
+						? Effect.void
+						: Effect.flatMap(startClock, (start) => emit("PUBLISH", start, 0, nodes.length))
+				)
+			)
+
+		// ------------------------------------------------------------
+		// Reads
+		// ------------------------------------------------------------
+
+		const matching = <R extends Reg>(
+			filter: FilterExpr<R>,
+			maxSequenceNumber?: number,
+			fromSequenceNumber?: number
+		): Effect.Effect<{ readonly nodes: ReadonlyArray<EventNode>; readonly scanned: number }, PersistedStorageError> =>
+			Effect.try({
+				try: () => {
+					const matcher = filterMatcher(filter)
+					const pool = candidates(index, filter)
+					const nodes = pool.filter(
+						(node) =>
+							(fromSequenceNumber === undefined || node.sequenceNumber >= fromSequenceNumber) &&
+							(maxSequenceNumber === undefined || node.sequenceNumber <= maxSequenceNumber) &&
+							matcher(matchable(node))
+					)
+					return { nodes, scanned: pool.length }
+				},
+				catch: (cause) => storageError(cause, String(cause)),
+			})
+
+		const toStoredEvent = <R extends Reg, T extends keyof R["events"] & string>(
+			node: EventNode
+		): Effect.Effect<StoredEvent<R, T>> =>
+			Result.match(decodeEventNode<R, T>(eventRegistry as never, node, positionOf), {
+				onSuccess: Effect.succeed,
+				onFailure: (undecodable) => Effect.die(undecodable.toDefect()),
+			})
+
+		const decodeOrReport = <T extends string>(node: EventNode, onUndecodable: OnUndecodable | undefined) =>
+			reportUndecodable(decodeEventNode<Reg, T & keyof Reg["events"] & string>(eventRegistry, node, positionOf), onUndecodable)
+
+		/** The stored event as is: added backlinks not yet derived. */
+		const getByIdRaw = <R extends Reg, T extends keyof R["events"] & string>(
+			id: string
+		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | PersistedStorageError> =>
+			Effect.suspend(() => {
+				const node = index.byId.get(id)
+				return node === undefined ? Effect.fail(new EventNotFoundError({ id })) : toStoredEvent<R, T>(node)
+			})
+
+		// Added backlinks (EventRegistry.addBacklink) are derived at read time
+		// for events stored before them, from their causal past only.
+		const migrator = yield* makeBacklinkMigrator(eventRegistry, { fetchRaw: (id) => getByIdRaw(id) })
+
+		const getById = <R extends Reg, T extends keyof R["events"] & string>(
+			id: string
+		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | PersistedStorageError> =>
+			getByIdRaw<R, T>(id).pipe(Effect.flatMap((node) => migrator.apply(node)))
+
+		/** Stored events as rule checking reads them: added backlinks derived. */
+		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
+			node: (id) =>
+				getById(id).pipe(
+					Effect.map((node) => ({
+						id,
+						tag: node.tag,
+						backlinks: presentBacklinks(node.parents),
+						backlinkPaths: index.byId.get(id)?.backlinkPaths ?? {},
+						ancestorClosure: node.ancestors,
+					}))
+				),
+			withTag: (ids, tag) => Effect.sync(() => ids.filter((id) => index.byId.get(id)?.tag === tag)),
+		}
+
+		/** A decoding read within inclusive sequence bounds: the store's own reads. */
+		const querySeq = <R extends Reg, T extends keyof R["events"] & string, F extends FilterExpr<R, T>>(
+			filter: F,
+			maxSequenceNumber?: number,
+			fromSequenceNumber?: number,
+			readOptions?: QueryOptions,
+			op: KvStoreOp = "QUERY_STREAM"
+		): Effect.Effect<Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, PersistedStorageError>, PersistedStorageError> =>
+			Effect.gen(function* () {
+				const start = yield* startClock
+				const { nodes, scanned } = yield* matching(filter, maxSequenceNumber, fromSequenceNumber)
+				yield* emit(op, start, scanned, nodes.length)
+				return Stream.fromIterable(nodes).pipe(
+					// A node that does not decode is reported and skipped when the
+					// caller asks (`onUndecodable`); otherwise the read dies with
+					// `StoredPayloadUndecodable`.
+					Stream.mapEffect((node) => decodeOrReport<TagsOfFilter<F>>(node, readOptions?.onUndecodable)),
+					Stream.filterMap(Filter.fromPredicateOption((node) => node)),
+					Stream.mapEffect(migrator.apply)
+				) as Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, PersistedStorageError>
+			})
+
+		// One implementation of the unbounded and the bounded read; only the
+		// bounded read fails with `PositionFromAnotherInstance`.
+		const queryDecoded = <R extends Reg, T extends keyof R["events"] & string, F extends FilterExpr<R, T>>(
+			filter: F,
+			bounds?: QueryBounds,
+			readOptions?: QueryOptions
+		) => boundsOf(bounds).pipe(Effect.flatMap(({ to, from }) => querySeq<R, T, F>(filter, to, from, readOptions)))
+
+		/** The events as stored: no payload decode, no backlink derivation. */
+		const queryEncoded = <R extends Reg, T extends keyof R["events"] & string, F extends FilterExpr<R, T>>(
+			filter: F,
+			bounds?: QueryBounds
+		): Effect.Effect<
+			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, PersistedStorageError>,
+			PersistedStorageError | PositionFromAnotherInstance
+		> =>
+			Effect.gen(function* () {
+				const { to, from } = yield* boundsOf(bounds)
+				const start = yield* startClock
+				const { nodes, scanned } = yield* matching(filter, to, from)
+				yield* emit("QUERY_STREAM", start, scanned, nodes.length)
+				return Stream.fromIterable(nodes).pipe(
+					Stream.map((node) => buildEncodedEventNode<TagsOfFilter<F>>(rawOf(node, positionOf), node.payload))
+				)
+			})
+
+		const countMatching = (<R extends Reg, T extends keyof R["events"] & string, F extends FilterExpr<R, T>>(
+			filter: F,
+			bounds?: QueryBounds
+		): Effect.Effect<number, PersistedStorageError | PositionFromAnotherInstance> =>
+			Effect.gen(function* () {
+				const { to, from } = yield* boundsOf(bounds)
+				const start = yield* startClock
+				const { nodes, scanned } = yield* matching(filter, to, from)
+				yield* emit("QUERY_COUNT", start, scanned, nodes.length)
+				return nodes.length
+			})) as EventStoreService["count"]
+
+		/** The head: its value when first pulled, then each new value. */
+		const headChanges: Stream.Stream<number, PersistedStorageError> = Stream.unwrap(
+			Effect.gen(function* () {
+				// Attach, then read: a write in between repeats a value, never loses one.
+				const subscription = yield* PubSub.subscribe(pubsub)
+				const current = yield* latestSequenceNumber
+				return Stream.make(current).pipe(
+					Stream.concat(Stream.fromSubscription(subscription).pipe(Stream.map(() => index.head)))
+				)
+			})
+		)
+
+		const subscribe = <R extends Reg, T extends keyof R["events"] & string, Filters extends FilterExpr<R, T>>(
+			filter: Filters,
+			options?: SubscribeOptions
+		) =>
+			Effect.gen(function* () {
+				// Attach, THEN read the cutoff. At or below the cutoff comes from the
+				// backlog, above it from the subscription: no gap, no overlap.
+				const subscription = yield* PubSub.subscribe(pubsub)
+				const cutoff = yield* latestSequenceNumber
+				const start = sequenceStart(options?.from, instanceId, cutoff)
+				const until = options?.until
+				const untilHeld = until !== undefined && index.byId.has(until)
+				const matcher = filterMatcher(filter)
+
+				const backlog =
+					start >= cutoff
+						? Stream.empty
+						: Stream.unwrap(querySeq(filter, cutoff, start + 1, { onUndecodable: options?.onUndecodable }, "SUBSCRIBE"))
+
+				const notified = Stream.fromEffectRepeat(PubSub.take(subscription)).pipe(
+					Stream.filter((arrival) => arrival.sequence > cutoff)
+				)
+				const bounded = until === undefined ? notified : Stream.takeUntil(notified, (arrival) => arrival.id === until)
+				const live = untilHeld
+					? Stream.empty
+					: bounded.pipe(
+							Stream.map((arrival) => Option.fromNullishOr(index.byId.get(arrival.id))),
+							Stream.filterMap(Filter.fromPredicateOption((node) => node)),
+							Stream.filterEffect((node) =>
+								Effect.try({ try: () => matcher(matchable(node)), catch: (cause) => storageError(cause, String(cause)) })
+							),
+							Stream.mapEffect((node) => decodeOrReport<TagsOfFilter<Filters>>(node, options?.onUndecodable)),
+							Stream.filterMap(Filter.fromPredicateOption((node) => node)),
+							Stream.mapEffect(migrator.apply)
+						)
+
+				return Stream.concat(backlog, live).pipe(
+					Stream.map((event) => ({ event, position: event.stored.position }))
+				)
+			})
+
+		const captureContext = function <const F extends Record<string, FilterExpr<Reg>>>(
+			filters: F,
+			options?: CaptureOptions<F>
+		): Effect.Effect<ReadContext<Reg, F>, PersistedStorageError, never> {
+			return Effect.gen(function* () {
+				const maxSeq = yield* latestSequenceNumber
+				// TS limitation: `Object.entries`/`Object.fromEntries` drop the
+				// record's keys, so the per-key stream types are restated.
+				const streams = (yield* Effect.all(
+					Object.fromEntries(Object.entries(filters).map(([key, filter]) => [key, querySeq(filter, maxSeq, 0)]))
+				)) as ReadContext<Reg, F>["streams"]
+				return {
+					streams,
+					at: positionOf(maxSeq),
+					filters,
+					...(options?.advisory === undefined ? {} : { advisory: options.advisory }),
+				}
+			})
+		}
+
+		// ------------------------------------------------------------
+		// Append
+		// ------------------------------------------------------------
+
+		/**
+		 * Fails when an event one of the context's pinned filters would have
+		 * read landed after its snapshot (`at`). The chain's own ids are left
+		 * out, so a retry of an append that already landed does not conflict
+		 * with itself.
+		 */
+		const checkConflicts = <F extends Record<string, FilterExpr<Reg>>>(
+			context: ReadContext<Reg, F>,
+			chainIds: ReadonlySet<string>
+		): Effect.Effect<void, OptimisticLockError | PositionFromAnotherInstance> => {
+			const at = positionSequence(context.at, instanceId)
+			if (at._tag === "Failure") return Effect.fail(at.failure)
+			const atSequence = at.success
+			const latest = pinnedFilters<Reg>(context)
+				.flatMap((filter) => {
+					const matches = filterMatcher(filter)
+					return candidates(index, filter).filter(
+						(node) => node.sequenceNumber > atSequence && !chainIds.has(node.id) && matches(matchable(node))
+					)
+				})
+				.reduce((max, node) => Math.max(max, node.sequenceNumber), 0)
+			return latest > 0
+				? Effect.fail(new OptimisticLockError({ expectedSequence: atSequence, actualSequence: latest }))
+				: Effect.void
+		}
+
+		const append = <Defined extends Record<string, string>, Required extends Record<string, string>>(
+			chain: AppendableChain<SealedEventRegistry, Defined, Required>,
+			options?: AppendOptions
+		): Effect.Effect<AppendResult<SealedEventRegistry, Defined>, AppendError> =>
+			Effect.gen(function* () {
+				const start = yield* startClock
+				const now = yield* DateTime.now
+				const context = options?.validatedAgainst as ReadContext<Reg> | undefined
+				const conflicts = (ids: ReadonlyArray<string>) =>
+					context === undefined ? Effect.void : checkConflicts(context, new Set(ids))
+				const { events, ids: byName } = yield* planAppend(eventRegistry, chain, {
+					now,
+					seed: options?.seed,
+					// Checked early so a stale context is reported before the chain's
+					// other faults; the check that decides runs again under the permit.
+					checkConflicts: conflicts,
+					parents: (parentIds) =>
+						Effect.sync(
+							() =>
+								new Map(
+									parentIds.flatMap((id) => {
+										const stored = index.byId.get(id)
+										return stored === undefined
+											? []
+											: [[id, { tag: stored.tag, flatIds: stored.flatIds, backlinkPaths: stored.backlinkPaths }] as const]
+									})
+								)
+						),
+					backlinkPaths: true,
+					derivePending: migrator.derivePending,
+					agreements: agreementReader,
+				})
+				const ids = events.map((event) => event.id)
+
+				// Under the permit: the conflict check, then the write. An id
+				// already held is the same event by construction: skipped, no
+				// number consumed.
+				const { appended, lastSeq } = yield* writePermit.withPermits(1)(
+					Effect.gen(function* () {
+						yield* conflicts(ids)
+						const written: Array<EventNode> = []
+						const chainSequences: Array<number> = []
+						let nextSequence = index.nextSequence
+						for (const event of events) {
+							const existing = index.byId.get(event.id) ?? written.find((node) => node.id === event.id)
+							if (existing !== undefined) {
+								chainSequences.push(existing.sequenceNumber)
+								continue
+							}
+							const node: EventNode = {
+								id: event.id,
+								tag: event.tag,
+								payload: event.encodedPayload,
+								backlinks: event.backlinks,
+								flatIds: event.ancestorClosure,
+								backlinkPaths: event.backlinkPaths,
+								sequenceNumber: nextSequence++,
+								occurredAt: event.occurredAt,
+								persistedAt: now,
+								rev: event.rev,
+								isReplicated: false,
+								isSynced: false,
+							}
+							written.push(node)
+							chainSequences.push(node.sequenceNumber)
+						}
+						yield* writeNodes(written)
+						return {
+							appended: written.map((node) => node.id),
+							lastSeq: chainSequences.length > 0 ? Math.max(...chainSequences) : index.head,
+						}
+					})
+				)
+				yield* emit("APPEND", start, 0, appended.length)
+
+				// Event ids are content-addressed strings; the brand is compile-time only.
+				return {
+					all: ids as unknown as ReadonlyArray<DistributedEventIdBrand<string>>,
+					ids: byName as { readonly [K in keyof Defined & string]: DistributedEventIdBrand<Defined[K]> },
+					appended: appended as unknown as ReadonlyArray<DistributedEventIdBrand<string>>,
+					position: positionOf(lastSeq),
+				} as AppendResult<SealedEventRegistry, Defined>
+			})
+
+		// ------------------------------------------------------------
+		// Replicated events (SyncInbox)
+		// ------------------------------------------------------------
+
+		/**
+		 * Inserts a replicated event: `checkReplicated` over the stored parents,
+		 * then the write, unless the event is already held.
+		 */
+		const insertReplicatedEvent = (
+			event: Parameters<StoreInstance["insertReplicatedEvent"]>[0]
+		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+			Effect.gen(function* () {
+				const now = yield* DateTime.now
+				const parents = new Map<string, ReplicatedParent>()
+				for (const parentId of Object.values(event.backlinks as Record<string, string>)) {
+					const parent = index.byId.get(parentId)
+					if (parent !== undefined) parents.set(parentId, { tag: parent.tag, flatIds: parent.flatIds })
+				}
+				const derived = checkReplicated(eventRegistry, event, parents)
+				if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
+				yield* writePermit.withPermits(1)(
+					Effect.suspend(() =>
+						index.byId.has(event.id)
+							? Effect.void
+							: writeNodes([
+									{
+										id: event.id,
+										tag: event.tag,
+										payload: event.payload,
+										backlinks: event.backlinks as Record<string, string>,
+										flatIds: derived.success,
+										backlinkPaths: {},
+										sequenceNumber: index.nextSequence,
+										occurredAt: event.occurredAt,
+										persistedAt: event.persistedAt ?? now,
+										rev: event.rev,
+										isReplicated: true,
+										isSynced: true,
+									},
+								])
+					)
+				)
+			})
+
+		const replicateFromRemote = (eventId: string) =>
+			replicateShared(
+				{
+					has: (id) =>
+						Effect.sync(() =>
+							Option.map(
+								Option.fromNullishOr(index.byId.get(id)),
+								(node) =>
+									({
+										id: node.id,
+										tag: node.tag,
+										payload: node.payload,
+										occurredAt: node.occurredAt,
+										persistedAt: node.persistedAt,
+										backlinks: node.backlinks,
+										...(node.rev === undefined ? {} : { rev: node.rev }),
+									}) as Parameters<StoreInstance["insertReplicatedEvent"]>[0]
+							)
+						),
+					insertReplicated: insertReplicatedEvent,
+				},
+				eventId
+			)
+
+		// ------------------------------------------------------------
+		// Deletion (Prunable)
+		// ------------------------------------------------------------
+
+		/**
+		 * Checked and deleted under the permit. The keys go descendants first
+		 * (`descendantsFirst`), so a failure midway leaves no event whose parent
+		 * is gone; the events deleted by then leave the index before the call
+		 * fails.
+		 */
+		const deleteEvents = (eventIds: ReadonlyArray<string>): Effect.Effect<number, EventDeletionRefused | PersistedStorageError> =>
+			writePermit.withPermits(1)(
+				Effect.gen(function* () {
+					const start = yield* startClock
+					const deleting = new Set(eventIds)
+					const found = [...deleting].flatMap((id) => {
+						const node = index.byId.get(id)
+						return node === undefined ? [] : [node]
+					})
+					const withDescendants = new Set(
+						index.inSequence
+							.filter((node) => !deleting.has(node.id))
+							.flatMap((node) => node.flatIds.filter((id) => deleting.has(id)))
+					)
+					const refusal = refusalOf(
+						found.map((node) => ({ id: node.id, tag: node.tag, pending: isPending(node, localOnly) })),
+						withDescendants
+					)
+					if (refusal !== null) return yield* Effect.fail(refusal)
+					const deleted = new Set<string>()
+					yield* Effect.forEach(
+						descendantsFirst(found),
+						(node) =>
+							backing("deleting an event", () => kv.delete(keys.event(node.id))).pipe(
+								Effect.tap(() => Effect.sync(() => deleted.add(node.id)))
+							),
+						{ discard: true }
+					).pipe(Effect.ensuring(Effect.sync(() => index.remove(deleted))))
+					yield* emit("DELETE", start, index.inSequence.length, found.length)
+					return found.length
+				})
+			)
+
+		/** The sync queue and sync status are not this store's yet: its layer provides neither. */
+		const notProvided = (member: string) =>
+			Effect.die(new Error(`@causalog/kv: ${member} is not provided by this store's layer`))
+
+		const instance: StoreInstance = {
+			registry: eventRegistry,
+			layout: { version: KV_LAYOUT_VERSION, idFormat: ID_FORMAT_VERSION },
+			head: { current: latestSequenceNumber, changes: headChanges },
+			getById: getByIdWithTag(getById),
+			query: queryOf(queryDecoded, queryEncoded),
+			count: countMatching,
+			subscribe,
+			captureContext,
+			append,
+			insertReplicatedEvent,
+			replicateFromRemote,
+			deleteEvents,
+			getPendingChains: () => notProvided("getPendingChains"),
+			recordSyncOutcome: () => notProvided("recordSyncOutcome"),
+			syncProgress: () => notProvided("syncProgress"),
+		}
+		return instance
+	}).pipe(Effect.withSpan("causalog.kv.client.make", { root: true }))

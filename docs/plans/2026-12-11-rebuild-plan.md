@@ -1209,6 +1209,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** L · **depends on** T28, T29, T46 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Review round 2:** Rebuilds the store KV00 removed (DR-15), on the 0.1 contract, passing the testing package's conformance suite; the old body's fixes are its requirements.
+- **First half done in PR114** ([#151](https://github.com/hzmmohamed/causalog/pull/151)): `packages/kv`, published as `@causalog/kv`. The `ListenableKeyValueStore` port (get, set, optional all-or-nothing `setMany`, delete, keys by prefix, a change listener) and `ListenableKeyValueStore.memory()`. The store: one record per event (`event:<id>`, the commit), a counter, the layout version and instance id in meta keys (`StoreLayoutTooNew`), and an index built on open and kept current from the listener. Append on the shared plan, with a chain written in one `setMany` (parents-first single writes without it, leaving a valid prefix); `Sequenced`, `Prunable` (descendants first) and `SyncInbox`; the old store's metrics. `Kv.layer(registry, { store, ... })` passes the conformance suite, with skips only from its capability type and no `it.fails` marks. Second half (`SyncQueue`, `SyncStatus`, the counters, `oldestPendingAt`): PR123.
 
 #### T50. Negating events are never pruned or evicted while their target is held; the law
 

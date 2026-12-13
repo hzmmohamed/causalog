@@ -1,5 +1,5 @@
 /**
- * The store kit: what the store packages (`@causalog/postgres`, `@causalog/sqlite`) need
+ * The store kit: what the store packages (`@causalog/postgres`, `@causalog/sqlite`, `@causalog/kv`) need
  * from the core beyond its root and `./store` entries (T44a), what @causalog/testing's conformance
  * suite and laws need besides (T47), and the command and query plumbing the Api package and the testing
  * package read (the type helpers over a model's commands, the query registry, the error catalogue; AE10).
@@ -24,7 +24,7 @@ export type { RawEventRecord } from "../Event.js"
 export { deprecationOf } from "../EventRegistry.js"
 export type { DeprecationInfo } from "../EventRegistry.js"
 export type { EventChain, PersistedEvent } from "../EventChain.js"
-export { refusalOf } from "../EventDeletion.js"
+export { descendantsFirst, refusalOf } from "../EventDeletion.js"
 export { isCanonicalValue, toWireEventId } from "../EventHash.js"
 export { coreOf, getByIdWithTag, queryOf } from "../EventStore.js"
 export type { AppendableChain, AppendError, AppendOptions } from "../EventStore.js"

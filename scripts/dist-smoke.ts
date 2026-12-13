@@ -8,8 +8,9 @@
  *    in a fresh Node process inside the package (so `causalog/...` resolves through `exports`).
  * 2. In each format, an append against a stale context on the memory store fails with an error that is
  *    `instanceof` the root entry's `OptimisticLockError`: shared classes exist once across entry points.
- * 3. The built @causalog/sqlite (T44a), loaded the same two ways from its own package directory, fails a
- *    stale append with the core's own `OptimisticLockError`: a store package uses the core's classes, not copies.
+ * 3. The built @causalog/sqlite (T44a) and @causalog/kv (T31), each loaded the same two ways from its own
+ *    package directory, fail a stale append with the core's own `OptimisticLockError`: a store package uses the
+ *    core's classes, not copies.
  * 4. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile.
  *
@@ -22,8 +23,8 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const pkgDir = join(root, "packages", "causalog");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
-if (!existsSync(join(pkgDir, "dist", "index.js")) || !existsSync(join(root, "packages", "sqlite", "dist", "index.js"))) {
-	console.error("dist-smoke: packages/causalog/dist or packages/sqlite/dist is missing; run `pnpm build` first");
+if (["causalog", "sqlite", "kv"].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
+	console.error("dist-smoke: packages/causalog/dist, packages/sqlite/dist or packages/kv/dist is missing; run `pnpm build` first");
 	process.exit(1);
 }
 
@@ -57,13 +58,11 @@ if (!(failure instanceof OptimisticLockError))
 console.log("  " + specifiers.length + " entries load; the memory store throws the root's OptimisticLockError")
 `;
 
-/** The SQLite store package's scenario: its failure is the core's class (one copy of the core across packages). */
-const sqliteDir = join(root, "packages", "sqlite");
-const storeScenario = (load: string) => `
+/** A store package's scenario: its failure is the core's class (one copy of the core across packages). */
+const staleAppend = (load: string, name: string, imports: string, layer: string) => `
 const { Registry, EventStore, OptimisticLockError } = ${load}("causalog")
 const { DraftEventChain, makeLineageEventFilter } = ${load}("causalog/store")
-const { Sqlite } = ${load}("@causalog/sqlite")
-const { SqliteClient } = ${load}("@effect/sql-sqlite-node")
+${imports}
 const { Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
 const note = (text) => DraftEventChain.create(registry).add({ tag: "Note", payload: { text }, backlinks: {} })
@@ -73,12 +72,35 @@ const program = Effect.gen(function* () {
 	yield* store.append(note("first"))
 	return yield* Effect.flip(store.append(note("second"), { validatedAgainst: context }))
 })
-const layer = Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
-const failure = await Effect.runPromise(program.pipe(Effect.provide(layer)))
+const failure = await Effect.runPromise(program.pipe(Effect.provide(${layer})))
 if (!(failure instanceof OptimisticLockError))
-	throw new Error("the SQLite store's failure is not the core's OptimisticLockError: " + String(failure?._tag))
-console.log("  @causalog/sqlite throws the core's OptimisticLockError")
+	throw new Error("the ${name} store's failure is not the core's OptimisticLockError: " + String(failure?._tag))
+console.log("  ${name} throws the core's OptimisticLockError")
 `;
+
+/** The store packages: each loaded from its own directory. */
+const stores = [
+	{
+		dir: join(root, "packages", "sqlite"),
+		scenario: (load: string) =>
+			staleAppend(
+				load,
+				"@causalog/sqlite",
+				`const { Sqlite } = ${load}("@causalog/sqlite")\nconst { SqliteClient } = ${load}("@effect/sql-sqlite-node")`,
+				`Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))`
+			),
+	},
+	{
+		dir: join(root, "packages", "kv"),
+		scenario: (load: string) =>
+			staleAppend(
+				load,
+				"@causalog/kv",
+				`const { Kv, ListenableKeyValueStore } = ${load}("@causalog/kv")`,
+				`Kv.layer(registry, { store: ListenableKeyValueStore.memory() })`
+			),
+	},
+];
 
 const run = (format: "esm" | "cjs") => {
 	console.log(`${format}:`);
@@ -88,14 +110,16 @@ const run = (format: "esm" | "cjs") => {
 			: `(async () => {${scenario("require")}})().catch((e) => { console.error(e); process.exit(1) })`;
 	const args = format === "esm" ? ["--input-type=module", "-e", body] : ["--input-type=commonjs", "-e", body];
 	execFileSync(process.execPath, args, { cwd: pkgDir, stdio: "inherit" });
-	const storeBody =
-		format === "esm"
-			? storeScenario("await import")
-			: `(async () => {${storeScenario("require")}})().catch((e) => { console.error(e); process.exit(1) })`;
-	execFileSync(process.execPath, [format === "esm" ? "--input-type=module" : "--input-type=commonjs", "-e", storeBody], {
-		cwd: sqliteDir,
-		stdio: "inherit",
-	});
+	for (const store of stores) {
+		const storeBody =
+			format === "esm"
+				? store.scenario("await import")
+				: `(async () => {${store.scenario("require")}})().catch((e) => { console.error(e); process.exit(1) })`;
+		execFileSync(process.execPath, [format === "esm" ? "--input-type=module" : "--input-type=commonjs", "-e", storeBody], {
+			cwd: store.dir,
+			stdio: "inherit",
+		});
+	}
 };
 
 try {
