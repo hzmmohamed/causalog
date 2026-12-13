@@ -59,18 +59,18 @@ const rpcNamed = (tag: string): Rpc.AnyWithProps => {
 	return rpc
 }
 
-const payloadCodec = (tag: string) => Schema.toCodecJson(rpcNamed(tag).payloadSchema)
-const exitCodec = (tag: string) => Schema.toCodecJson(Rpc.exitSchema(rpcNamed(tag)))
+/** The JSON codecs the RPC layer uses on the wire, untyped: a session names its RPC by string. */
+type WireCodec = Schema.Codec<unknown, unknown>
+const payloadCodec = (tag: string) => Schema.toCodecJson(rpcNamed(tag).payloadSchema) as unknown as WireCodec
+const exitCodec = (tag: string) => Schema.toCodecJson(Rpc.exitSchema(rpcNamed(tag))) as unknown as WireCodec
 
 /** Decodes a recorded request with the current code's payload schema (throws when it no longer reads). */
 export const decodeRequest = (exchange: Pick<Exchange, "rpc" | "request">): unknown =>
-	Schema.decodeUnknownSync(payloadCodec(exchange.rpc) as Schema.Codec<unknown, unknown>)(exchange.request)
+	Schema.decodeUnknownSync(payloadCodec(exchange.rpc))(exchange.request)
 
 /** Decodes a recorded response with the current code's exit schema (throws when it no longer reads). */
 export const decodeResponse = (exchange: Pick<Exchange, "rpc" | "response">): Exit.Exit<unknown, unknown> =>
-	Schema.decodeUnknownSync(exitCodec(exchange.rpc) as Schema.Codec<Exit.Exit<unknown, unknown>, unknown>)(
-		exchange.response
-	)
+	Schema.decodeUnknownSync(exitCodec(exchange.rpc))(exchange.response) as Exit.Exit<unknown, unknown>
 
 const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
 	Effect.provideService(effect, CurrentUserTag, new CurrentUser({ sub: "recorded-device" }))

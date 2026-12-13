@@ -90,7 +90,7 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 			{
 				rpc: "FetchEvent",
 				headers: v,
-				request: { eventId: toWireEventId(hashEvent({ tag: "MemberRegistered", request: { name: "Nobody" }, occurredAt: at, backlinks: {} })) },
+				request: { eventId: toWireEventId(hashEvent({ tag: "MemberRegistered", payload: { name: "Nobody" }, occurredAt: at, backlinks: {} })) },
 			},
 		],
 	},
