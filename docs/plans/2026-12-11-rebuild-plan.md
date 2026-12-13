@@ -1639,7 +1639,7 @@ Decisions: DR-30 to DR-33.
 
 - **Milestone** 0.3, **pulled forward** (owner, 2026-12-13: the QL batch starts now, ahead of 0.1's close, with the 0.3 todos it needs: T36a, Q06, T37, T38) · **size** M · **depends on** —; DR-74 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3, §6
 - The reducer set, its laws, SQL per store, intent and witness per reducer, the `Option` rule, how `groupBy` keys meet T36a's creating-event rule, and the GQL pattern form of sources (§3.7). Written beside T36a, which reads it.
-- **Done in** [`architecture/reducers.md`](../architecture/reducers.md) (PR pending owner acceptance): the kit's signatures type-checked against `Registry.define` with `tsgo` and `tsc`; law, triple, witness, SQL per store and intent per reducer; `exclude` kept warm as two insert-once tables rather than a causal delete (a child's `occurredAt` may precede its parent's); `groupBy` keys meet the creating-event rule by construction; what T36a is asked for (§5.5); every company query printed as a GQL pattern; DR-75 to DR-77 proposed.
+- **Done in** [`architecture/reducers.md`](../architecture/reducers.md) (#135; QL01 closes on owner acceptance): the kit's signatures type-checked against `Registry.define` with `tsgo` and `tsc`; law, triple, witness, SQL per store and intent per reducer; `exclude` kept warm as two insert-once tables rather than a causal delete (a child's `occurredAt` may precede its parent's); `groupBy` keys meet the creating-event rule by construction; what T36a is asked for (§5.5); every company query printed as a GQL pattern; DR-75 to DR-77 proposed.
 
 #### QL04. Type cost of reducer records and effect-qb tables
 
