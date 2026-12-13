@@ -166,6 +166,7 @@ export const syncQueueOf = (store: SyncQueue["Service"]): SyncQueue["Service"] =
 export const syncInboxOf = (store: SyncInbox["Service"]): SyncInbox["Service"] => ({
 	replicateFromRemote: store.replicateFromRemote,
 	insertReplicatedEvent: store.insertReplicatedEvent,
+	insertReplicatedEvents: store.insertReplicatedEvents,
 })
 
 /** The {@link SyncStatus} service of a store instance. */

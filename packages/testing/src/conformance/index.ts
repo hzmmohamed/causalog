@@ -93,6 +93,7 @@ const describeCapabilities = (subject: ConformanceStore) =>
 					"deleteEvents",
 					"replicateFromRemote",
 					"insertReplicatedEvent",
+					"insertReplicatedEvents",
 					"getPendingLocalEvents",
 					"getPendingChains",
 					"markEventsSynced",

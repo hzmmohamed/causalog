@@ -2,7 +2,7 @@
  * The Postgres store's sync ports: replicated inserts, the sync-status side
  * table (`trackPending`), pending chains, sync progress and event deletion.
  */
-import { backlinkIdsOf, buildPendingChains, checkReplicated, closeOverPendingAncestors, HubCommitTokenSchema, isPending, lacksMigratedKey, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
+import { backlinkIdsOf, buildPendingChains, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, lacksMigratedKey, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
 import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
@@ -38,104 +38,134 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	// ================================================================
 
 	/**
-	 * Insert a replicated event (from another store), deriving its
-	 * ancestor closure from the parents rather than accepting the
-	 * sender's; its parents must be stored and of the backlinks' tags.
-	 * Replicated events never get a sync-status sidecar row: they are
-	 * not locally originated, so they are never pending sync to remotes.
+	 * Insert a chain of replicated events (from another store) in one
+	 * transaction: one advisory lock, one read of every distinct parent id,
+	 * one multi-row insert and one commit (SC01). Each event's ancestor
+	 * closure is derived from its parents (earlier events of the chain or
+	 * stored ones), never accepted from the sender; its parents must be held
+	 * and of the backlinks' tags. The first event that fails those checks
+	 * fails the call and nothing of the chain is stored. Replicated events
+	 * never get a sync-status sidecar row: they are not locally originated,
+	 * so they are never pending sync to remotes.
 	 *
-	 * The push path already recomputed server-side (see `SyncServer`); this
-	 * closes the same gap on the *pull* path, which matters the moment a
-	 * peer rather than an authoritative hub is on the other end.
+	 * The append lock is held for the whole batch, so callers bound it: the
+	 * hub passes at most `maxEventsPerBatch` (500) events per call.
 	 */
+	const insertReplicatedEvents = (
+		events: ReadonlyArray<FetchEventResponse>
+	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+		events.length === 0
+			? Effect.void
+			: Effect.gen(function* () {
+					// The same lock as `append`: replicated inserts also commit in
+					// sequence_number order, so no checkpoint overtakes them.
+					yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`causalog.append:${table}`}))`.withoutTransform.pipe(
+						Effect.mapError(
+							(e) =>
+								new PersistedStorageError({
+									message: describeSqlError(e),
+									cause: e,
+								})
+						)
+					)
+
+					const now = yield* DateTime.now
+
+					const parentIds = parentIdsOf(events)
+					// `tag` rides along with `flat_ids` in the same batched lookup — one
+					// query for every distinct parent id of the chain — so the tag
+					// check costs nothing extra. In-chain parents resolve from the
+					// chain itself (`checkReplicatedChain`).
+					const parentRows =
+						parentIds.length === 0
+							? []
+							: yield* sql<{
+									id: string
+									tag: string
+									flat_ids: ReadonlyArray<string>
+								}>`
+									SELECT id, tag, flat_ids FROM ${sql(table)}
+									WHERE id IN ${sql.in([...parentIds])}
+								`.pipe(
+									Effect.mapError(
+										(e) =>
+											new PersistedStorageError({
+												message: describeSqlError(e),
+												cause: e,
+											})
+									)
+								)
+
+					// Checked before the "already held" shortcut (`ON CONFLICT DO NOTHING`).
+					const derived = checkReplicatedChain(
+						eventRegistry,
+						events,
+						new Map(
+							parentRows.map((row): [string, ReplicatedParent] => [
+								row.id,
+								{ tag: row.tag, flatIds: row.flat_ids },
+							])
+						)
+					)
+					if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
+					const closures = derived.success
+
+					// One row per id: a chain that names an event twice inserts it once.
+					const seen = new Set<string>()
+					const rows = events.flatMap((event, i) => {
+						if (seen.has(event.id)) return []
+						seen.add(event.id)
+						return [
+							{
+								id: event.id,
+								tag: event.tag,
+								payload: JSON.stringify(event.payload),
+								backlinks: JSON.stringify(event.backlinks),
+								flat_ids: JSON.stringify(closures[i]),
+								occurred_at: DateTime.formatIso(event.occurredAt),
+								persisted_at: DateTime.formatIso(event.persistedAt ?? now),
+								synced_at: DateTime.formatIso(now),
+								rev: event.rev ?? null,
+							},
+						]
+					})
+					if (!Arr.isReadonlyArrayNonEmpty(rows)) return
+					yield* sql`
+						INSERT INTO ${sql(table)} ${sql.insert(
+							rows as unknown as Arr.NonEmptyReadonlyArray<Record<string, unknown>>
+						)}
+						ON CONFLICT (id) DO NOTHING
+					`.withoutTransform.pipe(
+						Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+					)
+				}).pipe(
+					sql.withTransaction,
+					Effect.catchTag("SqlError", (e) =>
+						Effect.fail(
+							new PersistedStorageError({
+								message: describeSqlError(e),
+								cause: e,
+							})
+						)
+					),
+					Effect.tap(() => {
+						const migrating = events
+							.filter((event) =>
+								lacksMigratedKey(eventRegistry, event.tag, event.backlinks as Record<string, string>)
+							)
+							.map((event) => event.id)
+						return migrating.length > 0 ? materialiseMigrations([...new Set(migrating)]) : Effect.void
+					}),
+					Effect.withSpan("postgres_eventstore.insert_replicated_events", {
+						attributes: { "event.count": events.length },
+					})
+				)
+
+	/** {@link insertReplicatedEvents} with one event. */
 	const insertReplicatedEvent = (
 		event: FetchEventResponse
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
-		Effect.gen(function* () {
-			// The same lock as `append`: replicated inserts also commit in
-			// sequence_number order, so no checkpoint overtakes them.
-			yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`causalog.append:${table}`}))`.withoutTransform.pipe(
-				Effect.mapError(
-					(e) =>
-						new PersistedStorageError({
-							message: describeSqlError(e),
-							cause: e,
-						})
-				)
-			)
-
-			const now = yield* DateTime.now
-
-			const parentIds = Object.values(event.backlinks as Record<string, string>)
-			// `tag` rides along with `flat_ids` in the same batched lookup — one
-			// query for every distinct parent id, not one per backlink — so the
-			// tag check below costs nothing extra.
-			const parentRows =
-				parentIds.length === 0
-					? []
-					: yield* sql<{
-							id: string
-							tag: string
-							flat_ids: ReadonlyArray<string>
-						}>`
-									SELECT id, tag, flat_ids FROM ${sql(table)}
-									WHERE id IN ${sql.in(parentIds)}
-								`.pipe(
-							Effect.mapError(
-								(e) =>
-									new PersistedStorageError({
-										message: describeSqlError(e),
-										cause: e,
-									})
-							)
-						)
-
-			// `checkReplicated` before the "already held" shortcut (`ON CONFLICT DO NOTHING`).
-			const derived = checkReplicated(
-				eventRegistry,
-				event,
-				new Map(
-					parentRows.map((row): [string, ReplicatedParent] => [
-						row.id,
-						{ tag: row.tag, flatIds: row.flat_ids },
-					])
-				)
-			)
-			if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
-			const closure = derived.success
-
-			yield* sql`
-						INSERT INTO ${sql(table)} (id, tag, payload, backlinks, flat_ids, occurred_at, persisted_at, synced_at, rev)
-						VALUES (
-							${event.id},
-							${event.tag},
-							${JSON.stringify(event.payload)}::jsonb,
-							${JSON.stringify(event.backlinks)}::jsonb,
-							${JSON.stringify(closure)}::jsonb,
-							${DateTime.formatIso(event.occurredAt)}::timestamptz,
-							${DateTime.formatIso(event.persistedAt ?? now)}::timestamptz,
-							${DateTime.formatIso(now)}::timestamptz,
-							${event.rev ?? null}
-						)
-						ON CONFLICT (id) DO NOTHING
-					`.withoutTransform.pipe(
-				Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
-			)
-		}).pipe(
-			sql.withTransaction,
-			Effect.catchTag("SqlError", (e) =>
-				Effect.fail(
-					new PersistedStorageError({
-						message: describeSqlError(e),
-						cause: e,
-					})
-				)
-			),
-			Effect.tap(() =>
-				lacksMigratedKey(eventRegistry, event.tag, event.backlinks as Record<string, string>)
-					? materialiseMigrations([event.id])
-					: Effect.void
-			),
+		insertReplicatedEvents([event]).pipe(
 			Effect.withSpan("postgres_eventstore.insert_replicated_event", {
 				attributes: { "event.id": event.id },
 			})
@@ -499,6 +529,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 
 	return {
 		insertReplicatedEvent,
+		insertReplicatedEvents,
 		recordSyncOutcome,
 		hubToken,
 		getPendingChains,

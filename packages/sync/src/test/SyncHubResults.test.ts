@@ -165,6 +165,30 @@ describe("hub results", () => {
 		}).pipe(Effect.provide(hubLayer()))
 	)
 
+	it.effect("a chain whose third event the store refuses stores none of it (SC01)", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const store = yield* EventStore
+			yield* hub.processBatch({ chains: [chainOf(otherMember)], origin: "phone-1" })
+			// `book` names a stored member, not a book: the store refuses the third event.
+			const wrongTag = event("BookLoaned", {}, { book: otherMember.id, member: member.id })
+			const [outcome] = yield* hub.processBatch({ chains: [chainOf(member, book, wrongTag)], origin: "phone-1" })
+			expect(tags([outcome!])).toEqual(["BacklinkTagMismatchError"])
+			expect(Result.isFailure(outcome!.result) && outcome!.result.failure).toMatchObject({
+				eventId: wrongTag.id,
+				backlinkKey: "book",
+				targetId: otherMember.id,
+			})
+			for (const id of [member.id, book.id, wrongTag.id]) {
+				const held = yield* store.getById(id as never).pipe(
+					Effect.map(() => true),
+					Effect.catchTag("EventNotFoundError", () => Effect.succeed(false))
+				)
+				expect(held, id).toBe(false)
+			}
+		}).pipe(Effect.provide(hubLayer()))
+	)
+
 	it.effect("a head read failing after the chain is stored: a retryable result for that chain, results for the others, no defect", () =>
 		Effect.gen(function* () {
 			const hub = yield* SyncServer

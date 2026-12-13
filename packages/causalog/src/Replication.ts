@@ -163,6 +163,35 @@ export const checkReplicated = (
 	return Result.succeed([...closure])
 }
 
+/**
+ * {@link checkReplicated} over a chain, in order: an event's parents are the
+ * events before it in `events` (their closures derived here) or the stored
+ * ones in `stored`. On success, each event's ancestor closure, by index; on
+ * failure, the refusal of the first event that fails. A store reads `stored`
+ * in one lookup for every distinct parent id of the chain, runs this, then
+ * writes the whole chain or nothing (SC01).
+ */
+export const checkReplicatedChain = (
+	registry: SealedEventRegistry,
+	events: ReadonlyArray<FetchEventResponse>,
+	stored: ReadonlyMap<string, ReplicatedParent>
+): Result.Result<ReadonlyArray<ReadonlyArray<string>>, ReplicatedEventRefused> => {
+	const known = new Map(stored)
+	const closures: Array<ReadonlyArray<string>> = []
+	for (const event of events) {
+		const derived = checkReplicated(registry, event, known)
+		if (Result.isFailure(derived)) return Result.fail(derived.failure)
+		closures.push(derived.success)
+		if (!known.has(event.id)) known.set(event.id, { tag: event.tag, flatIds: derived.success })
+	}
+	return Result.succeed(closures)
+}
+
+/** Every distinct parent id the events of a chain name, in first-seen order. */
+export const parentIdsOf = (events: ReadonlyArray<FetchEventResponse>): ReadonlyArray<string> => [
+	...new Set(events.flatMap((event) => Object.values(event.backlinks as Record<string, string>))),
+]
+
 /** What {@link replicateFromRemote} needs of a store. */
 export interface ReplicationInbox {
 	/** The event as held, or none. */

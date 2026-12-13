@@ -117,6 +117,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				layout: { version: knownLayout, idFormat: ID_FORMAT_VERSION },
 				replicateFromRemote: sync.replicateFromRemote,
 				insertReplicatedEvent: sync.insertReplicatedEvent,
+				insertReplicatedEvents: sync.insertReplicatedEvents,
 				recordSyncOutcome: sync.recordSyncOutcome,
 				hubToken: sync.hubToken,
 				deleteEvents: sync.deleteEvents,

@@ -2,7 +2,7 @@
  * The SQLite store's sync ports: replicated inserts, the `is_synced` and
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
-import { backlinkIdsOf, buildPendingChains, checkReplicated, closeOverPendingAncestors, HubCommitTokenSchema, isPending, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
+import { backlinkIdsOf, buildPendingChains, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
 import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
@@ -38,91 +38,113 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	// ================================================================
 
 	/**
-	 * Insert a replicated event (from another store).
-	 * Marked with is_replicated=1, backlinks not validated.
-	 */
-	/**
-	 * Insert a replicated event, deriving its ancestor closure from the
-	 * parents rather than accepting the sender's.
+	 * Insert a chain of replicated events in one transaction, deriving each
+	 * one's ancestor closure from its parents (earlier events of the chain
+	 * or stored ones) rather than accepting the sender's (SC01).
 	 *
 	 * Reachability is what scopes are built on, so a store that restated a
 	 * remote's claim about it would let a peer place an event in scopes it
 	 * does not belong to, and out of ones it does. Deriving needs the
 	 * parents present, so absence is a typed refusal — closure-soundness as
-	 * a guarantee rather than a hope.
+	 * a guarantee rather than a hope. The first event that fails the checks
+	 * fails the call, and nothing of the chain is stored.
+	 *
+	 * The write lock is held for the whole batch, so callers bound it: the
+	 * hub passes at most `maxEventsPerBatch` (500) events per call.
 	 */
-	const insertReplicatedEvent = (
-		event: FetchEventResponse
+	const insertReplicatedEvents = (
+		events: ReadonlyArray<FetchEventResponse>
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
-		Effect.gen(function* () {
-			const now = yield* DateTime.now
+		events.length === 0
+			? Effect.void
+			: Effect.gen(function* () {
+					const now = yield* DateTime.now
 
-			const parentIds = Object.values(event.backlinks as Record<string, string>)
-			// `tag` rides along with `flat_ids` in the same batched lookup, so
-			// the tag check below costs no extra query.
-			const parentRows = yield* byIdChunks(
-				[...new Set(parentIds)],
-				0,
-				(chunk) => sql<{ id: string; tag: string; flat_ids: string; backlink_paths: string }>`
+					// `tag` rides along with `flat_ids` in the same batched lookup, so
+					// the tag check below costs no extra query.
+					const parentRows = yield* byIdChunks(
+						parentIdsOf(events),
+						0,
+						(chunk) => sql<{ id: string; tag: string; flat_ids: string; backlink_paths: string }>`
 							SELECT id, tag, flat_ids, backlink_paths FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}
 						`
-			).pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
+					).pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
 
-			// `checkReplicated` before the "already held" shortcut.
-			const derived = checkReplicated(
-				eventRegistry,
-				event,
-				new Map(
-					parentRows.map((row): [string, ReplicatedParent] => [
-						row.id,
-						{ tag: row.tag, flatIds: JSON.parse(row.flat_ids) as ReadonlyArray<string> },
-					])
-				)
-			)
-			if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
-			const closure = derived.success
-			const parentPaths = new Map<string, StoredPaths>(
-				parentRows.map((row) => [row.id, { tag: row.tag, paths: parsePaths(row.backlink_paths) }])
-			)
-			// An event already held is ignored: no sequence number, no notification (B8).
-			const held = yield* sql`SELECT 1 FROM ${sql(table)} WHERE id = ${event.id} LIMIT 1`
-			if (held.length > 0) return []
-
-			const sequenceNumber = yield* allocateSequenceNumbers(1)
-			yield* insertRows([
-				{
-					id: event.id,
-					sequence_number: sequenceNumber,
-					tag: event.tag,
-					payload: JSON.stringify(event.payload),
-					backlinks: JSON.stringify(event.backlinks),
-					flat_ids: JSON.stringify(closure),
-					// Every parent is held (checked above), so its paths are complete.
-					backlink_paths: JSON.stringify(
-						backlinkPathsOf(
+					// `checkReplicatedChain` before the "already held" shortcut.
+					const derived = checkReplicatedChain(
+						eventRegistry,
+						events,
+						new Map(
+							parentRows.map((row): [string, ReplicatedParent] => [
+								row.id,
+								{ tag: row.tag, flatIds: JSON.parse(row.flat_ids) as ReadonlyArray<string> },
+							])
+						)
+					)
+					if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
+					const closures = derived.success
+					const parentPaths = new Map<string, StoredPaths>(
+						parentRows.map((row) => [row.id, { tag: row.tag, paths: parsePaths(row.backlink_paths) }])
+					)
+					// An event already held is ignored: no sequence number, no notification (B8).
+					const heldRows = yield* byIdChunks(
+						[...new Set(events.map((event) => event.id))],
+						0,
+						(chunk) => sql<{ id: string }>`SELECT id FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
+					)
+					const seen = new Set(heldRows.map((row) => row.id))
+					const toInsert = events.flatMap((event, i) => {
+						if (seen.has(event.id)) return []
+						seen.add(event.id)
+						// Every parent is held or earlier in the chain (checked above), so its paths are complete.
+						const paths = backlinkPathsOf(
 							eventRegistry,
 							event.tag,
 							event.backlinks as Record<string, unknown>,
 							(id) => parentPaths.get(id)
 						)
-					),
-					occurred_at: DateTime.formatIso(event.occurredAt),
-					persisted_at: DateTime.formatIso(event.persistedAt ?? now),
-					synced_at: DateTime.formatIso(now),
-					rev: event.rev ?? null,
-					is_replicated: 1,
-					is_synced: 1,
-				},
-			])
-			return [{ id: event.id, tag: event.tag, sequence_number: sequenceNumber }]
-		}).pipe(
+						parentPaths.set(event.id, { tag: event.tag, paths })
+						return [{ event, closure: closures[i]!, paths }]
+					})
+					if (toInsert.length === 0) return []
+
+					const first = yield* allocateSequenceNumbers(toInsert.length)
+					yield* insertRows(
+						toInsert.map(({ event, closure, paths }, k) => ({
+							id: event.id,
+							sequence_number: first + k,
+							tag: event.tag,
+							payload: JSON.stringify(event.payload),
+							backlinks: JSON.stringify(event.backlinks),
+							flat_ids: JSON.stringify(closure),
+							backlink_paths: JSON.stringify(paths),
+							occurred_at: DateTime.formatIso(event.occurredAt),
+							persisted_at: DateTime.formatIso(event.persistedAt ?? now),
+							synced_at: DateTime.formatIso(now),
+							rev: event.rev ?? null,
+							is_replicated: 1,
+							is_synced: 1,
+						}))
+					)
+					return toInsert.map(({ event }, k) => ({ id: event.id, tag: event.tag, sequence_number: first + k }))
+				}).pipe(
+					Effect.withSpan("causalog.sqlite.insert_replicated_events", {
+						attributes: { "event.count": events.length },
+					}),
+					sql.withTransaction,
+					// After the commit, never inside it.
+					Effect.flatMap(publishInserted),
+					Effect.catchTag("SqlError", (e) => Effect.fail(new PersistedStorageError({ cause: e })))
+				)
+
+	/** {@link insertReplicatedEvents} with one event. */
+	const insertReplicatedEvent = (
+		event: FetchEventResponse
+	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+		insertReplicatedEvents([event]).pipe(
 			Effect.withSpan("causalog.sqlite.insert_replicated_event", {
 				attributes: { "event.id": event.id },
-			}),
-			sql.withTransaction,
-			// After the commit, never inside it.
-			Effect.flatMap(publishInserted),
-			Effect.catchTag("SqlError", (e) => Effect.fail(new PersistedStorageError({ cause: e })))
+			})
 		)
 
 	/**
@@ -420,6 +442,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 
 	return {
 		insertReplicatedEvent,
+		insertReplicatedEvents,
 		recordSyncOutcome,
 		hubToken,
 		getPendingChains,

@@ -23,7 +23,7 @@ export interface Capabilities {
 	readonly prunable: boolean
 	/** {@link SyncQueue}: `getPendingChains`, `recordSyncOutcome`. */
 	readonly syncQueue: boolean
-	/** {@link SyncInbox}: `replicateFromRemote`, `insertReplicatedEvent`. */
+	/** {@link SyncInbox}: `replicateFromRemote`, `insertReplicatedEvent`, `insertReplicatedEvents`. */
 	readonly syncInbox: boolean
 	/** {@link SyncStatus}: `syncProgress`. */
 	readonly syncStatus: boolean
