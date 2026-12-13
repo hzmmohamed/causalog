@@ -1128,6 +1128,8 @@ question tool, citing the PR row.
 
 Decisions: DR-20 to DR-25, DR-27 and DR-40 (moved from 0.4). The milestone is sync made safe to publish: no sync package ships without admission (SEC02, with SEC04's interim ports) and a versioned protocol (SP01).
 
+**PR sequence (2026-12-13):** 36 PRs, PR113–PR148, one brief each in [`threads/0.2/`](threads/0.2/README.md), with the waves, the critical path (PR113 → PR122 → PR128 → PR132 → PR137 → PR140 → PR145 → PR148, about 11.5 agent-days) and the owner's [decision card](threads/0.2/decision-card.md). EV01, RW01, SEC01 and TM01's acceptance are one owner action, OA-6 (accepting DR-20 to DR-25 and DR-40). Beyond the dependencies below, the PRs are ordered so the sync code moves once: every sync PR after T44b's (PR132) works in `graph-eventstore-sync`; TM02 comes after SEC02's first half (PR140, the quarantine `ClockAhead` uses); I05 after I03 (PR136, the authenticated caller its hub check reads); SC01 after T31's first half, so the key-value store is covered.
+
 ### Index
 
 | Id | Goal | Depends on | Size |
@@ -1152,7 +1154,7 @@ Decisions: DR-20 to DR-25, DR-27 and DR-40 (moved from 0.4). The milestone is sy
 | T13 | Sync device: worker backoff, honest idle, tests | T12 | M |
 | T14 | Replicator: record what it did; one declaration per shape | T12 | M |
 | T27d | Positions and command contexts in the key-value store | T27a, T31 | M |
-| T44b | Workspace packages for the key-value store and sync | T44a, T31, T12; DR-25 | L |
+| T44b | Workspace packages for the key-value store and sync | T44a, T12; DR-25 | L |
 | T51 | Devices delete synced events only below the hub's backup-safe watermark; re-offer after a restore | T13, T27d | M |
 | EV02 | Registry fingerprints in the handshake; unknown tags kept on every store | EV01, SP01, T24 | M |
 | EV03 | The evolution law across two replicas | EV02, V03 | S |
@@ -1180,7 +1182,6 @@ flowchart LR
   T12 --> T13
   T12 --> T14
   T31 --> T27d
-  T31 --> T44b
   T12 --> T44b
   T13 --> T51
   T27d --> T51
@@ -1306,6 +1307,7 @@ flowchart LR
 - **Also (second-pass scope note):** Namespaces only from the projection packages; no symbol exported from two entry points; an `export` that reaches no entry point is removed or marked `@internal`
 - **Also (Alchemy amendment):** Add `graph-eventstore-alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy sync code its packages replace (DR-15); nothing is kept for RouteLab.
+- **0.2 PR sequence (2026-12-13):** the key-value package `graph-eventstore-kv` is built by T31 directly (PR114), so T44b builds the sync package only and no longer depends on T31.
 
 #### T51. Devices delete synced events only below the hub's backup-safe watermark; re-offer after a restore
 

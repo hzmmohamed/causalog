@@ -51,6 +51,7 @@ Not decisions, but nothing can proceed past them without the owner.
 | OA-3 | npm trusted publishing (or a token) for provenance | REL03 |
 | OA-4 | Cloudflare account id and API token, and the Neon API key, through a secret prompt into GitHub secrets (DR-18) | DEP01 |
 | OA-5 | Merge `plan/integration` into `main` after review round 2, before the first implementation thread (R2C-02) | RD01 |
+| OA-6 | Accept (or amend) the pending 0.2 decisions DR-20 to DR-25 and DR-40 in one pass, from `docs/plans/threads/0.2/decision-card.md`; this is the plan's todos EV01, RW01, SEC01 and TM01's acceptance | the 0.2 PRs whose briefs carry a pending-decision box (`docs/plans/threads/0.2/README.md`) |
 
 ## Open
 
