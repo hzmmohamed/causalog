@@ -238,7 +238,7 @@ describe("Rewrite (RW02, first half)", () => {
 					const { original, ids } = yield* setup
 					const error = yield* Effect.flip(Rewrite.plan(original, salted))
 					expect(error).toMatchObject({ _tag: "RewriteTransformInvalid", transform: "SaltProjectNames", eventId: ids.project })
-					expect(error.detail).toContain("rewriteKey")
+					expect(String((error as { detail?: string }).detail)).toContain("rewriteKey")
 				})
 			))
 	})
