@@ -15,8 +15,8 @@ built with [Effect](https://effect.website) and ships memory, SQLite and Postgre
 > **Why it works this way:** [event sourcing from first principles](/first-principles) and
 > [synchronisation and coordination](/sync).
 
-> This site is a skeleton (DOC01). The getting-started guide, the "why entity-less" page and the guides land
-> with their own todos; see `docs/architecture/release.md` §5 in the repository.
+> **New here?** [Getting started](/guide/) goes from `npm install` to a deployed Worker in seven pages, each one's
+> code tested in CI.
 
 ## A domain in a few lines
 
@@ -44,6 +44,8 @@ export const registry = Registry.define({
 
 ## Where to go
 
+- [Getting started](/guide/): install, define events, commands, queries, verify, serve, deploy; one tested page
+  per step.
 - [Event sourcing from first principles](/first-principles): the problem a command solves, the articles the
   library started from (Ralf Westphal's, and Dynamic Consistency Boundaries), and one rule written with aggregates,
   with DCB and here.

@@ -1,0 +1,32 @@
+---
+title: Getting started
+---
+
+# Getting started
+
+From `npm install` to a deployed Worker in seven steps, building one small domain: a library that lends books.
+Every step is a page, and every page's code is a file in the repository
+([`examples/getting-started`](https://github.com/hzmmohamed/graph-eventstore/tree/main/examples/getting-started))
+that CI type-checks and runs: the code below each heading is included from those files, not copied, and each page
+has a test named after it (`test/<page>.test.ts`). The guide cannot drift from the library without CI failing.
+
+| Step | Page | What you write | Its test |
+|---|---|---|---|
+| 1 | [Install](./install) | the packages, and a first program | `install.test.ts` |
+| 2 | [Define events](./events) | `Registry.define`: events, backlinks, what makes a fact one fact | `events.test.ts` |
+| 3 | [Commands](./commands) | `Command.record`, `Command.make` and a requirement | `commands.test.ts` |
+| 4 | [Queries](./queries) | `Query.make` and `Queries.run` | `queries.test.ts` |
+| 5 | [Verify](./verify) | `Model.make`, a rule, and `Verify.model` | `verify.test.ts` |
+| 6 | [Serve](./serve) | `Api.make`: HTTP with OpenAPI, RPC and MCP | `serve.test.ts` |
+| 7 | [Deploying](./deploying) | with Alchemy (a Cloudflare Worker over Neon) and without it (`Config`) | `deploying.test.ts` |
+
+To run the guide's code yourself, in a clone of the repository:
+
+```sh
+pnpm install && pnpm build
+pnpm --filter graph-eventstore-example-getting-started test
+```
+
+Every name the guide uses comes from the library's root entry (`graph-eventstore`), except the memory store
+(`graph-eventstore/memory`) and the separate packages for the Api, the tests, Postgres and Alchemy. Words such as
+*requirement*, *rule* and *domain* mean what the [first-principles page](/first-principles) says they mean.
