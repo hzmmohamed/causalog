@@ -28,7 +28,7 @@
  */
 import { Effect } from "effect"
 
-import type { Actor as LibraryActor, PersistedStorageError } from "causalog"
+import type { Actor as LibraryActor, PersistedStorageError, Registry } from "causalog"
 import type { Position, SealedEventRegistry } from "causalog/store"
 
 /** What a hub function sees of a stored event: its id, tag and causal past. */
@@ -70,6 +70,15 @@ export type StandingOf<Actor> = (actor: Actor, asOf: Position) => Effect.Effect<
 /** The application's functions admission judges by, with the registry they are for. */
 export interface Admission<Actor, Relations extends string = string> {
 	readonly registry: SealedEventRegistry
+	/**
+	 * The descriptions of the published registry builds (`Registry.describe`
+	 * of each build devices may run, as the deploys recorded them): a device's
+	 * deprecated tags are judged by the build its recorded fingerprint names
+	 * (`docs/architecture/evolution.md` §2, rule 4). The hub's own registry is
+	 * always known; a fingerprint of no known build is judged to know every
+	 * deprecation.
+	 */
+	readonly published: ReadonlyArray<Registry.RegistryDescription>
 	readonly relations: { readonly [Name in Relations]: Relation<Actor> }
 	readonly standing: StandingOf<Actor>
 }
@@ -84,9 +93,11 @@ export const make = <Actor = LibraryActor.Value, const Relations extends string 
 	options: {
 		readonly relations?: { readonly [Name in Relations]: Relation<Actor> }
 		readonly standing: StandingOf<Actor>
+		readonly published?: ReadonlyArray<Registry.RegistryDescription>
 	}
 ): Admission<Actor, Relations> => ({
 	registry,
+	published: options.published ?? [],
 	relations: options.relations ?? ({} as { readonly [Name in Relations]: Relation<Actor> }),
 	standing: options.standing,
 })

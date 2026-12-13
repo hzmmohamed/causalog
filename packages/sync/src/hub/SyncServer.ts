@@ -30,6 +30,7 @@ import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect
 import { externalBacklinks, internalIds, validateInternal } from "../protocol/WireChain.js"
 
 import type { Admission, ReadableNode, Receive, ReceiveVia } from "./Admission.js"
+import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
 
 import type { EventIdBrand } from "causalog"
 import type { EventChain as EventChainType } from "causalog/internal"
@@ -46,6 +47,8 @@ import {
 	MissingParentError,
 	PendingDependencyError,
 	type SyncError,
+	type DeviceRecord,
+	type DeviceRegistry,
 	DeviceLedger,
 	SyncInbox,
 	SyncPersistenceError,
@@ -138,6 +141,13 @@ export interface SyncServerService {
 	 * tell (a read failed).
 	 */
 	readonly holdsAll: (eventIds: ReadonlyArray<string>) => Effect.Effect<boolean>
+
+	/**
+	 * Keeps the registry a device presented in its handshake (EV02). Nothing
+	 * judges the device by it until its next acknowledged sync records it,
+	 * and only if it moves forward (`docs/architecture/evolution.md` §2).
+	 */
+	readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, PersistedStorageError>
 
 	/**
 	 * Fetch a single event by ID from this store.
@@ -304,6 +314,8 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 	const inbox = yield* SyncInbox
 	const sequenced = yield* Sequenced
 	const ledger = yield* DeviceLedger
+	// The registry builds a device's recorded fingerprint is looked up in (rule 4).
+	const known = knownBuilds(eventStore.registry, options?.admit.published)
 
 	/**
 	 * Of the events about to be served, which the caller may receive. With
@@ -325,15 +337,43 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 	 * acknowledged to it, or, for a device it never acknowledged anything
 	 * to, the hub's head now.
 	 */
-	const asOfFor = (origin: string): Effect.Effect<Position, PersistedStorageError> =>
-		ledger.device(origin).pipe(
-			Effect.flatMap(
-				Option.match({
-					onSome: (record) => Effect.succeed(record.position),
-					onNone: () => Effect.map(sequenced.head.current, sequencePosition),
+	const asOfFor = (record: DeviceRecord | undefined): Effect.Effect<Position, PersistedStorageError> =>
+		// Sequence 0 is a record the hub acknowledged nothing to (a presented registry only).
+		record !== undefined && record.sequence > 0
+			? Effect.succeed(record.position)
+			: Effect.map(sequenced.head.current, sequencePosition)
+
+	/**
+	 * Rule 4 (`docs/architecture/evolution.md` §2): an event of a tag the hub's
+	 * registry deprecates is refused when the device's **recorded** registry
+	 * knows the deprecation (`DeprecatedTagFromCurrentDevice`, an admission
+	 * refusal), and accepted from a device whose recorded registry predates it.
+	 */
+	const admitDeprecated = (
+		record: Result.Result<DeviceRecord | undefined, PersistedStorageError>,
+		chain: EventChainType
+	): Effect.Effect<void, AuthorizationError | SyncPersistenceError> => {
+		const deprecated = chain.events.filter((event) => eventStore.registry.events[event.tag]?.deprecation !== undefined)
+		if (deprecated.length === 0) return Effect.void
+		if (Result.isFailure(record)) {
+			return Effect.fail(
+				new SyncPersistenceError({
+					chainId: chain.chainId,
+					message: `could not read the device's recorded registry: ${String(record.failure)}`,
+					retryable: true,
 				})
 			)
-		)
+		}
+		const refused = deprecated.find((event) => knowsDeprecation(known, record.success, event.tag))
+		return refused === undefined
+			? Effect.void
+			: Effect.fail(
+					new AuthorizationError({
+						reason: `DeprecatedTagFromCurrentDevice: ${refused.tag} ${refused.id} is deprecated, and the registry the hub recorded for this device (${record.success?.fingerprint}) knows it`,
+						metadata: { refusal: "DeprecatedTagFromCurrentDevice", tag: refused.tag, eventId: refused.id },
+					})
+				)
+	}
 
 	/** A held event as a hub function sees it (id, tag, causal past); none when not held. */
 	const readableNode = (id: string): Effect.Effect<Option.Option<ReadableNode>, PersistedStorageError> =>
@@ -696,10 +736,18 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 
 			const submitted = new Set(chains.flatMap((chain) => chain.events.map((event) => event.id)))
 
-			// What each chain is admitted by: nothing beyond structure without
-			// options; with options, the caller's standing as of the device's
-			// last acknowledged position, read once for the batch.
-			const admit: (chain: EventChainType) => Effect.Effect<void, ChainError> =
+			// The device's record, read once for the batch: what it is judged as
+			// of, and the registry the hub recorded for it.
+			const record = yield* ledger.device(request.origin).pipe(
+				Effect.map(Option.getOrUndefined),
+				Effect.result
+			)
+
+			// What each chain is admitted by: rule 4 (deprecated tags, by the
+			// recorded registry), then nothing beyond structure without options;
+			// with options, the caller's standing as of the device's last
+			// acknowledged position.
+			const admitByOptions: (chain: EventChainType) => Effect.Effect<void, ChainError> =
 				options === undefined
 					? () => Effect.void
 					: caller === undefined
@@ -707,7 +755,10 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 								Effect.fail(
 									new AuthorizationError({ reason: "no authenticated actor: the hub admits nothing" })
 								)
-						: yield* asOfFor(request.origin).pipe(
+						: yield* (Result.isSuccess(record)
+								? asOfFor(record.success)
+								: Effect.fail(record.failure)
+							).pipe(
 								Effect.map(
 									(asOf) => (chain: EventChainType) =>
 										admitChain(options.admit, caller.actor, asOf, submitted, chain)
@@ -724,6 +775,8 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 									)
 								)
 							)
+			const admit = (chain: EventChainType): Effect.Effect<void, ChainError> =>
+				Effect.andThen(admitDeprecated(record, chain), admitByOptions(chain))
 
 			// A chain id names one chain of the batch: a later chain with the same
 			// id is refused (its result could not be told from the first's).
@@ -830,6 +883,18 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 							Effect.logWarning(`[sync] could not record device ${request.origin}'s position: ${String(e)}`)
 						)
 					)
+				// The sync is acknowledged: record the registry the device presented
+				// when it moves forward, or see the recorded one again (EV02).
+				const registry = Result.isSuccess(record) ? toRecord(known, record.success) : undefined
+				if (registry !== undefined) {
+					yield* ledger
+						.record(request.origin, registry, Date.now())
+						.pipe(
+							Effect.catch((e) =>
+								Effect.logWarning(`[sync] could not record device ${request.origin}'s registry: ${String(e)}`)
+							)
+						)
+				}
 			}
 
 			// One outcome per chain, in the request's order.
@@ -1101,6 +1166,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 		processChain,
 		processBatch,
 		holdsAll,
+		present: (origin, registry) => ledger.present(origin, registry),
 		fetchEvent,
 		fetchByFilter,
 	} satisfies SyncServerService

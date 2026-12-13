@@ -25,10 +25,12 @@ export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServ
 		Effect.gen(function* () {
 			const server = yield* SyncServer
 			return {
-				handshake: ({ protocolVersion }) =>
+				handshake: ({ protocolVersion, registry, origin: presenting }) =>
 					Effect.gen(function* () {
 						const refused = checkProtocolVersion(protocolVersion)
 						if (refused !== undefined) return yield* refused
+						// As the RPC hub does: the presented registry is kept, never failing the handshake.
+						yield* server.present(presenting ?? origin, registry).pipe(Effect.ignore)
 						return {
 							protocolVersion,
 							minimumVersion: MINIMUM_PROTOCOL_VERSION,
