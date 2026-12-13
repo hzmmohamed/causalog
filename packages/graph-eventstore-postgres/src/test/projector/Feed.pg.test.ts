@@ -55,7 +55,7 @@ import * as Declaration from "../../../../graph-eventstore/src/projector/Declara
 import * as Feed from "../../../../graph-eventstore/src/projector/Feed.js"
 import { Freshness } from "../../../../graph-eventstore/src/projector/Freshness.js"
 import { insert, stamp } from "../../../../graph-eventstore/src/projector/Intent.js"
-import type { Intent } from "../../../../graph-eventstore/src/projector/Intent.js"
+import type { Intent } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
 import type { AnyEvent } from "../../../../graph-eventstore/src/projector/Lookup.js"
 import * as Runtime from "../../../../graph-eventstore/src/projector/Runtime.js"
 import type { HandlerSpec } from "../../../../graph-eventstore/src/projector/Runtime.js"
@@ -248,7 +248,7 @@ const seenDeclaration = [
 	Declaration.table(
 		"seen",
 		ddl`CREATE TABLE seen (id TEXT PRIMARY KEY, seq BIGINT NOT NULL, tag TEXT NOT NULL)`,
-		{ lww: ["row"] }
+		{ lww: ["row"], insertOnly: ["seq", "tag"] }
 	),
 ]
 

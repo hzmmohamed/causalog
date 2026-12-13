@@ -15,15 +15,17 @@ import type {
 } from "../../projector/Catalog.js"
 import { ddl } from "../../projector/Ddl.js"
 import * as Declaration from "../../projector/Declaration.js"
-import type { DeclarationItem, ProjectorDeclaration } from "../../projector/Declaration.js"
+import type { ProjectorDeclaration } from "../../projector/Declaration.js"
 import * as Diff from "../../projector/Diff.js"
 import type { DdlPlan } from "../../projector/Diff.js"
 import { normaliseExpression } from "../../projector/Parse.js"
-import * as SmartTags from "../../projector/SmartTags.js"
+import type { DdlParseError } from "../../projector/Parse.js"
+import * as SmartTags from "../../projector/postgraphile/SmartTags.js"
+import * as Tombstone from "../../projector/Tombstone.js"
 
-const items: ReadonlyArray<DeclarationItem> = [
+const items: ReadonlyArray<SmartTags.Item> = [
 	Declaration.enumType("kind", ["A", "B"], { comment: "Kinds." }),
-	Declaration.table(
+	SmartTags.table(
 		"things",
 		ddl`CREATE TABLE things (
 			id TEXT PRIMARY KEY,
@@ -46,13 +48,25 @@ const items: ReadonlyArray<DeclarationItem> = [
 	Declaration.view("named", ddl`CREATE VIEW named AS SELECT id FROM thing_names`),
 ]
 
-const declared = Declaration.declare(items)
+/** The declaration's items without tags, and its PostGraphile layer. */
+const tagged = SmartTags.split(items)
 
-const text = (s: string) => (s === "" ? Option.none() : Option.some(s))
+const declared = Declaration.declare(tagged.items)
 
-/** The catalog of a schema the declaration was applied to; views render to their own text. */
-const applied = (d: ProjectorDeclaration): Effect.Effect<CatalogModel> =>
+/**
+ * The catalog of a schema the declaration was applied to, as it is stored
+ * (`Tombstone.physical`: `things` is the table `things__rows` and the row
+ * view `things`), with the layer's smart tags in its comments; views render
+ * to their own text.
+ */
+const applied = (
+	authored: ProjectorDeclaration,
+	options: { readonly smartTags?: SmartTags.Layer } = { smartTags: tagged.layer }
+): Effect.Effect<CatalogModel, DdlParseError> =>
 	Effect.gen(function* () {
+		const physical = yield* Tombstone.physical(authored)
+		const d =
+			options.smartTags === undefined ? physical : SmartTags.annotate(options.smartTags, physical)
 		const tables = yield* Effect.forEach(d.tables, (t) =>
 			Effect.gen(function* () {
 				const columns = yield* Effect.forEach(t.columns, (c) =>
@@ -71,7 +85,7 @@ const applied = (d: ProjectorDeclaration): Effect.Effect<CatalogModel> =>
 							nullable: c.nullable,
 							default: def,
 							generated: gen,
-							comment: SmartTags.renderColumn(c),
+							comment: Option.fromNullishOr(c.comment),
 						}
 					})
 				)
@@ -80,7 +94,7 @@ const applied = (d: ProjectorDeclaration): Effect.Effect<CatalogModel> =>
 					columns,
 					primaryKey: t.primaryKey,
 					uniques: t.uniques,
-					comment: text(SmartTags.render(t)),
+					comment: Option.fromNullishOr(t.comment),
 				} satisfies CatalogTable
 			})
 		)
@@ -109,8 +123,14 @@ const applied = (d: ProjectorDeclaration): Effect.Effect<CatalogModel> =>
 				materialized: v.materialized,
 				definition: v.text,
 				columns: [{ name: "id", pgType: "text" }],
-				comment: text(SmartTags.render(v)),
-				columnComments: HashMap.empty(),
+				comment: Option.fromNullishOr(v.comment),
+				columnComments: HashMap.fromIterable(
+					Arr.getSomes(
+						Arr.map(v.columns, (c) =>
+							Option.map(Option.fromNullishOr(c.comment), (comment) => [c.name, comment] as const)
+						)
+					)
+				),
 			})
 		)
 		return {
@@ -145,8 +165,20 @@ const renderedAs = (
 		)
 	)
 
-const planOf = (d: ProjectorDeclaration, catalog: CatalogModel, rendered = renderedAs(catalog)) =>
-	Diff.plan({ projectorId: "toy", schema: "toy", declaration: d, catalog, rendered })
+const planOf = (
+	d: ProjectorDeclaration,
+	catalog: CatalogModel,
+	rendered = renderedAs(catalog),
+	options: { readonly smartTags?: SmartTags.Layer } = { smartTags: tagged.layer }
+) =>
+	Diff.plan({
+		projectorId: "toy",
+		schema: "toy",
+		declaration: d,
+		catalog,
+		rendered,
+		smartTags: options.smartTags,
+	})
 
 const kinds = (plan: DdlPlan) =>
 	Arr.map(plan.steps, (s) => `${s.phase === "concurrent" ? "~" : ""}${s.kind} ${s.object}`)
@@ -173,20 +205,71 @@ describe("Diff.plan", () => {
 			const plan = yield* planOf(d, empty, HashMap.empty())
 			expect(kinds(plan)).toEqual([
 				"create enum kind",
-				"create table things",
-				"create column things.name_at",
-				"create column things.name_event",
+				"create table things__rows",
+				"create column things__rows.name_at",
+				"create column things__rows.name_event",
+				"create column things__rows.__created_at",
+				"create column things__rows.__created_event",
+				"create column things__rows.__deleted",
+				"create column things__rows.__deleted_event",
 				"create index idx_things_kind",
+				"create view things",
 				"create view thing_names",
 				"create view named",
 				"comment enum kind",
-				"comment table things",
+				"comment table things__rows",
+				"comment view things",
+				"comment column things.id",
+				"comment column things.name",
 				"comment column things.note",
+				"comment column things.n",
 				"comment column things.name_at",
 				"comment column things.name_event",
 				"comment view thing_names",
 				"comment view named",
 			])
+			// The stored table: NOT NULL kept on the key only; the row view carries it as @notNull.
+			expect(plan.steps[1]?.sql).toBe(
+				"CREATE TABLE things__rows (\n  id text PRIMARY KEY,\n  name text,\n  kind kind,\n  note text,\n  n int DEFAULT 0\n)"
+			)
+			expect(plan.steps[8]?.sql).toBe(
+				"CREATE INDEX idx_things_kind ON things__rows (kind) WHERE note IS NULL"
+			)
+			expect(plan.steps[9]?.sql).toBe(
+				`CREATE VIEW "things" AS SELECT r."id", r."name", r."kind", r."note", r."n", r."name_at", r."name_event" FROM "things__rows" AS r WHERE r."__created_event" IS NOT NULL AND (r."__deleted" IS NULL OR (r."__created_at", r."__created_event" COLLATE "C") > (r."__deleted", r."__deleted_event" COLLATE "C") OR (r."name_at", r."name_event" COLLATE "C") > (r."__deleted", r."__deleted_event" COLLATE "C"))`
+			)
+			expect(Arr.map(Arr.drop(plan.steps, 13).slice(0, 2), (s) => s.sql)).toEqual([
+				`COMMENT ON TABLE "toy"."things__rows" IS E'@omit\\nStored rows of things, deleted and shadow rows included: read the view things'`,
+				`COMMENT ON VIEW "toy"."things" IS E'@omit create,update,delete\\n@primaryKey id\\nThings.'`,
+			])
+		})
+	)
+
+	it.effect("without the PostGraphile layer: the same steps, and no comment carries a smart tag", () =>
+		Effect.gen(function* () {
+			const d = yield* declared
+			const empty: CatalogModel = {
+				tables: HashMap.empty(),
+				indexes: HashMap.empty(),
+				views: HashMap.empty(),
+				enums: HashMap.empty(),
+			}
+			const tagged = yield* planOf(d, empty, HashMap.empty())
+			const plain = yield* planOf(d, empty, HashMap.empty(), {})
+			const notes = Arr.filter(plain.steps, (s) => s.kind === "comment")
+			expect(Arr.filter(notes, (s) => s.sql.includes("@"))).toEqual([])
+			expect(Arr.map(Arr.filter(tagged.steps, (s) => s.kind !== "comment"), (s) => s.sql)).toEqual(
+				Arr.map(Arr.filter(plain.steps, (s) => s.kind !== "comment"), (s) => s.sql)
+			)
+			expect(Arr.map(notes, (s) => s.sql)).toContain(
+				`COMMENT ON VIEW "toy"."things" IS E'Things.'`
+			)
+			expect(Arr.map(notes, (s) => s.sql)).toContain(
+				`COMMENT ON TABLE "toy"."things__rows" IS E'Stored rows of things, deleted and shadow rows included: read the view things'`
+			)
+			// Applied without the layer, there is nothing to do.
+			const bare = yield* applied(d, {})
+			expect((yield* planOf(d, bare, renderedAs(bare), {})).steps).toEqual([])
 		})
 	)
 
@@ -201,18 +284,21 @@ describe("Diff.plan", () => {
 	it.effect("a comment or smart tag that differs is re-applied, and nothing else", () =>
 		Effect.gen(function* () {
 			const d = yield* declared
-			const catalog = withTable(yield* applied(d), "things", (t) => ({
-				...t,
-				comment: Option.some("@omit\nThings."),
-				columns: Arr.map(t.columns, (c) =>
-					c.name === "note" ? { ...c, comment: Option.none() } : c
-				),
-			}))
+			const base = yield* applied(d)
+			// A table's comment and column comments live on its row view.
+			const catalog: CatalogModel = {
+				...base,
+				views: HashMap.modify(base.views, "things", (v) => ({
+					...v,
+					comment: Option.some("@omit\nThings."),
+					columnComments: HashMap.remove(v.columnComments, "note"),
+				})),
+			}
 			const plan = yield* planOf(d, catalog)
-			expect(kinds(plan)).toEqual(["comment table things", "comment column things.note"])
+			expect(kinds(plan)).toEqual(["comment view things", "comment column things.note"])
 			expect(Diff.isCommentsOnly(plan)).toBe(true)
 			expect(plan.steps[0]?.sql).toBe(
-				`COMMENT ON TABLE "toy"."things" IS E'@omit create,update,delete\\nThings.'`
+				`COMMENT ON VIEW "toy"."things" IS E'@omit create,update,delete\\n@primaryKey id\\nThings.'`
 			)
 		})
 	)
@@ -225,13 +311,13 @@ describe("Diff.plan", () => {
 				const base = yield* applied(d)
 				const added = yield* planOf(
 					d,
-					withTable(base, "things", (t) => ({
+					withTable(base, "things__rows", (t) => ({
 						...t,
 						columns: Arr.filter(t.columns, (c) => c.name !== "note"),
 					}))
 				)
-				expect(kinds(added)).toEqual(["add column things.note", "comment column things.note"])
-				expect(added.steps[0]?.sql).toBe(`ALTER TABLE "things" ADD COLUMN "note" text`)
+				expect(kinds(added)).toEqual(["add column things__rows.note"])
+				expect(added.steps[0]?.sql).toBe(`ALTER TABLE "things__rows" ADD COLUMN "note" text`)
 				const extra = {
 					name: "old",
 					pgType: "text",
@@ -242,14 +328,23 @@ describe("Diff.plan", () => {
 				}
 				const dropped = yield* planOf(
 					d,
-					withTable(base, "things", (t) => ({ ...t, columns: [...t.columns, extra] }))
+					withTable(base, "things__rows", (t) => ({ ...t, columns: [...t.columns, extra] }))
 				)
 				expect(kinds(dropped)).toEqual([
 					"drop view named",
 					"drop view thing_names",
-					"drop column things.old",
+					"drop view things",
+					"drop column things__rows.old",
+					"create view things",
 					"create view thing_names",
 					"create view named",
+					"comment view things",
+					"comment column things.id",
+					"comment column things.name",
+					"comment column things.note",
+					"comment column things.n",
+					"comment column things.name_at",
+					"comment column things.name_event",
 					"comment view thing_names",
 					"comment view named",
 				])
@@ -264,17 +359,16 @@ describe("Diff.plan", () => {
 				const base = yield* applied(d)
 				const added = yield* planOf(
 					d,
-					withTable(base, "things", (t) => ({
+					withTable(base, "things__rows", (t) => ({
 						...t,
 						columns: Arr.filter(t.columns, (c) => c.name !== "n"),
 					}))
 				)
-				expect(added.steps[0]?.sql).toBe(
-					`ALTER TABLE "things" ADD COLUMN "n" integer DEFAULT 0 NOT NULL`
-				)
+				// Stored non-key columns are nullable (a shadow or tombstone-only row has them null).
+				expect(added.steps[0]?.sql).toBe(`ALTER TABLE "things__rows" ADD COLUMN "n" integer DEFAULT 0`)
 				const altered = yield* planOf(
 					d,
-					withTable(base, "things", (t) => ({
+					withTable(base, "things__rows", (t) => ({
 						...t,
 						columns: Arr.map(t.columns, (c) =>
 							c.name === "n"
@@ -286,30 +380,27 @@ describe("Diff.plan", () => {
 					}))
 				)
 				expect(Arr.map(altered.steps, (s) => s.sql)).toEqual([
-					`ALTER TABLE "things" ALTER COLUMN "note" DROP NOT NULL`,
-					`ALTER TABLE "things" ALTER COLUMN "n" SET DEFAULT 0`,
+					`ALTER TABLE "things__rows" ALTER COLUMN "note" DROP NOT NULL`,
+					`ALTER TABLE "things__rows" ALTER COLUMN "n" SET DEFAULT 0`,
 				])
 			})
 	)
 
 	it.effect(
-		"drift: a type change, NOT NULL tightened, a NOT NULL column without a default, a key change, an enum value removed",
+		"drift: a type change, NOT NULL tightened, a NOT NULL column without a default (a plain table), a key change, an enum value removed",
 		() =>
 			Effect.gen(function* () {
 				const d = yield* declared
 				const base = yield* applied(d)
-				const drifted = withTable(base, "things", (t) => ({
+				const drifted = withTable(base, "things__rows", (t) => ({
 					...t,
 					primaryKey: ["id", "name"],
-					columns: Arr.filter(
-						Arr.map(t.columns, (c) =>
-							c.name === "note"
-								? { ...c, pgType: "integer" }
-								: c.name === "name_at"
-									? { ...c, nullable: true }
-									: c
-						),
-						(c) => c.name !== "name"
+					columns: Arr.map(t.columns, (c) =>
+						c.name === "note"
+							? { ...c, pgType: "integer" }
+							: c.name === "id"
+								? { ...c, nullable: true }
+								: c
 					),
 				}))
 				const withEnum: CatalogModel = {
@@ -321,12 +412,32 @@ describe("Diff.plan", () => {
 				expect(new Set(error._tag === "DeclarationDriftError" ? error.drift : [])).toEqual(
 					new Set([
 						"enum kind: values (A, C, B) are not a prefix of the declared (A, B): a value was removed or reordered",
-						"column things.name: a NOT NULL column without a default cannot be added to existing rows",
-						"table things: primary key (id,name) → (id)",
-						"column things.name_at: NOT NULL added to an existing column",
-						"column things.note: type integer → text",
+						"table things__rows: primary key (id,name) → (id)",
+						"column things__rows.id: NOT NULL added to an existing column",
+						"column things__rows.note: type integer → text",
 					])
 				)
+				// A plain (counter) table keeps its NOT NULL columns.
+				const counters = yield* Declaration.declare([
+					Declaration.table(
+						"counts",
+						ddl`CREATE TABLE counts (id TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
+						{ deltas: { undo: false } }
+					),
+				])
+				const countsBase = yield* applied(counters)
+				const missing = yield* Effect.flip(
+					planOf(
+						counters,
+						withTable(countsBase, "counts", (t) => ({
+							...t,
+							columns: Arr.filter(t.columns, (c) => c.name !== "n"),
+						}))
+					)
+				)
+				expect(missing._tag === "DeclarationDriftError" ? missing.drift : []).toEqual([
+					"column counts.n: a NOT NULL column without a default cannot be added to existing rows",
+				])
 			})
 	)
 
@@ -353,10 +464,10 @@ describe("Diff.plan", () => {
 				const missing = yield* planOf(d, { ...base, indexes: HashMap.empty() })
 				expect(kinds(missing)).toEqual(["~create index idx_things_kind"])
 				expect(missing.steps[0]?.sql).toBe(
-					"CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_things_kind ON toy.things (kind) WHERE note IS NULL"
+					"CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_things_kind ON toy.things__rows (kind) WHERE note IS NULL"
 				)
 				expect(missing.steps[0]?.index?.plain).toBe(
-					"CREATE INDEX IF NOT EXISTS idx_things_kind ON toy.things (kind) WHERE note IS NULL"
+					"CREATE INDEX IF NOT EXISTS idx_things_kind ON toy.things__rows (kind) WHERE note IS NULL"
 				)
 				const changed = yield* planOf(d, {
 					...base,
@@ -379,7 +490,7 @@ describe("Diff.plan", () => {
 				])
 				const stray = {
 					name: "idx_stray",
-					table: "things",
+					table: "things__rows",
 					columns: ["name"],
 					opclass: [null],
 					predicate: Option.none(),
@@ -453,6 +564,29 @@ describe("Diff.plan", () => {
 					"create view named",
 					"comment view named",
 				])
+			})
+	)
+
+	it.effect(
+		"a row view the server cannot render yet (its stored table lacks a column the plan adds) is replaced when its columns only grow",
+		() =>
+			Effect.gen(function* () {
+				const tags = yield* Declaration.declare([
+					Declaration.table("tags", ddl`CREATE TABLE tags (id TEXT PRIMARY KEY, label TEXT)`),
+				])
+				const base = yield* applied(tags)
+				const narrower: CatalogModel = {
+					...withTable(base, "tags__rows", (t) => ({
+						...t,
+						columns: Arr.filter(t.columns, (c) => c.name !== "label"),
+					})),
+					views: HashMap.modify(base.views, "tags", (v) => ({
+						...v,
+						columns: [{ name: "id", pgType: "text" }],
+					})),
+				}
+				const plan = yield* planOf(tags, narrower, renderedAs(narrower, { tags: Option.none() }))
+				expect(kinds(plan)).toEqual(["add column tags__rows.label", "replace view tags"])
 			})
 	)
 

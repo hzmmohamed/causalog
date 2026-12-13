@@ -23,8 +23,9 @@ import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
 import type { DdlText } from "../../../../graph-eventstore/src/projector/Ddl.js"
 import * as Diff from "../../../../graph-eventstore/src/projector/Diff.js"
 import * as Metadata from "../../../../graph-eventstore/src/projector/Metadata.js"
-import { insert, restate, stamp, upsert } from "../../../../graph-eventstore/src/projector/Intent.js"
-import type { Intent } from "../../../../graph-eventstore/src/projector/Intent.js"
+import { insert, stamp, upsert } from "../../../../graph-eventstore/src/projector/Intent.js"
+import { restate } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
+import type { Intent } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
 import type { AnyEvent } from "../../../../graph-eventstore/src/projector/Lookup.js"
 import * as Runtime from "../../../../graph-eventstore/src/projector/Runtime.js"
 import * as Setup from "../../../../graph-eventstore/src/projector/Setup.js"
@@ -224,8 +225,10 @@ describePg("builder, catalog diff, .version", () => {
 								SELECT version, model_hash, details FROM ${sql(h.schema)}.projection_setup WHERE projection_id = 'toy'
 							`.withoutTransform
 							expect(record?.version).toBe(0)
-							expect(record?.model_hash).toBe(Setup.modelHash(yield* h.projector.declaration))
-							expect(record?.details.plan).toContain("create table things")
+							expect(record?.model_hash).toBe(
+								Setup.modelHash(yield* h.projector.declaration, h.projector.spec.smartTags)
+							)
+							expect(record?.details.plan).toContain("create table things__rows")
 							expect(yield* columnsOf(h.schema, "escape_marker")).toHaveLength(1)
 							yield* h.run
 							expect((yield* setupOf(h.projector)).ran).toBe(false)
@@ -233,6 +236,7 @@ describePg("builder, catalog diff, .version", () => {
 								schema: h.schema,
 								projectorId: "toy",
 								declaration: yield* h.projector.declaration,
+								smartTags: h.projector.spec.smartTags,
 							})
 							expect(Diff.describe(plan)).toEqual([])
 							expect(plan.undeclared).toEqual(["escape_marker"])
@@ -271,7 +275,8 @@ describePg("builder, catalog diff, .version", () => {
 							const stats = yield* Metadata.catalogStats(
 								h.schema,
 								"toy",
-								yield* h.projector.declaration
+								yield* h.projector.declaration,
+								h.projector.spec.smartTags
 							)
 							expect([stats.drift, stats.blocked, stats.undeclared]).toEqual([
 								[],
@@ -411,7 +416,8 @@ describePg("builder, catalog diff, .version", () => {
 							const commented = sameSchema(h, toy({ comment: "Things, renamed." }))
 							yield* h.withStore(commented.runUntilCaughtUp)
 							const comments = yield* setupOf(commented)
-							expect(comments.plan).toEqual(["comment table things"])
+							// A table's comment lives on its row view (T36b).
+							expect(comments.plan).toEqual(["comment view things"])
 							const widened = sameSchema(
 								h,
 								toy({
@@ -430,10 +436,31 @@ describePg("builder, catalog diff, .version", () => {
 								})
 							)
 							yield* h.withStore(widened.runUntilCaughtUp)
-							// The comment goes back to the default: re-applied too.
+							// The comment goes back to the default: re-applied too. The row view
+							// lists the declared columns before the LWW stamp columns, so a new
+							// column is not an append to it: it and the views reading it are
+							// rebuilt in the setup's transaction (T36b).
 							expect((yield* setupOf(widened)).plan).toEqual([
-								"add column things.colour",
-								"comment table things",
+								"drop view big_names",
+								"drop view big_things",
+								"drop view things",
+								"add column things__rows.colour",
+								"create view things",
+								"create view big_things",
+								"create view big_names",
+								"comment view things",
+								"comment column things.id",
+								"comment column things.name",
+								"comment column things.size",
+								"comment column things.label",
+								"comment column things.created_at",
+								"comment column things.updated_at",
+								"comment column things.name_at",
+								"comment column things.name_event",
+								"comment column things.size_at",
+								"comment column things.size_event",
+								"comment view big_things",
+								"comment view big_names",
 								"[concurrent] drop index idx_seen_thing",
 								"[concurrent] create index idx_things_name",
 							])
@@ -484,7 +511,7 @@ describePg("builder, catalog diff, .version", () => {
 							const error = yield* Effect.flip(h.withStore(retyped.runUntilCaughtUp))
 							expect(error._tag).toBe("DeclarationDriftError")
 							expect(error._tag === "DeclarationDriftError" ? error.drift : []).toEqual([
-								"column things.size: type integer → bigint",
+								"column things__rows.size: type integer → bigint",
 							])
 							expect(
 								Arr.findFirst(yield* columnsOf(h.schema, "things"), (c) => c.name === "size").pipe(

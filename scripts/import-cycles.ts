@@ -16,11 +16,12 @@
  *   - `memory.ts` reaches `SyncClient.ts`, `PushScheduler.ts` or `ReplicationStream.ts` through value
  *     imports (T16: the memory entry point must not load the sync client);
  *   - `index.ts` (the root entry) reaches, through value imports, a module that imports `@effect/sql-pg`,
- *     `pg`, `pgsql-parser`, `effect-wide-event` or `effect/rpc` (T43: `import "graph-eventstore"` loads no
- *     SQL driver, parser, RPC or wide-event logging);
+ *     `pg`, `pgsql-parser`, `effect-wide-event`, `effect/rpc` or `effect-qb` (T43: `import "graph-eventstore"`
+ *     loads no SQL driver, parser, RPC or wide-event logging; QL06: nor the optional effect-qb);
  *   - any published entry of the package (its `package.json` `exports`: `memory.ts`, the store kit
  *     `internal/index.ts`) reaches, through value imports, a SQL driver (`@effect/sql-pg`, `pg`,
- *     `@effect/sql-sqlite-node`): the drivers belong to graph-eventstore-postgres and -sqlite (T44a).
+ *     `@effect/sql-sqlite-node`): the drivers belong to graph-eventstore-postgres and -sqlite (T44a); or
+ *     `effect-qb`, an optional peer only the internal projector modules import (QL06, DR-15).
  *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency to parse.
  */
@@ -197,7 +198,7 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 		if (path) failures.push(`${pkg}: memory.ts reaches ${target} by value imports: ${path.map(name).join(" -> ")}`);
 	}
 	const index = join(srcDir, "index.ts");
-	for (const forbidden of ["@effect/sql-pg", "pg", "pgsql-parser", "effect-wide-event", "effect/rpc"]) {
+	for (const forbidden of ["@effect/sql-pg", "pg", "pgsql-parser", "effect-wide-event", "effect/rpc", "effect-qb"]) {
 		const matches = (spec: string) => spec === forbidden || spec.startsWith(`${forbidden}/`);
 		const path = valuePath(graph, index, (v) => [...(externals.get(v) ?? [])].some(matches));
 		if (path)
@@ -218,7 +219,7 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 			continue;
 		}
 		let clean = true;
-		for (const driver of ["@effect/sql-pg", "pg", "@effect/sql-sqlite-node"]) {
+		for (const driver of ["@effect/sql-pg", "pg", "@effect/sql-sqlite-node", "effect-qb"]) {
 			const matches = (spec: string) => spec === driver || spec.startsWith(`${driver}/`);
 			const path = valuePath(graph, entry, (v) => [...(externals.get(v) ?? [])].some(matches));
 			if (path) {
@@ -226,7 +227,7 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 				failures.push(`${pkg}: the entry ${subpath} reaches ${driver} by value imports: ${path.map(name).join(" -> ")} -> ${driver}`);
 			}
 		}
-		if (clean) console.log(`  ${subpath} (${name(entry)}) reaches no SQL driver`);
+		if (clean) console.log(`  ${subpath} (${name(entry)}) reaches no SQL driver and no effect-qb`);
 	}
 }
 

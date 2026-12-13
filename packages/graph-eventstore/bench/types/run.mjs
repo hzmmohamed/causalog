@@ -7,6 +7,7 @@
 //   node bench/types/run.mjs            # everything (about 20 minutes on 20 cores)
 //   node bench/types/run.mjs --quick    # one run per case, 100 and 300 events only (a smoke test)
 //   node bench/types/run.mjs --render   # rewrite RESULTS.md's tables from results.json
+//   node bench/types/run.mjs --ql06     # only QL06's effect-qb projector, merged into results.json
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { cpus, totalmem } from "node:os"
@@ -89,11 +90,74 @@ const fixture = (style, form, N, D, features = [], cmd = "builder") => {
 	return { name, dir, info, f, last: info.lastDomain }
 }
 
+// QL06: the projector family of `src/test/projector/QbFamily.ts` declared with effect-qb (three tables) and typed
+// by `QbTable.Rows`, against a floor importing the same modules and declaring nothing. *make*: the three
+// `Table.make` (QL04's "tables alone"); *items*: and their declaration items with the string form's options and an
+// index; *rows*: and `Projector.intents<QbTable.Rows<…>>()` with one typed write per table (QL04's "one
+// Query.upsert each", in the projector's own terms).
+const QL06_IMPORTS = `import { Column, Query, Table } from "effect-qb"
+import { Projector } from "../../../src/projector/Builder.js"
+import { DateTime } from "effect"
+import * as QbTable from "../../../src/projector/qb/QbTable.js"
+`
+const QL06_TABLES = `export const things = Table.make("things", {
+	id: Column.text().pipe(Column.primaryKey),
+	name: Column.text(),
+	size: Column.int().pipe(Column.default(Query.literal(0))),
+	note: Column.text().pipe(Column.nullable),
+	created_at: QbTable.timestamptz(),
+	updated_at: QbTable.timestamptz(),
+})
+export const renames = Table.make("renames", {
+	thing_id: Column.text().pipe(Column.primaryKey),
+	latest: Column.text(),
+	renamed_at: QbTable.timestamptz(),
+	rename_event: Column.text(),
+})
+export const seen = Table.make("seen", { id: Column.text().pipe(Column.primaryKey), thing_id: Column.text() })
+`
+const QL06_ITEMS = `export const items = [
+	QbTable.item(things, { lww: ["name", "size"], touch: "updated_at", indexes: [{ name: "idx_things_note", columns: ["note"] }] }),
+	QbTable.item(renames, { lww: [{ group: "rename", at: "renamed_at", event: "rename_event" }] }),
+	QbTable.item(seen),
+]
+`
+const QL06_ROWS = `type Rows = QbTable.Rows<typeof things | typeof renames | typeof seen, { things: "name" | "size"; renames: "rename" }>
+const I = Projector.intents<Rows>()
+const at = { at: DateTime.makeUnsafe(0), event: "e" }
+export const writes = [
+	I.upsert("things", { id: "a" }, { name: "x" }, at, { group: "name", insert: { created_at: at.at, updated_at: at.at } }),
+	I.upsert("renames", { thing_id: "a" }, { latest: "x" }, at, { group: "rename", insert: {} }),
+	I.insert("seen", { id: "a" }, { thing_id: "a" }, at),
+]
+`
+const QL06_FLOOR = `export const floor = [Column, Query, Table, Projector, DateTime, QbTable.item]
+`
+const QL06_COUNT = 3
+const ql06 = () => {
+	writeFileSync(join(OUT, "ql06-floor.ts"), QL06_IMPORTS + QL06_FLOOR)
+	writeFileSync(join(OUT, "ql06-make.ts"), QL06_IMPORTS + QL06_TABLES)
+	writeFileSync(join(OUT, "ql06-items.ts"), QL06_IMPORTS + QL06_TABLES + QL06_ITEMS)
+	writeFileSync(join(OUT, "ql06-rows.ts"), QL06_IMPORTS + QL06_TABLES + QL06_ITEMS + QL06_ROWS)
+	const files = ["ql06-floor.ts", "ql06-make.ts", "ql06-items.ts", "ql06-rows.ts"].map((f) => `bench/types/out/${f}`)
+	if (!files.every((f) => compiles(f, [f]))) return undefined
+	const [floor, make, items, rows] = files.map((f) => measure([f]))
+	return { tables: QL06_COUNT, floor, make, items, rows }
+}
+
 const RENDER = process.argv.includes("--render")
+const QL06_ONLY = process.argv.includes("--ql06")
 const builderRow = (style, form, N) => results.styles.find((r) => r.style === style && r.form === form && r.cmd === "builder" && r.N === N)
 let results
 if (RENDER) results = JSON.parse(readFileSync(join(HERE, "results.json"), "utf8"))
-else {
+else if (QL06_ONLY) {
+	results = JSON.parse(readFileSync(join(HERE, "results.json"), "utf8"))
+	mkdirSync(OUT, { recursive: true })
+	results.ql06 = ql06()
+	if (failures.length > 0) process.exit(1)
+	writeFileSync(join(HERE, "results.json"), JSON.stringify(results, null, "\t") + "\n")
+	console.log("wrote results.json (ql06)")
+} else {
 const QB_VERSION = JSON.parse(readFileSync(join(PKG, "node_modules/effect-qb/package.json"), "utf8")).version
 results = { effectQb: QB_VERSION, machine: `${cpus()[0].model}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GB`, tsgo: execFileSync(TSGO, ["--version"], { encoding: "utf8" }).trim(), runs: RUNS, styles: [], features: [], emit: [], extras: [], probes: [] }
 rmSync(OUT, { recursive: true, force: true })
@@ -106,6 +170,13 @@ writeFileSync(join(OUT, "floor.ts"), `import { Model, Registry } from "../../../
 compiles("floor", ["bench/types/out/floor.ts"])
 results.floor = measure(["bench/types/out/floor.ts"])
 log(`floor ${results.floor.check}s`)
+
+// 0b. QL06: the effect-qb projector family.
+results.ql06 = ql06()
+if (results.ql06 !== undefined) {
+	const per = (m) => Math.round((m.inst - results.ql06.floor.inst) / QL06_COUNT)
+	log(`ql06: ${per(results.ql06.make)} inst. a Table.make, ${per(results.ql06.rows)} with its item, rows and one typed write (QL04: about 553 and 1,836)`)
+}
 
 // 1. Probes: the prototypes reject what they should (each `@ts-expect-error` must be used) and accept the rest.
 for (const style of STYLES)
@@ -248,6 +319,15 @@ const md = []
 const RUNS_ = results.runs
 const flag = (m) => (m.ok ? "" : ` (**${m.errors.map((e) => e.match(/error (TS\d+)/)?.[1]).join(", ")}**)`)
 md.push(`Machine: ${results.machine}. \`tsgo\` ${results.tsgo}. Median of ${RUNS_} single-threaded run${RUNS_ > 1 ? "s" : ""}. Every fixture timed compiles (the run fails otherwise). Floor (a file importing only the library's entry and \`effect\`): ${s(results.floor.check)} s check, ${k(results.floor.inst)} instantiations, ${results.floor.mem} MB.`, "")
+if (results.ql06 !== undefined) {
+	const q = results.ql06
+	const per = (m) => Math.round((m.inst - q.floor.inst) / q.tables)
+	md.push("### QL06: the effect-qb projector family", "", `The family of \`src/test/projector/QbFamily.ts\` (${q.tables} tables) declared with effect-qb, against a file importing the same modules and declaring nothing (${s(q.floor.check)} s, ${k(q.floor.inst)}). *Per table* is the instantiations over that floor over the tables (the check times are within the floor's noise). QL04 measured about 553 instantiations a \`Table.make\` and 1,836 with one \`Query.upsert\`, against 3,500–3,800 a command.`, "")
+	md.push("| What | Check (s) | Inst. | Per table (inst.) | Within QL04's figure |", "|---|---:|---:|---|---|")
+	md.push(`| \`Table.make\` | ${s(q.make.check)} | ${k(q.make.inst)} | ${per(q.make).toLocaleString("en-US")} | ${per(q.make) <= 680 ? "yes" : "**no**"} (QL04: 553–680) |`)
+	md.push(`| + \`QbTable.item\` with options and an index | ${s(q.items.check)} | ${k(q.items.inst)} | ${per(q.items).toLocaleString("en-US")} | — |`)
+	md.push(`| + \`QbTable.Rows\`, typed intents, one write each (the declared projector) | ${s(q.rows.check)} | ${k(q.rows.inst)} | ${per(q.rows).toLocaleString("en-US")} | ${per(q.rows) <= 2030 ? "yes" : "**no**"} (QL04: 1,836–2,030 with one \`Query.upsert\`) |`, "")
+}
 md.push("### Probes", "", "| Style | Form | Expected errors raised, nothing else |", "|---|---|---|")
 for (const p of results.probes) md.push(`| ${p.style} | ${p.form} | ${p.ok ? "yes" : "**no**: " + p.errors.slice(0, 2).join("; ").replace(/\|/g, "\\|")} |`)
 const builder = results.styles.filter((r) => r.cmd === "builder")

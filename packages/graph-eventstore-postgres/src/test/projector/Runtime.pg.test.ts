@@ -20,8 +20,9 @@ import { EventStore, EventStoreReader } from "../../../../graph-eventstore/src/E
 import { ProjectorLeaseLostError } from "../../../../graph-eventstore/src/ProjectorLease.js"
 import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
 import * as Declaration from "../../../../graph-eventstore/src/projector/Declaration.js"
-import { del, delta, restate, stamp, undo, upsert } from "../../../../graph-eventstore/src/projector/Intent.js"
-import type { Intent } from "../../../../graph-eventstore/src/projector/Intent.js"
+import { del, delta, stamp, undo, upsert } from "../../../../graph-eventstore/src/projector/Intent.js"
+import { restate } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
+import type { Intent } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
 import type { AnyEvent } from "../../../../graph-eventstore/src/projector/Lookup.js"
 import type { HandlerSpec, RuntimeSpec } from "../../../../graph-eventstore/src/projector/Runtime.js"
 import { ProjectorPoisonError } from "../../../../graph-eventstore/src/projector/Runtime.js"
@@ -339,8 +340,9 @@ describePg("runtime: Postgres", () => {
 						const checkpoint = yield* h.run
 						expect(checkpoint).toBe(yield* h.withStore(seqOf(renames[149]!)))
 						const [txns] = yield* sql.unsafe<{ n: number; renamed: number }>(
-							`SELECT count(DISTINCT xmin::text)::int AS n, count(*) FILTER (WHERE name LIKE 'renamed%')::int AS renamed FROM "${h.schema}".things`
+							`SELECT count(DISTINCT xmin::text)::int AS n, count(*) FILTER (WHERE name LIKE 'renamed%')::int AS renamed FROM "${h.schema}".things__rows`
 						).withoutTransform
+						// xmin is the stored table's: `things` is its row view (T36b).
 						expect(txns).toEqual({ n: 1, renamed: 150 })
 						// 150 restates of 150 keys: once each.
 						expect(yield* Ref.get(runs)).toBe(150)

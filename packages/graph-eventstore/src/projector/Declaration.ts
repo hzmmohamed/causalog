@@ -2,11 +2,18 @@
  * The declaration model (projector runtime plan P0.2; findings F§4.1, §4.6).
  *
  * A projector declares its tables, indexes, views and enums as `ddl`
- * statements plus options (comment, smart tags, column comments, LWW groups).
+ * statements plus options (comment, column comments, LWW groups). Smart tags
+ * are not part of the model: the PostGraphile layer
+ * (`postgraphile/SmartTags.ts`) holds them beside it (T37).
  * `declare` parses them into `TableModel` / `IndexModel` / `ViewModel` /
  * `EnumModel`, shaped like effect-qb's `TableModel` / `ColumnModel` so the
  * Effect 4 port is a swap. Statements that cannot be read become `problems`
  * (Diagnostics of kind `NOT_A_CREATE`); `Lint.lint` checks the rest.
+ *
+ * A table may instead be declared with effect-qb's `Table.make`
+ * (`qb/QbTable.ts`, QL06): its item carries the models read from the
+ * effect-qb table, so `declare` passes them through and the parser
+ * (`ParseLazy.ts`) is never loaded for it.
  *
  * Not exported by any published entry point (DR-15, T43): kept compiled and
  * tested until a later milestone rebuilds or removes it.
@@ -16,60 +23,72 @@
 import { Effect, HashSet, Match, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 
+import { field, isNode, list, str, svals, unwrap } from "./Ast.js"
+import type { AstNode } from "./Ast.js"
 import type { DdlText } from "./Ddl.js"
 import type { Diagnostic } from "./Lint.js"
-import { deparse, field, isNode, list, parseDeclaration, str, svals, unwrap } from "./Parse.js"
-import type { AstNode, ParsedStatement, StatementKind } from "./Parse.js"
+import type { ParsedStatement, StatementKind } from "./Parse.js"
+import * as ParseLazy from "./ParseLazy.js"
 
 // ============================================================================
 // Options (what the author writes beside the DDL)
 // ============================================================================
 
-/** A PostGraphile `@foreignKey` smart tag: `references` is `schema.table (cols)`. */
-export interface ForeignKeyTag {
-	readonly columns: ReadonlyArray<string>
-	readonly references: string
-	readonly fieldName?: string
-	readonly foreignFieldName?: string
-}
-
-/** `true` renders `@omit`; a list renders `@omit create,update,delete`. */
-export type OmitTag = true | ReadonlyArray<string>
-
-export interface SmartTagSpec {
-	readonly omit?: OmitTag
-	readonly primaryKey?: ReadonlyArray<string>
-	readonly unique?: ReadonlyArray<ReadonlyArray<string>>
-	readonly foreignKey?: ReadonlyArray<ForeignKeyTag>
-	readonly name?: string
-}
-
 export interface ColumnSpec {
 	readonly comment?: string
-	readonly omit?: OmitTag
-	/** PostGraphile `@name`. */
-	readonly rename?: string
+	/**
+	 * A view column that is never null (a view's columns are nullable to its
+	 * readers otherwise). A tombstoned table's row view sets it from the
+	 * column's `NOT NULL`; the PostGraphile layer renders it as `@notNull`.
+	 */
+	readonly notNull?: boolean
 }
 
 /**
  * An LWW stamp group: its name (stamped by `<g>_at` and `<g>_event`), or its
- * name with the stamp columns the DDL already has under other names.
+ * name with the stamp columns the DDL already has under other names, and the
+ * columns the group owns (T36c).
+ *
+ * A group owns its `columns` when given; otherwise the column named like the
+ * group, when the table has one (`name` owns `name`); otherwise (`row`)
+ * every column no other part of the declaration places: not a key, stamp,
+ * touch or generated column, not another group's (a restated group owns the
+ * column named like it), not `insertOnly`. A delete that resets the group
+ * resets its columns to their empty value (the default, or null), and a
+ * write of the group sets all of them, an omitted one to its empty value.
  */
 export type LwwGroup =
 	| string
-	| { readonly group: string; readonly at: string; readonly event: string }
+	| {
+			readonly group: string
+			readonly at?: string
+			readonly event?: string
+			readonly columns?: ReadonlyArray<string>
+	  }
 
 export interface TableOptions {
 	readonly comment?: string
-	readonly tags?: SmartTagSpec
-	/** Column comments: the text, or the text with column smart tags. */
+	/** Column comments: the text, or a {@link ColumnSpec}. */
 	readonly columns?: Readonly<Record<string, string | ColumnSpec>>
 	/**
+	 * Tables whose rows this table's rows reference (its parents): the emitter
+	 * writes parents first and deletes children first. The PostGraphile layer
+	 * adds its `@foreignKey` targets.
+	 */
+	readonly dependsOn?: ReadonlyArray<string>
+	/**
 	 * LWW stamp groups. A named group adds `<g>_at TIMESTAMPTZ NOT NULL` and
-	 * `<g>_event TEXT NOT NULL` (`@omit`) unless the DDL declares them; a group
-	 * with its own stamp columns uses those, which the DDL must declare.
+	 * `<g>_event TEXT NOT NULL` unless the DDL declares them (the PostGraphile
+	 * layer omits both); a group with its own stamp columns uses those, which
+	 * the DDL must declare.
 	 */
 	readonly lww?: ReadonlyArray<LwwGroup>
+	/**
+	 * Insert-only columns (what a creating intent's `insert` sets): no LWW
+	 * group owns them, so a delete keeps them. Needed only beside a group that
+	 * owns the columns no one else places (`row`, {@link LwwGroup}).
+	 */
+	readonly insertOnly?: ReadonlyArray<string>
 	/**
 	 * Groups whose columns only restates write (a recompute's output): written
 	 * unconditionally, with no stamp. A restate runs once per key per batch, so
@@ -91,7 +110,6 @@ export interface TableOptions {
 
 export interface ViewOptions {
 	readonly comment?: string
-	readonly tags?: SmartTagSpec
 	readonly columns?: Readonly<Record<string, string | ColumnSpec>>
 }
 
@@ -109,9 +127,6 @@ export interface ColumnModel {
 	/** `GENERATED ALWAYS AS (…) STORED` expression, deparsed. */
 	readonly generated?: string
 	readonly comment?: string
-	readonly omit?: OmitTag
-	/** PostGraphile `@name`. */
-	readonly rename?: string
 }
 
 export interface TableModel {
@@ -125,18 +140,41 @@ export interface TableModel {
 	readonly checks: ReadonlyArray<string>
 	readonly partitioned: boolean
 	readonly comment?: string
-	readonly tags: SmartTagSpec
+	/** Parent tables (`TableOptions.dependsOn`), unqualified. */
+	readonly dependsOn: ReadonlyArray<string>
 	/** The LWW group names. */
 	readonly lww: ReadonlyArray<string>
 	/** Each LWW group's stamp columns. */
 	readonly stamps: Readonly<Record<string, { readonly at: string; readonly event: string }>>
+	/**
+	 * The columns each LWW group owns ({@link LwwGroup}): what a delete resets
+	 * to empty and what a write of the group sets (T36c).
+	 */
+	readonly groupColumns: Readonly<Record<string, ReadonlyArray<string>>>
 	readonly restated: ReadonlyArray<string>
 	readonly touch?: string
 	readonly deltas?: { readonly undo: boolean }
 	readonly unchecked: boolean
+	/**
+	 * Whether the table is stored with tombstones and shadow rows (DR-30,
+	 * T36b; `Tombstone.ts`): every checked table without `deltas`. A counter
+	 * table keeps its plain shape: its rows exist while something counts in
+	 * them, and a delete on it stays causal.
+	 */
+	readonly tombstones: boolean
 	readonly text: string
 	/** Columns the model adds to what the DDL creates (LWW stamps it leaves out). */
 	readonly addedColumns: ReadonlyArray<string>
+	/**
+	 * Where the model came from: a DDL string (absent), or an effect-qb table
+	 * (QL06), whose statements the emitter renders as effect-qb plans.
+	 */
+	readonly source?: "effect-qb"
+	/**
+	 * The `CREATE TABLE` of the stored table (`Tombstone.ts`), rendered with
+	 * the model: set for an effect-qb table, whose text is not parsed.
+	 */
+	readonly storedText?: string
 }
 
 export interface IndexModel {
@@ -150,6 +188,10 @@ export interface IndexModel {
 	readonly unique: boolean
 	readonly method: string
 	readonly text: string
+	/** Declared with effect-qb (QL06): plain columns only, rendered without the parser. */
+	readonly source?: "effect-qb"
+	/** The index on the stored table (`Tombstone.ts`): set for an effect-qb index. */
+	readonly storedText?: string
 }
 
 export interface ViewModel {
@@ -161,7 +203,6 @@ export interface ViewModel {
 	readonly dependsOn: ReadonlyArray<string>
 	readonly materialized: boolean
 	readonly comment?: string
-	readonly tags: SmartTagSpec
 	readonly columns: ReadonlyArray<{ readonly name: string } & ColumnSpec>
 }
 
@@ -216,6 +257,14 @@ export type DeclarationItem =
 			readonly options: TableOptions
 	  }
 	| { readonly _tag: "Index"; readonly ddl: DdlText }
+	| {
+			/** A table whose models are already read (an effect-qb table, `qb/QbTable.ts`). */
+			readonly _tag: "Modelled"
+			readonly name: string
+			readonly table: TableModel
+			readonly indexes: ReadonlyArray<IndexModel>
+			readonly problems: ReadonlyArray<Diagnostic>
+	  }
 	| {
 			readonly _tag: "View"
 			readonly name: string
@@ -274,6 +323,9 @@ const TYPE_NAMES: Readonly<Record<string, string>> = {
 	timetz: "time with time zone",
 }
 
+/** A type name as `format_type` prints it (`int4` → `integer`), else as given. */
+export const formatTypeName = (raw: string): string => TYPE_NAMES[raw] ?? raw
+
 /** PostGIS spatial subtypes as `format_type` spells them (the parser lowercases them). */
 const SPATIAL_SUBTYPES: Readonly<Record<string, string>> = Object.fromEntries(
 	Arr.flatMap(
@@ -297,7 +349,9 @@ const SPATIAL_SUBTYPES: Readonly<Record<string, string>> = Object.fromEntries(
 
 const isSpatial = (base: string) => base === "geometry" || base === "geography"
 
-const typmodText = (base: string, node: AstNode): string =>
+type Deparse = (node: AstNode) => string
+
+const typmodText = (deparse: Deparse, base: string, node: AstNode): string =>
 	pipe(
 		unwrap(node),
 		Option.filter(([kind]) => kind === "ColumnRef" && isSpatial(base)),
@@ -307,19 +361,33 @@ const typmodText = (base: string, node: AstNode): string =>
 	)
 
 /** A `TypeName` node as `format_type` would print it. */
-export const normaliseType = (typeName: AstNode): string => {
+export const normaliseType = (deparse: Deparse, typeName: AstNode): string => {
 	const names = svals(list(typeName, "names"))
 	const raw = Option.getOrElse(Arr.last(names), () => "")
 	const base = TYPE_NAMES[raw] ?? raw
 	const mods = list(typeName, "typmods")
 	const withMods =
-		mods.length === 0 ? base : `${base}(${Arr.map(mods, (m) => typmodText(base, m)).join(",")})`
+		mods.length === 0 ? base : `${base}(${Arr.map(mods, (m) => typmodText(deparse, base, m)).join(",")})`
 	return `${withMods}${"[]".repeat(list(typeName, "arrayBounds").length)}`
 }
 
 /** The base of a type: no typmods, no array brackets (`numeric(10,2)[]` → `numeric`). */
 export const baseType = (pgType: string): string =>
 	pgType.replace(/\[\]/g, "").replace(/\(.*\)$/, "")
+
+/** The numeric types (base names): a scalar column of one is what a delta may add to. */
+export const NUMERIC_TYPES: ReadonlyArray<string> = [
+	"integer",
+	"bigint",
+	"smallint",
+	"numeric",
+	"double precision",
+	"real",
+]
+
+/** A scalar numeric column type: one a delta may add to (`integer`, `numeric(10,2)`; not `integer[]`). */
+export const isDeltaType = (pgType: string): boolean =>
+	!pgType.endsWith("[]") && NUMERIC_TYPES.includes(baseType(pgType))
 
 // ============================================================================
 // Statement → model
@@ -328,7 +396,7 @@ export const baseType = (pgType: string): string =>
 const constraintsOf = (nodes: ReadonlyArray<AstNode>): ReadonlyArray<AstNode> =>
 	Arr.getSomes(Arr.map(nodes, (n) => field(n, "Constraint")))
 
-const exprText = (c: AstNode, key: string): Option.Option<string> =>
+const exprText = (deparse: Deparse, c: AstNode, key: string): Option.Option<string> =>
 	Option.map(field(c, key), deparse)
 
 const keysOf = (c: AstNode): ReadonlyArray<string> => svals(list(c, "keys"))
@@ -339,11 +407,14 @@ const columnSpec = (spec: string | ColumnSpec | undefined): ColumnSpec =>
 const withSpec = (column: ColumnModel, spec: ColumnSpec): ColumnModel => ({
 	...column,
 	...(spec.comment === undefined ? {} : { comment: spec.comment }),
-	...(spec.omit === undefined ? {} : { omit: spec.omit }),
-	...(spec.rename === undefined ? {} : { rename: spec.rename }),
 })
 
-const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions): TableModel => {
+const tableModel = (
+	deparse: Deparse,
+	name: string,
+	parsed: ParsedStatement,
+	options: TableOptions
+): TableModel => {
 	const elements = list(parsed.ast, "tableElts")
 	const tableConstraints = constraintsOf(elements)
 	const columnDefs = Arr.getSomes(Arr.map(elements, (n) => field(n, "ColumnDef")))
@@ -368,11 +439,11 @@ const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions
 		const expr = (contype: string, key: string) =>
 			Option.flatMap(
 				Arr.findFirst(constraints, (c) => c.contype === contype),
-				(c) => exprText(c, key)
+				(c) => exprText(deparse, c, key)
 			)
 		return {
 			name,
-			pgType: Option.match(field(def, "typeName"), { onNone: () => "", onSome: normaliseType }),
+			pgType: Option.match(field(def, "typeName"), { onNone: () => "", onSome: (t) => normaliseType(deparse, t) }),
 			nullable: !(has("CONSTR_NOTNULL") || has("CONSTR_PRIMARY") || Arr.contains(primaryKey, name)),
 			...Option.match(expr("CONSTR_DEFAULT", "raw_expr"), {
 				onNone: () => ({}),
@@ -384,16 +455,121 @@ const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions
 			}),
 		}
 	})
+	const columnUniques = Arr.getSomes(
+		Arr.map(columnDefs, (def) =>
+			Arr.some(constraintsOf(list(def, "constraints")), (c) => c.contype === "CONSTR_UNIQUE")
+				? Option.map(str(def, "colname"), (c) => [c])
+				: Option.none()
+		)
+	)
+	return assemble(name, options, {
+		statementName: parsed.name,
+		declared,
+		primaryKey,
+		uniques: Arr.appendAll(
+			columnUniques,
+			Arr.map(
+				Arr.filter(tableConstraints, (c) => c.contype === "CONSTR_UNIQUE"),
+				keysOf
+			)
+		),
+		checks: Arr.appendAll(
+			Arr.flatMap(columnDefs, (def) =>
+				Arr.getSomes(
+					Arr.map(
+						Arr.filter(
+							constraintsOf(list(def, "constraints")),
+							(c) => c.contype === "CONSTR_CHECK"
+						),
+						(c) => exprText(deparse, c, "raw_expr")
+					)
+				)
+			),
+			Arr.getSomes(
+				Arr.map(
+					Arr.filter(tableConstraints, (c) => c.contype === "CONSTR_CHECK"),
+					(c) => exprText(deparse, c, "raw_expr")
+				)
+			)
+		),
+		partitioned: Option.isSome(field(parsed.ast, "partspec")),
+		text: parsed.text,
+	})
+}
+
+/** What a table's statement declares, read by the parser or from an effect-qb table. */
+export interface DeclaredTable {
+	readonly statementName: string
+	/** The columns the statement creates, in order. */
+	readonly declared: ReadonlyArray<ColumnModel>
+	readonly primaryKey: ReadonlyArray<string>
+	readonly uniques: ReadonlyArray<ReadonlyArray<string>>
+	readonly checks: ReadonlyArray<string>
+	readonly partitioned: boolean
+	readonly text: string
+}
+
+/**
+ * The columns each LWW group owns ({@link LwwGroup}): its `columns`, else the
+ * column named like it, else (one group at most) every column nothing else
+ * places.
+ */
+const groupColumnsOf = (
+	options: TableOptions,
+	table: DeclaredTable,
+	lww: ReadonlyArray<string>,
+	stamps: Readonly<Record<string, { readonly at: string; readonly event: string }>>
+): Readonly<Record<string, ReadonlyArray<string>>> => {
+	const names = HashSet.fromIterable(Arr.map(table.declared, (c) => c.name))
+	const explicit = (group: string): Option.Option<ReadonlyArray<string>> =>
+		Option.flatMap(
+			Arr.findFirst(options.lww ?? [], (g) => typeof g !== "string" && g.group === group),
+			(g) => (typeof g === "string" ? Option.none() : Option.fromNullishOr(g.columns))
+		)
+	const placed = Option.liftPredicate((group: string) => HashSet.has(names, group))
+	const known = Arr.map(lww, (g) => [g, Option.orElse(explicit(g), () => Option.map(placed(g), (c) => [c]))] as const)
+	const taken = HashSet.fromIterable([
+		...table.primaryKey,
+		...Arr.flatMap(Object.values(stamps), (s) => [s.at, s.event]),
+		...(options.touch === undefined ? [] : [options.touch]),
+		...(options.insertOnly ?? []),
+		...Arr.getSomes(Arr.map(options.restated ?? [], placed)),
+		...Arr.flatMap(known, ([, cs]) => Option.getOrElse(cs, () => [])),
+		...Arr.map(
+			Arr.filter(table.declared, (c) => c.generated !== undefined),
+			(c) => c.name
+		),
+	])
+	const rest = Arr.filter(
+		Arr.map(table.declared, (c) => c.name),
+		(c) => !HashSet.has(taken, c)
+	)
+	return Object.fromEntries(
+		Arr.map(known, ([g, cs]) => [g, Option.getOrElse(cs, () => rest)] as const)
+	)
+}
+
+/**
+ * A table's model from what its statement declares and its options: the LWW
+ * stamp columns the statement leaves out, column comments, the flags. Shared
+ * by the DDL-string path and the effect-qb path (`qb/QbTable.ts`).
+ */
+export const assemble = (name: string, options: TableOptions, table: DeclaredTable): TableModel => {
+	const declared = table.declared
 	const groups = options.lww ?? []
 	const lww = Arr.map(groups, (g) => (typeof g === "string" ? g : g.group))
 	const stamps = Object.fromEntries(
 		Arr.map(groups, (g) =>
 			typeof g === "string"
 				? ([g, { at: `${g}_at`, event: `${g}_event` }] as const)
-				: ([g.group, { at: g.at, event: g.event }] as const)
+				: ([g.group, { at: g.at ?? `${g.group}_at`, event: g.event ?? `${g.group}_event` }] as const)
 		)
 	)
-	const named = Arr.filter(groups, (g): g is string => typeof g === "string")
+	// Groups stamped by `<g>_at` / `<g>_event`, which the model adds when the DDL leaves them out.
+	const named = Arr.map(
+		Arr.filter(groups, (g) => typeof g === "string" || (g.at === undefined && g.event === undefined)),
+		(g) => (typeof g === "string" ? g : g.group)
+	)
 	const declaredNames = HashSet.fromIterable(Arr.map(declared, (c) => c.name))
 	const stampColumns = Arr.flatMap(
 		named,
@@ -411,66 +587,35 @@ const tableModel = (name: string, parsed: ParsedStatement, options: TableOptions
 		const spec = columnSpec(options.columns?.[column.name])
 		return HashSet.has(stampNames, column.name)
 			? withSpec(column, {
-					omit: true,
 					comment:
 						spec.comment ?? `Stamp of the act that set ${column.name.replace(/_(at|event)$/, "")}.`,
-					...(spec.rename === undefined ? {} : { rename: spec.rename }),
 				})
 			: withSpec(column, spec)
 	})
-	const columnUniques = Arr.getSomes(
-		Arr.map(columnDefs, (def) =>
-			Arr.some(constraintsOf(list(def, "constraints")), (c) => c.contype === "CONSTR_UNIQUE")
-				? Option.map(str(def, "colname"), (c) => [c])
-				: Option.none()
-		)
-	)
 	return {
 		name,
-		statementName: parsed.name,
+		statementName: table.statementName,
 		columns,
-		primaryKey,
-		uniques: Arr.appendAll(
-			columnUniques,
-			Arr.map(
-				Arr.filter(tableConstraints, (c) => c.contype === "CONSTR_UNIQUE"),
-				keysOf
-			)
-		),
-		checks: Arr.appendAll(
-			Arr.flatMap(columnDefs, (def) =>
-				Arr.getSomes(
-					Arr.map(
-						Arr.filter(
-							constraintsOf(list(def, "constraints")),
-							(c) => c.contype === "CONSTR_CHECK"
-						),
-						(c) => exprText(c, "raw_expr")
-					)
-				)
-			),
-			Arr.getSomes(
-				Arr.map(
-					Arr.filter(tableConstraints, (c) => c.contype === "CONSTR_CHECK"),
-					(c) => exprText(c, "raw_expr")
-				)
-			)
-		),
-		partitioned: Option.isSome(field(parsed.ast, "partspec")),
+		primaryKey: table.primaryKey,
+		uniques: table.uniques,
+		checks: table.checks,
+		partitioned: table.partitioned,
 		...(options.comment === undefined ? {} : { comment: options.comment }),
-		tags: options.tags ?? {},
+		dependsOn: options.dependsOn ?? [],
 		lww,
 		stamps,
+		groupColumns: groupColumnsOf(options, table, lww, stamps),
 		restated: options.restated ?? [],
 		...(options.touch === undefined ? {} : { touch: options.touch }),
 		...(options.deltas === undefined ? {} : { deltas: options.deltas }),
 		unchecked: options.unchecked === true,
-		text: parsed.text,
+		tombstones: options.unchecked !== true && options.deltas === undefined,
+		text: table.text,
 		addedColumns: Arr.map(stampColumns, (c) => c.name),
 	}
 }
 
-const indexModel = (parsed: ParsedStatement): IndexModel => {
+const indexModel = (deparse: Deparse, parsed: ParsedStatement): IndexModel => {
 	const elems = Arr.getSomes(Arr.map(list(parsed.ast, "indexParams"), (p) => field(p, "IndexElem")))
 	return {
 		name: parsed.name,
@@ -485,7 +630,7 @@ const indexModel = (parsed: ParsedStatement): IndexModel => {
 			)
 		),
 		opclass: Arr.map(elems, (e) => Option.getOrNull(Arr.last(svals(list(e, "opclass"))))),
-		...Option.match(exprText(parsed.ast, "whereClause"), {
+		...Option.match(exprText(deparse, parsed.ast, "whereClause"), {
 			onNone: () => ({}),
 			onSome: (predicate) => ({ predicate }),
 		}),
@@ -523,7 +668,12 @@ export const rangeTables = (query: AstNode): ReadonlyArray<string> => {
 	return Arr.dedupe(Arr.filter(relations, (rel) => !HashSet.has(ctes, rel)))
 }
 
-const viewModel = (name: string, parsed: ParsedStatement, options: ViewOptions): ViewModel => {
+const viewModel = (
+	deparse: Deparse,
+	name: string,
+	parsed: ParsedStatement,
+	options: ViewOptions
+): ViewModel => {
 	const query = Option.getOrElse(field(parsed.ast, "query"), () => ({}))
 	return {
 		name,
@@ -532,7 +682,6 @@ const viewModel = (name: string, parsed: ParsedStatement, options: ViewOptions):
 		dependsOn: rangeTables(query),
 		materialized: parsed.kind === "materialized_view",
 		...(options.comment === undefined ? {} : { comment: options.comment }),
-		tags: options.tags ?? {},
 		columns: Arr.map(Object.entries(options.columns ?? {}), ([column, spec]) => ({
 			name: column,
 			...columnSpec(spec),
@@ -564,17 +713,18 @@ const expecting = (
 	declaration: string,
 	slot: string,
 	kinds: ReadonlyArray<StatementKind>,
-	model: (parsed: ParsedStatement) => Parsed
+	model: (deparse: Deparse, parsed: ParsedStatement) => Parsed
 ): Effect.Effect<Parsed> =>
-	parseDeclaration(item.ddl).pipe(
-		Effect.map((parsed) =>
+	Effect.flatMap(ParseLazy.load, (p) =>
+		Effect.map(p.parseDeclaration(item.ddl), (parsed) =>
 			Arr.contains(kinds, parsed.kind)
-				? model(parsed)
+				? model(p.deparse, parsed)
 				: notACreate(
 						declaration,
 						`${slot} takes ${kinds.join(" or ")}, got a ${parsed.kind} statement`
 					)
-		),
+		)
+	).pipe(
 		Effect.catchTag("DdlParseError", (e) =>
 			Effect.succeed(
 				notACreate(declaration, `${e.kind === "SYNTAX" ? "syntax error: " : ""}${e.reason}`)
@@ -587,20 +737,27 @@ const declareItem = (item: DeclarationItem): Effect.Effect<Parsed> =>
 		Match.value(item),
 		Match.tagsExhaustive({
 			Table: (t) =>
-				expecting(t, t.name, ".table", ["table"], (parsed) => ({
+				expecting(t, t.name, ".table", ["table"], (deparse, parsed) => ({
 					...none,
-					tables: [tableModel(t.name, parsed, t.options)],
+					tables: [tableModel(deparse, t.name, parsed, t.options)],
 				})),
 			Index: (i) =>
-				expecting(i, "index", ".index", ["index"], (parsed) => ({
+				expecting(i, "index", ".index", ["index"], (deparse, parsed) => ({
 					...none,
-					indexes: [indexModel(parsed)],
+					indexes: [indexModel(deparse, parsed)],
 				})),
 			View: (v) =>
-				expecting(v, v.name, ".view", ["view", "materialized_view"], (parsed) => ({
+				expecting(v, v.name, ".view", ["view", "materialized_view"], (deparse, parsed) => ({
 					...none,
-					views: [viewModel(v.name, parsed, v.options)],
+					views: [viewModel(deparse, v.name, parsed, v.options)],
 				})),
+			Modelled: (m) =>
+				Effect.succeed({
+					...none,
+					tables: [m.table],
+					indexes: m.indexes,
+					problems: m.problems,
+				}),
 			Enum: (e) =>
 				Effect.succeed({
 					...none,

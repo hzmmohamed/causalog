@@ -16,10 +16,13 @@ import type { StoredEvent } from "../Event.js"
 import type { DdlText } from "./Ddl.js"
 import type { Freshness } from "./Freshness.js"
 import * as Declaration from "./Declaration.js"
-import type { DeclarationItem, TableOptions, ViewOptions } from "./Declaration.js"
-import type { Intent } from "./Intent.js"
+import type { DeclarationItem } from "./Declaration.js"
+import type { Intent } from "./SqlIntent.js"
 import type { LintOptions } from "./Lint.js"
+import * as SmartTags from "./postgraphile/SmartTags.js"
+import type { TableOptions, ViewOptions } from "./postgraphile/SmartTags.js"
 import type { AnyEvent } from "./Lookup.js"
+import * as QbTable from "./qb/QbTable.js"
 import * as Rows from "./Rows.js"
 import type { RowsShape, Untyped } from "./Rows.js"
 import * as Runtime from "./Runtime.js"
@@ -41,6 +44,8 @@ interface Config<Id extends string = string> {
 	readonly description: string
 	readonly version: number
 	readonly items: ReadonlyArray<DeclarationItem>
+	/** The PostGraphile layer: the smart tags written beside the declaration. */
+	readonly smartTags: SmartTags.Layer
 	readonly escapes: ReadonlyArray<Escape>
 	readonly migrations: ReadonlyArray<Migration>
 	readonly tags: ReadonlyArray<string>
@@ -76,6 +81,7 @@ export class ProjectorBuilder<
 			description: "",
 			version: 0,
 			items: [],
+			smartTags: SmartTags.empty,
 			escapes: [],
 			migrations: [],
 			tags: [],
@@ -172,12 +178,46 @@ export class ProjectorBuilder<
 		return this.with({ items: [...this.config.items, Declaration.enumType(name, values, options)] })
 	}
 
+	/**
+	 * A table: a `CREATE TABLE` string, or an effect-qb `Table.make` (QL06),
+	 * whose model is read from the table and whose statements are effect-qb
+	 * plans (`qb/QbTable.ts`); its rows are `QbTable.Rows`.
+	 */
 	table(
 		name: keyof R & string,
 		ddl: DdlText,
-		options: TableOptions = {}
+		options?: TableOptions
+	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
+	table<T extends QbTable.AnyTable>(
+		table: T & (QbTable.NameOf<T> extends keyof R ? unknown : never),
+		options?: TableOptions & Pick<QbTable.Options<T>, "indexes">
+	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
+	table(
+		nameOrTable: string | QbTable.AnyTable,
+		ddlOrOptions?: DdlText | (TableOptions & Pick<QbTable.Options, "indexes">),
+		maybeOptions?: TableOptions
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
-		return this.with({ items: [...this.config.items, Declaration.table(name, ddl, options)] })
+		if (typeof nameOrTable === "string") {
+			const split = SmartTags.splitTable(nameOrTable, maybeOptions ?? {})
+			return this.with({
+				items: [
+					...this.config.items,
+					Declaration.table(nameOrTable, ddlOrOptions as DdlText, split.options),
+				],
+				smartTags: { ...this.config.smartTags, [nameOrTable]: split.tags },
+			})
+		}
+		const name = QbTable.nameOf(nameOrTable)
+		const { indexes, ...options } = (ddlOrOptions ?? {}) as TableOptions &
+			Pick<QbTable.Options, "indexes">
+		const split = SmartTags.splitTable(name, options)
+		return this.with({
+			items: [
+				...this.config.items,
+				QbTable.item(nameOrTable, { ...split.options, ...(indexes === undefined ? {} : { indexes }) }),
+			],
+			smartTags: { ...this.config.smartTags, [name]: split.tags },
+		})
 	}
 
 	/** A table other projections' shards read; in phase 0, the same as `.table`. */
@@ -198,7 +238,11 @@ export class ProjectorBuilder<
 		ddl: DdlText,
 		options: ViewOptions = {}
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
-		return this.with({ items: [...this.config.items, Declaration.view(name, ddl, options)] })
+		const split = SmartTags.splitView(options)
+		return this.with({
+			items: [...this.config.items, Declaration.view(name, ddl, split.options)],
+			smartTags: { ...this.config.smartTags, [name]: split.tags },
+		})
 	}
 
 	/** Setup outside the declaration, before the diff (so a type it creates can be used by declared tables), in the setup's transaction. */
@@ -310,6 +354,7 @@ export class ProjectorBuilder<
 			schema: config.schema,
 			registry: this.registry,
 			declaration: config.items,
+			smartTags: config.smartTags,
 			handlers,
 			version: config.version,
 			escapes: config.escapes,

@@ -8704,9 +8704,62 @@
 		"errors": [],
 		"check": 0.325,
 		"emit": 0,
-		"total": 0.618,
-		"inst": 250166,
-		"types": 65317,
-		"mem": 176
+		"total": 0.403,
+		"inst": 260394,
+		"types": 67545,
+		"mem": 181
+	},
+	"floorNext": {
+		"ok": true,
+		"errors": [],
+		"check": 0.223,
+		"emit": 0,
+		"total": 0.418,
+		"inst": 271246,
+		"types": 70559,
+		"mem": 183
+	},
+	"ql06": {
+		"tables": 3,
+		"floor": {
+			"ok": true,
+			"errors": [],
+			"check": 0.443,
+			"emit": 0,
+			"total": 0.717,
+			"inst": 348174,
+			"types": 95402,
+			"mem": 244
+		},
+		"make": {
+			"ok": true,
+			"errors": [],
+			"check": 0.41,
+			"emit": 0,
+			"total": 0.673,
+			"inst": 349876,
+			"types": 95919,
+			"mem": 244
+		},
+		"items": {
+			"ok": true,
+			"errors": [],
+			"check": 0.411,
+			"emit": 0,
+			"total": 0.674,
+			"inst": 350985,
+			"types": 96431,
+			"mem": 245
+		},
+		"rows": {
+			"ok": true,
+			"errors": [],
+			"check": 0.408,
+			"emit": 0,
+			"total": 0.666,
+			"inst": 353359,
+			"types": 96631,
+			"mem": 245
+		}
 	}
 }

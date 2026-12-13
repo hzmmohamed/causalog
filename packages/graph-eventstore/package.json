@@ -89,7 +89,13 @@
 		"vectors": "node test-vectors/generate.ts"
 	},
 	"peerDependencies": {
-		"effect": "^4.2.1"
+		"effect": "^4.2.1",
+		"effect-qb": "0.26.1"
+	},
+	"peerDependenciesMeta": {
+		"effect-qb": {
+			"optional": true
+		}
 	},
 	"dependencies": {
 		"@noble/hashes": "^2.2.0",

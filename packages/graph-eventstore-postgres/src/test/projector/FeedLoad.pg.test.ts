@@ -54,7 +54,7 @@ import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
 import * as Declaration from "../../../../graph-eventstore/src/projector/Declaration.js"
 import * as Feed from "../../../../graph-eventstore/src/projector/Feed.js"
 import { insert, stamp } from "../../../../graph-eventstore/src/projector/Intent.js"
-import type { Intent } from "../../../../graph-eventstore/src/projector/Intent.js"
+import type { Intent } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
 import * as Runtime from "../../../../graph-eventstore/src/projector/Runtime.js"
 
 const enabled = pgEnabled && process.env["FEED_LOAD"] === "1"
@@ -121,6 +121,7 @@ const projectorOf = (i: number) =>
 		declaration: [
 			Declaration.table("seen", ddl`CREATE TABLE seen (id TEXT PRIMARY KEY, seq BIGINT NOT NULL)`, {
 				lww: ["row"],
+				insertOnly: ["seq"],
 			}),
 		],
 		handlers: Object.fromEntries(

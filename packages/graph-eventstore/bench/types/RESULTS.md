@@ -95,6 +95,25 @@ Per added query or table, in instantiations (deterministic), against a command (
   predicate facts), which confirms §2's guess that it is an upper bound for a projector's write plans. Not
   measured: reads with joins over these tables, and `Pg`-only columns.
 
+## QL06: the effect-qb projector family (2026-12-13)
+
+QL06 declares projector tables with effect-qb 0.26.1's `Table.make` (`src/projector/qb/QbTable.ts`). `run.mjs` now
+measures the family of `src/test/projector/QbFamily.ts` (three tables: two LWW groups, a touch column, a default,
+an index; a table stamped by its own columns; an insert-only table) in three steps over a floor importing the same
+modules ("QL06" in the tables below; `--ql06` runs only this step). QL04 (PR #144) measured about 553 instantiations
+a `Table.make` and 1,836 with one `Query.upsert`, against 3,500–3,800 a command.
+
+- **The declared projector fits.** A `Table.make` costs 567 instantiations, within QL04's figure; with its
+  declaration item (`QbTable.item`, the string form's options and an index) 937; with its rows
+  (`QbTable.Rows`, from `Table.SelectOf`) and one typed write through `Projector.intents` 1,728, under QL04's 1,836
+  for a table and one `Query.upsert`, and half a command. The check times are within the floor's noise.
+- **effect-qb's `Index.make` does not fit.** Measured apart (a table of three columns, effect-qb alone), the
+  first `Index.make` in a program costs about 300,000 instantiations in the `.pipe(Index.make(…))` form and 28,000 in
+  the table-first form `Index.make(table, …)`, and each further indexed table 12,000 or 5,700: the first is a
+  hundred commands, each further one two to three. QL04's tables had no index. So the family declares its index
+  with `QbTable.item`'s `indexes` option (plain columns, typed by the table's column names, rendered by effect-qb's
+  `Query.createIndex`), and `Index.make` stays supported for whoever accepts the cost.
+
 ## AE01: the fixtures compile again, and the study's shapes on the realistic model (PR100, 2026-12-12)
 
 Until this rerun the fixtures did not compile (`docs/architecture/api-ergonomics.md` §5.7), so the timings printed
@@ -245,7 +264,17 @@ cheap to begin with (852k instantiations); in absolute terms they add 80–100k 
 ## Numbers
 
 <!-- results:begin -->
-Machine: 12th Gen Intel(R) Core(TM) i7-12700H, 20 cores, 31 GB. `tsgo` Version 7.0.0-dev.20260707.2. Median of 3 single-threaded runs. Every fixture timed compiles (the run fails otherwise). Floor (a file importing only the library's entry and `effect`): 0.33 s check, 250k instantiations, 176 MB.
+Machine: 12th Gen Intel(R) Core(TM) i7-12700H, 20 cores, 31 GB. `tsgo` Version 7.0.0-dev.20260707.2. Median of 3 single-threaded runs. Every fixture timed compiles (the run fails otherwise). Floor (a file importing only the library's entry and `effect`): 0.21 s check, 260k instantiations, 181 MB.
+
+### QL06: the effect-qb projector family
+
+The family of `src/test/projector/QbFamily.ts` (3 tables) declared with effect-qb, against a file importing the same modules and declaring nothing (0.44 s, 348k). *Per table* is the instantiations over that floor over the tables (the check times are within the floor's noise). QL04 measured about 553 instantiations a `Table.make` and 1,836 with one `Query.upsert`, against 3,500–3,800 a command.
+
+| What | Check (s) | Inst. | Per table (inst.) | Within QL04's figure |
+|---|---:|---:|---|---|
+| `Table.make` | 0.41 | 350k | 567 | yes (QL04: 553–680) |
+| + `QbTable.item` with options and an index | 0.41 | 351k | 937 | — |
+| + `QbTable.Rows`, typed intents, one write each (the declared projector) | 0.41 | 353k | 1,728 | yes (QL04: 1,836–2,030 with one `Query.upsert`) |
 
 ### Probes
 
