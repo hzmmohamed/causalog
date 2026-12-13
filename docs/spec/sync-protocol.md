@@ -1,8 +1,9 @@
-# Sync protocol, version 1
+# Sync protocol, version 2
 
-**Status:** normative, 2026-12-13 (todo SP01, decision DR-21, `docs/architecture/evolution.md` §3). Version 1
-is the wire as it was when this document was written, written down without changing what any RPC means; its
-known defects are listed in section 11, each with the todo that fixes it.
+**Status:** normative, 2026-12-13 (todos SP01 and T12, decision DR-21, `docs/architecture/evolution.md` §3).
+Version 1 was the wire as it was when this document was first written; version 2 (T12, PR122) fixes how
+`SubmitBatch` results pair with chains (section 5) and removes `IsProcessed` and `DuplicateChainError`. A hub
+answers both (section 3); what version 1 differs in is in section 13, and its known defects in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
 updated for months must either sync or be told to update, never be misread. Until now the wire was defined by
@@ -37,7 +38,7 @@ The key words **must**, **must not** and **may** are used as in RFC 2119.
 
   | Header | Value | Sent on | Meaning |
   |---|---|---|---|
-  | `x-causalog-protocol` | the protocol version, decimal (`"1"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
+  | `x-causalog-protocol` | the protocol version, decimal (`"2"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
   | `x-routelab-rpc` | `"effect4"` | every RPC (application clients) | asks a hub that also serves Effect 3 clients for the Effect 4 failure envelope; this library's hub does not read it. Renamed by T44b (DR-25: `x-causalog-rpc`) |
   | the host's credentials | the host's | every RPC | read by the host's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied` |
 
@@ -63,10 +64,10 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **1**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+- The protocol version of this document is **2**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 1 the window is `[1, 1]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 2 the window is `[1, 2]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -87,7 +88,7 @@ Request:
 
 ```json
 {
-  "protocolVersion": 1,
+  "protocolVersion": 2,
   "registry": {
     "fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
     "revisions": { "BookAdded": 0, "BookLoaned": 0, "BookReturned": 0, "MemberRegistered": 0 }
@@ -108,7 +109,7 @@ Request:
 Response:
 
 ```json
-{ "protocolVersion": 1, "minimumVersion": 1, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z" }
+{ "protocolVersion": 2, "minimumVersion": 1, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z" }
 ```
 
 | Member | Value |
@@ -118,7 +119,7 @@ Response:
 | `hubInstance` | an opaque id of the hub instance (a random UUID per process unless the host gives a stable one) |
 | `serverTime` | the hub's clock |
 
-Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9). In version 1 the hub records nothing from the handshake
+Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9). In versions 1 and 2 the hub records nothing from the handshake
 and reads neither `registry` nor `idFormat` nor `origin`: they are carried so that later versions can act on them
 (EV02: registry skew; I12: device keys) without a new handshake shape.
 
@@ -140,7 +141,7 @@ A **chain** is a set of events a device wrote together, in topological order:
 
 | Member | Value |
 |---|---|
-| `chainId` | a chain id, made by the device; the hub deduplicates by it |
+| `chainId` | a chain id, made by the device; names the chain's result. Unique within a batch |
 | `deviceId` | a non-empty string, the device that made the chain |
 | `createdAt` | timestamp |
 | `events` | an array of events (below), each backlink inside the chain pointing to an earlier event of it |
@@ -160,12 +161,27 @@ Response:
 
 | Member | Value |
 |---|---|
-| `results` | an array with one result per chain (pairing: below) |
+| `results` | an array with **one result per chain, in the request's order** |
 | `serverTime` | the hub's clock |
 
-A **result** is `{ "_tag": "Ack", "ack": { "chainId", "serverSequence", "persistedAt", "eventCount" } }` (the chain
-is stored: `serverSequence` is the hub store's latest sequence number after it, `persistedAt` a timestamp,
-`eventCount` the chain's events) or `{ "_tag": "Error", "error": <a chain error> }` (section 9.2).
+A **result**:
+
+| Member | Value |
+|---|---|
+| `chainId` | the chain's id, as sent |
+| `verdicts` | an array of `{ "eventId", "verdict", "reason"? }`, one per event of the chain the hub decided on: `verdict` is `"admitted"` (stored, or already held), `"quarantined"` (held apart and not served) or `"refused"` (not stored); `reason` an optional string |
+| `token` | optional: the **hub commit token** `{ "position": <string> }`, present when events were admitted: the hub store's position after them, opaque to the device. The device keeps it for those events in place of its local one |
+| `error` | optional: the chain error (section 9.2) when the chain was not stored |
+
+So a result is one of:
+
+- **stored**: every event `admitted`, a `token`, no `error`;
+- **refused for good**: every event `refused` (its `reason` is the error's `_tag`), and the final `error`;
+- **not processed now**: no verdicts, and a retryable `error` (`SyncPersistenceError` with `retryable: true`, or
+  `PendingDependencyError`); the device sends the chain again.
+
+Version 2 hubs answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
+devices must read it (the event is not synced and not refused: keep it, do not resend it).
 
 **What the hub does**, per batch:
 
@@ -173,24 +189,32 @@ is stored: `serverSequence` is the hub store's latest sequence number after it, 
    and one for the brackets), are over the hub's limit (default 4 MiB), the whole call fails with
    `BatchTooLargeError { bytes, maxBytes, chains }` and nothing is stored. A device splits the batch and sends
    the halves; a chain alone over the limit never leaves the device (`ChainTooLargeError`, the device's own
-   verdict).
+   verdict, never on the wire).
 2. **Order.** Chains are processed in dependency order: a chain whose root event backlinks an event of another
    chain of the batch comes after it. A dependency cycle fails every chain of the batch with
-   `ChainValidationError`.
+   `ChainValidationError`; a second chain with a `chainId` already in the batch fails with
+   `ChainValidationError`. Results are answered in the request's order whatever the processing order.
 3. **Per chain**, in that order: a chain depending on a chain that failed gets `PendingDependencyError` with
-   `retryAfterMs: 0`; otherwise the application's gatekeeper may refuse it (`AuthorizationError`); a `chainId`
-   this hub process already stored is a `DuplicateChainError`; the chain must be internally valid (backlinks only
-   to earlier events, canonical strings, `event-id.md` §6) and every event must re-hash to its `id`
-   (`ChainValidationError`); every backlink leaving the chain must name an event the hub holds
-   (`MissingParentError`) of a tag the backlink allows (`BacklinkTagMismatchError`); then the events are stored
-   and the chain is acknowledged. A storage failure is a `SyncPersistenceError`.
+   `retryAfterMs: 0`; otherwise the application's gatekeeper may refuse it (`AuthorizationError`); the chain must
+   be internally valid (backlinks only to earlier events, canonical strings, `event-id.md` §6) and every event
+   must re-hash to its `id` (`ChainValidationError`); every backlink leaving the chain must name an event the hub
+   holds (`MissingParentError`) of a tag the backlink allows (`BacklinkTagMismatchError`); then the events are
+   stored and the chain is acknowledged. A failure to read or write the hub's store (including while checking a
+   backlink, and when reading the store's position after the events are stored) is a retryable
+   `SyncPersistenceError`, never a `MissingParentError` and never a `Die`.
+4. **Resent chains.** Storing is idempotent per event (events are content-addressed), so a chain whose events the
+   hub already holds, under the same `chainId` or another, goes through the same checks and is acknowledged:
+   its events `admitted`, with a token. The hub keeps no list of chain ids.
 
-**Pairing results to chains (version 1).** `results` holds one entry per chain **in the order the hub processed
-them (dependency order, step 2)**, which is the request's order only when no chain of the batch depends on a
-later one. An `Ack` names its chain (`ack.chainId`); an `Error` names it only through its error's `chainId`,
-which `AuthorizationError` lacks. See section 11, defect D1.
+**Pairing results to chains.** A device pairs each result with the chain it sent by `chainId`; the request
+order is a convenience, not the contract.
 
-Errors of the call: `BatchTooLargeError`, `AuthorizationError` (reserved; version 1 hubs return the gatekeeper's
+**Hosts that take batches from a queue.** A host that receives `SubmitBatch` requests through a queue (one
+message per chain or per batch) maps the per-chain results to the queue's partial-batch response: a stored or
+refused-for-good chain is acknowledged (its message is done), a chain with no verdicts and a retryable `error`
+is reported as failed so that the queue redelivers it. The pairing is by `chainId`.
+
+Errors of the call: `BatchTooLargeError`, `AuthorizationError` (reserved; hubs return the gatekeeper's
 refusal per chain), `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
 
 ## 6. `FetchEvent`
@@ -231,12 +255,11 @@ An empty `filters`, a cursor that is not one of this hub's positions, or a faili
 `PersistedStorageError { message?, cause? }`. Other errors: `ProtocolTooOld`, `ProtocolTooNew`,
 `SyncAuthDenied`.
 
-## 8. `IsProcessed`
+## 8. `IsProcessed` (version 1 only)
 
-Asks whether this hub process has stored a chain.
-
-Request: `{ "chainId": <chain id> }`. Response: `{ "processed": <boolean> }`. Errors: `ProtocolTooOld`,
-`ProtocolTooNew`, `SyncAuthDenied`.
+Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. A hub answers
+it to a version 1 device as version 1 did (section 13); a version 2 request is refused with
+`ProtocolTooNew { maximum: 1 }` (the RPC ends at version 1).
 
 ## 9. Errors
 
@@ -268,11 +291,12 @@ depend on it.
 | `MissingParentError` | `chainId`, `eventId`, `backlinkKey: string`, `missingParentId` | a backlink leaving the chain names an event the hub does not hold | no (the device must push the parent first) |
 | `BacklinkTagMismatchError` | `chainId`, `eventId`, `backlinkKey`, `targetId`, `actualTag: string`, `expectedTags: string[]` | a backlink names an event of a tag it may not point at | no |
 | `PendingDependencyError` | `chainId`, `dependsOnChainId`, `retryAfterMs: number` | the chain depends on a chain of the batch that failed (`retryAfterMs: 0`) or was not yet stored | yes |
-| `DuplicateChainError` | `chainId`, `originalAckTime` (timestamp) | this hub process already stored the chain | no: the chain is stored; the device treats it as acknowledged |
-| `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed | as `retryable` says |
+| `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed: retryable when the hub's store failed (a read or a write), final when the event itself is wrong (its tag unknown here, say) | as `retryable` says |
 | `AuthorizationError` | `reason: string`, `metadata?: object` | the gatekeeper refused this chain | no |
-| `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result by version 1 hubs) | no |
-| `ChainTooLargeError` | `chainId`, `bytes`, `maxBytes` | (in the union; the device's own verdict, never sent by a hub) | no |
+| `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |
+
+`DuplicateChainError` is version 1's (section 13). `ChainTooLargeError { chainId, bytes, maxBytes }` is the
+device's own verdict on a chain too large for any batch; it is not on the wire.
 
 Ids in these members are event ids or chain ids as in section 2.
 
@@ -283,27 +307,51 @@ file per RPC, each a list of `{ rpc, headers, request, response }` exchanges (re
 replayed in order against a fresh hub. CI replays every recorded version the current hub answers (the previous
 and the current, section 3): each request must still decode, each answer must decode, and each answer must equal
 the recorded one apart from the hub's clock and instance (`serverTime`, `persistedAt`, `originalAckTime`,
-`hubInstance`). A pull request that bumps the version records the new version's sessions beside the old
+`hubInstance`). An exchange whose request names a version newer than its session's (a handshake or header
+recorded as "too new" when that version did not exist) is replayed and decoded but not compared: it was answered
+by the recording hub's window, not by the session's version. A pull request that bumps the version records the
+new version's sessions beside the old
 (`CAUSALOG_RECORD_SYNC_TRAFFIC=1`, see `SyncTraffic.test.ts`) and removes the directory that left the window.
 
 ## 11. Known defects of version 1
 
-Written down so that the version that fixes each is visible in the history.
+Written down so that the version that fixes each is visible in the history. D1, D2 and D3 are fixed in version
+2; a hub still answers a version 1 device in version 1's shape, with the fixes that shape allows (section 13).
 
 - **D1. Results are not paired with chains by position.** `results` is in the hub's processing order (dependency
   order, section 5), while today's device client (`pushOnce`) pairs `results[i]` with the i-th chain it sent. A
   batch in which a chain depends on a later one acknowledges the wrong chains on the device. `AuthorizationError`
-  results carry no `chainId`, so they cannot be paired by id either. Fixed by T12 (PR122), which bumps the version.
+  results carry no `chainId`, so they cannot be paired by id either. Fixed in version 2 (T12, PR122): results in
+  the request's order, each with its `chainId`.
 - **D2. Deduplication is per hub process.** `DuplicateChainError` and `IsProcessed` answer from memory the hub
   process keeps; after a restart, or behind several hub processes, a resent chain is processed again (its events
-  are content-addressed, so nothing is stored twice, but it is acknowledged again). T12.
-- **D3. The device treats `DuplicateChainError` as a refusal**, not as an acknowledgement as section 9.2 says it
-  should. T12.
+  are content-addressed, so nothing is stored twice, but it is acknowledged again). Fixed in version 2: the hub
+  keeps no chain ids; a resent chain is acknowledged by its events, which the store holds.
+- **D3. The device treats `DuplicateChainError` as a refusal**, not as an acknowledgement as version 1 says it
+  should. Fixed in version 2: `DuplicateChainError` is gone; a resent chain's events are `admitted`.
 - **D4. `PersistedStorageError` is both a read failure and a bad request** (`FetchByFilter` with no filter or a
-  foreign cursor): a device cannot tell "retry" from "never". SEC02 and T12.
+  foreign cursor): a device cannot tell "retry" from "never". Still open in version 2 (SEC02).
 
 ## 12. Version history
 
 | Version | Date | Pull request | Change |
 |---|---|---|---|
 | 1 | 2026-12-13 | PR113 (SP01) | The wire as it was, written down; `Handshake` added; the version header on every other RPC; `ProtocolTooOld` and `ProtocolTooNew` |
+| 2 | 2026-12-13 | PR122 (T12) | `SubmitBatch` results in the request's order, each `{ chainId, verdicts, token?, error? }` with per-event verdicts (`admitted`, `quarantined`, `refused`) and the hub commit token; a resent chain acknowledged; `DuplicateChainError` and `IsProcessed` removed; `ChainTooLargeError` off the wire; store failures while checking backlinks or after storing are retryable `SyncPersistenceError` |
+
+## 13. Version 1, as a version 2 hub answers it
+
+A hub of version 2 answers a request whose version is 1 (header, or handshake body) in version 1's shapes. The
+answer is built at the RPC layer from the version 2 result; the hub's processing is the same.
+
+- **`SubmitBatch`** answers `{ "results", "serverTime" }` where each result is
+  `{ "_tag": "Ack", "ack": { "chainId", "serverSequence", "persistedAt", "eventCount" } }` (the chain is stored;
+  `serverSequence` is the hub store's sequence number after it) or `{ "_tag": "Error", "error": <a chain error> }`.
+  Results are in the **request's order** (version 1 hubs answered in dependency order: D1). A stored chain whose
+  events the hub held before the request is answered `DuplicateChainError { chainId, originalAckTime }`, which
+  version 1 defines as an acknowledgement ("the chain is stored"); `originalAckTime` is the time of this answer.
+  The chain errors are those of section 9.2 plus `DuplicateChainError`.
+- **`IsProcessed`** (`{ "chainId" }` → `{ "processed": <boolean> }`) answers whether this hub process
+  acknowledged the chain, as version 1 did (per process: D2). The store keeps no chain ids, so it is answered
+  from memory the RPC layer keeps for version 1 only; it goes when version 1 leaves the window.
+- **`Handshake`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
