@@ -27,6 +27,15 @@ pnpm install && pnpm build
 pnpm --filter graph-eventstore-example-getting-started test
 ```
 
+To start a project from the guide's end state instead (once the packages are on npm, with release 0.1):
+
+```sh
+npm create graph-eventstore@latest my-app
+```
+
+It writes the guide's code (every step's source and the tests that run on the memory store) into `my-app`; CI
+scaffolds it from the packed packages and runs its tests and type-check.
+
 Every name the guide uses comes from the library's root entry (`graph-eventstore`), except the memory store
 (`graph-eventstore/memory`) and the separate packages for the Api, the tests, Postgres and Alchemy. Words such as
 *requirement*, *rule* and *domain* mean what the [first-principles page](/first-principles) says they mean.
