@@ -275,7 +275,8 @@ const lwwColumns = (row: ModelRow, shape?: TableShape): Readonly<Record<string, 
 		visible,
 		(write, g) => !Arr.contains(shape.lww, g) && Object.keys(write.set).length > 0
 	)
-	const declared = Arr.reduce(shape.lww, HashMap.reduce(undeclared, inserted, (acc, w) => ({ ...acc, ...w.set })), (acc, group) => {
+	const base = HashMap.reduce(undeclared, inserted, (acc, w) => ({ ...acc, ...w.set }))
+	const declared = Arr.reduce(shape.lww, base, (acc, group) => {
 		const stamp = shape.stamps[group] ?? { at: `${group}_at`, event: `${group}_event` }
 		const empty = Object.fromEntries(
 			Arr.map(shape.groupColumns[group] ?? [], (c) => [c, emptyValue(shape, c)] as const)
