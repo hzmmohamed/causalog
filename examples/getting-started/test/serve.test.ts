@@ -28,8 +28,13 @@ describe("serve", () => {
 		const loaned = await post("/commands/LoanBook", { book, member: mary, day: "2026-12-14" })
 		expect(loaned.status).toBe(200)
 		const refused = await post("/commands/LoanBook", { book, member: ali, day: "2026-12-14" })
-		expect(refused.status).toBeGreaterThanOrEqual(400)
-		expect(JSON.stringify(refused.body)).toContain("BookAlreadyLoaned")
+		expect(refused.status).toBe(409)
+		expect(refused.body).toMatchObject({
+			_tag: "RequirementFailed",
+			requirementName: "BookIsAvailable",
+			errorTypeName: "BookAlreadyLoaned",
+			message: "This book is on loan.",
+		})
 
 		const loans = await post("/queries/LoansOfMember", { member: mary })
 		expect(loans.body.value).toEqual([{ loan: loaned.body.ids.loan, book }])

@@ -1,9 +1,11 @@
 // docs-site/guide/install.md: the packages the page installs bring every peer dependency they need, and the first
-// program the page runs (an empty registry on the memory store) runs.
+// program of the page (`src/first.ts`: an empty registry on the memory store) runs.
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
+
+import { program } from "../src/first.ts"
 
 const root = join(import.meta.dirname, "..", "..", "..")
 const page = readFileSync(join(root, "docs-site", "guide", "install.md"), "utf8")
@@ -34,12 +36,6 @@ describe("install", () => {
 	})
 
 	it("runs the first program", async () => {
-		// #region first
-		const { Registry } = await import("graph-eventstore")
-		const { Memory } = await import("graph-eventstore/memory")
-
-		const registry = Registry.define({})
-		await Effect.runPromise(Effect.provide(Effect.log("the store is up"), Memory.layer(registry)))
-		// #endregion first
+		expect(await Effect.runPromise(program)).toBe(0)
 	})
 })

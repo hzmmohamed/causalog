@@ -9,6 +9,20 @@ const referenceSidebar: DefaultTheme.SidebarItem[] = existsSync(sidebarFile)
 	? JSON.parse(readFileSync(sidebarFile, "utf8"))
 	: []
 
+const guide: DefaultTheme.SidebarItem = {
+	text: "Getting started",
+	items: [
+		{ text: "Overview", link: "/guide/" },
+		{ text: "1. Install", link: "/guide/install" },
+		{ text: "2. Define events", link: "/guide/events" },
+		{ text: "3. Commands", link: "/guide/commands" },
+		{ text: "4. Queries", link: "/guide/queries" },
+		{ text: "5. Verify", link: "/guide/verify" },
+		{ text: "6. Serve", link: "/guide/serve" },
+		{ text: "7. Deploying", link: "/guide/deploying" },
+	],
+}
+
 export default defineConfig({
 	title: "graph-eventstore",
 	description: "Entity-less event sourcing over a DAG of content-addressed events, built with Effect.",
@@ -24,6 +38,7 @@ export default defineConfig({
 	themeConfig: {
 		nav: [
 			{ text: "Home", link: "/" },
+			{ text: "Getting started", link: "/guide/" },
 			{
 				text: "Ideas",
 				items: [
@@ -39,6 +54,7 @@ export default defineConfig({
 		sidebar: {
 			"/reference/": [{ text: "Reference", link: "/reference/" }, ...referenceSidebar],
 			"/": [
+				guide,
 				{
 					text: "Ideas",
 					items: [

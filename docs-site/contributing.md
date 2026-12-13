@@ -36,3 +36,18 @@ export const registry = Registry.define({})
 `tsgo -p examples.tsconfig.json` over them. An example is a whole module: it imports what it uses, by the
 package's published name (`graph-eventstore`, `graph-eventstore/memory`, …), exactly as a reader would write it.
 A block without the marker (plain `ts`) is not checked; use it for fragments.
+
+## The guide's code is included, and run
+
+The getting-started pages (`docs-site/guide/`) carry no code of their own: each block is included from
+`examples/getting-started` with VitePress's snippet syntax, a whole file or a `// #region name` of one:
+
+```md
+<<< @/../examples/getting-started/src/events.ts
+<<< @/../examples/getting-started/test/commands.test.ts#run
+```
+
+That package type-checks and runs in CI like any other (`pnpm typecheck`, `pnpm test`), with one test per page,
+named after it (`test/install.test.ts` for `guide/install.md`). Change the code there, and the page follows; a page
+that names something the code no longer has fails its test (`install.test.ts` reads the install commands,
+`deploying.test.ts` the `Config` table and the Alchemy commands).
