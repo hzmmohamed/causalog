@@ -1128,6 +1128,8 @@ question tool, citing the PR row.
 
 Decisions: DR-20 to DR-25, DR-27 and DR-40 (moved from 0.4). The milestone is sync made safe to publish: no sync package ships without admission (SEC02, with SEC04's interim ports) and a versioned protocol (SP01).
 
+**PR sequence (2026-12-13):** 36 PRs, PR113–PR148, one brief each in [`threads/0.2/`](threads/0.2/README.md), with the waves, the critical path (PR113 → PR122 → PR128 → PR132 → PR137 → PR140 → PR145 → PR148, about 11.5 agent-days) and the owner's [decision card](threads/0.2/decision-card.md). EV01, RW01, SEC01 and TM01's acceptance are one owner action, OA-6 (accepting DR-20 to DR-25 and DR-40). Beyond the dependencies below, the PRs are ordered so the sync code moves once: every sync PR after T44b's (PR132) works in `graph-eventstore-sync`; TM02 comes after SEC02's first half (PR140, the quarantine `ClockAhead` uses); I05 after I03 (PR136, the authenticated caller its hub check reads); SC01 after T31's first half, so the key-value store is covered.
+
 ### Index
 
 | Id | Goal | Depends on | Size |
@@ -1152,7 +1154,7 @@ Decisions: DR-20 to DR-25, DR-27 and DR-40 (moved from 0.4). The milestone is sy
 | T13 | Sync device: worker backoff, honest idle, tests | T12 | M |
 | T14 | Replicator: record what it did; one declaration per shape | T12 | M |
 | T27d | Positions and command contexts in the key-value store | T27a, T31 | M |
-| T44b | Workspace packages for the key-value store and sync | T44a, T31, T12; DR-25 | L |
+| T44b | Workspace packages for the key-value store and sync | T44a, T12; DR-25 | L |
 | T51 | Devices delete synced events only below the hub's backup-safe watermark; re-offer after a restore | T13, T27d | M |
 | EV02 | Registry fingerprints in the handshake; unknown tags kept on every store | EV01, SP01, T24 | M |
 | EV03 | The evolution law across two replicas | EV02, V03 | S |
@@ -1180,7 +1182,6 @@ flowchart LR
   T12 --> T13
   T12 --> T14
   T31 --> T27d
-  T31 --> T44b
   T12 --> T44b
   T13 --> T51
   T27d --> T51
@@ -1306,6 +1307,7 @@ flowchart LR
 - **Also (second-pass scope note):** Namespaces only from the projection packages; no symbol exported from two entry points; an `export` that reaches no entry point is removed or marked `@internal`
 - **Also (Alchemy amendment):** Add `graph-eventstore-alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy sync code its packages replace (DR-15); nothing is kept for RouteLab.
+- **0.2 PR sequence (2026-12-13):** the key-value package `graph-eventstore-kv` is built by T31 directly (PR114), so T44b builds the sync package only and no longer depends on T31.
 
 #### T51. Devices delete synced events only below the hub's backup-safe watermark; re-offer after a restore
 
@@ -1367,6 +1369,8 @@ flowchart LR
 
 Decisions: DR-30 to DR-33.
 
+**Query-language study (2026-12-13, open PRs; waits for DR-74):** seven open PRs (#132, #134, #135, #137, #138, #139, #140) change this milestone; [`query-language-reconciliation.md`](query-language-reconciliation.md) says how, in what order they merge, and what the owner confirms first. On #132's branch DR-74 pulls T36a, Q06, T37 and T38 forward, records DR-30 (and DR-75 to DR-77) as decided, and adds the todos QL01, QL02, QL03a, QL03b, QL04, QL05, QL06 and QL07 to this milestone. None of that is on `main`, so the Index below does not list the QL todos and T36b still waits for DR-30.
+
 ### Index
 
 | Id | Goal | Depends on | Size |
@@ -1426,20 +1430,24 @@ Decisions: DR-30 to DR-33.
 
 - **Milestone** 0.3 · **size** L · **depends on** T03 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md) (T36)
 - **Review round 1:** Split from the stored-table migration (C-19). An upsert that arrives before its row exists is no longer dropped: it creates a shadow row a later `insert` completes, insert-only columns resolve by minimum stamp (B-09). A fold is "by construction" only if every non-creating intent's event has the creating event in its closure (a registry check).
+- **Query-language study (PR #134, open; waits for DR-74):** done in PR #134 (open), pulled forward: the combined parts form a join-semilattice (`projector/Combine.ts`), stamped tombstones, shadow rows, `internal/ModelTable.ts` as the reference applier, `projector/CreatingEvent.ts` for the creating-event rule, the permutation law over 1,000 runs. The emitter's SQL is unchanged. Moves to T36b: `ModelTable`'s key and group validation, `-infinity` and touch columns. Not taken: the reducer note's asks (`wins: "earliest"`, `rank`, insert before deltas; `reducers.md` §5.5, PR #135), which QL03b needs or works around.
 
 #### T36b. Tombstone columns on every declared projector's stored table, with a re-runnable migration
 
 - **Milestone** 0.3 · **size** M · **depends on** T36a; DR-30 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md) (T36)
+- **Query-language study (PR #132 and #134, open; wait for DR-74):** DR-30 is recorded as decided (a nullable `__deleted` stamp column hidden by a view, also holding shadow rows) on #132's branch only. T36b also takes what #134 left: the stored tombstone and shadow-row column, the two `it.effect.fails` cases in `Emit.pg.test.ts`, and `ModelTable`'s key and group validation, `-infinity` and touch columns.
 
 #### T37. Pure intents apart from SQL; PostGraphile apart from the declaration
 
 - **Milestone** 0.3 · **size** M · **depends on** T36a · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
+- **Query-language study (PR #132, open; waits for DR-74):** pulled forward with the QL batch; no PR yet. QL06 (effect-qb for projector declarations, conditional on QL04's type cost) depends on it.
 
 #### T38. Split the emitter; one home for SQL text helpers
 
 - **Milestone** 0.3 · **size** M · **depends on** T37 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (second-pass scope note):** Typed array parameters (`PgTypes.Parameter` with an array OID from the column's declared type) in place of `bindableArray`'s inference workaround; geometry, enums and domains keep the text path
 - **Also (Effect 4.2.1 note):** `bindableArray` now covers only arrays mixing `int4`, `int8` and `float8`: the all-null branch was deleted on the upgrade branch because sql-pg 4.2.0 binds arrays of only strings and nulls as an untyped literal itself. Typed parameters are still the goal. Plain string arrays are no longer `text[]`: keep the explicit `::type[]` cast on every array placeholder the emitter writes
+- **Query-language study (PR #132, open; waits for DR-74):** pulled forward with the QL batch; no PR yet. QL06 depends on it.
 
 #### T39. Projector runtime: one of each, options instead of environment names
 
@@ -1466,15 +1474,18 @@ Decisions: DR-30 to DR-33.
 #### Q06. Fold-state caches at a frontier
 
 - **Milestone** 0.3 · **size** L · **depends on** Q03 · **detail** [`architecture/queries.md`](../architecture/queries.md) §11
+- **Query-language study (PR #139, open; waits for DR-74):** done in PR #139 (open), pulled forward: the `FoldCache` port and `FoldCache.memory` (as `Queries.FoldCache`), `Fold.incremental` on every fold kind (`reduce` refolds on a late event), `Queries.run` advancing from a cached frontier, outcome spans and metric, `queries.md` §11.1, a conformance contract on the three stores. A store-kept cache is not built: it needs serialisable reducer states (QL03b).
 
 #### Q07. Materialisation policies and the SQL accelerator, shadow-read tested
 
 - **Milestone** 0.3 · **size** L · **depends on** Q06, T36a–T39 · **detail** [`architecture/queries.md`](../architecture/queries.md) §11
+- **Query-language study (PR #132 and #135, open; wait for DR-74):** no PR for Q07. Rescoped if DR-74 holds: the SQL accelerator is the reducers' SQL per store (QL03a, `reducers.md` §4), so a reducer fold needs no hand-written accelerator and the shadow read compares it with the in-memory triple; hand-written accelerators remain for `reduce` and `list`. Q06's dependency is met by PR #139 (open).
 
 #### Q08. Declared projectors as queries kept warm
 
 - **Milestone** 0.3 · **size** L · **depends on** Q07, T37 · **detail** [`plans/routelab-migration.md`](routelab-migration.md) §5
 - **Review round 2:** No byte-compatibility with RouteLab's tables is owed (owner, round-2 item 1); the RouteLab side is RL08.
+- **Query-language study (PR #132 and #135, open; wait for DR-74):** DR-75 (recorded on #132's branch) drops `rows(handlers)` from the fold kinds: a table is either derived from reducers (QL03b) or declared here. The reducers' intents (`reducers.md` §5) are what keeps a derived table warm; Q08 keeps handler-written tables only.
 
 #### Q09. Freshness per query: `lag / requirement` metric and health
 
@@ -1487,6 +1498,7 @@ Decisions: DR-30 to DR-33.
 #### DX01. `graph-eventstore inspect`: sources, folded events, counterexample DAGs, footprints
 
 - **Milestone** 0.3 · **size** M · **depends on** Q03, V08, P03 · **detail** [`architecture/release.md`](../architecture/release.md) §5
+- **Query-language study (PR #137 and #140, open; wait for DR-74):** `Query.describe` (PR #137, QL07) prints sources as a GQL pattern `inspect` can show, and `Footprint.of` reads template queries' footprints without probing (PR #140, QL05). Neither changes DX01's dependencies.
 
 #### L03. The `Wake` and `Budget` ports
 
