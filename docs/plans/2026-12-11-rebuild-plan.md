@@ -1256,6 +1256,7 @@ flowchart LR
 #### I02. `Actor` value: authentication context, digests, identity (absorbs A02)
 
 - **Milestone** 0.2 · **size** S · **depends on** T33; DR-27, DR-40 · **detail** [`architecture/authentication.md`](../architecture/authentication.md)
+- **Done in PR118** ([#157](https://github.com/hzmmohamed/causalog/pull/157)): `Actor.Value<App>` (`packages/causalog/src/Actor.ts`) with `kind` (person, break-glass, anonymous, system), `principals` (`account` the default, DR-40), `authentication { method, strength, at }`, `presented`, `actingFor`, `identity` (a lazy effect run at most once; `None` until I04) and `app`, the application's type (DR-29); `Actor.make`, `test`, `anonymous`, `system` (in process only: the transport schema `Actor.schema`/`Actor.decode` has no system member), `provide`, `asSystem`, `atLeast`, `within` (an effect on the clock). From A02: `src/access/Subject.ts` (the interface the policy is typed by), `Access.Policy`, `Access.allowAll`, `Access.Digest`; `@causalog/testing` exports `testActor`. `Commands.run` always requires the actor (a type test); `Verify.model` takes an `actor` option. `Actor.Class` is not a schema class: `schema`/`decode` and `make` are its equivalent, since `identity` is an effect.
 
 #### I03. The `Authentication` port and its composition
 
