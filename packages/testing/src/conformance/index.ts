@@ -16,6 +16,7 @@ import { describeAdvisoryReadContract } from "./advisoryReadContract.js"
 import { describeAppendContract } from "./appendContract.js"
 import { describeBacklinkTagContract } from "./backlinkTagContract.js"
 import { describeCanonicalFormContract } from "./canonicalFormContract.js"
+import { describeCommandContract } from "./commandContract.js"
 import { describeDeleteContract } from "./deleteContract.js"
 import { describeDeliveryContract } from "./deliveryContract.js"
 import { describeEncodedReadContract } from "./encodedReadContract.js"
@@ -146,6 +147,7 @@ export const runConformance = <Caps extends Capability>(
 		if (live) describeSubscribeContract(subject)
 		else describe.skip(`${name}: subscribe ${notLive}`, () => {})
 		describeAdvisoryReadContract(subject)
+		describeCommandContract(subject)
 		describePositionContract(subject)
 		describeIdsReadContract(subject)
 		describeEncodedReadContract(subject)
