@@ -143,6 +143,8 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `QueryRegistry` | namespace | `src/QueryRegistry.ts` |
 | `RawEventRecord` | interface | `src/Event.ts` |
 | `RecordedEvent` | interface | `src/Replication.ts` |
+| `ReducerEvent` | interface | `src/Reducer.ts` |
+| `ReducerPlan` | interface | `src/ReducerSql.ts` |
 | `ReplicatedEventRefused` | type | `src/Replication.ts` |
 | `ReplicatedParent` | interface | `src/Replication.ts` |
 | `ReplicationResult` | type | `src/SyncPorts.ts` |
@@ -241,7 +243,7 @@ Source: `src/memory.ts` · 1 exports
 
 ## `./store`
 
-Source: `src/store.ts` · 118 exports
+Source: `src/store.ts` · 120 exports
 
 | Name | Kind | Source |
 |---|---|---|
@@ -313,6 +315,8 @@ Source: `src/store.ts` · 118 exports
 | `ReadContext` | interface | `src/ReadContext.ts` |
 | `ReadOptionalBacklinkKeys` | type | `src/EventRegistry.ts` |
 | `ReadRequiredBacklinkKeys` | type | `src/EventRegistry.ts` |
+| `ReducerSql` | class | `src/ReducerSql.ts` |
+| `ReducerStatement` | interface | `src/ReducerSql.ts` |
 | `RegistryOfFilter` | type | `src/LineageEventFilter.ts` |
 | `RequiredFromNow` | type | `src/EventRegistry.ts` |
 | `RetentionOptions` | interface | `src/Retention.ts` |
