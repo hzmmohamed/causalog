@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 A read returns plain data (T29, first half). `getById`, `query`, `subscribe`, a command's context and a query's sources give `StoredEvent<Reg, Tag>` (`StoredEventSingle` for one tag): `{ id, tag, payload, occurredAt, parents, ancestors, stored: { position, persistedAt } }`, with no effects, store or proxies on it, so it is assignable to a `Schema`-encodable struct. `LiveEventNode` and `LiveEventNodeSingle` are gone, with no alias.

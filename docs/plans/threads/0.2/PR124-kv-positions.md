@@ -7,7 +7,7 @@
 **Wave:** 2 · **Size:** M (1 d)  
 **Unblocks:** [PR142](PR142-backup-watermark.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -17,14 +17,14 @@ The key-value store answers the positions contract and runs commands: opaque `Po
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- Positions (`packages/graph-eventstore/src/Position.ts`): `Position` is a branded string (`:19`); `PositionFromAnotherInstance` (`:51`), `PositionAhead` (`:73`); `encodePosition`/`decodePosition`/`ownPositions` are internal helpers the SQL stores use (`./internal`).
+- Positions (`packages/causalog/src/Position.ts`): `Position` is a branded string (`:19`); `PositionFromAnotherInstance` (`:51`), `PositionAhead` (`:73`); `encodePosition`/`decodePosition`/`ownPositions` are internal helpers the SQL stores use (`./internal`).
 - How the SQL stores did it: T27b (`docs/plans/threads/0.1/PR69-positions-postgres.md`) and T27c (`PR72-positions-sqlite.md`); the contract and memory: T27a (`PR65`, `PR67`). Read their briefs' scope for the checklist.
 - `captureContext(filters, options?)` (`EventStore.ts:317`) returns a `ReadContext` (`ReadContext.ts`); `ContextReads.ts` and `CommandBuilder.ts` use it; the conflict check is in the append plan (`AppendPlan.ts`).
-- PR114 left `it.fails("T27d")` marks in `graph-eventstore-kv`'s conformance run.
+- PR114 left `it.fails("T27d")` marks in `@causalog/kv`'s conformance run.
 
 ### Builds on
 
-- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `graph-eventstore-kv`.
+- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `@causalog/kv`.
 
 ## Todos covered
 
@@ -89,7 +89,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-kv/src/**`, its tests, `examples/company/test/` (one test).
+`packages/kv/src/**`, its tests, `examples/company/test/` (one test).
 
 ## Risks and defaults
 

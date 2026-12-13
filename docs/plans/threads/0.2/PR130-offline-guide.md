@@ -7,7 +7,7 @@
 **Wave:** 3 · **Size:** S (½ d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -23,7 +23,7 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
 ### Builds on
 
-- **PR127** (UI01): `graph-eventstore-atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`.
+- **PR127** (UI01): `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`.
 
 ## Todos covered
 

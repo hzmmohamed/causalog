@@ -1,8 +1,8 @@
 ---
-title: graph-eventstore
+title: causalog
 ---
 
-# graph-eventstore
+# causalog
 
 Entity-less event sourcing: every fact is an event, events are content-addressed, and an event links to the
 events it depends on (its backlinks), so the store is a DAG rather than a set of aggregate streams. Commands
@@ -25,7 +25,7 @@ what makes two recordings one fact (`oneFactPer`).
 
 ```ts example
 import { Schema as S } from "effect"
-import { Registry } from "graph-eventstore"
+import { Registry } from "causalog"
 
 export const registry = Registry.define({
 	Catalog: {

@@ -4,7 +4,7 @@ title: "6. Serve"
 
 # 6. Serve
 
-`Api.make` (from `graph-eventstore-api`) turns the model into what a client calls, exposing only the commands and
+`Api.make` (from `@causalog/api`) turns the model into what a client calls, exposing only the commands and
 queries listed, by value:
 
 <<< @/../examples/getting-started/src/api.ts

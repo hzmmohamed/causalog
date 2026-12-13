@@ -1,8 +1,8 @@
 // docs-site/guide/commands.md: running the commands of `src/commands.ts` on the memory store; the second loan of a
 // book on loan is refused by `BookIsAvailable`.
 import { Effect, Result } from "effect"
-import { Commands } from "graph-eventstore"
-import { Memory } from "graph-eventstore/memory"
+import { Commands } from "causalog"
+import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
 import { BookAdded, LoanBook, MemberRegistered, ReturnBook } from "../src/commands.ts"

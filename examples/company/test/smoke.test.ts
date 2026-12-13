@@ -7,7 +7,7 @@ import { Effect } from "effect"
 import { McpClient, McpProtocol } from "effect/ai"
 import type { McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
-import { Api } from "graph-eventstore-api"
+import { Api } from "@causalog/api"
 import { describe, expect, it } from "vitest"
 import { CompanyApi } from "../src/Company.ts"
 

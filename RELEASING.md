@@ -1,6 +1,6 @@
 # Releasing
 
-The release policy of graph-eventstore: how versions move, what counts as API, how changes are recorded, how
+The release policy of causalog: how versions move, what counts as API, how changes are recorded, how
 packages are published, and which runtimes are supported. It states decision DR-11; the design and its reasons are
 in [`docs/architecture/release.md`](docs/architecture/release.md) §2–3, which wins if the two ever disagree.
 
@@ -54,6 +54,26 @@ against the base branch and no new `.changeset/*.md` was added, it fails and nam
   `effect-wide-event` is the known open question (DR-31).
 
 The release workflow that does this is REL03; package names are REL02 (owner action).
+
+## Package names
+
+The core is the unscoped `causalog`; every other package is scoped under the npm org `causalog`
+(`@causalog/postgres`, `@causalog/sqlite`, `@causalog/api`, `@causalog/testing`, `@causalog/alchemy`, and the later
+`@causalog/*` packages); the template is the unscoped `create-causalog`, so `npm create causalog` works;
+`json-logic-effect` keeps its name (DR-12). The full list and the folder layout are in
+[`docs/architecture/release.md`](docs/architecture/release.md) §4.
+
+## First publish of a package
+
+Trusted publishing is set per package and needs the package to exist, so a package's first version is published
+with a token and then switched over ([`docs/architecture/release.md`](docs/architecture/release.md) §4):
+
+1. The owner creates a granular npm token limited to the org `causalog` and the unscoped `causalog` and
+   `create-causalog`, short-lived, and stores it as the repository secret `NPM_TOKEN`.
+2. The release workflow publishes with it, with `--provenance`, and `--access public` for `@causalog/*`.
+3. On npmjs.com, each new package gets this repository's release workflow as its trusted publisher and is set to
+   disallow tokens.
+4. The owner revokes the token and deletes the secret; from then on releases authenticate by OIDC only.
 
 ## Supported runtimes
 

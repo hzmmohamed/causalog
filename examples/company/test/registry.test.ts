@@ -2,7 +2,7 @@
 // it (PR101): the same fingerprint, so the same tags, revisions and backlinks; and the same identity modes, so the
 // same event ids (`day.test.ts` pins the day's). The chain itself is built beside `define` in the core's
 // `src/test/RegistryDefine.test.ts`.
-import { Registry } from "graph-eventstore"
+import { Registry } from "causalog"
 import { describe, expect, it } from "vitest"
 
 import { company } from "../src/Company.ts"

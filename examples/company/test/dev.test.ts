@@ -2,7 +2,7 @@
 // reach the same Worker (`GraphCloudflare.serve`) and run the same command and query. L05a's part: the Worker
 // appends and queries through the Postgres store's Layer against a local Postgres (compose.yaml's Postgres 16, the
 // stack's `dev` origin), with no environment variable written by hand. `serve` itself, without workerd, is
-// `graph-eventstore-alchemy`'s `src/test/serve.test.ts`.
+// `@causalog/alchemy`'s `src/test/serve.test.ts`.
 //
 // It starts `alchemy dev` (workerd), so it runs only when asked: `GES_ALCHEMY_DEV=1 pnpm test` with
 // `docker compose up -d` at the repository root.
@@ -16,8 +16,8 @@ import { McpClient, McpProtocol } from "effect/ai"
 import type { McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
-import { Api } from "graph-eventstore-api"
-import { Postgres } from "graph-eventstore-postgres"
+import { Api } from "@causalog/api"
+import { Postgres } from "@causalog/postgres"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { company, CompanyApi, tableName } from "../src/Company.ts"
 

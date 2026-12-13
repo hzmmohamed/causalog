@@ -1,7 +1,7 @@
 // docs-site/guide/events.md: the registry of `src/events.ts`, its domains and identity modes, and an event recorded and read back.
 import { Effect } from "effect"
-import { Commands, EventStore } from "graph-eventstore"
-import { Memory } from "graph-eventstore/memory"
+import { Commands, EventStore } from "causalog"
+import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
 import { BookAdded } from "../src/commands.ts"

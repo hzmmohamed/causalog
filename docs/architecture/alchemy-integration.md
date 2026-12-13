@@ -62,7 +62,7 @@ unverified. Nothing was installed, deployed or executed for this document.
    saying what a model needs deployed.
 3. **The manifest is the boundary.** The core computes, from the registry, the queries and the storage classes,
    a description: DDL hash, layout version, classed tags and their layouts, materialised queries with versions,
-   wake classes, schedules, the unit class. `graph-eventstore-alchemy` turns it into resources. Anything else
+   wake classes, schedules, the unit class. `@causalog/alchemy` turns it into resources. Anything else
    (Terraform, a shell script, `Config`) can read the same data. The core never imports Alchemy.
 4. **Deploy-time work the library should own, as Alchemy resources:** the store schema (by DDL hash, refusing a
    newer layout), a storage class's partitioned table and its mover, a materialised query's backfill with progress
@@ -77,7 +77,7 @@ unverified. Nothing was installed, deployed or executed for this document.
    (RouteLab commit `7bb96796e`). That class of fault cannot be written with a binding.
 6. **Two findings that correct earlier plans.** (a) C17 assumes a thin adapter from Alchemy's `ObjectStorage` to the
    key-value store's port. The port is synchronous (`ListenableKV.getString`/`set` return values,
-   `packages/graph-eventstore/src/ListenableKeyValueStore.ts:20-31`); `ObjectStorage` returns Effects
+   `packages/causalog/src/ListenableKeyValueStore.ts:20-31`); `ObjectStorage` returns Effects
    (`AL:packages/alchemy/src/Workers/ObjectHost.ts:40-48`). The adapter is a write-through mirror with its own
    commit rule, not a cast. (b) The comparison left open whether Durable Object SQL is reachable through the neutral
    contract. It is not in the type: `ObjectStorage` has no `sql`. On Cloudflare the class can be declared with
@@ -88,7 +88,7 @@ the same unit code, as planned.
 7. **Version pressure is real.** `alchemy` beta.88 peers on `effect ~4.2.0` (npm, checked); the library's `main`
    is on 4.1.1 and the 4.2.1 upgrade is a branch. Six betas shipped between 2026-10-12 and 2026-12-03. The Alchemy
    package must be the only place that names Alchemy, with a tested range and a weekly canary.
-8. **Proposal:** a package `graph-eventstore-alchemy` (entries `.`, `./Aws`, `./Cloudflare`, `./Objects`,
+8. **Proposal:** a package `@causalog/alchemy` (entries `.`, `./Aws`, `./Cloudflare`, `./Objects`,
    `./Testing`), 17 new todos (L01–L17), and one-line amendments to 76 existing todos. Section 3 ends with the
    shipping company deployed on Cloudflare and on AWS, each from one `alchemy.run.ts`.
 
@@ -154,7 +154,7 @@ and the runtime half (the listener) (`event-sources.mdx:59-64`, `:163-165`, `:24
 The per-execution pool matters for this library: it is exactly the shape RouteLab's drain already has by hand
 ("the store … and the target pool are built per invocation that runs and closed with it",
 `RL:apps/projectors-drain/src/lambda.ts:28-31`), and it means no `LISTEN` connection, so the store must run with
-`live: false` (`packages/graph-eventstore/src/GraphEventStoreClientPostgres.ts:450`).
+`live: false` (`packages/causalog/src/GraphEventStoreClientPostgres.ts:450`).
 
 ### 1.5 Objects
 
@@ -198,7 +198,7 @@ that reads them from `Config`. The Alchemy package provides a third Layer that t
 
 | Module | Resources (Cloudflare · AWS) | Binding received | Becomes | Deploy time | Runtime | Without Alchemy |
 |---|---|---|---|---|---|---|
-| **Postgres store** (`GraphEventStoreClientPostgres.ts`; `graph-eventstore-postgres` after T44) | `Hyperdrive.Connection` to an external or Neon database · `RDS.DBInstance`, `DBCluster` or `DBProxy`, a login secret | `Hyperdrive.Connect` · `RDS.Connect` | `SQL.PostgresLayer` → `PgClient` → `Postgres.layerFromClient({ registry, live: false, onAppended })` | `Graph.StoreSchema`: events, meta and side tables by `DdlHash` (`DdlHash.ts`), run through the migration connection; logins and grants | Per-execution pool; `migrate: false` (`:407`); no `LISTEN` | `Postgres.layer({ url: Config.redacted("DATABASE_URL") })`, `migrate: true` on the owner service |
+| **Postgres store** (`GraphEventStoreClientPostgres.ts`; `@causalog/postgres` after T44) | `Hyperdrive.Connection` to an external or Neon database · `RDS.DBInstance`, `DBCluster` or `DBProxy`, a login secret | `Hyperdrive.Connect` · `RDS.Connect` | `SQL.PostgresLayer` → `PgClient` → `Postgres.layerFromClient({ registry, live: false, onAppended })` | `Graph.StoreSchema`: events, meta and side tables by `DdlHash` (`DdlHash.ts`), run through the migration connection; logins and grants | Per-execution pool; `migrate: false` (`:407`); no `LISTEN` | `Postgres.layer({ url: Config.redacted("DATABASE_URL") })`, `migrate: true` on the owner service |
 | **SQLite store, single node** (`GraphEventStoreClientSqlite.ts`) | none on object hosts (see units); a volume on a container host | a mounted path | `Sqlite.layer({ file })` | none: the store migrates on open | one process | the same |
 | **SQLite in a Durable Object** (C02–C06) | a Durable Object class with a SQLite migration, declared in code | `Cloudflare.DurableObjectState` | `SqlClient` over `storage.sql` (C03: `@effect/sql-sqlite-do`) → `Sqlite.layerFromClient` | class declared by the Layer; `Graph.UnitLayout` stamps the layout version | DDL on first activation (`SqlMigrations.apply`-style), synchronous commit (C04) | `wrangler.jsonc` with the class migration (C16) |
 | **Key-value store** (`GraphEventStoreClientKV.ts`) | an object class on any `ObjectHost` | `ObjectState.storage` | `ListenableKV` through a write-through mirror (finding 6a), then `Kv.layer` | class declared; layout version key | the mirror is loaded on activation; commits go through `storage.transaction` | MMKV on the phone; memory in tests |
@@ -217,7 +217,7 @@ that reads them from `Config`. The Alchemy package provides a third Layer that t
 | Module | Resources | Binding | Becomes | Deploy time | Runtime | Without Alchemy |
 |---|---|---|---|---|---|---|
 | **Drain** (`projector/Drain.ts`: `run`, `runAll`, a budget, never fails, `:83-88`, `:262-264`) | a function per drain; the wake queues; schedules | `consumeQueueMessages`, `Workers.cron` · `Scheduler.consumeSchedule` | `Materialiser.drain(model, { classes, budget })` called from the handler | event source mapping, batching window (the cross-writer debounce), schedules, reserved concurrency | a batch of wakes is one run; the budget is the invocation's remaining time minus a margin | `node drain.js` on a timer, or the long-running runner |
-| **Materialised query with a SQL accelerator** (`Query.accelerate(Postgres.table(…))`) | the target database | as the Postgres store, with the projections login | the declared projector's target `SqlClient` | **`Graph.Materialisation`**: create the tables, replay to the head, wait, report progress; a `version` bump replays | steps on wake | `graph-eventstore backfill` CLI |
+| **Materialised query with a SQL accelerator** (`Query.accelerate(Postgres.table(…))`) | the target database | as the Postgres store, with the projections login | the declared projector's target `SqlClient` | **`Graph.Materialisation`**: create the tables, replay to the head, wait, report progress; a `version` bump replays | steps on wake | `causalog backfill` CLI |
 | **Warm-on-activity query** (`Materialize.warmOnActivity`) | none on Postgres; unit storage on object hosts | unit storage | fold state cached per parameters | none | advanced on read or on wake, expired by `ttl` | the same |
 | **Read-your-writes** (`ReadFreshness.ts`; P09 commit tokens) | none | none | `Queries.run(…, { after: token })` steps what the read waits for | none | the reader steps the waited projector inside the request | the same |
 | **Cross-unit read model** | `D1.Database` or Postgres; a feed queue | `D1.QueryDatabase` + `SQL.D1` | a replica host (P10) with a SQL target | D1 database, its tables, the consumer | a queue consumer applies frames | one Postgres holds everything |
@@ -243,7 +243,7 @@ that reads them from `Config`. The Alchemy package provides a third Layer that t
 
 | Module | Resources | Binding | Becomes | Deploy time | Runtime | Without Alchemy |
 |---|---|---|---|---|---|---|
-| **`series` driver on Postgres** (SC05, SC06) | the events database | as the store | `Postgres.series` in `drivers` | **`Graph.StorageClassLayout`** per classed tag: partitioned table, indexes, partitions created ahead, the row in `LayoutMeta`; on a layout-hash change it runs the mover in batches and waits | `maintain` on a daily schedule creates partitions ahead | `graph-eventstore storage migrate`; `maintain` from the runner |
+| **`series` driver on Postgres** (SC05, SC06) | the events database | as the store | `Postgres.series` in `drivers` | **`Graph.StorageClassLayout`** per classed tag: partitioned table, indexes, partitions created ahead, the row in `LayoutMeta`; on a layout-hash change it runs the mover in batches and waits | `maintain` on a daily schedule creates partitions ahead | `causalog storage migrate`; `maintain` from the runner |
 | **Archive tier** (SC09 `SegmentArchive`) | `R2.Bucket` · `S3.Bucket` | `R2.ReadWriteBucket` · `S3.GetObject` + `PutObject` | `SegmentArchive.layerR2` / `layerS3` | bucket, lifecycle rule, the function's permission | an hourly schedule seals windows: idempotent put, then archive-and-delete in one transaction; cold reads fetch by key | a directory, or no archive (`ColdRangeUnavailable`) |
 | **Scope export** (C14) | the same bucket | the same | the same port, one segment format | none | from the unit's alarm | a file |
 | **Blobs** ([`blob-storage.md`](blob-storage.md)) | `R2.Bucket` · `S3.Bucket`; optionally a bucket event to confirm uploads | `ReadWriteBucket`, `R2.PresignPutObject` · `S3.PresignPutObject`, `S3.consumeBucketEvents` | new port `BlobStore` (`put`, `get`, `presignPut`, `presignGet`, `head`); an event carries the blob's digest, never its bytes | bucket, CORS for direct uploads, lifecycle for unreferenced objects | the device uploads to a presigned URL, then appends the event that names the digest | a directory and a signed route on the same server |
@@ -253,7 +253,7 @@ that reads them from `Config`. The Alchemy package provides a third Layer that t
 | Module | Resources | Binding | Becomes | Deploy time | Runtime | Without Alchemy |
 |---|---|---|---|---|---|---|
 | **Relation index** (A07) | the store's database or unit storage | as the store | tables beside the events | rebuilt when the declaration hash changes: an Action keyed on that hash, with progress | rows derived in the append | rebuilt on start by the owner service |
-| **Row-level security** (A10) | the target database | migration connection | `Reconcile` | **`Graph.AccessPolicies`**: PLAN in `alchemy plan`, APPLY in `deploy`, modes OFF, SHADOW, ON; an unchanged policy plans nothing | policies evaluated by Postgres | `graph-eventstore access apply` |
+| **Row-level security** (A10) | the target database | migration connection | `Reconcile` | **`Graph.AccessPolicies`**: PLAN in `alchemy plan`, APPLY in `deploy`, modes OFF, SHADOW, ON; an unchanged policy plans nothing | policies evaluated by Postgres | `causalog access apply` |
 | **Sync gate** (A06) | none | none | `SyncCallerGate` from the policy | none | per chain | the same |
 | **`Authentication` port** (I03, I06) | an OIDC provider outside the stack, or the stack's own auth function | the JWKS address as an Output | `Authentication.layerOidc({ jwks })` | none | verifies a bearer token | `Config.string("JWKS_URI")` |
 | **Credential store** (I08) | tables in the store's database (same transaction); on object hosts, the identity unit's storage | as the store | `CredentialStore.layerSql` / `layerUnit` | tables in `Graph.StoreSchema` | consume-then-append | the same SQL Layer |
@@ -299,7 +299,7 @@ Two additions to the core make everything else an adapter.
 **The manifest.** Pure data, computed with no service:
 
 ```ts
-import { Deployment } from "graph-eventstore"
+import { Deployment } from "causalog"
 
 export const manifest = Deployment.manifest(Company, { api: CompanyApi, placement })
 // {
@@ -328,7 +328,7 @@ as Alchemy's `Backfill` does (`Backfill.ts:241`).
 ### 3.2 The package
 
 ```
-graph-eventstore-alchemy
+@causalog/alchemy
   index.ts        Graph.StoreSchema · Graph.StorageClassLayout · Graph.Materialisation · Graph.UnitLayout
                   Graph.AccessPolicies · Graph.RelationIndex · Graph.gate · Graph.providers()
   Aws.ts          GraphAws.postgres · wake · drain · serve · archive · blobs · identity · providers()
@@ -337,13 +337,13 @@ graph-eventstore-alchemy
   Testing.ts      GraphTest.stack · GraphTest.conformance
 ```
 
-Peers: `graph-eventstore`, `alchemy`, `effect`; optional `@alchemy.run/cloudflare`, `@alchemy.run/aws`,
+Peers: `causalog`, `alchemy`, `effect`; optional `@alchemy.run/cloudflare`, `@alchemy.run/aws`,
 `@alchemy.run/sql`. The core packages have no Alchemy import, enforced by a lint rule on their `package.json`.
 
 **Runtime helpers are Layers that carry their resources**, in the manual's own pattern (`layers.mdx:52-106`):
 
 ```ts
-// graph-eventstore-alchemy/Aws.ts (sketch)
+// @causalog/alchemy/Aws.ts (sketch)
 export const postgres = (db: AWS.RDS.DBCluster | AWS.RDS.DBInstance | AWS.RDS.DBProxy, options: {
   readonly registry: Registry.Any
   readonly login: AWS.SecretsManager.Secret
@@ -393,8 +393,8 @@ Three runtime files and the stack. Each function is its own bundle; they share `
 ```ts
 // aws/CompanyAws.ts — the model's Layer on AWS: every port, with the resources it needs
 import * as AWS from "@alchemy.run/aws"
-import * as Postgres from "graph-eventstore-postgres"
-import * as GraphAws from "graph-eventstore-alchemy/Aws"
+import * as Postgres from "@causalog/postgres"
+import * as GraphAws from "@causalog/alchemy/Aws"
 import { Company, registry } from "../company.js"
 
 export const Events  = AWS.RDS.Aurora("Events", { engine: "postgres", serverless: { min: 0, max: 4 } })
@@ -447,8 +447,8 @@ export default AWS.Lambda.Function("Drain", { main: import.meta.url, timeout: "4
 // aws/alchemy.run.ts
 import * as Alchemy from "alchemy"
 import * as AWS from "@alchemy.run/aws"
-import * as Graph from "graph-eventstore-alchemy"
-import * as GraphAws from "graph-eventstore-alchemy/Aws"
+import * as Graph from "@causalog/alchemy"
+import * as GraphAws from "@causalog/alchemy/Aws"
 
 export default Alchemy.Stack("Company",
   { providers: Layer.mergeAll(AWS.providers(), GraphAws.providers()), state: AWS.state() },
@@ -523,7 +523,7 @@ scopes as dynamic-placement §10.2 says).
 ```ts
 // cloudflare/CompanyWorker.ts
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import * as GraphCloudflare from "graph-eventstore-alchemy/Cloudflare"
+import * as GraphCloudflare from "@causalog/alchemy/Cloudflare"
 
 export const Feeds      = Cloudflare.Queues.Queue("Feeds")               // unit outboxes → cross-unit read models
 export const ReadModels = Cloudflare.D1.Database("ReadModels")
@@ -582,15 +582,15 @@ outbox, and the AWS drain's body in the queue handler.
 
 ```mermaid
 flowchart LR
-  subgraph core["graph-eventstore (no Alchemy import)"]
+  subgraph core["causalog (no Alchemy import)"]
     M["Deployment.manifest(model)"]
     P["Ports: SqlClient, UnitStorage, Wake, Budget,\nSegmentArchive, BlobStore, Delivery,\nRateLimit, DigestKey, UnitHost, PlacementMap"]
   end
   subgraph plain["Without Alchemy"]
     C["layerConfig: Config + plain Layers"]
-    CLI["graph-eventstore CLI:\nmigrate, backfill, storage migrate, access apply"]
+    CLI["causalog CLI:\nmigrate, backfill, storage migrate, access apply"]
   end
-  subgraph al["graph-eventstore-alchemy"]
+  subgraph al["@causalog/alchemy"]
     L["Layers that declare resources\nand bindings (Aws, Cloudflare, Objects)"]
     R["Resources and Actions:\nStoreSchema, StorageClassLayout,\nMaterialisation, UnitLayout, AccessPolicies, gate"]
   end
@@ -611,12 +611,12 @@ The CLI and the resources call the same core functions (`Schema.apply`, `Materia
 
 ### 4.1 What stays out of the core
 
-- **No import of `alchemy` or `@alchemy.run/*`** in `graph-eventstore`, the store packages, `-api`, `-identity` or
-  `-testing`. A CI check greps the built packages.
+- **No import of `alchemy` or `@alchemy.run/*`** in `causalog`, the store packages, `@causalog/api`, `@causalog/identity` or
+  `@causalog/testing`. A CI check greps the built packages.
 - **No resource names, ARNs or URLs in core options.** Core Layers take clients and values. Only the Alchemy
   package turns a resource into a client.
 - **No platform event shapes.** `Wake.fromSqs`, `Wake.toBatchResponse` and the Cloudflare `Message` mapping live in
-  the Alchemy package (or in tiny `graph-eventstore-aws` / `-cloudflare` helpers if someone wants them without
+  the Alchemy package (or in tiny `@causalog/aws` / `-cloudflare` helpers if someone wants them without
   Alchemy; not proposed now).
 - **Deploy logic is a function before it is a resource.** Every resource in 3.2 is a thin wrapper over a core
   function that the CLI also calls. A user who rejects Alchemy loses nothing but the orchestration.
@@ -629,7 +629,7 @@ changed the Domain package's deployed layout (comparison §4.2).
 
 | Risk | Guard |
 |---|---|
-| `alchemy` peers on `effect ~4.2.0` and platform packages pin `alchemy` exactly (npm, checked) | `graph-eventstore-alchemy` declares a peer range it has tested (`>=2.0.0-beta.88 <2.0.0-beta.N+1`), and the core's `effect` range moves to `^4.2.1` (T47's scope note already asks for this) |
+| `alchemy` peers on `effect ~4.2.0` and platform packages pin `alchemy` exactly (npm, checked) | `@causalog/alchemy` declares a peer range it has tested (`>=2.0.0-beta.88 <2.0.0-beta.N+1`), and the core's `effect` range moves to `^4.2.1` (T47's scope note already asks for this) |
 | A binding or host signature changes | The package uses a short list of Alchemy symbols (section 6). One file, `internal/alchemy.ts`, re-exports them; a break is one file's diff |
 | Behaviour changes silently | A weekly CI job installs `alchemy@latest`, type-checks, and runs `GraphTest.stack` in dev mode (no cloud account) |
 | The library's own deployed layout changes | `Graph.StoreSchema` and `Graph.UnitLayout` carry the library's layout version, independent of Alchemy's; a deploy by an older library over a newer layout fails, as Alchemy's does |
@@ -684,9 +684,9 @@ One line each: what the todo should also say so the Alchemy package can be built
 | T33 | The request context is built by host middleware: name the two adapters (Lambda function URL, Worker `fetch`) as the Alchemy package's |
 | T39 | "Options instead of environment names" is the precondition for all of this: every option must be passable as a value, with `layerConfig` as a separate, optional reader; pool gauges become alarms in the manifest |
 | T40 | State which pieces a function host must not use (leases, the lease session) so `GraphAws.postgres` can refuse them in types |
-| T44, T45 | Add `graph-eventstore-alchemy` to the workspace layout with no dependency from any other package on it |
+| T44, T45 | Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it |
 | T46 | The testing package exports the conformance suite as a function of a store Layer, callable inside a Worker (C12) and from `GraphTest.conformance` |
-| T47 | Publish `graph-eventstore-alchemy` with a tested peer range; set the core's `effect` range to `^4.2.1` (Alchemy beta.88 needs `~4.2.0`) |
+| T47 | Publish `@causalog/alchemy` with a tested peer range; set the core's `effect` range to `^4.2.1` (Alchemy beta.88 needs `~4.2.0`) |
 | T48 | The guide gains "Deploying": with Alchemy (two stacks of section 3) and without (the `Config` table and the CLI) |
 | T49 | An API report for the Alchemy package too: a beta bump that changes its surface is then visible in review |
 | E02 | Record round trips per step through Hyperdrive and through RDS Proxy as well as a direct connection: batching matters most on the remote paths |
@@ -830,7 +830,7 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 
 ### L04. Package skeleton, peer range and the canary
 
-- **Goal:** `packages/graph-eventstore-alchemy` exists, builds, and tells us within a week when Alchemy breaks it.
+- **Goal:** `packages/alchemy` exists, builds, and tells us within a week when Alchemy breaks it.
 - **Files:** the package; `internal/alchemy.ts` (the only file importing Alchemy: `Binding`, `Resource`, `Action`,
   `Provider`, `ProviderLayer`, `Stack`, `Output`, `ObjectHost`, `Callbacks`, `RuntimeContext`); a CI workflow.
 - **In scope:** entries `.`, `./Cloudflare` (in 0.1: the Worker's Postgres Layer and `serve` only), `./Testing`;
@@ -845,7 +845,7 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 ### L05. AWS: the Postgres store and the wake as Layers
 
 - **Goal:** `GraphAws.postgres(db, …)` and `GraphAws.wake(model)` as in section 3.2.
-- **Files:** `packages/graph-eventstore-alchemy/src/Aws.ts`, `examples/aws/`. Pattern source:
+- **Files:** `packages/alchemy/src/Aws.ts`, `examples/aws/`. Pattern source:
   `RL:infra/stack/src/serverless/{ProjectorWake,sync-server}.ts`, `RL:apps/event-sync-server/src/aws-runtime.ts`.
 - **In scope:** `RDS.Connect` by secret and by IAM token; `SQL.PostgresLayer`; `live: false`, `migrate: false`
   enforced in types; queues and dead-letter queues per wake class with stable logical ids; `QueueSink`.
@@ -877,7 +877,7 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 ### L07. `Graph.StoreSchema` and `Graph.gate`
 
 - **Goal:** the store's DDL and the pre-deploy checks owned by the deploy.
-- **Files:** `packages/graph-eventstore-alchemy/src/{StoreSchema,Gate}.ts`; core `src/Schema.ts` (`Schema.apply`,
+- **Files:** `packages/alchemy/src/{StoreSchema,Gate}.ts`; core `src/Schema.ts` (`Schema.apply`,
   `Schema.read`) extracted from the Postgres store's migration (near `PG:402-447`).
 - **In scope:** diff on DDL hash and layout; refuse a newer stored layout; the migration connection from the
   deploying machine and from inside the VPC; a local provider for dev; `Graph.gate` running registry evolution
@@ -995,7 +995,7 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 - **Done when:** stopping the drain in the example raises the NEAR alarm within its requirement.
 - **Size:** S. **Risk:** low.
 
-### L16. `graph-eventstore` CLI for the path without Alchemy
+### L16. `causalog` CLI for the path without Alchemy
 
 - **Goal:** `migrate`, `backfill`, `storage migrate`, `access apply`, `manifest` as commands over the same core
   functions, with `Config` Layers.
@@ -1019,7 +1019,7 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 ## 7. Not verified
 
 - **Nothing was run.** Every code block in section 3 is a sketch in the target API's style; no name in
-  `graph-eventstore-alchemy` exists.
+  `@causalog/alchemy` exists.
 - **Option names** on `AWS.RDS.Aurora`, `AWS.Lambda.Function` (`timeout`, `reservedConcurrency`, `functionUrl`) and
   `Cloudflare.D1.Database` are written from manual examples, not checked against their props types (†).
 - **`AWS.SES.SendEmail`, `SecretsManager.GetSecretValue`, `S3.PresignPutObject`, `R2.PresignPutObject`,

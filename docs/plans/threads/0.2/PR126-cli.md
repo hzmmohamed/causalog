@@ -1,26 +1,26 @@
 # PR126: The command-line tool from the Api
 
-**PR title:** `feat(api): graph-eventstore CLI — run commands, run and watch queries against a served Api (U03, second half)`  
+**PR title:** `feat(api): causalog CLI — run commands, run and watch queries against a served Api (U03, second half)`  
 **Branch:** `pr/126-cli`  
 **Todos:** U03 (second half)  
 **Depends on:** [PR119](PR119-watch.md)  
 **Wave:** 2 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
-A `graph-eventstore` command-line tool talks to a served Api: lists its commands and queries, runs a command with JSON input, runs or watches a query, and reads the Api's URL from a flag, an environment variable or an Alchemy stack's outputs.
+A `causalog` command-line tool talks to a served Api: lists its commands and queries, runs a command with JSON input, runs or watches a query, and reads the Api's URL from a flag, an environment variable or an Alchemy stack's outputs.
 
 ## Context: what exists today
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- The Api's typed clients: `clientHttp`, `clientInProcess` (`packages/graph-eventstore-api/src/Client.ts:48`, `:88`); the HTTP surface and its OpenAPI document (`Http.ts`, `openApiPath = "/openapi.json"`); PR119 added watch routes (SSE).
-- No CLI exists; the only `bin` in the repository is `create-graph-eventstore` (`packages/create-graph-eventstore/package.json`, `src/cli.ts`): follow its packaging.
+- The Api's typed clients: `clientHttp`, `clientInProcess` (`packages/api/src/Client.ts:48`, `:88`); the HTTP surface and its OpenAPI document (`Http.ts`, `openApiPath = "/openapi.json"`); PR119 added watch routes (SSE).
+- No CLI exists; the only `bin` in the repository is `create-causalog` (`packages/create-causalog/package.json`, `src/cli.ts`): follow its packaging.
 - `effect/cli` is in `effect` 4.2.1 (`Command`, `Flag`, `Argument`).
-- Alchemy stacks: `packages/graph-eventstore-alchemy/`; the example's deploy writes outputs (`examples/company/`, `deploy-smoke.yml`). The CLI must not import Alchemy (DR-09): read the outputs file as JSON.
+- Alchemy stacks: `packages/alchemy/`; the example's deploy writes outputs (`examples/company/`, `deploy-smoke.yml`). The CLI must not import Alchemy (DR-09): read the outputs file as JSON.
 
 ### Builds on
 
@@ -58,7 +58,7 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 **In:**
 
-- A `bin` `graph-eventstore` in `graph-eventstore-api` (or a new small package if the API package must stay bin-free: default the API package): `describe` (from the OpenAPI document), `run <Command> --input '<json>'`, `query <Query> --params '<json>'`, `watch <Query> --params …` (SSE, one JSON answer per line), `--url`, `GES_URL`, `--outputs <file>` reading the URL from a stack's outputs JSON.
+- A `bin` `causalog` in `@causalog/api` (or a new small package if the API package must stay bin-free: default the API package): `describe` (from the OpenAPI document), `run <Command> --input '<json>'`, `query <Query> --params '<json>'`, `watch <Query> --params …` (SSE, one JSON answer per line), `--url`, `GES_URL`, `--outputs <file>` reading the URL from a stack's outputs JSON.
 - Exit codes: 0 success, 2 refusal (prints the refusal's tag and message), 1 other errors.
 - Tests against `Api.toWebHandler` in process (no network): each subcommand; a refusal's exit code.
 - A docs page `docs-site/guide/cli.md` (or a section of `serve.md`).
@@ -85,11 +85,11 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-api/src/cli/*.ts` (new), its `package.json` (`bin`), tests, `docs-site/guide/`, API report.
+`packages/api/src/cli/*.ts` (new), its `package.json` (`bin`), tests, `docs-site/guide/`, API report.
 
 ## Risks and defaults
 
-- Default: the bin lives in `graph-eventstore-api`; record it.
+- Default: the bin lives in `@causalog/api`; record it.
 - Keep `effect/cli` out of the API package's main entry (a separate `./cli` build entry) so servers do not load it.
 
 ## Working rules

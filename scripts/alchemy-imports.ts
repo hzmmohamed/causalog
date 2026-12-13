@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * alchemy-imports: only `graph-eventstore-alchemy` names Alchemy, and inside it only `src/internal/alchemy.ts`
+ * alchemy-imports: only `@causalog/alchemy` names Alchemy, and inside it only `src/internal/alchemy.ts`
  * imports it (DR-09; `docs/decisions/2026-12-deployment-boundary.md` §1 and §4; L04).
  *
  *   node scripts/alchemy-imports.ts
  *
  * Fails (exit 1) when, in any package under `packages/`:
- *   - a package other than `graph-eventstore-alchemy` lists `alchemy` or `@alchemy.run/*` in any dependency
+ *   - a package other than `@causalog/alchemy` lists `alchemy` or `@alchemy.run/*` in any dependency
  *     field of its `package.json`;
- *   - a source file (`src/`) of a package other than `graph-eventstore-alchemy` imports, re-exports or requires
+ *   - a source file (`src/`) of a package other than `@causalog/alchemy` imports, re-exports or requires
  *     `alchemy`, `alchemy/*` or `@alchemy.run/*`;
  *   - a built file (`dist/`) of such a package does, so a re-export cannot hide an import (packages not built
  *     yet are skipped there; CI runs this after `pnpm build`);
- *   - a source file of `graph-eventstore-alchemy` other than `src/internal/alchemy.ts` does.
+ *   - a source file of `@causalog/alchemy` other than `src/internal/alchemy.ts` does.
  *
  * Plain Node (>= 22.18 strips the types); no dependencies.
  */
@@ -21,7 +21,7 @@ import { join, relative, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const packagesDir = join(root, "packages");
-const OWNER = "graph-eventstore-alchemy";
+const OWNER = "@causalog/alchemy";
 const ALLOWED = "src/internal/alchemy.ts";
 
 const posix = (p: string) => p.split(sep).join("/");

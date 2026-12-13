@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 Ghosts are opt-in (T29, second half). `withAncestors(registry, event)` returns the event with `backlinks`, the lazy typed walk over its parents: `backlinks.x.fetch`, `.id` and `.backlinks` on every ancestor, `narrow(tag)` and `match(cases)` on a union parent, and an optional key as `Effect<Option<GhostNode>>`. Building it reads nothing; each step reads the store through `EventStoreReader`, the only part of an event that needs it. New exports: `withAncestors`, `WithAncestors`, `Ancestors`, `GhostNode`, `AncestorError`.

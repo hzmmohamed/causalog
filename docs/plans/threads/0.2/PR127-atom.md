@@ -1,13 +1,13 @@
-# PR127: `graph-eventstore-atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
+# PR127: `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
 
-**PR title:** `feat(atom): graph-eventstore-atom — query and command atoms with frontier, pendingLocal and lastSyncedAt (UI01)`  
+**PR title:** `feat(atom): @causalog/atom — query and command atoms with frontier, pendingLocal and lastSyncedAt (UI01)`  
 **Branch:** `pr/127-atom`  
 **Todos:** UI01  
 **Depends on:** [PR119](PR119-watch.md)  
 **Wave:** 2 · **Size:** M (1 d)  
 **Unblocks:** [PR130](PR130-offline-guide.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -17,7 +17,7 @@ A UI binds to queries with atoms: `QueryAtom.make(query, params)` whose value is
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- `queries.md` §9: "`graph-eventstore-atom` (UI01, milestone 0.2) gives `Query.atom(query, params)`, backed by the in-process engine on a device or browser store, or by the surfaces' `watch`. Its value carries `frontier`, `pendingLocal` and `lastSyncedAt`. A command atom returns the token and makes dependent query atoms read after it. On a device an answer is **provisional** while `pendingLocal > 0`."
+- `queries.md` §9: "`@causalog/atom` (UI01, milestone 0.2) gives `Query.atom(query, params)`, backed by the in-process engine on a device or browser store, or by the surfaces' `watch`. Its value carries `frontier`, `pendingLocal` and `lastSyncedAt`. A command atom returns the token and makes dependent query atoms read after it. On a device an answer is **provisional** while `pendingLocal > 0`."
 - `effect/reactivity` (in `effect` 4.2.1): `Atom`, `AtomRegistry`, `AtomRpc`, `AtomHttpApi`, `AsyncResult`.
 - `Queries.watch` (PR119) in process and over RPC/SSE; `Commands.run` (`Commands.ts:45`) succeeds with `CommandSuccess` carrying `position` (a commit token).
 - `pendingLocal` and `lastSyncedAt`: from `SyncStatus.syncProgress()` (`SyncPorts.ts:447`) on a device store; absent (0, none) on a store without sync ports.
@@ -29,7 +29,7 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
 ## Todos covered
 
-### UI01. `graph-eventstore-atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
+### UI01. `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
 
 **Plan entry** (`docs/plans/2026-12-11-rebuild-plan.md`; it wins over the body: ids, dependencies, size, notes and amendments):
 
@@ -48,7 +48,7 @@ The design is in `docs/architecture/queries.md` §9 (quoted in Context): read it
 
 **In:**
 
-- `packages/graph-eventstore-atom/` (package set up like the others; `effect` and `graph-eventstore` as peers).
+- `packages/atom/` (package set up like the others; `effect` and `causalog` as peers).
 - `QueryAtom.make(query, params, { source: "local" | client })`, `CommandAtom.make(command)`; values as `AsyncResult` of `{ value, frontier, pendingLocal, lastSyncedAt, provisional }`.
 - After a command atom succeeds, query atoms of the same registry read `{ after: token }`.
 - Tests with `AtomRegistry` over the memory store and over `clientInProcess`.
@@ -76,7 +76,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-atom/**` (new), workspace scripts that enumerate packages, `api/graph-eventstore-atom.api.md`.
+`packages/atom/**` (new), workspace scripts that enumerate packages, `api/causalog-atom.api.md`.
 
 ## Risks and defaults
 

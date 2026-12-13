@@ -21,7 +21,7 @@ stored, indexed, encoded and synchronised differently from another while staying
 
 **Reading guide.** Section 1 is the answer in one page. Section 2 holds the measurements, section 3 compares the
 alternatives, sections 4 and 5 are the design, section 6 the todos, section 7 the recommendation and what would
-change it. Paths starting `packages/graph-eventstore/` are in this repository; paths starting `routelab:` are in
+change it. Paths starting `packages/causalog/` are in this repository; paths starting `routelab:` are in
 the private RouteLab monorepo the library came from. Platform facts are marked **(verified)** when a
 documentation page was read on 2026-12-11, and **(unverified)** when they are from memory.
 
@@ -86,9 +86,9 @@ documentation page was read on 2026-12-11, and **(unverified)** when they are fr
 - **Sync:** pings have their own replication stream with a 15-minute standing window
   (`routelab:apps/observer/core/replication/streams.ts:343-360`); they travel as JSON through `SubmitBatch`.
 - **Hub:** `persistChain` loops over a chain's events and calls `insertReplicatedEvent` once per event
-  (`packages/graph-eventstore/src/SyncServer.ts:355-373`). Each call is its own transaction: take the global
+  (`packages/causalog/src/SyncServer.ts:355-373`). Each call is its own transaction: take the global
   advisory lock, read the parents' closures, insert one row
-  (`packages/graph-eventstore/src/GraphEventStoreClientPostgres.ts:1730-1833`, lock at `:1736`). A per-row
+  (`packages/causalog/src/GraphEventStoreClientPostgres.ts:1730-1833`, lock at `:1736`). A per-row
   trigger sends one `NOTIFY` per event (`:642-664`).
 - **Reads:** nothing reads pings from the events table except the projector feed. `LocatedPingsProjector`
   copies every ping into `located_pings.pings` with two more indexes
@@ -182,7 +182,7 @@ time, interleaved with commands. This is independent of storage classes and is t
 | **B3. Leaf layout, typed** | B2, with the parent as a 4-byte reference into a small dictionary table and the payload as integer columns on the quantisation grid (microdegrees, tenths) | 117 | 71 | **188** |
 
 B1 is the tiered-storage note's option F (partition by tag group,
-`packages/graph-eventstore/docs/history/2026-10-28-tiered-event-storage.md` §3) plus a useful index. It buys
+`packages/causalog/docs/history/2026-10-28-tiered-event-storage.md` §3) plus a useful index. It buys
 partition pruning and detachable months, and almost no space. The space is in the encoding: text ids (57 →
 33 bytes, and 113 → 38 for the index as a hash), the stored closure and backlinks (203 → 4 bytes), the JSON
 payload (186 → 16 bytes).
@@ -242,7 +242,7 @@ Per year, 21.6 M pings at 1× (1.8 M a month).
 Storage money is not the argument (about $0.12 a GB-month on RDS gp3 and $0.023 on S3 **(unverified)**: 33 GB
 is a few dollars). The costs that arrive first are the ones RouteLab already met: restore time and WAL bursts
 (the 39 GB production restore wrote 8 GB of WAL per five minutes,
-`packages/graph-eventstore/docs/history/2026-10-28-tiered-event-storage.md` "Why now"), vacuum and backup size,
+`packages/causalog/docs/history/2026-10-28-tiered-event-storage.md` "Why now"), vacuum and backup size,
 and the lock.
 
 ### 2.8 Verdict
@@ -364,7 +364,7 @@ batch to close. That is not a strong enough reason to change the event's name or
 
 The precedent is already in the library: `localOnlyTags` is a per-tag store option whose leaf rule is checked
 against the registry when the store layer is built
-(`packages/graph-eventstore/src/LocalOnly.ts:7-30`). Storage classes generalise it and move the declaration
+(`packages/causalog/src/LocalOnly.ts:7-30`). Storage classes generalise it and move the declaration
 into the registry.
 
 ### 4.2 The invariant and the contract
@@ -433,7 +433,7 @@ read at a sampling rate.
 On the tag, with a per-store override (no domain default: the domain is never read at run time):
 
 ```ts
-import { EventRegistry, StorageClass, Index, Wire } from "graph-eventstore"
+import { EventRegistry, StorageClass, Index, Wire } from "causalog"
 
 export const registry = EventRegistry.make()
   // ...
@@ -549,7 +549,7 @@ export interface StorageDriver<Store extends "postgres" | "sqlite" | "kv"> {
 |---|---|---|
 | **Postgres** | A table per tag, range-partitioned on `occurred_at`; layout B3 of section 2.5; `sequence_number` drawn from the events table's sequence under the same append lock, so positions stay one total order; hash index on the raw id; btree `(anchor_ref, occurred_at)`; BRIN on sequence and time; a **default partition** for timestamps outside the created windows (`occurredAt` is set by the client and can be anything); partitions created ahead by `maintain` | A unique constraint on a partitioned table must include the partition key **(verified:** <https://www.postgresql.org/docs/current/ddl-partitioning.html>**)**, so id uniqueness is `(id, occurred_at)` or a hash index plus an existence check under the lock; both are sound because the id commits to `occurredAt`. Partitions detach individually, also concurrently **(verified, same page)**, which is the hand-over to the archive. BRIN suits columns that follow insertion order **(unverified;** the documentation page was not reachable**)**; measured here at 24 to 40 kB per 2 M rows |
 | **SQLite, Durable Objects** | A `WITHOUT ROWID` table keyed `(anchor_ref, occurred_at, id)`, typed columns; a small index on position. No partitions: retention deletes a key range | Fits the Cloudflare wave's scope store (C06) and the normalised-ancestors option (C05): a leaf class adds no ancestor rows at all |
-| **Key-value (phones)** | One value per `(anchor, hour)` bucket holding a columnar batch, appended to; one index entry per bucket instead of two keys and a closure per event | The port has `getAllKeys` but no ordered range scan (`packages/graph-eventstore/src/ListenableKeyValueStore.ts:21-29`), and the store keeps a per-event metadata index "dominated by flatIds" (`GraphEventStoreClientKV.ts:331`). Pending-sync state is per bucket. `device.retain` replaces RouteLab's hand-written pruning job. A design sketch: it has to be checked against the atomicity work of T31 |
+| **Key-value (phones)** | One value per `(anchor, hour)` bucket holding a columnar batch, appended to; one index entry per bucket instead of two keys and a closure per event | The port has `getAllKeys` but no ordered range scan (`packages/causalog/src/ListenableKeyValueStore.ts:21-29`), and the store keeps a per-event metadata index "dominated by flatIds" (`GraphEventStoreClientKV.ts:331`). Pending-sync state is per bucket. `device.retain` replaces RouteLab's hand-written pruning job. A design sketch: it has to be checked against the atomicity work of T31 |
 | **Memory** | None | The reference for the invariant |
 
 **The router.** In each SQL store, one small module sits between the store's API and its tables: it maps a tag
@@ -582,7 +582,7 @@ test of T23 runs per class.
   registration when no declared index serves the shape; and a class with typed columns can publish a stable
   SQL view of the tag, so a read model that is only "the event, located" becomes a view over the source instead
   of a projector and a copy (section 2.5).
-- **Conflated subscriptions** (`packages/graph-eventstore/docs/history/2026-09-26-subscription-conflation-design.md`)
+- **Conflated subscriptions** (`packages/causalog/docs/history/2026-09-26-subscription-conflation-design.md`)
   are a delivery policy of the same per-tag kind. They can be declared beside `storage` and need nothing from
   the class.
 
@@ -694,7 +694,7 @@ path can produce an event the generic path would not.
 
 - **Negotiation.** The device learns which fingerprints the hub accepts from one cheap call per connection (or
   from the first refusal). No registry versioning scheme is needed: the fingerprint is the agreement.
-- **Push.** Beside `SubmitBatch` (`packages/graph-eventstore/src/SyncRpc.ts:72`), the batch request's chain list
+- **Push.** Beside `SubmitBatch` (`packages/causalog/src/SyncRpc.ts:72`), the batch request's chain list
   gains a second member kind: a columnar batch, which stands for one chain of independent leaf events with the same
   shared backlinks. The device already builds exactly that chain
   (`routelab:apps/observer/core/location/event-builder.ts:45-62`). The pending-chain builder emits a columnar batch when
@@ -705,7 +705,7 @@ path can produce an event the generic path would not.
   read, one multi-row insert through the tag's driver, one wake-up. With the class table this was 55,000 pings
   a second; with the default table, 24,000 to 32,000.
 - **Pull.** `FetchByFilter` may answer with columnar batches when the requester advertises fingerprints. Below the
-  `RemoteSource` port (`packages/graph-eventstore/docs/history/2026-09-14-replication-streams-over-rpc-design.md`
+  `RemoteSource` port (`packages/causalog/docs/history/2026-09-14-replication-streams-over-rpc-design.md`
   "a second `RemoteSource`-shaped thing") columnar batches are decoded to events, so `Replicator` and stream descriptors
   do not change: a class changes the bytes of a stream, not its identity or its convergence check.
 - **Bulk.** A replica that needs a sealed window downloads the segment and verifies it by key.
@@ -745,7 +745,7 @@ with the surface todos). The table below is the original placement against the w
 ### SC00. A storage benchmark in the repository
 
 - **Goal:** the measurements of section 2 can be re-run and compared after each later todo.
-- **Files:** new `packages/graph-eventstore/bench/storage/` (`seed.sql` generating N accounts, logins, other
+- **Files:** new `packages/causalog/bench/storage/` (`seed.sql` generating N accounts, logins, other
   events and pings; `ingest-single.pgbench`, `ingest-batch.pgbench`; `queries.sql` for the six queries of 2.5;
   `sizes.sql`; `wire-size.ts` for the encodings of 2.6; a runner writing `RESULTS.md`).
 - **In scope:** runs against `GES_PG_URL` (T02); a neutral fixture (devices and readings, not RouteLab's tags);

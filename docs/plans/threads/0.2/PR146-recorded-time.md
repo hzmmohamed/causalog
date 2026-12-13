@@ -9,7 +9,7 @@
 **Wave:** 7 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -54,7 +54,7 @@ The design is in `docs/architecture/threat-model.md` §5 (quoted in part in Cont
 - `ClockAhead` as an admission step (an option `clockAhead: Duration`, default 5 minutes, `false` to disable), quarantining with reason `ClockAhead`.
 - Automatic release: a hub fiber (or the next admission pass) accepts `ClockAhead` quarantines whose claimed time the hub's clock has passed, through PR140's accept path.
 - Old events flagged: the acknowledgement's verdict carries `flag: "older than last sync"` and the device shows it in `syncProgress`.
-- The skewed-clock law in `graph-eventstore-testing` (a `StoreLaws` or `Replicas` law): with one device's clock +10 minutes and one −1 day, every event is eventually admitted, none is refused, and a fold by `(occurredAt, id)` over the admitted set equals the fold with correct clocks once released.
+- The skewed-clock law in `@causalog/testing` (a `StoreLaws` or `Replicas` law): with one device's clock +10 minutes and one −1 day, every event is eventually admitted, none is refused, and a fold by `(occurredAt, id)` over the admitted set equals the fold with correct clocks once released.
 - A lint (`DomainLint.ts` or `Rules` lint) flagging folds that use `occurredAt` as authority over other writers, as §5 recommends.
 
 **Out (other PRs or later milestones; do not start them):**
@@ -78,7 +78,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/hub/{Admission,Quarantine}.ts`, `packages/graph-eventstore-testing/src/laws/`, `packages/graph-eventstore/src/DomainLint.ts` (or the rules lint), tests, `docs/spec/sync-protocol.md`.
+`packages/sync/src/hub/{Admission,Quarantine}.ts`, `packages/testing/src/laws/`, `packages/causalog/src/DomainLint.ts` (or the rules lint), tests, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

@@ -24,13 +24,13 @@ const guide: DefaultTheme.SidebarItem = {
 }
 
 export default defineConfig({
-	title: "graph-eventstore",
+	title: "causalog",
 	description: "Entity-less event sourcing over a DAG of content-addressed events, built with Effect.",
 	cleanUrls: true,
 	lastUpdated: false,
 	// Static output, deployed to GitHub Pages by .github/workflows/pages.yml: a project site, served under the
 	// repository's name.
-	base: "/graph-eventstore/",
+	base: "/causalog/",
 	outDir: ".vitepress/dist",
 	// The demo page's runtime (Effect, the library, the memory store) is one lazy chunk of about 700 kB, loaded
 	// only on /demo; Verify adds one more at its last step. Nothing else comes near the limit.
@@ -73,7 +73,7 @@ export default defineConfig({
 				{ text: "Contributing to the docs", link: "/contributing" },
 			],
 		},
-		socialLinks: [{ icon: "github", link: "https://github.com/hzmmohamed/graph-eventstore" }],
+		socialLinks: [{ icon: "github", link: "https://github.com/hzmmohamed/causalog" }],
 		search: { provider: "local" },
 	},
 })

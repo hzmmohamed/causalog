@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 "Requirement" replaces "precondition" and "invariant" everywhere (T35, second half; DR-C). No behaviour changes and no aliases are kept. Renamed:
@@ -25,4 +25,4 @@
 
 Removed: `PreconditionViolationError.description` and `.context`, which nothing set; `RequirementFailed` has neither.
 
-**Migrating:** `cmdRegistry.definePrecondition({ … })` becomes `Requirement.make(cmdRegistry, { … })` (`import { Requirement } from "graph-eventstore"`); `new PreconditionViolated({ … })` becomes `new Requirement.Refused({ … })`; `Effect.catchTag("PreconditionViolationError", …)` and `_tag === "PreconditionViolationError"` use `"RequirementFailed"`.
+**Migrating:** `cmdRegistry.definePrecondition({ … })` becomes `Requirement.make(cmdRegistry, { … })` (`import { Requirement } from "causalog"`); `new PreconditionViolated({ … })` becomes `new Requirement.Refused({ … })`; `Effect.catchTag("PreconditionViolationError", …)` and `_tag === "PreconditionViolationError"` use `"RequirementFailed"`.

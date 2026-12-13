@@ -9,7 +9,7 @@
 **Wave:** 5 · **Size:** M (1 d)  
 **Unblocks:** [PR140](PR140-quarantine.md), [PR144](PR144-handshake-fingerprints.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -31,7 +31,7 @@ const hub = Sync.hub({
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- Today: `SyncServerLive` needs `EventStore | Sequenced | SyncInbox` and takes no options; the gate comes from an optional `SyncGatekeeper` service (`forCaller(caller) → SyncCallerGate { authorizeChain, canRead }`) in `packages/graph-eventstore-sync/src/hub/SyncServer.ts` (moved by PR132).
+- Today: `SyncServerLive` needs `EventStore | Sequenced | SyncInbox` and takes no options; the gate comes from an optional `SyncGatekeeper` service (`forCaller(caller) → SyncCallerGate { authorizeChain, canRead }`) in `packages/sync/src/hub/SyncServer.ts` (moved by PR132).
 - Round 2 (R2A-02): today's `SyncCallerGate.canRead` moves behind `receive`; A06 (0.4) implements all three from the policy.
 - "As of when" (`threat-model.md` §3): write authority and standing are judged as of the hub position the device last acknowledged; a position the hub issued, which the device cannot forge.
 - PR133 records the hub token on the device when a chain is acknowledged; this PR records the position on the hub per device (`origin`).
@@ -39,7 +39,7 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 ### Builds on
 
 - **PR118** (I02): The library's `Actor` value: authentication context, digests, identity (absorbs A02).
-- **PR132** (T44b): The workspace package `graph-eventstore-sync`; the legacy sync code goes.
+- **PR132** (T44b): The workspace package `@causalog/sync`; the legacy sync code goes.
 
 ## Todos covered
 
@@ -58,7 +58,7 @@ The design is in `docs/architecture/threat-model.md` §2–§3; `docs/architectu
 ## Decisions that bind it
 
 - **DR-26** — Admission judges an act's standing as of the device's last acknowledged sync; events outside it are quarantined, never dropped, until an authorized hub command accepts or rejects them. (`docs/decisions/README.md` DR-26 (decided 2026-12-11))
-- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `-auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
+- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - **DR-40** **(recommended, not yet accepted)** — Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). (`docs/decisions/README.md` DR-40 (recommended); [decision card](decision-card.md#dr-40-authentication-names-moved-from-04))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
 
@@ -66,7 +66,7 @@ The design is in `docs/architecture/threat-model.md` §2–§3; `docs/architectu
 
 **In:**
 
-- `Sync.hub(options)` in `graph-eventstore-sync/hub`: a Layer building the hub from `admit` (an `Admission` value) and `receive`; `SyncGatekeeper` and `SyncCallerGate` removed.
+- `Sync.hub(options)` in `@causalog/sync/hub`: a Layer building the hub from `admit` (an `Admission` value) and `receive`; `SyncGatekeeper` and `SyncCallerGate` removed.
 - `Admission.make(registry, { relations, standing })`: holds the application functions with their types (`(actor, anchor, asOf) => Effect<boolean>`, `(actor, asOf) => Effect<Standing>`); this PR evaluates nothing new with them except what `canRead` did; PR140 and PR145 build admission on them.
 - Per-device acknowledged position: the hub stores, per `origin`, the last position it acknowledged to that device and the device's recorded registry fingerprint (written by PR144), in a hub-side table of the store (a numbered migration on Postgres and SQLite; memory and key-value in their own way) behind a small port (`DeviceLedger`).
 - law:access-9's 0.2 form: against the application functions, a stale device, a device whose grant was revoked after it recorded, and a modified device; tests.
@@ -94,7 +94,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/hub/` (`Hub.ts` for `Sync.hub`, `Admission.ts`, `DeviceLedger.ts`), the store packages (ledger table and migration), tests, `docs/spec/sync-protocol.md` if receive changes what `FetchByFilter` returns.
+`packages/sync/src/hub/` (`Hub.ts` for `Sync.hub`, `Admission.ts`, `DeviceLedger.ts`), the store packages (ledger table and migration), tests, `docs/spec/sync-protocol.md` if receive changes what `FetchByFilter` returns.
 
 ## Risks and defaults
 

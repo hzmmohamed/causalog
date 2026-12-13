@@ -9,7 +9,7 @@
 **Wave:** 5 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,14 +19,14 @@ A replication run leaves a record (the run, the probe, the confirmed watermark) 
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- In the sync code (in `packages/graph-eventstore-sync/` since PR132; the file names below are as PR132 left them, under its `protocol/`, `hub/` and `device/` folders): `Replicator.ts` reads the optional `StreamStateStore` with `Effect.serviceOption`, writes cursors per page, returns `RunStats`, and never calls `recordRun`, `recordProbe` or `recordConfirmed` (`StreamState.ts`, old lines `:209`, `:212`, `:227`); only `ReplicationStream.test.ts` calls them.
+- In the sync code (in `packages/sync/` since PR132; the file names below are as PR132 left them, under its `protocol/`, `hub/` and `device/` folders): `Replicator.ts` reads the optional `StreamStateStore` with `Effect.serviceOption`, writes cursors per page, returns `RunStats`, and never calls `recordRun`, `recordProbe` or `recordConfirmed` (`StreamState.ts`, old lines `:209`, `:212`, `:227`); only `ReplicationStream.test.ts` calls them.
 - `fetchByFilter` on the hub (`hub/SyncServer.ts`, old lines `:759`–`:937`): unreadable events are filtered out (old `:874`–`:877`) but `ancestorIds` are not asked about; the cursor follows the unfiltered list; `totalCount` stays unfiltered; `limit` is clamped only by the RPC decoder.
 - PR128 already gave one declaration of the seed filter and the `fetchByFilter` result and replaced `RemoteSource` with `Hub`; check what remains of the body's list.
 - `Replicator.resolve`, `drainSeed`, `PersistedEventSchema`, the legacy watermark migration (`StreamState.ts` `migrateScopeWatermarks`, old `:449`) are to be deleted.
 
 ### Builds on
 
-- **PR132** (T44b): The workspace package `graph-eventstore-sync`; the legacy sync code goes.
+- **PR132** (T44b): The workspace package `@causalog/sync`; the legacy sync code goes.
 
 ## Todos covered
 
@@ -92,7 +92,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/device/{Replicator,ReplicationStream,StreamState}.ts`, `hub/SyncServer.ts`, their tests.
+`packages/sync/src/device/{Replicator,ReplicationStream,StreamState}.ts`, `hub/SyncServer.ts`, their tests.
 
 ## Risks and defaults
 

@@ -126,11 +126,11 @@ override any of them by editing the brief before it launches.
 
 - **PR139 (I06):** JWT verification with `effect/jose` (in `effect` 4.2.1), so the adapter adds no third-party
   dependency.
-- **PR114 (T31):** the key-value store is built directly as the workspace package `graph-eventstore-kv`, so T44b
+- **PR114 (T31):** the key-value store is built directly as the workspace package `@causalog/kv`, so T44b
   (PR132) only builds the sync package (the plan's T44b entry is amended in this planning PR).
 - **PR127 (UI01):** atoms are `effect/reactivity`'s `Atom` (in `effect` 4.2.1), no new dependency; the entry is
   `QueryAtom.make` in the atom package rather than `Query.atom` on the core (`queries.md` §9's sketch).
-- **PR126 (U03):** the CLI is a `bin` of `graph-eventstore-api`, built on `effect/cli`.
+- **PR126 (U03):** the CLI is a `bin` of `@causalog/api`, built on `effect/cli`.
 - **PR132 (T44b), PR137 (SEC04), PR141 (RW02), PR142 (T51), PR144 (EV02):** wire changes beyond DR-25 (results per event,
   `origin`, the handshake's fields) are written into `docs/spec/sync-protocol.md` with a version bump each, under
   DR-21's window.

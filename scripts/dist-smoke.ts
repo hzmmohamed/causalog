@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * dist-smoke: the built `graph-eventstore` as a consumer sees it (T43). Run after `pnpm build`.
+ * dist-smoke: the built `causalog` as a consumer sees it (T43). Run after `pnpm build`.
  *
  *   node scripts/dist-smoke.ts
  *
  * 1. Every `exports` path loads by its package name, as ESM (`import`) and as CommonJS (`require`),
- *    in a fresh Node process inside the package (so `graph-eventstore/...` resolves through `exports`).
+ *    in a fresh Node process inside the package (so `causalog/...` resolves through `exports`).
  * 2. In each format, an append against a stale context on the memory store fails with an error that is
  *    `instanceof` the root entry's `OptimisticLockError`: shared classes exist once across entry points.
- * 3. The built graph-eventstore-sqlite (T44a), loaded the same two ways from its own package directory, fails a
+ * 3. The built @causalog/sqlite (T44a), loaded the same two ways from its own package directory, fails a
  *    stale append with the core's own `OptimisticLockError`: a store package uses the core's classes, not copies.
  * 4. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile.
@@ -20,10 +20,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-const pkgDir = join(root, "packages", "graph-eventstore");
+const pkgDir = join(root, "packages", "causalog");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
-if (!existsSync(join(pkgDir, "dist", "index.js")) || !existsSync(join(root, "packages", "graph-eventstore-sqlite", "dist", "index.js"))) {
-	console.error("dist-smoke: packages/graph-eventstore/dist or packages/graph-eventstore-sqlite/dist is missing; run `pnpm build` first");
+if (!existsSync(join(pkgDir, "dist", "index.js")) || !existsSync(join(root, "packages", "sqlite", "dist", "index.js"))) {
+	console.error("dist-smoke: packages/causalog/dist or packages/sqlite/dist is missing; run `pnpm build` first");
 	process.exit(1);
 }
 
@@ -58,11 +58,11 @@ console.log("  " + specifiers.length + " entries load; the memory store throws t
 `;
 
 /** The SQLite store package's scenario: its failure is the core's class (one copy of the core across packages). */
-const sqliteDir = join(root, "packages", "graph-eventstore-sqlite");
+const sqliteDir = join(root, "packages", "sqlite");
 const storeScenario = (load: string) => `
-const { Registry, EventStore, OptimisticLockError } = ${load}("graph-eventstore")
-const { DraftEventChain, makeLineageEventFilter } = ${load}("graph-eventstore/store")
-const { Sqlite } = ${load}("graph-eventstore-sqlite")
+const { Registry, EventStore, OptimisticLockError } = ${load}("causalog")
+const { DraftEventChain, makeLineageEventFilter } = ${load}("causalog/store")
+const { Sqlite } = ${load}("@causalog/sqlite")
 const { SqliteClient } = ${load}("@effect/sql-sqlite-node")
 const { Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
@@ -77,7 +77,7 @@ const layer = Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ fil
 const failure = await Effect.runPromise(program.pipe(Effect.provide(layer)))
 if (!(failure instanceof OptimisticLockError))
 	throw new Error("the SQLite store's failure is not the core's OptimisticLockError: " + String(failure?._tag))
-console.log("  graph-eventstore-sqlite throws the core's OptimisticLockError")
+console.log("  @causalog/sqlite throws the core's OptimisticLockError")
 `;
 
 const run = (format: "esm" | "cjs") => {

@@ -22,13 +22,13 @@ plan-graph). "Mergeable" is GitHub's answer against each PR's own base.
 
 | PR | Title | Stacked on | Checks | Mergeable | Verdict |
 |---|---|---|---|---|---|
-| [#132](https://github.com/hzmmohamed/graph-eventstore/pull/132) | A query language for the event DAG (DR-74) | `main` | green | yes (clean) | wait for DR-74 |
-| [#134](https://github.com/hzmmohamed/graph-eventstore/pull/134) | T36a: close the intent algebra | #132 | green | yes (clean) | wait for DR-74 |
-| [#135](https://github.com/hzmmohamed/graph-eventstore/pull/135) | QL01: reducers as the analysable fold | #132 | green | yes (clean) | needs changes |
-| [#138](https://github.com/hzmmohamed/graph-eventstore/pull/138) | QL02: the company's folds as reducers | #135 | green | yes (clean) | wait for DR-74 |
-| [#137](https://github.com/hzmmohamed/graph-eventstore/pull/137) | QL07: `Query.describe` prints a GQL pattern | #135 | green | yes (clean) | needs changes |
-| [#139](https://github.com/hzmmohamed/graph-eventstore/pull/139) | Q06: fold-state caches at a frontier | #135 | green | yes (clean) | wait for DR-74 |
-| [#140](https://github.com/hzmmohamed/graph-eventstore/pull/140) | QL05: sources as templates | #132 | lint fails | yes (unstable) | needs changes |
+| [#132](https://github.com/hzmmohamed/causalog/pull/132) | A query language for the event DAG (DR-74) | `main` | green | yes (clean) | wait for DR-74 |
+| [#134](https://github.com/hzmmohamed/causalog/pull/134) | T36a: close the intent algebra | #132 | green | yes (clean) | wait for DR-74 |
+| [#135](https://github.com/hzmmohamed/causalog/pull/135) | QL01: reducers as the analysable fold | #132 | green | yes (clean) | needs changes |
+| [#138](https://github.com/hzmmohamed/causalog/pull/138) | QL02: the company's folds as reducers | #135 | green | yes (clean) | wait for DR-74 |
+| [#137](https://github.com/hzmmohamed/causalog/pull/137) | QL07: `Query.describe` prints a GQL pattern | #135 | green | yes (clean) | needs changes |
+| [#139](https://github.com/hzmmohamed/causalog/pull/139) | Q06: fold-state caches at a frontier | #135 | green | yes (clean) | wait for DR-74 |
+| [#140](https://github.com/hzmmohamed/causalog/pull/140) | QL05: sources as templates | #132 | lint fails | yes (unstable) | needs changes |
 
 Each branch also merges cleanly with `main` on its own (`git merge-tree`). Only #140 contains #132's last two
 commits (`46ac867`, `ade2390`, the decisions-explained note and DR-30/75/76 decided); the other stacked branches
@@ -116,7 +116,7 @@ were cut before them.
 
 - **What:** `src/FoldCache.ts` (the `FoldCache` port, `FoldCache.memory` LRU, exported as `Queries.FoldCache`);
   `Fold.incremental` on every fold kind; `Queries.run` advancing a cached state from its frontier, with
-  `foldCache.outcome` on the span and `graph_eventstore_fold_cache_total{outcome}`. `queries.md` §11.1. A
+  `foldCache.outcome` on the span and `causalog_fold_cache_total{outcome}`. `queries.md` §11.1. A
   conformance contract `foldCacheContract.ts` on memory, SQLite and Postgres; `History.draftsOf` in the testing
   package.
 - **Plan todos:** Q06 done in PR #139 (open). Q07 and Q09 then have their dependency. QL03b's "fold caches" part
@@ -137,7 +137,7 @@ were cut before them.
 - **Plan todos:** QL05 done in PR #140 (open), moved from "later" to 0.3. Changes P03's footprint (probing stays
   for the function form) and gives DX01 footprints without running commands. 0.2: AE12 builds on
   `Command.make`'s requirements, which this PR touches (`src/Command.ts`); U03/UI01 touch `src/Query.ts`.
-- **Status:** **red.** Lint fails: `packages/graph-eventstore/bench/types/run.mjs:234`, "Unnecessary escape
+- **Status:** **red.** Lint fails: `packages/causalog/bench/types/run.mjs:234`, "Unnecessary escape
   character" (`query\'s` inside a double-quoted string). The non-blocking runtime benchmark also fails, in its
   `run-main.json` step on `main`'s code, not in this PR. Before merging: fix the escape; after #137 merges, rebase
   and resolve the `src/Query.ts` conflict (both add an import beside `foldKit` and change the `Query` kit object:
@@ -169,13 +169,13 @@ Merge commits, each after the one before; a stacked PR is retargeted to `main` w
 
 | File | PRs | 0.2 todos that touch it |
 |---|---|---|
-| `packages/graph-eventstore/src/Query.ts` | #137, #140 | U03, UI01 (query kit, `sources`) |
-| `packages/graph-eventstore/src/Queries.ts` | #139 (`Queries.run` reads from a cached frontier) | U03, UI01; AE12 (requirements run their queries through it, from `Requirement.ts` and `Commands.ts`) |
-| `packages/graph-eventstore/src/Fold.ts` | #139 (`Fold.incremental`) | U03, UI01 |
-| `packages/graph-eventstore/src/Command.ts` | #140 (records declared reads) | AE12 |
-| `packages/graph-eventstore/src/Footprint.ts`, `QueryProbe.ts`, `Filter.ts` | #140 | none planned in 0.2 |
-| `packages/graph-eventstore-api/src/{Http,Ai,Rpc}.ts` | #137 | none planned in 0.2 |
-| `packages/graph-eventstore/src/projector/*` | #134 | none (T44b replaces sync, not projectors) |
+| `packages/causalog/src/Query.ts` | #137, #140 | U03, UI01 (query kit, `sources`) |
+| `packages/causalog/src/Queries.ts` | #139 (`Queries.run` reads from a cached frontier) | U03, UI01; AE12 (requirements run their queries through it, from `Requirement.ts` and `Commands.ts`) |
+| `packages/causalog/src/Fold.ts` | #139 (`Fold.incremental`) | U03, UI01 |
+| `packages/causalog/src/Command.ts` | #140 (records declared reads) | AE12 |
+| `packages/causalog/src/Footprint.ts`, `QueryProbe.ts`, `Filter.ts` | #140 | none planned in 0.2 |
+| `packages/api/src/{Http,Ai,Rpc}.ts` | #137 | none planned in 0.2 |
+| `packages/causalog/src/projector/*` | #134 | none (T44b replaces sync, not projectors) |
 
 No PR touches `src/Sync*.ts`, `Replicator.ts` or `PushScheduler.ts`, so the sync todos of 0.2 (T12–T14, T44b, V11,
 EV02, EV03) do not meet them.

@@ -1,7 +1,7 @@
 // The company's requirements are named once and say how they refuse (AE04): the error name `refuse` is given stays a
 // literal in the type, so it is the command's error; `.for(params)` binds a requirement to its query's parameters.
 // Its queries carry their description in a field, which the Api shows (OpenAPI operation, MCP tool).
-import type { AnswerOf, ErrorsOf, EventIdBrand, InputOf } from "graph-eventstore"
+import type { AnswerOf, ErrorsOf, EventIdBrand, InputOf } from "causalog"
 import { describe, expect, it } from "vitest"
 
 import { Company, CurrentAssignment, PackageIsUnassigned, queries } from "../src/Company.ts"

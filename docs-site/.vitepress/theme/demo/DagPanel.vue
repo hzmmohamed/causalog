@@ -15,7 +15,7 @@ const props = defineProps<{
 
 type View = "graph" | "lanes" | "nested" | "table"
 const labels: Record<View, string> = { graph: "Graph", lanes: "Lanes", nested: "Nested", table: "Table" }
-const storageKey = "graph-eventstore-demo:dag-view"
+const storageKey = "causalog-demo:dag-view"
 
 const read = (): View => {
 	try {

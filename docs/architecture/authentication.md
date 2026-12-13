@@ -13,12 +13,12 @@ dependencies).
 vocabulary (`../decisions/2026-12-domains-and-vocabulary.md`); dynamic placement ([`dynamic-placement.md`](dynamic-placement.md),
 §6 closure horizons); the authorization study; the threat model ([`threat-model.md`](threat-model.md)); personal
 data ([`personal-data.md`](personal-data.md)). The library's own history of the subject:
-`packages/graph-eventstore/docs/history/2026-08-06-identity-authz-pii-seams.md` (called "the seams note" below) and
+`packages/causalog/docs/history/2026-08-06-identity-authz-pii-seams.md` (called "the seams note" below) and
 `history/2026-08-06-ditto-comparison-and-hardening-roadmap.md` §4 ("the Ditto note").
 
 **Evidence.** RouteLab (private; references are to its `origin/staging` branch, written `RL:<path>:<lines>`).
 Yielded Auth, vendored at commit `f492c78` of 2026-10-10 (`YA:<path>:<lines>`) and its current `main` and npm
-release, read on 2026-12-11. Library line references are to `packages/graph-eventstore/src/` at `main` (`042faca`).
+release, read on 2026-12-11. Library line references are to `packages/causalog/src/` at `main` (`042faca`).
 External facts carry a URL and **(checked)**: read on 2026-12-11, or **(memory)**: not verified today.
 API names (`Authentication`, `Principals`, `CredentialStore`, `Identity`) are placeholders, like the target API's.
 
@@ -56,7 +56,7 @@ API names (`Authentication`, `Principals`, `CredentialStore`, `Identity`) are pl
    matters, not a blanket convention. *Which device recorded these bytes* is custody: a detached signature over
    the event id, outside the hash, added later without changing a single id.
 7. **Recommendation: a port in the core, a facts package beside it, ceremonies from someone else.** The core gets
-   `Actor`, the `Authentication` port and deterministic principal roots. A package, `graph-eventstore-identity`,
+   `Actor`, the `Authentication` port and deterministic principal roots. A package, `@causalog/identity`,
    ships identity facts as a domain module with commands (accounts, identifiers, link tokens and invitations,
    devices, sessions) and the credential-store port: this is where the owner's complaints about better-auth
    live, and it carries little cryptographic risk. The ceremonies that are easy to get wrong (passwords, passkeys,
@@ -89,7 +89,7 @@ identity events and nothing about credentials. Authorization knows the `Actor` a
 ### 2.2 The value
 
 ```ts
-import { Actor, Id } from "graph-eventstore"
+import { Actor, Id } from "causalog"
 
 export class CompanyActor extends Actor.Class<CompanyActor>()("CompanyActor", {
   // Principals: ids of root events. All optional; none present is the anonymous actor.
@@ -375,7 +375,7 @@ export class CredentialStore extends Context.Service<CredentialStore, {
 
   // Erasure: everything held for one account.
   readonly eraseAccount: (account: Id<"AccountOpened">) => Effect<void>
-}>()("graph-eventstore-identity/CredentialStore") {}
+}>()("@causalog/identity/CredentialStore") {}
 ```
 
 - **Atomic with the append where it can be.** On Postgres and SQLite the store's tables sit in the same database
@@ -662,7 +662,7 @@ evaluate the same condition offline and refuse the scan in the interface instead
 ```ts
 export class Authentication extends Context.Service<Authentication, {
   readonly authenticate: (credential: Credential) => Effect<Authenticated, Unauthenticated | AuthenticationUnavailable>
-}>()("graph-eventstore/Authentication") {}
+}>()("causalog/Authentication") {}
 
 export type Credential =
   | { _tag: "Cookie"; value: Redacted<string> }
@@ -696,7 +696,7 @@ attribute. No claim becomes a grant without an event.
 
 | Provider | What sits behind the port | Mapping users to identity events | Gained | Lost or owed |
 |---|---|---|---|---|
-| **The library's own** (`graph-eventstore-identity` with basic ceremonies) | Codes, links, device keys, link tokens, on the credential store | Native: the commands append the events | One system, one transaction, offline-verifiable facts, every flow an ordinary command | The library carries the security burden of what it ships; no passwords, passkeys or OAuth of its own |
+| **The library's own** (`@causalog/identity` with basic ceremonies) | Codes, links, device keys, link tokens, on the credential store | Native: the commands append the events | One system, one transaction, offline-verifiable facts, every flow an ordinary command | The library carries the security burden of what it ships; no passwords, passkeys or OAuth of its own |
 | **Yielded Auth** | Its strategies and sessions; its persistence on the same SQL database or Durable Object | `SubjectProvisioner.provision` computes and appends the root, in the registration commit (`YA:packages/auth/src/identity/SubjectProvisioner.ts:20-41`: synchronous, idempotent by `requestId`); `AuthenticationAuthority` can read identity facts before issuing a session | Effect-native: services, Layers, typed errors; passwords, passkeys, TOTP, OAuth, an OIDC server; D1 and Durable Object SQLite adapters; application-owned subjects | Beta; no stored-data compatibility promise; its session tokens are HMAC, so a verifier can mint (section 6.3) |
 | **better-auth** | Its instance; a session or its JWT verified against its JWKS | `subject = { issuer: baseURL, id: user.id }`; the root is computed at first request. **Do not enable its organization plugin**: memberships and invitations are domain events | Mature, popular, many plugins | Promise-based hooks; its tables are a second source of truth for anything beyond sign-in; Postgres, MySQL or SQLite only |
 | **An OIDC issuer** (Auth0, Clerk, Cognito, Keycloak, WorkOS) | A JWT verified against the issuer's key set | `subject = { issuer: iss, id: sub }`; claims from the token | No credential handling at all; enterprise SSO | Online issuer; identity facts live at the issuer, so they are not in the DAG, not evaluable offline, and not "as of" a time; the user directory is someone else's |
@@ -776,11 +776,11 @@ general-purpose auth library.**
 
 | Layer | Package | Contains | Security burden |
 |---|---|---|---|
-| 1. The seam | `graph-eventstore` (core) | `Actor`, `Authentication`, `Authenticated`, `Principals` with computed roots, actor-marked backlinks, the `Secret` guard | Low: no secrets handled |
-| 2. Identity facts | `graph-eventstore-identity` | The domain module of section 3.1; `IdentityFacts`; commands for claiming, verifying, linking, revoking; link tokens and the invitation factory; `CredentialStore` with memory and SQL drivers; the `Delivery` port | Moderate and bounded: random tokens, digests, compare-and-set consumption, attempt limits |
+| 1. The seam | `causalog` (core) | `Actor`, `Authentication`, `Authenticated`, `Principals` with computed roots, actor-marked backlinks, the `Secret` guard | Low: no secrets handled |
+| 2. Identity facts | `@causalog/identity` | The domain module of section 3.1; `IdentityFacts`; commands for claiming, verifying, linking, revoking; link tokens and the invitation factory; `CredentialStore` with memory and SQL drivers; the `Delivery` port | Moderate and bounded: random tokens, digests, compare-and-set consumption, attempt limits |
 | 3. Device identity | the same package, a later stage | Device keys, pairing, challenge-response for sync, attestations | Moderate: signatures with `effect/crypto`, no key management beyond one key per device |
 | 4. Basic ceremonies | the same package, optional entry point | Emailed code and magic-link sign-in on proofs; a `RateLimit` port that fails closed | The first real one. Ship only with enumeration and brute-force tests, and only these two |
-| 5. Everything else | provider adapters: `graph-eventstore-auth-yielded`, `-better-auth`, `-oidc` | Passwords, passkeys, TOTP, OAuth, enterprise SSO | Theirs |
+| 5. Everything else | provider adapters: `@causalog/auth-yielded`, `-better-auth`, `-oidc` | Passwords, passkeys, TOTP, OAuth, enterprise SSO | Theirs |
 
 Why this split and not all of (b): it gives the owner every extension point that was missing (invitations,
 links, devices, verification as a fact, organisations as domain events) while keeping the library out of the
@@ -843,7 +843,7 @@ record location but not scan packages; a scan is authorised as theirs.
 
 ```ts
 // identity.ts
-import { Identity } from "graph-eventstore-identity"
+import { Identity } from "@causalog/identity"
 export const identity = Identity.domain({ sessions: "EVENTS" })
 
 // hr.ts (adds to the target API's hr module)
@@ -979,7 +979,7 @@ small.
 
 The bodies below are the detail; ids, milestones, dependencies and sizes are governed by
 [`../plans/2026-12-11-rebuild-plan.md`](../plans/2026-12-11-rebuild-plan.md), which wins where they differ. Its
-"For every todo" block applies. New package: `packages/graph-eventstore-identity`. Sizes: S under a day, M one to
+"For every todo" block applies. New package: `packages/identity`. Sizes: S under a day, M one to
 three days, L three to five, XL more. After review round 1: **I01 is folded into the identity-and-access record**;
 **I02 absorbs A02** and, with I03, I05 and I06, moves to milestone 0.2 because sync needs an authenticated author
 (decision register DR-27, recommended; DR-40 moves to 0.2 with them); the rest is milestone 0.4.
@@ -1065,7 +1065,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I06. OIDC and bearer-token provider adapter
 
 - **Goal:** any issuer with a key set works behind the port, with no bookkeeping.
-- **Files:** new package `packages/graph-eventstore-auth-oidc`: `Oidc.ts`, tests with a local key set.
+- **Files:** new package `packages/auth-oidc`: `Oidc.ts`, tests with a local key set.
 - **In scope:** JWT verification against a remote or local JWKS (cached, coalesced refresh, a fetch failure is
   `AuthenticationUnavailable`); `iss`, `aud`, `exp` checks; mapping to `Authenticated` with a claims schema; a
   better-auth preset (its JWT plugin's token and JWKS path) and a note for Auth0, Clerk, Cognito, Keycloak.
@@ -1078,7 +1078,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I07. The identity domain: facts and their fold
 
 - **Goal:** the events of section 3.1 as a module, with the query that folds them.
-- **Files:** new package `packages/graph-eventstore-identity`: `Identity.ts` (the domain), `IdentityFacts.ts`,
+- **Files:** new package `packages/identity`: `Identity.ts` (the domain), `IdentityFacts.ts`,
   tests.
 - **In scope:** the tags of section 3.1 except devices and sessions; `IdentityFacts` with an "as of" parameter;
   `AccountSuspended` / `AccountReinstated`; the rule "a revoking act backlinks the act it revokes" on every
@@ -1092,7 +1092,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I08. The credential store
 
 - **Goal:** the one place secrets live, with drivers.
-- **Files:** `packages/graph-eventstore-identity`: `CredentialStore.ts`, `CredentialStore.memory.ts`,
+- **Files:** `packages/identity`: `CredentialStore.ts`, `CredentialStore.memory.ts`,
   `CredentialStore.sql.ts` (Postgres and SQLite), a conformance suite.
 - **In scope:** the port of section 3.3; proofs with digests, expiry, attempt limits and compare-and-set
   consumption; unique identifier claims; `eraseAccount`; `Access.digest` with a configured key
@@ -1108,7 +1108,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I09. Link tokens, identifier commands, invitations by copied link
 
 - **Goal:** the flows of sections 4.1, 4.3 and 4.6 as commands.
-- **Files:** `packages/graph-eventstore-identity`: `LinkToken.ts`, `Commands.ts`, `Invitation.ts`, `Delivery.ts`
+- **Files:** `packages/identity`: `LinkToken.ts`, `Commands.ts`, `Invitation.ts`, `Delivery.ts`
   (a port with a logging implementation), tests.
 - **In scope:** `LinkToken.mint`, `LinkTokenIsLive`, issue, redeem, revoke; the `presented` extractor for HTTP;
   `OpenAccount`, `ClaimIdentifier`, `VerifyIdentifier`, `ReleaseIdentifier`, `LinkAccounts`;
@@ -1136,7 +1136,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I11. Device keys and pairing
 
 - **Goal:** a device is a principal, bound to an account by an event.
-- **Files:** `packages/graph-eventstore-identity`: `DeviceKey.ts`, the tags `DeviceKeyAnnounced`, `DevicePaired`,
+- **Files:** `packages/identity`: `DeviceKey.ts`, the tags `DeviceKeyAnnounced`, `DevicePaired`,
   `DeviceUnpaired`, `Principals.pairingOf`; the phone side: a `DeviceKeyStorage` port (secure storage is the
   application's); tests with two memory stores.
 - **In scope:** Ed25519 through `effect/crypto` (verify the module's API first); the announcement as a timeless
@@ -1152,7 +1152,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 
 - **Goal:** sync without a bearer token; commands on the phone with a real actor.
 - **Files:** `src/SyncProtocol.ts`, `src/SyncRpc.ts:71-109` (a challenge in the handshake), `src/SyncClient.ts`,
-  `packages/graph-eventstore-identity/DeviceKey.ts` (`DeviceKey.challenge()` as an `Authentication` provider;
+  `packages/identity/DeviceKey.ts` (`DeviceKey.challenge()` as an `Authentication` provider;
   `Actor.local`), tests.
 - **In scope:** nonce challenge and signature; replay protection; `Selection.identity(account)` so a device
   always holds its own identity cone; the staleness policy (`T_identity`) as an option on the verifier.
@@ -1180,7 +1180,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I14. Yielded Auth adapter (pinned beta, the first identity-provider todo of 0.4, DR-48)
 
 - **Goal:** passwords, passkeys, TOTP and OAuth through a provider, with identity facts in this store.
-- **Files:** new package `packages/graph-eventstore-auth-yielded`.
+- **Files:** new package `packages/auth-yielded`.
 - **In scope:** first, tests that answer the three points RouteLab's evaluation left unverified (provisioning in
   the event store's transaction; code sign-in on a provisioned, unverified subject; mounting its routes beside
   the generated `Api`), each recorded in the PR; then: `SubjectProvisioner` → `Principals.ensure`; `AuthenticationAuthority` reading
@@ -1196,7 +1196,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I15. Emailed code and magic-link sign-in
 
 - **Goal:** a deployment can sign people in with no provider at all.
-- **Files:** `packages/graph-eventstore-identity/basic`: `CodeSignIn.ts`, `RateLimit.ts` (a port that fails
+- **Files:** `packages/identity/basic`: `CodeSignIn.ts`, `RateLimit.ts` (a port that fails
   closed, with memory and SQL drivers), `Session.ts` (opaque token, digest in the credential store,
   `Session.cookie()`, `Session.bearer()`), tests.
 - **In scope:** request and complete, for codes and links; per-identifier and per-network limits; identical
@@ -1210,7 +1210,7 @@ three days, L three to five, XL more. After review round 1: **I01 is folded into
 #### I16. Sessions as events, and revocation
 
 - **Goal:** the fact of a session in the log where wanted; ending one reaches offline verifiers.
-- **Files:** `packages/graph-eventstore-identity`: `SessionStarted`, `SessionEnded`, `EndSession`, `UnpairDevice`,
+- **Files:** `packages/identity`: `SessionStarted`, `SessionEnded`, `EndSession`, `UnpairDevice`,
   the `sessions: "EVENTS" | "STORE_ONLY"` option, tests.
 - **In scope:** session events appended by provider adapters; impersonation sessions with `as`; ending every
   other session on password reset; `actingFor` on the resolved actor.

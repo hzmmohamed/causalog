@@ -7,7 +7,7 @@
 **Wave:** 3 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -18,7 +18,7 @@ An app update can change the key-value layout while events wait to sync: the mig
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
 - `evolution.md` §4: "Each key-value step is written as 'write the new keys, then switch the index entry, then delete the old keys', the store's existing commit-record rule, so a crash mid-step leaves the old layout readable. Test: 1,000 pending events on layout n, upgrade, crash at every step boundary, restart, sync; all 1,000 arrive with their ids."
-- The SQL stores' runner: `packages/graph-eventstore/src/Migrations.ts`: `MigrationStep { id, name, run }` (`:50`), `MigrationPlan` (`:59`), `runMigrations(sql, plan)` (`:117`), `StoreLayoutTooNew` (`:37`), `StoreLayout { version, idFormat }` (`:29`). It is SQL-shaped (`SqlClient`).
+- The SQL stores' runner: `packages/causalog/src/Migrations.ts`: `MigrationStep { id, name, run }` (`:50`), `MigrationPlan` (`:59`), `runMigrations(sql, plan)` (`:117`), `StoreLayoutTooNew` (`:37`), `StoreLayout { version, idFormat }` (`:29`). It is SQL-shaped (`SqlClient`).
 - PR114 gave the key-value store a layout version in a meta key; PR123 its pending-event bookkeeping.
 
 ### Builds on
@@ -46,7 +46,7 @@ The design is in `docs/architecture/evolution.md` §4 (quoted in Context): read 
 
 **In:**
 
-- A key-value migration runner in `graph-eventstore-kv` with the same contract as `runMigrations` (numbered steps, recorded, re-runnable, `StoreLayoutTooNew`), each step in three phases (write new keys, switch the index entry, delete old keys) with the phase recorded.
+- A key-value migration runner in `@causalog/kv` with the same contract as `runMigrations` (numbered steps, recorded, re-runnable, `StoreLayoutTooNew`), each step in three phases (write new keys, switch the index entry, delete old keys) with the phase recorded.
 - One real step to prove it: layout 1 → 2 with a change the store wants anyway (for example moving sync state under its own prefix); if none is wanted, a test-only step registered by the test.
 - The test from §4 with a backing that crashes (fails every write) after each phase boundary in turn; restart, finish, sync to a memory hub; all 1,000 arrive with their ids.
 
@@ -71,7 +71,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-kv/src/` (a `Migrations.ts`), its tests.
+`packages/kv/src/` (a `Migrations.ts`), its tests.
 
 ## Risks and defaults
 

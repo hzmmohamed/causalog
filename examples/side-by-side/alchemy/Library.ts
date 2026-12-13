@@ -1,6 +1,6 @@
 /**
  * The library-loans domain in Alchemy's domain package (`@alchemy.run/domain` 2.0.0-beta.88), for DOC02: the
- * same domain as `../graph-eventstore/Library.ts`, written the way the package's own guide writes a model.
+ * same domain as `../causalog/Library.ts`, written the way the package's own guide writes a model.
  *
  * Books and members are aggregates, each keyed by an id the caller gives (an ISBN, a member id). A loan is not
  * an aggregate: it is the book's state, `OnLoan`, under a loan id the caller gives. Lending reads the member

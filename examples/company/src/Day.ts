@@ -6,10 +6,10 @@
  * The ids are content addresses, so the same day gives the same ids on every run: nobody picks one.
  */
 import { Clock, Effect } from "effect"
-import { Api } from "graph-eventstore-api"
+import { Api } from "@causalog/api"
 
 import { CompanyApi, Courier } from "./Company.ts"
-import type { CommandName } from "graph-eventstore"
+import type { CommandName } from "causalog"
 import type { Company } from "./Company.ts"
 
 /** The date of the day: every call runs on it. */

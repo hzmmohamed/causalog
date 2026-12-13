@@ -124,7 +124,7 @@ Decisions, which T27 implements:
 
 ### 4.1 Signatures T27 changes (R2C-21)
 
-Every exported function, method or type in `packages/graph-eventstore/src` whose signature changes when positions
+Every exported function, method or type in `packages/causalog/src` whose signature changes when positions
 land, found on 2026-12-11 by grepping for `lastSequenceNumber`, `atSequence`, `fromSequence`, `sequenceNumber`
 parameters, `CursorToken`, `captureContext`, `queryStream(`, `queryCount(`, `subscribe(` and
 `getLatestSequenceNumber`. The key-value store is left out (KV00; T27d is 0.2). T27a adds the new forms in the
@@ -241,7 +241,7 @@ compensation are not offered; a process that needs one is modelled as request ev
 
 ## 9. Client bindings and offline answers (finding C-15)
 
-`graph-eventstore-atom` (UI01, milestone 0.2) gives `Query.atom(query, params)`, backed by the in-process engine on
+`@causalog/atom` (UI01, milestone 0.2) gives `Query.atom(query, params)`, backed by the in-process engine on
 a device or browser store, or by the surfaces' `watch`. Its value carries `frontier`, `pendingLocal` and
 `lastSyncedAt`. A command atom returns the token and makes dependent query atoms read after it. On a device an
 answer is **provisional** while `pendingLocal > 0`; a request event the hub later rejects shows as a rejection

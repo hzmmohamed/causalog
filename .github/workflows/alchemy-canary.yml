@@ -1,6 +1,6 @@
 name: Alchemy canary
 
-# Tells within a week when Alchemy breaks graph-eventstore-alchemy (L04; docs/architecture/alchemy-integration.md
+# Tells within a week when Alchemy breaks @causalog/alchemy (L04; docs/architecture/alchemy-integration.md
 # §4.2). Installs `alchemy` at the requested version (default `latest`) into the package, then type-checks it
 # (src/internal/alchemy.ts re-exports the pinned symbol list, so a renamed or removed symbol fails here), builds it
 # and runs its tests: the dev-mode smoke (src/test/alchemy.test.ts loads every pinned symbol; `GraphTest.stack`
@@ -19,7 +19,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/alchemy-canary.yml
-      - packages/graph-eventstore-alchemy/**
+      - packages/alchemy/**
 
 concurrency:
   group: alchemy-canary-${{ github.ref }}
@@ -48,19 +48,19 @@ jobs:
         # Outside the pinned peer range on purpose: pnpm only warns about the peer. `@alchemy.run/cloudflare` peers
         # on the exact `alchemy` version, so it moves with it (L05a).
         run: >-
-          pnpm --filter graph-eventstore-alchemy add --save-dev
+          pnpm --filter @causalog/alchemy add --save-dev
           "alchemy@${{ inputs.alchemy || 'latest' }}" "@alchemy.run/cloudflare@${{ inputs.alchemy || 'latest' }}"
       - name: alchemy and effect versions
         run: |
-          node -p '"alchemy " + require("./packages/graph-eventstore-alchemy/node_modules/alchemy/package.json").version' \
+          node -p '"alchemy " + require("./packages/alchemy/node_modules/alchemy/package.json").version' \
             | tee -a "$GITHUB_STEP_SUMMARY"
-          node -p '"@alchemy.run/cloudflare " + require("./packages/graph-eventstore-alchemy/node_modules/@alchemy.run/cloudflare/package.json").version' \
+          node -p '"@alchemy.run/cloudflare " + require("./packages/alchemy/node_modules/@alchemy.run/cloudflare/package.json").version' \
             | tee -a "$GITHUB_STEP_SUMMARY"
-          node -p '"effect " + require("./packages/graph-eventstore-alchemy/node_modules/effect/package.json").version' \
+          node -p '"effect " + require("./packages/alchemy/node_modules/effect/package.json").version' \
             | tee -a "$GITHUB_STEP_SUMMARY"
       # The package and its workspace dependencies first: the type-check reaches the core and the Postgres store,
       # which resolve json-logic-effect through its dist (CI's check job also builds before it type-checks).
-      - run: pnpm --filter "graph-eventstore-alchemy..." build
-      - run: pnpm --filter graph-eventstore-alchemy typecheck
-      - run: pnpm --filter graph-eventstore-alchemy test
+      - run: pnpm --filter "@causalog/alchemy..." build
+      - run: pnpm --filter @causalog/alchemy typecheck
+      - run: pnpm --filter @causalog/alchemy test
       - run: pnpm alchemy-imports

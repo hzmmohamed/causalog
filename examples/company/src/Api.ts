@@ -11,11 +11,11 @@
  */
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Context, Effect } from "effect"
-import * as GraphCloudflare from "graph-eventstore-alchemy/Cloudflare"
+import * as GraphCloudflare from "@causalog/alchemy/Cloudflare"
 import { CompanyApi, company, Courier, tableName } from "./Company.ts"
 import { CompanyDb } from "./Db.ts"
 
-import type { Actor } from "graph-eventstore"
+import type { Actor } from "causalog"
 
 /** The Worker's request context: the courier, by the header a client sends (authentication is 0.2). */
 const courierFromHeader: GraphCloudflare.WorkerRequestContext<Actor.Identifier> = ({ headers }) =>

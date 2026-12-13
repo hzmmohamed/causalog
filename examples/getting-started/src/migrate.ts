@@ -3,7 +3,7 @@
 //   DATABASE_URL=postgres://… node src/migrate.ts
 import { fileURLToPath } from "node:url"
 import { Effect } from "effect"
-import { applyStoreSchema } from "graph-eventstore-postgres"
+import { applyStoreSchema } from "@causalog/postgres"
 
 import { Database, tableName } from "./database.ts"
 

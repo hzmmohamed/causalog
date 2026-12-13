@@ -16,8 +16,8 @@ roots. This document is the alternative without them.
 **Marks.** ✓ = a platform fact read from the vendor's page on 2026-12-11 (by this document or by the map; URL in
 section 15). ‡ = from the author's memory, **not verified**. Unmarked statements about the library come from code or
 documents in this repository, cited by path and line. `PG:` is
-`packages/graph-eventstore/src/GraphEventStoreClientPostgres.ts`; other `src/` paths are under
-`packages/graph-eventstore/`; `history/` and `concepts/` are under `packages/graph-eventstore/docs/`. Prior art in
+`packages/causalog/src/GraphEventStoreClientPostgres.ts`; other `src/` paths are under
+`packages/causalog/`; `history/` and `concepts/` are under `packages/causalog/docs/`. Prior art in
 section 14 is cited from memory unless marked ✓.
 
 ---
@@ -754,7 +754,7 @@ sequence of backlink keys, and whether the end is read as a body or only passed 
 | | How | Gives | Cost and limits |
 |---|---|---|---|
 | **(a) Declared paths** | Paths become data, as filters are: `.walks("network", (input) => Path.from("DirectionDocumented", input.directionId).via("route").via("networkModel"))`. The pipeline fetches them and hands the nodes to requirements and the handler, as `.queryById` does today | An exact upper bound, readable from the registry without running anything | Conditional walks are fetched always. Free dot-walking in handlers goes, or stays only along declared paths. An API change to every command that walks |
-| **(b) Recorded paths** | A recording reader and a recording ghost (the proxy appends `key` to a path it carries). Run every command over generated histories and inputs: wave 7's history generator (V01) and command explorer (V05) already produce both. Take the union per command | A lower bound that needs no change to any command. In production the same recorder is one attribute on a span that already exists (`graph_eventstore.ghost_fetch`, `src/GraphNode.ts:331`) | Conditional access can hide a path. Report saturation (runs since the last new path) and treat the result as evidence, not proof |
+| **(b) Recorded paths** | A recording reader and a recording ghost (the proxy appends `key` to a path it carries). Run every command over generated histories and inputs: wave 7's history generator (V01) and command explorer (V05) already produce both. Take the union per command | A lower bound that needs no change to any command. In production the same recorder is one attribute on a span that already exists (`causalog.ghost_fetch`, `src/GraphNode.ts:331`) | Conditional access can hide a path. Report saturation (runs since the last new path) and treat the result as evidence, not proof |
 | **(c) A guard** | The reader a command is given is bounded by its footprint. A read outside it follows a policy: `fail` (tests and CI), `fetch` (production: read through to a unit that has it, record the miss, raise a signal), `warn` (a full store, where the data is there anyway) | Soundness whatever the analysis missed. In `warn` mode on today's single Postgres it validates a recorded footprint before any truncated copy exists | Needs the bounded reader at the four provide sites and in `makeGhost` |
 | **(d) Declare and verify** | Horizons give the default allowance. Paths that cross a horizon are declared (a). The recorder (b) checks both directions: a path observed but not allowed fails the test; a path declared but never observed is reported. The guard (c) enforces at run time. A lock file per command (the pattern of V09) makes any widening visible in review | An upper bound from declarations, a lower bound from observation, and a diff between them | The most machinery; each piece is small |
 
@@ -1274,7 +1274,7 @@ than a week.
 - **Files:** new `src/Reach.ts`; `src/GraphNode.ts:276-383` (`makeGhost` carries a path);
   `src/CommandBuilder.ts:648, 652, 664, 722` (the reader provided to a command); the testing package.
 - **In scope:** `Reach.record` over V01 histories and V05's explorer, with saturation reported; a path attribute on
-  the existing `graph_eventstore.ghost_fetch` span; `Reach.bound(reader, footprint, policy)` with `warn`, `fail`
+  the existing `causalog.ghost_fetch` span; `Reach.bound(reader, footprint, policy)` with `warn`, `fail`
   and `fetch`; the footprint record of section 7.4, printed per command; experiment exp-10 on RouteLab.
 - **Out of scope:** declared paths (P21); any truncation.
 - **Depends on:** V01 for generated histories (the production recorder and the `warn` guard need nothing).
@@ -1350,7 +1350,7 @@ URLs are from memory unless marked ✓; none of the papers was re-read for this 
 `06-sync.md`; `docs/architecture/cloudflare.md`; `docs/plans/2026-12-10-rebuild-todos.md`;
 `deployment-design-space.md`;
 `../evaluation/2026-12-10-alchemy-domain-comparison.md` (§3.1–3.2, §4) and that
-branch's `docs/plans/2026-12-10-rebuild-todos.md` (wave 7, V01–V10); under `packages/graph-eventstore/docs/`:
+branch's `docs/plans/2026-12-10-rebuild-todos.md` (wave 7, V01–V10); under `packages/causalog/docs/`:
 `concepts/architecture-roadmap-2026-10.md`, `history/2026-08-03-p2p-replication-streams-design.md` (§2, §4, §11),
 `history/2026-09-14-replication-streams-over-rpc-design.md` (§3), `history/2026-09-26-subscription-conflation-design.md`,
 `history/2026-10-15-sharded-projectors-and-projector-api-findings.md` (§1, §3),

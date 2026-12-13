@@ -9,7 +9,7 @@
 **Wave:** 7 · **Size:** S (½ d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,7 +19,7 @@ A law in the testing package: a device on registry n and a hub on n+1 (and the r
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- `StoreLaws.evolution(before, after, layer, plan)` (`packages/graph-eventstore-testing/src/laws/StoreLaws.ts:1093`) checks one store reading history written under n with registry n+1 (V03); `registryEvolutionFixtures.ts` in core tests has revision fixtures.
+- `StoreLaws.evolution(before, after, layer, plan)` (`packages/testing/src/laws/StoreLaws.ts:1093`) checks one store reading history written under n with registry n+1 (V03); `registryEvolutionFixtures.ts` in core tests has revision fixtures.
 - PR125 keeps unknown tags and newer revisions; PR144 records fingerprints and applies rule 4; PR133's device worker.
 - `History.arbitrary` generates histories (`laws/History.ts:336`).
 
@@ -49,7 +49,7 @@ The design is in `docs/architecture/evolution.md` §2 ("Done when (EV02, EV03)")
 
 **In:**
 
-- `StoreLaws.evolutionAcrossReplicas(before, after, { hub, device }, plan)` (or a `Replicas` law): generated histories written on both sides, synced through `graph-eventstore-sync` (`Hub.inProcess`), then the device's registry upgraded; asserts every event on both, decoded after upgrade, and rule 4 for a deprecation between n and n+1.
+- `StoreLaws.evolutionAcrossReplicas(before, after, { hub, device }, plan)` (or a `Replicas` law): generated histories written on both sides, synced through `@causalog/sync` (`Hub.inProcess`), then the device's registry upgraded; asserts every event on both, decoded after upgrade, and rule 4 for a deprecation between n and n+1.
 - Wired into `Verify.model`'s store laws only if cheap (an option); otherwise exported for users.
 
 **Out (other PRs or later milestones; do not start them):**
@@ -72,11 +72,11 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-testing/src/laws/{StoreLaws,Replicas}.ts`, tests.
+`packages/testing/src/laws/{StoreLaws,Replicas}.ts`, tests.
 
 ## Risks and defaults
 
-- The testing package must not depend on the sync package if that would cycle; if it does, put the law in `graph-eventstore-sync`'s test helpers and export it from there; record it.
+- The testing package must not depend on the sync package if that would cycle; if it does, put the law in `@causalog/sync`'s test helpers and export it from there; record it.
 
 ## Working rules
 

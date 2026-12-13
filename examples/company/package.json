@@ -1,5 +1,5 @@
 {
-	"name": "graph-eventstore-example-company",
+	"name": "causalog-example-company",
 	"private": true,
 	"version": "0.0.0",
 	"type": "module",
@@ -14,11 +14,11 @@
 	"dependencies": {
 		"@effect/sql-pg": "4.2.1",
 		"effect": "4.2.1",
-		"graph-eventstore": "workspace:*",
-		"graph-eventstore-alchemy": "workspace:*",
-		"graph-eventstore-api": "workspace:*",
-		"graph-eventstore-postgres": "workspace:*",
-		"graph-eventstore-testing": "workspace:*",
+		"causalog": "workspace:*",
+		"@causalog/alchemy": "workspace:*",
+		"@causalog/api": "workspace:*",
+		"@causalog/postgres": "workspace:*",
+		"@causalog/testing": "workspace:*",
 		"pg": "^8.16.3"
 	},
 	"devDependencies": {

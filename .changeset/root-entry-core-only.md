@@ -1,8 +1,8 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
-The published entry points export the core and the stores only (T43, DR-15). `import "graph-eventstore"` now loads no SQL driver, SQL parser, RPC or `effect-wide-event`. Sync and its ports, the replicator, the push scheduler, leases, projector setup and trace, the relational, in-memory and declarative projectors, `TransientError`'s helpers and `DisplayAlias` stay in the source tree, compiled and tested, but no entry point exports them; there are no compatibility re-exports. The `./projector`, `./projector/testing` and `./display-alias` entries are removed. `sequencePosition` moves from `./memory`, `./sqlite` and `./postgres` to the root (no symbol is exported from two entry points). The build splits shared modules into chunks in both ESM and CommonJS, so a class such as `OptimisticLockError` is one class whichever entry imports it; the CommonJS entries load again (`json-logic-effect`'s `exports` gains its `require` condition).
+The published entry points export the core and the stores only (T43, DR-15). `import "causalog"` now loads no SQL driver, SQL parser, RPC or `effect-wide-event`. Sync and its ports, the replicator, the push scheduler, leases, projector setup and trace, the relational, in-memory and declarative projectors, `TransientError`'s helpers and `DisplayAlias` stay in the source tree, compiled and tested, but no entry point exports them; there are no compatibility re-exports. The `./projector`, `./projector/testing` and `./display-alias` entries are removed. `sequencePosition` moves from `./memory`, `./sqlite` and `./postgres` to the root (no symbol is exported from two entry points). The build splits shared modules into chunks in both ESM and CommonJS, so a class such as `OptimisticLockError` is one class whichever entry imports it; the CommonJS entries load again (`json-logic-effect`'s `exports` gains its `require` condition).
 
 **Moved exports (RouteLab checkpoint D).** Removed from the root (`.`), by source module, with no replacement in 0.1:
 
@@ -30,4 +30,4 @@ The published entry points export the core and the stores only (T43, DR-15). `im
 
 Removed entry points: `./display-alias` (the `DisplayAlias` names above), `./projector` (every export of `src/projector/index.ts`: `Projector`, `ProjectorBuilder`, the `CatchUp`, `Drain`, `Process`, `Catalog`, `Checkpoint`, `Combine`, `Consumer`, `Ddl`, `Declaration`, `Diff`, `Emit`, `Feed`, `Freshness`, `Intent`, `Lint`, `Lookup`, `Metadata`, `Parse`, `ReadFreshness`, `Rows`, `Runtime`, `Setup`, `SmartTags`, `TieredSemaphore` and `Undecodable` members) and `./projector/testing` (the Postgres projector harness).
 
-**Migrating:** `import { sequencePosition } from "graph-eventstore/memory"` (or `/sqlite`, `/postgres`) becomes `import { sequencePosition } from "graph-eventstore"`. Code that uses sync, leases or projectors keeps them by vendoring the source until 0.2 (sync) and 0.3 (projections) publish their replacements.
+**Migrating:** `import { sequencePosition } from "causalog/memory"` (or `/sqlite`, `/postgres`) becomes `import { sequencePosition } from "causalog"`. Code that uses sync, leases or projectors keeps them by vendoring the source until 0.2 (sync) and 0.3 (projections) publish their replacements.

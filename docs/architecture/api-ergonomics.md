@@ -45,7 +45,7 @@ days, L: three or more).
 | P7 | The model takes lists; the Api exposes by value | 1, 5 | 0.1 | S | [1.5](#15-the-model-and-the-api) |
 | P8 | `Commands.run(command, input)` beside `Queries.run(query, params)`; one `ids` in a result | 6 | 0.1 | M | [6](#6-what-else-a-first-time-reader-trips-on) |
 | P9 | Words that match the report and the vocabulary: `underMerge: "holds"`, `agree`, `input` | 1, 6 | 0.1 | S | [1.6](#16-rules), [6](#6-what-else-a-first-time-reader-trips-on) |
-| P10 | The root entry point holds what a model author uses; the store contract moves to `graph-eventstore/store` | 5 | 0.1 | M | [5.5](#55-entry-points) |
+| P10 | The root entry point holds what a model author uses; the store contract moves to `causalog/store` | 5 | 0.1 | M | [5.5](#55-entry-points) |
 | P11 | A handler reads the answers its requirements were checked against (`{ answers }`) | 4 | later | S | [4](#4-zooming-in-on-composite-facts) |
 | P12 | A backlink added later is required of new events and absent on old ones | 4 | later (0.2) | L | [4.4](#44-what-the-library-lacks-for-it) |
 | P13 | `Verify`: named budgets, and each check callable on its own | 5 | later | M | [5.4](#54-verify) |
@@ -108,13 +108,13 @@ export const AssignPackage = Command.make("AssignPackage", { offline: false })
 What reads mechanically:
 
 - **`.withInput(…)` then `({ payload })`.** The handler's `payload` is the command's input
-  (`packages/graph-eventstore/src/CommandBuilder.ts:416`), and an event also has a `payload`, so
+  (`packages/causalog/src/CommandBuilder.ts:416`), and an event also has a `payload`, so
   `payload: { name: payload.name }` (`Company.ts:248`) uses one word for two things.
-- **The description is an annotation on the input schema** (`packages/graph-eventstore-api/src/Http.ts:26`). It is
+- **The description is an annotation on the input schema** (`packages/api/src/Http.ts:26`). It is
   the OpenAPI operation's description and the MCP tool's, and nothing says it is expected.
 - **`eventIdSchema(company, "PackageRegistered")`** repeats the registry the kit was made from, next to
   `Id("PackageRegistered")` in queries (`Company.ts:90`), which looks nothing up
-  (`packages/graph-eventstore/src/StoreSchemas.ts:40`, `Query.ts:112`).
+  (`packages/causalog/src/StoreSchemas.ts:40`, `Query.ts:112`).
 - **`"unassigned"`** is a key the handler could read the requirement's events under. No handler in the example
   does.
 - **The order of the chain is a rule of its own:** `.require`, `.query` and `.uses` before `.handler`, enforced by
@@ -186,7 +186,7 @@ export const PackageIsUnassigned = Requirement.make(
 ```
 
 Four strings, two of them saying the same thing as the constant's name, and two objects whose roles the reader has
-to learn (`packages/graph-eventstore/src/CommandRegistry.ts:25`).
+to learn (`packages/causalog/src/CommandRegistry.ts:25`).
 
 After:
 
@@ -238,7 +238,7 @@ export const Scans = Query.make("Scans", {
 
 - `{ tracesTo: { PackageRegistered: { ids: [pkg], via: "assignment.package" } } }` is three levels of braces for
   "that trace to this package". The key `PackageRegistered` repeats what the id's type says, and the path
-  determines it too (`packages/graph-eventstore/src/LineageEventFilter.ts:42`).
+  determines it too (`packages/causalog/src/LineageEventFilter.ts:42`).
 - `via` is a plain `string`. A misspelt path compiles; it throws when the filter is built, which is when the query
   first runs or when `Model.make` probes it (`LineageEventFilter.ts:167`).
 - The description is again an annotation, here on the parameters.
@@ -297,7 +297,7 @@ export const CompanyApi = Api.make(Company, { expose: { commands: [...commandNam
 ```
 
 Each command appears three times and each query twice. Reaching a command afterwards is
-`Company.commands.commands.OpenDepot` (`packages/graph-eventstore/src/CommandRegistry.ts:232`).
+`Company.commands.commands.OpenDepot` (`packages/causalog/src/CommandRegistry.ts:232`).
 
 After:
 
@@ -319,7 +319,7 @@ in the type); `Model.make` already refuses duplicate query and rule names that w
 ### 1.6 Rules
 
 Before (`Company.ts:360`): `merge: "coordinated"` and `merge: "required"`
-(`packages/graph-eventstore/src/Rule.ts:45`). A reader has to learn that "required" means "must hold when replicas
+(`packages/causalog/src/Rule.ts:45`). A reader has to learn that "required" means "must hold when replicas
 merge" and "coordinated" means "is allowed not to, because the commands that break it are online only". The report
 `Verify` prints already has words for both: "holds under merge" and "needs coordination"
 (`docs-site/side-by-side.md`, the report).
@@ -366,7 +366,7 @@ export const company = new EventRegistry()
 
 ### 2.1 Direction A: inline options, annotated
 
-Today's `.add`, with what each option really is (`packages/graph-eventstore/src/EventRegistry.ts:341`):
+Today's `.add`, with what each option really is (`packages/causalog/src/EventRegistry.ts:341`):
 
 ```ts
 .add("PackageAssigned", {
@@ -810,8 +810,8 @@ export const verifyOptions = {
 ```
 
 `Verify.model` is one call with thirteen option groups
-(`packages/graph-eventstore-testing/src/Verify.ts:111`). The checks behind it are exported, as ten namespaces under
-`graph-eventstore-testing/laws` (`Explore`, `Rules`, `Replicas`, `Orders`, …), but at the engine's level: a reader
+(`packages/testing/src/Verify.ts:111`). The checks behind it are exported, as ten namespaces under
+`@causalog/testing/laws` (`Explore`, `Rules`, `Replicas`, `Orders`, …), but at the engine's level: a reader
 who wants only "do my rules hold on one store" has to learn the explorer.
 
 After (P13):
@@ -837,7 +837,7 @@ Additive, so later. Only the budget is sketched (as a constant in `Checks.ts`).
 
 ### 5.5 Entry points
 
-The root entry point exports 181 names (`api/graph-eventstore.api.md`; the budget in `api/budget.json` is 182). A
+The root entry point exports 181 names (`api/causalog.api.md`; the budget in `api/budget.json` is 182). A
 model author uses about twenty of them. The rest are the store contract (`EventStoreReader`, `Position`,
 `RangeRead`, `Prunable`), plumbing (`isInputSlot`, `backlinkTagMismatch`, `takeWithinBudget`,
 `resolveLocalOnlyTags`, `windowContains`), and type helpers (`UnwrapBacklinkTarget`, `RequiredBacklinkKeys`).
@@ -847,10 +847,10 @@ Proposed (P10):
 
 | Entry point | Holds | About |
 |---|---|---|
-| `graph-eventstore` | what a model is written and run with: `Registry`, `Model`, `Rule`, `Queries`, `Commands`, `Actor`, the `EventStore` service, `RequirementFailed` and the other errors a caller handles, and the types they need (`EventId`, `StoredEvent`, `CommandSuccess`, `AnswerOf`, `InputOf`) | about 40 names |
-| `graph-eventstore/store` | the store contract, for store packages and for code that appends or reads directly: `EventStoreReader`, `EventStoreWriter`, `Position`, capabilities, `DraftEventChain`, filters as data, hashing, store errors | about 110 names |
-| `graph-eventstore/memory` | the memory store (today) | 1 |
-| `graph-eventstore/internal` | as today | 74 |
+| `causalog` | what a model is written and run with: `Registry`, `Model`, `Rule`, `Queries`, `Commands`, `Actor`, the `EventStore` service, `RequirementFailed` and the other errors a caller handles, and the types they need (`EventId`, `StoredEvent`, `CommandSuccess`, `AnswerOf`, `InputOf`) | about 40 names |
+| `causalog/store` | the store contract, for store packages and for code that appends or reads directly: `EventStoreReader`, `EventStoreWriter`, `Position`, capabilities, `DraftEventChain`, filters as data, hashing, store errors | about 110 names |
+| `causalog/memory` | the memory store (today) | 1 |
+| `causalog/internal` | as today | 74 |
 
 No compile-speed gain is claimed for this: a file that imports only the library and `effect` already checks in
 0.32 s (`bench/types/RESULTS.md`, the floor), most of it `effect`. The gain is in reading. **0.1**, because where a
@@ -898,7 +898,7 @@ slope is the finding, not any one figure.
 ### 5.7 The benchmark itself
 
 `pnpm bench:types` (PR10's bench) could not be used for this comparison. At `37365a9`, `node
-packages/graph-eventstore/bench/types/run.mjs --quick` completes and writes its tables, but the fixtures it
+packages/causalog/bench/types/run.mjs --quick` completes and writes its tables, but the fixtures it
 measures no longer compile, in all six style and form combinations: `compose.ts` imports `CommutesOption`, which
 `EventRegistry.ts` no longer exports; the generated command files call `chain.addWithRef`, which is gone; a
 `LineageEventFilter` is no longer assignable where the generated code passes it. `RESULTS.md` notes this for T30's
@@ -924,7 +924,7 @@ Each with where it is today and the fix. Those marked ✔ are in the sketch.
 | 7 | `identity` is optional in the type and required by a lint that throws at `seal()` | `EventRegistry.ts:363`, `:255`, `:831` | ✔ P6 | 0.1 |
 | 8 | `backlinks: {}` and `payload: S.Struct({})` are required when empty | `EventRegistry.ts:356`, `:375`; `Company.ts:28`, `:46` | ✔ `backlinks` optional; `payload: {}` | 0.1 |
 | 9 | An identity key names payload fields and backlinks in one list, and nothing stops a tag from having both under one name | `EventRegistry.ts:207` | the registry refuses a tag whose payload field and backlink share a name (✔ in `Command.record`) | 0.1 |
-| 10 | The stores are made by `InMemoryStoreLayer(registry)`, `PostgresStoreLayer(…)` and `SqliteStoreLayerWith(…)` | `api/graph-eventstore-postgres.api.md`, `-sqlite.api.md`, `EventStoreMemory.ts:1099` | `Memory.layer`, `Postgres.layer`, `Sqlite.layer`, as `target-api.md` §5 has it | 0.1 |
+| 10 | The stores are made by `InMemoryStoreLayer(registry)`, `PostgresStoreLayer(…)` and `SqliteStoreLayerWith(…)` | `api/causalog-postgres.api.md`, `causalog-sqlite.api.md`, `EventStoreMemory.ts:1099` | `Memory.layer`, `Postgres.layer`, `Sqlite.layer`, as `target-api.md` §5 has it | 0.1 |
 | 11 | `Model.make` puts its warnings (a query with no bound, a query whose sources could not be probed) on `model.warnings` and says nothing | `Model.ts:159`, `:248` | `Verify.model` prints them at the top of its report; `Model.make` keeps them as data | later |
 | 12 | A misspelt `via` compiles and throws when the query first runs | `LineageEventFilter.ts:167` | ✔ P5 | 0.1 |
 | 13 | A command's and a query's description is a schema annotation | `Http.ts:26`, `Ai.ts:10` | ✔ a required `description` field | 0.1 |
@@ -934,7 +934,7 @@ Each with where it is today and the fix. Those marked ✔ are in the sketch.
 ## 7. What the batch costs
 
 **Migration.** The model-author surface changes in one batch: P1, P3–P7 and P9 touch every definition. In this
-repository that is `examples/company`, `examples/side-by-side/graph-eventstore`, the testing package's library
+repository that is `examples/company`, `examples/side-by-side/causalog`, the testing package's library
 model, the conformance suites' fixtures, the docs site's snippets and the README. Everything downstream of a
 definition (stores, the Api, `Verify`, `Story`, the Alchemy package) is untouched, because the definitions produce
 the same values: the sketch builds today's `SealedEventRegistry`, `Query`, `RequirementDescription`,
@@ -968,7 +968,7 @@ In the order they would land. Each is one PR unless noted.
 | AE07 | `Model.make({ events, commands: [...], queries, rules })`; `Api.make` exposing by value; `underMerge` (P7, P9) | AE05 | S |
 | AE08 | `Commands.run`; the result's `ids`, `all`, `appended`, on the wire too (P8) | AE05 | M |
 | AE09 | Vocabulary: `agree` and `PathAgreementViolated` for the commutativity names; `_tag: "Requirement"`; `Memory.layer`, `Postgres.layer`, `Sqlite.layer` (table 6 rows 5, 6, 10) | AE02 | S |
-| AE10 | Entry points: the root for model authors, `graph-eventstore/store` for the contract; the API report budget lowered to match (P10) | AE02–AE09 | M |
+| AE10 | Entry points: the root for model authors, `causalog/store` for the contract; the API report budget lowered to match (P10) | AE02–AE09 | M |
 | AE11 | Rewrite `examples/company`, `examples/side-by-side`, the docs site and the README in the new shape; the demo's command names (`Day.ts`) | AE02–AE08 | M |
 | AE12 | `{ answers }` in `handle` (P11) | AE05 | S |
 | AE13 | Design note: a backlink required of new events and absent on old ones, with `rev` and DR-20 (P12); then build it | 0.2 | L |
@@ -998,7 +998,7 @@ Each with the recommendation the study argues for.
 6. **Renames that follow the vocabulary.** `underMerge: "holds" | "needsCoordination"`, `agree` for `commutes`,
    `events:` for `registry:` in `Model.make`, `Memory.layer` and its siblings. **Recommended: all, in 0.1.**
 7. **The root entry point.** Cut to what a model author uses (about 40 names), with the store contract at
-   `graph-eventstore/store`. **Recommended: yes, in 0.1**, since import paths freeze.
+   `causalog/store`. **Recommended: yes, in 0.1**, since import paths freeze.
 8. **Timing.** Land the batch (AE02–AE11) before the getting-started guide and the template (PR98, PR99), which
    delays 0.1 by about three weeks, or release 0.1 as it is and make these changes in 0.2 as breaking ones.
    **Recommended: before.** Every name in the batch is one the guide teaches.

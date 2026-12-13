@@ -6,7 +6,7 @@ title: Getting started
 
 From `npm install` to a deployed Worker in seven steps, building one small domain: a library that lends books.
 Every step is a page, and every page's code is a file in the repository
-([`examples/getting-started`](https://github.com/hzmmohamed/graph-eventstore/tree/main/examples/getting-started))
+([`examples/getting-started`](https://github.com/hzmmohamed/causalog/tree/main/examples/getting-started))
 that CI type-checks and runs: the code below each heading is included from those files, not copied, and each page
 has a test named after it (`test/<page>.test.ts`). The guide cannot drift from the library without CI failing.
 
@@ -24,18 +24,18 @@ To run the guide's code yourself, in a clone of the repository:
 
 ```sh
 pnpm install && pnpm build
-pnpm --filter graph-eventstore-example-getting-started test
+pnpm --filter causalog-example-getting-started test
 ```
 
 To start a project from the guide's end state instead (once the packages are on npm, with release 0.1):
 
 ```sh
-npm create graph-eventstore@latest my-app
+npm create causalog@latest my-app
 ```
 
 It writes the guide's code (every step's source and the tests that run on the memory store) into `my-app`; CI
 scaffolds it from the packed packages and runs its tests and type-check.
 
-Every name the guide uses comes from the library's root entry (`graph-eventstore`), except the memory store
-(`graph-eventstore/memory`) and the separate packages for the Api, the tests, Postgres and Alchemy. Words such as
+Every name the guide uses comes from the library's root entry (`causalog`), except the memory store
+(`causalog/memory`) and the separate packages for the Api, the tests, Postgres and Alchemy. Words such as
 *requirement*, *rule* and *domain* mean what the [first-principles page](/first-principles) says they mean.

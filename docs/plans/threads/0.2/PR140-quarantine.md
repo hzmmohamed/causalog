@@ -9,7 +9,7 @@
 **Wave:** 6 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR145](PR145-admission-checks.md), [PR146](PR146-recorded-time.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -83,7 +83,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/hub/{Admission,Quarantine,SyncServer}.ts`, `packages/graph-eventstore/src/` (the exclusion in the memory store; a store-level quarantine port if one is needed), `packages/graph-eventstore-{postgres,sqlite}/src/` (table, migration, exclusion), tests, `docs/spec/sync-protocol.md`.
+`packages/sync/src/hub/{Admission,Quarantine,SyncServer}.ts`, `packages/causalog/src/` (the exclusion in the memory store; a store-level quarantine port if one is needed), `packages/causalog-{postgres,sqlite}/src/` (table, migration, exclusion), tests, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

@@ -9,7 +9,7 @@
 **Wave:** 5 · **Size:** M (1 d)  
 **Unblocks:** [PR138](PR138-actor-backlinks.md), [PR139](PR139-auth-oidc.md), [PR145](PR145-admission-checks.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,15 +19,15 @@ One interface every identity provider implements; a request (HTTP, RPC, or a syn
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- The sync middleware today (in `packages/graph-eventstore-sync/src/protocol/` since PR132): `CurrentUser { sub, email? }` (a type parameter since PR132), `SyncAuthDenied`, `SyncAuthMiddleware`; the hub's `SyncGatekeeper.forCaller(caller)` (`hub/SyncServer.ts`).
-- The Api's request context: `RequestContext<P, R>` (`packages/graph-eventstore-api/src/Middleware.ts:42`), `provideRequestContext` (`:51`), `Api.withRequestContext` (`Api.ts:193`); `GraphCloudflare.serve(api, { store, context })` (`packages/graph-eventstore-alchemy/src/Cloudflare.ts:228`).
-- The actor value from PR118 (`packages/graph-eventstore/src/Actor.ts`).
+- The sync middleware today (in `packages/sync/src/protocol/` since PR132): `CurrentUser { sub, email? }` (a type parameter since PR132), `SyncAuthDenied`, `SyncAuthMiddleware`; the hub's `SyncGatekeeper.forCaller(caller)` (`hub/SyncServer.ts`).
+- The Api's request context: `RequestContext<P, R>` (`packages/api/src/Middleware.ts:42`), `provideRequestContext` (`:51`), `Api.withRequestContext` (`Api.ts:193`); `GraphCloudflare.serve(api, { store, context })` (`packages/alchemy/src/Cloudflare.ts:228`).
+- The actor value from PR118 (`packages/causalog/src/Actor.ts`).
 - Alchemy amendment: the port's Layers take values; the JWKS address arrives as an Output when the provider is in the same stack.
 
 ### Builds on
 
 - **PR118** (I02): The library's `Actor` value: authentication context, digests, identity (absorbs A02).
-- **PR132** (T44b): The workspace package `graph-eventstore-sync`; the legacy sync code goes.
+- **PR132** (T44b): The workspace package `@causalog/sync`; the legacy sync code goes.
 
 ## Todos covered
 
@@ -61,7 +61,7 @@ The design is in `docs/architecture/authentication.md` §5 (the port) and §9.2 
 
 ## Decisions that bind it
 
-- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `-auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
+- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - **DR-40** **(recommended, not yet accepted)** — Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). (`docs/decisions/README.md` DR-40 (recommended); [decision card](decision-card.md#dr-40-authentication-names-moved-from-04))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
 
@@ -69,7 +69,7 @@ The design is in `docs/architecture/authentication.md` §5 (the port) and §9.2 
 
 **In:**
 
-- `packages/graph-eventstore/src/Authentication.ts`: `Credential`, `Authenticated`, `Unauthenticated`, `AuthenticationUnavailable`; the `Authentication` service; `Authentication.oneOf(...)`; `Authentication.test(table)`; `Authentication.toActor` (to PR118's value).
+- `packages/causalog/src/Authentication.ts`: `Credential`, `Authenticated`, `Unauthenticated`, `AuthenticationUnavailable`; the `Authentication` service; `Authentication.oneOf(...)`; `Authentication.test(table)`; `Authentication.toActor` (to PR118's value).
 - Middleware: the Api's HTTP and RPC request context from `Authentication` (an option of `Api.withRequestContext` or a sibling `Api.withAuthentication`), and the sync RPC middleware providing `Authenticated` in place of `CurrentUser`; `SyncGatekeeper.forCaller` takes an `Actor`.
 - Layers take values (no environment reads), per the Alchemy amendment.
 
@@ -95,7 +95,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/Authentication.ts` (new), `packages/graph-eventstore-api/src/{Middleware,Api}.ts`, `packages/graph-eventstore-sync/src/protocol/` (middleware), `hub/SyncServer.ts`, `packages/graph-eventstore-alchemy/src/Cloudflare.ts` (option types), tests.
+`packages/causalog/src/Authentication.ts` (new), `packages/api/src/{Middleware,Api}.ts`, `packages/sync/src/protocol/` (middleware), `hub/SyncServer.ts`, `packages/alchemy/src/Cloudflare.ts` (option types), tests.
 
 ## Risks and defaults
 

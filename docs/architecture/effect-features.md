@@ -1,4 +1,4 @@
-# graph-eventstore: Effect 4 features that could replace hand-written code
+# causalog: Effect 4 features that could replace hand-written code
 
 **Date:** 2026-12-10. **Status:** investigation for the owner. No library code was changed, nothing was run.
 
@@ -12,7 +12,7 @@ canonical JSON codec, `Digest` still asynchronous.
 
 **Read for this:** the installed `effect` 4.1.1 and `@effect/sql-pg` 4.1.1 source under `node_modules`, and the
 library files named below. Paths: `E/` = `node_modules/effect/src/`, `PG/` = `node_modules/@effect/sql-pg/src/`;
-library files are under `packages/graph-eventstore/src/`. In 4.1.1 the sql, rpc, eventlog, cluster, workflow,
+library files are under `packages/causalog/src/`. In 4.1.1 the sql, rpc, eventlog, cluster, workflow,
 persistence and reactivity modules import as `effect/sql`, `effect/rpc` and so on, and every one of them is marked
 `@stability unstable`. `Request`, `RequestResolver`, `Cache` and `Effect.tx` are stable.
 

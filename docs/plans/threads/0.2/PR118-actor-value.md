@@ -9,7 +9,7 @@
 **Wave:** 1 · **Size:** M (1 d)  
 **Unblocks:** [PR136](PR136-authentication-port.md), [PR137](PR137-hub-interim-ports.md), [PR138](PR138-actor-backlinks.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,8 +19,8 @@ Replace 0.1's application-typed actor service with the library's own value (DR-2
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- Today (`packages/graph-eventstore/src/Actor.ts`, 57 lines): `key = "graph-eventstore/Actor"` (`:43`), `interface Identifier` (`:46`), `Service = <A>() => Context.Service<Identifier, A>` (`:54`), `Any` (`:57`); the docstring (`:15`) says I02 brings the library's value. The root exports `Actor` as a namespace (`src/index.ts`).
-- The pipeline removes the actor from requirement checks: `withoutActor` (`CommandBuilder.ts:306`–`:307`, `Context.omit(Actor.Any)`), applied at `:458` and `:597`. The caller provides the actor: the API package's `RequestContext<P, R>` (`packages/graph-eventstore-api/src/Middleware.ts:42`), `Api.withRequestContext` (`Api.ts:193`), `GraphCloudflare.serve(api, { store, context })` (`packages/graph-eventstore-alchemy/src/Cloudflare.ts:228`).
+- Today (`packages/causalog/src/Actor.ts`, 57 lines): `key = "causalog/Actor"` (`:43`), `interface Identifier` (`:46`), `Service = <A>() => Context.Service<Identifier, A>` (`:54`), `Any` (`:57`); the docstring (`:15`) says I02 brings the library's value. The root exports `Actor` as a namespace (`src/index.ts`).
+- The pipeline removes the actor from requirement checks: `withoutActor` (`CommandBuilder.ts:306`–`:307`, `Context.omit(Actor.Any)`), applied at `:458` and `:597`. The caller provides the actor: the API package's `RequestContext<P, R>` (`packages/api/src/Middleware.ts:42`), `Api.withRequestContext` (`Api.ts:193`), `GraphCloudflare.serve(api, { store, context })` (`packages/alchemy/src/Cloudflare.ts:228`).
 - The example provides its actor from a header: `examples/company/src/Api.ts:21`–`:30` (`Context.make(Courier, { name: headers["x-courier"] ?? "unknown" })`); `Courier` is declared in `examples/company/src/Company.ts`.
 - No `Commands.run` signature mentions the actor today; I02's done-when asks that running without one does not compile.
 
@@ -56,7 +56,7 @@ The design is in `docs/architecture/authentication.md` §2.2 (the value), §2.4 
 
 ## Decisions that bind it
 
-- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `-auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
+- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - **DR-40** **(recommended, not yet accepted)** — Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). (`docs/decisions/README.md` DR-40 (recommended); [decision card](decision-card.md#dr-40-authentication-names-moved-from-04))
 - **DR-29** — In 0.1 `Actor` is a `Context.Service` whose value type the application declares (`Actor.Service<A>()`); I02 gives the library's own value, and the application type becomes a field of it. (`docs/decisions/README.md` DR-29 (decided 2026-12-11))
 - **DR-D** — Authorization at command time, events are facts; actor backlinks role-named and only on acts. (`docs/decisions/2026-12-identity-and-access.md` items 1–4)
@@ -67,7 +67,7 @@ The design is in `docs/architecture/authentication.md` §2.2 (the value), §2.4 
 **In:**
 
 - `Actor.ts` as specified by authentication.md §2.2 and the I02 entry: `Actor.Class` (or the equivalent `Schema.Class`) with `authentication { method, strength, at }`, principal ids, `identity` (a lazy effect evaluated at most once per request), `actingFor`, and `app` (the application's type, DR-29); `Actor.Method`, `Actor.Strength`, `Actor.atLeast`, `Actor.within`; `Actor.provide`, `Actor.asSystem`, `Actor.anonymous`; `Actor.system` not constructible from a decoded value.
-- From A02: the interface the policy will be typed by (`src/access/Subject.ts`), the actor kinds (person, system, break-glass, anonymous), `Access.allowAll`, and a test actor for fixtures (`Actor.test(...)`, exported from `graph-eventstore-testing`).
+- From A02: the interface the policy will be typed by (`src/access/Subject.ts`), the actor kinds (person, system, break-glass, anonymous), `Access.allowAll`, and a test actor for fixtures (`Actor.test(...)`, exported from `@causalog/testing`).
 - Commands require the actor service in their requirements type, so `Commands.run` without an actor does not compile (a type test); requirements still run without it (`withoutActor` stays).
 - Callers follow: the API package's request context, the Alchemy package's `serve` option types, `examples/company` (its `Courier` becomes the `app` field), the getting-started example and the guide if they provide an actor, `Verify`'s setup if it provides one.
 
@@ -95,7 +95,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/Actor.ts`, new `src/access/Subject.ts`, `src/index.ts`, `CommandBuilder.ts`/`Commands.ts` (the requirement type), `packages/graph-eventstore-api/src/{Middleware,Api}.ts`, `packages/graph-eventstore-alchemy/src/Cloudflare.ts`, `packages/graph-eventstore-testing/src/` (test actor), `examples/company/src/{Company,Api}.ts`, tests, API reports.
+`packages/causalog/src/Actor.ts`, new `src/access/Subject.ts`, `src/index.ts`, `CommandBuilder.ts`/`Commands.ts` (the requirement type), `packages/api/src/{Middleware,Api}.ts`, `packages/alchemy/src/Cloudflare.ts`, `packages/testing/src/` (test actor), `examples/company/src/{Company,Api}.ts`, tests, API reports.
 
 ## Risks and defaults
 

@@ -32,7 +32,7 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      # build before typecheck: graph-eventstore type-checks against json-logic-effect's dist.
+      # build before typecheck: causalog type-checks against json-logic-effect's dist.
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint
@@ -46,7 +46,7 @@ jobs:
       # Loads every exports path of the built package as ESM and CJS, checks shared classes exist once,
       # and that no entry exports sync or projector symbols (T43).
       - run: pnpm dist-smoke
-      # Fails when anything but graph-eventstore-alchemy's src/internal/alchemy.ts imports alchemy or @alchemy.run/*,
+      # Fails when anything but @causalog/alchemy's src/internal/alchemy.ts imports alchemy or @alchemy.run/*,
       # in sources, built files or package.json dependencies (DR-09, L04).
       - run: pnpm alchemy-imports
       # No database here: without GES_PG_URL the Postgres suites skip (the `postgres` job runs them).
@@ -123,7 +123,7 @@ jobs:
       - run: pnpm pack-smoke
 
   create:
-    name: create (npm create graph-eventstore, from the packed packages)
+    name: create (npm create causalog, from the packed packages)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -155,7 +155,7 @@ jobs:
       # The fixtures import the core's source tree, which imports the workspace's built json-logic-effect.
       - run: pnpm build
       # One run per case at 100 and 300 events (PR10's smoke mode); the full run stays local (RESULTS.md).
-      - run: node packages/graph-eventstore/bench/types/run.mjs --quick
+      - run: node packages/causalog/bench/types/run.mjs --quick
 
   plan-graph:
     runs-on: ubuntu-latest

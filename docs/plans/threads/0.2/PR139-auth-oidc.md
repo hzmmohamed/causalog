@@ -1,15 +1,15 @@
-# PR139: `graph-eventstore-auth-oidc`: the OIDC and bearer-token provider adapter
+# PR139: `@causalog/auth-oidc`: the OIDC and bearer-token provider adapter
 
 > **Pending owner decisions:** this PR builds on **DR-40**; through its dependencies on **DR-21** (PR113, PR122, PR128), **DR-25** (PR132), still *recommended*, not accepted (owner action OA-6; [decision card](decision-card.md)). Launch it after OA-6, or earlier only if the launcher says so. It is written as if each recommendation were accepted; if the register shows otherwise when you start, follow the register (working rule 5).
 
-**PR title:** `feat(auth-oidc): graph-eventstore-auth-oidc — bearer tokens verified against a JWKS (I06)`  
+**PR title:** `feat(auth-oidc): @causalog/auth-oidc — bearer tokens verified against a JWKS (I06)`  
 **Branch:** `pr/139-auth-oidc`  
 **Todos:** I06  
 **Depends on:** [PR136](PR136-authentication-port.md)  
 **Wave:** 6 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,7 +19,7 @@ Any issuer with a key set works behind the `Authentication` port: a request with
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- The port from PR136 (`packages/graph-eventstore/src/Authentication.ts`).
+- The port from PR136 (`packages/causalog/src/Authentication.ts`).
 - `effect/jose` in `effect` 4.2.1: `Jwt`, `Jwks`, `Jwk`, `Jws` (RS256/384/512, PS*, ES256/384/512, EdDSA). No third-party JWT library is needed.
 - Round 1: I04's keyed digest arrives in 0.4; until then the adapter takes the subject as given.
 
@@ -44,7 +44,7 @@ From `docs/architecture/authentication.md` (copied; if the file has changed sinc
 #### I06. OIDC and bearer-token provider adapter
 
 - **Goal:** any issuer with a key set works behind the port, with no bookkeeping.
-- **Files:** new package `packages/graph-eventstore-auth-oidc`: `Oidc.ts`, tests with a local key set.
+- **Files:** new package `packages/auth-oidc`: `Oidc.ts`, tests with a local key set.
 - **In scope:** JWT verification against a remote or local JWKS (cached, coalesced refresh, a fetch failure is
   `AuthenticationUnavailable`); `iss`, `aud`, `exp` checks; mapping to `Authenticated` with a claims schema; a
   better-auth preset (its JWT plugin's token and JWKS path) and a note for Auth0, Clerk, Cognito, Keycloak.
@@ -58,7 +58,7 @@ The design is in `docs/architecture/authentication.md` §9.2 entry I06 (copied b
 
 ## Decisions that bind it
 
-- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `-auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
+- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - **DR-40** **(recommended, not yet accepted)** — Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). (`docs/decisions/README.md` DR-40 (recommended); [decision card](decision-card.md#dr-40-authentication-names-moved-from-04))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
 
@@ -66,7 +66,7 @@ The design is in `docs/architecture/authentication.md` §9.2 entry I06 (copied b
 
 **In:**
 
-- `packages/graph-eventstore-auth-oidc/` (package like the others; peers `effect`, `graph-eventstore`): `Oidc.layer({ issuer, audience, jwks: url | keys, claims? })`, `Authentication.bearer`-style constructor as `target-api.md` §6 writes it if the names fit (`Oidc.bearer({ jwks })`); remote JWKS fetched with `effect/http`'s client, cached, refresh coalesced, a fetch failure is `AuthenticationUnavailable`; `iss`, `aud`, `exp` (and `nbf`) checked; claims mapped to `Authenticated` with a claims schema.
+- `packages/auth-oidc/` (package like the others; peers `effect`, `causalog`): `Oidc.layer({ issuer, audience, jwks: url | keys, claims? })`, `Authentication.bearer`-style constructor as `target-api.md` §6 writes it if the names fit (`Oidc.bearer({ jwks })`); remote JWKS fetched with `effect/http`'s client, cached, refresh coalesced, a fetch failure is `AuthenticationUnavailable`; `iss`, `aud`, `exp` (and `nbf`) checked; claims mapped to `Authenticated` with a claims schema.
 - A better-auth preset (its JWT plugin's token and JWKS path) and a README note for Auth0, Clerk, Cognito, Keycloak.
 - Tests with a local key set generated in the test (`effect/jose` `Jwk`): a valid token runs a command as its subject (through the Api in process); an expired one, a wrong audience, an unknown key are `Unauthenticated`; a JWKS that fails to load is `AuthenticationUnavailable`; rotation: a token signed by a new key verifies after the set refreshes.
 
@@ -92,7 +92,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-auth-oidc/**` (new), workspace scripts that enumerate packages, `api/graph-eventstore-auth-oidc.api.md`.
+`packages/auth-oidc/**` (new), workspace scripts that enumerate packages, `api/causalog-auth-oidc.api.md`.
 
 ## Risks and defaults
 

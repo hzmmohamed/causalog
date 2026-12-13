@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * create-smoke: `npm create graph-eventstore` as a user runs it, against the packed packages (DOC03).
+ * create-smoke: `npm create causalog` as a user runs it, against the packed packages (DOC03).
  *
  *   node scripts/create-smoke.ts [--keep]
  *
- * 1. Packs every public workspace package with `pnpm pack` (its `prepack` builds it; `create-graph-eventstore`'s
+ * 1. Packs every public workspace package with `pnpm pack` (its `prepack` builds it; `create-causalog`'s
  *    build generates its template from `examples/getting-started`).
  * 2. Runs the creator from its tarball the two ways `npm create` and `pnpm create` do (`npm exec` and
  *    `pnpm dlx` of the `create-` package) into a scratch folder outside the workspace, and checks both wrote the
  *    same files.
- * 3. Installs the scaffolded project with every graph-eventstore package taken from its tarball (pnpm overrides:
+ * 3. Installs the scaffolded project with every causalog package taken from its tarball (pnpm overrides:
  *    the registry does not have them yet), and runs its `test` and `typecheck` scripts.
  *
  * The scratch install takes everything else from the registry (pnpm, `--prefer-offline`). Plain Node (>= 22.18).
@@ -55,11 +55,11 @@ step("pack the public packages", () => {
 	}
 });
 
-const creator = packed.get("create-graph-eventstore");
-if (!creator) failures.push("create-graph-eventstore was not packed");
+const creator = packed.get("create-causalog");
+if (!creator) failures.push("create-causalog was not packed");
 else {
-	// 2. Scaffold, as `npm create graph-eventstore app` (= `npm exec create-graph-eventstore app`) and as
-	// `pnpm create graph-eventstore app` (= `pnpm dlx create-graph-eventstore app`) do.
+	// 2. Scaffold, as `npm create causalog app` (= `npm exec create-causalog app`) and as
+	// `pnpm create causalog app` (= `pnpm dlx create-causalog app`) do.
 	const viaNpm = join(work, "app-npm");
 	const viaPnpm = join(work, "app-pnpm");
 	const files = (dir: string, prefix = ""): string[] =>
@@ -67,9 +67,9 @@ else {
 			entry.isDirectory() ? files(join(dir, entry.name), `${prefix}${entry.name}/`) : [`${prefix}${entry.name}`]
 		);
 	step("scaffold with npm exec and pnpm dlx", () => {
-		const out = run("npm", ["exec", "--yes", `--package=${creator}`, "--", "create-graph-eventstore", "app-npm"], work);
+		const out = run("npm", ["exec", "--yes", `--package=${creator}`, "--", "create-causalog", "app-npm"], work);
 		console.log(out.trimEnd().split("\n").map((l) => `  | ${l}`).join("\n"));
-		run("pnpm", [`--package=${creator}`, "dlx", "create-graph-eventstore", "app-pnpm"], work);
+		run("pnpm", [`--package=${creator}`, "dlx", "create-causalog", "app-pnpm"], work);
 		const a = files(viaNpm).sort();
 		const b = files(viaPnpm).sort();
 		if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`npm and pnpm wrote different files:\n${a.join(" ")}\n${b.join(" ")}`);
@@ -87,10 +87,10 @@ else {
 
 	// 3. Install from the tarballs, test, type-check.
 	step("install the scaffolded project from the tarballs, test and type-check it", () => {
-		const overrides = [...packed].filter(([name]) => name !== "create-graph-eventstore").map(([name, file]) => `  ${name}: "file:${file}"`);
+		const overrides = [...packed].filter(([name]) => name !== "create-causalog").map(([name, file]) => `  ${name}: "file:${file}"`);
 		writeFileSync(
 			join(viaNpm, "pnpm-workspace.yaml"),
-			`# create-smoke: the graph-eventstore packages from their tarballs, until they are on the registry.\noverrides:\n${overrides.join("\n")}\nallowBuilds:\n  esbuild: true\n`
+			`# create-smoke: the causalog packages from their tarballs, until they are on the registry.\noverrides:\n${overrides.join("\n")}\nallowBuilds:\n  esbuild: true\n`
 		);
 		run("pnpm", ["install", "--prefer-offline", "--config.confirmModulesPurge=false"], viaNpm);
 		const test = run("pnpm", ["test"], viaNpm);

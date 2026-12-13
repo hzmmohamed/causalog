@@ -1,6 +1,6 @@
 // Step 3 of the guide (docs-site/guide/commands.md): commands, and the requirement one of them checks.
 import { Schema as S } from "effect"
-import { Model } from "graph-eventstore"
+import { Model } from "causalog"
 
 import { library } from "./events.ts"
 

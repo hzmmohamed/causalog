@@ -9,7 +9,7 @@
 **Wave:** 2 · **Size:** M (1 d)  
 **Unblocks:** [PR131](PR131-required-backlink.md), [PR144](PR144-handshake-fingerprints.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -27,7 +27,7 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
 ### Builds on
 
-- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `graph-eventstore-kv`.
+- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `@causalog/kv`.
 
 ## Todos covered
 
@@ -83,7 +83,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{Replication,Event,EventStoreMemory,SyncServer}.ts`, `packages/graph-eventstore-{postgres,sqlite,kv}/src/` (replicated insert and reads), conformance contracts, `laws/StoreLaws.ts`.
+`packages/causalog/src/{Replication,Event,EventStoreMemory,SyncServer}.ts`, `packages/causalog-{postgres,sqlite,kv}/src/` (replicated insert and reads), conformance contracts, `laws/StoreLaws.ts`.
 
 ## Risks and defaults
 

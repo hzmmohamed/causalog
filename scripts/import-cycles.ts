@@ -8,7 +8,7 @@
  * or a type-only edge (`import type`, `export type`, or named bindings that are all `type`). Cycles are
  * reported counting both kinds; value-only cycles are listed separately.
  *
- * Fails (exit 1) when, in `packages/graph-eventstore/src`:
+ * Fails (exit 1) when, in `packages/causalog/src`:
  *   - a cycle contains `EventStore.ts` and a `Sync*.ts` file other than `SyncPorts.ts` (T16: the
  *     store contract must not need the sync modules, and they need the store). `SyncPorts.ts` is the store's
  *     side of the seam: it imports only `effect` and contract modules, so it sits inside the contract's own
@@ -16,11 +16,11 @@
  *   - `memory.ts` reaches `SyncClient.ts`, `PushScheduler.ts` or `ReplicationStream.ts` through value
  *     imports (T16: the memory entry point must not load the sync client);
  *   - `index.ts` (the root entry) reaches, through value imports, a module that imports `@effect/sql-pg`,
- *     `pg`, `pgsql-parser`, `effect-wide-event` or `effect/rpc` (T43: `import "graph-eventstore"` loads no
+ *     `pg`, `pgsql-parser`, `effect-wide-event` or `effect/rpc` (T43: `import "causalog"` loads no
  *     SQL driver, parser, RPC or wide-event logging);
  *   - any published entry of the package (its `package.json` `exports`: `memory.ts`, the store kit
  *     `internal/index.ts`) reaches, through value imports, a SQL driver (`@effect/sql-pg`, `pg`,
- *     `@effect/sql-sqlite-node`): the drivers belong to graph-eventstore-postgres and -sqlite (T44a).
+ *     `@effect/sql-sqlite-node`): the drivers belong to @causalog/postgres and @causalog/sqlite (T44a).
  *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency to parse.
  */
@@ -183,7 +183,7 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 	for (const c of all) console.log(`  cycle (${c.length}): ${show(c)}`);
 	for (const c of value) console.log(`  value cycle (${c.length}): ${show(c)}`);
 
-	if (pkg !== "graph-eventstore") continue;
+	if (pkg !== "causalog") continue;
 	const gesc = join(srcDir, "EventStore.ts");
 	for (const c of all) {
 		const sync = c.filter((f) => /^Sync(?!Ports\.ts$)[^/]*\.ts$/.test(posix(relative(srcDir, f))));

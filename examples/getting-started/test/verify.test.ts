@@ -1,8 +1,8 @@
 // docs-site/guide/verify.md: `Verify.model` over the library keeps its rule; with `LoanBook` decided offline, it
 // finds the merge that breaks `OneOpenLoanPerBook`.
 import { Effect, Result, Schema as S } from "effect"
-import { Model } from "graph-eventstore"
-import { Verify } from "graph-eventstore-testing"
+import { Model } from "causalog"
+import { Verify } from "@causalog/testing"
 import { describe, expect, it } from "vitest"
 
 import { BookAdded, BookIsAvailable, Command, Id, MemberRegistered, ReturnBook } from "../src/commands.ts"

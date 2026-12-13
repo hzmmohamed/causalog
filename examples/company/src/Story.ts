@@ -6,8 +6,8 @@
  * The ids are content addresses and the clock is stopped per call, so the snapshots are the same on every run.
  */
 import { DateTime, Effect, Result, Stream } from "effect"
-import { EventStore, Model, Queries } from "graph-eventstore"
-import { Memory } from "graph-eventstore/memory"
+import { EventStore, Model, Queries } from "causalog"
+import { Memory } from "causalog/memory"
 
 import { CasesByDepot, company, CurrentAssignment, openCases, PackageTimeline, Scans } from "./Company.ts"
 import { runCall, steps } from "./Day.ts"

@@ -48,7 +48,7 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter "graph-eventstore-example-company^..." build
+      - run: pnpm --filter "causalog-example-company^..." build
 
       - name: before — what the accounts hold (names only)
         run: |

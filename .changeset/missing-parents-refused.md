@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 Every store refuses an append whose backlink names an event that is neither stored nor earlier in the same chain, with `MissingCausalParent` (contract rule 1, T18, B1). The memory and Postgres stores used to store such an event with a shortened ancestor closure, and SQLite failed with `ChainExecutionError`. `MissingCausalParent` now also names the event's `tag` and the `backlink` key that points at the missing parent (`id`); both are optional fields. Data written with a missing parent (RouteLab has some in production) is now refused on re-append: this is intended; sync code that receives children before their parents parks them outside the store's append.

@@ -1,0 +1,103 @@
+{
+	"name": "@causalog/alchemy",
+	"version": "0.1.0",
+	"type": "module",
+	"description": "Alchemy resources and Layers for causalog: the only package that imports Alchemy (DR-09, DR-16).",
+	"license": "MIT",
+	"author": "Hazem Fahmi",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hzmmohamed/causalog.git",
+		"directory": "packages/alchemy"
+	},
+	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/alchemy#readme",
+	"bugs": "https://github.com/hzmmohamed/causalog/issues",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.cts",
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./Cloudflare": {
+			"import": {
+				"types": "./dist/Cloudflare.d.ts",
+				"default": "./dist/Cloudflare.js"
+			},
+			"require": {
+				"types": "./dist/Cloudflare.d.cts",
+				"default": "./dist/Cloudflare.cjs"
+			}
+		},
+		"./Testing": {
+			"import": {
+				"types": "./dist/Testing.d.ts",
+				"default": "./dist/Testing.js"
+			},
+			"require": {
+				"types": "./dist/Testing.d.cts",
+				"default": "./dist/Testing.cjs"
+			}
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE",
+		"COMPATIBILITY.md"
+	],
+	"scripts": {
+		"build": "tsup",
+		"clean": "rm -rf dist node_modules",
+		"lint": "oxlint .",
+		"lint:fix": "oxlint --fix .",
+		"prepack": "pnpm run build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
+	},
+	"peerDependencies": {
+		"@alchemy.run/cloudflare": ">=2.0.0-beta.88 <2.0.0-beta.89",
+		"@effect/sql-pg": "4.2.1",
+		"alchemy": ">=2.0.0-beta.88 <2.0.0-beta.89",
+		"effect": "^4.2.1",
+		"causalog": "workspace:^",
+		"@causalog/api": "workspace:^",
+		"@causalog/postgres": "workspace:^",
+		"@causalog/testing": "workspace:^",
+		"pg": "^8.16.3"
+	},
+	"peerDependenciesMeta": {
+		"@alchemy.run/cloudflare": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@cloudflare/workers-types": "^5.20261209.1",
+		"@effect/language-service": "0.87.5",
+		"@effect/sql-pg": "4.2.1",
+		"@effect/vitest": "4.2.1",
+		"@types/node": "^24.0.0",
+		"@types/pg": "^8.23.1",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
+		"causalog": "workspace:*",
+		"@causalog/api": "workspace:*",
+		"@causalog/postgres": "workspace:*",
+		"@causalog/testing": "workspace:*",
+		"pg": "^8.16.3",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.3",
+		"vitest": "^5.0.5"
+	}
+}

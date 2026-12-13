@@ -1,7 +1,7 @@
 // docs-site/guide/queries.md: the queries of `src/queries.ts` answer from what the commands appended.
 import { Effect } from "effect"
-import { Commands, Queries } from "graph-eventstore"
-import { Memory } from "graph-eventstore/memory"
+import { Commands, Queries } from "causalog"
+import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
 import { BookAdded, LoanBook, MemberRegistered, ReturnBook, openLoans } from "../src/commands.ts"

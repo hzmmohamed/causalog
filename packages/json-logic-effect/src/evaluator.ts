@@ -19,7 +19,7 @@ export type EvaluationEffect = Effect.Effect<unknown, JsonLogicError, never>
 //
 // The in-memory engine below and the two SQL dialects
 // (`jsonlogic-to-sql.ts`) evaluate a rule over the *encoded* payload with
-// one set of rules, checked by graph-eventstore's conformance table
+// one set of rules, checked by causalog's conformance table
 // (`PredicateConformance.test.ts`):
 //
 // 1. A missing field equals `null`.

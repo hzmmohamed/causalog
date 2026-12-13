@@ -17,7 +17,7 @@ DR-65 to DR-73). Where a sketch below and the library differ on these, the libra
 | §2 | `Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })`, `.only(…)`, `.where(…)`, `Filter.or`, `Filter.and` (the ancestor's tag is the id's own; `via` is typed) | `.window` |
 | §3 | `Query.make(name, { description, params: { … }, sources, fold, bound? })`, params as plain fields | `materialize`, `Query.accelerate`, `Queries.watch` |
 | §4 | `Requirement.make(name, { over, holds, otherwise: refuse(tag, message) })`; `Command.make(name, { description, offline, input, requires?, emits, handle })` (DR-68) with `requires: (input) => [R.for({ … })]` (DR-69); `Command.record(tag, { offline })` for a fact recorded, not decided (DR-67); `Commands.run` succeeds with `ids` by the names the chain gave | `PathRef` params, actor backlinks filled by the pipeline, `Access.policy` |
-| §5 | `Memory.layer(registry)`, `Postgres.layer(registry, …)`, `Sqlite.layer(registry, …)` (DR-70); the store contract under `graph-eventstore/store` (DR-71) | storage-class drivers, the KV store |
+| §5 | `Memory.layer(registry)`, `Postgres.layer(registry, …)`, `Sqlite.layer(registry, …)` (DR-70); the store contract under `causalog/store` (DR-71) | storage-class drivers, the KV store |
 | §7 | `Rule.always` / `Rule.stable` / `Rule.sometimes` with `underMerge: "holds" \| "needsCoordination"` (DR-70); `Model.make(name, { events, commands, queries, rules })` from lists (DR-70 for `events:`) | `Verify.contract`, `Verify.evolves`, `stores:` in `Verify.model` |
 | §8 | `Api.make(Model, { expose: { commands, queries } })` by value; HTTP with OpenAPI, RPC and MCP | `access:`, `Api.cli` |
 
@@ -26,7 +26,7 @@ packages and their phones record where they are, and customer service opens case
 story told across four domains, which is the point of the library: you describe what happens, and the backlinks
 carry the story.
 
-What changes compared with today's API (`packages/graph-eventstore/examples/library-loans.ts`), in one list:
+What changes compared with today's API (`packages/causalog/examples/library-loans.ts`), in one list:
 
 | Area | Today | Target | Source |
 |---|---|---|---|
@@ -76,7 +76,7 @@ declared per tag; terminal tags and free tags are derived. Two slots have one sy
 ```ts
 // hr.ts
 import { Schema as S } from "effect"
-import { Domain } from "graph-eventstore"
+import { Domain } from "causalog"
 
 export const hr = Domain.make("HR", { description: "People and their employment" }, use(identity, ["AccountOpened"]))
   .add("PersonHired", {
@@ -96,7 +96,7 @@ export const hr = Domain.make("HR", { description: "People and their employment"
 
 ```ts
 // assets.ts
-import { Domain, use } from "graph-eventstore"
+import { Domain, use } from "causalog"
 import { hr } from "./hr.js"
 
 export const assets = Domain.make("Assets", { description: "Devices and who holds them" }, use(hr, ["PersonHired"]))
@@ -110,7 +110,7 @@ export const assets = Domain.make("Assets", { description: "Devices and who hold
 
 ```ts
 // shipping.ts
-import { Domain, use, StorageClass, Index, Wire } from "graph-eventstore"
+import { Domain, use, StorageClass, Index, Wire } from "causalog"
 import { hr } from "./hr.js"
 import { assets } from "./assets.js"
 
@@ -182,8 +182,8 @@ export const cases = Domain.make("Cases", { description: "Customer service and c
 
 ```ts
 // company.ts — the one registry the stores, sync and placement see
-import { Registry } from "graph-eventstore"
-import { identity } from "graph-eventstore-identity"     // owns AccountOpened (authentication.md §3.1)
+import { Registry } from "causalog"
+import { identity } from "@causalog/identity"     // owns AccountOpened (authentication.md §3.1)
 export const registry = Registry.merge(identity, hr, assets, shipping, cases)
 // registry.domains is derived; `DomainMap.render(registry, "mermaid")` draws it,
 // and `DomainLint.check(registry, baseline)` fails on a new cross-domain link or a cycle.
@@ -204,7 +204,7 @@ Definitions come from a kit typed by the registry they belong to (finding R2B-10
 above. A domain's kit sees its own and imported tags.
 
 ```ts
-import { Model } from "graph-eventstore"
+import { Model } from "causalog"
 const assetsFilter = Model.kit(assets).Filter
 const { Filter } = Model.kit(cases)            // cases imports PackageRegistered and PackageScanned
 
@@ -233,7 +233,7 @@ consistency token, the footprint a requirement pins, the replication set a devic
 (milestone 0.3), a materialised projection.
 
 ```ts
-import { Model, Materialize } from "graph-eventstore"
+import { Model, Materialize } from "causalog"
 const assetsKit = Model.kit(assets)
 const casesKit = Model.kit(cases)
 const shippingKit = Model.kit(shipping)
@@ -288,7 +288,7 @@ a context without the `Actor` service). Actor backlinks are filled by the pipeli
 not mention it.
 
 ```ts
-import { Access } from "graph-eventstore"          // the core exports Access (0.4) and Actor (0.1); release.md §1
+import { Access } from "causalog"          // the core exports Access (0.4) and Actor (0.1); release.md §1
 
 export const policy = Access.policy(registry)
   .commands({ ScanPackage: Permission.of(assignedCourier), OpenCase: Permission.of(supportAgent) })
@@ -364,10 +364,10 @@ safe head) and `Prunable`; the sync ports are `SyncQueue`, `SyncInbox` and `Sync
 (later) are data; each store package ships drivers, and a store without a driver uses the default layout.
 
 ```ts
-import * as Memory from "graph-eventstore/memory"
-import * as Postgres from "graph-eventstore-postgres"
-import * as Sqlite from "graph-eventstore-sqlite"
-import * as Kv from "graph-eventstore-kv"
+import * as Memory from "causalog/memory"
+import * as Postgres from "@causalog/postgres"
+import * as Sqlite from "@causalog/sqlite"
+import * as Kv from "@causalog/kv"
 
 const local    = Memory.layer({ registry })                                  // the reference store
 const server   = Postgres.layer({ registry, url: Config.redacted("DATABASE_URL"), drivers: [Postgres.series] })
@@ -420,7 +420,7 @@ of the backlink DAG, stale snapshots, replicas that merge), checks small sizes e
 and reports per rule whether it holds under merge or needs coordination.
 
 ```ts
-import { Rule, Model } from "graph-eventstore"
+import { Rule, Model } from "causalog"
 
 export const ScansUseTheCouriersDevice = Rule.always("ScansUseTheCouriersDevice", {
   over: PackageTimeline, forEach: "PackageRegistered",
@@ -443,7 +443,7 @@ export const Company = Model.make("Company", {
 
 ```ts
 // Company.verify.test.ts
-import * as Verify from "graph-eventstore-testing/Verify"
+import * as Verify from "@causalog/testing/Verify"
 
 it.effect("the company keeps its rules", () =>
   Verify.model(Company, {
@@ -470,7 +470,7 @@ sources is reported at `Model.make` (MD01 builds `Model.make` and `Model.kit` in
 One `Api` names what is exposed; everything else is generated from the definitions above.
 
 ```ts
-import { Api } from "graph-eventstore"
+import { Api } from "causalog"
 
 export const CompanyApi = Api.make(Company, {
   expose: {
@@ -494,7 +494,7 @@ signals say so (dynamic-placement §3–5). A profile picks the substrate.
 
 ```ts
 // The footprint report: which events each command can reach, from declared paths plus recorded runs.
-// $ graph-eventstore footprints --model ./company.ts
+// $ causalog footprints --model ./company.ts
 //   ScanPackage   keys: (DeviceReturned, DeviceIssued)  reach: shift.deviceIssue  horizon: DeviceRegistered
 //   OpenCase      keys: none (no requirement)           free append
 
@@ -540,4 +540,4 @@ export default Alchemy.app("company", function* () {
   far: `domain` (not `group`), requirements (not invariants), rules (only for verified statements).
 - **Packaging.** The imports assume the layout of `release.md` §1 (core with the memory store, postgres, sqlite,
   kv, sync, api, testing, an Alchemy package; `Actor` and `Access` in the core; identity facts and sign-in in
-  `-identity`, 0.4); the split is T43–T47.
+  `@causalog/identity`, 0.4); the split is T43–T47.

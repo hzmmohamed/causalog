@@ -1,5 +1,5 @@
 # Runtime benchmarks (PF01): append, query, start-up and bundle size on memory, SQLite and
-# Postgres, compared with packages/graph-eventstore/bench/runtime/budgets.json and flagged
+# Postgres, compared with packages/causalog/bench/runtime/budgets.json and flagged
 # against the checked-in results.json at 20%. Non-blocking: nightly, on demand, and on PRs that
 # touch the bench. GitHub's runners are not the machine results.json was recorded on, so a flag
 # here is a prompt to measure locally, not a verdict.
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - "packages/graph-eventstore/bench/**"
+      - "packages/causalog/bench/**"
       - ".github/workflows/bench.yml"
 
 concurrency:
@@ -48,7 +48,7 @@ jobs:
       GES_PG_URL: postgres://postgres:password@localhost:5432/ges
     defaults:
       run:
-        working-directory: packages/graph-eventstore
+        working-directory: packages/causalog
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -56,7 +56,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: corepack enable
-      # At the root: graph-eventstore builds against json-logic-effect's dist.
+      # At the root: causalog builds against json-logic-effect's dist.
       - run: pnpm install --frozen-lockfile
         working-directory: .
       - run: pnpm build
@@ -72,4 +72,4 @@ jobs:
         if: always()
         with:
           name: bench-runtime
-          path: packages/graph-eventstore/run-*.json
+          path: packages/causalog/run-*.json

@@ -14,9 +14,9 @@
  * generated, so it is git-ignored; the reports themselves stay the source (`pnpm api-report:check`).
  *
  * Examples: a fenced block whose info string is `ts example` (or `typescript example`) is an example.
- * Each is written to `packages/graph-eventstore/examples/docs/<page>.<n>.ts` (git-ignored, outside the
+ * Each is written to `packages/causalog/examples/docs/<page>.<n>.ts` (git-ignored, outside the
  * published `files`) and the whole set is type-checked with `tsgo -p examples.tsconfig.json`. An example
- * imports the library by its package name (`graph-eventstore`, `graph-eventstore/memory`, …), as a reader
+ * imports the library by its package name (`causalog`, `causalog/memory`, …), as a reader
  * would, so it checks against the built `dist` (run `pnpm build` first). Blocks without the marker are not
  * checked: use them for fragments and pseudo-code.
  *
@@ -29,9 +29,9 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const site = join(root, "docs-site");
 const referenceDir = join(site, "reference");
-const pkgDir = join(root, "packages", "graph-eventstore");
+const pkgDir = join(root, "packages", "causalog");
 const examplesOut = join(pkgDir, "examples", "docs");
-const repoBlob = "https://github.com/hzmmohamed/graph-eventstore/blob/main";
+const repoBlob = "https://github.com/hzmmohamed/causalog/blob/main";
 
 const posix = (p: string) => p.split(sep).join("/");
 
@@ -182,7 +182,7 @@ const examples = () => {
 	const tsgo = join(root, "node_modules", ".bin", "tsgo");
 	const result = spawnSync(tsgo, ["-p", "examples.tsconfig.json"], { cwd: pkgDir, stdio: "inherit" });
 	if (result.status !== 0) {
-		console.error("docs-site: an example does not type-check (paths above are under packages/graph-eventstore/)");
+		console.error("docs-site: an example does not type-check (paths above are under packages/causalog/)");
 		process.exit(result.status ?? 1);
 	}
 	console.log("docs-site: examples type-check");

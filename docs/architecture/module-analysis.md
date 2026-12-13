@@ -1,9 +1,9 @@
-# graph-eventstore: module analysis
+# causalog: module analysis
 
 **Date:** 2026-12-10. **Status:** analysis for the owner. No library code was changed.
 
 **Built on:** the module map in [`module-map/`](module-map/README.md) (every source file read in full, commit
-`6988296`). Line references are into `packages/graph-eventstore/src/` unless a path says otherwise. Short names used
+`6988296`). Line references are into `packages/causalog/src/` unless a path says otherwise. Short names used
 below: PG = `GraphEventStoreClientPostgres.ts`, SQ = `GraphEventStoreClientSqlite.ts`, KV =
 `GraphEventStoreClientKV.ts`, Mem = `GraphEventStoreClientMemory.ts`, GESC = `GraphEventStoreClient.ts`.
 
@@ -258,7 +258,7 @@ builders inside PG (1125-1404) and SQ (462-663).
   declared payload indexes.
 - **`json-logic-effect` as a package:** export `JsonLogicError` as a real error, delete the sample constants
   (`jsonlogic-types.ts:394-434`), add the `require` condition to `exports`, remove `private`, remove the
-  duplicate dependency entry in graph-eventstore's `package.json`.
+  duplicate dependency entry in causalog's `package.json`.
 
 ### 3.5 The store contract
 
@@ -379,7 +379,7 @@ in two stores).
   path (SQ:1979-1987).
 - **Delete** `SqliteStoreLayer` (same body as `SqliteStoreLayerWith`, SQ:2191 and SQ:2222), `SqliteReaderLayerWith`
   and `SqliteWriterLayerWith` (`B9`; used nowhere), the debug-only subscription counters. One span prefix
-  (`graph_eventstore.sqlite.*`), not two.
+  (`causalog.sqlite.*`), not two.
 - **Same internal split as Postgres**, smaller: `Schema`, `FilterSql`, `Append`, `Read`, `Subscribe`,
   `SyncColumns`, `Layers`.
 - **Declare the driver.** `@effect/sql-sqlite-node` is a dev dependency only; the store package must name its
@@ -680,7 +680,7 @@ names; plan references (`§3e1`, `P0.4`, "feed plan T6", "owner's decision (a)")
 (2026-10-28, 2026-11-05, 2026-11-06, 2026-11-08, 2026-11-24…).
 
 **Decision:** incidents are worth keeping as history and wrong as API documentation. Move each to a line in
-`packages/graph-eventstore/docs/history/incidents.md` with the date and the rule it produced, and leave in the code
+`packages/causalog/docs/history/incidents.md` with the date and the rule it produced, and leave in the code
 one sentence stating the rule. Replace application examples with the library-loans domain of the example. Do this
 per package as the split lands, not as one sweep over files that are about to move.
 
@@ -694,7 +694,7 @@ The example needs `as any` (`examples/library-loans.ts:96`).
 
 ## 5. Verdict for every module
 
-Target names refer to section 6. "core" = `graph-eventstore`.
+Target names refer to section 6. "core" = `causalog`.
 
 | Module | Verdict | Target |
 |---|---|---|
@@ -770,16 +770,16 @@ An animated before-and-after map of every file is in [`module-restructure.html`]
 ```mermaid
 flowchart TD
   jle["json-logic-effect"]
-  core["graph-eventstore (core)<br/>registry, ids, chains, filters, positions,<br/>EventStore + capabilities, append plan,<br/>commands, memory store, delivery"]
-  testing["graph-eventstore-testing<br/>store conformance, differential tests"]
-  pg["graph-eventstore-postgres"]
-  sq["graph-eventstore-sqlite"]
-  kv["graph-eventstore-kv"]
-  sync["graph-eventstore-sync<br/>protocol / hub / device"]
-  proj["graph-eventstore-projection<br/>intents, combiner, reference applier"]
-  projpg["graph-eventstore-projection-postgres<br/>declaration, emitter, diff, setup,<br/>runtime, steps, leases"]
-  pgl["graph-eventstore-projection-postgraphile"]
-  host["graph-eventstore-projection-hosting<br/>drain, read freshness"]
+  core["causalog (core)<br/>registry, ids, chains, filters, positions,<br/>EventStore + capabilities, append plan,<br/>commands, memory store, delivery"]
+  testing["@causalog/testing<br/>store conformance, differential tests"]
+  pg["@causalog/postgres"]
+  sq["@causalog/sqlite"]
+  kv["@causalog/kv"]
+  sync["@causalog/sync<br/>protocol / hub / device"]
+  proj["@causalog/projection<br/>intents, combiner, reference applier"]
+  projpg["@causalog/projection-postgres<br/>declaration, emitter, diff, setup,<br/>runtime, steps, leases"]
+  pgl["@causalog/projection-postgraphile"]
+  host["@causalog/projection-hosting<br/>drain, read freshness"]
   legacy["legacy-projectors (private)"]
   core --> jle
   testing --> core
@@ -795,7 +795,7 @@ flowchart TD
   legacy --> projpg
 ```
 
-**`graph-eventstore` (core).** Depends on `effect`, `@noble/hashes`, `json-logic-effect`. No SQL driver, no
+**`causalog` (core).** Depends on `effect`, `@noble/hashes`, `json-logic-effect`. No SQL driver, no
 `pgsql-parser`, no `effect-wide-event`, no `effect/rpc`.
 
 ```
@@ -816,7 +816,7 @@ src/
   internal/  Uuid7.ts  DdlHash.ts
 ```
 
-**`graph-eventstore-postgres`**, **`-sqlite`**, **`-kv`.** One store each, split as in 3.7 to 3.9, each exporting
+**`@causalog/postgres`**, **`@causalog/sqlite`**, **`@causalog/kv`.** One store each, split as in 3.7 to 3.9, each exporting
 its layer and options and nothing else. Each names its driver as a peer dependency. Each declares, in its layer's
 type, the capabilities it provides:
 
@@ -827,19 +827,19 @@ type, the capabilities it provides:
 | SQLite | yes | yes | no | yes | yes | yes | no |
 | key-value | yes | no | no | yes | yes | yes | yes |
 
-**`graph-eventstore-sync`.** `protocol/`, `hub/`, `device/` as in 3.12. Depends on core and `effect/rpc`. Declares
+**`@causalog/sync`.** `protocol/`, `hub/`, `device/` as in 3.12. Depends on core and `effect/rpc`. Declares
 the three sync capability services; the store packages implement them.
 
-**`graph-eventstore-projection`.** `Intent.ts`, `Combine.ts`, `ModelTable.ts`. Pure. This is what the query engine
+**`@causalog/projection`.** `Intent.ts`, `Combine.ts`, `ModelTable.ts`. Pure. This is what the query engine
 will fold into.
 
-**`graph-eventstore-projection-postgres`.** Everything that writes read models to Postgres: declaration, parser,
+**`@causalog/projection-postgres`.** Everything that writes read models to Postgres: declaration, parser,
 lint, rows, emitter, catalog, diff, setup, runtime, steps, checkpoints, undecodable log, leases, transient-error
 classification, the test helpers. Depends on `@effect/sql-pg` and `pgsql-parser`.
 
-**`graph-eventstore-projection-postgraphile`** and **`-hosting`.** Small, optional, published when needed.
+**`@causalog/projection-postgraphile`** and **`-hosting`.** Small, optional, published when needed.
 
-**`graph-eventstore-testing`.** The conformance suite parameterised by a store layer and its capabilities; the
+**`@causalog/testing`.** The conformance suite parameterised by a store layer and its capabilities; the
 differential test; the neutral fixture registry.
 
 **`legacy-projectors` (private).** `RelationalProjector.ts` and `runQueueProducer`, for RouteLab's migration only.

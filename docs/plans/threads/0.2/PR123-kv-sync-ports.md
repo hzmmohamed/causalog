@@ -7,7 +7,7 @@
 **Wave:** 2 · **Size:** M (1 d)  
 **Unblocks:** [PR129](PR129-kv-migration.md), [PR143](PR143-sync-benchmarks.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -17,19 +17,19 @@ The key-value store provides the three sync ports like the other stores, with co
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- The ports (`packages/graph-eventstore/src/SyncPorts.ts`): `SyncQueue` (`:387`): `getPendingChains(deviceId, options?)`, `recordSyncOutcome(eventIds, outcome)`; `SyncStatus` (`:447`): `syncProgress()` → `LocalTagStats[]` (`:353`); `SyncOutcome = { _tag: "Synced" }` (`:379`, rejection and retry come with 0.2: PR133 widens it).
-- Reference implementations: memory (`EventStoreMemory.ts`: `getPendingChains` `:665`, `markEventsSynced` `:763`, `recordSyncOutcome` `:1057`); SQLite (`packages/graph-eventstore-sqlite/src/SyncColumns.ts`); shared pending-chain logic `PendingChains.ts` (`buildPendingChains` `:191`, `selectPendingChains` `:81`, `isPending` `:105`).
-- The conformance suite's `pendingChainsContract` and `replicationContract` (`packages/graph-eventstore-testing/src/conformance/`).
-- The old store's versions (`git show 6c4bf00^:packages/graph-eventstore/src/GraphEventStoreClientKV.ts`): `scopeProgress` near 1230–1289, `recordSyncFailure` near 1082–1108, the three computations of "parked or behind a parked event". `ScopeProgress*` types (`SyncPorts.ts:293`–`:325`) exist and no store implements them.
+- The ports (`packages/causalog/src/SyncPorts.ts`): `SyncQueue` (`:387`): `getPendingChains(deviceId, options?)`, `recordSyncOutcome(eventIds, outcome)`; `SyncStatus` (`:447`): `syncProgress()` → `LocalTagStats[]` (`:353`); `SyncOutcome = { _tag: "Synced" }` (`:379`, rejection and retry come with 0.2: PR133 widens it).
+- Reference implementations: memory (`EventStoreMemory.ts`: `getPendingChains` `:665`, `markEventsSynced` `:763`, `recordSyncOutcome` `:1057`); SQLite (`packages/sqlite/src/SyncColumns.ts`); shared pending-chain logic `PendingChains.ts` (`buildPendingChains` `:191`, `selectPendingChains` `:81`, `isPending` `:105`).
+- The conformance suite's `pendingChainsContract` and `replicationContract` (`packages/testing/src/conformance/`).
+- The old store's versions (`git show 6c4bf00^:packages/causalog/src/GraphEventStoreClientKV.ts`): `scopeProgress` near 1230–1289, `recordSyncFailure` near 1082–1108, the three computations of "parked or behind a parked event". `ScopeProgress*` types (`SyncPorts.ts:293`–`:325`) exist and no store implements them.
 - `PushScheduler.ts:306` dies for a scoped descriptor ("no store selects pending chains by scope"); six scoped scheduler cases left with KV00. Scoped selection is T13's (PR133), not this PR's.
 
 ### Builds on
 
-- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `graph-eventstore-kv`.
+- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `@causalog/kv`.
 
 ## Todos covered
 
-**This PR's part:** `SyncQueue` and `SyncStatus` on `graph-eventstore-kv`, with the body's fixes: `oldestPendingAt` computed, the Effect clock, one definition of "parked or behind a parked event", pending chains and pending events agreeing.
+**This PR's part:** `SyncQueue` and `SyncStatus` on `@causalog/kv`, with the body's fixes: `oldestPendingAt` computed, the Effect clock, one definition of "parked or behind a parked event", pending chains and pending events agreeing.
 
 ### T31. The key-value store, rebuilt on the 0.1 contract: atomic chains, honest counters
 
@@ -96,7 +96,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-kv/src/**`, its tests, `packages/graph-eventstore/src/StreamState.ts` (only if the adapter needs an export), API report.
+`packages/kv/src/**`, its tests, `packages/causalog/src/StreamState.ts` (only if the adapter needs an export), API report.
 
 ## Risks and defaults
 

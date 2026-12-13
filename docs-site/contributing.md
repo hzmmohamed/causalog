@@ -26,15 +26,15 @@ A code block whose info string is `ts example` is an example:
 
 ````md
 ```ts example
-import { Registry } from "graph-eventstore"
+import { Registry } from "causalog"
 
 export const registry = Registry.define({})
 ```
 ````
 
-`pnpm docs:examples` writes each one to `packages/graph-eventstore/examples/docs/<page>.<n>.ts` and runs
+`pnpm docs:examples` writes each one to `packages/causalog/examples/docs/<page>.<n>.ts` and runs
 `tsgo -p examples.tsconfig.json` over them. An example is a whole module: it imports what it uses, by the
-package's published name (`graph-eventstore`, `graph-eventstore/memory`, …), exactly as a reader would write it.
+package's published name (`causalog`, `causalog/memory`, …), exactly as a reader would write it.
 A block without the marker (plain `ts`) is not checked; use it for fragments.
 
 ## The guide's code is included, and run

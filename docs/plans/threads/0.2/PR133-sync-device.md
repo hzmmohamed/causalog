@@ -9,7 +9,7 @@
 **Wave:** 5 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR141](PR141-alias-table.md), [PR142](PR142-backup-watermark.md), [PR143](PR143-sync-benchmarks.md), [PR147](PR147-evolution-law.md), [PR148](PR148-sync-convergence.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,15 +19,15 @@ The device's sync worker tells the truth and never spins: retryable verdicts bac
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- In the sync code (in `packages/graph-eventstore-sync/` since PR132; the file names below are as PR132 left them, under its `protocol/`, `hub/` and `device/` folders): `SyncClient.ts`: `WorkerConfig { batchSize, maxEventsPerBatch, concurrency, idleInterval }` (`concurrency` never read), `SyncHealth`, `backoffFor(failures) = min(30_000, 2_000 * 2 ** min(failures-1, 4))`, `PushCycle = Idle | Sent | Unreachable`, `pushOnce` (a `nextBatch` error is logged and treated as none: the dishonest idle), `DrainStop = "DONE" | "UNREACHABLE" | "DEADLINE"`, `drainPending`, `SyncWorkerLive`; `Date.now()` near the old `:542`, `:607`, `:625`.
+- In the sync code (in `packages/sync/` since PR132; the file names below are as PR132 left them, under its `protocol/`, `hub/` and `device/` folders): `SyncClient.ts`: `WorkerConfig { batchSize, maxEventsPerBatch, concurrency, idleInterval }` (`concurrency` never read), `SyncHealth`, `backoffFor(failures) = min(30_000, 2_000 * 2 ** min(failures-1, 4))`, `PushCycle = Idle | Sent | Unreachable`, `pushOnce` (a `nextBatch` error is logged and treated as none: the dishonest idle), `DrainStop = "DONE" | "UNREACHABLE" | "DEADLINE"`, `drainPending`, `SyncWorkerLive`; `Date.now()` near the old `:542`, `:607`, `:625`.
 - `PushScheduler.ts`: `PushSettings { activeSurvey, liveLocation, backlogInBackground }` and `StandingScope { descriptor, kind: "activeSurvey" | "liveLocation" }` (application names in the library); `PushSelector` declared and unused; `make(origin, config)`; a scoped descriptor dies ("no store selects pending chains by scope", the old `PushScheduler.ts:306`).
-- `SyncOutcome = { _tag: "Synced" }` (`packages/graph-eventstore/src/SyncPorts.ts:379`); `recordSyncOutcome(eventIds, outcome)` on every store (memory `EventStoreMemory.ts:1057`; Postgres wires it to `markEventsSynced` ignoring the outcome, `packages/graph-eventstore-postgres/src/Store.ts:111`–`:116`; SQLite `Store.ts:96`–`:101`; key-value from PR123).
+- `SyncOutcome = { _tag: "Synced" }` (`packages/causalog/src/SyncPorts.ts:379`); `recordSyncOutcome(eventIds, outcome)` on every store (memory `EventStoreMemory.ts:1057`; Postgres wires it to `markEventsSynced` ignoring the outcome, `packages/postgres/src/Store.ts:111`–`:116`; SQLite `Store.ts:96`–`:101`; key-value from PR123).
 - PR122's per-event verdicts (`admitted`, `quarantined`, `refused`) and the hub commit token; PR128's `Hub` port.
 - Round 2 (R2A-31): a chain refused or quarantined at admission is shown in `syncProgress` with its reason and is never re-offered forever.
 
 ### Builds on
 
-- **PR132** (T44b): The workspace package `graph-eventstore-sync`; the legacy sync code goes.
+- **PR132** (T44b): The workspace package `@causalog/sync`; the legacy sync code goes.
 
 ## Todos covered
 
@@ -87,7 +87,7 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 ## Done when
 
-- The tests above; `grep -rn "Date.now()\|activeSurvey\|liveLocation" packages/graph-eventstore-sync/src` finds nothing.
+- The tests above; `grep -rn "Date.now()\|activeSurvey\|liveLocation" packages/sync/src` finds nothing.
 - Plan: "Done in PR133" under T13.
 
 **Commands:**
@@ -102,7 +102,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/device/{SyncClient,PushScheduler}.ts`, `packages/graph-eventstore/src/{SyncPorts,EventStoreMemory,PendingChains}.ts`, the store packages' sync files, conformance `pendingChainsContract`, tests.
+`packages/sync/src/device/{SyncClient,PushScheduler}.ts`, `packages/causalog/src/{SyncPorts,EventStoreMemory,PendingChains}.ts`, the store packages' sync files, conformance `pendingChainsContract`, tests.
 
 ## Risks and defaults
 

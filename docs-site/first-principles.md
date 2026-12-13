@@ -5,10 +5,10 @@ description: Where the library's idea comes from, the articles it started from, 
 
 # Event sourcing from first principles
 
-This page explains the idea behind graph-eventstore from the ground up, summarises the articles it started from,
+This page explains the idea behind causalog from the ground up, summarises the articles it started from,
 and then writes one business rule three ways: with aggregates, with dynamic consistency boundaries, and with this
 library. The running example is the shipping company in
-[`examples/company`](https://github.com/hzmmohamed/graph-eventstore/tree/main/examples/company), the same model the
+[`examples/company`](https://github.com/hzmmohamed/causalog/tree/main/examples/company), the same model the
 [demo](/demo) runs.
 
 [[toc]]
@@ -208,11 +208,11 @@ its id is the hash of its tag, payload, time and its parents' ids ([event ids](/
 </figure>
 
 The rule, as the company model writes it (trimmed to the three events it needs; the full model is
-[`examples/company/src/Company.ts`](https://github.com/hzmmohamed/graph-eventstore/blob/main/examples/company/src/Company.ts)):
+[`examples/company/src/Company.ts`](https://github.com/hzmmohamed/causalog/blob/main/examples/company/src/Company.ts)):
 
 ```ts example
 import { Schema as S } from "effect"
-import { Model, Registry } from "graph-eventstore"
+import { Model, Registry } from "causalog"
 
 export const shipping = Registry.define({
 	Org: {

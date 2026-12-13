@@ -1,6 +1,6 @@
 ---
 title: Demo
-description: A day at a shipping company's depot, run in your browser on graph-eventstore's memory store.
+description: A day at a shipping company's depot, run in your browser on causalog's memory store.
 layout: page
 sidebar: false
 aside: false

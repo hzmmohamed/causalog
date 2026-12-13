@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 A store typed by its registry once (T30, DR-03). `EventStore.for(registry)`, `EventStoreReader.for(registry)` and `EventStoreWriter.for(registry)` give the store's own instance typed by `registry` (`EventStoreShape<Reg>`, new export), so `store.getById(id, "BookAdded")`, `store.append(chain)`, `store.captureContext(filters)`, `store.subscribe(filter)`, `store.query(filter)` and `store.count(filter)` infer from the store and no store method takes a type argument any more. `yield* EventStore` still gives the store untyped (`EventStoreShape<SealedEventRegistry>`). `for` checks that the store's registry declares every event of `registry` with the same definition (the registry itself, its `.seal()`, or a module merged into it); otherwise it dies with the new defect `StoreRegistryMismatch`.

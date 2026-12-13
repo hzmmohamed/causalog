@@ -9,7 +9,7 @@
 **Wave:** 3 · **Size:** M+ (1½ d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -82,7 +82,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{EventRegistry,RegistryDefine,Registry,Event,AppendPlan,Replication}.ts`, the store packages' append and replicated-insert paths, tests.
+`packages/causalog/src/{EventRegistry,RegistryDefine,Registry,Event,AppendPlan,Replication}.ts`, the store packages' append and replicated-insert paths, tests.
 
 ## Risks and defaults
 

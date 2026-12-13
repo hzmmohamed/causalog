@@ -1,28 +1,28 @@
-# PR114: The key-value store, rebuilt on the 0.1 contract, as the package `graph-eventstore-kv`
+# PR114: The key-value store, rebuilt on the 0.1 contract, as the package `@causalog/kv`
 
-**PR title:** `feat(kv): graph-eventstore-kv, the key-value store on the 0.1 contract with atomic chains (T31, first half)`  
+**PR title:** `feat(kv): @causalog/kv, the key-value store on the 0.1 contract with atomic chains (T31, first half)`  
 **Branch:** `pr/114-kv-store-package`  
 **Todos:** T31 (first half)  
 **Depends on:** nothing in 0.2 (every 0.1 dependency has merged)  
 **Wave:** 1 · **Size:** L (2 d)  
 **Unblocks:** [PR123](PR123-kv-sync-ports.md), [PR124](PR124-kv-positions.md), [PR125](PR125-unknown-tags-kept.md), [PR135](PR135-chain-one-transaction.md), [PR141](PR141-alias-table.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
-Bring the key-value store back, rebuilt on the 0.1 store contract (not restored as it was), as its own workspace package `packages/graph-eventstore-kv`, passing `graph-eventstore-testing`'s conformance suite, with a chain written in one `setMany` so a failed write leaves nothing.
+Bring the key-value store back, rebuilt on the 0.1 store contract (not restored as it was), as its own workspace package `packages/kv`, passing `@causalog/testing`'s conformance suite, with a chain written in one `setMany` so a failed write leaves nothing.
 
 ## Context: what exists today
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- KV00 (PR03, `docs/plans/threads/0.1/PR03-kv-out-of-build.md`) deleted the store; the old code is in git history: `git show 6c4bf00^:packages/graph-eventstore/src/GraphEventStoreClientKV.ts` (2,264 lines), and likewise `ListenableKeyValueStore.ts`, `ListenableKeyValueStoreMemory.ts`, `KVStoreMetrics.ts`, `kv.ts`, `test/KVGraphEventStore.test.ts` (1,720 lines), `test/KVStoreMetrics.test.ts`, `test/ListenableKeyValueStore.test.ts`. Read it for the key layout and the commit-record rule; do not copy its shape: the contract changed under it (T18–T30).
-- What a store is today: `EventStoreShape` (`packages/graph-eventstore/src/EventStore.ts:254`): `registry`, `layout: StoreLayout`, `append(chain, options?)`, `subscribe(filter, options?)`, `getById`, `captureContext(filters, options?)`, `query` (four overloads), `count`; capabilities `Sequenced` (`head { current, changes }`, optional `unregisteredTagsBetween`, `readRange`) and `Prunable` (`deleteEvents(eventIds)`) in `StoreCapabilities.ts:80`, `:118`; `storeLayer` (`StoreCapabilities.ts:204`) builds a store's Layer from one instance.
-- The model to follow is the SQLite package: `packages/graph-eventstore-sqlite/src/` (`Layers.ts`, `Store.ts`, `SyncColumns.ts`, the migrations); it imports shared machinery from `graph-eventstore/internal` (`AppendPlan`, `ChainResolution`, `EventDeletion`, `PendingChains`, `Replication`, `LocalOnly`, `Migrations`).
-- The memory store `packages/graph-eventstore/src/EventStoreMemory.ts` is the reference for semantics; `MemoryLayer.ts:15` shows the layer signature: `layer(registry, options?: LocalOnlyOptions)`.
-- Conformance: `runConformance(name, layer, capabilities, …)` (`packages/graph-eventstore-testing/src/conformance/index.ts:112`), skips derived from the layer's capability type; the store packages each call it from their tests.
-- `packages/graph-eventstore/src/StreamState.ts:75` holds `StreamStateKV`, inlined there when the store left (its doc says 0.2 rebuilds the store); `makeKVStreamStateStore` (`:496`).
+- KV00 (PR03, `docs/plans/threads/0.1/PR03-kv-out-of-build.md`) deleted the store; the old code is in git history: `git show 6c4bf00^:packages/causalog/src/GraphEventStoreClientKV.ts` (2,264 lines), and likewise `ListenableKeyValueStore.ts`, `ListenableKeyValueStoreMemory.ts`, `KVStoreMetrics.ts`, `kv.ts`, `test/KVGraphEventStore.test.ts` (1,720 lines), `test/KVStoreMetrics.test.ts`, `test/ListenableKeyValueStore.test.ts`. Read it for the key layout and the commit-record rule; do not copy its shape: the contract changed under it (T18–T30).
+- What a store is today: `EventStoreShape` (`packages/causalog/src/EventStore.ts:254`): `registry`, `layout: StoreLayout`, `append(chain, options?)`, `subscribe(filter, options?)`, `getById`, `captureContext(filters, options?)`, `query` (four overloads), `count`; capabilities `Sequenced` (`head { current, changes }`, optional `unregisteredTagsBetween`, `readRange`) and `Prunable` (`deleteEvents(eventIds)`) in `StoreCapabilities.ts:80`, `:118`; `storeLayer` (`StoreCapabilities.ts:204`) builds a store's Layer from one instance.
+- The model to follow is the SQLite package: `packages/sqlite/src/` (`Layers.ts`, `Store.ts`, `SyncColumns.ts`, the migrations); it imports shared machinery from `causalog/internal` (`AppendPlan`, `ChainResolution`, `EventDeletion`, `PendingChains`, `Replication`, `LocalOnly`, `Migrations`).
+- The memory store `packages/causalog/src/EventStoreMemory.ts` is the reference for semantics; `MemoryLayer.ts:15` shows the layer signature: `layer(registry, options?: LocalOnlyOptions)`.
+- Conformance: `runConformance(name, layer, capabilities, …)` (`packages/testing/src/conformance/index.ts:112`), skips derived from the layer's capability type; the store packages each call it from their tests.
+- `packages/causalog/src/StreamState.ts:75` holds `StreamStateKV`, inlined there when the store left (its doc says 0.2 rebuilds the store); `makeKVStreamStateStore` (`:496`).
 
 ## Todos covered
 
@@ -66,7 +66,7 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 **In:**
 
-- `packages/graph-eventstore-kv/` with `package.json` (name `graph-eventstore-kv`, `effect` and `graph-eventstore` as peers like the SQLite package, no driver), `tsup.config.ts`, `tsconfig.json`, `tsconfig.build.json`, `vitest.config.ts`, `README.md`, `LICENSE`; added to the workspace and to the API report, dist-smoke and pack-smoke scripts as the SQLite package is.
+- `packages/kv/` with `package.json` (name `@causalog/kv`, `effect` and `causalog` as peers like the SQLite package, no driver), `tsup.config.ts`, `tsconfig.json`, `tsconfig.build.json`, `vitest.config.ts`, `README.md`, `LICENSE`; added to the workspace and to the API report, dist-smoke and pack-smoke scripts as the SQLite package is.
 - `ListenableKeyValueStore` port (get, set, `setMany(entries)`, delete, keys by prefix, a change listener), with `setMany` optional; a memory backing `ListenableKeyValueStore.memory()`.
 - The store: layout (keys and the index), append through the shared append plan with a chain written in **one** `setMany` (parents-first single writes when the backing has none, the doc saying a failure then leaves a valid prefix), `getById`, `query`, `count`, `subscribe`, `captureContext`, `Sequenced` (`head`), `Prunable` (`deleteEvents`, writing descendants first: `EventDeletion.descendantsFirst`), undecodable rows reported through `onUndecodable` like the other stores, a layout version in a meta key and `StoreLayoutTooNew`.
 - `Kv.layer(registry, { store, ...LocalOnlyOptions })` providing `EventStore`, reader, writer, `Sequenced`, `Prunable` and `SyncInbox` (replicated insert); `SyncQueue` and `SyncStatus` are PR123's (until then the layer does not provide them, and the conformance suite skips their contracts by type).
@@ -83,9 +83,9 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 ## Done when
 
-- `pnpm --filter graph-eventstore-kv test` runs `runConformance` against `Kv.layer` over the memory backing: green, with skips only from the capability type and `it.fails("T27d")` marks.
+- `pnpm --filter @causalog/kv test` runs `runConformance` against `Kv.layer` over the memory backing: green, with skips only from the capability type and `it.fails("T27d")` marks.
 - A test with a backing that fails on the third write of a chain shows nothing written (with `setMany`), and a valid prefix without it.
-- The package builds, packs (`pnpm pack-smoke`) and has an API report; the root entry of `graph-eventstore` does not import it.
+- The package builds, packs (`pnpm pack-smoke`) and has an API report; the root entry of `causalog` does not import it.
 - `docs/architecture/module-restructure.html` shows the new package if it lists packages.
 
 **Commands:**
@@ -100,13 +100,13 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-kv/**` (new), `pnpm-workspace.yaml` (if it lists packages), root `package.json` scripts that enumerate packages, `scripts/api-report.ts`/`dist-smoke.ts`/`pack-smoke.ts` lists, `api/graph-eventstore-kv.api.md`, `docs/plans/2026-12-11-rebuild-plan.md` (T31, T44b).
+`packages/kv/**` (new), `pnpm-workspace.yaml` (if it lists packages), root `package.json` scripts that enumerate packages, `scripts/api-report.ts`/`dist-smoke.ts`/`pack-smoke.ts` lists, `api/causalog-kv.api.md`, `docs/plans/2026-12-11-rebuild-plan.md` (T31, T44b).
 
 ## Risks and defaults
 
-- Built as a package from the start, not in `packages/graph-eventstore/src` first (the plan's T44b entry was amended for it on 2026-12-13).
+- Built as a package from the start, not in `packages/causalog/src` first (the plan's T44b entry was amended for it on 2026-12-13).
 - Risk: the old key layout tempts a port. The contract is the spec; the old file is a source of edge cases (crash between keys, index rebuild), not of structure.
-- If `storeLayer` or `allSyncPorts` in `graph-eventstore/internal` cannot express "inbox only", add the smallest option there and say so (the Postgres package has `{ queue: false, inbox: true, status: true }` already: `packages/graph-eventstore-postgres/src/Layers.ts:33`).
+- If `storeLayer` or `allSyncPorts` in `causalog/internal` cannot express "inbox only", add the smallest option there and say so (the Postgres package has `{ queue: false, inbox: true, status: true }` already: `packages/postgres/src/Layers.ts:33`).
 
 ## Working rules
 
