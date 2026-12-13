@@ -463,6 +463,278 @@
 				}
 			}
 		},
+		"/queries/LoansOf/watch": {
+			"get": {
+				"tags": [
+					"queries"
+				],
+				"operationId": "queries.LoansOf.watch",
+				"parameters": [
+					{
+						"name": "params",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"required": false
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"required": false
+					},
+					{
+						"name": "from",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"required": false
+					}
+				],
+				"security": [],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"event": {
+											"type": "string"
+										},
+										"data": {
+											"type": "string",
+											"contentMediaType": "application/json",
+											"contentSchema": {
+												"type": "object",
+												"properties": {
+													"value": {},
+													"frontier": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"value",
+													"frontier"
+												],
+												"additionalProperties": false
+											}
+										}
+									},
+									"required": [
+										"id",
+										"event",
+										"data"
+									],
+									"additionalProperties": false
+								},
+								"x-effect-stream": {
+									"encoding": "sse",
+									"causeSchema": {
+										"type": "array",
+										"items": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"_tag": {
+															"type": "string",
+															"enum": [
+																"Fail"
+															]
+														},
+														"error": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"PersistedStorageError"
+																			]
+																		},
+																		"message": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"cause": {
+																			"anyOf": [
+																				{},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"PositionAhead"
+																			]
+																		},
+																		"position": {
+																			"type": "string"
+																		},
+																		"head": {
+																			"type": "string"
+																		}
+																	},
+																	"required": [
+																		"_tag",
+																		"position",
+																		"head"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"PositionFromAnotherInstance"
+																			]
+																		},
+																		"storeInstance": {
+																			"type": "string"
+																		},
+																		"positionInstance": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag",
+																		"storeInstance"
+																	],
+																	"additionalProperties": false
+																}
+															]
+														}
+													},
+													"required": [
+														"_tag",
+														"error"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "object",
+													"properties": {
+														"_tag": {
+															"type": "string",
+															"enum": [
+																"Die"
+															]
+														},
+														"defect": {}
+													},
+													"required": [
+														"_tag",
+														"defect"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "object",
+													"properties": {
+														"_tag": {
+															"type": "string",
+															"enum": [
+																"Interrupt"
+															]
+														},
+														"fiberId": {
+															"anyOf": [
+																{
+																	"type": "number"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													},
+													"required": [
+														"_tag",
+														"fiberId"
+													],
+													"additionalProperties": false
+												}
+											]
+										}
+									},
+									"errorSchema": {
+										"anyOf": [
+											{
+												"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/PositionAheadEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/PositionFromAnotherInstanceEncoded"
+											}
+										]
+									},
+									"failureEvent": "effect/http-api/stream/failure"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "InvalidInput",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InvalidInputEncoded"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "PersistedStorageError",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+								}
+							}
+						}
+					}
+				},
+				"description": "Watch LoansOf: its answers as Server-Sent Events, one each time they change. How many times a book was loaned."
+			}
+		},
 		"/queries/Titles": {
 			"post": {
 				"tags": [
@@ -528,6 +800,278 @@
 					"required": true
 				}
 			}
+		},
+		"/queries/Titles/watch": {
+			"get": {
+				"tags": [
+					"queries"
+				],
+				"operationId": "queries.Titles.watch",
+				"parameters": [
+					{
+						"name": "params",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"required": false
+					},
+					{
+						"name": "after",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"required": false
+					},
+					{
+						"name": "from",
+						"in": "query",
+						"schema": {
+							"type": "string"
+						},
+						"required": false
+					}
+				],
+				"security": [],
+				"responses": {
+					"200": {
+						"description": "Success",
+						"content": {
+							"text/event-stream": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										},
+										"event": {
+											"type": "string"
+										},
+										"data": {
+											"type": "string",
+											"contentMediaType": "application/json",
+											"contentSchema": {
+												"type": "object",
+												"properties": {
+													"value": {},
+													"frontier": {
+														"type": "string"
+													}
+												},
+												"required": [
+													"value",
+													"frontier"
+												],
+												"additionalProperties": false
+											}
+										}
+									},
+									"required": [
+										"id",
+										"event",
+										"data"
+									],
+									"additionalProperties": false
+								},
+								"x-effect-stream": {
+									"encoding": "sse",
+									"causeSchema": {
+										"type": "array",
+										"items": {
+											"anyOf": [
+												{
+													"type": "object",
+													"properties": {
+														"_tag": {
+															"type": "string",
+															"enum": [
+																"Fail"
+															]
+														},
+														"error": {
+															"anyOf": [
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"PersistedStorageError"
+																			]
+																		},
+																		"message": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"cause": {
+																			"anyOf": [
+																				{},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"PositionAhead"
+																			]
+																		},
+																		"position": {
+																			"type": "string"
+																		},
+																		"head": {
+																			"type": "string"
+																		}
+																	},
+																	"required": [
+																		"_tag",
+																		"position",
+																		"head"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"PositionFromAnotherInstance"
+																			]
+																		},
+																		"storeInstance": {
+																			"type": "string"
+																		},
+																		"positionInstance": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag",
+																		"storeInstance"
+																	],
+																	"additionalProperties": false
+																}
+															]
+														}
+													},
+													"required": [
+														"_tag",
+														"error"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "object",
+													"properties": {
+														"_tag": {
+															"type": "string",
+															"enum": [
+																"Die"
+															]
+														},
+														"defect": {}
+													},
+													"required": [
+														"_tag",
+														"defect"
+													],
+													"additionalProperties": false
+												},
+												{
+													"type": "object",
+													"properties": {
+														"_tag": {
+															"type": "string",
+															"enum": [
+																"Interrupt"
+															]
+														},
+														"fiberId": {
+															"anyOf": [
+																{
+																	"type": "number"
+																},
+																{
+																	"type": "null"
+																}
+															]
+														}
+													},
+													"required": [
+														"_tag",
+														"fiberId"
+													],
+													"additionalProperties": false
+												}
+											]
+										}
+									},
+									"errorSchema": {
+										"anyOf": [
+											{
+												"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/PositionAheadEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/PositionFromAnotherInstanceEncoded"
+											}
+										]
+									},
+									"failureEvent": "effect/http-api/stream/failure"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "InvalidInput",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InvalidInputEncoded"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "PersistedStorageError",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+								}
+							}
+						}
+					}
+				},
+				"description": "Watch Titles: its answers as Server-Sent Events, one each time they change. Every book's title, in the order they were added."
+			}
 		}
 	},
 	"components": {
@@ -581,6 +1125,58 @@
 				"required": [
 					"_tag",
 					"message"
+				],
+				"additionalProperties": false
+			},
+			"PositionFromAnotherInstanceEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"PositionFromAnotherInstance"
+						]
+					},
+					"storeInstance": {
+						"type": "string"
+					},
+					"positionInstance": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"_tag",
+					"storeInstance"
+				],
+				"additionalProperties": false
+			},
+			"PositionAheadEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"PositionAhead"
+						]
+					},
+					"position": {
+						"type": "string"
+					},
+					"head": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"_tag",
+					"position",
+					"head"
 				],
 				"additionalProperties": false
 			},

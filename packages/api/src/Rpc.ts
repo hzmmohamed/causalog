@@ -16,9 +16,18 @@
  * value and its frontier. A query carries no schema for its answer yet, so the
  * answer travels as it is: over HTTP it must be a JSON value.
  *
+ * Each exposed query also has a watch procedure, `<name>.watch` (U03): a
+ * stream of answers (`Queries.watch`), the first at the store's head, then one
+ * each time an append changes what the query reads. It takes the query's
+ * parameters as `params`, with `after` (a commit token's position:
+ * read-your-writes) and `from` (the frontier of the last answer the caller
+ * holds: resume). Its stream fails with `PersistedStorageError`, or
+ * `PositionAhead` / `PositionFromAnotherInstance` (409) for a position the
+ * store refuses.
+ *
  * @module
  */
-import { Effect, Result, Schema as S } from "effect"
+import { Effect, Result, Schema as S, Stream } from "effect"
 import { Rpc } from "effect/rpc"
 import {
 	ChainExecutionError,
@@ -28,6 +37,8 @@ import {
 } from "causalog"
 import {
 	Position,
+	PositionAhead,
+	PositionFromAnotherInstance,
 } from "causalog/store"
 import {
 	ErrorCatalogue,
@@ -40,6 +51,7 @@ import type {
 	ErrorsOf,
 	EventStore,
 } from "causalog"
+import type { RpcSchema } from "effect/rpc"
 import type {
 	EventStoreReader,
 } from "causalog/store"
@@ -145,6 +157,30 @@ export type QueryRpc<Q extends AnyQuery> = Rpc.Rpc<
 	S.Codec<PersistedStorageError, unknown>
 >
 
+/** The name of query `N`'s watch procedure. */
+export type WatchName<N extends string> = `${N}.watch`
+
+/** What a watch takes: the query's parameters, and where its answers start. */
+export interface WatchPayload<P> {
+	/** The query's parameters. */
+	readonly params: P
+	/** Read-your-writes: a commit token's position; every answer includes the writes it names. */
+	readonly after?: Position | undefined
+	/** Resume: the frontier of the last answer the caller holds; the first answer waits for a change after it. */
+	readonly from?: Position | undefined
+}
+
+/** How a watch's stream fails. */
+export type WatchError = PersistedStorageError | PositionAhead | PositionFromAnotherInstance
+
+/** The watch procedure of query `Q`: its parameters in, a stream of its answers out. */
+export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
+	WatchName<Q["name"]>,
+	Typed<WatchPayload<ParamsOf<Q>>>,
+	RpcSchema.Stream<S.Codec<Queries.Answer<AnswerOf<Q>>, unknown>, S.Codec<WatchError, unknown>>,
+	typeof S.Never
+>
+
 // --- Procedures ---
 
 /** How a command fails on the wire: the catalogue's tags it can answer with. */
@@ -187,6 +223,25 @@ export const queryRpc = (query: AnyQuery): Rpc.Any =>
 		payload: query.params,
 		success: querySuccess,
 		error: PersistedStorageError,
+	})
+
+/** The name of a query's watch procedure: `<name>.watch`. */
+export const watchName = <N extends string>(name: N): WatchName<N> => `${name}.watch`
+
+/** How a watch's stream fails on the wire. */
+export const watchFailure = S.Union([PersistedStorageError, PositionAhead, PositionFromAnotherInstance])
+
+/** What a query's watch takes on the wire: its parameters, and `after` / `from` positions. */
+export const watchPayload = (query: AnyQuery) =>
+	S.Struct({ params: query.params, after: S.optional(Position), from: S.optional(Position) })
+
+/** The watch procedure of a query (runtime; `QueryWatchRpc` is its type). */
+export const queryWatchRpc = (query: AnyQuery): Rpc.Any =>
+	Rpc.make(watchName(query.name), {
+		payload: watchPayload(query),
+		success: querySuccess,
+		error: watchFailure,
+		stream: true,
 	})
 
 // --- Handlers ---
@@ -236,3 +291,25 @@ export const queryHandler =
 			Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)),
 			withoutDefectDetail
 		)
+
+/** `withoutDefectDetail` for a stream: a defect is logged and reaches the caller with no detail. */
+export const streamWithoutDefectDetail = <A, E, R>(self: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
+	Stream.catchDefect(self, (defect) =>
+		Stream.fromEffect(
+			Effect.logError("@causalog/api: a procedure died", defect).pipe(Effect.andThen(Effect.die("Internal error")))
+		)
+	)
+
+/** Watches a query for its watch procedure: its answers as they change. */
+export const watchHandler =
+	(query: AnyQuery) =>
+	(payload: unknown): Stream.Stream<unknown, WatchError, EventStoreReader> => {
+		const { params, after, from } = payload as WatchPayload<unknown>
+		return Queries.watch(query as never, params as never, {
+			...(after === undefined ? {} : { after: { position: after } }),
+			...(from === undefined ? {} : { from }),
+		}).pipe(
+			Stream.catchTag("PersistedStorageError", () => Stream.fail(storageUnavailable())),
+			streamWithoutDefectDetail
+		)
+	}

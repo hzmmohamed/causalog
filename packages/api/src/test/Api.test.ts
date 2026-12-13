@@ -2,7 +2,7 @@
 // procedures run commands and answer queries; a refusal arrives as its error
 // catalogue tag, in process and over the `fetch` that serves the group.
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Queue, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient, RpcClientError, RpcSerialization, RpcTest } from "effect/rpc"
 import { Queries } from "causalog"
@@ -39,6 +39,32 @@ const scenario = (client: Client) =>
 		}
 	})
 
+/**
+ * A watch through a client of the group (U03): the answer at the head, none
+ * for an append the query does not read, one for a loan; then resumed from
+ * the first answer's frontier, it answers the loan at once.
+ */
+const watchScenario = (client: Client) =>
+	Effect.gen(function* () {
+		const { book, member } = (yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })).ids
+		const answers = yield* Stream.toQueue(client["LoansOf.watch"]({ params: { book } }), { capacity: "unbounded" })
+		const first = yield* Queue.take(answers)
+		expect(first.value).toBe(0)
+		yield* client.AddBook({ title: "Metis", member: "Tom" })
+		const loaned = yield* client.LoanBook({ book, member })
+		expect(yield* Queue.take(answers)).toEqual({ value: 1, frontier: loaned.position })
+		const [resumed] = yield* client["LoansOf.watch"]({ params: { book }, from: first.frontier }).pipe(
+			Stream.take(1),
+			Stream.runCollect
+		)
+		expect(resumed).toEqual({ value: 1, frontier: loaned.position })
+		const [afterToken] = yield* client["LoansOf.watch"]({ params: { book }, after: loaned.position }).pipe(
+			Stream.take(1),
+			Stream.runCollect
+		)
+		expect(afterToken!.value).toBe(1)
+	})
+
 const expectScenario = (result: Effect.Success<ReturnType<typeof scenario>>) => {
 	expect(result.added).toEqual({ ids: 2, inserted: 2 })
 	expect(result.loaned.ids).toBe(1)
@@ -58,7 +84,7 @@ const expectScenario = (result: Effect.Success<ReturnType<typeof scenario>>) => 
 describe("Api.make (U01)", () => {
 	it("exposes only the definitions it is given, under their names", () => {
 		const procedures = [...LibraryApi.group.requests.keys()]
-		expect(procedures).toEqual(["AddBook", "LoanBook", "LoansOf", "Titles"])
+		expect(procedures).toEqual(["AddBook", "LoanBook", "LoansOf", "Titles", "LoansOf.watch", "Titles.watch"])
 		expect(procedures).not.toContain("ReturnBook")
 		expect(LibraryApi.exposed).toEqual({
 			commands: ["AddBook", "LoanBook"],
@@ -112,6 +138,16 @@ describe("Api.make (U01)", () => {
 		)
 	)
 
+	it.effect("in process: a query's watch streams its answers as they change (U03)", () =>
+		Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(LibraryApi.group)
+			yield* watchScenario(client)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+		)
+	)
+
 	it.effect("LoanBook's rule is a condition on OpenLoans, and the same query runs alone (Q04)", () =>
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(LibraryApi.group)
@@ -138,7 +174,7 @@ describe("Api.make (U01)", () => {
 			const client = yield* RpcClient.make(LibraryApi.group).pipe(
 				Effect.provide(
 					RpcClient.layerProtocolHttp({ url: "http://library.test/rpc" }).pipe(
-						Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
+						Layer.provide([FetchHttpClient.layer, RpcSerialization.layerNdjson])
 					)
 				)
 			)
@@ -146,6 +182,23 @@ describe("Api.make (U01)", () => {
 			expectScenario(result)
 			// The refusal crossed the wire as tagged JSON and decoded to its class.
 			expect(result.refused.constructor.name).toBe("RequirementFailed")
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("over HTTP: a query's watch streams the same answers (U03)", () =>
+		Effect.gen(function* () {
+			const web = Api.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
+			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+			const viaHandler = ((input: RequestInfo | URL, init?: RequestInit) =>
+				web.fetch(new Request(input, init))) as typeof globalThis.fetch
+			const client = yield* RpcClient.make(LibraryApi.group).pipe(
+				Effect.provide(
+					RpcClient.layerProtocolHttp({ url: "http://library.test/rpc" }).pipe(
+						Layer.provide([FetchHttpClient.layer, RpcSerialization.layerNdjson])
+					)
+				)
+			)
+			yield* watchScenario(client).pipe(Effect.provideService(FetchHttpClient.Fetch, viaHandler))
 		}).pipe(Effect.scoped)
 	)
 })

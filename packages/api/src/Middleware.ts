@@ -18,7 +18,7 @@
  *
  * @module
  */
-import { Effect } from "effect"
+import { Effect, Stream } from "effect"
 
 import { withoutDefectDetail } from "./Rpc.js"
 
@@ -47,6 +47,12 @@ export type RequestContext<P, R = never> = (request: Request) => Effect.Effect<C
  */
 export type Handler = (payload: unknown, request: Request) => Effect.Effect<unknown, unknown, unknown>
 
+/**
+ * A streaming procedure's handler (a query's watch) as the `Api` keeps it:
+ * its payload and the request in, a stream of answers out.
+ */
+export type StreamHandler = (payload: unknown, request: Request) => Stream.Stream<unknown, unknown, unknown>
+
 /** `handler` with the services `context` builds from each request provided to it. */
 export const provideRequestContext =
 	(handler: Handler, context: RequestContext<unknown, unknown>): Handler =>
@@ -54,4 +60,15 @@ export const provideRequestContext =
 		context(request).pipe(
 			withoutDefectDetail,
 			Effect.flatMap((services) => Effect.provideContext(handler(payload, request), services))
+		)
+
+/** A streaming `handler` with the services `context` builds from each request provided to it. */
+export const provideRequestContextStream =
+	(handler: StreamHandler, context: RequestContext<unknown, unknown>): StreamHandler =>
+	(payload, request) =>
+		Stream.unwrap(
+			context(request).pipe(
+				withoutDefectDetail,
+				Effect.map((services) => Stream.provideContext(handler(payload, request), services))
+			)
 		)

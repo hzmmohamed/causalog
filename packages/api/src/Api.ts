@@ -9,7 +9,8 @@
  *       expose: { commands: [LoanBook], queries: [OpenLoans] },
  *     })
  *
- *     LibraryApi.group      // an RpcGroup: one procedure per exposed command and query
+ *     LibraryApi.group      // an RpcGroup: one procedure per exposed command and query,
+ *                           // and a `<name>.watch` stream per exposed query (U03)
  *     LibraryApi.handlers   // the layer that runs them against the store
  *     Api.layerHttp(LibraryApi)                 // the group on a host's HttpRouter
  *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving it
@@ -26,11 +27,19 @@ import { Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 
-import { provideRequestContext } from "./Middleware.js"
-import { commandHandler, commandRpc, queryHandler, queryRpc } from "./Rpc.js"
+import { provideRequestContext, provideRequestContextStream } from "./Middleware.js"
+import {
+	commandHandler,
+	commandRpc,
+	queryHandler,
+	queryRpc,
+	queryWatchRpc,
+	watchHandler,
+	watchName,
+} from "./Rpc.js"
 
-import type { Handler, Request as RequestInfo, RequestContext } from "./Middleware.js"
-import type { CommandRpc, CommandServices, QueryRpc } from "./Rpc.js"
+import type { Handler, Request as RequestInfo, RequestContext, StreamHandler } from "./Middleware.js"
+import type { CommandRpc, CommandServices, QueryRpc, QueryWatchRpc } from "./Rpc.js"
 import type { Rpc } from "effect/rpc"
 import type { AnyQuery } from "./Rpc.js"
 import type { CommandName, EventStore, Model } from "causalog"
@@ -57,7 +66,10 @@ export interface Expose<Cs extends ReadonlyArray<{ readonly name: string }>, Qs 
 	readonly queries?: Qs
 }
 
-/** The procedures of an `Api` exposing commands `CN` of `CR` and queries `QN` of `Qs`. */
+/**
+ * The procedures of an `Api` exposing commands `CN` of `CR` and queries `QN`
+ * of `Qs`: one per command and query, and a watch per query.
+ */
 export type Rpcs<
 	CR,
 	Qs extends ReadonlyArray<AnyQuery>,
@@ -66,6 +78,7 @@ export type Rpcs<
 > =
 	| { readonly [N in CN]: CommandRpc<CR, N> }[CN]
 	| { readonly [N in QN]: QueryRpc<QueryOf<Qs, N>> }[QN]
+	| { readonly [N in QN]: QueryWatchRpc<QueryOf<Qs, N>> }[QN]
 
 /** The services the handlers of an `Api` need: the store and the exposed commands' own. */
 export type Services<CR, CN extends CommandName<CR>> =
@@ -101,6 +114,8 @@ export interface Api<
 	>
 	/** Each procedure's handler by name: what `handlers` serves and `clientInProcess` calls. */
 	readonly procedures: { readonly [name: string]: Handler }
+	/** Each exposed query's watch handler, by its procedure's name (`<name>.watch`). */
+	readonly watchers: { readonly [name: string]: StreamHandler }
 }
 
 /** Any `Api`. */
@@ -111,6 +126,7 @@ export interface Any {
 	readonly group: RpcGroup.RpcGroup<any>
 	readonly handlers: Layer.Layer<any, never, any>
 	readonly procedures: { readonly [name: string]: Handler }
+	readonly watchers: { readonly [name: string]: StreamHandler }
 }
 
 /**
@@ -124,7 +140,8 @@ export type Requirements<A extends Any> =
  * An `Api` exposing the given commands and queries of `model`, and only
  * those, by value: `expose: { commands: [LoanBook], queries: [OpenLoans] }`.
  * A definition the model does not hold (by name and identity), one given
- * twice, or a command and a query of the same name is a construction error.
+ * twice, or a command and a query of the same name (counting each query's
+ * `<name>.watch`) is a construction error.
  */
 export const make = <
 	M extends AnyModel,
@@ -139,7 +156,7 @@ export const make = <
 	const commandNames = commandsGiven.map((definition) => definition.name)
 	const queryNames = queriesGiven.map((query) => query.name)
 	const seen = new Set<string>()
-	for (const name of [...commandNames, ...queryNames]) {
+	for (const name of [...commandNames, ...queryNames, ...queryNames.map(watchName)]) {
 		if (seen.has(name)) throw new Error(`Api: "${name}" is exposed twice.`)
 		seen.add(name)
 	}
@@ -155,27 +172,39 @@ export const make = <
 		return query
 	})
 
-	const group = RpcGroup.make(...commands.map(commandRpc), ...queries.map(queryRpc))
+	const group = RpcGroup.make(
+		...commands.map(commandRpc),
+		...queries.map(queryRpc),
+		...queries.map(queryWatchRpc)
+	)
 	const procedures: Record<string, Handler> = Object.fromEntries([
 		...commands.map((definition) => [definition.name, commandHandler(definition)]),
 		...queries.map((query) => [query.name, queryHandler(query)]),
 	])
+	const watchers: Record<string, StreamHandler> = Object.fromEntries(
+		queries.map((query) => [watchName(query.name), watchHandler(query)])
+	)
 
 	return {
 		_tag: "Api",
 		model,
 		exposed: { commands: commandNames as never, queries: queryNames as never },
 		group: group as never,
-		handlers: handlersOf(group, procedures) as never,
+		handlers: handlersOf(group, procedures, watchers) as never,
 		procedures,
+		watchers,
 	}
 }
 
-/** The layer serving `procedures` as the handlers of `group`. */
-const handlersOf = (group: RpcGroup.RpcGroup<any>, procedures: Record<string, Handler>) =>
+/** The layer serving `procedures` and `watchers` as the handlers of `group`. */
+const handlersOf = (
+	group: RpcGroup.RpcGroup<any>,
+	procedures: Record<string, Handler>,
+	watchers: Record<string, StreamHandler>
+) =>
 	group.toLayer(
 		Object.fromEntries(
-			Object.entries(procedures).map(([name, handler]) => [
+			Object.entries({ ...procedures, ...watchers }).map(([name, handler]) => [
 				name,
 				(payload: unknown, options: { readonly headers: RequestInfo["headers"] }) =>
 					handler(payload, { procedure: name, headers: options.headers, payload }),
@@ -200,10 +229,17 @@ export const withRequestContext = <A extends Any, P, R = never>(
 			provideRequestContext(handler, context as RequestContext<unknown, unknown>),
 		])
 	)
+	const watchers: Record<string, StreamHandler> = Object.fromEntries(
+		Object.entries(api.watchers).map(([name, handler]) => [
+			name,
+			provideRequestContextStream(handler, context as RequestContext<unknown, unknown>),
+		])
+	)
 	return {
 		...api,
-		handlers: handlersOf(api.group as never, procedures) as never,
+		handlers: handlersOf(api.group as never, procedures, watchers) as never,
 		procedures,
+		watchers,
 	} as never
 }
 
@@ -219,7 +255,8 @@ export const defaultPath = "/rpc" as const
 
 /**
  * The `Api`'s RPC group on a host's `HttpRouter` at `path` (default `/rpc`),
- * over HTTP with JSON serialization, its handlers included: a host mounts it
+ * over HTTP with NDJSON serialization (framed, so a watch streams), its
+ * handlers included: a host mounts it
  * beside its other routes.
  */
 export const layerHttp = <A extends Any>(
@@ -230,7 +267,7 @@ export const layerHttp = <A extends Any>(
 		group: api.group as unknown as RpcGroup.RpcGroup<Rpc.Any>,
 		path: options?.path ?? defaultPath,
 		protocol: "http",
-	}).pipe(Layer.provide([api.handlers as unknown as Layer.Layer<never>, RpcSerialization.layerJson])) as never
+	}).pipe(Layer.provide([api.handlers as unknown as Layer.Layer<never>, RpcSerialization.layerNdjson])) as never
 
 /**
  * One web `fetch` serving the `Api` (`layerHttp` at `path`), its services
@@ -258,4 +295,4 @@ export const toWebHandler = <A extends Any, E>(
 export type RpcsOf<A extends Any> = A["group"] extends RpcGroup.RpcGroup<infer R> ? R : never
 
 export { clientHttp, clientInProcess, type ClientHttpOptions, type InProcessClient } from "./Client.js"
-export type { Request, RequestContext } from "./Middleware.js"
+export type { Request, RequestContext, StreamHandler } from "./Middleware.js"

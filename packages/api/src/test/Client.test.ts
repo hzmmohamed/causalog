@@ -3,7 +3,7 @@
 // refusal arrives as its catalogue tag; request-context middleware gives a
 // command that uses the `Actor` the value the request supplied.
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, Context, Effect, Exit } from "effect"
+import { Cause, Context, Effect, Exit, Stream } from "effect"
 import { Memory } from "causalog/memory"
 
 import { Api, httpStatusOf, InvalidInput } from "../index.js"
@@ -36,6 +36,9 @@ const scenario = (client: Client) =>
 		const joined = yield* client.JoinLibrary({})
 		const loans = yield* client.LoansOf({ book })
 		const titles = yield* client.Titles({})
+		// A watch's first answer is the one-shot answer at the same head (U03).
+		const [watched] = yield* client["LoansOf.watch"]({ params: { book } }).pipe(Stream.take(1), Stream.runCollect)
+		expect(watched).toEqual(loans)
 		return {
 			added: { ids: added.all.length, inserted: added.appended.length, reply: added.reply },
 			loaned: { ids: loaned.all.length, position: typeof loaned.position, reply: loaned.reply },

@@ -7,7 +7,7 @@ import { Api } from "../index.js"
 import { AddBook, library, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import type { InvalidInput, Refusal } from "../index.js"
-import type { Effect } from "effect"
+import type { Effect, Stream } from "effect"
 import type { RpcClient } from "effect/rpc"
 
 const LibraryApi = Api.make(library, {
@@ -34,7 +34,13 @@ expectTypeOf<Effect.Success<ReturnType<typeof client.Titles>>["value"]>().toEqua
 >()
 expectTypeOf<Effect.Success<ReturnType<typeof client.AddBook>>["ids"]["book"]>().toExtend<string>()
 
-expectTypeOf<keyof typeof client>().toEqualTypeOf<"AddBook" | "LoanBook" | "LoansOf" | "Titles">()
+expectTypeOf<keyof typeof client>().toEqualTypeOf<
+	"AddBook" | "LoanBook" | "LoansOf" | "Titles" | "LoansOf.watch" | "Titles.watch"
+>()
+// A query's watch: its parameters under `params`, a stream of its answers.
+const titles = client["Titles.watch"]({ params: {} })
+expectTypeOf<Stream.Success<typeof titles>["value"]>().toEqualTypeOf<ReadonlyArray<string>>()
+expectTypeOf<Parameters<typeof client["LoansOf.watch"]>[0]["params"]>().toEqualTypeOf<Parameters<typeof client.LoansOf>[0]>()
 
 // @ts-expect-error -- `expose` takes the definitions, not their names
 Api.make(library, { expose: { commands: ["AddBook"] } })
