@@ -29,6 +29,18 @@ export { isCanonicalValue, toWireEventId } from "../EventHash.js"
 export { coreOf, getByIdWithTag, queryOf } from "../EventStore.js"
 export type { AppendableChain, AppendError, AppendOptions } from "../EventStore.js"
 export type { FoldKind } from "../Fold.js"
+export {
+	compareCodePoints,
+	compareValues,
+	keyAlong,
+	runBatched,
+	stateOf,
+	tripleOf,
+	witnessOf,
+	type Triple,
+	type ReducerEvent,
+} from "../Reducer.js"
+export { keyPathSteps, planReducers, type ReducerPlan } from "../ReducerSql.js"
 export { describe as describeQuery } from "../Pattern.js"
 export * as Footprint from "../Footprint.js"
 export { leavesOf, lineageConditions, lineageIds } from "../FilterLeaves.js"

@@ -205,7 +205,7 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 					| ((params: ParamsType<P>) => F)
 					| { readonly template: (params: ParamsType<P>) => F }
 				/** Required: how they become the answer. */
-				readonly fold: (f: FoldKit<SourceEvent<Reg, F>>) => Fold<A, SourceEvent<Reg, F>>
+				readonly fold: (f: FoldKit<SourceEvent<Reg, F>, Reg["events"]>) => Fold<A, SourceEvent<Reg, F>>
 				/** The most events it may fold (`queries.md` §6); `Model.make` warns without one. */
 				readonly bound?: QueryBound
 			}

@@ -118,10 +118,12 @@ let nextIncarnation = 0
 
 /**
  * A process-local number per fold value. A query's fingerprint does not hash
- * its fold (a function), so two queries alike but for their fold would share a
- * fingerprint; the incarnation keeps their states apart. A fold whose
- * definition is data (the reducers, `reducers.md` §6.3) is hashed into the
- * fingerprint instead and could drop it, so that a store-kept cache serves
+ * a fold whose logic is a function (`list` of a function, `reduce`), so two
+ * queries alike but for their fold would share a fingerprint; the incarnation
+ * keeps their states apart, and makes the key one no other process can hit:
+ * such a fold's state is never kept beyond one process (DR-76). A fold whose
+ * description is data (a reducer, `list` of selectors) is hashed into the
+ * fingerprint instead, with no incarnation, so a store-kept cache serves
  * every process.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any fold
@@ -147,7 +149,7 @@ export const keyOf = (query: AnyQuery, params: unknown): Option.Option<string> =
 			hashCanonical({
 				foldCache: 1,
 				query: fingerprintOf(query),
-				fold: incarnationOf(query.fold),
+				fold: query.fold.spec === undefined ? incarnationOf(query.fold) : "spec",
 				params: encoded,
 			})
 		)

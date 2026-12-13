@@ -13,6 +13,7 @@ import {
 	EventStoreWriter,
 	projectLayer,
 	readerOf,
+	ReducerSql,
 	Sequenced,
 	StoreLayoutTooNew,
 	writerOf,
@@ -66,7 +67,12 @@ export const readerLayer = (
 	Layer.effectContext(
 		Effect.map(make(registry, options), (instance) =>
 			Context.make(EventStoreReader, readerOf(instance)).pipe(
-				Context.add(Sequenced, sequencedOf(instance))
+				Context.add(Sequenced, sequencedOf(instance)),
+				// Not in the layer's type: `Queries.run` looks for it.
+				(context) =>
+					instance.reducerSql === undefined
+						? context
+						: (Context.add(context, ReducerSql, instance.reducerSql) as typeof context)
 			)
 		)
 	)

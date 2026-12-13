@@ -12,6 +12,7 @@ import { Context, Effect, Layer } from "effect"
 
 import { EventStore, EventStoreReader, EventStoreWriter, coreOf, pickMembers, readerOf, writerOf } from "./EventStore.js"
 
+import { ReducerSql } from "./ReducerSql.js"
 import { SyncInbox, SyncQueue, SyncStatus } from "./SyncPorts.js"
 
 import type { Brand, Scope, Stream } from "effect"
@@ -174,8 +175,12 @@ export const syncStatusOf = (store: SyncStatus["Service"]): SyncStatus["Service"
 /** What a store that is sequenced and prunable builds: one object with every member. */
 export type SequencedPrunableInstance = EventStore["Service"] & Sequenced["Service"] & Prunable["Service"]
 
-/** What a store that is sequenced and prunable and implements the sync ports builds. */
-export type StoreInstance = SequencedPrunableInstance & SyncPortsInstance
+/**
+ * What a store that is sequenced and prunable and implements the sync ports
+ * builds; with `reducerSql`, its layer also provides {@link ReducerSql}.
+ */
+export type StoreInstance = SequencedPrunableInstance &
+	SyncPortsInstance & { readonly reducerSql?: ReducerSql["Service"] }
 
 /** The services the layer of a sequenced, prunable store provides. */
 export type SequencedPrunableServices =
@@ -216,6 +221,9 @@ export const storeLayer = <S extends SyncedStoreServices, E, R>(
 			if (ports.queue) context = Context.add(context, SyncQueue, syncQueueOf(instance))
 			if (ports.inbox) context = Context.add(context, SyncInbox, syncInboxOf(instance))
 			if (ports.status) context = Context.add(context, SyncStatus, syncStatusOf(instance))
+			// Not in `S`: `Queries.run` looks for it, and nothing requires it.
+			if (instance.reducerSql !== undefined)
+				context = Context.add(context, ReducerSql, instance.reducerSql) as Context.Context<SyncedStoreServices>
 			return context as Context.Context<S>
 		})
 	)

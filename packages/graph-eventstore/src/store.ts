@@ -41,6 +41,15 @@ export {
 
 // Capabilities a store may provide.
 export { Prunable, Sequenced } from "./StoreCapabilities.js"
+export {
+	ReducerSql,
+	type ReducerColumn,
+	type ReducerGroupKey,
+	type ReducerRow,
+	type ReducerSelect,
+	type ReducerStatement,
+	type ReducerValueKind,
+} from "./ReducerSql.js"
 export type {
 	RangeItem,
 	RangeRead,

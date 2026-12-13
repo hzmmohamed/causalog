@@ -22,6 +22,7 @@ import { makeSyncTables } from "./SyncTables.js"
 import { makeSubscribe, startLiveDelivery } from "./Subscribe.js"
 import { makeAppend } from "./Append.js"
 import { makeCaptureContext } from "./CaptureContext.js"
+import { makePostgresReducerSql } from "./ReducerSql.js"
 
 export const make = <Reg extends SealedEventRegistry>(
 	eventRegistry: Reg,
@@ -124,6 +125,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				unregisteredTagsBetween: reads.unregisteredTagsBetween,
 				getById: reads.getById,
 				captureContext,
+				reducerSql: makePostgresReducerSql(sql, table, compileFilter, instanceId),
 			}
 		})
 	)

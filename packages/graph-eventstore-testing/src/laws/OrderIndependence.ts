@@ -476,8 +476,12 @@ export interface QueryLawOptions<P, A>
 	readonly batchings?: boolean
 }
 
-/** The fold kinds that are order-independent by construction (`queries.md` §1). */
-export const byConstruction: ReadonlySet<FoldKind> = new Set(["exists", "count", "list"])
+/**
+ * The fold kinds that are order-independent by construction (`queries.md` §1):
+ * a reducer by its laws (`reducers.md` §3.1, §6.2), which the library's
+ * property tests check once per triple rather than per query.
+ */
+export const byConstruction: ReadonlySet<FoldKind> = new Set(["exists", "count", "list", "reducer"])
 
 /** Any query, whatever its registry (the law reads its fold and sources only). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
@@ -525,8 +529,8 @@ export const summarise = (checks: ReadonlyArray<Stats>): string => {
  * `Verify.orderIndependent(query, { registry })`: the query's fold gives the
  * same answer in every arrival order of generated histories. Fails with
  * {@link OrderDependence} (the two events, the answer either side of the
- * swap) on the first difference. `exists`, `count` and `list` folds are
- * order-independent by construction and are not run.
+ * swap) on the first difference. `exists`, `count`, `list` and reducer folds
+ * are order-independent by construction and are not run.
  */
 export const orderIndependent = <Q extends AnyQuery>(
 	query: Q,
