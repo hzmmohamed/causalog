@@ -268,7 +268,7 @@ export const FetchByFilterRequestSchema = S.Struct({
 export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 
 // ============================================================================
-// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §9)
+// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §8)
 // ============================================================================
 
 /**

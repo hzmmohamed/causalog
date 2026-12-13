@@ -80,7 +80,7 @@ export class EventSyncRpcs extends RpcGroup.make(
 		error: PersistedStorageError,
 	}),
 
-	/** Version 4: the hub's history rewrites after the device's alias-map version (`docs/spec/sync-protocol.md` §8). */
+	/** Version 4: the hub's history rewrites after the device's alias-map version (`docs/spec/sync-protocol.md` §15). */
 	Rpc.make("FetchAliases", {
 		payload: FetchAliasesRequestSchema,
 		success: FetchAliasesResponseSchema,
@@ -88,7 +88,7 @@ export class EventSyncRpcs extends RpcGroup.make(
 	}),
 
 	/**
-	 * Version 1 only (`docs/spec/sync-protocol.md` §9): removed in version 2.
+	 * Version 1 only (`docs/spec/sync-protocol.md` §8): removed in version 2.
 	 * Declared while version 3 is in the window, whose devices are told it
 	 * ended at version 1.
 	 */
