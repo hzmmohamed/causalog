@@ -22,11 +22,14 @@ import * as Tombstone from "../Tombstone.js"
 import {
 	checkKey,
 	columnsOf,
+	emptySql,
 	fail,
+	groupColumnsOf,
 	keyColumns,
 	primaryKey,
 	returning,
 	stampColumnsOf,
+	tombstonedPlan,
 	tupleEq,
 } from "./Statement.js"
 import type { EmitError, Rendered } from "./Statement.js"
@@ -50,6 +53,33 @@ const signatureOf = (u: CombinedUpsert): Signature => ({
 const newer = (model: TableModel, group: string, incoming: string, target: string) => {
 	const [at, event] = Arr.map(stampColumnsOf(model, group), quoteIdent)
 	return `(${incoming}.${at}, ${incoming}.${event} COLLATE "C") > (${target}.${at}, ${target}.${event} COLLATE "C")`
+}
+
+/**
+ * On a tombstoned table, a stamped group's write sets only the columns the
+ * group owns, and an insert part none of them (T36c): a delete resets exactly
+ * a group's columns, so a column outside them would outlive it.
+ */
+const checkGroupColumns = (model: TableModel, signature: Signature): Result.Result<void, EmitError> => {
+	const stray = [
+		...signature.groups
+			.filter(([g]) => Arr.contains(model.lww, g))
+			.flatMap(([g, cols]) =>
+				Arr.map(
+					Arr.filter(cols, (c) => !Arr.contains(groupColumnsOf(model, g), c)),
+					(c) => `${c} is not a column of the ${g} group (${groupColumnsOf(model, g).join(", ")})`
+				)
+			),
+		...Arr.flatMap(Option.getOrElse(signature.insert, () => []), (c) =>
+			Arr.map(
+				Arr.filter(model.lww, (g) => Arr.contains(groupColumnsOf(model, g), c)),
+				(g) => `the insert part sets ${c}, a column of the ${g} group`
+			)
+		),
+	]
+	return Arr.isReadonlyArrayNonEmpty(stray)
+		? Result.map(fail(model.name, "GROUP_COLUMN", `${model.name}: ${stray.join("; ")}`), () => undefined)
+		: Result.void
 }
 
 const renderUpsertGroup = (
@@ -78,6 +108,7 @@ const renderUpsertGroup = (
 				`stamp group ${Arr.headNonEmpty(undeclared)[0]} is not in ${model.name}'s lww groups (${model.lww.join(", ")}) nor its restated groups (${model.restated.join(", ")})`
 			)
 		}
+		if (model.tombstones) yield* checkGroupColumns(model, signature)
 		const keys = Arr.map(upserts, (u) => u.key)
 		yield* Result.all(Arr.map(keys, (k) => checkKey(model, k)))
 		const writeOf = (u: CombinedUpsert, g: string) => HashMap.getUnsafe(u.groups, g)
@@ -296,6 +327,7 @@ const renderTombstoned = (
 			touch,
 			rows: upserts.length,
 			stampColumns: (group) => stampColumnsOf(model, group),
+			plan: tombstonedPlan(model, written),
 		})
 	}
 	const src = source(sourceColumns, upserts.length, carrier)
@@ -317,14 +349,26 @@ const renderTombstoned = (
 		return `(${incoming} > ${Tombstone.stampTuple("t", at, event)} AND (t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${incoming} > ${tombstone}))`
 	}
 	const insertWins = `(t.${quoteIdent(Tombstone.CREATED_EVENT)} IS NULL OR ${Tombstone.stampTuple("EXCLUDED", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)} < ${Tombstone.stampTuple("t", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)})`
-	const when = (condition: string, c: string) =>
-		`${quoteIdent(c)} = CASE WHEN ${condition} THEN EXCLUDED.${quoteIdent(c)} ELSE t.${quoteIdent(c)} END`
+	const when = (condition: string, c: string, value = `EXCLUDED.${quoteIdent(c)}`) =>
+		`${quoteIdent(c)} = CASE WHEN ${condition} THEN ${value} ELSE t.${quoteIdent(c)} END`
+	const plan = tombstonedPlan(model, written)
+	const touchParts = [
+		creating
+			? `CASE WHEN ${insertWins} THEN EXCLUDED.${quoteIdent(Tombstone.CREATED_AT)} ELSE t.${quoteIdent(Tombstone.CREATED_AT)} END`
+			: `t.${quoteIdent(Tombstone.CREATED_AT)}`,
+		...Arr.map(plan.stamps, ({ group, at, written: isWritten }) =>
+			isWritten
+				? `CASE WHEN ${groupWins(group)} THEN EXCLUDED.${quoteIdent(at)} ELSE t.${quoteIdent(at)} END`
+				: `t.${quoteIdent(at)}`
+		),
+	]
 	const assignments = [
 		...Arr.flatMap(written, ({ group, stamped, columns: cs }) =>
 			Arr.map(cs, (c) =>
 				stamped ? when(groupWins(group), c) : `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`
 			)
 		),
+		...Arr.map(plan.omitted, ({ group, column }) => when(groupWins(group), column, emptySql(model, column))),
 		...(creating
 			? Arr.map([...insertNames, Tombstone.CREATED_AT, Tombstone.CREATED_EVENT], (c) =>
 					when(insertWins, c)
@@ -332,7 +376,7 @@ const renderTombstoned = (
 			: []),
 		...Option.match(touch, {
 			onNone: () => [],
-			onSome: (t) => [`${quoteIdent(t)} = GREATEST(t.${quoteIdent(t)}, EXCLUDED.${quoteIdent(t)})`],
+			onSome: (t) => [`${quoteIdent(t)} = GREATEST(${touchParts.join(", ")})`],
 		}),
 	].join(", ")
 	// Restated groups write unconditionally, so a statement that has one has no guard.

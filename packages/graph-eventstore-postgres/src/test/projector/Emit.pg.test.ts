@@ -24,6 +24,8 @@ import { install } from "../../../../graph-eventstore/src/projector/Setup.js"
 import { del, delta, keyString, undo, upsert } from "../../../../graph-eventstore/src/projector/Intent.js"
 import type { Stamp } from "../../../../graph-eventstore/src/projector/Intent.js"
 import * as ModelTable from "../../../../graph-eventstore/src/projector/internal/ModelTable.js"
+import * as QbTable from "../../../../graph-eventstore/src/projector/qb/QbTable.js"
+import * as QbIntentTable from "../../../../graph-eventstore/src/test/projector/QbIntentTable.js"
 import * as ProjectorTesting from "../../../../graph-eventstore/src/projector/testing.js"
 
 const RUNS = 100
@@ -154,6 +156,61 @@ const aroundDeleteArb: fc.Arbitrary<ReadonlyArray<{ readonly k: number; readonly
 	})
 
 /**
+ * One key's life around a delete (T36c): created, both groups written before
+ * the delete, a revival by one group after it, stale writes of either group
+ * at or below it, on a few keys; in any arrival order, cut into batches. The
+ * group not revived must read empty: its default or null, stamp `-infinity`.
+ */
+const revivalArb = fc
+	.array(
+		fc.record({
+			k: fc.integer({ min: 0, max: KEYS.length - 1 }),
+			created: fc.option(fc.integer({ min: 0, max: 3 }), { nil: undefined }),
+			before: fc.tuple(fc.integer({ min: 0, max: 3 }), fc.integer({ min: 0, max: 3 })),
+			deleted: fc.integer({ min: 3, max: 5 }),
+			revive: fc.constantFrom("name" as const, "basis" as const),
+			revivedAfter: fc.integer({ min: 1, max: 3 }),
+			stale: fc.array(
+				fc.record({ group: fc.constantFrom("name" as const, "basis" as const), below: fc.integer({ min: 0, max: 3 }) }),
+				{ maxLength: 2 }
+			),
+		}),
+		{ minLength: 1, maxLength: 3 }
+	)
+	.map((lives) => {
+		const write = (group: "name" | "basis", at: number, creates = false): Op => ({
+			t: "write",
+			group,
+			value: `${group[0]}${at}`,
+			at,
+			creates,
+		})
+		return Arr.map(
+			Arr.flatMap(lives, (l) =>
+				Arr.map(
+					[
+						...(l.created === undefined ? [] : [write("name", l.created, true)]),
+						write("name", l.before[0]),
+						write("basis", l.before[1]),
+						{ t: "delete" as const, at: l.deleted },
+						write(l.revive, l.deleted + l.revivedAfter),
+						...Arr.map(l.stale, (x) => write(x.group, Math.max(0, l.deleted - x.below))),
+					],
+					(op) => ({ k: l.k, op })
+				)
+			),
+			({ k, op }, i) => opIntent(KEYS[k]!, op, i)
+		)
+	})
+	.chain((xs) =>
+		fc.record({
+			arrival: fc.shuffledSubarray([...xs], { minLength: xs.length, maxLength: xs.length }),
+			cuts: fc.array(fc.boolean(), { minLength: xs.length, maxLength: xs.length }),
+		})
+	)
+	.map(({ arrival, cuts }) => batchesOf(arrival, cuts))
+
+/**
  * A multiset of intents in an arbitrary arrival order, cut into batches: an
  * update before its row's creation, a delete before the row or after a newer
  * write, an older write after the delete, in one batch or across several.
@@ -180,11 +237,23 @@ const caseArb = fc
 // Tables
 // ============================================================================
 
+/** `t`: two stamped groups, `basis` with a default, insert-only columns, a touch column. */
+const tOptions = { lww: ["name", "basis"], touch: "updated_at" } as const
+
+const counterTable = Declaration.table(
+	"c",
+	ddl`CREATE TABLE c (id TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, m INTEGER NOT NULL DEFAULT 0)`,
+	{ deltas: { undo: true } }
+)
+
+/** The intent tables with `t` from effect-qb instead of DDL. */
+const qbItems = [QbTable.item(QbIntentTable.t, tOptions), counterTable]
+
 const items = [
 	Declaration.table(
 		"t",
-		ddl`CREATE TABLE t (id TEXT PRIMARY KEY, name TEXT, basis TEXT, created_at BIGINT, defined_by TEXT)`,
-		{ lww: ["name", "basis"] }
+		ddl`CREATE TABLE t (id TEXT PRIMARY KEY, name TEXT, basis TEXT DEFAULT 'none', created_at INTEGER, defined_by TEXT, updated_at TIMESTAMPTZ)`,
+		tOptions
 	),
 	Declaration.table(
 		"c",
@@ -208,9 +277,12 @@ const items = [
 	),
 ]
 
-const declared = Effect.map(Declaration.declare(items), (d) =>
-	HashMap.fromIterable(Arr.map(d.tables, (t) => [t.name, t] as const))
-)
+const declaredFrom = (xs: ReadonlyArray<Declaration.DeclarationItem>) =>
+	Effect.map(Declaration.declare(xs), (d) =>
+		HashMap.fromIterable(Arr.map(d.tables, (t) => [t.name, t] as const))
+	)
+
+const declared = declaredFrom(items)
 
 const inSchema = <A, E, R>(schema: string, body: Effect.Effect<A, E, R>) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -239,8 +311,13 @@ const emitSequentially = (
 	xs: ReadonlyArray<BatchItem>
 ) => Effect.forEach(xs, (x) => emitBatch(tables, combine([x])), { discard: true })
 
-/** The tables as `ModelTable.rows(…, { log: true })` prints the model. */
-const readModel = (schema: string) =>
+/**
+ * The tables as `ModelTable.rows(…, { log: true, tables })` prints the model:
+ * every column of the row view as stored, an unwritten group's included (its
+ * stamp `-infinity` reads `-Infinity`). `basis` is never written as `'none'`,
+ * so `'none'` is its default, which the model prints as the declared default.
+ */
+const readModel = (schema: string, tModel?: TableModel) =>
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
 		const ts = yield* sql.unsafe<{
@@ -253,30 +330,34 @@ const readModel = (schema: string) =>
 			name_event: string
 			basis_at: number
 			basis_event: string
+			updated_at: number | null
 		}>(
 			`SELECT id, name, basis, created_at::int AS created_at, defined_by,
 				(extract(epoch FROM name_at) * 1000)::float8 AS name_at, name_event,
-				(extract(epoch FROM basis_at) * 1000)::float8 AS basis_at, basis_event
+				(extract(epoch FROM basis_at) * 1000)::float8 AS basis_at, basis_event,
+				(extract(epoch FROM updated_at) * 1000)::float8 AS updated_at
 			FROM "${schema}".t`
 		).withoutTransform
+		const basisDefault = ModelTable.emptyValue(tModel ?? (yield* tableT), "basis")
 		const cs = yield* sql.unsafe<{ id: string; n: number; m: number }>(
 			`SELECT id, n, m FROM "${schema}".c`
 		).withoutTransform
 		const log = yield* sql.unsafe<{ id: string; event_id: string; applied: boolean }>(
 			`SELECT key->>'id' AS id, event_id, (undone_at IS NULL AND delta IS NOT NULL) AS applied FROM "${schema}".c__applied`
 		).withoutTransform
-		const group = (row: (typeof ts)[number], g: "name" | "basis") =>
-			row[`${g}_event`] === ""
-				? {}
-				: { [g]: row[g], [`${g}_at`]: row[`${g}_at`], [`${g}_event`]: row[`${g}_event`] }
 		const tRows = Arr.map(ts, (row) => ({
 			table: "t",
 			key: keyString({ id: row.id }),
 			lww: {
 				created_at: row.created_at,
 				defined_by: row.defined_by,
-				...group(row, "name"),
-				...group(row, "basis"),
+				name: row.name,
+				name_at: row.name_at,
+				name_event: row.name_event,
+				basis: row.basis === "none" ? basisDefault : row.basis,
+				basis_at: row.basis_at,
+				basis_event: row.basis_event,
+				updated_at: row.updated_at,
 			},
 			counters: null,
 		}))
@@ -320,11 +401,21 @@ const readModel = (schema: string) =>
 		)
 	})
 
-/** The model's rows, with the `t` rows' log fields dropped (only `c` has a log). */
-const modelRows = (xs: ReadonlyArray<BatchItem>) =>
-	Arr.map(ModelTable.rows(ModelTable.applyAll(ModelTable.empty, xs), { log: true }), (r) =>
-		r.table === "t" ? { table: r.table, key: r.key, lww: r.lww, counters: r.counters } : r
+const tableT = Effect.map(declared, (tables) => HashMap.getUnsafe(tables, "t"))
+
+/**
+ * The model's rows, `t` read against its declaration (`ModelTable.TableShape`:
+ * every group, unwritten ones empty, and the touch column; T36c), with the
+ * `t` rows' log fields dropped (only `c` has a log).
+ */
+const modelRowsOf = (tModel: TableModel, xs: ReadonlyArray<BatchItem>) =>
+	Arr.map(
+		ModelTable.rows(ModelTable.applyAll(ModelTable.empty, xs), { log: true, tables: { t: tModel } }),
+		(r) => (r.table === "t" ? { table: r.table, key: r.key, lww: r.lww, counters: r.counters } : r)
 	)
+
+const modelRows = (xs: ReadonlyArray<BatchItem>) =>
+	Effect.map(tableT, (tModel) => modelRowsOf(tModel, xs))
 
 /** `t` is stored as `t__rows` under the row view `t` (`Tombstone.ts`); `c`, a counter table, as itself. */
 const truncate = (schema: string) =>
@@ -343,24 +434,28 @@ const emitAndRead = (
 		yield* Effect.forEach(batches, (b) => inSchema(schema, emitBatch(tables, combine(b))), {
 			discard: true,
 		})
-		return yield* readModel(schema)
+		return yield* readModel(schema, HashMap.getUnsafe(tables, "t"))
 	})
 
 describePg("emit: Postgres", () => {
-	it.effect(
-		"the Postgres table equals ModelTable in every arrival order: in batches, one intent at a time, and a replay",
-		() =>
+	it.effect.each([
+		["DDL strings", items],
+		["effect-qb plans", qbItems],
+	] as const)(
+		"the Postgres table equals ModelTable in every arrival order: in batches, one intent at a time, and a replay (%s)",
+		([, declaration]) =>
 			ProjectorTesting.withScratchSchema("emit", (schema) =>
 				Effect.gen(function* () {
-					const tables = yield* declared
-					yield* inSchema(schema, install(schema, yield* Declaration.declare(items)))
+					const tables = yield* declaredFrom(declaration)
+					const tModel = HashMap.getUnsafe(tables, "t")
+					yield* inSchema(schema, install(schema, yield* Declaration.declare(declaration)))
 					const cases = fc.sample(caseArb, { numRuns: RUNS, seed: 20261213 })
 					yield* Effect.forEach(
 						cases,
 						(batches) =>
 							Effect.gen(function* () {
 								const all = Arr.flatten(batches)
-								const expected = modelRows(all)
+								const expected = modelRowsOf(tModel, all)
 
 								// In batches, each combined.
 								expect(yield* emitAndRead(schema, tables, batches)).toEqual(expected)
@@ -371,12 +466,41 @@ describePg("emit: Postgres", () => {
 									(b) => inSchema(schema, emitBatch(tables, combine(b))),
 									{ discard: true }
 								)
-								expect(yield* readModel(schema)).toEqual(expected)
+								expect(yield* readModel(schema, tModel)).toEqual(expected)
 
 								// One intent at a time.
 								yield* truncate(schema)
 								yield* inSchema(schema, emitSequentially(tables, all))
-								expect(yield* readModel(schema)).toEqual(expected)
+								expect(yield* readModel(schema, tModel)).toEqual(expected)
+							}),
+						{ discard: true }
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		240_000
+	)
+
+	it.effect.each([
+		["DDL strings", items],
+		["effect-qb plans", qbItems],
+	] as const)(
+		"a delete resets the groups it dominates: a revival by another group does not bring them back, in every arrival order and batching (T36c, %s)",
+		([, declaration]) =>
+			ProjectorTesting.withScratchSchema("revive", (schema) =>
+				Effect.gen(function* () {
+					const tables = yield* declaredFrom(declaration)
+					const tModel = HashMap.getUnsafe(tables, "t")
+					yield* inSchema(schema, install(schema, yield* Declaration.declare(declaration)))
+					const cases = fc.sample(revivalArb, { numRuns: RUNS, seed: 20261214 })
+					yield* Effect.forEach(
+						cases,
+						(batches) =>
+							Effect.gen(function* () {
+								const expected = modelRowsOf(tModel, Arr.flatten(batches))
+								expect(yield* emitAndRead(schema, tables, batches)).toEqual(expected)
+								yield* truncate(schema)
+								yield* inSchema(schema, emitSequentially(tables, Arr.flatten(batches)))
+								expect(yield* readModel(schema, tModel)).toEqual(expected)
 							}),
 						{ discard: true }
 					)
@@ -571,7 +695,7 @@ describePg("emit: Postgres", () => {
 						}),
 					],
 				]
-				expect(yield* emitAndRead(schema, tables, batches)).toEqual(modelRows(Arr.flatten(batches)))
+				expect(yield* emitAndRead(schema, tables, batches)).toEqual(yield* modelRows(Arr.flatten(batches)))
 			})
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)
@@ -585,7 +709,7 @@ describePg("emit: Postgres", () => {
 					[upsert("t", { id: "k" }, { basis: "early" }, stampAt(2, "e2"), { group: "basis" })],
 					defineKey("k"),
 				]
-				expect(yield* emitAndRead(schema, tables, batches)).toEqual(modelRows(Arr.flatten(batches)))
+				expect(yield* emitAndRead(schema, tables, batches)).toEqual(yield* modelRows(Arr.flatten(batches)))
 			})
 		).pipe(Effect.provide(ProjectorTesting.layer))
 	)

@@ -7,7 +7,7 @@
  * @internal
  * @module
  */
-import { HashMap, Result } from "effect"
+import { HashMap, Option, Result } from "effect"
 import * as Arr from "effect/Array"
 
 import { source } from "../Carriers.js"
@@ -17,7 +17,16 @@ import type { TableModel } from "../Declaration.js"
 import * as QbStatements from "../qb/QbStatements.js"
 import { quoteIdent } from "../SqlText.js"
 import * as Tombstone from "../Tombstone.js"
-import { checkKey, keyColumns, primaryKey, returning, stampColumnsOf, tupleEq } from "./Statement.js"
+import {
+	checkKey,
+	emptySql,
+	groupColumnsOf,
+	keyColumns,
+	primaryKey,
+	returning,
+	stampColumnsOf,
+	tupleEq,
+} from "./Statement.js"
 import type { EmitError, Rendered } from "./Statement.js"
 
 /**
@@ -27,7 +36,10 @@ import type { EmitError, Rendered } from "./Statement.js"
  *
  * A tombstoned table (`Tombstone.ts`) keeps the row: the tombstone is the
  * greatest delete stamp, and every stamped group written at or below it is
- * reset to unwritten. A delete arriving before anything else on the key
+ * reset to unwritten: its stamp `(-infinity, '')`, the columns it owns their
+ * empty value (default or null), so a later revival by another group does
+ * not show them (T36c). The touch column becomes the greatest stamp time of
+ * the parts left visible. A delete arriving before anything else on the key
  * leaves a tombstone-only row (not created, so hidden). A table declared
  * with effect-qb renders it as an effect-qb plan (`qb/QbStatements.ts`, QL06).
  */
@@ -89,13 +101,33 @@ export const renderDeletes = (
 					carrier
 				)
 				const tombstone = Tombstone.stampTuple("EXCLUDED", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT)
+				const dominated = (g: string) => {
+					const [at, event] = stampColumnsOf(model, g)
+					return `${Tombstone.stampTuple("t", at, event)} <= ${tombstone}`
+				}
+				const resetTo = (g: string, c: string, value: string) =>
+					`${quoteIdent(c)} = CASE WHEN ${dominated(g)} THEN ${value} ELSE t.${quoteIdent(c)} END`
+				// A reset group is unwritten: its stamp, and every column it owns empty (T36c).
 				const reset = Arr.flatMap(model.lww, (g) => {
 					const [at, event] = stampColumnsOf(model, g)
-					const dominated = `${Tombstone.stampTuple("t", at, event)} <= ${tombstone}`
 					return [
-						`${quoteIdent(at)} = CASE WHEN ${dominated} THEN ${Tombstone.UNWRITTEN_AT} ELSE t.${quoteIdent(at)} END`,
-						`${quoteIdent(event)} = CASE WHEN ${dominated} THEN ${Tombstone.UNWRITTEN_EVENT} ELSE t.${quoteIdent(event)} END`,
+						resetTo(g, at, Tombstone.UNWRITTEN_AT),
+						resetTo(g, event, Tombstone.UNWRITTEN_EVENT),
+						...Arr.map(groupColumnsOf(model, g), (c) => resetTo(g, c, emptySql(model, c))),
 					]
+				})
+				// The touch column: the greatest stamp time among the parts the delete leaves visible.
+				const touch = Option.match(Option.fromNullishOr(model.touch), {
+					onNone: () => [],
+					onSome: (t) => [
+						`${quoteIdent(t)} = GREATEST(${[
+							`t.${quoteIdent(Tombstone.CREATED_AT)}`,
+							...Arr.map(
+								model.lww,
+								(g) => `CASE WHEN ${dominated(g)} THEN NULL ELSE t.${quoteIdent(stampColumnsOf(model, g)[0])} END`
+							),
+						].join(", ")})`,
+					],
 				})
 				const insertList = [
 					...Arr.map(names, quoteIdent),
@@ -117,6 +149,7 @@ export const renderDeletes = (
 					`${quoteIdent(Tombstone.DELETED_AT)} = EXCLUDED.${quoteIdent(Tombstone.DELETED_AT)}`,
 					`${quoteIdent(Tombstone.DELETED_EVENT)} = EXCLUDED.${quoteIdent(Tombstone.DELETED_EVENT)}`,
 					...reset,
+					...touch,
 				].join(", ")
 				return [
 					{

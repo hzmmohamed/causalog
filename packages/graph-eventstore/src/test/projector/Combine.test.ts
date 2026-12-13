@@ -188,6 +188,128 @@ describe("intent algebra: properties", () => {
 	)
 })
 
+// ============================================================================
+// A delete resets the groups it dominates (T36c)
+// ============================================================================
+
+/** `t` as the stored table declares it: two stamped groups, `basis` with a default, a touch column. */
+const shapeT: ModelTable.TableShape = {
+	lww: ["name", "basis"],
+	stamps: {
+		name: { at: "name_at", event: "name_event" },
+		basis: { at: "basis_at", event: "basis_event" },
+	},
+	groupColumns: { name: ["name"], basis: ["basis"] },
+	touch: "updated_at",
+	columns: [{ name: "id" }, { name: "name" }, { name: "basis", default: "'none'::text" }, { name: "updated_at" }],
+}
+
+/**
+ * A key's life around a delete: maybe created, each group written before
+ * the delete, the delete, a write of one group stamped after it (a revival)
+ * and stale writes of either group stamped at or below it; in any arrival
+ * order, cut into batches.
+ */
+const revivalArb = fc
+	.record({
+		created: fc.option(fc.integer({ min: 0, max: 3 }), { nil: undefined }),
+		before: fc.tuple(fc.integer({ min: 0, max: 3 }), fc.integer({ min: 0, max: 3 })),
+		deleted: fc.integer({ min: 3, max: 5 }),
+		revive: fc.constantFrom("name" as const, "basis" as const),
+		revivedAfter: fc.integer({ min: 1, max: 3 }),
+		stale: fc.array(
+			fc.record({ group: fc.constantFrom("name" as const, "basis" as const), below: fc.integer({ min: 0, max: 3 }) }),
+			{ maxLength: 2 }
+		),
+	})
+	.chain((life) => {
+		const key = { id: "k1" }
+		const write = (group: "name" | "basis", at: number, event: string, creates = false) =>
+			upsert(TABLE, key, { [group]: `${group}@${at}` }, stampAt(at, event), {
+				group,
+				insert: creates ? { created_at: at } : undefined,
+			})
+		const revivedAt = life.deleted + life.revivedAfter
+		const xs: ReadonlyArray<BatchItem> = [
+			...(life.created === undefined ? [] : [write("name", life.created, "c", true)]),
+			write("name", life.before[0], "bn"),
+			write("basis", life.before[1], "bb"),
+			del(TABLE, key, stampAt(life.deleted, "x")),
+			write(life.revive, revivedAt, "r"),
+			...Arr.map(life.stale, (s, i) => write(s.group, Math.max(0, life.deleted - s.below), `s${i}`)),
+		]
+		return fc
+			.record({
+				arrival: fc.shuffledSubarray([...xs], { minLength: xs.length, maxLength: xs.length }),
+				cuts: fc.array(fc.boolean(), { minLength: xs.length, maxLength: xs.length }),
+			})
+			.map(({ arrival, cuts }) => ({ life, revivedAt, batches: batchesOf(arrival, cuts) }))
+	})
+
+describe("intent algebra: a delete resets the groups it dominates (T36c)", () => {
+	it.effect(
+		"a revival by one group reads the other empty (default or null, stamp (-infinity, '')), in every arrival order and batching",
+		() =>
+			property(revivalArb, ({ life, revivedAt, batches }) => {
+				const model = applyBatches(ModelTable.empty, Arr.map(batches, combine))
+				const one = ModelTable.applyAll(ModelTable.empty, Arr.flatten(batches))
+				const rows = ModelTable.rows(model, { tables: { [TABLE]: shapeT } })
+				expect(ModelTable.rows(one, { tables: { [TABLE]: shapeT } })).toEqual(rows)
+				if (life.created === undefined) {
+					// Never created: a shadow row, hidden.
+					expect(rows).toEqual([])
+					return
+				}
+				const other = life.revive === "name" ? "basis" : "name"
+				expect(rows).toEqual([
+					{
+						table: TABLE,
+						key: '[["id","k1"]]',
+						lww: {
+							created_at: life.created,
+							[life.revive]: `${life.revive}@${revivedAt}`,
+							[`${life.revive}_at`]: revivedAt * 1000,
+							[`${life.revive}_event`]: "r",
+							[other]: other === "basis" ? { default: "'none'::text" } : null,
+							[`${other}_at`]: ModelTable.UNWRITTEN_AT,
+							[`${other}_event`]: "",
+							updated_at: revivedAt * 1000,
+						},
+						counters: null,
+					},
+				])
+			})
+	)
+
+	it.effect("a write of a group leaves out none of its columns: an omitted one reads empty", () =>
+		Effect.sync(() => {
+			const key = { id: "k1" }
+			const shape: ModelTable.TableShape = {
+				...shapeT,
+				lww: ["row"],
+				stamps: { row: { at: "row_at", event: "row_event" } },
+				groupColumns: { row: ["name", "basis"] },
+			}
+			const xs = [
+				upsert(TABLE, key, { name: "a", basis: "b" }, stampAt(1, "e1"), { insert: { created_at: 1 } }),
+				upsert(TABLE, key, { name: "c" }, stampAt(2, "e2")),
+			]
+			for (const order of [xs, Arr.reverse(xs)]) {
+				expect(
+					ModelTable.rows(ModelTable.applyAll(ModelTable.empty, order), { tables: { [TABLE]: shape } })[0]?.lww
+				).toEqual({
+					created_at: 1,
+					name: "c",
+					basis: { default: "'none'::text" },
+					row_at: 2000,
+					row_event: "e2",
+					updated_at: 2000,
+				})
+			}
+		})
+	)
+})
+
 /** Every order and every batching of `xs` (small `xs` only): the rows each gives. */
 const everyArrival = (xs: ReadonlyArray<BatchItem>) => {
 	const permutations = (ys: ReadonlyArray<BatchItem>): ReadonlyArray<ReadonlyArray<BatchItem>> =>

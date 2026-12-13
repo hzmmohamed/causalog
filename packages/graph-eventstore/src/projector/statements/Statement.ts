@@ -8,7 +8,7 @@
  * @internal
  * @module
  */
-import { Data, Result } from "effect"
+import { Data, Option, Result } from "effect"
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 
@@ -27,6 +27,7 @@ export class EmitError extends Data.TaggedError("EmitError")<{
 		| "UNDECLARED_TABLE"
 		| "UNKNOWN_COLUMN"
 		| "UNDECLARED_GROUP"
+		| "GROUP_COLUMN"
 		| "KEY_MISMATCH"
 		| "UNDO_WITHOUT_LOG"
 		| "NO_PRIMARY_KEY"
@@ -110,4 +111,52 @@ export const stampColumnsOf = (model: TableModel, group: string): readonly [stri
 }
 
 /** The count of a CTE's rows as `touched`, with no misses. */
+/** A column's empty value as SQL: its declared default, or `NULL` (T36c). */
+export const emptySql = (model: TableModel, name: string): string =>
+	Option.getOrElse(
+		Option.flatMap(
+			Arr.findFirst(model.columns, (c) => c.name === name),
+			(c) => Option.fromNullishOr(c.default)
+		),
+		() => "NULL"
+	)
+
+/** The columns a stamped group owns (`TableModel.groupColumns`). */
+export const groupColumnsOf = (model: TableModel, group: string): ReadonlyArray<string> =>
+	model.groupColumns[group] ?? []
+
+/**
+ * What a tombstoned upsert writes beyond its sources (T36c): the columns of a
+ * written stamped group its writes leave out (set to empty when the group
+ * wins: the group's value is its winning write, whole), and every stamped
+ * group's stamp column, written or not (the touch column is the greatest of
+ * them and the creating stamp).
+ */
+export interface TombstonedPlan {
+	readonly omitted: ReadonlyArray<{ readonly group: string; readonly column: string }>
+	readonly stamps: ReadonlyArray<{ readonly group: string; readonly at: string; readonly written: boolean }>
+}
+
+export interface WrittenGroup {
+	readonly group: string
+	readonly stamped: boolean
+	readonly columns: ReadonlyArray<string>
+}
+
+export const tombstonedPlan = (model: TableModel, written: ReadonlyArray<WrittenGroup>): TombstonedPlan => ({
+	omitted: Arr.flatMap(
+		Arr.filter(written, (w: WrittenGroup) => w.stamped),
+		(w: WrittenGroup) =>
+			Arr.map(
+				Arr.filter(groupColumnsOf(model, w.group), (c) => !Arr.contains(w.columns, c)),
+				(column) => ({ group: w.group, column })
+			)
+	),
+	stamps: Arr.map(model.lww, (group) => ({
+		group,
+		at: stampColumnsOf(model, group)[0],
+		written: Arr.some(written, (w) => w.stamped && w.group === group),
+	})),
+})
+
 export const returning = (cte: string) => `SELECT count(*)::int AS touched, 0 AS missed FROM ${cte}`

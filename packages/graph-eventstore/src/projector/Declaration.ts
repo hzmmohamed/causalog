@@ -46,11 +46,25 @@ export interface ColumnSpec {
 
 /**
  * An LWW stamp group: its name (stamped by `<g>_at` and `<g>_event`), or its
- * name with the stamp columns the DDL already has under other names.
+ * name with the stamp columns the DDL already has under other names, and the
+ * columns the group owns (T36c).
+ *
+ * A group owns its `columns` when given; otherwise the column named like the
+ * group, when the table has one (`name` owns `name`); otherwise (`row`)
+ * every column no other part of the declaration places: not a key, stamp,
+ * touch or generated column, not another group's (a restated group owns the
+ * column named like it), not `insertOnly`. A delete that resets the group
+ * resets its columns to their empty value (the default, or null), and a
+ * write of the group sets all of them, an omitted one to its empty value.
  */
 export type LwwGroup =
 	| string
-	| { readonly group: string; readonly at: string; readonly event: string }
+	| {
+			readonly group: string
+			readonly at?: string
+			readonly event?: string
+			readonly columns?: ReadonlyArray<string>
+	  }
 
 export interface TableOptions {
 	readonly comment?: string
@@ -69,6 +83,12 @@ export interface TableOptions {
 	 * the DDL must declare.
 	 */
 	readonly lww?: ReadonlyArray<LwwGroup>
+	/**
+	 * Insert-only columns (what a creating intent's `insert` sets): no LWW
+	 * group owns them, so a delete keeps them. Needed only beside a group that
+	 * owns the columns no one else places (`row`, {@link LwwGroup}).
+	 */
+	readonly insertOnly?: ReadonlyArray<string>
 	/**
 	 * Groups whose columns only restates write (a recompute's output): written
 	 * unconditionally, with no stamp. A restate runs once per key per batch, so
@@ -126,6 +146,11 @@ export interface TableModel {
 	readonly lww: ReadonlyArray<string>
 	/** Each LWW group's stamp columns. */
 	readonly stamps: Readonly<Record<string, { readonly at: string; readonly event: string }>>
+	/**
+	 * The columns each LWW group owns ({@link LwwGroup}): what a delete resets
+	 * to empty and what a write of the group sets (T36c).
+	 */
+	readonly groupColumns: Readonly<Record<string, ReadonlyArray<string>>>
 	readonly restated: ReadonlyArray<string>
 	readonly touch?: string
 	readonly deltas?: { readonly undo: boolean }
@@ -485,6 +510,46 @@ export interface DeclaredTable {
 }
 
 /**
+ * The columns each LWW group owns ({@link LwwGroup}): its `columns`, else the
+ * column named like it, else (one group at most) every column nothing else
+ * places.
+ */
+const groupColumnsOf = (
+	options: TableOptions,
+	table: DeclaredTable,
+	lww: ReadonlyArray<string>,
+	stamps: Readonly<Record<string, { readonly at: string; readonly event: string }>>
+): Readonly<Record<string, ReadonlyArray<string>>> => {
+	const names = HashSet.fromIterable(Arr.map(table.declared, (c) => c.name))
+	const explicit = (group: string): Option.Option<ReadonlyArray<string>> =>
+		Option.flatMap(
+			Arr.findFirst(options.lww ?? [], (g) => typeof g !== "string" && g.group === group),
+			(g) => (typeof g === "string" ? Option.none() : Option.fromNullishOr(g.columns))
+		)
+	const placed = Option.liftPredicate((group: string) => HashSet.has(names, group))
+	const known = Arr.map(lww, (g) => [g, Option.orElse(explicit(g), () => Option.map(placed(g), (c) => [c]))] as const)
+	const taken = HashSet.fromIterable([
+		...table.primaryKey,
+		...Arr.flatMap(Object.values(stamps), (s) => [s.at, s.event]),
+		...(options.touch === undefined ? [] : [options.touch]),
+		...(options.insertOnly ?? []),
+		...Arr.getSomes(Arr.map(options.restated ?? [], placed)),
+		...Arr.flatMap(known, ([, cs]) => Option.getOrElse(cs, () => [])),
+		...Arr.map(
+			Arr.filter(table.declared, (c) => c.generated !== undefined),
+			(c) => c.name
+		),
+	])
+	const rest = Arr.filter(
+		Arr.map(table.declared, (c) => c.name),
+		(c) => !HashSet.has(taken, c)
+	)
+	return Object.fromEntries(
+		Arr.map(known, ([g, cs]) => [g, Option.getOrElse(cs, () => rest)] as const)
+	)
+}
+
+/**
  * A table's model from what its statement declares and its options: the LWW
  * stamp columns the statement leaves out, column comments, the flags. Shared
  * by the DDL-string path and the effect-qb path (`qb/QbTable.ts`).
@@ -497,10 +562,14 @@ export const assemble = (name: string, options: TableOptions, table: DeclaredTab
 		Arr.map(groups, (g) =>
 			typeof g === "string"
 				? ([g, { at: `${g}_at`, event: `${g}_event` }] as const)
-				: ([g.group, { at: g.at, event: g.event }] as const)
+				: ([g.group, { at: g.at ?? `${g.group}_at`, event: g.event ?? `${g.group}_event` }] as const)
 		)
 	)
-	const named = Arr.filter(groups, (g): g is string => typeof g === "string")
+	// Groups stamped by `<g>_at` / `<g>_event`, which the model adds when the DDL leaves them out.
+	const named = Arr.map(
+		Arr.filter(groups, (g) => typeof g === "string" || (g.at === undefined && g.event === undefined)),
+		(g) => (typeof g === "string" ? g : g.group)
+	)
 	const declaredNames = HashSet.fromIterable(Arr.map(declared, (c) => c.name))
 	const stampColumns = Arr.flatMap(
 		named,
@@ -535,6 +604,7 @@ export const assemble = (name: string, options: TableOptions, table: DeclaredTab
 		dependsOn: options.dependsOn ?? [],
 		lww,
 		stamps,
+		groupColumns: groupColumnsOf(options, table, lww, stamps),
 		restated: options.restated ?? [],
 		...(options.touch === undefined ? {} : { touch: options.touch }),
 		...(options.deltas === undefined ? {} : { deltas: options.deltas }),
