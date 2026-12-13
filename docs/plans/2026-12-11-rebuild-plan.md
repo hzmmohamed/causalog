@@ -1351,6 +1351,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** M · **depends on** T12 · **detail** [`architecture/storage-classes.md`](../architecture/storage-classes.md)
 - **Also (Alchemy amendment):** One transaction per chain on a per-execution pool: state the pool size a hub function needs
+- **Done in PR135** ([#177](https://github.com/hzmmohamed/causalog/pull/177)): `SyncInbox.insertReplicatedEvents(events)` on every store (memory, SQLite, Postgres, key-value), with `insertReplicatedEvent` its one-event form; `checkReplicatedChain` (`Replication.ts`) resolves in-chain parents in order and stored ones from one `WHERE id IN (…)` read, and the first failing event fails the call with nothing of the chain stored. Postgres: one advisory lock, one parents read, one multi-row insert (`ON CONFLICT (id) DO NOTHING`), one commit (5 round trips for 500 events, `PostgresReplicatedChain.test.ts`); SQLite: one transaction, 7 statements (`SqliteReplicatedChain.test.ts`). The hub's `persistChain` calls it once per chain in slices of at most 500 (`maxEventsPerBatch`), so a refused chain leaves no stored prefix (`SyncHubResults.test.ts`). One-off on Postgres, chains of 500: 66–115 times the per-event rate (155→17,792 events/s on 16, 222→14,686 on 17); the notify trigger still fires once per row (500 per chain). Pool: 2 connections for a hub function (`sync-protocol.md` §14, the Postgres README).
 
 #### SEC04. The hub's interim ports: receive gate, standing and write relations as application functions
 
