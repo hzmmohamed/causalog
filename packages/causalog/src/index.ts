@@ -16,6 +16,7 @@ export * as Rule from "./Rule.js"
 export * as Requirement from "./Requirement.js"
 export * as Filter from "./Filter.js"
 export * as Actor from "./Actor.js"
+export * as Authentication from "./Authentication.js"
 export * as Access from "./access/Access.js"
 // The type of a registry `Registry.define` returns, named at the root so a
 // package that exports one can name its type in its declarations.
@@ -59,6 +60,8 @@ export {
 } from "./StoreErrors.js"
 // A history rewrite's failures (RW02).
 export { RewriteEventMismatch, RewriteQueryDiffers, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"
+// Authentication's two failures (I03): a bad credential, a provider out of reach.
+export { AuthenticationUnavailable, Unauthenticated } from "./Authentication.js"
 
 // Deploying and checking it: the deployment manifest and the domain map.
 export * as Deployment from "./Deployment.js"

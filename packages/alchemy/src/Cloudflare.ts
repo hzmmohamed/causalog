@@ -117,11 +117,14 @@ export interface WorkerRequest extends Api.Request {
 
 /**
  * The Worker `fetch` adapter of the request context: builds, per call, the services `P` the exposed commands
- * `.uses` (the `Actor` among them) from the Worker request, with services `R` from the Worker.
+ * `.uses` (the `Actor` among them) from the Worker request, with services `R` from the Worker. It refuses a call
+ * only for authentication (`Unauthenticated` 401, `AuthenticationUnavailable` 503; I03). `Api.authenticated()`
+ * is one: the `Actor` from the `Authentication` port, whose provider (`Authentication.layer(provider)`, built
+ * from values: a JWKS address arrives as an Output when the provider is in the same stack) the Worker provides.
  */
 export type WorkerRequestContext<P, R = never> = (
 	request: WorkerRequest
-) => Effect.Effect<Context.Context<P>, never, R>
+) => Effect.Effect<Context.Context<P>, Api.RequestError, R>
 
 /**
  * The options of {@link serve}: which surfaces, where, the request context and the store. All three surfaces are on
@@ -237,7 +240,7 @@ export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = n
 				: Api.withRequestContext(api, (request) =>
 						Effect.flatMap(Effect.service(HttpServerRequest.HttpServerRequest), (worker) =>
 							context({ ...request, request: worker })
-						) as Effect.Effect<Context.Context<P>, never, R>
+						) as Effect.Effect<Context.Context<P>, Api.RequestError, R>
 					)
 		const served = recordingCommitTokens(withContext)
 

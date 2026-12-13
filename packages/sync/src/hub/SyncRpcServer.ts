@@ -6,6 +6,7 @@
  */
 import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
 
+import { Actor } from "causalog"
 import { EventIdSchema } from "causalog/store"
 import {
 	BatchTooLargeError,
@@ -21,7 +22,7 @@ import {
 } from "../protocol/SyncProtocol.js"
 import { ProtocolTooNew } from "causalog/internal"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { SyncCaller, SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
+import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
 
 import type { ChainResult } from "causalog/internal"
@@ -81,14 +82,8 @@ export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 	}
 }
 
-/**
- * The caller's id for the span's `enduser.id`: the `sub` claim, when the
- * host's caller (`SyncCaller`) is a token's claims; nothing otherwise.
- */
-const callerId = (caller: unknown): string | undefined =>
-	typeof caller === "object" && caller !== null && "sub" in caller && typeof caller.sub === "string"
-		? caller.sub
-		: undefined
+/** The caller's id for the span's `enduser.id`: its actor's account, when it has one. */
+const callerId = (actor: Actor.Value): string | undefined => actor.principals.account
 
 /** The protocol version a request names (its header; the middleware has refused any outside the window). */
 const requestVersion = (headers: Readonly<Record<string, string | undefined>>): number =>
@@ -97,7 +92,7 @@ const requestVersion = (headers: Readonly<Record<string, string | undefined>>): 
 /**
  * When the application provides a `SyncGatekeeper` (to this layer), every
  * SubmitBatch, FetchEvent and FetchByFilter is authorized for the signed-in
- * caller (`SyncCaller`, from the auth middleware).
+ * caller (its `Actor`, from the authentication middleware).
  */
 const handlers = EventSyncRpcs.toLayer(
 	Effect.gen(function* () {
@@ -114,7 +109,7 @@ const handlers = EventSyncRpcs.toLayer(
 
 		const callerGate = Option.match(gatekeeper, {
 			onNone: () => Effect.succeed(undefined),
-			onSome: (keeper) => Effect.flatMap(SyncCaller, (caller) => keeper.forCaller(caller)),
+			onSome: (keeper) => Effect.flatMap(Actor.Any, (actor) => keeper.forCaller(actor)),
 		})
 
 		return {
@@ -137,7 +132,7 @@ const handlers = EventSyncRpcs.toLayer(
 					const request = fromVersion2Request(payload)
 					const bytes = encodedBatchBytes(request.chains)
 					// The batch as the RPC span's attributes: one wide event per sync batch.
-					const caller = Option.flatMap(yield* Effect.serviceOption(SyncCaller), (c) =>
+					const caller = Option.flatMap(yield* Effect.serviceOption(Actor.Any), (c) =>
 						Option.fromUndefinedOr(callerId(c))
 					)
 					yield* Effect.annotateCurrentSpan({
@@ -187,6 +182,7 @@ const handlers = EventSyncRpcs.toLayer(
 
 /**
  * The sync RPC handlers, with the hub half of the protocol version check
- * (`SyncProtocolMiddleware`). The host provides the authentication middleware.
+ * (`SyncProtocolMiddleware`). The host provides the authentication middleware
+ * (`syncAuthentication()` with its `Authentication` provider, or its own).
  */
 export const EventSyncHandlers = Layer.merge(handlers, SyncProtocolCheck)

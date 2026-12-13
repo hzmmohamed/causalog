@@ -38,15 +38,24 @@
  * schema's `description` annotation) is its operation's description in the
  * document.
  *
- * The request-context middleware of the `Api` (`Api.withRequestContext`)
- * runs for every endpoint, with the request's HTTP headers.
+ * The request-context middleware of the `Api` (`Api.withRequestContext`,
+ * `Api.withAuthentication`) runs for every endpoint, with the request's HTTP
+ * headers. Its refusals answer as the others do: `Unauthenticated` 401,
+ * `AuthenticationUnavailable` 503 (I03). On a watch it runs when the stream
+ * starts, so a refusal there is the stream's last event.
  *
  * @module
  */
 import { Effect, Layer, Schema as S, SchemaAST, Stream } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
-import { ChainExecutionError, PersistedStorageError, RequirementFailed } from "causalog"
+import {
+	AuthenticationUnavailable,
+	ChainExecutionError,
+	PersistedStorageError,
+	RequirementFailed,
+	Unauthenticated,
+} from "causalog"
 import { PositionAhead, PositionFromAnotherInstance } from "causalog/store"
 
 import {
@@ -91,15 +100,25 @@ const commandErrors = [
 	withCatalogueStatus("ConflictRetryExhausted", ConflictRetryExhausted),
 	withCatalogueStatus("ChainExecutionError", ChainExecutionError),
 	withCatalogueStatus("PersistedStorageError", PersistedStorageError),
+	withCatalogueStatus("Unauthenticated", Unauthenticated),
+	withCatalogueStatus("AuthenticationUnavailable", AuthenticationUnavailable),
 ] as const
 
 const queryErrors = [
 	withCatalogueStatus("InvalidInput", InvalidInput),
 	withCatalogueStatus("PersistedStorageError", PersistedStorageError),
+	withCatalogueStatus("Unauthenticated", Unauthenticated),
+	withCatalogueStatus("AuthenticationUnavailable", AuthenticationUnavailable),
 ] as const
 
 /** A watch's failures, as the stream's last event. */
-const watchStreamErrors = S.Union([PersistedStorageError, PositionAhead, PositionFromAnotherInstance])
+const watchStreamErrors = S.Union([
+	PersistedStorageError,
+	PositionAhead,
+	PositionFromAnotherInstance,
+	Unauthenticated,
+	AuthenticationUnavailable,
+])
 
 /** One answer of a watch as a Server-Sent Event: `id:` its frontier, data the answer as JSON. */
 export const answerEvent = S.Struct({

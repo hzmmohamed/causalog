@@ -15,6 +15,7 @@
  *     Api.layerHttp(LibraryApi)                 // the group on a host's HttpRouter
  *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving it
  *     Api.withRequestContext(LibraryApi, ctx)   // `.uses` services built per request
+ *     Api.withAuthentication(LibraryApi)        // the `Actor` from the `Authentication` port
  *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP
  *     Api.clientInProcess(LibraryApi)           // the same client, calling the handlers
  *
@@ -27,7 +28,7 @@ import { Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 
-import { provideRequestContext, provideRequestContextStream } from "./Middleware.js"
+import { authenticated, provideRequestContext, provideRequestContextStream } from "./Middleware.js"
 import {
 	commandHandler,
 	commandRpc,
@@ -38,11 +39,17 @@ import {
 	watchName,
 } from "./Rpc.js"
 
-import type { Handler, Request as RequestInfo, RequestContext, StreamHandler } from "./Middleware.js"
+import type {
+	AuthenticatedOptions,
+	Handler,
+	Request as RequestInfo,
+	RequestContext,
+	StreamHandler,
+} from "./Middleware.js"
 import type { CommandRpc, CommandServices, QueryRpc, QueryWatchRpc } from "./Rpc.js"
 import type { Rpc } from "effect/rpc"
 import type { AnyQuery } from "./Rpc.js"
-import type { CommandName, EventStore, Model } from "causalog"
+import type { Actor, Authentication, CommandName, EventStore, Model } from "causalog"
 import type { EventStoreReader } from "causalog/store"
 
 /** What an `Api` is made from: any `Model`. */
@@ -250,6 +257,24 @@ export const withRequestContext = <A extends Any, P, R = never>(
 export type WithRequestContext<A extends Any, P, R> =
 	A extends Api<infer M, infer CN, infer QN, infer P0, infer R0> ? Api<M, CN, QN, P0 | P, Exclude<R0, P> | R> : never
 
+/**
+ * The `Api` with the `Authentication` port as its request context (I03): each
+ * request's credential (its headers; a bearer token unless `credential` says
+ * otherwise) is authenticated by the provider the host provides
+ * (`Authentication.layer(provider)`), and the exposed commands run as the
+ * `Actor` built from it (`actor`; `Authentication.toActor` unless given).
+ * A missing or refused credential is `Unauthenticated` (HTTP 401) unless
+ * `anonymous` lets a request without one run as `Actor.anonymous`; a provider
+ * that could not be reached is `AuthenticationUnavailable` (HTTP 503).
+ *
+ *     const served = Api.withAuthentication(LibraryApi)
+ *     Api.toWebHandler(served, Layer.mergeAll(storeLayer, Authentication.layer(provider)))
+ */
+export const withAuthentication = <A extends Any, App = undefined>(
+	api: A,
+	options?: AuthenticatedOptions<App>
+): WithRequestContext<A, Actor.Identifier, Authentication.Service> => withRequestContext(api, authenticated(options))
+
 /** Where `layerHttp` serves the RPC group unless told otherwise. */
 export const defaultPath = "/rpc" as const
 
@@ -295,4 +320,6 @@ export const toWebHandler = <A extends Any, E>(
 export type RpcsOf<A extends Any> = A["group"] extends RpcGroup.RpcGroup<infer R> ? R : never
 
 export { clientHttp, clientInProcess, type ClientHttpOptions, type InProcessClient } from "./Client.js"
-export type { Request, RequestContext, StreamHandler } from "./Middleware.js"
+export { authenticated } from "./Middleware.js"
+export type { AuthenticatedOptions, Request, RequestContext, StreamHandler } from "./Middleware.js"
+export type { RequestError } from "./Rpc.js"

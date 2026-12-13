@@ -20,10 +20,11 @@ import { Effect, Exit, Layer, Schema } from "effect"
 import { Memory } from "../../../causalog/src/memory.js"
 import { parseProtocolHeader, SYNC_PROTOCOL_HEADER } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { SyncCaller, SyncAuthMiddleware, SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
+import { SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
+import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
 export const TRAFFIC_DIR = join(import.meta.dirname, "sync-traffic")
 
@@ -73,10 +74,8 @@ export const decodeRequest = (exchange: Pick<Exchange, "rpc" | "request">): unkn
 export const decodeResponse = (exchange: Pick<Exchange, "rpc" | "response">): Exit.Exit<unknown, unknown> =>
 	Schema.decodeUnknownSync(exitCodec(exchange.rpc))(exchange.response) as Exit.Exit<unknown, unknown>
 
-const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(effect, SyncCaller, { sub: "recorded-device" })
-)
-const AuthClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) => next(request))
+/** The device's credentials are not recorded: the client adds them to every request. */
+const AuthClient = TestAuthClient
 /** The recorded headers are sent as they are: the client adds no version header of its own. */
 const AsRecordedClient = RpcMiddleware.layerClient(SyncProtocolMiddleware, ({ request, next }) => next(request))
 

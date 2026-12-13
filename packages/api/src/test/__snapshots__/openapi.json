@@ -81,6 +81,16 @@
 							}
 						}
 					},
+					"401": {
+						"description": "Unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
 					"409": {
 						"description": "RequirementFailed | ConflictRetryExhausted",
 						"content": {
@@ -99,11 +109,18 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError",
+						"description": "PersistedStorageError | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -212,6 +229,16 @@
 							}
 						}
 					},
+					"401": {
+						"description": "Unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
 					"409": {
 						"description": "RequirementFailed | ConflictRetryExhausted",
 						"content": {
@@ -230,11 +257,18 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError",
+						"description": "PersistedStorageError | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -346,6 +380,16 @@
 							}
 						}
 					},
+					"401": {
+						"description": "Unauthenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
 					"409": {
 						"description": "RequirementFailed | ConflictRetryExhausted",
 						"content": {
@@ -364,11 +408,18 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError",
+						"description": "PersistedStorageError | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -430,12 +481,29 @@
 							}
 						}
 					},
-					"503": {
-						"description": "PersistedStorageError",
+					"401": {
+						"description": "Unauthenticated",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"content": {
+							"application/json": {
+								"schema": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -637,6 +705,36 @@
 																		"storeInstance"
 																	],
 																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"Unauthenticated"
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"AuthenticationUnavailable"
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
 																}
 															]
 														}
@@ -703,6 +801,12 @@
 											},
 											{
 												"$ref": "#/components/schemas/PositionFromAnotherInstanceEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/UnauthenticatedEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
 											}
 										]
 									},
@@ -721,12 +825,29 @@
 							}
 						}
 					},
-					"503": {
-						"description": "PersistedStorageError",
+					"401": {
+						"description": "Unauthenticated",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"content": {
+							"application/json": {
+								"schema": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -775,12 +896,29 @@
 							}
 						}
 					},
-					"503": {
-						"description": "PersistedStorageError",
+					"401": {
+						"description": "Unauthenticated",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"content": {
+							"application/json": {
+								"schema": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -975,6 +1113,36 @@
 																		"storeInstance"
 																	],
 																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"Unauthenticated"
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"AuthenticationUnavailable"
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
 																}
 															]
 														}
@@ -1041,6 +1209,12 @@
 											},
 											{
 												"$ref": "#/components/schemas/PositionFromAnotherInstanceEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/UnauthenticatedEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
 											}
 										]
 									},
@@ -1059,12 +1233,29 @@
 							}
 						}
 					},
-					"503": {
-						"description": "PersistedStorageError",
+					"401": {
+						"description": "Unauthenticated",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"content": {
+							"application/json": {
+								"schema": {
+									"anyOf": [
+										{
+											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
+										}
+									]
 								}
 							}
 						}
@@ -1076,6 +1267,36 @@
 	},
 	"components": {
 		"schemas": {
+			"UnauthenticatedEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"Unauthenticated"
+						]
+					}
+				},
+				"required": [
+					"_tag"
+				],
+				"additionalProperties": false
+			},
+			"AuthenticationUnavailableEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"AuthenticationUnavailable"
+						]
+					}
+				},
+				"required": [
+					"_tag"
+				],
+				"additionalProperties": false
+			},
 			"PersistedStorageErrorEncoded": {
 				"type": "object",
 				"properties": {

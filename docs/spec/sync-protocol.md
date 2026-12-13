@@ -42,7 +42,7 @@ The key words **must**, **must not** and **may** are used as in RFC 2119.
   |---|---|---|---|
   | `x-causalog-protocol` | the protocol version, decimal (`"3"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
   | `x-causalog-rpc` | `"effect4"` | every RPC (application clients) | asks a hub that also serves Effect 3 clients for the Effect 4 failure envelope; this library's hub does not read it. The default name (`RPC_PROTOCOL_HEADER`, DR-25); a host whose server reads another name sends that one. Not part of the version: renaming it changed no shape |
-  | the host's credentials | the host's | every RPC | read by the host's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied` |
+  | the host's credentials | the host's (`authorization: Bearer <token>` with `syncAuthentication()`) | every RPC | read by the hub's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied`, and one whose credentials could not be checked (the identity provider out of reach) with `AuthenticationUnavailable` |
 
 - Every RPC is behind the authentication middleware. Which refusal a request gets when both authentication and
   the version would refuse it is not specified (versions 1 to 3).
@@ -275,6 +275,7 @@ The whole call failed; nothing it asked for was done. They arrive as the `Fail` 
 | `ProtocolTooOld` | `minimum: number` | all | the device's version is below the hub's window | update required; final |
 | `ProtocolTooNew` | `maximum: number` | all | the device's version is above the hub's | final; the hub must deploy first |
 | `SyncAuthDenied` | none | all | no valid credentials (deliberately without detail) | sign in again; not "offline" |
+| `AuthenticationUnavailable` | none | all | the hub's identity provider could not be reached, so the credentials were not judged (I03, PR136) | wait and retry: as "offline" (a device of this library reads it as `HubUnreachable`) |
 | `BatchTooLargeError` | `bytes`, `maxBytes`, `chains: number` | `SubmitBatch` | the batch is over the hub's byte limit; nothing stored | split and resend |
 | `AuthorizationError` | `reason: string`, `metadata?: object` | `SubmitBatch` | the gatekeeper refused the call | final |
 | `EventNotFoundInRemoteError` | `eventId` | `FetchEvent` | no such event, or not readable by the caller | final for that id |
@@ -357,7 +358,7 @@ RPC layer; the hub's processing is the same.
 What a host that serves or calls the sync RPCs must know beyond the shapes above. None of it changes the wire.
 
 - **Errors of the middlewares.** The authentication and version middlewares' errors (`SyncAuthDenied`,
-  `ProtocolTooOld`, `ProtocolTooNew`) are declared on the middlewares, not repeated in each RPC's own error
+  `AuthenticationUnavailable`, `ProtocolTooOld`, `ProtocolTooNew`) are declared on the middlewares, not repeated in each RPC's own error
   schema; a handler may fail with them directly (Effect 4.1.3), as `IsProcessed` does. The JSON on the wire is
   the same `Fail` reason either way (section 1).
 - **Requests rejected before dispatch.** A request the hub cannot decode (an unknown RPC, a payload or headers
@@ -370,10 +371,15 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   verdicts and a retryable `error`** is reported as failed, so that the queue redelivers it. An error of the whole
   call (`BatchTooLargeError`, the middlewares' errors) fails every message of the batch: `BatchTooLargeError` and
   a store failure are retried (a batch too large split first), the version and authentication refusals are not.
-- **The caller and telemetry.** The host's authentication middleware provides the caller (`SyncCaller`), of the
-  host's own type; the hub hands it only to the host's gatekeeper (`gatekeeper<Caller>`). A `SubmitBatch` span
+- **The caller and telemetry.** The hub's authentication middleware (`syncAuthentication()`, over the core's
+  `Authentication` port; I03) provides the caller as `Authenticated` (`SyncCaller`) and as the library's `Actor`;
+  the hub hands the actor only to the host's gatekeeper (`gatekeeper`'s `forCaller`). A `SubmitBatch` span
   carries the batch's attributes under a prefix, `causalog.sync` by default (`SyncSpanPrefix`; DR-25), and
-  `enduser.id` when the caller has a string `sub`. Neither is on the wire.
+  `enduser.id` when the actor has an account. Neither is on the wire.
+- **`AuthenticationUnavailable` within version 3.** PR136 (I03) added it to the authentication middleware's
+  errors without a new version: a device of version 3 that predates it cannot decode it and reads the answer as
+  no answer (`HubUnreachable`), which is the response the error asks for (wait and retry). The shapes of every
+  RPC are unchanged.
 - **Devices.** This library's device side calls the hub through one port, `Hub` (`handshake`, `submit`,
   `fetchEvent`, `fetchByFilter`); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
   `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains

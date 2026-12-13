@@ -11,12 +11,8 @@ import { decodePosition } from "../../../causalog/src/Position.js"
 import type { Position } from "../../../causalog/src/Position.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { AuthorizationError } from "../../../causalog/src/SyncPorts.js"
-import {
-	SyncCaller,
-	SyncAuthMiddleware,
-	SyncProtocolClient,
-	syncProtocolClient,
-} from "../protocol/SyncRpcMiddleware.js"
+import { syncCredentialsClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { TestAuth, TestAuthClient, testAuthClient } from "./testAuthentication.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
 import { gatekeeper, type SyncCallerGate, SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
@@ -30,23 +26,17 @@ import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/l
  * all backed by a fresh in-memory SQLite database.
  */
 /**
- * Stub SyncAuthMiddleware that always returns a test user.
- * In production this extracts identity from JWT headers.
+ * A hub authenticating with the test provider, and a device client sending
+ * `token` (the provider's device token by default) and speaking `version`
+ * (this code's by default).
  */
-const TestAuthMiddleware = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(
-		effect,
-		SyncCaller, { sub: "test-user-id", email: "test@example.com" }
-	)
-)
-
-/** A hub, and a device client speaking `version` (this code's by default). */
-const makeRpcTestLayer = (version?: number) => {
+const makeRpcTestLayer = (version?: number, token?: string) => {
 	const eventStoreLayer = Memory.layer(libraryRegistry)
 	const syncServerLayer = SyncServerLive.pipe(Layer.provideMerge(eventStoreLayer))
 	return EventSyncHandlers.pipe(
 		Layer.provideMerge(syncServerLayer),
-		Layer.provideMerge(TestAuthMiddleware),
+		Layer.provideMerge(TestAuth),
+		Layer.provideMerge(testAuthClient(token)),
 		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
 	)
 }
@@ -70,7 +60,6 @@ const returnChain = (ids: { readonly loan: Parameters<typeof toWireEventId>[0] }
 describe("EventSyncRpcs — RPC contract tests", () => {
 	it.layer(makeRpcTestLayer())("SubmitBatch", (it) => {
 		it.effect("should accept a valid batch and return ACKs", () =>
-			// @ts-expect-error TS2322: Type 'Effect<void, OptimisticLockError | GraphStoreError | ChainExecutionError | AuthorizationErr...
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 
@@ -115,7 +104,6 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 
 		it.effect("acknowledges a resent chain: its events are admitted", () =>
-			// @ts-expect-error TS2322: Type 'Effect<void, OptimisticLockError | GraphStoreError | ChainExecutionError | AuthorizationErr...
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 
@@ -166,7 +154,6 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 
 	it.layer(makeRpcTestLayer())("FetchEvent", (it) => {
 		it.effect("should fetch an existing event by ID", () =>
-			// @ts-expect-error TS2322: Type 'Effect<void, OptimisticLockError | GraphStoreError | ChainExecutionError | EventNotFoundInR...
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 
@@ -181,7 +168,6 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 
 		it.effect("should fail with EventNotFoundInRemoteError for missing event", () =>
-			// @ts-expect-error TS2322: Type 'Effect<void, never, SyncAuthMiddleware | Handler<"SubmitBatch"> | Handler<"FetchEvent"> | H...
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				// A validly-shaped content address that was never appended.
@@ -205,7 +191,6 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 
 	it.layer(makeRpcTestLayer())("IsProcessed at version 2", (it) => {
 		it.effect("is refused: the RPC ends at version 1", () =>
-			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const error = yield* client.IsProcessed({ chainId: crypto.randomUUID() }).pipe(Effect.flip)
@@ -218,7 +203,6 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 describe("EventSyncRpcs — a version 2 device (the window's previous version)", () => {
 	it.layer(makeRpcTestLayer(2))("SubmitBatch", (it) => {
 		it.effect("reads version 2's deviceId as the origin and answers as version 3 does", () =>
-			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 				const { origin, ...chain } = returnChain(ids, yield* DateTime.now)
@@ -240,7 +224,6 @@ describe("EventSyncRpcs — a version 2 device (the window's previous version)",
 describe("EventSyncRpcs — a version 1 device (left the window at version 3)", () => {
 	it.layer(makeRpcTestLayer(1))("SubmitBatch", (it) => {
 		it.effect("is refused: ProtocolTooOld with the window's minimum, 2", () =>
-			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
@@ -260,10 +243,10 @@ describe("EventSyncRpcs — a version 1 device (left the window at version 3)", 
  * each gate was made for.
  */
 const gatedCallers: Array<string> = []
-const TestGatekeeper = gatekeeper<{ readonly sub: string }>({
-	forCaller: (caller) =>
+const TestGatekeeper = gatekeeper({
+	forCaller: (actor) =>
 		Effect.sync(() => {
-			gatedCallers.push(caller.sub)
+			gatedCallers.push(`${actor.kind}:${actor.principals.account}`)
 			return {
 				authorizeChain: (chain) =>
 					chain.events.some((event) =>
@@ -285,7 +268,8 @@ const makeGatedRpcTestLayer = () => {
 	return Layer.fresh(EventSyncHandlers).pipe(
 		Layer.provideMerge(TestGatekeeper),
 		Layer.provideMerge(syncServerLayer),
-		Layer.provideMerge(TestAuthMiddleware),
+		Layer.provideMerge(TestAuth),
+		Layer.provideMerge(TestAuthClient),
 		Layer.provideMerge(SyncProtocolClient)
 	)
 }
@@ -348,7 +332,6 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 describe("EventSyncRpcs — with a SyncGatekeeper", () => {
 	it.layer(makeGatedRpcTestLayer())("authorization", (it) => {
 		it.effect("refuses the chains the gate refuses, for the authenticated caller", () =>
-			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const now = yield* DateTime.now
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -362,12 +345,11 @@ describe("EventSyncRpcs — with a SyncGatekeeper", () => {
 					"AuthorizationError",
 				])
 				expect(results[1]?.verdicts.map((v) => v.verdict)).toEqual(["refused"])
-				expect(gatedCallers).toContain("test-user-id")
+				expect(gatedCallers).toContain("person:test-user-id")
 			}).pipe(Effect.scoped)
 		)
 
 		it.effect("answers an unreadable event as not found, and drops it from pages", () =>
-			// @ts-expect-error TS2719: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -387,4 +369,57 @@ describe("EventSyncRpcs — with a SyncGatekeeper", () => {
 			}).pipe(Effect.scoped)
 		)
 	})
+})
+
+// ============================================================================
+// Authentication (I03): the hub's middleware over the `Authentication` port
+// ============================================================================
+
+describe("EventSyncRpcs — authentication through the Authentication port", () => {
+	const fetchMembers = Effect.gen(function* () {
+		const client = yield* RpcTest.makeClient(EventSyncRpcs)
+		return yield* client.FetchByFilter({
+			filters: [{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }],
+			limit: 10,
+		})
+	}).pipe(Effect.scoped)
+
+	it.effect("serves a caller whose credential the provider accepts", () =>
+		Effect.gen(function* () {
+			const page = yield* fetchMembers
+			expect(page.events).toEqual([])
+		}).pipe(Effect.provide(Layer.fresh(makeRpcTestLayer())))
+	)
+
+	it.effect("refuses a bad credential with SyncAuthDenied, and an unreachable provider with AuthenticationUnavailable", () =>
+		Effect.gen(function* () {
+			const bad = yield* fetchMembers.pipe(
+				Effect.provide(Layer.fresh(makeRpcTestLayer(undefined, "token-eve"))),
+				Effect.flip
+			)
+			const down = yield* fetchMembers.pipe(
+				Effect.provide(Layer.fresh(makeRpcTestLayer(undefined, "token-unreachable"))),
+				Effect.flip
+			)
+			expect(bad._tag).toBe("SyncAuthDenied")
+			expect(down._tag).toBe("AuthenticationUnavailable")
+		})
+	)
+
+	it.effect("refuses a call that presents no credential with SyncAuthDenied", () =>
+		Effect.gen(function* () {
+			const error = yield* fetchMembers.pipe(
+				Effect.provide(
+					Layer.fresh(EventSyncHandlers).pipe(
+						Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+						Layer.provideMerge(TestAuth),
+						Layer.provideMerge(syncCredentialsClient({})),
+						Layer.provideMerge(SyncProtocolClient)
+					)
+				),
+				Effect.flip
+			)
+			expect(error._tag).toBe("SyncAuthDenied")
+		})
+	)
 })

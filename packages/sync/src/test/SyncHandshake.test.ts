@@ -18,19 +18,14 @@ import {
 import { ProtocolTooNew, ProtocolTooOld } from "../../../causalog/src/SyncPorts.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import {
-	SyncCaller,
-	SyncAuthMiddleware,
 	syncProtocolClient,
 	SyncProtocolMiddleware,
 } from "../protocol/SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
+import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
-const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(effect, SyncCaller, { sub: "test-user-id" })
-)
-const TestAuthClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) => next(request))
 
 /** A device that skipped the handshake's rules: it sends no version header. */
 const NoHeaderClient = RpcMiddleware.layerClient(SyncProtocolMiddleware, ({ request, next }) => next(request))
