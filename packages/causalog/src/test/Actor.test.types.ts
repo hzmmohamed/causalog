@@ -31,7 +31,7 @@ type Errors = CommandDomainError | CommandInfrastructureError
 // @ts-expect-error -- Commands.run without an actor does not compile
 const withoutActor: Effect.Effect<unknown, Errors, EventStore> = Commands.run(Register, {})
 const provided: Effect.Effect<unknown, Errors, EventStore> = Commands.run(Register, {}).pipe(
-	Actor.provide(Actor.test(undefined))
+	Actor.provide(Actor.test())
 )
 const asSystem: Effect.Effect<unknown, Errors, EventStore> = Commands.run(Register, {}).pipe(Actor.asSystem("job"))
 const anonymous: Effect.Effect<unknown, Errors, EventStore> = Commands.run(Register, {}).pipe(

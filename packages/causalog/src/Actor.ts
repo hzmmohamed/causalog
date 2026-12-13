@@ -236,12 +236,15 @@ export const system = (name: string): System => {
  * A person for tests and fixtures: account `"test-account"`, a password
  * sign-in (`SINGLE`) at the epoch, with `app` and any field overridden.
  */
-export const test = <App>(app: App, overrides: Partial<Omit<MakeOptions<App>, "app">> = {}): Person<App> | BreakGlass<App> =>
+export const test = <App = undefined>(
+	app?: App,
+	overrides: Partial<Omit<MakeOptions<App>, "app">> = {}
+): Person<App> | BreakGlass<App> =>
 	make({
 		principals: { account: "test-account" },
 		authentication: { method: "PASSWORD", strength: "SINGLE", at: epoch },
 		...overrides,
-		app,
+		app: app as App,
 	})
 
 // From a transport.

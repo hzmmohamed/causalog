@@ -80,7 +80,7 @@ describe("Commands.run (AE08)", () => {
 			expect(again.all).toEqual(first.all)
 			expect(again.appended).toEqual([])
 			expect(again.position).toBe(first.position)
-		}).pipe(Actor.provide(Actor.test(undefined)), Effect.provide(Memory.layer(libraryRegistry)))
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("fails with the refusal, typed", () =>
@@ -94,7 +94,7 @@ describe("Commands.run (AE08)", () => {
 			expect(typed).toMatchObject({ _tag: "RequirementFailed", requirementName: "NotOnLoan", errorTypeName: "BookOnLoan" })
 			const failed = refused as RequirementFailed
 			expect(failed.violations.map((violation) => violation.errorTypeName)).toEqual(["BookOnLoan"])
-		}).pipe(Actor.provide(Actor.test(undefined)), Effect.provide(Memory.layer(libraryRegistry)))
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
 	it.effect("fails with an input that does not decode", () =>
@@ -102,6 +102,6 @@ describe("Commands.run (AE08)", () => {
 			const { mary } = yield* seed
 			const refused = yield* Effect.flip(Commands.run(LoanBook, { book: mary, member: mary }))
 			expect(refused._tag).toBe("SchemaError")
-		}).pipe(Actor.provide(Actor.test(undefined)), Effect.provide(Memory.layer(libraryRegistry)))
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

@@ -18,6 +18,7 @@ import * as DomainMap from "../src/DomainMap.js"
 import { EventStore } from "../src/EventStore.js"
 import { Memory } from "../src/memory.js"
 import * as Model from "../src/Model.js"
+import * as Actor from "../src/Actor.js"
 import * as Commands from "../src/Commands.js"
 import * as Queries from "../src/Queries.js"
 import { LoanBook, lendingQueries, OpenLoans } from "./library/commands-lending.js"
@@ -110,7 +111,9 @@ const program = Effect.gen(function* () {
 	console.log("Domain map:\n" + DomainMap.toMermaid(map))
 })
 
-Effect.runPromise(program.pipe(Effect.provide(Memory.layer(registry))))
+// Every command runs as an actor (I02); this script runs in process, as the
+// system actor "library-loans".
+Effect.runPromise(program.pipe(Actor.asSystem("library-loans"), Effect.provide(Memory.layer(registry))))
 	.then(() => console.log("done"))
 	.catch((error) => {
 		console.error(error)

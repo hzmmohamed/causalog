@@ -75,7 +75,7 @@ describe("Actor (I02)", () => {
 	it("atLeast orders strengths", () => {
 		expect(Actor.atLeast(passkey, "MULTI")).toBe(true)
 		expect(Actor.atLeast(passkey, "HARDWARE")).toBe(true)
-		expect(Actor.atLeast(Actor.test(undefined), "MULTI")).toBe(false)
+		expect(Actor.atLeast(Actor.test(), "MULTI")).toBe(false)
 		expect(Actor.atLeast(Actor.anonymous, "BEARER")).toBe(false)
 		expect(Actor.atLeast(Actor.anonymous, "NONE")).toBe(true)
 	})
