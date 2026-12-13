@@ -14,10 +14,16 @@ import {
 	isOptionalBacklink,
 	isRequiredFromNow,
 	isUnionBacklink,
-	type Authoring,
-	type PrincipalKind,
+	type Authoring as AuthoringClass,
+	type PrincipalKind as Principal,
 	type SealedEventRegistry,
 } from "./EventRegistry.js"
+
+/** Who may author a tag: `"device"` or `"hub"` (the default). */
+export type Authoring = AuthoringClass
+
+/** The kinds of principal an actor backlink is filled from: `account` (the default), `person`, `device`, `service`. */
+export type PrincipalKind = Principal
 
 /**
  * The canonical description of one backlink: its target tags (sorted), whether
@@ -352,8 +358,6 @@ export const evolution = (
 	}
 	return found
 }
-
-export type { Authoring, PrincipalKind } from "./EventRegistry.js"
 
 export {
 	define,
