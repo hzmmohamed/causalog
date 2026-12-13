@@ -1074,6 +1074,7 @@ export const make = <Reg extends SealedEventRegistry>(
 								blocked: 0,
 								received: 0,
 								localOnly: 0,
+								oldestPendingAt: null,
 							}
 							const key = node.isReplicated
 								? "received"
@@ -1082,7 +1083,14 @@ export const make = <Reg extends SealedEventRegistry>(
 									: node.isSynced
 										? "uploaded"
 										: "pending"
-							byTag.set(node.tag, { ...prev, [key]: prev[key] + 1 })
+							const occurredAt = DateTime.toEpochMillis(node.occurredAt)
+							byTag.set(node.tag, {
+								...prev,
+								[key]: prev[key] + 1,
+								...(key === "pending" && (prev.oldestPendingAt === null || occurredAt < prev.oldestPendingAt)
+									? { oldestPendingAt: occurredAt }
+									: {}),
+							})
 						}
 						return [...byTag.values()]
 					})

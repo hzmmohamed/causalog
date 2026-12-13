@@ -4,14 +4,16 @@
  * A chain starts at a pending event none of whose parents is pending, holds
  * what is reachable from it through pending children, parents first; chains
  * come in queue order; replicated, synced and local-only events are never in
- * one; the window and the budget apply to whole chains.
+ * one; the window and the budget apply to whole chains. Where the store also
+ * reports `syncProgress`, its pending counts are the chains' events, and each
+ * tag's `oldestPendingAt` is its oldest pending `occurredAt`.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S } from "effect"
 
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, hashEvent } from "causalog/store"
-import { SyncInbox, SyncQueue, toWireEventId } from "../internal/coreSource.js"
+import { SyncInbox, SyncQueue, SyncStatus, toWireEventId } from "../internal/coreSource.js"
 import type { EventId, EventIdBrand } from "causalog"
 import type { EventChain } from "causalog/internal"
 import type { FetchEventResponse } from "../internal/coreSource.js"
@@ -206,6 +208,50 @@ export const describePendingChainsContract = (subject: ConformanceStore) =>
 					expect(idsOf(yield* chains({ maxEvents: 5 }))).toEqual([[a, a1, a2], [b], [c]])
 				})
 			)
+		)
+
+		it.effect.skipIf(!subject.capabilities.syncStatus)(
+			"sync progress counts the chains' events as pending, with each tag's oldest pending time",
+			() =>
+				run(
+					Effect.gen(function* () {
+						const queue = yield* SyncQueue
+						const status = yield* SyncStatus
+						const progress = Effect.map(status.syncProgress(), (stats) =>
+							Object.fromEntries(
+								stats.map((s) => [s.tag, { pending: s.pending, blocked: s.blocked, oldestPendingAt: s.oldestPendingAt }])
+							)
+						)
+						const pendingInChains = Effect.map(chains(), (found) =>
+							found.reduce((n, chain) => n + chain.events.length, 0)
+						)
+						const ms = (iso: string) => DateTime.toEpochMillis(at(iso))
+
+						const mid = yield* appendRoot("mid", at("2026-01-02T00:00:00Z"))
+						const early = yield* appendRoot("early", at("2025-12-31T00:00:00Z"))
+						yield* appendRoot("late", at("2026-01-03T00:00:00Z"))
+						yield* appendChild(early, "child")
+						expect(yield* progress).toEqual({
+							Root: { pending: 3, blocked: 0, oldestPendingAt: ms("2025-12-31T00:00:00Z") },
+							Child: { pending: 1, blocked: 0, oldestPendingAt: ms("2026-01-01T00:00:00Z") },
+						})
+						expect(yield* pendingInChains).toBe(4)
+
+						// The oldest leaves: the next oldest is the tag's floor.
+						yield* queue.recordSyncOutcome([early], { _tag: "Synced" })
+						expect((yield* progress).Root).toEqual({ pending: 2, blocked: 0, oldestPendingAt: ms("2026-01-02T00:00:00Z") })
+						expect(yield* pendingInChains).toBe(3)
+
+						// Nothing pends: no floor.
+						const rest = (yield* chains()).flatMap((chain) => chain.events.map((e) => String(e.id)))
+						yield* queue.recordSyncOutcome([...rest, mid], { _tag: "Synced" })
+						expect(yield* progress).toEqual({
+							Root: { pending: 0, blocked: 0, oldestPendingAt: null },
+							Child: { pending: 0, blocked: 0, oldestPendingAt: null },
+						})
+						expect(yield* pendingInChains).toBe(0)
+					})
+				)
 		)
 
 		it.effect("the window admits chains by event time before the budget", () =>

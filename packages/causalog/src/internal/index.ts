@@ -65,6 +65,9 @@ export type {
 	SyncQueue,
 	SyncStatus,
 } from "../SyncPorts.js"
+// The key-value surface replication state is kept in: a type only, so a key-value store package can adapt its
+// backing to it without the sync values (T31).
+export type { StreamStateKV } from "../StreamState.js"
 export { hashDdl } from "./DdlHash.js"
 
 // Command and query plumbing: what the Api and testing packages read to type and serve a model's

@@ -138,7 +138,7 @@ const insertSorted = (list: Array<EventNode>, node: EventNode) => {
 /**
  * The events a store holds: by id, in sequence order, and per tag in
  * sequence order. Every list is replaced, not changed in place, by a
- * deletion, and only appended to (or inserted into) by an admission, so a
+ * deletion or a changed sync state, and only appended to (or inserted into) by an admission, so a
  * read that copied a list reads a snapshot.
  */
 export class EventIndex {
@@ -163,6 +163,27 @@ export class EventIndex {
 		else insertSorted(tagged, node)
 		if (node.sequenceNumber >= this.nextSequence) this.nextSequence = node.sequenceNumber + 1
 		return true
+	}
+
+	/**
+	 * Swaps in new versions of held events (same id, same sequence number):
+	 * a changed sync state. Every list is replaced, so a read that copied one
+	 * keeps its snapshot. Nodes the index does not hold are ignored.
+	 */
+	replace(nodes: ReadonlyArray<EventNode>) {
+		const changed = new Map<string, EventNode>()
+		for (const node of nodes) {
+			const held = this.byId.get(node.id)
+			if (held === undefined || held.sequenceNumber !== node.sequenceNumber) continue
+			this.byId.set(node.id, node)
+			changed.set(node.id, node)
+		}
+		if (changed.size === 0) return
+		const current = (node: EventNode) => changed.get(node.id) ?? node
+		this.inSequence = this.inSequence.map(current)
+		const byTag = new Map<string, Array<EventNode>>()
+		for (const [tag, list] of this.byTag) byTag.set(tag, list.map(current))
+		this.byTag = byTag
 	}
 
 	/** Removes these ids; numbers are never reused. */

@@ -300,8 +300,9 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 1 THEN 1 ELSE 0 END) AS uploaded,
 							        SUM(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 THEN 1 ELSE 0 END) AS pending,
 							        SUM(CASE WHEN is_replicated = 1 THEN 1 ELSE 0 END) AS received,
-							        SUM(CASE WHEN is_replicated = 0 AND is_local THEN 1 ELSE 0 END) AS local_only
-							 FROM (SELECT tag, is_replicated, is_synced, ${isLocalOnly.sql} AS is_local FROM ${table})
+							        SUM(CASE WHEN is_replicated = 0 AND is_local THEN 1 ELSE 0 END) AS local_only,
+							        MIN(CASE WHEN is_replicated = 0 AND NOT is_local AND is_synced = 0 THEN occurred_at END) AS oldest_pending_at
+							 FROM (SELECT tag, is_replicated, is_synced, occurred_at, ${isLocalOnly.sql} AS is_local FROM ${table})
 							 GROUP BY tag`,
 				isLocalOnly.params
 			)
@@ -314,6 +315,8 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							pending: number
 							received: number
 							local_only: number
+							// `DateTime.formatIso` text, fixed-width UTC: its MIN is the earliest.
+							oldest_pending_at: string | null
 						}>
 					).map(
 						(r): LocalTagStats => ({
@@ -323,6 +326,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							blocked: 0,
 							received: Number(r.received),
 							localOnly: Number(r.local_only),
+							oldestPendingAt: r.oldest_pending_at === null ? null : Date.parse(r.oldest_pending_at),
 						})
 					)
 				),

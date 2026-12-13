@@ -343,13 +343,15 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 			? sql`
 						SELECT e.tag,
 						       COUNT(s.event_id)::int AS pending,
-						       (COUNT(*) - COUNT(s.event_id))::int AS received
+						       (COUNT(*) - COUNT(s.event_id))::int AS received,
+						       (EXTRACT(EPOCH FROM MIN(CASE WHEN s.event_id IS NOT NULL THEN e.occurred_at END)) * 1000)::float8
+						         AS oldest_pending_at
 						FROM ${sql(table)} e
 						LEFT JOIN ${sql(syncStatusTable)} s ON s.event_id = e.id
 						GROUP BY e.tag
 					`
 			: sql`
-						SELECT tag, 0 AS pending, COUNT(*)::int AS received
+						SELECT tag, 0 AS pending, COUNT(*)::int AS received, NULL::float8 AS oldest_pending_at
 						FROM ${sql(table)}
 						GROUP BY tag
 					`
@@ -360,6 +362,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						tag: string
 						pending: number
 						received: number
+						oldest_pending_at: number | null
 					}>
 				).map(
 					(r): LocalTagStats =>
@@ -372,6 +375,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 									blocked: 0,
 									received: 0,
 									localOnly: Number(r.pending) + Number(r.received),
+									oldestPendingAt: null,
 								}
 							: {
 									tag: r.tag,
@@ -380,6 +384,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 									blocked: 0,
 									received: Number(r.received),
 									localOnly: 0,
+									oldestPendingAt: r.oldest_pending_at === null ? null : Number(r.oldest_pending_at),
 								}
 				)
 			),
