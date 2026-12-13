@@ -19,3 +19,17 @@ export const t = Table.make("t", {
 	defined_by: Column.text().pipe(Column.nullable),
 	updated_at: QbTable.timestamptz().pipe(Column.nullable),
 })
+
+/**
+ * QL03b's ordered groups declared with effect-qb: `first` (earliest), `lo`
+ * (least `(lo_r, stamp)`), `hi` (greatest `(hi_r, stamp)`), `last` (plain).
+ */
+export const o = Table.make("o", {
+	id: Column.text().pipe(Column.primaryKey),
+	first: Column.text().pipe(Column.nullable),
+	lo: Column.text().pipe(Column.nullable),
+	lo_r: Column.text().pipe(Column.nullable),
+	hi: Column.text().pipe(Column.nullable),
+	hi_r: Column.int().pipe(Column.nullable),
+	last: Column.text().pipe(Column.nullable),
+})

@@ -29,6 +29,8 @@ export default defineConfig({
 			{ find: /^graph-eventstore\/memory$/, replacement: fileURLToPath(new URL("../graph-eventstore/src/memory.ts", import.meta.url)) },
 			{ find: /^graph-eventstore-testing$/, replacement: fileURLToPath(new URL("../graph-eventstore-testing/src/index.ts", import.meta.url)) },
 			{ find: /^graph-eventstore-testing\/laws$/, replacement: fileURLToPath(new URL("../graph-eventstore-testing/src/laws/index.ts", import.meta.url)) },
+			// The company example (Warm.pg.test.ts) imports the Api; one core under it too.
+			{ find: /^graph-eventstore-api$/, replacement: fileURLToPath(new URL("../graph-eventstore-api/src/index.ts", import.meta.url)) },
 			{ find: /^graph-eventstore-sqlite$/, replacement: fileURLToPath(new URL("../graph-eventstore-sqlite/src/index.ts", import.meta.url)) },
 		],
 	},
