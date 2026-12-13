@@ -500,8 +500,12 @@ index probe and from Acadia's C1–C9:
 
 ## 6. Todos
 
-In the plan's brief format (`docs/plans/2026-12-11-rebuild-plan.md`, "For every todo"). DR-74 is decided; the
-plan does not list them yet, and the PR that schedules them adds them to it.
+In the plan's brief format (`docs/plans/2026-12-11-rebuild-plan.md`, "For every todo"). DR-74 is decided, and
+the owner pulled the batch forward on 2026-12-13: it starts now, ahead of 0.1's close, with the 0.3 todos it needs
+(T36a, Q06, T37, T38). The plan lists QL01–QL07 under 0.3 as "pulled forward". Two changes from the bodies
+below: QL01 no longer waits for T36a (the note is written beside it, and T36a reads it), and QL03 is split into
+**QL03a** (memory and SQL, after QL02 and QL04) and **QL03b** (incremental states, fold caches and witnesses, after
+QL03a, T36a and Q06). QL08 stays later.
 
 #### QL01. Design note: reducers as the analysable fold
 
