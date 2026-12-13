@@ -14,6 +14,7 @@ import { source } from "../Carriers.js"
 import type { Carrier } from "../Carriers.js"
 import type { TableIntents } from "../Combine.js"
 import type { TableModel } from "../Declaration.js"
+import * as QbStatements from "../qb/QbStatements.js"
 import { quoteIdent } from "../SqlText.js"
 import * as Tombstone from "../Tombstone.js"
 import { checkKey, keyColumns, primaryKey, returning, stampColumnsOf, tupleEq } from "./Statement.js"
@@ -27,7 +28,8 @@ import type { EmitError, Rendered } from "./Statement.js"
  * A tombstoned table (`Tombstone.ts`) keeps the row: the tombstone is the
  * greatest delete stamp, and every stamped group written at or below it is
  * reset to unwritten. A delete arriving before anything else on the key
- * leaves a tombstone-only row (not created, so hidden).
+ * leaves a tombstone-only row (not created, so hidden). A table declared
+ * with effect-qb renders it as an effect-qb plan (`qb/QbStatements.ts`, QL06).
  */
 export const renderDeletes = (
 	model: TableModel,
@@ -53,6 +55,20 @@ export const renderDeletes = (
 							params: src.params,
 							rows: keys.length,
 						},
+					]
+				}
+				const deletedAt = Arr.map(deletes, (d): unknown => d.stamp.at)
+				const deletedEvent = Arr.map(deletes, (d): unknown => d.stamp.event)
+				if (QbStatements.supports(model, keyColumns(pk, keys), carrier)) {
+					return [
+						QbStatements.tombstonedDelete({
+							model,
+							keys: keyColumns(pk, keys),
+							deletedAt,
+							deletedEvent,
+							rows: keys.length,
+							stampColumns: (group) => stampColumnsOf(model, group),
+						}),
 					]
 				}
 				const src = source(

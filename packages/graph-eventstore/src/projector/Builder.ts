@@ -22,6 +22,7 @@ import type { LintOptions } from "./Lint.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
 import type { TableOptions, ViewOptions } from "./postgraphile/SmartTags.js"
 import type { AnyEvent } from "./Lookup.js"
+import * as QbTable from "./qb/QbTable.js"
 import * as Rows from "./Rows.js"
 import type { RowsShape, Untyped } from "./Rows.js"
 import * as Runtime from "./Runtime.js"
@@ -177,14 +178,39 @@ export class ProjectorBuilder<
 		return this.with({ items: [...this.config.items, Declaration.enumType(name, values, options)] })
 	}
 
+	/**
+	 * A table: a `CREATE TABLE` string, or an effect-qb `Table.make` (QL06),
+	 * whose model is read from the table and whose statements are effect-qb
+	 * plans (`qb/QbTable.ts`); its rows are `QbTable.Rows`.
+	 */
 	table(
 		name: keyof R & string,
 		ddl: DdlText,
-		options: TableOptions = {}
+		options?: TableOptions
+	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
+	table<T extends QbTable.AnyTable>(
+		table: T & (QbTable.NameOf<T> extends keyof R ? unknown : never),
+		options?: TableOptions
+	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
+	table(
+		nameOrTable: string | QbTable.AnyTable,
+		ddlOrOptions?: DdlText | TableOptions,
+		maybeOptions?: TableOptions
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
-		const split = SmartTags.splitTable(name, options)
+		if (typeof nameOrTable === "string") {
+			const split = SmartTags.splitTable(nameOrTable, maybeOptions ?? {})
+			return this.with({
+				items: [
+					...this.config.items,
+					Declaration.table(nameOrTable, ddlOrOptions as DdlText, split.options),
+				],
+				smartTags: { ...this.config.smartTags, [nameOrTable]: split.tags },
+			})
+		}
+		const name = QbTable.nameOf(nameOrTable)
+		const split = SmartTags.splitTable(name, (ddlOrOptions ?? {}) as TableOptions)
 		return this.with({
-			items: [...this.config.items, Declaration.table(name, ddl, split.options)],
+			items: [...this.config.items, QbTable.item(nameOrTable, split.options)],
 			smartTags: { ...this.config.smartTags, [name]: split.tags },
 		})
 	}
