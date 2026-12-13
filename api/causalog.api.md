@@ -188,6 +188,7 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `decodeStoredPayload` | const | `src/Event.ts` |
 | `deprecationOf` | const | `src/EventRegistry.ts` |
 | `descendantsFirst` | const | `src/EventDeletion.ts` |
+| `describeQuery` | const | `src/Pattern.ts` |
 | `deviceLedgerOver` | const | `src/DeviceLedger.ts` |
 | `encodePosition` | const | `src/Position.ts` |
 | `ensureMetaTable` | const | `src/Migrations.ts` |
