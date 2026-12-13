@@ -425,7 +425,6 @@ export const make = <const Id extends string = string>(
 							return [...first, ...Arr.flatten(second)]
 						}),
 					Raw: (raw) => Effect.as(raw.raw.sql, Arr.empty<StatementResult>()),
-					Sequential: () => Effect.succeed([]),
 				})
 			)
 		return emitSegment

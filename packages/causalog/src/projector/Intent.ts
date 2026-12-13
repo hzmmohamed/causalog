@@ -46,7 +46,7 @@ export const StampOrder: Order.Order<Stamp> = Order.combine(
 )
 
 export const stampMax = Order.max(StampOrder)
-export const stampGreaterThan = Order.isGreaterThan(StampOrder)
+export const stampMin = Order.min(StampOrder)
 export const stampLessThanOrEqualTo = Order.isLessThanOrEqualTo(StampOrder)
 
 /** The stamp of an event: its `occurredAt` and its id. */
@@ -70,11 +70,16 @@ export const keyString = (key: Key): KeyString =>
 	)
 
 /**
- * Last-writer-wins by stamp, per attribute group. `set` holds the group's
- * columns; groups own disjoint columns. `insert` holds insert-only columns
- * (`created_at`, `defined_by`), written when the row is created and never
- * updated; an upsert without `insert` never creates a row (on a missing row
- * it is a miss, counted by the emitter).
+ * Last-writer-wins by stamp, per attribute group (the group's value is the
+ * write with the maximum stamp). `set` holds the group's columns; groups own
+ * disjoint columns. `insert` holds insert-only columns (`created_at`,
+ * `defined_by`): an upsert carrying them is a *creating* intent, and when two
+ * create one row the one with the minimum stamp wins.
+ *
+ * An upsert without `insert` on a row nothing has created yet makes a shadow
+ * row: its group writes are kept, hidden, and a later creating intent
+ * completes the row (T36a). The emitter cannot store a shadow row yet and
+ * counts it as a miss (T36b).
  */
 export interface Upsert {
 	readonly kind: "upsert"
@@ -100,10 +105,16 @@ export interface Delta {
 }
 
 /**
- * Removes the row. Deletes are causal (the deleting event backlinks the row's
- * creation, so its stamp is greater than the creation's) or the table carries a
- * tombstone (P0.4). Within a batch the stamp orders a delete against upserts of
- * the same key.
+ * Removes the row as a stamped tombstone: the row's tombstone is the maximum
+ * delete stamp, and every upsert part (group write, insert part) stamped at or
+ * below it is hidden, in any arrival order. A write stamped after the
+ * tombstone revives the row; groups not written since read as unwritten.
+ *
+ * The algebra and `internal/ModelTable.ts` hold the tombstone. The emitter
+ * still deletes causally (it removes the row, and prunes the upserts of the
+ * same batch the delete dominates): equal to the tombstone only when the
+ * delete is the key's last write by stamp and arrives after the creation. The
+ * stored tombstone column is T36b.
  */
 export interface Delete {
 	readonly kind: "delete"
