@@ -16,6 +16,7 @@ import type { Context } from "effect"
 import type { SqliteStoreOptions } from "./Options.js"
 import { makeConfig } from "./Config.js"
 import { makeMigrations } from "./Schema.js"
+import { makeDeviceLedger } from "./DeviceLedger.js"
 import { makeCaches } from "./Caches.js"
 import { makeReads } from "./Read.js"
 import { makeAppend, makeWrites } from "./Append.js"
@@ -108,6 +109,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				getById: reads.getById,
 				captureContext,
 				head,
+				deviceLedger: makeDeviceLedger(sql, table),
 			}
 		})
 	)

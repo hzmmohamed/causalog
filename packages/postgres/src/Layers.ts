@@ -4,7 +4,7 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { allSyncPorts, coreOf, sequencedOf, storeLayer } from "causalog/internal"
-import type { SequencedPrunableServices, SyncedStoreServices, SyncInbox, SyncStatus } from "causalog/internal"
+import type { DeviceLedger, SequencedPrunableServices, SyncedStoreServices, SyncInbox, SyncStatus } from "causalog/internal"
 import { Context, Effect, Layer, Scope } from "effect"
 import { EventStore } from "causalog"
 import {
@@ -27,7 +27,7 @@ type LayerError = SqlError.SqlError | EventStoreSchemaPendingError | StoreLayout
 
 /**
  * The Postgres store's layer: `EventStore`, its reader and writer views,
- * `Sequenced`, `Prunable`, `SyncInbox` and `SyncStatus`, all from one
+ * `Sequenced`, `Prunable`, `SyncInbox`, `SyncStatus` and `DeviceLedger`, all from one
  * instance; with `trackPending: true`, also `SyncQueue`.
  */
 export function layer(
@@ -37,7 +37,7 @@ export function layer(
 export function layer(
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-): Layer.Layer<SequencedPrunableServices | SyncInbox | SyncStatus, LayerError, PgClient.PgClient>
+): Layer.Layer<SequencedPrunableServices | SyncInbox | SyncStatus | DeviceLedger, LayerError, PgClient.PgClient>
 export function layer(
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions

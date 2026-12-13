@@ -5,6 +5,7 @@
 import { Effect } from "effect"
 import { backlinkPathEntry, hashDdl, knownLayoutVersion } from "causalog/internal"
 import type { MigrationStep } from "causalog/internal"
+import { devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
 import type { SealedEventRegistry } from "causalog/store"
 import type { SqliteStoreConfig } from "./Config.js"
 
@@ -298,6 +299,14 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 				if (!columns.some((c) => c.name === "sync_reason"))
 					yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN sync_reason TEXT`
 			}),
+		},
+		{
+			// Layout 7: the hub's ledger of devices (SEC04), one row per origin.
+			id: 7,
+			name: "device_ledger",
+			run: sql
+				.unsafe(devicesTableDdl(devicesTableOf(table), (name) => `"${name.replaceAll('"', '""')}"`))
+				.pipe(Effect.asVoid),
 		},
 	]
 	const knownLayout = knownLayoutVersion(migrationSteps)

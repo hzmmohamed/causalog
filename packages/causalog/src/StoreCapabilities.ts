@@ -12,7 +12,7 @@ import { Context, Effect, Layer } from "effect"
 
 import { EventStore, EventStoreReader, EventStoreWriter, coreOf, pickMembers, readerOf, writerOf } from "./EventStore.js"
 
-import { SyncInbox, SyncQueue, SyncStatus } from "./SyncPorts.js"
+import { DeviceLedger, SyncInbox, SyncQueue, SyncStatus } from "./SyncPorts.js"
 
 import type { Brand, Scope, Stream } from "effect"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -178,7 +178,11 @@ export const syncStatusOf = (store: SyncStatus["Service"]): SyncStatus["Service"
 export type SequencedPrunableInstance = EventStore["Service"] & Sequenced["Service"] & Prunable["Service"]
 
 /** What a store that is sequenced and prunable and implements the sync ports builds. */
-export type StoreInstance = SequencedPrunableInstance & SyncPortsInstance
+export type StoreInstance = SequencedPrunableInstance &
+	SyncPortsInstance & {
+		/** The hub's ledger of devices, provided with {@link SyncInbox} (SEC04). */
+		readonly deviceLedger: DeviceLedger["Service"]
+	}
 
 /** The services the layer of a sequenced, prunable store provides. */
 export type SequencedPrunableServices =
@@ -189,7 +193,7 @@ export type SequencedPrunableServices =
 	| Prunable
 
 /** The services the layer of a sequenced, prunable store with every sync port provides. */
-export type SyncedStoreServices = SequencedPrunableServices | SyncQueue | SyncInbox | SyncStatus
+export type SyncedStoreServices = SequencedPrunableServices | SyncQueue | SyncInbox | SyncStatus | DeviceLedger
 
 /** Which sync ports a store's layer provides. */
 export interface SyncPortsProvided {
@@ -201,7 +205,8 @@ export interface SyncPortsProvided {
 /**
  * The layer of a store that is sequenced and prunable: the core, its reader
  * and writer views, {@link Sequenced}, {@link Prunable} and the sync ports
- * `ports` names, all from the one instance `make` builds. `S` is the services
+ * `ports` names (with {@link SyncInbox}, the {@link DeviceLedger}), all from
+ * the one instance `make` builds. `S` is the services
  * the caller's type promises; it names no port `ports` leaves out.
  */
 export const storeLayer = <S extends SyncedStoreServices, E, R>(
@@ -217,7 +222,10 @@ export const storeLayer = <S extends SyncedStoreServices, E, R>(
 				Context.add(Prunable, prunableOf(instance))
 			) as Context.Context<SyncedStoreServices>
 			if (ports.queue) context = Context.add(context, SyncQueue, syncQueueOf(instance))
-			if (ports.inbox) context = Context.add(context, SyncInbox, syncInboxOf(instance))
+			if (ports.inbox) {
+				context = Context.add(context, SyncInbox, syncInboxOf(instance))
+				context = Context.add(context, DeviceLedger, instance.deviceLedger)
+			}
 			if (ports.status) context = Context.add(context, SyncStatus, syncStatusOf(instance))
 			return context as Context.Context<S>
 		})

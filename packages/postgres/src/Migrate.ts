@@ -19,6 +19,7 @@ import {
 	quoteIdentifier,
 } from "./Schema.js"
 import type { PgStoreConfig } from "./Config.js"
+import { devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
 
 /** What the schema migration reads of a store's config: its client, table names and DDL options. */
 export type MigrationConfig = Pick<
@@ -308,6 +309,17 @@ export const makeMigrations = (config: MigrationConfig) => {
 					statement: `ALTER TABLE IF EXISTS ${quoteIdentifier(syncStatusTable)}
 						ADD COLUMN IF NOT EXISTS verdict TEXT,
 						ADD COLUMN IF NOT EXISTS reason TEXT`,
+				},
+			]),
+		},
+		{
+			// Layout 5: the hub's ledger of devices (SEC04), one row per origin.
+			id: 5,
+			name: "device_ledger",
+			run: runDdl([
+				{
+					span: "create_devices_table",
+					statement: devicesTableDdl(devicesTableOf(table), quoteIdentifier),
 				},
 			]),
 		},

@@ -19,6 +19,7 @@ import {
 	buildStoredEvent,
 	checkReplicated,
 	closeOverPendingAncestors,
+	deviceLedgerOver,
 	decodeStoredPayload,
 	descendantsFirst,
 	getByIdWithTag,
@@ -937,6 +938,10 @@ export const make = <Reg extends SealedEventRegistry>(
 			recordSyncOutcome,
 			hubToken,
 			syncProgress,
+			deviceLedger: deviceLedgerOver({
+				read: (origin) => backing("reading a device record", () => kv.get(keys.device(origin))),
+				write: (origin, record) => backing("writing a device record", () => kv.set(keys.device(origin), record)),
+			}),
 		}
 		return instance
 	}).pipe(Effect.withSpan("causalog.kv.client.make", { root: true }))
