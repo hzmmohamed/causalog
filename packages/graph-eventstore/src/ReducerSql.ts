@@ -111,7 +111,8 @@ export interface ReducerPlan {
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 /** The field schemas of a tag's current payload. */
-const payloadFields = (registry: SealedEventRegistry, tag: string): Readonly<Record<string, S.Top>> | undefined => {
+/** @internal */
+export const payloadFields = (registry: SealedEventRegistry, tag: string): Readonly<Record<string, S.Top>> | undefined => {
 	const definition = registry.events[tag]
 	const schema = (definition?.currentPayload ?? definition?.payload) as { readonly fields?: unknown } | undefined
 	return typeof schema?.fields === "object" && schema.fields !== null
@@ -120,7 +121,8 @@ const payloadFields = (registry: SealedEventRegistry, tag: string): Readonly<Rec
 }
 
 /** A field's kind when its stored form is its value (no transformation); `json` otherwise. */
-const plainKind = (ast: SchemaAST.AST): ReducerValueKind => {
+/** @internal */
+export const plainKind = (ast: SchemaAST.AST): ReducerValueKind => {
 	if (ast.encoding !== undefined) return "json"
 	if (SchemaAST.isString(ast)) return "string"
 	if (SchemaAST.isNumber(ast)) return "number"
