@@ -77,7 +77,7 @@ export const company = Registry.define({
 	},
 })
 
-/** The store's table: the deploy step applies its schema (L07; `test/dev.test.ts` stands in for it until then). */
+/** The store's table: the stack's `Graph.StoreSchema` applies its schema (`alchemy.run.ts`, L07). */
 export const tableName = "company_events"
 
 /** Who scans a package: the courier, from the request (`src/Api.ts` reads it from a header). */
