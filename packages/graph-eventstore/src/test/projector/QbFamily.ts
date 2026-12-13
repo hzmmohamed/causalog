@@ -12,7 +12,7 @@
  * - `renames`: one LWW group stamped by columns of its own names.
  * - `seen`: insert-only.
  */
-import { Column, Index, Query, Table } from "effect-qb"
+import { Column, Query, Table } from "effect-qb"
 import { DateTime, Effect, Schema as S } from "effect"
 
 import { DraftEventChain } from "../../DraftEventChain.js"
@@ -49,7 +49,7 @@ export const things = Table.make("things", {
 	note: Column.text().pipe(Column.nullable),
 	created_at: QbTable.timestamptz(),
 	updated_at: QbTable.timestamptz(),
-}).pipe(Index.make((t) => t.note).pipe(Index.named("idx_things_note")))
+})
 
 export const renames = Table.make("renames", {
 	thing_id: Column.text().pipe(Column.primaryKey),
@@ -68,6 +68,16 @@ export const thingsOptions = {
 	touch: "updated_at",
 	comment: "Things.",
 	columns: { note: "A note." },
+} as const
+
+/**
+ * The effect-qb declaration's options: the string form's, and the index on
+ * `note` (the `indexes` option: effect-qb's `Index.make` would do, at a far
+ * higher type cost, `bench/types`).
+ */
+export const thingsQbOptions = {
+	...thingsOptions,
+	indexes: [{ name: "idx_things_note", columns: ["note"] }],
 } as const
 
 export const renamesOptions = {
@@ -162,7 +172,7 @@ export const stringProjector = (batchSize = 1000) =>
 /** The same family with effect-qb tables. */
 export const qbProjector = (batchSize = 1000) =>
 	base("family_qb", batchSize)
-		.table(things, thingsOptions)
+		.table(things, thingsQbOptions)
 		.table(renames, renamesOptions)
 		.table(seen)
 		.events(["ThingDefined", "ThingRenamed", "ThingRemoved"])

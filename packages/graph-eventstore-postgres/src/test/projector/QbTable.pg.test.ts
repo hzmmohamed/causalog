@@ -97,7 +97,7 @@ describePg("effect-qb projector tables (QL06)", () => {
 								// the size shown depends on arrival order in both emitters: T36b's
 								// behaviour, not compared here.)
 								const byId = <A extends ReadonlyArray<unknown>>(rows: ReadonlyArray<A>) =>
-									Arr.sort(rows, (x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))
+									[...rows].sort((x, y) => (String(x[0]) < String(y[0]) ? -1 : 1))
 								const visible = yield* q.rows("things", { orderBy: ["id"] })
 								expect(Arr.map(visible, (r) => [r["id"], r["name"]])).toEqual(
 									byId([
