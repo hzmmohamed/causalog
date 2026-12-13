@@ -61,4 +61,10 @@ carries the ids it appended, by the names the handler gave them (`loan`), or by 
 
 The refusal is a typed failure: `BookAlreadyLoaned`, with the requirement's message. Nothing was appended.
 
+Every command runs as an **actor**: who is acting and how they proved it. `Commands.run` requires one, so a
+program that forgets it does not compile; there is no implicit anonymous. A server's request context builds it per
+request; a job runs as `Actor.asSystem("name")`; a test provides `Actor.test()`, as above. The application's own
+type (a courier's name, say) is the actor's `app` field: declare it with `Actor.Service<{ … }>()` and read it in a
+handler with `yield*`.
+
 Next: [queries](./queries).
