@@ -1683,6 +1683,7 @@ Decisions: DR-30 to DR-33.
 #### QL04. Type cost of reducer records and effect-qb tables
 
 - **Milestone** 0.3, pulled forward · **size** S · **depends on** — · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §2, §6
+- **Done in** branch `pr/ql04-type-cost-reducers`: `packages/causalog/bench/types/` gains the styles `reducers` (one reducer-record query per plain-fact command, over a bench-only fold-kit extension of the real `FoldKit`/`Query.make` types, `reducers.ts`, with probes), `foldq` (the same queries with `f.reduce`), `qb` (each command's event as an effect-qb 0.26.1 `Table.make` projector table) and `qbwrite` (plus one `Query.upsert` each); effect-qb is a devDependency used only by the bench. Full run, 600 events, instantiations per query or table against a command: reducers fit on the literal registry (0.46 in one registry, 0.80 as modules) and fail on the chained one (1.16, 1.14), at about 2.7× `f.reduce`'s cost; on the literal registry in one file their check time is 2–4 commands' worth (26–27 ms a query against 7–13 ms a command), a warning for QL03; effect-qb tables cost 0.15 of a command (about 550 instantiations), 0.5 with an upsert (`RESULTS.md`, "QL04").
 
 #### QL02. Spike: the company example's folds as reducers
 
