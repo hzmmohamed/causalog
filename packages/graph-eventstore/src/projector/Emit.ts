@@ -11,7 +11,7 @@ import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 import type * as SqlError from "effect/sql/SqlError"
 
-import { sumContributions } from "./Combine.js"
+import { pruneDeleted, sumContributions } from "./Combine.js"
 import type { CombinedUpsert, TableIntents } from "./Combine.js"
 import { baseType } from "./Declaration.js"
 import type { ColumnModel, TableModel } from "./Declaration.js"
@@ -300,6 +300,13 @@ const returning = (cte: string) => `SELECT count(*)::int AS touched, 0 AS missed
 // Deletes
 // ============================================================================
 
+/**
+ * TODO(T36b): the algebra's delete is a stamped tombstone (`Intent.Delete`,
+ * `internal/ModelTable.ts`); this renders the causal `DELETE` instead, which
+ * keeps no stamp, so an upsert older than the delete arriving in a later batch
+ * recreates the row (B12, pinned by an `it.fails` in `Emit.pg.test.ts`). The
+ * stored tombstone column and its migration wait on DR-30.
+ */
 const renderDeletes = (
 	model: TableModel,
 	intents: TableIntents,
@@ -755,7 +762,7 @@ const depthOf = (
 	})
 
 /**
- * Renders a segment's combined data: deletes (children first), upserts
+ * Renders a segment's combined data: causal deletes (children first), upserts
  * (parents first), then undos and deltas. Tables in the segment that are not
  * declared are an `EmitError`.
  */
@@ -778,7 +785,12 @@ export const render = (
 								detail: `${name} is not a declared table`,
 							})
 					),
-					(model) => ({ model, intents, depth: depthOf(name, declared) })
+					// The causal delete (until T36b stores the tombstone): the row is
+					// removed and the upserts of the batch at or below the delete
+					// stamp are dropped. A later batch's older upsert is not
+					// guarded, and an upsert reaching a deleted or uncreated row
+					// is a miss rather than a shadow row.
+					(model) => ({ model, intents: pruneDeleted(intents), depth: depthOf(name, declared) })
 				)
 			)
 		)
