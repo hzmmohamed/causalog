@@ -13,6 +13,7 @@ import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
+import type { AliasTable } from "../../../causalog/src/AliasTable.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
@@ -105,7 +106,7 @@ describe("revisePayload", () => {
 const stores: ReadonlyArray<{
 	readonly name: string
 	readonly skip: boolean
-	readonly layer: (registry: SealedEventRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox | DeviceLedger, unknown>
+	readonly layer: (registry: SealedEventRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable, unknown>
 }> = [
 	{ name: "in-memory store", skip: false, layer: (r) => Memory.layer(r) },
 	{
