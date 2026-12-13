@@ -23,8 +23,9 @@
 import { Effect, Option, Result } from "effect"
 
 import { PayloadNotCanonical, checkCanonical, hashEvent } from "./EventHash.js"
-import { backlinkTagMismatch } from "./EventRegistry.js"
+import { backlinkTagMismatch, isRequiredFromNow } from "./EventRegistry.js"
 import {
+	BacklinkMissing,
 	ContentAddressMismatch,
 	InvalidBacklinkTag,
 	MissingCausalParent,
@@ -41,6 +42,39 @@ export type ReplicatedEventRefused =
 	| ContentAddressMismatch
 	| MissingCausalParent
 	| InvalidBacklinkTag
+	| BacklinkMissing
+
+/** What {@link checkRequiredFrom} reads of an event. */
+export interface RecordedEvent {
+	readonly tag: string
+	/** The payload revision it was recorded at; absent is revision 0. */
+	readonly rev?: number | undefined
+	readonly backlinks: Readonly<Record<string, unknown>>
+}
+
+/**
+ * The `"from-now"` backlinks an event must carry, by its recorded `rev`
+ * (`docs/architecture/required-backlinks.md` §1–§2): a key required from
+ * revision `r` is refused absent when `r ≤ rev ≤` the registry's latest for the
+ * tag. An event recorded before `r` (or without `rev`) is an old one and may
+ * lack it; one of a newer `rev`, or of a tag this registry does not know, is
+ * kept encoded unchecked (`evolution.md` §2 rule 2). The one check behind
+ * every store's append and replicated insert, so they cannot diverge.
+ */
+export const checkRequiredFrom = (
+	registry: SealedEventRegistry,
+	event: RecordedEvent
+): BacklinkMissing | undefined => {
+	const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[event.tag]
+	if (definition === undefined) return undefined
+	const rev = event.rev ?? 0
+	if (rev > (definition.revision ?? 0)) return undefined
+	for (const [key, declared] of Object.entries(definition.backlinks)) {
+		if (isRequiredFromNow(declared) && rev >= declared.requiredFrom && !Object.hasOwn(event.backlinks, key))
+			return new BacklinkMissing({ eventTag: event.tag, backlinkKey: key, rev, requiredFrom: declared.requiredFrom })
+	}
+	return undefined
+}
 
 /** What {@link checkReplicated} reads of a stored parent. */
 export interface ReplicatedParent {
@@ -57,7 +91,9 @@ export interface ReplicatedParent {
  * content hashes to its id (`ContentAddressMismatch`); every backlink names a
  * stored parent (`MissingCausalParent`, the first missing one by backlink
  * order); every parent has a tag declared for its backlink key
- * (`InvalidBacklinkTag`). On success, the event's ancestor closure: its
+ * (`InvalidBacklinkTag`); it carries every `"from-now"` backlink its recorded
+ * `rev` requires (`BacklinkMissing`, {@link checkRequiredFrom}). On success,
+ * the event's ancestor closure: its
  * parents, then each parent's closure, without repeats.
  *
  * Evolution rule 2 (`docs/architecture/evolution.md` §2): an event of a tag
@@ -122,6 +158,8 @@ export const checkReplicated = (
 		}
 		for (const id of parent.flatIds) closure.add(id)
 	}
+	const missingBacklink = checkRequiredFrom(registry, { tag: event.tag, rev: event.rev, backlinks })
+	if (missingBacklink !== undefined) return Result.fail(missingBacklink)
 	return Result.succeed([...closure])
 }
 

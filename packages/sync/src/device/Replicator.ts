@@ -355,6 +355,16 @@ export const makeReplicator = Effect.gen(function* () {
 							message: `backlink "${e.backlinkKey}" on ${e.eventTag} names ${e.targetId}, tagged ${e.actualTag}, not one of [${e.expectedTags.join(", ")}]`,
 						})
 					),
+				// A remote served an event whose recorded `rev` requires a
+				// "from-now" backlink it lacks: the remote's data is wrong.
+				BacklinkMissing: (e) =>
+					Effect.fail(
+						new ReplicationIntegrityError({
+							streamKey,
+							eventId,
+							message: e.message,
+						})
+					),
 				PersistedStorageError: (e) =>
 					Effect.fail(
 						new ReplicationStorageError({

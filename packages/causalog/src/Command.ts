@@ -41,7 +41,7 @@
 import { Effect, Schema as S } from "effect"
 
 import { buildCommand } from "./CommandBuilder.js"
-import { backlinkTargets, isOptionalBacklink } from "./EventRegistry.js"
+import { backlinkTargets, isWriteOptionalBacklink } from "./EventRegistry.js"
 import { existingIdOf } from "./StoreSchemas.js"
 
 import type {
@@ -55,8 +55,8 @@ import type { DraftEventChain } from "./DraftEventChain.js"
 import type {
 	EmittableTag,
 	OptionalBacklink,
-	OptionalBacklinkKeys,
-	RequiredBacklinkKeys,
+	WriteOptionalBacklinkKeys,
+	WriteRequiredBacklinkKeys,
 	SealedEventRegistry,
 	WritePayloadSchema,
 } from "./EventRegistry.js"
@@ -399,9 +399,9 @@ type IdField<T extends string> = S.Codec<DistributedEventIdBrand<T>, string, Eve
  * backlink share a name, so the record is unambiguous.)
  */
 export type RecordFields<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = PayloadFieldsOf<Reg, Tag> & {
-	readonly [K in RequiredBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
+	readonly [K in WriteRequiredBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
 } & {
-	readonly [K in OptionalBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: S.optionalKey<
+	readonly [K in WriteOptionalBacklinkKeys<BacklinksOf<Reg, Tag>> & string]: S.optionalKey<
 		IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
 	>
 }
@@ -493,7 +493,7 @@ export const record = <Reg extends SealedEventRegistry>(
 	for (const key of backlinks) {
 		const definition = event.backlinks[key]
 		const id = existingIdOf(backlinkTargets(definition))
-		idFields[key] = isOptionalBacklink(definition) ? S.optionalKey(id) : id
+		idFields[key] = isWriteOptionalBacklink(definition) ? S.optionalKey(id) : id
 	}
 	const name = camel(tag)
 	return make(registry, tag, {

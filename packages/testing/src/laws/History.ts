@@ -34,7 +34,7 @@ import { Arbitrary, DateTime, Effect, Option, Schema } from "effect"
 import * as fc from "fast-check"
 
 import { EventStore } from "causalog"
-import { backlinkTargets, DraftEventChain, isOptionalBacklink } from "causalog/store"
+import { backlinkTargets, DraftEventChain, isWriteOptionalBacklink } from "causalog/store"
 import { Memory } from "causalog/memory"
 import { deprecationOf, isCanonicalValue } from "../internal/coreSource.js"
 import type { PathAgreementViolated } from "causalog"
@@ -118,15 +118,16 @@ const modelOf = (registry: HistoryRegistry): ReadonlyArray<TagModel> =>
 				([key, raw]): KeyModel => ({
 					key,
 					targets: backlinkTargets(raw),
-					optional: isOptionalBacklink(raw),
-					mayBeAbsent: isOptionalBacklink(raw) && !added.has(key),
+					// A writer may omit an optional key, never a `"from-now"` one.
+					optional: isWriteOptionalBacklink(raw),
+					mayBeAbsent: isWriteOptionalBacklink(raw) && !added.has(key),
 				})
 			)
 			return {
 				tag,
 				keys,
 				rules: definition.agree ?? [],
-				isRoot: Object.values(definition.backlinks).every(isOptionalBacklink),
+				isRoot: Object.values(definition.backlinks).every(isWriteOptionalBacklink),
 			}
 		})
 

@@ -5,7 +5,8 @@
  * once, in order:
  *
  * 1. refuse deprecated tags (`ensureEmittable`);
- * 2. encode, resolve and hash the chain (`resolveChain`);
+ * 2. encode, resolve and hash the chain (`resolveChain`), and refuse an event
+ *    without a `"from-now"` backlink its revision requires (`checkRequiredFrom`);
  * 3. the store's conflict check, which needs the chain's ids (the store's own);
  * 4. read the external parents in one call (the store's `parents`);
  * 5. refuse an external parent that is not stored, with `MissingCausalParent`
@@ -22,6 +23,7 @@ import { Effect } from "effect"
 
 import { backlinkPathEntry, enforceBacklinkTags, enforcePathAgreements, ensureEmittable } from "./AppendChecks.js"
 import { resolveChain } from "./ChainResolution.js"
+import { checkRequiredFrom } from "./Replication.js"
 import { EventNotFoundError, MissingCausalParent } from "./StoreErrors.js"
 
 import type { DateTime } from "effect"
@@ -30,6 +32,7 @@ import type { SourceEvent } from "./BacklinkMigration.js"
 import type { DraftChain, ResolvedEvent } from "./ChainResolution.js"
 import type { ChainExecutionError } from "./DraftEventChain.js"
 import type {
+	BacklinkMissing,
 	PathAgreementViolated,
 	DeprecatedEventEmitted,
 	InvalidBacklinkTag,
@@ -161,6 +164,7 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 	| ChainExecutionError
 	| MissingCausalParent
 	| InvalidBacklinkTag
+	| BacklinkMissing
 	| PathAgreementViolated
 	| EC
 	| EP
@@ -173,6 +177,10 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 			chain.nodes.map((n) => n.tag)
 		)
 		const { events, ids: byName } = yield* resolveChain(registry, chain, options.now, options.seed)
+		for (const event of events) {
+			const missingBacklink = checkRequiredFrom(registry, event)
+			if (missingBacklink !== undefined) return yield* missingBacklink
+		}
 		const ids = events.map((e) => e.id)
 
 		if (options.checkConflicts !== undefined) yield* options.checkConflicts(ids)

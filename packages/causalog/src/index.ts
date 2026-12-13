@@ -48,6 +48,7 @@ export type { CommandName, ErrorsOf, InputOf, ReplyOf } from "./CommandRegistry.
 // failures, and the handler defects it dies with.
 export { ChainExecutionError } from "./DraftEventChain.js"
 export {
+	BacklinkMissing,
 	DeprecatedEventEmitted,
 	EventNotFoundError,
 	InvalidBacklinkTag,

@@ -32,6 +32,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { AdvisoryRead } from "./ReadContext.js"
 import type { AppendResult, EventStoreReaderShape } from "./EventStore.js"
 import type {
+	BacklinkMissing,
 	PathAgreementViolated,
 	DeprecatedEventEmitted,
 	EventNotFoundError,
@@ -75,6 +76,8 @@ export type CommandInfrastructureError = PersistedStorageError | ChainExecutionE
  * - InvalidBacklinkTag: handler pointed a backlink at an event of a tag the
  *   registry doesn't declare for that key — the input's `Id.existing(tag)`
  *   brand says what it should be; this is the runtime backstop
+ * - BacklinkMissing: handler's chain omits a `"from-now"` backlink (the type
+ *   level requires it; this is the runtime backstop)
  * - PathAgreementViolated: handler violated path agreements
  * - EventNotFoundError: the store could not find an event the command needed
  *   (an `Id.existing` miss is a SchemaError, not this)
@@ -87,6 +90,7 @@ export type CommandInfrastructureError = PersistedStorageError | ChainExecutionE
 export type CommandHandlerDefect =
 	| MissingCausalParent
 	| InvalidBacklinkTag
+	| BacklinkMissing
 	| PathAgreementViolated
 	| EventNotFoundError
 	| DeprecatedEventEmitted
@@ -730,6 +734,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				Effect.catchTags({
 					MissingCausalParent: (e) => Effect.die(e),
 					InvalidBacklinkTag: (e) => Effect.die(e),
+					BacklinkMissing: (e) => Effect.die(e),
 					PathAgreementViolated: (e) => Effect.die(e),
 					EventNotFoundError: (e) => Effect.die(e),
 					DeprecatedEventEmitted: (e) => Effect.die(e),
