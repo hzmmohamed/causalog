@@ -126,6 +126,9 @@ export { resolveLocalOnlyTags, type LocalOnlyOptions } from "./LocalOnly.js"
 export type { RetentionOptions } from "./Retention.js"
 export { StoreLayoutTooNew, type StoreLayout } from "./Migrations.js"
 
+// The device clock (TM01): an NTP-corrected `Clock`.
+export * as DeviceClock from "./DeviceClock.js"
+
 // Store errors (those a command caller handles are the root's).
 export {
 	BacklinkMigrationError,
