@@ -26,6 +26,7 @@ export { type AnswerOf, type Query } from "./Query.js"
 // Running it: commands and queries against the store service.
 export * as Commands from "./Commands.js"
 export * as Queries from "./Queries.js"
+export * as Rewrite from "./Rewrite.js"
 export { EventStore } from "./EventStore.js"
 export type { EventId } from "./EventHash.js"
 export type { EventIdBrand } from "./GraphNode.js"
