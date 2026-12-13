@@ -34,7 +34,7 @@ The package layout's one picture is [`../architecture/module-restructure.html`](
   names its parts**: then each part keeps every store compiling, marks what it cannot yet answer `it.fails` with
   the id of the part that will, and the part that removes old signatures depends on every store's part (T22 and
   T23's halves; T27a, T27b, T27c). A todo that needs an owner decision cites its `DR-…` id and does not decide it
-  alone. A todo that changes the sync wire edits `docs/spec/sync-protocol.md` (after SP01). A todo that changes
+  alone. A todo that changes the sync wire edits `docs/spec/sync-protocol.md` and bumps its protocol version. A todo that changes
   stored structure adds a numbered migration (after MG01). No compatibility aliases are kept: the library owes
   today's code and RouteLab no compatibility (round-2 decision 1, DR-15). A PR that changes an API report adds a
   changeset (from REL01). Short names: PG, SQ, KV, Mem, GESC as in the detailed bodies.
