@@ -68,9 +68,9 @@ import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream
 import type { RemoteCounts, RunStats } from "./Replicator.js"
 
 /**
- * The key-value surface {@link makeKVStreamStateStore} reads and writes: the
- * part of the key-value store's `ListenableKV` it used, inlined here when that
- * store left the build (KV00). 0.2 (T31) rebuilds the store.
+ * The key-value surface {@link makeKVStreamStateStore} reads and writes.
+ * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
+ * on the key-value store keeps replication state in the same backing (T31).
  */
 export interface StreamStateKV {
 	readonly getString: (key: string) => Option.Option<string>
