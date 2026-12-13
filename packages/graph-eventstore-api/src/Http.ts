@@ -109,7 +109,7 @@ const queryEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 	describe(
 		HttpApiEndpoint.post(query.name, `/queries/${query.name}`, {
 			payload: query.params as S.Codec<unknown>,
-			success: querySuccess,
+			success: querySuccess(query),
 			error: queryErrors,
 		}) as unknown as HttpApiEndpoint.Top,
 		queryDescription(query)

@@ -122,8 +122,8 @@ let nextIncarnation = 0
  * queries alike but for their fold would share a fingerprint; the incarnation
  * keeps their states apart, and makes the key one no other process can hit:
  * such a fold's state is never kept beyond one process (DR-76). A fold whose
- * description is data (a reducer, `list` of selectors) is hashed into the
- * fingerprint instead, with no incarnation, so a store-kept cache serves
+ * description is data (a reducer, `list` of selectors) is keyed by that
+ * description instead, with no incarnation, so a store-kept cache serves
  * every process.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any fold
@@ -149,7 +149,7 @@ export const keyOf = (query: AnyQuery, params: unknown): Option.Option<string> =
 			hashCanonical({
 				foldCache: 1,
 				query: fingerprintOf(query),
-				fold: query.fold.spec === undefined ? incarnationOf(query.fold) : "spec",
+				fold: query.fold.spec === undefined ? incarnationOf(query.fold) : { spec: query.fold.spec },
 				params: encoded,
 			})
 		)

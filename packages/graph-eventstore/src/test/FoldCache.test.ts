@@ -195,7 +195,7 @@ describe("Queries.run with a FoldCache (Q06)", () => {
 			// The entry still answers at the head.
 			const key = Option.getOrThrow(keyOf(LoanCount, { book: ids.book }))
 			const kept = Option.getOrThrow(yield* cache.get(key))
-			expect(kept.state).toBe(1)
+			expect(LoanCount.fold.incremental?.answer(kept.state)).toBe(1)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

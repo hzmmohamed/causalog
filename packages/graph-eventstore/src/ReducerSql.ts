@@ -22,7 +22,7 @@ import type { Effect } from "effect"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { PositionFromAnotherInstance, QueryBounds } from "./Position.js"
-import type { Exclusion, ReducerSpec } from "./Reducer.js"
+import type { Exclusion, FoldSpec, ReducerSpec } from "./Reducer.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
 
 // ============================================================================
@@ -307,3 +307,62 @@ const count = (value: unknown): number => (value === null || value === undefined
 
 /** A value column: JSON text (as the stores return it), or already parsed (a driver that parses JSON). */
 const json = (value: unknown): unknown => (typeof value === "string" ? JSON.parse(value) : value)
+
+// ============================================================================
+// The answer's schema (§4.6, DR-77)
+// ============================================================================
+
+/** A field's schema as a value schema: an optional field's inner schema. */
+const valueSchema = (field: S.Top): S.Top => {
+	const context = (field.ast as { readonly context?: { readonly isOptional?: boolean } }).context
+	return context?.isOptional === true && "schema" in field ? ((field as unknown as { readonly schema: S.Top }).schema) : field
+}
+
+/** The schema of the value `selector` reads from `tag`'s events (`String` when it cannot be told). */
+const selectedSchema = (registry: SealedEventRegistry, tags: ReadonlyArray<string>, selector: string): S.Top => {
+	if (selector === "id" || selector.startsWith("parents.")) return S.String
+	if (selector === "occurredAt") return S.DateTimeUtcFromString
+	const key = selector.slice(8)
+	for (const tag of tags) {
+		const field = payloadFields(registry, tag)?.[key]
+		if (field !== undefined) return valueSchema(field)
+	}
+	return S.Unknown
+}
+
+/**
+ * The answer schema of a fold whose description is data (§4.6, DR-77): an `Option` as `null` on the wire
+ * (`OptionFromNullOr`), `set` an array, `all` a struct, `groupBy` a record keyed by id, a `list` of selectors an
+ * array of rows, an `occurredAt` as ISO text. The Api encodes a query's answer with it.
+ */
+export const answerSchema = (spec: FoldSpec, registry: SealedEventRegistry): S.Top => {
+	switch (spec._tag) {
+		case "Exists":
+			return S.Boolean
+		case "Count":
+		case "Sum":
+			return S.Int
+		case "Min":
+		case "Max":
+		case "Latest":
+		case "First":
+			return S.OptionFromNullOr(selectedSchema(registry, [spec.tag], spec.select) as S.Codec<unknown, unknown>)
+		case "Set":
+			return S.Array(selectedSchema(registry, [spec.tag], spec.select))
+		case "All":
+			return S.Struct(Object.fromEntries(Object.entries(spec.fields).map(([k, f]) => [k, answerSchema(f, registry)])))
+		case "GroupBy":
+			return S.Record(S.String, answerSchema(spec.inner, registry))
+		case "List":
+			return S.Array(
+				S.Struct(
+					Object.fromEntries(
+						Object.entries(spec.fields).map(([k, selector]) => [
+							k,
+							S.optional(selectedSchema(registry, Object.keys(registry.events), selector)),
+						])
+					)
+				)
+			)
+	}
+}

@@ -93,7 +93,7 @@ const toolsOf = (api: Any): ReadonlyArray<Tool.Any> => {
 			description: queryDescription(query),
 			// The handler takes the decoded parameters, unless they are empty.
 			parameters: parametersOf(query.params) === Tool.EmptyParams ? Tool.EmptyParams : query.params,
-			success: querySuccess,
+			success: querySuccess(query),
 			failure: PersistedStorageError,
 			failureMode: "return",
 		})
