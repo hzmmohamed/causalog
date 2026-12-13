@@ -10,7 +10,7 @@ import { DateTime, Effect, Result, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, EventStoreReader, hashEvent, makeLineageEventFilter } from "causalog/store"
-import { Fetcher, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
+import { Hub, hubFetching, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 
 import type { ConformanceStore } from "./store.js"
@@ -165,7 +165,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 						const inbox = yield* SyncInbox
 						const event = sent({ name: NFD })
 						const error = yield* inbox.replicateFromRemote(event.id).pipe(
-							Effect.provideService(Fetcher, Fetcher.of({ fetchEvent: () => Effect.succeed(event) })),
+							Effect.provideService(Hub, hubFetching(() => Effect.succeed(event))),
 							Effect.flip
 						)
 						expect(error).toMatchObject({ _tag: "PayloadNotCanonical", reason: "not NFC" })

@@ -208,7 +208,7 @@ export const ErrorCatalogue = {
 		retryable: true,
 		sync: "retry",
 	}),
-	SubmitTransportError: expected("sync", 503, "No verdict: the submit request did not reach the server or its answer was lost.", {
+	HubUnreachable: expected("sync", 503, "No verdict: a call to the hub did not reach it, or its answer was lost or did not decode.", {
 		...legacy,
 		retryable: true,
 		sync: "retry",

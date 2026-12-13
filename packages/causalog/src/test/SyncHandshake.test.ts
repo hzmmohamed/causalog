@@ -14,9 +14,8 @@ import {
 	handshakeRequest,
 	MINIMUM_PROTOCOL_VERSION,
 	PROTOCOL_VERSION,
-	ProtocolTooNew,
-	ProtocolTooOld,
 } from "../SyncProtocol.js"
+import { ProtocolTooNew, ProtocolTooOld } from "../SyncPorts.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
 import {
 	CurrentUser,

@@ -16,7 +16,7 @@
  *   of a newer recorded `rev`, is not refused: the store keeps it encoded
  *   (`docs/architecture/evolution.md` §2 rule 2).
  * - {@link replicateFromRemote}: fetch one event, parents first, over a store's
- *   {@link ReplicationInbox} and the {@link Fetcher} port.
+ *   {@link ReplicationInbox} and the {@link Hub} port.
  *
  * @module
  */
@@ -30,7 +30,7 @@ import {
 	MissingCausalParent,
 	PersistedStorageError,
 } from "./StoreErrors.js"
-import { Fetcher } from "./SyncPorts.js"
+import { Hub } from "./SyncPorts.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { FetchEventResponse, ReplicationResult } from "./SyncPorts.js"
@@ -138,7 +138,7 @@ export interface ReplicationInbox {
 }
 
 /**
- * Replicate one event from the remote behind {@link Fetcher}: nothing when the
+ * Replicate one event from the {@link Hub}: nothing when the
  * store holds it (`AlreadyExists`); otherwise fetch it, refuse it unless its
  * content hashes to the requested id (the remote is untrusted, so a tampered
  * event is refused before any of its parents is fetched), replicate its
@@ -149,15 +149,15 @@ export interface ReplicationInbox {
 export const replicateFromRemote = (
 	inbox: ReplicationInbox,
 	eventId: string
-): Effect.Effect<ReplicationResult, PersistedStorageError | ReplicatedEventRefused, Fetcher> =>
+): Effect.Effect<ReplicationResult, PersistedStorageError | ReplicatedEventRefused, Hub> =>
 	Effect.gen(function* () {
 		const held = yield* inbox.has(eventId)
 		if (Option.isSome(held)) {
 			return { _tag: "AlreadyExists" as const, event: held.value }
 		}
 
-		const fetcher = yield* Fetcher
-		const fetched = yield* fetcher.fetchEvent(eventId).pipe(
+		const hub = yield* Hub
+		const fetched = yield* hub.fetchEvent(eventId).pipe(
 			Effect.mapError(
 				(e) => new PersistedStorageError({ message: `Remote fetch failed: ${String(e)}`, cause: e })
 			)

@@ -33,9 +33,11 @@ import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import type { LineageEventFilter } from "./LineageEventFilter.js"
 import { decodePosition, sequenceOf, sequencePosition } from "./Position.js"
 import type { Position, QueryBounds } from "./Position.js"
-import type { ChainError, FetchEventRequest, SubmitBatchRequest, SubmitChainRequest } from "./SyncProtocol.js"
+import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "./SyncProtocol.js"
 import {
 	type AuthorizationError,
+	type ChainError,
+	type FetchByFilterResult,
 	BacklinkTagMismatchError,
 	ChainValidationError,
 	EventNotFoundInRemoteError,
@@ -140,11 +142,11 @@ export interface ChainOutcome {
  */
 export interface SyncServerService {
 	/**
-	 * Process a single chain submission: validates it and its external
-	 * backlinks, stores its events. A chain whose events are all held already
-	 * is admitted again (storing is idempotent per event).
+	 * Process one chain: validates it and its external backlinks, stores its
+	 * events. A chain whose events are all held already is admitted again
+	 * (storing is idempotent per event).
 	 */
-	readonly processChain: (request: SubmitChainRequest) => Effect.Effect<ChainAdmitted, ChainError>
+	readonly processChain: (chain: EventChainType) => Effect.Effect<ChainAdmitted, ChainError>
 
 	/**
 	 * Process multiple chains, handling cross-chain dependencies: chains are
@@ -178,30 +180,9 @@ export interface SyncServerService {
 	 * With a `gate`, events the caller may not read are left out of the page.
 	 */
 	readonly fetchByFilter: (
-		request: {
-			readonly filters: ReadonlyArray<{
-				readonly eventTag: string
-				readonly payloadPredicate: unknown
-				readonly tracesTo: Record<string, ReadonlyArray<string>>
-			}>
-			readonly limit: number
-			readonly cursor?: string
-		},
+		request: FetchByFilterRequest,
 		gate?: SyncCallerGate
-	) => Effect.Effect<
-		{
-			readonly events: ReadonlyArray<FetchEventResponse>
-			/**
-			 * The closure of this page, deduplicated once and with the page itself
-			 * subtracted — what the caller must hold before it can insert any of
-			 * these.
-			 */
-			readonly ancestorIds: ReadonlyArray<FetchEventResponse["id"]>
-			readonly totalCount: number
-			readonly nextCursor?: string
-		},
-		PersistedStorageError
-	>
+	) => Effect.Effect<FetchByFilterResult, PersistedStorageError>
 }
 
 /**
@@ -510,9 +491,8 @@ export const make = Effect.gen(function* () {
 	/**
 	 * Process a single chain.
 	 */
-	const processChain = (request: SubmitChainRequest): Effect.Effect<ChainAdmitted, ChainError> =>
+	const processChain = (chain: EventChainType): Effect.Effect<ChainAdmitted, ChainError> =>
 		Effect.gen(function* () {
-			const { chain } = request
 
 			// A resent chain is not refused: its events are content-addressed and
 			// storing them is idempotent, so it runs through the same checks and is
@@ -586,8 +566,8 @@ export const make = Effect.gen(function* () {
 		}).pipe(
 			Effect.withSpan("sync_server.process_chain", {
 				attributes: {
-					"chain.id": request.chain.chainId,
-					"chain.event_count": request.chain.events.length,
+					"chain.id": chain.chainId,
+					"chain.event_count": chain.events.length,
 				},
 			})
 		)
@@ -683,7 +663,7 @@ export const make = Effect.gen(function* () {
 				// Authorize, then process the chain. A refusal fails this chain
 				// only (and, below, the chains that depend on it).
 				const result = yield* (gate === undefined ? Effect.void : gate.authorizeChain(chain)).pipe(
-					Effect.andThen(processChain({ chain, clientSequence: 0 })),
+					Effect.andThen(processChain(chain)),
 					Effect.result
 				)
 
@@ -804,30 +784,9 @@ export const make = Effect.gen(function* () {
 	 * Fetch events matching filters with pagination.
 	 */
 	const fetchByFilter = (
-		request: {
-			readonly filters: ReadonlyArray<{
-				readonly eventTag: string
-				readonly payloadPredicate: unknown
-				readonly tracesTo: Record<string, ReadonlyArray<string>>
-			}>
-			readonly limit: number
-			readonly cursor?: string
-		},
+		request: FetchByFilterRequest,
 		gate?: SyncCallerGate
-	): Effect.Effect<
-		{
-			readonly events: ReadonlyArray<FetchEventResponse>
-			/**
-			 * The closure of this page, deduplicated once and with the page itself
-			 * subtracted — what the caller must hold before it can insert any of
-			 * these.
-			 */
-			readonly ancestorIds: ReadonlyArray<FetchEventResponse["id"]>
-			readonly totalCount: number
-			readonly nextCursor?: string
-		},
-		PersistedStorageError
-	> =>
+	): Effect.Effect<FetchByFilterResult, PersistedStorageError> =>
 		Effect.gen(function* () {
 			// 1. Parse cursor: an encoded store position (the one `nextCursor`
 			// returned). One that does not decode is refused here; one another

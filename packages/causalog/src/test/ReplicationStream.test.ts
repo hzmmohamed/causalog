@@ -31,7 +31,9 @@ import {
 	scopeConvergedAt,
 	StreamStateStore,
 } from "../StreamState.js"
-import { makeReplicator, RemoteSource, RemoteSourceFromSyncServer } from "../Replicator.js"
+import { makeReplicator } from "../Replicator.js"
+import { Hub, HubUnreachable } from "../SyncPorts.js"
+import { inProcess } from "./hubInProcess.js"
 import { SyncServer, SyncServerLive } from "../SyncServer.js"
 
 import type { EventIdBrand } from "../GraphNode.js"
@@ -89,22 +91,19 @@ const registry = Registry.define({
 const remoteLayer = SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))
 
 /**
- * Build a `RemoteSource` from an isolated remote store, seed it, and return
+ * Build a `Hub` from an isolated remote store, seed it, and return
  * both the layer and whatever the seeding produced.
  *
  * The remote is constructed and seeded *inside* one scope, then exposed as a
- * plain `RemoteSource` — so the local store under test cannot accidentally see
+ * plain `Hub` — so the local store under test cannot accidentally see
  * the remote's `EventStore`, which would make every assertion vacuous.
  */
 const makeRemote = <A>(seed: Effect.Effect<A, unknown, EventStore>) =>
 	Effect.gen(function* () {
 		const ctx = yield* Layer.build(remoteLayer)
 		const seeded = yield* seed.pipe(Effect.provide(ctx), Effect.orDie)
-		const source = yield* Effect.provide(
-			RemoteSource,
-			RemoteSourceFromSyncServer.pipe(Layer.provide(Layer.succeedContext(ctx)))
-		)
-		return { seeded, sourceLayer: Layer.succeed(RemoteSource, source) }
+		const source = yield* Effect.provide(Hub, inProcess().pipe(Layer.provide(Layer.succeedContext(ctx))))
+		return { seeded, sourceLayer: Layer.succeed(Hub, source) }
 	})
 
 /** Seeds the remote with user → network → terminals → routes → assignment. */
@@ -229,7 +228,7 @@ describe("result-set closure", () => {
 	it.effect("answers what a page descends from, once, without the page itself", () =>
 		Effect.gen(function* () {
 			const { sourceLayer } = yield* makeRemote(seedGraph)
-			const source = yield* Effect.provide(RemoteSource, sourceLayer)
+			const source = yield* Effect.provide(Hub, sourceLayer)
 
 			// Seeds only — the deepest events in the graph. Their closure is what
 			// the caller must hold before it can insert any of them.
@@ -390,17 +389,17 @@ describe("convergence", () => {
 					return base.ids
 				})
 			)
-			const realSource = yield* Effect.provide(RemoteSource, sourceLayer)
+			const realSource = yield* Effect.provide(Hub, sourceLayer)
 
 			// Records every page request; fails the `failAt`-th one (1-based).
 			const requests: Array<string | undefined> = []
 			const sourceFailingAt = (failAt: number) =>
-				Layer.succeed(RemoteSource, {
-					fetchEvent: realSource.fetchEvent,
+				Layer.succeed(Hub, {
+					...realSource,
 					fetchByFilter: (seeds, limit, cursor) => {
 						if (limit > 1) requests.push(cursor)
 						return limit > 1 && requests.length === failAt
-							? Effect.fail("connection dropped")
+							? Effect.fail(new HubUnreachable({ message: "connection dropped" }))
 							: realSource.fetchByFilter(seeds, limit, cursor)
 					},
 				})
@@ -492,7 +491,9 @@ describe("convergence", () => {
 			// A source that never answers, so `resolve`'s first `fetchByFilter`
 			// is still suspended — and therefore genuinely interruptible —
 			// whenever the test below pulls the trigger.
-			const blockedSource = Layer.succeed(RemoteSource, {
+			const blockedSource = Layer.succeed(Hub, {
+				handshake: () => Effect.never,
+				submit: () => Effect.never,
 				fetchEvent: () => Effect.never,
 				fetchByFilter: () => Effect.never,
 			})

@@ -5,7 +5,7 @@
  * the `LineageEventFilter` seeds those parameters produce. It knows nothing
  * about stores, transports, or effects. Executing one against a remote is the
  * {@link Replicator}'s job — the descriptor is the *description*, and the same
- * description runs over any transport that can satisfy `RemoteSource`.
+ * description runs over any transport that can implement the `Hub` port.
  *
  * ```ts
  * const memberLoans = ReplicationStream.define(
@@ -48,6 +48,7 @@ import { lineageIds } from "./FilterLeaves.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { LineageEventFilter, LineageIds } from "./LineageEventFilter.js"
+import type { StreamSeed } from "./SyncPorts.js"
 
 // ============================================================================
 // Wire-shaped seed
@@ -55,16 +56,10 @@ import type { LineageEventFilter, LineageIds } from "./LineageEventFilter.js"
 
 /**
  * A seed filter in the shape the RPC layer and the key derivation both want:
- * tag, payload predicate, and tag-keyed lineage reachability.
- *
- * This is structurally `LineageEventFilterWireSchema` minus the branding, kept
- * here so `ReplicationStream` does not depend on the RPC module.
+ * tag, payload predicate, and tag-keyed lineage reachability. Declared once,
+ * as `SeedFilterSchema` (`SyncPorts.ts`).
  */
-export interface StreamSeed {
-	readonly eventTag: string
-	readonly payloadPredicate: unknown
-	readonly tracesTo: Record<string, ReadonlyArray<string>>
-}
+export type { StreamSeed } from "./SyncPorts.js"
 
 /**
  * Normalize a seed so that semantically-equal seeds canonicalize identically:

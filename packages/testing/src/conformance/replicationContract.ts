@@ -9,7 +9,7 @@
 import { EventStore, Registry } from "causalog"
 import { EventStoreReader, hashEvent } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
-import { EventNotFoundInRemoteError, Fetcher, SyncInbox, toWireEventId } from "../internal/coreSource.js"
+import { EventNotFoundInRemoteError, Hub, hubFetching, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "causalog"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"
@@ -49,17 +49,16 @@ const remote = (events: ReadonlyArray<FetchEventResponse>) =>
 	Effect.gen(function* () {
 		const fetched = yield* Ref.make<ReadonlyArray<string>>([])
 		const byId = new Map(events.map((event) => [event.id as string, event]))
-		const fetcher = Fetcher.of({
-			fetchEvent: (eventId) =>
-				Ref.update(fetched, (ids) => [...ids, eventId]).pipe(
-					Effect.andThen(() => {
-						const event = byId.get(eventId)
-						return event === undefined
-							? Effect.fail(new EventNotFoundInRemoteError({ eventId: eventId as EventId }))
-							: Effect.succeed(event)
-					})
-				),
-		})
+		const fetcher = hubFetching((eventId) =>
+			Ref.update(fetched, (ids) => [...ids, eventId]).pipe(
+				Effect.andThen(() => {
+					const event = byId.get(eventId)
+					return event === undefined
+						? Effect.fail(new EventNotFoundInRemoteError({ eventId: eventId as EventId }))
+						: Effect.succeed(event)
+				})
+			)
+		)
 		return { fetcher, fetched: Ref.get(fetched) }
 	})
 
@@ -131,7 +130,7 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						const { fetcher, fetched } = yield* remote([root, child, grand])
 						const first = yield* (yield* SyncInbox)
 							.replicateFromRemote(grand.id)
-							.pipe(Effect.provideService(Fetcher, fetcher))
+							.pipe(Effect.provideService(Hub, fetcher))
 						expect(first._tag).toBe("Fetched")
 						expect(first.event.id).toBe(grand.id)
 						expect(yield* fetched).toEqual([grand.id, child.id, root.id])
@@ -146,7 +145,7 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 
 						const again = yield* (yield* SyncInbox)
 							.replicateFromRemote(grand.id)
-							.pipe(Effect.provideService(Fetcher, fetcher))
+							.pipe(Effect.provideService(Hub, fetcher))
 						expect(again._tag).toBe("AlreadyExists")
 						expect(again.event).toMatchObject({
 							id: grand.id,
@@ -168,7 +167,7 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						const { fetcher, fetched } = yield* remote([root, child])
 						const result = yield* (yield* SyncInbox)
 							.replicateFromRemote(child.id)
-							.pipe(Effect.provideService(Fetcher, fetcher))
+							.pipe(Effect.provideService(Hub, fetcher))
 						expect(result._tag).toBe("Fetched")
 						expect(yield* fetched).toEqual([child.id])
 					})
@@ -183,7 +182,7 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						const { fetcher, fetched } = yield* remote([root, forged])
 						const error = yield* (yield* SyncInbox)
 							.replicateFromRemote(child.id)
-							.pipe(Effect.provideService(Fetcher, fetcher), Effect.flip)
+							.pipe(Effect.provideService(Hub, fetcher), Effect.flip)
 						expect(error._tag).toBe("ContentAddressMismatch")
 						expect(yield* fetched).toEqual([child.id])
 						expect(yield* isHeld(store, child.id)).toBe(false)
@@ -198,7 +197,7 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						const { fetcher } = yield* remote([])
 						const error = yield* (yield* SyncInbox)
 							.replicateFromRemote(root.id)
-							.pipe(Effect.provideService(Fetcher, fetcher), Effect.flip)
+							.pipe(Effect.provideService(Hub, fetcher), Effect.flip)
 						expect(error._tag).toBe("PersistedStorageError")
 						if (error._tag === "PersistedStorageError") {
 							expect(error.cause).toBeInstanceOf(EventNotFoundInRemoteError)

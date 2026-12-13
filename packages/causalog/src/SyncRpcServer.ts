@@ -18,17 +18,17 @@ import {
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
-	ProtocolTooNew,
 	SYNC_MAX_BATCH_BYTES,
 	SYNC_PROTOCOL_HEADER,
 	SyncProtocol,
 } from "./SyncProtocol.js"
-import { DuplicateChainError } from "./SyncPorts.js"
+import { DuplicateChainError, ProtocolTooNew } from "./SyncPorts.js"
 import { EventSyncRpcs } from "./SyncRpc.js"
 import { CurrentUserTag, SyncProtocolCheck } from "./SyncRpcMiddleware.js"
 import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
 
-import type { ChainResult, ChainResultV1 } from "./SyncProtocol.js"
+import type { ChainResultV1 } from "./SyncProtocol.js"
+import type { ChainResult } from "./SyncPorts.js"
 import type { ChainOutcome } from "./SyncServer.js"
 
 /**

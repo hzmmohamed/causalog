@@ -58,9 +58,9 @@ export type { SequencedPrunableServices, StoreInstance, SyncedStoreServices } fr
 export { eventIdFields } from "../StoreSchemas.js"
 export type {
 	FetchEventResponse,
-	Fetcher,
+	Hub,
+	HubService,
 	LocalTagStats,
-	RemoteEventFetcher,
 	SyncInbox,
 	SyncQueue,
 	SyncStatus,

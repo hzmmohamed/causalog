@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 // The core's own sync ports, by relative path: a test, never published.
 import * as Core from "../../../causalog/src/SyncPorts.js"
 import { stored } from "../internal/fixtures.js"
-import { EventNotFoundInRemoteError, Fetcher, SyncInbox, SyncQueue, SyncStatus } from "../internal/syncPorts.js"
+import { EventNotFoundInRemoteError, Hub, SyncInbox, SyncQueue, SyncStatus } from "../internal/syncPorts.js"
 
 // The keys this package declares (T47) must reach the slots the core's store layers fill.
 describe("the sync ports owned by @causalog/testing", () => {
@@ -11,7 +11,7 @@ describe("the sync ports owned by @causalog/testing", () => {
 		expect(SyncQueue.key).toBe(Core.SyncQueue.key)
 		expect(SyncInbox.key).toBe(Core.SyncInbox.key)
 		expect(SyncStatus.key).toBe(Core.SyncStatus.key)
-		expect(Fetcher.key).toBe(Core.Fetcher.key)
+		expect(Hub.key).toBe(Core.Hub.key)
 	})
 
 	it("fail with the core's not-found tag", () => {

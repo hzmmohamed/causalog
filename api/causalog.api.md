@@ -80,10 +80,11 @@ Source: `src/internal/index.ts` · 101 exports · internal (not public API, not 
 | `EventChain` | namespace + type | `src/EventChain.ts` |
 | `FactReader` | interface | `src/CommandRegistry.ts` |
 | `FetchEventResponse` | type | `src/SyncPorts.ts` |
-| `Fetcher` | class | `src/SyncPorts.ts` |
 | `FoldKind` | type | `src/Fold.ts` |
 | `FoldKit` | interface | `src/Fold.ts` |
 | `Footprint` | namespace | `src/Footprint.ts` |
+| `Hub` | class | `src/SyncPorts.ts` |
+| `HubService` | interface | `src/SyncPorts.ts` |
 | `ID_FORMAT_VERSION` | const | `src/Migrations.ts` |
 | `InputEncodedOf` | type | `src/CommandRegistry.ts` |
 | `LineageCondition` | interface | `src/FilterLeaves.ts` |
@@ -98,7 +99,6 @@ Source: `src/internal/index.ts` · 101 exports · internal (not public API, not 
 | `QueryKit` | interface | `src/Query.ts` |
 | `QueryRegistry` | namespace | `src/QueryRegistry.ts` |
 | `RawEventRecord` | interface | `src/Event.ts` |
-| `RemoteEventFetcher` | interface | `src/SyncPorts.ts` |
 | `ReplicatedEventRefused` | type | `src/Replication.ts` |
 | `ReplicatedParent` | interface | `src/Replication.ts` |
 | `RequirementDescription` | interface | `src/CommandRegistry.ts` |

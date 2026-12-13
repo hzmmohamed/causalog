@@ -11,8 +11,9 @@ import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
 import { Memory } from "../memory.js"
 import { PushSchedulerLive } from "../PushScheduler.js"
-import { Sender, pushOnce } from "../SyncClient.js"
+import { pushOnce } from "../SyncClient.js"
 import { ChainValidationError } from "../SyncPorts.js"
+import { stubHub } from "./hubInProcess.js"
 import { pendingEvents } from "./pendingEvents.js"
 
 const registry = Registry.define({
@@ -21,10 +22,8 @@ const registry = Registry.define({
 	},
 })
 
-const rejectingSender = Layer.succeed(Sender, {
-	submit: (request) =>
-		Effect.fail(new ChainValidationError({ chainId: request.chain.chainId, message: "refused" })),
-	submitBatch: (chains) =>
+const rejectingSender = stubHub({
+	submit: (chains) =>
 		Effect.succeed(
 			chains.map((chain) => ({
 				chainId: chain.chainId,
@@ -35,9 +34,8 @@ const rejectingSender = Layer.succeed(Sender, {
 })
 
 /** Admits the first chain sent and refuses the others, answering in reverse order. */
-const firstOnlySender = Layer.succeed(Sender, {
-	submit: () => Effect.die("unused"),
-	submitBatch: (chains) =>
+const firstOnlySender = stubHub({
+	submit: (chains) =>
 		Effect.succeed(
 			chains
 				.map((chain, i) =>

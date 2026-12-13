@@ -1,5 +1,6 @@
 /**
- * The outbound side of sync: the transport ports, and the worker that drains.
+ * The outbound side of sync: pushing through the {@link Hub}, and the worker
+ * that drains.
  *
  * This module used to host a `SyncClient` that tracked chains through a
  * submitting/acknowledged/failed lifecycle, with its own retry schedule and an
@@ -10,10 +11,11 @@
  * stream silent. Deleted rather than left as a second, wrong answer to "what is
  * pending".
  *
- * What remains is what is actually used: {@link Sender} and `Fetcher` (in
- * `SyncPorts.ts`, so the stores need not load this module) as the transport
- * seam, and {@link SyncWorker}, which asks the {@link PushScheduler} what to
- * send and marks what came back.
+ * What remains is what is actually used: {@link pushOnce} and
+ * {@link SyncWorker}, which ask the {@link PushScheduler} what to send, send it
+ * through the {@link Hub} port (`SyncPorts.ts`, so the stores need not load
+ * this module) and mark what came back; and {@link submitWithinBytes}, the
+ * byte-capped batching a hub implementation's `submit` uses.
  *
  * Not exported by any published entry point (DR-15, T43): kept compiled and
  * tested until a later milestone rebuilds or removes it.
@@ -24,7 +26,6 @@
 import {
 	Cause,
 	Context,
-	Data,
 	Duration,
 	Effect,
 	Fiber,
@@ -43,90 +44,14 @@ import {
 	splitByBytes,
 	SyncProtocol,
 } from "./SyncProtocol.js"
-import { ChainTooLargeError, SyncPersistenceError, SyncQueue } from "./SyncPorts.js"
-import type { ChainAck, ChainResult, SubmitChainRequest } from "./SyncProtocol.js"
-import type { SyncError } from "./SyncPorts.js"
+import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError, SyncQueue } from "./SyncPorts.js"
+import type { ChainReply, ChainResult, SyncError } from "./SyncPorts.js"
 
 import type { EventChain } from "./EventChain.js"
 import type { PushBatch } from "./PushScheduler.js"
 
-// ============================================================================
-// Errors
-// ============================================================================
-
-/**
- * Error when the sync client is not connected to a transport.
- */
-export class TransportNotConnectedError extends Data.TaggedError("TransportNotConnectedError")<{
-	readonly message: string
-}> {}
-
-/**
- * The call itself failed — offline, timeout, DNS, a 5xx, a dead socket.
- *
- * Distinct from every {@link SyncError} on purpose: a `SyncError` is the hub's
- * verdict about a chain, this is the absence of any verdict. Folding one into
- * the other is how a server outage used to park a day of fieldwork as if the
- * hub had refused it.
- */
-export class SubmitTransportError extends Data.TaggedError("SubmitTransportError")<{
-	readonly message: string
-}> {}
-
-// ============================================================================
-// Transport Abstraction
-// ============================================================================
-
-/**
- * What became of one chain the device sent: the hub's result
- * ({@link ChainResult}), or the device's own verdict in the same shape (a chain
- * too large to send, or one not sent), whose `error` may then be any
- * {@link SyncError}. Always names its chain: results are paired by `chainId`,
- * never by position.
- */
-export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncError | undefined }
-
 /** A chain the device answers for itself (not sent, or too large): no verdicts. */
 const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, verdicts: [], error })
-
-/**
- * Sender: pushes local event chains to the remote store.
- * Used by SyncClient for outbound submission.
- */
-export interface RemoteEventSender {
-	/**
-	 * Submit a single chain to the server.
-	 */
-	readonly submit: (request: SubmitChainRequest) => Effect.Effect<ChainAck, SyncError>
-
-	/**
-	 * Submit multiple chains as a batch: one reply per chain, each naming its
-	 * chain (`chainId`).
-	 *
-	 * Fails with {@link SubmitTransportError} when the hub gave no answer at all.
-	 * Never fabricate per-chain errors for that case: per-chain errors count
-	 * against the events, a transport failure must not.
-	 */
-	readonly submitBatch: (
-		chains: readonly EventChain[]
-	) => Effect.Effect<ReadonlyArray<ChainReply>, SubmitTransportError>
-}
-
-/**
- * Context tag for the remote event sender (outbound).
- */
-export class Sender extends Context.Service<Sender, RemoteEventSender>()(
-	"@causalog/RemoteEventSender"
-) {}
-
-/**
- * @deprecated Use `Sender` and `Fetcher` separately.
- */
-export type SyncTransport = RemoteEventSender
-/**
- * @deprecated Use `Sender` instead.
- */
-export const Transport = Sender
 
 // ============================================================================
 // Batches within a byte cap
@@ -142,8 +67,7 @@ type ChainOutcome =
 /**
  * Submit `chains` in batches of at most `maxBytes` (their JSON encoding,
  * `encodedChainBytes`), one after the other, and answer one reply per chain
- * in the input's order: what a {@link RemoteEventSender.submitBatch} must
- * return. The hub's results are paired with the chains by `chainId`; a chain
+ * in the input's order: what a hub's `submit` ({@link Hub}) must return. The hub's results are paired with the chains by `chainId`; a chain
  * the hub answered nothing for gets a retryable reply.
  *
  * - A chain over the cap alone is never sent: its verdict is a
@@ -152,7 +76,7 @@ type ChainOutcome =
  * - A batch the hub refuses as too large (its cap is lower than ours) is
  *   halved and the halves sent; a single chain it refuses is too large.
  * - A transport failure stops the run. With nothing answered it fails the call
- *   ({@link SubmitTransportError}: counts against no event); after an answer,
+ *   ({@link HubUnreachable}: counts against no event); after an answer,
  *   the chains not sent get a retryable verdict (not evidence against them)
  *   and the answered ones keep theirs, so their acks are not lost.
  */
@@ -163,7 +87,7 @@ export const submitWithinBytes = <E>(options: {
 	readonly send: (
 		chains: ReadonlyArray<EventChain>
 	) => Effect.Effect<ReadonlyArray<ChainResult>, BatchTooLargeError | E>
-}): Effect.Effect<ReadonlyArray<ChainReply>, SubmitTransportError> => {
+}): Effect.Effect<ReadonlyArray<ChainReply>, HubUnreachable> => {
 	const { batches, oversized } = splitByBytes(options.chains, options.maxBytes, encodedChainBytes)
 
 	const tooLarge = (c: SizedChain<EventChain>, maxBytes: number): ChainOutcome => ({
@@ -226,7 +150,7 @@ export const submitWithinBytes = <E>(options: {
 			"unsent" in firstUnsent &&
 			!outcomes.some((o) => "verdict" in o)
 		) {
-			return yield* new SubmitTransportError({ message: firstUnsent.unsent })
+			return yield* new HubUnreachable({ message: firstUnsent.unsent })
 		}
 		const byIndex = new Map(outcomes.map((o) => [o.index, o] as const))
 		return options.chains.map((chain, index): ChainReply => {
@@ -384,10 +308,10 @@ export type PushBudget = Pick<WorkerConfig, "batchSize" | "maxEventsPerBatch">
  */
 export const pushOnce = (
 	budget: PushBudget
-): Effect.Effect<PushCycle, never, SyncQueue | Sender | PushScheduler> =>
+): Effect.Effect<PushCycle, never, SyncQueue | Hub | PushScheduler> =>
 	Effect.gen(function* () {
 		const queue = yield* SyncQueue
-		const sender = yield* Sender
+		const hub = yield* Hub
 		const scheduler = yield* PushScheduler
 
 		// Ask the ladder what goes next — re-arbitrated every cycle,
@@ -409,7 +333,7 @@ export const pushOnce = (
 		yield* Effect.logDebug(
 			`[SyncWorker] submitting ${batch.length} chains from ${next.value.tier} tier (${next.value.source})`
 		)
-		const outcome = yield* sender.submitBatch(batch).pipe(Effect.result)
+		const outcome = yield* hub.submit(batch).pipe(Effect.result)
 
 		if (outcome._tag === "Failure") {
 			return {
@@ -500,7 +424,7 @@ export interface DrainResult {
  */
 export const drainPending = (
 	options: PushBudget & { readonly deadline: number }
-): Effect.Effect<DrainResult, never, SyncQueue | Sender | PushScheduler> =>
+): Effect.Effect<DrainResult, never, SyncQueue | Hub | PushScheduler> =>
 	Effect.gen(function* () {
 		let state: { cycles: number; acked: number; stoppedBy: DrainStop | null } = {
 			cycles: 0,
@@ -546,7 +470,7 @@ export const drainPending = (
  */
 export const SyncWorkerLive = (
 	initialConfig: WorkerConfig = defaultWorkerConfig
-): Layer.Layer<SyncWorker, never, SyncQueue | Sender | PushScheduler> =>
+): Layer.Layer<SyncWorker, never, SyncQueue | Hub | PushScheduler> =>
 	Layer.effect(
 		SyncWorker,
 		Effect.gen(function* () {
