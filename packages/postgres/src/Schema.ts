@@ -102,6 +102,7 @@ export const postgresStoreSchema = (
 		...(syncTable ? sideTable("sync_status") : []),
 		...sideTable("backlink_migrations"),
 		...sideTable("devices"),
+		...sideTable("aliases"),
 	]
 	return {
 		table,
