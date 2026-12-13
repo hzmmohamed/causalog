@@ -276,12 +276,49 @@ visible change and, under a materialisation policy, a replay.
 
 | Later | Todo | Milestone |
 |---|---|---|
-| Fold-state caches at a frontier ("cache fold states, never answers") | Q06 | 0.3 |
+| Fold-state caches at a frontier ("cache fold states, never answers"): built, §11.1 | Q06 | 0.3 |
 | Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`) and the SQL accelerator, shadow-read tested | Q07 | 0.3 |
 | Declared projectors as queries kept warm, byte-compatible tables | Q08 | 0.3 |
 | Freshness metrics per query | Q09 | 0.3 |
 | Access paths for storage classes (`Query.requireIndexed`) | SC10 | later |
 | Composition and joins across queries (evaluation option C) | — | later |
+
+### 11.1 Fold-state caches (Q06)
+
+A `Queries.FoldCache` in context (`Effect.provide(Queries.FoldCache.memory())`) makes `Queries.run` keep the fold's **state**, never its answer, at the frontier it answered
+at, and advance it next time: it reads only `query(sources, { from: frontier, upTo: head })` and folds those events
+in. An entry is a function of the log up to its frontier and of its key, nothing else
+(`docs/history/2026-10-28-read-side-without-postgres-and-plan-algebra.md` §4): there is no invalidation, only
+advancement, and authorisation, when it lands, is applied to the answer after the state is read.
+
+- **Key**: a hash of the query's fingerprint (`Deployment.queryFingerprint`, so a changed definition is a new key),
+  a process-local number for its fold (the fingerprint does not hash a function, `reducers.md` §6.3) and its encoded
+  parameters. Parameters that do not encode are not cached.
+- **Fold kinds** (`Fold.incremental`, `{ empty, advance, answer }`): the cache never looks inside a state. `exists`
+  and `count` add; `list` keeps its values with their `(occurredAt, id)` stamps and merges new ones in, so it stays
+  sorted; a reducer (QL03a) plugs in as its `(empty, add, answer)` triple (`reducers.md` §3.2), its laws (§3.1)
+  being what makes advancing sound.
+- **The soundness rule**: advancing is sound only for folds whose answer does not depend on arrival order.
+  `exists`, `count`, `list` and the reducers always advance (`count` is applied once per event: the events after a
+  frontier are disjoint from those before it). A `reduce` advances only if every new event sorts after the last
+  `(occurredAt, id)` its state folded; otherwise (a late event with an earlier `occurredAt`, as offline sync
+  delivers) it is **refolded from scratch** and stored.
+- **Positions**: a frontier from another store instance (a restore from backup, `PositionFromAnotherInstance`) drops
+  the entry and refolds; a run asked for an earlier frontier (`upTo`) than the entry's folds from scratch and keeps
+  the entry; read-your-writes (`{ after: token }`) is checked against the head first, as without a cache.
+- **Observability**: each cached run annotates its span with `foldCache.outcome` (`miss`, `advanced`, `refold`,
+  `dropped`, `behind`) and counts it in `graph_eventstore_fold_cache_total{outcome}`.
+- **The port**: `FoldCacheShape` (`get`, `set`, `delete`, `clear`) never fails, so a missing or unreadable entry
+  costs a read, never a wrong answer. `FoldCache.memory({ capacity })` keeps entries in process, least recently used
+  evicted first. A store-kept cache needs states that serialise and keys without the process-local fold number,
+  which the reducers give (their spec is hashed into the fingerprint, QL03b).
+- **Not seen by advancement**: pruning (`Prunable.deleteEvents`) changes the log under a frontier; a host that
+  prunes clears its cache (`clear`).
+
+Tested: on memory, SQLite and Postgres, a cached `run` answers as an uncached one over generated histories (V01)
+appended one event at a time in sampled arrival orders and run between random chunks, late events included
+(`graph-eventstore-testing`, `conformance/foldCacheContract.ts`); the refold, drop and read-your-writes paths are
+cases of their own.
 
 ## 12. Worked example
 

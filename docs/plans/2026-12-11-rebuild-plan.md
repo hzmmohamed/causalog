@@ -1471,6 +1471,7 @@ Decisions: DR-30 to DR-33.
 #### Q06. Fold-state caches at a frontier
 
 - **Milestone** 0.3 · **size** L · **depends on** Q03 · **detail** [`architecture/queries.md`](../architecture/queries.md) §11
+- **Done in** #139 (pulled forward with the QL batch, DR-74): `src/FoldCache.ts` (the `FoldCache` port, `FoldCache.memory`, keys from the query fingerprint, fold and parameters), `Fold.incremental` on every fold kind (`list` kept sorted; `reduce` refolds on a late event), `Queries.run` advancing a cached state from its frontier with outcome spans and the `graph_eventstore_fold_cache_total` metric; `queries.md` §11.1. Tested on memory, SQLite and Postgres by `graph-eventstore-testing`'s `foldCacheContract.ts` over generated histories (V01) appended in chunks, and by `src/test/FoldCache.test.ts`.
 
 #### Q07. Materialisation policies and the SQL accelerator, shadow-read tested
 
