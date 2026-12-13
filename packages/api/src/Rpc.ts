@@ -30,10 +30,12 @@
 import { Effect, Result, Schema as S, Stream } from "effect"
 import { Rpc } from "effect/rpc"
 import {
+	AuthenticationUnavailable,
 	ChainExecutionError,
 	PersistedStorageError,
 	Queries,
 	RequirementFailed,
+	Unauthenticated,
 } from "causalog"
 import {
 	Position,
@@ -90,6 +92,20 @@ export class ConflictRetryExhausted extends S.TaggedError<ConflictRetryExhausted
 /** A requirement's refusal, its `errorTypeName` one of `E`. */
 export type Refusal<E extends string> = RequirementFailed & { readonly errorTypeName: E }
 
+/**
+ * How the request-context middleware may refuse a request (I03): the
+ * credential is bad (`Unauthenticated`, 401) or the identity provider could
+ * not be reached (`AuthenticationUnavailable`, 503). Every procedure can fail
+ * with them.
+ */
+export type RequestError = Unauthenticated | AuthenticationUnavailable
+
+/** {@link RequestError} on the wire. */
+export const requestErrors: readonly [
+	typeof Unauthenticated,
+	typeof AuthenticationUnavailable,
+] = [Unauthenticated, AuthenticationUnavailable]
+
 /** Every error tag an `Api`'s procedures can fail with. */
 export type WireError =
 	| RequirementFailed
@@ -97,6 +113,7 @@ export type WireError =
 	| ConflictRetryExhausted
 	| ChainExecutionError
 	| PersistedStorageError
+	| RequestError
 
 /**
  * The HTTP status the error catalogue (ER01, DR-10) gives an error tag, for a
@@ -131,6 +148,7 @@ export type CommandFailure<CR, N extends CommandName<CR>> =
 	| ConflictRetryExhausted
 	| ChainExecutionError
 	| PersistedStorageError
+	| RequestError
 
 /** The services command `N`'s `handle` reads. */
 export type CommandServices<CR, N extends CommandName<CR>> =
@@ -154,8 +172,11 @@ export type QueryRpc<Q extends AnyQuery> = Rpc.Rpc<
 	Q["name"],
 	Typed<ParamsOf<Q>>,
 	S.Codec<Queries.Answer<AnswerOf<Q>>, unknown>,
-	S.Codec<PersistedStorageError, unknown>
+	S.Codec<QueryError, unknown>
 >
+
+/** How a query fails: its store, or the request refused (see {@link RequestError}). */
+export type QueryError = PersistedStorageError | RequestError
 
 /** The name of query `N`'s watch procedure. */
 export type WatchName<N extends string> = `${N}.watch`
@@ -171,7 +192,7 @@ export interface WatchPayload<P> {
 }
 
 /** How a watch's stream fails. */
-export type WatchError = PersistedStorageError | PositionAhead | PositionFromAnotherInstance
+export type WatchError = PersistedStorageError | PositionAhead | PositionFromAnotherInstance | RequestError
 
 /** The watch procedure of query `Q`: its parameters in, a stream of its answers out. */
 export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
@@ -184,12 +205,37 @@ export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
 // --- Procedures ---
 
 /** How a command fails on the wire: the catalogue's tags it can answer with. */
-export const commandFailure = S.Union([
+export const commandFailure: S.Union<
+	readonly [
+		typeof RequirementFailed,
+		typeof InvalidInput,
+		typeof ConflictRetryExhausted,
+		typeof ChainExecutionError,
+		typeof PersistedStorageError,
+		typeof Unauthenticated,
+		typeof AuthenticationUnavailable,
+	]
+> = S.Union([
 	RequirementFailed,
 	InvalidInput,
 	ConflictRetryExhausted,
 	ChainExecutionError,
 	PersistedStorageError,
+	Unauthenticated,
+	AuthenticationUnavailable,
+])
+
+/** How a query fails on the wire. */
+export const queryFailure: S.Union<
+	readonly [
+		typeof PersistedStorageError,
+		typeof Unauthenticated,
+		typeof AuthenticationUnavailable,
+	]
+> = S.Union([
+	PersistedStorageError,
+	Unauthenticated,
+	AuthenticationUnavailable,
 ])
 
 /**
@@ -222,14 +268,28 @@ export const queryRpc = (query: AnyQuery): Rpc.Any =>
 	Rpc.make(query.name, {
 		payload: query.params,
 		success: querySuccess,
-		error: PersistedStorageError,
+		error: queryFailure,
 	})
 
 /** The name of a query's watch procedure: `<name>.watch`. */
 export const watchName = <N extends string>(name: N): WatchName<N> => `${name}.watch`
 
 /** How a watch's stream fails on the wire. */
-export const watchFailure = S.Union([PersistedStorageError, PositionAhead, PositionFromAnotherInstance])
+export const watchFailure: S.Union<
+	readonly [
+		typeof PersistedStorageError,
+		typeof PositionAhead,
+		typeof PositionFromAnotherInstance,
+		typeof Unauthenticated,
+		typeof AuthenticationUnavailable,
+	]
+> = S.Union([
+	PersistedStorageError,
+	PositionAhead,
+	PositionFromAnotherInstance,
+	Unauthenticated,
+	AuthenticationUnavailable,
+])
 
 /** What a query's watch takes on the wire: its parameters, and `after` / `from` positions. */
 export const watchPayload = (query: AnyQuery) =>

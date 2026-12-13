@@ -11,7 +11,7 @@ import { Headers } from "effect/http"
 import { RpcMiddleware } from "effect/rpc"
 import { Context, Effect, Layer, Option, Redacted, Schema as S } from "effect"
 
-import { Actor, Authentication } from "causalog"
+import { Actor, Authentication, AuthenticationUnavailable } from "causalog"
 import { ProtocolVersionErrorSchema, SyncAuthDenied } from "causalog/internal"
 import {
 	checkProtocolVersion,
@@ -40,7 +40,9 @@ export class SyncCaller extends Context.Service<SyncCaller, Authentication.Authe
  * `AuthenticationUnavailable` when the provider could not be reached (wait;
  * a device reads it as no answer, `HubUnreachable`).
  */
-export const SyncAuthErrorSchema = S.Union([SyncAuthDenied, Authentication.AuthenticationUnavailable])
+export const SyncAuthErrorSchema: S.Union<
+	readonly [typeof SyncAuthDenied, typeof AuthenticationUnavailable]
+> = S.Union([SyncAuthDenied, AuthenticationUnavailable])
 
 /**
  * The authentication middleware of every sync RPC. It provides the caller

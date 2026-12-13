@@ -74,7 +74,7 @@ export {
 export const key = "causalog/Actor"
 
 /** The identifier of the `Actor` service in an Effect's environment. */
-export interface Identifier {
+export type Identifier = {
 	readonly "causalog/Actor": "causalog/Actor"
 }
 

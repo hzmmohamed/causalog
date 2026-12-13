@@ -17,7 +17,7 @@ import {
 } from "./SyncProtocol.js"
 
 import type { RpcClient, RpcClientError } from "effect/rpc"
-import type { Authentication } from "causalog"
+import type { AuthenticationUnavailable } from "causalog"
 
 import type { EventSyncRpcs } from "./SyncRpc.js"
 import type { ChainReply, ChainResult, EventChain, HubService, SyncError } from "causalog/internal"
@@ -160,9 +160,9 @@ const HUB_ERRORS = new Set([
  */
 const classify = <E>(
 	error: E
-): Exclude<E, RpcClientError.RpcClientError | Authentication.AuthenticationUnavailable> | HubUnreachable =>
+): Exclude<E, RpcClientError.RpcClientError | AuthenticationUnavailable> | HubUnreachable =>
 	typeof error === "object" && error !== null && "_tag" in error && HUB_ERRORS.has(String(error._tag))
-		? (error as Exclude<E, RpcClientError.RpcClientError | Authentication.AuthenticationUnavailable>)
+		? (error as Exclude<E, RpcClientError.RpcClientError | AuthenticationUnavailable>)
 		: new HubUnreachable({ message: String(error), cause: error })
 
 /** What {@link rpc} needs besides the client. */

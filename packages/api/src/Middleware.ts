@@ -5,9 +5,11 @@
  *
  * The middleware is a plain function of the request (its procedure, headers
  * and payload) to an Effect `Context`; a host supplies it (the serverless
- * function and Worker adapters come with the Alchemy package). It cannot refuse a request:
- * a failure of access is `access` (later), and a defect in it reaches the
- * caller as a defect with no detail (500), its cause logged on the server.
+ * function and Worker adapters come with the Alchemy package). It refuses a
+ * request only for authentication (I03): `Unauthenticated` (401) or
+ * `AuthenticationUnavailable` (503), which every procedure declares. A failure
+ * of access is `access` (later), and a defect in it reaches the caller as a
+ * defect with no detail (500), its cause logged on the server.
  *
  *     const AppActor = Actor.Service<{ readonly userId: string }>()
  *
@@ -21,18 +23,20 @@
  *     }
  *
  * The context holds the library's `Actor` value (I02), with the application's
- * type as its `app` field; until the `Authentication` port (I03) a request
- * context builds it with `Actor.make` from what it trusts.
+ * type as its `app` field. {@link authenticated} builds that context from the
+ * `Authentication` port (I03), which is what `Api.withAuthentication` does.
  *
  *     const served = Api.withRequestContext(LibraryApi, fromHeader)
  *
  * @module
  */
-import { Effect, Stream } from "effect"
+import { Context, Effect, Option, Stream } from "effect"
+import { Actor, Authentication, Unauthenticated } from "causalog"
 
 import { withoutDefectDetail } from "./Rpc.js"
 
-import type { Context } from "effect"
+import type { RequestError } from "./Rpc.js"
+
 import type { Headers } from "effect/http"
 
 /** What a request-context middleware sees of a request. */
@@ -49,7 +53,9 @@ export interface Request {
  * A request-context middleware: the services `P` it provides, built from the
  * request, with services `R` of its own (a token verifier, say) from the host.
  */
-export type RequestContext<P, R = never> = (request: Request) => Effect.Effect<Context.Context<P>, never, R>
+export type RequestContext<P, R = never> = (
+	request: Request
+) => Effect.Effect<Context.Context<P>, RequestError, R>
 
 /**
  * A procedure's handler as the `Api` keeps it: its payload and the request
@@ -82,3 +88,43 @@ export const provideRequestContextStream =
 				Effect.map((services) => Stream.provideContext(handler(payload, request), services))
 			)
 		)
+
+/** What {@link authenticated} takes. */
+export interface AuthenticatedOptions<App> {
+	/** Where the credential is read from the request's headers (a bearer token unless told otherwise). */
+	readonly credential?: Authentication.CredentialOptions
+	/**
+	 * The request's `Actor`, from what the provider accepted;
+	 * `Authentication.toActor` (the account is the subject's id) unless given.
+	 */
+	readonly actor?: (authenticated: Authentication.Authenticated<unknown>) => Actor.Value<App>
+	/**
+	 * Whether a request that presents no credential runs as `Actor.anonymous`
+	 * (a refused credential is still `Unauthenticated`); `false` by default: it
+	 * is `Unauthenticated`.
+	 */
+	readonly anonymous?: boolean
+}
+
+/**
+ * The request context of the `Authentication` port (I03): the request's
+ * credential (from its headers) authenticated by the provider in the
+ * environment, and the `Actor` built from it. No credential is
+ * `Unauthenticated` (or the anonymous actor, with `anonymous: true`); a
+ * provider that could not be reached is `AuthenticationUnavailable`.
+ */
+export const authenticated =
+	<App = undefined>(
+		options: AuthenticatedOptions<App> = {}
+	): RequestContext<Actor.Identifier, Authentication.Service> =>
+	({ headers }) =>
+		Option.match(Authentication.credentialOf(headers, options.credential), {
+			onNone: () =>
+				options.anonymous === true
+					? Effect.succeed(Context.make(Actor.Any, Actor.anonymous))
+					: Effect.fail(new Unauthenticated()),
+			onSome: (credential) =>
+				Effect.map(Authentication.authenticate(credential), (who) =>
+					Context.make(Actor.Any, options.actor?.(who) ?? Authentication.toActor(who))
+				),
+		})

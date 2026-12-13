@@ -24,5 +24,6 @@ export {
 	type CommandRpc,
 	type QueryRpc,
 	type Refusal,
+	type RequestError,
 	type WireError,
 } from "./Rpc.js"
