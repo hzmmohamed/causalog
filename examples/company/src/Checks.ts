@@ -6,7 +6,7 @@ import { Commands, Model, Rule } from "graph-eventstore"
 import { Effect, Result } from "effect"
 import { Verify } from "graph-eventstore-testing"
 
-import { CasesAboutScan, company, Courier, makeOpenCase, openCases, queries } from "./Company.ts"
+import { CasesAboutScan, company, Courier, makeOpenCase, queries } from "./Company.ts"
 import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ResolveCase, ScanPackage, ShiftStarted } from "./Company.ts"
 import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.ts"
 
@@ -62,7 +62,7 @@ export const OfflineCases = Model.make("Company", {
 		Rule.always("OneOpenCasePerScan", {
 			over: CasesAboutScan,
 			forEach: "PackageScanned",
-			holds: (entries) => openCases(entries).length <= 1,
+			holds: (open) => open.length <= 1,
 			underMerge: "holds",
 		}),
 		AResolvedCaseStaysResolved,

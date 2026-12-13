@@ -1,6 +1,6 @@
 // The day of `src/Day.ts` on the memory store, through the in-process client of `CompanyApi`: every call but the
 // refused one appends, the refusal names its requirement, and the queries answer what the demo shows.
-import { DateTime, Effect, Result } from "effect"
+import { DateTime, Effect, Option, Result } from "effect"
 import { Queries } from "graph-eventstore"
 import { Memory } from "graph-eventstore/memory"
 import { describe, expect, it } from "vitest"
@@ -10,7 +10,6 @@ import {
 	CasesByDepot,
 	company,
 	CurrentAssignment,
-	openCases,
 	PackageTimeline,
 	Scans,
 } from "../src/Company.ts"
@@ -32,7 +31,7 @@ const day = Effect.gen(function* () {
 			}
 		}
 		const cases = yield* Queries.run(CasesByDepot, { depot: ids["depot"] as never })
-		openAtDepot.push(openCases(cases.value).length)
+		openAtDepot.push(cases.value.length)
 	}
 	const pkg = ids["pkg41"] as never
 	return {
@@ -77,7 +76,11 @@ describe("a day at Cairo East", () => {
 		// One open case after step 5, until step 7 resolves it.
 		expect(result.openAtDepot).toEqual([0, 0, 0, 0, 1, 1, 0])
 
-		expect(result.assignment).toEqual([{ id: result.ids["assign41"], courier: result.ids["amira"] }])
+		expect(result.assignment).toEqual({
+			assignments: 1,
+			assignment: Option.some(result.ids["assign41"]),
+			courier: Option.some(result.ids["amira"]),
+		})
 		expect(result.scans).toEqual([
 			{ id: result.ids["scanDepot"], at: "Cairo East depot", by: "Amira" },
 			{ id: result.ids["scanHub"], at: "Heliopolis hub", by: "Amira" },
@@ -90,7 +93,7 @@ describe("a day at Cairo East", () => {
 			["11:02", "caseOpened"],
 			["11:45", "caseResolved"],
 		])
-		expect(openCases(result.casesAboutHub)).toEqual([])
+		expect(result.casesAboutHub).toEqual([])
 	})
 
 	it("gives the same ids on every run: they are content addresses", async () => {
