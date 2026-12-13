@@ -107,6 +107,22 @@ export const ErrorCatalogue = {
 		{ retryable: true },
 	),
 
+	RewriteTransformInvalid: expected(
+		"definition",
+		400,
+		"A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form.",
+	),
+	RewriteTargetNotEmpty: expected("definition", 409, "`Rewrite.apply` was given a store that already holds events; a rewrite is applied to an empty copy."),
+	RewriteEventMismatch: expected(
+		"definition",
+		409,
+		"`Rewrite.verify`: the rewritten store misses an event of the plan, holds one the plan does not, or holds one whose content does not hash to its id.",
+	),
+	RewriteQueryDiffers: expected(
+		"definition",
+		409,
+		"`Rewrite.verify`: a query's answer over the rewritten store differs from its answer over the original mapped through the id map (the query reads what the rewrite changed).",
+	),
 	// append
 	MissingCausalParent: expected("append", 409, "A backlink names an event that is neither stored nor earlier in the same chain (rule 1); from `append` it names the event's `tag` and the `backlink` key.", {
 		sync: "refused",

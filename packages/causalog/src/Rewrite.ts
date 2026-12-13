@@ -1,0 +1,503 @@
+/**
+ * History rewrites, first half (RW02, `docs/architecture/evolution.md` §5,
+ * DR-24): a new history and its id map, planned from a store, applied to an
+ * empty copy and verified there. The alias table on every store and its sync
+ * are the second half (PR141).
+ *
+ * Ids are content addresses, and a backlink names its parent's id, so a
+ * changed event changes its id and the id of every descendant. A rewrite is
+ * therefore:
+ *
+ * - {@link transform}: a pure function from a decoded event of some tags to
+ *   its new payload and backlinks, or `undefined` (unchanged);
+ * - {@link plan}: the whole history in the store's order (parents first), each
+ *   event as the transform leaves it, with its backlinks renamed to its
+ *   parents' new ids, re-hashed; and the id map `old → new` of every event
+ *   whose id changed: the changed ones and every descendant, whose own
+ *   content may be untouched;
+ * - {@link apply}: the planned events into an empty store, through
+ *   `insertReplicatedEvent`, which re-hashes each one and checks its parents;
+ * - {@link verify}: every event of the copy re-hashes to its id and is one
+ *   the plan holds (none missing, none extra), and the query law: for each
+ *   query and parameters given, the answer over the copy, with the parameters
+ *   mapped through the id map, equals the answer over the original mapped
+ *   through the id map. It holds for queries that do not read what the
+ *   transform changed; the first query and parameters where it does not hold
+ *   fail {@link RewriteQueryDiffers}.
+ *
+ * Deterministic: planning the same store with the same transform and rewrite
+ * key gives the same events and ids. A transform that introduces salts or
+ * nonces takes them from its context ({@link TransformContext}), derived as
+ * `docs/spec/event-id.md` §4.1 says from the seed
+ * `HMAC-SHA256(rewriteKey, oldEventId)`, never at random.
+ *
+ *     const fix = Rewrite.transform("DropNoteAuthor", {
+ *       registry,
+ *       tags: ["NoteWritten"],
+ *       map: ({ parents: { by: _, ...rest } }) => ({ backlinks: rest }),
+ *     })
+ *     const plan = yield* Rewrite.plan(original, fix)
+ *     yield* Rewrite.apply(plan, copy)
+ *     yield* Rewrite.verify(original, copy, plan, { queries: [Rewrite.check(NotesOf, [{ project }])] })
+ *
+ * A store is passed as the context its layer builds (`Layer.build(Memory.layer(registry))`).
+ *
+ * @module
+ */
+import { hmac } from "@noble/hashes/hmac.js"
+import { sha256 } from "@noble/hashes/sha2.js"
+import { Context, DateTime, Effect, Schema, Stream } from "effect"
+
+import type { StoredEvent } from "./Event.js"
+import {
+	canonicalStringify,
+	deriveOccurrenceNonce,
+	derivePersonalSalt,
+	hashEvent,
+	normalizePayload,
+	PayloadNotCanonical,
+} from "./EventHash.js"
+import type { SealedEventRegistry } from "./EventRegistry.js"
+import { EventStoreReader } from "./EventStore.js"
+import { tag as tagFilter } from "./Filter.js"
+import type { PositionFromAnotherInstance } from "./Position.js"
+import { run as runQuery } from "./Queries.js"
+import type { Query } from "./Query.js"
+import type { ReplicatedEventRefused } from "./Replication.js"
+import type { PersistedStorageError } from "./StoreErrors.js"
+import { SyncInbox } from "./SyncPorts.js"
+import type { FetchEventResponse } from "./SyncPorts.js"
+
+// ============================================================================
+// Errors
+// ============================================================================
+
+/**
+ * A transform failed on an event: it threw, it asked for a derived salt or
+ * nonce and the plan was given no `rewriteKey`, or its new payload does not
+ * encode with the tag's schema or has no canonical form.
+ */
+export class RewriteTransformInvalid extends Schema.TaggedError<RewriteTransformInvalid>()("RewriteTransformInvalid", {
+	transform: Schema.String,
+	eventId: Schema.String,
+	detail: Schema.String,
+}) {
+	get message() {
+		return `Rewrite ${this.transform}: the new payload of event ${this.eventId} is invalid: ${this.detail}`
+	}
+}
+
+/** `apply`'s target already holds events: a rewrite is applied to an empty copy. */
+export class RewriteTargetNotEmpty extends Schema.TaggedError<RewriteTargetNotEmpty>()("RewriteTargetNotEmpty", {
+	events: Schema.Number,
+}) {
+	get message() {
+		return `Rewrite: the target store holds ${this.events} events; a rewrite is applied to an empty store`
+	}
+}
+
+/**
+ * The rewritten store is not the plan's history: an event of the plan it does
+ * not hold (`missing`), one it holds that the plan does not (`unexpected`), or
+ * one whose content does not hash to its id (`hash`).
+ */
+export class RewriteEventMismatch extends Schema.TaggedError<RewriteEventMismatch>()("RewriteEventMismatch", {
+	id: Schema.String,
+	reason: Schema.Literals(["missing", "unexpected", "hash"]),
+	detail: Schema.String,
+}) {
+	get message() {
+		return `Rewrite: event ${this.id} of the rewritten store: ${this.reason} (${this.detail})`
+	}
+}
+
+/**
+ * The query law does not hold: the first query and parameters whose answer
+ * over the rewritten store differs from the answer over the original mapped
+ * through the id map. `params` are the original's; each answer is its
+ * comparison form ({@link comparable}) as JSON.
+ */
+export class RewriteQueryDiffers extends Schema.TaggedError<RewriteQueryDiffers>()("RewriteQueryDiffers", {
+	query: Schema.String,
+	params: Schema.String,
+	original: Schema.String,
+	rewritten: Schema.String,
+}) {
+	get message() {
+		return `Rewrite: query ${this.query} with ${this.params} answers ${this.rewritten} over the rewritten store, ${this.original} over the original (mapped)`
+	}
+}
+
+// ============================================================================
+// Transforms
+// ============================================================================
+
+/** What a transform's `map` may use besides the event: derived salts and nonces (`docs/spec/event-id.md` §4.1). */
+export interface TransformContext {
+	/**
+	 * The 16-byte salt of a personal field at `fieldPath` (a JSON Pointer into
+	 * the encoded payload): `derivePersonalSalt(seed, tag, fieldPath, 0)`, with
+	 * `seed = HMAC-SHA256(rewriteKey, oldEventId)`.
+	 */
+	readonly salt: (fieldPath: string) => Uint8Array
+	/** The occurrence nonce (`$nonce`): `deriveOccurrenceNonce(seed, tag, 0)`, with the same seed. */
+	readonly nonce: () => string
+}
+
+/**
+ * An event's new content. `payload` is decoded (the tag's current shape) and
+ * encoded with the tag's schema at its latest revision; absent, the stored
+ * payload and revision are kept as they are. `backlinks` replace the stored
+ * backlinks whole and name the parents' **old** ids (the plan renames them);
+ * absent, the stored backlinks are kept.
+ */
+export interface Change<Payload> {
+	readonly payload?: Payload
+	readonly backlinks?: Readonly<Record<string, string>>
+}
+
+/** A named transform of the events of some tags ({@link transform}). */
+export interface Transform<Reg extends SealedEventRegistry = SealedEventRegistry, Tag extends string = string> {
+	readonly _tag: "RewriteTransform"
+	/** Recorded with the rewrite (the store's layout record, PR141) and in its errors. */
+	readonly name: string
+	readonly registry: Reg
+	readonly tags: ReadonlyArray<Tag>
+	/** The event's new content, or `undefined` when it is unchanged. Pure. */
+	readonly map: (
+		event: StoredEvent<Reg, Tag & keyof Reg["events"] & string>,
+		context: TransformContext
+	) => Change<StoredEvent<Reg, Tag & keyof Reg["events"] & string>["payload"]> | undefined
+}
+
+/**
+ * A named transform: `map` sees each stored event of `tags`, decoded by
+ * `registry` (parents by their old ids), and returns its new content, or
+ * `undefined` to leave it as it is. Events of other tags are rewritten only
+ * when a parent's id changed.
+ */
+export const transform = <Reg extends SealedEventRegistry, const Tag extends keyof Reg["events"] & string>(
+	name: string,
+	options: {
+		readonly registry: Reg
+		readonly tags: ReadonlyArray<Tag>
+		readonly map: Transform<Reg, Tag>["map"]
+	}
+): Transform<Reg, Tag> => ({ _tag: "RewriteTransform", name, ...options })
+
+// ============================================================================
+// Plans
+// ============================================================================
+
+/** A rewrite's new history and its id map ({@link plan}). */
+export interface RewritePlan {
+	/** The transform's name. */
+	readonly transform: string
+	/** The whole new history in the original store's order (parents first), as `insertReplicatedEvent` takes it. */
+	readonly events: ReadonlyArray<FetchEventResponse>
+	/** `old → new` for every event whose id changed: the changed ones and their descendants. */
+	readonly aliases: ReadonlyMap<string, string>
+	/** How many events the transform itself changed (the rest of `aliases` are descendants). */
+	readonly changed: number
+}
+
+/** Options of {@link plan}. */
+export interface PlanOptions {
+	/** The secret the transform's derived salts and nonces come from (`docs/spec/event-id.md` §4.1). */
+	readonly rewriteKey?: Uint8Array
+}
+
+const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
+
+/** Every stored event of the registry's tags, as stored, in the store's order. */
+const readAll = (store: EventStoreReader["Service"]) => {
+	const registry = store.registry
+	return Effect.flatMap(
+		store.query(tagFilter(registry, Object.keys(registry.events)), { decode: false }),
+		Stream.runCollect
+	)
+}
+
+const sameBacklinks = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean =>
+	canonicalStringify(a) === canonicalStringify(b)
+
+/**
+ * The rewrite of the store's history by `transform` (see the module comment):
+ * reads every event of the store's registry's tags in the store's order, so
+ * parents before children, and plans each one. Reads `original` only.
+ *
+ * Events of tags the store's registry does not declare are not read, so not
+ * planned.
+ */
+export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
+	original: Context.Context<EventStoreReader>,
+	rewrite: Transform<Reg, Tag>,
+	options: PlanOptions = {}
+): Effect.Effect<RewritePlan, PersistedStorageError | RewriteTransformInvalid> =>
+	Effect.gen(function* () {
+		const store = Context.get(original, EventStoreReader)
+		const registry = store.registry
+		const nodes = yield* readAll(store)
+		const decoded = new Map<string, StoredEvent<SealedEventRegistry, string>>()
+		if (rewrite.tags.length > 0) {
+			const events = yield* Effect.flatMap(
+				store.query(tagFilter(registry, rewrite.tags as ReadonlyArray<string>)),
+				Stream.runCollect
+			)
+			for (const event of events) decoded.set(event.id, event)
+		}
+		const aliases = new Map<string, string>()
+		const events: Array<FetchEventResponse> = []
+		const planned = new Set<string>()
+		let changed = 0
+		for (const node of nodes) {
+			const oldId = node.id as string
+			let payload = node.encodedPayload
+			let rev = node.rev
+			let backlinks: Readonly<Record<string, string>> = node.parents
+			const event = decoded.get(oldId)
+			if (event !== undefined) {
+				const seed = () => {
+					if (options.rewriteKey === undefined) {
+						throw new RewriteTransformInvalid({
+							transform: rewrite.name,
+							eventId: oldId,
+							detail: "it needs a derived salt or nonce, and the plan was given no rewriteKey",
+						})
+					}
+					return hmac(sha256, options.rewriteKey, utf8(oldId))
+				}
+				const context: TransformContext = {
+					salt: (fieldPath) => derivePersonalSalt(seed(), node.tag, fieldPath, 0),
+					nonce: () => deriveOccurrenceNonce(seed(), node.tag, 0),
+				}
+				const change = yield* Effect.try({
+					try: () => rewrite.map(event as never, context),
+					catch: (e) =>
+						e instanceof RewriteTransformInvalid
+							? e
+							: new RewriteTransformInvalid({ transform: rewrite.name, eventId: oldId, detail: String(e) }),
+				})
+				if (change !== undefined) {
+					if (change.payload !== undefined) {
+						const definition = registry.events[node.tag]!
+						const schema = (definition.currentPayload ?? definition.payload) as Schema.Codec<unknown, unknown>
+						payload = yield* Effect.try({
+							try: () => normalizePayload(Schema.encodeUnknownSync(schema)(change.payload)),
+							catch: (e) =>
+								new RewriteTransformInvalid({
+									transform: rewrite.name,
+									eventId: oldId,
+									detail: e instanceof PayloadNotCanonical ? `${e.reason} at ${e.path}` : String(e),
+								}),
+						})
+						rev = definition.revision ?? 0
+					}
+					if (change.backlinks !== undefined) backlinks = change.backlinks
+					if (canonicalStringify(payload) !== canonicalStringify(node.encodedPayload) || !sameBacklinks(backlinks, node.parents)) {
+						changed++
+					}
+				}
+			}
+			const renamed = Object.fromEntries(
+				Object.entries(backlinks).map(([key, parent]) => [key, aliases.get(parent) ?? parent])
+			)
+			const id: string = hashEvent({ tag: node.tag, payload, occurredAt: node.occurredAt, backlinks: renamed })
+			if (id !== oldId) aliases.set(oldId, id)
+			// Two old events that become one: the new history holds it once.
+			if (planned.has(id)) continue
+			planned.add(id)
+			events.push({
+				id,
+				tag: node.tag,
+				payload,
+				occurredAt: node.occurredAt,
+				persistedAt: node.stored.persistedAt,
+				backlinks: renamed,
+				...(rev === undefined ? {} : { rev }),
+			} as FetchEventResponse)
+		}
+		return { transform: rewrite.name, events, aliases, changed }
+	}).pipe(Effect.withSpan("Rewrite.plan", { attributes: { "rewrite.transform": rewrite.name } }))
+
+/**
+ * Writes the plan's events into `target`, which must be empty, parents first,
+ * through its `insertReplicatedEvent`: each event is re-hashed and its
+ * parents checked as for any event received from a peer. Returns how many it
+ * wrote.
+ */
+export const apply = (
+	rewrite: RewritePlan,
+	target: Context.Context<EventStoreReader | SyncInbox>
+): Effect.Effect<number, PersistedStorageError | ReplicatedEventRefused | RewriteTargetNotEmpty> =>
+	Effect.gen(function* () {
+		const store = Context.get(target, EventStoreReader)
+		const inbox = Context.get(target, SyncInbox)
+		const held = yield* store.count(tagFilter(store.registry, Object.keys(store.registry.events)))
+		if (held > 0) return yield* new RewriteTargetNotEmpty({ events: held })
+		for (const event of rewrite.events) yield* inbox.insertReplicatedEvent(event)
+		return rewrite.events.length
+	}).pipe(Effect.withSpan("Rewrite.apply", { attributes: { "rewrite.transform": rewrite.transform } }))
+
+// ============================================================================
+// Verification
+// ============================================================================
+
+/** One query of the law and the parameters it runs with, in the original's ids ({@link check}). */
+export interface QueryCheck {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
+	readonly query: Query<string, never, unknown, any>
+	readonly params: ReadonlyArray<unknown>
+}
+
+/** A query and the parameters the law runs it with, in the original's ids. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
+export const check = <Q extends Query<string, never, unknown, any>>(
+	query: Q,
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
+	params: ReadonlyArray<Q extends Query<string, infer P, unknown, any> ? P : never>
+): QueryCheck => ({ query, params })
+
+/** Options of {@link verify}. */
+export interface VerifyOptions {
+	/** The queries the law is checked for, each with the parameters the caller supplies. */
+	readonly queries: ReadonlyArray<QueryCheck>
+}
+
+/** What {@link verify} checked. */
+export interface VerifyReport {
+	/** Events of the rewritten store, each re-hashed. */
+	readonly events: number
+	/** Ids that changed. */
+	readonly aliases: number
+	/** Per query: how many parameter sets the law held for. */
+	readonly queries: ReadonlyArray<{ readonly query: string; readonly runs: number }>
+}
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+	if (value === null || typeof value !== "object") return false
+	const proto = Object.getPrototypeOf(value)
+	return proto === Object.prototype || proto === null
+}
+
+const sortedJson = (values: ReadonlyArray<unknown>): Array<unknown> =>
+	values
+		.map((v) => [JSON.stringify(v), v] as const)
+		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+		.map(([, v]) => v)
+
+/** A stored event as an answer holds it: id, tag, payload, parents, `occurredAt` and its ancestors. */
+const isStoredEvent = (value: Record<string, unknown>): boolean =>
+	"id" in value && "tag" in value && "parents" in value && "ancestors" in value && "stored" in value
+
+/**
+ * An answer (or parameters) in the form the law compares, every id renamed by
+ * `rename`: plain objects with sorted keys; arrays in order; a `Map` as its
+ * entries and a `Set` as its members, both sorted; a `DateTime` as epoch
+ * milliseconds; any other value with a `toJSON` (Effect's data types) as that.
+ * A stored event in an answer keeps its id, tag, payload, parents,
+ * `occurredAt` and its ancestors as a sorted set, and drops `stored` (where a
+ * store holds it, which differs between two stores).
+ */
+export const comparable = (value: unknown, rename: (id: string) => string = (id) => id): unknown => {
+	const go = (v: unknown): unknown => {
+		if (typeof v === "string") return rename(v)
+		if (v === null || typeof v !== "object") return v
+		if (Array.isArray(v)) return v.map(go)
+		if (DateTime.isDateTime(v)) return { $dateTime: DateTime.toEpochMillis(v) }
+		if (v instanceof Map) return { $map: sortedJson([...v.entries()].map(([k, x]) => [go(k), go(x)])) }
+		if (v instanceof Set) return { $set: sortedJson([...v].map(go)) }
+		if (isPlainObject(v)) {
+			const entries = Object.entries(v).filter(([k]) => !(k === "stored" && isStoredEvent(v)))
+			const out: Record<string, unknown> = {}
+			for (const [k, x] of entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+				out[rename(k)] = k === "ancestors" && isStoredEvent(v) && Array.isArray(x) ? sortedJson(x.map(go)) : go(x)
+			}
+			return out
+		}
+		const json = (v as { toJSON?: () => unknown }).toJSON
+		return typeof json === "function" ? go(json.call(v)) : v
+	}
+	return go(value)
+}
+
+/**
+ * Checks the rewritten store against the plan and the original:
+ *
+ * 1. every event of `rewritten` hashes to its id, and its ids are exactly the
+ *    plan's ({@link RewriteEventMismatch} otherwise);
+ * 2. the query law, for each query and each of its parameters: the answer over
+ *    `rewritten` with the parameters renamed through the id map equals the
+ *    answer over `original` renamed through it, compared in the form
+ *    {@link comparable} gives ({@link RewriteQueryDiffers} names the first that
+ *    differs).
+ *
+ * The law holds for queries that do not read what the transform changed. A
+ * query whose answer depends on ids themselves (their order, as a fold over
+ * events with equal `occurredAt` does) is such a reader.
+ */
+export const verify = (
+	original: Context.Context<EventStoreReader>,
+	rewritten: Context.Context<EventStoreReader>,
+	rewrite: RewritePlan,
+	options: VerifyOptions
+): Effect.Effect<
+	VerifyReport,
+	PersistedStorageError | PositionFromAnotherInstance | RewriteEventMismatch | RewriteQueryDiffers
+> =>
+	Effect.gen(function* () {
+		const nodes = yield* readAll(Context.get(rewritten, EventStoreReader))
+		const expected = new Set(rewrite.events.map((event) => event.id as string))
+		const seen = new Set<string>()
+		for (const node of nodes) {
+			const id = node.id as string
+			const computed: string = hashEvent({
+				tag: node.tag,
+				payload: node.encodedPayload,
+				occurredAt: node.occurredAt,
+				backlinks: node.parents,
+			})
+			if (computed !== id) {
+				return yield* new RewriteEventMismatch({ id, reason: "hash", detail: `its content hashes to ${computed}` })
+			}
+			if (!expected.has(id)) {
+				return yield* new RewriteEventMismatch({ id, reason: "unexpected", detail: "the plan does not hold it" })
+			}
+			seen.add(id)
+		}
+		for (const id of expected) {
+			if (!seen.has(id)) {
+				return yield* new RewriteEventMismatch({ id, reason: "missing", detail: "the rewritten store does not hold it" })
+			}
+		}
+		const rename = (id: string) => rewrite.aliases.get(id) ?? id
+		const queries: Array<{ readonly query: string; readonly runs: number }> = []
+		for (const { query, params } of options.queries) {
+			for (const p of params) {
+				const before = yield* runQuery(query as never, p as never).pipe(Effect.provide(original))
+				const after = yield* runQuery(query as never, renameIds(p, rename) as never).pipe(Effect.provide(rewritten))
+				const expectedAnswer = JSON.stringify(comparable(before.value, rename))
+				const actualAnswer = JSON.stringify(comparable(after.value))
+				if (expectedAnswer !== actualAnswer) {
+					return yield* new RewriteQueryDiffers({
+						query: query.name,
+						params: JSON.stringify(comparable(p)),
+						original: expectedAnswer,
+						rewritten: actualAnswer,
+					})
+				}
+			}
+			queries.push({ query: query.name, runs: params.length })
+		}
+		return { events: nodes.length, aliases: rewrite.aliases.size, queries }
+	}).pipe(Effect.withSpan("Rewrite.verify", { attributes: { "rewrite.transform": rewrite.transform } }))
+
+/** Parameters with every string an old id renamed, keeping their shape (plain objects and arrays). */
+const renameIds = (value: unknown, rename: (id: string) => string): unknown => {
+	if (typeof value === "string") return rename(value)
+	if (Array.isArray(value)) return value.map((v) => renameIds(v, rename))
+	if (isPlainObject(value)) {
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, renameIds(v, rename)]))
+	}
+	return value
+}

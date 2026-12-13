@@ -9,6 +9,8 @@
  * - `Replicas`: replicas of the memory store exchanging events; rules under merge.
  * - `StoreLaws`: idempotence, order, missing parents, filters, convergence, positions and evolution on a
  *   store layer.
+ * - `Rewrite`: a history rewritten by a transform verifies on its copy for queries that do not read the change,
+ *   and catches one that does (RW02).
  * - `Report`: the model report's sections and its machine-readable summary (`Verify.model`, V08).
  * - `Lock`: the rule lock (V09): each rule's name, kind, footprint, merge class and source, compared with a lock file.
  * - `Shrink`: a rule's counterexample made smaller: commands dropped with their dependents, staleness, payloads.
@@ -20,6 +22,7 @@ export * as OrderIndependence from "./OrderIndependence.js"
 export * as Orders from "./Orders.js"
 export * as Replicas from "./Replicas.js"
 export * as Report from "./Report.js"
+export * as Rewrite from "./Rewrite.js"
 export * as Rules from "./Rules.js"
 export * as Shrink from "./Shrink.js"
 export * as StoreLaws from "./StoreLaws.js"

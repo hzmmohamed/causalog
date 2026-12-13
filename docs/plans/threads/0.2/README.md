@@ -110,7 +110,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR117 | merged | [#168](https://github.com/hzmmohamed/causalog/pull/168) | pr/117-clock-port, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR118 | merged | [#157](https://github.com/hzmmohamed/causalog/pull/157) | 8f704813-d888-4f7f-b80d-4fd4c2618f44 (coordinator) |
 | PR119 | merged | [#154](https://github.com/hzmmohamed/causalog/pull/154) | 8f704813-d888-4f7f-b80d-4fd4c2618f44 (coordinator) |
-| PR120 | not started | | |
+| PR120 | merged | [#166](https://github.com/hzmmohamed/causalog/pull/166) | pr/120-rewrite-plan, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR121 | merged | [#165](https://github.com/hzmmohamed/causalog/pull/165) | pr/121-required-backlink-note, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR122 | merged | [#159](https://github.com/hzmmohamed/causalog/pull/159) | PR122 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR123 | merged | [#161](https://github.com/hzmmohamed/causalog/pull/161) | pr/123-kv-sync-ports, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |

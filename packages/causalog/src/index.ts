@@ -26,6 +26,7 @@ export { type AnswerOf, type Query } from "./Query.js"
 // Running it: commands and queries against the store service.
 export * as Commands from "./Commands.js"
 export * as Queries from "./Queries.js"
+export * as Rewrite from "./Rewrite.js"
 export { EventStore } from "./EventStore.js"
 export type { EventId } from "./EventHash.js"
 export type { EventIdBrand } from "./GraphNode.js"
@@ -55,6 +56,8 @@ export {
 	PathAgreementViolated,
 	PersistedStorageError,
 } from "./StoreErrors.js"
+// A history rewrite's failures (RW02).
+export { RewriteEventMismatch, RewriteQueryDiffers, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"
 
 // Deploying and checking it: the deployment manifest and the domain map.
 export * as Deployment from "./Deployment.js"
