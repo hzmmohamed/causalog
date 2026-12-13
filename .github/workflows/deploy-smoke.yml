@@ -92,7 +92,7 @@ jobs:
         working-directory: examples/company
         run: |
           GES_MEASURE_URL="$GES_DATABASE_URL" pnpm exec vitest run test/round-trips.test.ts --silent=false | tee ../../round-trips.log
-          { echo "### DR-19: round trips per command"; sed -n '/^\[dr19\]/,/^One round trip/p' ../../round-trips.log | sed 1d; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### DR-19: round trips per command"; sed -E 's/\x1b\[[0-9;]*m//g' ../../round-trips.log | sed -n '/\[dr19\]/,/^One round trip/p' | sed 1d; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: alchemy deploy
         id: deploy
@@ -112,7 +112,8 @@ jobs:
         run: |
           pnpm exec vitest run test/smoke.test.ts --silent=false | tee ../../smoke.log
           test "${PIPESTATUS[0]}" = 0
-          { echo "### Smoke"; grep -E '^\[smoke\]' ../../smoke.log; } >> "$GITHUB_STEP_SUMMARY"
+          # vitest colours its output: strip the escapes before picking the timings for the summary.
+          { echo "### Smoke"; sed -E 's/\x1b\[[0-9;]*m//g' ../../smoke.log | grep -oE '\[smoke\].*'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: alchemy destroy
         if: always()
