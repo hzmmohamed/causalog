@@ -168,6 +168,7 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `SyncQueue` | class | `src/SyncPorts.ts` |
 | `SyncStatus` | class | `src/SyncPorts.ts` |
 | `SyncedStoreServices` | type | `src/StoreCapabilities.ts` |
+| `Triple` | interface | `src/Reducer.ts` |
 | `VerdictReason` | interface | `src/SyncPorts.ts` |
 | `allSyncPorts` | const | `src/StoreCapabilities.ts` |
 | `backlinkIdsOf` | const | `src/EventDeletion.ts` |
@@ -180,6 +181,8 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `checkReplicatedChain` | const | `src/Replication.ts` |
 | `checkRequiredFrom` | const | `src/Replication.ts` |
 | `closeOverPendingAncestors` | const | `src/PendingChains.ts` |
+| `compareCodePoints` | const | `src/Reducer.ts` |
+| `compareValues` | const | `src/Reducer.ts` |
 | `coreOf` | const | `src/EventStore.ts` |
 | `decodePosition` | const | `src/Position.ts` |
 | `decodeStoredPayload` | const | `src/Event.ts` |
@@ -231,7 +234,9 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `toWireBacklinks` | const | `src/EventHash.ts` |
 | `toWireEventId` | const | `src/EventHash.ts` |
 | `toWireEventIds` | const | `src/EventHash.ts` |
+| `tripleOf` | const | `src/Reducer.ts` |
 | `verdictReasons` | const | `src/SyncPorts.ts` |
+| `witnessOf` | const | `src/Reducer.ts` |
 
 ## `./memory`
 
