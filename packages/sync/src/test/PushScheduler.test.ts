@@ -4,12 +4,16 @@
  * Two properties carry most of the weight, because they are the ones a future
  * refactor is most likely to break quietly:
  *
- * - **the residual cannot be switched off** — with every setting off and no
- *   standing scope, old work must still leave. Anything else is data loss with
- *   a preference attached.
- * - **a one-shot request retires itself** — "sync this survey" is a request,
- *   not a mode, and a request that outlives its work would pin the top rung
+ * - **the residual cannot be switched off**: with a deadline set and no
+ *   selector, old work must still leave. Anything else is data loss with a
+ *   preference attached.
+ * - **a one-shot request retires itself**: "sync this now" is a request, not
+ *   a mode, and a request that outlives its work would pin the top rung
  *   forever.
+ *
+ * The selectors are data (DR-25): a name, a filter, a priority and a window.
+ * The scoped cases run on the memory store; every store's filter on
+ * `getPendingChains` is the conformance suite's (`pendingChainsContract`).
  */
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Duration, Effect, Layer, Option, Schema as S } from "effect"
@@ -20,8 +24,7 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { make as makeScheduler } from "../device/PushScheduler.js"
-import { define } from "../device/ReplicationStream.js"
+import { between, make as makeScheduler, olderThan, since } from "../device/PushScheduler.js"
 import { SyncQueue } from "../../../causalog/src/SyncPorts.js"
 
 import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
@@ -48,11 +51,11 @@ const registry = Registry.define({
 	},
 })
 
-const surveyScope = define("surveyScope", (p: { survey: EventIdBrand<"SurveyStarted"> }) => [
+/** The observations of one survey: a selector's filter. */
+const surveyFilter = (survey: EventIdBrand<"SurveyStarted">) =>
 	makeLineageEventFilter(registry, "ObservationRecorded", {
-		lineage: { SurveyStarted: [p.survey] },
-	}),
-])
+		lineage: { SurveyStarted: [survey] },
+	})
 
 /** Fresh store per test — the scheduler reads the store, so state must not leak. */
 const makeLayer = () => Memory.layer(registry)
@@ -158,75 +161,220 @@ describe("PushScheduler", () => {
 			if (Option.isNone(batch)) return
 
 			expect(batch.value.tier).toBe("residual")
-			// Everything pending, both surveys — the residual has no selector.
+			// Everything pending, both surveys: the residual has no filter.
 			expect(idsIn(batch.value.chains).has(String(ids.obsA))).toBe(true)
 			expect(idsIn(batch.value.chains).has(String(ids.obsB))).toBe(true)
 		})
 	)
 
 	schedulerTest(
-		"turning a tier off demotes its scope to the residual rather than dropping it",
+		"a selector outranks the residual, with the pending ancestors of what it selects",
 		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			const scheduler = yield* makeScheduler("device-1", {
+				selectors: [{ name: "survey B", filter: surveyFilter(ids.surveyB), priority: 1 }],
+			})
+
+			const batch = yield* scheduler.nextBatch(10)
+			if (Option.isNone(batch)) throw new Error("expected a batch")
+
+			expect(batch.value.tier).toBe("selector")
+			expect(batch.value.source).toBe("survey B")
+			const selected = idsIn(batch.value.chains)
+			expect(selected.has(String(ids.obsB))).toBe(true)
+			// Survey A is not selected and is not an ancestor of anything selected.
+			expect(selected.has(String(ids.obsA))).toBe(false)
+			// …but the pending ancestors of what IS selected come along, or the
+			// hub answers MissingParentError forever.
+			expect(selected.has(String(ids.surveyB))).toBe(true)
+			expect(selected.has(String(ids.user))).toBe(true)
+		})
+	)
+
+	schedulerTest(
+		"a selector with a higher priority is pushed first, whatever the declaration order",
+		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			const scheduler = yield* makeScheduler("device-1", {
+				selectors: [
+					{ name: "survey A", filter: surveyFilter(ids.surveyA), priority: 1 },
+					{ name: "survey B", filter: surveyFilter(ids.surveyB), priority: 5 },
+				],
+			})
+
+			const first = yield* scheduler.nextBatch(10)
+			if (Option.isNone(first)) throw new Error("expected a batch")
+			expect(first.value.source).toBe("survey B")
+			expect(idsIn(first.value.chains).has(String(ids.obsA))).toBe(false)
+
+			// Survey B acknowledged: the next selector down has its turn.
+			const queue = yield* SyncQueue
+			yield* queue.recordSyncOutcome([...idsIn(first.value.chains)], { _tag: "Synced" })
+			const second = yield* scheduler.nextBatch(10)
+			if (Option.isNone(second)) throw new Error("expected a batch")
+			expect(second.value.source).toBe("survey A")
+			expect(idsIn(second.value.chains).has(String(ids.obsA))).toBe(true)
+		})
+	)
+
+	schedulerTest(
+		"equal priorities keep the declaration order",
+		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			const scheduler = yield* makeScheduler("device-1", {
+				selectors: [
+					{ name: "survey A", filter: surveyFilter(ids.surveyA), priority: 2 },
+					{ name: "survey B", filter: surveyFilter(ids.surveyB), priority: 2 },
+				],
+			})
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.source)).toEqual(Option.some("survey A"))
+		})
+	)
+
+	schedulerTest(
+		"a `since` window keeps a selector to recent work",
+		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			// Survey A is ten hours old; a fifteen-minute window must not claim
+			// it, so the selector finds nothing and the residual takes over.
+			const scheduler = yield* makeScheduler("device-1", {
+				selectors: [
+					{ name: "live", filter: surveyFilter(ids.surveyA), priority: 1, window: since(Duration.minutes(15)) },
+				],
+			})
+
+			const batch = yield* scheduler.nextBatch(10)
+			if (Option.isNone(batch)) throw new Error("expected a batch")
+			expect(batch.value.tier).toBe("residual")
+		})
+	)
+
+	schedulerTest(
+		"a user request preempts every selector",
+		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			const scheduler = yield* makeScheduler("device-1", {
+				selectors: [{ name: "survey B", filter: surveyFilter(ids.surveyB), priority: 100 }],
+			})
+			yield* scheduler.requestSync({ name: "sync survey A", filter: surveyFilter(ids.surveyA) })
+
+			const batch = yield* scheduler.nextBatch(10)
+			if (Option.isNone(batch)) throw new Error("expected a batch")
+
+			expect(batch.value.tier).toBe("requested")
+			expect(batch.value.source).toBe("sync survey A")
+			expect(idsIn(batch.value.chains).has(String(ids.obsA))).toBe(true)
+		})
+	)
+
+	schedulerTest(
+		"a request retires itself once it has nothing pending",
+		Effect.gen(function* () {
+			const queue = yield* SyncQueue
 			const ids = yield* seed(Duration.hours(10))
 			const scheduler = yield* makeScheduler("device-1")
 
-			yield* scheduler.setStanding([
-				{
-					descriptor: surveyScope({ survey: ids.surveyB }),
-					kind: "activeSurvey",
-				},
-			])
-			yield* scheduler.updateSettings({ activeSurvey: false })
+			const filter = surveyFilter(ids.surveyA)
+			yield* scheduler.requestSync({ name: "sync survey A", filter })
+			expect((yield* scheduler.getRequested).length).toBe(1)
+
+			// Acknowledge everything the request would have sent.
+			const selected = yield* scheduler.pendingChains(filter)
+			yield* queue.recordSyncOutcome([...idsIn(selected)], { _tag: "Synced" })
 
 			const batch = yield* scheduler.nextBatch(10)
 			if (Option.isNone(batch)) throw new Error("expected a batch")
 
-			expect(batch.value.tier).toBe("residual")
-			expect(idsIn(batch.value.chains).has(String(ids.obsB))).toBe(true)
+			// It stepped aside rather than pinning the top rung on an empty request.
+			expect(batch.value.tier).not.toBe("requested")
+			expect((yield* scheduler.getRequested).length).toBe(0)
 		})
 	)
 
 	schedulerTest(
-		"the deadline floor survives every setting being off",
+		"a `between` window selects a fixed span",
 		Effect.gen(function* () {
 			const ids = yield* seed(Duration.hours(10))
-			const scheduler = yield* makeScheduler("device-1", {
-				deadline: Duration.hours(4),
-			})
+			const scheduler = yield* makeScheduler("device-1")
+			const now = yield* DateTime.now
 
-			yield* scheduler.updateSettings({
-				activeSurvey: false,
-				liveLocation: false,
-				backlogInBackground: false,
+			// Survey A sits ten hours back. A span covering only the last hour
+			// must not claim it, and the residual takes over.
+			yield* scheduler.setSelectors([
+				{
+					name: "span",
+					filter: surveyFilter(ids.surveyA),
+					priority: 1,
+					window: between(DateTime.subtractDuration(now, Duration.hours(1)), now),
+				},
+			])
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("residual"))
+
+			// Widen the span to cover it and the selector claims it back.
+			yield* scheduler.setSelectors([
+				{
+					name: "span",
+					filter: surveyFilter(ids.surveyA),
+					priority: 1,
+					window: between(DateTime.subtractDuration(now, Duration.hours(12)), now),
+				},
+			])
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("selector"))
+		})
+	)
+
+	schedulerTest(
+		"olderThan measures the oldest event in a chain",
+		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			// Survey B's own events are minutes old, but its closure reaches the
+			// ten-hour-old user account. The floor is a statement about the oldest
+			// thing still in hand, so the chain qualifies.
+			const scheduler = yield* makeScheduler("device-1", {
+				selectors: [
+					{ name: "old B", filter: surveyFilter(ids.surveyB), priority: 1, window: olderThan(Duration.hours(4)) },
+				],
 			})
 
 			const batch = yield* scheduler.nextBatch(10)
 			if (Option.isNone(batch)) throw new Error("expected a batch")
+			expect(batch.value.tier).toBe("selector")
+		})
+	)
 
-			// Ten hours old, past a four-hour floor: it leaves regardless of what
-			// the FR turned off. This is the promise the floor exists to make.
+	schedulerTest(
+		"the deadline floor survives having no selector",
+		Effect.gen(function* () {
+			const ids = yield* seed(Duration.hours(10))
+			const scheduler = yield* makeScheduler("device-1", { selectors: [], deadline: Duration.hours(4) })
+
+			const batch = yield* scheduler.nextBatch(10)
+			if (Option.isNone(batch)) throw new Error("expected a batch")
+
+			// Ten hours old, past a four-hour floor: it leaves regardless. This
+			// is the promise the floor exists to make.
 			expect(batch.value.tier).toBe("residual")
 			expect(idsIn(batch.value.chains).has(String(ids.obsA))).toBe(true)
 		})
 	)
 
 	schedulerTest(
-		"with background sync off, work inside the deadline waits",
+		"with a deadline, work inside it waits unless a selector takes it",
 		Effect.gen(function* () {
-			yield* seed(Duration.minutes(5))
-			const scheduler = yield* makeScheduler("device-1", {
-				deadline: Duration.hours(4),
-			})
+			const ids = yield* seed(Duration.minutes(5))
+			const scheduler = yield* makeScheduler("device-1", { selectors: [], deadline: Duration.hours(4) })
 
-			yield* scheduler.updateSettings({
-				activeSurvey: false,
-				liveLocation: false,
-				backlogInBackground: false,
-			})
-
-			// Nothing eligible is not the same as nothing pending — the device
+			// Nothing eligible is not the same as nothing pending: the device
 			// idles holding work until the window opens.
 			expect(Option.isNone(yield* scheduler.nextBatch(10))).toBe(true)
+
+			yield* scheduler.setSelectors([{ name: "survey B", filter: surveyFilter(ids.surveyB), priority: 1 }])
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.source)).toEqual(Option.some("survey B"))
+
+			// Clearing the deadline lets the residual take the rest.
+			yield* scheduler.setSelectors([])
+			yield* scheduler.setDeadline(undefined)
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("residual"))
 		})
 	)
 

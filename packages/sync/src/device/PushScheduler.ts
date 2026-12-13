@@ -1,111 +1,51 @@
 /**
- * PushScheduler — which pending work goes next, and why.
+ * PushScheduler: which pending work goes next, and why.
  *
- * The worker this feeds used to embody a single assumption: flush everything,
- * as soon as possible, forever. That is wrong for a field app on a metered
- * phone. An FR finishing a survey at a terminal cares that *this* survey is
- * safe; last week's backlog draining first is not neutral, it actively delays
- * the thing they are waiting on.
+ * Push is intentional: the application declares, as data, which pending
+ * events matter more than others, and the scheduler sends those first. The
+ * declarations are **push selectors** (DR-25): a name, a filter (the store's
+ * own `Filter` expressions, evaluated by each store as its reads evaluate
+ * them), a priority and an optional time window. The ladder, top first:
  *
- * So push becomes **intentional**, closer to ODK: the FR has agency over when
- * bandwidth is spent, and a legible answer to "is my work safe?". The scheduler
- * is where that intent is expressed — a fixed three-rung ladder:
- *
- * | | Tier | Kind | User control |
- * |---|---|---|---|
- * | 2 | standing scopes — active survey, live location (`since`-windowed) | standing | per-tier setting |
- * | 1 | "sync this survey now" | one-shot, preempts | it *is* the user |
- * | 0 | the residual — everything still pending | standing | only the *window* |
+ * | | Rung | Kind |
+ * |---|---|---|
+ * | 1 | requests ({@link PushSchedulerService.requestSync}) | one-shot, preempts |
+ * | 2 | selectors, by priority (highest first; ties in declaration order) | standing |
+ * | 3 | the residual: everything still pending | standing |
  *
  * ## The residual is constructed, not configured
  *
  * {@link make} builds the bottom rung itself and there is no way to remove it.
- * Without it, any event outside every declared scope never uploads — the single
- * most data-loss-shaped thing in the push design, so it is structurally
- * impossible to omit rather than merely defaulted on.
+ * Without it, any event outside every declared selector never uploads, the
+ * single most data-loss-shaped thing in the push design. What `deadline`
+ * moves is the residual's *window*, not its existence:
  *
- * What the `backlogInBackground` setting moves is the residual's *window*, not
- * its existence:
- *
- * - on  → `all` — drain the backlog whenever there is a connection
- * - off → `olderThan(deadline)` — the floor: *"work older than N hours uploads
- *         whenever there is a connection, even with background sync off."*
- *
- * That promise is statable without caveats precisely because the off position
- * narrows the window instead of closing the tier.
+ * - absent: `all`, the backlog drains whenever there is a connection;
+ * - set: `olderThan(deadline)`, the floor: work older than the deadline
+ *   uploads whenever there is a connection, the rest waits for a selector.
  *
  * ## Preemption is free
  *
- * Retry here is idempotent re-discovery: a rejected chain is still
- * `is_synced = 0`, so the next pass finds it again. There is no in-flight state
+ * Retry here is idempotent re-discovery: a chain not yet acknowledged is
+ * still pending, so the next pass finds it again. There is no in-flight state
  * to cancel. The worker asks {@link PushSchedulerService.nextBatch} once per
- * iteration, so a live event produced mid-backlog-drain waits at most one
- * submit. **Batch size is therefore a latency knob, not a throughput one** —
- * small batches with frequent re-arbitration, the opposite of the usual
- * instinct.
+ * iteration, so work a selector ranks first, produced mid-backlog-drain, waits
+ * at most one submit. **Batch size is therefore a latency knob, not a
+ * throughput one.**
  *
  * @module
  */
 import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream } from "effect"
 
-import * as ReplicationStream from "./ReplicationStream.js"
 import { SyncQueue } from "causalog/internal"
 
 import type { EventChain } from "causalog/internal"
-import type { ChainBounds, PendingChainsOptions } from "causalog/store"
-import type { SealedEventRegistry } from "causalog/store"
-import type { LineageEventFilter } from "causalog/store"
+import type { ChainBounds, FilterExpr, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import type { PersistedStorageError } from "causalog"
-import type { ReplicationStreamDescriptor } from "./ReplicationStream.js"
 
 // ============================================================================
-// Settings
+// Windows
 // ============================================================================
-
-/**
- * Per-tier, because "stay online but conserve data" needs exactly this
- * granularity — one global toggle cannot express it.
- *
- * There is deliberately no setting for the deadline floor.
- */
-export interface PushSettings {
-	/** Upload the survey currently being recorded as it happens. */
-	readonly activeSurvey: boolean
-	/** Upload GPS fixes from the live window as they arrive. */
-	readonly liveLocation: boolean
-	/** Drain older work in the background rather than waiting for the floor. */
-	readonly backlogInBackground: boolean
-}
-
-export const defaultPushSettings: PushSettings = {
-	activeSurvey: true,
-	liveLocation: true,
-	backlogInBackground: true,
-}
-
-export interface PushSchedulerConfig {
-	/**
-	 * How old pending work may get before it uploads regardless of settings.
-	 *
-	 * Measured on `occurredAt`, which is in the hash preimage and therefore a
-	 * stable axis — unlike `persistedAt`. It is NTP-derived on device, so a
-	 * broken clock can land events outside every window; they still leave via
-	 * the residual with `backlogInBackground` on, which is one more reason the
-	 * residual is structural.
-	 */
-	readonly deadline: Duration.Duration
-}
-
-export const defaultPushSchedulerConfig: PushSchedulerConfig = {
-	deadline: Duration.hours(4),
-}
-
-// ============================================================================
-// Tiers
-// ============================================================================
-
-/** Which rung a batch came from — for logs and the sync screen. */
-export type PushTier = "requested" | "standing" | "residual"
 
 /**
  * The time window a tier applies on top of its lineage selector.
@@ -154,40 +94,52 @@ export const between = (from: DateTime.Utc, to: DateTime.Utc): PushWindow => ({
 	to,
 })
 
-/**
- * A descriptor paired with the window it applies through.
- *
- * The unit the scheduler and the sync surfaces both work with. A descriptor
- * stays lineage-only — that is what keeps it a down-set, and therefore safe to
- * *pull* — so anything time-shaped attaches here instead.
- */
-export interface PushSelector {
-	readonly descriptor: ReplicationStreamDescriptor
-	readonly window: PushWindow
-}
+// ============================================================================
+// Selectors
+// ============================================================================
 
 /**
- * A standing scope on rung 2 — pushed continuously while its setting is on.
- *
- * `kind` names the setting that gates it rather than carrying a boolean,
- * because the setting is user state that outlives any particular descriptor:
- * the active survey changes several times a shift, the preference does not.
+ * One push selector (DR-25): the pending events `filter` matches (with their
+ * pending ancestors, without which the hub could store none of them), within
+ * `window`, pushed before every selector of a lower `priority` and before the
+ * residual.
  */
-export interface StandingScope {
-	readonly descriptor: ReplicationStreamDescriptor
-	readonly kind: "activeSurvey" | "liveLocation"
-	/**
-	 * High-volume continuous scopes (live location) want "the last 15 minutes";
-	 * everything older is backlog, not live. Omit for scopes that should push
-	 * in full.
-	 */
+export interface PushSelector {
+	/** Names the selector in logs, on the sync screen and in {@link PushBatch.source}. */
+	readonly name: string
+	readonly filter: FilterExpr<SealedEventRegistry, string>
+	/** Higher first; selectors of equal priority in the order declared. */
+	readonly priority: number
+	/** Absent: `all`. */
 	readonly window?: PushWindow
 }
+
+/** A one-shot request ({@link PushSchedulerService.requestSync}): a selector with no priority. */
+export type PushRequest = Omit<PushSelector, "priority">
+
+export interface PushSchedulerConfig {
+	/** The standing selectors; replaced by {@link PushSchedulerService.setSelectors}. */
+	readonly selectors: ReadonlyArray<PushSelector>
+	/**
+	 * The residual's floor: when set, the residual takes only work older than
+	 * this, and the rest leaves only through a selector or a request; absent,
+	 * it takes everything.
+	 *
+	 * Measured on `occurredAt`, which is in the hash preimage and therefore a
+	 * stable axis, unlike `persistedAt`.
+	 */
+	readonly deadline?: Duration.Duration | undefined
+}
+
+export const defaultPushSchedulerConfig: PushSchedulerConfig = { selectors: [] }
+
+/** Which rung a batch came from: for logs and the sync screen. */
+export type PushTier = "requested" | "selector" | "residual"
 
 /** What the worker submits, plus where it came from. */
 export interface PushBatch {
 	readonly tier: PushTier
-	/** `name@keyprefix` of the descriptor that selected it. */
+	/** The selector's or request's name; `residual` for the bottom rung. */
 	readonly source: string
 	readonly chains: ReadonlyArray<EventChain>
 }
@@ -197,44 +149,43 @@ export interface PushBatch {
 // ============================================================================
 
 export interface PushSchedulerService {
-	/**
-	 * Replace the rung-2 scopes. Called when the active survey changes — the
-	 * ladder is state, not configuration, so this is the normal path.
-	 */
-	readonly setStanding: (scopes: ReadonlyArray<StandingScope>) => Effect.Effect<void>
+	/** Replace the standing selectors. The ladder is state: this is the normal path. */
+	readonly setSelectors: (selectors: ReadonlyArray<PushSelector>) => Effect.Effect<void>
+
+	readonly getSelectors: Effect.Effect<ReadonlyArray<PushSelector>>
+
+	/** Set or clear the residual's floor ({@link PushSchedulerConfig.deadline}). */
+	readonly setDeadline: (deadline: Duration.Duration | undefined) => Effect.Effect<void>
 
 	/**
-	 * "Sync this survey now." Preempts the standing rungs until the scope has
-	 * nothing pending, then retires itself.
+	 * "Sync this now." Preempts every selector until the request has nothing
+	 * pending, then retires itself. A request of a name already requested
+	 * replaces it.
 	 */
-	readonly requestSync: (descriptor: ReplicationStreamDescriptor) => Effect.Effect<void>
+	readonly requestSync: (request: PushRequest) => Effect.Effect<void>
 
-	readonly updateSettings: (partial: Partial<PushSettings>) => Effect.Effect<void>
-
-	readonly getSettings: Effect.Effect<PushSettings>
-
-	/** Scopes with an outstanding one-shot request, for the sync screen. */
-	readonly getRequested: Effect.Effect<ReadonlyArray<ReplicationStreamDescriptor>>
+	/** The outstanding one-shot requests, for the sync screen. */
+	readonly getRequested: Effect.Effect<ReadonlyArray<PushRequest>>
 
 	/**
 	 * The next batch to submit, or `None` when nothing anywhere is eligible.
 	 *
-	 * Re-arbitrates from scratch every call — that is what makes preemption
+	 * Re-arbitrates from scratch every call: that is what makes preemption
 	 * cost at most one submit.
 	 */
 	readonly nextBatch: (
 		limit: number,
-		/** Event budget, on top of the chain count — see {@link PendingChainsOptions}. */
+		/** Event budget, on top of the chain count: see {@link PendingChainsOptions}. */
 		maxEvents?: number
 	) => Effect.Effect<Option.Option<PushBatch>, PersistedStorageError>
 
 	/**
-	 * Pending chains in a scope — the input to `settled | syncing` on the sync
-	 * screen. Closed over unsynced ancestors like any other selection, so this
-	 * counts what would actually be sent, not what the selector names.
+	 * The pending chains a filter selects (every pending chain without one):
+	 * the input to `settled | syncing` on the sync screen. Closed over pending
+	 * ancestors like any selection, so it counts what would actually be sent.
 	 */
 	readonly pendingChains: (
-		descriptor: ReplicationStreamDescriptor
+		filter?: FilterExpr<SealedEventRegistry, string>
 	) => Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError>
 }
 
@@ -245,13 +196,6 @@ export class PushScheduler extends Context.Service<PushScheduler, PushSchedulerS
 // ============================================================================
 // Implementation
 // ============================================================================
-
-/**
- * The bottom rung. Empty seeds = no selector = every pending event, which is
- * also why its closure step is a no-op: nothing was excluded for the closure to
- * repair.
- */
-export const allPending = ReplicationStream.constant("allPending", [])
 
 /**
  * A chain is in a `since` window if **any** of its events is recent — a live
@@ -278,9 +222,14 @@ const inWindow = (window: PushWindow, now: number, bounds: ChainBounds): boolean
 /** One rung, flattened: what to select, through which window, at which tier. */
 interface Candidate {
 	readonly tier: PushTier
-	readonly descriptor: ReplicationStreamDescriptor
+	readonly name: string
+	readonly filter: FilterExpr<SealedEventRegistry, string> | undefined
 	readonly window: PushWindow
 }
+
+/** Selectors by priority, highest first; a stable sort keeps declaration order on ties. */
+const byPriority = (selectors: ReadonlyArray<PushSelector>): ReadonlyArray<PushSelector> =>
+	[...selectors].sort((a, b) => b.priority - a.priority)
 
 export const make = (
 	origin: string,
@@ -288,53 +237,34 @@ export const make = (
 ): Effect.Effect<PushSchedulerService, never, SyncQueue> =>
 	Effect.gen(function* () {
 		const queue = yield* SyncQueue
-		const settingsRef = yield* Ref.make(defaultPushSettings)
-		const standingRef = yield* Ref.make<ReadonlyArray<StandingScope>>([])
-		const requestedRef = yield* Ref.make<ReadonlyArray<ReplicationStreamDescriptor>>([])
+		const selectorsRef = yield* Ref.make<ReadonlyArray<PushSelector>>(config.selectors)
+		const deadlineRef = yield* Ref.make<Duration.Duration | undefined>(config.deadline)
+		const requestedRef = yield* Ref.make<ReadonlyArray<PushRequest>>([])
 
-		const select = (descriptor: ReplicationStreamDescriptor, options?: PendingChainsOptions) =>
-			// No store selects pending chains by scope (it was the key-value
-			// store's, which is out of 0.1): a scoped tier dies, as it did in the
-			// store, rather than send the wrong events first (sync is redesigned
-			// in 0.2).
-			ReplicationStream.isUnfiltered(descriptor)
-				? queue.getPendingChains(origin, options)
-				: Effect.die(new Error("PushScheduler: no store selects pending chains by scope"))
+		const select = (filter: FilterExpr<SealedEventRegistry, string> | undefined, options?: PendingChainsOptions) =>
+			queue.getPendingChains(origin, filter === undefined ? options : { ...options, filter })
 
 		/**
-		 * The ladder, top rung first. Built fresh per call — the standing scopes
-		 * and the settings both move underneath us, and re-reading is cheaper
-		 * than invalidating.
+		 * The ladder, top rung first. Built fresh per call: the selectors, the
+		 * requests and the deadline all move underneath us, and re-reading is
+		 * cheaper than invalidating.
 		 */
 		const ladder = Effect.gen(function* () {
-			const settings = yield* Ref.get(settingsRef)
-			const standing = yield* Ref.get(standingRef)
+			const selectors = yield* Ref.get(selectorsRef)
+			const deadline = yield* Ref.get(deadlineRef)
 			const requested = yield* Ref.get(requestedRef)
-
-			const enabled = (kind: StandingScope["kind"]) =>
-				kind === "activeSurvey" ? settings.activeSurvey : settings.liveLocation
-
 			return [
 				...requested.map(
-					(descriptor): Candidate => ({
-						tier: "requested",
-						descriptor,
-						window: allWindow,
-					})
+					(r): Candidate => ({ tier: "requested", name: r.name, filter: r.filter, window: r.window ?? allWindow })
 				),
-				...standing
-					.filter((s) => enabled(s.kind))
-					.map(
-						(s): Candidate => ({
-							tier: "standing",
-							descriptor: s.descriptor,
-							window: s.window ?? allWindow,
-						})
-					),
+				...byPriority(selectors).map(
+					(s): Candidate => ({ tier: "selector", name: s.name, filter: s.filter, window: s.window ?? allWindow })
+				),
 				{
 					tier: "residual" as const,
-					descriptor: allPending,
-					window: settings.backlogInBackground ? allWindow : olderThan(config.deadline),
+					name: "residual",
+					filter: undefined,
+					window: deadline === undefined ? allWindow : olderThan(deadline),
 				},
 			]
 		})
@@ -346,15 +276,14 @@ export const make = (
 
 				/**
 				 * `Stream.runHead` is pull-based, so rungs below the first
-				 * productive one are never selected against — the arbitration
+				 * productive one are never selected against: the arbitration
 				 * costs one store query in the common case, not one per rung.
 				 */
 				return yield* Stream.fromIterable(candidates).pipe(
 					Stream.mapEffect((candidate) =>
 						// Window and budget go INTO the selection: the store stops once
-						// the batch is full instead of materialising the whole backlog
-						// for us to slice ten chains off.
-						select(candidate.descriptor, {
+						// the batch is full instead of materialising the whole backlog.
+						select(candidate.filter, {
 							admit: (bounds) => inWindow(candidate.window, now, bounds),
 							maxChains: limit,
 							maxEvents,
@@ -362,19 +291,13 @@ export const make = (
 							Effect.tap((chains) =>
 								// A one-shot request with nothing left has done its job.
 								// Retiring it here rather than on a timer is what keeps
-								// "sync this survey" a request and not a mode.
+								// "sync this now" a request and not a mode.
 								candidate.tier === "requested" && chains.length === 0
-									? Ref.update(requestedRef, (rs) =>
-											rs.filter((r) => r.key !== candidate.descriptor.key)
-										)
+									? Ref.update(requestedRef, (rs) => rs.filter((r) => r.name !== candidate.name))
 									: Effect.void
 							),
 							Effect.map(
-								(chains): PushBatch => ({
-									tier: candidate.tier,
-									source: candidate.descriptor.toString(),
-									chains,
-								})
+								(chains): PushBatch => ({ tier: candidate.tier, source: candidate.name, chains })
 							)
 						)
 					),
@@ -384,28 +307,18 @@ export const make = (
 			})
 
 		return {
-			setStanding: (scopes) => Ref.set(standingRef, scopes),
-
-			requestSync: (descriptor) =>
-				Ref.update(requestedRef, (rs) =>
-					rs.some((r) => r.key === descriptor.key) ? rs : [...rs, descriptor]
-				),
-
-			updateSettings: (partial) =>
-				Ref.update(settingsRef, (current) => ({ ...current, ...partial })),
-
-			getSettings: Ref.get(settingsRef),
-
+			setSelectors: (selectors) => Ref.set(selectorsRef, selectors),
+			getSelectors: Ref.get(selectorsRef),
+			setDeadline: (deadline) => Ref.set(deadlineRef, deadline),
+			requestSync: (request) =>
+				Ref.update(requestedRef, (rs) => [...rs.filter((r) => r.name !== request.name), request]),
 			getRequested: Ref.get(requestedRef),
-
 			nextBatch,
-
-			pendingChains: (descriptor) => select(descriptor),
+			pendingChains: (filter) => select(filter),
 		}
 	})
 
 export const PushSchedulerLive = (
 	origin: string,
 	config: PushSchedulerConfig = defaultPushSchedulerConfig
-): Layer.Layer<PushScheduler, never, SyncQueue> =>
-	Layer.effect(PushScheduler, make(origin, config))
+): Layer.Layer<PushScheduler, never, SyncQueue> => Layer.effect(PushScheduler, make(origin, config))

@@ -19,35 +19,14 @@
  *
  * @module
  */
-import {
-	Cause,
-	Context,
-	Duration,
-	Effect,
-	Fiber,
-	Layer,
-	Option,
-	Ref,
-	Schema,
-	SubscriptionRef,
-} from "effect"
+import { Cause, Clock, Context, Duration, Effect, Fiber, Layer, Option, Ref, SubscriptionRef } from "effect"
 
 import { PushScheduler } from "./PushScheduler.js"
-import {
-	BatchTooLargeError,
-	encodedChainBytes,
-	type SizedChain,
-	splitByBytes,
-	isRetryable,
-} from "../protocol/SyncProtocol.js"
-import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError, SyncQueue } from "causalog/internal"
-import type { ChainReply, ChainResult, SyncError } from "causalog/internal"
+import { isRetryable } from "../protocol/SyncProtocol.js"
+import { Hub, SyncQueue } from "causalog/internal"
+import type { ChainReply, EventChain, SyncError, SyncOutcome } from "causalog/internal"
 
-import type { EventChain } from "causalog/internal"
 import type { PushBatch } from "./PushScheduler.js"
-
-/** A chain the device answers for itself (not sent, or too large): no verdicts. */
-const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, verdicts: [], error })
 
 // ============================================================================
 // SyncWorker Service
@@ -62,13 +41,11 @@ export interface WorkerConfig {
 	 *
 	 * **A latency knob, not a throughput one.** The worker re-arbitrates with
 	 * the {@link PushScheduler} once per iteration, so this is the longest a
-	 * newly-produced live event can wait behind a backlog drain. Raising it to
-	 * "optimize" throughput trades away exactly the property that makes
-	 * preemption work.
+	 * newly-produced event a selector ranks first can wait behind a backlog
+	 * drain.
 	 *
 	 * Latency is really bounded by the submit's size, which is why
-	 * {@link maxEventsPerBatch} caps it in events. Counted in chains alone, a
-	 * GPS backlog — one chain per fix — drained ten fixes per round trip.
+	 * {@link maxEventsPerBatch} caps it in events.
 	 */
 	readonly batchSize: number
 	/**
@@ -76,8 +53,6 @@ export interface WorkerConfig {
 	 * a chain cannot be split.
 	 */
 	readonly maxEventsPerBatch: number
-	/** Parallel submissions per cycle */
-	readonly concurrency: number
 	/** Sleep duration when no pending work is found */
 	readonly idleInterval: Duration.Duration
 }
@@ -88,31 +63,38 @@ export interface WorkerConfig {
 export const defaultWorkerConfig: WorkerConfig = {
 	batchSize: 100,
 	maxEventsPerBatch: 500,
-	concurrency: 3,
 	idleInterval: Duration.seconds(5),
 }
 
 /**
  * Whether the outbound link is working, as the worker last saw it.
  *
- * The only honest source for "is the server down": the worker is the thing
- * actually talking to the hub, so a second probe would be free to disagree with
- * it. Times are wall-clock epoch ms — this is device-local bookkeeping about
- * attempts, never compared with event `occurredAt`.
+ * The only honest source for "is sync working": the worker is the thing
+ * actually reading the queue and talking to the hub, so a second probe would
+ * be free to disagree with it. Times are epoch ms from the Effect clock; this
+ * is device-local bookkeeping about attempts, never compared with event
+ * `occurredAt`.
  */
 export interface SyncHealth {
 	/** Last time a submit got any answer from the hub, ack or rejection. */
 	readonly lastContactAt: number | null
-	/** First transport failure of the current unbroken run; `null` once the hub answers. */
+	/** First failure of the current unbroken run; `null` once a cycle succeeds. */
 	readonly failingSince: number | null
-	/** The most recent transport failure's message. */
+	/** The most recent failure's message. */
 	readonly lastFailure: string | null
+	/**
+	 * What failed: `Unreachable` (no answer from the hub) or `Storage` (the
+	 * device's own store could not be read or written, so nothing is known
+	 * about what is pending: never reported as idle). `null` while healthy.
+	 */
+	readonly failureKind: "Unreachable" | "Storage" | null
 }
 
 export const initialSyncHealth: SyncHealth = {
 	lastContactAt: null,
 	failingSince: null,
 	lastFailure: null,
+	failureKind: null,
 }
 
 /**
@@ -151,9 +133,14 @@ export class SyncWorker extends Context.Service<SyncWorker, SyncWorkerService>()
  */
 const CONTACT_RESOLUTION_MS = 10_000
 
-/** 2 s, doubling, capped at 30 s — reconnects promptly, idles cheaply. */
-const backoffFor = (failures: number): Duration.Duration =>
-	Duration.millis(Math.min(30_000, 2_000 * 2 ** Math.min(failures - 1, 4)))
+/**
+ * 2 s, doubling, capped at 30 s: reconnects promptly, idles cheaply. The
+ * schedule of every failure the worker waits out: no answer, a storage
+ * failure, and a cycle whose every chain the hub asked to retry without
+ * saying when.
+ */
+export const backoffFor = (failures: number): Duration.Duration =>
+	Duration.millis(Math.min(30_000, 2_000 * 2 ** Math.min(Math.max(failures, 1) - 1, 4)))
 
 // ============================================================================
 // One push cycle, and a bounded drain
@@ -163,28 +150,121 @@ const backoffFor = (failures: number): Duration.Duration =>
 export type PushCycle =
 	/** Nothing anywhere is eligible right now. */
 	| { readonly _tag: "Idle" }
-	/** The hub answered — some chains acked, some possibly rejected. */
+	/** The hub settled at least one chain: admitted, refused or quarantined events. */
 	| {
 			readonly _tag: "Sent"
 			readonly tier: PushBatch["tier"]
 			readonly chains: number
+			/** Events admitted (recorded `Synced`). */
 			readonly acked: number
+			/** Events refused (recorded `Refused`). */
+			readonly refused: number
+			/** Events quarantined (recorded `Quarantined`). */
+			readonly quarantined: number
+			/** Chains with a final verdict against them (refused or quarantined events). */
 			readonly rejectedChains: number
+			/** Chains the hub asked to send again later, or did not answer for. */
+			readonly retryableChains: number
+	  }
+	/**
+	 * The hub answered, but settled nothing: every chain is to be sent again
+	 * later. `retryAfter` is the hub's own wait when it gave one (the longest
+	 * of its `retryAfterMs`), else none and the caller backs off on its own
+	 * schedule ({@link backoffFor}).
+	 */
+	| {
+			readonly _tag: "Retry"
+			readonly chains: number
+			readonly retryAfter: Option.Option<Duration.Duration>
 	  }
 	/** No answer from the hub. Counts against no event. */
 	| { readonly _tag: "Unreachable"; readonly message: string }
+	/**
+	 * The device's own store failed: the pending chains could not be read, or
+	 * an outcome could not be recorded. Not idle: nothing is known about what
+	 * is pending. Counts against no event.
+	 */
+	| { readonly _tag: "StorageFailed"; readonly message: string }
 
 const idle: PushCycle = { _tag: "Idle" }
 
 /** How much one cycle may send. */
 export type PushBudget = Pick<WorkerConfig, "batchSize" | "maxEventsPerBatch">
 
+/** The outcomes one chain's reply records, grouped so each is one atomic call. */
+interface ChainOutcomes {
+	readonly outcomes: ReadonlyArray<{ readonly ids: ReadonlyArray<string>; readonly outcome: SyncOutcome }>
+	readonly acked: number
+	readonly refused: number
+	readonly quarantined: number
+	/** The chain is to be sent again: a retryable error, or no reply. */
+	readonly retry: boolean
+	/** The hub's wait for a retryable error, when it gave one. */
+	readonly retryAfterMs: number | undefined
+}
+
+const retryAfterOf = (error: SyncError): number | undefined =>
+	error._tag === "PendingDependencyError" && error.retryAfterMs > 0 ? error.retryAfterMs : undefined
+
+/**
+ * What a reply records. The hub's per-event verdicts decide: `admitted`
+ * events are `Synced` with the chain's token, `refused` and `quarantined`
+ * ones are recorded with their reason (the verdict's own, else the chain
+ * error's tag). A chain-level error with no verdicts is retryable (the events
+ * are neither admitted nor refused: nothing is recorded, they are sent again)
+ * or final, when every event of the chain is `Refused` for the error's tag (a
+ * chain too large to send).
+ */
+const outcomesOf = (chain: EventChain, reply: ChainReply | undefined): ChainOutcomes => {
+	// No reply for a chain: not evidence against it; it is offered again.
+	if (reply === undefined) {
+		return { outcomes: [], acked: 0, refused: 0, quarantined: 0, retry: true, retryAfterMs: undefined }
+	}
+	const error = reply.error
+	if (reply.verdicts.length === 0 && error !== undefined) {
+		// A retryable error (the hub's own transient failure, a dependency
+		// still in flight) is not evidence against the events. Striking it
+		// would park good data during a hub incident.
+		if (isRetryable(error)) {
+			return { outcomes: [], acked: 0, refused: 0, quarantined: 0, retry: true, retryAfterMs: retryAfterOf(error) }
+		}
+		const ids = chain.events.map((e) => String(e.id))
+		return {
+			outcomes: [{ ids, outcome: { _tag: "Refused", reason: error._tag } }],
+			acked: 0,
+			refused: ids.length,
+			quarantined: 0,
+			retry: false,
+			retryAfterMs: undefined,
+		}
+	}
+	const fallback = error?._tag ?? "unspecified"
+	const groups = new Map<string, { ids: Array<string>; outcome: SyncOutcome }>()
+	let acked = 0
+	let refused = 0
+	let quarantined = 0
+	for (const v of reply.verdicts) {
+		const outcome: SyncOutcome =
+			v.verdict === "admitted"
+				? { _tag: "Synced", token: reply.token }
+				: { _tag: v.verdict === "refused" ? "Refused" : "Quarantined", reason: v.reason ?? fallback }
+		if (v.verdict === "admitted") acked += 1
+		else if (v.verdict === "refused") refused += 1
+		else quarantined += 1
+		const key = outcome._tag === "Synced" ? "Synced" : `${outcome._tag}\u0000${outcome.reason}`
+		const group = groups.get(key) ?? { ids: [], outcome }
+		group.ids.push(String(v.eventId))
+		groups.set(key, group)
+	}
+	return { outcomes: [...groups.values()], acked, refused, quarantined, retry: false, retryAfterMs: undefined }
+}
+
 /**
  * Ask the scheduler for the next batch, send it, and record the verdicts.
  *
  * The one cycle both the in-app worker and the background drain run, so the
- * two cannot disagree about what "sent" means — which events get marked, and
- * which rejections count against them.
+ * two cannot disagree about what "sent" means: which events get marked, and
+ * which verdicts count against them.
  */
 export const pushOnce = (
 	budget: PushBudget
@@ -194,24 +274,20 @@ export const pushOnce = (
 		const hub = yield* Hub
 		const scheduler = yield* PushScheduler
 
-		// Ask the ladder what goes next — re-arbitrated every cycle,
-		// which is what bounds preemption latency to one submit.
-		const next = yield* scheduler
-			.nextBatch(budget.batchSize, budget.maxEventsPerBatch)
-			.pipe(
-				Effect.catch((err) =>
-					Effect.logWarning(`[SyncWorker] nextBatch failed: ${err.message}`).pipe(
-						Effect.as(Option.none<PushBatch>())
-					)
-				)
-			)
+		// Ask the ladder what goes next: re-arbitrated every cycle, which is
+		// what bounds preemption latency to one submit. A storage failure here
+		// is a failure, not "nothing to send".
+		const next = yield* scheduler.nextBatch(budget.batchSize, budget.maxEventsPerBatch).pipe(Effect.result)
+		if (next._tag === "Failure") {
+			yield* Effect.logWarning(`[SyncWorker] reading the pending chains failed: ${next.failure.message}`)
+			return { _tag: "StorageFailed", message: next.failure.message } satisfies PushCycle
+		}
+		if (Option.isNone(next.success)) return idle
 
-		if (Option.isNone(next)) return idle
-
-		const batch = next.value.chains
+		const batch = next.success.value.chains
 
 		yield* Effect.logDebug(
-			`[SyncWorker] submitting ${batch.length} chains from ${next.value.tier} tier (${next.value.source})`
+			`[SyncWorker] submitting ${batch.length} chains from ${next.success.value.tier} (${next.success.value.source})`
 		)
 		const outcome = yield* hub.submit(batch).pipe(Effect.result)
 
@@ -224,80 +300,76 @@ export const pushOnce = (
 
 		// Pair the replies with the chains sent by `chainId`, never by position.
 		const replies = new Map(outcome.success.map((reply) => [reply.chainId, reply] as const))
+		const perChain = batch.map((chain) => outcomesOf(chain, replies.get(chain.chainId)))
 
-		// Process results — mark admitted events synced, record rejections
-		const ackedEventIds: string[] = []
-		const rejected: Array<{
-			readonly ids: ReadonlyArray<string>
-			readonly error: string
-		}> = []
-		yield* Effect.forEach(
-			batch,
-			(chain) => {
-				const reply = replies.get(chain.chainId)
-				// No reply for a chain: not evidence against it; it is offered again.
-				if (reply === undefined) {
-					return Effect.logDebug(`[SyncWorker] chain ${chain.chainId}: no result`)
-				}
-				// Admitted events are synced, a resent chain's too: the hub holds them.
-				for (const v of reply.verdicts) if (v.verdict === "admitted") ackedEventIds.push(v.eventId)
-				const error = reply.error
-				if (error === undefined) return Effect.void
-				// A retryable verdict (the hub's own transient failure, a
-				// dependency still in flight) is not evidence against the
-				// events. Striking it would park good data during a hub
-				// incident — the same failure mode as a transport error.
-				if (isRetryable(error)) {
-					return Effect.logDebug(`[SyncWorker] chain ${chain.chainId} retryable: ${String(error)}`)
-				}
-				rejected.push({
-					ids: chain.events.map((e) => e.id),
-					error: String(error),
-				})
-				return Effect.logWarning(`[SyncWorker] chain ${chain.chainId} rejected: ${String(error)}`)
-			},
-			{ concurrency: 1 }
-		)
-
-		if (ackedEventIds.length > 0) {
-			yield* queue
-				.recordSyncOutcome(ackedEventIds, { _tag: "Synced" })
-				.pipe(
-					Effect.catch((err) =>
-						Effect.logWarning(`[SyncWorker] recordSyncOutcome failed: ${String(err)}`)
-					)
-				)
+		// Each outcome atomically; a failure to record is a storage failure,
+		// and the events stay pending (they are sent again: the hub's answer
+		// to a resent chain is the same).
+		const recorded = yield* Effect.forEach(
+			perChain.flatMap((c) => c.outcomes),
+			({ ids, outcome }) => queue.recordSyncOutcome(ids, outcome),
+			{ discard: true }
+		).pipe(Effect.result)
+		if (recorded._tag === "Failure") {
+			yield* Effect.logWarning(`[SyncWorker] recording sync outcomes failed: ${recorded.failure.message}`)
+			return { _tag: "StorageFailed", message: recorded.failure.message } satisfies PushCycle
 		}
 
-		// A rejection is logged above and counted here; no store records
-		// per-event sync failures in 0.1, so the chain is offered again next
-		// cycle (the sync redesign in 0.2 brings back parking).
+		const sum = (f: (c: ChainOutcomes) => number) => perChain.reduce((n, c) => n + f(c), 0)
+		const acked = sum((c) => c.acked)
+		const refused = sum((c) => c.refused)
+		const quarantined = sum((c) => c.quarantined)
+		const retryableChains = perChain.filter((c) => c.retry).length
+		const rejectedChains = perChain.filter((c) => c.refused + c.quarantined > 0).length
+
 		yield* Effect.logDebug(
-			`[SyncWorker] batch result: ${ackedEventIds.length} events acked, ${rejected.length} chains failed out of ${batch.length}`
+			`[SyncWorker] batch result: ${acked} admitted, ${refused} refused, ${quarantined} quarantined, ${retryableChains} of ${batch.length} chains to retry`
 		)
+
+		// Nothing settled: sending the same chains straight back would spin.
+		if (retryableChains === batch.length) {
+			const waits = perChain.flatMap((c) => (c.retryAfterMs === undefined ? [] : [c.retryAfterMs]))
+			return {
+				_tag: "Retry",
+				chains: batch.length,
+				retryAfter: waits.length === 0 ? Option.none() : Option.some(Duration.millis(Math.max(...waits))),
+			} satisfies PushCycle
+		}
 
 		return {
 			_tag: "Sent",
-			tier: next.value.tier,
+			tier: next.success.value.tier,
 			chains: batch.length,
-			acked: ackedEventIds.length,
-			rejectedChains: rejected.length,
+			acked,
+			refused,
+			quarantined,
+			rejectedChains,
+			retryableChains,
 		} satisfies PushCycle
 	})
 
-/** Why a drain stopped. */
-export type DrainStop = "DONE" | "UNREACHABLE" | "DEADLINE"
+/**
+ * Why a drain stopped: nothing eligible (`DONE`), no answer from the hub,
+ * the device's store failed, the hub asked for every chain to be sent again
+ * later (`RETRY_LATER`), or the deadline passed.
+ */
+export type DrainStop = "DONE" | "UNREACHABLE" | "STORAGE_FAILED" | "RETRY_LATER" | "DEADLINE"
 
 export interface DrainResult {
 	readonly cycles: number
 	readonly acked: number
 	readonly stoppedBy: DrainStop
+	/** The failure's message, for `UNREACHABLE` and `STORAGE_FAILED`. */
+	readonly failure?: string
+	/** The hub's wait, for `RETRY_LATER` when it gave one. */
+	readonly retryAfter?: Duration.Duration
 }
 
 /**
  * Push cycles back to back until nothing is eligible, the hub stops answering,
- * or the deadline passes — for a caller with a fixed window, like an OS
- * background task, rather than a lifetime.
+ * the store fails, the hub defers everything, or the deadline passes: for a
+ * caller with a fixed window, like an OS background task, rather than a
+ * lifetime. `deadline` is epoch ms on the Effect clock.
  *
  * The deadline is checked BEFORE each cycle, so a drain overruns it by at most
  * one submit: size the budget to what fits in the margin.
@@ -306,33 +378,32 @@ export const drainPending = (
 	options: PushBudget & { readonly deadline: number }
 ): Effect.Effect<DrainResult, never, SyncQueue | Hub | PushScheduler> =>
 	Effect.gen(function* () {
-		let state: { cycles: number; acked: number; stoppedBy: DrainStop | null } = {
-			cycles: 0,
-			acked: 0,
-			stoppedBy: null,
+		let cycles = 0
+		let acked = 0
+		for (;;) {
+			if ((yield* Clock.currentTimeMillis) >= options.deadline) {
+				return { cycles, acked, stoppedBy: "DEADLINE" } satisfies DrainResult
+			}
+			const cycle = yield* pushOnce(options)
+			cycles += 1
+			switch (cycle._tag) {
+				case "Idle":
+					return { cycles, acked, stoppedBy: "DONE" } satisfies DrainResult
+				case "Unreachable":
+					return { cycles, acked, stoppedBy: "UNREACHABLE", failure: cycle.message } satisfies DrainResult
+				case "StorageFailed":
+					return { cycles, acked, stoppedBy: "STORAGE_FAILED", failure: cycle.message } satisfies DrainResult
+				case "Retry":
+					return {
+						cycles,
+						acked,
+						stoppedBy: "RETRY_LATER",
+						...(Option.isSome(cycle.retryAfter) ? { retryAfter: cycle.retryAfter.value } : {}),
+					} satisfies DrainResult
+				case "Sent":
+					acked += cycle.acked
+			}
 		}
-		while (state.stoppedBy === null) {
-			state =
-				Date.now() >= options.deadline
-					? { ...state, stoppedBy: "DEADLINE" as const }
-					: yield* pushOnce(options).pipe(
-							Effect.map((cycle) => ({
-								cycles: state.cycles + 1,
-								acked: state.acked + (cycle._tag === "Sent" ? cycle.acked : 0),
-								stoppedBy:
-									cycle._tag === "Idle"
-										? ("DONE" as const)
-										: cycle._tag === "Unreachable"
-											? ("UNREACHABLE" as const)
-											: null,
-							}))
-						)
-		}
-		return {
-			cycles: state.cycles,
-			acked: state.acked,
-			stoppedBy: state.stoppedBy ?? "DONE",
-		} satisfies DrainResult
 	})
 
 /**
@@ -356,9 +427,47 @@ export const SyncWorkerLive = (
 		Effect.gen(function* () {
 			const configRef = yield* Ref.make<WorkerConfig>(initialConfig)
 			const health = yield* SubscriptionRef.make(initialSyncHealth)
-			// Consecutive transport failures, for backoff only. Not in `health`:
-			// the UI cares when the outage started, not how many times we knocked.
-			const transportFailures = yield* Ref.make(0)
+			// Consecutive cycles that failed or settled nothing, for backoff only.
+			// Not in `health`: the UI cares when the outage started, not how many
+			// times we knocked.
+			const failures = yield* Ref.make(0)
+
+			/** A failure: remember when the run began, and back off. */
+			const failed = (kind: "Unreachable" | "Storage", message: string) =>
+				Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis
+					const n = yield* Ref.updateAndGet(failures, (k) => k + 1)
+					yield* SubscriptionRef.update(health, (h) => ({
+						...h,
+						failingSince: h.failingSince ?? now,
+						lastFailure: message,
+						failureKind: kind,
+					}))
+					yield* Effect.logWarning(`[SyncWorker] ${kind === "Storage" ? "storage" : "submission"} failed (${n} in a row): ${message}`)
+					yield* Effect.sleep(backoffFor(n))
+				})
+
+			/** The hub answered: the link works, whatever it said. */
+			const contacted = Effect.gen(function* () {
+				// Published on a transition, or when the contact stamp is stale,
+				// not on every ack: each publish re-renders every sync token on
+				// screen, and during a drain that was once per batch.
+				const contactAt = yield* Clock.currentTimeMillis
+				const previous = yield* SubscriptionRef.get(health)
+				if (
+					previous.failingSince !== null ||
+					previous.lastFailure !== null ||
+					previous.lastContactAt === null ||
+					contactAt - previous.lastContactAt >= CONTACT_RESOLUTION_MS
+				) {
+					yield* SubscriptionRef.set(health, {
+						lastContactAt: contactAt,
+						failingSince: null,
+						lastFailure: null,
+						failureKind: null,
+					})
+				}
+			})
 
 			const workerFiber = yield* Effect.gen(function* () {
 				yield* Effect.logDebug("[SyncWorker] started")
@@ -368,51 +477,39 @@ export const SyncWorkerLive = (
 						const cfg = yield* Ref.get(configRef)
 						const cycle = yield* pushOnce(cfg)
 
-						if (cycle._tag === "Idle") {
-							yield* Effect.sleep(cfg.idleInterval)
-							return
+						switch (cycle._tag) {
+							case "Idle": {
+								yield* Ref.set(failures, 0)
+								yield* Effect.sleep(cfg.idleInterval)
+								return
+							}
+							// No answer from the hub, or the store failed: count against
+							// nothing, remember when it began, and back off. Retrying
+							// every 100 ms is a battery drain that tells nobody anything.
+							case "Unreachable":
+								return yield* failed("Unreachable", cycle.message)
+							case "StorageFailed":
+								return yield* failed("Storage", cycle.message)
+							// The hub answered and deferred every chain: wait as long as
+							// it asked, else back off, rather than resend at once.
+							case "Retry": {
+								yield* contacted
+								const n = yield* Ref.updateAndGet(failures, (k) => k + 1)
+								const wait = Option.getOrElse(cycle.retryAfter, () => backoffFor(n))
+								yield* Effect.logDebug(
+									`[SyncWorker] hub deferred all ${cycle.chains} chains; retrying in ${Duration.format(wait)}`
+								)
+								yield* Effect.sleep(wait)
+								return
+							}
+							case "Sent": {
+								yield* Ref.set(failures, 0)
+								yield* contacted
+								// After a productive cycle, wait briefly then check for more
+								yield* Effect.sleep(Duration.millis(100))
+								return
+							}
 						}
-
-						// No answer from the hub: count against nothing, remember when the
-						// outage began, and back off. Retrying every 100 ms against a dead
-						// server is a battery drain that tells nobody anything new.
-						if (cycle._tag === "Unreachable") {
-							const now = Date.now()
-							const failures = yield* Ref.updateAndGet(transportFailures, (n) => n + 1)
-							yield* SubscriptionRef.update(health, (h) => ({
-								...h,
-								failingSince: h.failingSince ?? now,
-								lastFailure: cycle.message,
-							}))
-							yield* Effect.logWarning(
-								`[SyncWorker] batch submission failed (${failures} in a row): ${cycle.message}`
-							)
-							yield* Effect.sleep(backoffFor(failures))
-							return
-						}
-
-						yield* Ref.set(transportFailures, 0)
-						// Published on a transition, or when the contact stamp is
-						// stale — not on every ack. Each publish re-derives the upload
-						// link and re-renders every sync token on screen, and during a
-						// drain that was once per batch.
-						const contactAt = Date.now()
-						const previous = yield* SubscriptionRef.get(health)
-						if (
-							previous.failingSince !== null ||
-							previous.lastFailure !== null ||
-							previous.lastContactAt === null ||
-							contactAt - previous.lastContactAt >= CONTACT_RESOLUTION_MS
-						) {
-							yield* SubscriptionRef.set(health, {
-								lastContactAt: contactAt,
-								failingSince: null,
-								lastFailure: null,
-							})
-						}
-
-						// After a productive cycle, wait briefly then check for more
-						yield* Effect.sleep(Duration.millis(100))
 					})
 				)
 			}).pipe(
