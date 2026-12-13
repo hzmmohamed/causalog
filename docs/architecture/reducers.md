@@ -1,6 +1,9 @@
 # Reducers: the analysable fold
 
-**Date:** 2026-12-13. **Status:** design note for todo QL01, proposed; the owner's acceptance closes QL01. It
+**Date:** 2026-12-13. **Status:** design note for todo QL01; DR-75, DR-76 and DR-77 decided by the owner on
+2026-12-13 (§8.1; DR-76 as revised in `query-decisions-explained.md` §2, which replaces §6.3's `foldVersion`).
+Built in memory by QL02 and, as the public fold kit with SQL on Postgres and SQLite, by QL03a (§10 lists what
+QL03a changed). It
 settles the decision DR-74 took in direction (`query-language.md` §5, items 1–4): a query's fold may be a record
 of **reducers** from a closed set, from which the in-memory answer, one SQL statement per store, an incremental
 state, a witness per field and a printed pattern all follow. It is written for the todos that build from it
@@ -33,14 +36,15 @@ not checked against code or a running database.
    (§5.4, a finding for T36a). `groupBy` keys meet T36a's creating-event rule by construction: the key's event is
    in every contributor's closure.
 5. **`Model.make` warns about a `reduce`** (`QueryFoldUnanalysed`); V04 reports reducers by construction; a reducer
-   fold's spec is hashed into the query's fingerprint while 0.1's fingerprints stay as they are (§6).
+   fold's spec (and the revision count of each tag it reads) is hashed into the query's fingerprint while 0.1's
+   fingerprints stay as they are; a fold whose logic is a function is never kept beyond one process (§6, DR-76).
 6. **Every query prints as a GQL pattern** (§7): the "keep" table of the study §3.7, with `latest` and `first` as
    the only aggregates Cypher lacks. All six company queries are written out, with the reducer forms QL02 checks:
    four of six fit reducers, two stay lists, none needs `reduce`. QL02 checked them in memory (§7.4) and changed
    two triples of §3.2.
-7. **Owner decisions proposed** (§8.1): DR-75 drop `rows(handlers)` from the fold kinds; DR-76 a declared fold
-   version in the fingerprint; DR-77 reducer answers are JSON-shaped (`Option` as `null` on the wire, `set` a
-   sorted array, `groupBy` a record) and carry a derived answer schema.
+7. **Owner decisions, decided 2026-12-13** (§8.1): DR-75 drop `rows(handlers)` from the fold kinds; DR-76 strict
+   fingerprints, no `foldVersion` (`list` gains a selector-record form); DR-77 reducer answers are JSON-shaped
+   (`Option` as `null` on the wire, `set` a sorted array, `groupBy` a record) and carry a derived answer schema.
 
 ---
 
@@ -577,17 +581,24 @@ footprint (V04's `footprint` option, `:66-72`): two events with different keys c
 ### 6.3 Fingerprints
 
 Today a query's fingerprint hashes its name, its parameters' schema and its sources' shape, and "the fold is a
-function and is not hashed" (`src/Deployment.ts:164-182`). `queries.md` §10 asks for "its fold's declared version"
-too. The rule:
+function and is not hashed" (`src/Deployment.ts:164-182`). `queries.md` §10 asked for "its fold's declared
+version" too. The rule, as DR-76 decided it (strict: `query-decisions-explained.md` §2; this replaces the
+`foldVersion` this section first proposed):
 
-- **A fold of kind `"reducer"` is hashed as its spec**: the description gains `fold: spec` (canonical JSON, as the
-  rest). Changing a selector, a tag, a field name or an exclusion changes the fingerprint, so under a materialisation
-  policy it is a replay.
-- **0.1's folds are described as today** (no `fold` entry for `exists()`, `count()`, `list`, `reduce`), so no 0.1
-  fingerprint changes, as the AE03 rename was kept from changing them (`src/Deployment.ts:147`). The description
-  keeps its version, 2 (`src/Deployment.ts:180-181`): no existing description changes, only new folds gain an entry.
-- **`list` and `reduce` get a declared version**: an optional `foldVersion: number` on `Query.make`, hashed when
-  present (proposed DR-76). It is the only way a change inside a function can be made visible.
+- **A fold whose logic is data is hashed as its spec**: a reducer's spec, or a `list` written as a record of
+  selectors (`f.list({ at: "payload.at", by: "parents.holder" })`, spec `{ _tag: "List", fields }`). The
+  description gains `fold: spec` (canonical JSON, as the rest). Changing a selector, a tag, a field name or an
+  exclusion changes the fingerprint, so under a materialisation policy it is a replay.
+- **With it, each read tag's revision count** (`revisions: { <tag>: n }`, over the tags the sources select): a
+  new `revisePayload` upcast changes what the fold reads without changing the query. Revisions are append-only:
+  `EventRegistry.revisePayload` only appends, and nothing in `Registry` can edit a revision in place (checked by
+  QL03a); editing an upcast function in the source is a code change no registry can see, the remaining hole.
+- **0.1's folds are described as today** (no `fold` entry for `exists()`, `count()`, `list(f)`, `reduce`), so no
+  0.1 fingerprint changes, as the AE03 rename was kept from changing them (`src/Deployment.ts:147`). The
+  description keeps its version, 2: no existing description changes, only new folds gain entries.
+- **No `foldVersion`.** A fold whose logic is a function (`list(f)`, `reduce`) is never kept beyond one process:
+  its fold-cache key carries a process-local number (Q06), and no materialisation policy may keep it (Q07). To keep
+  a timeline, write `list` of selectors or move to reducers.
 
 ---
 
@@ -717,8 +728,9 @@ QL02 adds RouteLab's.
 ### 7.4 What QL02 found
 
 The kit of §2 and the triples of §3.2 are written in memory, internal and unexported
-(`packages/causalog/src/internal/Reducers.ts`), and the company's queries in reducer form are checked in
-`examples/company/test/reducers.test.ts` (not yet in `Company.ts`). On 2,000 generated histories (V01's
+(`packages/causalog/src/internal/Reducers.ts`, which QL03a promoted to `src/Reducer.ts`), and the
+company's queries in reducer form are checked in `examples/company/test/reducers.test.ts` (in `Company.ts` since
+QL03a, the list folds kept in the test as its baseline). On 2,000 generated histories (V01's
 generator, the memory store, up to 40 events, 2 roots per tag), a fifth of them with a child claiming an
 `occurredAt` before its parent's, each query is checked at every parameter value the history offers, and on at
 least 500 histories each: the reducer answer equals today's answer after the mapping below, and the answer and its
@@ -762,9 +774,9 @@ Beyond the two changes to §3.2 (`count`/`sum` carry contributors; `groupBy` kee
 
 | Id | Decision | Recommendation | Todos |
 |---|---|---|---|
-| DR-75 | Drop `rows(handlers)` from the fold kinds (`queries.md` §1's last row): an analysable query's table is derived from its reducers (§5), and tables written by handlers stay declared projectors (Q08), not a query fold | Accept | QL03b, T36a, Q08 |
-| DR-76 | A declared `foldVersion` on `Query.make`, hashed into the fingerprint when present; reducer specs hashed as data; 0.1's fingerprints unchanged (§6.3) | Accept | QL03a, Q07, L02 |
-| DR-77 | Reducer answers are JSON-shaped: `set` a sorted array, `groupBy` a record keyed by id, `Option` encoded as `null` on the wire through a derived answer schema the Api uses (§2.2, §4.6) | Accept | QL03a, U01, U02 |
+| DR-75 | Drop `rows(handlers)` from the fold kinds (`queries.md` §1's last row): an analysable query's table is derived from its reducers (§5), and tables written by handlers stay declared projectors (Q08), not a query fold | **Decided** (2026-12-13) | QL03b, T36a, Q08 |
+| DR-76 | Strict fingerprints: reducer specs hashed as data; no `foldVersion`; a fold whose logic is a function is never kept beyond one process; `list` gains a selector-record form; each read tag's revision count hashed (§6.3; the note first proposed a `foldVersion`) | **Decided** (2026-12-13) | QL03a, Q07, L02 |
+| DR-77 | Reducer answers are JSON-shaped: `set` a sorted array, `groupBy` a record keyed by id, `Option` encoded as `null` on the wire through a derived answer schema the Api uses (§2.2, §4.6) | **Decided** (2026-12-13) | QL03a, U01, U02 |
 
 ### 8.2 Decided here, with a recommendation where another todo finishes it
 
@@ -789,7 +801,61 @@ Beyond the two changes to §3.2 (`count`/`sum` carry contributors; `groupBy` kee
 | Todo | Builds |
 |---|---|
 | QL02 | §7.3 on memory against today's folds, 500 histories each, and the same table for a RouteLab sample |
-| QL03a | §2 in `src/Fold.ts` and `src/Query.ts` (the kit, `spec`, `FoldKind`), §3.2 triples and their property tests, §4 on Postgres and SQLite with the conformance suite, §4.6's answer schema, §6.1's warning and problems, §6.2, §6.3 |
+| QL03a | §2 in `src/Fold.ts` and `src/Query.ts` (the kit, `spec`, `FoldKind`), §3.2 triples and their property tests, §4 on Postgres and SQLite with the conformance suite, §4.6's answer schema, §6.1's warning and problems, §6.2, §6.3. **Done**: §10 |
 | QL03b | §5 over T36a's intents, Q06's fold caches holding §3.2's states, §3.4's `Queries.explain` |
 | QL07 | §7.1 as `Query.describe`, with §7.2 as its snapshot test |
 | T36a | §5.5 |
+
+---
+
+## 10. What QL03a built, and what it changed here
+
+Built: the kit (`src/Reducer.ts`, its members on `FoldKit`), the triples with their laws tested per reducer
+(`src/test/Reducer.test.ts`: `add` commutes, `combine` associative and commutative and agreeing with `add`,
+idempotent for semilattices, on generated events with colliding stamps and non-BMP ids), `ReducerSql` on Postgres
+and SQLite (`src/ReducerSql.ts` plans; each store's `src/ReducerSql.ts` renders), `Queries.run` choosing it,
+fold-cache keys, fingerprints (§6.3), `Model.make` (§6.1, but `ReducerOverPersonalField`, which waits for
+personal fields), V04 (§6.2), `Query.describe` (§7.1), `Query.answer` and the Api encoding with it (§4.6), and the
+company's four reducer queries. The conformance suite (`reducerContract.ts`, a shop domain covering every reducer,
+`exclude` with a revoker dated before its candidate, `groupBy` over one- and two-hop paths, a revoker with no
+path, optional fields and a non-BMP string) answers equally on memory, SQLite, and Postgres 16 and 17;
+`examples/company/test/stores.test.ts` runs every company query on the three stores over 40 generated histories.
+
+Changed or settled while building:
+
+- **`list` of selectors** (DR-76): `f.list({ k: selector, … })`, spec `{ _tag: "List", fields }`, rows of the
+  selected values (absent ones `undefined`) in `(occurredAt, id)` order. It is a whole fold (not in `all`), folded
+  in process on every store; its spec is fingerprinted and keys the fold cache.
+- **Witnesses are a run option** (§3.4): `Queries.explain` does not exist yet (QL03b), so
+  `Queries.run(q, p, { explain: true })` answers with the reference engine and adds `witness`. `Witness` gains
+  `Folded` for `list` and `reduce`, and is `None` for an empty `exists()`/`count()`.
+- **`count` and `sum` keep their contributors as a tree**, so adding one and combining two is constant time (the
+  spike appended to an array, quadratic over a fold); `set`, `exclude` and `groupBy` gain a batch `addMany` that
+  copies their maps once per batch, which `run` and fold caches use. The laws are tested on `add` and `combine`,
+  and `addMany` against `add`.
+- **`groupBy`'s paths are typed** by `PathsTo` from the registry's events (`FoldKit<Ev, Events>`); `Query.make`
+  passes `Reg["events"]`. A path that does not end at the key's tag is a type error and, through a cast,
+  `ReducerPathMissing`. `inner` may be a reducer or a record (an implicit `all`).
+- **The SQL plan declines** what it cannot answer exactly, and the reference engine answers instead: a `payload`
+  selector over a tag with a payload revision (stored rows may hold an older shape, which only decoding
+  upcasts), a tag with an added backlink (`parents` derived on read), `min`/`max`/`set`/`sum` over a field with a
+  transformed schema, and a selector the registry does not declare. A fold cache in context takes precedence over
+  SQL (the warm state is what the caller asked for).
+- **Selected values travel as JSON text** from both stores (Postgres `jsonb` cast to text; SQLite's `->`, which
+  keeps JSON booleans, where `json_extract` gives `0`/`1`), so one decoder serves both. A JSON `null` is no value:
+  Postgres `NULLIF(…, 'null'::jsonb)`, SQLite `json_extract(…) IS NOT NULL`.
+- **`sum`'s non-integer check is a column** (`nonInteger`: how many selected values are not integers) rather than
+  `::bigint`, so both stores refuse alike with `ReducerValueNotInteger` instead of Postgres failing the statement.
+- **`exclude` in Postgres** uses the outer alias `e` and the subquery alias `r`; the compiled WHERE names columns
+  unqualified and resolves to `r` inside, as §4.3 said (checked on Postgres 16 and 17).
+- **`groupBy` in the reference engine** reads the ancestors a multi-hop path passes through with `getById` before
+  folding (`FoldContext.lookup`), on every store (open point O11 settled that way; `backlink_paths` are not read).
+  A requirement over a `groupBy` with a multi-hop path has no such read and fails `ReducerKeyUnresolved`.
+- **Printing** (§7.1): a single reducer prints with no alias; `latest`/`first` add the legend line; a `groupBy`
+  over one tag puts the key leg in the `MATCH`, over several an `OPTIONAL MATCH` per tag and a `coalesce`; a
+  revoker's own leaf conditions are not printed inside `NOT EXISTS { … }` (they are implied in every company
+  query).
+- **Not built**: `exclude` with a payload condition on the revoker (`query-decisions-explained.md` §2.4's
+  example), nested selectors (O3), `list` inside `all` (O4), `EXPLAIN` on the company benchmark (O5: the
+  statements are as §4 wrote them, `array_agg(…)[1]`), and a SQLite version check at layer start (O6: Node 24's
+  3.54 runs every statement; Node 22's is unverified).

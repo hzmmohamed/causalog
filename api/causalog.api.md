@@ -45,6 +45,7 @@ Source: `src/index.ts` · 50 exports
 | `PersistedStorageError` | class | `src/StoreErrors.ts` |
 | `Queries` | namespace | `src/Queries.ts` |
 | `Query` | interface | `src/Query.ts` |
+| `Reducers` | namespace | `src/Reducers.ts` |
 | `Registry` | namespace | `src/Registry.ts` |
 | `ReplyOf` | type | `src/CommandRegistry.ts` |
 | `Requirement` | namespace | `src/Requirement.ts` |
@@ -186,10 +187,13 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `encodePosition` | const | `src/Position.ts` |
 | `ensureMetaTable` | const | `src/Migrations.ts` |
 | `eventIdFields` | const | `src/StoreSchemas.ts` |
+| `foldKit` | const | `src/Fold.ts` |
 | `getByIdWithTag` | const | `src/EventStore.ts` |
 | `hashDdl` | const | `src/internal/DdlHash.ts` |
 | `isCanonicalValue` | const | `src/EventHash.ts` |
 | `isPending` | const | `src/PendingChains.ts` |
+| `keyAlong` | const | `src/Reducer.ts` |
+| `keyPathSteps` | const | `src/ReducerSql.ts` |
 | `knownLayoutVersion` | const | `src/Migrations.ts` |
 | `lacksMigratedKey` | const | `src/BacklinkMigration.ts` |
 | `leavesOf` | const | `src/FilterLeaves.ts` |
@@ -201,6 +205,7 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `parentIdsOf` | const | `src/Replication.ts` |
 | `pinnedFilters` | const | `src/ReadContext.ts` |
 | `planAppend` | const | `src/AppendPlan.ts` |
+| `planReducers` | const | `src/ReducerSql.ts` |
 | `positionSequence` | const | `src/Position.ts` |
 | `presentBacklinks` | const | `src/AppendChecks.ts` |
 | `queryKit` | const | `src/Query.ts` |
@@ -211,6 +216,7 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `reportUndecodable` | const | `src/Event.ts` |
 | `resolveChain` | const | `src/ChainResolution.ts` |
 | `resolveNegatingTags` | const | `src/Retention.ts` |
+| `runBatched` | const | `src/Reducer.ts` |
 | `runMigrations` | const | `src/Migrations.ts` |
 | `seqPositionFor` | const | `src/Position.ts` |
 | `sequenceBounds` | const | `src/Position.ts` |
@@ -218,6 +224,7 @@ Source: `src/internal/index.ts` · 156 exports · internal (not public API, not 
 | `sequenceRange` | const | `src/Position.ts` |
 | `sequenceStart` | const | `src/Position.ts` |
 | `sequencedOf` | const | `src/StoreCapabilities.ts` |
+| `stateOf` | const | `src/Reducer.ts` |
 | `storeLayer` | const | `src/StoreCapabilities.ts` |
 | `toWireBacklinks` | const | `src/EventHash.ts` |
 | `toWireEventId` | const | `src/EventHash.ts` |

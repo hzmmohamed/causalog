@@ -13,7 +13,10 @@
 import { Effect } from "effect"
 import { sequenceBounds } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
-import type { FilterExpr, ReducerColumn, ReducerSelect, ReducerSql, ReducerStatement, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, ReducerSql, ReducerStatement, SealedEventRegistry } from "causalog/store"
+
+type ReducerColumn = ReducerStatement["columns"][number]
+type ReducerSelect = NonNullable<ReducerColumn["select"]>
 
 import { describeSqlError } from "./SqlErrors.js"
 

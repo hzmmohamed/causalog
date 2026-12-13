@@ -17,8 +17,8 @@
 // The triples are read from the folds with the internal entry's `tripleOf`.
 import { DateTime, Effect, Option, Stream } from "effect"
 import * as fc from "fast-check"
-import { EventStore, Model, Queries, ReducerValueNotInteger } from "causalog"
-import type { AnswerOfReducer, Fold, StoredEvent } from "causalog"
+import { EventStore, Model, Queries, Reducers } from "causalog"
+import type { Fold, StoredEvent } from "causalog"
 import { compareCodePoints, foldKit, runBatched, stateOf, tripleOf } from "causalog/internal"
 import type { Triple } from "causalog/internal"
 import { Memory } from "causalog/memory"
@@ -124,11 +124,11 @@ const OpenCasesByPackageNoRevokerPathR = R.triple(cases.groupBy(
 type Expect<T extends true> = T
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 export type _TypeChecks = [
-	Expect<Same<AnswerOfReducer<typeof CaseResolutionF>, boolean>>,
-	Expect<Same<AnswerOfReducer<typeof OpenCasesF>, ReadonlyArray<Ev<"CaseOpened">["id"]>>>,
+	Expect<Same<Reducers.AnswerOf<typeof CaseResolutionF>, boolean>>,
+	Expect<Same<Reducers.AnswerOf<typeof OpenCasesF>, ReadonlyArray<Ev<"CaseOpened">["id"]>>>,
 	Expect<
 		Same<
-			AnswerOfReducer<typeof CurrentAssignmentF>,
+			Reducers.AnswerOf<typeof CurrentAssignmentF>,
 			{
 				readonly assignments: number
 				readonly assignment: Option.Option<Ev<"PackageAssigned">["id"]>
@@ -491,6 +491,6 @@ describe("QL02: the reducer kit", () => {
 				parents: { courier: "c" },
 			}) as unknown as Ev<"ShiftStarted">
 		expect(R.run(sum, [shift(2), shift(3)])).toBe(5)
-		expect(() => R.run(sum, [shift(1.5)])).toThrow(ReducerValueNotInteger)
+		expect(() => R.run(sum, [shift(1.5)])).toThrow(Reducers.ReducerValueNotInteger)
 	})
 })

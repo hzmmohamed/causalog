@@ -12,7 +12,10 @@
 import { Effect } from "effect"
 import { PersistedStorageError } from "causalog"
 import { sequenceBounds } from "causalog/internal"
-import type { FilterExpr, ReducerColumn, ReducerSelect, ReducerSql, ReducerStatement, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, ReducerSql, ReducerStatement, SealedEventRegistry } from "causalog/store"
+
+type ReducerColumn = ReducerStatement["columns"][number]
+type ReducerSelect = NonNullable<ReducerColumn["select"]>
 
 import type * as SqlClient from "effect/sql/SqlClient"
 import type { SqliteFilterCompiler, SqlWithParams } from "./FilterSql.js"

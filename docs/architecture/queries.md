@@ -49,33 +49,57 @@ nor runs a command whose reads are all requirements over template queries. The f
 From that one definition the library derives: the one-shot answer, the live answer, the requirement a command
 pins (section 5), the selection a device or replica syncs, and, later, a materialised table as a policy.
 
+**The notation** (QL07, `reducers.md` §7). The event DAG reads as a property graph: events are nodes labelled by
+tag, payload fields are properties, backlinks are edges labelled by role key and pointing to the ancestor,
+parameters are `$name`. `Query.describe(q)` prints any query so, and the Api shows it beside the query's
+description; this note writes queries in it beside their TypeScript. `OpenLoans` above, its fold as a reducer
+(the loans no return names, QL03a) rather than `reduce`:
+
+```ts
+sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+fold: (f) => f.set("BookLoaned", "id").exclude("BookReturned", "loan"),
+```
+
+```cypher
+CALL {
+  MATCH (e:BookLoaned)-[*]->(:BookAdded {id: $book}) RETURN e
+  UNION MATCH (e:BookReturned)-[*]->(:BookAdded {id: $book}) RETURN e
+}
+RETURN collect(DISTINCT CASE WHEN e:BookLoaned AND NOT EXISTS { (:BookReturned)-[:loan]->(e) } THEN e.id END)
+```
+
 **Folds** (`Fold.*`), each with a deterministic order over the sources:
 
-| Fold | Answer | Order-independent by construction |
-|---|---|---|
-| `exists()` | `boolean` | yes |
-| `count()` | `number` | yes |
-| `list(f)` | `ReadonlyArray<A>` in `(occurredAt, id)` order | yes (the order is part of the answer) |
-| `reduce(init, step)` | `S` folded in `(occurredAt, id)` order | no: checked by `Verify.orderIndependent` (V04) |
-| `rows(handlers)` | a `ModelTable` built through the intent algebra | yes, when the creating-event rule holds (T36a, finding B-09). Proposed for removal by DR-75: a reducer fold's table is derived ([`reducers.md`](reducers.md) §5) |
+| Fold | Answer | Order-independent by construction | Printed `RETURN` |
+|---|---|---|---|
+| `exists()` | `boolean` | yes | `count(e) > 0` |
+| `count()` | `number` | yes | `count(e)` |
+| `list(f)` | `ReadonlyArray<A>` in `(occurredAt, id)` order | yes (the order is part of the answer) | `e ORDER BY e.occurredAt, e.id` |
+| `list({ at: "payload.at", … })` | the rows of selected values, in that order (DR-76: data, so fingerprinted) | yes | `e.at AS at, … ORDER BY e.occurredAt, e.id` |
+| `reduce(init, step)` | `S` folded in `(occurredAt, id)` order | no: checked by `Verify.orderIndependent` (V04); `Model.make` warns `QueryFoldUnanalysed` | `reduce(s = init, x IN collect(e) \| step(s, x))` |
+| the reducers below | | yes, by their laws | below |
 
-**Reducers** (DR-74; their design note is [`reducers.md`](reducers.md), QL01, proposed). A fold may be a record of
-reducers from a closed set, each over one tag of the sources and reading a value through a selector string
-(`"id"`, `"occurredAt"`, `"payload.<field>"`, `"parents.<key>"`). From one definition come the in-memory answer,
-one SQL statement per store, an incremental state, a witness per field and a printed GQL pattern. `reduce` stays
-the escape hatch, which `Model.make` reports as unanalysed.
+`rows(handlers)` is not a fold kind (DR-75): a table is derived from reducers (QL03b) or declared (Q08).
 
-| Reducer | Answer (empty) | Law | Witness | SQL (`FILTER (WHERE tag = T)`) | Kept warm as |
-|---|---|---|---|---|---|
-| `exists(T?)` | `boolean` (`false`) | semilattice | the first event | `count(*) > 0` | upsert, earliest wins |
-| `count(T?)` | `number` (`0`) | monoid, once per event id | every event | `count(*)` | `delta` |
-| `sum(T, sel)` | `number` (`0`), integers only | monoid, once per event id | every event | `sum` | `delta` |
-| `min`/`max(T, sel)` | `Option<A>` (none) | semilattice on `(value, stamp)` | the event | first of an ordered aggregate | upsert ranked by value |
-| `latest`/`first(T, sel)` | `Option<A>` (none) | semilattice on `(occurredAt, id)` | the event | first of an ordered aggregate | upsert, LWW / earliest wins |
-| `set(T, sel)` | `ReadonlyArray<A>`, sorted (`[]`) | semilattice (union) | the first event per value | distinct aggregate | insert-once per value |
-| `r.exclude(R, key)` | `r`'s, over the events no `R` backlinks by `key` | semilattice (two grow-only sets) | the revoker per excluded event | `NOT EXISTS` over the same sources | two insert-once tables, anti-joined at read |
-| `all({ a: r₁, … })` | `{ a: A₁, … }` | product | per field | one `SELECT` | one row |
-| `groupBy(X, via, inner)` | `Record<Id<X>, R>` (`{}`) | pointwise | per key | `GROUP BY` the key's `backlink_paths` entry | the row key |
+**Reducers** (DR-74, QL03a; their design note is [`reducers.md`](reducers.md)). A fold may be a reducer, or a
+record of them, from a closed set, each over one tag of the sources and reading a value through a selector string
+(`"id"`, `"occurredAt"`, `"payload.<field>"`, `"parents.<key>"`), typed against the tag's events. From one
+definition come the in-memory answer, one SQL statement per store (`ReducerSql`, provided by Postgres and SQLite:
+`Queries.run` uses it), an incremental state for fold caches, a witness per field (`{ explain: true }`), an answer
+schema (`Query.answer`: an `Option` is `null` on the wire, DR-77) and the printed pattern. `reduce` stays the
+escape hatch, which `Model.make` reports as unanalysed.
+
+| Reducer | Answer (empty) | Law | Witness | SQL (`FILTER (WHERE tag = T)`) | Printed | Kept warm as |
+|---|---|---|---|---|---|---|
+| `exists(T?)` | `boolean` (`false`) | semilattice | the first event | `count(*) > 0` | `count(CASE WHEN e:T THEN e END) > 0` | upsert, earliest wins |
+| `count(T?)` | `number` (`0`) | monoid, once per event id | every event | `count(*)` | `count(CASE WHEN e:T THEN e END)` | `delta` |
+| `sum(T, sel)` | `number` (`0`), integers only | monoid, once per event id | every event | `sum` | `sum(CASE WHEN e:T THEN e.f END)` | `delta` |
+| `min`/`max(T, sel)` | `Option<A>` (none) | semilattice on `(value, stamp)` | the event | first of an ordered aggregate | `min(…)` / `max(…)` | upsert ranked by value |
+| `latest`/`first(T, sel)` | `Option<A>` (none) | semilattice on `(occurredAt, id)` | the event | first of an ordered aggregate | `latest(…)` / `first(…)`, with a legend | upsert, LWW / earliest wins |
+| `set(T, sel)` | `ReadonlyArray<A>`, sorted (`[]`) | semilattice (union) | the first event per value | distinct aggregate | `collect(DISTINCT …)` | insert-once per value |
+| `r.exclude(R, key)` | `r`'s, over the events no `R` backlinks by `key` | semilattice (two grow-only sets) | the revoker per excluded event | `NOT EXISTS` over the same sources | `… AND NOT EXISTS { (:R)-[:key]->(e) }` in the `CASE` | two insert-once tables, anti-joined at read |
+| `all({ a: r₁, … })` | `{ a: A₁, … }` | product | per field | one `SELECT` | `RETURN r₁ AS a, …` | one row |
+| `groupBy(X, via, inner)` | `Record<Id<X>, R>` (`{}`) | pointwise | per key | `GROUP BY` the key's `backlink_paths` entry | the key leg to `(k:X)`, `RETURN k.id AS key, …` | the row key |
 
 `(occurredAt, id)` is a total order every store can produce, so a `reduce` gives the same answer everywhere even
 when it is not order-independent; what V04 checks is that it does not depend on *arrival* order.
@@ -102,7 +126,10 @@ interface Answer<A> {
 }
 ```
 
-Provenance (the ids folded) is available as `Queries.explain`, not on every answer.
+Provenance is available on request, not on every answer: `Queries.run(q, params, { explain: true })` answers with
+the reference engine and adds `witness` (QL03a, `reducers.md` §3.4): per reducer the event(s) it came from (for
+`exclude`, each excluded event and its first revoker), per `all` field and per `groupBy` key; for `list` and
+`reduce`, every event folded.
 
 ## 3. Running
 
@@ -282,8 +309,10 @@ event in the same query, not as a rollback (UI02 documents the pattern).
 
 `queries.add(q)` builds a typed registry, as T35 does for commands (Q05, milestone 0.1: a typed registry only).
 Later, if modules land, modules contribute queries and R07's merge covers both. The surfaces (U01, U02) take exposed queries from it from the start. A query's **fingerprint** (its
-sources' shape and its fold's declared version) is in the deployment manifest (L02), so a changed fold is a
-visible change and, under a materialisation policy, a replay.
+sources' shape and, for a fold whose logic is data, its spec and the revision count of each tag it reads; DR-76)
+is in the deployment manifest (L02), so a changed fold is a visible change and, under a materialisation policy, a
+replay. A fold whose logic is a function (`list(f)`, `reduce`) has no declared version: it is never kept beyond
+one process.
 
 ## 11. What comes later
 
@@ -305,12 +334,14 @@ in. An entry is a function of the log up to its frontier and of its key, nothing
 advancement, and authorisation, when it lands, is applied to the answer after the state is read.
 
 - **Key**: a hash of the query's fingerprint (`Deployment.queryFingerprint`, so a changed definition is a new key),
-  a process-local number for its fold (the fingerprint does not hash a function, `reducers.md` §6.3) and its encoded
-  parameters. Parameters that do not encode are not cached.
+  its fold (the spec, for a fold whose logic is data; otherwise a process-local number, as the fingerprint does not
+  hash a function: such a state never outlives the process, DR-76) and its encoded parameters. Parameters that do
+  not encode are not cached.
 - **Fold kinds** (`Fold.incremental`, `{ empty, advance, answer }`): the cache never looks inside a state. `exists`
   and `count` add; `list` keeps its values with their `(occurredAt, id)` stamps and merges new ones in, so it stays
-  sorted; a reducer (QL03a) plugs in as its `(empty, add, answer)` triple (`reducers.md` §3.2), its laws (§3.1)
-  being what makes advancing sound.
+  sorted; a reducer (QL03a) plugs in as its triple (`reducers.md` §3.2): `empty`, `add` over the new events (in
+  one copy of the state), `answer`, its laws (§3.1) being what makes advancing sound. A `groupBy` whose paths
+  pass through ancestors reads them by id with the new events.
 - **The soundness rule**: advancing is sound only for folds whose answer does not depend on arrival order.
   `exists`, `count`, `list` and the reducers always advance (`count` is applied once per event: the events after a
   frontier are disjoint from those before it). A `reduce` advances only if every new event sorts after the last
@@ -323,8 +354,8 @@ advancement, and authorisation, when it lands, is applied to the answer after th
   `dropped`, `behind`) and counts it in `causalog_fold_cache_total{outcome}`.
 - **The port**: `FoldCacheShape` (`get`, `set`, `delete`, `clear`) never fails, so a missing or unreadable entry
   costs a read, never a wrong answer. `FoldCache.memory({ capacity })` keeps entries in process, least recently used
-  evicted first. A store-kept cache needs states that serialise and keys without the process-local fold number,
-  which the reducers give (their spec is hashed into the fingerprint, QL03b).
+  evicted first. A store-kept cache needs states that serialise and keys without the process-local fold number:
+  the reducers' keys have none (QL03a); their states serialising is QL03b's.
 - **Not seen by advancement**: pruning (`Prunable.deleteEvents`) changes the log under a frontier; a host that
   prunes clears its cache (`clear`).
 
