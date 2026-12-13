@@ -295,7 +295,8 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		)
 	)
 
-	const getById = getByIdWithTag((id: string) =>
+	/** One event by id, as `getById` reads it before aliases (`Aliases.ts`) and the tag check. */
+	const lookupById = (id: string) =>
 		Effect.gen(function* () {
 			yield* Effect.logDebug("Getting event by ID", { id })
 			yield* Effect.annotateCurrentSpan({
@@ -331,9 +332,10 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 				},
 			})
 		)
-	)
 
-	return { checkConflicts, countMatching, queryDecoded, queryEncoded, latestSequenceNumber, getById }
+	const getById = getByIdWithTag(lookupById)
+
+	return { checkConflicts, countMatching, queryDecoded, queryEncoded, latestSequenceNumber, getById, lookupById }
 }
 
 /** A store's {@link makeReads}. */

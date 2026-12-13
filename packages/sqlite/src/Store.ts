@@ -5,7 +5,7 @@
  */
 import * as SqlClient from "effect/sql/SqlClient"
 import { Effect } from "effect"
-import { ensureMetaTable, ID_FORMAT_VERSION, queryOf, runMigrations, seqPositionFor } from "causalog/internal"
+import { ensureMetaTable, getByIdWithTag, ID_FORMAT_VERSION, queryOf, runMigrations, seqPositionFor } from "causalog/internal"
 import type { StoreInstance } from "causalog/internal"
 import { EventStore } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
@@ -21,6 +21,7 @@ import { makeCaches } from "./Caches.js"
 import { makeReads } from "./Read.js"
 import { makeAppend, makeWrites } from "./Append.js"
 import { makeSyncColumns } from "./SyncColumns.js"
+import { makeAliases } from "./Aliases.js"
 import { makeSubscribe } from "./Subscribe.js"
 import { makeCaptureContext } from "./CaptureContext.js"
 import { makeSqliteReducerSql } from "./ReducerSql.js"
@@ -72,6 +73,12 @@ export const make = <Reg extends SealedEventRegistry>(
 			const reads = makeReads(config, { instanceId, eventPosition, schemaMetaTable, compileFilter, cache, migrator })
 			const writes = makeWrites(config, { schemaMetaTable, latestSequenceNumber: reads.latestSequenceNumber })
 			const sync = makeSyncColumns(config, { writes, cache, compileFilter, schemaMetaTable })
+			const aliasTable = makeAliases(config, {
+				writes,
+				cache,
+				schemaMetaTable,
+				insertReplicatedRows: sync.insertReplicatedRows,
+			})
 			const append = makeAppend(config, {
 				instanceId,
 				writes,
@@ -108,11 +115,12 @@ export const make = <Reg extends SealedEventRegistry>(
 				query: queryOf(reads.queryDecoded, reads.queryEncoded),
 				count: reads.countMatching as Context.Service.Shape<typeof EventStore>["count"],
 				subscribe,
-				getById: reads.getById,
+				getById: getByIdWithTag(reads.lookupById, aliasTable.resolve),
 				captureContext,
 				head,
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId),
+				aliasTable,
 			}
 		})
 	)
