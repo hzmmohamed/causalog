@@ -49,9 +49,13 @@ describe("serve", () => {
 			"/commands/MemberRegistered",
 			"/commands/ReturnBook",
 			"/queries/EverLoaned",
+			"/queries/EverLoaned/watch",
 			"/queries/LoanReturned",
+			"/queries/LoanReturned/watch",
 			"/queries/LoansOfBook",
+			"/queries/LoansOfBook/watch",
 			"/queries/LoansOfMember",
+			"/queries/LoansOfMember/watch",
 		])
 	})
 })
