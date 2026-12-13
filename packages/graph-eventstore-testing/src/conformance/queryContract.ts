@@ -5,6 +5,10 @@
  * `(occurredAt, id)` order whatever order the store reads in, and an answer
  * carries the store head (or the `upTo` it was asked for) as its frontier.
  *
+ * Sources as templates (QL05): `OpenLoansTemplate` and `LoanCountTemplate`
+ * are `OpenLoans` and `LoanCount` with `sources: { template }`, and answer
+ * exactly as they do, as of now and as of an earlier position.
+ *
  * Read-your-writes (Q03, §4): `run(q, p, { after: token })` with a command's
  * result as the token answers including the write, without waiting; a token
  * past the head (`PositionAhead`) or from another store instance
@@ -51,10 +55,33 @@ export const OpenLoans = Query.make("OpenLoans", {
 		),
 })
 
+/** `OpenLoans`, its sources a template over the parameter's slot (QL05). */
+const OpenLoansTemplate = Query.make("OpenLoansTemplate", {
+	description: "A book's loans that have not been returned, in the order they were made.",
+	params: { book: Id("BookAdded") },
+	sources: {
+		template: (p) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(p.book, { anyRole: "BookAdded" }),
+	},
+	fold: (f) =>
+		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
+			event.tag === "BookLoaned"
+				? [...open, event.id]
+				: open.filter((loan) => loan !== event.parents.loan)
+		),
+})
+
 const LoanCount = Query.make("LoanCount", {
 	description: "How many times a book was loaned.",
 	params: { book: Id("BookAdded") },
 	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.count(),
+})
+
+/** `LoanCount`, its sources a template (QL05). */
+const LoanCountTemplate = Query.make("LoanCountTemplate", {
+	description: "How many times a book was loaned.",
+	params: { book: Id("BookAdded") },
+	sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
 	fold: (f) => f.count(),
 })
 
@@ -149,6 +176,25 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 				)
 				expect(asOf.value).toEqual([s.earlier, s.later])
 				expect(asOf.frontier).toEqual(s.beforeReturn)
+			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
+		)
+
+		it.effect("a query whose sources are a template answers exactly as its function form (QL05)", () =>
+			Effect.gen(function* () {
+				const s = yield* seed
+				for (const book of [s.book1, s.book2, s.member as unknown as EventIdBrand<"BookAdded">]) {
+					for (const upTo of [undefined, s.beforeReturn]) {
+						const options = upTo === undefined ? {} : { upTo }
+						const open = yield* Queries.run(OpenLoans, { book }, options)
+						const openT = yield* Queries.run(OpenLoansTemplate, { book }, options)
+						expect(openT).toEqual(open)
+						const count = yield* Queries.run(LoanCount, { book }, options)
+						const countT = yield* Queries.run(LoanCountTemplate, { book }, options)
+						expect(countT).toEqual(count)
+					}
+				}
+				expect((yield* Queries.run(OpenLoansTemplate, { book: s.book1 })).value).toEqual([s.later])
+				expect((yield* Queries.run(LoanCountTemplate, { book: s.book1 })).value).toBe(2)
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
 

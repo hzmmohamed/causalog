@@ -44,8 +44,16 @@ export const probeSources = (query: AnyQuery): Option.Option<ReadonlyArray<Probe
 	return probes.length > 0 ? Option.some(probes) : Option.none()
 }
 
-/** The tags a query's sources select across its probes, sorted; `none` when no probe reached them. */
-export const sourceTags = (query: AnyQuery): Option.Option<ReadonlyArray<string>> =>
-	Option.map(probeSources(query), (probes) =>
+/**
+ * The tags a query's sources select, sorted: read from its template when it
+ * has one (QL05, no probe), else across its probes; `none` when no probe
+ * reached them.
+ */
+export const sourceTags = (query: AnyQuery): Option.Option<ReadonlyArray<string>> => {
+	const template = query.template as FilterExpr<SealedEventRegistry> | undefined
+	if (template !== undefined)
+		return Option.some([...new Set(leavesOf(template).map((leaf) => leaf.eventTag))].sort())
+	return Option.map(probeSources(query), (probes) =>
 		[...new Set(probes.flatMap((probe) => leavesOf(probe.sources).map((leaf) => leaf.eventTag)))].sort()
 	)
+}

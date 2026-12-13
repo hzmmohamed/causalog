@@ -373,3 +373,13 @@ Baselines (the command file alone): chained/one 2.13 s, 4,574k; chained/modules 
 | classes | modules | merged | 0.05 | 1 |
 | classes | modules | one module's classes | 0.04 | 24 |
 <!-- results:end -->
+
+### Sources as templates (QL05, 2026-12-13, `--quick`)
+
+The *template* command style (every query's sources `{ template: (p) => … }`, otherwise *object*) was measured
+with `--quick` only (one run, 100 and 300 events); the tables above are the last full run and do not have it yet.
+Template against object, same run: identical instantiations to within 1k at every style, form and size (chained/one/300:
+17,600k whole, 3,976k domain, both forms; literal/modules/300: 1,400k and 724k). Against the run before QL05, the
+union `sources` type costs every program about 2k instantiations (chained/one/300: 17,598k → 17,600k whole), under
+0.2% everywhere. Check times moved only within single-run noise. The template form fits: it costs what the function
+form costs.
