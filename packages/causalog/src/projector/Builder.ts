@@ -190,11 +190,11 @@ export class ProjectorBuilder<
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
 	table<T extends QbTable.AnyTable>(
 		table: T & (QbTable.NameOf<T> extends keyof R ? unknown : never),
-		options?: TableOptions
+		options?: TableOptions & Pick<QbTable.Options<T>, "indexes">
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
 	table(
 		nameOrTable: string | QbTable.AnyTable,
-		ddlOrOptions?: DdlText | TableOptions,
+		ddlOrOptions?: DdlText | (TableOptions & Pick<QbTable.Options, "indexes">),
 		maybeOptions?: TableOptions
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		if (typeof nameOrTable === "string") {
@@ -208,9 +208,14 @@ export class ProjectorBuilder<
 			})
 		}
 		const name = QbTable.nameOf(nameOrTable)
-		const split = SmartTags.splitTable(name, (ddlOrOptions ?? {}) as TableOptions)
+		const { indexes, ...options } = (ddlOrOptions ?? {}) as TableOptions &
+			Pick<QbTable.Options, "indexes">
+		const split = SmartTags.splitTable(name, options)
 		return this.with({
-			items: [...this.config.items, QbTable.item(nameOrTable, split.options)],
+			items: [
+				...this.config.items,
+				QbTable.item(nameOrTable, { ...split.options, ...(indexes === undefined ? {} : { indexes }) }),
+			],
 			smartTags: { ...this.config.smartTags, [name]: split.tags },
 		})
 	}

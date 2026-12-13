@@ -5,7 +5,8 @@
  *
  * {@link item} reads the declaration model straight from the effect-qb table:
  * columns (type, nullability, default, generated), the primary key, unique
- * constraints and plain column indexes. The `CREATE TABLE`, the stored
+ * constraints and plain column indexes (effect-qb's `Index.make`, or the
+ * cheaper `indexes` option, {@link Options}). The `CREATE TABLE`, the stored
  * table's `CREATE TABLE` (`Tombstone.ts`) and each `CREATE INDEX` are
  * rendered by effect-qb's Postgres renderer, so nothing is parsed and
  * `pgsql-parser` is never loaded for such a table. What the effect-qb path
@@ -223,64 +224,115 @@ interface ReadIndexes {
 	readonly problems: ReadonlyArray<Diagnostic>
 }
 
-const indexesOf = (table: AnyTable, stored: AnyTable): ReadIndexes => {
+/** An index on plain columns, declared beside the table (cheaper to check than `Index.make`). */
+export interface IndexOption<Column extends string = string> {
+	readonly name?: string
+	readonly columns: readonly [Column, ...ReadonlyArray<Column>]
+	readonly unique?: boolean
+}
+
+/** The table's column names. */
+export type ColumnOf<T extends AnyTable> = keyof T[typeof Table.TypeId]["fields"] & string
+
+/** The string form's options, plus indexes on plain columns. */
+export type Options<T extends AnyTable = AnyTable> = TableOptions & {
+	/**
+	 * Indexes on plain columns, rendered by effect-qb (`Query.createIndex`).
+	 * effect-qb's own `Index.make` works too, and costs far more to check:
+	 * about 300,000 type instantiations for the first in a program in its
+	 * `.pipe` form (28,000 table-first) and 5,700 to 12,000 for each further
+	 * table (`bench/types`, QL06).
+	 */
+	readonly indexes?: ReadonlyArray<IndexOption<ColumnOf<T>>>
+}
+
+interface IndexSpec {
+	readonly name: string
+	readonly columns: ReadonlyArray<string>
+	readonly unique: boolean
+	/** Why the effect-qb path cannot take it, if it cannot. */
+	readonly refused?: string
+}
+
+/** The indexes effect-qb's options declare (`Index.make`, `Pg.Column.index`). */
+const declaredIndexes = (table: AnyTable): ReadonlyArray<IndexSpec> =>
+	Arr.flatMap(optionsOf(table), (o): ReadonlyArray<IndexSpec> => {
+		if (o.kind !== "index") return []
+		const keys: ReadonlyArray<Pg.Metadata.IndexKeySpec> =
+			o.keys ?? Arr.map(o.columns ?? [], (column) => ({ kind: "column" as const, column }))
+		const plain = Arr.every(
+			keys,
+			(k) =>
+				k.kind === "column" &&
+				k.order === undefined &&
+				k.nulls === undefined &&
+				k.operatorClass === undefined &&
+				k.collation === undefined
+		)
+		const columns = Arr.flatMap(keys, (k) => (k.kind === "column" ? [k.column] : []))
+		const refused =
+			!plain ||
+			columns.length === 0 ||
+			o.predicate !== undefined ||
+			(o.include?.length ?? 0) > 0 ||
+			(o.method !== undefined && o.method !== "btree")
+		return [
+			{
+				name: o.name ?? `${table[Table.TypeId].name}_${columns.join("_")}_idx`,
+				columns,
+				unique: o.unique === true,
+				...(refused
+					? { refused: "an index with expressions, ordering, a predicate, INCLUDE or a non-btree method" }
+					: {}),
+			},
+		]
+	})
+
+const indexesOf = (
+	table: AnyTable,
+	stored: AnyTable,
+	options: ReadonlyArray<IndexOption>
+): ReadIndexes => {
 	const name = table[Table.TypeId].name
-	const parts = Arr.map(
-		Arr.filter(optionsOf(table), (o) => o.kind === "index"),
-		(o): ReadIndexes => {
-			if (o.kind !== "index") return { indexes: [], problems: [] }
-			const keys: ReadonlyArray<Pg.Metadata.IndexKeySpec> =
-				o.keys ?? Arr.map(o.columns ?? [], (column) => ({ kind: "column" as const, column }))
-			const plain = Arr.every(
-				keys,
-				(k) =>
-					k.kind === "column" &&
-					k.order === undefined &&
-					k.nulls === undefined &&
-					k.operatorClass === undefined &&
-					k.collation === undefined
-			)
-			const columns = Arr.flatMap(keys, (k) => (k.kind === "column" ? [k.column] : []))
-			const indexName = o.name ?? `${name}_${columns.join("_")}_idx`
-			if (
-				!plain ||
-				columns.length === 0 ||
-				o.predicate !== undefined ||
-				(o.include?.length ?? 0) > 0 ||
-				(o.method !== undefined && o.method !== "btree")
-			) {
-				return {
-					indexes: [],
-					problems: [
-						unsupported(indexName, "an index with expressions, ordering, a predicate, INCLUDE or a non-btree method"),
-					],
-				}
-			}
-			const statement = (target: AnyTable) =>
-				render(
-					(Query.createIndex as (t: unknown, c: unknown, o: unknown) => unknown)(target, columns, {
-						name: indexName,
-						unique: o.unique === true,
-					})
-				)
+	const known = Object.keys(table[Table.TypeId].fields)
+	const specs: ReadonlyArray<IndexSpec> = [
+		...declaredIndexes(table),
+		...Arr.map(options, (o): IndexSpec => {
+			const unknown = Arr.filter(o.columns, (c) => !Arr.contains(known, c))
 			return {
-				indexes: [
-					{
-						name: indexName,
-						table: name,
-						columns,
-						opclass: Arr.map(columns, () => null),
-						unique: o.unique === true,
-						method: "btree",
-						text: statement(table),
-						source: "effect-qb",
-						storedText: statement(stored),
-					},
-				],
-				problems: [],
+				name: o.name ?? `${name}_${o.columns.join("_")}_idx`,
+				columns: o.columns,
+				unique: o.unique === true,
+				...(unknown.length === 0 ? {} : { refused: `columns ${unknown.join(", ")} are not ${name}'s` }),
 			}
+		}),
+	]
+	const parts = Arr.map(specs, (spec): ReadIndexes => {
+		if (spec.refused !== undefined) return { indexes: [], problems: [unsupported(spec.name, spec.refused)] }
+		const statement = (target: AnyTable) =>
+			render(
+				(Query.createIndex as (t: unknown, c: unknown, o: unknown) => unknown)(target, spec.columns, {
+					name: spec.name,
+					unique: spec.unique,
+				})
+			)
+		return {
+			indexes: [
+				{
+					name: spec.name,
+					table: name,
+					columns: spec.columns,
+					opclass: Arr.map(spec.columns, () => null),
+					unique: spec.unique,
+					method: "btree",
+					text: statement(table),
+					source: "effect-qb",
+					storedText: statement(stored),
+				},
+			],
+			problems: [],
 		}
-	)
+	})
 	return {
 		indexes: Arr.flatMap(parts, (p) => p.indexes),
 		problems: Arr.flatMap(parts, (p) => p.problems),
@@ -290,9 +342,10 @@ const indexesOf = (table: AnyTable, stored: AnyTable): ReadIndexes => {
 /**
  * The declaration item of an effect-qb table: its models read from the
  * table, its statements rendered by effect-qb. `options` are the string
- * form's (`lww`, `restated`, `touch`, `deltas`, comments, `dependsOn`).
+ * form's (`lww`, `restated`, `touch`, `deltas`, comments, `dependsOn`) and
+ * `indexes`.
  */
-export const item = (table: AnyTable, options: TableOptions = {}): DeclarationItem => {
+export const item = <T extends AnyTable>(table: T, options: Options<T> = {}): DeclarationItem => {
 	const state = table[Table.TypeId]
 	const name = state.name
 	const metadata = Pg.Metadata.toTableModel(table)
@@ -321,12 +374,13 @@ export const item = (table: AnyTable, options: TableOptions = {}): DeclarationIt
 		o.kind === "check" ? [Pg.Metadata.renderDdlExpressionSql(o.predicate)] : []
 	)
 	const stored = storedTable(table)
-	const read = indexesOf(table, stored)
+	const { indexes: indexOptions, ...tableOptions } = options
+	const read = indexesOf(table, stored, (indexOptions ?? []) as ReadonlyArray<IndexOption>)
 	const schemaProblems =
 		state.schemaName === undefined || state.schemaName === "public"
 			? []
 			: [unsupported(name, `schema ${state.schemaName}: the projector binds its schema at run time`)]
-	const model = Declaration.assemble(name, options, {
+	const model = Declaration.assemble(name, tableOptions, {
 		statementName: name,
 		declared,
 		primaryKey,

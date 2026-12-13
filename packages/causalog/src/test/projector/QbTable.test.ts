@@ -41,7 +41,7 @@ const stringItems = [
 ]
 
 const qbItems = [
-	QbTable.item(Family.things, Family.thingsOptions),
+	QbTable.item(Family.things, Family.thingsQbOptions),
 	QbTable.item(Family.renames, Family.renamesOptions),
 	QbTable.item(Family.seen),
 ]
@@ -126,10 +126,14 @@ describe("effect-qb projector tables: the model", () => {
 						} as never)
 					)
 				),
+				QbTable.item(Family.seen, {
+					indexes: [{ name: "idx_seen_nope", columns: ["nope" as "id"] }],
+				}),
 			])
 			expect(Arr.map(declaration.problems, (p) => [p.kind, p.declaration])).toEqual([
 				["NOT_A_CREATE", "elsewhere"],
 				["NOT_A_CREATE", "idx_rank_partial"],
+				["NOT_A_CREATE", "idx_seen_nope"],
 			])
 			expect(Arr.map(declaration.indexes, (i) => i.name)).toEqual(["idx_rank_desc"])
 			expect(declaration.problems[0]?.detail).toMatch(/DDL-string form/)
