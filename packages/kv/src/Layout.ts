@@ -4,8 +4,11 @@
  *
  * Under the store's prefix (default `causalog:`):
  *
- * - `meta:layout`: the layout version (this code knows {@link KV_LAYOUT_VERSION}).
- *   A store recorded at a newer one is refused (`StoreLayoutTooNew`).
+ * - `meta:layout`: the layout version (this code knows {@link KV_LAYOUT_VERSION}),
+ *   the index entry a migration step switches (`Migrations.ts`). A store
+ *   recorded at a newer one is refused (`StoreLayoutTooNew`).
+ * - `meta:migration:<n>`: step n's record, its name and the last phase it
+ *   finished (`Migrations.ts`).
  * - `meta:instance`: the store's identity, minted on first open; positions
  *   carry it.
  * - `meta:next`: the next sequence number. Written with every append, so a
@@ -15,6 +18,10 @@
  * - `event:<id>`: one event, everything the store keeps about it
  *   ({@link EventRecord}). The record is the commit: an event is held exactly
  *   when its key is there.
+ * - `synced:<id>` (layout 2): the event, authored here, is recorded `Synced`.
+ *   A mark is a few bytes, so recording a sync outcome no longer rewrites the
+ *   event's record (payload and all); a mark without its event is ignored.
+ *   Layout 1 kept the flag inside the record (`synced: true`).
  *
  * The index (every event by id, in sequence order, and per tag in sequence
  * order) is not stored: each store builds it from the `event:` keys when it
@@ -23,7 +30,7 @@
 import { DateTime } from "effect"
 
 /** The layout version this code writes and reads. */
-export const KV_LAYOUT_VERSION = 1
+export const KV_LAYOUT_VERSION = 2
 
 /** The store's keys under its prefix. */
 export const keysFor = (prefix: string) => ({
@@ -32,6 +39,9 @@ export const keysFor = (prefix: string) => ({
 	next: `${prefix}meta:next`,
 	eventPrefix: `${prefix}event:`,
 	event: (id: string) => `${prefix}event:${id}`,
+	syncedPrefix: `${prefix}synced:`,
+	synced: (id: string) => `${prefix}synced:${id}`,
+	migration: (step: number) => `${prefix}meta:migration:${step}`,
 })
 
 export type Keys = ReturnType<typeof keysFor>
@@ -56,7 +66,7 @@ export interface EventNode {
 	readonly isSynced: boolean
 }
 
-/** `event:<id>`'s value, as JSON. */
+/** `event:<id>`'s value, as JSON. Whether it is synced is its `synced:<id>` mark (layout 2). */
 interface EventRecord {
 	readonly tag: string
 	readonly payload: unknown
@@ -70,7 +80,6 @@ interface EventRecord {
 	readonly persistedAt: number
 	readonly rev?: number
 	readonly replicated: boolean
-	readonly synced: boolean
 }
 
 export const encodeNode = (node: EventNode): string => {
@@ -85,13 +94,12 @@ export const encodeNode = (node: EventNode): string => {
 		persistedAt: DateTime.toEpochMillis(node.persistedAt),
 		...(node.rev === undefined ? {} : { rev: node.rev }),
 		replicated: node.isReplicated,
-		synced: node.isSynced,
 	}
 	return JSON.stringify(record)
 }
 
-/** A stored record as a node; throws when it is not one. */
-export const decodeNode = (id: string, raw: string): EventNode => {
+/** A stored record as a node, synced when its mark is there; throws when it is not one. */
+export const decodeNode = (id: string, raw: string, synced: boolean): EventNode => {
 	const record = JSON.parse(raw) as EventRecord
 	if (
 		typeof record !== "object" ||
@@ -115,7 +123,7 @@ export const decodeNode = (id: string, raw: string): EventNode => {
 		persistedAt: DateTime.makeUnsafe(record.persistedAt),
 		rev: record.rev,
 		isReplicated: record.replicated === true,
-		isSynced: record.synced === true,
+		isSynced: synced,
 	}
 }
 

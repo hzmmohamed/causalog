@@ -60,7 +60,7 @@ const pendingCount = Effect.flatMap(SyncStatus, (status) => status.syncProgress(
 )
 
 /**
- * A memory backing whose second write of an event record fails: with
+ * A memory backing whose second write of an event's record or sync mark fails: with
  * `setMany`, the call that would make it writes nothing; without, the
  * second `set` throws after the first is written. Armed only once the test
  * says so, so the appends before it go through.
@@ -70,7 +70,7 @@ const failingOnSecondEventWrite = (withSetMany: boolean) => {
 	let armed = false
 	let eventWrites = 0
 	const count = (key: string) => {
-		if (!armed || !key.includes("event:")) return
+		if (!armed || !/(event|synced):/.test(key)) return
 		eventWrites += 1
 		if (eventWrites === 2) throw new Error("disk full")
 	}

@@ -1238,6 +1238,7 @@ flowchart LR
 #### MG02. Key-value layout migration under unsynced data
 
 - **Milestone** 0.2 · **size** M · **depends on** MG01, T31 · **detail** [`architecture/evolution.md`](../architecture/evolution.md) §4
+- **Done in PR129** ([#171](https://github.com/hzmmohamed/causalog/pull/171)): `packages/kv/src/Migrations.ts` `runKvMigrations` (numbered steps, recorded in `meta:migration:<n>`, re-runnable, `StoreLayoutTooNew` naming both versions), each step in three recorded phases (write the new keys, switch `meta:layout`, clean up), run by the store on open. Layout 2 moves the sync flag out of the event record into `synced:<id>` marks. `KvMigration.test.ts`: 1,000 pending events on layout 1, a crash at every phase boundary and midway through each phase, restart, drain to an in-process hub: all 1,000 arrive with their ids.
 
 #### RW01. Owner accepts the history-rewrite design (alias table)
 
