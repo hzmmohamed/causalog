@@ -15,6 +15,17 @@
 export { backlinkPathEntry, presentBacklinks } from "../AppendChecks.js"
 export type { PathAgreementReader } from "../AppendChecks.js"
 export { planAppend } from "../AppendPlan.js"
+export {
+	aliasesTableDdl,
+	aliasesTableOf,
+	decodeRewriteRecord,
+	encodeRewriteRecord,
+	followAliases,
+	REWRITE_META_PREFIX,
+	rewriteMetaKey,
+	swapSteps,
+} from "../AliasTable.js"
+export type { SwapSteps } from "../AliasTable.js"
 export { lacksMigratedKey, makeBacklinkMigrator } from "../BacklinkMigration.js"
 export type { BacklinkMigrator } from "../BacklinkMigration.js"
 export { resolveChain } from "../ChainResolution.js"
