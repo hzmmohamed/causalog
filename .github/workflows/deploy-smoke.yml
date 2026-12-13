@@ -1,0 +1,160 @@
+name: Deploy smoke
+
+# DEP01 (docs/architecture/alchemy-integration.md §3.4): the 0.1 stack of examples/company, deployed once to the
+# owner's Cloudflare and Neon accounts (DR-18; credentials from this repository's secrets, OA-4), smoke-tested and
+# destroyed. Alchemy ships no Neon resource at the pinned beta, so the run creates its own Neon project through
+# Neon's API and deletes it at the end. The steps:
+#
+#   1. a Neon project for the run (its default branch is the database);
+#   2. DR-19's evidence: round trips per command against that branch (examples/company/test/round-trips.test.ts);
+#   3. `alchemy deploy` of examples/company/alchemy.run.ts (gate, store schema, the Worker over Hyperdrive);
+#   4. the smoke test: a command and a query through the generated HTTP client and an MCP client
+#      (examples/company/test/smoke.test.ts);
+#   5. always, even on failure: `alchemy destroy` (retried once), the Neon project deleted, and a check that the
+#      accounts hold nothing named after the run (Workers, Hyperdrive configs, Neon projects); leftovers are deleted
+#      by name and fail the run.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  # No Alchemy telemetry from CI.
+  DO_NOT_TRACK: "1"
+  STAGE: smoke-${{ github.run_id }}
+  NEON_PROJECT: ges-smoke-${{ github.run_id }}
+  NEON_API: https://console.neon.tech/api/v2
+  CF_API: https://api.cloudflare.com/client/v4
+
+jobs:
+  deploy-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "graph-eventstore-example-company^..." build
+
+      - name: before — what the accounts hold (names only)
+        run: |
+          {
+            echo "### Before the deploy"
+            echo "Workers: $(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" | jq -r '[.result[].id] | join(", ")')"
+            echo "Hyperdrive configs: $(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs" | jq -r '[.result[].name] | join(", ")')"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Neon project for the run
+        id: neon
+        run: |
+          auth=(-H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json")
+          # A personal key whose account belongs to one organization creates the project there; an organization's
+          # key does not list organizations, and needs no org_id.
+          org=$(curl -fsS "${auth[@]}" "$NEON_API/users/me/organizations" | jq -r 'if (.organizations | length) == 1 then .organizations[0].id else "" end' || true)
+          echo "org=$org" >> "$GITHUB_OUTPUT"
+          body=$(jq -n --arg name "$NEON_PROJECT" --arg org "$org" \
+            '{project: ({name: $name, region_id: "aws-us-east-1", pg_version: 17} + (if $org == "" then {} else {org_id: $org} end))}')
+          created=$(curl -fsS "${auth[@]}" -H "Content-Type: application/json" -X POST "$NEON_API/projects" -d "$body")
+          project=$(jq -r '.project.id' <<<"$created")
+          echo "project=$project" >> "$GITHUB_OUTPUT"
+          # The direct (unpooled) host, TLS required: what Hyperdrive and the measurement connect to.
+          url=$(jq -r '.connection_uris[0].connection_uri' <<<"$created" | sed -E 's/\?.*$//')'?sslmode=require'
+          password=$(jq -r '.connection_uris[0].connection_parameters.password' <<<"$created")
+          echo "::add-mask::$password"
+          echo "::add-mask::$url"
+          echo "GES_DATABASE_URL=$url" >> "$GITHUB_ENV"
+          # Wait for the project's operations (its branch and compute) to finish.
+          for _ in $(seq 1 30); do
+            pending=$(curl -fsS "${auth[@]}" "$NEON_API/projects/$project/operations" | jq '[.operations[] | select(.status != "finished")] | length')
+            [ "$pending" = "0" ] && break
+            sleep 2
+          done
+          echo "Neon project \`$NEON_PROJECT\` ($project) created" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: DR-19 — round trips per command against the Neon branch
+        working-directory: examples/company
+        run: |
+          GES_MEASURE_URL="$GES_DATABASE_URL" pnpm exec vitest run test/round-trips.test.ts --silent=false | tee ../../round-trips.log
+          { echo "### DR-19: round trips per command"; sed -n '/^\[dr19\]/,/^One round trip/p' ../../round-trips.log | sed 1d; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: alchemy deploy
+        id: deploy
+        working-directory: examples/company
+        run: |
+          pnpm exec alchemy deploy --stage "$STAGE" --yes 2>&1 | tee ../../deploy.log
+          test "${PIPESTATUS[0]}" = 0
+          url=$(sed -E 's/\x1b\[[0-9;]*m//g' ../../deploy.log | grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' | head -1)
+          test -n "$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: smoke — the generated HTTP client and an MCP client
+        working-directory: examples/company
+        env:
+          GES_SMOKE_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          pnpm exec vitest run test/smoke.test.ts --silent=false | tee ../../smoke.log
+          test "${PIPESTATUS[0]}" = 0
+          { echo "### Smoke"; grep -E '^\[smoke\]' ../../smoke.log; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: alchemy destroy
+        if: always()
+        working-directory: examples/company
+        run: |
+          pnpm exec alchemy destroy --stage "$STAGE" --yes || {
+            echo "destroy failed once; retrying"
+            pnpm exec alchemy destroy --stage "$STAGE" --yes
+          }
+
+      - name: delete the Neon project
+        if: always() && steps.neon.outputs.project != ''
+        run: |
+          curl -fsS -H "Authorization: Bearer $NEON_API_KEY" -X DELETE "$NEON_API/projects/${{ steps.neon.outputs.project }}" > /dev/null
+          echo "Neon project \`$NEON_PROJECT\` deleted" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: after — the accounts hold nothing from the run
+        if: always()
+        run: |
+          cf=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN")
+          neon=(-H "Authorization: Bearer $NEON_API_KEY" -H "Accept: application/json")
+          workers=$(curl -fsS "${cf[@]}" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts" | jq -r --arg s "$STAGE" '.result[] | select(.id | ascii_downcase | contains($s)) | .id')
+          hyperdrive=$(curl -fsS "${cf[@]}" "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs" | jq -r --arg s "$STAGE" '.result[] | select(.name | ascii_downcase | contains($s)) | "\(.id) \(.name)"')
+          org="${{ steps.neon.outputs.org }}"
+          projects=$(curl -fsS "${neon[@]}" "$NEON_API/projects?search=$NEON_PROJECT${org:+&org_id=$org}" | jq -r --arg p "$NEON_PROJECT" '.projects[] | select(.name | startswith($p)) | "\(.id) \(.name)"')
+          {
+            echo "### After destroy (names containing \`$STAGE\` / \`$NEON_PROJECT\`)"
+            echo "Workers: ${workers:-none}"
+            echo "Hyperdrive configs: ${hyperdrive:-none}"
+            echo "Neon projects: ${projects:-none}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          left=0
+          # Leftovers are deleted by name, reported, and fail the run.
+          for name in $workers; do
+            left=1; curl -fsS "${cf[@]}" -X DELETE "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$name?force=true" > /dev/null
+            echo "deleted leftover Worker $name" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          while read -r id name; do
+            [ -z "$id" ] && continue
+            left=1; curl -fsS "${cf[@]}" -X DELETE "$CF_API/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/$id" > /dev/null
+            echo "deleted leftover Hyperdrive config $name" | tee -a "$GITHUB_STEP_SUMMARY"
+          done <<<"$hyperdrive"
+          while read -r id name; do
+            [ -z "$id" ] && continue
+            left=1; curl -fsS "${neon[@]}" -X DELETE "$NEON_API/projects/$id" > /dev/null
+            echo "deleted leftover Neon project $name" | tee -a "$GITHUB_STEP_SUMMARY"
+          done <<<"$projects"
+          exit $left
