@@ -802,7 +802,7 @@ Beyond the two changes to §3.2 (`count`/`sum` carry contributors; `groupBy` kee
 |---|---|
 | QL02 | §7.3 on memory against today's folds, 500 histories each, and the same table for a RouteLab sample |
 | QL03a | §2 in `src/Fold.ts` and `src/Query.ts` (the kit, `spec`, `FoldKind`), §3.2 triples and their property tests, §4 on Postgres and SQLite with the conformance suite, §4.6's answer schema, §6.1's warning and problems, §6.2, §6.3. **Done**: §10 |
-| QL03b | §5 over T36a's intents, Q06's fold caches holding §3.2's states, §3.4's `Queries.explain` |
+| QL03b | §5 over T36a's intents, Q06's fold caches holding §3.2's states, §3.4's `Queries.explain`. **Done** but `explain`: §11 |
 | QL07 | §7.1 as `Query.describe`, with §7.2 as its snapshot test |
 | T36a | §5.5 |
 
@@ -864,3 +864,47 @@ Changed or settled while building:
   example), nested selectors (O3), `list` inside `all` (O4), `EXPLAIN` on the company benchmark (O5: the
   statements are as §4 wrote them, `array_agg(…)[1]`), and a SQLite version check at layer start (O6: Node 24's
   3.54 runs every statement; Node 22's is unverified).
+
+---
+
+## 11. What QL03b built, and what it changed here
+
+Built: §5.5's two asks in the intent algebra (`wins: "earliest"`, `rank`), declared per stamp group and rendered by
+both emitters; `projector/Warm.ts`, which derives §5.1's tables and §5.2's intents from a reducer spec, keyed as
+§5.3 says, and reads the answer back; `Warm.projector` (a declared projector the runtime runs) and `Warm.reads`
+(the internal `WarmFolds` service `Queries.run` consults first). Tested in memory over 1,000 histories per reducer
+form and on Postgres 16 and 17 (direct emission in any arrival order; end to end with the runtime, against
+`ReducerSql`, the reference and a fold cache, the company's four reducer queries included).
+
+Changed or settled while building:
+
+- **Ordered groups take no delete.** An earliest or ranked group keeps only its winning write, so a tombstone above
+  the winner would hide the group although a write it beat is stamped after the tombstone. The algebra documents
+  it, and the emitter refuses a delete on a table with an ordered group (`ORDERED_DELETE`); warm tables never
+  delete. The revival law therefore covers plain groups only. A write that does not carry its group's declared
+  order is `GROUP_ORDER`.
+- **The order lives on the declaration as well as on the intent.** The emitter compares the group's declared rank
+  columns (text by code point, `COLLATE "C"`); the intent's `rank` is what the algebra compares. An unwritten
+  ordered group (event `''`) loses to any write, as `-infinity` does for a plain one.
+- **Columns are `f<i>`**, numbered in the spec's field order, not named by the field path (§5.1): field names need
+  not be identifiers, and the answer is rebuilt from the spec. Values are stored as their encoded JSON text, so one
+  decoder serves the warm read and a revised tag is warmable (its events are upcast before the handler sees them).
+- **`count` and `sum` are logged deltas** (`deltas: { undo: true }`): the contribution log makes a delta once per
+  event and key across batches, so a redelivered event counts once (the plain delta is once per event only within
+  a batch; the Postgres test found it). `sum` also counts the non-integers it saw (`f<i>__x`), so the warm read
+  fails as the other engines do.
+- **A delta on a table with stamp groups** names every group's stamp unwritten in its `INSERT`: Postgres checks
+  `NOT NULL` before `ON CONFLICT`, so the statement failed even when the row existed.
+- **Revocations are keyed by the candidate, the parameters and the revoker's group** (`''` for a revoker with no
+  path), and a candidate is revoked by its own group's or an unkeyed revocation: exactly §3.2's in-memory rule. A
+  revoker whose path does not resolve revokes nothing, as in memory (the SQL of §4.3 would count it; no generated
+  history has told them apart).
+- **Keys**: parameters are found by calling the sources with stand-in ids; a leaf must anchor every parameter once
+  (`tracesTo(p, { via })` or `.only(p)`); an `and`, `anyRole`, a path-free anchor, a parameter elsewhere, and a
+  role path left without a parameter (it would match as a superset without `backlink_paths`) are not warmable.
+  Ancestors along a path are read through the runtime's batched `lookup.event`.
+- **Freshness**: a warm table answers only when the projector's checkpoint is exactly the frontier asked for
+  (read before and after the rows); behind or ahead, `Queries.run` falls through to the fold cache, SQL or the
+  reference. Q07's policies decide when to wait instead.
+- **Not built**: `Queries.explain` from the `__by` columns (a `count`'s witness needs every contributor, which the
+  warm row does not keep), SQLite warm tables, dropping a warm table its query no longer names, and Q07's surface.

@@ -697,7 +697,7 @@ export const modelRows = (plan: WarmPlan, model: ModelTable.Model, params: unkno
 			.map((r) => ({
 				...(Object.fromEntries(JSON.parse(r.key) as ReadonlyArray<readonly [string, unknown]>) as Row),
 				...r.lww,
-				...(r.counters ?? {}),
+				...r.counters,
 			}))
 			.filter((r) => Object.entries(want).every(([k, v]) => r[k] === v))
 	const counted = (table: string): ReadonlyArray<Row> =>
