@@ -20,7 +20,7 @@ import type { DdlPlan, DeclarationDriftError, Step } from "./Diff.js"
 import { quoteIdent } from "./SqlText.js"
 import { appliedLogName } from "./statements/Delta.js"
 import type { FreshnessRecord } from "./Freshness.js"
-import type { DdlParseError } from "./Parse.js"
+import type { DdlParseError } from "./Ast.js"
 import type * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
 

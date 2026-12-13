@@ -12,7 +12,7 @@ import type * as SqlError from "effect/sql/SqlError"
 
 import type { ViewModel } from "./Declaration.js"
 import { quoteIdent } from "./SqlText.js"
-import { normaliseExpression } from "./Parse.js"
+import { normaliseExpression } from "./ParseLazy.js"
 
 export interface CatalogColumn {
 	readonly name: string

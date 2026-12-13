@@ -56,8 +56,9 @@ import type {
 	TableModel,
 	ViewModel,
 } from "./Declaration.js"
-import { deparse, field, list, parseDeclaration, str } from "./Parse.js"
-import type { AstNode, DdlParseError } from "./Parse.js"
+import { field, list, str } from "./Ast.js"
+import type { AstNode, DdlParseError } from "./Ast.js"
+import * as ParseLazy from "./ParseLazy.js"
 import { quoteIdent } from "./SqlText.js"
 
 // ============================================================================
@@ -106,9 +107,16 @@ export const stampTuple = (alias: string, at: string, event: string): string =>
 const constraintsOf = (nodes: ReadonlyArray<AstNode>): ReadonlyArray<AstNode> =>
 	Arr.getSomes(Arr.map(nodes, (n) => field(n, "Constraint")))
 
-/** The table's `CREATE TABLE` creating the stored table, `NOT NULL` dropped from non-key columns. */
+/**
+ * The table's `CREATE TABLE` creating the stored table, `NOT NULL` dropped
+ * from non-key columns. An effect-qb table's model carries it (QL06), so its
+ * text is not parsed.
+ */
 const storedText = (table: TableModel): Effect.Effect<string, DdlParseError> =>
-	Effect.map(parseDeclaration(table.text), (parsed) =>
+	table.storedText !== undefined
+		? Effect.succeed(table.storedText)
+		: Effect.flatMap(ParseLazy.load, ({ deparse, parseDeclaration }) =>
+				Effect.map(parseDeclaration(table.text), (parsed) =>
 		deparse({
 			CreateStmt: {
 				...parsed.ast,
@@ -136,7 +144,8 @@ const storedText = (table: TableModel): Effect.Effect<string, DdlParseError> =>
 				),
 			},
 		})
-	)
+				)
+			)
 
 const plainColumn = (c: ColumnModel, key: ReadonlyArray<string>): ColumnModel => ({
 	name: c.name,
@@ -214,21 +223,25 @@ export const rowViewColumns = (
 			)
 		: Option.none()
 
-/** An index on a tombstoned table, retargeted to the stored table. */
+/** An index on a tombstoned table, retargeted to the stored table (an effect-qb index carries it). */
 const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, DdlParseError> =>
-	Effect.map(parseDeclaration(index.text), (parsed) => ({
-		...index,
-		table: storedName(index.table),
-		text: deparse({
-			IndexStmt: {
-				...parsed.ast,
-				relation: {
-					...Option.getOrElse(field(parsed.ast, "relation"), () => ({})),
-					relname: storedName(index.table),
-				},
-			},
-		}),
-	}))
+	index.storedText !== undefined
+		? Effect.succeed({ ...index, table: storedName(index.table), text: index.storedText })
+		: Effect.flatMap(ParseLazy.load, ({ deparse, parseDeclaration }) =>
+				Effect.map(parseDeclaration(index.text), (parsed) => ({
+					...index,
+					table: storedName(index.table),
+					text: deparse({
+						IndexStmt: {
+							...parsed.ast,
+							relation: {
+								...Option.getOrElse(field(parsed.ast, "relation"), () => ({})),
+								relname: storedName(index.table),
+							},
+						},
+					}),
+				}))
+			)
 
 /**
  * The relations a declaration is stored as: each tombstoned table as its
