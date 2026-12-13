@@ -122,7 +122,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR129 | not started | | |
 | PR130 | not started | | |
 | PR131 | not started | | |
-| PR132 | not started | | |
+| PR132 | merged | [#170](https://github.com/hzmmohamed/causalog/pull/170) | pr/132-sync-package, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR133 | not started | | |
 | PR134 | not started | | |
 | PR135 | not started | | |
