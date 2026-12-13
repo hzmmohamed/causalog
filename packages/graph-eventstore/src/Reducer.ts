@@ -18,8 +18,6 @@
  */
 import { DateTime, Option } from "effect"
 
-import type { OptionalBacklink } from "./EventRegistry.js"
-import type { PathsTo } from "./Filter.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
 import type { EventIdBrand } from "./GraphNode.js"
 
@@ -739,14 +737,40 @@ const innerTriple = (fold: Fold<unknown, never>, where: string): Triple<unknown>
 // The kit (§2.2)
 // ============================================================================
 
-/** Paths from tag `T` to `Target`, when the registry's events are known; any string otherwise. */
-type PathsFrom<Events, T, Target extends string> = [keyof Events] extends [never]
-	? string
-	: T extends keyof Events
-		? Events extends Record<string, { backlinks: Record<string, string | readonly string[] | OptionalBacklink<string>> }>
-			? PathsTo<Events, T, Target>
-			: string
-		: string
+/** The tags one backlink definition points at: a tag, a union's members, or an optional backlink's target. */
+type BacklinkTags<B> = B extends { readonly target: infer T }
+	? T extends ReadonlyArray<infer M>
+		? M
+		: T
+	: B extends ReadonlyArray<infer M>
+		? M
+		: B
+
+/** The tags backlink `K` of any of `Tags` points at. */
+type NextTags<Events, Tags, K extends string> = Tags extends keyof Events
+	? Events[Tags] extends { readonly backlinks: infer L }
+		? K extends keyof L
+			? BacklinkTags<L[K]>
+			: never
+		: never
+	: never
+
+/**
+ * Whether role path `P` from tags `Tags` ends at `Target`: the path is walked step by step (linear in its length),
+ * rather than every path of the registry enumerated (`PathsTo`), to keep a reducer query's type cost shallow.
+ */
+type LeadsTo<Events, Tags, P extends string, Target extends string> = [Tags] extends [never]
+	? false
+	: P extends `${infer K}.${infer Rest}`
+		? LeadsTo<Events, NextTags<Events, Tags, K>, Rest, Target>
+		: Target extends NextTags<Events, Tags, P>
+			? true
+			: false
+
+/** `via` as given, each path checked to lead to `Target` (a path that does not is a type error). */
+type CheckedVia<Events, Via, Target extends string> = [keyof Events] extends [never]
+	? Via
+	: { readonly [T in keyof Via]: Via[T] extends string ? (LeadsTo<Events, T, Via[T], Target> extends true ? Via[T] : never) : Via[T] }
 
 /** The reducers of the fold kit, typed by the sources' events `Ev` and the registry's events `Events`. */
 export interface ReducerKit<Ev, Events = {}> {
@@ -807,12 +831,12 @@ export interface ReducerKit<Ev, Events = {}> {
 	 */
 	readonly groupBy: <
 		const Target extends ([keyof Events] extends [never] ? string : keyof Events & string),
-		const Via extends { readonly [T in TagOf<Ev>]?: PathsFrom<Events, T, Target> },
+		const Via extends { readonly [T in TagOf<Ev>]?: string },
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any answer
 		const R extends Reducer<any, Ev> | Readonly<Record<string, Reducer<any, Ev>>>,
 	>(
 		target: Target,
-		via: Via,
+		via: Via & CheckedVia<Events, Via, Target>,
 		inner: R
 	) => Fold<Readonly<Record<EventIdBrand<Target>, AnswerOfInner<R>>>, Ev>
 }
