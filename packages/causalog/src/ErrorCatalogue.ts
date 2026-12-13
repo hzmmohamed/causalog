@@ -184,6 +184,10 @@ export const ErrorCatalogue = {
 
 	// surface
 	InvalidInput: expected("surface", 400, "The input of an exposed command did not decode with its schema; nothing was read or appended."),
+	Unauthenticated: expected("surface", 401, "The request's credential is missing, malformed, expired or unknown (I03; deliberately without detail): sign in again."),
+	AuthenticationUnavailable: expected("surface", 503, "The identity provider could not be reached, so the credential was not judged (I03): repeat later.", {
+		retryable: true,
+	}),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
 	AuthorizationError: expected("sync", 403, "The sync gatekeeper refused the request.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {

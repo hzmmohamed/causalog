@@ -16,6 +16,7 @@ export * as Rule from "./Rule.js"
 export * as Requirement from "./Requirement.js"
 export * as Filter from "./Filter.js"
 export * as Actor from "./Actor.js"
+export * as Authentication from "./Authentication.js"
 export * as Access from "./access/Access.js"
 // The type of a registry `Registry.define` returns, named at the root so a
 // package that exports one can name its type in its declarations.
