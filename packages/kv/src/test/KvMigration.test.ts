@@ -12,13 +12,13 @@ import { Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 import { EventStore, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
-// The push cycle, the hub port and the hub's server are in no published entry yet (DR-15; they move with the
-// sync package, PR132): read from the core's sources, as KvSync.test.ts does.
-import { PushSchedulerLive } from "../../../causalog/src/PushScheduler.js"
-import { drainPending } from "../../../causalog/src/SyncClient.js"
+// The push cycle, the hub's server and the in-process hub are read from @causalog/sync's sources, and the
+// sync ports from the core's, as KvSync.test.ts does.
+import { PushSchedulerLive } from "../../../sync/src/device/PushScheduler.js"
+import { drainPending } from "../../../sync/src/device/SyncClient.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
-import { SyncServerLive } from "../../../causalog/src/SyncServer.js"
-import { inProcess } from "../../../causalog/src/test/hubInProcess.js"
+import { SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
+import { inProcess } from "../../../sync/src/test/hubInProcess.js"
 
 import { Kv, ListenableKeyValueStore } from "../index.js"
 import { KV_LAYOUT_VERSION } from "../Layout.js"
