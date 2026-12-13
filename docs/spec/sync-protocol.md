@@ -121,9 +121,29 @@ Response:
 | `hubInstance` | an opaque id of the hub instance (a random UUID per process unless the host gives a stable one) |
 | `serverTime` | the hub's clock |
 
-Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9). In versions 1 to 3 the hub records nothing from the handshake
-and reads neither `registry` nor `idFormat` nor `origin`: they are carried so that later versions can act on them
-(EV02: registry skew; I12: device keys) without a new handshake shape.
+Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9).
+
+**What the hub does with `registry` (EV02, PR144; `architecture/evolution.md` §2 rules 1 and 4).** These members
+are normative for registry skew. A handshake that names an `origin` has its `registry` (`fingerprint` and
+`revisions`) kept by the hub as that device's **presented** registry: a claim, which judges nothing. At the
+device's next acknowledged sync (a `SubmitBatch` from that `origin` with at least one chain stored) the hub
+**records** it, but only forward: a presented registry replaces the recorded one when no tag's revision in it is
+lower than the recorded one's and it knows every deprecation the recorded one knew (a fingerprint the hub knows
+no build of is taken to know every deprecation); otherwise the recorded registry stays, seen again. The hub
+judges the device by what it recorded, never by what it presents:
+
+- **Deprecated tags (rule 4).** An event of a tag the hub's registry deprecates is refused, with
+  `AuthorizationError { metadata: { refusal: "DeprecatedTagFromCurrentDevice", tag, eventId } }` (section 9.2),
+  when the build the device's recorded fingerprint names deprecates that tag, or when the hub knows no build of
+  that fingerprint (the hub's own registry and the published builds it is given are known). It is accepted from a
+  device whose recorded build predates the deprecation, and from a device the hub has recorded no registry for.
+- **Deploys (rule 1).** The recorded registries of devices seen recently (30 days by default) are what a deploy's
+  gate checks a new hub registry against (`Graph.gate`'s `devices`); a fingerprint of no published build is
+  ignored there.
+
+The hub reads neither `idFormat` nor, beyond keeping the presented registry, `origin`; they are carried so that
+later versions can act on them (I12: device keys) without a new handshake shape. A failure to keep the
+presented registry does not fail the handshake.
 
 ## 5. `SubmitBatch`
 
@@ -294,7 +314,7 @@ depend on it.
 | `BacklinkTagMismatchError` | `chainId`, `eventId`, `backlinkKey`, `targetId`, `actualTag: string`, `expectedTags: string[]` | a backlink names an event of a tag it may not point at | no |
 | `PendingDependencyError` | `chainId`, `dependsOnChainId`, `retryAfterMs: number` | the chain depends on a chain of the batch that failed (`retryAfterMs: 0`) or was not yet stored | yes |
 | `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed: retryable when the hub's store failed (a read or a write), final when the event itself is wrong (its tag unknown here, say) | as `retryable` says |
-| `AuthorizationError` | `reason: string`, `metadata?: object` | admission refused this chain | no |
+| `AuthorizationError` | `reason: string`, `metadata?: object` | admission refused this chain; `metadata.refusal`, when present, names the admission refusal (`DeprecatedTagFromCurrentDevice`, section 4), and the chain's refused verdicts carry it as their `reason` | no |
 | `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |
 
 `DuplicateChainError` was version 1's and is gone. `ChainTooLargeError { chainId, bytes, maxBytes }` is the
@@ -379,6 +399,10 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   next batch as of it. A `SubmitBatch` span
   carries the batch's attributes under a prefix, `causalog.sync` by default (`SyncSpanPrefix`; DR-25), and
   `enduser.id` when the actor has an account. Neither is on the wire.
+- **Registry skew within version 3.** EV02 (PR144) made the handshake's `registry` normative (section 4) without a
+  new version: no member was added, removed or renamed, and the refusal it brings is an `AuthorizationError`,
+  which every version 3 device decodes. A device that never sends a handshake with its `origin` is judged as
+  having no recorded registry.
 - **`AuthenticationUnavailable` within version 3.** PR136 (I03) added it to the authentication middleware's
   errors without a new version: a device of version 3 that predates it cannot decode it and reads the answer as
   no answer (`HubUnreachable`), which is the response the error asks for (wait and retry). The shapes of every
