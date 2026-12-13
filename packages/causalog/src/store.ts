@@ -89,8 +89,6 @@ export {
 	isOptionalBacklink,
 	isRequiredFromNow,
 	isUnionBacklink,
-	isWriteOptionalBacklink,
-	type BacklinkRequirement,
 	type EmittableTag,
 	type IdentityMode,
 	type OptionalBacklink,
@@ -100,9 +98,7 @@ export {
 	type SchemaNoContext,
 	type SealedEventRegistry,
 	type UnwrapBacklinkTarget,
-	type WriteOptionalBacklinkKeys,
 	type WritePayloadEncoded,
-	type WriteRequiredBacklinkKeys,
 } from "./EventRegistry.js"
 export {
 	type AnyTypedPathAgreement,
