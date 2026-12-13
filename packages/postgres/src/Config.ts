@@ -3,7 +3,8 @@
  * options with their defaults, and its metrics. Built once per store.
  */
 import { PgClient } from "@effect/sql-pg"
-import { resolveLocalOnlyTags, resolveNegatingTags } from "causalog/store"
+import { resolveNegatingTags } from "causalog/internal"
+import { resolveLocalOnlyTags } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { Duration, Effect, Metric } from "effect"
 import type { PostgresStoreOptions } from "./Options.js"

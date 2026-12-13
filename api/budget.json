@@ -6,9 +6,9 @@
 	"@causalog/sqlite": 2,
 	"@causalog/testing": 37,
 	"causalog": {
-		"total": 157,
+		"total": 158,
 		".": 41,
-		"./store": 115
+		"./store": 116
 	},
 	"json-logic-effect": 16
 }

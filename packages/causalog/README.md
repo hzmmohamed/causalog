@@ -125,6 +125,15 @@ Swapping stores is a layer swap; the registry, commands and queries are
 store-agnostic. The key-value store is removed until 0.2, which rebuilds it
 on the 0.1 store contract.
 
+Every store layer takes the retention options (`RetentionOptions`,
+`causalog/store`): `localOnlyTags`, tags whose events are kept and never sent,
+and `negatingTags`, tags whose events negate another (a revocation, a return).
+`Prunable.deleteEvents` refuses to delete a negating event while an event it
+backlinks stays (`NEGATES_HELD`), so pruning never turns a refused check into
+an allowed one; deleting both together goes ahead. A tag the registry lacks is
+a defect at layer build. Until relations are declared (0.4) the store is told
+which tags negate.
+
 > **Note:** the Postgres store's live subscription uses PostgreSQL
 > `LISTEN`/`NOTIFY`. If you put PgBouncer in front of it, use session mode
 > (or skip PgBouncer) for the event-store connection — transaction mode
