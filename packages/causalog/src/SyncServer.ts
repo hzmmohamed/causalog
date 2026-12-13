@@ -26,7 +26,7 @@ import {
 import { or } from "./Filter.js"
 import { EventStore } from "./EventStore.js"
 import type { EncodedEventNode } from "./EventStore.js"
-import { InvalidBacklinkTag, PersistedStorageError } from "./StoreErrors.js"
+import { InvalidBacklinkTag, PersistedStorageError, StoredPayloadUndecodable } from "./StoreErrors.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { EventIdBrand } from "./GraphNode.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
@@ -324,6 +324,20 @@ export const make = Effect.gen(function* () {
 	const sequenced = yield* Sequenced
 
 	/**
+	 * The tag of the event `id` as held, whether or not this registry reads it:
+	 * an event of an unknown tag or a newer `rev` is held all the same, encoded
+	 * (`docs/architecture/evolution.md` §2 rule 2), and sync passes it on.
+	 */
+	const heldTag = (id: string): Effect.Effect<Option.Option<string>, PersistedStorageError> =>
+		eventStore.getById(id).pipe(
+			Effect.map((event): Option.Option<string> => Option.some(event.tag)),
+			Effect.catchTag("EventNotFoundError", () => Effect.succeed(Option.none<string>())),
+			Effect.catchDefect((defect) =>
+				defect instanceof StoredPayloadUndecodable ? Effect.succeed(Option.some(defect.tag)) : Effect.die(defect)
+			)
+		)
+
+	/**
 	 * Validate that all external backlinks exist in the event store. A read
 	 * that fails is the hub's own transient failure (a retryable
 	 * `SyncPersistenceError`), never evidence that the parent is missing.
@@ -335,9 +349,8 @@ export const make = Effect.gen(function* () {
 			const externalBacklinks = EventChain.getExternalBacklinks(chain)
 
 			for (const ext of externalBacklinks) {
-				const exists = yield* eventStore.getById(ext.targetId).pipe(
-					Effect.map(() => true),
-					Effect.catchTag("EventNotFoundError", () => Effect.succeed(false)),
+				const exists = yield* heldTag(ext.targetId).pipe(
+					Effect.map(Option.isSome),
 					Effect.catchTag("PersistedStorageError", (e) =>
 						Effect.fail(
 							new SyncPersistenceError({
@@ -427,8 +440,8 @@ export const make = Effect.gen(function* () {
 									})
 								),
 							// The event itself is wrong (it breaks the canonical-form
-							// rules, its content does not hash to its id, or its tag is
-							// unknown here): final, never retried.
+							// rules, or its content does not hash to its id): final, never
+							// retried.
 							PayloadNotCanonical: (e) =>
 								Effect.fail(
 									new SyncPersistenceError({
@@ -438,14 +451,6 @@ export const make = Effect.gen(function* () {
 									})
 								),
 							ContentAddressMismatch: (e) =>
-								Effect.fail(
-									new SyncPersistenceError({
-										chainId: chain.chainId,
-										message: String(e),
-										retryable: false,
-									})
-								),
-							UnregisteredEventTag: (e) =>
 								Effect.fail(
 									new SyncPersistenceError({
 										chainId: chain.chainId,
@@ -737,23 +742,22 @@ export const make = Effect.gen(function* () {
 		gate?: SyncCallerGate
 	): Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError> =>
 		Effect.gen(function* () {
-			const found = yield* eventStore.getById(request.eventId).pipe(
-				Effect.mapError((e) => {
-					if (e._tag === "EventNotFoundError") {
-						return new EventNotFoundInRemoteError({
-							eventId: request.eventId,
-						})
-					}
-					return e as PersistedStorageError
-				})
+			// Of any tag it holds, decodable here or not (evolution rule 2).
+			const tag = yield* heldTag(request.eventId).pipe(
+				Effect.flatMap(
+					Option.match({
+						onNone: () => Effect.fail(new EventNotFoundInRemoteError({ eventId: request.eventId })),
+						onSome: Effect.succeed,
+					})
+				)
 			)
 			// The stored form, which a read event does not carry: the same event,
 			// read by its tag and id without decoding.
 			const node: ServedNode = yield* eventStore
 				.query(
-					makeLineageEventFilter(eventStore.registry, found.tag, {
+					makeLineageEventFilter(eventStore.registry, tag as never, {
 						lineage: {},
-						ids: [found.id],
+						ids: [request.eventId],
 					}),
 					{ decode: false }
 				)

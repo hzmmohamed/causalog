@@ -8,11 +8,13 @@
  * - {@link checkReplicated}: the checks a replicated event passes before a
  *   store holds it, in one order on every store: its content keeps the
  *   canonical-form rules (`docs/spec/event-id.md` §6), its content hashes to its
- *   id, its tag is registered, every parent is stored (contract rule 1), every
- *   parent has a tag its backlink declares; then its ancestor closure is
- *   derived from the parents, never taken from the sender. A store runs it
+ *   id, every parent is stored (contract rule 1), every parent has a tag its
+ *   backlink declares where this registry can tell; then its ancestor closure
+ *   is derived from the parents, never taken from the sender. A store runs it
  *   before its "already held" shortcut, so an event the store holds is not a
- *   way around the checks.
+ *   way around the checks. An event of a tag this registry does not know, or
+ *   of a newer recorded `rev`, is not refused: the store keeps it encoded
+ *   (`docs/architecture/evolution.md` §2 rule 2).
  * - {@link replicateFromRemote}: fetch one event, parents first, over a store's
  *   {@link ReplicationInbox} and the {@link Fetcher} port.
  *
@@ -27,7 +29,6 @@ import {
 	InvalidBacklinkTag,
 	MissingCausalParent,
 	PersistedStorageError,
-	UnregisteredEventTag,
 } from "./StoreErrors.js"
 import { Fetcher } from "./SyncPorts.js"
 
@@ -38,7 +39,6 @@ import type { FetchEventResponse, ReplicationResult } from "./SyncPorts.js"
 export type ReplicatedEventRefused =
 	| PayloadNotCanonical
 	| ContentAddressMismatch
-	| UnregisteredEventTag
 	| MissingCausalParent
 	| InvalidBacklinkTag
 
@@ -54,11 +54,19 @@ export interface ReplicatedParent {
  * canonical-form rules (`PayloadNotCanonical`, `docs/spec/event-id.md` §6:
  * NFC strings, no U+0000 or lone surrogate, whole-millisecond `occurredAt`,
  * well-formed `$personal` commitments, a `rev` that is a revision index); its
- * content hashes to its id (`ContentAddressMismatch`); its tag is registered (`UnregisteredEventTag`);
- * every backlink names a stored parent (`MissingCausalParent`, the first
- * missing one by backlink order); every parent has a tag declared for its
- * backlink key (`InvalidBacklinkTag`). On success, the event's ancestor
- * closure: its parents, then each parent's closure, without repeats.
+ * content hashes to its id (`ContentAddressMismatch`); every backlink names a
+ * stored parent (`MissingCausalParent`, the first missing one by backlink
+ * order); every parent has a tag declared for its backlink key
+ * (`InvalidBacklinkTag`). On success, the event's ancestor closure: its
+ * parents, then each parent's closure, without repeats.
+ *
+ * Evolution rule 2 (`docs/architecture/evolution.md` §2): an event of a tag
+ * the registry does not know, or whose recorded `rev` is newer than the
+ * registry's latest for its tag, passes. Its backlink tags are not checked,
+ * since only the newer registry that wrote it declares them; nor is a
+ * backlink to a parent of an unknown tag, which a newer registry may have
+ * added to the backlink's targets. Everything else (canonical form, the
+ * re-hash, parents held) is checked as for any event.
  *
  * `parents` holds the stored events among the event's backlink targets, by id;
  * a target absent from it is missing. Pure, so the memory store can run it
@@ -85,9 +93,10 @@ export const checkReplicated = (
 	if (computed !== event.id) {
 		return Result.fail(new ContentAddressMismatch({ requested: event.id, computed }))
 	}
-	if (registry.events[event.tag] === undefined) {
-		return Result.fail(new UnregisteredEventTag({ id: event.id, tag: event.tag }))
-	}
+	const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[event.tag]
+	// Kept encoded, unread (rule 2): its backlinks are declared by a newer registry.
+	const backlinksKnown =
+		definition !== undefined && (event.rev === undefined || event.rev <= (definition.revision ?? 0))
 	const entries = Object.entries(backlinks)
 	const missing = entries.find(([, parentId]) => !parents.has(parentId))
 	if (missing !== undefined) {
@@ -96,7 +105,10 @@ export const checkReplicated = (
 	const closure = new Set<string>(entries.map(([, parentId]) => parentId))
 	for (const [key, parentId] of entries) {
 		const parent = parents.get(parentId)!
-		const expectedTags = backlinkTagMismatch(registry, event.tag, key, parent.tag)
+		const expectedTags =
+			backlinksKnown && registry.events[parent.tag] !== undefined
+				? backlinkTagMismatch(registry, event.tag, key, parent.tag)
+				: undefined
 		if (expectedTags !== undefined) {
 			return Result.fail(
 				new InvalidBacklinkTag({

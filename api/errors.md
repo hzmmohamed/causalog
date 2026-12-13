@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-55 tags.
+54 tags.
 
 ## definition
 
@@ -35,7 +35,6 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `PathAgreementViolated` | defect | no | yes | 500 | internal-error | — | An event's path agreement resolved two paths to different events. | `src/StoreErrors.ts` (`.`) |
 | `PayloadNotCanonical` | expected | no | yes | 400 | tool-error | refused | A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6). | `src/EventHash.ts` (`./store`) |
 | `PersistedStorageError` | expected | yes | yes | 503 | tool-error | — | The underlying storage failed (connection, SQL, or a stored row that cannot be read). | `src/StoreErrors.ts` (`.`) |
-| `UnregisteredEventTag` | expected | no | yes | 400 | tool-error | refused | A replicated event's tag is not declared by this store's registry (`insertReplicatedEvent`, `replicateFromRemote`). | `src/StoreErrors.ts` (`./store`) |
 
 ## read
 

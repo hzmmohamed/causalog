@@ -1325,6 +1325,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** M · **depends on** EV01, SP01, T24 · **detail** [`architecture/evolution.md`](../architecture/evolution.md) §2
 - **Review round 2:** Reads the recorded `rev`; skew rules use the fingerprint the hub recorded for the device, never the one it claims (R2B-08, R2B-13).
+- **First half done in PR125** ([#158](https://github.com/hzmmohamed/causalog/pull/158)): `checkReplicated` keeps an event of an unknown tag or a newer recorded `rev` (canonical form, re-hash and parents still checked; backlink tags it cannot know left unchecked, a known child of an unknown-tag parent included); `UnregisteredEventTag` removed. Every store stores it encoded; reads skip and report it; `SyncServer` serves it as stored (FetchEvent, FetchByFilter) and accepts a chain naming it as a parent; it decodes once the registry learns the tag, over the same data. Postgres's filter compiler no longer crashes on an undeclared tag. Conformance: `unknownTagContract.ts` (with `runConformance`'s new `reopen`); `StoreLaws.evolution` gains the unknown-tag case; rule 3's `onExcessProperty: "error"` gets its test. The second half (fingerprints in the handshake, deprecation) is PR144.
 
 #### EV03. The evolution law across two replicas
 

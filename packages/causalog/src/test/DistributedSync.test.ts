@@ -148,6 +148,83 @@ describe("Distributed Sync — In-Memory Stores", () => {
 		)
 	})
 
+	// ─── Unknown tags kept and served (EV02, evolution.md §2 rule 2) ───
+
+	describe("SyncServer and an event of a tag this registry does not know", () => {
+		/** An event a newer build wrote: `ShelfAdded` is not in `libraryRegistry`. */
+		const shelfAt = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
+		const shelf: FetchEventResponse = {
+			id: toWireEventId(hashEvent({ tag: "ShelfAdded", payload: { name: "north" }, occurredAt: shelfAt, backlinks: {} })),
+			tag: "ShelfAdded",
+			payload: { name: "north" },
+			backlinks: {},
+			occurredAt: shelfAt,
+			persistedAt: shelfAt,
+			rev: 2,
+		}
+
+		nodeTest(
+			"FetchEvent serves it as stored",
+			Effect.gen(function* () {
+				yield* (yield* SyncInbox).insertReplicatedEvent(shelf)
+				const served = yield* (yield* SyncServer).fetchEvent({ eventId: shelf.id })
+				expect({ ...served, occurredAt: DateTime.toEpochMillis(served.occurredAt) }).toMatchObject({
+					id: shelf.id,
+					tag: "ShelfAdded",
+					payload: { name: "north" },
+					backlinks: {},
+					occurredAt: DateTime.toEpochMillis(shelfAt),
+					rev: 2,
+				})
+			})
+		)
+
+		nodeTest(
+			"FetchByFilter naming its tag serves it as stored",
+			Effect.gen(function* () {
+				yield* (yield* SyncInbox).insertReplicatedEvent(shelf)
+				const page = yield* (yield* SyncServer).fetchByFilter({
+					filters: [{ eventTag: "ShelfAdded", payloadPredicate: true, tracesTo: {} }],
+					limit: 10,
+				})
+				expect({
+					totalCount: page.totalCount,
+					events: page.events.map((e) => [e.id, e.tag, e.payload, e.rev]),
+				}).toEqual({ totalCount: 1, events: [[shelf.id, "ShelfAdded", { name: "north" }, 2]] })
+			})
+		)
+
+		nodeTest(
+			"a pushed chain may name it as an external parent",
+			Effect.gen(function* () {
+				const store = yield* EventStore
+				yield* (yield* SyncInbox).insertReplicatedEvent(shelf)
+				const { ids } = yield* store.append(
+					DraftEventChain.create(libraryRegistry).add("member", {
+						tag: "MemberRegistered",
+						payload: MARY,
+						backlinks: {},
+					})
+				)
+				// A newer build let a loan's `book` be a shelf; this one holds the
+				// shelf without reading it, and stores the loan.
+				const occurredAt = DateTime.makeUnsafe("2026-01-02T00:00:00Z")
+				const backlinks = { book: shelf.id, member: toWireEventId(ids.member) }
+				const loanId = toWireEventId(hashEvent({ tag: "BookLoaned", payload: {}, occurredAt, backlinks }))
+				const chain = S.decodeSync(EventChainSchema)({
+					chainId: crypto.randomUUID(),
+					deviceId: "newer-device",
+					createdAt: DateTime.formatIso(occurredAt),
+					events: [{ id: loanId, tag: "BookLoaned", payload: {}, backlinks, occurredAt: DateTime.formatIso(occurredAt) }],
+				})
+				const [result] = yield* (yield* SyncServer).processBatch({ chains: [chain], deviceId: "newer-device" })
+				expect(Result.isSuccess(result!.result)).toBe(true)
+				const loan = yield* store.getById(loanId as never)
+				expect([...loan.ancestors].sort()).toEqual([shelf.id, ids.member].sort())
+			})
+		)
+	})
+
 	// ─── Replication: Store A → Store B ───────────────────────────────
 
 	describe("cross-store replication", () => {

@@ -27,7 +27,8 @@
  * - {@link evolution}: a history written under registry revision n reads
  *   under n+1, every payload decoding and every backlink of the current view
  *   (those `addBacklink` derives at read time too) inside the event's
- *   ancestor closure.
+ *   ancestor closure; and a store whose registry lacks one of its tags keeps
+ *   every event, those of the unknown tag encoded (`evolution.md` §2 rule 2).
  * - {@link pruning}: deleting any set the store accepts never turns a refused
  *   check into an allowed one (T50: a negating event is not deleted while
  *   what it negates stays).
@@ -1071,7 +1072,22 @@ export interface EvolutionCoverage {
 	readonly events: number
 	/** Backlinks the later revision added and derived at read time (present ones). */
 	readonly migrated: number
+	/** Events of a tag the store's registry did not know, kept encoded. */
+	readonly unknownKept: number
 }
+
+/** Whether any tag of `registry` other than `tag` backlinks to `tag`. */
+const isTargeted = (registry: SealedEventRegistry, tag: string): boolean =>
+	Object.entries(registry.events).some(
+		([name, definition]) =>
+			name !== tag && Object.values(definition.backlinks).some((backlink) => backlinkTargets(backlink).includes(tag))
+	)
+
+/** `registry` without `tag`: a build that has not learned it. */
+const withoutTag = (registry: SealedEventRegistry, tag: string): SealedEventRegistry => ({
+	...registry,
+	events: Object.fromEntries(Object.entries(registry.events).filter(([name]) => name !== tag)),
+})
 
 /** The ids a node's `parents` names, by key (a required key, an `Option`, or a list). */
 const backlinkIds = (value: unknown): ReadonlyArray<string> =>
@@ -1091,7 +1107,14 @@ const backlinkIds = (value: unknown): ReadonlyArray<string> =>
  * `after` each give every event, every payload decoding, the stored bytes and
  * closures as written; and every backlink of the current view
  * (`parents`, the keys `addBacklink` added derived at read time)
- * names an event inside that event's ancestor closure. Returns what it covered.
+ * names an event inside that event's ancestor closure.
+ *
+ * Then rule 2 of `evolution.md` §2, a device that has not learned a tag: the
+ * same events stored in a fresh store of `after` without one of the plan's
+ * tags (the first, in plan order, that no other tag of `after` backlinks to,
+ * so the narrowed registry is one a build could have) are all held, as
+ * written, those of the unknown tag encoded; and a read of the tags it knows
+ * decodes every other event. Returns what it covered.
  */
 export const evolution = <R>(
 	before: SealedEventRegistry,
@@ -1177,7 +1200,66 @@ export const evolution = <R>(
 			}
 			return { events: read.length, migrated }
 		}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
-	)
+	).pipe(Effect.flatMap((covered) => Effect.map(unknownTagKept(), (unknownKept) => ({ ...covered, unknownKept }))))
+
+	/** Rule 2: the history on a store whose registry lacks one of its tags. */
+	function unknownTagKept(): Effect.Effect<number, StoreLawViolation, R> {
+		const unknown = history.events.map((event) => event.tag).find((tag) => !isTargeted(after, tag))
+		if (unknown === undefined) return Effect.succeed(0)
+		const narrowed = withoutTag(after, unknown)
+		const knownTags = Object.keys(narrowed.events)
+		return onFreshStore(
+			narrowed,
+			layer,
+			Effect.gen(function* () {
+				const store = yield* EventStore
+				const inbox = yield* SyncInbox
+				for (const [i, event] of history.events.entries()) {
+					const result = yield* Effect.result(
+						inbox.insertReplicatedEvent({
+							id: event.id as never,
+							tag: event.tag,
+							payload: event.encodedPayload,
+							occurredAt: event.occurredAt,
+							persistedAt: event.occurredAt,
+							backlinks: { ...event.backlinks } as never,
+							rev: event.rev,
+						})
+					)
+					if (result._tag === "Failure") {
+						return yield* violation(
+							`a store without ${unknown} refused event ${i} (${event.tag}) instead of keeping it: ${describeFailure(result.failure)}`
+						)
+					}
+				}
+				// Read as stored by every tag, the unknown one included: what was written.
+				const diff = differ(yield* snapshot(after), want)
+				if (diff !== undefined) return yield* violation(`a store without ${unknown}: ${diff}`)
+				const reports: Array<string> = []
+				const read =
+					knownTags.length === 0
+						? []
+						: Array.from(
+								yield* store
+									.query(tagFilter(narrowed, knownTags), {
+										onUndecodable: (e) => Effect.sync(() => void reports.push(`${e.eventId} (${e.tag}): ${e.reason}`)),
+									})
+									.pipe(
+										Effect.flatMap(Stream.runCollect),
+										Effect.mapError((e) => violation(`a store without ${unknown}: reading failed: ${describeFailure(e)}`))
+									)
+							)
+				const wantKnown = want.filter((e) => e.tag !== unknown).map((e) => e.id)
+				const gotKnown = read.map((e) => String(e.id)).sort()
+				if (reports.length > 0 || canonical(gotKnown) !== canonical(wantKnown)) {
+					return yield* violation(
+						`a store without ${unknown}: a read of the known tags gave ${JSON.stringify(gotKnown)}, expected ${JSON.stringify(wantKnown)}; undecodable: ${JSON.stringify(reports)}`
+					)
+				}
+				return want.length - wantKnown.length
+			}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+		)
+	}
 }
 
 // ============================================================================
@@ -1338,6 +1420,8 @@ export interface Tally {
 	/** Evolution law: events read under the later revision, and backlinks derived at read time. */
 	evolved: number
 	migrated: number
+	/** Evolution law: events of a tag the store did not know, kept encoded. */
+	unknownKept: number
 	/** Pruning law: deletions tried, accepted, and refused as `NEGATES_HELD`. */
 	deletions: number
 	pruned: number
@@ -1361,6 +1445,7 @@ export const emptyTally = (): Tally => ({
 	live: 0,
 	evolved: 0,
 	migrated: 0,
+	unknownKept: 0,
 	deletions: 0,
 	pruned: 0,
 	negatesHeld: 0,
@@ -1406,6 +1491,7 @@ export const record = (
 	if (more.evolution !== undefined) {
 		tally.evolved += more.evolution.events
 		tally.migrated += more.evolution.migrated
+		tally.unknownKept += more.evolution.unknownKept
 	}
 	if (more.pruning !== undefined) {
 		tally.deletions += more.pruning.attempts
@@ -1438,7 +1524,7 @@ export const describeTally = (name: string, tally: Tally, options: Orders.Choose
 		lines.push(`  positions: ${tally.resumes} subscriptions resumed, ${tally.live} of them before the tail arrived`)
 	}
 	if (tally.evolved > 0) {
-		lines.push(`  evolution: ${tally.evolved} events read under revision n+1, ${tally.migrated} backlinks derived at read time`)
+		lines.push(`  evolution: ${tally.evolved} events read under revision n+1, ${tally.migrated} backlinks derived at read time, ${tally.unknownKept} events of an unknown tag kept`)
 	}
 	if (tally.deletions > 0) {
 		lines.push(`  pruning: ${tally.deletions} deletions tried, ${tally.pruned} accepted, ${tally.negatesHeld} refused as NEGATES_HELD`)

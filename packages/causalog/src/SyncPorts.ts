@@ -434,12 +434,15 @@ export class SyncInbox extends Context.Service<
 		 * storing nothing, with `PayloadNotCanonical` when the event breaks the
 		 * canonical-form rules (`docs/spec/event-id.md` §6),
 		 * `ContentAddressMismatch` when its content does not hash to its id,
-		 * `UnregisteredEventTag` when the registry does not declare its tag,
 		 * `MissingCausalParent` when a parent is not held, and
 		 * `InvalidBacklinkTag` when a parent's tag is not one the registry
 		 * declares for that backlink key; these checks run before the "already
 		 * held" shortcut. The event's ancestors are derived from its parents,
-		 * never taken from the sender.
+		 * never taken from the sender. An event of a tag the registry does not
+		 * declare, or of a recorded `rev` newer than it knows, is stored
+		 * encoded: reads skip it and report it (`UNKNOWN_TAG`,
+		 * `NEWER_REVISION`), sync serves it as stored
+		 * (`docs/architecture/evolution.md` §2 rule 2).
 		 */
 		readonly insertReplicatedEvent: (
 			event: FetchEventResponse

@@ -133,9 +133,6 @@ export const ErrorCatalogue = {
 		"A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6).",
 		{ sync: "refused" },
 	),
-	UnregisteredEventTag: expected("append", 400, "A replicated event's tag is not declared by this store's registry (`insertReplicatedEvent`, `replicateFromRemote`).", {
-		sync: "refused",
-	}),
 
 	// read
 	EventNotFoundError: expected("read", 404, "No event with the requested id (or the target is masked)."),

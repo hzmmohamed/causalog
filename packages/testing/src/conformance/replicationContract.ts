@@ -1,9 +1,10 @@
 /**
  * Replication (T19): `replicateFromRemote` and `insertReplicatedEvent` behave
  * the same on every store, through `src/Replication.ts`. A replicated event is
- * re-hashed, its tag must be registered and its parents stored with declared
- * tags, all before the "already held" shortcut; `replicateFromRemote` fetches
- * parents first and derives each closure locally.
+ * re-hashed and its parents must be stored with declared tags, all before the
+ * "already held" shortcut (an unknown tag is kept: `unknownTagContract.ts`);
+ * `replicateFromRemote` fetches parents first and derives each closure
+ * locally.
  */
 import { EventStore, Registry } from "causalog"
 import { EventStoreReader, hashEvent } from "causalog/store"
@@ -105,20 +106,6 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						expect(error._tag).toBe("ContentAddressMismatch")
 						// A held event re-sent intact is still a no-op.
 						yield* inbox.insertReplicatedEvent(root)
-					})
-				)
-			)
-
-			it.effect("refuses an event whose tag the registry does not declare", () =>
-				run(
-					Effect.gen(function* () {
-						const inbox = yield* SyncInbox
-						const unknown = remoteEvent("Unknown", { name: "u" }, {})
-						const error = yield* inbox.insertReplicatedEvent(unknown).pipe(Effect.flip)
-						expect(error._tag).toBe("UnregisteredEventTag")
-						if (error._tag === "UnregisteredEventTag") {
-							expect(error).toMatchObject({ id: unknown.id, tag: "Unknown" })
-						}
 					})
 				)
 			)

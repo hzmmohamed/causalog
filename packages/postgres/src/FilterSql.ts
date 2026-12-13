@@ -96,7 +96,10 @@ export const makePostgresFilterCompiler = (
 	const typeMapOf = (tag: string): FieldTypeMap => {
 		const cached = typeMaps.get(tag)
 		if (cached !== undefined) return cached
-		const typeMap = introspectSchema(registry.events[tag]!.payload)
+		// A tag this registry does not declare (a row a newer build wrote, kept
+		// encoded: `evolution.md` §2 rule 2) has no payload fields to type.
+		const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[tag]
+		const typeMap: FieldTypeMap = definition === undefined ? new Map() : introspectSchema(definition.payload)
 		typeMaps.set(tag, typeMap)
 		return typeMap
 	}

@@ -195,23 +195,6 @@ export class ContentAddressMismatch extends Schema.TaggedError<ContentAddressMis
 	}
 }
 
-/**
- * A replicated event (`insertReplicatedEvent`, `replicateFromRemote`) whose
- * tag this store's registry does not declare. The store refuses it rather
- * than hold an event no read can decode (T19).
- */
-export class UnregisteredEventTag extends Schema.TaggedError<UnregisteredEventTag>()(
-	"UnregisteredEventTag",
-	{
-		id: Schema.String,
-		tag: Schema.String,
-	}
-) {
-	get message() {
-		return `Replicated event ${this.id} has tag ${this.tag}, which the registry does not declare`
-	}
-}
-
 export class PathAgreementViolated extends Data.TaggedError("PathAgreementViolated")<{
 	readonly violations: ReadonlyArray<{
 		readonly eventTag: string
