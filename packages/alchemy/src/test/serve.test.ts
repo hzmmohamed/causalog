@@ -33,7 +33,11 @@ const RegisterPackage = Command.make("RegisterPackage", {
 	emits: ["PackageRegistered"],
 	handle: (input, chain) =>
 		Effect.map(Effect.service(Courier), (courier) =>
-			chain.add("pkg", { tag: "PackageRegistered", payload: { ref: input.ref, by: courier.name }, backlinks: {} })
+			chain.add("pkg", {
+				tag: "PackageRegistered",
+				payload: { ref: input.ref, by: courier.kind === "person" ? courier.app.name : courier.kind },
+				backlinks: {},
+			})
 		),
 })
 
@@ -54,7 +58,7 @@ const CompanyApi = Api.make(company, { expose: { commands: [RegisterPackage], qu
 /** The Worker adapter: the courier from a header, and the host the Worker request reached. */
 const courierFromRequest: WorkerRequestContext<Actor.Identifier> = ({ headers, request }) =>
 	Effect.succeed(
-		Context.make(Courier, { name: `${headers["x-courier"] ?? "nobody"}@${new URL(request.originalUrl).host}` })
+		Context.make(Courier, Actor.test({ name: `${headers["x-courier"] ?? "nobody"}@${new URL(request.originalUrl).host}` }))
 	)
 
 /** A fresh in-memory store's services, built once: what a request's `fetch` is given. */

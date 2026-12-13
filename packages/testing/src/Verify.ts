@@ -64,7 +64,8 @@
  *
  * @module
  */
-import { Data, Effect, Schema } from "effect"
+import { Data, Effect, Option, Schema } from "effect"
+import { Actor } from "causalog"
 import * as fc from "fast-check"
 import { Memory } from "causalog/memory"
 
@@ -109,10 +110,15 @@ export interface QueryOptions {
 }
 
 export interface ModelOptions {
-	/** Runs on the empty store before every sequence, on every replica (seed events, say). */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/** Runs on the empty store before every sequence, on every replica (seed events, say), as {@link actor}. */
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
 	/** The store command footprints are probed over (default `setup`'s): one holding what every event-id input names. */
-	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore>
+	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
+	/**
+	 * The actor the setups and every checked command run as (I02). Default: the actor the caller provides, else
+	 * the system actor `"causalog/verify"`.
+	 */
+	readonly actor?: Actor.Value<any>
 	/** Per command name: how its inputs are formed (`Explore.CommandInputs`). */
 	readonly inputs?: Readonly<Record<string, Explore.CommandInputs>>
 	/** The exhaustive search (default depth 3, staleness 1, budget 10 000). */
@@ -238,7 +244,7 @@ const counterexamplesOf = (
 	model: Model.Model,
 	report: Rules.RulesReport,
 	section: Counterexample["section"],
-	options: ModelOptions
+	options: ModelOptionsAs
 ): Effect.Effect<ReadonlyArray<Counterexample>> =>
 	Effect.forEach(
 		report.results.flatMap((result) => (result.verdict._tag === "Broken" ? [{ rule: result.rule, example: result.verdict.counterexample }] : [])),
@@ -354,6 +360,22 @@ const storeLaws = (registry: Model.Model["registry"], store: Store, options: Mod
  * {@link VerifyFailed}, carrying the same report, otherwise.
  */
 export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Effect<ModelReport, VerifyFailed> =>
+	Effect.flatMap(Effect.serviceOption(Actor.Any), (provided) => {
+		const { actor, setup, probeSetup, ...rest } = options
+		const asActor = Actor.provide(actor ?? Option.getOrElse(provided, () => Actor.system("causalog/verify")))
+		return modelAs(model, {
+			...rest,
+			...(setup === undefined ? {} : { setup: asActor(setup) }),
+			...(probeSetup === undefined ? {} : { probeSetup: asActor(probeSetup) }),
+		}).pipe(asActor)
+	})
+
+type ModelOptionsAs = Omit<ModelOptions, "setup" | "probeSetup" | "actor"> & {
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore>
+}
+
+const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<ModelReport, VerifyFailed> =>
 	Effect.gen(function* () {
 		const depth = options.commands?.depth ?? 3
 		const staleness = options.commands?.staleness ?? 1

@@ -1,6 +1,6 @@
 // docs-site/guide/events.md: the registry of `src/events.ts`, its domains and identity modes, and an event recorded and read back.
 import { Effect } from "effect"
-import { Commands, EventStore } from "causalog"
+import { Actor, Commands, EventStore } from "causalog"
 import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
@@ -31,7 +31,7 @@ describe("events", () => {
 				const store = yield* EventStore
 				const event = yield* store.getById(ids.bookAdded)
 				return (event.payload as { readonly title: string }).title
-			}).pipe(Effect.provide(Memory.layer(library)))
+			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 		)
 		expect(title).toBe("Seeing Like a State")
 	})

@@ -2,11 +2,11 @@
  * What `Verify.model` checks the company with (`test/verify.test.ts`), and the model the demo's last step breaks
  * on purpose. Nothing here needs Node: the demo runs `Verify.model` in the browser, on the memory store.
  */
-import { Commands, Model, Rule } from "causalog"
+import { Actor, Commands, Model, Rule } from "causalog"
 import { Effect, Result } from "effect"
 import { Verify } from "@causalog/testing"
 
-import { CasesAboutScan, company, Courier, makeOpenCase, openCases, queries } from "./Company.ts"
+import { CasesAboutScan, company, courier, makeOpenCase, openCases, queries } from "./Company.ts"
 import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ResolveCase, ScanPackage, ShiftStarted } from "./Company.ts"
 import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.ts"
 
@@ -21,7 +21,7 @@ export const setup = Effect.gen(function* () {
 	const assignment = (yield* Commands.run(AssignPackage, { package: pkg, courier: amira })).ids.assignment
 	const shift = (yield* Commands.run(ShiftStarted, { courier: amira, day: "2026-12-12", everySeconds: 30 })).ids.shiftStarted
 	return (yield* Commands.run(ScanPackage, { assignment, shift, at: "Heliopolis hub" })).ids.scan
-}).pipe(Effect.provideService(Courier, { name: "Amira" }), Effect.orDie)
+}).pipe(Actor.provide(courier("Amira")), Effect.orDie)
 
 /** The setup and an open case, so ResolveCase, whose input names a case, is probed too. */
 export const probeSetup = Effect.gen(function* () {
@@ -71,7 +71,7 @@ export const OfflineCases = Model.make("Company", {
 
 /** `Verify.model` over `model` with {@link verifyOptions}; the courier who scans in a checked sequence is Amira. */
 export const verify = (model: typeof OfflineCases) =>
-	Verify.model(model, verifyOptions).pipe(Effect.provideService(Courier, { name: "Amira" }))
+	Verify.model(model, verifyOptions).pipe(Actor.provide(courier("Amira")))
 
 /** {@link verify} as a promise for the demo: whether it passed, and the report either way. */
 export const runVerify = async (model: typeof OfflineCases) => {

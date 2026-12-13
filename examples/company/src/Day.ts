@@ -8,7 +8,8 @@
 import { Clock, Effect } from "effect"
 import { Api } from "@causalog/api"
 
-import { CompanyApi, Courier } from "./Company.ts"
+import { CompanyApi, courier } from "./Company.ts"
+import { Actor } from "causalog"
 import type { CommandName } from "causalog"
 import type { Company } from "./Company.ts"
 
@@ -200,7 +201,7 @@ export const runCall = (call: Call, ids: Ids) => {
 	) => Effect.Effect<CommandResult, unknown, Api.Requirements<typeof CompanyApi>>
 	return procedure(call.input(ids)).pipe(
 		atTime(call.at),
-		Effect.provideService(Courier, { name: call.courier ?? "unknown" })
+		Actor.provide(courier(call.courier))
 	)
 }
 

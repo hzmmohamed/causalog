@@ -9,7 +9,9 @@
  * by name, `all` in chain order, `appended` what this call stored, the
  * `position` and the `reply`) and fails with its refusal
  * (`RequirementFailed`, `OptimisticLockError`, an input that does not decode)
- * or an infrastructure error, all typed. A command's own `execute` keeps the
+ * or an infrastructure error, all typed. It always requires the `Actor`
+ * (I02): there is no implicit anonymous, so running a command without an
+ * actor does not compile, whether or not its `handle` reads it. A command's own `execute` keeps the
  * refusal as a success value (`Result`) for the Api and its traces, where a
  * refusal is an answer, not an error; `run` is what application code calls.
  *
@@ -25,6 +27,7 @@ import type {
 	CommandSuccess,
 } from "./CommandBuilder.js"
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
+import type * as Actor from "./Actor.js"
 import type { EventStore } from "./EventStore.js"
 
 /** What `run` succeeds with for the command `D`: its chain's ids, position and reply. */
@@ -39,8 +42,8 @@ export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infe
 /**
  * Runs `command` with `input` (its encoded input, as a client sends it):
  * succeeds with what it appended, fails with its refusal or an
- * infrastructure error. It needs the store and the services the command's
- * `handle` reads.
+ * infrastructure error. It needs the store, the `Actor` and the services the
+ * command's `handle` reads.
  */
 export const run = <D extends AnyCommandDefinition>(
 	command: D,
@@ -48,7 +51,7 @@ export const run = <D extends AnyCommandDefinition>(
 ): Effect.Effect<
 	SuccessOf<D>,
 	CommandDomainError | CommandInfrastructureError,
-	EventStore | ServicesOf<D>
+	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
 	Effect.flatMap(command.execute(input), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)

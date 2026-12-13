@@ -80,8 +80,28 @@ export const company = Registry.define({
 /** The store's table: the stack's `Graph.StoreSchema` applies its schema (`alchemy.run.ts`, L07). */
 export const tableName = "company_events"
 
-/** Who scans a package: the courier, from the request (`src/Api.ts` reads it from a header). */
+/**
+ * Who scans a package: the courier, from the request (`src/Api.ts` reads it from a header). The actor is the
+ * library's value (I02); the company's own type, the courier's name, is its `app` field.
+ */
 export const Courier = Actor.Service<{ readonly name: string }>()
+
+/**
+ * The courier named `name`, as the request context builds it: a person whose account is the name, signed in on
+ * their phone; no name is the anonymous actor. (Until the `Authentication` port, the header is trusted.)
+ */
+export const courier = (name: string | undefined): Actor.Value<{ readonly name: string }> =>
+	name === undefined
+		? Actor.anonymous
+		: Actor.make({
+				principals: { account: name },
+				authentication: { method: "DEVICE_KEY", strength: "SINGLE", at: DateTime.nowUnsafe() },
+				app: { name },
+			})
+
+/** The name a scan records: the courier's, or "unknown" for an actor that is not a courier. */
+export const courierName = (actor: Actor.Value<{ readonly name: string }>): string =>
+	actor.kind === "person" || actor.kind === "break-glass" ? actor.app.name : "unknown"
 
 const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(company)
 
@@ -262,10 +282,10 @@ export const ScanPackage = Command.make("ScanPackage", {
 	input: { assignment: Id.existing("PackageAssigned"), shift: Id.existing("ShiftStarted"), at: S.String },
 	emits: ["PackageScanned"],
 	handle: (input, chain) =>
-		Effect.map(Effect.service(Courier), (courier) =>
+		Effect.map(Effect.service(Courier), (actor) =>
 			chain.add("scan", {
 				tag: "PackageScanned",
-				payload: { at: input.at, by: courier.name },
+				payload: { at: input.at, by: courierName(actor) },
 				backlinks: { assignment: input.assignment, shift: input.shift },
 			})
 		),

@@ -4,10 +4,10 @@
 	"@causalog/kv": 9,
 	"@causalog/postgres": 13,
 	"@causalog/sqlite": 2,
-	"@causalog/testing": 36,
+	"@causalog/testing": 37,
 	"causalog": {
-		"total": 156,
-		".": 40,
+		"total": 157,
+		".": 41,
 		"./store": 115
 	},
 	"json-logic-effect": 16

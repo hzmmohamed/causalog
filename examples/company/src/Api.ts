@@ -12,14 +12,14 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Context, Effect } from "effect"
 import * as GraphCloudflare from "@causalog/alchemy/Cloudflare"
-import { CompanyApi, company, Courier, tableName } from "./Company.ts"
+import { CompanyApi, company, Courier, courier, tableName } from "./Company.ts"
 import { CompanyDb } from "./Db.ts"
 
 import type { Actor } from "causalog"
 
-/** The Worker's request context: the courier, by the header a client sends (authentication is 0.2). */
+/** The Worker's request context: the courier, by the header a client sends (the `Authentication` port is PR136). */
 const courierFromHeader: GraphCloudflare.WorkerRequestContext<Actor.Identifier> = ({ headers }) =>
-	Effect.succeed(Context.make(Courier, { name: headers["x-courier"] ?? "unknown" }))
+	Effect.succeed(Context.make(Courier, courier(headers["x-courier"])))
 
 export default class Api extends Cloudflare.Worker<Api>()(
 	"Api",

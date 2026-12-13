@@ -37,4 +37,5 @@ export {
 } from "./differential.js"
 export { BOOK, libraryRegistry, MARY, seedLibrary, type LibraryRegistry } from "./libraryRegistry.js"
 export * as Story from "./Story.js"
+export { testActor } from "./testActor.js"
 export * as Verify from "./Verify.js"

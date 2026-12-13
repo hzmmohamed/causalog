@@ -87,14 +87,14 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 							const actor = yield* AppActor
 							return {
 								chain: chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
-								reply: actor.userId,
+								reply: actor.kind === "person" ? actor.app.userId : actor.kind,
 							}
 						}),
 				})
 
 				const result = yield* cmd
 					.execute({})
-					.pipe(Effect.provideService(AppActor, { userId: "user-123" }))
+					.pipe(Actor.provide(Actor.test({ userId: "user-123" })))
 				expect(result._tag).toBe("Success")
 				if (result._tag !== "Success") return
 				expect(result.success.reply).toBe("user-123")
