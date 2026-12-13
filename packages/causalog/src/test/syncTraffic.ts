@@ -18,6 +18,7 @@ import { Rpc, RpcClient, RpcMiddleware, RpcTest } from "effect/rpc"
 import { Effect, Exit, Layer, Schema } from "effect"
 
 import { Memory } from "../memory.js"
+import { parseProtocolHeader, SYNC_PROTOCOL_HEADER } from "../SyncProtocol.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
 import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolMiddleware } from "../SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncHubInstance } from "../SyncRpcServer.js"
@@ -124,6 +125,29 @@ export const record = (protocolVersion: number, description: string, steps: Read
 
 /** Sends a recorded session's requests, decoded by the current code, to a fresh hub; returns its answers. */
 export const replay = (session: Session): Effect.Effect<ReadonlyArray<Exchange>> => runSteps(session.exchanges)
+
+/**
+ * The protocol version an exchange's request names: `Handshake`'s body, every
+ * other RPC's header; `undefined` when it names none.
+ */
+export const requestedVersion = (exchange: Pick<Exchange, "rpc" | "headers" | "request">): number | undefined => {
+	if (exchange.rpc === "Handshake") {
+		const body = exchange.request as { readonly protocolVersion?: unknown }
+		return typeof body.protocolVersion === "number" ? body.protocolVersion : undefined
+	}
+	return parseProtocolHeader(exchange.headers[SYNC_PROTOCOL_HEADER])
+}
+
+/**
+ * Whether a replayed answer must equal the recorded one: not when the request
+ * names a version newer than its session's. That request was answered by the
+ * window of the hub that recorded it (refused as too new) and is answered by
+ * today's window; it is not traffic of the session's version.
+ */
+export const answerIsFixed = (session: Pick<Session, "protocolVersion">, exchange: Exchange): boolean => {
+	const version = requestedVersion(exchange)
+	return version === undefined || version <= session.protocolVersion
+}
 
 /** Fields that differ between two runs of the same session: the hub's clock and instance. */
 const VOLATILE = new Set(["serverTime", "persistedAt", "originalAckTime", "hubInstance"])

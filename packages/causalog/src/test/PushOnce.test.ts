@@ -26,7 +26,33 @@ const rejectingSender = Layer.succeed(Sender, {
 		Effect.fail(new ChainValidationError({ chainId: request.chain.chainId, message: "refused" })),
 	submitBatch: (chains) =>
 		Effect.succeed(
-			chains.map((chain) => new ChainValidationError({ chainId: chain.chainId, message: "refused" }))
+			chains.map((chain) => ({
+				chainId: chain.chainId,
+				verdicts: chain.events.map((e) => ({ eventId: e.id, verdict: "refused" as const })),
+				error: new ChainValidationError({ chainId: chain.chainId, message: "refused" }),
+			}))
+		),
+})
+
+/** Admits the first chain sent and refuses the others, answering in reverse order. */
+const firstOnlySender = Layer.succeed(Sender, {
+	submit: () => Effect.die("unused"),
+	submitBatch: (chains) =>
+		Effect.succeed(
+			chains
+				.map((chain, i) =>
+					i === 0
+						? {
+								chainId: chain.chainId,
+								verdicts: chain.events.map((e) => ({ eventId: e.id, verdict: "admitted" as const })),
+							}
+						: {
+								chainId: chain.chainId,
+								verdicts: chain.events.map((e) => ({ eventId: e.id, verdict: "refused" as const })),
+								error: new ChainValidationError({ chainId: chain.chainId, message: "refused" }),
+							}
+				)
+				.reverse()
 		),
 })
 
@@ -49,6 +75,31 @@ describe("pushOnce", () => {
 		}).pipe(
 			Effect.provide(
 				Layer.mergeAll(PushSchedulerLive("device-1"), rejectingSender).pipe(
+					Layer.provideMerge(Memory.layer(registry))
+				)
+			)
+		)
+	)
+
+	it.effect("pairs the hub's replies with the chains by chainId, not by position", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			for (const text of ["first", "second"]) {
+				yield* store.append(
+					DraftEventChain.create(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} })
+				)
+			}
+			const [first] = yield* pendingEvents
+
+			const cycle = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
+
+			expect(cycle).toMatchObject({ _tag: "Sent", chains: 2, acked: 1, rejectedChains: 1 })
+			const pending = yield* pendingEvents
+			expect(pending).toHaveLength(1)
+			expect(pending[0]?.id).not.toBe(first?.id)
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(PushSchedulerLive("device-1"), firstOnlySender).pipe(
 					Layer.provideMerge(Memory.layer(registry))
 				)
 			)

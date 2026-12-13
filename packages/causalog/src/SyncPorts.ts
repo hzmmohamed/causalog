@@ -102,8 +102,10 @@ export class PendingDependencyError extends S.TaggedError<PendingDependencyError
 /**
  * Chain was already processed (idempotent handling).
  *
- * This is not strictly an error - it indicates the chain was already
- * successfully processed. The client should treat this as success.
+ * Version 1 of the protocol only: a version 2 hub acknowledges a resent chain
+ * (its events' verdicts are `admitted`) and answers this only to a version 1
+ * device, whose chain's events it already held. Not a refusal: the chain is
+ * stored.
  */
 export class DuplicateChainError extends S.TaggedError<DuplicateChainError>()(
 	"DuplicateChainError",
@@ -162,7 +164,8 @@ export class ChainTooLargeError extends S.TaggedError<ChainTooLargeError>()("Cha
 }) {}
 
 /**
- * Union of all sync error types.
+ * Union of all sync error types: the hub's chain errors of either version in
+ * the window, and the device's own {@link ChainTooLargeError}.
  */
 export type SyncError =
 	| ChainValidationError
@@ -176,7 +179,9 @@ export type SyncError =
 	| ChainTooLargeError
 
 /**
- * Schema for decoding any SyncError from wire format.
+ * Schema for decoding a version 1 chain error from wire format. Not
+ * `ChainTooLargeError`: that is the device's verdict, never sent by a hub.
+ * Version 2's chain errors are `ChainErrorSchema` (`SyncProtocol.ts`).
  */
 export const SyncErrorSchema = S.Union([
 	ChainValidationError,
@@ -187,7 +192,6 @@ export const SyncErrorSchema = S.Union([
 	SyncPersistenceError,
 	AuthorizationError,
 	EventNotFoundInRemoteError,
-	ChainTooLargeError,
 ])
 
 

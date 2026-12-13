@@ -16,7 +16,17 @@ import { EventChainSchema } from "./EventChain.js"
 import { EventIdSchema } from "./EventHash.js"
 import { ID_FORMAT_VERSION } from "./Migrations.js"
 import { describe as describeRegistry, fingerprint as registryFingerprint } from "./Registry.js"
-import { ChainValidationError, MissingParentError, SyncErrorSchema, SyncPersistenceError } from "./SyncPorts.js"
+import { Position } from "./Position.js"
+import {
+	AuthorizationError,
+	BacklinkTagMismatchError,
+	ChainValidationError,
+	EventNotFoundInRemoteError,
+	MissingParentError,
+	PendingDependencyError,
+	SyncErrorSchema,
+	SyncPersistenceError,
+} from "./SyncPorts.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { SyncError } from "./SyncPorts.js"
@@ -29,7 +39,7 @@ import type { SyncError } from "./SyncPorts.js"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 1
+export const PROTOCOL_VERSION = 2
 
 /**
  * The oldest protocol version a hub of this code still answers: the current and
@@ -273,11 +283,101 @@ export const SubmitBatchRequestSchema = S.Struct({
 export type SubmitBatchRequest = typeof SubmitBatchRequestSchema.Type
 
 // ============================================================================
-// Response Schemas
+// Response Schemas (version 2)
 // ============================================================================
 
 /**
- * Acknowledgment for a successfully persisted chain.
+ * What the hub did with one event of a pushed chain: `admitted` (stored),
+ * `quarantined` (held apart, not served; stored by a later version of the hub)
+ * or `refused` (not stored), with an optional reason.
+ */
+export const EventVerdictSchema = S.Struct({
+	eventId: EventIdSchema,
+	verdict: S.Literals(["admitted", "quarantined", "refused"]),
+	reason: S.optional(S.String),
+}).annotate({
+	identifier: "EventVerdict",
+	title: "Event Verdict",
+	description: "The hub's verdict on one pushed event: admitted, quarantined or refused",
+})
+
+export type EventVerdict = typeof EventVerdictSchema.Type
+
+/**
+ * A hub commit token: the hub store's position after it stored the chain's
+ * admitted events (the `CommitToken` shape of `Queries.ts`). The device keeps
+ * it in place of its local one for those events.
+ */
+export const HubCommitTokenSchema = S.Struct({
+	position: Position,
+}).annotate({
+	identifier: "HubCommitToken",
+	title: "Hub Commit Token",
+	description: "The hub store's position after the chain's admitted events",
+})
+
+export type HubCommitToken = typeof HubCommitTokenSchema.Type
+
+/**
+ * A chain error a version 2 hub answers (`docs/spec/sync-protocol.md` §9.2):
+ * `DuplicateChainError` is gone (a resent chain is acknowledged) and
+ * `ChainTooLargeError` is the device's own verdict, never on the wire.
+ */
+export const ChainErrorSchema = S.Union([
+	ChainValidationError,
+	MissingParentError,
+	BacklinkTagMismatchError,
+	PendingDependencyError,
+	SyncPersistenceError,
+	AuthorizationError,
+	EventNotFoundInRemoteError,
+])
+
+export type ChainError = typeof ChainErrorSchema.Type
+
+/**
+ * The hub's result for one chain of a batch (version 2): the chain's id, one
+ * verdict per event, the hub commit token when events were admitted, and the
+ * chain-level error when the chain was not stored. A chain refused for good
+ * has every event `refused` (reason: the error's tag); a chain the hub could
+ * not process now (a retryable error) has no verdicts: its events are neither
+ * admitted nor refused, and the device sends them again.
+ */
+export const ChainResultSchema = S.Struct({
+	chainId: S.String.check(S.isUUID()),
+	verdicts: S.Array(EventVerdictSchema),
+	token: S.optional(HubCommitTokenSchema),
+	error: S.optional(ChainErrorSchema),
+}).annotate({
+	identifier: "ChainResult",
+	title: "Chain Result",
+	description: "The hub's result for one chain: per-event verdicts, the hub commit token, or the chain's error",
+})
+
+export type ChainResult = typeof ChainResultSchema.Type
+
+/**
+ * Response to a batch submission (version 2): one result per chain, **in the
+ * request's order**, each naming its chain.
+ */
+export const SubmitBatchResponseV2Schema = S.Struct({
+	results: S.Array(ChainResultSchema),
+	serverTime: S.DateTimeUtcFromString,
+}).annotate({
+	identifier: "SubmitBatchResponse",
+	title: "Submit Batch Response",
+	description: "One result per chain of the batch, in the request's order",
+})
+
+export type SubmitBatchResponseV2 = typeof SubmitBatchResponseV2Schema.Type
+
+// ============================================================================
+// Version 1 response shapes (answered to version 1 devices, `docs/spec/sync-protocol.md` §13)
+// ============================================================================
+
+/**
+ * Version 1's acknowledgment of a stored chain. A version 2 hub answers it only
+ * to a version 1 device.
  */
 export const ChainAckSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
@@ -286,16 +386,14 @@ export const ChainAckSchema = S.Struct({
 	eventCount: S.Number,
 }).annotate({
 	identifier: "ChainAck",
-	title: "Chain Acknowledgment",
-	description: "Confirmation that a chain was successfully persisted",
+	title: "Chain Acknowledgment (v1)",
+	description: "Version 1: confirmation that a chain was persisted",
 })
 
 export type ChainAck = typeof ChainAckSchema.Type
 
-/**
- * Result of processing a single chain (either ACK or error).
- */
-export const ChainResultSchema = S.Union([
+/** Version 1's result of one chain: an `Ack`, or an `Error` with any version 1 chain error. */
+export const ChainResultV1Schema = S.Union([
 	S.Struct({
 		_tag: S.Literal("Ack"),
 		ack: ChainAckSchema,
@@ -305,26 +403,40 @@ export const ChainResultSchema = S.Union([
 		error: SyncErrorSchema,
 	}),
 ]).annotate({
-	identifier: "ChainResult",
-	title: "Chain Result",
-	description: "Result of processing a single chain submission",
+	identifier: "ChainResultV1",
+	title: "Chain Result (v1)",
+	description: "Version 1: the result of one chain, Ack or Error",
 })
 
-export type ChainResult = typeof ChainResultSchema.Type
+export type ChainResultV1 = typeof ChainResultV1Schema.Type
 
-/**
- * Response to a batch submission.
- */
-export const SubmitBatchResponseSchema = S.Struct({
-	results: S.Array(ChainResultSchema),
+/** Version 1's batch response: results in the hub's processing order. */
+export const SubmitBatchResponseV1Schema = S.Struct({
+	results: S.Array(ChainResultV1Schema),
 	serverTime: S.DateTimeUtcFromString,
 }).annotate({
-	identifier: "SubmitBatchResponse",
-	title: "Submit Batch Response",
-	description: "Response containing results for all chains in a batch",
+	identifier: "SubmitBatchResponseV1",
+	title: "Submit Batch Response (v1)",
+	description: "Version 1: one result per chain",
 })
 
+export type SubmitBatchResponseV1 = typeof SubmitBatchResponseV1Schema.Type
+
+/**
+ * What `SubmitBatch` answers: the version 2 shape, or the version 1 shape to a
+ * version 1 device (the hub answers the version the request names).
+ */
+export const SubmitBatchResponseSchema = S.Union([
+	SubmitBatchResponseV2Schema,
+	SubmitBatchResponseV1Schema,
+])
+
 export type SubmitBatchResponse = typeof SubmitBatchResponseSchema.Type
+
+/** Whether a `SubmitBatch` answer is in the version 2 shape. */
+export const isSubmitBatchResponseV2 = (
+	response: SubmitBatchResponse
+): response is SubmitBatchResponseV2 => response.results.every((r) => !("_tag" in r))
 
 // ============================================================================
 // FetchEvent Schemas
@@ -352,47 +464,8 @@ export type FetchEventRequest = typeof FetchEventRequestSchema.Type
 // eslint-disable-next-line @typescript-eslint/no-namespace -- companion namespace for type helpers/utilities
 export namespace SyncProtocol {
 	/**
-	 * Create a successful chain result.
-	 */
-	export const ack = (ack: ChainAck): ChainResult => ({
-		_tag: "Ack",
-		ack,
-	})
-
-	/**
-	 * Create a failed chain result.
-	 */
-	export const error = (error: SyncError): ChainResult => ({
-		_tag: "Error",
-		error,
-	})
-
-	/**
-	 * Check if a chain result is successful.
-	 */
-	export const isAck = (result: ChainResult): result is { _tag: "Ack"; ack: ChainAck } =>
-		result._tag === "Ack"
-
-	/**
-	 * Check if a chain result is an error.
-	 */
-	export const isError = (result: ChainResult): result is { _tag: "Error"; error: SyncError } =>
-		result._tag === "Error"
-
-	/**
-	 * Extract all successful ACKs from batch results.
-	 */
-	export const getAcks = (results: readonly ChainResult[]): ChainAck[] =>
-		results.filter(isAck).map((r) => r.ack)
-
-	/**
-	 * Extract all errors from batch results.
-	 */
-	export const getErrors = (results: readonly ChainResult[]): SyncError[] =>
-		results.filter(isError).map((r) => r.error)
-
-	/**
-	 * Check if an error is retryable.
+	 * Whether the device should send a chain again after this error: the hub's
+	 * own transient failure, or a dependency still in flight.
 	 */
 	export const isRetryable = (error: SyncError): boolean => {
 		switch (error._tag) {
@@ -410,71 +483,4 @@ export namespace SyncProtocol {
 				return false
 		}
 	}
-
-	/**
-	 * Get suggested retry delay for an error (in milliseconds).
-	 * Returns undefined for non-retryable errors.
-	 */
-	export const getRetryDelay = (error: SyncError): number | undefined => {
-		switch (error._tag) {
-			case "PendingDependencyError":
-				return error.retryAfterMs
-			case "SyncPersistenceError":
-				return error.retryable ? 1000 : undefined
-			default:
-				return undefined
-		}
-	}
 }
-
-// ============================================================================
-// Data Constructors (for convenience)
-// ============================================================================
-
-/**
- * Construct a ChainValidationError.
- */
-export const chainValidationError = (params: {
-	chainId: string
-	message: string
-	eventIndex?: number
-	eventId?: string
-	backlinkKey?: string
-}): ChainValidationError =>
-	new ChainValidationError({
-		chainId: params.chainId,
-		message: params.message,
-		eventIndex: params.eventIndex,
-		eventId: params.eventId === undefined ? undefined : EventIdSchema.make(params.eventId),
-		backlinkKey: params.backlinkKey,
-	})
-
-/**
- * Construct a MissingParentError.
- */
-export const missingParentError = (params: {
-	chainId: string
-	eventId: string
-	backlinkKey: string
-	missingParentId: string
-}): MissingParentError =>
-	new MissingParentError({
-		chainId: params.chainId,
-		eventId: EventIdSchema.make(params.eventId),
-		backlinkKey: params.backlinkKey,
-		missingParentId: EventIdSchema.make(params.missingParentId),
-	})
-
-/**
- * Construct a SyncPersistenceError.
- */
-export const syncPersistenceError = (params: {
-	chainId: string
-	message: string
-	retryable: boolean
-}): SyncPersistenceError =>
-	new SyncPersistenceError({
-		chainId: params.chainId,
-		message: params.message,
-		retryable: params.retryable,
-	})

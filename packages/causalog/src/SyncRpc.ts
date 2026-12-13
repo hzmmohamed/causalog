@@ -119,6 +119,10 @@ export class EventSyncRpcs extends RpcGroup.make(
 		error: PersistedStorageError,
 	}),
 
+	/**
+	 * Version 1 only (`docs/spec/sync-protocol.md` §13): removed in version 2,
+	 * answered to a version 1 device while version 1 is in the window.
+	 */
 	Rpc.make("IsProcessed", {
 		payload: { chainId: Schema.String.check(Schema.isUUID()) },
 		success: Schema.Struct({ processed: Schema.Boolean }),

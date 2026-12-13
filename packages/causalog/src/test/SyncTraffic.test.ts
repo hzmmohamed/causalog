@@ -26,6 +26,7 @@ import {
 import { EventSyncRpcs } from "../SyncRpc.js"
 import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
 import {
+	answerIsFixed,
 	decodeRequest,
 	decodeResponse,
 	record,
@@ -57,6 +58,14 @@ const loan = event("BookLoaned", {}, { book: book.id, member: member.id })
 const LIBRARY_CHAIN = "0190a000-0000-7000-8000-000000000001"
 const UNKNOWN_CHAIN = "0190a000-0000-7000-8000-0000000000ff"
 const libraryChain = { chainId: LIBRARY_CHAIN, deviceId: "phone-1", createdAt: iso, events: [member, book, loan] }
+const ROOTS_CHAIN = "0190a000-0000-7000-8000-000000000002"
+const LOAN_CHAIN = "0190a000-0000-7000-8000-000000000003"
+const FORGED_CHAIN = "0190a000-0000-7000-8000-000000000004"
+const rootsChain = { chainId: ROOTS_CHAIN, deviceId: "phone-1", createdAt: iso, events: [member, book] }
+const loanChain = { chainId: LOAN_CHAIN, deviceId: "phone-1", createdAt: iso, events: [loan] }
+/** An event whose id is not the hash of its content: refused. */
+const forged = { ...event("MemberRegistered", { name: "Eve" }, {}), id: event("MemberRegistered", { name: "Bob" }, {}).id }
+const forgedChain = { chainId: FORGED_CHAIN, deviceId: "phone-1", createdAt: iso, events: [forged] }
 
 const v = { [SYNC_PROTOCOL_HEADER]: String(PROTOCOL_VERSION) }
 const submitLibrary: Step = { rpc: "SubmitBatch", headers: v, request: { chains: [libraryChain], deviceId: "phone-1" } }
@@ -75,11 +84,23 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 		],
 	},
 	"submit-batch.json": {
-		description: "A chain of three events acknowledged, the same chain again (duplicate), and a batch without the version header",
+		description:
+			"A chain of three events acknowledged, the same chain again (acknowledged: its events admitted), and a batch without the version header",
 		steps: [
 			submitLibrary,
 			submitLibrary,
 			{ rpc: "SubmitBatch", headers: {}, request: { chains: [], deviceId: "phone-1" } },
+		],
+	},
+	"submit-batch-order.json": {
+		description:
+			"Results in the request's order: a chain listed before the chain it depends on, and a refused chain",
+		steps: [
+			{
+				rpc: "SubmitBatch",
+				headers: v,
+				request: { chains: [loanChain, rootsChain, forgedChain], deviceId: "phone-1" },
+			},
 		],
 	},
 	"fetch-event.json": {
@@ -109,7 +130,7 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 		],
 	},
 	"is-processed.json": {
-		description: "A chain the hub processed, and one it never saw",
+		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }",
 		steps: [
 			submitLibrary,
 			{ rpc: "IsProcessed", headers: v, request: { chainId: LIBRARY_CHAIN } },
@@ -165,8 +186,10 @@ describe("recorded sync traffic", () => {
 					expect(answers.map((x) => x.rpc)).toEqual(session.exchanges.map((x) => x.rpc))
 					for (const [i, answer] of answers.entries()) {
 						expect(() => decodeResponse(answer)).not.toThrow()
+						const recorded = session.exchanges[i]!
+						if (!answerIsFixed(session, recorded)) continue
 						expect(stable(answer.response), `${file} exchange ${i} (${answer.rpc})`).toEqual(
-							stable(session.exchanges[i]!.response)
+							stable(recorded.response)
 						)
 					}
 				})

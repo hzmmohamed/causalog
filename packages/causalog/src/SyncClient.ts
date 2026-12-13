@@ -44,7 +44,7 @@ import {
 	SyncProtocol,
 } from "./SyncProtocol.js"
 import { ChainTooLargeError, SyncPersistenceError, SyncQueue } from "./SyncPorts.js"
-import type { ChainAck, SubmitChainRequest } from "./SyncProtocol.js"
+import type { ChainAck, ChainResult, SubmitChainRequest } from "./SyncProtocol.js"
 import type { SyncError } from "./SyncPorts.js"
 
 import type { EventChain } from "./EventChain.js"
@@ -78,6 +78,18 @@ export class SubmitTransportError extends Data.TaggedError("SubmitTransportError
 // ============================================================================
 
 /**
+ * What became of one chain the device sent: the hub's result
+ * ({@link ChainResult}), or the device's own verdict in the same shape (a chain
+ * too large to send, or one not sent), whose `error` may then be any
+ * {@link SyncError}. Always names its chain: results are paired by `chainId`,
+ * never by position.
+ */
+export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncError | undefined }
+
+/** A chain the device answers for itself (not sent, or too large): no verdicts. */
+const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, verdicts: [], error })
+
+/**
  * Sender: pushes local event chains to the remote store.
  * Used by SyncClient for outbound submission.
  */
@@ -88,8 +100,8 @@ export interface RemoteEventSender {
 	readonly submit: (request: SubmitChainRequest) => Effect.Effect<ChainAck, SyncError>
 
 	/**
-	 * Submit multiple chains as a batch.
-	 * Returns results for each chain in order.
+	 * Submit multiple chains as a batch: one reply per chain, each naming its
+	 * chain (`chainId`).
 	 *
 	 * Fails with {@link SubmitTransportError} when the hub gave no answer at all.
 	 * Never fabricate per-chain errors for that case: per-chain errors count
@@ -97,7 +109,7 @@ export interface RemoteEventSender {
 	 */
 	readonly submitBatch: (
 		chains: readonly EventChain[]
-	) => Effect.Effect<readonly (ChainAck | SyncError)[], SubmitTransportError>
+	) => Effect.Effect<ReadonlyArray<ChainReply>, SubmitTransportError>
 }
 
 /**
@@ -124,14 +136,15 @@ const isBatchTooLarge = Schema.is(BatchTooLargeError)
 
 /** One chain's fate in {@link submitWithinBytes}: the hub's verdict, or not sent. */
 type ChainOutcome =
-	| { readonly index: number; readonly verdict: ChainAck | SyncError }
+	| { readonly index: number; readonly verdict: ChainReply }
 	| { readonly index: number; readonly unsent: string }
 
 /**
  * Submit `chains` in batches of at most `maxBytes` (their JSON encoding,
- * `encodedChainBytes`), one after the other, and answer one verdict per chain
+ * `encodedChainBytes`), one after the other, and answer one reply per chain
  * in the input's order: what a {@link RemoteEventSender.submitBatch} must
- * return.
+ * return. The hub's results are paired with the chains by `chainId`; a chain
+ * the hub answered nothing for gets a retryable reply.
  *
  * - A chain over the cap alone is never sent: its verdict is a
  *   {@link ChainTooLargeError}, final, so the worker parks it instead of
@@ -149,27 +162,28 @@ export const submitWithinBytes = <E>(options: {
 	/** One SubmitBatch. Fails with `BatchTooLargeError` (the hub's verdict) or a transport failure. */
 	readonly send: (
 		chains: ReadonlyArray<EventChain>
-	) => Effect.Effect<ReadonlyArray<ChainAck | SyncError>, BatchTooLargeError | E>
-}): Effect.Effect<ReadonlyArray<ChainAck | SyncError>, SubmitTransportError> => {
+	) => Effect.Effect<ReadonlyArray<ChainResult>, BatchTooLargeError | E>
+}): Effect.Effect<ReadonlyArray<ChainReply>, SubmitTransportError> => {
 	const { batches, oversized } = splitByBytes(options.chains, options.maxBytes, encodedChainBytes)
 
 	const tooLarge = (c: SizedChain<EventChain>, maxBytes: number): ChainOutcome => ({
 		index: c.index,
-		verdict: new ChainTooLargeError({ chainId: c.chain.chainId, bytes: c.bytes, maxBytes }),
+		verdict: ownReply(c.chain.chainId, new ChainTooLargeError({ chainId: c.chain.chainId, bytes: c.bytes, maxBytes })),
 	})
 
 	const sendGroup = (
 		group: ReadonlyArray<SizedChain<EventChain>>
 	): Effect.Effect<ReadonlyArray<ChainOutcome>> =>
 		options.send(group.map((c) => c.chain)).pipe(
-			Effect.map((verdicts) =>
-				group.map((c, i): ChainOutcome => {
-					const verdict = verdicts[i]
+			Effect.map((results) => {
+				const byChain = new Map(results.map((result) => [result.chainId, result] as const))
+				return group.map((c): ChainOutcome => {
+					const verdict = byChain.get(c.chain.chainId)
 					return verdict === undefined
-						? { index: c.index, unsent: "the hub answered fewer results than chains" }
+						? { index: c.index, unsent: "the hub answered no result for this chain" }
 						: { index: c.index, verdict }
 				})
-			),
+			}),
 			Effect.catch((error: BatchTooLargeError | E) => {
 				if (isBatchTooLarge(error)) {
 					return group.length === 1
@@ -215,15 +229,18 @@ export const submitWithinBytes = <E>(options: {
 			return yield* new SubmitTransportError({ message: firstUnsent.unsent })
 		}
 		const byIndex = new Map(outcomes.map((o) => [o.index, o] as const))
-		return options.chains.map((chain, index): ChainAck | SyncError => {
+		return options.chains.map((chain, index): ChainReply => {
 			const outcome = byIndex.get(index)
 			return outcome !== undefined && "verdict" in outcome
 				? outcome.verdict
-				: new SyncPersistenceError({
-						chainId: chain.chainId,
-						message: `not sent: ${outcome !== undefined && "unsent" in outcome ? outcome.unsent : "no outcome"}`,
-						retryable: true,
-					})
+				: ownReply(
+						chain.chainId,
+						new SyncPersistenceError({
+							chainId: chain.chainId,
+							message: `not sent: ${outcome !== undefined && "unsent" in outcome ? outcome.unsent : "no outcome"}`,
+							retryable: true,
+						})
+					)
 		})
 	})
 }
@@ -401,35 +418,39 @@ export const pushOnce = (
 			} satisfies PushCycle
 		}
 
-		const results = outcome.success
+		// Pair the replies with the chains sent by `chainId`, never by position.
+		const replies = new Map(outcome.success.map((reply) => [reply.chainId, reply] as const))
 
-		// Process results — mark synced events, record rejections
+		// Process results — mark admitted events synced, record rejections
 		const ackedEventIds: string[] = []
 		const rejected: Array<{
 			readonly ids: ReadonlyArray<string>
 			readonly error: string
 		}> = []
 		yield* Effect.forEach(
-			results,
-			(result, i) => {
-				const chain = batch[i]
-				if (!result || !chain) return Effect.void
-				if ("serverSequence" in result) {
-					chain.events.map((e) => ackedEventIds.push(e.id))
-					return Effect.void
+			batch,
+			(chain) => {
+				const reply = replies.get(chain.chainId)
+				// No reply for a chain: not evidence against it; it is offered again.
+				if (reply === undefined) {
+					return Effect.logDebug(`[SyncWorker] chain ${chain.chainId}: no result`)
 				}
+				// Admitted events are synced, a resent chain's too: the hub holds them.
+				for (const v of reply.verdicts) if (v.verdict === "admitted") ackedEventIds.push(v.eventId)
+				const error = reply.error
+				if (error === undefined) return Effect.void
 				// A retryable verdict (the hub's own transient failure, a
 				// dependency still in flight) is not evidence against the
 				// events. Striking it would park good data during a hub
 				// incident — the same failure mode as a transport error.
-				if (SyncProtocol.isRetryable(result)) {
-					return Effect.logDebug(`[SyncWorker] chain ${chain.chainId} retryable: ${String(result)}`)
+				if (SyncProtocol.isRetryable(error)) {
+					return Effect.logDebug(`[SyncWorker] chain ${chain.chainId} retryable: ${String(error)}`)
 				}
 				rejected.push({
 					ids: chain.events.map((e) => e.id),
-					error: String(result),
+					error: String(error),
 				})
-				return Effect.logWarning(`[SyncWorker] chain ${chain.chainId} rejected: ${String(result)}`)
+				return Effect.logWarning(`[SyncWorker] chain ${chain.chainId} rejected: ${String(error)}`)
 			},
 			{ concurrency: 1 }
 		)

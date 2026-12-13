@@ -11,7 +11,19 @@ import { decodePosition } from "../Position.js"
 import type { Position } from "../Position.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
 import { AuthorizationError } from "../SyncPorts.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../SyncRpcMiddleware.js"
+import {
+	CurrentUser,
+	CurrentUserTag,
+	SyncAuthMiddleware,
+	SyncProtocolClient,
+	syncProtocolClient,
+} from "../SyncRpcMiddleware.js"
+import {
+	isSubmitBatchResponseV2,
+	type SubmitBatchResponse,
+	type SubmitBatchResponseV1,
+	type SubmitBatchResponseV2,
+} from "../SyncProtocol.js"
 import { EventSyncHandlers } from "../SyncRpcServer.js"
 import { type SyncCallerGate, SyncGatekeeper, SyncServer, SyncServerLive } from "../SyncServer.js"
 import { libraryRegistry, MARY, seedLibrary } from "./libraryFixture.js"
@@ -36,14 +48,41 @@ const TestAuthMiddleware = Layer.succeed(SyncAuthMiddleware, (effect, _options) 
 	)
 )
 
-const makeRpcTestLayer = () => {
+/** A hub, and a device client speaking `version` (this code's by default). */
+const makeRpcTestLayer = (version?: number) => {
 	const eventStoreLayer = Memory.layer(libraryRegistry)
 	const syncServerLayer = SyncServerLive.pipe(Layer.provideMerge(eventStoreLayer))
 	return EventSyncHandlers.pipe(
 		Layer.provideMerge(syncServerLayer),
 		Layer.provideMerge(TestAuthMiddleware),
-		Layer.provideMerge(SyncProtocolClient)
+		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
 	)
+}
+
+/** The answer in version 2's shape (what this code's client asks for). */
+const v2 = (response: SubmitBatchResponse): SubmitBatchResponseV2 => {
+	if (!isSubmitBatchResponseV2(response)) throw new Error("expected a version 2 answer")
+	return response
+}
+
+/** The answer in version 1's shape (what a version 1 device is answered). */
+const v1 = (response: SubmitBatchResponse): SubmitBatchResponseV1 => {
+	if (isSubmitBatchResponseV2(response) && response.results.length > 0) {
+		throw new Error("expected a version 1 answer")
+	}
+	return response as SubmitBatchResponseV1
+}
+
+/** The return of the seeded loan, as a device sends it: an event the hub does not hold yet. */
+const returnChain = (ids: { readonly loan: Parameters<typeof toWireEventId>[0] }, now: DateTime.Utc) => {
+	const backlinks = { loan: toWireEventId(ids.loan) }
+	const id = toWireEventId(hashEvent({ tag: "BookReturned", payload: {}, occurredAt: now, backlinks }))
+	return S.decodeSync(EventChainSchema)({
+		chainId: crypto.randomUUID(),
+		deviceId: "test-device",
+		createdAt: DateTime.formatIso(now),
+		events: [{ id, tag: "BookReturned", payload: {}, backlinks, occurredAt: DateTime.formatIso(now) }],
+	})
 }
 
 // ============================================================================
@@ -88,17 +127,16 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 					deviceId: "test-device",
 				})
 
-				expect(response.results.length).toBe(1)
-				const result = response.results[0]
-				expect(result._tag).toBe("Ack")
-				if (result._tag === "Ack") {
-					expect(result.ack.eventCount).toBe(1)
-					expect(result.ack.chainId).toBe(chain.chainId)
-				}
+				const results = v2(response).results
+				expect(results.length).toBe(1)
+				expect(results[0]?.chainId).toBe(chain.chainId)
+				expect(results[0]?.verdicts).toEqual([{ eventId: loanEventId, verdict: "admitted" }])
+				expect(results[0]?.token?.position).toBeDefined()
+				expect(results[0]?.error).toBeUndefined()
 			}).pipe(Effect.scoped)
 		)
 
-		it.effect("should reject duplicate chain submissions", () =>
+		it.effect("acknowledges a resent chain: its events are admitted", () =>
 			// @ts-expect-error TS2322: Type 'Effect<void, OptimisticLockError | GraphStoreError | ChainExecutionError | AuthorizationErr...
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
@@ -135,17 +173,15 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 					chains: [chain],
 					deviceId: "test-device",
 				})
-				expect(first.results[0]._tag).toBe("Ack")
+				expect(v2(first).results[0]?.error).toBeUndefined()
 
-				// Second submission returns duplicate error
+				// The same chain again: acknowledged, not refused
 				const second = yield* client.SubmitBatch({
 					chains: [chain],
 					deviceId: "test-device",
 				})
-				expect(second.results[0]._tag).toBe("Error")
-				if (second.results[0]._tag === "Error") {
-					expect(second.results[0].error._tag).toBe("DuplicateChainError")
-				}
+				expect(v2(second).results[0]?.error).toBeUndefined()
+				expect(v2(second).results[0]?.verdicts).toEqual([{ eventId: dupeLoanId, verdict: "admitted" }])
 			}).pipe(Effect.scoped)
 		)
 	})
@@ -189,57 +225,48 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 	})
 
-	it.layer(makeRpcTestLayer())("IsProcessed", (it) => {
-		it.effect("should return false for unprocessed chain", () =>
-			// @ts-expect-error TS2322: Type 'Effect<void, never, SyncAuthMiddleware | Handler<"SubmitBatch"> | Handler<"FetchEvent"> | H...
+	it.layer(makeRpcTestLayer())("IsProcessed at version 2", (it) => {
+		it.effect("is refused: the RPC ends at version 1", () =>
+			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-				const result = yield* client.IsProcessed({
-					chainId: crypto.randomUUID(),
+				const error = yield* client.IsProcessed({ chainId: crypto.randomUUID() }).pipe(Effect.flip)
+				expect(error).toMatchObject({ _tag: "ProtocolTooNew", maximum: 1 })
+			}).pipe(Effect.scoped)
+		)
+	})
+})
+
+describe("EventSyncRpcs — a version 1 device (the window's previous version)", () => {
+	it.layer(makeRpcTestLayer(1))("SubmitBatch and IsProcessed", (it) => {
+		it.effect("answers in version 1's shape: an Ack, then DuplicateChainError for the resent chain", () =>
+			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
+			Effect.gen(function* () {
+				const ids = yield* seedLibrary
+				const chain = returnChain(ids, yield* DateTime.now)
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+
+				const first = v1(yield* client.SubmitBatch({ chains: [chain], deviceId: "test-device" }))
+				expect(first.results[0]).toMatchObject({ _tag: "Ack", ack: { chainId: chain.chainId, eventCount: 1 } })
+
+				const second = v1(yield* client.SubmitBatch({ chains: [chain], deviceId: "test-device" }))
+				expect(second.results[0]).toMatchObject({
+					_tag: "Error",
+					error: { _tag: "DuplicateChainError", chainId: chain.chainId },
 				})
-				expect(result.processed).toBe(false)
 			}).pipe(Effect.scoped)
 		)
 
-		it.effect("should return true after chain is processed", () =>
-			// @ts-expect-error TS2322: Type 'Effect<void, OptimisticLockError | GraphStoreError | ChainExecutionError | SyncError, Event...
+		it.effect("answers IsProcessed for the chains this hub process stored", () =>
+			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
-
-				const now = yield* DateTime.now
-				const checkLoanId = toWireEventId(
-					hashEvent({
-						tag: "BookLoaned",
-						payload: {},
-						occurredAt: now,
-						backlinks: { book: ids.book, member: ids.member },
-					})
-				)
-				const decodeChain = S.decodeSync(EventChainSchema)
-				const chainId = crypto.randomUUID()
-				const chain = decodeChain({
-					chainId,
-					deviceId: "test-device",
-					createdAt: DateTime.formatIso(now),
-					events: [
-						{
-							id: checkLoanId,
-							tag: "BookLoaned",
-							payload: {},
-							backlinks: { book: ids.book, member: ids.member },
-							occurredAt: DateTime.formatIso(now),
-						},
-					],
-				})
-
-				// Submit via SyncServer directly
-				const syncServer = yield* SyncServer
-				yield* syncServer.processChain({ chain, clientSequence: 0 })
-
-				// Check via RPC
+				const chain = returnChain(ids, yield* DateTime.now)
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-				const result = yield* client.IsProcessed({ chainId })
-				expect(result.processed).toBe(true)
+
+				expect((yield* client.IsProcessed({ chainId: chain.chainId })).processed).toBe(false)
+				yield* client.SubmitBatch({ chains: [chain], deviceId: "test-device" })
+				expect((yield* client.IsProcessed({ chainId: chain.chainId })).processed).toBe(true)
 			}).pipe(Effect.scoped)
 		)
 	})
@@ -351,9 +378,12 @@ describe("EventSyncRpcs — with a SyncGatekeeper", () => {
 					chains: [memberChain("Allowed Member", now), memberChain("Forbidden Member", now)],
 					deviceId: "test-device",
 				})
-				expect(response.results.map((result) => result._tag)).toEqual(["Ack", "Error"])
-				const refused = response.results[1]
-				if (refused?._tag === "Error") expect(refused.error._tag).toBe("AuthorizationError")
+				const results = v2(response).results
+				expect(results.map((result) => result.error?._tag ?? "admitted")).toEqual([
+					"admitted",
+					"AuthorizationError",
+				])
+				expect(results[1]?.verdicts.map((v) => v.verdict)).toEqual(["refused"])
 				expect(gatedCallers).toContain("test-user-id")
 			}).pipe(Effect.scoped)
 		)
