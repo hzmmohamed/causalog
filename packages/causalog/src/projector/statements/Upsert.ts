@@ -16,6 +16,7 @@ import { source } from "../Carriers.js"
 import type { Carrier, SourceColumn } from "../Carriers.js"
 import type { CombinedUpsert, TableIntents } from "../Combine.js"
 import type { ColumnModel, TableModel } from "../Declaration.js"
+import * as QbStatements from "../qb/QbStatements.js"
 import { quoteIdent } from "../SqlText.js"
 import * as Tombstone from "../Tombstone.js"
 import {
@@ -236,6 +237,9 @@ const renderUpsertGroup = (
  * - restated groups write unconditionally, as on a plain table.
  *
  * `missed` counts the shadow rows the statement created.
+ *
+ * A table declared with effect-qb renders the same statement as an effect-qb
+ * plan (`qb/QbStatements.ts`, QL06) when that module supports it.
  */
 const renderTombstoned = (
 	model: TableModel,
@@ -282,6 +286,18 @@ const renderTombstoned = (
 			]
 		: []
 	const sourceColumns = [...columns, ...created]
+	if (QbStatements.supports(model, sourceColumns, carrier)) {
+		return QbStatements.tombstonedUpsert({
+			model,
+			columns,
+			created,
+			insertNames,
+			written,
+			touch,
+			rows: upserts.length,
+			stampColumns: (group) => stampColumnsOf(model, group),
+		})
+	}
 	const src = source(sourceColumns, upserts.length, carrier)
 	const absent = Arr.filter(model.lww, (g) => !Arr.some(written, (w) => w.group === g))
 	const insertList = [
