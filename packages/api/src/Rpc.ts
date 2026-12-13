@@ -13,8 +13,10 @@
  *
  * A query's procedure takes the query's parameters through their own schema
  * (the client encodes them, the server decodes them) and answers with the
- * value and its frontier. A query carries no schema for its answer yet, so the
- * answer travels as it is: over HTTP it must be a JSON value.
+ * value and its frontier. A query whose fold is data (a reducer, a `list` of
+ * selectors) carries its answer's schema (`Query.answer`, DR-77), which
+ * encodes the value (an `Option` as `null`); any other answer travels as it
+ * is: over HTTP it must be a JSON value.
  *
  * Each exposed query also has a watch procedure, `<name>.watch` (U03): a
  * stream of answers (`Queries.watch`), the first at the store's head, then one
@@ -260,8 +262,12 @@ export const commandSuccess = (definition: AnyCommandDefinition) =>
 		reply: definition.replySchema ?? S.optional(S.Undefined),
 	})
 
-/** What a query answers on the wire: its value (any JSON value) and its frontier. */
-export const querySuccess = S.Struct({ value: S.Unknown, frontier: Position })
+/**
+ * What a query answers on the wire: its value, encoded by its answer schema
+ * when it has one (any JSON value otherwise), and its frontier.
+ */
+export const querySuccess = (query?: AnyQuery) =>
+	S.Struct({ value: (query?.answer as S.Codec<unknown, unknown> | undefined) ?? S.Unknown, frontier: Position })
 
 /** The procedure of a command (runtime; `CommandRpc` is its type). */
 export const commandRpc = (definition: AnyCommandDefinition): Rpc.Any =>
@@ -275,7 +281,7 @@ export const commandRpc = (definition: AnyCommandDefinition): Rpc.Any =>
 export const queryRpc = (query: AnyQuery): Rpc.Any =>
 	Rpc.make(query.name, {
 		payload: query.params,
-		success: querySuccess,
+		success: querySuccess(query),
 		error: queryFailure,
 	})
 
