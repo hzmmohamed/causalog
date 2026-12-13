@@ -27,7 +27,8 @@
  * A query's or a command's `description` (`Query.make(name, { description, … })`,
  * `Command.make(name, { description, … })`, which sets it as the input
  * schema's `description` annotation) is its operation's description in the
- * document.
+ * document; a query's is followed by its sources and fold printed as
+ * Cypher/GQL (`Query.describe`, QL07).
  *
  * The request-context middleware of the `Api` (`Api.withRequestContext`)
  * runs for every endpoint, with the request's HTTP headers.
@@ -44,6 +45,7 @@ import {
 	ConflictRetryExhausted,
 	httpStatusOf,
 	InvalidInput,
+	queryDescription,
 	querySuccess,
 } from "./Rpc.js"
 
@@ -110,7 +112,7 @@ const queryEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 			success: querySuccess,
 			error: queryErrors,
 		}) as unknown as HttpApiEndpoint.Top,
-		query.description
+		queryDescription(query)
 	)
 
 const definitionsOf = (api: Any) => ({

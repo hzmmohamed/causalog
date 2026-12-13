@@ -629,7 +629,10 @@ reducer.
 
 ### 7.2 The company queries as written today
 
-`examples/company/src/Company.ts:94-201`; every fold there is a `list` or an `exists`.
+`examples/company/src/Company.ts:94-201`; every fold there is a `list` or an `exists`. This is the text
+`Query.describe` prints, character for character: `examples/company/test/describe.test.ts` reads each block below
+and compares. A long `UNION` leg stays on one line (QL07 changed this note: its first draft wrapped the longest
+legs by hand, which a printer does not do).
 
 **CurrentAssignment** (`:94-100`)
 
@@ -652,10 +655,8 @@ CALL {
   MATCH (e:PackageRegistered {id: $pkg}) RETURN e
   UNION MATCH (e:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}) RETURN e
   UNION MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}) RETURN e
-  UNION MATCH (e:CaseOpened)-[:about]->(:PackageScanned)-[:assignment]->(:PackageAssigned)
-              -[:package]->(:PackageRegistered {id: $pkg}) RETURN e
-  UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned)-[:assignment]->(:PackageAssigned)
-              -[:package]->(:PackageRegistered {id: $pkg}) RETURN e
+  UNION MATCH (e:CaseOpened)-[:about]->(:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}) RETURN e
+  UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}) RETURN e
 }
 RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 ```
@@ -674,10 +675,8 @@ RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 
 ```cypher
 CALL {
-  MATCH (e:CaseOpened)-[:about]->(:PackageScanned)-[:shift]->(:ShiftStarted)-[:courier]->(:CourierOnboarded)
-        -[:depot]->(:DepotOpened {id: $depot}) RETURN e
-  UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned)-[:shift]->(:ShiftStarted)
-        -[:courier]->(:CourierOnboarded)-[:depot]->(:DepotOpened {id: $depot}) RETURN e
+  MATCH (e:CaseOpened)-[:about]->(:PackageScanned)-[:shift]->(:ShiftStarted)-[:courier]->(:CourierOnboarded)-[:depot]->(:DepotOpened {id: $depot}) RETURN e
+  UNION MATCH (e:CaseResolved)-[:case]->(:CaseOpened)-[:about]->(:PackageScanned)-[:shift]->(:ShiftStarted)-[:courier]->(:CourierOnboarded)-[:depot]->(:DepotOpened {id: $depot}) RETURN e
 }
 RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 ```
