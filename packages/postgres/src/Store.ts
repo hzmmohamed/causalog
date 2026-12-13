@@ -71,7 +71,13 @@ export const make = <Reg extends SealedEventRegistry>(
 				{ getCached }
 			)
 			const reads = makeReads(config, { instanceId, eventPosition, compileFilter, migrator, getCached })
-			const sync = makeSyncTables(config, { materialiseMigrations, cache, parentMetaCache })
+			const sync = makeSyncTables(config, {
+				materialiseMigrations,
+				cache,
+				parentMetaCache,
+				compileFilter,
+				schemaMetaTable,
+			})
 			const delivery = yield* startLiveDelivery(config)
 			yield* runBacklinkBackfill(config, { schemaMetaTable, getByIdMigrated })
 			const { readRange } = yield* makeRangeRead(config, {
@@ -110,7 +116,8 @@ export const make = <Reg extends SealedEventRegistry>(
 				layout: { version: knownLayout, idFormat: ID_FORMAT_VERSION },
 				replicateFromRemote: sync.replicateFromRemote,
 				insertReplicatedEvent: sync.insertReplicatedEvent,
-				recordSyncOutcome: (eventIds) => sync.markEventsSynced(eventIds),
+				recordSyncOutcome: sync.recordSyncOutcome,
+				hubToken: sync.hubToken,
 				deleteEvents: sync.deleteEvents,
 				syncProgress: sync.syncProgress,
 				getPendingChains: sync.getPendingChains,

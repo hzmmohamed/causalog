@@ -102,8 +102,17 @@ const syncMarks: KvMigrationStep = {
 /** Layout 1: what the store wrote before this runner, `meta:layout`, `meta:instance` and `event:` records. */
 const initial: KvMigrationStep = { id: 1, name: "event records", write: () => {}, cleanUp: () => {} }
 
+/**
+ * Layout 2 → 3: refused and quarantined events get `verdict:<id>` marks and
+ * the store a `meta:hubToken` (`Layout.ts`, PR133). Nothing to write or clean
+ * up: no store recorded either before. The step exists so a build that does
+ * not know the marks refuses the store (`StoreLayoutTooNew`) instead of
+ * offering refused events again.
+ */
+const syncVerdicts: KvMigrationStep = { id: 3, name: "sync verdict marks", write: () => {}, cleanUp: () => {} }
+
 /** The key-value store's steps; the last one's number is `KV_LAYOUT_VERSION` (`Layout.ts`). */
-export const kvMigrationSteps: ReadonlyArray<KvMigrationStep> = [initial, syncMarks]
+export const kvMigrationSteps: ReadonlyArray<KvMigrationStep> = [initial, syncMarks, syncVerdicts]
 
 /**
  * Brings the store under `prefix` to the newest layout `steps` know: refuses a

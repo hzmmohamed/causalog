@@ -1,5 +1,6 @@
-import type { LocalTagStats } from "./SyncPorts.js"
-import { buildPendingChains, isPending } from "./PendingChains.js"
+import type { HubCommitToken, LocalTagStats, SyncOutcome } from "./SyncPorts.js"
+import { verdictReasons } from "./SyncPorts.js"
+import { buildPendingChains, closeOverPendingAncestors, isPending } from "./PendingChains.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
 import type { LocalOnlyOptions } from "./LocalOnly.js"
 import { resolveLocalOnlyTags } from "./LocalOnly.js"
@@ -107,6 +108,9 @@ interface EventNode {
 	readonly rev?: number | undefined
 	readonly isReplicated: boolean
 	readonly isSynced: boolean
+	/** Refused or quarantined by the hub (`SyncOutcome`), with its reason. */
+	readonly verdict?: "Refused" | "Quarantined" | undefined
+	readonly verdictReason?: string | undefined
 }
 
 /**
@@ -672,7 +676,23 @@ export const make = <Reg extends SealedEventRegistry>(
 		): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
 			Effect.gen(function* () {
 						const state = yield* Effect.tx(TxRef.get(stateRef))
-						const pending = allNodes(state).filter((node) => isPending(node, localOnly))
+						const all = allNodes(state).filter((node) => isPending(node, localOnly))
+						const filter = options?.filter
+						const matches = filter === undefined ? undefined : filterMatcher(filter)
+						// As a read evaluates it: a predicate that throws fails.
+						const pending =
+							matches === undefined
+								? all
+								: yield* Effect.try({
+										try: () =>
+											closeOverPendingAncestors(
+												all,
+												(node) => node.id,
+												(node) => node.flatIds,
+												(node) => matches(matchable(node))
+											),
+										catch: (cause) => new PersistedStorageError({ message: String(cause), cause }),
+									})
 						return yield* buildPendingChains(
 							pending.map(
 								(event): PersistedEvent => ({
@@ -764,27 +784,36 @@ export const make = <Reg extends SealedEventRegistry>(
 				// `PersistedStorageError` would hide them behind one tag.
 			})
 
-		const markEventsSynced = (
-			eventIds: ReadonlyArray<string>
-		): Effect.Effect<void, PersistedStorageError> => {
-			if (eventIds.length === 0) return Effect.void
+		/** The last hub commit token a `Synced` outcome carried. */
+		const hubTokenRef = yield* TxRef.make<Option.Option<HubCommitToken>>(Option.none())
 
+		/** `SyncOutcome`'s rules, in one transaction with the hub token. */
+		const recordSyncOutcome = (
+			eventIds: ReadonlyArray<string>,
+			outcome: SyncOutcome
+		): Effect.Effect<void, PersistedStorageError> => {
 			const idsSet = new Set(eventIds)
+			const update = (node: EventNode): EventNode | undefined => {
+				// Authored here and sent: a received or local-only event never was.
+				if (node.isReplicated || localOnly.has(node.tag)) return undefined
+				if (outcome._tag === "Synced") return { ...node, isSynced: true, verdict: undefined, verdictReason: undefined }
+				if (node.isSynced) return undefined
+				return { ...node, verdict: outcome._tag, verdictReason: outcome.reason }
+			}
+			const token = outcome._tag === "Synced" ? outcome.token : undefined
 
 			return Effect.tx(
 				TxRef.get(stateRef).pipe(
 					Effect.flatMap((state) =>
 						TxRef.set(stateRef, {
 							...state,
-							byId: nodesOf(state, idsSet)
-								// A local-only event was never sent, so it cannot have been synced.
-								.filter((node) => !localOnly.has(node.tag))
-								.reduce(
-									(byId, node) => HashMap.set(byId, node.id, { ...node, isSynced: true }),
-									state.byId
-								),
+							byId: nodesOf(state, idsSet).reduce((byId, node) => {
+								const next = update(node)
+								return next === undefined ? byId : HashMap.set(byId, node.id, next)
+							}, state.byId),
 						})
-					)
+					),
+					Effect.andThen(token === undefined ? Effect.void : TxRef.set(hubTokenRef, Option.some(token)))
 				)
 			).pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
 		}
@@ -1060,18 +1089,23 @@ export const make = <Reg extends SealedEventRegistry>(
 			getPendingChains,
 			append,
 			insertReplicatedEvent,
-			recordSyncOutcome: (eventIds) => markEventsSynced(eventIds),
+			recordSyncOutcome,
+			hubToken: () => Effect.tx(TxRef.get(hubTokenRef)),
 			// No parking in this store, so nothing is ever blocked.
 			syncProgress: () =>
 				Effect.tx(TxRef.get(stateRef)).pipe(
 					Effect.map((state) => {
 						const byTag = new Map<string, LocalTagStats>()
+						const verdicts = new Map<string, Array<{ outcome: "Refused" | "Quarantined"; reason: string }>>()
 						for (const node of HashMap.values(state.byId)) {
 							const prev = byTag.get(node.tag) ?? {
 								tag: node.tag,
 								uploaded: 0,
 								pending: 0,
 								blocked: 0,
+								refused: 0,
+								quarantined: 0,
+								reasons: [],
 								received: 0,
 								localOnly: 0,
 								oldestPendingAt: null,
@@ -1082,7 +1116,16 @@ export const make = <Reg extends SealedEventRegistry>(
 									? "localOnly"
 									: node.isSynced
 										? "uploaded"
-										: "pending"
+										: node.verdict === "Refused"
+											? "refused"
+											: node.verdict === "Quarantined"
+												? "quarantined"
+												: "pending"
+							if (node.verdict !== undefined && (key === "refused" || key === "quarantined")) {
+								const list = verdicts.get(node.tag) ?? []
+								list.push({ outcome: node.verdict, reason: node.verdictReason ?? "" })
+								verdicts.set(node.tag, list)
+							}
 							const occurredAt = DateTime.toEpochMillis(node.occurredAt)
 							byTag.set(node.tag, {
 								...prev,
@@ -1092,7 +1135,10 @@ export const make = <Reg extends SealedEventRegistry>(
 									: {}),
 							})
 						}
-						return [...byTag.values()]
+						return [...byTag.values()].map((stats) => ({
+							...stats,
+							reasons: verdictReasons(verdicts.get(stats.tag) ?? []),
+						}))
 					})
 				),
 			deleteEvents,

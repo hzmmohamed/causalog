@@ -30,7 +30,7 @@ describePg("Postgres store", () => {
 		clean,
 		// What main's hash-gated Postgres build (0eed428) stored as ddl_hash for `layout_events`.
 		legacyDdlHash: "f20ec4436b45ea4f74c818c5800fe4a872d4f688da5865d3ae8d782f5ed1dd8f",
-		latest: 3,
+		latest: 4,
 		// The baseline adds backlink_paths only when it is missing; layout 2 does not touch it.
 		marker: {
 			drop: Effect.flatMap(Effect.gen(function* () { return yield* SqlClient.SqlClient }), (sql) =>

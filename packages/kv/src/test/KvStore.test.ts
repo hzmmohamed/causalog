@@ -183,7 +183,7 @@ describe("key-value store: layout and reopening", () => {
 	it.effect("a backing at a newer layout is refused", () =>
 		Effect.gen(function* () {
 			const store = ListenableKeyValueStore.memory()
-			store.set("causalog:meta:layout", "3")
+			store.set("causalog:meta:layout", "4")
 			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { store })).pipe(Effect.scoped))
 			expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("StoreLayoutTooNew")
 		})

@@ -13,6 +13,8 @@ import { DateTime, Effect } from "effect"
 import { makeUuid7s } from "./Uuid7.js"
 
 import type { EventChain, PersistedEvent } from "./EventChain.js"
+import type { FilterExpr } from "./LineageEventFilter.js"
+import type { SealedEventRegistry } from "./EventRegistry.js"
 
 /** A chain's event-time span, epoch ms. */
 export interface ChainBounds {
@@ -21,6 +23,13 @@ export interface ChainBounds {
 }
 
 export interface PendingChainsOptions {
+	/**
+	 * Select only the pending events this filter matches, and their pending
+	 * ancestors (without which the hub could store none of them): a push
+	 * selector's filter. Each store evaluates it as its reads do. Applied
+	 * before the window and the budget; absent, every pending event.
+	 */
+	readonly filter?: FilterExpr<SealedEventRegistry, string>
 	/**
 	 * Admit a chain by its event-time span. Applied BEFORE the budget, so a
 	 * window never comes back empty just because out-of-window chains filled
@@ -95,15 +104,39 @@ export interface PendingMeta {
 	/** Already acknowledged by the remote. */
 	readonly isSynced: boolean
 	readonly tag: string
+	/** Refused or quarantined by the remote (`SyncOutcome`): never offered again. */
+	readonly verdict?: "Refused" | "Quarantined" | null | undefined
 }
 
 /**
  * The one pending predicate: an event is pending when this store authored it,
- * the remote has not acknowledged it, and its tag is not local-only (see
- * `LocalOnlyOptions`). SQLite's SQL `WHERE` clauses spell the same rule.
+ * the remote has neither acknowledged, refused nor quarantined it, and its tag
+ * is not local-only (see `LocalOnlyOptions`). SQLite's SQL `WHERE` clauses
+ * spell the same rule.
  */
 export const isPending = (meta: PendingMeta, localOnly: ReadonlySet<string>): boolean =>
-	!meta.isReplicated && !meta.isSynced && !localOnly.has(meta.tag)
+	!meta.isReplicated && !meta.isSynced && meta.verdict == null && !localOnly.has(meta.tag)
+
+/**
+ * The pending rows a filter selects (`isSeed`), with their pending ancestors
+ * (`flatIdsOf`, transitive), in the order given: what `getPendingChains`
+ * builds chains from when `PendingChainsOptions.filter` is set. Every store
+ * decides `isSeed` with its own filter evaluation.
+ */
+export const closeOverPendingAncestors = <A>(
+	rows: ReadonlyArray<A>,
+	idOf: (row: A) => string,
+	flatIdsOf: (row: A) => ReadonlyArray<string>,
+	isSeed: (row: A) => boolean
+): ReadonlyArray<A> => {
+	const keep = new Set<string>()
+	for (const row of rows) {
+		if (!isSeed(row)) continue
+		keep.add(idOf(row))
+		for (const id of flatIdsOf(row)) keep.add(id)
+	}
+	return rows.filter((row) => keep.has(idOf(row)))
+}
 
 export interface BuildPendingChainsOptions extends PendingChainsOptions {
 	/** Stamped on every chain built. */

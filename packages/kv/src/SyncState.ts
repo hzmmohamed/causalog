@@ -5,22 +5,31 @@
  * and the counts it shows cannot disagree.
  */
 import { DateTime } from "effect"
+import { verdictReasons } from "causalog/internal"
 import type { LocalTagStats } from "causalog/internal"
 
 import type { EventNode } from "./Layout.js"
 
 /**
- * One event's sync state. The five states partition the store, as
+ * One event's sync state. The seven states partition the store, as
  * {@link LocalTagStats}' counts do:
  *
  * - `received`: arrived from another store, never this one's to send;
  * - `localOnly`: authored here under a local-only tag, never sent;
  * - `uploaded`: authored here and recorded `Synced`;
+ * - `refused`, `quarantined`: authored here, not synced, and recorded so
+ *   (`SyncOutcome`): never offered again;
  * - `blocked`: authored here, not synced, and parked or behind a parked
  *   ancestor (one of its ancestors is parked);
  * - `pending`: authored here, not synced, and sendable.
  */
-export type SyncState = "received" | "localOnly" | "uploaded" | "blocked" | "pending"
+export type SyncState = "received" | "localOnly" | "uploaded" | "refused" | "quarantined" | "blocked" | "pending"
+
+/** A `verdict:<id>` mark's value: what the hub said of the event, and why. */
+export interface Verdict {
+	readonly outcome: "Refused" | "Quarantined"
+	readonly reason: string
+}
 
 /** What the classification reads beyond the event itself. */
 export interface SyncStateContext {
@@ -31,6 +40,8 @@ export interface SyncStateContext {
 	 * records (PR133 adds the outcomes that park).
 	 */
 	readonly parked: ReadonlySet<string>
+	/** The recorded refusals and quarantines, by event id (`verdict:` marks). */
+	readonly verdicts?: ReadonlyMap<string, Verdict>
 }
 
 /**
@@ -42,6 +53,8 @@ export const syncStateOf = (node: EventNode, context: SyncStateContext): SyncSta
 	if (node.isReplicated) return "received"
 	if (context.localOnly.has(node.tag)) return "localOnly"
 	if (node.isSynced) return "uploaded"
+	const verdict = context.verdicts?.get(node.id)
+	if (verdict !== undefined) return verdict.outcome === "Refused" ? "refused" : "quarantined"
 	if (context.parked.size > 0 && (context.parked.has(node.id) || node.flatIds.some((id) => context.parked.has(id)))) {
 		return "blocked"
 	}
@@ -64,18 +77,36 @@ export const syncProgressOf = (nodes: Iterable<EventNode>, context: SyncStateCon
 		string,
 		{ -readonly [K in keyof LocalTagStats]: LocalTagStats[K] }
 	>()
+	const verdicts = new Map<string, Array<Verdict>>()
 	for (const node of nodes) {
 		let stats = byTag.get(node.tag)
 		if (stats === undefined) {
-			stats = { tag: node.tag, uploaded: 0, pending: 0, blocked: 0, received: 0, localOnly: 0, oldestPendingAt: null }
+			stats = {
+				tag: node.tag,
+				uploaded: 0,
+				pending: 0,
+				blocked: 0,
+				refused: 0,
+				quarantined: 0,
+				reasons: [],
+				received: 0,
+				localOnly: 0,
+				oldestPendingAt: null,
+			}
 			byTag.set(node.tag, stats)
 		}
 		const state = syncStateOf(node, context)
 		stats[state] += 1
+		if (state === "refused" || state === "quarantined") {
+			const list = verdicts.get(node.tag) ?? []
+			list.push(context.verdicts!.get(node.id)!)
+			verdicts.set(node.tag, list)
+		}
 		if (state === "pending") {
 			const occurredAt = DateTime.toEpochMillis(node.occurredAt)
 			if (stats.oldestPendingAt === null || occurredAt < stats.oldestPendingAt) stats.oldestPendingAt = occurredAt
 		}
 	}
+	for (const stats of byTag.values()) stats.reasons = verdictReasons(verdicts.get(stats.tag) ?? [])
 	return [...byTag.values()]
 }

@@ -207,7 +207,7 @@ describe("SQLite store", () => {
 			yield* sql`DELETE FROM events_schema_meta WHERE key IN ('last_sequence_number', 'migration:2', 'migration:3', 'migration:4', 'migration:5')`
 			yield* sql`UPDATE events_schema_meta SET value = '1' WHERE key = 'layout_version'`
 			const upgraded = yield* make(registry)
-			expect(upgraded.layout.version).toBe(5)
+			expect(upgraded.layout.version).toBe(6)
 			expect(yield* upgraded.head.current).toBe(2)
 		}).pipe(Effect.provide(SqliteClient.layer({ filename: ":memory:" })))
 	)

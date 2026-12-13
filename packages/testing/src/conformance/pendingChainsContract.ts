@@ -7,12 +7,18 @@
  * one; the window and the budget apply to whole chains. Where the store also
  * reports `syncProgress`, its pending counts are the chains' events, and each
  * tag's `oldestPendingAt` is its oldest pending `occurredAt`.
+ *
+ * A filter (`PendingChainsOptions.filter`, a push selector's: PR133) selects
+ * the pending events it matches, evaluated as the store's reads evaluate it,
+ * with their pending ancestors. A refused or quarantined event (`SyncOutcome`)
+ * leaves the queue for good and is counted, with its reason; `Synced` outranks
+ * both, and the last `Synced` token is the store's hub token.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Schema as S } from "effect"
+import { DateTime, Effect, Option, Schema as S } from "effect"
 
-import { EventStore, Registry } from "causalog"
-import { DraftEventChain, hashEvent } from "causalog/store"
+import { EventStore, Filter, Registry } from "causalog"
+import { DraftEventChain, hashEvent, makeLineageEventFilter, Position } from "causalog/store"
 import { SyncInbox, SyncQueue, SyncStatus, toWireEventId } from "../internal/coreSource.js"
 import type { EventId, EventIdBrand } from "causalog"
 import type { EventChain } from "causalog/internal"
@@ -266,5 +272,205 @@ export const describePendingChainsContract = (subject: ConformanceStore) =>
 					expect(idsOf(yield* chains({ admit, maxChains: 1 }))).toEqual([[mid]])
 				})
 			)
+		)
+		// ----------------------------------------------------------------
+		// Push selectors: a filter on the queue (PR133)
+		// ----------------------------------------------------------------
+
+		/** Grand events under root `root`. */
+		const grandsUnder = (root: string) =>
+			makeLineageEventFilter(registry, "Grand", { lineage: { Root: [root as EventIdBrand<"Root">] } })
+		/** Child events under root `root`. */
+		const childrenOf = (root: string) =>
+			makeLineageEventFilter(registry, "Child", { lineage: { Root: [root as EventIdBrand<"Root">] } })
+
+		it.effect("a filter selects the pending events it matches, with their pending ancestors", () =>
+			run(
+				Effect.gen(function* () {
+					const root = yield* appendRoot("r")
+					yield* appendRoot("o")
+					const c1 = yield* appendChild(root, "c1")
+					yield* appendChild(root, "c2")
+					const g = yield* appendGrand(c1, "g")
+					expect(idsOf(yield* chains({ filter: grandsUnder(root) }))).toEqual([[root, c1, g]])
+				})
+			)
+		)
+
+		it.effect("a filter's ancestors already synced are not sent again", () =>
+			run(
+				Effect.gen(function* () {
+					const queue = yield* SyncQueue
+					const root = yield* appendRoot("r")
+					yield* queue.recordSyncOutcome([root], { _tag: "Synced" })
+					const c1 = yield* appendChild(root, "c1")
+					const c2 = yield* appendChild(root, "c2")
+					yield* appendGrand(c2, "g")
+					expect(idsOf(yield* chains({ filter: childrenOf(root) }))).toEqual([[c1], [c2]])
+				})
+			)
+		)
+
+		it.effect("a filter reads payloads and combines with Filter.or, as a read does", () =>
+			run(
+				Effect.gen(function* () {
+					const a = yield* appendRoot("a")
+					yield* appendRoot("b")
+					const c = yield* appendRoot("c")
+					const named = (name: string) =>
+						makeLineageEventFilter(registry, "Root", { payload: { "==": [{ var: "name" }, name] } })
+					expect(idsOf(yield* chains({ filter: named("c") }))).toEqual([[c]])
+					expect(idsOf(yield* chains({ filter: Filter.or(named("a"), named("c")) }))).toEqual([[a], [c]])
+				})
+			)
+		)
+
+		it.effect("a filter matching nothing pending selects nothing", () =>
+			run(
+				Effect.gen(function* () {
+					const queue = yield* SyncQueue
+					const root = yield* appendRoot("r")
+					const c1 = yield* appendChild(root, "c1")
+					expect(yield* chains({ filter: grandsUnder(root) })).toEqual([])
+					yield* queue.recordSyncOutcome([root, c1], { _tag: "Synced" })
+					expect(yield* chains({ filter: childrenOf(root) })).toEqual([])
+				})
+			)
+		)
+
+		it.effect("the window and the budget apply after the filter", () =>
+			run(
+				Effect.gen(function* () {
+					const root = yield* appendRoot("r")
+					const c1 = yield* appendChild(root, "c1")
+					const c2 = yield* appendChild(root, "c2")
+					const other = yield* appendRoot("o")
+					yield* appendChild(other, "c3")
+					// One chain under `root`; the budget cannot reach `other`'s.
+					expect(idsOf(yield* chains({ filter: childrenOf(root), maxChains: 5 }))).toEqual([[root, c1, c2]])
+					expect(yield* chains({ filter: childrenOf(root), admit: () => false })).toEqual([])
+				})
+			)
+		)
+
+		it.effect("a filter never selects a refused event", () =>
+			run(
+				Effect.gen(function* () {
+					const queue = yield* SyncQueue
+					const root = yield* appendRoot("r")
+					const c1 = yield* appendChild(root, "c1")
+					const c2 = yield* appendChild(root, "c2")
+					yield* queue.recordSyncOutcome([c1], { _tag: "Refused", reason: "no" })
+					expect(idsOf(yield* chains({ filter: childrenOf(root) }))).toEqual([[root, c2]])
+				})
+			)
+		)
+
+		// ----------------------------------------------------------------
+		// Refused and quarantined events (SyncOutcome, PR133)
+		// ----------------------------------------------------------------
+
+		const verdictCounts = Effect.flatMap(SyncStatus, (status) => status.syncProgress()).pipe(
+			Effect.map((stats) =>
+				Object.fromEntries(
+					stats.map((s) => [
+						s.tag,
+						{ pending: s.pending, refused: s.refused, quarantined: s.quarantined, reasons: s.reasons },
+					])
+				)
+			)
+		)
+
+		it.effect("refused and quarantined events leave the queue for good", () =>
+			run(
+				Effect.gen(function* () {
+					const queue = yield* SyncQueue
+					const a = yield* appendRoot("a")
+					const b = yield* appendRoot("b")
+					const c = yield* appendRoot("c")
+					yield* queue.recordSyncOutcome([a], { _tag: "Refused", reason: "not allowed" })
+					yield* queue.recordSyncOutcome([b], { _tag: "Quarantined", reason: "standing lapsed" })
+					expect(idsOf(yield* chains())).toEqual([[c]])
+					// Not offered again however often the queue is read.
+					expect(idsOf(yield* chains())).toEqual([[c]])
+				})
+			)
+		)
+
+		it.effect.skipIf(!subject.capabilities.syncStatus)(
+			"sync progress counts refused and quarantined events with their reasons",
+			() =>
+				run(
+					Effect.gen(function* () {
+						const queue = yield* SyncQueue
+						const ids = [
+							yield* appendRoot("a"),
+							yield* appendRoot("b"),
+							yield* appendRoot("c"),
+							yield* appendRoot("d"),
+						]
+						const root = yield* appendRoot("e")
+						yield* appendChild(root, "child")
+						yield* queue.recordSyncOutcome([ids[0], ids[1]], { _tag: "Refused", reason: "not allowed" })
+						yield* queue.recordSyncOutcome([ids[2]], { _tag: "Refused", reason: "malformed" })
+						yield* queue.recordSyncOutcome([ids[3]], { _tag: "Quarantined", reason: "standing lapsed" })
+						expect(yield* verdictCounts).toEqual({
+							Root: {
+								pending: 1,
+								refused: 3,
+								quarantined: 1,
+								reasons: [
+									{ outcome: "Quarantined", reason: "standing lapsed", count: 1 },
+									{ outcome: "Refused", reason: "malformed", count: 1 },
+									{ outcome: "Refused", reason: "not allowed", count: 2 },
+								],
+							},
+							Child: { pending: 1, refused: 0, quarantined: 0, reasons: [] },
+						})
+					})
+				)
+		)
+
+		it.effect.skipIf(!subject.capabilities.syncStatus)(
+			"Synced outranks a verdict; a verdict never undoes Synced",
+			() =>
+				run(
+					Effect.gen(function* () {
+						const queue = yield* SyncQueue
+						const a = yield* appendRoot("a")
+						const b = yield* appendRoot("b")
+						yield* queue.recordSyncOutcome([a], { _tag: "Refused", reason: "no" })
+						yield* queue.recordSyncOutcome([a], { _tag: "Synced" })
+						yield* queue.recordSyncOutcome([b], { _tag: "Synced" })
+						yield* queue.recordSyncOutcome([b], { _tag: "Quarantined", reason: "late" })
+						expect(yield* verdictCounts).toEqual({
+							Root: { pending: 0, refused: 0, quarantined: 0, reasons: [] },
+						})
+						expect(yield* chains()).toEqual([])
+					})
+				)
+		)
+
+		it.effect.skipIf(!subject.capabilities.syncStatus)(
+			"the last Synced token is the store's hub token",
+			() =>
+				run(
+					Effect.gen(function* () {
+						const queue = yield* SyncQueue
+						const status = yield* SyncStatus
+						const token = (n: number) => ({ position: Position.make(`hub-position-${n}`) })
+						expect(Option.isNone(yield* status.hubToken())).toBe(true)
+						const a = yield* appendRoot("a")
+						yield* queue.recordSyncOutcome([a], { _tag: "Synced", token: token(1) })
+						expect(yield* status.hubToken()).toEqual(Option.some(token(1)))
+						// A verdict or a token-less Synced leaves it; a later token replaces it.
+						const b = yield* appendRoot("b")
+						yield* queue.recordSyncOutcome([b], { _tag: "Refused", reason: "no" })
+						yield* queue.recordSyncOutcome([], { _tag: "Synced" })
+						expect(yield* status.hubToken()).toEqual(Option.some(token(1)))
+						yield* queue.recordSyncOutcome([], { _tag: "Synced", token: token(2) })
+						expect(yield* status.hubToken()).toEqual(Option.some(token(2)))
+					})
+				)
 		)
 	})

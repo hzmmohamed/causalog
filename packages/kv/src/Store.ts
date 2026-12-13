@@ -11,16 +11,18 @@
  * at a time (the sequence counter is not shared); others over the same backing
  * read, and hear each write through the listener.
  */
-import { Clock, DateTime, Effect, Filter, Option, PubSub, Random, Result, Semaphore, Stream } from "effect"
+import { Clock, DateTime, Effect, Filter, Option, PubSub, Random, Result, Schema, Semaphore, Stream } from "effect"
 import type { Context } from "effect"
 import {
 	buildEncodedEventNode,
 	buildPendingChains,
 	buildStoredEvent,
 	checkReplicated,
+	closeOverPendingAncestors,
 	decodeStoredPayload,
 	descendantsFirst,
 	getByIdWithTag,
+	HubCommitTokenSchema,
 	ID_FORMAT_VERSION,
 	isPending,
 	makeBacklinkMigrator,
@@ -81,7 +83,7 @@ import { elapsedMs, resolveCallLabel } from "./Metrics.js"
 import type { KvStoreMetric, KvStoreOp } from "./Metrics.js"
 import type { KvStoreOptions } from "./Options.js"
 import { pendingNodes, syncProgressOf } from "./SyncState.js"
-import type { SyncStateContext } from "./SyncState.js"
+import type { SyncStateContext, Verdict } from "./SyncState.js"
 
 type EventStoreService = Context.Service.Shape<typeof EventStore>
 
@@ -239,6 +241,12 @@ export const make = <Reg extends SealedEventRegistry>(
 				key.slice(keys.syncedPrefix.length)
 			)
 		)
+		/** The `verdict:` marks (`Layout.ts`), kept current from the listener like the index. */
+		const verdicts = new Map<string, Verdict>()
+		for (const key of yield* backing("listing verdict marks", () => kv.keys(keys.verdictPrefix))) {
+			const raw = yield* backing("reading a verdict mark", () => kv.get(key))
+			if (raw !== undefined) verdicts.set(key.slice(keys.verdictPrefix.length), JSON.parse(raw) as Verdict)
+		}
 		for (const key of eventKeys) {
 			const raw = yield* backing("reading an event", () => kv.get(key))
 			if (raw === undefined) continue
@@ -269,6 +277,13 @@ export const make = <Reg extends SealedEventRegistry>(
 		// (`admit` and `replace` are idempotent).
 		const stopListening = kv.listen((key) => {
 			try {
+				if (key.startsWith(keys.verdictPrefix)) {
+					const raw = kv.get(key)
+					const id = key.slice(keys.verdictPrefix.length)
+					if (raw === undefined) verdicts.delete(id)
+					else verdicts.set(id, JSON.parse(raw) as Verdict)
+					return
+				}
 				if (key.startsWith(keys.syncedPrefix)) {
 					const held = index.byId.get(key.slice(keys.syncedPrefix.length))
 					const synced = kv.get(key) !== undefined
@@ -739,7 +754,7 @@ export const make = <Reg extends SealedEventRegistry>(
 						found.map((node) => ({
 							id: node.id,
 							tag: node.tag,
-							pending: isPending(node, localOnly),
+							pending: isPending({ ...node, verdict: verdicts.get(node.id)?.outcome ?? null }, localOnly),
 							backlinks: Object.values(node.backlinks),
 						})),
 						withDescendants,
@@ -753,6 +768,13 @@ export const make = <Reg extends SealedEventRegistry>(
 							// The event, then its mark: a mark left behind is ignored (and true: the hub holds that id).
 							backing("deleting an event", () => kv.delete(keys.event(node.id))).pipe(
 								Effect.tap(() => Effect.ignore(backing("deleting a sync mark", () => kv.delete(keys.synced(node.id))))),
+								Effect.tap(() =>
+									verdicts.has(node.id)
+										? Effect.ignore(backing("deleting a verdict mark", () => kv.delete(keys.verdict(node.id)))).pipe(
+												Effect.tap(() => Effect.sync(() => verdicts.delete(node.id)))
+											)
+										: Effect.void
+								),
 								Effect.tap(() => Effect.sync(() => deleted.add(node.id)))
 							),
 						{ discard: true }
@@ -767,11 +789,12 @@ export const make = <Reg extends SealedEventRegistry>(
 		// ------------------------------------------------------------
 
 		/**
-		 * What `syncStateOf` reads besides the event. Nothing is parked: `Synced`
-		 * is the only outcome recorded so far, and the outcomes that park come
-		 * with PR133, which fills this set from the stored records.
+		 * What `syncStateOf` reads besides the event: the local-only tags and
+		 * the recorded verdicts. Nothing is parked: a refused or quarantined
+		 * event is its own state, and what descends from it is sent and judged
+		 * by the hub on its own (PR133).
 		 */
-		const syncContext: SyncStateContext = { localOnly, parked: new Set() }
+		const syncContext: SyncStateContext = { localOnly, parked: new Set(), verdicts }
 
 		/**
 		 * The pending events (`syncStateOf`), as chains. The window and the
@@ -784,7 +807,24 @@ export const make = <Reg extends SealedEventRegistry>(
 			options?: PendingChainsOptions
 		): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
 			Effect.gen(function* () {
-				const pending = pendingNodes(index.inSequence, syncContext)
+				const all = pendingNodes(index.inSequence, syncContext)
+				const filter = options?.filter
+				// As a read evaluates it: a predicate that throws fails.
+				const pending =
+					filter === undefined
+						? all
+						: yield* Effect.try({
+								try: () => {
+									const matcher = filterMatcher(filter)
+									return closeOverPendingAncestors(
+										all,
+										(node) => node.id,
+										(node) => node.flatIds,
+										(node) => matcher(matchable(node))
+									)
+								},
+								catch: (cause) => storageError(cause, String(cause)),
+							})
 				return yield* buildPendingChains(
 					pending.map(
 						(node) =>
@@ -803,39 +843,77 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		/**
 		 * `Synced`: the events held here, authored here, not local-only and not
-		 * yet synced get their `synced:` marks, all in one `setMany` (none is
-		 * recorded when it throws). Without `setMany`, one `set` each: a failure
-		 * midway leaves the events written so far recorded and the rest pending,
-		 * which a retry of the same outcome completes. Under the write permit, so
-		 * no append or deletion interleaves.
+		 * yet synced get their `synced:` marks, and the store its hub token;
+		 * then any `verdict:` marks they had go (a `synced:` mark outranks
+		 * one, so a failure before that changes nothing read). `Refused` and
+		 * `Quarantined`: such events not yet synced get `verdict:` marks. The
+		 * writes go in one `setMany` (none is recorded when it throws).
+		 * Without `setMany`, one `set` each: a failure midway leaves the events
+		 * written so far recorded and the rest pending, which a retry of the
+		 * same outcome completes. Under the write permit, so no append or
+		 * deletion interleaves.
 		 */
-		const recordSyncOutcome: StoreInstance["recordSyncOutcome"] = (eventIds) =>
+		const recordSyncOutcome: StoreInstance["recordSyncOutcome"] = (eventIds, outcome) =>
 			writePermit.withPermits(1)(
 				Effect.gen(function* () {
-					const synced = [...new Set(eventIds)].flatMap((id) => {
+					const held = [...new Set(eventIds)].flatMap((id) => {
 						const node = index.byId.get(id)
 						return node === undefined || node.isReplicated || node.isSynced || localOnly.has(node.tag)
 							? []
-							: [{ ...node, isSynced: true }]
+							: [node]
 					})
-					if (synced.length > 0) {
-						const entries: Array<KeyValueEntry> = synced.map((node) => [keys.synced(node.id), "1"])
+					const synced = outcome._tag === "Synced" ? held.map((node) => ({ ...node, isSynced: true })) : []
+					const verdict: Verdict | undefined =
+						outcome._tag === "Synced" ? undefined : { outcome: outcome._tag, reason: outcome.reason }
+					const entries: Array<KeyValueEntry> =
+						verdict === undefined
+							? synced.map((node) => [keys.synced(node.id), "1"])
+							: held.map((node) => [keys.verdict(node.id), JSON.stringify(verdict)])
+					/** What the index and the verdicts learn once entry `i` is written. */
+					const apply = (i: number) => {
+						const node = held[i]!
+						if (verdict === undefined) index.replace([synced[i]!])
+						else verdicts.set(node.id, verdict)
+					}
+					if (outcome._tag === "Synced" && outcome.token !== undefined) {
+						entries.push([keys.hubToken, JSON.stringify(Schema.encodeSync(HubCommitTokenSchema)(outcome.token))])
+					}
+					if (entries.length > 0) {
 						const setMany = kv.setMany
 						if (setMany !== undefined) {
 							yield* backing("recording a sync outcome", () => setMany(entries))
-							index.replace(synced)
+							held.forEach((_, i) => apply(i))
 						} else {
 							yield* Effect.forEach(
 								entries,
 								([key, value], i) =>
 									backing("recording a sync outcome", () => kv.set(key, value)).pipe(
-										Effect.tap(() => Effect.sync(() => index.replace([synced[i]!])))
+										Effect.tap(() => Effect.sync(() => (i < held.length ? apply(i) : undefined)))
 									),
 								{ discard: true }
 							)
 						}
 					}
+					// A synced event's verdict mark, if any, is now outranked: drop it.
+					for (const node of synced) {
+						if (!verdicts.has(node.id)) continue
+						yield* backing("dropping a verdict mark", () => kv.delete(keys.verdict(node.id)))
+						verdicts.delete(node.id)
+					}
 				})
+			)
+
+		/** The last hub token recorded (`meta:hubToken`). */
+		const hubToken: StoreInstance["hubToken"] = () =>
+			backing("reading the hub token", () => kv.get(keys.hubToken)).pipe(
+				Effect.flatMap((raw) =>
+					raw === undefined
+						? Effect.succeed(Option.none())
+						: Effect.try({
+								try: () => Option.some(Schema.decodeUnknownSync(HubCommitTokenSchema)(JSON.parse(raw))),
+								catch: (cause) => storageError(cause, "key-value store: the hub token does not decode"),
+							})
+				)
 			)
 
 		/** Counted from the index alone: no payload is read. */
@@ -857,6 +935,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			deleteEvents,
 			getPendingChains,
 			recordSyncOutcome,
+			hubToken,
 			syncProgress,
 		}
 		return instance

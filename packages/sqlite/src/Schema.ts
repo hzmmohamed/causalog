@@ -63,6 +63,9 @@ export const SQLITE_MAX_BOUND_PARAMETERS = 32_766
 /** The meta-table key of the last sequence number handed out (layout 2). */
 export const SEQUENCE_KEY = "last_sequence_number"
 
+/** The meta-table key of the last hub commit token recorded (`SyncOutcome`, layout 6). */
+export const HUB_TOKEN_KEY = "hub_token"
+
 /** The baseline's indexes, renamed `<table>_<index>` by layout 3. */
 export const INDEXED_COLUMNS: ReadonlyArray<{ readonly index: string; readonly column: string }> = [
 	{ index: "idx_tag", column: "tag" },
@@ -278,6 +281,22 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 							SELECT name FROM pragma_table_info(${table})
 						`
 				if (!columns.some((c) => c.name === "rev")) yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN rev INTEGER`
+			}),
+		},
+		{
+			// Layout 6: the hub's verdict on an event it refused or
+			// quarantined, and why (`SyncOutcome`, PR133). NULL: none
+			// recorded. Such an event is no longer pending.
+			id: 6,
+			name: "sync_verdicts",
+			run: Effect.gen(function* () {
+				const columns = yield* sql<{ name: string }>`
+							SELECT name FROM pragma_table_info(${table})
+						`
+				if (!columns.some((c) => c.name === "sync_verdict"))
+					yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN sync_verdict TEXT`
+				if (!columns.some((c) => c.name === "sync_reason"))
+					yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN sync_reason TEXT`
 			}),
 		},
 	]
