@@ -3,7 +3,7 @@
  * `docs/architecture/threat-model.md` §5).
  *
  * Commands read time from Effect's `Clock` (`DateTime.now`,
- * `Clock.currentTimeMillis`), never `Date.now()`. A device whose wall clock
+ * `Clock.currentTimeMillis`), never the global `Date` directly. A device whose wall clock
  * drifts provides one of these layers so that the `occurredAt` it claims stays
  * close to the hub's time:
  *
