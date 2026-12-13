@@ -883,6 +883,14 @@ Changed or settled while building:
   it, and the emitter refuses a delete on a table with an ordered group (`ORDERED_DELETE`); warm tables never
   delete. The revival law therefore covers plain groups only. A write that does not carry its group's declared
   order is `GROUP_ORDER`.
+
+  **Decided (DR-78, owner, 2026-12-13): an ordered group refuses deletes.** `ORDERED_DELETE` stays a refusal, not
+  a gap to close. A declared projector that needs both an earliest (or ranked) value and deletes keeps the earliest
+  value in a separate table, keyed like the main one, with no delete: the main table holds the plain groups and
+  takes deletes and tombstones as usual, and the reader joins the two. For example, a package's `firstScannedAt`
+  (`wins: "earliest"`) goes in `package_first_scan`, while `package` takes the delete of a withdrawn package; a
+  withdrawn package then has no `package` row, and its first scan stays answerable. Warm tables are unaffected:
+  they never delete.
 - **The order lives on the declaration as well as on the intent.** The emitter compares the group's declared rank
   columns (text by code point, `COLLATE "C"`); the intent's `rank` is what the algebra compares. An unwritten
   ordered group (event `''`) loses to any write, as `-infinity` does for a plain one.

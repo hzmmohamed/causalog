@@ -45,6 +45,7 @@ decisions listed for it.
 | DR-30 | The stored tombstone for declared and derived projector tables: a nullable `__deleted` stamp column hidden by a view, also holding shadow rows | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §3 | 2026-12-13 |
 | DR-75 | `rows(handlers)` is dropped from the fold kinds: a table is derived from reducers (QL03b) or declared (Q08) | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §1 | 2026-12-13 |
 | DR-76 | Strict fingerprints, no `foldVersion`: reducer specs hashed as data; folds whose logic is a function (`reduce`, `list` with a function) are never persisted beyond one process; `list` gains a selector-record form; each read tag's revision count is hashed. Supersedes `reducers.md` §6.3's `foldVersion` | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §2 | 2026-12-13 |
+| DR-78 | An ordered group (`wins: "earliest"` or `rank`) refuses deletes (`ORDERED_DELETE`); a declared projector that needs an earliest value and deletes keeps the earliest value in a separate table with no delete | [`../architecture/reducers.md`](../architecture/reducers.md) §11 | 2026-12-13 |
 
 ## Owner actions
 

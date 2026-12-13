@@ -81,7 +81,8 @@ export type LwwGroup =
  * A stamp group's order when it is not plain last-writer-wins (QL03b): which
  * write wins and the columns compared before the stamp. A table with one takes
  * no delete (an ordered group keeps only its winner, which a tombstone cannot
- * split).
+ * split; `ORDERED_DELETE`, DR-78). A projector that needs an earliest value
+ * and deletes keeps the ordered group in a separate table with no delete.
  */
 export interface GroupOrder {
 	readonly wins: "latest" | "earliest"
