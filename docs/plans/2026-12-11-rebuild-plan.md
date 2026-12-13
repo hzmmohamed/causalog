@@ -980,6 +980,7 @@ flowchart LR
 - **Also (Alchemy amendment):** The guide gains "Deploying": with Alchemy (two stacks of section 3) and without (the `Config` table and the CLI)
 - **Review round 2:** Owns the "Deploying" page (R2C-26). Lands as two PRs: the tested pages; then the `create-graph-eventstore` template.
 - **API ergonomics (owner, 2026-12-12):** Written after the batch AE02–AE11, in the shape that stays (DR-72): depends on AE10 and AE11.
+- **Done in PR98 (first half):** `docs-site/guide/`, seven pages (install, define events, commands, queries, verify, serve, deploying) over a library-loans domain; every code block is a VitePress snippet include of `examples/getting-started` (a workspace package, type-checked and run in CI), with one test per page named after it. "Deploying" shows the company's Alchemy stack and Worker (`examples/company`) and the deploy workflow's commands (`deploying.test.ts` checks they match `deploy-smoke.yml`), and the path without Alchemy: a `Config` table (checked against the code), `migrate.ts` (`applyStoreSchema`) and `server.ts` (a Node server, `migrate: false`), run against Postgres when `GES_PG_URL` is set. The core README points at the guide. The template is PR99.
 
 ## 0.1 PR sequence
 
