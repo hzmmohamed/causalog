@@ -36,7 +36,8 @@ not checked against code or a running database.
    fold's spec is hashed into the query's fingerprint while 0.1's fingerprints stay as they are (§6).
 6. **Every query prints as a GQL pattern** (§7): the "keep" table of the study §3.7, with `latest` and `first` as
    the only aggregates Cypher lacks. All six company queries are written out, with the reducer forms QL02 checks:
-   four of six fit reducers, two stay lists, none needs `reduce`.
+   four of six fit reducers, two stay lists, none needs `reduce`. QL02 checked them in memory (§7.4) and changed
+   two triples of §3.2.
 7. **Owner decisions proposed** (§8.1): DR-75 drop `rows(handlers)` from the fold kinds; DR-76 a declared fold
    version in the fingerprint; DR-77 reducer answers are JSON-shaped (`Option` as `null` on the wire, `set` a
    sorted array, `groupBy` a record) and carry a derived answer schema.
@@ -163,7 +164,8 @@ Decisions on the shapes:
   for evidence.
 - **`groupBy` names a path per tag.** Different tags reach the key by different paths (`CaseOpened` by
   `about.assignment.package`, `CaseResolved` by `case.about.assignment.package`). A tag with no path does not
-  contribute to any group (a revoker needs none: `exclude` joins on the candidate's id). An inner reducer naming a
+  contribute to any group (a revoker needs none: `exclude` joins on the candidate's id; in memory its event is
+  then kept outside the groups and read into every group, §3.2, changed by QL02). An inner reducer naming a
   tag without a path, or a tag-less one while some source tag has none, is refused by `Model.make`
   (`ReducerPathMissing`, §6.1); the type allows the omission because requiring it would cost a mapped type over
   the inner record per query.
@@ -276,14 +278,26 @@ any order and returns `answer`; QL03a's property tests check the laws above on e
 | Reducer | State | `empty` | `add(s, e)` (events of `T` only) | `combine(a, b)` | `answer(s)` |
 |---|---|---|---|---|---|
 | `exists` | `Option<Stamp>` | none | the lesser of `s` and `stamp(e)` | the lesser | `isSome` |
-| `count` | `number` | 0 | `s + 1` | `a + b` (disjoint) | `s` |
-| `sum` | `number` | 0 | `s + v`, checked safe integer | `a + b` (disjoint) | `s` |
+| `count` | `{ n, ids }` | `{ 0, [] }` | `n + 1`, `e`'s stamp appended to `ids` | both added (disjoint) | `n` |
+| `sum` | `{ n, ids }` | `{ 0, [] }` | `n + v`, checked safe integer, stamp appended | both added (disjoint) | `n` |
 | `min` / `max` | `Option<{ v, stamp }>` | none | the lesser / greater by `(v, stamp)` | the lesser / greater | `v` |
 | `latest` / `first` | `Option<{ v, stamp }>` | none | the greater / lesser by `stamp` | the greater / lesser | `v` |
 | `set` | `Map<enc(v), { v, stamp }>` | empty | keep the lesser stamp per value | union, lesser stamp per value | the values, sorted (§3.3) |
 | `r.exclude(R, K)` | `{ cands: Map<id, e>, revoked: Map<id, revokerId> }` | both empty | `e` of `T`: `cands.set(e.id, e)`; `e` of `R`: `revoked.set(e.parents[K], …)` keeping the lesser revoker stamp | union of each map | `r.answer` of `r.add` folded over `cands` not in `revoked` |
 | `all` | a record of states | each `empty` | each field's `add` | fieldwise | fieldwise |
-| `groupBy` | `Map<key, inner state>` | empty | `inner.add` on `e`'s key's state (no key: unchanged) | pointwise, `inner.combine` | a record, keys inserted in code-point order |
+| `groupBy` | `{ groups: Map<key, inner state>, unkeyed: inner state }` | empty, `inner.empty` | `inner.add` on `e`'s key's state; a tag with no path: `inner.add` on `unkeyed`; a path that does not resolve (an optional backlink absent): unchanged | pointwise, `inner.combine`; `unkeyed` combined | a record, keys inserted in code-point order, each `inner.answer(inner.combine(group, unkeyed))` |
+
+Changed by QL02, two rows:
+
+- **`count` and `sum` carry their contributors.** A bare `number` cannot give the witness of §3.4 ("every
+  contributor"), so the state is the total and the contributors' stamps; `combine` adds the totals and concatenates
+  the stamps, still valid on disjoint sets only. The total alone is still the monoid of §3.1 and is all the SQL and
+  the warm table need (§4, §5); the stamps are what `explain` reads.
+- **`groupBy` keeps the events of a tag with no path.** With "no key: unchanged", a revoker with no path (which
+  §2.2 allows) never reached its candidate's group, and an excluded candidate stayed in the answer: the spike's
+  property test found it. Since `Model.make` refuses an inner reducer over a tag without a path (§6.1), such events
+  can only be revokers, contribute nothing else, and are folded once into `unkeyed`, which every group reads. The
+  SQL of §4.3 already had it right (the subquery reads the table, not the outer rows).
 
 Events whose selected value is `null` or absent leave the state unchanged (§2.1). `exclude`'s state stores
 candidates, so its memory grows with them: that is its price, and the reason it is a semilattice even around
@@ -475,7 +489,7 @@ is what T36a reads.
 | `set` | `upsert(t__f, { …k, v }, { by: e.id }, stamp(e), { group: "by", wins: "earliest", insert: {} })` | insert-once per element, earliest witness |
 | `exclude` | §5.4 | insert-once only |
 | `all` | each field's intents, on the same row | groups own disjoint columns |
-| `groupBy` | the inner intents with `k` the event's key; none when the event has no key | — |
+| `groupBy` | the inner intents with `k` the event's key; none when the event has no key, except an `exclude`'s revocation, which is keyed by its candidate (§5.4) and written whatever the revoker's key (changed by QL02, as §3.2) | — |
 
 Every intent on the main row carries the same insert part (`k` and `empties`), so whichever creates the row, the
 row is the same: T36a's "insert-only columns resolve by minimum stamp" (plan, T36a) is then trivially independent
@@ -507,7 +521,8 @@ the row's creation, so its stamp is greater than the creation's" (`src/projector
 enforces it**: `occurredAt` is the writer's claim (`src/Event.ts:66`), and neither the append checks nor the event
 id spec require a child's `occurredAt` to be at or after its parents' (searched `src/AppendChecks.ts`,
 `src/AppendPlan.ts`, `docs/spec/event-id.md`, `docs/decisions/2026-12-contract-rules.md`). A courier's phone with a
-slow clock can resolve a case "before" it was opened.
+slow clock can resolve a case "before" it was opened. (Confirmed by QL02: the memory store takes generated
+histories in which a child claims an `occurredAt` before its parent's, 438 of its 2,000.)
 
 So `exclude` is kept warm as two grow-only tables, the same shape as the relation index's `relation_edges` and
 `relation_revocations` (`authorization.md` §5.3):
@@ -676,8 +691,9 @@ RETURN count(e) > 0
 
 ### 7.3 The same queries as reducers (for QL02)
 
-What QL02 checks on 500 histories each against the folds above. The answers change shape where a list was folded
-again by its caller (`openCases`, `Company.ts:161-164`), so the requirements and rules over them change with them.
+What QL02 checks on at least 500 histories each against the folds above (the result is §7.4). The answers change
+shape where a list was folded again by its caller (`openCases`, `Company.ts:161-164`), so the requirements and
+rules over them change with them.
 
 | Query | Reducer fold | Fits? | The caller then reads |
 |---|---|---|---|
@@ -708,6 +724,46 @@ In CasesAboutScan the revoker's leaf (`CaseResolved` tracing to the scan by `cas
 two are lists and none needs `reduce`: above the study's "about half" threshold (§5 there), on a small sample;
 QL02 adds RouteLab's.
 
+### 7.4 What QL02 found
+
+The kit of §2 and the triples of §3.2 are written in memory, internal and unexported
+(`packages/graph-eventstore/src/internal/Reducers.ts`), and the company's queries in reducer form are checked in
+`examples/company/test/reducers.test.ts` (not yet in `Company.ts`). On 2,000 generated histories (V01's
+generator, the memory store, up to 40 events, 2 roots per tag), a fifth of them with a child claiming an
+`occurredAt` before its parent's, each query is checked at every parameter value the history offers, and on at
+least 500 histories each: the reducer answer equals today's answer after the mapping below, and the answer and its
+witness are the same in every arrival order V02 gives (every order up to 5 source events, 24 seeded samples and
+the three adversarial orders beyond), folded with `add` one event at a time, and in batchings of each order folded
+to states and merged with `combine`, in order and reversed. Semilattices are also given every event twice.
+
+| Query | Verdict | Reducer form | Mapping from today's answer | Reason |
+|---|---|---|---|---|
+| CurrentAssignment | **fits** | `all({ assignments: count(), courier: latest("PackageAssigned", "parents.courier") })` | `assignments` is the list's length; `courier` the last entry's courier, `none` when empty | the callers read the length only; the list's last entry is the latest by stamp |
+| Scans | **stays `list`** | — | — | the answer is the events themselves, in order; no reducer keeps a per-event row |
+| PackageTimeline | **stays `list`** | — | — | as Scans, over five tags with a different row per tag |
+| CasesAboutScan | **fits** | `set("CaseOpened", "id").exclude("CaseResolved", "case")` | `openCases(entries)`, sorted by code point (§3.3) instead of by stamp | the callers read the open cases' count; the anti-join is what `openCases` computed |
+| CasesByDepot | **fits** | as CasesAboutScan | as CasesAboutScan | as CasesAboutScan |
+| CaseResolution | **fits** | `exists()` | none | already a reducer |
+
+None needs `reduce`. Checked on 2,000 histories: CurrentAssignment on 1,666 (1,049 with two or more assignments),
+CasesAboutScan on 889 (605 with an open case, 445 with a resolution), CasesByDepot on 1,927, CaseResolution on
+641 (506 resolved). A `groupBy` not in the company (the open cases, count and latest reason per package, over every
+case event) is checked the same way against each package's PackageTimeline, on all 2,000.
+
+Beyond the two changes to §3.2 (`count`/`sum` carry contributors; `groupBy` keeps revokers with no path):
+
+- **The order changes, the length does not.** A `set`'s answer is sorted by value, so CasesAboutScan's open cases
+  come in id order where `openCases` gave stamp order. Nothing in the company reads the order (`NoOpenCase`,
+  `OneOpenCasePerScan` read the length).
+- **Exactly-once by id is visible in the test.** Two plan events recording one fact (`oneFactPer`) are one stored
+  event; a test that folds the plan's events rather than the store's counts it twice. The reference engine reads
+  the store's set, so it does not.
+- **Nested selectors and `list` inside `all` were not needed** (O3, O4): no company fold asks for either.
+- **RouteLab's sample is not counted.** Its source is not in this repository; the company's six folds are the
+  whole sample, so the "about half" threshold rests on them alone.
+- **Owner decisions followed as recommended, not depended on**: DR-77's shapes (`set` a sorted array, `groupBy` a
+  record keyed by id, `Option` in the type); DR-75 and DR-76 are not touched (no `rows`, no fingerprints).
+
 ---
 
 ## 8. Open points
@@ -726,8 +782,8 @@ QL02 adds RouteLab's.
 |---|---|---|---|
 | O1 | `wins: "earliest"` and `rank` on upsert groups (§5.5) | add both to the pure intents; without them, `first`/`min`/`max` use candidate rows | T36a |
 | O2 | `Intent.ts`'s premise that a delete's stamp exceeds its target's is not enforced (§5.4) | record it in T36a; keep `exclude` off deletes either way. A check at append (a child's `occurredAt` not before its parents') would restore the premise but refuses real clock skew; not recommended | T36a |
-| O3 | Nested payload paths in selectors | top-level fields only in QL03a; add paths when QL02 or RouteLab's sample needs them (each step is `->` in Postgres and a JSON path in SQLite, and doubles the selector type's size) | QL02 |
-| O4 | `list` inside `all` | no; revisit if QL02 finds a query that needs both | QL02 |
+| O3 | Nested payload paths in selectors | top-level fields only in QL03a (QL02: the company needs none); add paths when RouteLab's sample needs them (each step is `->` in Postgres and a JSON path in SQLite, and doubles the selector type's size) | QL02 |
+| O4 | `list` inside `all` | no; QL02 found no company query that needs both | QL02 |
 | O5 | Postgres plans for `array_agg(…)[1]` and `exclude`'s subquery | `EXPLAIN` on the company benchmark in QL03a; `DISTINCT ON` / `LATERAL … LIMIT 1` if costly | QL03a |
 | O6 | SQLite 3.44 for ordered aggregates | require it and check at layer start; Node 24 ships 3.54 (checked); Node 22's and Durable Objects' versions **unverified**: QL03a's Node 22 CI job and C12 confirm | QL03a, C12 |
 | O7 | `latest` and `first` are not Cypher aggregates | print them with a legend; QL08 parses them as names of its own | QL07, QL08 |
