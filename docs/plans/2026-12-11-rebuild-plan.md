@@ -1374,6 +1374,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** L · **depends on** AE02, EV01; DR-04, DR-20, DR-73 · **detail** [`architecture/api-ergonomics.md`](../architecture/api-ergonomics.md) §4.4
 - **API ergonomics (owner, 2026-12-12):** AE13 (P12). The design note comes first (DR-73): how the store tells an old event from a malformed new one (the recorded payload revision `rev`, DR-04, bumped by such a backlink) and what a device on the older build sends meanwhile (DR-20). Then the build.
+- **Design note in PR121; build in PR131.** The note is [`../architecture/required-backlinks.md`](../architecture/required-backlinks.md): `addBacklink(tag, { key, target, required: "from-now" })` bumps the tag's revision to `r`; events with `rev ≥ r` must carry the backlink, older ones read with it absent; the hub accepts the old revision from a device while its recorded fingerprint predates `r` (DR-20 rule 4).
 
 ## Milestone 0.3: materialisation and serverless
 
