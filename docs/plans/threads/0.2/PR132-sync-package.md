@@ -22,7 +22,7 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 - Sync files in `packages/causalog/src`: `SyncServer.ts`, `SyncRpcServer.ts`, `SyncRpc.ts`, `SyncRpcMiddleware.ts`, `SyncProtocol.ts`, `SyncClient.ts`, `PushScheduler.ts`, `Replicator.ts`, `ReplicationStream.ts`, `StreamState.ts`, `PendingChains.ts` (its selection helpers are exported from `causalog/store`: `chainBounds`, `selectPendingChains`, `takeWithinBudget`, `store.ts:118`–`:124`), `LocalOnly.ts` (used by every store's layer options), `Replication.ts` (`checkReplicated`, `replicateFromRemote`, exported through `./internal` for the stores), `SyncPorts.ts` (the ports stores implement; `StoreCapabilities.ts:15` imports them as values). `LeaseSession.ts` is not sync (projectors; 0.3).
 - None of the sync files is reachable from a published entry point (DR-15, T43; `src/index.ts:63`–`:66`).
 - `EventChain.ts`: `EventChainSchema { chainId, events, createdAt, deviceId }` and seven helpers with no caller (module-map `06-sync.md`).
-- Names to change (DR-25, T44's body): `RPC_PROTOCOL_HEADER = "x-routelab-rpc"` (`SyncRpc.ts:37`) → an option defaulting to `x-ges-rpc`; span attributes `routelab.sync.*` (`SyncRpcServer.ts`) → `ges.sync.*` by default; `deviceId` → `origin` (`SyncProtocol.ts:139`, `EventChain.ts`, `PendingChains.ts` `buildPendingChains` options, `SyncQueue.getPendingChains(deviceId, …)`, `PushScheduler.make(deviceId, config)`); the middleware's caller type `CurrentUser { sub, email? }` (`SyncRpcMiddleware.ts:14`) becomes a type parameter (I03, PR136, replaces it with `Authenticated`).
+- Names to change (DR-25, T44's body): `RPC_PROTOCOL_HEADER = "x-routelab-rpc"` (`SyncRpc.ts:37`) → an option defaulting to `x-causalog-rpc`; span attributes `routelab.sync.*` (`SyncRpcServer.ts`) → `causalog.sync.*` by default; `deviceId` → `origin` (`SyncProtocol.ts:139`, `EventChain.ts`, `PendingChains.ts` `buildPendingChains` options, `SyncQueue.getPendingChains(deviceId, …)`, `PushScheduler.make(deviceId, config)`); the middleware's caller type `CurrentUser { sub, email? }` (`SyncRpcMiddleware.ts:14`) becomes a type parameter (I03, PR136, replaces it with `Authenticated`).
 - Push selectors as data (`PushSettings`, `StandingScope` → named selectors with priorities): T13's (PR133), not this PR's; this PR moves `PushScheduler.ts` as is.
 - The model to follow: T44a's packages (`docs/plans/threads/0.1/PR84-store-packages.md`) and their `package.json`s.
 - The key-value package already exists (PR114 built it as a package); T44b's key-value half is done.
@@ -59,7 +59,7 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
   `package.json` (driver as a peer dependency: `@effect/sql-pg` and `pg`; `@effect/sql-sqlite-node`; none),
   `tsup.config.ts`, `tsconfig.json`; `pnpm-workspace.yaml`.
 - **In scope:** moves and import rewrites. In sync: `RPC_PROTOCOL_HEADER` and the span attribute prefix become
-  options with neutral defaults (`x-ges-rpc`, `ges.sync.*`); `PushSettings` and `StandingScope` become a list of
+  options with neutral defaults (`x-causalog-rpc`, `causalog.sync.*`); `PushSettings` and `StandingScope` become a list of
   named selectors with priorities supplied by the caller; `deviceId` becomes `origin`.
 - **Depends on:** T41, T42, T43.
 - **Done when:** core's `package.json` has no SQL or RPC dependency; each package builds and runs its tests alone
@@ -68,7 +68,7 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 ## Decisions that bind it
 
-- **DR-25** **(recommended, not yet accepted)** — Field names of sync wire changes: `deviceId` → `origin`, push selectors as data, neutral header names (`x-ges-rpc`, `ges.sync.*`), as written in T44's body. (`docs/decisions/README.md` DR-25 (recommended); [decision card](decision-card.md#dr-25-field-names-of-the-sync-wire-in-t44b))
+- **DR-25** **(decided 2026-12-13)** — Field names of sync wire changes: `deviceId` → `origin`, push selectors as data, neutral header names (`x-causalog-rpc`, `causalog.sync.*`), as written in T44's body. (`docs/decisions/README.md` DR-25 (recommended); [decision card](decision-card.md#dr-25-field-names-of-the-sync-wire-in-t44b))
 - **DR-15** — No compatibility is kept: no aliases, no deprecated second spelling. 0.2 replaces sync (T12–T14, T44b), deleting what has no successor; nothing is kept for RouteLab. (`docs/decisions/README.md` DR-15 (decided 2026-12-11))
 - **DR-09** — Ports and a manifest, never Alchemy in the core. (`docs/decisions/2026-12-deployment-boundary.md`)
 - **DR-71** — The root entry point holds what a model author uses; the store contract is `causalog/store`. (`docs/decisions/2026-12-api-ergonomics.md`; DR-71 (decided 2026-12-12))

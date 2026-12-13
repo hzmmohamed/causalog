@@ -41,7 +41,7 @@ The design is in `docs/architecture/evolution.md` §5 (read it whole) and `docs/
 
 ## Decisions that bind it
 
-- **DR-24** **(recommended, not yet accepted)** — History rewrites keep old ids resolvable as aliases (`evolution.md` §5); rewrites derive salts deterministically from a rewrite key. (`docs/decisions/README.md` DR-24 (recommended); [decision card](decision-card.md#dr-24-history-rewrites-todo-rw01))
+- **DR-24** **(decided 2026-12-13)** — History rewrites keep old ids resolvable as aliases (`evolution.md` §5); rewrites derive salts deterministically from a rewrite key. (`docs/decisions/README.md` DR-24 (recommended); [decision card](decision-card.md#dr-24-history-rewrites-todo-rw01))
 - **DR-04** — The id format: JCS canonical form, NFC strings, whole-millisecond time, identity modes; the payload revision recorded as `rev` outside the preimage (`docs/spec/event-id.md` §2); receivers check canonical form (§6). (`docs/decisions/README.md` DR-04 (decided 2026-12-11))
 - **DR-15** — No compatibility is kept: no aliases, no deprecated second spelling. 0.2 replaces sync (T12–T14, T44b), deleting what has no successor; nothing is kept for RouteLab. (`docs/decisions/README.md` DR-15 (decided 2026-12-11))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).

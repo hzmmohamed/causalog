@@ -100,7 +100,7 @@ event.
 
 **What it says.** As T44's body (`docs/plans/2026-12-10-rebuild-todos.md`, T44) writes them: `deviceId` becomes
 `origin` on the wire and in the API; the RPC protocol header and the span attribute prefix become options with
-neutral defaults (`x-ges-rpc`, `ges.sync.*`); `PushSettings` and `StandingScope` become a list of named selectors
+neutral defaults (`x-causalog-rpc`, `causalog.sync.*`); `PushSettings` and `StandingScope` become a list of named selectors
 with priorities, supplied by the caller (push selectors as data).
 
 **Recommendation.** Accept as written.

@@ -81,14 +81,14 @@ confirmation is missing, and **open** when nothing is assumed.
 
 | Id | Question | Recommendation | Status | Blocks |
 |---|---|---|---|---|
-| DR-20 | Evolution and skew rules (`docs/architecture/evolution.md` §2): the hub's registry is a superset of every device's; devices keep unknown tags and newer revisions encoded (by the recorded `rev`); a deprecated tag from a device whose hub-recorded fingerprint predates the deprecation is accepted | Accept | recommended | EV02, EV03 |
-| DR-21 | Sync protocol versioning: the hub supports the current and the previous protocol version | Accept (`evolution.md` §3) | recommended | SP01 |
-| DR-22 | The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2) | Accept, with the budgets as options whose defaults are stated there | recommended | SEC02 |
-| DR-23 | Time policy: claimed versus recorded time; an event more than 5 minutes ahead of hub time is **quarantined** (`ClockAhead`) until the hub's clock passes it or a hub command accepts it, never refused | Accept (`threat-model.md` §5) | recommended | TM01, TM02 |
-| DR-24 | History rewrites keep old ids resolvable as aliases (`evolution.md` §5); rewrites derive salts deterministically from a rewrite key | Accept | recommended | RW02 |
-| DR-25 | Field names of sync wire changes: `deviceId` → `origin`, push selectors as data, neutral header names | As written in T44 | recommended | T44b |
+| DR-20 | Evolution and skew rules (`docs/architecture/evolution.md` §2): the hub's registry is a superset of every device's; devices keep unknown tags and newer revisions encoded (by the recorded `rev`); a deprecated tag from a device whose hub-recorded fingerprint predates the deprecation is accepted | Accept | **decided 2026-12-13** (owner accepted) | EV02, EV03 |
+| DR-21 | Sync protocol versioning: the hub supports the current and the previous protocol version | Accept (`evolution.md` §3) | **decided 2026-12-13** (owner accepted) | SP01 |
+| DR-22 | The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2) | Accept, with the budgets as options whose defaults are stated there | **decided 2026-12-13** (owner accepted) Amended: before PR145, confirm the 10,000-parked budget counts only events waiting on a missing parent, and raise it if a day of offline location pings would reach it. | SEC02 |
+| DR-23 | Time policy: claimed versus recorded time; an event more than 5 minutes ahead of hub time is **quarantined** (`ClockAhead`) until the hub's clock passes it or a hub command accepts it, never refused | Accept (`threat-model.md` §5) | **decided 2026-12-13** (owner accepted) | TM01, TM02 |
+| DR-24 | History rewrites keep old ids resolvable as aliases (`evolution.md` §5); rewrites derive salts deterministically from a rewrite key | Accept | **decided 2026-12-13** (owner accepted) | RW02 |
+| DR-25 | Field names of sync wire changes: `deviceId` → `origin`, push selectors as data, neutral header names | As written in T44 | **decided 2026-12-13** (owner accepted) Amended: the defaults are `x-causalog-rpc` and `causalog.sync.*` (the library was renamed). | T44b |
 | DR-27 | The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) move from 0.4 to 0.2, because admission needs an authenticated author (finding R2A-03). 0.2 publishes `@causalog/auth-oidc` | Accept | **decided 2026-12-11** (owner accepted) | I02, I03, I05, I06 |
-| DR-40 | Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). Moved from 0.4 (R2A-11) | Accept | recommended | I02 |
+| DR-40 | Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). Moved from 0.4 (R2A-11) | Accept | **decided 2026-12-13** (owner accepted) | I02 |
 
 ### 0.3 (materialisation and serverless)
 

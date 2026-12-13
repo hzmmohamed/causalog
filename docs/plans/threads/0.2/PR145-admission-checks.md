@@ -11,6 +11,8 @@
 
 This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
+> **Owner note (DR-22, 2026-12-13):** before building the budgets, confirm that the 10,000-parked-events budget counts only events waiting on a missing parent. If a full field day of offline location pings (about one every 5 seconds, roughly 17,000 a day) could reach it, raise the default and say so in the PR body.
+
 ## Goal
 
 Every synced submission passes admission before anything is stored: refused whole if anonymous or over budget; refused per event if forged, non-canonical, detached, of a `hub` class or authored as someone else or breaking a path agreement; quarantined per event if the declared write relation or the standing fails as of the device's last acknowledged sync.
@@ -49,7 +51,7 @@ The design is in `docs/architecture/threat-model.md` §3 (the table; read it who
 
 ## Decisions that bind it
 
-- **DR-22** **(recommended, not yet accepted)** — The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2); the budgets are options whose defaults are stated there (2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a device, 8 MB a request). (`docs/decisions/README.md` DR-22 (recommended); [decision card](decision-card.md#dr-22-the-threat-model-and-admission-budgets-todo-sec01))
+- **DR-22** **(decided 2026-12-13)** — The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2); the budgets are options whose defaults are stated there (2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a device, 8 MB a request). (`docs/decisions/README.md` DR-22 (recommended); [decision card](decision-card.md#dr-22-the-threat-model-and-admission-budgets-todo-sec01))
 - **DR-26** — Admission judges an act's standing as of the device's last acknowledged sync; events outside it are quarantined, never dropped, until an authorized hub command accepts or rejects them. (`docs/decisions/README.md` DR-26 (decided 2026-12-11))
 - **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
