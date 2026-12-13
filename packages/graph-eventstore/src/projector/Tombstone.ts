@@ -58,8 +58,7 @@ import type {
 } from "./Declaration.js"
 import { deparse, field, list, parseDeclaration, str } from "./Parse.js"
 import type { AstNode, DdlParseError } from "./Parse.js"
-
-const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`
+import { quoteIdent } from "./SqlText.js"
 
 // ============================================================================
 // Names and columns

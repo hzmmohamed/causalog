@@ -45,7 +45,7 @@ import {
 	notifyAdvanced,
 } from "./projector/Checkpoint.js"
 import * as Undecodable from "./projector/Undecodable.js"
-import { bindableArray } from "./projector/Emit.js"
+import { bindableArray } from "./projector/Carriers.js"
 import * as CatchUp from "./projector/CatchUp.js"
 import type { CatchUpUnit } from "./projector/CatchUp.js"
 import {

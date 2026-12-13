@@ -69,7 +69,7 @@ import {
 	readCheckpointState,
 } from "./Checkpoint.js"
 import * as Consumer from "./Consumer.js"
-import { quoteIdent } from "./Emit.js"
+import { quoteIdent } from "./SqlText.js"
 import { metrics as feedMetrics } from "./Feed.js"
 import type { FeedItem } from "./Feed.js"
 import type { Freshness } from "./Freshness.js"

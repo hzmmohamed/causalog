@@ -26,7 +26,7 @@ import { describePg } from "../postgresFixtures.js"
 import { DraftEventChain } from "../../../../graph-eventstore/src/DraftEventChain.js"
 import * as Registry from "../../../../graph-eventstore/src/Registry.js"
 import { EventStore } from "../../../../graph-eventstore/src/EventStore.js"
-import { quoteIdent } from "../../../../graph-eventstore/src/projector/Emit.js"
+import { quoteIdent } from "../../../../graph-eventstore/src/projector/SqlText.js"
 import { RelationalProjector } from "../../../../graph-eventstore/src/RelationalProjector.js"
 import * as ProjectorTesting from "../../../../graph-eventstore/src/projector/testing.js"
 

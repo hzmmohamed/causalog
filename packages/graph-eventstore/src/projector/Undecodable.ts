@@ -13,11 +13,10 @@ import type * as SqlError from "effect/sql/SqlError"
 import type { Context } from "effect"
 
 import type { EventStoreReader, UndecodableEvent } from "../EventStore.js"
+import { quoteIdent } from "./SqlText.js"
 
 /** The log table, in the projector's schema beside `projection_checkpoints`. */
 export const TABLE = "projection_undecodable_events"
-
-const quote = (name: string) => `"${name.replaceAll('"', '""')}"`
 
 /**
  * Creates the log table when it is missing (a race with another projector of
@@ -32,8 +31,8 @@ export const ensureTable = (
 		(sql) =>
 			sql.unsafe(`
 			DO $undecodable$ BEGIN
-				IF to_regclass('${quote(schema)}.${TABLE}') IS NULL THEN
-					CREATE TABLE ${quote(schema)}.${TABLE} (
+				IF to_regclass('${quoteIdent(schema)}.${TABLE}') IS NULL THEN
+					CREATE TABLE ${quoteIdent(schema)}.${TABLE} (
 						projection_id TEXT NOT NULL,
 						sequence_number BIGINT NOT NULL,
 						event_id TEXT NOT NULL,
@@ -43,7 +42,7 @@ export const ensureTable = (
 						skipped_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 						PRIMARY KEY (projection_id, sequence_number)
 					);
-					COMMENT ON TABLE ${quote(schema)}.${TABLE} IS E'${options.postgraphile ? "@omit\\n" : ""}Events this schema''s projectors skipped because the store could not decode them.';
+					COMMENT ON TABLE ${quoteIdent(schema)}.${TABLE} IS E'${options.postgraphile ? "@omit\\n" : ""}Events this schema''s projectors skipped because the store could not decode them.';
 				END IF;
 			EXCEPTION WHEN duplicate_table OR unique_violation THEN NULL;
 			END $undecodable$

@@ -44,7 +44,7 @@ import * as Checkpoint from "../../../../graph-eventstore/src/projector/Checkpoi
 import { advanceCheckpointStep, leaseKey } from "../../../../graph-eventstore/src/projector/Checkpoint.js"
 import * as Drain from "../../../../graph-eventstore/src/projector/Drain.js"
 import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
-import { quoteIdent } from "../../../../graph-eventstore/src/projector/Emit.js"
+import { quoteIdent } from "../../../../graph-eventstore/src/projector/SqlText.js"
 import { Freshness } from "../../../../graph-eventstore/src/projector/Freshness.js"
 import { raw } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
 import * as ProjectorTesting from "../../../../graph-eventstore/src/projector/testing.js"

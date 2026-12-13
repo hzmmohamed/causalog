@@ -316,6 +316,20 @@ export const normaliseType = (typeName: AstNode): string => {
 export const baseType = (pgType: string): string =>
 	pgType.replace(/\[\]/g, "").replace(/\(.*\)$/, "")
 
+/** The numeric types (base names): a scalar column of one is what a delta may add to. */
+export const NUMERIC_TYPES: ReadonlyArray<string> = [
+	"integer",
+	"bigint",
+	"smallint",
+	"numeric",
+	"double precision",
+	"real",
+]
+
+/** A scalar numeric column type: one a delta may add to (`integer`, `numeric(10,2)`; not `integer[]`). */
+export const isDeltaType = (pgType: string): boolean =>
+	!pgType.endsWith("[]") && NUMERIC_TYPES.includes(baseType(pgType))
+
 // ============================================================================
 // Statement → model
 // ============================================================================

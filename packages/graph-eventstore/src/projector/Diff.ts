@@ -41,8 +41,8 @@ import type {
 	TableModel,
 	ViewModel,
 } from "./Declaration.js"
-import { commentLiteral } from "./Ddl.js"
-import { appliedLogDdl, appliedLogName, quoteIdent } from "./Emit.js"
+import { appliedLogDdl, appliedLogName } from "./statements/Delta.js"
+import { commentLiteral, literal, qualified, quoteIdent } from "./SqlText.js"
 import { orderViews } from "./Lint.js"
 import { normaliseExpression, qualifiedIndex } from "./Parse.js"
 import type { DdlParseError } from "./Parse.js"
@@ -100,10 +100,6 @@ export const describe = (plan: DdlPlan): ReadonlyArray<string> =>
 // ============================================================================
 // Helpers
 // ============================================================================
-
-const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
-
-const qualified = (schema: string, name: string) => `${quoteIdent(schema)}.${quoteIdent(name)}`
 
 const step = (
 	kind: StepKind,

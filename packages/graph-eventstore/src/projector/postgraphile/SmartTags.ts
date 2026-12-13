@@ -32,7 +32,7 @@ import { Effect, HashSet, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 
 import type { DdlText } from "../Ddl.js"
-import { commentLiteral } from "../Ddl.js"
+import { commentLiteral, quoteIdent } from "../SqlText.js"
 import * as Declaration from "../Declaration.js"
 import type {
 	ColumnModel,
@@ -472,8 +472,6 @@ export const annotate = (layer: Layer, declaration: ProjectorDeclaration): Proje
 		),
 	}
 }
-
-const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`
 
 /**
  * The `COMMENT ON` statements for a table or view of an annotated
