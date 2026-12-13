@@ -1,0 +1,221 @@
+// U03 (second half): the `causalog` command-line tool against an `Api` served
+// in process (`Http.toWebHandler`, no network): `describe`, `run`, `query` and
+// `watch`, the URL from a flag, `GES_URL` or a stack's outputs, and the exit
+// codes (0, 2 for a refusal, 1 otherwise).
+import { describe, expect, it } from "@effect/vitest"
+import { Console, Effect, Fiber } from "effect"
+import { Memory } from "causalog/memory"
+
+import { layerNode, main, urlFromOutputs, type MainOptions } from "../cli/Cli.js"
+import { Api, Http } from "../index.js"
+import { AddBook, library, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
+
+const LibraryApi = Api.make(library, {
+	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
+})
+
+const url = "http://library.test"
+
+/** The tool against `LibraryApi` on a fresh store: each call's exit code, and what it printed. */
+const serve = Effect.gen(function* () {
+	const web = Http.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
+	yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+	const requests: Array<Request> = []
+	const fetch: typeof globalThis.fetch = (input, init) => {
+		const request = new Request(input, init)
+		requests.push(request.clone())
+		return web.fetch(request)
+	}
+	const out: Array<string> = []
+	const err: Array<string> = []
+	const console: Console.Console = {
+		...globalThis.console,
+		log: (...args: ReadonlyArray<unknown>) => void out.push(args.join(" ")),
+		error: (...args: ReadonlyArray<unknown>) => void err.push(args.join(" ")),
+	}
+	const cli = (args: ReadonlyArray<string>, options: MainOptions = {}) =>
+		Effect.gen(function* () {
+			out.length = 0
+			err.length = 0
+			const code = yield* main(args, { fetch, env: {}, ...options }).pipe(
+				Effect.provide(layerNode),
+				Effect.provideService(Console.Console, console)
+			)
+			return { code, out: out.join("\n"), err: err.join("\n") }
+		})
+	return { cli, out, requests, console, fetch }
+})
+
+describe("causalog CLI", () => {
+	it.effect("describe lists the exposed commands and queries with their input fields", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { code, out } = yield* cli(["describe", "--url", url])
+			expect(code).toBe(0)
+			expect(out).toContain("AddBook(title, member)")
+			expect(out).toContain("Add a book, with the member who brought it.")
+			expect(out).toContain("LoanBook(book, member)")
+			expect(out).toContain("LoansOf(book)")
+			expect(out).toContain("Titles()")
+			expect(out).not.toContain("ReturnBook")
+			expect(out).not.toContain("JoinLibrary")
+			expect(out.indexOf("AddBook")).toBeLessThan(out.indexOf("Queries"))
+			expect(out.indexOf("LoansOf")).toBeGreaterThan(out.indexOf("Queries"))
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("run and query print the answers as JSON", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const added = yield* cli(["run", "AddBook", "--input", '{"title":"Dune","member":"Ada"}', "--url", url])
+			expect(added.code).toBe(0)
+			const { ids } = JSON.parse(added.out) as { ids: { book: string; member: string } }
+			expect(ids.book).toBeTypeOf("string")
+
+			const loaned = yield* cli([
+				"run",
+				"LoanBook",
+				"--input",
+				JSON.stringify({ book: ids.book, member: ids.member }),
+				"--url",
+				url,
+			])
+			expect(loaned.code).toBe(0)
+
+			const loans = yield* cli(["query", "LoansOf", "--params", JSON.stringify({ book: ids.book }), "--url", url])
+			expect(loans.code).toBe(0)
+			expect(JSON.parse(loans.out)).toMatchObject({ value: 1 })
+
+			const titles = yield* cli(["query", "Titles", "--url", url])
+			expect(titles.code).toBe(0)
+			expect(JSON.parse(titles.out)).toMatchObject({ value: ["Dune"] })
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a refusal exits 2 with its tag and message", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const added = yield* cli(["run", "AddBook", "--input", '{"title":"Dune","member":"Ada"}', "--url", url])
+			const { ids } = JSON.parse(added.out) as { ids: { book: string; member: string } }
+			const loan = ["run", "LoanBook", "--input", JSON.stringify({ book: ids.book, member: ids.member }), "--url", url]
+			expect((yield* cli(loan)).code).toBe(0)
+			const refused = yield* cli(loan)
+			expect(refused.code).toBe(2)
+			expect(refused.out).toBe("")
+			expect(refused.err).toBe("refused: BookAlreadyLoaned (Book on the shelf): This book is on loan.")
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("other errors exit 1: an input that does not decode, an unknown command, input that is not JSON", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const invalid = yield* cli(["run", "AddBook", "--input", '{"title":1}', "--url", url])
+			expect(invalid.code).toBe(1)
+			expect(invalid.err).toMatch(/^InvalidInput: /)
+
+			const unknown = yield* cli(["run", "Nope", "--url", url])
+			expect(unknown.code).toBe(1)
+			expect(unknown.err).toMatch(/^HTTP 404/)
+
+			const notJson = yield* cli(["run", "AddBook", "--input", "{title", "--url", url])
+			expect(notJson.code).toBe(1)
+			expect(notJson.err).toBe("--input is not JSON: {title")
+
+			const missing = yield* cli(["run", "--url", url])
+			expect(missing.code).toBe(1)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("watch prints each answer as it changes, one JSON line each", () =>
+		Effect.gen(function* () {
+			const { fetch, out, console } = yield* serve
+			const fiber = yield* main(["watch", "Titles", "--params", "{}", "--url", url], { fetch, env: {} }).pipe(
+				Effect.provide(layerNode),
+				Effect.provideService(Console.Console, console),
+				Effect.forkScoped
+			)
+			const lines = (count: number) =>
+				Effect.promise(async () => {
+					while (out.length < count) await new Promise((resolve) => setTimeout(resolve, 5))
+					return out.slice(0, count).map((line) => JSON.parse(line) as { value: unknown; frontier: string })
+				})
+			const [first] = yield* lines(1)
+			expect(first!.value).toEqual([])
+			expect(out[0]).not.toContain("\n")
+
+			const response = yield* Effect.promise(() =>
+				fetch(`${url}/commands/AddBook`, {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify({ title: "Dune", member: "Ada" }),
+				})
+			)
+			expect(response.status).toBe(200)
+			const [, second] = yield* lines(2)
+			expect(second!.value).toEqual(["Dune"])
+			expect(second!.frontier).not.toBe(first!.frontier)
+			yield* Fiber.interrupt(fiber)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("the URL comes from --url, else --outputs, else GES_URL; --token or GES_TOKEN is a bearer header", () =>
+		Effect.gen(function* () {
+			const { cli, requests } = yield* serve
+			expect((yield* cli(["query", "Titles"], { env: { GES_URL: url } })).code).toBe(0)
+
+			const files: Record<string, string> = {
+				"outputs.json": JSON.stringify({ url: `${url}/` }),
+				"nested.json": JSON.stringify({ Company: { url } }),
+				"none.json": JSON.stringify({ name: "x" }),
+			}
+			const readFile = async (path: string) => {
+				const text = files[path]
+				if (text === undefined) throw new Error("ENOENT")
+				return text
+			}
+			requests.length = 0
+			const fromOutputs = yield* cli(["query", "Titles", "--outputs", "outputs.json"], {
+				readFile,
+				env: { GES_URL: "http://elsewhere.test" },
+			})
+			expect(fromOutputs.code).toBe(0)
+			expect(requests[0]!.url).toBe(`${url}/queries/Titles`)
+			expect((yield* cli(["query", "Titles", "--outputs", "nested.json"], { readFile })).code).toBe(0)
+
+			const none = yield* cli(["query", "Titles", "--outputs", "none.json"], { readFile })
+			expect(none).toMatchObject({ code: 1, err: "--outputs: none.json has no single `url` output" })
+			const absent = yield* cli(["query", "Titles", "--outputs", "absent.json"], { readFile })
+			expect(absent).toMatchObject({ code: 1, err: "--outputs: cannot read absent.json" })
+
+			const noUrl = yield* cli(["query", "Titles"])
+			expect(noUrl).toMatchObject({ code: 1, err: "No URL: pass --url, --outputs <file>, or set GES_URL." })
+
+			requests.length = 0
+			yield* cli(["query", "Titles", "--url", url, "--token", "secret"])
+			yield* cli(["query", "Titles", "--url", url], { env: { GES_TOKEN: "from-env" } })
+			yield* cli(["query", "Titles", "--url", url])
+			expect(requests.map((request) => request.headers.get("authorization"))).toEqual([
+				"Bearer secret",
+				"Bearer from-env",
+				null,
+			])
+		}).pipe(Effect.scoped)
+	)
+
+	it("urlFromOutputs takes the nearest single `url`", () => {
+		expect(urlFromOutputs({ url: "a", api: { url: "b" } })).toBe("a")
+		expect(urlFromOutputs({ api: { url: "b" } })).toBe("b")
+		expect(urlFromOutputs({ one: { url: "a" }, two: { url: "b" } })).toBeUndefined()
+		expect(urlFromOutputs({ one: { url: "a" }, two: { url: "a" } })).toBe("a")
+		expect(urlFromOutputs(null)).toBeUndefined()
+	})
+
+	it.effect("--help prints the subcommands and exits 0", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { code, out } = yield* cli(["--help"])
+			expect(code).toBe(0)
+			for (const name of ["describe", "run", "query", "watch"]) expect(out).toContain(name)
+		}).pipe(Effect.scoped)
+	)
+})

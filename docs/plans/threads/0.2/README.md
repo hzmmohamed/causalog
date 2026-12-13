@@ -116,7 +116,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR123 | merged | [#161](https://github.com/hzmmohamed/causalog/pull/161) | pr/123-kv-sync-ports, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR124 | merged | [#164](https://github.com/hzmmohamed/causalog/pull/164) | PR124 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR125 | merged | [#158](https://github.com/hzmmohamed/causalog/pull/158) | PR125 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR126 | not started | | |
+| PR126 | merged | [#172](https://github.com/hzmmohamed/causalog/pull/172) | pr/126-cli, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR127 | merged | [#162](https://github.com/hzmmohamed/causalog/pull/162) | pr/127-atom, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR128 | merged | [#163](https://github.com/hzmmohamed/causalog/pull/163) | PR128 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR129 | merged | [#171](https://github.com/hzmmohamed/causalog/pull/171) | pr/129-kv-migration, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |

@@ -20,6 +20,7 @@ const guide: DefaultTheme.SidebarItem = {
 		{ text: "5. Verify", link: "/guide/verify" },
 		{ text: "6. Serve", link: "/guide/serve" },
 		{ text: "7. Deploying", link: "/guide/deploying" },
+		{ text: "Command line", link: "/guide/cli" },
 	],
 }
 

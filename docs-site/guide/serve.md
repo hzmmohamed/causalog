@@ -41,6 +41,9 @@ const events = new EventSource(`/queries/LoansOfMember/watch?params=${encodeURIC
 events.onmessage = (event) => render(JSON.parse(event.data).value)
 ```
 
+From a terminal or a script, the [`causalog` command](./cli) does the same: `causalog run LoanBook --input …`,
+`causalog watch LoansOfMember --params …`.
+
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.
 
 Next: [deploying](./deploying).
