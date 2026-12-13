@@ -27,6 +27,12 @@ const FORMS = ["one", "modules"]
 // docs/architecture/api-ergonomics.md over the chained and literal registries.
 const CMDS = ["builder", "fluent", "list", "object", "record", "template"]
 const CMD_STYLES = ["chained", "literal"]
+// QL04 (docs/architecture/query-language.md §2, "The type budget"): today's program plus one query per plain-fact
+// command with its fold as a record of reducers (`reducers.ts`) or, the control, as today's `f.reduce` (`foldq`),
+// over the chained and literal registries; and each command's event as an effect-qb projector table, alone (`qb`)
+// or with one upsert each (`qbwrite`), over the literal registry only (the tables import nothing of the registry).
+const QL = [["reducers", CMD_STYLES], ["foldq", CMD_STYLES], ["qb", ["literal"]], ["qbwrite", ["literal"]]]
+const QL_CMDS = QL.map(([c]) => c)
 const FLAGS = ["--ignoreConfig", "--strict", "--skipLibCheck", "--module", "NodeNext", "--moduleResolution", "NodeNext",
 	"--target", "ES2022", "--lib", "ES2022,DOM,DOM.Iterable", "--types", "node", "--moduleDetection", "force",
 	"--singleThreaded", "--extendedDiagnostics"]
@@ -88,7 +94,8 @@ const builderRow = (style, form, N) => results.styles.find((r) => r.style === st
 let results
 if (RENDER) results = JSON.parse(readFileSync(join(HERE, "results.json"), "utf8"))
 else {
-results = { machine: `${cpus()[0].model}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GB`, tsgo: execFileSync(TSGO, ["--version"], { encoding: "utf8" }).trim(), runs: RUNS, styles: [], features: [], emit: [], extras: [], probes: [] }
+const QB_VERSION = JSON.parse(readFileSync(join(PKG, "node_modules/effect-qb/package.json"), "utf8")).version
+results = { effectQb: QB_VERSION, machine: `${cpus()[0].model}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GB`, tsgo: execFileSync(TSGO, ["--version"], { encoding: "utf8" }).trim(), runs: RUNS, styles: [], features: [], emit: [], extras: [], probes: [] }
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
 const t0 = Date.now()
@@ -138,6 +145,25 @@ for (const [N, D] of SIZES)
 				log(`${style}/${form}/${cmd}/${N}: whole ${row.whole.check}s, domain ${row.domain.check}s`)
 			}
 
+// 2b. QL04: reducer records and effect-qb tables, at every size, against the builder row of the same style, form and
+// size; the tables alone (every domain's) against a file importing only what they use of effect-qb.
+for (const [N, D] of SIZES)
+	for (const [cmd, styles] of QL)
+		for (const style of styles)
+			for (const form of FORMS) {
+				const fx = fixture(style, form, N, D, [], cmd)
+				const files = [fx.f("all.ts"), fx.f("consumer.ts"), ...(cmd === "reducers" ? [fx.f("rprobe.ts")] : [])]
+				if (builderRow(style, form, N) === undefined || !compiles(fx.name, files)) continue
+				const row = { style, form, cmd, N, D, info: fx.info }
+				row.whole = measure([fx.f("all.ts"), fx.f("consumer.ts")])
+				row.domain = measure([fx.f(`commands${fx.last}.ts`)])
+				if (cmd.startsWith("qb") && form === "one") {
+					row.tables = measure([fx.f("tablesonly.ts")])
+					row.qbFloor = measure([fx.f("qbfloor.ts")])
+				}
+				results.styles.push(row)
+				log(`${style}/${form}/${cmd}/${N}: whole ${row.whole.check}s, domain ${row.domain.check}s`)
+			}
 
 // 3. Features and API shapes at 300 events: the last domain's command file with and without one use per command.
 const FEATURES = ["leaf5", "relation", "pathref", "ghosts", "foldkit", "curried", "kit", "free", "store"]
@@ -233,9 +259,32 @@ md.push("", "The merge step alone (modules): events with the merge against every
 for (const r of builder.filter((x) => x.form === "modules" && x.failsWith === undefined)) md.push(`| ${r.style} | ${r.N} | ${s(r.modulesOnly.check)} | ${s(r.events.check)} | ${s(r.events.check - r.modulesOnly.check)} | ${k(r.events.inst - r.modulesOnly.inst)} |`)
 md.push("", "### Command and model styles", "", "The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (all the library's: the object form of `Command.make` since PR105, `Command.record` since PR107, the model from lists since PR108): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`; *template*, as *object* with each query\'s sources a template, `{ template: (p) => … }` (QL05). Against the builder row of the same style, form and size.", "")
 md.push("| Style | Form | Events | Commands | Whole (s) | Whole inst. | Whole MB | Domain (s) | Domain inst. | Against the builder, whole (time, inst.) |", "|---|---|---:|---|---:|---:|---:|---:|---:|---|")
-for (const r of results.styles.filter((x) => CMD_STYLES.includes(x.style)).sort((a, b) => a.N - b.N || CMD_STYLES.indexOf(a.style) - CMD_STYLES.indexOf(b.style) || FORMS.indexOf(a.form) - FORMS.indexOf(b.form) || CMDS.indexOf(a.cmd) - CMDS.indexOf(b.cmd))) {
+for (const r of results.styles.filter((x) => CMD_STYLES.includes(x.style) && !QL_CMDS.includes(x.cmd)).sort((a, b) => a.N - b.N || CMD_STYLES.indexOf(a.style) - CMD_STYLES.indexOf(b.style) || FORMS.indexOf(a.form) - FORMS.indexOf(b.form) || CMDS.indexOf(a.cmd) - CMDS.indexOf(b.cmd))) {
 	const b = builderRow(r.style, r.form, r.N)
 	md.push(`| ${r.style} | ${r.form} | ${r.N} | ${r.cmd} | ${s(r.whole.check)} | ${k(r.whole.inst)} | ${r.whole.mem} | ${s(r.domain.check)} | ${k(r.domain.inst)} | ${r.cmd === "builder" ? "—" : `${ratio(r.whole.check, b.whole.check)}, ${ratio(r.whole.inst, b.whole.inst)}`} |`)
+}
+{
+	// QL04: per added query or table, against a command (the builder row's whole program less its registry, over its
+	// commands). The study's rule: a reducer record costing more than a command's worth of instantiations per query fails.
+	const ql = results.styles.filter((x) => QL_CMDS.includes(x.cmd))
+	const ms = (x) => (Number.isFinite(x) ? (x * 1000).toFixed(1) : "—")
+	md.push("", "### QL04: reducer records and effect-qb tables", "", `Today's program (the builder) plus, for *reducers*, one query per plain-fact command whose fold is a record of reducers (\`reducers.ts\`: \`groupBy\` a backlink path of \`{ latest(…).exclude(revoker, backlink), count, set }\`, or a record with \`exists\` where the tag has no single-tag backlink), and for *foldq*, the control, the same queries with today's \`f.reduce\`; for *qb*, each command's event as an effect-qb ${results.effectQb ?? ""} \`Table.make\` projector table (id, stamp, a column per backlink and payload field), and for *qbwrite*, the same with one \`Query.upsert\` per table. *Added*: the queries or tables. *Per added*: the whole program's cost over the builder's, over the added; *per command*: the builder's whole program less its registry, over its commands. *Fits*: per added under a command's instantiations (query-language.md §2).`, "")
+	md.push("| Style | Form | Events | What | Added | Whole (s) | Whole inst. | Over the builder (s, inst.) | Per added (ms, inst.) | Per command (ms, inst.) | Per added / per command (inst.) | Fits |", "|---|---|---:|---|---:|---:|---:|---|---|---|---:|---|")
+	for (const r of [...ql].sort((a, b) => a.N - b.N || QL_CMDS.indexOf(a.cmd) - QL_CMDS.indexOf(b.cmd) || CMD_STYLES.indexOf(a.style) - CMD_STYLES.indexOf(b.style) || FORMS.indexOf(a.form) - FORMS.indexOf(b.form))) {
+		const b = builderRow(r.style, r.form, r.N)
+		const added = r.info.groupQueries || r.info.tables
+		const dt = r.whole.check - b.whole.check
+		const di = r.whole.inst - b.whole.inst
+		const ct = (b.whole.check - b.events.check) / b.info.commands
+		const ci = (b.whole.inst - b.events.inst) / b.info.commands
+		md.push(`| ${r.style} | ${r.form} | ${r.N} | ${r.cmd} | ${added} | ${s(r.whole.check)} | ${k(r.whole.inst)} | ${dt < 0 ? "" : "+"}${s(dt)}, ${di < 0 ? "" : "+"}${k(di)} | ${ms(dt / added)}, ${Math.round(di / added).toLocaleString("en-US")} | ${ms(ct)}, ${Math.round(ci).toLocaleString("en-US")} | ${(di / added / ci).toFixed(2)} | ${di / added < ci ? "yes" : "**no**"} |`)
+	}
+	const alone = ql.filter((r) => r.tables !== undefined)
+	if (alone.length > 0) {
+		md.push("", "The tables alone (every domain's tables file, no registry), against a file importing only `Column`, `Query` and `Table` from effect-qb:", "", "| What | Events | Tables | Check (s) | Inst. | effect-qb floor (s, inst.) | Per table (ms, inst.) |", "|---|---:|---:|---:|---:|---|---|")
+		for (const r of alone.sort((a, b) => QL_CMDS.indexOf(a.cmd) - QL_CMDS.indexOf(b.cmd) || a.N - b.N))
+			md.push(`| ${r.cmd} | ${r.N} | ${r.info.tables} | ${s(r.tables.check)} | ${k(r.tables.inst)} | ${s(r.qbFloor.check)}, ${k(r.qbFloor.inst)} | ${ms((r.tables.check - r.qbFloor.check) / r.info.tables)}, ${Math.round((r.tables.inst - r.qbFloor.inst) / r.info.tables).toLocaleString("en-US")} |`)
+	}
 }
 md.push("", "### Features and API shapes (300 events, last domain)", "", "One use per command of the last domain, in a file typed like its commands. *Cost* is what the command file adds over its events (check time and instantiations); the budget is under 2× the baseline per command file: the command file with the feature costs under twice the command file without it (ratio below 2.00×, judged on instantiations, which do not vary between runs).", "")
 md.push("| Style | Form | Feature | Uses | Check (s) | Inst. | Cost ratio, time | Cost ratio, inst. | Within budget |", "|---|---|---|---:|---:|---:|---:|---:|---|")
