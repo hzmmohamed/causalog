@@ -1,0 +1,153 @@
+{
+	"protocolVersion": 1,
+	"description": "A chain of three events acknowledged, the same chain again (duplicate), and a batch without the version header",
+	"exchanges": [
+		{
+			"rpc": "SubmitBatch",
+			"headers": {
+				"x-causalog-protocol": "1"
+			},
+			"request": {
+				"chains": [
+					{
+						"chainId": "0190a000-0000-7000-8000-000000000001",
+						"deviceId": "phone-1",
+						"createdAt": "2026-01-01T00:00:00.000Z",
+						"events": [
+							{
+								"id": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta",
+								"tag": "MemberRegistered",
+								"payload": {
+									"name": "Mary"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							},
+							{
+								"id": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+								"tag": "BookAdded",
+								"payload": {
+									"title": "Seeing Like a State",
+									"isbn": "978-0300078152"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							},
+							{
+								"id": "bciqo6gftq7lo3jcv7bsq3n4z6ufcjronoc3eg7cvpfuyfu643bvngmy",
+								"tag": "BookLoaned",
+								"payload": {},
+								"backlinks": {
+									"book": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+									"member": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta"
+								},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							}
+						]
+					}
+				],
+				"deviceId": "phone-1"
+			},
+			"response": {
+				"_tag": "Success",
+				"value": {
+					"results": [
+						{
+							"_tag": "Ack",
+							"ack": {
+								"chainId": "0190a000-0000-7000-8000-000000000001",
+								"serverSequence": 3,
+								"persistedAt": "1970-01-01T00:00:00.000Z",
+								"eventCount": 3
+							}
+						}
+					],
+					"serverTime": "1970-01-01T00:00:00.000Z"
+				}
+			}
+		},
+		{
+			"rpc": "SubmitBatch",
+			"headers": {
+				"x-causalog-protocol": "1"
+			},
+			"request": {
+				"chains": [
+					{
+						"chainId": "0190a000-0000-7000-8000-000000000001",
+						"deviceId": "phone-1",
+						"createdAt": "2026-01-01T00:00:00.000Z",
+						"events": [
+							{
+								"id": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta",
+								"tag": "MemberRegistered",
+								"payload": {
+									"name": "Mary"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							},
+							{
+								"id": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+								"tag": "BookAdded",
+								"payload": {
+									"title": "Seeing Like a State",
+									"isbn": "978-0300078152"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							},
+							{
+								"id": "bciqo6gftq7lo3jcv7bsq3n4z6ufcjronoc3eg7cvpfuyfu643bvngmy",
+								"tag": "BookLoaned",
+								"payload": {},
+								"backlinks": {
+									"book": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+									"member": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta"
+								},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							}
+						]
+					}
+				],
+				"deviceId": "phone-1"
+			},
+			"response": {
+				"_tag": "Success",
+				"value": {
+					"results": [
+						{
+							"_tag": "Error",
+							"error": {
+								"_tag": "DuplicateChainError",
+								"chainId": "0190a000-0000-7000-8000-000000000001",
+								"originalAckTime": "1970-01-01T00:00:00.000Z"
+							}
+						}
+					],
+					"serverTime": "1970-01-01T00:00:00.000Z"
+				}
+			}
+		},
+		{
+			"rpc": "SubmitBatch",
+			"headers": {},
+			"request": {
+				"chains": [],
+				"deviceId": "phone-1"
+			},
+			"response": {
+				"_tag": "Failure",
+				"cause": [
+					{
+						"_tag": "Fail",
+						"error": {
+							"_tag": "ProtocolTooOld",
+							"minimum": 1
+						}
+					}
+				]
+			}
+		}
+	]
+}

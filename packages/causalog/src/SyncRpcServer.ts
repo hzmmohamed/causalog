@@ -8,16 +8,18 @@
  * @internal
  * @module
  */
-import { Context, DateTime, Effect, Result, Option } from "effect"
+import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
 
 import {
 	BatchTooLargeError,
+	checkProtocolVersion,
 	encodedBatchBytes,
+	MINIMUM_PROTOCOL_VERSION,
 	SYNC_MAX_BATCH_BYTES,
 	SyncProtocol,
 } from "./SyncProtocol.js"
 import { EventSyncRpcs } from "./SyncRpc.js"
-import { CurrentUserTag } from "./SyncRpcMiddleware.js"
+import { CurrentUserTag, SyncProtocolCheck } from "./SyncRpcMiddleware.js"
 import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
 
 /**
@@ -31,14 +33,23 @@ export const SyncMaxBatchBytes = Context.Reference<number>("causalog/SyncMaxBatc
 })
 
 /**
+ * This hub instance's id, as `Handshake` answers it: a random UUID per process
+ * by default; the host may provide a stable one.
+ */
+export const SyncHubInstance = Context.Reference<string>("causalog/SyncHubInstance", {
+	defaultValue: () => crypto.randomUUID(),
+})
+
+/**
  * When the application provides a `SyncGatekeeper` (to this layer), every
  * SubmitBatch, FetchEvent and FetchByFilter is authorized for the signed-in
  * caller (`CurrentUser`, from the auth middleware).
  */
-export const EventSyncHandlers = EventSyncRpcs.toLayer(
+const handlers = EventSyncRpcs.toLayer(
 	Effect.gen(function* () {
 		const syncServer = yield* SyncServer
 		const maxBytes = yield* SyncMaxBatchBytes
+		const hubInstance = yield* SyncHubInstance
 		const gatekeeper = yield* Effect.serviceOption(SyncGatekeeper)
 		yield* Effect.logInfo(
 			Option.isSome(gatekeeper)
@@ -52,6 +63,18 @@ export const EventSyncHandlers = EventSyncRpcs.toLayer(
 		})
 
 		return {
+			Handshake: ({ protocolVersion }) =>
+				Effect.gen(function* () {
+					const refused = checkProtocolVersion(protocolVersion)
+					if (refused !== undefined) return yield* refused
+					return {
+						protocolVersion,
+						minimumVersion: MINIMUM_PROTOCOL_VERSION,
+						hubInstance,
+						serverTime: yield* DateTime.now,
+					}
+				}),
+
 			SubmitBatch: (payload) =>
 				Effect.gen(function* () {
 					const bytes = encodedBatchBytes(payload.chains)
@@ -105,3 +128,9 @@ export const EventSyncHandlers = EventSyncRpcs.toLayer(
 		}
 	})
 )
+
+/**
+ * The sync RPC handlers, with the hub half of the protocol version check
+ * (`SyncProtocolMiddleware`). The host provides the authentication middleware.
+ */
+export const EventSyncHandlers = Layer.merge(handlers, SyncProtocolCheck)

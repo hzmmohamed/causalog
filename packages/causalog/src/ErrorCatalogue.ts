@@ -216,6 +216,14 @@ export const ErrorCatalogue = {
 		retryable: true,
 		sync: "retry",
 	}),
+	ProtocolTooOld: expected("sync", 426, "The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required).", {
+		...legacy,
+		sync: "refused",
+	}),
+	ProtocolTooNew: expected("sync", 400, "The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first).", {
+		...legacy,
+		sync: "refused",
+	}),
 	ReplicationDenied: expected("sync", 403, "The remote refused replication of a stream (a session to act on, never \"offline\").", legacy),
 	ReplicationIntegrityError: expected("sync", 502, "The remote served events that fail verification against their addresses.", legacy),
 	ReplicationStorageError: expected("sync", 503, "The local store rejected a replicated write.", { ...legacy, retryable: true }),

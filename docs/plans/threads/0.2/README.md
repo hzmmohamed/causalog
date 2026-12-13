@@ -103,7 +103,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 
 | PR | Status | PR link | Thread |
 |---|---|---|---|
-| PR113 | not started | | |
+| PR113 | merged | [#156](https://github.com/hzmmohamed/causalog/pull/156) | pr/113-sync-protocol-spec |
 | PR114 | merged | [#151](https://github.com/hzmmohamed/causalog/pull/151) | 8f704813-d888-4f7f-b80d-4fd4c2618f44 (coordinator) |
 | PR115 | not started | | |
 | PR116 | merged | [#150](https://github.com/hzmmohamed/causalog/pull/150) | PR116 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |

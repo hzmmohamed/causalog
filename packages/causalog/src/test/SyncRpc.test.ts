@@ -11,7 +11,7 @@ import { decodePosition } from "../Position.js"
 import type { Position } from "../Position.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
 import { AuthorizationError } from "../SyncPorts.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware } from "../SyncRpcMiddleware.js"
+import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../SyncRpcMiddleware.js"
 import { EventSyncHandlers } from "../SyncRpcServer.js"
 import { type SyncCallerGate, SyncGatekeeper, SyncServer, SyncServerLive } from "../SyncServer.js"
 import { libraryRegistry, MARY, seedLibrary } from "./libraryFixture.js"
@@ -41,7 +41,8 @@ const makeRpcTestLayer = () => {
 	const syncServerLayer = SyncServerLive.pipe(Layer.provideMerge(eventStoreLayer))
 	return EventSyncHandlers.pipe(
 		Layer.provideMerge(syncServerLayer),
-		Layer.provideMerge(TestAuthMiddleware)
+		Layer.provideMerge(TestAuthMiddleware),
+		Layer.provideMerge(SyncProtocolClient)
 	)
 }
 
@@ -279,7 +280,8 @@ const makeGatedRpcTestLayer = () => {
 	return Layer.fresh(EventSyncHandlers).pipe(
 		Layer.provideMerge(TestGatekeeper),
 		Layer.provideMerge(syncServerLayer),
-		Layer.provideMerge(TestAuthMiddleware)
+		Layer.provideMerge(TestAuthMiddleware),
+		Layer.provideMerge(SyncProtocolClient)
 	)
 }
 
