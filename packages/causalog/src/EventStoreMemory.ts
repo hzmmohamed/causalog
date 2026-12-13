@@ -1150,6 +1150,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			deviceLedger: deviceLedgerOver({
 				read: (origin) => Effect.sync(() => devices.get(origin)),
 				write: (origin, record) => Effect.sync(() => void devices.set(origin, record)),
+				list: () => Effect.sync(() => [...devices.entries()]),
 			}),
 		}
 	})

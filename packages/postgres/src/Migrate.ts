@@ -19,7 +19,7 @@ import {
 	quoteIdentifier,
 } from "./Schema.js"
 import type { PgStoreConfig } from "./Config.js"
-import { devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
+import { devicesRegistryColumns, devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
 
 /** What the schema migration reads of a store's config: its client, table names and DDL options. */
 export type MigrationConfig = Pick<
@@ -320,6 +320,19 @@ export const makeMigrations = (config: MigrationConfig) => {
 				{
 					span: "create_devices_table",
 					statement: devicesTableDdl(devicesTableOf(table), quoteIdentifier),
+				},
+			]),
+		},
+		{
+			// Layout 6: the registry the hub recorded for each device, when it was
+			// last seen, and the registry the device last presented (EV02).
+			id: 6,
+			name: "device_registries",
+			run: runDdl([
+				{
+					span: "add_device_registry_columns",
+					statement: `ALTER TABLE ${quoteIdentifier(devicesTableOf(table))}
+						${devicesRegistryColumns.map((column) => `ADD COLUMN IF NOT EXISTS ${column}`).join(",\n\t\t\t\t\t\t")}`,
 				},
 			]),
 		},

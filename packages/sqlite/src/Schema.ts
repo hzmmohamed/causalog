@@ -5,7 +5,7 @@
 import { Effect } from "effect"
 import { backlinkPathEntry, hashDdl, knownLayoutVersion } from "causalog/internal"
 import type { MigrationStep } from "causalog/internal"
-import { devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
+import { devicesRegistryColumns, devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
 import type { SealedEventRegistry } from "causalog/store"
 import type { SqliteStoreConfig } from "./Config.js"
 
@@ -307,6 +307,23 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 			run: sql
 				.unsafe(devicesTableDdl(devicesTableOf(table), (name) => `"${name.replaceAll('"', '""')}"`))
 				.pipe(Effect.asVoid),
+		},
+		{
+			// Layout 8: the registry the hub recorded for each device, when it was
+			// last seen, and the registry the device last presented (EV02).
+			id: 8,
+			name: "device_registries",
+			run: Effect.gen(function* () {
+				const devices = devicesTableOf(table)
+				const columns = yield* sql<{ name: string }>`
+							SELECT name FROM pragma_table_info(${devices})
+						`
+				for (const column of devicesRegistryColumns) {
+					const name = column.split(" ")[0]!
+					if (!columns.some((c) => c.name === name))
+						yield* sql.unsafe(`ALTER TABLE "${devices.replaceAll('"', '""')}" ADD COLUMN ${column}`)
+				}
+			}),
 		},
 	]
 	const knownLayout = knownLayoutVersion(migrationSteps)
