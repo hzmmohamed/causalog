@@ -1,19 +1,32 @@
 /**
- * The company's 0.1 stack (`docs/architecture/alchemy-integration.md` §3.4), as far as L05a goes: one Worker over
- * the Postgres store, reached through Hyperdrive. `Graph.gate` and `Graph.StoreSchema` (L07) and `serve` (L13)
- * join it later.
+ * The company's 0.1 stack (`docs/architecture/alchemy-integration.md` §3.4, DEP01): the model's gate, the store's
+ * schema, and one Worker over the Postgres store, reached through Hyperdrive.
  *
  *   pnpm dev       alchemy dev: workerd, and compose.yaml's Postgres 16 behind the emulated Hyperdrive
+ *   GES_DATABASE_URL=<neon> alchemy deploy --stage <stage>    what .github/workflows/deploy-smoke.yml runs
  */
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Alchemy from "alchemy"
-import { Effect } from "effect"
+import { Effect, Layer, Redacted } from "effect"
+import * as Graph from "graph-eventstore-alchemy"
 import Api from "./src/Api.ts"
+import { Company, tableName } from "./src/Company.ts"
+import { databaseUrl, devUrl } from "./src/Db.ts"
 
 export default Alchemy.Stack(
 	"Company",
-	{ providers: Cloudflare.providers(), state: Alchemy.localState() },
+	{ providers: Layer.mergeAll(Cloudflare.providers(), Graph.providers()), state: Alchemy.localState() },
 	Effect.gen(function* () {
+		// The gate (domain lint, registry evolution) passes before the schema is applied over the migration
+		// connection, from the deploying machine; the Worker's store then runs with `migrate: false`.
+		const gate = yield* Graph.gate(Company)
+		yield* Graph.StoreSchema("events", {
+			model: Company,
+			url: Redacted.make(databaseUrl ?? devUrl),
+			devUrl: Redacted.make(devUrl),
+			store: { tableName },
+			gate,
+		})
 		const api = yield* Api
 		return { url: api.url.as<string>() }
 	})
