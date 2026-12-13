@@ -20,7 +20,7 @@ import { isDeltaType } from "../Declaration.js"
 import type { TableModel } from "../Declaration.js"
 import type { Key } from "../Intent.js"
 import { literal, quoteIdent } from "../SqlText.js"
-import { checkKey, columnsOf, fail, keyColumns, primaryKey, returning } from "./Statement.js"
+import { checkKey, columnsOf, fail, keyColumns, primaryKey, returning, stampColumnsOf } from "./Statement.js"
 import type { EmitError, Rendered } from "./Statement.js"
 
 /** Numeric columns outside the key: what a delta may add to. */
@@ -86,7 +86,14 @@ export const renderDeltas = (
 			added,
 			(c) => `${quoteIdent(c)} = t.${quoteIdent(c)} + EXCLUDED.${quoteIdent(c)}`
 		).join(", ")
-		const targetList = [...pkNames, ...added].map(quoteIdent).join(", ")
+		// A table with stamped groups beside its deltas (a reducer's warm row, QL03b): Postgres checks
+		// NOT NULL before ON CONFLICT, so the insert names every group's stamp, unwritten.
+		const unwritten = Arr.flatMap(model.lww, (g) => stampColumnsOf(model, g))
+		const insertList = [...pkNames, ...added, ...unwritten].map(quoteIdent).join(", ")
+		const selectList = [
+			...[...pkNames, ...added].map(quoteIdent),
+			...Arr.flatMap(model.lww, () => [`'-infinity'::timestamptz`, `''`]),
+		].join(", ")
 		const onConflict = `ON CONFLICT (${pkNames.map(quoteIdent).join(", ")}) DO UPDATE SET ${conflictSet}`
 
 		if (model.deltas?.undo !== true) {
@@ -110,7 +117,7 @@ export const renderDeltas = (
 				{
 					table: model.name,
 					kind: "delta" as const,
-					text: `WITH w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${targetList}) SELECT ${targetList} FROM (${src.select}) AS u ${onConflict} RETURNING 1) ${returning("w")}`,
+					text: `WITH w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ${onConflict} RETURNING 1) ${returning("w")}`,
 					params: src.params,
 					rows: deltas.length,
 				},
@@ -154,7 +161,7 @@ export const renderDeltas = (
 					(c) => `u.${quoteIdent(c)}`
 				).join(
 					", "
-				)}), w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${targetList}) SELECT ${targetList} FROM sums ${onConflict} RETURNING 1) ${returning("w")}`,
+				)}), w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM sums ${onConflict} RETURNING 1) ${returning("w")}`,
 				params: src.params,
 				rows: pairs.length,
 			},

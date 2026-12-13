@@ -301,7 +301,7 @@ export const reference = (query: AnyQuery, events: ReadonlyArray<FixtureEvent>, 
 			backlinkPaths: e.backlinkPaths,
 		})
 	)
-	const byId = new Map(events.map((e) => [e.id, e]))
+	const byId = new Map<string, FixtureEvent>(events.map((e) => [e.id as string, e]))
 	return (query.fold as Fold<unknown, never>).run(inOrder(selected) as never, { lookup: (id) => byId.get(id) as never })
 }
 
@@ -313,7 +313,7 @@ export const cached = (
 	params: unknown
 ): unknown => {
 	const matches = filterMatcher(query.sources(params) as never)
-	const byId = new Map(events.map((e) => [e.id, e]))
+	const byId = new Map<string, FixtureEvent>(events.map((e) => [e.id as string, e]))
 	const incremental = (query.fold as Fold<unknown, never>).incremental!
 	let state = incremental.empty()
 	for (const batch of batches) {
@@ -334,7 +334,7 @@ export const cached = (
 
 /** The intents of `event` for `plan`, its ancestors read from `events`. */
 export const intentsFor = (plan: Warm.WarmPlan, events: ReadonlyArray<FixtureEvent>, event: FixtureEvent): ReadonlyArray<DataIntent> => {
-	const byId = new Map(events.map((e) => [e.id, e]))
+	const byId = new Map<string, FixtureEvent>(events.map((e) => [e.id as string, e]))
 	return Effect.runSync(intentsOfSafe(plan, event, (id) => Effect.succeed(byId.get(id))))
 }
 

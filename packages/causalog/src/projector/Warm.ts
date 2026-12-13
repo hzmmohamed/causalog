@@ -417,7 +417,8 @@ const plan = (query: AnyQuery): WarmPlan => {
 	const mainOptions: Declaration.TableOptions = {
 		comment: `Query ${query.name} kept warm (QL03b): one row per key.`,
 		lww,
-		...(counts ? { deltas: { undo: false } } : {}),
+		// The contribution log makes a delta once per event and key across batches too (a redelivery).
+		...(counts ? { deltas: { undo: true } } : {}),
 	}
 	items.push(
 		Declaration.table(base, DdlText(`CREATE TABLE ${quoteIdent(base)} (${[...keyDdl, ...mainColumns, pk()].join(", ")})`), mainOptions)
@@ -787,8 +788,8 @@ export const projector = (options: WarmOptions): WarmProjector => {
 const storageError = (operation: string) => (cause: SqlError.SqlError) =>
 	new PersistedStorageError({ message: `${operation}: ${cause.message}`, cause })
 
-/** The rows of one parameter key, read from the stored tables. */
-const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
+/** The rows of one parameter key, read from the stored tables in `schema`. */
+export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
 		const want = paramKey(plan, params)
