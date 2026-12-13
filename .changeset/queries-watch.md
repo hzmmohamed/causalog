@@ -1,0 +1,6 @@
+---
+"causalog": minor
+"@causalog/api": minor
+---
+
+Live queries (U03, first half). `Queries.watch(query, params, { after?, from? })` is a `Stream` of answers: the first at the store's head, then the query folded again each time the store delivers events its sources select (once per delivered batch, at its last position); two consecutive answers are never equal, so an append the sources do not select, or one that leaves the answer as it was, emits nothing. `after` (a commit token) makes every answer include its writes; `from` (a frontier already held) resumes, answering first only if something changed since. The `Api` gives each exposed query a watch: a `<name>.watch` RPC stream procedure in its group (`Api.clientHttp` and `Api.clientInProcess` get it, taking `{ params, after?, from? }`; the `Api` gains `watchers`) and `GET /queries/<name>/watch?params=<JSON>` in `Http.layer`, answering Server-Sent Events (one event per answer, its data `{ value, frontier }`, its `id:` the frontier; `Last-Event-ID` resumes), listed in the OpenAPI document. The RPC group over HTTP (`Api.layerHttp`, `Api.toWebHandler`, `Api.clientHttp`) now uses NDJSON instead of JSON serialization, so a stream is framed: a client and server must both be on this version. MCP has no watch (a tool call is one-shot).

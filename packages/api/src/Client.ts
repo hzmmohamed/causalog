@@ -8,8 +8,9 @@
  *
  *     yield* client.LoanBook({ book, member })   // over HTTP
  *     yield* local.LoanBook({ book, member })    // in process: needs the store
+ *     client["OpenLoans.watch"]({ params: { book } })   // a Stream of answers (U03)
  *
- * `clientHttp` calls the `Api`'s RPC group over HTTP with JSON (what
+ * `clientHttp` calls the `Api`'s RPC group over HTTP with NDJSON (what
  * `Api.layerHttp` and `Api.toWebHandler` serve); a refusal arrives as its
  * error catalogue tag, decoded to its class. `clientInProcess` calls the
  * handlers directly, in the caller's fiber: its calls need what the handlers
@@ -18,6 +19,8 @@
  * @module
  */
 import { Effect, Layer } from "effect"
+
+import type { Stream } from "effect"
 import { FetchHttpClient, Headers, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 
@@ -63,7 +66,7 @@ export const clientHttp = <A extends Any>(
 	return RpcClient.make(api.group as RpcGroup.RpcGroup<Rpc.Any>).pipe(
 		Effect.provide(
 			RpcClient.layerProtocolHttp({ url, transformClient }).pipe(
-				Layer.provide([FetchHttpClient.layer, RpcSerialization.layerJson])
+				Layer.provide([FetchHttpClient.layer, RpcSerialization.layerNdjson])
 			)
 		)
 	) as never
@@ -71,12 +74,15 @@ export const clientHttp = <A extends Any>(
 
 /**
  * A client of the `Api` in process: one method per exposed command and query,
- * each the procedure's handler, needing `R` from the caller.
+ * and per query's watch (a `Stream`), each the procedure's handler, needing
+ * `R` from the caller.
  */
 export type InProcessClient<Rpcs extends Rpc.Any, R> = {
 	readonly [Current in Rpcs as Current["_tag"]]: (
 		input: Rpc.PayloadConstructor<Current>
-	) => Effect.Effect<Rpc.Success<Current>, Rpc.Error<Current>, R>
+	) => Rpc.Success<Current> extends Stream.Stream<infer A, infer E, any>
+		? Stream.Stream<A, E, R>
+		: Effect.Effect<Rpc.Success<Current>, Rpc.Error<Current>, R>
 }
 
 /**
@@ -91,7 +97,7 @@ export const clientInProcess = <A extends Any>(
 ): InProcessClient<RpcsOf<A>, Requirements<A>> => {
 	const headers = Headers.fromInput(options?.headers)
 	return Object.fromEntries(
-		Object.entries(api.procedures).map(([procedure, handler]) => [
+		Object.entries({ ...api.procedures, ...api.watchers }).map(([procedure, handler]) => [
 			procedure,
 			(payload: unknown) => handler(payload, { procedure, headers, payload }),
 		])

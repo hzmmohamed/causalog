@@ -8,7 +8,7 @@ import { Api } from "../index.js"
 import { JoinLibrary, library, libraryRegistry, LoanBook, Titles } from "./fixture.js"
 
 import type { Refusal } from "../index.js"
-import type { Context, Effect } from "effect"
+import type { Context, Effect, Stream } from "effect"
 import type { Actor, EventStore } from "causalog"
 import type { EventStoreReader } from "causalog/store"
 
@@ -41,7 +41,11 @@ expectTypeOf(Api.withRequestContext(bare, verified)).toEqualTypeOf<
 
 // In process: the declaration's inputs, answers and refusals; the handlers' needs.
 const local = Api.clientInProcess(served)
-expectTypeOf<keyof typeof local>().toEqualTypeOf<"LoanBook" | "JoinLibrary" | "Titles">()
+expectTypeOf<keyof typeof local>().toEqualTypeOf<"LoanBook" | "JoinLibrary" | "Titles" | "Titles.watch">()
+// A watch in process is a stream of answers, needing what the handlers need.
+type TitlesWatch = ReturnType<typeof local["Titles.watch"]>
+expectTypeOf<Stream.Success<TitlesWatch>["value"]>().toEqualTypeOf<ReadonlyArray<string>>()
+expectTypeOf<Stream.Services<TitlesWatch>>().toEqualTypeOf<EventStore | EventStoreReader>()
 type Join = ReturnType<typeof local.JoinLibrary>
 expectTypeOf<Effect.Success<Join>["reply"]>().toEqualTypeOf<{ readonly name: string }>()
 expectTypeOf<Effect.Services<Join>>().toEqualTypeOf<EventStore | EventStoreReader>()
@@ -57,7 +61,7 @@ expectTypeOf<Effect.Services<ReturnType<typeof bareLocal.JoinLibrary>>>().toEqua
 
 // Over HTTP: the same procedures, needing nothing but a scope to make.
 declare const remote: Effect.Success<ReturnType<typeof Api.clientHttp<typeof served>>>
-expectTypeOf<keyof typeof remote>().toEqualTypeOf<"LoanBook" | "JoinLibrary" | "Titles">()
+expectTypeOf<keyof typeof remote>().toEqualTypeOf<"LoanBook" | "JoinLibrary" | "Titles" | "Titles.watch">()
 expectTypeOf<Effect.Success<ReturnType<typeof remote.JoinLibrary>>["reply"]>().toEqualTypeOf<{
 	readonly name: string
 }>()

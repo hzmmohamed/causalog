@@ -16,6 +16,15 @@
  *   chain, `all` in chain order, `appended` those this call stored).
  * - `/queries/{name}`: the query's encoded parameters as the body; answers
  *   `{ value, frontier }`.
+ * - `GET /queries/{name}/watch?params=<JSON>&after=<position>&from=<position>`
+ *   (U03): Server-Sent Events (`text/event-stream`), one `message` event per
+ *   answer as it changes (`Queries.watch`), its data `{ value, frontier }` as
+ *   JSON and its `id:` the frontier. `params` is the query's encoded
+ *   parameters as JSON (absent: `{}`); `after` is a commit token's position
+ *   (read-your-writes); `from`, or the `Last-Event-ID` header a reconnecting
+ *   `EventSource` sends, resumes after the answer the client holds. A failure
+ *   once the stream has started is the stream's last event
+ *   (`effect/http-api/stream/failure`, its data the tagged error).
  * - `GET /openapi.json`: the document (`openApi`).
  *
  * A failure answers with the error catalogue's status (ER01, DR-10) and the
@@ -34,10 +43,11 @@
  *
  * @module
  */
-import { Effect, Layer, Schema as S, SchemaAST } from "effect"
+import { Effect, Layer, Schema as S, SchemaAST, Stream } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import { ChainExecutionError, PersistedStorageError, RequirementFailed } from "causalog"
+import { PositionAhead, PositionFromAnotherInstance } from "causalog/store"
 
 import {
 	commandSuccess,
@@ -45,6 +55,7 @@ import {
 	httpStatusOf,
 	InvalidInput,
 	querySuccess,
+	watchName,
 } from "./Rpc.js"
 
 import type { Any, Requirements } from "./Api.js"
@@ -87,6 +98,23 @@ const queryErrors = [
 	withCatalogueStatus("PersistedStorageError", PersistedStorageError),
 ] as const
 
+/** A watch's failures, as the stream's last event. */
+const watchStreamErrors = S.Union([PersistedStorageError, PositionAhead, PositionFromAnotherInstance])
+
+/** One answer of a watch as a Server-Sent Event: `id:` its frontier, data the answer as JSON. */
+export const answerEvent = S.Struct({
+	id: S.String,
+	event: S.String,
+	data: S.fromJsonString(S.toCodecJson(querySuccess)),
+})
+
+/** The search parameters of a watch's URL, each a string. */
+const watchUrlParams = S.Struct({
+	params: S.optional(S.String),
+	after: S.optional(S.String),
+	from: S.optional(S.String),
+})
+
 /** The operation's description, if there is one. */
 const describe = <E extends HttpApiEndpoint.Top>(endpoint: E, description: string | undefined): E =>
 	description === undefined
@@ -113,6 +141,17 @@ const queryEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 		query.description
 	)
 
+const watchEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
+	describe(
+		HttpApiEndpoint.get(watchName(query.name), `/queries/${query.name}/watch`, {
+			query: watchUrlParams,
+			success: HttpApiSchema.StreamSse({ events: answerEvent, error: watchStreamErrors }),
+			error: queryErrors,
+		}) as unknown as HttpApiEndpoint.Top,
+		`Watch ${query.name}: its answers as Server-Sent Events, one each time they change.` +
+			(query.description === undefined ? "" : ` ${query.description}`)
+	)
+
 const definitionsOf = (api: Any) => ({
 	commands: api.exposed.commands.map((name) => api.model.commands[name] as AnyCommandDefinition),
 	queries: api.exposed.queries.map(
@@ -125,7 +164,8 @@ const cache = new WeakMap<Any, Map<string, HttpApi.Top>>()
 /**
  * The `Api` as an Effect `HttpApi`: a `commands` group with one `POST
  * /commands/{name}` per exposed command and a `queries` group with one `POST
- * /queries/{name}` per exposed query (a group with no endpoint is left out).
+ * /queries/{name}` and one `GET /queries/{name}/watch` per exposed query (a
+ * group with no endpoint is left out).
  * The same `Api` and options give the same value.
  */
 export const toHttpApi = (api: Any, options?: Options): HttpApi.Top => {
@@ -145,7 +185,7 @@ export const toHttpApi = (api: Any, options?: Options): HttpApi.Top => {
 		http = http.add(HttpApiGroup.make(commandsGroup).add(first!, ...rest) as never) as never
 	}
 	if (queries.length > 0) {
-		const [first, ...rest] = queries.map(queryEndpoint)
+		const [first, ...rest] = queries.flatMap((query) => [queryEndpoint(query), watchEndpoint(query)])
 		http = http.add(HttpApiGroup.make(queriesGroup).add(first!, ...rest) as never) as never
 	}
 	http = http.annotateMerge(
@@ -211,6 +251,43 @@ const queryHandler = (api: Any, query: AnyQuery) => {
 		)
 }
 
+/** A search parameter of the request's URL, if given. */
+const searchParam = (request: HttpServerRequest.HttpServerRequest, name: string): string | undefined =>
+	new URL(request.url, "http://localhost").searchParams.get(name) ?? undefined
+
+/**
+ * The handler of a query's watch endpoint: `params` (JSON) decoded with the
+ * parameters' schema (a failure is `InvalidInput`), then the query's watch,
+ * each answer a Server-Sent Event whose id is its frontier. `from` defaults
+ * to the `Last-Event-ID` header.
+ */
+const watchHandler = (api: Any, query: AnyQuery) => {
+	const decode = S.decodeUnknownEffect(S.toCodecJson(query.params as S.Codec<unknown>))
+	const name = watchName(query.name)
+	return ({ request }: RawRequest): Effect.Effect<unknown, unknown, unknown> =>
+		Effect.gen(function* () {
+			const text = searchParam(request, "params")
+			const body = yield* Effect.try({
+				try: () => (text === undefined || text.trim() === "" ? {} : (JSON.parse(text) as unknown)),
+				catch: () => new InvalidInput({ message: "The `params` search parameter is not JSON." }),
+			})
+			const params = yield* Effect.mapError(decode(body), (error) => new InvalidInput({ message: error.message }))
+			const after = searchParam(request, "after")
+			const from = searchParam(request, "from") ?? request.headers["last-event-id"]
+			const payload = {
+				params,
+				...(after === undefined ? {} : { after }),
+				...(from === undefined || from === "" ? {} : { from }),
+			}
+			return api.watchers[name]!(payload, { procedure: name, headers: request.headers, payload }).pipe(
+				Stream.map((answer) => {
+					const { frontier } = answer as { readonly frontier: string }
+					return { id: frontier, event: "message", data: answer }
+				})
+			)
+		})
+}
+
 const groupLayer = (
 	http: HttpApi.Top,
 	group: string,
@@ -246,7 +323,10 @@ export const layer = <A extends Any>(
 			groupLayer(
 				http,
 				queriesGroup,
-				queries.map((query) => [query.name, queryHandler(api, query)] as const)
+				queries.flatMap((query) => [
+					[query.name, queryHandler(api, query)] as const,
+					[watchName(query.name), watchHandler(api, query)] as const,
+				])
 			)
 		)
 	}

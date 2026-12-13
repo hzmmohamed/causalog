@@ -166,17 +166,20 @@ describe("serve: one fetch for HTTP, RPC and MCP", () => {
 			expect(Object.keys(((yield* Effect.promise(() => document.json())) as { paths: object }).paths)).toEqual([
 				"/commands/RegisterPackage",
 				"/queries/Packages",
+				"/queries/Packages/watch",
 			])
 
 			// Over RPC too: the header names the command's position.
 			const rpc = yield* Effect.promise(() =>
 				fetch("http://company.test/rpc", {
 					method: "POST",
-					headers: { "content-type": "application/json", "x-courier": "Ada" },
-					body: JSON.stringify({ _tag: "Request", id: "1", tag: "RegisterPackage", payload: { ref: "PKG-2" }, headers: [] }),
+					// The RPC group speaks NDJSON (framed, so a query's watch can stream): one message per line.
+					headers: { "content-type": "application/ndjson", "x-courier": "Ada" },
+					body: `${JSON.stringify({ _tag: "Request", id: "1", tag: "RegisterPackage", payload: { ref: "PKG-2" }, headers: [] })}\n`,
 				})
 			)
-			const [exit] = (yield* Effect.promise(() => rpc.json())) as Array<{ exit: { value: { position: string } } }>
+			const lines = (yield* Effect.promise(() => rpc.text())).split("\n").filter((line) => line !== "")
+			const [exit] = lines.map((line) => JSON.parse(line)) as Array<{ exit: { value: { position: string } } }>
 			expect(rpc.headers.get(commitTokenHeader)).toBe(exit!.exit.value.position)
 		}).pipe(Effect.scoped)
 	)

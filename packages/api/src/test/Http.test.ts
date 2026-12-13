@@ -37,10 +37,36 @@ const serve = Effect.gen(function* () {
 			const text = await response.text()
 			return { status: response.status, body: text === "" ? undefined : (JSON.parse(text) as any) }
 		})
-	return { call, post: (path: string, body?: unknown, headers?: Record<string, string>) => call("POST", path, body, headers) }
+	return {
+		call,
+		post: (path: string, body?: unknown, headers?: Record<string, string>) => call("POST", path, body, headers),
+		get: (path: string, headers?: Record<string, string>) =>
+			Effect.promise(() => web.fetch(new Request(`http://library.test${path}`, { headers }))),
+	}
 })
 
 type Json = Record<string, any>
+
+/** The Server-Sent Events of a streaming response, read one at a time. */
+const events = (response: Response) => {
+	const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+	let buffer = ""
+	const next = Effect.promise(async () => {
+		while (!buffer.includes("\n\n")) {
+			const { value, done } = await reader.read()
+			if (done) throw new Error("the stream ended")
+			buffer += value
+		}
+		const end = buffer.indexOf("\n\n")
+		const block = buffer.slice(0, end)
+		buffer = buffer.slice(end + 2)
+		const fields = Object.fromEntries(
+			block.split("\n").map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1).trim()])
+		)
+		return { id: fields.id as string | undefined, event: fields.event as string, data: JSON.parse(fields.data!) }
+	})
+	return { next, close: Effect.promise(() => reader.cancel()) }
+}
 
 /** Follows a `$ref` into the document's components. */
 const resolve = (document: Json, schema: Json): Json =>
@@ -92,8 +118,14 @@ describe("Http (U02)", () => {
 			"/commands/JoinLibrary",
 			"/commands/LoanBook",
 			"/queries/LoansOf",
+			"/queries/LoansOf/watch",
 			"/queries/Titles",
+			"/queries/Titles/watch",
 		])
+		// A query's watch: a GET answering Server-Sent Events (U03).
+		const watch = document.paths["/queries/LoansOf/watch"].get
+		expect(Object.keys(watch.responses["200"].content)).toEqual(["text/event-stream"])
+		expect(watch.parameters.map((parameter: Json) => parameter.name)).toEqual(["params", "after", "from"])
 		expect(document.info).toMatchObject({ title: "Library", version: "0.1.0" })
 		const loan = document.paths["/commands/LoanBook"].post
 		expect(loan.description).toBe("Loan a book to a member.")
@@ -190,6 +222,50 @@ describe("Http (U02)", () => {
 		}).pipe(Effect.scoped)
 	)
 
+	it.effect("watches a query as Server-Sent Events: an answer per change, its id the frontier (U03)", () =>
+		Effect.gen(function* () {
+			const { post, get } = yield* serve
+			const added = yield* post("/commands/AddBook", { title: "Seeing Like a State", member: "Mary" })
+			const { book, member } = added.body.ids
+			const watchUrl = (query: string) => `/queries/LoansOf/watch?${query}`
+			const params = new URLSearchParams({ params: JSON.stringify({ book }) })
+
+			const response = yield* get(watchUrl(params.toString()))
+			expect(response.status).toBe(200)
+			expect(response.headers.get("content-type")).toContain("text/event-stream")
+			const stream = events(response)
+			const first = yield* stream.next
+			// The default event type: an `EventSource`'s `onmessage` receives it.
+			expect(first.event ?? "message").toBe("message")
+			expect(first.data.value).toBe(0)
+			expect(first.id).toBe(first.data.frontier)
+
+			// An append the query does not read emits nothing; a loan does.
+			yield* post("/commands/AddBook", { title: "Metis", member: "Tom" })
+			const loaned = (yield* post("/commands/LoanBook", { book, member })).body
+			const second = yield* stream.next
+			expect(second.data).toEqual({ value: 1, frontier: loaned.position })
+			expect(second.id).toBe(loaned.position)
+			yield* stream.close
+
+			// Resuming from an answer held (`from`, or the `Last-Event-ID` an `EventSource` sends on reconnect):
+			// a change since it is answered at once.
+			const after = new URLSearchParams({ params: JSON.stringify({ book }) })
+			const caughtUp = events(yield* get(watchUrl(after.toString()), { "last-event-id": first.id! }))
+			expect((yield* caughtUp.next).data).toEqual({ value: 1, frontier: loaned.position })
+			yield* caughtUp.close
+			after.set("from", first.id!)
+			const byParam = events(yield* get(watchUrl(after.toString())))
+			expect((yield* byParam.next).id).toBe(loaned.position)
+			yield* byParam.close
+
+			// Parameters that do not decode answer 400 before any event.
+			const bad = yield* get(watchUrl(new URLSearchParams({ params: JSON.stringify({ book: 42 }) }).toString()))
+			expect(bad.status).toBe(400)
+			expect(((yield* Effect.promise(() => bad.json())) as Json)._tag).toBe("InvalidInput")
+		}).pipe(Effect.scoped)
+	)
+
 	it.effect("runs the request-context middleware with the request's HTTP headers", () =>
 		Effect.gen(function* () {
 			const { post } = yield* serve
@@ -201,7 +277,7 @@ describe("Http (U02)", () => {
 
 	it("leaves out a group with nothing exposed", () => {
 		const document = Http.openApi(Api.make(library, { expose: { queries: [Titles] } })) as unknown as Json
-		expect(Object.keys(document.paths)).toEqual(["/queries/Titles"])
+		expect(Object.keys(document.paths)).toEqual(["/queries/Titles", "/queries/Titles/watch"])
 		// An Api exposing nothing has a group of no procedures, which `Api.Any` does not admit (on main too, once bound).
 		expect(Object.keys(Http.openApi(Api.make(library, { expose: {} }) as unknown as Api.Any).paths)).toEqual([])
 	})

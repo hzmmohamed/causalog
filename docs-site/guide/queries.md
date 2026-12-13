@@ -23,4 +23,18 @@ that has neither a bound nor a materialisation policy (`QueryUnbounded`).
 
 <<< @/../examples/getting-started/test/queries.test.ts#run
 
+## Watching them
+
+`Queries.watch(query, params)` is a stream of answers: the answer at the store's head, then one each time the
+store holds new events the sources select, the query folded again up to them. An append the sources do not select
+emits nothing, and neither does one that leaves the answer as it was: two answers in a row are never equal.
+
+<<< @/../examples/getting-started/test/queries.test.ts#watch
+
+Each answer's `frontier` is where it read up to. `{ after: token }` makes every answer include a command's writes;
+`{ from: frontier }` resumes from an answer already held, answering first when something changed since. Served by an
+`Api`, each exposed query is also watched over RPC (`client["EverLoaned.watch"]({ params })`) and as Server-Sent
+Events (`GET /queries/EverLoaned/watch?params=…`, see [serve](./serve)); an MCP tool call is one-shot, so MCP has no
+watch.
+
 Next: [verify the model](./verify).
