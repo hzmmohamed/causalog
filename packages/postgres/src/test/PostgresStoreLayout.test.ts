@@ -49,7 +49,7 @@ describePg("Postgres store", () => {
 			yield* clean.pipe(Effect.provide(TestSqlLayer))
 			yield* Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store()))
 			const sql = yield* SqlClient.SqlClient
-			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '4' WHERE key = 'layout_version'`
+			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '5' WHERE key = 'layout_version'`
 
 			const tooNew = yield* Effect.flip(Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store({ migrate: false }))))
 			expect(tooNew).toBeInstanceOf(StoreLayoutTooNew)

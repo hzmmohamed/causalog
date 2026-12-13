@@ -58,6 +58,8 @@ const postgresTestLayer =
 					const sql = yield* SqlClient.SqlClient
 					yield* sql`DELETE FROM ${sql(`${tableName}_sync_status`)}`
 					yield* sql`DELETE FROM ${sql(tableName)}`
+					// The hub token a previous case recorded (SyncOutcome, layout 4).
+					yield* sql`DELETE FROM ${sql(`${tableName}_schema_meta`)} WHERE key = 'hub_token'`
 				}).pipe(Effect.provide(context), Effect.orDie)
 			)
 		)
