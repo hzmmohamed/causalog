@@ -94,6 +94,7 @@ Per added query or table, in instantiations (deterministic), against a command (
   a command. This is far under effect-qb's own figure of about 13,000 a query (§1.1, four left joins and
   predicate facts), which confirms §2's guess that it is an upper bound for a projector's write plans. Not
   measured: reads with joins over these tables, and `Pg`-only columns.
+
 ## QL06: the effect-qb projector family (2026-12-13)
 
 QL06 declares projector tables with effect-qb 0.26.1's `Table.make` (`src/projector/qb/QbTable.ts`). `run.mjs` now
