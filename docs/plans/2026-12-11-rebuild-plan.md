@@ -1254,6 +1254,7 @@ flowchart LR
 #### TM01. Time policy accepted; a `Clock` port with an NTP-corrected device implementation
 
 - **Milestone** 0.2 · **size** S · **depends on** DR-23 · **detail** [`architecture/threat-model.md`](../architecture/threat-model.md) §5
+- **Done in PR117** ([#168](https://github.com/hzmmohamed/causalog/pull/168)): code done in PR117; acceptance is OA-6. `DeviceClock` on `causalog/store` (`packages/causalog/src/DeviceClock.ts`): `layer({ offset })`, `ntp({ query, every, maxRoundTrip, samples? })` (the query is the application's Effect returning `{ serverTime, roundTrip }`, no network code in core; midpoint of the round trip, samples over `maxRoundTrip` dropped, median of the last N) and `offset`. Migration records, projector failure records and the projector trace read the `Clock`; the sync client's `Date.now()` reads are left to T13 (PR133).
 
 #### I02. `Actor` value: authentication context, digests, identity (absorbs A02)
 
