@@ -16,6 +16,7 @@
  */
 import { backlinkTargets } from "./EventRegistry.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
+import { isSlot } from "./SourceTemplate.js"
 
 import type { OptionalBacklink, SealedEventRegistry } from "./EventRegistry.js"
 import type { DistributedEventIdBrand, EventIdBrand } from "./GraphNode.js"
@@ -222,7 +223,11 @@ const lineageFor = (
 const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 	tracesTo(this: object, ancestor, path) {
 		const recipe = recipeOf(this)
-		const ids = typeof ancestor === "string" ? [ancestor] : [...(ancestor as ReadonlyArray<string>)]
+		// A template's slot (`SourceTemplate.ts`) stands for one id or several.
+		const ids =
+			typeof ancestor === "string" || isSlot(ancestor)
+				? [ancestor as string]
+				: [...(ancestor as ReadonlyArray<string>)]
 		const step: LineageStep =
 			"via" in path ? { ids, via: path.via as string } : { ids, anyRole: path.anyRole as string }
 		return build({ ...recipe, lineage: [...recipe.lineage, step] }) as never
