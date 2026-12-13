@@ -200,7 +200,7 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 	})
 
-	it.layer(makeRpcTestLayer(4))("IsProcessed at version 4", (it) => {
+	it.layer(makeRpcTestLayer(5))("IsProcessed at version 5", (it) => {
 		it.effect("is refused: the RPC ends at version 1", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -211,9 +211,9 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 	})
 })
 
-describe("EventSyncRpcs — a version 4 device (the window's previous version)", () => {
-	it.layer(makeRpcTestLayer(4))("SubmitBatch", (it) => {
-		it.effect("is answered as version 5 answers it, without the watermark", () =>
+describe("EventSyncRpcs — a version 5 device (the window's previous version)", () => {
+	it.layer(makeRpcTestLayer(5))("SubmitBatch", (it) => {
+		it.effect("is answered as version 6 answers it", () =>
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 				const chain = returnChain(ids, yield* DateTime.now)
@@ -224,19 +224,19 @@ describe("EventSyncRpcs — a version 4 device (the window's previous version)",
 					chainId: chain.chainId,
 					verdicts: [{ verdict: "admitted" }],
 				})
-				expect(response.backupSafe).toBeUndefined()
+				expect(response.backupSafe).toBeDefined()
 			}).pipe(Effect.scoped)
 		)
 	})
 })
 
-describe("EventSyncRpcs — a version 3 device (left the window at version 5)", () => {
-	it.layer(makeRpcTestLayer(3))("SubmitBatch", (it) => {
-		it.effect("is refused: ProtocolTooOld with the window's minimum, 4", () =>
+describe("EventSyncRpcs — a version 4 device (left the window at version 6)", () => {
+	it.layer(makeRpcTestLayer(4))("SubmitBatch", (it) => {
+		it.effect("is refused: ProtocolTooOld with the window's minimum, 5", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
-				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 4 })
+				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 5 })
 			}).pipe(Effect.scoped)
 		)
 	})

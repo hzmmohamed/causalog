@@ -200,6 +200,18 @@ export const ErrorCatalogue = {
 	BacklinkTagMismatchError: expected("sync", 400, "A submitted chain's backlink names an event of the wrong tag.", {
 		sync: "refused",
 	}),
+	AuthorMismatch: expected(
+		"sync",
+		403,
+		"Admission: a submitted event's actor backlink is not the authenticated caller's principal of its kind (I05; an authentication check, not authorization's `Forbidden`).",
+		{ sync: "refused" },
+	),
+	AuthoringClassRefused: expected(
+		"sync",
+		403,
+		"Admission: a submitted event's tag has authoring class `\"hub\"` (the default) in the hub's registry; only the hub writes it (I05, DR-E).",
+		{ sync: "refused" },
+	),
 	BatchTooLargeError: expected("sync", 413, "A submitted batch is over the server's byte limit; nothing was persisted (split and resend).", {
 		retryable: true,
 		sync: "retry",

@@ -128,6 +128,35 @@ export class AuthorizationError extends S.TaggedError<AuthorizationError>()("Aut
 }) {}
 
 /**
+ * Admission (I05): an event of the chain has an actor backlink (`Registry.define`'s
+ * `actor`, read from the hub's registry) that is not the authenticated caller's
+ * principal of its kind. "Who recorded it" is an authentication check, not
+ * authorization's `Forbidden`: the device's events claim another author.
+ * Final.
+ */
+export class AuthorMismatch extends S.TaggedError<AuthorMismatch>()("AuthorMismatch", {
+	chainId: S.String.check(S.isUUID()),
+	eventId: EventIdSchema,
+	tag: S.String,
+	backlinkKey: S.String,
+	/** The principal kind the backlink names (`account`, `person`, `device`, `service`). */
+	principal: S.String,
+	/** What the event's backlink names. */
+	targetId: S.optional(S.String),
+}) {}
+
+/**
+ * Admission (I05, DR-E): an event of the chain is of a tag the hub's registry
+ * gives authoring class `"hub"` (the default): only the hub writes it, so a
+ * device's submission holding one is refused. Final.
+ */
+export class AuthoringClassRefused extends S.TaggedError<AuthoringClassRefused>()("AuthoringClassRefused", {
+	chainId: S.String.check(S.isUUID()),
+	eventId: EventIdSchema,
+	tag: S.String,
+}) {}
+
+/**
  * Error when requested event doesn't exist in remote store.
  */
 export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRemoteError>()(
@@ -160,6 +189,8 @@ export type SyncError =
 	| PendingDependencyError
 	| SyncPersistenceError
 	| AuthorizationError
+	| AuthorMismatch
+	| AuthoringClassRefused
 	| EventNotFoundInRemoteError
 	| ChainTooLargeError
 
@@ -356,6 +387,8 @@ export const ChainErrorSchema = S.Union([
 	PendingDependencyError,
 	SyncPersistenceError,
 	AuthorizationError,
+	AuthorMismatch,
+	AuthoringClassRefused,
 	EventNotFoundInRemoteError,
 ])
 

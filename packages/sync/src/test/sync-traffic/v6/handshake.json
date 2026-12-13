@@ -1,14 +1,14 @@
 {
-	"protocolVersion": 4,
+	"protocolVersion": 6,
 	"description": "Handshake at the current version, one below the window and one above it",
 	"exchanges": [
 		{
 			"rpc": "Handshake",
 			"headers": {},
 			"request": {
-				"protocolVersion": 4,
+				"protocolVersion": 6,
 				"registry": {
-					"fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
+					"fingerprint": "bciqat7qasqpzijvl64bpaex7v75ehthdcia7ufkvqzdcfmyn3mqicaq",
 					"revisions": {
 						"BookAdded": 0,
 						"MemberRegistered": 0,
@@ -22,11 +22,12 @@
 			"response": {
 				"_tag": "Success",
 				"value": {
-					"protocolVersion": 4,
-					"minimumVersion": 3,
+					"protocolVersion": 6,
+					"minimumVersion": 5,
 					"hubInstance": "recorded-hub",
 					"serverTime": "1970-01-01T00:00:00.000Z",
-					"aliasVersion": 0
+					"aliasVersion": 0,
+					"backupSafe": "{\"v\":1,\"kind\":\"seq\",\"seq\":0}"
 				}
 			}
 		},
@@ -34,9 +35,9 @@
 			"rpc": "Handshake",
 			"headers": {},
 			"request": {
-				"protocolVersion": 2,
+				"protocolVersion": 4,
 				"registry": {
-					"fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
+					"fingerprint": "bciqat7qasqpzijvl64bpaex7v75ehthdcia7ufkvqzdcfmyn3mqicaq",
 					"revisions": {
 						"BookAdded": 0,
 						"MemberRegistered": 0,
@@ -53,7 +54,7 @@
 						"_tag": "Fail",
 						"error": {
 							"_tag": "ProtocolTooOld",
-							"minimum": 3
+							"minimum": 5
 						}
 					}
 				]
@@ -63,9 +64,9 @@
 			"rpc": "Handshake",
 			"headers": {},
 			"request": {
-				"protocolVersion": 5,
+				"protocolVersion": 7,
 				"registry": {
-					"fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
+					"fingerprint": "bciqat7qasqpzijvl64bpaex7v75ehthdcia7ufkvqzdcfmyn3mqicaq",
 					"revisions": {
 						"BookAdded": 0,
 						"MemberRegistered": 0,
@@ -82,7 +83,7 @@
 						"_tag": "Fail",
 						"error": {
 							"_tag": "ProtocolTooNew",
-							"maximum": 4
+							"maximum": 6
 						}
 					}
 				]

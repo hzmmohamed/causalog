@@ -142,7 +142,7 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 		],
 	},
 	"is-processed.json": {
-		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 4 is in the window",
+		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 5 is in the window",
 		steps: [
 			submitLibrary,
 			{ rpc: "IsProcessed", headers: v, request: { chainId: LIBRARY_CHAIN } },

@@ -32,8 +32,8 @@ import type { FetchEventResponse, HubService } from "../../../causalog/src/SyncP
 
 const registry = Registry.define({
 	Notes: {
-		Noted: { payload: { text: S.String }, oneFactPer: ["text"] },
-		Answered: { payload: { text: S.String }, backlinks: { note: "Noted" }, oneFactPer: ["text", "note"] },
+		Noted: { payload: { text: S.String }, oneFactPer: ["text"], authoring: "device" },
+		Answered: { payload: { text: S.String }, backlinks: { note: "Noted" }, oneFactPer: ["text", "note"], authoring: "device" },
 	},
 })
 

@@ -25,7 +25,7 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 5
+export const PROTOCOL_VERSION = 6
 
 /**
  * The protocol version that added the alias map (RW02, PR141): the hub
@@ -41,10 +41,17 @@ export const ALIASES_PROTOCOL_VERSION = 4
 export const WATERMARK_PROTOCOL_VERSION = 5
 
 /**
+ * The protocol version that added admission's authorship refusals (I05, PR138):
+ * `AuthorMismatch` and `AuthoringClassRefused` among the chain errors. An
+ * older device gets them as a final `SyncPersistenceError` naming them.
+ */
+export const AUTHORSHIP_PROTOCOL_VERSION = 6
+
+/**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 4
+export const MINIMUM_PROTOCOL_VERSION = 5
 
 /**
  * The request header that carries the protocol version on every RPC but
@@ -283,8 +290,7 @@ export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 
 /**
  * Version 1's `IsProcessed` request: was this chain acknowledged? Version 1 has
- * left the window; the RPC stays declared while version 3 is in it (its
- * left the window; the RPC stays declared while version 4 is in it (its
+ * left the window; the RPC stays declared while version 5 is in it (its
  * recorded traffic calls it), and devices are told it ended at version 1
  * (`ProtocolTooNew { maximum: 1 }`).
  */
@@ -315,6 +321,8 @@ export const isRetryable = (error: SyncError): boolean => {
 		case "MissingParentError":
 		case "BacklinkTagMismatchError":
 		case "AuthorizationError":
+		case "AuthorMismatch":
+		case "AuthoringClassRefused":
 		case "EventNotFoundInRemoteError":
 		case "ChainTooLargeError":
 			return false

@@ -41,7 +41,7 @@ import type { EventChain } from "../../../causalog/src/EventChain.js"
 
 const registry = Registry.define({
 	Notes: {
-		Noted: { payload: { text: S.String }, oneFactPer: ["text"] },
+		Noted: { payload: { text: S.String }, oneFactPer: ["text"], authoring: "device" },
 	},
 })
 

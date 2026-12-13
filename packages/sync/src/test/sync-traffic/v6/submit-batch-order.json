@@ -1,11 +1,11 @@
 {
-	"protocolVersion": 4,
+	"protocolVersion": 6,
 	"description": "Results in the request's order: a chain listed before the chain it depends on, and a refused chain",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "4"
+				"x-causalog-protocol": "6"
 			},
 			"request": {
 				"chains": [
@@ -121,7 +121,9 @@
 							}
 						}
 					],
-					"serverTime": "1970-01-01T00:00:00.000Z"
+					"serverTime": "1970-01-01T00:00:00.000Z",
+					"hubInstance": "recorded-hub",
+					"backupSafe": "{\"v\":1,\"kind\":\"seq\",\"seq\":3}"
 				}
 			}
 		}
