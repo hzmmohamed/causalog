@@ -27,7 +27,7 @@ const clean = db(
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
 		yield* sql.unsafe(
-			`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_schema_meta" CASCADE`
+			`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_devices", "${table}_schema_meta" CASCADE`
 		)
 	})
 )
@@ -42,7 +42,7 @@ describePg("Graph.StoreSchema", () => {
 			const stack = testStack()
 			const first = yield* stack.deploy(Effect.map(schemaOf(), (s) => ({ layout: s.layout, applied: s.applied })))
 			expect(first.actions).toEqual({ Events: "create" })
-			expect(first.output).toEqual({ layout: POSTGRES_LAYOUT_VERSION, applied: ["1 baseline", "2 per-table object names", "3 payload_revision", "4 sync_verdicts"] })
+			expect(first.output).toEqual({ layout: POSTGRES_LAYOUT_VERSION, applied: ["1 baseline", "2 per-table object names", "3 payload_revision", "4 sync_verdicts", "5 device_ledger"] })
 			expect(yield* db(readStoreSchema(store))).toEqual({ table, layout: POSTGRES_LAYOUT_VERSION, ddlHash: postgresStoreSchema(store).ddlHash })
 
 			expect(yield* stack.plan(schemaOf())).toEqual({ Events: "noop" })
