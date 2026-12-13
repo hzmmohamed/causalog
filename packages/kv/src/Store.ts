@@ -52,7 +52,7 @@ import type {
 } from "causalog/internal"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
 import type { EventStore, StoredEvent } from "causalog"
-import { filterMatcher, resolveLocalOnlyTags, StoreLayoutTooNew } from "causalog/store"
+import { filterMatcher, resolveLocalOnlyTags } from "causalog/store"
 import type {
 	AppendResult,
 	CaptureOptions,
@@ -76,6 +76,7 @@ import type {
 import { decodeNode, encodeNode, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
 import type { EventNode } from "./Layout.js"
 import type { KeyValueEntry } from "./ListenableKeyValueStore.js"
+import { runKvMigrations } from "./Migrations.js"
 import { elapsedMs, resolveCallLabel } from "./Metrics.js"
 import type { KvStoreMetric, KvStoreOp } from "./Metrics.js"
 import type { KvStoreOptions } from "./Options.js"
@@ -211,11 +212,8 @@ export const make = <Reg extends SealedEventRegistry>(
 		// Layout and identity
 		// ------------------------------------------------------------
 
-		const recorded = yield* backing("reading the layout", () => kv.get(keys.layout))
-		if (recorded !== undefined && Number(recorded) > KV_LAYOUT_VERSION) {
-			return yield* new StoreLayoutTooNew({ table: prefix, recorded: Number(recorded), known: KV_LAYOUT_VERSION })
-		}
-		if (recorded === undefined) yield* backing("writing the layout", () => kv.set(keys.layout, String(KV_LAYOUT_VERSION)))
+		// Refuses a newer layout; brings an older one to this code's, in place (`Migrations.ts`).
+		yield* runKvMigrations(kv, prefix)
 
 		const instanceId = yield* Effect.gen(function* () {
 			const held = yield* backing("reading the instance id", () => kv.get(keys.instance))
@@ -236,12 +234,17 @@ export const make = <Reg extends SealedEventRegistry>(
 		const index = new EventIndex()
 		const buildStart = yield* startClock
 		const eventKeys = yield* backing("listing events", () => kv.keys(keys.eventPrefix))
+		const syncedIds = new Set(
+			(yield* backing("listing sync marks", () => kv.keys(keys.syncedPrefix))).map((key) =>
+				key.slice(keys.syncedPrefix.length)
+			)
+		)
 		for (const key of eventKeys) {
 			const raw = yield* backing("reading an event", () => kv.get(key))
 			if (raw === undefined) continue
 			const id = key.slice(keys.eventPrefix.length)
 			const node = yield* Effect.try({
-				try: () => decodeNode(id, raw),
+				try: () => decodeNode(id, raw, syncedIds.has(id)),
 				catch: (cause) => storageError(cause, `key-value store: the record of ${id} is not an event`),
 			})
 			index.admit(node)
@@ -265,20 +268,22 @@ export const make = <Reg extends SealedEventRegistry>(
 		// come through here too, and are already admitted or admitted next
 		// (`admit` and `replace` are idempotent).
 		const stopListening = kv.listen((key) => {
-			if (!key.startsWith(keys.eventPrefix)) return
-			const id = key.slice(keys.eventPrefix.length)
 			try {
+				if (key.startsWith(keys.syncedPrefix)) {
+					const held = index.byId.get(key.slice(keys.syncedPrefix.length))
+					const synced = kv.get(key) !== undefined
+					if (held !== undefined && held.isSynced !== synced) index.replace([{ ...held, isSynced: synced }])
+					return
+				}
+				if (!key.startsWith(keys.eventPrefix)) return
+				const id = key.slice(keys.eventPrefix.length)
 				const raw = kv.get(key)
 				if (raw === undefined) {
 					index.remove(new Set([id]))
 					return
 				}
-				const held = index.byId.get(id)
-				if (held === undefined) admit(decodeNode(id, raw))
-				else {
-					const node = decodeNode(id, raw)
-					if (node.isSynced !== held.isSynced) index.replace([node])
-				}
+				// A held event's record is never rewritten (its sync state is its mark).
+				if (!index.byId.has(id)) admit(decodeNode(id, raw, kv.get(keys.synced(id)) !== undefined))
 			} catch {
 				// A record this build cannot read stays out of the index until the store reopens.
 			}
@@ -745,7 +750,9 @@ export const make = <Reg extends SealedEventRegistry>(
 					yield* Effect.forEach(
 						descendantsFirst(found),
 						(node) =>
+							// The event, then its mark: a mark left behind is ignored (and true: the hub holds that id).
 							backing("deleting an event", () => kv.delete(keys.event(node.id))).pipe(
+								Effect.tap(() => Effect.ignore(backing("deleting a sync mark", () => kv.delete(keys.synced(node.id))))),
 								Effect.tap(() => Effect.sync(() => deleted.add(node.id)))
 							),
 						{ discard: true }
@@ -796,7 +803,7 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		/**
 		 * `Synced`: the events held here, authored here, not local-only and not
-		 * yet synced are rewritten as synced, all in one `setMany` (none is
+		 * yet synced get their `synced:` marks, all in one `setMany` (none is
 		 * recorded when it throws). Without `setMany`, one `set` each: a failure
 		 * midway leaves the events written so far recorded and the rest pending,
 		 * which a retry of the same outcome completes. Under the write permit, so
@@ -812,7 +819,7 @@ export const make = <Reg extends SealedEventRegistry>(
 							: [{ ...node, isSynced: true }]
 					})
 					if (synced.length > 0) {
-						const entries: Array<KeyValueEntry> = synced.map((node) => [keys.event(node.id), encodeNode(node)])
+						const entries: Array<KeyValueEntry> = synced.map((node) => [keys.synced(node.id), "1"])
 						const setMany = kv.setMany
 						if (setMany !== undefined) {
 							yield* backing("recording a sync outcome", () => setMany(entries))

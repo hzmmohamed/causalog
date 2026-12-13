@@ -183,7 +183,7 @@ describe("key-value store: layout and reopening", () => {
 	it.effect("a backing at a newer layout is refused", () =>
 		Effect.gen(function* () {
 			const store = ListenableKeyValueStore.memory()
-			store.set("causalog:meta:layout", "2")
+			store.set("causalog:meta:layout", "3")
 			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { store })).pipe(Effect.scoped))
 			expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("StoreLayoutTooNew")
 		})
@@ -344,7 +344,7 @@ describe("key-value store: deleteEvents", () => {
 			)
 			if (synced) {
 				for (const key of eventKeysOf(store)) {
-					store.set(key, JSON.stringify({ ...JSON.parse(store.get(key)!), synced: true }))
+					store.set(key.replace("causalog:event:", "causalog:synced:"), "1")
 				}
 			}
 			return yield* Effect.flatMap(Prunable, (prunable) => f(all, prunable)).pipe(
@@ -383,7 +383,8 @@ describe("key-value store: deleteEvents", () => {
 			const store: ListenableKeyValueStore = {
 				...inner,
 				delete: (key) => {
-					deletes += 1
+					// The second event record's deletion fails (a sync mark's deletion is not counted).
+					if (key.includes("event:")) deletes += 1
 					if (deletes === 2) throw new Error("disk gone")
 					return inner.delete(key)
 				},
