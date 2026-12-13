@@ -7,7 +7,7 @@
 	"@causalog/sqlite": 2,
 	"@causalog/testing": 38,
 	"causalog": {
-		"total": 162,
+		"total": 163,
 		".": 46,
 		"./store": 116
 	},
