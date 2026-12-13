@@ -1274,6 +1274,7 @@ flowchart LR
 #### I05. Actor-marked backlinks and the authoring-class field
 
 - **Milestone** 0.2 · **size** M · **depends on** I02, T33; DR-27 · **detail** [`architecture/authentication.md`](../architecture/authentication.md)
+- **Done in PR138** ([#180](https://github.com/hzmmohamed/causalog/pull/180)): `Registry.define`'s `authoring: "device" | "hub"` (default `"hub"`; `describe` names it only when `"device"`, so other fingerprints are unchanged) and `actor` as keys (filled from the `account`) or keys by principal kind, at most one per kind; `Registry.actorBacklinks(registry)` for the policy and `Registry.lint(registry)` (`ActorOnObservation`: a terminal tag, or a `"device"` tag with `"occurrence"` identity). The command pipeline pre-fills actor backlinks from the running `Actor` (`DraftEventChain.create(registry, { principals })`); the chain's type does not let a handler set one, `Command.record` leaves it out of its input, and a value that is not the actor's dies with `ActorBacklinkMismatch`. The hub refuses per chain, from its registry, `AuthoringClassRefused` (a `"hub"` tag from a device) and `AuthorMismatch` (an actor backlink that is not the caller), final admission errors; sync protocol version 6 (window `[5, 6]`; a version 5 device gets them as a final `SyncPersistenceError`). **Naming note:** the brief's `actor("Tag")` marker is `define`'s `actor` field with a principal-kind form; the company example has no actor backlink (its `OpenCase` never read the actor), so it is unchanged.
 
 #### I06. OIDC and bearer-token provider adapter
 
