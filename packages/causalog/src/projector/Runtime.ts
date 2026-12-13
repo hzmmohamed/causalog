@@ -59,6 +59,7 @@ import * as Declaration from "./Declaration.js"
 import type { DeclarationItem, ProjectorDeclaration, TableModel } from "./Declaration.js"
 import type { DeclarationDriftError } from "./Diff.js"
 import { emit } from "./Emit.js"
+import { quoteIdent } from "./SqlText.js"
 import type { Carrier, StatementResult } from "./Emit.js"
 import type { Batch, Intent, Segment } from "./SqlIntent.js"
 import * as Lint from "./Lint.js"
@@ -507,7 +508,7 @@ export const make = <const Id extends string = string>(
 
 			const inTransaction = <A, E, R>(body: Effect.Effect<A, E, R>) =>
 				sql.withTransaction(
-					sql`SET LOCAL search_path TO ${sql.literal(`"${schema.replaceAll('"', '""')}"`)}, public`.pipe(
+					sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`.pipe(
 						Effect.andThen(body)
 					)
 				)

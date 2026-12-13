@@ -20,7 +20,7 @@ import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import type { BuiltRelationalProjector } from "../RelationalProjector.js"
 import type { SequencedPrunableServices } from "../StoreCapabilities.js"
-import { quoteIdent } from "./Emit.js"
+import { quoteIdent } from "./SqlText.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, RuntimeSpec } from "./Runtime.js"
 

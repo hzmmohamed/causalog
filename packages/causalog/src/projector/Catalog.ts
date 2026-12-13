@@ -11,7 +11,7 @@ import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 
 import type { ViewModel } from "./Declaration.js"
-import { quoteIdent } from "./Emit.js"
+import { quoteIdent } from "./SqlText.js"
 import { normaliseExpression } from "./Parse.js"
 
 export interface CatalogColumn {
