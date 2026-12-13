@@ -31,7 +31,7 @@ export type AnyRule = Rule.AnyRule
 export type Kind = Rule.Kind
 export type UnderMerge = Rule.UnderMerge
 
-export { EventNotFoundInRemoteError, Fetcher, SyncInbox, SyncQueue, SyncStatus } from "./syncPorts.js"
+export { EventNotFoundInRemoteError, Hub, hubFetching, SyncInbox, SyncQueue, SyncStatus } from "./syncPorts.js"
 export { pendingIds, stored, storedFormOf } from "./fixtures.js"
 export { BOOK, libraryRegistry, MARY, seedLibrary } from "../libraryRegistry.js"
 export type { LibraryRegistry } from "../libraryRegistry.js"

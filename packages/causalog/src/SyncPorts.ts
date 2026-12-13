@@ -14,9 +14,10 @@
  * @internal
  * @module
  */
-import { Context, Schema as S } from "effect"
+import { Context, Data, Schema as S } from "effect"
 
 import { EventIdSchema } from "./EventHash.js"
+import { Position } from "./Position.js"
 
 import type { Effect } from "effect"
 
@@ -196,13 +197,166 @@ export const SyncErrorSchema = S.Union([
 
 
 // ============================================================================
-// Fetched events
+// What the hub answers (`docs/spec/sync-protocol.md`)
 // ============================================================================
-
+//
+// Declared here, not in `SyncProtocol.ts`, because the {@link Hub} port names
+// them and the stores need the port (`SyncInbox.replicateFromRemote`) without
+// loading the sync modules (T16; PR128's default: the port lives in core).
+// `SyncProtocol.ts` and `SyncRpc.ts` build their request and response schemas
+// from these: each is declared once.
 
 /**
- * Response containing a single event's full data.
+ * The device speaks a protocol version older than the hub still answers:
+ * `minimum` is the oldest it does ("update required"). Final for that build.
  */
+export class ProtocolTooOld extends S.TaggedError<ProtocolTooOld>()("ProtocolTooOld", {
+	minimum: S.Number,
+}) {}
+
+/**
+ * The device speaks a protocol version newer than the hub knows: `maximum` is
+ * the newest the hub does. Hubs deploy first, so this is a deployment fault.
+ */
+export class ProtocolTooNew extends S.TaggedError<ProtocolTooNew>()("ProtocolTooNew", {
+	maximum: S.Number,
+}) {}
+
+/** Refusal of a protocol version outside the hub's window. */
+export const ProtocolVersionErrorSchema = S.Union([ProtocolTooOld, ProtocolTooNew])
+
+/**
+ * Auth rejection, as a TYPED failure rather than a defect.
+ *
+ * It used to die, which made a rejected or expired token indistinguishable
+ * from an unreachable server once it reached the client. Those call for
+ * opposite responses: unreachable is a state you wait out, denied is a state
+ * you act on. A client that cannot tell them apart reports "working offline"
+ * forever for a condition no amount of waiting fixes.
+ *
+ * Deliberately carries no detail about *why* — a caller that cannot present a
+ * valid token learns nothing useful from the distinction between "malformed"
+ * and "expired", and an unauthenticated peer should not be told which.
+ */
+export class SyncAuthDenied extends S.TaggedError<SyncAuthDenied>()("SyncAuthDenied", {}) {}
+
+/**
+ * What a device opens a session with: the protocol version it speaks, its
+ * registry's fingerprint and per-tag payload revisions, the id format version
+ * it writes, and optionally its origin (a device or replica name).
+ */
+export const HandshakeRequestSchema = S.Struct({
+	protocolVersion: S.Number,
+	registry: S.Struct({
+		fingerprint: S.String,
+		revisions: S.Record(S.String, S.Number),
+	}),
+	idFormat: S.Number,
+	origin: S.optional(S.Trimmed.check(S.isNonEmpty())),
+}).annotate({
+	identifier: "HandshakeRequest",
+	title: "Handshake Request",
+	description: "Opens a sync session: protocol version, registry fingerprint and revisions, id format",
+})
+
+export type HandshakeRequest = typeof HandshakeRequestSchema.Type
+
+/**
+ * The hub's answer: the version the session speaks, the oldest version the hub
+ * answers, the hub instance's id and the hub's clock.
+ */
+export const HandshakeResponseSchema = S.Struct({
+	protocolVersion: S.Number,
+	minimumVersion: S.Number,
+	hubInstance: S.String,
+	serverTime: S.DateTimeUtcFromString,
+}).annotate({
+	identifier: "HandshakeResponse",
+	title: "Handshake Response",
+	description: "The negotiated protocol version, the hub's minimum, its instance id and clock",
+})
+
+export type HandshakeResponse = typeof HandshakeResponseSchema.Type
+
+/**
+ * What the hub did with one event of a pushed chain: `admitted` (stored),
+ * `quarantined` (held apart, not served; stored by a later version of the hub)
+ * or `refused` (not stored), with an optional reason.
+ */
+export const EventVerdictSchema = S.Struct({
+	eventId: EventIdSchema,
+	verdict: S.Literals(["admitted", "quarantined", "refused"]),
+	reason: S.optional(S.String),
+}).annotate({
+	identifier: "EventVerdict",
+	title: "Event Verdict",
+	description: "The hub's verdict on one pushed event: admitted, quarantined or refused",
+})
+
+export type EventVerdict = typeof EventVerdictSchema.Type
+
+/**
+ * A hub commit token: the hub store's position after it stored the chain's
+ * admitted events (the `CommitToken` shape of `Queries.ts`). The device keeps
+ * it in place of its local one for those events.
+ */
+export const HubCommitTokenSchema = S.Struct({
+	position: Position,
+}).annotate({
+	identifier: "HubCommitToken",
+	title: "Hub Commit Token",
+	description: "The hub store's position after the chain's admitted events",
+})
+
+export type HubCommitToken = typeof HubCommitTokenSchema.Type
+
+/**
+ * A chain error a version 2 hub answers (`docs/spec/sync-protocol.md` §9.2):
+ * `DuplicateChainError` is gone (a resent chain is acknowledged) and
+ * `ChainTooLargeError` is the device's own verdict, never on the wire.
+ */
+export const ChainErrorSchema = S.Union([
+	ChainValidationError,
+	MissingParentError,
+	BacklinkTagMismatchError,
+	PendingDependencyError,
+	SyncPersistenceError,
+	AuthorizationError,
+	EventNotFoundInRemoteError,
+])
+
+export type ChainError = typeof ChainErrorSchema.Type
+
+/**
+ * The hub's result for one chain of a batch (version 2): the chain's id, one
+ * verdict per event, the hub commit token when events were admitted, and the
+ * chain-level error when the chain was not stored. A chain refused for good
+ * has every event `refused` (reason: the error's tag); a chain the hub could
+ * not process now (a retryable error) has no verdicts: its events are neither
+ * admitted nor refused, and the device sends them again.
+ */
+export const ChainResultSchema = S.Struct({
+	chainId: S.String.check(S.isUUID()),
+	verdicts: S.Array(EventVerdictSchema),
+	token: S.optional(HubCommitTokenSchema),
+	error: S.optional(ChainErrorSchema),
+}).annotate({
+	identifier: "ChainResult",
+	title: "Chain Result",
+	description: "The hub's result for one chain: per-event verdicts, the hub commit token, or the chain's error",
+})
+
+export type ChainResult = typeof ChainResultSchema.Type
+
+/**
+ * What became of one chain the device sent: the hub's result
+ * ({@link ChainResult}), or the device's own verdict in the same shape (a chain
+ * too large to send, or one not sent), whose `error` may then be any
+ * {@link SyncError}. Always names its chain: results are paired by `chainId`,
+ * never by position.
+ */
+export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncError | undefined }
+
 /**
  * One event as received from a remote.
  *
@@ -237,29 +391,131 @@ export const FetchEventResponseSchema = S.Struct({
 
 export type FetchEventResponse = typeof FetchEventResponseSchema.Type
 
+/**
+ * A seed filter, as `FetchByFilter` carries it and a replication scope
+ * (`ReplicationStream.ts`) stores and hashes it: an event tag, a payload
+ * predicate (a JSON Logic rule, or `true`), and tag-keyed lineage
+ * reachability. The hub rebuilds the typed filter from it.
+ */
+export const SeedFilterSchema = S.Struct({
+	eventTag: S.Trimmed.check(S.isNonEmpty()),
+	payloadPredicate: S.Unknown,
+	tracesTo: S.Record(S.String, S.Array(EventIdSchema)),
+}).annotate({
+	identifier: "LineageEventFilterWire",
+	title: "Lineage Event Filter (Wire Format)",
+})
+
+/**
+ * A seed filter as code builds it: {@link SeedFilterSchema}'s encoded shape
+ * (ids as plain strings).
+ */
+export type StreamSeed = typeof SeedFilterSchema.Encoded
+
+/**
+ * A page of `FetchByFilter`: the events, how many match from the cursor on,
+ * the next page's cursor, and the page's ancestor closure.
+ */
+export const FetchByFilterResponseSchema = S.Struct({
+	events: S.Array(FetchEventResponseSchema),
+	totalCount: S.Number,
+	nextCursor: S.optional(S.String),
+	/**
+	 * Everything this page's events collectively descend from, minus the page
+	 * itself — the **ancestor closure of the result set**, deduplicated once.
+	 *
+	 * A property of the answer rather than of each event in it. Per-event
+	 * closures said the same thing many times over: siblings under one survey
+	 * share nearly every ancestor, so a page of 100 repeated the same ~30 ids a
+	 * hundred times. One union costs the caller nothing extra — the server reads
+	 * it off the rows it already fetched, in the same round trip. The receiver
+	 * diffs it against local membership to learn what it must fetch before it
+	 * can insert anything.
+	 *
+	 * Deliberately NOT clamped. The events array is, and a silently truncated
+	 * closure is exactly the failure mode that made `FetchByFilter`'s limit of
+	 * 100 a lossy cap on a request for 200 routes — except here truncation would
+	 * cost a missing ancestor rather than a missing route, which is a broken
+	 * backlink instead of a short list. The caller bounds the request; the
+	 * closure of a bounded page is bounded by DAG depth.
+	 */
+	ancestorIds: S.Array(EventIdSchema),
+}).annotate({
+	identifier: "FetchByFilterResponse",
+	title: "Fetch By Filter Response",
+	description: "A page of events matching the filters, with the page's ancestor closure",
+})
+
+export type FetchByFilterResult = typeof FetchByFilterResponseSchema.Type
+
 // ============================================================================
-// Fetcher port
+// Hub port
 // ============================================================================
 
 /**
- * Fetcher: pulls events from the remote store.
- * Used by EventStore.insertReplicatedEvent to replicate server-owned events locally.
+ * The call itself failed — offline, timeout, DNS, a 5xx, a dead socket, an
+ * answer that did not decode.
+ *
+ * Distinct from every {@link SyncError} on purpose: a `SyncError` is the hub's
+ * verdict about a chain, this is the absence of any verdict. Folding one into
+ * the other is how a server outage used to park a day of fieldwork as if the
+ * hub had refused it.
  */
-export interface RemoteEventFetcher {
+export class HubUnreachable extends Data.TaggedError("HubUnreachable")<{
+	readonly message: string
+	readonly cause?: unknown
+}> {}
+
+/**
+ * How any call to the hub may fail as a whole: the protocol version refused,
+ * the caller not authenticated, or no answer at all.
+ */
+export type HubCallError = ProtocolTooOld | ProtocolTooNew | SyncAuthDenied | HubUnreachable
+
+/**
+ * The hub, as a device sees it: the one port through which a device talks to
+ * its hub (`docs/spec/sync-protocol.md`). `SyncHub.rpc` implements it over the
+ * sync RPCs; tests implement it in process over a `SyncServer`.
+ *
+ * Lives here, with the store contract, because a store's
+ * `SyncInbox.replicateFromRemote` fetches through it and stores must not load
+ * the sync modules.
+ */
+export interface HubService {
+	/** Opens a session (`Handshake`): the hub's version window, instance and clock. */
+	readonly handshake: (request: HandshakeRequest) => Effect.Effect<HandshakeResponse, HubCallError>
+
 	/**
-	 * Fetch a single event by ID from the remote store.
+	 * Pushes chains (`SubmitBatch`, in as many batches as the hub's byte cap
+	 * needs): one reply per chain, in the order given, each naming its chain
+	 * (`chainId`).
+	 *
+	 * Fails with {@link HubUnreachable} when the hub gave no answer at all.
+	 * Never fabricate per-chain errors for that case: per-chain errors count
+	 * against the events, a transport failure must not.
 	 */
+	readonly submit: (
+		chains: ReadonlyArray<EventChain>
+	) => Effect.Effect<ReadonlyArray<ChainReply>, HubUnreachable>
+
+	/** Reads one event (`FetchEvent`), as the hub stored it. */
 	readonly fetchEvent: (
 		eventId: string
-	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | SyncError>
+	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError | HubCallError>
+
+	/**
+	 * Reads a page of the events matching any of `seeds` (`FetchByFilter`),
+	 * from `cursor` on; the hub clamps `limit` to 1..100.
+	 */
+	readonly fetchByFilter: (
+		seeds: ReadonlyArray<StreamSeed>,
+		limit: number,
+		cursor?: string
+	) => Effect.Effect<FetchByFilterResult, PersistedStorageError | HubCallError>
 }
 
-/**
- * Context tag for the remote event fetcher (inbound).
- */
-export class Fetcher extends Context.Service<Fetcher, RemoteEventFetcher>()(
-	"@causalog/RemoteEventFetcher"
-) {}
+/** The hub port ({@link HubService}). */
+export class Hub extends Context.Service<Hub, HubService>()("@causalog/Hub") {}
 
 // ============================================================================
 // Store-side sync views
@@ -427,13 +683,13 @@ export class SyncInbox extends Context.Service<
 	{
 		/**
 		 * Holds the event `eventId` locally: `AlreadyExists` when the store
-		 * holds it, else `Fetched` after the {@link Fetcher} fetched it, its
+		 * holds it, else `Fetched` after the {@link Hub} served it, its
 		 * parents first, and `insertReplicatedEvent` stored it (with that
 		 * member's checks).
 		 */
 		readonly replicateFromRemote: (
 			eventId: string
-		) => Effect.Effect<ReplicationResult, PersistedStorageError | ReplicatedEventRefused, Fetcher>
+		) => Effect.Effect<ReplicationResult, PersistedStorageError | ReplicatedEventRefused, Hub>
 
 		/**
 		 * Stores an event received from a remote, which is untrusted. Fails,

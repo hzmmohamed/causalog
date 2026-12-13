@@ -5,10 +5,10 @@
  * key (`Context.Service`), so each key below, typed by the core's service, reaches the same slot a store
  * layer fills. `src/test/syncPorts.test.ts` checks each key against the core's.
  */
-import { Context, Schema as S } from "effect"
+import { Context, Effect, Schema as S } from "effect"
 import { EventIdSchema } from "causalog/store"
 import type {
-	Fetcher as CoreFetcher,
+	Hub as CoreHub,
 	SyncInbox as CoreSyncInbox,
 	SyncQueue as CoreSyncQueue,
 	SyncStatus as CoreSyncStatus,
@@ -23,10 +23,19 @@ export const SyncInbox = Context.Service<CoreSyncInbox, Context.Service.Shape<ty
 /** What a store holds by sync state (the core's `SyncStatus`). */
 export const SyncStatus = Context.Service<CoreSyncStatus, Context.Service.Shape<typeof CoreSyncStatus>>("SyncStatus")
 
-/** The remote event fetcher (the core's `Fetcher`). */
-export const Fetcher = Context.Service<CoreFetcher, Context.Service.Shape<typeof CoreFetcher>>(
-	"@causalog/RemoteEventFetcher"
-)
+/** The hub port (the core's `Hub`), through which `replicateFromRemote` fetches. */
+export const Hub = Context.Service<CoreHub, Context.Service.Shape<typeof CoreHub>>("@causalog/Hub")
+
+/** A hub that serves only `fetchEvent`: what the replication contracts need of it. */
+export const hubFetching = (
+	fetchEvent: Context.Service.Shape<typeof CoreHub>["fetchEvent"]
+): Context.Service.Shape<typeof CoreHub> =>
+	Hub.of({
+		handshake: () => Effect.die("the replication contracts only fetch"),
+		submit: () => Effect.die("the replication contracts only fetch"),
+		fetchByFilter: () => Effect.die("the replication contracts only fetch"),
+		fetchEvent,
+	})
 
 /** The remote does not hold the event (the core's `EventNotFoundInRemoteError`: same tag, same fields). */
 export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRemoteError>()(
@@ -38,4 +47,4 @@ export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRem
 export type SyncQueue = CoreSyncQueue
 export type SyncInbox = CoreSyncInbox
 export type SyncStatus = CoreSyncStatus
-export type Fetcher = CoreFetcher
+export type Hub = CoreHub

@@ -622,7 +622,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				// The same chain again (its acknowledgement lost, say): admitted, at
 				// the same head — idempotency is the store's.
-				const again = yield* syncServer.processChain({ chain, clientSequence: 0 })
+				const again = yield* syncServer.processChain(chain)
 				const firstResult = first[0]!.result
 				expect(Result.isSuccess(firstResult) ? firstResult.success.sequence : undefined).toBe(again.sequence)
 

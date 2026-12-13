@@ -9,12 +9,12 @@ import { Memory } from "../memory.js"
 import { submitWithinBytes } from "../SyncClient.js"
 import {
 	BatchTooLargeError,
-	type ChainResult,
 	encodedBatchBytes,
 	isSubmitBatchResponseV2,
 	encodedChainBytes,
 	splitByBytes,
 } from "../SyncProtocol.js"
+import type { ChainResult } from "../SyncPorts.js"
 import { EventSyncRpcs } from "../SyncRpc.js"
 import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncMaxBatchBytes } from "../SyncRpcServer.js"
@@ -187,7 +187,7 @@ describe("submitWithinBytes", () => {
 			const error = yield* submitWithinBytes({ chains: [a, b], maxBytes: two, send }).pipe(
 				Effect.flip
 			)
-			expect(error._tag).toBe("SubmitTransportError")
+			expect(error._tag).toBe("HubUnreachable")
 		})
 	)
 

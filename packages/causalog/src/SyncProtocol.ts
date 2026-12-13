@@ -10,26 +10,22 @@
  * @internal
  * @module
  */
-import { Schema as S } from "effect"
+import { Schema as S, SchemaGetter } from "effect"
 
 import { EventChainSchema } from "./EventChain.js"
 import { EventIdSchema } from "./EventHash.js"
 import { ID_FORMAT_VERSION } from "./Migrations.js"
 import { describe as describeRegistry, fingerprint as registryFingerprint } from "./Registry.js"
-import { Position } from "./Position.js"
 import {
-	AuthorizationError,
-	BacklinkTagMismatchError,
-	ChainValidationError,
-	EventNotFoundInRemoteError,
-	MissingParentError,
-	PendingDependencyError,
+	ChainResultSchema,
+	ProtocolTooNew,
+	ProtocolTooOld,
+	SeedFilterSchema,
 	SyncErrorSchema,
-	SyncPersistenceError,
 } from "./SyncPorts.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
-import type { SyncError } from "./SyncPorts.js"
+import type { HandshakeRequest, SyncError } from "./SyncPorts.js"
 
 // ============================================================================
 // Protocol version (`docs/spec/sync-protocol.md`, DR-21)
@@ -56,25 +52,6 @@ export const MINIMUM_PROTOCOL_VERSION = 1
 export const SYNC_PROTOCOL_HEADER = "x-causalog-protocol"
 
 /**
- * The device speaks a protocol version older than the hub still answers:
- * `minimum` is the oldest it does ("update required"). Final for that build.
- */
-export class ProtocolTooOld extends S.TaggedError<ProtocolTooOld>()("ProtocolTooOld", {
-	minimum: S.Number,
-}) {}
-
-/**
- * The device speaks a protocol version newer than the hub knows: `maximum` is
- * the newest the hub does. Hubs deploy first, so this is a deployment fault.
- */
-export class ProtocolTooNew extends S.TaggedError<ProtocolTooNew>()("ProtocolTooNew", {
-	maximum: S.Number,
-}) {}
-
-/** Refusal of a protocol version outside the hub's window. */
-export const ProtocolVersionErrorSchema = S.Union([ProtocolTooOld, ProtocolTooNew])
-
-/**
  * Checks a requested version against the window
  * [`MINIMUM_PROTOCOL_VERSION`, `PROTOCOL_VERSION`]. A missing or non-integer
  * version is older than every version (`ProtocolTooOld`).
@@ -95,44 +72,6 @@ export const parseProtocolHeader = (value: string | undefined): number | undefin
 // ============================================================================
 // Handshake
 // ============================================================================
-
-/**
- * What a device opens a session with: the protocol version it speaks, its
- * registry's fingerprint and per-tag payload revisions, the id format version
- * it writes, and optionally its origin (a device or replica name).
- */
-export const HandshakeRequestSchema = S.Struct({
-	protocolVersion: S.Number,
-	registry: S.Struct({
-		fingerprint: S.String,
-		revisions: S.Record(S.String, S.Number),
-	}),
-	idFormat: S.Number,
-	origin: S.optional(S.Trimmed.check(S.isNonEmpty())),
-}).annotate({
-	identifier: "HandshakeRequest",
-	title: "Handshake Request",
-	description: "Opens a sync session: protocol version, registry fingerprint and revisions, id format",
-})
-
-export type HandshakeRequest = typeof HandshakeRequestSchema.Type
-
-/**
- * The hub's answer: the version the session speaks, the oldest version the hub
- * answers, the hub instance's id and the hub's clock.
- */
-export const HandshakeResponseSchema = S.Struct({
-	protocolVersion: S.Number,
-	minimumVersion: S.Number,
-	hubInstance: S.String,
-	serverTime: S.DateTimeUtcFromString,
-}).annotate({
-	identifier: "HandshakeResponse",
-	title: "Handshake Response",
-	description: "The negotiated protocol version, the hub's minimum, its instance id and clock",
-})
-
-export type HandshakeResponse = typeof HandshakeResponseSchema.Type
 
 /** A device's handshake for `registry` at this code's protocol and id format versions. */
 export const handshakeRequest = (
@@ -234,20 +173,6 @@ export const splitByBytes = <C>(
 // ============================================================================
 
 /**
- * Request to submit a single chain for synchronization.
- */
-export const SubmitChainRequestSchema = S.Struct({
-	chain: EventChainSchema,
-	clientSequence: S.Number,
-}).annotate({
-	identifier: "SubmitChainRequest",
-	title: "Submit Chain Request",
-	description: "Request to synchronize a single event chain to the server",
-})
-
-export type SubmitChainRequest = typeof SubmitChainRequestSchema.Type
-
-/**
  * Request to submit multiple chains as a batch.
  *
  * Batch submission allows the server to handle cross-chain dependencies
@@ -285,76 +210,6 @@ export type SubmitBatchRequest = typeof SubmitBatchRequestSchema.Type
 // ============================================================================
 // Response Schemas (version 2)
 // ============================================================================
-
-/**
- * What the hub did with one event of a pushed chain: `admitted` (stored),
- * `quarantined` (held apart, not served; stored by a later version of the hub)
- * or `refused` (not stored), with an optional reason.
- */
-export const EventVerdictSchema = S.Struct({
-	eventId: EventIdSchema,
-	verdict: S.Literals(["admitted", "quarantined", "refused"]),
-	reason: S.optional(S.String),
-}).annotate({
-	identifier: "EventVerdict",
-	title: "Event Verdict",
-	description: "The hub's verdict on one pushed event: admitted, quarantined or refused",
-})
-
-export type EventVerdict = typeof EventVerdictSchema.Type
-
-/**
- * A hub commit token: the hub store's position after it stored the chain's
- * admitted events (the `CommitToken` shape of `Queries.ts`). The device keeps
- * it in place of its local one for those events.
- */
-export const HubCommitTokenSchema = S.Struct({
-	position: Position,
-}).annotate({
-	identifier: "HubCommitToken",
-	title: "Hub Commit Token",
-	description: "The hub store's position after the chain's admitted events",
-})
-
-export type HubCommitToken = typeof HubCommitTokenSchema.Type
-
-/**
- * A chain error a version 2 hub answers (`docs/spec/sync-protocol.md` §9.2):
- * `DuplicateChainError` is gone (a resent chain is acknowledged) and
- * `ChainTooLargeError` is the device's own verdict, never on the wire.
- */
-export const ChainErrorSchema = S.Union([
-	ChainValidationError,
-	MissingParentError,
-	BacklinkTagMismatchError,
-	PendingDependencyError,
-	SyncPersistenceError,
-	AuthorizationError,
-	EventNotFoundInRemoteError,
-])
-
-export type ChainError = typeof ChainErrorSchema.Type
-
-/**
- * The hub's result for one chain of a batch (version 2): the chain's id, one
- * verdict per event, the hub commit token when events were admitted, and the
- * chain-level error when the chain was not stored. A chain refused for good
- * has every event `refused` (reason: the error's tag); a chain the hub could
- * not process now (a retryable error) has no verdicts: its events are neither
- * admitted nor refused, and the device sends them again.
- */
-export const ChainResultSchema = S.Struct({
-	chainId: S.String.check(S.isUUID()),
-	verdicts: S.Array(EventVerdictSchema),
-	token: S.optional(HubCommitTokenSchema),
-	error: S.optional(ChainErrorSchema),
-}).annotate({
-	identifier: "ChainResult",
-	title: "Chain Result",
-	description: "The hub's result for one chain: per-event verdicts, the hub commit token, or the chain's error",
-})
-
-export type ChainResult = typeof ChainResultSchema.Type
 
 /**
  * Response to a batch submission (version 2): one result per chain, **in the
@@ -454,6 +309,47 @@ export const FetchEventRequestSchema = S.Struct({
 })
 
 export type FetchEventRequest = typeof FetchEventRequestSchema.Type
+
+// ============================================================================
+// FetchByFilter Schemas
+// ============================================================================
+
+/**
+ * Request for a page of the events matching any of `filters`: `limit` is
+ * clamped to 1..100 on decode, `cursor` is the previous page's `nextCursor`.
+ * The response is `FetchByFilterResponseSchema` (`SyncPorts.ts`).
+ */
+export const FetchByFilterRequestSchema = S.Struct({
+	filters: S.Array(SeedFilterSchema),
+	limit: S.Number.pipe(
+		S.decode({
+			decode: SchemaGetter.transform((n: number) => Math.min(100, Math.max(1, n))),
+			encode: SchemaGetter.passthrough(),
+		})
+	),
+	cursor: S.optional(S.String),
+}).annotate({
+	identifier: "FetchByFilterRequest",
+	title: "Fetch By Filter Request",
+	description: "Request for a page of events matching any of the filters",
+})
+
+/** A `FetchByFilter` request as code builds it (ids as plain strings). */
+export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
+
+// ============================================================================
+// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §13)
+// ============================================================================
+
+/** Version 1's `IsProcessed` request: was this chain acknowledged? */
+export const IsProcessedRequestSchema = S.Struct({
+	chainId: S.String.check(S.isUUID()),
+}).annotate({ identifier: "IsProcessedRequest", title: "Is Processed Request (v1)" })
+
+/** Version 1's `IsProcessed` answer. */
+export const IsProcessedResponseSchema = S.Struct({
+	processed: S.Boolean,
+}).annotate({ identifier: "IsProcessedResponse", title: "Is Processed Response (v1)" })
 // ============================================================================
 // Protocol Utilities
 // ============================================================================

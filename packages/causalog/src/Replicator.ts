@@ -3,8 +3,8 @@
  *
  * The descriptor describes a scope; this interprets it. The split is the point:
  * a descriptor never learns *how* replication happens, so swapping the RPC
- * substrate for a connection-based protocol later replaces only
- * {@link RemoteSource} and leaves every scope definition untouched.
+ * substrate for a connection-based protocol later replaces only the
+ * {@link Hub} implementation and leaves every scope definition untouched.
  *
  * ## What "converged" guarantees
  *
@@ -39,14 +39,12 @@ import {
 	Stream,
 } from "effect"
 
-import { EventIdSchema } from "./EventHash.js"
 import { deriveSeedKey, isUnfiltered } from "./ReplicationStream.js"
-import { Fetcher, SyncInbox } from "./SyncPorts.js"
+import { Hub, SyncInbox } from "./SyncPorts.js"
 import { StreamStateStore } from "./StreamState.js"
-import { SyncServer } from "./SyncServer.js"
 
-import type { ReplicationStreamDescriptor, StreamKey, StreamSeed } from "./ReplicationStream.js"
-import type { FetchEventResponse } from "./SyncPorts.js"
+import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
+import type { FetchByFilterResult, FetchEventResponse, HubService, StreamSeed } from "./SyncPorts.js"
 
 // ============================================================================
 // Errors
@@ -130,74 +128,6 @@ export type ReplicationError =
 	| ReplicationUnsupported
 
 // ============================================================================
-// RemoteSource — the transport port
-// ============================================================================
-
-export interface FetchByFilterResult {
-	readonly events: ReadonlyArray<FetchEventResponse>
-	/**
-	 * What this result set collectively descends from, minus the set itself.
-	 *
-	 * Deduplicated once for the whole page rather than repeated on every event.
-	 * The receiver diffs it against local membership to learn what it must fetch
-	 * before it can insert anything — which is the only reason the closure needs
-	 * to cross the wire at all.
-	 */
-	readonly ancestorIds: ReadonlyArray<string>
-	readonly totalCount: number
-	readonly nextCursor?: string | undefined
-}
-
-/**
- * Everything the Replicator needs from a remote store, and nothing else.
- *
- * This absorbs the old `Fetcher` tag (`fetchEvent`) and adds the filter query
- * the scope language needs. It is the **seam**: today an RPC client implements
- * it; a connection-based implementation would implement the same two methods
- * over a duplex socket, and no descriptor or scope definition would change.
- */
-export interface RemoteSourceService {
-	readonly fetchEvent: (eventId: string) => Effect.Effect<FetchEventResponse, unknown>
-
-	readonly fetchByFilter: (
-		seeds: ReadonlyArray<StreamSeed>,
-		limit: number,
-		cursor?: string
-	) => Effect.Effect<FetchByFilterResult, unknown>
-}
-
-export class RemoteSource extends Context.Service<RemoteSource, RemoteSourceService>()(
-	"@causalog/RemoteSource"
-) {}
-
-/**
- * A `RemoteSource` backed by a {@link SyncServer} in the same process.
- *
- * `SyncServerService` already exposes exactly these two operations, so this is
- * an adapter rather than an implementation. It serves two purposes:
- *
- * - **the deterministic test harness** — two in-memory stores replicating with
- *   no sockets, no server, and no RPC, which is what makes the closure property
- *   testable as a property;
- * - **the in-process seam** — the shape a device↔device or embedded-hub
- *   implementation slots into, unchanged.
- *
- * The over-the-wire implementation lives in the app that owns the transport.
- */
-export const RemoteSourceFromSyncServer: Layer.Layer<RemoteSource, never, SyncServer> =
-	Layer.effect(
-		RemoteSource,
-		Effect.gen(function* () {
-			const server = yield* SyncServer
-			return {
-				fetchEvent: (eventId) => server.fetchEvent({ eventId: EventIdSchema.make(eventId) }),
-				fetchByFilter: (seeds, limit, cursor) =>
-					server.fetchByFilter({ filters: seeds, limit, cursor }),
-			} satisfies RemoteSourceService
-		})
-	)
-
-// ============================================================================
 // Results
 // ============================================================================
 
@@ -268,7 +198,7 @@ const transportFailure =
  */
 const drainSeed = (
 	streamKey: StreamKey,
-	source: RemoteSourceService,
+	source: HubService,
 	seed: StreamSeed
 ): Effect.Effect<FetchByFilterResult, ReplicationUnavailable | ReplicationDenied> =>
 	Stream.paginate(Option.none<string>(), (cursor: Option.Option<string>) =>
@@ -298,7 +228,6 @@ const drainSeed = (
 				ancestorIds: [...new Set(all.flatMap((p) => p.ancestorIds))],
 				// Every page reports the same total; an empty seed reports zero.
 				totalCount: all[0]?.totalCount ?? 0,
-				nextCursor: undefined,
 			} satisfies FetchByFilterResult
 		})
 	)
@@ -355,13 +284,13 @@ export class Replicator extends Context.Service<Replicator, ReplicatorService>()
 
 export const makeReplicator = Effect.gen(function* () {
 	const inbox = yield* SyncInbox
-	const source = yield* RemoteSource
+	const source = yield* Hub
 
 	/**
 	 * `replicateFromRemote` already does local-membership-then-fetch-then-verify
-	 * in one call, so we hand it our own port rather than requiring a separate
-	 * `Fetcher` layer. Membership is fused with the fetch: no id is looked up
-	 * twice, and a dry run costs no local queries at all.
+	 * in one call, so we hand it the hub with its fetch classified. Membership
+	 * is fused with the fetch: no id is looked up twice, and a dry run costs no
+	 * local queries at all.
 	 */
 	/**
 	 * A failed fetch is classified exactly like a failed lookup — unreachable or
@@ -376,16 +305,17 @@ export const makeReplicator = Effect.gen(function* () {
 	 * The classified errors carry tags `replicateFromRemote` does not catch, so
 	 * they pass through it untouched; the widened type says so honestly.
 	 */
-	const withFetcher = <A, E, R>(streamKey: StreamKey, effect: Effect.Effect<A, E, R | Fetcher>) =>
+	const withClassifiedFetch = <A, E, R>(streamKey: StreamKey, effect: Effect.Effect<A, E, R | Hub>) =>
 		effect.pipe(
-			Effect.provideService(Fetcher, {
+			Effect.provideService(Hub, {
+				...source,
 				fetchEvent: (eventId: string) =>
 					source.fetchEvent(eventId).pipe(Effect.mapError(transportFailure(streamKey, "fetch"))),
-			} as unknown as Context.Service.Shape<typeof Fetcher>)
-		) as Effect.Effect<A, E | ReplicationUnavailable | ReplicationDenied, Exclude<R, Fetcher>>
+			} as unknown as HubService)
+		) as Effect.Effect<A, E | ReplicationUnavailable | ReplicationDenied, Exclude<R, Hub>>
 
 	const replicateOne = (streamKey: StreamKey, eventId: string) =>
-		withFetcher(streamKey, inbox.replicateFromRemote(eventId)).pipe(
+		withClassifiedFetch(streamKey, inbox.replicateFromRemote(eventId)).pipe(
 			Effect.catchTags({
 				ContentAddressMismatch: (e) =>
 					Effect.fail(

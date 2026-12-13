@@ -15,7 +15,8 @@ import { Memory } from "../memory.js"
 import { PushSchedulerLive } from "../PushScheduler.js"
 import { Sequenced } from "../StoreCapabilities.js"
 import { PersistedStorageError } from "../StoreErrors.js"
-import { pushOnce, Sender, SubmitTransportError } from "../SyncClient.js"
+import { pushOnce } from "../SyncClient.js"
+import { Hub, HubUnreachable } from "../SyncPorts.js"
 import { SyncProtocol } from "../SyncProtocol.js"
 import { chainResult } from "../SyncRpcServer.js"
 import { SyncServer, SyncServerLive } from "../SyncServer.js"
@@ -206,21 +207,23 @@ describe("hub results", () => {
 describe("a device pushing to the hub", () => {
 	/** Forwards to a real hub; the first answer is lost on the way back. */
 	const lossySender = Layer.effect(
-		Sender,
+		Hub,
 		Effect.gen(function* () {
 			const hub = yield* SyncServer
 			const calls = yield* Ref.make(0)
-			return {
-				submit: () => Effect.die("unused"),
-				submitBatch: (chains: ReadonlyArray<EventChain>) =>
+			return Hub.of({
+				handshake: () => Effect.die("unused"),
+				fetchEvent: () => Effect.die("unused"),
+				fetchByFilter: () => Effect.die("unused"),
+				submit: (chains: ReadonlyArray<EventChain>) =>
 					Effect.gen(function* () {
 						const outcomes = yield* hub.processBatch({ chains: [...chains], deviceId: "phone-1" })
 						if ((yield* Ref.getAndUpdate(calls, (n) => n + 1)) === 0) {
-							return yield* new SubmitTransportError({ message: "answer lost" })
+							return yield* new HubUnreachable({ message: "answer lost" })
 						}
 						return outcomes.map(chainResult)
 					}),
-			}
+			})
 		})
 	).pipe(Layer.provide(hubLayer()))
 

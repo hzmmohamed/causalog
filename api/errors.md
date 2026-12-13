@@ -74,6 +74,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `ChainValidationError` | expected | no | yes, legacy | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | unpublished (DR-15) |
 | `DuplicateChainError` | expected | no | yes, legacy | 409 | tool-error | accepted | The chain was already accepted; the client treats it as success. | unpublished (DR-15) |
 | `EventNotFoundInRemoteError` | expected | no | yes, legacy | 404 | tool-error | — | The requested event does not exist in the remote store. | unpublished (DR-15) |
+| `HubUnreachable` | expected | yes | yes, legacy | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | unpublished (DR-15) |
 | `MissingParentError` | expected | yes | yes, legacy | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | unpublished (DR-15) |
 | `PendingDependencyError` | expected | yes | yes, legacy | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | unpublished (DR-15) |
 | `ProtocolTooNew` | expected | no | yes, legacy | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | unpublished (DR-15) |
@@ -83,7 +84,6 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `ReplicationStorageError` | expected | yes | yes, legacy | 503 | tool-error | — | The local store rejected a replicated write. | unpublished (DR-15) |
 | `ReplicationUnavailable` | expected | yes | yes, legacy | 503 | tool-error | — | The remote could not be reached ("offline"). | unpublished (DR-15) |
 | `ReplicationUnsupported` | expected | no | yes, legacy | 422 | tool-error | — | The stream descriptor needs something the RPC surface does not offer. | unpublished (DR-15) |
-| `SubmitTransportError` | expected | yes | yes, legacy | 503 | tool-error | retry | No verdict: the submit request did not reach the server or its answer was lost. | unpublished (DR-15) |
 | `SyncAuthDenied` | expected | no | yes, legacy | 401 | tool-error | refused | The sync RPC caller presented no valid token (deliberately without detail). | unpublished (DR-15) |
 | `SyncPersistenceError` | expected | yes | yes, legacy | 503 | tool-error | retry | Persisting a submitted chain failed; its own `retryable` flag says whether to retry. | unpublished (DR-15) |
 
