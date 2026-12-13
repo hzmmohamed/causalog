@@ -222,7 +222,9 @@ describe("key-value store: instance id", () => {
 	const before = (store: ListenableKeyValueStore) =>
 		Effect.gen(function* () {
 			const events = yield* EventStore
-			const appended = yield* append("before")
+			const appended = yield* events.append(
+				DraftEventChain.create(registry).add("thing", { tag: "Thing", payload: { name: "before" }, backlinks: {} })
+			)
 			const filters = { things }
 			const context = yield* events.captureContext(filters)
 			return { appended, context }
@@ -275,7 +277,7 @@ describe("key-value store: instance id", () => {
 				expect(yield* events.count(things, { upTo: issued.appended.position })).toBe(1)
 				// Nothing matched since the context: the append goes through.
 				yield* events.append(
-					DraftEventChain.create(registry).add({ tag: "Part", payload: { name: "x" }, backlinks: { thing: issued.appended.all[0]! as never } }),
+					DraftEventChain.create(registry).add({ tag: "Part", payload: { name: "x" }, backlinks: { thing: issued.appended.ids.thing } }),
 					{ validatedAgainst: issued.context }
 				)
 				// A match since the context: the append conflicts.
