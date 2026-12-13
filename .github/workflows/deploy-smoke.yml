@@ -15,9 +15,6 @@ name: Deploy smoke
 #      by name and fail the run.
 on:
   workflow_dispatch:
-  # TEMPORARY (PR97): one run from the PR branch, since a dispatch needs the workflow on main. Removed before merge.
-  push:
-    branches: [pr/97-deploy-smoke]
 
 concurrency:
   group: deploy-smoke
