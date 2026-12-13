@@ -21,6 +21,7 @@ import { isIdList } from "./FilterLeaves.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { Fold } from "./Fold.js"
+import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 import type { FilterExpr, LineageEventFilter, LineageIds } from "./LineageEventFilter.js"
 
 /** What `describe` reads of a query: structural, so any query of any registry is accepted. */
@@ -235,7 +236,7 @@ const onlyPath = (registry: SealedEventRegistry, tag: string, target: string): R
 }
 
 /** One conjunction (leaves of one tag) as `MATCH <pattern> [WHERE <conditions>]`. */
-const matchClause = (registry: SealedEventRegistry, leaves: ReadonlyArray<Leaf>): string => {
+const matchClause = (registry: SealedEventRegistry, leaves: ReadonlyArray<Leaf>, extra: ReadonlyArray<string> = []): string => {
 	const tag = leaves[0]!.eventTag
 	const props: Array<readonly [string, string]> = []
 	const where: Array<string> = []
@@ -264,17 +265,32 @@ const matchClause = (registry: SealedEventRegistry, leaves: ReadonlyArray<Leaf>)
 		}
 	}
 	const node = `(e:${tag}${properties(props)})`
+	legs.push(...extra)
 	const pattern = legs.length === 0 ? node : [`${node}${legs[0]}`, ...legs.slice(1).map((l) => `(e)${l}`)].join(", ")
 	return `MATCH ${pattern}${where.length === 0 ? "" : ` WHERE ${where.join(" AND ")}`}`
 }
 
-/** The sources as a `MATCH`, or a `CALL { … UNION … }` of them binding `e`. */
-const sourcesClause = (registry: SealedEventRegistry, expr: FilterExpr<SealedEventRegistry, string>): string => {
+/**
+ * The sources as a `MATCH`, or a `CALL { … UNION … }` of them binding `e`, with `legs` (extra edges from `e`
+ * that the fold reads: a `parents` selector's node, a `groupBy` key) in the `MATCH` when there is one, or as
+ * `OPTIONAL MATCH` lines after the `CALL`.
+ */
+const sourcesClause = (
+	registry: SealedEventRegistry,
+	expr: FilterExpr<SealedEventRegistry, string>,
+	legs: ReadonlyArray<string> = []
+): string => {
 	const parts = conjunctions(expr)
 	if (parts.length === 0) return "MATCH (e) WHERE false   // the sources select no event"
-	if (parts.length === 1) return matchClause(registry, parts[0]!)
-	const legs = parts.map((leaves, i) => `  ${i === 0 ? "" : "UNION "}${matchClause(registry, leaves)} RETURN e`)
-	return ["CALL {", ...legs, "}"].join("\n")
+	if (parts.length === 1) return matchClause(registry, parts[0]!, legs)
+	const union = parts.map((leaves, i) => `  ${i === 0 ? "" : "UNION "}${matchClause(registry, leaves)} RETURN e`)
+	return ["CALL {", ...union, "}", ...legs.map((l) => `OPTIONAL MATCH (e)${l}`)].join("\n")
+}
+
+/** The one tag the sources select, when they are a single `MATCH`. */
+const singleTag = (expr: FilterExpr<SealedEventRegistry, string>): string | undefined => {
+	const parts = conjunctions(expr)
+	return parts.length === 1 ? parts[0]![0]!.eventTag : undefined
 }
 
 // ============================================================================
@@ -282,6 +298,136 @@ const sourcesClause = (registry: SealedEventRegistry, expr: FilterExpr<SealedEve
 // ============================================================================
 
 const ORDER = "e.occurredAt, e.id"
+
+/** What printing a reducer needs: the registry, and the one tag of a single `MATCH` (no `CASE` for it). */
+interface ReturnContext {
+	readonly registry: SealedEventRegistry
+	readonly single: string | undefined
+}
+
+/** A selector as a Cypher expression over `e` (a `parents` key reads the node its leg binds). */
+const selected = (selector: string): string => {
+	if (selector === "id") return "e.id"
+	if (selector === "occurredAt") return "e.occurredAt"
+	if (selector.startsWith("payload.")) return `e.${name(selector.slice(8))}`
+	return `${name(selector.slice(8))}.id`
+}
+
+const AGGREGATE: Readonly<Record<string, string>> = {
+	Sum: "sum",
+	Min: "min",
+	Max: "max",
+	Latest: "latest",
+	First: "first",
+	Set: "collect(DISTINCT",
+}
+
+/** One reducer (not `all`, not `groupBy`) as an aggregate over `e`. */
+const aggregate = (spec: ReducerSpec, ctx: ReturnContext): string => {
+	if (spec._tag === "All" || spec._tag === "GroupBy") throw new TypeError("Pattern: a record or group is not one aggregate")
+	const tag = spec.tag
+	const value = "select" in spec ? selected(spec.select) : "e"
+	const exclusion =
+		spec.exclude === undefined ? "" : ` AND NOT EXISTS { (:${spec.exclude.revoker})-[:${spec.exclude.via}]->(e) }`
+	const operand =
+		tag === undefined || (tag === ctx.single && exclusion === "")
+			? value
+			: `CASE WHEN e:${tag}${exclusion} THEN ${value} END`
+	switch (spec._tag) {
+		case "Exists":
+			return `count(${operand}) > 0`
+		case "Count":
+			return `count(${operand})`
+		case "Set":
+			return `collect(DISTINCT ${operand})`
+		default:
+			return `${AGGREGATE[spec._tag]}(${operand})`
+	}
+}
+
+/** A reducer as `RETURN` items: an aggregate, or `all`'s fields aliased. */
+const items = (spec: ReducerSpec, ctx: ReturnContext, alias?: string): ReadonlyArray<string> =>
+	spec._tag === "All"
+		? Object.entries(spec.fields).flatMap(([k, field]) => items(field, ctx, k))
+		: [alias === undefined ? aggregate(spec, ctx) : `${aggregate(spec, ctx)} AS ${name(alias)}`]
+
+/** The `parents` keys a spec selects, in order of first use. */
+const parentKeys = (spec: FoldSpec): ReadonlyArray<string> => {
+	const keys: Array<string> = []
+	const walk = (s: FoldSpec): void => {
+		switch (s._tag) {
+			case "All":
+				Object.values(s.fields).forEach(walk)
+				return
+			case "GroupBy":
+				walk(s.inner)
+				return
+			case "List":
+				for (const selector of Object.values(s.fields)) if (selector.startsWith("parents.")) keys.push(selector.slice(8))
+				return
+			default:
+				if ("select" in s && s.select.startsWith("parents.")) keys.push(s.select.slice(8))
+		}
+	}
+	walk(spec)
+	return [...new Set(keys)]
+}
+
+/** Whether a spec uses `latest` or `first`, which Cypher lacks: the printout then defines them. */
+const usesLatestOrFirst = (spec: FoldSpec): boolean =>
+	spec._tag === "All"
+		? Object.values(spec.fields).some(usesLatestOrFirst)
+		: spec._tag === "GroupBy"
+			? usesLatestOrFirst(spec.inner)
+			: spec._tag === "Latest" || spec._tag === "First"
+
+const LEGEND = "// latest(x), first(x): x of the row with the greatest, least (e.occurredAt, e.id)"
+
+/** A role path from `tag` as a leg ending at `(<variable>:<target>)`. */
+const keyLeg = (registry: SealedEventRegistry, tag: string, path: string, variable: string, target: string): string => {
+	const via = path.split(".")
+	const labels = hopLabels(registry, tag, via)
+	return via.map((key, i) => `-[:${key}]->${i === via.length - 1 ? `(${variable}:${target})` : `(:${labels[i]})`}`).join("")
+}
+
+/** The query as Cypher/GQL text, its sources applied to stand-ins. */
+const printed = (query: Describable, sources: FilterExpr<SealedEventRegistry, string>): string => {
+	const fold = query.fold
+	const spec = fold.spec
+	if (spec === undefined) return `${sourcesClause(query.registry, sources)}\n${returnClause(fold)}`
+	const ctx: ReturnContext = { registry: query.registry, single: singleTag(sources) }
+	const legs = parentKeys(spec).map((key) => `-[:${key}]->(${name(key)})`)
+	const lines: Array<string> = []
+	const legend = usesLatestOrFirst(spec) ? [LEGEND] : []
+	if (spec._tag === "List") {
+		lines.push(sourcesClause(query.registry, sources, legs))
+		const fields = Object.entries(spec.fields).map(([k, selector]) => `${selected(selector)} AS ${name(k)}`)
+		lines.push(`RETURN ${fields.join(", ")} ORDER BY ${ORDER}`)
+		return lines.join("\n")
+	}
+	if (spec._tag !== "GroupBy") {
+		lines.push(sourcesClause(query.registry, sources, legs))
+		const returned = items(spec, ctx)
+		lines.push(`RETURN ${returned.join(", ")}`, ...legend)
+		return lines.join("\n")
+	}
+	const group = spec
+	const paths = Object.entries(group.via)
+	const target = group.target
+	if (paths.length === 1 && ctx.single !== undefined) {
+		const [tag, path] = paths[0]!
+		lines.push(sourcesClause(query.registry, sources, [...legs, keyLeg(query.registry, tag, path, "k", target)]))
+	} else {
+		lines.push(sourcesClause(query.registry, sources, legs))
+		paths.forEach(([tag, path], i) => lines.push(`OPTIONAL MATCH (e:${tag})${keyLeg(query.registry, tag, path, `k${i + 1}`, target)}`))
+		const carried = ["e", ...parentKeys(group).map(name)]
+		const key = paths.length === 1 ? "k1" : `coalesce(${paths.map((_, i) => `k${i + 1}`).join(", ")})`
+		lines.push(`WITH ${carried.join(", ")}, ${key} AS k WHERE k IS NOT NULL`)
+	}
+	const inner = group.inner._tag === "All" ? items(group.inner, ctx) : items(group.inner, ctx, "value")
+	lines.push(`RETURN k.id AS key, ${inner.join(", ")}`, ...legend)
+	return lines.join("\n")
+}
 
 /**
  * The fold's `RETURN`. One case per fold kind: the reducers of QL03a (`reducers.md` §7.1, `agg(CASE WHEN
@@ -298,6 +444,8 @@ const returnClause = (fold: Fold<unknown, unknown>): string => {
 			return `RETURN e ORDER BY ${ORDER}   // list: each e mapped in TypeScript`
 		case "reduce":
 			return `WITH e ORDER BY ${ORDER} RETURN reduce(s = init, x IN collect(e) | step(s, x))   // reduce: opaque`
+		case "reducer":
+			throw new TypeError("Pattern: a reducer prints from its spec")
 	}
 }
 
@@ -312,5 +460,5 @@ export const describe = (query: Describable): string => {
 	} catch {
 		return `// ${query.name}: its sources compute with a parameter's value, so they print only for given parameters`
 	}
-	return `${sourcesClause(query.registry, sources)}\n${returnClause(query.fold)}`
+	return printed(query, sources)
 }

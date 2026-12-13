@@ -21,7 +21,21 @@ export * as Access from "./access/Access.js"
 // The type of a registry `Registry.define` returns, named at the root so a
 // package that exports one can name its type in its declarations.
 export type { DefinedRegistry } from "./RegistryDefine.js"
-export { type Fold } from "./Fold.js"
+export { type Fold, type FoldContext, type FoldKind } from "./Fold.js"
+export {
+	ReducerKeyUnresolved,
+	ReducerValueNotInteger,
+	type AnswerOfReducer,
+	type Excludable,
+	type Exclusion,
+	type FoldSpec,
+	type ListSpec,
+	type Reducer,
+	type ReducerSpec,
+	type Selected,
+	type Selector,
+	type Witness,
+} from "./Reducer.js"
 export { type AnswerOf, type Query } from "./Query.js"
 
 // Running it: commands and queries against the store service.

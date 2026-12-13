@@ -23,6 +23,7 @@ import { makeAppend, makeWrites } from "./Append.js"
 import { makeSyncColumns } from "./SyncColumns.js"
 import { makeSubscribe } from "./Subscribe.js"
 import { makeCaptureContext } from "./CaptureContext.js"
+import { makeSqliteReducerSql } from "./ReducerSql.js"
 
 export const make = <Reg extends SealedEventRegistry>(
 	eventRegistry: Reg,
@@ -111,6 +112,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				captureContext,
 				head,
 				deviceLedger: makeDeviceLedger(sql, table),
+				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId),
 			}
 		})
 	)

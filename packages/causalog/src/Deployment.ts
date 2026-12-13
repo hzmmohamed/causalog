@@ -163,7 +163,8 @@ const paramsDescription = (query: AnyQuery): unknown => {
 
 /**
  * A stable hash of a query's definition: its name, its parameters schema and
- * the shape of its sources. The fold is a function and is not hashed.
+ * the shape of its sources, and, for a fold whose logic is data (a reducer, a
+ * `list` of selectors; DR-76), the fold.
  *
  * - **Parameters:** Effect's `SchemaRepresentation` of the schema's AST (a
  *   brand is not part of it, so `Id("A")` and `Id("B")` describe alike; the
@@ -177,8 +178,16 @@ const paramsDescription = (query: AnyQuery): unknown => {
  *   definition wrote (tags, roles, constants), not the generated values. The
  *   distinct descriptions are sorted. Sources no probe reached hash as `null`.
  *
- * The value is `hashCanonical` of `{ fingerprint: 2, name, params, sources }`,
- * where `2` is the version of this description (1 also described each leaf's advisory flag).
+ * - **Fold** (DR-76): a reducer's spec or a `list`'s selectors, as data
+ *   (`fold`), and the payload revision count of every tag the sources read
+ *   (`revisions`: a new upcast changes what the fold reads). A fold whose
+ *   logic is a function (`list` of a function, `reduce`) and the tag-less
+ *   `exists()` and `count()` add neither, so 0.1's fingerprints are unchanged;
+ *   a function fold is never kept beyond one process instead.
+ *
+ * The value is `hashCanonical` of `{ fingerprint: 2, name, params, sources }`
+ * (and `fold`, `revisions` when described), where `2` is the version of this
+ * description (1 also described each leaf's advisory flag).
  */
 export const queryFingerprint = (query: AnyQuery): string => {
 	const sources = Option.match(probeSources(query), {
@@ -192,8 +201,27 @@ export const queryFingerprint = (query: AnyQuery): string => {
 			return [...shapes.keys()].sort().map((key) => shapes.get(key))
 		},
 	})
-	return hashCanonical({ fingerprint: 2, name: query.name, params: paramsDescription(query), sources })
+	const base = { fingerprint: 2, name: query.name, params: paramsDescription(query), sources }
+	const fold = foldDescription(query)
+	return hashCanonical(fold === undefined ? base : { ...base, ...fold })
 }
+
+/** The fold's part of the description: its spec and the read tags' revisions, for a fold whose logic is data. */
+const foldDescription = (query: AnyQuery): { readonly fold: unknown; readonly revisions: unknown } | undefined => {
+	const fold = query.fold as { readonly kind: string; readonly spec?: unknown }
+	if (fold.spec === undefined || fold.kind === "exists" || fold.kind === "count") return undefined
+	const tags = Option.match(probeSources(query), {
+		onNone: () => Object.keys(query.registry.events),
+		onSome: (probes) => [...new Set(probes.flatMap((probe) => tagsOfExpr(probe.sources)))],
+	})
+	const revisions = Object.fromEntries(
+		[...tags].sort().map((tag) => [tag, query.registry.events[tag]?.revision ?? 0])
+	)
+	return { fold: fold.spec, revisions }
+}
+
+const tagsOfExpr = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<string> =>
+	expr._tag === "LineageEventFilter" ? [expr.eventTag] : expr.filters.flatMap(tagsOfExpr)
 
 // ============================================================================
 // Diff

@@ -19,6 +19,12 @@
  * `Effect.provide(Queries.FoldCache.memory())`), `run` keeps the
  * fold's state at the frontier it answered at and, next time, reads only the
  * sources' events after it. The answer is the same as without the cache.
+ *
+ * A reducer fold (QL03a, `docs/architecture/reducers.md`) is answered by one
+ * SQL statement when the store provides {@link ReducerSql} (Postgres, SQLite)
+ * and no fold cache is in context; the in-memory triple is the reference it
+ * equals. `{ explain: true }` answers with the reference engine and a witness
+ * per field (§3.4).
  */
 import { Effect, Equal, Metric, Option, Stream } from "effect"
 
@@ -30,11 +36,16 @@ export {
 	type FoldCacheShape,
 	type MemoryFoldCacheOptions,
 } from "./FoldCache.js"
-import { inOrder, runInOrder } from "./Fold.js"
+import { inOrder } from "./Fold.js"
 import { EventStoreReader } from "./EventStore.js"
+import { groupPaths, tripleOf, witnessOf } from "./Reducer.js"
+import { planReducers, ReducerSql } from "./ReducerSql.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
 import { decodePosition, positionAtOrBefore } from "./Position.js"
-import type { Fold, Incremental } from "./Fold.js"
+import type { Fold, FoldContext, Incremental } from "./Fold.js"
+import type { ReducerEvent, Witness } from "./Reducer.js"
+import type { ReducerPlan } from "./ReducerSql.js"
+import type { EventStoreReaderShape } from "./EventStore.js"
 import type { FoldCacheShape } from "./FoldCache.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 import type { DateTime } from "effect"
@@ -49,6 +60,12 @@ export interface Answer<A> {
 	 * store position.
 	 */
 	readonly frontier: Position
+	/**
+	 * Why the answer is what it is, when the run asked (`{ explain: true }`):
+	 * per reducer, the event(s) it came from (`reducers.md` §3.4); for `list`
+	 * and `reduce`, every event folded.
+	 */
+	readonly witness?: Witness
 }
 
 /**
@@ -68,6 +85,8 @@ export interface RunUpTo {
 	 */
 	readonly upTo?: Position
 	readonly after?: never
+	/** Answer with a witness (`Answer.witness`), from the reference engine. */
+	readonly explain?: boolean
 }
 
 /** `run` with read-your-writes. */
@@ -79,6 +98,8 @@ export interface RunAfter {
 	 */
 	readonly after: CommitToken
 	readonly upTo?: never
+	/** Answer with a witness (`Answer.witness`), from the reference engine. */
+	readonly explain?: boolean
 }
 
 export type RunOptions = RunUpTo | RunAfter
@@ -117,13 +138,35 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const frontier = options?.upTo ?? (yield* store.captureContext({})).at
 		// One store: the head is at or past every position it issued, so `after` is a check, not a wait.
 		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, frontier))
-		const cache = yield* Effect.serviceOption(FoldCache)
-		const incremental = (query.fold as Fold<AnswerOf<Q>, never>).incremental
-		const key = Option.isSome(cache) && incremental !== undefined ? keyOf(query as unknown as AnyQuery, params) : Option.none()
-		if (Option.isNone(cache) || incremental === undefined || Option.isNone(key)) return yield* foldAt(store, query, params, frontier)
+		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const readFrom = (from: Position | undefined) =>
 			read(store, query, params, from === undefined ? { upTo: frontier } : { from, upTo: frontier })
-		const value = yield* cachedFold(cache.value, key.value, incremental, frontier, readFrom)
+		if (options?.explain === true) {
+			const events = inOrder(yield* readFrom(undefined))
+			const context = yield* contextFor(store, fold, events)
+			const value = fold.run(events as never, context)
+			return { value, frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
+		}
+		const cache = yield* Effect.serviceOption(FoldCache)
+		const incremental = fold.incremental
+		const key = Option.isSome(cache) && incremental !== undefined ? keyOf(query as unknown as AnyQuery, params) : Option.none()
+		if (Option.isNone(cache) || incremental === undefined || Option.isNone(key)) {
+			const sql = yield* Effect.serviceOption(ReducerSql)
+			const planned = Option.isSome(sql) ? planOf(query as unknown as AnyQuery) : Option.none()
+			if (Option.isSome(sql) && Option.isSome(planned)) {
+				yield* Effect.annotateCurrentSpan("query.engine", "sql")
+				const rows = yield* sql.value.answer(planned.value.statement, sourcesOf(store, query, params) as never, {
+					upTo: frontier,
+				})
+				return { value: planned.value.decode(rows) as AnswerOf<Q>, frontier }
+			}
+			return yield* foldAt(store, query, params, frontier)
+		}
+		const value = yield* cachedFold(cache.value, key.value, incremental, frontier, (from) =>
+			Effect.flatMap(readFrom(from), (events) =>
+				Effect.map(contextFor(store, fold, events), (context) => ({ events, context }))
+			)
+		)
 		return { value, frontier }
 	}).pipe(Effect.withSpan("Queries.run", { attributes: { "query.name": query.name } }))
 }
@@ -148,10 +191,12 @@ const foldAt = <Q extends Query<string, never, unknown, any>>(
 	params: ParamsOf<Q>,
 	frontier: Position
 ): Effect.Effect<Answer<AnswerOf<Q>>, PersistedStorageError | PositionFromAnotherInstance> =>
-	Effect.map(read(store, query, params, { upTo: frontier }), (events) => ({
-		value: runInOrder(query.fold, events) as AnswerOf<Q>,
-		frontier,
-	}))
+	Effect.gen(function* () {
+		const fold = query.fold as Fold<AnswerOf<Q>, never>
+		const events = inOrder(yield* read(store, query, params, { upTo: frontier }))
+		const context = yield* contextFor(store, fold, events)
+		return { value: fold.run(events as never, context), frontier }
+	})
 
 /** Options of `watch`. */
 export interface WatchOptions {
@@ -263,14 +308,16 @@ const cachedFold = <A, E>(
 	key: string,
 	incremental: Incremental<A, never>,
 	frontier: Position,
-	read: (from: Position | undefined) => Effect.Effect<Iterable<Ordered>, E>
+	read: (
+		from: Position | undefined
+	) => Effect.Effect<{ readonly events: Iterable<Ordered>; readonly context: FoldContext }, E>
 ): Effect.Effect<A, E> =>
 	Effect.gen(function* () {
-		const advance = (state: unknown, events: Iterable<Ordered>) =>
-			incremental.advance(state, inOrder(events as Iterable<never>))
-		const fresh = Effect.map(read(undefined), (events) =>
+		const advance = (state: unknown, { events, context }: { readonly events: Iterable<Ordered>; readonly context: FoldContext }) =>
+			incremental.advance(state, inOrder(events as Iterable<never>), context)
+		const fresh = Effect.map(read(undefined), (read) =>
 			// From the empty state every fold advances.
-			Option.getOrThrow(advance(incremental.empty(), events))
+			Option.getOrThrow(advance(incremental.empty(), read))
 		)
 		const settle = (outcome: FoldCacheOutcome, state: unknown, store: boolean) =>
 			Effect.gen(function* () {
@@ -297,3 +344,61 @@ const cachedFold = <A, E>(
 		if (Option.isSome(advanced)) return yield* settle("advanced", advanced.value, true)
 		return yield* settle("refold", yield* fresh, true)
 	})
+
+// ============================================================================
+// Reducers: plans and contexts (QL03a)
+// ============================================================================
+
+const plans = new WeakMap<AnyQuery, Option.Option<ReducerPlan>>()
+
+/** The SQL plan of a query whose fold is a reducer, once per query value; `None` for other folds. */
+const planOf = (query: AnyQuery): Option.Option<ReducerPlan> => {
+	let planned = plans.get(query)
+	if (planned === undefined) {
+		const fold = query.fold as Fold<unknown, never>
+		planned =
+			fold.spec === undefined || fold.spec._tag === "List" || tripleOf(fold as never) === undefined
+				? Option.none()
+				: planReducers(fold.spec, query.registry)
+		plans.set(query, planned)
+	}
+	return planned
+}
+
+/**
+ * The fold's context for `events`: when its spec has `groupBy` paths longer than one backlink, the events those
+ * paths pass through, read by id (a missing one is left out: the fold then reports the key unresolved).
+ */
+const contextFor = (
+	store: EventStoreReaderShape,
+	fold: Fold<unknown, never>,
+	events: Iterable<Ordered>
+): Effect.Effect<FoldContext, PersistedStorageError> => {
+	const paths = groupPaths(fold.spec).filter(({ path }) => path.includes("."))
+	if (paths.length === 0) return Effect.succeed({})
+	const known = new Map<string, ReducerEvent | undefined>()
+	const fetch = (id: string): Effect.Effect<ReducerEvent | undefined, PersistedStorageError> =>
+		known.has(id)
+			? Effect.succeed(known.get(id))
+			: store.getById(id).pipe(
+					Effect.map((event) => event as unknown as ReducerEvent),
+					Effect.catchTag("EventNotFoundError", () => Effect.succeed(undefined)),
+					Effect.tap((event) => Effect.sync(() => known.set(id, event)))
+				)
+	const byTag = new Map<string, Array<ReadonlyArray<string>>>()
+	for (const { tag, path } of paths) byTag.set(tag, [...(byTag.get(tag) ?? []), path.split(".")])
+	const walk = (event: ReducerEvent, steps: ReadonlyArray<string>): Effect.Effect<void, PersistedStorageError> => {
+		if (steps.length <= 1) return Effect.void
+		const id = (event.parents as Record<string, unknown>)[steps[0]!]
+		if (typeof id !== "string") return Effect.void
+		return Effect.flatMap(fetch(id), (parent) => (parent === undefined ? Effect.void : walk(parent, steps.slice(1))))
+	}
+	return Effect.as(
+		Effect.forEach(
+			[...events] as unknown as ReadonlyArray<ReducerEvent>,
+			(event) => Effect.forEach(byTag.get(event.tag) ?? [], (steps) => walk(event, steps), { discard: true }),
+			{ discard: true }
+		),
+		{ lookup: (id: string) => known.get(id) }
+	)
+}

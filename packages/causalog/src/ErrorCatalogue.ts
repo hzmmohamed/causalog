@@ -166,6 +166,8 @@ export const ErrorCatalogue = {
 		409,
 		"A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on.",
 	),
+	ReducerValueNotInteger: defect("query", "A `sum` reducer met a selected value, or reached a total, that is not a safe integer: the event's schema let a non-integer through (sums are over integers, `reducers.md` §2.2)."),
+	ReducerKeyUnresolved: defect("query", "A `groupBy` reducer could not walk an event's role path to its key: an ancestor on the way is not known (a fold run by hand without the context `Queries.run` reads)."),
 	PredicateEvaluationError: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
 	StoredPayloadUndecodable: defect("read", "A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed)."),
 	StoreRegistryMismatch: defect("read", "`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types)."),
