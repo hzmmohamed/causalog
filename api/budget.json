@@ -8,9 +8,9 @@
 	"@causalog/sync": 14,
 	"@causalog/testing": 38,
 	"causalog": {
-		"total": 169,
-		".": 50,
-		"./store": 118
+		"total": 172,
+		".": 51,
+		"./store": 120
 	},
 	"json-logic-effect": 16
 }

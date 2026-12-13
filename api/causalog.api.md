@@ -6,7 +6,7 @@
 
 ## `.`
 
-Source: `src/index.ts` · 50 exports
+Source: `src/index.ts` · 51 exports
 
 | Name | Kind | Source |
 |---|---|---|
