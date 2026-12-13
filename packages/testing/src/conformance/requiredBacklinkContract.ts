@@ -176,8 +176,10 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 								Effect.map((events) => Array.from(events, (e) => e.id).sort())
 							)
 						expect(yield* ids(onboardings)).toEqual([oldRev.id, newWith.id].sort())
+						// By closure (`anyRole`): Postgres's replicated insert writes no `backlink_paths` (B43), so a
+						// `via` read would miss both there, a divergence older than this case.
 						expect(
-							yield* ids(onboardings.tracesTo(device.id as unknown as EventIdBrand<"Device">, { via: "device" }))
+							yield* ids(onboardings.tracesTo(device.id as unknown as EventIdBrand<"Device">, { anyRole: "Device" }))
 						).toEqual([newWith.id])
 					})
 				)
