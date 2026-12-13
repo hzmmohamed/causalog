@@ -243,9 +243,17 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 				)
 			),
 			Stream.filterMap(Filter.fromPredicateOption(identity)),
-			// Concurrent, order kept: the side-table reads of the nodes in
-			// flight are batched (`loadMigrated`).
-			Stream.mapEffect((node) => migrator.apply(node), { concurrency: MIGRATION_CONCURRENCY }),
+			// In groups of MIGRATION_CONCURRENCY, order kept: a group's nodes
+			// start together, so their side-table reads are one batch
+			// (`loadMigrated`), one statement per group. A sliding window
+			// (`Stream.mapEffect` with `concurrency`) refills slots one by one
+			// as nodes finish, so how many reads share a batch depended on
+			// timing (from one batch per window to one per node).
+			Stream.grouped(MIGRATION_CONCURRENCY),
+			Stream.mapEffect((group) =>
+				Effect.forEach(group, (node) => migrator.apply(node), { concurrency: "unbounded" })
+			),
+			Stream.flattenIterable,
 			Stream.tap(() =>
 				Effect.sync(() => {
 					resultCount++

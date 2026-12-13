@@ -6,6 +6,7 @@ import * as Arr from "effect/Array"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Postgres } from "../index.js"
+import { MIGRATION_CONCURRENCY } from "../Backlinks.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import { SyncInbox } from "../../../causalog/src/SyncPorts.js"
@@ -199,15 +200,16 @@ describePg("Postgres: addBacklink migrations", () => {
 				)
 			}).pipe(Effect.provide(storeLayer(registry, { backfillBacklinkMigrations: false })))
 
+			// A read migrates its nodes in groups of MIGRATION_CONCURRENCY, all of a
+			// group's side-table reads one statement: one read per group, not per trip.
+			const batches = Math.ceil(500 / MIGRATION_CONCURRENCY)
 			// First read: nothing materialised, every trip derived and saved.
 			const first = yield* readAll
 			expect(first.result.length).toBe(500)
-			expect(first.reads).toBeGreaterThan(0)
-			expect(first.reads).toBeLessThanOrEqual(40)
+			expect(first.reads).toBe(batches)
 			// Second read: every trip loaded from the side table.
 			const second = yield* readAll
-			expect(second.reads).toBeGreaterThan(0)
-			expect(second.reads).toBeLessThanOrEqual(40)
+			expect(second.reads).toBe(batches)
 
 			// The unbatched path: one getById after another, in a fresh store.
 			const oneByOne = yield* Effect.gen(function* () {
@@ -242,6 +244,8 @@ describePg("Postgres: addBacklink migrations", () => {
 				)
 			expect(yield* twice()).toBe(0)
 			expect(yield* twice(10)).toBeGreaterThan(0)
-		})
+		}),
+		// About 1,500 reads of 500 events: 3-5 s locally, over the 5 s default on a slow runner.
+		30_000
 	)
 })
