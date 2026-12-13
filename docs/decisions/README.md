@@ -39,6 +39,7 @@ decisions listed for it.
 | DR-71 | The root entry point holds what a model author uses (about 40 names); the store contract moves to `graph-eventstore/store` | `2026-12-api-ergonomics.md` study §5.5 | 2026-12-12 |
 | DR-72 | The batch AE02–AE11 lands before the getting-started guide and the template (PR98, PR99); AE01 first | `2026-12-api-ergonomics.md` study §7 | 2026-12-12 |
 | DR-73 | Zooming in has two levels; `{ answers }` after 0.1 (AE12); a design note for backlinks required of new events in 0.2 (AE13) | `2026-12-api-ergonomics.md` study §4 | 2026-12-12 |
+| DR-74 | A query language for the event DAG: a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept (the GQL notation of §3.7 is recommended there, not part of this decision) | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | 2026-12-13 |
 
 ## Owner actions
 
@@ -121,7 +122,6 @@ confirmation is missing, and **open** when nothing is assumed.
 | DR-61 | The storage-class contract (`storage-classes.md` §4.2 and SC02's list) | todo SC02 | SC03 onward |
 | DR-62 | Blob rules and BQ1–BQ6 (`blob-storage.md` §11.1) | todo BL01 | every BL todo |
 | DR-63 | Nested groups, standing tokens, roles as events (boxed notes A16–A18) | those todos | — |
-| DR-74 | A query language for the event DAG: a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept. Recommended in the study, not assumed by any other document | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | QL01, QL06 |
 
 ## RouteLab's own decisions
 
