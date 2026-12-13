@@ -123,6 +123,7 @@ confirmation is missing, and **open** when nothing is assumed.
 | DR-61 | The storage-class contract (`storage-classes.md` §4.2 and SC02's list) | todo SC02 | SC03 onward |
 | DR-62 | Blob rules and BQ1–BQ6 (`blob-storage.md` §11.1) | todo BL01 | every BL todo |
 | DR-63 | Nested groups, standing tokens, roles as events (boxed notes A16–A18) | those todos | — |
+| DR-74 | A query language for the event DAG: a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept. Recommended in the study, not assumed by any other document | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | QL01, QL06 |
 
 ## RouteLab's own decisions
 
