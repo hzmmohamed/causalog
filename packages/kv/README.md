@@ -1,0 +1,22 @@
+# @causalog/kv
+
+The key-value store of [causalog](../causalog#readme): the store layer over any synchronous key-value
+storage that tells its listeners which key changed (`ListenableKeyValueStore`). It ships a memory backing
+and no driver: an application adapts its own storage (a phone's key-value store, for one) to the port.
+
+```sh
+npm install causalog @causalog/kv effect
+```
+
+```ts
+import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+
+const layer = Kv.layer(registry, { store: ListenableKeyValueStore.memory() })
+```
+
+`Kv.layer(registry, options)` provides `EventStore`, its reader and writer, `Sequenced`, `Prunable` and the
+sync inbox. A chain is written with one `setMany` when the backing has it, so a failed write leaves nothing;
+without it, events are written parents first and a failure leaves a valid prefix of the chain. The entry's
+API is in `api/causalog-kv.api.md`. Peers: `causalog` and `effect` at `^4.2.1`.
+
+MIT — see [LICENSE](./LICENSE).

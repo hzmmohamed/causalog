@@ -1,6 +1,7 @@
 {
 	"@causalog/alchemy": 28,
 	"@causalog/api": 12,
+	"@causalog/kv": 9,
 	"@causalog/postgres": 13,
 	"@causalog/sqlite": 2,
 	"@causalog/testing": 36,
