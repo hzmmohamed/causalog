@@ -268,6 +268,46 @@ importers:
         specifier: ^5.0.5
         version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  examples/getting-started:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@effect/sql-pg':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      graph-eventstore:
+        specifier: workspace:*
+        version: link:../../packages/graph-eventstore
+      graph-eventstore-api:
+        specifier: workspace:*
+        version: link:../../packages/graph-eventstore-api
+      graph-eventstore-postgres:
+        specifier: workspace:*
+        version: link:../../packages/graph-eventstore-postgres
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      graph-eventstore-testing:
+        specifier: workspace:*
+        version: link:../../packages/graph-eventstore-testing
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
   examples/side-by-side:
     devDependencies:
       '@alchemy.run/domain':
