@@ -32,7 +32,7 @@ const esbuild = requireFromTsup("esbuild") as {
 }
 
 interface PackageJson {
-	readonly exports: Record<string, string | { readonly import?: string }>
+	readonly exports: Record<string, string | { readonly import?: string | { readonly default?: string } }>
 	readonly dependencies?: Record<string, string>
 	readonly peerDependencies?: Record<string, string>
 	readonly devDependencies?: Record<string, string>
@@ -59,8 +59,8 @@ const gzipKb = async (entry: string, external: ReadonlyArray<string>): Promise<n
 /** The measured packages: the core's entries by subpath, each store package's root by its old entry name. */
 const packages: ReadonlyArray<{ readonly dir: string; readonly name: (subpath: string) => string }> = [
 	{ dir: packageDir, name: entryName },
-	{ dir: join(packageDir, "..", "@causalog/postgres"), name: () => "postgres" },
-	{ dir: join(packageDir, "..", "@causalog/sqlite"), name: () => "sqlite" },
+	{ dir: join(packageDir, "..", "postgres"), name: () => "postgres" },
+	{ dir: join(packageDir, "..", "sqlite"), name: () => "sqlite" },
 ]
 
 /** Metrics `bundle.<entry>.gzip_kB` and `bundle.<entry>.with_deps_gzip_kB` for every public exports path. */
@@ -82,7 +82,9 @@ const measurePackage = async (packageDir: string, entryName: (subpath: string) =
 	const metrics: Record<string, number> = {}
 	for (const [subpath, target] of Object.entries(pkg.exports)) {
 		if (subpath === "./package.json" || subpath === "./internal") continue
-		const file = typeof target === "string" ? target : target.import
+		// `import` is a path, or (since T47) `{ types, default }`.
+		const esm = typeof target === "string" ? target : target.import
+		const file = typeof esm === "string" ? esm : esm?.default
 		if (file === undefined) continue
 		const entry = join(packageDir, file)
 		const name = entryName(subpath)
