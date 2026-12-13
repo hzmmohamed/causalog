@@ -12,7 +12,8 @@ import * as Arr from "effect/Array"
 
 import { combine, describe as describeBatch, merge } from "../../projector/Combine.js"
 import type { Batch, BatchItem } from "../../projector/Combine.js"
-import { del, delta, insert, restate, undo, upsert } from "../../projector/Intent.js"
+import { del, delta, insert, undo, upsert } from "../../projector/Intent.js"
+import { restate } from "../../projector/SqlIntent.js"
 import type { Stamp } from "../../projector/Intent.js"
 import * as ModelTable from "../../projector/internal/ModelTable.js"
 

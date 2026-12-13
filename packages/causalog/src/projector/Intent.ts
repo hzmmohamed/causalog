@@ -1,15 +1,19 @@
 /**
+ * The intent algebra's data intents: what a handler writes, with no SQL in
+ * them (T37). The two intents that carry SQL, `restate` (a recompute that
+ * reads the rows) and `raw` (a statement), live in `SqlIntent.ts`; this
+ * module, `Combine.ts` and `internal/ModelTable.ts` import only `effect`, so
+ * a reducer (QL03b) or another renderer (QL06) can use the algebra without a
+ * database client.
+ *
  * Not exported by any published entry point (DR-15, T43): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
  * @module
  */
-import type * as SqlClient from "effect/sql/SqlClient"
-import type * as Statement from "effect/sql/Statement"
 import { DateTime, Order } from "effect"
 import * as Arr from "effect/Array"
-import type { Effect } from "effect"
 
 /** An event id. P0.8 narrows it to the registry's branded ids. */
 export type EventId = string
@@ -129,37 +133,8 @@ export interface Undo {
 	readonly of: EventId
 }
 
-/** What a restate's `run` receives: the batch's transaction. Lookups join in P0.5. */
-export interface RestateContext {
-	readonly sql: SqlClient.SqlClient
-}
-
-/**
- * Recompute a key (or a scope) from the rows: runs after the batch's data
- * intents, in the same transaction, once per `(table, key)`, and returns more
- * data intents.
- */
-export interface Restate {
-	readonly kind: "restate"
-	readonly table: TableName
-	readonly key: Key
-	readonly run: (ctx: RestateContext) => Effect.Effect<ReadonlyArray<DataIntent>, unknown>
-}
-
-/**
- * An unbatched statement with the tables it writes declared, run in event
- * order with the batch flushed before and after it. Flagged in the metadata.
- */
-export interface Raw {
-	readonly kind: "raw"
-	readonly sql: Statement.Statement<unknown>
-	readonly writes: ReadonlyArray<TableName>
-	readonly flagged: true
-}
-
+/** The intents the algebra combines (`Combine.ts`) and models (`internal/ModelTable.ts`). */
 export type DataIntent = Upsert | Delta | Delete | Undo
-
-export type Intent = DataIntent | Restate | Raw
 
 export const upsert = (
 	table: TableName,
@@ -206,21 +181,4 @@ export const undo = (table: TableName, key: Key, of: EventId): Undo => ({
 	table,
 	key,
 	of,
-})
-
-export const restate = (table: TableName, key: Key, run: Restate["run"]): Restate => ({
-	kind: "restate",
-	table,
-	key,
-	run,
-})
-
-export const raw = (
-	sql: Statement.Statement<unknown>,
-	options: { readonly writes: ReadonlyArray<TableName> }
-): Raw => ({
-	kind: "raw",
-	sql,
-	writes: options.writes,
-	flagged: true,
 })

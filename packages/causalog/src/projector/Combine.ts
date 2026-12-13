@@ -29,6 +29,9 @@
  *   part of the semilattice: it reads the rows).
  * - raw: never combined; it splits the batch into segments.
  *
+ * Restates and raws carry SQL (`SqlIntent.ts`); combining sees them only as
+ * `RestateLike` and `RawLike`, so this module imports only `effect` (T37).
+ *
  * The one condition left is stated once: stamps are a total order and groups
  * own disjoint columns. Arrival order matters neither to the model nor to the
  * emitter on a tombstoned table, which stores shadow rows and tombstones
@@ -48,15 +51,29 @@ import type {
 	AddVector,
 	DataIntent,
 	EventId,
-	Intent,
 	Key,
 	KeyString,
-	Raw,
-	Restate,
 	Stamp,
 	TableName,
 	Values,
 } from "./Intent.js"
+
+// ============================================================================
+// What combining needs of the intents that carry SQL (`SqlIntent.ts`)
+// ============================================================================
+
+/** A recompute of `(table, key)`: deduped per key, run after the segment's data. */
+export interface RestateLike {
+	readonly kind: "restate"
+	readonly table: TableName
+	readonly key: Key
+}
+
+/** An unbatched write of `writes`: never combined, it splits the batch into segments. */
+export interface RawLike {
+	readonly kind: "raw"
+	readonly writes: ReadonlyArray<TableName>
+}
 
 // ============================================================================
 // Combined shapes
@@ -98,17 +115,27 @@ export interface TableIntents {
 }
 
 /** What a batch holds: intents in arrival order. */
-export type BatchItem = Intent
+export type BatchItem<Re extends RestateLike = RestateLike, Ra extends RawLike = RawLike> =
+	| DataIntent
+	| Re
+	| Ra
 
-export type Segment =
+export type Segment<Re extends RestateLike = RestateLike, Ra extends RawLike = RawLike> =
 	| {
 			readonly _tag: "Data"
 			readonly tables: HashMap.HashMap<TableName, TableIntents>
-			readonly restates: Chunk.Chunk<Restate>
+			readonly restates: Chunk.Chunk<Re>
 	  }
-	| { readonly _tag: "Raw"; readonly raw: Raw }
+	| { readonly _tag: "Raw"; readonly raw: Ra }
 
-export type Batch = ReadonlyArray<Segment>
+export type DataSegment<Re extends RestateLike = RestateLike> = Extract<
+	Segment<Re, never>,
+	{ readonly _tag: "Data" }
+>
+
+export type Batch<Re extends RestateLike = RestateLike, Ra extends RawLike = RawLike> = ReadonlyArray<
+	Segment<Re, Ra>
+>
 
 // ============================================================================
 // Table-level merge
@@ -269,12 +296,9 @@ const singletonTable = (intent: DataIntent): TableIntents =>
 // Segments and batches
 // ============================================================================
 
-const restateId = (r: Restate): string => `${r.table}\u0000${keyString(r.key)}`
+const restateId = (r: RestateLike): string => `${r.table}\u0000${keyString(r.key)}`
 
-const mergeData = (
-	a: Extract<Segment, { _tag: "Data" }>,
-	b: Extract<Segment, { _tag: "Data" }>
-): Segment => ({
+const mergeData = <Re extends RestateLike>(a: DataSegment<Re>, b: DataSegment<Re>): DataSegment<Re> => ({
 	_tag: "Data",
 	tables: HashMap.reduce(b.tables, a.tables, (acc, intents, table) =>
 		HashMap.modifyAt(acc, table, (existing) =>
@@ -291,27 +315,33 @@ const mergeData = (
 	),
 })
 
-const single = (item: BatchItem): Segment =>
-	pipe(
-		Match.value(item),
-		Match.discriminatorsExhaustive("kind")({
-			raw: (raw): Segment => ({ _tag: "Raw", raw }),
-			restate: (r): Segment => ({ _tag: "Data", tables: HashMap.empty(), restates: Chunk.of(r) }),
-			upsert: (i): Segment => dataOf(i),
-			delta: (i): Segment => dataOf(i),
-			delete: (i): Segment => dataOf(i),
-			undo: (i): Segment => dataOf(i),
-		})
-	)
+const isRaw = <Re extends RestateLike, Ra extends RawLike>(item: BatchItem<Re, Ra>): item is Ra =>
+	item.kind === "raw"
 
-const dataOf = (intent: DataIntent): Segment => ({
+const isRestate = <Re extends RestateLike, Ra extends RawLike>(
+	item: BatchItem<Re, Ra>
+): item is Re => item.kind === "restate"
+
+const single = <Re extends RestateLike, Ra extends RawLike>(
+	item: BatchItem<Re, Ra>
+): Segment<Re, Ra> =>
+	isRaw(item)
+		? { _tag: "Raw", raw: item }
+		: isRestate(item)
+			? { _tag: "Data", tables: HashMap.empty(), restates: Chunk.of(item) }
+			: dataOf(item as DataIntent)
+
+const dataOf = <Re extends RestateLike>(intent: DataIntent): DataSegment<Re> => ({
 	_tag: "Data",
 	tables: HashMap.make([intent.table, singletonTable(intent)]),
 	restates: Chunk.empty(),
 })
 
 /** `a` then `b`: the last segment of `a` and the first of `b` fuse when both are data. */
-export const merge = (a: Batch, b: Batch): Batch =>
+export const merge = <Re extends RestateLike, Ra extends RawLike>(
+	a: Batch<Re, Ra>,
+	b: Batch<Re, Ra>
+): Batch<Re, Ra> =>
 	Option.match(Option.all([Arr.last(a), Arr.head(b)]), {
 		onNone: () => Arr.appendAll(a, b),
 		onSome: ([last, first]) =>
@@ -320,11 +350,16 @@ export const merge = (a: Batch, b: Batch): Batch =>
 				: Arr.appendAll(a, b),
 	})
 
-/** Combines a batch's intents, in arrival order, into segments. */
-export const combine = (items: ReadonlyArray<BatchItem>): Batch =>
-	Arr.reduce(items, emptyBatch, (acc, item) => merge(acc, [single(item)]))
+/** The batch a list of intents combines to: its restates and raws keep their types. */
+export type BatchOf<I extends BatchItem> = Batch<Extract<I, RestateLike>, Extract<I, RawLike>>
 
-const emptyBatch: Batch = []
+/** Combines a batch's intents, in arrival order, into segments. */
+export const combine = <I extends BatchItem>(items: ReadonlyArray<I>): BatchOf<I> =>
+	Arr.reduce(items, emptyBatch as BatchOf<I>, (acc, item) =>
+		merge(acc, [single(item as BatchItem<Extract<I, RestateLike>, Extract<I, RawLike>>)])
+	)
+
+const emptyBatch: Batch<never, never> = []
 
 /** The column sums a combined delta adds. */
 const noSums: Readonly<Record<string, number>> = {}
