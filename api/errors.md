@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-53 tags.
+55 tags.
 
 ## definition
 
@@ -77,6 +77,8 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `EventNotFoundInRemoteError` | expected | no | yes, legacy | 404 | tool-error | — | The requested event does not exist in the remote store. | unpublished (DR-15) |
 | `MissingParentError` | expected | yes | yes, legacy | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | unpublished (DR-15) |
 | `PendingDependencyError` | expected | yes | yes, legacy | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | unpublished (DR-15) |
+| `ProtocolTooNew` | expected | no | yes, legacy | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | unpublished (DR-15) |
+| `ProtocolTooOld` | expected | no | yes, legacy | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | unpublished (DR-15) |
 | `ReplicationDenied` | expected | no | yes, legacy | 403 | tool-error | — | The remote refused replication of a stream (a session to act on, never "offline"). | unpublished (DR-15) |
 | `ReplicationIntegrityError` | expected | no | yes, legacy | 502 | tool-error | — | The remote served events that fail verification against their addresses. | unpublished (DR-15) |
 | `ReplicationStorageError` | expected | yes | yes, legacy | 503 | tool-error | — | The local store rejected a replicated write. | unpublished (DR-15) |
