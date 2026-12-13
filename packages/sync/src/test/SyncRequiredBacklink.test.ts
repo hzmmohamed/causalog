@@ -11,15 +11,15 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Result, Schema as S } from "effect"
 
-import { EventChainSchema } from "../EventChain.js"
-import { hashEvent, toWireEventId } from "../EventHash.js"
-import { EventStore } from "../EventStore.js"
-import { Memory } from "../memory.js"
-import * as Registry from "../Registry.js"
-import { SyncServer, SyncServerLive } from "../SyncServer.js"
+import { WireChainSchema } from "../protocol/WireChain.js"
+import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
+import { EventStore } from "../../../causalog/src/EventStore.js"
+import { Memory } from "../../../causalog/src/memory.js"
+import * as Registry from "../../../causalog/src/Registry.js"
+import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 
-import type { EventChain } from "../EventChain.js"
-import type { ChainOutcome } from "../SyncServer.js"
+import type { EventChain } from "../../../causalog/src/EventChain.js"
+import type { ChainOutcome } from "../hub/SyncServer.js"
 
 const registry = Registry.define({
 	Org: {
@@ -43,7 +43,7 @@ const event = (tag: string, payload: unknown, backlinks: Record<string, WireId> 
 })
 
 const chainOf = (deviceId: string, ...events: ReadonlyArray<ReturnType<typeof event>>): EventChain =>
-	S.decodeSync(EventChainSchema)({ chainId: crypto.randomUUID(), deviceId, createdAt: iso, events })
+	S.decodeSync(WireChainSchema)({ chainId: crypto.randomUUID(), origin: deviceId, createdAt: iso, events })
 
 const depot = event("DepotOpened", { name: "north" })
 const device = event("DeviceReceived", { serial: "d-1" })
@@ -61,9 +61,9 @@ describe("the hub and a from-now backlink (AE13)", () => {
 	it.effect("refuses an event at rev = requiredFrom without the key, from any device, for good", () =>
 		Effect.gen(function* () {
 			const hub = yield* SyncServer
-			yield* hub.processBatch({ chains: [chainOf("phone-1", depot, device)], deviceId: "phone-1" })
+			yield* hub.processBatch({ chains: [chainOf("phone-1", depot, device)], origin: "phone-1" })
 			const malformed = event("CourierOnboarded", { name: "eve" }, { depot: depot.id }, 1)
-			const outcomes = yield* hub.processBatch({ chains: [chainOf("phone-1", malformed)], deviceId: "phone-1" })
+			const outcomes = yield* hub.processBatch({ chains: [chainOf("phone-1", malformed)], origin: "phone-1" })
 			expect(verdicts(outcomes)).toEqual(["SyncPersistenceError"])
 			const failure = outcomes[0]!.result
 			expect(Result.isFailure(failure) && failure.failure).toMatchObject({ retryable: false })
@@ -78,7 +78,7 @@ describe("the hub and a from-now backlink (AE13)", () => {
 			const hub = yield* SyncServer
 			const outcomes = yield* hub.processBatch({
 				chains: [chainOf("phone-old", depot, oldOnboarding("ada"))],
-				deviceId: "phone-old",
+				origin: "phone-old",
 			})
 			expect(verdicts(outcomes)).toEqual(["admitted"])
 			const store = yield* EventStore
@@ -96,12 +96,12 @@ describe("the hub and a from-now backlink (AE13)", () => {
 			const hub = yield* SyncServer
 			const first = yield* hub.processBatch({
 				chains: [chainOf("phone-new", depot, device, newOnboarding("bo"))],
-				deviceId: "phone-new",
+				origin: "phone-new",
 			})
 			expect(verdicts(first)).toEqual(["admitted"])
 			const outcomes = yield* hub.processBatch({
 				chains: [chainOf("phone-new", oldOnboarding("cy"))],
-				deviceId: "phone-new",
+				origin: "phone-new",
 			})
 			expect(verdicts(outcomes)).not.toEqual(["admitted"])
 		}).pipe(Effect.provide(hubLayer()))
@@ -118,7 +118,7 @@ describe("the hub and a from-now backlink (AE13)", () => {
 					chainOf("phone-updated", depot, device, oldOnboarding("di")),
 					chainOf("phone-updated", newOnboarding("ed")),
 				],
-				deviceId: "phone-updated",
+				origin: "phone-updated",
 			})
 			expect(verdicts(outcomes)).toEqual(["admitted", "admitted"])
 		}).pipe(Effect.provide(hubLayer()))
