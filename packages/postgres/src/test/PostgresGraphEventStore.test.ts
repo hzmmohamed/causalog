@@ -558,7 +558,7 @@ describePg("payload field index (decode-time lookups)", () => {
 					const sql = yield* SqlClient.SqlClient
 					const bare = "payload_field_default_events"
 					yield* sql.unsafe(
-						`DROP TABLE IF EXISTS "${bare}", "${bare}_sync_status", "${bare}_backlink_migrations", "${bare}_schema_meta" CASCADE`
+						`DROP TABLE IF EXISTS "${bare}", "${bare}_sync_status", "${bare}_backlink_migrations", "${bare}_devices", "${bare}_schema_meta" CASCADE`
 					)
 					yield* Effect.scoped(Layer.build(Postgres.layer(stressRegistry, { tableName: bare })))
 					const names = yield* sql<{ name: string }>`
@@ -787,7 +787,7 @@ describePg("Postgres smaller defects (T08)", () => {
 	const freshStore = (table: string, options: Omit<PostgresStoreOptions, "tableName"> = {}) =>
 		Effect.gen(function* () {
 			const sql = yield* SqlClient.SqlClient
-			for (const suffix of ["_sync_status", "_backlink_migrations", "_schema_meta", ""]) {
+			for (const suffix of ["_sync_status", "_backlink_migrations", "_devices", "_schema_meta", ""]) {
 				yield* sql.unsafe(`DROP TABLE IF EXISTS "${table}${suffix}" CASCADE`)
 			}
 			const context = yield* Layer.build(
@@ -836,7 +836,7 @@ describePg("Postgres smaller defects (T08)", () => {
 			Effect.gen(function* () {
 				const table = "t08_never_migrated_events"
 				const sql = yield* SqlClient.SqlClient
-				for (const suffix of ["_sync_status", "_backlink_migrations", "_schema_meta", ""]) {
+				for (const suffix of ["_sync_status", "_backlink_migrations", "_devices", "_schema_meta", ""]) {
 					yield* sql.unsafe(`DROP TABLE IF EXISTS "${table}${suffix}" CASCADE`)
 				}
 				const exit = yield* Effect.exit(
@@ -935,7 +935,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				yield* sql.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
 				yield* sql.unsafe(`CREATE SCHEMA "${schema}"`)
 				// Nothing of that name in public: the column checks must look in the store's schema.
-				for (const suffix of ["_sync_status", "_backlink_migrations", "_schema_meta", ""]) {
+				for (const suffix of ["_sync_status", "_backlink_migrations", "_devices", "_schema_meta", ""]) {
 					yield* sql.unsafe(`DROP TABLE IF EXISTS public."${table}${suffix}" CASCADE`)
 				}
 

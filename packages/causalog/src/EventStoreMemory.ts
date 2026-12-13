@@ -87,6 +87,7 @@ import {
 } from "./LineageEventFilter.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
 import { checkReplicated, replicateFromRemote as replicateShared } from "./Replication.js"
+import { deviceLedgerOver } from "./DeviceLedger.js"
 import type { ReplicatedEventRefused, ReplicatedParent } from "./Replication.js"
 import type { Context } from "effect"
 
@@ -369,6 +370,8 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		// Initialize transactional state
 		const stateRef = yield* TxRef.make<StoreState>(emptyState)
+		// The hub's ledger of devices (SEC04): one record per origin, for the process's life.
+		const devices = new Map<string, string>()
 
 		// TxPubSub for notifications
 		const pubsub = yield* TxPubSub.unbounded<NotifyPayload>()
@@ -1143,5 +1146,9 @@ export const make = <Reg extends SealedEventRegistry>(
 				),
 			deleteEvents,
 			replicateFromRemote,
+			deviceLedger: deviceLedgerOver({
+				read: (origin) => Effect.sync(() => devices.get(origin)),
+				write: (origin, record) => Effect.sync(() => void devices.set(origin, record)),
+			}),
 		}
 	})

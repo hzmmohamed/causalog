@@ -50,6 +50,8 @@ export const keysFor = (prefix: string) => ({
 	verdict: (id: string) => `${prefix}verdict:${id}`,
 	hubToken: `${prefix}meta:hubToken`,
 	migration: (step: number) => `${prefix}meta:migration:${step}`,
+	/** The hub's ledger record of a device (SEC04), by its origin. */
+	device: (origin: string) => `${prefix}device:${origin}`,
 })
 
 export type Keys = ReturnType<typeof keysFor>

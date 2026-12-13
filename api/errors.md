@@ -72,7 +72,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The sync gatekeeper refused the request. | `src/SyncPorts.ts` (`./internal`) |
+| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The hub refused the request: outside the caller's standing. | `src/SyncPorts.ts` (`./internal`) |
 | `BacklinkTagMismatchError` | expected | no | yes | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | `src/SyncPorts.ts` (`./internal`) |
 | `BatchTooLargeError` | expected | yes | yes | 413 | tool-error | retry | A submitted batch is over the server's byte limit; nothing was persisted (split and resend). | `src/protocol/SyncProtocol.ts` (`.`) |
 | `ChainTooLargeError` | expected | no | yes | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | `src/SyncPorts.ts` (`./internal`) |

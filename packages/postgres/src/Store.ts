@@ -15,6 +15,7 @@ import type * as SqlError from "effect/sql/SqlError"
 import type { PostgresStoreOptions } from "./Options.js"
 import { makeConfig } from "./Config.js"
 import { makeMigrations } from "./Migrate.js"
+import { makeDeviceLedger } from "./DeviceLedger.js"
 import { makeCaches } from "./Caches.js"
 import { makeBacklinks, runBacklinkBackfill } from "./Backlinks.js"
 import { makeRangeRead, makeReads } from "./Read.js"
@@ -131,6 +132,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				unregisteredTagsBetween: reads.unregisteredTagsBetween,
 				getById: reads.getById,
 				captureContext,
+				deviceLedger: makeDeviceLedger(sql, table),
 			}
 		})
 	)

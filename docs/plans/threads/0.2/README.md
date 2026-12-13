@@ -127,7 +127,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR134 | not started | | |
 | PR135 | not started | | |
 | PR136 | merged | [#176](https://github.com/hzmmohamed/causalog/pull/176) | pr/136-authentication-port, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR137 | not started | | |
+| PR137 | merged | [#174](https://github.com/hzmmohamed/causalog/pull/174) | pr/137-hub-interim-ports, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR138 | not started | | |
 | PR139 | not started | | |
 | PR140 | not started | | |

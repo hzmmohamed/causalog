@@ -39,7 +39,7 @@ let mark: number | undefined
 
 describeLayoutContract("SQLite store", {
 	table,
-	latest: 6,
+	latest: 7,
 	db,
 	store: () => Sqlite.layer(layoutRegistry, { tableName: table }).pipe(Layer.provideMerge(db())),
 	clean: Effect.gen(function* () {
@@ -47,6 +47,7 @@ describeLayoutContract("SQLite store", {
 		const sql = yield* SqlClient.SqlClient
 		yield* sql.unsafe(`DROP TABLE IF EXISTS ${table}`)
 		yield* sql.unsafe(`DROP TABLE IF EXISTS ${table}_schema_meta`)
+		yield* sql.unsafe(`DROP TABLE IF EXISTS ${table}_devices`)
 	}),
 	// What main's hash-gated SQLite build (0eed428) stored as ddl_hash for `layout_events`.
 	legacyDdlHash: "975de02a7d1e44d7afa7a339d1fd4f69435677b1acaf1312b2a9ca386905dec7",

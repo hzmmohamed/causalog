@@ -189,7 +189,7 @@ export const ErrorCatalogue = {
 		retryable: true,
 	}),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
-	AuthorizationError: expected("sync", 403, "The sync gatekeeper refused the request.", { sync: "refused" }),
+	AuthorizationError: expected("sync", 403, "The hub refused the request: outside the caller's standing.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
 		sync: "refused",
 	}),

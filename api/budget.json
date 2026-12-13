@@ -5,7 +5,7 @@
 	"@causalog/kv": 10,
 	"@causalog/postgres": 13,
 	"@causalog/sqlite": 2,
-	"@causalog/sync": 12,
+	"@causalog/sync": 14,
 	"@causalog/testing": 38,
 	"causalog": {
 		"total": 169,

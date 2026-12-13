@@ -116,7 +116,8 @@ export class SyncPersistenceError extends S.TaggedError<SyncPersistenceError>()(
 ) {}
 
 /**
- * Authorization error when gatekeeper rejects a request.
+ * The hub refused a chain for its caller: a backlink outside the caller's
+ * standing, or no authenticated caller (`Sync.hub`, SEC04).
  */
 export class AuthorizationError extends S.TaggedError<AuthorizationError>()("AuthorizationError", {
 	reason: S.String,
@@ -762,6 +763,54 @@ export class SyncStatus extends Context.Service<
 		readonly hubToken: () => Effect.Effect<Option.Option<HubCommitToken>, PersistedStorageError>
 	}
 >()("SyncStatus") {}
+
+/**
+ * What the hub recorded of one device (`origin`): the last hub position it
+ * acknowledged to that device, and the registry fingerprint the device last
+ * presented (written from the handshake, PR144). Admission judges the
+ * device's write relation and standing as of `position`
+ * (`docs/architecture/threat-model.md` §3, "As of when"): a position the hub
+ * issued, which the device cannot forge.
+ */
+export interface DeviceRecord {
+	readonly origin: string
+	/** The acknowledged position, as the hub store's sequence number. */
+	readonly sequence: number
+	/** The same position as the hub commit token carried it. */
+	readonly position: Position
+	/** The device's recorded registry fingerprint, once one is recorded. */
+	readonly fingerprint?: string | undefined
+	/** When the position was last moved, in epoch milliseconds. */
+	readonly acknowledgedAt: number
+}
+
+/**
+ * The hub's ledger of devices (SEC04): per `origin`, the last position the hub
+ * acknowledged to it. A store a hub runs on keeps it beside its events (a
+ * table of its own on the SQL stores, its own keys on the key-value store);
+ * every store layer that provides {@link SyncInbox} provides it.
+ */
+export class DeviceLedger extends Context.Service<
+	DeviceLedger,
+	{
+		/** The device's record; none when the hub never acknowledged anything to it. */
+		readonly device: (origin: string) => Effect.Effect<Option.Option<DeviceRecord>, PersistedStorageError>
+		/**
+		 * Records that the hub acknowledged `position` (numbered `sequence`) to
+		 * the device. Never moves a recorded position backwards: an older one
+		 * changes nothing.
+		 */
+		readonly acknowledge: (
+			origin: string,
+			acknowledged: { readonly sequence: number; readonly position: Position }
+		) => Effect.Effect<void, PersistedStorageError>
+		/**
+		 * Records the device's registry fingerprint; creates the record at
+		 * position 0 when the device has none.
+		 */
+		readonly recordFingerprint: (origin: string, fingerprint: string) => Effect.Effect<void, PersistedStorageError>
+	}
+>()("DeviceLedger") {}
 
 /**
  * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.

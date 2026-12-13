@@ -10,11 +10,13 @@ import { Memory } from "../../../causalog/src/memory.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import type { Position } from "../../../causalog/src/Position.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { AuthorizationError } from "../../../causalog/src/SyncPorts.js"
 import { syncCredentialsClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import type { Actor } from "../../../causalog/src/index.js"
 import { TestAuth, TestAuthClient, testAuthClient } from "./testAuthentication.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { gatekeeper, type SyncCallerGate, SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import * as Admission from "../hub/Admission.js"
+import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 
 // ============================================================================
@@ -234,45 +236,40 @@ describe("EventSyncRpcs — a version 1 device (left the window at version 3)", 
 })
 
 // ============================================================================
-// Gatekeeper wiring: the handlers ask the application's SyncGatekeeper
+// Sync.hub: the hub judges each caller by the application's functions (SEC04)
 // ============================================================================
 
 /**
- * A stand-in for the application's policy: it refuses chains whose events are
- * named "Forbidden…", hides loans from reads, and records which caller
- * each gate was made for.
+ * A stand-in for the application's functions: the caller's standing leaves
+ * out loans (so a chain backlinking one is refused), `receive` hides loans,
+ * and both record which actor they were asked for.
  */
-const gatedCallers: Array<string> = []
-const TestGatekeeper = gatekeeper({
-	forCaller: (actor) =>
+const judgedActors: Array<string> = []
+const accountOf = (actor: Actor.Value) => `${actor.kind}:${actor.principals.account}`
+const testHub = Sync.hub({
+	admit: Admission.make(libraryRegistry, {
+		standing: (actor) =>
+			Effect.sync(() => {
+				judgedActors.push(accountOf(actor))
+				return Admission.standing((node) => node.tag !== "BookLoaned")
+			}),
+	}),
+	receive: (actor, { nodes }) =>
 		Effect.sync(() => {
-			gatedCallers.push(`${actor.kind}:${actor.principals.account}`)
-			return {
-				authorizeChain: (chain) =>
-					chain.events.some((event) =>
-						String((event.payload as { name?: unknown }).name ?? "").startsWith("Forbidden")
-					)
-						? Effect.fail(new AuthorizationError({ reason: "forbidden in this test" }))
-						: Effect.void,
-				canRead: (nodes) => Effect.succeed(nodes.map((node) => node.tag !== "BookLoaned")),
-			} satisfies SyncCallerGate
+			judgedActors.push(accountOf(actor))
+			return nodes.map((node) => node.tag !== "BookLoaned")
 		}),
 })
 
-const makeGatedRpcTestLayer = () => {
-	const eventStoreLayer = Memory.layer(libraryRegistry)
+const makeGatedRpcTestLayer = () =>
 	// Fresh: `it.layer` shares one memo map across the file, so the other
-	// blocks already built the module-level layers, against their own store
-	// and without a gate.
-	const syncServerLayer = Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(eventStoreLayer))
-	return Layer.fresh(EventSyncHandlers).pipe(
-		Layer.provideMerge(TestGatekeeper),
-		Layer.provideMerge(syncServerLayer),
+	// blocks already built the module-level layers, against their own store.
+	Layer.fresh(testHub).pipe(
+		Layer.provideMerge(Memory.layer(libraryRegistry)),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(TestAuthClient),
 		Layer.provideMerge(SyncProtocolClient)
 	)
-}
 
 /** A member registering: a root event that carries a name for the gate to read. */
 const memberChain = (name: string, now: DateTime.Utc) =>
@@ -329,14 +326,15 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 	})
 })
 
-describe("EventSyncRpcs — with a SyncGatekeeper", () => {
-	it.layer(makeGatedRpcTestLayer())("authorization", (it) => {
-		it.effect("refuses the chains the gate refuses, for the authenticated caller", () =>
+describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
+	it.layer(makeGatedRpcTestLayer())("admission and receive", (it) => {
+		it.effect("refuses a chain backlinking outside the caller's standing, for the authenticated caller", () =>
 			Effect.gen(function* () {
+				const ids = yield* seedLibrary
 				const now = yield* DateTime.now
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const response = yield* client.SubmitBatch({
-					chains: [memberChain("Allowed Member", now), memberChain("Forbidden Member", now)],
+					chains: [memberChain("Allowed Member", now), returnChain(ids, now)],
 					origin: "test-device",
 				})
 				const results = response.results
@@ -345,7 +343,7 @@ describe("EventSyncRpcs — with a SyncGatekeeper", () => {
 					"AuthorizationError",
 				])
 				expect(results[1]?.verdicts.map((v) => v.verdict)).toEqual(["refused"])
-				expect(gatedCallers).toContain("person:test-user-id")
+				expect(judgedActors).toContain("person:test-user-id")
 			}).pipe(Effect.scoped)
 		)
 
