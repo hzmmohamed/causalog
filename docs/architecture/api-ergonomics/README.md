@@ -8,7 +8,7 @@ tests (`day.test.ts`, `zoom.test.ts`), the type-cost comparison (`bench/`) and t
 
 The API ergonomics batch (PR100–PR112, DR-65 to DR-73) built the shape into the library, and the library now holds
 it: PR111, the batch's last API change, merged at `de8ca04`. The probes became the library's type tests
-(`packages/graph-eventstore/src/test/*.test.types.ts`), the type-cost comparison became `pnpm bench:types`
-(`packages/graph-eventstore/bench/types/`), and the rewritten example is
+(`packages/causalog/src/test/*.test.types.ts`), the type-cost comparison became `pnpm bench:types`
+(`packages/causalog/bench/types/`), and the rewritten example is
 [`examples/company/src/Company.ts`](../../../examples/company/src/Company.ts) and its `Checks.ts`. The sketch no
 longer type-checks against the library, so PR112 deleted its code; git keeps it (`git show de8ca04:docs/architecture/api-ergonomics/Company.ts`).

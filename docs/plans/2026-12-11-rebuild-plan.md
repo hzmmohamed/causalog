@@ -1,4 +1,4 @@
-# graph-eventstore: the rebuild plan
+# causalog: the rebuild plan
 
 **Date:** 2026-12-11, revised after review round 2. **Status:** the one plan every implementation thread starts from
 (review round 1, finding C-01; owner decisions in `../decisions/2026-12-review-round-1.md` and
@@ -15,7 +15,7 @@ The package layout's one picture is [`../architecture/module-restructure.html`](
 
 ## For every todo
 
-- **Repository:** `~/work/oss/graph-eventstore`, a pnpm workspace. The library is `packages/graph-eventstore`
+- **Repository:** `~/work/oss/graph-eventstore`, a pnpm workspace. The library is `packages/causalog`
   (source in `src/`, tests in `src/test/`); its sibling is `packages/json-logic-effect`. Effect 4 (`effect` and
   `@effect/sql-pg` 4.2.1; what changed from 4.1.1 is in
   [`../architecture/effect-4.2-changelog.md`](../architecture/effect-4.2-changelog.md)). Branch from `main`, after
@@ -1128,7 +1128,7 @@ question tool, citing the PR row.
 
 Decisions: DR-20 to DR-25, DR-27 and DR-40 (moved from 0.4). The milestone is sync made safe to publish: no sync package ships without admission (SEC02, with SEC04's interim ports) and a versioned protocol (SP01).
 
-**PR sequence (2026-12-13):** 36 PRs, PR113–PR148, one brief each in [`threads/0.2/`](threads/0.2/README.md), with the waves, the critical path (PR113 → PR122 → PR128 → PR132 → PR137 → PR140 → PR145 → PR148, about 11.5 agent-days) and the owner's [decision card](threads/0.2/decision-card.md). EV01, RW01, SEC01 and TM01's acceptance are one owner action, OA-6 (accepting DR-20 to DR-25 and DR-40). Beyond the dependencies below, the PRs are ordered so the sync code moves once: every sync PR after T44b's (PR132) works in `graph-eventstore-sync`; TM02 comes after SEC02's first half (PR140, the quarantine `ClockAhead` uses); I05 after I03 (PR136, the authenticated caller its hub check reads); SC01 after T31's first half, so the key-value store is covered.
+**PR sequence (2026-12-13):** 36 PRs, PR113–PR148, one brief each in [`threads/0.2/`](threads/0.2/README.md), with the waves, the critical path (PR113 → PR122 → PR128 → PR132 → PR137 → PR140 → PR145 → PR148, about 11.5 agent-days) and the owner's [decision card](threads/0.2/decision-card.md). EV01, RW01, SEC01 and TM01's acceptance are one owner action, OA-6 (accepting DR-20 to DR-25 and DR-40). Beyond the dependencies below, the PRs are ordered so the sync code moves once: every sync PR after T44b's (PR132) works in `@causalog/sync`; TM02 comes after SEC02's first half (PR140, the quarantine `ClockAhead` uses); I05 after I03 (PR136, the authenticated caller its hub check reads); SC01 after T31's first half, so the key-value store is covered.
 
 ### Index
 
@@ -1148,7 +1148,7 @@ Decisions: DR-20 to DR-25, DR-27 and DR-40 (moved from 0.4). The milestone is sy
 | I03 | The `Authentication` port and its composition | I02; DR-27 | M |
 | I05 | Actor-marked backlinks and the authoring-class field | I02, T33; DR-27 | M |
 | I06 | OIDC and bearer-token provider adapter | I03; DR-27 | M |
-| UI01 | `graph-eventstore-atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt` | Q03, U01, U03 | M |
+| UI01 | `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt` | Q03, U01, U03 | M |
 | UI02 | Guide: offline answers and request events | UI01 | S |
 | T12 | Sync hub: result order, duplicates, failures | SP01 | M |
 | T13 | Sync device: worker backoff, honest idle, tests | T12 | M |
@@ -1269,7 +1269,7 @@ flowchart LR
 - **Review round 1:** I04's keyed digest arrives in 0.4; until then the adapter takes the subject as given.
 - **Review round 2:** In 0.2 by DR-27 because admission needs an authenticated author; done when a command runs as the subject given by a test issuer's token (R2A-18).
 
-#### UI01. `graph-eventstore-atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
+#### UI01. `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
 
 - **Milestone** 0.2 · **size** M · **depends on** Q03, U01, U03 · **detail** [`architecture/queries.md`](../architecture/queries.md) §9
 
@@ -1305,9 +1305,9 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** L · **depends on** T44a, T31, T12; DR-25 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md) (T44, T42)
 - **Also (second-pass scope note):** Namespaces only from the projection packages; no symbol exported from two entry points; an `export` that reaches no entry point is removed or marked `@internal`
-- **Also (Alchemy amendment):** Add `graph-eventstore-alchemy` to the workspace layout with no dependency from any other package on it
+- **Also (Alchemy amendment):** Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy sync code its packages replace (DR-15); nothing is kept for RouteLab.
-- **0.2 PR sequence (2026-12-13):** the key-value package `graph-eventstore-kv` is built by T31 directly (PR114), so T44b builds the sync package only and no longer depends on T31.
+- **0.2 PR sequence (2026-12-13):** the key-value package `@causalog/kv` is built by T31 directly (PR114), so T44b builds the sync package only and no longer depends on T31.
 
 #### T51. Devices delete synced events only below the hub's backup-safe watermark; re-offer after a restore
 
@@ -1388,7 +1388,7 @@ Decisions: DR-30 to DR-33.
 | Q08 | Declared projectors as queries kept warm | Q07, T37 | L |
 | Q09 | Freshness per query: `lag / requirement` metric and health | Q07 | M |
 | DOC04 | Cost per deploy target | PF01, L02 | S |
-| DX01 | `graph-eventstore inspect`: sources, folded events, counterexample DAGs, footprints | Q03, V08, P03 | M |
+| DX01 | `causalog inspect`: sources, folded events, counterexample DAGs, footprints | Q03, V08, P03 | M |
 | L03 | The `Wake` and `Budget` ports | T15, T39 | M |
 | L05b | AWS: the Postgres store on a function, and the wake as queues per class | L03, L04, L05a | M |
 | L06 | AWS: the drain and its schedules | L05b, T15 | M |
@@ -1468,7 +1468,7 @@ Decisions: DR-30 to DR-33.
 
 - **Milestone** 0.3 · **size** L · **depends on** T36a–T40, T43; DR-31 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (second-pass scope note):** Namespaces only from the projection packages; no symbol exported from two entry points; an `export` that reaches no entry point is removed or marked `@internal`
-- **Also (Alchemy amendment):** Add `graph-eventstore-alchemy` to the workspace layout with no dependency from any other package on it
+- **Also (Alchemy amendment):** Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy projector code (relational and in-memory projectors, leases) its packages replace (DR-15); there is no private `legacy-projectors` package.
 
 #### Q06. Fold-state caches at a frontier
@@ -1495,7 +1495,7 @@ Decisions: DR-30 to DR-33.
 
 - **Milestone** 0.3 · **size** S · **depends on** PF01, L02 · **detail** [`architecture/operations.md`](../architecture/operations.md) §6
 
-#### DX01. `graph-eventstore inspect`: sources, folded events, counterexample DAGs, footprints
+#### DX01. `causalog inspect`: sources, folded events, counterexample DAGs, footprints
 
 - **Milestone** 0.3 · **size** M · **depends on** Q03, V08, P03 · **detail** [`architecture/release.md`](../architecture/release.md) §5
 - **Query-language study (PR #137 and #140, open; wait for DR-74):** `Query.describe` (PR #137, QL07) prints sources as a GQL pattern `inspect` can show, and `Footprint.of` reads template queries' footprints without probing (PR #140, QL05). Neither changes DX01's dependencies.

@@ -3,8 +3,8 @@
 //   node src/first.ts
 import { fileURLToPath } from "node:url"
 import { Effect } from "effect"
-import { EventStore, Registry } from "graph-eventstore"
-import { Memory } from "graph-eventstore/memory"
+import { EventStore, Registry } from "causalog"
+import { Memory } from "causalog/memory"
 
 /** No events yet: the registry is where step 2 starts. */
 const registry = Registry.define({})

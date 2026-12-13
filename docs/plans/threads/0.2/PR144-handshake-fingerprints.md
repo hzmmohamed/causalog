@@ -9,7 +9,7 @@
 **Wave:** 6 · **Size:** M (1 d)  
 **Unblocks:** [PR147](PR147-evolution-law.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -22,7 +22,7 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 - The handshake (PR113) carries `registry: { fingerprint, revisions }`; nothing reads it yet.
 - PR137's per-device ledger (`DeviceLedger`) keyed by `origin`, holding the last acknowledged position; this PR adds the recorded fingerprint and revisions.
 - Round 2 (R2B-08, R2B-13): skew rules use the fingerprint the hub recorded for the device (at pairing or at its last acknowledged sync), never the one it claims; a device's recorded fingerprint only moves forward; `Graph.gate` ignores fingerprints that match no published registry build listed in a manifest.
-- `Registry.fingerprint` (`Registry.ts:89`), `Registry.evolution` (`:130`); deprecation via the registry's `deprecate` (`EventRegistry.ts`); `Graph.gate` in `packages/graph-eventstore-alchemy/src/Gate.ts`.
+- `Registry.fingerprint` (`Registry.ts:89`), `Registry.evolution` (`:130`); deprecation via the registry's `deprecate` (`EventRegistry.ts`); `Graph.gate` in `packages/alchemy/src/Gate.ts`.
 
 ### Builds on
 
@@ -80,7 +80,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/hub/{DeviceLedger,Admission,SyncServer}.ts`, `packages/graph-eventstore-alchemy/src/Gate.ts`, tests, `docs/spec/sync-protocol.md`.
+`packages/sync/src/hub/{DeviceLedger,Admission,SyncServer}.ts`, `packages/alchemy/src/Gate.ts`, tests, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

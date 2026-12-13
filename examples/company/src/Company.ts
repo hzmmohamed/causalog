@@ -11,8 +11,8 @@
  * the Worker (`src/Api.ts`) serves and what the in-browser demo runs on the memory store.
  */
 import { DateTime, Effect, Schema as S } from "effect"
-import { Actor, Model, Registry, Rule } from "graph-eventstore"
-import { Api } from "graph-eventstore-api"
+import { Actor, Model, Registry, Rule } from "causalog"
+import { Api } from "@causalog/api"
 
 // ============================================================================
 // Events

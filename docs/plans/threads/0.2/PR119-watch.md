@@ -7,7 +7,7 @@
 **Wave:** 1 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR126](PR126-cli.md), [PR127](PR127-atom.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -17,9 +17,9 @@ A query can be watched: `Queries.watch(query, params, options?)` is a stream of 
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- One-shot today: `Queries.run(query, params, options?)` (`packages/graph-eventstore/src/Queries.ts:68`/`:73`/`:82`) returns `Answer<A> { value, frontier: Position }` (`:22`); options `{ upTo }` or `{ after: CommitToken }` (`:41`–`:61`); `CommitToken { position }` (`:36`). `Queries.ts:10` says live answers (`watch`, U03) come in 0.2.
+- One-shot today: `Queries.run(query, params, options?)` (`packages/causalog/src/Queries.ts:68`/`:73`/`:82`) returns `Answer<A> { value, frontier: Position }` (`:22`); options `{ upTo }` or `{ after: CommitToken }` (`:41`–`:61`); `CommitToken { position }` (`:36`). `Queries.ts:10` says live answers (`watch`, U03) come in 0.2.
 - `EventStore.subscribe(filter, options?: SubscribeOptions)` (`EventStore.ts:294`) streams `Delivered { event, position }`; `SubscribeOptions { from?: Position | "beginning" | "now", until?, onUndecodable? }` (`Position.ts:168`–`:170`). `Sequenced.head.changes` streams the head.
-- The Api: `Api.make(model, { expose: { commands, queries } })` (`packages/graph-eventstore-api/src/Api.ts:129`); RPC in `Rpc.ts` (`queryRpc`, `queryHandler`, `querySuccess = { value, frontier }` at `:174`); HTTP in `Http.ts` (`toHttpApi` `:131`, `openApi` `:166`, `layer` `:228`); MCP in `Ai.ts`; clients in `Client.ts` (`clientHttp` `:48`, `clientInProcess` `:88`).
+- The Api: `Api.make(model, { expose: { commands, queries } })` (`packages/api/src/Api.ts:129`); RPC in `Rpc.ts` (`queryRpc`, `queryHandler`, `querySuccess = { value, frontier }` at `:174`); HTTP in `Http.ts` (`toHttpApi` `:131`, `openApi` `:166`, `layer` `:228`); MCP in `Ai.ts`; clients in `Client.ts` (`clientHttp` `:48`, `clientInProcess` `:88`).
 - Server-Sent Events: `effect/encoding`'s `Sse` module (in `effect` 4.2.1).
 - Open PRs #137, #139, #140 (query-language study, not merged) edit `Query.ts`, `Queries.ts` and `Fold.ts`; #139 makes `Queries.run` read from a cached frontier. Do not build on them (working rule 7); whichever lands second rebases.
 
@@ -87,7 +87,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/Queries.ts`, `packages/graph-eventstore-api/src/{Rpc,Http,Client,Api}.ts`, tests, `examples/getting-started/`, `docs-site/guide/queries.md`, API reports.
+`packages/causalog/src/Queries.ts`, `packages/api/src/{Rpc,Http,Client,Api}.ts`, tests, `examples/getting-started/`, `docs-site/guide/queries.md`, API reports.
 
 ## Risks and defaults
 

@@ -3,7 +3,7 @@
  * Worker's endpoint takes, and as the MCP tool call its MCP server takes. The route, the tool and the status come
  * from `CompanyApi` and the error catalogue, the same the Worker serves; nothing is sent, the call runs here.
  */
-import { httpStatusOf, Http } from "graph-eventstore-api"
+import { httpStatusOf, Http } from "@causalog/api"
 
 import { CompanyApi } from "./Company.ts"
 import type { Outcome } from "./Story.ts"

@@ -1,4 +1,4 @@
-# Deploying graph-eventstore: the design space
+# Deploying causalog: the design space
 
 **Date:** 2026-12-11. **Status:** research for the owner. A map to decide from, not a decision. No library code
 was changed.
@@ -19,8 +19,8 @@ recommendation is last (section 13) and separate from the map.
 **Marks.** ✓ = a platform fact read from the vendor's documentation on 2026-12-11 (URL in section 14).
 ‡ = from the author's memory, **not verified**; check before relying on it. Unmarked statements about the
 library come from code or documents in this repository, cited by path. `PG:` is
-`packages/graph-eventstore/src/GraphEventStoreClientPostgres.ts`; `history/` and `concepts/` are under
-`packages/graph-eventstore/docs/`. Cost figures are order-of-magnitude estimates from the listed prices.
+`packages/causalog/src/GraphEventStoreClientPostgres.ts`; `history/` and `concepts/` are under
+`packages/causalog/docs/`. Cost figures are order-of-magnitude estimates from the listed prices.
 
 ---
 
@@ -72,7 +72,7 @@ library come from code or documents in this repository, cited by path. `PG:` is
 (tags, `tracesTo` lineage, payload predicates), and its append fails if a matching event arrived after the
 position it read (`docs/decisions/2026-12-contract-rules.md`, rule 3: "a command's consistency boundary is
 exactly what it read"). Whoever evaluates that check must see, in one order, every event that could match.
-Today that is one lock for the whole table: `pg_advisory_xact_lock(hashtext('graph_eventstore.append:<table>'))`
+Today that is one lock for the whole table: `pg_advisory_xact_lock(hashtext('causalog.append:<table>'))`
 (PG:1736, 2373, 2650).
 
 **F2. A missing parent is refused, and the closure is complete** (contract rule 1). A store that holds an event
@@ -699,7 +699,7 @@ caches; the Postgres profile stays.
 `docs/plans/2026-12-10-rebuild-todos.md` (wave 6, C01–C16; consolidated into `docs/plans/2026-12-11-rebuild-plan.md`);
 `origin/chore/effect-4.2.1:docs/architecture/effect-features.md` and `…/effect-4.2-changelog.md`;
 `../evaluation/2026-12-10-alchemy-domain-comparison.md` (§1.5, §4, C17–C20);
-under `packages/graph-eventstore/docs/`: `concepts/architecture-roadmap-2026-10.md`,
+under `packages/causalog/docs/`: `concepts/architecture-roadmap-2026-10.md`,
 `history/2026-10-15-sharded-projectors-and-projector-api-findings.md` (§1–3),
 `history/2026-10-28-alchemy-domain-serverless-mechanics.md`, `history/2026-10-28-tiered-event-storage.md`,
 `history/2026-09-26-subscription-conflation-design.md`, `history/2026-08-03-p2p-replication-streams-design.md`,

@@ -25,9 +25,9 @@ const manifestOf = (dir: string) =>
 describe("install", () => {
 	it("installs every peer dependency of the packages it installs", () => {
 		const names = installed(page)
-		expect(names).toContain("graph-eventstore")
+		expect(names).toContain("causalog")
 		expect(names).toContain("effect")
-		const ours = ["graph-eventstore", "graph-eventstore-api", "graph-eventstore-testing", "graph-eventstore-postgres"]
+		const ours = ["causalog", "api", "testing", "postgres"]
 		for (const dir of ours) {
 			const manifest = manifestOf(dir)
 			if (!names.includes(manifest.name)) continue

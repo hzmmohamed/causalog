@@ -148,8 +148,8 @@ is measured). `EventModule`, `use`, `defineModule` and `mergeModules` are the sh
 ```ts
 // Prototype composition helpers over today's EventRegistry (types are the point; runtime is minimal).
 import { Graph } from "effect"
-import { EventRegistry, backlinkTargets } from "graph-eventstore/src/EventRegistry.js"
-import type { GroupMetadata } from "graph-eventstore/src/EventRegistry.js"
+import { EventRegistry, backlinkTargets } from "causalog/src/EventRegistry.js"
+import type { GroupMetadata } from "causalog/src/EventRegistry.js"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyReg = EventRegistry<any, any>
@@ -218,7 +218,7 @@ export const own = <R extends AnyReg, const K extends keyof EventsOf<R> & string
 // The recommended shape: a module tracks what it owns apart from what it imports.
 // ---------------------------------------------------------------------------
 import type { Schema } from "effect"
-import type { CommutesOption, OptionalBacklink } from "graph-eventstore/src/EventRegistry.js"
+import type { CommutesOption, OptionalBacklink } from "causalog/src/EventRegistry.js"
 
 type Visible<Own, Imports> = keyof (Own & Imports) & string
 
@@ -311,7 +311,7 @@ export const mergeModules = <const Ms extends readonly AnyModule[]>(
 import { mkdirSync, writeFileSync, rmSync } from "node:fs"
 const [variant, Ns, Ds, out] = process.argv.slice(2)
 const N = +Ns, D = +Ds
-const LIB = "graph-eventstore/src"
+const LIB = "causalog/src"
 let seed = 42; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
 const choice = (a) => a[Math.floor(rnd() * a.length)]
 // ---- model: domain 0 is the identity-like root (6%), the rest share the remainder
@@ -414,10 +414,10 @@ that end on different tags (TS2345).
 ```ts
 // The shipping example on today's API: one registry, domains as groups.
 import { Effect, Schema as S, Stream } from "effect"
-import { CommandRegistry } from "graph-eventstore/src/CmdRegistry.js"
-import { EventRegistry } from "graph-eventstore/src/EventRegistry.js"
-import type { EventIdBrand } from "graph-eventstore/src/GraphNode.js"
-import { makeLineageEventFilter } from "graph-eventstore/src/LineageEventFilter.js"
+import { CommandRegistry } from "causalog/src/CmdRegistry.js"
+import { EventRegistry } from "causalog/src/EventRegistry.js"
+import type { EventIdBrand } from "causalog/src/GraphNode.js"
+import { makeLineageEventFilter } from "causalog/src/LineageEventFilter.js"
 
 export const registry = new EventRegistry()
 	.defineGroups({
@@ -481,9 +481,9 @@ export const scan = commands
 ```ts
 // The same example as modules (prototype types from compose.ts).
 import { Effect, Schema as S, Stream } from "effect"
-import { CommandRegistry } from "graph-eventstore/src/CmdRegistry.js"
-import type { EventIdBrand } from "graph-eventstore/src/GraphNode.js"
-import { makeLineageEventFilter } from "graph-eventstore/src/LineageEventFilter.js"
+import { CommandRegistry } from "causalog/src/CmdRegistry.js"
+import type { EventIdBrand } from "causalog/src/GraphNode.js"
+import { makeLineageEventFilter } from "causalog/src/LineageEventFilter.js"
 import { defineModule, mergeModules, use } from "../compose.js"
 
 // hr.ts

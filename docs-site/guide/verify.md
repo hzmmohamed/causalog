@@ -15,7 +15,7 @@ must run online).
 
 ## Checking it
 
-`Verify.model` (from `graph-eventstore-testing`) checks all of it on the memory store: every sequence of commands
+`Verify.model` (from `@causalog/testing`) checks all of it on the memory store: every sequence of commands
 up to a depth from a setup, with stale snapshots; pairs of replicas that each ran commands, merged; random walks;
 every query's order-independence; and the store's own laws. The setup is written as the commands a client runs:
 

@@ -1,6 +1,6 @@
 // Step 6 of the guide (docs-site/guide/serve.md): the model's Api, served over the memory store.
-import { Api, Http } from "graph-eventstore-api"
-import { Memory } from "graph-eventstore/memory"
+import { Api, Http } from "@causalog/api"
+import { Memory } from "causalog/memory"
 
 import { commands } from "./commands.ts"
 import { library } from "./events.ts"

@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 The sync members leave the store's core (T28, part 3) for three ports a store's layer provides beside it, moved without redesign: `SyncQueue` (`getPendingChains`, `recordSyncOutcome`), `SyncInbox` (`replicateFromRemote`, `insertReplicatedEvent`) and `SyncStatus` (`syncProgress`). `recordSyncOutcome(ids, { _tag: "Synced" })` replaces `markEventsSynced(ids)` (`SyncOutcome`'s one case in 0.1); `syncProgress()` replaces `localStats()`; `getPendingLocalEvents` is removed. The memory and SQLite layers provide all three ports; the Postgres layer provides `SyncInbox` and `SyncStatus`, and `SyncQueue` only with `trackPending: true`, so a program that needs the queue does not compile against a Postgres layer without it. `EventStoreReader` and `EventStoreWriter` lose the sync members with the core (the writer is `registry` and `append`). `PushScheduler` and `SyncWorker` need `SyncQueue` instead of `EventStore`, `SyncServerLive` needs `SyncInbox` too, and the `Replicator` needs `SyncInbox` instead of `EventStore`.

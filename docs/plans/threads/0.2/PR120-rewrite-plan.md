@@ -9,7 +9,7 @@
 **Wave:** 1 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR141](PR141-alias-table.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,7 +19,7 @@ This file is a complete brief for one pull request of milestone 0.2 (sync and ph
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- Ids are content addresses (`hashEvent`, `canonicalStringify` in `EventHash.ts`, exported from `graph-eventstore/store`); a backlink names a parent id, so a changed event changes every descendant's id.
+- Ids are content addresses (`hashEvent`, `canonicalStringify` in `EventHash.ts`, exported from `causalog/store`); a backlink names a parent id, so a changed event changes every descendant's id.
 - Reading a whole store in order: `Sequenced.readRange` (`StoreCapabilities.ts`, optional) or `query` with positions; appending a replicated event: `SyncInbox.insertReplicatedEvent` (re-hashes; `Replication.ts` `checkReplicated` `:67`).
 - Queries: `Queries.run` (`Queries.ts`); the model's queries are listed by `Model.make(…, { queries })` and the query registry (`QueryRegistry.ts`). `Deployment.ts:183` has `queryFingerprint(query)`.
 - Salts: `spec/event-id.md` §4.1: a rewrite that introduces salts derives each from `HMAC(rewriteKey, oldEventId)`; `effect/crypto` or WebCrypto's HMAC (check what `EventHash.ts` already uses).
@@ -50,10 +50,10 @@ The design is in `docs/architecture/evolution.md` §5 (read it whole) and `docs/
 
 **In:**
 
-- `packages/graph-eventstore/src/Rewrite.ts` (exported from `graph-eventstore/store`): `Rewrite.transform(name, { tags, map })` (a pure function from a decoded event to its new payload and backlinks, or unchanged), `Rewrite.plan(store, transform, { rewriteKey? })` → `{ events (parents-first), aliases: Map<old, new> }`, `Rewrite.apply(plan, target)` into an empty store, `Rewrite.verify(original, rewritten, plan, { queries })` → a report or a typed failure naming the first query and params that differ.
+- `packages/causalog/src/Rewrite.ts` (exported from `causalog/store`): `Rewrite.transform(name, { tags, map })` (a pure function from a decoded event to its new payload and backlinks, or unchanged), `Rewrite.plan(store, transform, { rewriteKey? })` → `{ events (parents-first), aliases: Map<old, new> }`, `Rewrite.apply(plan, target)` into an empty store, `Rewrite.verify(original, rewritten, plan, { queries })` → a report or a typed failure naming the first query and params that differ.
 - Descendants are rewritten even when their own payload does not change (their backlinks name new ids).
 - Deterministic: planning twice gives the same ids; salts from the rewrite key, never random.
-- A law in `graph-eventstore-testing` (`StoreLaws.rewrite` or `Rewrite` laws): over generated histories and a transform that changes one field, verify holds for queries that do not read the field, and fails (detected) for one that does.
+- A law in `@causalog/testing` (`StoreLaws.rewrite` or `Rewrite` laws): over generated histories and a transform that changes one field, verify holds for queries that do not read the field, and fails (detected) for one that does.
 
 **Out (other PRs or later milestones; do not start them):**
 
@@ -76,7 +76,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/Rewrite.ts` (new), `store.ts` (export), `packages/graph-eventstore-testing/src/laws/`, tests, API reports.
+`packages/causalog/src/Rewrite.ts` (new), `store.ts` (export), `packages/testing/src/laws/`, tests, API reports.
 
 ## Risks and defaults
 

@@ -11,7 +11,7 @@ placement ([`dynamic-placement.md`](dynamic-placement.md): conflict keys §2, cl
 §7); storage classes ([`storage-classes.md`](storage-classes.md)); domains and vocabulary
 (`../decisions/2026-12-domains-and-vocabulary.md`); identity and access (`../decisions/2026-12-identity-and-access.md`);
 the threat model ([`threat-model.md`](threat-model.md)); rules and Verify (the plan's V todos). The library's own history of the
-subject: `packages/graph-eventstore/docs/concepts/02-authorization.md` (superseded concept note),
+subject: `packages/causalog/docs/concepts/02-authorization.md` (superseded concept note),
 `docs/history/2026-08-06-identity-authz-pii-seams.md` (seams, the sync gate, keys as a later layer) and
 `docs/history/2026-10-28-authorization-as-path-queries.md` (the V-shaped probe; called "part four" below).
 
@@ -23,7 +23,7 @@ decided once the actor is known; section 5.2 lists what it expects to receive.
 `RL:<path>:<lines>`): read authorization as projected row-level security (`RL:packages/projections/src/access/`),
 the command stopgap (`RL:packages/commands/src/command-authorization.ts`), and the designs in its `docs/`.
 
-**Conventions.** Library line references are to `packages/graph-eventstore/src/` at commit `042faca` (`main`), with
+**Conventions.** Library line references are to `packages/causalog/src/` at commit `042faca` (`main`), with
 the short names of the rebuild todos: PG = `GraphEventStoreClientPostgres.ts`, SQ = `GraphEventStoreClientSqlite.ts`,
 KV = `GraphEventStoreClientKV.ts`, Mem = `GraphEventStoreClientMemory.ts`. External facts carry a URL and one of
 **(checked)**: the page was read on 2026-12-11, or **(memory)**: written from memory, not verified today.
@@ -446,7 +446,7 @@ consume what the authenticator can prove"). The shape below is the authenticatio
 canonical (`../decisions/2026-12-identity-and-access.md` item 6).
 
 ```ts
-import { Access, Actor, Relation, Permission } from "graph-eventstore"
+import { Access, Actor, Relation, Permission } from "causalog"
 
 export class CompanyActor extends Actor.Class<CompanyActor>()("CompanyActor", {
   account: S.optional(Id("AccountOpened")),  // 1: all principals absent means anonymous
@@ -1250,9 +1250,9 @@ Library (commit `042faca` unless a branch is named): `src/GraphEventStoreClientP
 :579-615, :812-863; `src/GraphEventStoreClientSqlite.ts` :79, :348-380, :481-485; `src/GraphEventStoreClientKV.ts`
 :120-125, :364-421; `src/GraphEventStoreClientMemory.ts` :90; `src/SyncServer.ts` :41-90, :596, :649, :789;
 `src/CommandBuilder.ts` :324-327, :622-722; `src/Commutativity.ts` :1-11; `docs/decisions/2026-12-contract-rules.md`;
-`packages/graph-eventstore/docs/concepts/02-authorization.md`;
-`packages/graph-eventstore/docs/history/2026-08-06-identity-authz-pii-seams.md` §0, §3, §4;
-`packages/graph-eventstore/docs/history/2026-10-28-authorization-as-path-queries.md`; `target-api.md`; `dynamic-placement.md` §2, §6,
+`packages/causalog/docs/concepts/02-authorization.md`;
+`packages/causalog/docs/history/2026-08-06-identity-authz-pii-seams.md` §0, §3, §4;
+`packages/causalog/docs/history/2026-10-28-authorization-as-path-queries.md`; `target-api.md`; `dynamic-placement.md` §2, §6,
 §7; `storage-classes.md` §4, §5; and
 `../plans/2026-12-10-rebuild-todos.md`. Line references into `src/GraphNode.ts` and the append path at PG:2705
 are quoted from the dynamic placement study and were not re-read.

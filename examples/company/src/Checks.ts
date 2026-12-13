@@ -2,9 +2,9 @@
  * What `Verify.model` checks the company with (`test/verify.test.ts`), and the model the demo's last step breaks
  * on purpose. Nothing here needs Node: the demo runs `Verify.model` in the browser, on the memory store.
  */
-import { Commands, Model, Rule } from "graph-eventstore"
+import { Commands, Model, Rule } from "causalog"
 import { Effect, Result } from "effect"
-import { Verify } from "graph-eventstore-testing"
+import { Verify } from "@causalog/testing"
 
 import { CasesAboutScan, company, Courier, makeOpenCase, openCases, queries } from "./Company.ts"
 import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ResolveCase, ScanPackage, ShiftStarted } from "./Company.ts"

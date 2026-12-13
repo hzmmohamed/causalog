@@ -1,4 +1,4 @@
-# Effect 4.1.2 → 4.2.1: what it changes for graph-eventstore
+# Effect 4.1.2 → 4.2.1: what it changes for causalog
 
 **Date:** 2026-12-10. **Branch:** `chore/effect-4.2.1` (upgrade commit `d925c89`).
 **Companion to:** [`effect-features.md`](effect-features.md) (the 4.1.1 review) and
@@ -8,7 +8,7 @@
 `@effect/vitest`, sections 4.1.2 to 4.2.1 (about 525 entries), and the installed sources of both versions, which
 sit side by side under `node_modules/.pnpm` and were diffed file by file. Paths: `E/` =
 `node_modules/.pnpm/effect@4.2.1/node_modules/effect/src/`, `PG/` = the same for `@effect/sql-pg` 4.2.1; library
-files are under `packages/graph-eventstore/src/`. PR numbers link to `github.com/Effect-TS/effect/pull/<n>`.
+files are under `packages/causalog/src/`. PR numbers link to `github.com/Effect-TS/effect/pull/<n>`.
 
 **How it was checked.** Every claim below was read in the 4.2.1 source. The whole suite was then run on 4.2.1
 against a local Postgres 18 (`postgis/postgis:18-3.6`, already on the machine) with `PROJECTOR_IT=1`:
@@ -85,7 +85,7 @@ it; **no action** = checked, does not touch us.
 | 4.2.0 | `acquiring` in `Pool.stats` / `PgClient.poolStats` | In-flight connection attempts, apart from waiting borrowers | A pool gauge next to the projector metrics. Pool exhaustion is the known silent failure of the projector hosts | **todo T39** scope note | Three numbers (`used`, `pending`, `acquiring`) tell exhaustion from a slow database |
 | 4.2.0 | `onInvalidRequest` on `RpcServer.make` ([#11282](https://github.com/Effect-TS/effect/pull/11282)) | Observes requests rejected before dispatch (unknown tag, bad payload or headers) | The host that serves `EventSyncRpcs` (`SyncRpc.ts:71`) | **todo T12** scope note | A phone sending a payload the hub cannot decode is invisible today |
 | 4.1.3 | Handlers may fail with their middleware's errors ([#10418](https://github.com/Effect-TS/effect/pull/10418)) | No need to repeat middleware errors in each RPC's `error` schema | `SyncRpc.ts:72-109`, `SyncRpcMiddleware.ts:33` | **todo T12** scope note | Removes duplication when the payloads are derived from `SyncProtocol.ts` |
-| 4.2.0 | `Effect.fn(name, { captureStackTrace: false })` ([#11082](https://github.com/Effect-TS/effect/pull/11082); `E/Effect.ts:25175`) | Skips the call-site stack capture, keeps the span | Per-event functions such as `graph_eventstore.cache_lookup` (PG:197) | **watch** | Worth it only if a profile shows stack capture; T05 removes the larger per-row costs first |
+| 4.2.0 | `Effect.fn(name, { captureStackTrace: false })` ([#11082](https://github.com/Effect-TS/effect/pull/11082); `E/Effect.ts:25175`) | Skips the call-site stack capture, keeps the span | Per-event functions such as `causalog.cache_lookup` (PG:197) | **watch** | Worth it only if a profile shows stack capture; T05 removes the larger per-row costs first |
 | 4.2.0 | `Semaphore.withPermitsTraced` (`E/Semaphore.ts:651`) | A span for the time spent waiting for permits | `projector/TieredSemaphore.ts`, the batch permits (T39) | **watch** | Would show connection-permit waits per projector |
 | 4.2.0, 4.2.1 | `Supervisor` and `FiberDiagnostics` (experimental; [#10149](https://github.com/Effect-TS/effect/pull/10149), [#11326](https://github.com/Effect-TS/effect/pull/11326)) | Observe fibre lifecycles; list live fibres and what they wait on | Diagnosing a stuck projector | **watch** | Experimental; a debugging tool, not a dependency |
 | 4.2.0 | `TestClock.stateUnsafe` | Read the pending test sleeps | Lease and backoff tests | **watch** | |
@@ -131,7 +131,7 @@ None that touch us. The breaking renames in this range are in modules the librar
 takes a `PathFilter` (4.2.0), `SchemaRepresentation.toCodeDocument` moved to `Codegen` (4.1.5), `Cookies.cookies`
 is an array (4.2.0), `Pool.Stats` literals need `acquiring` (4.2.0; we build none).
 
-One packaging point the upgrade exposes: `packages/graph-eventstore/package.json` declares the peer
+One packaging point the upgrade exposes: `packages/causalog/package.json` declares the peer
 `effect: ^4.0.0` while it depends on `@effect/sql-pg` 4.2.1 exactly. Once `sql.batch` is used (E02) the floor is
 4.2.0 in fact. **todo T47** scope note: set the peer range to what is tested.
 

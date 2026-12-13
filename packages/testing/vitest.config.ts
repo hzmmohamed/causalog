@@ -1,0 +1,23 @@
+import { fileURLToPath } from "node:url"
+import { defineConfig } from "vitest/config"
+
+// The tests load the core from its source, as the store packages' tests do: one copy of every core module,
+// so a class or a service tag is the same object in the suite, the store and the test. The modules the core's
+// entries do not export reach the suite through `src/internal/coreSource.ts`, by relative path.
+export default defineConfig({
+	resolve: {
+		dedupe: ["vitest", "@effect/vitest", "effect"],
+		alias: [
+			{ find: /^causalog$/, replacement: fileURLToPath(new URL("../causalog/src/index.ts", import.meta.url)) },
+			{ find: /^causalog\/internal$/, replacement: fileURLToPath(new URL("../causalog/src/internal/index.ts", import.meta.url)) },
+			{ find: /^causalog\/store$/, replacement: fileURLToPath(new URL("../causalog/src/store.ts", import.meta.url)) },
+			{ find: /^causalog\/memory$/, replacement: fileURLToPath(new URL("../causalog/src/memory.ts", import.meta.url)) },
+		],
+	},
+	test: {
+		globals: true,
+		environment: "node",
+		include: ["./src/test/*.test.ts", "./src/laws/*.test.ts"],
+		fileParallelism: false,
+	},
+})

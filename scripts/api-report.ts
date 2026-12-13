@@ -50,17 +50,17 @@ type Report = { pkg: string; file: string; text: string; count: number; perEntry
 
 /**
  * Per package, the source modules no entry point may export from (paths relative to the package).
- * graph-eventstore: sync and its ports, the replicator, the push scheduler, leases, the relational and
+ * causalog: sync and its ports, the replicator, the push scheduler, leases, the relational and
  * in-memory projectors and what only they use (DR-15, T43).
  */
 const UNPUBLISHED: Record<string, RegExp> = {
-	"graph-eventstore":
+	"causalog":
 		/^src\/(Sync[^/]*|Replicator|ReplicationStream|StreamState|PushScheduler|ProjectorLease|LeaseSession|ProjectorSetup|ProjectorTrace|RelationalProjector|InMemoryProjector|TransientError|EventChain|DisplayAlias|projector\/.*)\.ts$/,
 };
 
 /** Per package, the entry subpaths that are internal: listed, not budgeted, type-only exports of `UNPUBLISHED` allowed. */
 const INTERNAL: Record<string, ReadonlyArray<string>> = {
-	"graph-eventstore": ["./internal"],
+	"causalog": ["./internal"],
 };
 
 const posix = (p: string) => p.split(sep).join("/");

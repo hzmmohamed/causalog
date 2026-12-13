@@ -9,17 +9,17 @@
 **Wave:** 8 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
-What `Verify` says about convergence and rules under merge with in-memory replicas also holds when the replicas are a real hub and devices talking through `graph-eventstore-sync` with admission on: the same histories converge to the same answers, and each rule's `underMerge` classification is confirmed.
+What `Verify` says about convergence and rules under merge with in-memory replicas also holds when the replicas are a real hub and devices talking through `@causalog/sync` with admission on: the same histories converge to the same answers, and each rule's `underMerge` classification is confirmed.
 
 ## Context: what exists today
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- V07's replicas: `Replicas.make` (`packages/graph-eventstore-testing/src/laws/Replicas.ts:284`), `Replicas.converge` (`:602`), `Replicas.classify` (`:940`), `Replicas.checkUnderMerge` (`:990`), in-memory merging; `Verify.model`'s `replicas { count, branch, budget, schedules, steps, seed }` option (`Verify.ts:111`).
+- V07's replicas: `Replicas.make` (`packages/testing/src/laws/Replicas.ts:284`), `Replicas.converge` (`:602`), `Replicas.classify` (`:940`), `Replicas.checkUnderMerge` (`:990`), in-memory merging; `Verify.model`'s `replicas { count, branch, budget, schedules, steps, seed }` option (`Verify.ts:111`).
 - The real path: `Sync.hub` (PR137) with admission (PR140, PR145), the device worker (PR133) over `Hub.inProcess`, devices on the memory and key-value stores.
 - Admission may quarantine or refuse: the law's generated histories use `device`-class tags with permissive application functions, plus one case where a refusal is expected and the law accounts for it.
 
@@ -74,7 +74,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-testing/src/laws/Replicas.ts`, `Verify.ts`, tests; possibly `packages/graph-eventstore-sync` test helpers.
+`packages/testing/src/laws/Replicas.ts`, `Verify.ts`, tests; possibly `packages/sync` test helpers.
 
 ## Risks and defaults
 

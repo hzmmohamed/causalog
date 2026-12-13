@@ -2,7 +2,7 @@
 // over `OfflineCases`, the company with OpenCase decided offline: two desks each open a case about one scan, and
 // the merge breaks `OneOpenCasePerScan`.
 import { Effect, Result } from "effect"
-import type { Verify } from "graph-eventstore-testing"
+import type { Verify } from "@causalog/testing"
 import { describe, expect, it } from "vitest"
 
 import { OfflineCases, verify } from "../src/Checks.ts"

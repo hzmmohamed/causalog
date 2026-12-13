@@ -9,7 +9,7 @@
 **Wave:** 1 · **Size:** S (½ d)  
 **Unblocks:** [PR146](PR146-recorded-time.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -44,7 +44,7 @@ The design is in `docs/architecture/threat-model.md` §5 ("Clocks"): read it the
 
 **In:**
 
-- `packages/graph-eventstore/src/DeviceClock.ts`: `DeviceClock.layer({ offset })` (a `Clock` that adds a measured offset to the host clock), `DeviceClock.ntp({ query, every, maxRoundTrip })` (keeps the offset fresh from an NTP-like query the application supplies as an Effect returning a server time and round trip, so no UDP or network code lives in the core), and `DeviceClock.offset` (the current estimate, for diagnostics). Exported from the root only if a model author needs it; otherwise from `graph-eventstore/store` (follow DR-71: the store-side entry).
+- `packages/causalog/src/DeviceClock.ts`: `DeviceClock.layer({ offset })` (a `Clock` that adds a measured offset to the host clock), `DeviceClock.ntp({ query, every, maxRoundTrip })` (keeps the offset fresh from an NTP-like query the application supplies as an Effect returning a server time and round trip, so no UDP or network code lives in the core), and `DeviceClock.offset` (the current estimate, for diagnostics). Exported from the root only if a model author needs it; otherwise from `causalog/store` (follow DR-71: the store-side entry).
 - The offset estimate: midpoint of the round trip, rejecting samples over `maxRoundTrip`, median of the last N; documented.
 - Every non-sync `Date.now()`/`new Date()` in the command and append path replaced by `Clock`/`DateTime.now`.
 - Tests with `TestClock`: a layer with offset +90 s moves `DateTime.now` by 90 s; a sample with a large round trip is ignored.
@@ -56,7 +56,7 @@ The design is in `docs/architecture/threat-model.md` §5 ("Clocks"): read it the
 
 ## Done when
 
-- The tests above; `grep -rn "Date.now()" packages/graph-eventstore/src --include=*.ts | grep -v /test/` lists only sync-client lines left to PR133 (named in the PR body).
+- The tests above; `grep -rn "Date.now()" packages/causalog/src --include=*.ts | grep -v /test/` lists only sync-client lines left to PR133 (named in the PR body).
 - Plan: TM01's entry gains "code done in PR117; acceptance is OA-6".
 
 **Commands:**
@@ -70,12 +70,12 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/DeviceClock.ts` (new), its entry point export, the files whose `Date.now()` it replaces, `src/test/DeviceClock.test.ts`, API report.
+`packages/causalog/src/DeviceClock.ts` (new), its entry point export, the files whose `Date.now()` it replaces, `src/test/DeviceClock.test.ts`, API report.
 
 ## Risks and defaults
 
 - Default: the NTP query is a function the application supplies (no network code in core); record it.
-- If an entry-point budget (`api/budget.json`) is exceeded, put the module on `graph-eventstore/store`.
+- If an entry-point budget (`api/budget.json`) is exceeded, put the module on `causalog/store`.
 
 ## Working rules
 

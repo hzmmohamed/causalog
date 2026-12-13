@@ -9,7 +9,7 @@
 **Wave:** 6 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR145](PR145-admission-checks.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,10 +19,10 @@ Authorship is declared in the registry, filled by the command pipeline from the 
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- The registry already names actor backlinks: `Registry.define`'s `actor?: ReadonlyArray<string>` (`packages/graph-eventstore/src/RegistryDefine.ts:46`), stored as `actorBacklinks` (`EventRegistry.ts:311`, `:437`, validated at `:482`–`:485`). There is no `authoring` slot.
+- The registry already names actor backlinks: `Registry.define`'s `actor?: ReadonlyArray<string>` (`packages/causalog/src/RegistryDefine.ts:46`), stored as `actorBacklinks` (`EventRegistry.ts:311`, `:437`, validated at `:482`–`:485`). There is no `authoring` slot.
 - The command pipeline (`CommandBuilder.ts`) does not fill actor backlinks; handlers set them (the company example's handlers pass the courier's id).
 - The actor value (PR118) carries principal ids; the hub authenticates submissions through PR136's port.
-- The I05 entry's file references (`CommandBuilder.ts`, `DraftEventChain.ts`, `SyncServer.ts`) predate the API batch and T44b: the pipeline is `Command.ts`/`CommandBuilder.ts`, the draft chain `DraftEventChain.ts`, the hub `packages/graph-eventstore-sync/src/hub/SyncServer.ts`.
+- The I05 entry's file references (`CommandBuilder.ts`, `DraftEventChain.ts`, `SyncServer.ts`) predate the API batch and T44b: the pipeline is `Command.ts`/`CommandBuilder.ts`, the draft chain `DraftEventChain.ts`, the hub `packages/sync/src/hub/SyncServer.ts`.
 
 ### Builds on
 
@@ -61,7 +61,7 @@ The design is in `docs/architecture/authentication.md` §9.2 entry I05 (copied b
 
 ## Decisions that bind it
 
-- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `-auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
+- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - **DR-E** — Authoring classes per tag (`device` or `hub`). (`docs/decisions/2026-12-review-round-1.md` item 1; `docs/decisions/2026-12-identity-and-access.md` item 5)
 - **DR-D** — Authorization at command time, events are facts; actor backlinks role-named and only on acts. (`docs/decisions/2026-12-identity-and-access.md` items 1–4)
 - **DR-40** **(recommended, not yet accepted)** — Authentication names: `Authentication`, `Principals`, `CredentialStore`, `Identity`; "account" for the default principal (authentication OQ1). (`docs/decisions/README.md` DR-40 (recommended); [decision card](decision-card.md#dr-40-authentication-names-moved-from-04))
@@ -99,7 +99,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{RegistryDefine,EventRegistry,Registry,Command,CommandBuilder,DraftEventChain,DomainLint}.ts`, `packages/graph-eventstore-sync/src/hub/`, `examples/company/src/Company.ts`, tests and type tests, `docs/spec/sync-protocol.md` (the two refusal reasons).
+`packages/causalog/src/{RegistryDefine,EventRegistry,Registry,Command,CommandBuilder,DraftEventChain,DomainLint}.ts`, `packages/sync/src/hub/`, `examples/company/src/Company.ts`, tests and type tests, `docs/spec/sync-protocol.md` (the two refusal reasons).
 
 ## Risks and defaults
 

@@ -9,7 +9,7 @@
 **Wave:** 6 · **Size:** M+ (1½ d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -22,12 +22,12 @@ Checked against `origin/main` at `ff9ee07` (2026-12-13).
 - PR120's `Rewrite.plan`, `apply`, `verify` (memory).
 - `getById` (`EventStore.ts:304`, type `GetById<Reg>`); stores: memory, Postgres, SQLite, key-value (PR114).
 - The layout record: each store's layout meta (`StoreLayout { version, idFormat }`, `Migrations.ts:29`); a rewrite is recorded there with its transform's name (§5).
-- Devices sync through `graph-eventstore-sync` (`device/`), with PR133's outcomes; the handshake (PR113) can carry an alias-map version.
+- Devices sync through `@causalog/sync` (`device/`), with PR133's outcomes; the handshake (PR113) can carry an alias-map version.
 
 ### Builds on
 
 - **PR120** (RW02 (first half)): `Rewrite.plan`: a rewritten history, verified by re-hashing and the query law.
-- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `graph-eventstore-kv`.
+- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `@causalog/kv`.
 - **PR133** (T13): Sync device: backoff on retryable verdicts, honest idle, refused and quarantined chains, push selectors as data.
 
 ## Todos covered
@@ -82,7 +82,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{Rewrite,EventStore,EventStoreMemory}.ts`, the store packages, `packages/graph-eventstore-sync/src/{protocol,hub,device}/`, migrations, tests, `docs/spec/sync-protocol.md`.
+`packages/causalog/src/{Rewrite,EventStore,EventStoreMemory}.ts`, the store packages, `packages/sync/src/{protocol,hub,device}/`, migrations, tests, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

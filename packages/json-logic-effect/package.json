@@ -14,11 +14,11 @@
 	"author": "Hazem Fahmi",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/hzmmohamed/graph-eventstore.git",
+		"url": "git+https://github.com/hzmmohamed/causalog.git",
 		"directory": "packages/json-logic-effect"
 	},
-	"homepage": "https://github.com/hzmmohamed/graph-eventstore/tree/main/packages/json-logic-effect#readme",
-	"bugs": "https://github.com/hzmmohamed/graph-eventstore/issues",
+	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/json-logic-effect#readme",
+	"bugs": "https://github.com/hzmmohamed/causalog/issues",
 	"sideEffects": false,
 	"main": "./dist/index.cjs",
 	"module": "./dist/index.js",

@@ -7,7 +7,7 @@
 **Wave:** 1 · **Size:** S (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -26,7 +26,7 @@ handle: (input, chain, { answers }) =>
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- `handle`'s signature (`packages/graph-eventstore/src/Command.ts:186`–`:192`): `(input: InputType<In>, chain: DraftEventChain<Reg, {}, {}>, context: HandleContext<Reg, Q>) => …`; `HandleContext` (`Command.ts:119`) has only `readonly reads: MaterializedContext<Reg, Q>`. No `answers` exists (a grep finds only comments).
+- `handle`'s signature (`packages/causalog/src/Command.ts:186`–`:192`): `(input: InputType<In>, chain: DraftEventChain<Reg, {}, {}>, context: HandleContext<Reg, Q>) => …`; `HandleContext` (`Command.ts:119`) has only `readonly reads: MaterializedContext<Reg, Q>`. No `answers` exists (a grep finds only comments).
 - `requires: (input) => [PackageIsUnassigned.for({ pkg: input.package })]` (example: `examples/company/src/Company.ts:244`–`:256`); the list is read once with a stand-in input (DR-69). `Requirement.make(name, { over, holds, otherwise })` (`Requirement.ts:333`/`:346`/`:356`) where `over` is a `Query` and `holds: (answer, params) => boolean`.
 - Requirements are checked in `CommandBuilder.ts` (validation near `:597`, the context captured at `:509` with `store.captureContext`); the answers are computed there and dropped after `holds`.
 - The kit gives `Command`, `Requirement`, `Query` from `Model.kit(registry)` (`Model.ts:135`); `Commands.run(command, input)` at `Commands.ts:45`.
@@ -83,12 +83,12 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/Command.ts`, `CommandBuilder.ts`, `Requirement.ts` (only if the bound requirement must expose its name type), tests and type tests under `src/test/`, `examples/getting-started/`, `docs-site/guide/commands.md`, `api/graph-eventstore.api.md`.
+`packages/causalog/src/Command.ts`, `CommandBuilder.ts`, `Requirement.ts` (only if the bound requirement must expose its name type), tests and type tests under `src/test/`, `examples/getting-started/`, `docs-site/guide/commands.md`, `api/causalog.api.md`.
 
 ## Risks and defaults
 
 - Default: keyed by the requirement's name (the first argument of `Requirement.make`), as §4.2 writes it; record it.
-- Type cost: run `pnpm bench:types` (or `node packages/graph-eventstore/bench/types/run.mjs --quick` as CI does) and paste the before and after for the command fixtures.
+- Type cost: run `pnpm bench:types` (or `node packages/causalog/bench/types/run.mjs --quick` as CI does) and paste the before and after for the command fixtures.
 
 ## Working rules
 

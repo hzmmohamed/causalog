@@ -9,7 +9,7 @@
 **Wave:** 6 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -79,7 +79,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/{protocol,hub,device}/`, `packages/graph-eventstore/src/{EventDeletion,StoreErrors,EventStoreMemory}.ts`, the device stores, tests, `docs/spec/sync-protocol.md`.
+`packages/sync/src/{protocol,hub,device}/`, `packages/causalog/src/{EventDeletion,StoreErrors,EventStoreMemory}.ts`, the device stores, tests, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

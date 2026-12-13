@@ -9,7 +9,7 @@
 **Wave:** 6 · **Size:** S (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,7 +19,7 @@ The runtime benchmark suite gains the two 0.2 rows, with budgets: sync throughpu
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- The suite: `packages/graph-eventstore/bench/runtime/` (`run.ts`, `runs.ts`, `stores.ts`, `fixture.ts`, `budgets.ts`, `budgets.json`, `results.json`, `RESULTS.md`, `compare.ts`, `record.ts`); `pnpm bench:runtime`; `bench.yml` runs it nightly and on PRs (non-blocking, flags a regression over 20%); budgets are set with `node bench/runtime/record.ts --set-budgets`.
+- The suite: `packages/causalog/bench/runtime/` (`run.ts`, `runs.ts`, `stores.ts`, `fixture.ts`, `budgets.ts`, `budgets.json`, `results.json`, `RESULTS.md`, `compare.ts`, `record.ts`); `pnpm bench:runtime`; `bench.yml` runs it nightly and on PRs (non-blocking, flags a regression over 20%); budgets are set with `node bench/runtime/record.ts --set-budgets`.
 - The key-value store (PR114, PR123) and the device worker (PR133) over `Hub.inProcess` (PR128) or `Hub.rpc` over an in-process HTTP server.
 - `operations.md` §4: the budgets are starting points, revised with the first measurements.
 
@@ -74,11 +74,11 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/bench/runtime/*`, `.github/workflows/bench.yml` (if needed); the bench may import `graph-eventstore-kv` and `graph-eventstore-sync` as dev dependencies of `graph-eventstore` (workspace links, no download).
+`packages/causalog/bench/runtime/*`, `.github/workflows/bench.yml` (if needed); the bench may import `@causalog/kv` and `@causalog/sync` as dev dependencies of `causalog` (workspace links, no download).
 
 ## Risks and defaults
 
-- If importing the sync and key-value packages into `graph-eventstore`'s bench creates a cycle in the import-cycle check, put the two runs in `packages/graph-eventstore-sync/bench/` with the same runner; record it.
+- If importing the sync and key-value packages into `causalog`'s bench creates a cycle in the import-cycle check, put the two runs in `packages/sync/bench/` with the same runner; record it.
 
 ## Working rules
 

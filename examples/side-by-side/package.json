@@ -3,7 +3,7 @@
 	"private": true,
 	"version": "0.0.0",
 	"type": "module",
-	"description": "The library-loans domain written with Alchemy's domain package and with graph-eventstore, side by side (DOC02). Never published.",
+	"description": "The library-loans domain written with Alchemy's domain package and with causalog, side by side (DOC02). Never published.",
 	"license": "MIT",
 	"devDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
@@ -11,9 +11,9 @@
 		"@types/node": "^24.0.0",
 		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1",
-		"graph-eventstore": "workspace:*",
-		"graph-eventstore-api": "workspace:*",
-		"graph-eventstore-testing": "workspace:*",
+		"causalog": "workspace:*",
+		"@causalog/api": "workspace:*",
+		"@causalog/testing": "workspace:*",
 		"typescript": "^5.9.3",
 		"vitest": "^5.0.5"
 	},

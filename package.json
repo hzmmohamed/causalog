@@ -1,5 +1,5 @@
 {
-	"name": "graph-eventstore-monorepo",
+	"name": "causalog-monorepo",
 	"private": true,
 	"type": "module",
 	"packageManager": "pnpm@12.16.0",
@@ -22,8 +22,8 @@
 		"api-report:check": "node scripts/api-report.ts --check",
 		"error-catalogue": "node scripts/error-catalogue.ts",
 		"error-catalogue:check": "node scripts/error-catalogue.ts --check",
-		"bench:types": "node packages/graph-eventstore/bench/types/run.mjs",
-		"bench:runtime": "pnpm --filter graph-eventstore bench",
+		"bench:types": "node packages/causalog/bench/types/run.mjs",
+		"bench:runtime": "pnpm --filter causalog bench",
 		"docs:reference": "node scripts/docs-site.ts reference",
 		"docs:examples": "node scripts/docs-site.ts examples",
 		"docs:build": "node scripts/docs-site.ts reference && vitepress build docs-site",
@@ -32,8 +32,8 @@
 	"devDependencies": {
 		"@changesets/cli": "^3.1.0",
 		"@typescript/native-preview": "7.0.0-dev.20260707.2",
-		"graph-eventstore-postgres": "workspace:*",
-		"graph-eventstore-sqlite": "workspace:*",
+		"@causalog/postgres": "workspace:*",
+		"@causalog/sqlite": "workspace:*",
 		"oxlint": "^1.60.0",
 		"typescript": "^5.9.3",
 		"vitepress": "1.6.4"

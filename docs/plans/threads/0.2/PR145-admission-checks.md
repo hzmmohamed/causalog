@@ -9,7 +9,7 @@
 **Wave:** 7 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR148](PR148-sync-convergence.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -51,7 +51,7 @@ The design is in `docs/architecture/threat-model.md` §3 (the table; read it who
 
 - **DR-22** **(recommended, not yet accepted)** — The threat model and admission budgets (`docs/architecture/threat-model.md`, as amended in round 2); the budgets are options whose defaults are stated there (2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a device, 8 MB a request). (`docs/decisions/README.md` DR-22 (recommended); [decision card](decision-card.md#dr-22-the-threat-model-and-admission-budgets-todo-sec01))
 - **DR-26** — Admission judges an act's standing as of the device's last acknowledged sync; events outside it are quarantined, never dropped, until an authorized hub command accepts or rejects them. (`docs/decisions/README.md` DR-26 (decided 2026-12-11))
-- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `-auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
+- **DR-27** — The actor value, the `Authentication` port, actor-marked backlinks and the bearer-token adapter (I02, I03, I05, I06) are in 0.2, because admission needs an authenticated author; 0.2 publishes `@causalog/auth-oidc`. (`docs/decisions/README.md` DR-27 (decided 2026-12-11))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md` (domain, requirement and every other word used here).
 
 ## Scope
@@ -87,7 +87,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore-sync/src/hub/{Admission,SyncServer}.ts`, `packages/graph-eventstore/src/{RegistryDefine,EventRegistry,DomainLint}.ts`, tests, `docs/spec/sync-protocol.md`, `api/errors.md` (new reasons).
+`packages/sync/src/hub/{Admission,SyncServer}.ts`, `packages/causalog/src/{RegistryDefine,EventRegistry,DomainLint}.ts`, tests, `docs/spec/sync-protocol.md`, `api/errors.md` (new reasons).
 
 ## Risks and defaults
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The in-browser demo (design/demo/decision.md): a day at the Cairo East depot in eight guided steps, run on
-// graph-eventstore's memory store in this tab. The runtime (Effect, the library, the company model) is imported
+// causalog's memory store in this tab. The runtime (Effect, the library, the company model) is imported
 // when the page mounts, never during the docs' server render.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue"
 import { withBase } from "vitepress"
@@ -71,12 +71,12 @@ const card = computed(() => dayStep.value ?? verifyStep)
 const references: ReadonlyArray<{ text: string; link: string }> = [
 	{ text: "Event ids", link: "/reference/spec-event-id" },
 	{ text: "Event ids", link: "/reference/spec-event-id" },
-	{ text: "graph-eventstore", link: "/reference/graph-eventstore" },
-	{ text: "graph-eventstore", link: "/reference/graph-eventstore" },
-	{ text: "graph-eventstore-api", link: "/reference/graph-eventstore-api" },
+	{ text: "causalog", link: "/reference/causalog" },
+	{ text: "causalog", link: "/reference/causalog" },
+	{ text: "@causalog/api", link: "/reference/causalog-api" },
 	{ text: "Error catalogue", link: "/reference/errors" },
-	{ text: "graph-eventstore", link: "/reference/graph-eventstore" },
-	{ text: "graph-eventstore-testing", link: "/reference/graph-eventstore-testing" },
+	{ text: "causalog", link: "/reference/causalog" },
+	{ text: "@causalog/testing", link: "/reference/causalog-testing" },
 ]
 
 const surface = ref<Surface>("TypeScript")

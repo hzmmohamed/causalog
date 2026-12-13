@@ -9,7 +9,7 @@
 **Wave:** 5 · **Size:** M+ (1½ d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,16 +19,16 @@ A replicated chain of N events costs one lock acquisition, one parent lookup per
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- Today the hub's `persistChain` loops and calls `SyncInbox.insertReplicatedEvent` once per event; each store wraps each insert in its own transaction: Postgres `packages/graph-eventstore-postgres/src/SyncTables.ts:45` (`withTransaction` at `:119`, `ON CONFLICT (id) DO NOTHING` at `:114`), SQLite `packages/graph-eventstore-sqlite/src/SyncColumns.ts:48` (`withTransaction` at `:116`), memory `EventStoreMemory.ts:700`; key-value from PR114. A failure partway leaves a prefix stored.
-- `SyncInbox` (`packages/graph-eventstore/src/SyncPorts.ts:415`): `insertReplicatedEvent(event)`, `replicateFromRemote(eventId)`. The shared check is `checkReplicated` (`Replication.ts:67`).
+- Today the hub's `persistChain` loops and calls `SyncInbox.insertReplicatedEvent` once per event; each store wraps each insert in its own transaction: Postgres `packages/postgres/src/SyncTables.ts:45` (`withTransaction` at `:119`, `ON CONFLICT (id) DO NOTHING` at `:114`), SQLite `packages/sqlite/src/SyncColumns.ts:48` (`withTransaction` at `:116`), memory `EventStoreMemory.ts:700`; key-value from PR114. A failure partway leaves a prefix stored.
+- `SyncInbox` (`packages/causalog/src/SyncPorts.ts:415`): `insertReplicatedEvent(event)`, `replicateFromRemote(eventId)`. The shared check is `checkReplicated` (`Replication.ts:67`).
 - The append lock: Postgres serialises appends; `storage-classes.md` §2 measured 340–480 single-event commits a second against 24,000–32,000 in one transaction of 500.
 - Alchemy amendment: one transaction per chain on a per-execution pool; state the pool size a hub function needs.
 - The body's line numbers (`insertReplicatedEvent near 1730-1845`, `GraphEventStoreClient.ts`) predate T28/T44a; use the files above.
 
 ### Builds on
 
-- **PR132** (T44b): The workspace package `graph-eventstore-sync`; the legacy sync code goes.
-- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `graph-eventstore-kv`.
+- **PR132** (T44b): The workspace package `@causalog/sync`; the legacy sync code goes.
+- **PR114** (T31 (first half)): The key-value store, rebuilt on the 0.1 contract, as the package `@causalog/kv`.
 
 ## Todos covered
 
@@ -102,7 +102,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{SyncPorts,EventStoreMemory,Replication}.ts`, `packages/graph-eventstore-postgres/src/SyncTables.ts`, `packages/graph-eventstore-sqlite/src/SyncColumns.ts`, `packages/graph-eventstore-kv/src/`, `packages/graph-eventstore-sync/src/hub/SyncServer.ts`, conformance replication contract, tests.
+`packages/causalog/src/{SyncPorts,EventStoreMemory,Replication}.ts`, `packages/postgres/src/SyncTables.ts`, `packages/sqlite/src/SyncColumns.ts`, `packages/kv/src/`, `packages/sync/src/hub/SyncServer.ts`, conformance replication contract, tests.
 
 ## Risks and defaults
 

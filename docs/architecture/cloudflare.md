@@ -1,4 +1,4 @@
-# graph-eventstore on Cloudflare: Workers and Durable Objects
+# causalog on Cloudflare: Workers and Durable Objects
 
 **Date:** 2026-12-10. **Status:** investigation and proposal for the owner. No library code was changed.
 
@@ -12,7 +12,7 @@
 > L05 and L06. The plan ([`../plans/2026-12-11-rebuild-plan.md`](../plans/2026-12-11-rebuild-plan.md)) governs.
 
 **Read for this:** the library source, the installed packages under `node_modules`, the module map and analysis in
-this folder, and the design history (`packages/graph-eventstore/docs/history/`, notably
+this folder, and the design history (`packages/causalog/docs/history/`, notably
 `2026-10-28-alchemy-domain-serverless-mechanics.md`). Bundle sizes were measured with the installed esbuild.
 Nothing was installed or downloaded and nothing was run on Cloudflare.
 
@@ -20,7 +20,7 @@ Nothing was installed or downloaded and nothing was run on Cloudflare.
 the platform, not from documentation read for this report. Limits change; check each against current Cloudflare
 documentation before relying on it. Everything unmarked comes from code in this repository.
 
-Line references are into `packages/graph-eventstore/src/`; SQ and PG are the SQLite and Postgres store files.
+Line references are into `packages/causalog/src/`; SQ and PG are the SQLite and Postgres store files.
 
 ## Summary
 
@@ -287,7 +287,7 @@ notifier object. This is the bridge for a deployment that already has Postgres.
 | C03 | A `SqlClient` over Durable Object SQLite (adopt upstream if it exists) | M |
 | C04 | A synchronous commit for the SQLite store | L |
 | C05 | A normalised ancestors table (option) | M |
-| C06 | `graph-eventstore-do`: the scope store | L |
+| C06 | `@causalog/do`: the scope store | L |
 | C07 | Scope router and the `ScopeObject` class | XL |
 | C08 | WebSocket subscription bridge | M |
 | C09 | Keyed alarm scheduler | M |

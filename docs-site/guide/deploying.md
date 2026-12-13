@@ -16,15 +16,15 @@ Two paths to the same running `Api` over Postgres:
 ## With Alchemy: a Cloudflare Worker over Neon
 
 The example is the shipping company of
-[`examples/company`](https://github.com/hzmmohamed/graph-eventstore/tree/main/examples/company), the model the
+[`examples/company`](https://github.com/hzmmohamed/causalog/tree/main/examples/company), the model the
 [demo](/demo) runs; your model takes its place. Its packages, beside step 1's:
 
 ```sh
-npm install graph-eventstore-alchemy graph-eventstore-api graph-eventstore-postgres @effect/sql-pg pg
+npm install @causalog/alchemy @causalog/api @causalog/postgres @effect/sql-pg pg
 npm install -D alchemy@2.0.0-beta.88 @alchemy.run/cloudflare@2.0.0-beta.88 @effect/platform-node @cloudflare/workers-types
 ```
 
-Alchemy is a beta; `graph-eventstore-alchemy` names the exact version it supports as its peer, and is the only
+Alchemy is a beta; `@causalog/alchemy` names the exact version it supports as its peer, and is the only
 package that imports it. Nothing needs `wrangler`.
 
 ### The stack
@@ -117,5 +117,5 @@ server. With `GES_PG_URL` set, `deploying.test.ts` runs both commands against th
 over HTTP.
 
 What 0.1 does not have yet: a command line for this path. The pre-deploy gate is `Graph.check(model)` in
-`graph-eventstore-alchemy`, a plain function, but that package needs Alchemy installed; the `graph-eventstore`
+`@causalog/alchemy`, a plain function, but that package needs Alchemy installed; the `causalog`
 CLI (todo L16, release 0.3) will run the gate, the schema and the rest as four commands against any Postgres.

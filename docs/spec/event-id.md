@@ -6,7 +6,7 @@ R2B-03, R2B-08, R2B-15, R2B-16) before ID01 generates the vectors (decision regi
 that alters any id is a new format version, never an edit to this one.
 
 **Why it is written down.** Ids are stored forever, computed on phones, hubs and objects, and recomputed by every
-receiver. Today they are defined by what `packages/graph-eventstore/src/EventHash.ts` does
+receiver. Today they are defined by what `packages/causalog/src/EventHash.ts` does
 (`canonicalStringify`, `hashEvent`), pinned by golden tests. A second implementation, or a change in how Effect's
 `Schema` encodes a value, could fork ids silently. This document is the definition; the code and its test vectors
 follow it.
@@ -200,7 +200,7 @@ checks the canonical-form rules: strings NFC, no U+0000, no lone surrogate, `occ
 
 ## 8. Test vectors
 
-`packages/graph-eventstore/test-vectors/event-id-v1.json` (todo ID01) lists, for each case, the preimage, its
+`packages/causalog/test-vectors/event-id-v1.json` (todo ID01) lists, for each case, the preimage, its
 canonical bytes in hex and the id: every scalar kind; key ordering with non-ASCII keys; `null` against an absent
 member; numbers at the edges of `Number::toString` (`1e21`, `1e-7`, `-0`); an NFD input and its NFC form;
 optional and union backlinks; a personal field with a salt derived from a fixed test seed; a personal array

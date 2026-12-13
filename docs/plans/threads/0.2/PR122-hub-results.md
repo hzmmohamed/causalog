@@ -9,11 +9,11 @@
 **Wave:** 2 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR128](PR128-hub-client-port.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
-The hub answers a batch with one result per chain **in request order**, each carrying its `chainId` and per-event verdicts; a re-submitted chain is acknowledged, not rejected; a storage failure is a retryable result for that chain only, never a defect. In particular the real defect at `packages/graph-eventstore/src/SyncServer.ts:486` goes.
+The hub answers a batch with one result per chain **in request order**, each carrying its `chainId` and per-event verdicts; a re-submitted chain is acknowledged, not rejected; a storage failure is a retryable result for that chain only, never a defect. In particular the real defect at `packages/causalog/src/SyncServer.ts:486` goes.
 
 ## Context: what exists today
 
@@ -101,7 +101,7 @@ From `docs/plans/2026-12-10-rebuild-todos.md` (copied; the plan entry above and 
 
 - Tests: a batch of two chains where the second depends on the first and is listed first, with one rejected, acknowledges and rejects the right chains, in request order; a re-submitted chain ends synced, not parked; a store failure after persist (a `head.current` that fails once) yields a retryable result for that chain and results for the others, and no defect; a storage failure while checking an external backlink is retryable.
 - The v1 replay passes against the v2 hub; the spec is at v2.
-- `grep -n "Effect.die" packages/graph-eventstore/src/SyncServer.ts` finds nothing.
+- `grep -n "Effect.die" packages/causalog/src/SyncServer.ts` finds nothing.
 - Plan: "first half done in PR122" under T12.
 
 **Commands:**
@@ -115,7 +115,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{SyncServer,SyncProtocol,SyncPorts,SyncRpc,SyncRpcServer,SyncClient}.ts`, `src/test/{DistributedSync,SyncRpc,PushOnce}.test.ts`, `src/test/sync-traffic/`, `docs/spec/sync-protocol.md`.
+`packages/causalog/src/{SyncServer,SyncProtocol,SyncPorts,SyncRpc,SyncRpcServer,SyncClient}.ts`, `src/test/{DistributedSync,SyncRpc,PushOnce}.test.ts`, `src/test/sync-traffic/`, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

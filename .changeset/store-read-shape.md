@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 The store's read shape (T28, part 2). `query(filter, { decode, from, upTo, onUndecodable })` replaces `queryStream` and `queryEncodedStream` (`decode: false` returns each event as stored, an `EncodedEventNode`); `count(filter, { from, upTo })` replaces `queryCount`; `Sequenced.head` (`{ current, changes }`, the safe head: no event can still appear at or below it) replaces `getLatestSequenceNumber`, `subscribeToLatestSequence`, `safeFrontier` and `safeFrontierChanges`. On a live Postgres store the head is the live tracker's frontier (`current` scans now; `changes` follows the tracker); on memory, SQLite and a Postgres store without `live`, it is the highest sequence number. `head.changes` attaches when first pulled. `advisory` leaves the filter: a command declares a read advisory with `.query(fn, { advisory })` or `.require(key, requirement, map, { advisory })`, and `captureContext(filters, { advisory })` carries it to the conflict check (`CaptureOptions`); a read another declaration of the command pins stays pinned. Removed: `ReadOptions` (now `QueryOptions`), `LineageEventFilter.advisory`, `isPinned`, `pinnedFilters`. A query's deployment fingerprint no longer describes an advisory flag, so every query fingerprint changes once.

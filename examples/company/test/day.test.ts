@@ -1,8 +1,8 @@
 // The day of `src/Day.ts` on the memory store, through the in-process client of `CompanyApi`: every call but the
 // refused one appends, the refusal names its requirement, and the queries answer what the demo shows.
 import { DateTime, Effect, Result } from "effect"
-import { Queries } from "graph-eventstore"
-import { Memory } from "graph-eventstore/memory"
+import { Queries } from "causalog"
+import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
 import {

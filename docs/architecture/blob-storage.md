@@ -12,7 +12,7 @@ dependencies. Retention uses the storage classes' words (`retain`, `device: { re
 - This repository: `target-api.md`, `storage-classes.md`, `dynamic-placement.md`, `authorization.md`,
   `authentication.md`, `personal-data.md`, `threat-model.md`, `../decisions/2026-12-identity-and-access.md`,
   `../decisions/2026-12-contract-rules.md`, the design history under
-  `packages/graph-eventstore/docs/`, and `packages/graph-eventstore/src/EventHash.ts`.
+  `packages/causalog/docs/`, and `packages/causalog/src/EventHash.ts`.
 - RouteLab (private, read only): `packages/events/src/events.ts`, `apps/gql-api/src/objects.ts`,
   `packages/schematic`, and the plans named in section 2.
 - Alchemy at its latest release, **2.0.0-beta.88** (`npm view alchemy`: `latest`, modified 2026-12-03; tag
@@ -75,7 +75,7 @@ dependencies. Retention uses the storage classes' words (`retain`, `device: { re
 
 | Where | What it says | Status |
 |---|---|---|
-| `packages/graph-eventstore/docs/history/2026-08-06-ditto-comparison-and-hardening-roadmap.md:94-96` | Tier 1, item 6: "**Blob sidecar** (Ditto's attachments) — questionnaire photos/audio as content-addressed blobs referenced by hash from payloads, lazily fetched, independently evictable. Genuine missing feature." | **Proposed.** One sentence; the whole of the earlier design |
+| `packages/causalog/docs/history/2026-08-06-ditto-comparison-and-hardening-roadmap.md:94-96` | Tier 1, item 6: "**Blob sidecar** (Ditto's attachments) — questionnaire photos/audio as content-addressed blobs referenced by hash from payloads, lazily fetched, independently evictable. Genuine missing feature." | **Proposed.** One sentence; the whole of the earlier design |
 | `…/history/2026-08-07-sync-design-index.md:197` | "blob sidecar" in the list of open design items, next to eviction and key rotation | **Open**, never picked up |
 | `…/history/2026-08-06-identity-authz-pii-seams.md:77-181` (§2) and `:557-579` (the five laws) | Crypto-shredding under content addressing: commitments in the hash, values and salts in a "shreddable sidecar", keys never in payloads, wrapped-key records that sync like witnesses, erasure by destroying keys | **Designed, deferred.** `authentication.md` §3.3 keeps it as "a separate, later" piece. It is the model for sealed blobs (section 6.5) |
 | `…/history/2026-10-28-tiered-event-storage.md:76-85`, `:246`, `:299` | A `SegmentArchive` port (`put`, `get`, `list`) over S3 or R2 for sealed windows of events; "Alchemy binds it in the deployment (bucket + read/write binding), the store receives it as a Layer"; a point-in-time restore must not outlive the segments it references | **Designed** (todo SC09, "on evidence"). The same bucket and the same binding pattern serve blobs; the restore rule applies to them too |
@@ -113,7 +113,7 @@ the owner about blobs themselves.
 ### 3.1 The rule
 
 **A blob's identity is the SHA-256 of its bytes, in the same multihash and base32 form as an event id**
-(`packages/graph-eventstore/src/EventHash.ts:170-177`). The payload holds a reference; the event's id is the hash
+(`packages/causalog/src/EventHash.ts:170-177`). The payload holds a reference; the event's id is the hash
 of tag, payload, `occurredAt` and backlinks (`EventHash.ts:143-177`), so it covers the reference and, through
 it, the bytes. I confirm the brief's position, with five consequences.
 
@@ -192,7 +192,7 @@ the generated surfaces read. Optional and repeated blobs are ordinary schema: `S
 
 ```ts
 // shipping.ts — the courier's proof of delivery
-import { Blob, Domain } from "graph-eventstore"
+import { Blob, Domain } from "causalog"
 
 export const DeliveryPhoto = Blob.field({
   types: ["image/jpeg", "image/webp"],       // "image/*" also allowed
@@ -809,13 +809,13 @@ binding services the code yielded.
 
 ### 10.2 The blob store through Alchemy
 
-The library's Alchemy package (`graph-eventstore-alchemy`, the package of todos L01–L17) adds two layer
+The library's Alchemy package (`@causalog/alchemy`, the package of todos L01–L17) adds two layer
 factories and one helper, modelled on the code above:
 
 ```ts
 // alchemy.run.ts
 import * as Cloudflare from "@alchemy.run/cloudflare"
-import { GraphEventStore, ObjectHost, BlobStore } from "graph-eventstore-alchemy"
+import { GraphEventStore, ObjectHost, BlobStore } from "@causalog/alchemy"
 
 // The bucket is a resource. The helper supplies what the blob layer needs from it:
 // expiry of `uploads/` after a day, and CORS for direct browser uploads from the app's origins.
@@ -918,7 +918,7 @@ The bodies below are the detail; ids, milestones, dependencies and sizes are gov
 #### BL02. `Blob.Ref` and `Blob.field`
 
 - **Goal:** a payload and a command input can declare a blob field; the registry can list blob paths per tag.
-- **Files:** new `packages/graph-eventstore/src/Blob.ts` (`Ref`, `field`, `fieldsOf`, `kB`/`MB`, the error
+- **Files:** new `packages/causalog/src/Blob.ts` (`Ref`, `field`, `fieldsOf`, `kB`/`MB`, the error
   classes `BlobMissing`, `BlobTooLarge`, `BlobTypeNotAllowed`, `BlobUnavailable`, `BlobErased`, `BlobCorrupt`,
   `BlobStoreError`); `EventRegistry.ts` (collect blob paths when a tag is added; a sealed registry exposes them);
   `src/test/Blob.test.ts`, a `Blob.test.types.ts`.
@@ -997,7 +997,7 @@ The bodies below are the detail; ids, milestones, dependencies and sizes are gov
 #### BL07. The bucket driver
 
 - **Goal:** large blobs live in S3, R2 or any S3-compatible store, with presigning and multipart upload.
-- **Files:** new package `packages/graph-eventstore-s3/` (or `src/blob/Bucket.ts` until T44): an `ObjectBucket`
+- **Files:** new package `packages/s3/` (or `src/blob/Bucket.ts` until T44): an `ObjectBucket`
   interface (get, put, head, delete, list, copy, presign get and put, multipart) and an adapter for
   `@distilled.cloud/aws/s3`; the driver; tests against a local S3 emulator already used for development.
 - **In scope:** keys `blobs/<hash>` and `uploads/<id>`; the SHA-256 supplied on single-part puts; hashing on
@@ -1050,7 +1050,7 @@ The bodies below are the detail; ids, milestones, dependencies and sizes are gov
 
 - **Goal:** the blob store on React Native: files on disk, camera files adopted without copying into memory,
   uploads that survive the app going to the background.
-- **Files:** a new package `packages/graph-eventstore-expo/` (or RouteLab's `apps/observer` first, moved
+- **Files:** a new package `packages/expo/` (or RouteLab's `apps/observer` first, moved
   later): `ExpoBlobs.ts` over `expo-file-system`; streaming hash of a file; `Blob.file(uri)`; an uploader over
   `createUploadTask`.
 - **In scope:** conformance on a device or simulator run; free-space check before a put; `device.retain` eviction.
@@ -1107,7 +1107,7 @@ lifecycle from `retain`) and depends on BL07 and L04. What remains here, the `bl
 is part of L11. The text below is kept as L11's checklist.
 
 - **Goal:** a deployment declared with Alchemy hands a bucket resource to the blob store with no configuration.
-- **Files:** `packages/graph-eventstore-alchemy/Blobs.ts` (`BlobStore.r2(bucket)`, `BlobStore.s3(bucket)`,
+- **Files:** `packages/alchemy/Blobs.ts` (`BlobStore.r2(bucket)`, `BlobStore.s3(bucket)`,
   `BlobStore.bucketProps`), the `blobs` option of `GraphEventStore`; `examples/cloudflare/alchemy.run.ts`.
 - **In scope:** an adapter from `ReadWriteBucketClient` and from the S3 operation bindings to `ObjectBucket`,
   modelled on `packages/git/src/BlobStoreR2.ts` and `BlobStoreS3.ts`; the presign bindings; lifecycle and CORS

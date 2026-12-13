@@ -1,9 +1,9 @@
 ---
-"graph-eventstore": minor
-"graph-eventstore-postgres": minor
-"graph-eventstore-sqlite": minor
-"graph-eventstore-api": minor
-"graph-eventstore-testing": patch
+"causalog": minor
+"@causalog/postgres": minor
+"@causalog/sqlite": minor
+"@causalog/api": minor
+"@causalog/testing": patch
 ---
 
 A command runs with `Commands.run(command, input)`, and a result has one obvious list of ids (AE08, DR-72); no old spelling is kept (DR-15).

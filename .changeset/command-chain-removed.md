@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 ---
 
 `Command.make(name, { … })` is the only way to write a command (AE05, DR-68). No alias is kept (DR-15):

@@ -1,6 +1,6 @@
 // Step 5 of the guide (docs-site/guide/verify.md): the model, its rule, and what `Verify.model` checks.
 import { Effect } from "effect"
-import { Commands, Model, Rule } from "graph-eventstore"
+import { Commands, Model, Rule } from "causalog"
 
 import { BookAdded, commands, LoanBook, LoansOfBook, MemberRegistered, openLoans } from "./commands.ts"
 import { library } from "./events.ts"

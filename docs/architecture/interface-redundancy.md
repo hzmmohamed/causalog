@@ -1,11 +1,11 @@
-# graph-eventstore: what in the interfaces is unnecessary or redundant
+# causalog: what in the interfaces is unnecessary or redundant
 
 **Date:** 2026-12-10. **Status:** analysis for the owner; continues
 [`module-analysis.md`](module-analysis.md). No library code was changed.
 
 The first analysis asked where each module should live. This one asks a narrower question of each public
 interface: **which members, options, types and exports does it not need**, either because nothing uses them, or
-because they say something another member already says. Line references are into `packages/graph-eventstore/src/`.
+because they say something another member already says. Line references are into `packages/causalog/src/`.
 PG, SQ, KV, Mem and GESC are the four store files and `GraphEventStoreClient.ts`, as before.
 
 **Method.** (1) A script listed every exported declaration of every source module (825) and counted its uses in

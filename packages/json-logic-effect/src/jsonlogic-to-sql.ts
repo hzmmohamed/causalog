@@ -795,7 +795,7 @@ export interface PostgresWhereOptions {
 // by removing this overload: TS2345, "Index signature for type 'string' is
 // missing in type '[...]'"). The exported surface keeps the precise,
 // per-call-site `TypedRulesLogic<TData>` callers already rely on (test
-// suite, `LineageEventFilter` in graph-eventstore); the implementation
+// suite, `LineageEventFilter` in causalog); the implementation
 // below — which walks an already-parsed rule by `typeof`/`Array.isArray`/
 // `Object.keys`, not by a known operator set — only needs the general,
 // indexable `JsonLogicValue` shape.

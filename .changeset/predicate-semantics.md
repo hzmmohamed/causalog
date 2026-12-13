@@ -1,5 +1,5 @@
 ---
-"graph-eventstore": minor
+"causalog": minor
 "json-logic-effect": minor
 ---
 

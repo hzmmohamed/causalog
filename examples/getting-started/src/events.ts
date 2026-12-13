@@ -1,6 +1,6 @@
 // Step 2 of the guide (docs-site/guide/events.md): the events, one literal grouped by domain.
 import { Schema as S } from "effect"
-import { Registry } from "graph-eventstore"
+import { Registry } from "causalog"
 
 export const library = Registry.define({
 	Catalog: {

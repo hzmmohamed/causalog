@@ -7,7 +7,7 @@
 **Wave:** 1 · **Size:** M (1 d)  
 **Unblocks:** nothing in 0.2
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -17,7 +17,7 @@ A store refuses to delete an event that negates another (a revocation, a return,
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- `Prunable.deleteEvents(eventIds)` (`packages/graph-eventstore/src/StoreCapabilities.ts:118`) refuses the whole call with `EventDeletionRefused` for `PENDING` or `HAS_DESCENDANTS` (`DeletionRefusalReason`, `StoreErrors.ts:61`). The shared rules are in `EventDeletion.ts` (`refusalsOf` `:71`, `refusalOf` `:85`, `descendantsFirst` `:99`); the stores call them: memory (`EventStoreMemory.ts` near `:1000`), Postgres (`packages/graph-eventstore-postgres/src/SyncTables.ts:215`), SQLite (its sync columns file).
+- `Prunable.deleteEvents(eventIds)` (`packages/causalog/src/StoreCapabilities.ts:118`) refuses the whole call with `EventDeletionRefused` for `PENDING` or `HAS_DESCENDANTS` (`DeletionRefusalReason`, `StoreErrors.ts:61`). The shared rules are in `EventDeletion.ts` (`refusalsOf` `:71`, `refusalOf` `:85`, `descendantsFirst` `:99`); the stores call them: memory (`EventStoreMemory.ts` near `:1000`), Postgres (`packages/postgres/src/SyncTables.ts:215`), SQLite (its sync columns file).
 - A negating event is a **child** of its target (it backlinks it), so deleting the target alone is already refused (`HAS_DESCENDANTS`). The hole is the other direction: deleting the negating event while the target stays makes the target look live again.
 - Relations (`revokedBy`, A03) come in 0.4. Until then the plan says a store option lists negating tags.
 - Store options today: `LocalOnlyOptions { localOnlyTags? }` (`LocalOnly.ts:20`), resolved by `resolveLocalOnlyTags` (`:33`), which dies on a tag the registry lacks; follow that pattern.
@@ -47,7 +47,7 @@ The design is in this plan (the entry above) and `docs/architecture/threat-model
 
 - A store option `negatingTags?: ReadonlyArray<string>` beside `localOnlyTags` (one options type, e.g. `RetentionOptions`, accepted by `Memory.layer`, the Postgres and SQLite layers, and the key-value layer if PR114 has merged when you start); validated like `localOnlyTags` (an unknown tag is a defect at layer build).
 - A new refusal reason `NEGATES_HELD` in `DeletionRefusalReason`: deleting an event of a negating tag is refused while any event it backlinks is held and not in the same deletion. Shared logic in `EventDeletion.ts`; every store applies it.
-- The law in `packages/graph-eventstore-testing/src/laws/StoreLaws.ts`: `StoreLaws.pruning(registry, layer, plan, { negatingTags, check })`: over a generated history (`History.arbitrary`), for every deletable set the store accepts, a requirement-like check that refused before deletion still refuses after. Use a small fixture registry with a grant, a revocation backlinking it, and a check "granted and not revoked".
+- The law in `packages/testing/src/laws/StoreLaws.ts`: `StoreLaws.pruning(registry, layer, plan, { negatingTags, check })`: over a generated history (`History.arbitrary`), for every deletable set the store accepts, a requirement-like check that refused before deletion still refuses after. Use a small fixture registry with a grant, a revocation backlinking it, and a check "granted and not revoked".
 - The conformance suite's delete contract gains the `NEGATES_HELD` cases.
 - Docs: the option in the store READMEs; `api/errors.md` if refusal reasons appear there.
 
@@ -74,7 +74,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/EventDeletion.ts`, `StoreErrors.ts`, `LocalOnly.ts` (or a new `Retention.ts` beside it), `EventStoreMemory.ts`, `MemoryLayer.ts`, `packages/graph-eventstore-postgres/src/{SyncTables,Options,Layers}.ts`, `packages/graph-eventstore-sqlite/src/` (its deletion and options), `packages/graph-eventstore-testing/src/laws/StoreLaws.ts`, conformance delete contract, API reports.
+`packages/causalog/src/EventDeletion.ts`, `StoreErrors.ts`, `LocalOnly.ts` (or a new `Retention.ts` beside it), `EventStoreMemory.ts`, `MemoryLayer.ts`, `packages/postgres/src/{SyncTables,Options,Layers}.ts`, `packages/sqlite/src/` (its deletion and options), `packages/testing/src/laws/StoreLaws.ts`, conformance delete contract, API reports.
 
 ## Risks and defaults
 

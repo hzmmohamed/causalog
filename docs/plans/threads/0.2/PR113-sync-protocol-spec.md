@@ -9,7 +9,7 @@
 **Wave:** 1 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR122](PR122-hub-results.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,11 +19,11 @@ Write today's sync wire down as **version 1** of a normative spec, `docs/spec/sy
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- There is no spec and no version anywhere: `packages/graph-eventstore/src/SyncProtocol.ts` (358 lines) and `packages/graph-eventstore/src/SyncRpc.ts` (117 lines) have no version field; the only version-like signal is the RPC header `RPC_PROTOCOL_HEADER = "x-routelab-rpc"` with value `RPC_PROTOCOL_EFFECT4 = "effect4"` (`SyncRpc.ts:37`, `:40`).
+- There is no spec and no version anywhere: `packages/causalog/src/SyncProtocol.ts` (358 lines) and `packages/causalog/src/SyncRpc.ts` (117 lines) have no version field; the only version-like signal is the RPC header `RPC_PROTOCOL_HEADER = "x-routelab-rpc"` with value `RPC_PROTOCOL_EFFECT4 = "effect4"` (`SyncRpc.ts:37`, `:40`).
 - The RPC group is `EventSyncRpcs` (`SyncRpc.ts:79`) with four RPCs: `SubmitBatch` (payload `{ chains, deviceId, authzMetadata?, pendingEventCount?, lastSyncedAt? }`, success `SubmitBatchResponseSchema`, error `AuthorizationError | BatchTooLargeError`), `FetchEvent`, `FetchByFilter` (limit clamped 1..100 on decode), `IsProcessed`. Middleware `SyncAuthMiddleware` (`SyncRpcMiddleware.ts:40`) provides `CurrentUser { sub, email? }`.
-- Message schemas: `SubmitChainRequestSchema` (`SyncProtocol.ts:107`), `SubmitBatchRequestSchema` (`:139`), `ChainAckSchema { chainId, serverSequence, persistedAt, eventCount }` (`:160`), `ChainResultSchema` = `Ack | Error` (`:176`), `SubmitBatchResponseSchema { results, serverTime }` (`:196`); errors in `packages/graph-eventstore/src/SyncPorts.ts:40`–`:181` (`SyncErrorSchema`, nine errors); `EventChainSchema` and `PersistedEventSchema` in `packages/graph-eventstore/src/EventChain.ts`.
+- Message schemas: `SubmitChainRequestSchema` (`SyncProtocol.ts:107`), `SubmitBatchRequestSchema` (`:139`), `ChainAckSchema { chainId, serverSequence, persistedAt, eventCount }` (`:160`), `ChainResultSchema` = `Ack | Error` (`:176`), `SubmitBatchResponseSchema { results, serverTime }` (`:196`); errors in `packages/causalog/src/SyncPorts.ts:40`–`:181` (`SyncErrorSchema`, nine errors); `EventChainSchema` and `PersistedEventSchema` in `packages/causalog/src/EventChain.ts`.
 - Result pairing today: `SyncServer.processBatch` returns results in dependency order while `SyncClient.pushOnce` pairs `results[i]` with `batch[i]` (a known defect; PR122 fixes it). Write v1 as the wire **is**, and record the defect in the spec's "Known defects of version 1" list so PR122's bump is visible.
-- The registry fingerprint is `Registry.fingerprint(registry)` (`packages/graph-eventstore/src/Registry.ts:89`); per-tag revisions are `EventRegistry` definitions' `revision` (`EventRegistry.ts:308`); the id format version is `ID_FORMAT_VERSION = 1` (`Migrations.ts:26`).
+- The registry fingerprint is `Registry.fingerprint(registry)` (`packages/causalog/src/Registry.ts:89`); per-tag revisions are `EventRegistry` definitions' `revision` (`EventRegistry.ts:308`); the id format version is `ID_FORMAT_VERSION = 1` (`Migrations.ts:26`).
 - Sync code is outside every published entry point (DR-15, T43): a wire change here breaks no published API.
 
 ## Todos covered
@@ -52,8 +52,8 @@ The design is in `docs/architecture/evolution.md` §3 (read it whole; it is 17 l
 - `docs/spec/sync-protocol.md`: normative, in the style of `docs/spec/event-id.md`: transport (Effect RPC over HTTP, the header), the handshake, each RPC, each message schema with its JSON encoding (dates as ISO strings, ids as `EventIdSchema`, payloads as the encoded payload the id hashed), the error union, the pairing of results to chains, the version history table (v1 = today) and the support window.
 - A `Handshake` RPC in `EventSyncRpcs`: request `{ protocolVersion, registry: { fingerprint, revisions }, idFormat, origin? }`, response `{ protocolVersion, minimumVersion, hubInstance, serverTime }`; a version outside the window fails with `ProtocolTooOld { minimum }` or `ProtocolTooNew { maximum }` (new tagged errors in `SyncProtocol.ts`, added to the spec and the error catalogue if sync errors are catalogued). `PROTOCOL_VERSION = 1` and `MINIMUM_PROTOCOL_VERSION = 1` exported from `SyncProtocol.ts`.
 - Every other RPC carries the negotiated version (a header the middleware reads, `x-ges-protocol`) and is refused outside the window, so a device that skipped the handshake cannot slip through.
-- Recorded traffic: a fixture directory `packages/graph-eventstore/src/test/sync-traffic/v1/` of recorded request/response pairs (JSON) for each RPC, captured by a small test helper, and a test that replays every fixture of the previous version against the current hub and checks the responses decode. With one version, the test replays v1 against v1; it is the harness PR122 onward uses.
-- A fuzz test of the sync decoders with `fast-check` (already a dev dependency of `graph-eventstore`) generating malformed messages from the schemas: every one decodes to a typed error, none throws (`operations.md` §5).
+- Recorded traffic: a fixture directory `packages/causalog/src/test/sync-traffic/v1/` of recorded request/response pairs (JSON) for each RPC, captured by a small test helper, and a test that replays every fixture of the previous version against the current hub and checks the responses decode. With one version, the test replays v1 against v1; it is the harness PR122 onward uses.
+- A fuzz test of the sync decoders with `fast-check` (already a dev dependency of `causalog`) generating malformed messages from the schemas: every one decodes to a typed error, none throws (`operations.md` §5).
 
 **Out (other PRs or later milestones; do not start them):**
 
@@ -78,7 +78,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`docs/spec/sync-protocol.md` (new), `packages/graph-eventstore/src/SyncProtocol.ts`, `packages/graph-eventstore/src/SyncRpc.ts`, `packages/graph-eventstore/src/SyncRpcServer.ts`, `packages/graph-eventstore/src/SyncRpcMiddleware.ts`, `packages/graph-eventstore/src/SyncClient.ts` (send the header), `packages/graph-eventstore/src/test/SyncRpc.test.ts`, new `packages/graph-eventstore/src/test/SyncHandshake.test.ts`, `packages/graph-eventstore/src/test/sync-traffic/`.
+`docs/spec/sync-protocol.md` (new), `packages/causalog/src/SyncProtocol.ts`, `packages/causalog/src/SyncRpc.ts`, `packages/causalog/src/SyncRpcServer.ts`, `packages/causalog/src/SyncRpcMiddleware.ts`, `packages/causalog/src/SyncClient.ts` (send the header), `packages/causalog/src/test/SyncRpc.test.ts`, new `packages/causalog/src/test/SyncHandshake.test.ts`, `packages/causalog/src/test/sync-traffic/`.
 
 ## Risks and defaults
 

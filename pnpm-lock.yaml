@@ -194,18 +194,18 @@ importers:
 
   .:
     devDependencies:
+      '@causalog/postgres':
+        specifier: workspace:*
+        version: link:packages/postgres
+      '@causalog/sqlite':
+        specifier: workspace:*
+        version: link:packages/sqlite
       '@changesets/cli':
         specifier: ^3.1.0
         version: 3.1.0
       '@typescript/native-preview':
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
-      graph-eventstore-postgres:
-        specifier: workspace:*
-        version: link:packages/graph-eventstore-postgres
-      graph-eventstore-sqlite:
-        specifier: workspace:*
-        version: link:packages/graph-eventstore-sqlite
       oxlint:
         specifier: ^1.60.0
         version: 1.96.0
@@ -218,27 +218,27 @@ importers:
 
   examples/company:
     dependencies:
+      '@causalog/alchemy':
+        specifier: workspace:*
+        version: link:../../packages/alchemy
+      '@causalog/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@causalog/postgres':
+        specifier: workspace:*
+        version: link:../../packages/postgres
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@effect/sql-pg':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)
+      causalog:
+        specifier: workspace:*
+        version: link:../../packages/causalog
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore
-      graph-eventstore-alchemy:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-alchemy
-      graph-eventstore-api:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-api
-      graph-eventstore-postgres:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-postgres
-      graph-eventstore-testing:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-testing
       pg:
         specifier: ^8.16.3
         version: 8.23.1
@@ -270,37 +270,37 @@ importers:
 
   examples/getting-started:
     dependencies:
+      '@causalog/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@causalog/postgres':
+        specifier: workspace:*
+        version: link:../../packages/postgres
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
       '@effect/sql-pg':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)
+      causalog:
+        specifier: workspace:*
+        version: link:../../packages/causalog
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore
-      graph-eventstore-api:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-api
-      graph-eventstore-postgres:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-postgres
       pg:
         specifier: ^8.16.3
         version: 8.23.1
     devDependencies:
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
-      graph-eventstore-testing:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-testing
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -313,6 +313,12 @@ importers:
       '@alchemy.run/domain':
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@alchemy.run/cloudflare@2.0.0-beta.88(@cloudflare/workers-types@5.20261209.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.4)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+      '@causalog/api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../../packages/testing
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
@@ -322,18 +328,12 @@ importers:
       alchemy:
         specifier: 2.0.0-beta.88
         version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      causalog:
+        specifier: workspace:*
+        version: link:../../packages/causalog
       effect:
         specifier: 4.2.1
         version: 4.2.1
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore
-      graph-eventstore-api:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-api
-      graph-eventstore-testing:
-        specifier: workspace:*
-        version: link:../../packages/graph-eventstore-testing
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -341,11 +341,50 @@ importers:
         specifier: ^5.0.5
         version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/create-graph-eventstore:
+  packages/alchemy:
     devDependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 2.0.0-beta.88
+        version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261209.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.4)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))
+      '@causalog/api':
+        specifier: workspace:*
+        version: link:../api
+      '@causalog/postgres':
+        specifier: workspace:*
+        version: link:../postgres
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@cloudflare/workers-types':
+        specifier: ^5.20261209.1
+        version: 5.20261209.1
+      '@effect/language-service':
+        specifier: 0.87.5
+        version: 0.87.5
+      '@effect/sql-pg':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1)))
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      alchemy:
+        specifier: 2.0.0-beta.88
+        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      causalog:
+        specifier: workspace:*
+        version: link:../causalog
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
       tsup:
         specifier: ^8.5.0
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -356,7 +395,34 @@ importers:
         specifier: ^5.0.5
         version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/graph-eventstore:
+  packages/api:
+    devDependencies:
+      '@effect/language-service':
+        specifier: 0.87.5
+        version: 0.87.5
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      causalog:
+        specifier: workspace:*
+        version: link:../causalog
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/causalog:
     dependencies:
       '@noble/hashes':
         specifier: ^2.2.0
@@ -376,7 +442,7 @@ importers:
         version: 4.2.1(effect@4.2.1)
       '@effect/vitest':
         specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1)))
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -412,202 +478,13 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^5.0.5
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/graph-eventstore-alchemy:
-    devDependencies:
-      '@alchemy.run/cloudflare':
-        specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261209.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.4)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-      '@cloudflare/workers-types':
-        specifier: ^5.20261209.1
-        version: 5.20261209.1
-      '@effect/language-service':
-        specifier: 0.87.5
-        version: 0.87.5
-      '@effect/sql-pg':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.4
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      alchemy:
-        specifier: 2.0.0-beta.88
-        version: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../graph-eventstore
-      graph-eventstore-api:
-        specifier: workspace:*
-        version: link:../graph-eventstore-api
-      graph-eventstore-postgres:
-        specifier: workspace:*
-        version: link:../graph-eventstore-postgres
-      graph-eventstore-testing:
-        specifier: workspace:*
-        version: link:../graph-eventstore-testing
-      pg:
-        specifier: ^8.16.3
-        version: 8.23.1
-      tsup:
-        specifier: ^8.5.0
-        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.5
         version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
-  packages/graph-eventstore-api:
+  packages/create-causalog:
     devDependencies:
-      '@effect/language-service':
-        specifier: 0.87.5
-        version: 0.87.5
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../graph-eventstore
-      tsup:
-        specifier: ^8.5.0
-        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.5
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/graph-eventstore-postgres:
-    dependencies:
-      json-logic-effect:
-        specifier: workspace:^
-        version: link:../json-logic-effect
-    devDependencies:
-      '@effect/language-service':
-        specifier: 0.87.5
-        version: 0.87.5
-      '@effect/sql-pg':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      '@effect/sql-sqlite-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.4
-      '@types/pg':
-        specifier: ^8.23.1
-        version: 8.23.1
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      fast-check:
-        specifier: ^4.3.0
-        version: 4.10.2
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../graph-eventstore
-      graph-eventstore-sqlite:
-        specifier: workspace:*
-        version: link:../graph-eventstore-sqlite
-      graph-eventstore-testing:
-        specifier: workspace:*
-        version: link:../graph-eventstore-testing
-      pg:
-        specifier: ^8.16.3
-        version: 8.23.1
-      tsup:
-        specifier: ^8.5.0
-        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.5
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/graph-eventstore-sqlite:
-    dependencies:
-      json-logic-effect:
-        specifier: workspace:^
-        version: link:../json-logic-effect
-    devDependencies:
-      '@effect/language-service':
-        specifier: 0.87.5
-        version: 0.87.5
-      '@effect/sql-sqlite-node':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.4
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      fast-check:
-        specifier: ^4.3.0
-        version: 4.10.2
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../graph-eventstore
-      graph-eventstore-testing:
-        specifier: workspace:*
-        version: link:../graph-eventstore-testing
-      tsup:
-        specifier: ^8.5.0
-        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
-      typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
-      vitest:
-        specifier: ^5.0.5
-        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-
-  packages/graph-eventstore-testing:
-    dependencies:
-      fast-check:
-        specifier: ^4.3.0
-        version: 4.10.2
-    devDependencies:
-      '@effect/language-service':
-        specifier: 0.87.5
-        version: 0.87.5
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.4
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
-      graph-eventstore:
-        specifier: workspace:*
-        version: link:../graph-eventstore
       tsup:
         specifier: ^8.5.0
         version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
@@ -629,6 +506,129 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/postgres:
+    dependencies:
+      json-logic-effect:
+        specifier: workspace:^
+        version: link:../json-logic-effect
+    devDependencies:
+      '@causalog/sqlite':
+        specifier: workspace:*
+        version: link:../sqlite
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@effect/language-service':
+        specifier: 0.87.5
+        version: 0.87.5
+      '@effect/sql-pg':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
+      '@effect/sql-sqlite-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+      causalog:
+        specifier: workspace:*
+        version: link:../causalog
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.10.2
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/sqlite:
+    dependencies:
+      json-logic-effect:
+        specifier: workspace:^
+        version: link:../json-logic-effect
+    devDependencies:
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../testing
+      '@effect/language-service':
+        specifier: 0.87.5
+        version: 0.87.5
+      '@effect/sql-sqlite-node':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      causalog:
+        specifier: workspace:*
+        version: link:../causalog
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.10.2
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(postcss@8.5.34)(tsx@4.23.15)(typescript@5.9.3)(yaml@2.9.1)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/testing:
+    dependencies:
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.10.2
+    devDependencies:
+      '@effect/language-service':
+        specifier: 0.87.5
+        version: 0.87.5
+      '@effect/vitest':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      causalog:
+        specifier: workspace:*
+        version: link:../causalog
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -3593,11 +3593,40 @@ packages:
 
 snapshots:
 
+  '@alchemy.run/acme@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)':
+    dependencies:
+      '@distilled.cloud/acme': 1.0.0-rc.23(effect@4.2.1)
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      effect: 4.2.1
+
   '@alchemy.run/acme@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)':
     dependencies:
       '@distilled.cloud/acme': 1.0.0-rc.23(effect@4.2.1)
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
       effect: 4.2.1
+
+  '@alchemy.run/cloudflare-runtime@2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.1))(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@24.19.4)(effect@4.2.1)(rolldown@1.2.16)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))':
+    dependencies:
+      '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.1)
+      '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.25)(workerd@1.20261117.1)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.1)
+      '@puppeteer/browsers': 3.3.2(yauzl@3.4.0)
+      capnp-es: 0.0.17(typescript@5.9.3)
+      effect: 4.2.1
+      magic-string: 0.30.21
+      mime: 4.1.2
+      sharp: 0.35.6(@types/node@24.19.4)
+      unenv: 2.0.0-rc.25
+      workerd: 1.20261117.1
+      yauzl: 3.4.0
+    optionalDependencies:
+      '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.4.0)
+      rolldown: 1.2.16
+      vite: 8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1)
+    transitivePeerDependencies:
+      - '@types/node'
+      - proxy-agent
+      - typescript
 
   '@alchemy.run/cloudflare-runtime@2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.1))(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@24.19.4)(effect@4.2.1)(rolldown@1.2.16)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
@@ -3619,6 +3648,39 @@ snapshots:
       vite: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@types/node'
+      - proxy-agent
+      - typescript
+
+  '@alchemy.run/cloudflare@2.0.0-beta.88(@cloudflare/workers-types@5.20261209.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.4)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))':
+    dependencies:
+      '@alchemy.run/acme': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+      '@alchemy.run/cloudflare-runtime': 2.0.0-beta.88(@distilled.cloud/cloudflare@1.0.0-rc.23(effect@4.2.1))(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/node@24.19.4)(effect@4.2.1)(rolldown@1.2.16)(typescript@5.9.3)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))
+      '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+      '@alchemy.run/sql': 2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)
+      '@cloudflare/workers-types': 5.20261209.1
+      '@distilled.cloud/aws': 1.0.0-rc.23(effect@4.2.1)
+      '@distilled.cloud/aws4signer': 1.0.0-rc.23(effect@4.2.1)
+      '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.1)
+      '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
+      '@distilled.cloud/iceberg': 1.0.0-rc.23(effect@4.2.1)
+      '@effect/sql-d1': 4.2.1(effect@4.2.1)
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      effect: 4.2.1
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      rolldown: 1.2.16
+      tinyglobby: 0.2.17
+    optionalDependencies:
+      '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.4.0)
+      vite: 8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1)
+    transitivePeerDependencies:
+      - '@effect/sql-libsql'
+      - '@effect/sql-mysql2'
+      - '@effect/sql-pg'
+      - '@types/node'
+      - '@types/pg'
+      - mysql2
+      - pg
       - proxy-agent
       - typescript
 
@@ -3655,6 +3717,12 @@ snapshots:
       - proxy-agent
       - typescript
 
+  '@alchemy.run/docker@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)':
+    dependencies:
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      effect: 4.2.1
+      rolldown: 1.2.16
+
   '@alchemy.run/docker@2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)':
     dependencies:
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
@@ -3677,6 +3745,15 @@ snapshots:
       rolldown: 1.2.16
 
   '@alchemy.run/sigil@0.1.0-alpha.5': {}
+
+  '@alchemy.run/sql@2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)':
+    dependencies:
+      alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+      effect: 4.2.1
+    optionalDependencies:
+      '@effect/sql-pg': 4.2.1(effect@4.2.1)
+      '@types/pg': 8.23.1
+      pg: 8.23.1
 
   '@alchemy.run/sql@2.0.0-beta.88(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.23.1)':
     dependencies:
@@ -5035,6 +5112,26 @@ snapshots:
       - typescript
 
   acorn@8.19.0: {}
+
+  alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2):
+    dependencies:
+      '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.1)
+      '@alchemy.run/sigil': 0.1.0-alpha.5
+      capnweb: 0.12.0
+      effect: 4.2.1
+      fflate: 0.8.4
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      rolldown: 1.2.16
+      tinyglobby: 0.2.17
+      yaml: 2.9.1
+    optionalDependencies:
+      '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.4.0)
+      vite: 8.4.1(@types/node@24.19.4)(esbuild@0.27.7)(tsx@4.23.15)(yaml@2.9.1)
+      ws: 8.23.2
+    transitivePeerDependencies:
+      - '@types/react'
+      - react-devtools-core
 
   alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2):
     dependencies:

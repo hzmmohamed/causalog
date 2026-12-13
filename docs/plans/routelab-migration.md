@@ -58,7 +58,7 @@ milestone, against the library as it then is.
 | RL03 (A) | the 0.1 core (filters, chains, registry refusals, `group` → `domain`) | multi-filter reads become explicit `Filter.or`; `registry.eventId` is a free function; duplicate tags and bad backlinks fail at definition |
 | RL04 (B) | positions, capabilities, plain events (T27, T28, T29) | `x-required-event-seq` becomes the commit token header; `lastSequenceNumber` → `position`; store files and service names; the plain event type |
 | RL05 (C) | commands and requirements (T32–T35, Q04) | `userData` → request context; "invariants" → requirements; `execute` returns ids; the typed command registry |
-| RL06 (D) | the published packages (T43, T44a, T47) | imports from the published packages |
+| RL06 (D) | the published packages (T43, T44a, T47) | imports from the published packages (`causalog`, `@causalog/*`) |
 | RL07 (E) | 0.2 sync | the phone app on `-kv` and `-sync`; authoring classes and write relations declared on every device-emitted tag; protocol version in the handshake; the phone's existing key-value data translated by the migration tool into the 0.2 layout |
 | RL08 (F) | 0.3 materialisation | declared projectors as queries (Q08); drain and wake from the Alchemy Layers (L05b, L06), deleting the stack glue listed in `../architecture/alchemy-integration.md` §4.3; imperative projectors rewritten as queries, ordered by how often each is read |
 | RL09 (G) | 0.4 identity | the actor from the `Authentication` port with the bearer-token adapter for better-auth (I06); the policy compiled to row-level security (A10), with RouteLab's 13 classes from spike A12; personal fields for new tags; rewrites for chosen existing ones (DR-R3) |

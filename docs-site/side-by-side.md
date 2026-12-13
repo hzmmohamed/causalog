@@ -9,7 +9,7 @@ pageClass: side-by-side-page
 One small domain, a library lending books to members, written twice: with
 [Alchemy's domain package](https://alchemy.run/domain) (`@alchemy.run/domain` 2.0.0-beta.88) and with this
 library. Both versions live in the repository under
-[`examples/side-by-side/`](https://github.com/hzmmohamed/graph-eventstore/tree/main/examples/side-by-side).
+[`examples/side-by-side/`](https://github.com/hzmmohamed/causalog/tree/main/examples/side-by-side).
 CI type-checks both and runs their tests on every pull request (`pnpm typecheck`, `pnpm test`). The code below is
 pulled from those files, so the page shows exactly what is checked.
 
@@ -25,7 +25,7 @@ Two rules matter: **a book has at most one open loan**, and **a returned loan st
 
 ## How each one models it
 
-| | Alchemy's domain package | graph-eventstore |
+| | Alchemy's domain package | causalog |
 |---|---|---|
 | Unit of consistency | An aggregate instance (`Book`, `Member`) with a state, folded by `evolve` | None: every fact is an event in one DAG |
 | A loan | The book's state, `OnLoan`, under a `LoanId` the caller picks | A `BookLoaned` event; its id is its content hash |
@@ -46,9 +46,9 @@ Alchemy: ids and event classes
 </div>
 <div>
 
-graph-eventstore: the registry
+causalog: the registry
 
-<<< @/../examples/side-by-side/graph-eventstore/Library.ts#events{ts}
+<<< @/../examples/side-by-side/causalog/Library.ts#events{ts}
 
 </div>
 </div>
@@ -69,9 +69,9 @@ Alchemy: rejections, commands, aggregates and the lending decision
 </div>
 <div>
 
-graph-eventstore: queries, requirements and commands
+causalog: queries, requirements and commands
 
-<<< @/../examples/side-by-side/graph-eventstore/Library.ts#commands{ts}
+<<< @/../examples/side-by-side/causalog/Library.ts#commands{ts}
 
 </div>
 </div>
@@ -88,9 +88,9 @@ Alchemy: the model's rules and the Api (the `Book`'s transition is above)
 </div>
 <div>
 
-graph-eventstore: rules, the model and the Api
+causalog: rules, the model and the Api
 
-<<< @/../examples/side-by-side/graph-eventstore/Library.ts#model{ts}
+<<< @/../examples/side-by-side/causalog/Library.ts#model{ts}
 
 </div>
 </div>
@@ -107,9 +107,9 @@ Alchemy: `Verify.model` (type-checked, not run here)
 </div>
 <div>
 
-graph-eventstore: `Verify.model` (run in CI)
+causalog: `Verify.model` (run in CI)
 
-<<< @/../examples/side-by-side/graph-eventstore/Library.verify.test.ts#verify{ts}
+<<< @/../examples/side-by-side/causalog/Library.verify.test.ts#verify{ts}
 
 </div>
 </div>
@@ -129,7 +129,7 @@ graph-eventstore: `Verify.model` (run in CI)
 
 ### This library's report
 
-The report of `graph-eventstore/Library.verify.test.ts`, as printed:
+The report of `causalog/Library.verify.test.ts`, as printed:
 
 ```text
 Library: 4 commands, 2 queries, 3 rules; stores memory
@@ -192,7 +192,7 @@ Passed: every check was done and held.
 ## What each one checks
 
 **Alchemy's `Verify.model`**, as its documentation describes it (read for
-[`docs/evaluation/2026-12-10-alchemy-domain-comparison.md`](https://github.com/hzmmohamed/graph-eventstore/blob/main/docs/evaluation/2026-12-10-alchemy-domain-comparison.md)
+[`docs/evaluation/2026-12-10-alchemy-domain-comparison.md`](https://github.com/hzmmohamed/causalog/blob/main/docs/evaluation/2026-12-10-alchemy-domain-comparison.md)
 §1.3; not run here):
 
 - **Proves** an aggregate's `invariants` and `transitions`: it reads the source of `decide` and `evolve`,

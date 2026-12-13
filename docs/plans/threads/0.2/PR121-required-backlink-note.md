@@ -9,7 +9,7 @@
 **Wave:** 1 · **Size:** S (½ d)  
 **Unblocks:** [PR131](PR131-required-backlink.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 

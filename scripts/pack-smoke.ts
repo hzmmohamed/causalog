@@ -9,9 +9,9 @@
  * 2. Checks each packed manifest: no `workspace:` range left, not private, a LICENSE, and every `exports`
  *    target (both formats' code and types) present in the tarball.
  * 3. Installs the core and json-logic-effect tarballs, with `effect`, into a scratch project outside the
- *    workspace, copies the walkthrough (`packages/graph-eventstore/examples/library-loans.ts` and
+ *    workspace, copies the walkthrough (`packages/causalog/examples/library-loans.ts` and
  *    `examples/library/`) with its `../src/*.js` imports rewritten to the package's entries
- *    (`graph-eventstore`, `graph-eventstore/memory`), refuses a cast in it, type-checks it strictly against
+ *    (`causalog`, `causalog/memory`), refuses a cast in it, type-checks it strictly against
  *    the installed types, compiles and runs it: the core and the memory store, used as a consumer would.
  *
  * The scratch install takes `effect` and the core's dependencies from the registry (pnpm, `--prefer-offline`).
@@ -20,7 +20,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const keep = process.argv.includes("--keep");
@@ -55,7 +55,8 @@ for (const dir of packageDirs()) {
 	if (pkg.private) continue;
 	console.log(`\n== ${pkg.name}@${pkg.version}`);
 	run("pnpm", ["pack", "--pack-destination", tarballs], dir, true);
-	const tgz = readdirSync(tarballs).find((f) => f.startsWith(`${pkg.name}-${pkg.version}`) && f.endsWith(".tgz"));
+	// A scoped name packs as `<scope>-<name>-<version>.tgz` (`@causalog/postgres` → `causalog-postgres-0.1.0.tgz`).
+	const tgz = readdirSync(tarballs).find((f) => f === `${pkg.name.replace(/^@/, "").replace("/", "-")}-${pkg.version}.tgz`);
 	if (!tgz) {
 		failures.push(`${pkg.name}: pnpm pack wrote no tarball`);
 		continue;
@@ -93,13 +94,13 @@ for (const dir of packageDirs()) {
 
 // 3. A scratch project outside the workspace: the core and the memory store, by package name.
 console.log("\n== scratch project: the walkthrough against the packed core");
-const core = packed.get("graph-eventstore");
+const core = packed.get("causalog");
 const jsonLogic = packed.get("json-logic-effect");
 if (!core || !jsonLogic) failures.push("the core or json-logic-effect was not packed");
 else {
 	const app = join(work, "app");
 	mkdirSync(join(app, "src", "library"), { recursive: true });
-	const coreDev = (JSON.parse(readFileSync(join(root, "packages", "graph-eventstore", "package.json"), "utf8")) as {
+	const coreDev = (JSON.parse(readFileSync(join(root, "packages", "causalog", "package.json"), "utf8")) as {
 		devDependencies: Record<string, string>;
 	}).devDependencies;
 	writeFileSync(
@@ -109,7 +110,7 @@ else {
 				name: "pack-smoke-app",
 				private: true,
 				type: "module",
-				dependencies: { effect: coreDev["effect"], "graph-eventstore": `file:${core}`, "json-logic-effect": `file:${jsonLogic}` },
+				dependencies: { effect: coreDev["effect"], "causalog": `file:${core}`, "json-logic-effect": `file:${jsonLogic}` },
 				// The walkthrough reads `process.exitCode`.
 				devDependencies: { "@types/node": coreDev["@types/node"] },
 			},
@@ -121,18 +122,18 @@ else {
 	writeFileSync(join(app, "pnpm-workspace.yaml"), `overrides:\n  json-logic-effect: "file:${jsonLogic}"\n`);
 
 	// The walkthrough, its imports of the core's source rewritten to the package's entries.
-	const examples = join(root, "packages", "graph-eventstore", "examples");
+	const examples = join(root, "packages", "causalog", "examples");
 	// Each name's entry, from the API report: the root, `./store` (AE10) or `./memory`.
 	const entryOf = new Map<string, string>();
 	{
 		let section: string | undefined;
-		for (const line of readFileSync(join(root, "api", "graph-eventstore.api.md"), "utf8").split("\n")) {
+		for (const line of readFileSync(join(root, "api", "causalog.api.md"), "utf8").split("\n")) {
 			const heading = /^## `(\.[^`]*)`/.exec(line);
 			if (heading) section = heading[1];
 			else if (line.startsWith("## ")) section = undefined;
 			const row = /^\| `([^`]+)` \|/.exec(line);
 			if (row && section !== undefined && section !== "./internal")
-				entryOf.set(row[1]!, section === "." ? "graph-eventstore" : `graph-eventstore/${section.slice(2)}`);
+				entryOf.set(row[1]!, section === "." ? "causalog" : `causalog/${section.slice(2)}`);
 		}
 	}
 	const rewrite = (source: string, file: string): string => {
@@ -193,16 +194,16 @@ else {
 		const storeCheck = [
 			`const { createRequire } = await import("node:module")`,
 			`const require = createRequire(import.meta.url)`,
-			`const esm = await import("graph-eventstore/store")`,
-			`const cjs = require("graph-eventstore/store")`,
+			`const esm = await import("causalog/store")`,
+			`const cjs = require("causalog/store")`,
 			`for (const [format, m] of [["ESM", esm], ["CJS", cjs]])`,
-			`  if (typeof m.DraftEventChain?.create !== "function" || typeof m.EventStoreReader !== "function") throw new Error(format + ": graph-eventstore/store lacks the store contract")`,
-			`if ("EventStore" in esm || "EventStore" in cjs) throw new Error("graph-eventstore/store re-exports the root's EventStore")`,
+			`  if (typeof m.DraftEventChain?.create !== "function" || typeof m.EventStoreReader !== "function") throw new Error(format + ": causalog/store lacks the store contract")`,
+			`if ("EventStore" in esm || "EventStore" in cjs) throw new Error("causalog/store re-exports the root's EventStore")`,
 			`console.log(Object.keys(esm).length + " ESM and " + Object.keys(cjs).length + " CJS exports")`,
 		].join("\n");
 		writeFileSync(join(app, "store-check.mjs"), storeCheck);
 		const storeOutput = run(process.execPath, [join(app, "store-check.mjs")], app);
-		console.log(`  graph-eventstore/store imports in ESM and CJS: ${storeOutput.trim()}`);
+		console.log(`  causalog/store imports in ESM and CJS: ${storeOutput.trim()}`);
 	} catch (e) {
 		failures.push(`scratch project: ${(e as { stderr?: string; stdout?: string }).stdout ?? ""}${(e as { stderr?: string }).stderr ?? String(e)}`);
 	}
@@ -214,4 +215,4 @@ if (failures.length > 0) {
 	console.error(`\npack-smoke: failed\n${failures.map((f) => `  - ${f}`).join("\n")}`);
 	process.exit(1);
 }
-console.log(`\npack-smoke: ok (${packed.size} packages: ${[...packed.keys()].map((n) => basename(n)).join(", ")})`);
+console.log(`\npack-smoke: ok (${packed.size} packages: ${[...packed.keys()].join(", ")})`);

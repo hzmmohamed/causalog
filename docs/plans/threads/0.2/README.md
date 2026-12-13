@@ -13,7 +13,7 @@ One file per pull request of milestone 0.2, sync and phones (the section "Milest
 1. Launch each PR as its own top-level thread in `~/work/oss/graph-eventstore`, with a prompt that names its file (for example: "Carry out `docs/plans/threads/0.2/PR114-kv-store-package.md`.") and states the merge rule for that run (the files deliberately say nothing about merging).
 2. A PR may start as soon as **every PR it depends on has merged into `main`** and **every decision in the box at its top is accepted** (OA-6). The waves below are the earliest round in which each PR can start; do not wait for a whole wave to finish.
 3. **Ready now** (no dependency, no pending decision): [PR114](PR114-kv-store-package.md), [PR115](PR115-negating-events-kept.md), [PR116](PR116-handle-answers.md), [PR119](PR119-watch.md). Decision-free further down: [PR123](PR123-kv-sync-ports.md), [PR124](PR124-kv-positions.md), [PR126](PR126-cli.md), [PR127](PR127-atom.md), [PR129](PR129-kv-migration.md), [PR130](PR130-offline-guide.md). Everything else waits on OA-6; the sync track waits on DR-21 from its first PR (PR113), so DR-21 is the decision to accept first.
-4. **PR132 moves the sync code** into `packages/graph-eventstore-sync`. Every PR that touches sync after it depends on it; PR113, PR122 and PR128 work in `packages/graph-eventstore/src` before it. PRs that change every store (PR115, PR125, PR131, PR133, PR135, PR140) touch the same store files: whichever lands second rebases.
+4. **PR132 moves the sync code** into `packages/sync`. Every PR that touches sync after it depends on it; PR113, PR122 and PR128 work in `packages/causalog/src` before it. PRs that change every store (PR115, PR125, PR131, PR133, PR135, PR140) touch the same store files: whichever lands second rebases.
 5. Each thread ends with a status line, the PR URL, the head SHA and the state of its checks; its PR sets its own row of the progress table below. Parallel PRs edit neighbouring rows, so a PR opened earlier may conflict on that table after another merges: rebase it and keep both rows.
 
 ## Owner actions
@@ -21,7 +21,7 @@ One file per pull request of milestone 0.2, sync and phones (the section "Milest
 | Id | What | Before |
 |---|---|---|
 | OA-6 | Accept (or amend) the pending 0.2 decisions in one pass: DR-20, DR-21, DR-22, DR-23, DR-24, DR-25, DR-40 ([decision card](decision-card.md)). This is the plan's todos **EV01**, **RW01**, **SEC01** and TM01's acceptance. Record it in `docs/decisions/README.md` (status `decided <date>`) and mark the four todos done in the plan | any PR with a pending-decision box (see the card's "Blocks" column) |
-| OA-2 | (from 0.1) The npm names of `release.md` §4 already include `-kv`, `-sync`, `-atom` and `-auth-oidc`, the four packages 0.2 adds | publishing them (PR93's workflow), not these PRs |
+| OA-2 | (from 0.1) The npm names of `release.md` §4 already include `@causalog/kv`, `@causalog/sync`, `@causalog/atom` and `@causalog/auth-oidc`, the four packages 0.2 adds | publishing them (PR93's workflow), not these PRs |
 
 Which briefs each pending decision blocks (directly or through a dependency):
 

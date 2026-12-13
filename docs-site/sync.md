@@ -15,8 +15,8 @@ coordinated instead. The running example is the shipping company of the [demo](/
 `Verify`, which checks rules under merge with replicas simulated in memory. **Sync between devices and the hub,
 phones, admission and quarantine are 0.2**; copies cut at horizons are later. Each section below says which
 applies, and the [table at the end](#what-ships-when) lists them. Design sources are in the repository's
-[`docs/decisions/`](https://github.com/hzmmohamed/graph-eventstore/tree/main/docs/decisions) and
-[`docs/architecture/`](https://github.com/hzmmohamed/graph-eventstore/tree/main/docs/architecture).
+[`docs/decisions/`](https://github.com/hzmmohamed/causalog/tree/main/docs/decisions) and
+[`docs/architecture/`](https://github.com/hzmmohamed/causalog/tree/main/docs/architecture).
 :::
 
 [[toc]]
@@ -50,7 +50,7 @@ the store's rule is never relaxed for it.
 form, re-hashes the event, refuses a missing parent and derives the ancestor closure itself, never taking it from
 the sender. It sits behind the package's `internal` entry point, and `Verify` uses it to check convergence: it runs commands on simulated replicas, moves events between them
 in random orders (parents first, children first, shuffled) under a partition, heals, and fails if the replicas do
-not end with the same events (`graph-eventstore-testing`, `laws/Replicas.ts`). The network protocol that does this
+not end with the same events (`@causalog/testing`, `laws/Replicas.ts`). The network protocol that does this
 between real devices is 0.2.
 
 ## What a merge can still break
@@ -145,7 +145,7 @@ coordination would have done instead. The run fails on a **contradiction**:
 The company declares `OneOpenCasePerScan` as `underMerge: "needsCoordination"` and `OpenCase` as `offline: false`, so it passes. The
 demo's last step builds `OfflineCases`, the same model with `OpenCase` offline and the rule declared `underMerge: "holds"`,
 and `Verify` fails with the two-desk counterexample above
-([`examples/company/src/Checks.ts`](https://github.com/hzmmohamed/graph-eventstore/blob/main/examples/company/src/Checks.ts)).
+([`examples/company/src/Checks.ts`](https://github.com/hzmmohamed/causalog/blob/main/examples/company/src/Checks.ts)).
 
 **Conflicts are rule violations, not locks.** Nothing in the library locks an entity while a phone is offline.
 Where a model lets a command run offline, a conflict is a state of the merged history that the rule's query can
@@ -282,18 +282,18 @@ from the access policy (A06). The `Actor` value and authentication that admissio
 | Placement: which unit is authority for which conflict keys, derived from commands | later, on evidence (`dynamic-placement.md`) |
 
 Todo ids refer to the repository's
-[rebuild plan](https://github.com/hzmmohamed/graph-eventstore/blob/main/docs/plans/2026-12-11-rebuild-plan.md).
+[rebuild plan](https://github.com/hzmmohamed/causalog/blob/main/docs/plans/2026-12-11-rebuild-plan.md).
 
 ## Where to read more
 
 - [Event sourcing from first principles](/first-principles): requirements, the append check, and the comparison
   with aggregates and dynamic consistency boundaries.
 - [The demo](/demo): its last step is the two-desk counterexample, found by `Verify` in your browser.
-- Reference: [`graph-eventstore`](/reference/graph-eventstore),
-  [`graph-eventstore-testing`](/reference/graph-eventstore-testing) (`Verify`), the
+- Reference: [`causalog`](/reference/causalog),
+  [`@causalog/testing`](/reference/causalog-testing) (`Verify`), the
   [event id specification](/reference/spec-event-id) and the [error catalogue](/reference/errors).
 - Design, in the repository:
-  [decisions](https://github.com/hzmmohamed/graph-eventstore/tree/main/docs/decisions) (identity and access, review
+  [decisions](https://github.com/hzmmohamed/causalog/tree/main/docs/decisions) (identity and access, review
   rounds 1 and 2, contract rules) and
-  [architecture](https://github.com/hzmmohamed/graph-eventstore/tree/main/docs/architecture) (dynamic placement,
+  [architecture](https://github.com/hzmmohamed/causalog/tree/main/docs/architecture) (dynamic placement,
   the deployment design space, authorization, authentication, the threat model).

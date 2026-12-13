@@ -8,4 +8,4 @@ build
 docs-site/reference/
 docs-site/.vitepress/dist/
 docs-site/.vitepress/cache/
-packages/graph-eventstore/examples/docs/
+packages/causalog/examples/docs/

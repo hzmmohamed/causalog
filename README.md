@@ -1,4 +1,4 @@
-# graph-eventstore
+# causalog
 
 Entity-less event sourcing over a graph event store: content-addressed events
 linked by typed backlinks into a DAG, commands that check requirements over
@@ -7,7 +7,7 @@ stores. Built with [Effect](https://effect.website).
 
 ```ts
 import { Schema as S } from "effect"
-import { Model, Registry } from "graph-eventstore"
+import { Model, Registry } from "causalog"
 
 const events = Registry.define({
 	Shipping: {
@@ -28,17 +28,17 @@ The whole example, with queries, requirements, rules and its Api, is
 
 Extracted from the RouteLab monorepo on 2026-12-10 to be developed in the open.
 
-**[Try the in-browser demo](https://hzmmohamed.github.io/graph-eventstore/demo)**: a day at a shipping company's
+**[Try the in-browser demo](https://hzmmohamed.github.io/causalog/demo)**: a day at a shipping company's
 depot, run in your browser on the memory store, ending with Verify breaking a rule on purpose. The
-[docs site](https://hzmmohamed.github.io/graph-eventstore/) has the reference pages.
+[docs site](https://hzmmohamed.github.io/causalog/) has the reference pages.
 
-- `packages/graph-eventstore` — the library: what a model is written with (the root entry), the store
-  contract (`graph-eventstore/store`) and the memory store (`graph-eventstore/memory`)
-- `packages/graph-eventstore-postgres` — the Postgres store (`@effect/sql-pg` and `pg` as peers)
-- `packages/graph-eventstore-sqlite` — the SQLite store (`@effect/sql-sqlite-node` as a peer)
-- `packages/graph-eventstore-api` — a model's exposed commands and queries as RPC and HTTP
-- `packages/graph-eventstore-testing` — `Verify.model`, `Story`, the conformance suite, the differential test, the library fixture and the laws
-- `packages/graph-eventstore-alchemy` — a model on Cloudflare, wired by Alchemy (`GraphCloudflare`)
+- `packages/causalog` — the library: what a model is written with (the root entry), the store
+  contract (`causalog/store`) and the memory store (`causalog/memory`)
+- `packages/postgres` — the Postgres store (`@effect/sql-pg` and `pg` as peers)
+- `packages/sqlite` — the SQLite store (`@effect/sql-sqlite-node` as a peer)
+- `packages/api` — a model's exposed commands and queries as RPC and HTTP
+- `packages/testing` — `Verify.model`, `Story`, the conformance suite, the differential test, the library fixture and the laws
+- `packages/alchemy` — a model on Cloudflare, wired by Alchemy (`GraphCloudflare`)
 - `packages/json-logic-effect` — JSONLogic with Effect Schema (a dependency)
 
 ## Development
@@ -67,6 +67,6 @@ Point `GES_PG_URL` at one of them:
 - Postgres 17: `GES_PG_URL=postgres://postgres:password@localhost:5417/ges`
 
 For example `GES_PG_URL=postgres://postgres:password@localhost:5416/ges pnpm test`, or only the
-Postgres store's package: `GES_PG_URL=... pnpm --filter graph-eventstore-postgres test` (each
+Postgres store's package: `GES_PG_URL=... pnpm --filter @causalog/postgres test` (each
 package builds and tests alone; its tests load the core from source). The feed
 load benchmark (`FeedLoad.pg.test.ts`) also needs `FEED_LOAD=1`.

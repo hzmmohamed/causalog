@@ -9,7 +9,7 @@
 **Wave:** 3 · **Size:** M+ (1½ d)  
 **Unblocks:** [PR132](PR132-sync-package.md)
 
-This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of graph-eventstore. It assumes nothing but the repository.
+This file is a complete brief for one pull request of milestone 0.2 (sync and phones) of causalog. It assumes nothing but the repository.
 
 ## Goal
 
@@ -19,7 +19,7 @@ A device talks to its hub through one port, `Hub`, with one implementation over 
 
 Checked against `origin/main` at `ff9ee07` (2026-12-13).
 
-- Four client-side services today: `Sender` (`packages/graph-eventstore/src/SyncClient.ts:106`, service `RemoteEventSender` `:84` with `submit` (single chain) and `submitBatch`), its deprecated aliases `SyncTransport` (`:113`) and `Transport` (`:117`); `Fetcher` (`packages/graph-eventstore/src/SyncPorts.ts:256`, `RemoteEventFetcher.fetchEvent`); `RemoteSource` (`packages/graph-eventstore/src/Replicator.ts:169`, `fetchEvent`, `fetchByFilter`), with the in-process adapter `RemoteSourceFromSyncServer` (`:187`).
+- Four client-side services today: `Sender` (`packages/causalog/src/SyncClient.ts:106`, service `RemoteEventSender` `:84` with `submit` (single chain) and `submitBatch`), its deprecated aliases `SyncTransport` (`:113`) and `Transport` (`:117`); `Fetcher` (`packages/causalog/src/SyncPorts.ts:256`, `RemoteEventFetcher.fetchEvent`); `RemoteSource` (`packages/causalog/src/Replicator.ts:169`, `fetchEvent`, `fetchByFilter`), with the in-process adapter `RemoteSourceFromSyncServer` (`:187`).
 - Declarations repeated: the seed filter three times (`SyncRpc.ts:38`, `ReplicationStream.ts:58`, `SyncServer.ts:156`), the `fetchByFilter` result four times (the T14 body); `SyncRpc.ts` declares payloads (`SubmitBatch` lists `chains, deviceId, authzMetadata?, …` inline) that `SyncProtocol.ts:139` declares too.
 - Effect 4.2.1 note (plan): in `SyncRpc.ts`, drop the middleware's errors from each RPC's own `error` schema (since 4.1.3 a handler may fail with them directly); document for hosts that `RpcServer.make({ onInvalidRequest })` (4.2.0) reports requests rejected before dispatch (`docs/architecture/effect-4.2-changelog.md`).
 - Alchemy amendment (plan): the hub returns results per chain; document the mapping to a queue's partial-batch response for hosts that accept batches from a queue.
@@ -109,7 +109,7 @@ At the repository root, all green (plus anything else `.github/workflows/` runs 
 
 ## Files likely touched
 
-`packages/graph-eventstore/src/{SyncPorts,SyncClient,Replicator,ReplicationStream,SyncRpc,SyncRpcServer,SyncProtocol,SyncServer,Replication}.ts`, the stores' `replicateFromRemote` (`EventStoreMemory.ts`, `packages/graph-eventstore-postgres/src/SyncTables.ts:300`, `packages/graph-eventstore-sqlite/src/SyncColumns.ts`, the key-value package), sync tests, `docs/spec/sync-protocol.md`.
+`packages/causalog/src/{SyncPorts,SyncClient,Replicator,ReplicationStream,SyncRpc,SyncRpcServer,SyncProtocol,SyncServer,Replication}.ts`, the stores' `replicateFromRemote` (`EventStoreMemory.ts`, `packages/postgres/src/SyncTables.ts:300`, `packages/sqlite/src/SyncColumns.ts`, the key-value package), sync tests, `docs/spec/sync-protocol.md`.
 
 ## Risks and defaults
 

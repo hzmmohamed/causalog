@@ -1,7 +1,7 @@
 # Postgres for the test suite: `docker compose up -d`, then point GES_PG_URL at one of them
 # (see "Running the Postgres suite" in README.md). PostGIS images: the projector emit
 # tests declare geometry/geography columns.
-name: graph-eventstore
+name: causalog
 
 services:
   postgres16:

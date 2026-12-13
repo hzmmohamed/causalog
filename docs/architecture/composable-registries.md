@@ -17,7 +17,7 @@ diagrams and documentation, enough? How much better or worse is each, in particu
 Any decomposition must keep boundaries changeable: the owner rejected fixed scopes because they behave like
 aggregates.
 
-**What was read and run.** `packages/graph-eventstore/src` at commit `49de27f` (`EventRegistry.ts`,
+**What was read and run.** `packages/causalog/src` at commit `49de27f` (`EventRegistry.ts`,
 `CmdRegistry.ts`, `CommandBuilder.ts`, `DomainPrecondition.ts`, `DraftEventChain.ts`, `LineageEventFilter.ts`,
 `EventHash.ts`); the module map, the analysis, the evaluation and the rebuild todos; RouteLab's built registry and
 command registry, walked at run time to count cross-group links; a type-cost harness of eight variants at 100, 300
@@ -26,7 +26,7 @@ prototype. The harness, its prototype code and every number are in
 [`composable-registries/type-cost-harness.md`](composable-registries/type-cost-harness.md).
 
 **Marks.** ✓ = read from the page on 2026-12-11 (URL in section 7). ‡ = from memory, not verified. Paths under
-`src/` are in `packages/graph-eventstore/`. `routelab:` paths are in the private RouteLab monorepo the library
+`src/` are in `packages/causalog/`. `routelab:` paths are in the private RouteLab monorepo the library
 came from.
 
 ---
@@ -661,7 +661,7 @@ If only one of stages 3 to 5 were affordable, the cheapest substitute is typed v
 ## 10. Todos
 
 Same format as [`docs/plans/2026-12-10-rebuild-todos.md`](../plans/2026-12-10-rebuild-todos.md). IDs are `R`
-(registry composition). File paths are under `packages/graph-eventstore/` unless they start with `docs/`.
+(registry composition). File paths are under `packages/causalog/` unless they start with `docs/`.
 
 ### R01. The domain map
 
@@ -706,7 +706,7 @@ Same format as [`docs/plans/2026-12-10-rebuild-todos.md`](../plans/2026-12-10-re
 ### R03. Guide: one file per domain on today's API
 
 - **Goal:** applications can split a large registry and command file now, with no library change.
-- **Files:** new `packages/graph-eventstore/docs/guides/registry-by-domain.md`; `examples/library-loans.ts` split
+- **Files:** new `packages/causalog/docs/guides/registry-by-domain.md`; `examples/library-loans.ts` split
   into `examples/library/{catalog,lending,commands-lending,registry}.ts` as the worked example;
   `examples.tsconfig.json` if paths change.
 - **In scope:** continuing a chain across files (`export const withLending = withCatalog.add(…)`); that the order

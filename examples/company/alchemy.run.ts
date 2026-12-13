@@ -8,7 +8,7 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Alchemy from "alchemy"
 import { Effect, Layer, Redacted } from "effect"
-import * as Graph from "graph-eventstore-alchemy"
+import * as Graph from "@causalog/alchemy"
 import Api from "./src/Api.ts"
 import { Company, tableName } from "./src/Company.ts"
 import { databaseUrl, devUrl } from "./src/Db.ts"
