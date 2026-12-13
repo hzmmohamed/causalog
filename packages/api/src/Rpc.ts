@@ -313,7 +313,7 @@ export const watchPayload = (query: AnyQuery) =>
 export const queryWatchRpc = (query: AnyQuery): Rpc.Any =>
 	Rpc.make(watchName(query.name), {
 		payload: watchPayload(query),
-		success: querySuccess,
+		success: querySuccess(query),
 		error: watchFailure,
 		stream: true,
 	})

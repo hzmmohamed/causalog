@@ -122,12 +122,16 @@ const watchStreamErrors = S.Union([
 	AuthenticationUnavailable,
 ])
 
-/** One answer of a watch as a Server-Sent Event: `id:` its frontier, data the answer as JSON. */
-export const answerEvent = S.Struct({
-	id: S.String,
-	event: S.String,
-	data: S.fromJsonString(S.toCodecJson(querySuccess)),
-})
+/**
+ * One answer of a query's watch as a Server-Sent Event: `id:` its frontier,
+ * data the answer as JSON, encoded with the query's answer schema (DR-77).
+ */
+export const answerEvent = (query?: AnyQuery) =>
+	S.Struct({
+		id: S.String,
+		event: S.String,
+		data: S.fromJsonString(S.toCodecJson(querySuccess(query))),
+	})
 
 /** The search parameters of a watch's URL, each a string. */
 const watchUrlParams = S.Struct({
@@ -166,7 +170,7 @@ const watchEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 	describe(
 		HttpApiEndpoint.get(watchName(query.name), `/queries/${query.name}/watch`, {
 			query: watchUrlParams,
-			success: HttpApiSchema.StreamSse({ events: answerEvent, error: watchStreamErrors }),
+			success: HttpApiSchema.StreamSse({ events: answerEvent(query), error: watchStreamErrors }),
 			error: queryErrors,
 		}) as unknown as HttpApiEndpoint.Top,
 		`Watch ${query.name}: its answers as Server-Sent Events, one each time they change.` +
