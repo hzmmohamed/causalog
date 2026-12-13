@@ -22,16 +22,17 @@
  *   so the emission records the event as undone.
  * - **delete = stamped tombstone = max by stamp**: nothing is pruned here;
  *   the tombstone hides the upsert parts at or below it when the row is read
- *   (`internal/ModelTable.ts`). The emitter's causal delete prunes them itself
- *   (`pruneDeleted`) until the stored tombstone (T36b).
+ *   (`internal/ModelTable.ts`), and the emitter stores it (`Tombstone.ts`,
+ *   T36b). A table without tombstones (a counter table) deletes causally and
+ *   prunes them itself (`pruneDeleted`).
  * - restate: deduped by `(table, key)`, ordered by the first requester (not
  *   part of the semilattice: it reads the rows).
  * - raw: never combined; it splits the batch into segments.
  *
  * The one condition left is stated once: stamps are a total order and groups
- * own disjoint columns. Arrival order no longer matters to the model; the
- * creating-event rule (`CreatingEvent.ts`) is what makes the emitter, which
- * cannot store shadow rows or tombstones yet, agree with it.
+ * own disjoint columns. Arrival order matters neither to the model nor to the
+ * emitter on a tombstoned table, which stores shadow rows and tombstones
+ * (`Tombstone.ts`, T36b).
  *
  * Not exported by any published entry point (DR-15, T43): kept compiled and
  * tested until a later milestone rebuilds or removes it.
@@ -129,9 +130,10 @@ const pruneUpsert = (upsert: CombinedUpsert, at: Stamp): Option.Option<CombinedU
 }
 
 /**
- * The emitter's causal view of a combined table (until T36b): every upsert
- * part at or below its key's delete stamp dropped, so the `DELETE` the
- * emitter runs first is not undone by an older write of the same batch.
+ * The causal view of a combined table, for a table without tombstones (a
+ * counter table, an unchecked one): every upsert part at or below its key's
+ * delete stamp dropped, so the `DELETE` the emitter runs first is not undone
+ * by an older write of the same batch.
  */
 export const pruneDeleted = (intents: TableIntents): TableIntents => ({
 	...intents,

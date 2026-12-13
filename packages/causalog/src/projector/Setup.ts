@@ -20,8 +20,48 @@ import type { DdlPlan, DeclarationDriftError, Step } from "./Diff.js"
 import { appliedLogName, quoteIdent } from "./Emit.js"
 import type { FreshnessRecord } from "./Freshness.js"
 import type { DdlParseError } from "./Parse.js"
+import * as Tombstone from "./Tombstone.js"
 
-const SETUP_VERSION = "projector-declared-setup/v1"
+// v2: tombstoned tables (T36b) change every declared table's stored shape.
+const SETUP_VERSION = "projector-declared-setup/v2"
+
+/**
+ * The declared projectors' layout, as numbered steps (MG01's conventions):
+ * step 1 is the baseline (the declaration's tables as declared), step 2 the
+ * stored tombstones (T36b, `Tombstone.migrate`). Every step is re-runnable: it
+ * looks at the catalog and changes only what is not in its shape yet, so a
+ * step runs at every setup and an already migrated schema is left alone. They
+ * run inside the setup's transaction, under its lock, before the catalog
+ * diff; what each changed is recorded in `projection_setup.details.layout`.
+ */
+export interface LayoutStep {
+	readonly id: number
+	readonly name: string
+	readonly run: (
+		schema: string,
+		declaration: ProjectorDeclaration
+	) => Effect.Effect<ReadonlyArray<string>, SqlError.SqlError, SqlClient.SqlClient>
+}
+
+export const LAYOUT: ReadonlyArray<LayoutStep> = [
+	{ id: 1, name: "baseline", run: () => Effect.succeed([]) },
+	{ id: 2, name: "tombstones", run: Tombstone.migrate },
+]
+
+export const LAYOUT_VERSION = LAYOUT.length
+
+/** Runs every layout step; what each changed, by step. */
+export const migrateLayout = (
+	schema: string,
+	declaration: ProjectorDeclaration
+): Effect.Effect<
+	ReadonlyArray<{ readonly id: number; readonly name: string; readonly changed: ReadonlyArray<string> }>,
+	SqlError.SqlError,
+	SqlClient.SqlClient
+> =>
+	Effect.forEach(LAYOUT, (step) =>
+		Effect.map(step.run(schema, declaration), (changed) => ({ id: step.id, name: step.name, changed }))
+	)
 
 export interface Migration {
 	/** Runs when upgrading from this version (or an older one) to a newer. */
@@ -94,7 +134,8 @@ export const planFor = (
 > =>
 	Effect.gen(function* () {
 		const catalog = yield* Catalog.read(spec.schema)
-		const rendered = yield* Catalog.renderViews(spec.declaration.views)
+		const physical = yield* Tombstone.physical(spec.declaration)
+		const rendered = yield* Catalog.renderViews(physical.views)
 		return yield* Diff.plan({
 			projectorId: spec.projectorId,
 			schema: spec.schema,
@@ -230,6 +271,7 @@ export const runSetup = (
 			// Escapes first: a type or extension they create (an enum in `public`)
 			// may be used by the declared tables the plan creates.
 			yield* Effect.forEach(spec.escapes, (e) => e.run, { discard: true })
+			const layout = yield* migrateLayout(spec.schema, spec.declaration)
 			const plan = yield* planFor(spec)
 			yield* Effect.forEach(
 				Arr.filter(plan.steps, (s) => s.phase === "transaction"),
@@ -239,7 +281,7 @@ export const runSetup = (
 
 			if (replay) {
 				const tables = [
-					...Arr.map(spec.declaration.tables, (t) => t.name),
+					...Arr.map(spec.declaration.tables, Tombstone.relationOf),
 					...Arr.map(
 						Arr.filter(spec.declaration.tables, (t) => t.deltas?.undo === true),
 						(t) => appliedLogName(t.name)
@@ -266,6 +308,10 @@ export const runSetup = (
 				modelHash: modelHash(spec.declaration),
 				details: {
 					plan: described,
+					layout: {
+						version: LAYOUT_VERSION,
+						changed: Arr.filter(layout, (l) => l.changed.length > 0),
+					},
 					undeclared: plan.undeclared,
 					replay,
 					fromVersion: Option.getOrNull(fromVersion),
@@ -308,9 +354,9 @@ export const runSetup = (
 
 /**
  * Brings `schema` to `declaration` without the gate, the record or the
- * version: plan against the catalog and run every step (concurrent ones
- * plainly). For tests and the harness, inside a transaction with
- * `search_path` set to the schema.
+ * version: the layout steps, then plan against the catalog and run every
+ * step (concurrent ones plainly). For tests and the harness, inside a
+ * transaction with `search_path` set to the schema.
  */
 export const install = (
 	schema: string,
@@ -322,6 +368,7 @@ export const install = (
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
+		yield* migrateLayout(schema, declaration)
 		const plan = yield* planFor({ schema, projectorId, declaration })
 		yield* Effect.forEach(
 			plan.steps,

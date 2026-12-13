@@ -16,6 +16,7 @@ import type { CombinedUpsert, TableIntents } from "./Combine.js"
 import { baseType } from "./Declaration.js"
 import type { ColumnModel, TableModel } from "./Declaration.js"
 import type { Key, TableName } from "./Intent.js"
+import * as Tombstone from "./Tombstone.js"
 
 // ============================================================================
 // Errors and results
@@ -301,30 +302,93 @@ const returning = (cte: string) => `SELECT count(*)::int AS touched, 0 AS missed
 // ============================================================================
 
 /**
- * TODO(T36b): the algebra's delete is a stamped tombstone (`Intent.Delete`,
- * `internal/ModelTable.ts`); this renders the causal `DELETE` instead, which
- * keeps no stamp, so an upsert older than the delete arriving in a later batch
- * recreates the row (B12, pinned by an `it.fails` in `Emit.pg.test.ts`). The
- * stored tombstone column and its migration wait on DR-30.
+ * A causal `DELETE` (a table without tombstones: a counter table, an
+ * unchecked one): the row is removed, and the batch's upserts the delete
+ * dominates were pruned before (`Combine.pruneDeleted`).
+ *
+ * A tombstoned table (`Tombstone.ts`) keeps the row: the tombstone is the
+ * greatest delete stamp, and every stamped group written at or below it is
+ * reset to unwritten. A delete arriving before anything else on the key
+ * leaves a tombstone-only row (not created, so hidden).
  */
 const renderDeletes = (
 	model: TableModel,
 	intents: TableIntents,
 	carrier: Carrier
 ): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
-	const keys = Arr.map(Arr.fromIterable(HashMap.values(intents.deletes)), (d) => d.key)
+	const deletes = Arr.fromIterable(HashMap.values(intents.deletes))
+	const keys = Arr.map(deletes, (d) => d.key)
 	return keys.length === 0
 		? Result.succeed([])
 		: Result.gen(function* () {
 				const pk = yield* primaryKey(model)
 				yield* Result.all(Arr.map(keys, (k) => checkKey(model, k)))
-				const src = source(keyColumns(pk, keys), keys.length, carrier)
 				const names = Arr.map(pk, (c) => c.name)
+				const relation = quoteIdent(Tombstone.relationOf(model))
+				if (!model.tombstones) {
+					const src = source(keyColumns(pk, keys), keys.length, carrier)
+					return [
+						{
+							table: model.name,
+							kind: "delete" as const,
+							text: `WITH d AS (DELETE FROM ${relation} AS t USING (${src.select}) AS u WHERE ${tupleEq("t", "u", names)} RETURNING 1) ${returning("d")}`,
+							params: src.params,
+							rows: keys.length,
+						},
+					]
+				}
+				const src = source(
+					[
+						...keyColumns(pk, keys),
+						{
+							name: Tombstone.DELETED_AT,
+							pgType: "timestamp with time zone",
+							values: Arr.map(deletes, (d) => d.stamp.at),
+						},
+						{
+							name: Tombstone.DELETED_EVENT,
+							pgType: "text",
+							values: Arr.map(deletes, (d) => d.stamp.event),
+						},
+					],
+					keys.length,
+					carrier
+				)
+				const tombstone = Tombstone.stampTuple("EXCLUDED", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT)
+				const reset = Arr.flatMap(model.lww, (g) => {
+					const [at, event] = stampColumnsOf(model, g)
+					const dominated = `${Tombstone.stampTuple("t", at, event)} <= ${tombstone}`
+					return [
+						`${quoteIdent(at)} = CASE WHEN ${dominated} THEN ${Tombstone.UNWRITTEN_AT} ELSE t.${quoteIdent(at)} END`,
+						`${quoteIdent(event)} = CASE WHEN ${dominated} THEN ${Tombstone.UNWRITTEN_EVENT} ELSE t.${quoteIdent(event)} END`,
+					]
+				})
+				const insertList = [
+					...Arr.map(names, quoteIdent),
+					quoteIdent(Tombstone.DELETED_AT),
+					quoteIdent(Tombstone.DELETED_EVENT),
+					quoteIdent(Tombstone.CREATED_AT),
+					quoteIdent(Tombstone.CREATED_EVENT),
+					...Arr.flatMap(model.lww, (g) => Arr.map(stampColumnsOf(model, g), quoteIdent)),
+				].join(", ")
+				const selectList = [
+					...Arr.map(names, (n) => `u.${quoteIdent(n)}`),
+					`u.${quoteIdent(Tombstone.DELETED_AT)}`,
+					`u.${quoteIdent(Tombstone.DELETED_EVENT)}`,
+					"NULL",
+					"NULL",
+					...Arr.flatMap(model.lww, () => [Tombstone.UNWRITTEN_AT, Tombstone.UNWRITTEN_EVENT]),
+				].join(", ")
+				const assignments = [
+					`${quoteIdent(Tombstone.DELETED_AT)} = EXCLUDED.${quoteIdent(Tombstone.DELETED_AT)}`,
+					`${quoteIdent(Tombstone.DELETED_EVENT)} = EXCLUDED.${quoteIdent(Tombstone.DELETED_EVENT)}`,
+					...reset,
+				].join(", ")
 				return [
 					{
 						table: model.name,
 						kind: "delete" as const,
-						text: `WITH d AS (DELETE FROM ${quoteIdent(model.name)} AS t USING (${src.select}) AS u WHERE ${tupleEq("t", "u", names)} RETURNING 1) ${returning("d")}`,
+						text: `WITH d AS (INSERT INTO ${relation} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(names, quoteIdent).join(", ")}) DO UPDATE SET ${assignments} WHERE t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${tombstone} > ${Tombstone.stampTuple("t", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT)} RETURNING 1) ${returning("d")}`,
 						params: src.params,
 						rows: keys.length,
 					},
@@ -490,6 +554,10 @@ const renderUpsertGroup = (
 			].join(", ")
 		const where = (incoming: string) => (guarded ? ` WHERE ${guard(incoming)}` : "")
 
+		if (model.tombstones) {
+			return renderTombstoned(model, pkNames, signature, upserts, sourceColumns, written, touch, carrier)
+		}
+
 		if (Option.isSome(signature.insert)) {
 			const absent = Arr.filter(model.lww, (g) => !Arr.some(written, (w) => w.group === g))
 			const insertList = [
@@ -530,6 +598,120 @@ const renderUpsertGroup = (
 			rows: upserts.length,
 		}
 	})
+
+/**
+ * An upsert on a tombstoned table (`Tombstone.ts`): always an `INSERT … ON
+ * CONFLICT`, so an upsert reaching no row stores it (a shadow row when it has
+ * no insert part: `__created_*` null, hidden until the creating intent
+ * arrives). On conflict each part is a join with the stored row:
+ *
+ * - a stamped group is written when its stamp beats the group's and the
+ *   tombstone (a write stamped after the tombstone revives the row);
+ * - the insert-only columns and `__created_*` take the creating intent with
+ *   the least stamp (insert-once = min by stamp), tombstone or not;
+ * - restated groups write unconditionally, as on a plain table.
+ *
+ * `missed` counts the shadow rows the statement created.
+ */
+const renderTombstoned = (
+	model: TableModel,
+	pkNames: ReadonlyArray<string>,
+	signature: Signature,
+	upserts: ReadonlyArray<CombinedUpsert>,
+	columns: ReadonlyArray<SourceColumn>,
+	written: ReadonlyArray<{
+		readonly group: string
+		readonly stamped: boolean
+		readonly columns: ReadonlyArray<string>
+	}>,
+	touch: Option.Option<string>,
+	carrier: Carrier
+): Rendered => {
+	const creating = Option.isSome(signature.insert)
+	const insertNames = Option.getOrElse(signature.insert, () => [])
+	if (!creating && written.length === 0) {
+		// Nothing to write and nothing to create: a no-op the caller still counts.
+		return {
+			table: model.name,
+			kind: "update",
+			text: `SELECT 0 AS touched, 0 AS missed`,
+			params: [],
+			rows: upserts.length,
+		}
+	}
+	const created: ReadonlyArray<SourceColumn> = creating
+		? [
+				{
+					name: Tombstone.CREATED_AT,
+					pgType: "timestamp with time zone",
+					values: Arr.map(upserts, (u) =>
+						Option.match(u.insert, { onNone: () => null, onSome: (i) => i.stamp.at })
+					),
+				},
+				{
+					name: Tombstone.CREATED_EVENT,
+					pgType: "text",
+					values: Arr.map(upserts, (u) =>
+						Option.match(u.insert, { onNone: () => null, onSome: (i) => i.stamp.event })
+					),
+				},
+			]
+		: []
+	const sourceColumns = [...columns, ...created]
+	const src = source(sourceColumns, upserts.length, carrier)
+	const absent = Arr.filter(model.lww, (g) => !Arr.some(written, (w) => w.group === g))
+	const insertList = [
+		...Arr.map(sourceColumns, (c) => quoteIdent(c.name)),
+		...Arr.flatMap(absent, (g) => Arr.map(stampColumnsOf(model, g), quoteIdent)),
+		...(creating ? [] : [quoteIdent(Tombstone.CREATED_AT), quoteIdent(Tombstone.CREATED_EVENT)]),
+	].join(", ")
+	const selectList = [
+		...Arr.map(sourceColumns, (c) => `u.${quoteIdent(c.name)}`),
+		...Arr.flatMap(absent, () => [Tombstone.UNWRITTEN_AT, Tombstone.UNWRITTEN_EVENT]),
+		...(creating ? [] : ["NULL", "NULL"]),
+	].join(", ")
+	const tombstone = Tombstone.stampTuple("t", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT)
+	const groupWins = (group: string) => {
+		const [at, event] = stampColumnsOf(model, group)
+		const incoming = Tombstone.stampTuple("EXCLUDED", at, event)
+		return `(${incoming} > ${Tombstone.stampTuple("t", at, event)} AND (t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${incoming} > ${tombstone}))`
+	}
+	const insertWins = `(t.${quoteIdent(Tombstone.CREATED_EVENT)} IS NULL OR ${Tombstone.stampTuple("EXCLUDED", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)} < ${Tombstone.stampTuple("t", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)})`
+	const when = (condition: string, c: string) =>
+		`${quoteIdent(c)} = CASE WHEN ${condition} THEN EXCLUDED.${quoteIdent(c)} ELSE t.${quoteIdent(c)} END`
+	const assignments = [
+		...Arr.flatMap(written, ({ group, stamped, columns: cs }) =>
+			Arr.map(cs, (c) =>
+				stamped ? when(groupWins(group), c) : `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`
+			)
+		),
+		...(creating
+			? Arr.map([...insertNames, Tombstone.CREATED_AT, Tombstone.CREATED_EVENT], (c) =>
+					when(insertWins, c)
+				)
+			: []),
+		...Option.match(touch, {
+			onNone: () => [],
+			onSome: (t) => [`${quoteIdent(t)} = GREATEST(t.${quoteIdent(t)}, EXCLUDED.${quoteIdent(t)})`],
+		}),
+	].join(", ")
+	// Restated groups write unconditionally, so a statement that has one has no guard.
+	const guarded = Arr.every(written, (w) => w.stamped)
+	const guard = [
+		...Arr.map(
+			Arr.filter(written, (w) => w.stamped),
+			(w) => groupWins(w.group)
+		),
+		...(creating ? [insertWins] : []),
+	].join(" OR ")
+	return {
+		table: model.name,
+		kind: creating ? "upsert" : "update",
+		text: `WITH w AS (INSERT INTO ${quoteIdent(Tombstone.relationOf(model))} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(pkNames, quoteIdent).join(", ")}) DO UPDATE SET ${assignments}${guarded ? ` WHERE ${guard}` : ""} RETURNING (xmax = 0) AS inserted) SELECT count(*)::int AS touched, ${creating ? "0" : "(count(*) FILTER (WHERE inserted))::int"} AS missed FROM w`,
+		params: src.params,
+		rows: upserts.length,
+	}
+}
 
 const renderUpserts = (
 	model: TableModel,
@@ -762,7 +944,7 @@ const depthOf = (
 	})
 
 /**
- * Renders a segment's combined data: causal deletes (children first), upserts
+ * Renders a segment's combined data: deletes (children first), upserts
  * (parents first), then undos and deltas. Tables in the segment that are not
  * declared are an `EmitError`.
  */
@@ -785,12 +967,18 @@ export const render = (
 								detail: `${name} is not a declared table`,
 							})
 					),
-					// The causal delete (until T36b stores the tombstone): the row is
-					// removed and the upserts of the batch at or below the delete
-					// stamp are dropped. A later batch's older upsert is not
-					// guarded, and an upsert reaching a deleted or uncreated row
-					// is a miss rather than a shadow row.
-					(model) => ({ model, intents: pruneDeleted(intents), depth: depthOf(name, declared) })
+					// A tombstoned table's statements are joins with the stored row,
+					// so nothing is pruned (the insert part of a creating upsert
+					// stamped below a delete still counts: insert-once = min by
+					// stamp). A plain table deletes causally: the row is removed and
+					// the batch's upserts at or below the delete stamp are dropped
+					// first; a later batch's older upsert is not guarded, and an
+					// upsert reaching no row is a miss.
+					(model) => ({
+						model,
+						intents: model.tombstones ? intents : pruneDeleted(intents),
+						depth: depthOf(name, declared),
+					})
 				)
 			)
 		)
@@ -822,9 +1010,14 @@ export const render = (
 // Execution
 // ============================================================================
 
-/** Non-insert upserts that found no row: lost writes, now visible. */
+/**
+ * Upserts without an insert part that found no row: a shadow row on a
+ * tombstoned table (kept, hidden until its creation), a lost write on a plain
+ * one.
+ */
 export const upsertMisses = Metric.counter("projector_upsert_misses", {
-	description: "Upserts without an insert part whose row did not exist (lost writes)",
+	description:
+		"Upserts without an insert part whose row did not exist: kept as hidden shadow rows on tombstoned tables, lost on plain ones",
 })
 
 /**

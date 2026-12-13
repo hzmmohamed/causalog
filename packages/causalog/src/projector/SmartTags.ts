@@ -56,6 +56,7 @@ export const renderColumn = (column: ColumnSpec): Option.Option<string> => {
 	const lines = [
 		...(column.omit === undefined ? [] : [omitLine(column.omit)]),
 		...(column.rename === undefined ? [] : [`@name ${column.rename}`]),
+		...(column.notNull === true ? ["@notNull"] : []),
 		...(column.comment === undefined ? [] : [column.comment]),
 	]
 	return lines.length === 0 ? Option.none() : Option.some(lines.join("\n"))
