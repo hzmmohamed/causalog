@@ -1,68 +1,39 @@
 /**
- * EventChain Module
+ * A chain on the wire (`docs/spec/sync-protocol.md` §5): the events a device
+ * wrote together, resolved (content addresses, no symbolic refs) and in
+ * topological order. Unlike the draft chain a command builds, every backlink
+ * is an event id.
  *
- * Represents a persisted event chain ready for wire transmission.
- * Unlike DraftEventChain (which uses symbolic refs and input slots),
- * EventChain contains fully-resolved events with UUIDv7 IDs, backlinks,
- * and computed flatIds.
+ * The core names the decoded shapes as types (`EventChain` and
+ * `PersistedEvent` of `causalog/internal`, which a store's `SyncQueue` hands
+ * out); this module holds their schemas and checks at compile time that they
+ * decode to exactly those types.
  *
- * This is the wire format for event synchronization between distributed
- * event stores (e.g., mobile app ↔ server).
- *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
-import { Brand, Schema as S } from "effect"
-
+import { Schema as S } from "effect"
 import { EventIdSchema } from "causalog/store"
 
-import type { DateTime } from "effect"
+import type { EventChain, PersistedEvent } from "causalog/internal"
 
 // ============================================================================
-// Branded Types
-// ============================================================================
-
-/**
- * A chain ID is a UUIDv7 that uniquely identifies a chain for ACK correlation.
- */
-export type ChainId = string & Brand.Brand<"ChainId">
-
-/**
- * Constructor for ChainId branded type.
- */
-export const ChainId = Brand.nominal<ChainId>()
-
-// ============================================================================
-// Core Schemas
+// Schemas
 // ============================================================================
 
 /**
- * A single persisted event ready for transmission.
- *
- * Properties:
- * - `id`: content-addressed event ID (hash of the event's canonical content)
- * - `tag`: Event type name (e.g., "TripDocumented")
- * - `payload`: JSON payload (validated per-tag by EventRegistry)
- * - `backlinks`: Resolved backlink IDs (all content addresses, no symbolic refs)
- * - `occurredAt`: Client-side timestamp when the event occurred
+ * One event of a chain: exactly the fields its id hashes over, and the payload
+ * revision the writer encoded with (`docs/spec/event-id.md` §2), outside the
+ * id's preimage and absent for events stored before it was recorded.
  *
  * **No ancestor closure.** It used to carry one, which the receiver recomputed
- * anyway — so it was upload bytes spent on an answer the other side refused to
- * use. Exactly the fields the id hashes over, and nothing else.
+ * anyway: upload bytes spent on an answer the other side refused to use.
  */
-export const PersistedEventSchema = S.Struct({
+export const WireEventSchema = S.Struct({
 	id: EventIdSchema,
 	tag: S.Trimmed.check(S.isNonEmpty()),
 	payload: S.Unknown,
 	backlinks: S.Record(S.String, EventIdSchema),
 	occurredAt: S.DateTimeUtcFromString,
-	/**
-	 * The payload revision the writer encoded with (`docs/spec/event-id.md` §2),
-	 * outside the id's preimage; absent for events stored before it was recorded.
-	 */
 	rev: S.optional(S.Number),
 }).annotate({
 	identifier: "PersistedEvent",
@@ -70,50 +41,69 @@ export const PersistedEventSchema = S.Struct({
 	description: "A single event with resolved IDs ready for wire transmission",
 })
 
-export type PersistedEvent = typeof PersistedEventSchema.Type
-
 /**
- * An ordered sequence of events forming a causal subgraph.
- *
- * Always true of it:
- * - Events are topologically sorted (parents before children)
- * - All internal backlinks reference earlier events in the chain
- * - External backlinks reference events outside the chain (must exist in target store)
- * - chainId is a client-generated UUID for deduplication and ACK correlation
+ * An ordered sequence of events forming a causal subgraph:
+ * - events are topologically sorted (parents before children);
+ * - every internal backlink references an earlier event of the chain;
+ * - external backlinks reference events outside the chain (the hub must hold them);
+ * - `chainId` is made by the device and names the chain's result;
+ * - `origin` names the device that made the chain (DR-25: `deviceId` until version 3).
  */
-export const EventChainSchema = S.Struct({
+export const WireChainSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
-	events: S.Array(PersistedEventSchema),
+	events: S.Array(WireEventSchema),
 	createdAt: S.DateTimeUtcFromString,
-	deviceId: S.Trimmed.check(S.isNonEmpty()),
+	origin: S.Trimmed.check(S.isNonEmpty()),
 }).annotate({
 	identifier: "EventChain",
 	title: "Event Chain",
 	description: "An ordered sequence of causally-related events for synchronization",
 })
 
-export type EventChain = typeof EventChainSchema.Type
-
-// ============================================================================
-// Derived Types
-// ============================================================================
-
 /**
- * An external backlink points to an event outside this chain.
- * Must be validated against the target event store before persistence.
+ * A chain as protocol version 2 sends it: `deviceId` where version 3 says
+ * `origin` (DR-25). Decoded by the hub while version 2 is in its window, and
+ * read as {@link WireChainSchema}'s shape by {@link fromVersion2}.
  */
+export const WireChainV2Schema = S.Struct({
+	chainId: S.String.check(S.isUUID()),
+	events: S.Array(WireEventSchema),
+	createdAt: S.DateTimeUtcFromString,
+	deviceId: S.Trimmed.check(S.isNonEmpty()),
+}).annotate({
+	identifier: "EventChainV2",
+	title: "Event Chain (v2)",
+	description: "Version 2: an event chain naming its device as deviceId",
+})
+
+/** A version 2 chain in version 3's shape: `deviceId` is `origin`. */
+export const fromVersion2 = ({ deviceId, ...chain }: typeof WireChainV2Schema.Type): EventChain => ({
+	...chain,
+	origin: deviceId,
+})
+
+// The schemas decode to exactly the core's types.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+const sameEvent: Same<typeof WireEventSchema.Type, PersistedEvent> = true
+const sameChain: Same<typeof WireChainSchema.Type, EventChain> = true
+void sameEvent
+void sameChain
+
+// ============================================================================
+// Checks
+// ============================================================================
+
+/** A backlink to an event outside the chain; the hub checks it against its store. */
 export interface ExternalBacklink {
-	/** ID of the event within this chain that has the external backlink */
+	/** The id of the event within this chain that has the external backlink. */
 	readonly eventId: string
-	/** The backlink field name (e.g., "project", "createdBy") */
+	/** The backlink's name. */
 	readonly backlinkKey: string
-	/** The target event ID (external to this chain) */
+	/** The target event's id (outside this chain). */
 	readonly targetId: string
 }
 
-/**
- * Result of internal chain validation.
- */
+/** The result of {@link validateInternal}. */
 export type ValidationResult =
 	| { readonly _tag: "Valid" }
 	| {
@@ -125,143 +115,44 @@ export type ValidationResult =
 			readonly reason: string
 	  }
 
-// ============================================================================
-// Namespace with Type Helpers and Utilities
-// ============================================================================
+/** The ids of the chain's own events. */
+export const internalIds = (chain: EventChain): Set<string> => new Set(chain.events.map((e) => e.id))
+
+/** The backlinks to events outside the chain, which the hub must check against its store. */
+export const externalBacklinks = (chain: EventChain): ExternalBacklink[] => {
+	const internal = internalIds(chain)
+	const externals: ExternalBacklink[] = []
+	for (const event of chain.events) {
+		for (const [key, targetId] of Object.entries(event.backlinks)) {
+			if (!internal.has(targetId)) externals.push({ eventId: event.id, backlinkKey: key, targetId })
+		}
+	}
+	return externals
+}
 
 /**
- * Utilities for working with EventChain instances.
+ * Checks that every backlink to an event of the chain points to an earlier one
+ * (so the chain has no cycle). Backlinks out of the chain are the store's to
+ * check.
  */
-// eslint-disable-next-line @typescript-eslint/no-namespace -- companion namespace for type helpers/utilities
-export namespace EventChain {
-	/**
-	 * Extract all event IDs defined within a chain.
-	 */
-	export const getInternalIds = (chain: EventChain): Set<string> =>
-		new Set(chain.events.map((e) => e.id))
-
-	/**
-	 * Extract external backlinks that need validation against the target store.
-	 *
-	 * An external backlink is any backlink that references an event ID
-	 * not defined within this chain.
-	 */
-	export const getExternalBacklinks = (chain: EventChain): ExternalBacklink[] => {
-		const internalIds = getInternalIds(chain)
-		const externals: ExternalBacklink[] = []
-
-		for (const event of chain.events) {
-			for (const [key, targetId] of Object.entries(event.backlinks)) {
-				if (!internalIds.has(targetId)) {
-					externals.push({
-						eventId: event.id,
-						backlinkKey: key,
-						targetId,
-					})
+export const validateInternal = (chain: EventChain): ValidationResult => {
+	const seen = new Set<string>()
+	const internal = internalIds(chain)
+	for (let i = 0; i < chain.events.length; i++) {
+		const event = chain.events[i]
+		for (const [key, targetId] of Object.entries(event.backlinks)) {
+			if (internal.has(targetId) && !seen.has(targetId)) {
+				return {
+					_tag: "Invalid",
+					eventIndex: i,
+					eventId: event.id,
+					backlinkKey: key,
+					targetId,
+					reason: `Backlink to event "${targetId}" appears before it is defined in the chain`,
 				}
 			}
 		}
-
-		return externals
+		seen.add(event.id)
 	}
-
-	/**
-	 * Validate internal chain consistency.
-	 *
-	 * Checks that:
-	 * 1. All internal backlinks reference events that appear earlier in the chain
-	 * 2. No cycles exist within the chain
-	 *
-	 * External backlinks (to events outside the chain) are not validated here;
-	 * they must be validated against the target event store.
-	 */
-	export const validateInternal = (chain: EventChain): ValidationResult => {
-		const seen = new Set<string>()
-		const internalIds = getInternalIds(chain)
-
-		for (let i = 0; i < chain.events.length; i++) {
-			const event = chain.events[i]
-
-			for (const [key, targetId] of Object.entries(event.backlinks)) {
-				// Only validate internal backlinks
-				if (internalIds.has(targetId) && !seen.has(targetId)) {
-					return {
-						_tag: "Invalid",
-						eventIndex: i,
-						eventId: event.id,
-						backlinkKey: key,
-						targetId,
-						reason: `Backlink to event "${targetId}" appears before it is defined in the chain`,
-					}
-				}
-			}
-
-			seen.add(event.id)
-		}
-
-		return { _tag: "Valid" }
-	}
-
-	/**
-	 * Check if a chain has valid internal structure.
-	 * Convenience wrapper around validateInternal.
-	 */
-	export const isValid = (chain: EventChain): boolean => validateInternal(chain)._tag === "Valid"
-
-	/**
-	 * Get the count of events in the chain.
-	 */
-	export const size = (chain: EventChain): number => chain.events.length
-
-	/**
-	 * Check if the chain is empty.
-	 */
-	export const isEmpty = (chain: EventChain): boolean => chain.events.length === 0
-
-	/**
-	 * Get all unique event tags in the chain.
-	 */
-	export const getTags = (chain: EventChain): Set<string> => new Set(chain.events.map((e) => e.tag))
-
-	/**
-	 * Get the root events (events with no internal backlinks).
-	 * These are the events whose backlinks all point outside the chain.
-	 */
-	export const getRoots = (chain: EventChain): PersistedEvent[] => {
-		const internalIds = getInternalIds(chain)
-
-		return chain.events.filter((event) => {
-			const backlinkIds = Object.values(event.backlinks)
-			return backlinkIds.every((id) => !internalIds.has(id))
-		})
-	}
-
-	/**
-	 * Get the leaf events (events not referenced by any other event in the chain).
-	 */
-	export const getLeaves = (chain: EventChain): PersistedEvent[] => {
-		const referencedIds = new Set<string>()
-
-		for (const event of chain.events) {
-			for (const targetId of Object.values(event.backlinks)) {
-				referencedIds.add(targetId)
-			}
-		}
-
-		return chain.events.filter((event) => !referencedIds.has(event.id))
-	}
-
-	/**
-	 * Create an empty chain with the given metadata.
-	 */
-	export const empty = (
-		chainId: string,
-		deviceId: string,
-		createdAt: DateTime.Utc
-	): EventChain => ({
-		chainId,
-		events: [],
-		createdAt,
-		deviceId,
-	})
+	return { _tag: "Valid" }
 }

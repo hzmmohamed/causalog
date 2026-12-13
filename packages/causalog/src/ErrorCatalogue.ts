@@ -199,9 +199,6 @@ export const ErrorCatalogue = {
 	ChainValidationError: expected("sync", 400, "A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain).", {
 		sync: "refused",
 	}),
-	DuplicateChainError: expected("sync", 409, "The chain was already accepted; the client treats it as success.", {
-		sync: "accepted",
-	}),
 	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store."),
 	MissingParentError: expected("sync", 409, "A root event's backlink names an event the server does not hold yet; sync the dependency first.", {
 		retryable: true,

@@ -2,10 +2,6 @@
  * The {@link Hub} port over the sync RPCs (`EventSyncRpcs`): what a device
  * uses to talk to its hub across the network.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { Effect, Layer, Schema } from "effect"
@@ -15,7 +11,6 @@ import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError } from "c
 import {
 	BatchTooLargeError,
 	encodedChainBytes,
-	isSubmitBatchResponseV2,
 	type SizedChain,
 	splitByBytes,
 	SYNC_MAX_BATCH_BYTES,
@@ -167,8 +162,8 @@ const classify = <E>(error: E): Exclude<E, RpcClientError.RpcClientError> | HubU
 
 /** What {@link rpc} needs besides the client. */
 export interface RpcHubOptions {
-	/** The device id every `SubmitBatch` names. */
-	readonly deviceId: string
+	/** The device every `SubmitBatch` names as its `origin` (DR-25). */
+	readonly origin: string
 	/** The largest batch to send, in bytes of its chains' JSON encoding; `SYNC_MAX_BATCH_BYTES` by default. */
 	readonly maxBytes?: number
 }
@@ -179,8 +174,7 @@ export interface RpcHubOptions {
  *
  * `submit` sends the chains in batches within `maxBytes`
  * ({@link submitWithinBytes}), halving a batch the hub refuses as too large; an
- * answer in version 1's shape is not one this device asked for, so it counts
- * as no answer.
+ * answer that does not decode counts as no answer.
  */
 export const rpc = (
 	client: RpcClient.FromGroup<typeof EventSyncRpcs, RpcClientError.RpcClientError>,
@@ -193,13 +187,9 @@ export const rpc = (
 			chains,
 			maxBytes: options.maxBytes ?? SYNC_MAX_BATCH_BYTES,
 			send: (batch) =>
-				client.SubmitBatch({ chains: batch, deviceId: options.deviceId }).pipe(
+				client.SubmitBatch({ chains: batch, origin: options.origin }).pipe(
 					Effect.mapError(classify),
-					Effect.flatMap((response) =>
-						isSubmitBatchResponseV2(response)
-							? Effect.succeed(response.results)
-							: Effect.fail(new HubUnreachable({ message: "the hub answered in version 1's shape" }))
-					)
+					Effect.map((response) => response.results)
 				),
 		}),
 

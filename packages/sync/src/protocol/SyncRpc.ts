@@ -1,8 +1,6 @@
 /**
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
+ * The sync RPCs (`docs/spec/sync-protocol.md`) as an Effect RPC group.
  *
- * @internal
  * @module
  */
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -24,7 +22,7 @@ import {
 	FetchEventRequestSchema,
 	IsProcessedRequestSchema,
 	IsProcessedResponseSchema,
-	SubmitBatchRequestSchema,
+	SubmitBatchPayloadSchema,
 	SubmitBatchResponseSchema,
 } from "./SyncProtocol.js"
 import { SyncAuthMiddleware, SyncProtocolMiddleware } from "./SyncRpcMiddleware.js"
@@ -39,8 +37,11 @@ import { SyncAuthMiddleware, SyncProtocolMiddleware } from "./SyncRpcMiddleware.
  * cause tree by default; a v4 client sends this marker to opt into the plain
  * v4 failure envelope (an array of reasons). Shared here so client and server
  * use one definition.
+ *
+ * This is the default name (DR-25); this library's hub does not read the
+ * header, so a host whose server reads another name sends that one instead.
  */
-export const RPC_PROTOCOL_HEADER = "x-routelab-rpc"
+export const RPC_PROTOCOL_HEADER = "x-causalog-rpc"
 
 /** Value a v4 (Effect 4) client sends for {@link RPC_PROTOCOL_HEADER}. */
 export const RPC_PROTOCOL_EFFECT4 = "effect4"
@@ -60,7 +61,7 @@ export const RPC_PROTOCOL_EFFECT4 = "effect4"
  */
 export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("SubmitBatch", {
-		payload: SubmitBatchRequestSchema,
+		payload: SubmitBatchPayloadSchema,
 		success: SubmitBatchResponseSchema,
 		error: Schema.Union([AuthorizationError, BatchTooLargeError]),
 	}),
@@ -78,8 +79,9 @@ export class EventSyncRpcs extends RpcGroup.make(
 	}),
 
 	/**
-	 * Version 1 only (`docs/spec/sync-protocol.md` §13): removed in version 2,
-	 * answered to a version 1 device while version 1 is in the window.
+	 * Version 1 only (`docs/spec/sync-protocol.md` §8): removed in version 2.
+	 * Declared while version 2 is in the window, whose devices are told it
+	 * ended at version 1.
 	 */
 	Rpc.make("IsProcessed", {
 		payload: IsProcessedRequestSchema,

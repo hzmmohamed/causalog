@@ -71,7 +71,7 @@
 <div class="legend" id="legend"></div>
 <div class="stage" id="stage"></div>
 <p class="stats" id="stats"></p>
-<p class="sub">Dependencies between the packages point one way: every package depends on <code>graph-eventstore</code>; <code>graph-eventstore-postgres</code> and <code>-sqlite</code> depend on its root, its <code>./store</code> entry (the store contract, AE10) and its <code>./internal</code> entry (the store kit, not public API) and carry their driver as a peer dependency; <code>graph-eventstore-alchemy</code> depends on the core and the store packages, and <b>no package depends on <code>graph-eventstore-alchemy</code></b>. Done so far: the core, <code>-postgres</code> and <code>-sqlite</code> (T44a, PR84), <code>-api</code>, and <code>-kv</code> (T31's first half, PR114, published as <code>@causalog/kv</code>; its reads, append and subscriptions sit in one <code>Store.ts</code> over <code>Layout.ts</code>'s index for now, and the memory backing is in <code>ListenableKeyValueStore.ts</code>).</p>
+<p class="sub">Dependencies between the packages point one way: every package depends on <code>graph-eventstore</code>; <code>graph-eventstore-postgres</code> and <code>-sqlite</code> depend on its root, its <code>./store</code> entry (the store contract, AE10) and its <code>./internal</code> entry (the store kit, not public API) and carry their driver as a peer dependency; <code>graph-eventstore-alchemy</code> depends on the core and the store packages, and <b>no package depends on <code>graph-eventstore-alchemy</code></b>. Done so far: the core, <code>-postgres</code> and <code>-sqlite</code> (T44a, PR84), <code>-api</code>, <code>-kv</code> (T31's first half, PR114, published as <code>@causalog/kv</code>; its reads, append and subscriptions sit in one <code>Store.ts</code> over <code>Layout.ts</code>'s index for now, and the memory backing is in <code>ListenableKeyValueStore.ts</code>), and <code>-sync</code> (T44b, PR132, published as <code>@causalog/sync</code>: the protocol and the Hub client at its root, <code>./hub</code> and <code>./device</code>; it depends on the core's root, <code>./store</code> and <code>./internal</code>, where the ports the stores implement stay, and no core module imports it).</p>
 
 <hr>
 <h2>Side by side</h2>
@@ -90,7 +90,7 @@ const P = [
 ["EventRegistry.ts",1426,"a1","CommutativityPath.ts","core","The path builder and its types (lines 300-570), self-contained."],
 ["EventRegistry.ts",1426,"a1","StoreSchemas.ts","core","eventId(tag) and liveEventNode(tag) as free functions; the registry stops importing a service."],
 ["EventHash.ts",237,"a1","EventHash.ts","core","Canonical form and hashing. Rejects values it cannot represent."],
-["EventHash.ts",237,"a1","WireIds.ts","sp","toWire*/fromWire* id helpers: a sync concern."],
+["EventHash.ts",237,"a1","EventHash.ts","core","toWire*/fromWire* id helpers stay with hashing in the core (T44b, PR132): the stores use them too, through ./internal."],
 ["GraphNode.ts",434,"a1","Event.ts","core","One plain event type: id, tag, payload, time, parents, ancestors."],
 ["GraphNode.ts",434,"a1","Ancestors.ts","core","Ghosts (backlinks.x.fetch) become an opt-in wrapper."],
 ["LiveEventNodeBuilder.ts",144,"a1","Event.ts","core","Merged into the plain event module."],
@@ -103,7 +103,7 @@ const P = [
 // 02 chains, filters, commands
 ["DraftEventChain.ts",1186,"a2","DraftEventChain.ts","core","Kept; provide/compose fixes; unused helpers removed."],
 [null,0,null,"ChainResolution.ts","core","New: resolveChain(), today written once in each of the four stores."],
-["EventChain.ts",258,"a2","WireChain.ts","sp","The wire form of a chain, used only by sync. Renamed and trimmed."],
+["EventChain.ts",258,"a2","WireChain.ts","sp","The wire form of a chain: its schemas, with ChainId and seven unused helpers deleted, and deviceId renamed origin (T44b, PR132). The core keeps the chain's types (EventChain.ts), which a store's sync queue returns."],
 ["LineageEventFilter.ts",200,"a2","LineageEventFilter.ts","core","Kept; a filter list becomes a union."],
 ["FilterMatch.ts",97,"a2","FilterMatch.ts","core","Kept as the reference matcher; lineage per filter."],
 ["Cursor.ts",108,"a2","Position.ts","core","Becomes the opaque position used by reads, contexts and subscriptions."],
@@ -115,7 +115,7 @@ const P = [
 ["GraphEventStoreClient.ts",1332,"a3","EventStore.ts","core","The core service: eight members every store implements."],
 ["GraphEventStoreClient.ts",1332,"a3","StoreErrors.ts","core","The error classes."],
 ["GraphEventStoreClient.ts",1332,"a3","StoreCapabilities.ts","core","Sequenced, Frontier, Prunable: optional services a store may provide."],
-["GraphEventStoreClient.ts",1332,"a3","Ports.ts","sp","SyncQueue, SyncInbox, SyncStatus and the sync types leave the store contract."],
+["GraphEventStoreClient.ts",1332,"a3","SyncPorts.ts","core","SyncQueue, SyncInbox, SyncStatus and the sync types leave the store contract for SyncPorts.ts, which stays in the core: the stores implement the ports, @causalog/sync uses them through ./internal (T16, T44b)."],
 ["GraphEventStoreClientMemory.ts",1510,"a3","store-memory/*","mem","The reference store; strict; maps instead of the Graph structure."],
 ["GraphEventStoreClientMemory.ts",1510,"a3","AppendPlan.ts","core","Its copy of resolve / closure / checks moves into the shared append plan."],
 ["GraphEventStoreClientKV.ts",2264,"a3","Layout.ts","kv","Key formats and the in-memory index."],
@@ -129,9 +129,9 @@ const P = [
 ["ListenableKeyValueStoreMemory.ts",47,"a3","ListenableKeyValueStoreMemory.ts","kv","In-memory implementation of the port."],
 ["KVStoreMetrics.ts",65,"a3","Metrics.ts","kv","With the key-value store."],
 ["EventDeletion.ts",102,"a3","EventDeletion.ts","core","With the Prunable capability."],
-["PendingChains.ts",83,"a3","PendingChains.ts","sd","Becomes the one pending-chain builder (four copies today)."],
+["PendingChains.ts",83,"a3","PendingChains.ts","core","The one pending-chain builder (four copies before); stays in the core, where every store builds its pending chains (T44b, PR132)."],
 ["FineGrainedContext.ts",36,"a3","ReadContext.ts","core","Renamed; holds a position, not a sequence number."],
-["LocalOnly.ts",62,"a3","LocalOnly.ts","sd","Only affects what is pending for sync."],
+["LocalOnly.ts",62,"a3","LocalOnly.ts","core","Only affects what is pending for sync; stays in the core, which every store's layer options use (T44b, PR132)."],
 // 04 postgres
 ["GraphEventStoreClientPostgres.ts",3677,"a4","Schema.ts","pg","DDL, hash, migration; every owned object named per table."],
 ["GraphEventStoreClientPostgres.ts",3677,"a4","FilterSql.ts","pg","One filter-to-SQL compiler used by queries, counts and conflict checks."],
@@ -170,16 +170,17 @@ const P = [
 ["GraphEventStoreClientSqlite.ts",2348,"a5","AppendPlan.ts","core","Its copy of resolve / closure / checks moves into the shared append plan."],
 // 06 sync
 ["SyncProtocol.ts",544,"a6","SyncProtocol.ts","sp","Wire schemas and errors; unused helpers removed."],
-["SyncRpc.ts",109,"a6","SyncRpc.ts","sp","The RPC group; neutral header name."],
-["SyncRpcMiddleware.ts",39,"a6","SyncRpcMiddleware.ts","sp","Auth middleware with the caller type as a parameter."],
+["SyncRpc.ts",109,"a6","SyncRpc.ts","sp","The RPC group; neutral header name, x-causalog-rpc by default (T44b, PR132)."],
+["SyncRpcMiddleware.ts",39,"a6","SyncRpcMiddleware.ts","sp","Auth middleware with the caller type as a parameter: SyncCaller, of the host's type (T44b, PR132)."],
 ["SyncServer.ts",931,"a6","SyncServer.ts","sh","Hub: results in request order, duplicates acknowledged."],
-["SyncRpcServer.ts",103,"a6","SyncRpcServer.ts","sh","RPC handlers."],
+["SyncRpcServer.ts",103,"a6","SyncRpcServer.ts","sh","RPC handlers; span attributes under causalog.sync by default (T44b, PR132)."],
 ["SyncClient.ts",685,"a6","SyncClient.ts","sd","Worker with backoff and tests."],
 ["PushScheduler.ts",425,"a6","PushScheduler.ts","sd","Tiers become named selectors supplied by the application."],
 ["ReplicationStream.ts",202,"a6","ReplicationStream.ts","sd","Scope descriptors."],
 ["Replicator.ts",670,"a6","Replicator.ts","sd","Records its runs; resolve and drainSeed deleted."],
 ["StreamState.ts",513,"a6","StreamState.ts","sd","Watermarks; the legacy migration deleted."],
-[null,0,null,"Replication.ts","sd","New: one replicateFromRemote and one replicated-insert check (three and four copies today)."],
+[null,0,null,"Replication.ts","core","New: one replicateFromRemote and one replicated-insert check (three and four copies before); in the core, for the stores (T44b, PR132)."],
+[null,0,null,"SyncHub.ts","sp","New (T12, PR128): the Hub port over the sync RPCs, with the byte-capped batching; the package's root entry with the protocol (T44b, PR132)."],
 // 07 classic projectors
 ["RelationalProjector.ts",2441,"a7","RelationalProjector.ts","leg","Both classic builders leave the public surface; kept privately for RouteLab's migration."],
 ["InMemoryProjector.ts",470,"a7","InMemoryProjector.ts","core","execute and the changes mode kept until the query module replaces it."],
@@ -232,7 +233,7 @@ const P = [
 ["memory.ts",7,"a0",null,"del","Replaced by one index per package."],
 ["sqlite.ts",10,"a0","index.ts","sq","The package's entry (T44a): the layer and its options; the ./sqlite entry is gone."],
 ["postgres.ts",13,"a0","index.ts","pg","The package's entry (T44a): the layers, options, schema and describeSqlError; the ./postgres entry is gone."],
-[null,0,null,"internal/index.ts","core","New (T44a): the store kit, the core's ./internal entry. What the store packages import beyond the root; not public API; the sync ports appear in it as types only (DR-15)."],
+[null,0,null,"internal/index.ts","core","New (T44a): the store kit, the core's ./internal entry. What the store packages import beyond the root; not public API; since T44b (PR132) it exports the sync ports as values, for the stores and @causalog/sync."],
 [null,0,null,"store.ts","core","New (AE10, DR-71): the store contract, the core's ./store entry, for the store packages and code that appends or reads directly; the root keeps what a model author uses."],
 ["kv.ts",20,"a0",null,"del","Replaced by one index per package."],
 ["display-alias.ts",1,"a0",null,"del","A 69-line module needs no entry point."],

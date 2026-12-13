@@ -107,7 +107,7 @@ export const isPending = (meta: PendingMeta, localOnly: ReadonlySet<string>): bo
 
 export interface BuildPendingChainsOptions extends PendingChainsOptions {
 	/** Stamped on every chain built. */
-	readonly deviceId: string
+	readonly origin: string
 	/**
 	 * What the window and the budget count.
 	 *
@@ -185,7 +185,7 @@ const selectByComponent = (
  * row none of whose parents is pending; from each root, in row order, the
  * rows reachable forward through pending children not yet taken form one
  * chain, ordered parents first (Kahn's algorithm, ties in discovery order).
- * Every chain gets a fresh id, `createdAt` now and `options.deviceId`; then
+ * Every chain gets a fresh id, `createdAt` now and `options.origin`; then
  * the window and the budget apply (`budgetBy`).
  */
 export const buildPendingChains = (
@@ -270,7 +270,7 @@ export const buildPendingChains = (
 		const ids = yield* makeUuid7s(groups.length)
 		const chains = groups.map(
 			(events, i) =>
-				({ chainId: ids[i], events, createdAt: now, deviceId: options.deviceId }) as EventChain
+				({ chainId: ids[i], events, createdAt: now, origin: options.origin }) as EventChain
 		)
 		return byComponent ? chains : selectPendingChains(chains, options)
 	})

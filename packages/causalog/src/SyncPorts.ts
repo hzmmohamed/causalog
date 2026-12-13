@@ -101,22 +101,6 @@ export class PendingDependencyError extends S.TaggedError<PendingDependencyError
 ) {}
 
 /**
- * Chain was already processed (idempotent handling).
- *
- * Version 1 of the protocol only: a version 2 hub acknowledges a resent chain
- * (its events' verdicts are `admitted`) and answers this only to a version 1
- * device, whose chain's events it already held. Not a refusal: the chain is
- * stored.
- */
-export class DuplicateChainError extends S.TaggedError<DuplicateChainError>()(
-	"DuplicateChainError",
-	{
-		chainId: S.String.check(S.isUUID()),
-		originalAckTime: S.DateTimeUtcFromString,
-	}
-) {}
-
-/**
  * Server-side persistence failure.
  *
  * This error indicates a transient or permanent failure during persistence.
@@ -165,35 +149,18 @@ export class ChainTooLargeError extends S.TaggedError<ChainTooLargeError>()("Cha
 }) {}
 
 /**
- * Union of all sync error types: the hub's chain errors of either version in
- * the window, and the device's own {@link ChainTooLargeError}.
+ * Union of all sync error types: the hub's chain errors
+ * ({@link ChainErrorSchema}) and the device's own {@link ChainTooLargeError}.
  */
 export type SyncError =
 	| ChainValidationError
 	| MissingParentError
 	| BacklinkTagMismatchError
 	| PendingDependencyError
-	| DuplicateChainError
 	| SyncPersistenceError
 	| AuthorizationError
 	| EventNotFoundInRemoteError
 	| ChainTooLargeError
-
-/**
- * Schema for decoding a version 1 chain error from wire format. Not
- * `ChainTooLargeError`: that is the device's verdict, never sent by a hub.
- * Version 2's chain errors are `ChainErrorSchema` (`SyncProtocol.ts`).
- */
-export const SyncErrorSchema = S.Union([
-	ChainValidationError,
-	MissingParentError,
-	BacklinkTagMismatchError,
-	PendingDependencyError,
-	DuplicateChainError,
-	SyncPersistenceError,
-	AuthorizationError,
-	EventNotFoundInRemoteError,
-])
 
 
 // ============================================================================
@@ -311,8 +278,7 @@ export const HubCommitTokenSchema = S.Struct({
 export type HubCommitToken = typeof HubCommitTokenSchema.Type
 
 /**
- * A chain error a version 2 hub answers (`docs/spec/sync-protocol.md` §9.2):
- * `DuplicateChainError` is gone (a resent chain is acknowledged) and
+ * A chain error a hub answers (`docs/spec/sync-protocol.md` §9.2):
  * `ChainTooLargeError` is the device's own verdict, never on the wire.
  */
 export const ChainErrorSchema = S.Union([
@@ -661,7 +627,7 @@ export class SyncQueue extends Context.Service<
 		 * time window and a batch budget ({@link PendingChainsOptions}).
 		 */
 		readonly getPendingChains: (
-			deviceId: string,
+			origin: string,
 			options?: PendingChainsOptions
 		) => Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError>
 

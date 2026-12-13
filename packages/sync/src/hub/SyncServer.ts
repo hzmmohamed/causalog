@@ -4,10 +4,6 @@
  * Server-side service for receiving, validating, and persisting event chains.
  * Handles external backlink validation, cross-chain dependencies, and idempotency.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { EventStore, Filter, InvalidBacklinkTag, PersistedStorageError } from "causalog"
@@ -30,9 +26,10 @@ import {
 } from "causalog/store"
 import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect"
 
-import { EventChain, type EventChain as EventChainType } from "../protocol/WireChain.js"
+import { externalBacklinks, internalIds, validateInternal } from "../protocol/WireChain.js"
 
 import type { EventIdBrand } from "causalog"
+import type { EventChain as EventChainType } from "causalog/internal"
 import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import {
@@ -89,18 +86,25 @@ export interface SyncCallerGate {
 
 /**
  * Server-side hook, injected by the application layer: the authorization of
- * the signed-in caller (`CurrentUser`, from the auth middleware). Absent, the
- * server authorizes nothing beyond authentication.
+ * the signed-in caller (`SyncCaller`, from the auth middleware), of the host's
+ * own caller type `Caller`. Absent, the server authorizes nothing beyond
+ * authentication.
  */
-export class SyncGatekeeper extends Context.Service<
-	SyncGatekeeper,
-	{
-		readonly forCaller: (caller: {
-			readonly sub: string
-			readonly email?: string | undefined
-		}) => Effect.Effect<SyncCallerGate>
-	}
->()("@causalog/SyncGatekeeper") {}
+export interface SyncGatekeeperService<Caller = unknown> {
+	readonly forCaller: (caller: Caller) => Effect.Effect<SyncCallerGate>
+}
+
+/** The {@link SyncGatekeeperService} the hub asks; build its layer with {@link gatekeeper}. */
+export class SyncGatekeeper extends Context.Service<SyncGatekeeper, SyncGatekeeperService>()(
+	"@causalog/SyncGatekeeper"
+) {}
+
+/**
+ * A {@link SyncGatekeeper} for callers of the host's type `Caller`: the value
+ * its authentication middleware provides as `SyncCaller`.
+ */
+export const gatekeeper = <Caller>(service: SyncGatekeeperService<Caller>): Layer.Layer<SyncGatekeeper> =>
+	Layer.succeed(SyncGatekeeper, service as SyncGatekeeperService)
 
 // ============================================================================
 // Dependency Graph Types
@@ -217,12 +221,12 @@ const buildDependencyGraph = (chains: readonly EventChainType[]): DependencyGrap
 
 	// Second pass: find cross-chain dependencies
 	for (const chain of chains) {
-		const internalIds = EventChain.getInternalIds(chain)
+		const internal = internalIds(chain)
 
 		for (const event of chain.events) {
 			for (const targetId of Object.values(event.backlinks)) {
 				// Check if this backlink points to another chain in the batch
-				if (internalIds.has(targetId)) continue
+				if (internal.has(targetId)) continue
 				const depChainId = eventToChain.get(targetId)
 				if (depChainId === undefined || depChainId === chain.chainId) continue
 				const chainDeps = dependencies.get(chain.chainId)
@@ -328,9 +332,9 @@ export const make = Effect.gen(function* () {
 		chain: EventChainType
 	): Effect.Effect<void, MissingParentError | SyncPersistenceError> =>
 		Effect.gen(function* () {
-			const externalBacklinks = EventChain.getExternalBacklinks(chain)
+			const externals = externalBacklinks(chain)
 
-			for (const ext of externalBacklinks) {
+			for (const ext of externals) {
 				const exists = yield* heldTag(ext.targetId).pipe(
 					Effect.map(Option.isSome),
 					Effect.catchTag("PersistedStorageError", (e) =>
@@ -359,7 +363,7 @@ export const make = Effect.gen(function* () {
 			Effect.withSpan("sync_server.validate_external_backlinks", {
 				attributes: {
 					"chain.id": chain.chainId,
-					"chain.external_backlink_count": EventChain.getExternalBacklinks(chain).length,
+					"chain.external_backlink_count": externalBacklinks(chain).length,
 				},
 			})
 		)
@@ -500,7 +504,7 @@ export const make = Effect.gen(function* () {
 			// admitted again (idempotency is the store's, not a list of chain ids).
 
 			// 1. Validate internal structure
-			const validation = EventChain.validateInternal(chain)
+			const validation = validateInternal(chain)
 			if (validation._tag === "Invalid") {
 				return yield* Effect.fail(
 					new ChainValidationError({

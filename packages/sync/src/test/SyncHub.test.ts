@@ -16,14 +16,14 @@ import * as SyncHub from "../protocol/SyncHub.js"
 import { Hub, SyncAuthDenied } from "../../../causalog/src/SyncPorts.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { SyncCaller, SyncAuthMiddleware, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry, MARY } from "../../../causalog/src/test/libraryFixture.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
 const signedIn = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(effect, CurrentUserTag, new CurrentUser({ sub: "test-user-id" }))
+	Effect.provideService(effect, SyncCaller, { sub: "test-user-id" })
 )
 const denied = Layer.succeed(SyncAuthMiddleware, () => Effect.fail(new SyncAuthDenied()))
 const authClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) => next(request))
@@ -35,7 +35,7 @@ const authClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, nex
 const rpcHub = (options: { readonly version?: number; readonly auth?: typeof signedIn } = {}) =>
 	Layer.effect(
 		Hub,
-		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => SyncHub.rpc(client, { deviceId: "phone-1" }))
+		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => SyncHub.rpc(client, { origin: "phone-1" }))
 	).pipe(
 		Layer.provide(
 			Layer.fresh(EventSyncHandlers).pipe(
@@ -62,7 +62,7 @@ describe("SyncHub.rpc", () => {
 		Effect.gen(function* () {
 			const hub = yield* Hub
 			const response = yield* hub.handshake(handshakeRequest(libraryRegistry, "phone-1"))
-			expect(response).toMatchObject({ protocolVersion: 2, minimumVersion: 1 })
+			expect(response).toMatchObject({ protocolVersion: 3, minimumVersion: 2 })
 		}).pipe(Effect.provide(rpcHub()))
 	)
 
@@ -111,15 +111,5 @@ describe("SyncHub.rpc", () => {
 			expect(cycle._tag).toBe("Unreachable")
 			expect(yield* pendingEvents).toHaveLength(1)
 		}).pipe(Effect.provide(device(rpcHub({ auth: denied }))))
-	)
-
-	it.effect("refuses a version 1 answer to a push as no answer", () =>
-		Effect.gen(function* () {
-			yield* registerMary
-			const cycle = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
-			expect(cycle._tag).toBe("Unreachable")
-			expect(cycle._tag === "Unreachable" && cycle.message).toContain("the hub answered in version 1's shape")
-			expect(yield* pendingEvents).toHaveLength(1)
-		}).pipe(Effect.provide(device(rpcHub({ version: 1 }))))
 	)
 })

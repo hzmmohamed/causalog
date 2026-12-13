@@ -4,25 +4,15 @@
  * Defines the RPC contract between sync client and server.
  * Includes error types, request/response schemas, and protocol utilities.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { Schema as S, SchemaGetter } from "effect"
 
-import { EventChainSchema } from "./WireChain.js"
+import { fromVersion2, WireChainSchema, WireChainV2Schema } from "./WireChain.js"
 import { EventIdSchema } from "causalog/store"
 import { ID_FORMAT_VERSION } from "causalog/internal"
 import { Registry } from "causalog"
-import {
-	ChainResultSchema,
-	ProtocolTooNew,
-	ProtocolTooOld,
-	SeedFilterSchema,
-	SyncErrorSchema,
-} from "causalog/internal"
+import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/internal"
 
 import type { SealedEventRegistry } from "causalog/store"
 import type { HandshakeRequest, SyncError } from "causalog/internal"
@@ -35,13 +25,13 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 2
+export const PROTOCOL_VERSION = 3
 
 /**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 1
+export const MINIMUM_PROTOCOL_VERSION = 2
 
 /**
  * The request header that carries the protocol version on every RPC but
@@ -116,7 +106,7 @@ export class BatchTooLargeError extends S.TaggedError<BatchTooLargeError>()("Bat
  */
 export const SYNC_MAX_BATCH_BYTES = 4 * 1024 * 1024
 
-const encodeChain = S.encodeSync(EventChainSchema)
+const encodeChain = S.encodeSync(WireChainSchema)
 
 /** UTF-8 length of a string without encoding it (not every runtime has `Buffer`). */
 const utf8Length = (text: string): number =>
@@ -127,11 +117,11 @@ const utf8Length = (text: string): number =>
 	2 * (text.match(/[\uD800-\uDBFF]/g)?.length ?? 0)
 
 /** A chain's size on the wire: the UTF-8 bytes of its JSON encoding. */
-export const encodedChainBytes = (chain: typeof EventChainSchema.Type): number =>
+export const encodedChainBytes = (chain: typeof WireChainSchema.Type): number =>
 	utf8Length(JSON.stringify(encodeChain(chain)))
 
 /** A batch's size on the wire: its chains, plus the array's commas and brackets. */
-export const encodedBatchBytes = (chains: ReadonlyArray<typeof EventChainSchema.Type>): number =>
+export const encodedBatchBytes = (chains: ReadonlyArray<typeof WireChainSchema.Type>): number =>
 	chains.reduce((total, chain) => total + encodedChainBytes(chain), 0) + chains.length + 1
 
 /** A chain with its measured size, as {@link splitByBytes} groups them. */
@@ -194,8 +184,8 @@ export const AuthzMetadataSchema = S.Record(S.String, S.Unknown).annotate({
 export type AuthzMetadata = typeof AuthzMetadataSchema.Type
 
 export const SubmitBatchRequestSchema = S.Struct({
-	chains: S.Array(EventChainSchema),
-	deviceId: S.Trimmed.check(S.isNonEmpty()),
+	chains: S.Array(WireChainSchema),
+	origin: S.Trimmed.check(S.isNonEmpty()),
 	authzMetadata: S.optional(AuthzMetadataSchema),
 	pendingEventCount: S.optional(S.Number),
 	lastSyncedAt: S.optional(S.DateTimeUtcFromString),
@@ -207,15 +197,45 @@ export const SubmitBatchRequestSchema = S.Struct({
 
 export type SubmitBatchRequest = typeof SubmitBatchRequestSchema.Type
 
+/**
+ * A `SubmitBatch` request as version 2 sends it: `deviceId` where version 3
+ * says `origin`, in the request and in each chain (DR-25). The hub decodes it
+ * while version 2 is in its window and reads it as version 3's request
+ * ({@link fromVersion2Request}).
+ */
+export const SubmitBatchRequestV2Schema = S.Struct({
+	chains: S.Array(WireChainV2Schema),
+	deviceId: S.Trimmed.check(S.isNonEmpty()),
+	authzMetadata: S.optional(AuthzMetadataSchema),
+	pendingEventCount: S.optional(S.Number),
+	lastSyncedAt: S.optional(S.DateTimeUtcFromString),
+}).annotate({
+	identifier: "SubmitBatchRequestV2",
+	title: "Submit Batch Request (v2)",
+	description: "Version 2: a batch naming its device as deviceId",
+})
+
+/** What `SubmitBatch` decodes: version 3's request, or version 2's. */
+export const SubmitBatchPayloadSchema = S.Union([SubmitBatchRequestSchema, SubmitBatchRequestV2Schema])
+
+/** A version 2 request in version 3's shape (the adapter that keeps version 2 in the window). */
+export const fromVersion2Request = (
+	request: typeof SubmitBatchPayloadSchema.Type
+): SubmitBatchRequest => {
+	if (!("deviceId" in request)) return request
+	const { deviceId, chains, ...rest } = request
+	return { ...rest, origin: deviceId, chains: chains.map(fromVersion2) }
+}
+
 // ============================================================================
-// Response Schemas (version 2)
+// Response
 // ============================================================================
 
 /**
- * Response to a batch submission (version 2): one result per chain, **in the
- * request's order**, each naming its chain.
+ * Response to a batch submission: one result per chain, **in the request's
+ * order**, each naming its chain. The same in versions 2 and 3.
  */
-export const SubmitBatchResponseV2Schema = S.Struct({
+export const SubmitBatchResponseSchema = S.Struct({
 	results: S.Array(ChainResultSchema),
 	serverTime: S.DateTimeUtcFromString,
 }).annotate({
@@ -224,74 +244,7 @@ export const SubmitBatchResponseV2Schema = S.Struct({
 	description: "One result per chain of the batch, in the request's order",
 })
 
-export type SubmitBatchResponseV2 = typeof SubmitBatchResponseV2Schema.Type
-
-// ============================================================================
-// Version 1 response shapes (answered to version 1 devices, `docs/spec/sync-protocol.md` §13)
-// ============================================================================
-
-/**
- * Version 1's acknowledgment of a stored chain. A version 2 hub answers it only
- * to a version 1 device.
- */
-export const ChainAckSchema = S.Struct({
-	chainId: S.String.check(S.isUUID()),
-	serverSequence: S.Number,
-	persistedAt: S.DateTimeUtcFromString,
-	eventCount: S.Number,
-}).annotate({
-	identifier: "ChainAck",
-	title: "Chain Acknowledgment (v1)",
-	description: "Version 1: confirmation that a chain was persisted",
-})
-
-export type ChainAck = typeof ChainAckSchema.Type
-
-/** Version 1's result of one chain: an `Ack`, or an `Error` with any version 1 chain error. */
-export const ChainResultV1Schema = S.Union([
-	S.Struct({
-		_tag: S.Literal("Ack"),
-		ack: ChainAckSchema,
-	}),
-	S.Struct({
-		_tag: S.Literal("Error"),
-		error: SyncErrorSchema,
-	}),
-]).annotate({
-	identifier: "ChainResultV1",
-	title: "Chain Result (v1)",
-	description: "Version 1: the result of one chain, Ack or Error",
-})
-
-export type ChainResultV1 = typeof ChainResultV1Schema.Type
-
-/** Version 1's batch response: results in the hub's processing order. */
-export const SubmitBatchResponseV1Schema = S.Struct({
-	results: S.Array(ChainResultV1Schema),
-	serverTime: S.DateTimeUtcFromString,
-}).annotate({
-	identifier: "SubmitBatchResponseV1",
-	title: "Submit Batch Response (v1)",
-	description: "Version 1: one result per chain",
-})
-
-export type SubmitBatchResponseV1 = typeof SubmitBatchResponseV1Schema.Type
-
-/**
- * What `SubmitBatch` answers: the version 2 shape, or the version 1 shape to a
- * version 1 device (the hub answers the version the request names).
- */
-export const SubmitBatchResponseSchema = S.Union([
-	SubmitBatchResponseV2Schema,
-	SubmitBatchResponseV1Schema,
-])
-
 export type SubmitBatchResponse = typeof SubmitBatchResponseSchema.Type
-
-/** Whether a `SubmitBatch` answer is in the version 2 shape. */
-export const isSubmitBatchResponseV2 = (
-	response: SubmitBatchResponse
-): response is SubmitBatchResponseV2 => response.results.every((r) => !("_tag" in r))
 
 // ============================================================================
 // FetchEvent Schemas
@@ -338,10 +291,14 @@ export const FetchByFilterRequestSchema = S.Struct({
 export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 
 // ============================================================================
-// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §13)
+// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §8)
 // ============================================================================
 
-/** Version 1's `IsProcessed` request: was this chain acknowledged? */
+/**
+ * Version 1's `IsProcessed` request: was this chain acknowledged? Version 1 has
+ * left the window; the RPC stays declared while version 2 does, whose devices
+ * are told it ended at version 1 (`ProtocolTooNew { maximum: 1 }`).
+ */
 export const IsProcessedRequestSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
 }).annotate({ identifier: "IsProcessedRequest", title: "Is Processed Request (v1)" })
@@ -355,28 +312,21 @@ export const IsProcessedResponseSchema = S.Struct({
 // ============================================================================
 
 /**
- * Utilities for working with sync protocol types.
+ * Whether the device should send a chain again after this error: the hub's
+ * own transient failure, or a dependency still in flight.
  */
-// eslint-disable-next-line @typescript-eslint/no-namespace -- companion namespace for type helpers/utilities
-export namespace SyncProtocol {
-	/**
-	 * Whether the device should send a chain again after this error: the hub's
-	 * own transient failure, or a dependency still in flight.
-	 */
-	export const isRetryable = (error: SyncError): boolean => {
-		switch (error._tag) {
-			case "SyncPersistenceError":
-				return error.retryable
-			case "PendingDependencyError":
-				return true
-			case "ChainValidationError":
-			case "MissingParentError":
-			case "BacklinkTagMismatchError":
-			case "DuplicateChainError":
-			case "AuthorizationError":
-			case "EventNotFoundInRemoteError":
-			case "ChainTooLargeError":
-				return false
-		}
+export const isRetryable = (error: SyncError): boolean => {
+	switch (error._tag) {
+		case "SyncPersistenceError":
+			return error.retryable
+		case "PendingDependencyError":
+			return true
+		case "ChainValidationError":
+		case "MissingParentError":
+		case "BacklinkTagMismatchError":
+		case "AuthorizationError":
+		case "EventNotFoundInRemoteError":
+		case "ChainTooLargeError":
+			return false
 	}
 }

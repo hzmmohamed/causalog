@@ -174,7 +174,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	// Budget and window applied after the fact (`buildPendingChains`):
 	// this store builds every chain anyway, and does not run on a UI thread.
 	const getPendingChains = (
-		deviceId: string,
+		origin: string,
 		options?: PendingChainsOptions
 	): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
 		!trackPending
@@ -203,7 +203,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 									...(entry.rev == null ? {} : { rev: entry.rev }),
 								}
 							}),
-						{ ...options, deviceId }
+						{ ...options, origin }
 					)
 				}).pipe(
 					Effect.withSpan("postgres_eventstore.get_pending_chains", {

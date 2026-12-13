@@ -3,13 +3,13 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Result, Layer, Schema as S, Stream } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
-import { EventChainSchema } from "../protocol/WireChain.js"
+import { WireChainSchema } from "../protocol/WireChain.js"
 import { hashCanonical, hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
-import { SyncProtocol } from "../protocol/SyncProtocol.js"
+import { isRetryable } from "../protocol/SyncProtocol.js"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
@@ -211,13 +211,13 @@ describe("Distributed Sync — In-Memory Stores", () => {
 				const occurredAt = DateTime.makeUnsafe("2026-01-02T00:00:00Z")
 				const backlinks = { book: shelf.id, member: toWireEventId(ids.member) }
 				const loanId = toWireEventId(hashEvent({ tag: "BookLoaned", payload: {}, occurredAt, backlinks }))
-				const chain = S.decodeSync(EventChainSchema)({
+				const chain = S.decodeSync(WireChainSchema)({
 					chainId: crypto.randomUUID(),
-					deviceId: "newer-device",
+					origin: "newer-device",
 					createdAt: DateTime.formatIso(occurredAt),
 					events: [{ id: loanId, tag: "BookLoaned", payload: {}, backlinks, occurredAt: DateTime.formatIso(occurredAt) }],
 				})
-				const [result] = yield* (yield* SyncServer).processBatch({ chains: [chain], deviceId: "newer-device" })
+				const [result] = yield* (yield* SyncServer).processBatch({ chains: [chain], origin: "newer-device" })
 				expect(Result.isSuccess(result!.result)).toBe(true)
 				const loan = yield* store.getById(loanId as never)
 				expect([...loan.ancestors].sort()).toEqual([shelf.id, ids.member].sort())
@@ -481,10 +481,10 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						backlinks: { book: bookId, member: userId },
 					})
 				)
-				const decodeChain = S.decodeSync(EventChainSchema)
+				const decodeChain = S.decodeSync(WireChainSchema)
 				const orgChain = decodeChain({
 					chainId: crypto.randomUUID(),
-					deviceId: "test-device",
+					origin: "test-device",
 					createdAt: DateTime.formatIso(now),
 					events: [
 						{
@@ -499,7 +499,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				const results = yield* syncServer.processBatch({
 					chains: [orgChain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
 
 				expect(results.length).toBe(1)
@@ -538,9 +538,9 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					backlinks: { book: bookId, member: userId },
 				})
 
-				const chain = S.decodeSync(EventChainSchema)({
+				const chain = S.decodeSync(WireChainSchema)({
 					chainId: crypto.randomUUID(),
-					deviceId: "test-device",
+					origin: "test-device",
 					createdAt: new Date(base).toISOString(),
 					events: [
 						{
@@ -555,7 +555,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				const [outcome] = yield* syncServer.processBatch({
 					chains: [chain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
 				const result = outcome!.result
 
@@ -597,10 +597,10 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						backlinks: { book: bookId, member: userId },
 					})
 				)
-				const decodeChain = S.decodeSync(EventChainSchema)
+				const decodeChain = S.decodeSync(WireChainSchema)
 				const chain = decodeChain({
 					chainId,
-					deviceId: "test-device",
+					origin: "test-device",
 					createdAt: DateTime.formatIso(now),
 					events: [
 						{
@@ -616,7 +616,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 				// First submission succeeds
 				const first = yield* syncServer.processBatch({
 					chains: [chain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
 				expect(Result.isSuccess(first[0]!.result)).toBe(true)
 
@@ -629,7 +629,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 				// …and under a fresh chain id, as a device's next discovery mints one.
 				const [resent] = yield* syncServer.processBatch({
 					chains: [{ ...chain, chainId: crypto.randomUUID() }],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
 				expect(Result.isSuccess(resent!.result)).toBe(true)
 			})
@@ -655,10 +655,10 @@ describe("Distributed Sync — In-Memory Stores", () => {
 						backlinks: { loan: ids.book },
 					})
 				)
-				const decodeChain = S.decodeSync(EventChainSchema)
+				const decodeChain = S.decodeSync(WireChainSchema)
 				const chain = decodeChain({
 					chainId: crypto.randomUUID(),
-					deviceId: "test-device",
+					origin: "test-device",
 					createdAt: DateTime.formatIso(now),
 					events: [
 						{
@@ -673,7 +673,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				const [outcome] = yield* syncServer.processBatch({
 					chains: [chain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
 				const result = outcome!.result
 
@@ -687,7 +687,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					}
 					// Final like ChainValidationError/MissingParentError — retrying
 					// this chain forever would be the exact bug class 2026-11-08 was.
-					expect(SyncProtocol.isRetryable(result.failure)).toBe(false)
+					expect(isRetryable(result.failure)).toBe(false)
 				}
 				// …and nothing was stored.
 				const stored = yield* store.getById(returnEventId as never).pipe(Effect.option)

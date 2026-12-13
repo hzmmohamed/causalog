@@ -1,13 +1,13 @@
 /**
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
+ * The sync RPCs' middlewares: the protocol version check (both halves) and
+ * the authentication middleware the host provides, with the caller it
+ * provides (`SyncCaller`).
  *
- * @internal
  * @module
  */
 import { Headers } from "effect/http"
 import { RpcMiddleware } from "effect/rpc"
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer } from "effect"
 
 import { ProtocolVersionErrorSchema, SyncAuthDenied } from "causalog/internal"
 import {
@@ -17,23 +17,22 @@ import {
 	SYNC_PROTOCOL_HEADER,
 } from "./SyncProtocol.js"
 
-// ─── CurrentUser ────────────────────────────────────────────────────────────
+// ─── The caller ─────────────────────────────────────────────────────────────
 
-/** Authenticated user identity extracted from JWT */
-export class CurrentUser extends Schema.Class<CurrentUser>("CurrentUser")({
-	sub: Schema.String,
-	email: Schema.optional(Schema.String),
-}) {}
-
-export class CurrentUserTag extends Context.Service<CurrentUserTag, CurrentUser>()(
-	"@causalog/CurrentUser"
-) {}
+/**
+ * The authenticated caller of a sync RPC, as the host's authentication
+ * middleware ({@link SyncAuthMiddleware}) provides it. Its type is the host's:
+ * the hub only hands it to the host's own `SyncGatekeeper`, whose
+ * `gatekeeper<Caller>` names it (DR-25; I03 replaces it with the
+ * authenticated actor).
+ */
+export class SyncCaller extends Context.Service<SyncCaller, unknown>()("@causalog/SyncCaller") {}
 
 // ─── Auth Middleware ────────────────────────────────────────────────────────
 
 export class SyncAuthMiddleware extends RpcMiddleware.Service<
 	SyncAuthMiddleware,
-	{ provides: CurrentUserTag }
+	{ provides: SyncCaller }
 >()("@causalog/SyncAuthMiddleware", {
 	error: SyncAuthDenied,
 	requiredForClient: true,

@@ -1,9 +1,11 @@
-# Sync protocol, version 2
+# Sync protocol, version 3
 
-**Status:** normative, 2026-12-13 (todos SP01 and T12, decision DR-21, `docs/architecture/evolution.md` §3).
-Version 1 was the wire as it was when this document was first written; version 2 (T12, PR122) fixes how
-`SubmitBatch` results pair with chains (section 5) and removes `IsProcessed` and `DuplicateChainError`. A hub
-answers both (section 3); what version 1 differs in is in section 13, and its known defects in section 11.
+**Status:** normative, 2026-12-13 (todos SP01, T12 and T44b, decisions DR-21 and DR-25,
+`docs/architecture/evolution.md` §3). Version 1 was the wire as it was when this document was first written;
+version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes `IsProcessed`
+and `DuplicateChainError`; version 3 (T44b, PR132) renames `deviceId` to `origin` (DR-25). A hub answers
+versions 2 and 3 (section 3); what version 2 differs in is in section 13. Version 1 has left the window; its
+known defects stay in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
 updated for months must either sync or be told to update, never be misread. Until now the wire was defined by
@@ -38,12 +40,12 @@ The key words **must**, **must not** and **may** are used as in RFC 2119.
 
   | Header | Value | Sent on | Meaning |
   |---|---|---|---|
-  | `x-causalog-protocol` | the protocol version, decimal (`"2"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
-  | `x-routelab-rpc` | `"effect4"` | every RPC (application clients) | asks a hub that also serves Effect 3 clients for the Effect 4 failure envelope; this library's hub does not read it. Renamed by T44b (DR-25: `x-causalog-rpc`) |
+  | `x-causalog-protocol` | the protocol version, decimal (`"3"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
+  | `x-causalog-rpc` | `"effect4"` | every RPC (application clients) | asks a hub that also serves Effect 3 clients for the Effect 4 failure envelope; this library's hub does not read it. The default name (`RPC_PROTOCOL_HEADER`, DR-25); a host whose server reads another name sends that one. Not part of the version: renaming it changed no shape |
   | the host's credentials | the host's | every RPC | read by the host's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied` |
 
 - Every RPC is behind the authentication middleware. Which refusal a request gets when both authentication and
-  the version would refuse it is not specified in version 1.
+  the version would refuse it is not specified (versions 1 to 3).
 
 ## 2. Encoding
 
@@ -64,10 +66,10 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **2**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
-  a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts`).
+- The protocol version of this document is **3**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+  a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 2 the window is `[1, 2]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 3 the window is `[2, 3]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -88,7 +90,7 @@ Request:
 
 ```json
 {
-  "protocolVersion": 2,
+  "protocolVersion": 3,
   "registry": {
     "fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
     "revisions": { "BookAdded": 0, "BookLoaned": 0, "BookReturned": 0, "MemberRegistered": 0 }
@@ -109,7 +111,7 @@ Request:
 Response:
 
 ```json
-{ "protocolVersion": 2, "minimumVersion": 1, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z" }
+{ "protocolVersion": 3, "minimumVersion": 2, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z" }
 ```
 
 | Member | Value |
@@ -119,7 +121,7 @@ Response:
 | `hubInstance` | an opaque id of the hub instance (a random UUID per process unless the host gives a stable one) |
 | `serverTime` | the hub's clock |
 
-Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9). In versions 1 and 2 the hub records nothing from the handshake
+Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9). In versions 1 to 3 the hub records nothing from the handshake
 and reads neither `registry` nor `idFormat` nor `origin`: they are carried so that later versions can act on them
 (EV02: registry skew; I12: device keys) without a new handshake shape.
 
@@ -132,7 +134,7 @@ Request:
 | Member | Value |
 |---|---|
 | `chains` | an array of chains (below) |
-| `deviceId` | a non-empty string naming the device (renamed `origin` by T44b) |
+| `origin` | a non-empty string naming the device (version 2: `deviceId`, section 13) |
 | `authzMetadata` | optional: an object of the application's authorization data, opaque to the protocol |
 | `pendingEventCount` | optional: how many events the device still has to push (telemetry) |
 | `lastSyncedAt` | optional timestamp: when the device last synced (telemetry) |
@@ -142,7 +144,7 @@ A **chain** is a set of events a device wrote together, in topological order:
 | Member | Value |
 |---|---|
 | `chainId` | a chain id, made by the device; names the chain's result. Unique within a batch |
-| `deviceId` | a non-empty string, the device that made the chain |
+| `origin` | a non-empty string, the device that made the chain (version 2: `deviceId`) |
 | `createdAt` | timestamp |
 | `events` | an array of events (below), each backlink inside the chain pointing to an earlier event of it |
 
@@ -180,7 +182,7 @@ So a result is one of:
 - **not processed now**: no verdicts, and a retryable `error` (`SyncPersistenceError` with `retryable: true`, or
   `PendingDependencyError`); the device sends the chain again.
 
-Version 2 hubs answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
+Hubs of versions 2 and 3 answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
 devices must read it (the event is not synced and not refused: keep it, do not resend it).
 
 **What the hub does**, per batch:
@@ -254,9 +256,10 @@ An empty `filters`, a cursor that is not one of this hub's positions, or a faili
 
 ## 8. `IsProcessed` (version 1 only)
 
-Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. A hub answers
-it to a version 1 device as version 1 did (section 13); a version 2 request is refused with
-`ProtocolTooNew { maximum: 1 }` (the RPC ends at version 1).
+Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. Version 1 has
+left the window, so a hub answers every `IsProcessed` request it lets through with `ProtocolTooNew { maximum: 1 }`
+(the RPC ended at version 1). The RPC stays declared while version 2 is in the window, so that a version 2 device
+that sends it gets that answer rather than an unknown RPC; it goes when version 2 leaves.
 
 ## 9. Errors
 
@@ -292,19 +295,20 @@ depend on it.
 | `AuthorizationError` | `reason: string`, `metadata?: object` | the gatekeeper refused this chain | no |
 | `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |
 
-`DuplicateChainError` is version 1's (section 13). `ChainTooLargeError { chainId, bytes, maxBytes }` is the
+`DuplicateChainError` was version 1's and is gone. `ChainTooLargeError { chainId, bytes, maxBytes }` is the
 device's own verdict on a chain too large for any batch; it is not on the wire.
 
 Ids in these members are event ids or chain ids as in section 2.
 
 ## 10. Recorded traffic
 
-Each version's traffic is recorded as JSON sessions under `packages/causalog/src/test/sync-traffic/v<N>/`: one
+Each version's traffic is recorded as JSON sessions under `packages/sync/src/test/sync-traffic/v<N>/`: one
 file per RPC, each a list of `{ rpc, headers, request, response }` exchanges (requests and exits as in section 1)
 replayed in order against a fresh hub. CI replays every recorded version the current hub answers (the previous
 and the current, section 3): each request must still decode, each answer must decode, and each answer must equal
 the recorded one apart from the hub's clock and instance (`serverTime`, `persistedAt`, `originalAckTime`,
-`hubInstance`). An exchange whose request names a version newer than its session's (a handshake or header
+`hubInstance`) and, for a session of the previous version, the hub's window (`minimumVersion`, and a version
+refusal's `minimum` or `maximum`), which moved with the bump. An exchange whose request names a version newer than its session's (a handshake or header
 recorded as "too new" when that version did not exist) is replayed and decoded but not compared: it was answered
 by the recording hub's window, not by the session's version. A pull request that bumps the version records the
 new version's sessions beside the old
@@ -313,7 +317,7 @@ new version's sessions beside the old
 ## 11. Known defects of version 1
 
 Written down so that the version that fixes each is visible in the history. D1, D2 and D3 are fixed in version
-2; a hub still answers a version 1 device in version 1's shape, with the fixes that shape allows (section 13).
+2. Version 1 left the window with version 3: a hub refuses it with `ProtocolTooOld`.
 
 - **D1. Results are not paired with chains by position.** `results` is in the hub's processing order (dependency
   order, section 5), while today's device client (`pushOnce`) pairs `results[i]` with the i-th chain it sent. A
@@ -335,22 +339,17 @@ Written down so that the version that fixes each is visible in the history. D1, 
 |---|---|---|---|
 | 1 | 2026-12-13 | PR113 (SP01) | The wire as it was, written down; `Handshake` added; the version header on every other RPC; `ProtocolTooOld` and `ProtocolTooNew` |
 | 2 | 2026-12-13 | PR122 (T12) | `SubmitBatch` results in the request's order, each `{ chainId, verdicts, token?, error? }` with per-event verdicts (`admitted`, `quarantined`, `refused`) and the hub commit token; a resent chain acknowledged; `DuplicateChainError` and `IsProcessed` removed; `ChainTooLargeError` off the wire; store failures while checking backlinks or after storing are retryable `SyncPersistenceError` |
+| 3 | 2026-12-13 | PR132 (T44b) | `deviceId` renamed `origin`, in `SubmitBatch`'s request and in each chain (DR-25); version 1 leaves the window, with `DuplicateChainError`, version 1's `SubmitBatch` answer and `IsProcessed`'s answers (`IsProcessed` is refused with `ProtocolTooNew { maximum: 1 }` while version 2 is in the window). The sync code moves to `@causalog/sync` |
 
-## 13. Version 1, as a version 2 hub answers it
+## 13. Version 2, as a version 3 hub answers it
 
-A hub of version 2 answers a request whose version is 1 (header, or handshake body) in version 1's shapes. The
-answer is built at the RPC layer from the version 2 result; the hub's processing is the same.
+A hub of version 3 answers a request whose version is 2 (header, or handshake body) through an adapter at the
+RPC layer; the hub's processing is the same.
 
-- **`SubmitBatch`** answers `{ "results", "serverTime" }` where each result is
-  `{ "_tag": "Ack", "ack": { "chainId", "serverSequence", "persistedAt", "eventCount" } }` (the chain is stored;
-  `serverSequence` is the hub store's sequence number after it) or `{ "_tag": "Error", "error": <a chain error> }`.
-  Results are in the **request's order** (version 1 hubs answered in dependency order: D1). A stored chain whose
-  events the hub held before the request is answered `DuplicateChainError { chainId, originalAckTime }`, which
-  version 1 defines as an acknowledgement ("the chain is stored"); `originalAckTime` is the time of this answer.
-  The chain errors are those of section 9.2 plus `DuplicateChainError`.
-- **`IsProcessed`** (`{ "chainId" }` → `{ "processed": <boolean> }`) answers whether this hub process
-  acknowledged the chain, as version 1 did (per process: D2). The store keeps no chain ids, so it is answered
-  from memory the RPC layer keeps for version 1 only; it goes when version 1 leaves the window.
+- **`SubmitBatch`** decodes version 2's request, which names the device `deviceId` where version 3 says
+  `origin`, in the request and in each chain, and reads it as version 3's. The answer is the same in both
+  versions (section 5).
+- **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }`, as version 2 hubs refused it (section 8).
 - **`Handshake`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
 
 ## 14. Hosts
@@ -371,8 +370,11 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   verdicts and a retryable `error`** is reported as failed, so that the queue redelivers it. An error of the whole
   call (`BatchTooLargeError`, the middlewares' errors) fails every message of the batch: `BatchTooLargeError` and
   a store failure are retried (a batch too large split first), the version and authentication refusals are not.
+- **The caller and telemetry.** The host's authentication middleware provides the caller (`SyncCaller`), of the
+  host's own type; the hub hands it only to the host's gatekeeper (`gatekeeper<Caller>`). A `SubmitBatch` span
+  carries the batch's attributes under a prefix, `causalog.sync` by default (`SyncSpanPrefix`; DR-25), and
+  `enduser.id` when the caller has a string `sub`. Neither is on the wire.
 - **Devices.** This library's device side calls the hub through one port, `Hub` (`handshake`, `submit`,
-  `fetchEvent`, `fetchByFilter`); `SyncHub.rpc(client, { deviceId })` implements it over an RPC client of
+  `fetchEvent`, `fetchByFilter`); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
   `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains
-  into batches under the byte limit (section 5) and treats an answer in a shape other than the one it asked for
-  as no answer.
+  into batches under the byte limit (section 5) and treats an answer that does not decode as no answer.

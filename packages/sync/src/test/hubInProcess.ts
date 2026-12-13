@@ -18,8 +18,8 @@ import { SyncServer } from "../hub/SyncServer.js"
 
 import type { HubService } from "../../../causalog/src/SyncPorts.js"
 
-/** A hub in process over the `SyncServer` in context; `deviceId` names the device's batches. */
-export const inProcess = (deviceId = "device-1"): Layer.Layer<Hub, never, SyncServer> =>
+/** A hub in process over the `SyncServer` in context; `origin` names the device's batches. */
+export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServer> =>
 	Layer.effect(
 		Hub,
 		Effect.gen(function* () {
@@ -38,7 +38,7 @@ export const inProcess = (deviceId = "device-1"): Layer.Layer<Hub, never, SyncSe
 					}),
 				submit: (chains) =>
 					server
-						.processBatch({ chains: [...chains], deviceId })
+						.processBatch({ chains: [...chains], origin })
 						.pipe(Effect.map((outcomes) => outcomes.map(chainResult))),
 				fetchEvent: (eventId) => server.fetchEvent({ eventId: EventIdSchema.make(eventId) }),
 				fetchByFilter: (seeds, limit, cursor) =>

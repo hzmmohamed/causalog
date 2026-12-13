@@ -20,7 +20,7 @@ import { Effect, Exit, Layer, Schema } from "effect"
 import { Memory } from "../../../causalog/src/memory.js"
 import { parseProtocolHeader, SYNC_PROTOCOL_HEADER } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
+import { SyncCaller, SyncAuthMiddleware, SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
@@ -74,7 +74,7 @@ export const decodeResponse = (exchange: Pick<Exchange, "rpc" | "response">): Ex
 	Schema.decodeUnknownSync(exitCodec(exchange.rpc))(exchange.response) as Exit.Exit<unknown, unknown>
 
 const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
-	Effect.provideService(effect, CurrentUserTag, new CurrentUser({ sub: "recorded-device" }))
+	Effect.provideService(effect, SyncCaller, { sub: "recorded-device" })
 )
 const AuthClient = RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) => next(request))
 /** The recorded headers are sent as they are: the client adds no version header of its own. */
@@ -152,13 +152,26 @@ export const answerIsFixed = (session: Pick<Session, "protocolVersion">, exchang
 /** Fields that differ between two runs of the same session: the hub's clock and instance. */
 const VOLATILE = new Set(["serverTime", "persistedAt", "originalAckTime", "hubInstance"])
 
-/** A response with its volatile fields replaced, for comparing a replay with its recording. */
-export const stable = (json: unknown): unknown =>
+/**
+ * Fields that say the answering hub's window (`docs/spec/sync-protocol.md` §3): the handshake's
+ * `minimumVersion` and a version refusal's `minimum` or `maximum`. A session of an earlier version was
+ * answered by an earlier window, so these differ when it replays against this hub.
+ */
+const WINDOW = new Set(["minimumVersion", "minimum", "maximum"])
+
+/**
+ * A response with its volatile fields replaced, for comparing a replay with its recording; with
+ * `otherWindow`, the window's fields too (a session recorded at an earlier version).
+ */
+export const stable = (json: unknown, otherWindow = false): unknown =>
 	Array.isArray(json)
-		? json.map(stable)
+		? json.map((x) => stable(x, otherWindow))
 		: json !== null && typeof json === "object"
 			? Object.fromEntries(
-					Object.entries(json).map(([k, v]) => [k, VOLATILE.has(k) ? "<volatile>" : stable(v)])
+					Object.entries(json).map(([k, v]) => [
+						k,
+						VOLATILE.has(k) || (otherWindow && WINDOW.has(k)) ? "<volatile>" : stable(v, otherWindow),
+					])
 				)
 			: json
 

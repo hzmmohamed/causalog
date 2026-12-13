@@ -2,7 +2,8 @@ import { RpcMiddleware, RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Schema as S } from "effect"
 
-import { type EventChain, EventChainSchema } from "../protocol/WireChain.js"
+import { WireChainSchema } from "../protocol/WireChain.js"
+import type { EventChain } from "../../../causalog/src/EventChain.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -10,13 +11,12 @@ import { submitWithinBytes } from "../protocol/SyncHub.js"
 import {
 	BatchTooLargeError,
 	encodedBatchBytes,
-	isSubmitBatchResponseV2,
 	encodedChainBytes,
 	splitByBytes,
 } from "../protocol/SyncProtocol.js"
 import type { ChainResult } from "../../../causalog/src/SyncPorts.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { CurrentUser, CurrentUserTag, SyncAuthMiddleware, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { SyncCaller, SyncAuthMiddleware, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { EventSyncHandlers, SyncMaxBatchBytes } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 
@@ -30,9 +30,9 @@ const at = DateTime.makeUnsafe("2026-11-05T10:00:00Z")
 
 const chainNamed = (name: string) => {
 	const payload = { name }
-	return S.decodeSync(EventChainSchema)({
+	return S.decodeSync(WireChainSchema)({
 		chainId: crypto.randomUUID(),
-		deviceId: "test-device",
+		origin: "test-device",
 		createdAt: DateTime.formatIso(at),
 		events: [
 			{
@@ -51,7 +51,7 @@ const chainNamed = (name: string) => {
 describe("encodedChainBytes", () => {
 	it("is the UTF-8 length of the chain's JSON, multi-byte characters included", () => {
 		const chain = chainNamed("Mīt ʿUqbah — ميت عقبة 🚌")
-		const json = JSON.stringify(S.encodeSync(EventChainSchema)(chain))
+		const json = JSON.stringify(S.encodeSync(WireChainSchema)(chain))
 		expect(encodedChainBytes(chain)).toBe(new TextEncoder().encode(json).length)
 		expect(encodedBatchBytes([chain, chain])).toBe(2 * encodedChainBytes(chain) + 3)
 	})
@@ -82,8 +82,7 @@ describe("splitByBytes", () => {
 const TestAuth = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
 	Effect.provideService(
 		effect,
-		CurrentUserTag,
-		new CurrentUser({ sub: "test-user-id", email: "test@example.com" })
+		SyncCaller, { sub: "test-user-id", email: "test@example.com" }
 	)
 )
 
@@ -109,14 +108,14 @@ describe("SubmitBatch's byte cap", () => {
 		Effect.gen(function* () {
 			const chains = [chainNamed("one"), chainNamed("two")]
 			const client = yield* RpcTest.makeClient(EventSyncRpcs)
-			const error = yield* client.SubmitBatch({ chains, deviceId: "test-device" }).pipe(Effect.flip)
+			const error = yield* client.SubmitBatch({ chains, origin: "test-device" }).pipe(Effect.flip)
 			expect(error._tag).toBe("BatchTooLargeError")
 			if (error._tag === "BatchTooLargeError") {
 				expect(error).toMatchObject({ bytes: encodedBatchBytes(chains), maxBytes: cap, chains: 2 })
 			}
 			// Under the cap, the same chains are accepted one at a time.
-			const one = yield* client.SubmitBatch({ chains: [chains[0]], deviceId: "test-device" })
-			expect(isSubmitBatchResponseV2(one) && one.results[0]?.error === undefined).toBe(true)
+			const one = yield* client.SubmitBatch({ chains: [chains[0]], origin: "test-device" })
+			expect(one.results[0]?.error).toBeUndefined()
 		}).pipe(Effect.scoped, Effect.provide(rpcLayer(cap)))
 	)
 })

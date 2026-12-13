@@ -40,16 +40,16 @@ describe("buildPendingChains", () => {
 
 	it.effect("chains from each root, in row order, children not yet taken", () =>
 		Effect.gen(function* () {
-			const chains = yield* buildPendingChains(rows, { deviceId: "dev" })
+			const chains = yield* buildPendingChains(rows, { origin: "dev" })
 			expect(ids(chains)).toEqual([["a", "b"], ["c"], ["f", "e"], ["d"]])
-			expect(chains.every((c) => c.deviceId === "dev")).toBe(true)
+			expect(chains.every((c) => c.origin === "dev")).toBe(true)
 			expect(new Set(chains.map((c) => c.chainId)).size).toBe(chains.length)
 		})
 	)
 
 	it.effect("budgetBy chain: the budget counts built chains", () =>
 		Effect.gen(function* () {
-			const chains = yield* buildPendingChains(rows, { deviceId: "dev", maxChains: 3 })
+			const chains = yield* buildPendingChains(rows, { origin: "dev", maxChains: 3 })
 			expect(ids(chains)).toEqual([["a", "b"], ["c"], ["f", "e"]])
 		})
 	)
@@ -58,13 +58,13 @@ describe("buildPendingChains", () => {
 		Effect.gen(function* () {
 			// Components: {a, b}, {c}, {f, d, e}.
 			const two = yield* buildPendingChains(rows, {
-				deviceId: "dev",
+				origin: "dev",
 				budgetBy: "component",
 				maxChains: 2,
 			})
 			expect(ids(two)).toEqual([["a", "b"], ["c"]])
 			const three = yield* buildPendingChains(rows, {
-				deviceId: "dev",
+				origin: "dev",
 				budgetBy: "component",
 				maxChains: 3,
 			})
@@ -77,7 +77,7 @@ describe("buildPendingChains", () => {
 		Effect.gen(function* () {
 			const day3 = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-01-03T00:00:00Z"))
 			const chains = yield* buildPendingChains(rows, {
-				deviceId: "dev",
+				origin: "dev",
 				budgetBy: "component",
 				admit: ({ first }) => first >= day3,
 			})

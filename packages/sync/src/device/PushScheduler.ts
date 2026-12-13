@@ -44,10 +44,6 @@
  * small batches with frequent re-arbitration, the opposite of the usual
  * instinct.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream } from "effect"
@@ -55,7 +51,7 @@ import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream 
 import * as ReplicationStream from "./ReplicationStream.js"
 import { SyncQueue } from "causalog/internal"
 
-import type { EventChain } from "../protocol/WireChain.js"
+import type { EventChain } from "causalog/internal"
 import type { ChainBounds, PendingChainsOptions } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import type { LineageEventFilter } from "causalog/store"
@@ -287,7 +283,7 @@ interface Candidate {
 }
 
 export const make = (
-	deviceId: string,
+	origin: string,
 	config: PushSchedulerConfig = defaultPushSchedulerConfig
 ): Effect.Effect<PushSchedulerService, never, SyncQueue> =>
 	Effect.gen(function* () {
@@ -302,7 +298,7 @@ export const make = (
 			// store, rather than send the wrong events first (sync is redesigned
 			// in 0.2).
 			ReplicationStream.isUnfiltered(descriptor)
-				? queue.getPendingChains(deviceId, options)
+				? queue.getPendingChains(origin, options)
 				: Effect.die(new Error("PushScheduler: no store selects pending chains by scope"))
 
 		/**
@@ -409,7 +405,7 @@ export const make = (
 	})
 
 export const PushSchedulerLive = (
-	deviceId: string,
+	origin: string,
 	config: PushSchedulerConfig = defaultPushSchedulerConfig
 ): Layer.Layer<PushScheduler, never, SyncQueue> =>
-	Layer.effect(PushScheduler, make(deviceId, config))
+	Layer.effect(PushScheduler, make(origin, config))

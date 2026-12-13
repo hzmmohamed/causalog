@@ -57,25 +57,29 @@ const loan = event("BookLoaned", {}, { book: book.id, member: member.id })
 
 const LIBRARY_CHAIN = "0190a000-0000-7000-8000-000000000001"
 const UNKNOWN_CHAIN = "0190a000-0000-7000-8000-0000000000ff"
-const libraryChain = { chainId: LIBRARY_CHAIN, deviceId: "phone-1", createdAt: iso, events: [member, book, loan] }
+const libraryChain = { chainId: LIBRARY_CHAIN, origin: "phone-1", createdAt: iso, events: [member, book, loan] }
 const ROOTS_CHAIN = "0190a000-0000-7000-8000-000000000002"
 const LOAN_CHAIN = "0190a000-0000-7000-8000-000000000003"
 const FORGED_CHAIN = "0190a000-0000-7000-8000-000000000004"
-const rootsChain = { chainId: ROOTS_CHAIN, deviceId: "phone-1", createdAt: iso, events: [member, book] }
-const loanChain = { chainId: LOAN_CHAIN, deviceId: "phone-1", createdAt: iso, events: [loan] }
+const rootsChain = { chainId: ROOTS_CHAIN, origin: "phone-1", createdAt: iso, events: [member, book] }
+const loanChain = { chainId: LOAN_CHAIN, origin: "phone-1", createdAt: iso, events: [loan] }
 /** An event whose id is not the hash of its content: refused. */
 const forged = { ...event("MemberRegistered", { name: "Eve" }, {}), id: event("MemberRegistered", { name: "Bob" }, {}).id }
-const forgedChain = { chainId: FORGED_CHAIN, deviceId: "phone-1", createdAt: iso, events: [forged] }
+const forgedChain = { chainId: FORGED_CHAIN, origin: "phone-1", createdAt: iso, events: [forged] }
 
 const v = { [SYNC_PROTOCOL_HEADER]: String(PROTOCOL_VERSION) }
-const submitLibrary: Step = { rpc: "SubmitBatch", headers: v, request: { chains: [libraryChain], deviceId: "phone-1" } }
+const submitLibrary: Step = { rpc: "SubmitBatch", headers: v, request: { chains: [libraryChain], origin: "phone-1" } }
 
 const SESSIONS: Record<string, { readonly description: string; readonly steps: ReadonlyArray<Step> }> = {
 	"handshake.json": {
 		description: "Handshake at the current version, one below the window and one above it",
 		steps: [
 			{ rpc: "Handshake", headers: {}, request: handshakeRequest(libraryRegistry, "phone-1") },
-			{ rpc: "Handshake", headers: {}, request: { ...handshakeRequest(libraryRegistry), protocolVersion: 0 } },
+			{
+				rpc: "Handshake",
+				headers: {},
+				request: { ...handshakeRequest(libraryRegistry), protocolVersion: MINIMUM_PROTOCOL_VERSION - 1 },
+			},
 			{
 				rpc: "Handshake",
 				headers: {},
@@ -89,7 +93,7 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 		steps: [
 			submitLibrary,
 			submitLibrary,
-			{ rpc: "SubmitBatch", headers: {}, request: { chains: [], deviceId: "phone-1" } },
+			{ rpc: "SubmitBatch", headers: {}, request: { chains: [], origin: "phone-1" } },
 		],
 	},
 	"submit-batch-order.json": {
@@ -99,7 +103,7 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 			{
 				rpc: "SubmitBatch",
 				headers: v,
-				request: { chains: [loanChain, rootsChain, forgedChain], deviceId: "phone-1" },
+				request: { chains: [loanChain, rootsChain, forgedChain], origin: "phone-1" },
 			},
 		],
 	},
@@ -130,7 +134,7 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 		],
 	},
 	"is-processed.json": {
-		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }",
+		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 2 is in the window",
 		steps: [
 			submitLibrary,
 			{ rpc: "IsProcessed", headers: v, request: { chainId: LIBRARY_CHAIN } },
@@ -188,8 +192,9 @@ describe("recorded sync traffic", () => {
 						expect(() => decodeResponse(answer)).not.toThrow()
 						const recorded = session.exchanges[i]!
 						if (!answerIsFixed(session, recorded)) continue
-						expect(stable(answer.response), `${file} exchange ${i} (${answer.rpc})`).toEqual(
-							stable(recorded.response)
+						const otherWindow = version !== PROTOCOL_VERSION
+						expect(stable(answer.response, otherWindow), `${file} exchange ${i} (${answer.rpc})`).toEqual(
+							stable(recorded.response, otherWindow)
 						)
 					}
 				})

@@ -35,5 +35,5 @@ export interface EventChain {
 	readonly chainId: string
 	readonly events: ReadonlyArray<PersistedEvent>
 	readonly createdAt: DateTime.Utc
-	readonly deviceId: string
+	readonly origin: string
 }

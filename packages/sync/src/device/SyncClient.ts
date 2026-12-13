@@ -17,10 +17,6 @@
  * this module) and mark what came back. The byte-capped batching a hub
  * implementation's `submit` uses, `submitWithinBytes`, is `SyncHub.ts`'s.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import {
@@ -42,12 +38,12 @@ import {
 	encodedChainBytes,
 	type SizedChain,
 	splitByBytes,
-	SyncProtocol,
+	isRetryable,
 } from "../protocol/SyncProtocol.js"
 import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError, SyncQueue } from "causalog/internal"
 import type { ChainReply, ChainResult, SyncError } from "causalog/internal"
 
-import type { EventChain } from "../protocol/WireChain.js"
+import type { EventChain } from "causalog/internal"
 import type { PushBatch } from "./PushScheduler.js"
 
 /** A chain the device answers for itself (not sent, or too large): no verdicts. */
@@ -251,7 +247,7 @@ export const pushOnce = (
 				// dependency still in flight) is not evidence against the
 				// events. Striking it would park good data during a hub
 				// incident — the same failure mode as a transport error.
-				if (SyncProtocol.isRetryable(error)) {
+				if (isRetryable(error)) {
 					return Effect.logDebug(`[SyncWorker] chain ${chain.chainId} retryable: ${String(error)}`)
 				}
 				rejected.push({

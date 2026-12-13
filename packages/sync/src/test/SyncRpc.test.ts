@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Option, Result, Layer, Schema as S } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
-import { EventChainSchema } from "../protocol/WireChain.js"
+import { WireChainSchema } from "../protocol/WireChain.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -12,20 +12,13 @@ import type { Position } from "../../../causalog/src/Position.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { AuthorizationError } from "../../../causalog/src/SyncPorts.js"
 import {
-	CurrentUser,
-	CurrentUserTag,
+	SyncCaller,
 	SyncAuthMiddleware,
 	SyncProtocolClient,
 	syncProtocolClient,
 } from "../protocol/SyncRpcMiddleware.js"
-import {
-	isSubmitBatchResponseV2,
-	type SubmitBatchResponse,
-	type SubmitBatchResponseV1,
-	type SubmitBatchResponseV2,
-} from "../protocol/SyncProtocol.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { type SyncCallerGate, SyncGatekeeper, SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { gatekeeper, type SyncCallerGate, SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 
 // ============================================================================
@@ -43,8 +36,7 @@ import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/l
 const TestAuthMiddleware = Layer.succeed(SyncAuthMiddleware, (effect, _options) =>
 	Effect.provideService(
 		effect,
-		CurrentUserTag,
-		new CurrentUser({ sub: "test-user-id", email: "test@example.com" })
+		SyncCaller, { sub: "test-user-id", email: "test@example.com" }
 	)
 )
 
@@ -59,27 +51,13 @@ const makeRpcTestLayer = (version?: number) => {
 	)
 }
 
-/** The answer in version 2's shape (what this code's client asks for). */
-const v2 = (response: SubmitBatchResponse): SubmitBatchResponseV2 => {
-	if (!isSubmitBatchResponseV2(response)) throw new Error("expected a version 2 answer")
-	return response
-}
-
-/** The answer in version 1's shape (what a version 1 device is answered). */
-const v1 = (response: SubmitBatchResponse): SubmitBatchResponseV1 => {
-	if (isSubmitBatchResponseV2(response) && response.results.length > 0) {
-		throw new Error("expected a version 1 answer")
-	}
-	return response as SubmitBatchResponseV1
-}
-
 /** The return of the seeded loan, as a device sends it: an event the hub does not hold yet. */
 const returnChain = (ids: { readonly loan: Parameters<typeof toWireEventId>[0] }, now: DateTime.Utc) => {
 	const backlinks = { loan: toWireEventId(ids.loan) }
 	const id = toWireEventId(hashEvent({ tag: "BookReturned", payload: {}, occurredAt: now, backlinks }))
-	return S.decodeSync(EventChainSchema)({
+	return S.decodeSync(WireChainSchema)({
 		chainId: crypto.randomUUID(),
-		deviceId: "test-device",
+		origin: "test-device",
 		createdAt: DateTime.formatIso(now),
 		events: [{ id, tag: "BookReturned", payload: {}, backlinks, occurredAt: DateTime.formatIso(now) }],
 	})
@@ -105,10 +83,10 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 						backlinks: { book: ids.book, member: ids.member },
 					})
 				)
-				const decodeChain = S.decodeSync(EventChainSchema)
+				const decodeChain = S.decodeSync(WireChainSchema)
 				const chain = decodeChain({
 					chainId: crypto.randomUUID(),
-					deviceId: "test-device",
+					origin: "test-device",
 					createdAt: DateTime.formatIso(now),
 					events: [
 						{
@@ -124,10 +102,10 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const response = yield* client.SubmitBatch({
 					chains: [chain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
 
-				const results = v2(response).results
+				const results = response.results
 				expect(results.length).toBe(1)
 				expect(results[0]?.chainId).toBe(chain.chainId)
 				expect(results[0]?.verdicts).toEqual([{ eventId: loanEventId, verdict: "admitted" }])
@@ -150,10 +128,10 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 						backlinks: { book: ids.book, member: ids.member },
 					})
 				)
-				const decodeChain = S.decodeSync(EventChainSchema)
+				const decodeChain = S.decodeSync(WireChainSchema)
 				const chain = decodeChain({
 					chainId: crypto.randomUUID(),
-					deviceId: "test-device",
+					origin: "test-device",
 					createdAt: DateTime.formatIso(now),
 					events: [
 						{
@@ -171,17 +149,17 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 				// First submission succeeds
 				const first = yield* client.SubmitBatch({
 					chains: [chain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
-				expect(v2(first).results[0]?.error).toBeUndefined()
+				expect(first.results[0]?.error).toBeUndefined()
 
 				// The same chain again: acknowledged, not refused
 				const second = yield* client.SubmitBatch({
 					chains: [chain],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
-				expect(v2(second).results[0]?.error).toBeUndefined()
-				expect(v2(second).results[0]?.verdicts).toEqual([{ eventId: dupeLoanId, verdict: "admitted" }])
+				expect(second.results[0]?.error).toBeUndefined()
+				expect(second.results[0]?.verdicts).toEqual([{ eventId: dupeLoanId, verdict: "admitted" }])
 			}).pipe(Effect.scoped)
 		)
 	})
@@ -237,36 +215,36 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 	})
 })
 
-describe("EventSyncRpcs — a version 1 device (the window's previous version)", () => {
-	it.layer(makeRpcTestLayer(1))("SubmitBatch and IsProcessed", (it) => {
-		it.effect("answers in version 1's shape: an Ack, then DuplicateChainError for the resent chain", () =>
+describe("EventSyncRpcs — a version 2 device (the window's previous version)", () => {
+	it.layer(makeRpcTestLayer(2))("SubmitBatch", (it) => {
+		it.effect("reads version 2's deviceId as the origin and answers as version 3 does", () =>
 			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
-				const chain = returnChain(ids, yield* DateTime.now)
+				const { origin, ...chain } = returnChain(ids, yield* DateTime.now)
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 
-				const first = v1(yield* client.SubmitBatch({ chains: [chain], deviceId: "test-device" }))
-				expect(first.results[0]).toMatchObject({ _tag: "Ack", ack: { chainId: chain.chainId, eventCount: 1 } })
-
-				const second = v1(yield* client.SubmitBatch({ chains: [chain], deviceId: "test-device" }))
-				expect(second.results[0]).toMatchObject({
-					_tag: "Error",
-					error: { _tag: "DuplicateChainError", chainId: chain.chainId },
+				const response = yield* client.SubmitBatch({
+					chains: [{ ...chain, deviceId: origin }],
+					deviceId: origin,
+				})
+				expect(response.results[0]).toMatchObject({
+					chainId: chain.chainId,
+					verdicts: [{ verdict: "admitted" }],
 				})
 			}).pipe(Effect.scoped)
 		)
+	})
+})
 
-		it.effect("answers IsProcessed for the chains this hub process stored", () =>
+describe("EventSyncRpcs — a version 1 device (left the window at version 3)", () => {
+	it.layer(makeRpcTestLayer(1))("SubmitBatch", (it) => {
+		it.effect("is refused: ProtocolTooOld with the window's minimum, 2", () =>
 			// @ts-expect-error TS2322: RpcTest's client needs ForClient<SyncAuthMiddleware>, as in the tests above
 			Effect.gen(function* () {
-				const ids = yield* seedLibrary
-				const chain = returnChain(ids, yield* DateTime.now)
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-
-				expect((yield* client.IsProcessed({ chainId: chain.chainId })).processed).toBe(false)
-				yield* client.SubmitBatch({ chains: [chain], deviceId: "test-device" })
-				expect((yield* client.IsProcessed({ chainId: chain.chainId })).processed).toBe(true)
+				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
+				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 2 })
 			}).pipe(Effect.scoped)
 		)
 	})
@@ -282,7 +260,7 @@ describe("EventSyncRpcs — a version 1 device (the window's previous version)",
  * each gate was made for.
  */
 const gatedCallers: Array<string> = []
-const TestGatekeeper = Layer.succeed(SyncGatekeeper, {
+const TestGatekeeper = gatekeeper<{ readonly sub: string }>({
 	forCaller: (caller) =>
 		Effect.sync(() => {
 			gatedCallers.push(caller.sub)
@@ -314,9 +292,9 @@ const makeGatedRpcTestLayer = () => {
 
 /** A member registering: a root event that carries a name for the gate to read. */
 const memberChain = (name: string, now: DateTime.Utc) =>
-	S.decodeSync(EventChainSchema)({
+	S.decodeSync(WireChainSchema)({
 		chainId: crypto.randomUUID(),
-		deviceId: "test-device",
+		origin: "test-device",
 		createdAt: DateTime.formatIso(now),
 		events: [
 			{
@@ -376,9 +354,9 @@ describe("EventSyncRpcs — with a SyncGatekeeper", () => {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const response = yield* client.SubmitBatch({
 					chains: [memberChain("Allowed Member", now), memberChain("Forbidden Member", now)],
-					deviceId: "test-device",
+					origin: "test-device",
 				})
-				const results = v2(response).results
+				const results = response.results
 				expect(results.map((result) => result.error?._tag ?? "admitted")).toEqual([
 					"admitted",
 					"AuthorizationError",
