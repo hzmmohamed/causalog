@@ -1697,6 +1697,7 @@ Decisions: DR-30 to DR-33.
 #### QL07. Sources printed as GQL patterns
 
 - **Milestone** 0.3, pulled forward · **size** S · **depends on** QL01 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3.7, §6
+- **Done in QL07:** `Query.describe(q)` on the query kit (`src/Pattern.ts`; the Api reads it as `describeQuery` from `./internal`): sources as a `MATCH` pattern and the fold as a `RETURN`, by `reducers.md` §7.1, parameters printed from stand-ins as `$name`. The Api appends it to each exposed query's OpenAPI and MCP description in a `cypher` block. `examples/company/test/describe.test.ts` compares every company query with the text of `reducers.md` §7.2, read from the note (whose two longest `UNION` legs are now unwrapped); `src/test/Pattern.test.ts` covers the other rules. Reducers' `RETURN`s (QL03a) get their case in `returnClause`.
 
 #### QL03b. Reducers kept warm: incremental states as intents, fold caches, witnesses
 

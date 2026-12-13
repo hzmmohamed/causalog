@@ -36,6 +36,7 @@ import { Schema as S } from "effect"
 import { EventIdString } from "./EventHash.js"
 import * as FilterFns from "./Filter.js"
 import { foldKit } from "./Fold.js"
+import { describe } from "./Pattern.js"
 import { fill, slots } from "./SourceTemplate.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -209,6 +210,12 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 				readonly bound?: QueryBound
 			}
 		) => Query<Name, ParamsType<P>, A, Reg>
+		/**
+		 * The query as Cypher/GQL text (QL07, `reducers.md` §7): its sources as a `MATCH` pattern with
+		 * parameters as `$name`, its fold as the `RETURN`. The Api appends it to the query's description.
+		 */
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query of this registry
+		readonly describe: (query: Query<string, any, unknown, Reg>) => string
 	}
 }
 
@@ -246,5 +253,6 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 				...(definition.bound === undefined ? {} : { bound: definition.bound }),
 			}
 		},
+		describe,
 	},
 })

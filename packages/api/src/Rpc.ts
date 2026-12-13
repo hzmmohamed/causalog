@@ -44,6 +44,7 @@ import {
 } from "causalog/store"
 import {
 	ErrorCatalogue,
+	describeQuery,
 } from "causalog/internal"
 
 import type {
@@ -68,6 +69,13 @@ import type {
 export type AnyQuery = QueryRegistry.AnyQuery
 type ParamsOf<Q> = QueryRegistry.ParamsOf<Q>
 type AnswerOf<Q> = QueryRegistry.AnswerOf<Q>
+
+/**
+ * A query's description as the Api shows it (OpenAPI operation, MCP tool): its one sentence, then its
+ * sources and fold printed as Cypher/GQL (`Query.describe`, QL07) in a fenced block.
+ */
+export const queryDescription = (query: AnyQuery): string =>
+	`${query.description}\n\n\`\`\`cypher\n${describeQuery(query)}\n\`\`\``
 
 // --- Errors of the surface ---
 

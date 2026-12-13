@@ -82,8 +82,22 @@ const expected = (joinedAs: string) => ({
 		{ name: "AddBook", description: "Add a book, with the member who brought it.", readOnly: false, destructive: false },
 		{ name: "LoanBook", description: "Loan a book to a member.", readOnly: false, destructive: false },
 		{ name: "JoinLibrary", description: "Register the member running it.", readOnly: false, destructive: false },
-		{ name: "LoansOf", description: "How many times a book was loaned.", readOnly: true, destructive: false },
-		{ name: "Titles", description: "Every book's title, in the order they were added.", readOnly: true, destructive: false },
+		// A query's description ends with its sources and fold as Cypher/GQL (QL07).
+		{
+			name: "LoansOf",
+			description:
+				"How many times a book was loaned.\n\n```cypher\nMATCH (e:BookLoaned)-[:book]->(:BookAdded {id: $book})\nRETURN count(e)\n```",
+			readOnly: true,
+			destructive: false,
+		},
+		{
+			name: "Titles",
+			description:
+				"Every book's title, in the order they were added.\n\n```cypher\nMATCH (e:BookAdded)\n" +
+				"RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript\n```",
+			readOnly: true,
+			destructive: false,
+		},
 	],
 	loanBookInput: expect.objectContaining({
 		type: "object",

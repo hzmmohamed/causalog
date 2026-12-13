@@ -30,6 +30,7 @@ export { checkCanonical, isCanonicalValue, toWireBacklinks, toWireEventId, toWir
 export { coreOf, getByIdWithTag, queryOf } from "../EventStore.js"
 export type { AppendableChain, AppendError, AppendOptions } from "../EventStore.js"
 export type { FoldKind } from "../Fold.js"
+export { describe as describeQuery } from "../Pattern.js"
 export * as Footprint from "../Footprint.js"
 export { leavesOf, lineageConditions, lineageIds } from "../FilterLeaves.js"
 export type { LineageCondition } from "../FilterLeaves.js"
