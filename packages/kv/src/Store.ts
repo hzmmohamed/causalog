@@ -15,6 +15,7 @@ import { Clock, DateTime, Effect, Filter, Option, PubSub, Random, Result, Semaph
 import type { Context } from "effect"
 import {
 	buildEncodedEventNode,
+	buildPendingChains,
 	buildStoredEvent,
 	checkReplicated,
 	decodeStoredPayload,
@@ -40,7 +41,10 @@ import type {
 	AppendableChain,
 	AppendError,
 	AppendOptions,
+	EventChain,
+	LocalTagStats,
 	PathAgreementReader,
+	PersistedEvent,
 	RawEventRecord,
 	ReplicatedEventRefused,
 	ReplicatedParent,
@@ -57,6 +61,7 @@ import type {
 	EventDeletionRefused,
 	FilterExpr,
 	OnUndecodable,
+	PendingChainsOptions,
 	Position,
 	PositionFromAnotherInstance,
 	QueryBounds,
@@ -74,6 +79,8 @@ import type { KeyValueEntry } from "./ListenableKeyValueStore.js"
 import { elapsedMs, resolveCallLabel } from "./Metrics.js"
 import type { KvStoreMetric, KvStoreOp } from "./Metrics.js"
 import type { KvStoreOptions } from "./Options.js"
+import { pendingNodes, syncProgressOf } from "./SyncState.js"
+import type { SyncStateContext } from "./SyncState.js"
 
 type EventStoreService = Context.Service.Shape<typeof EventStore>
 
@@ -253,16 +260,25 @@ export const make = <Reg extends SealedEventRegistry>(
 			return true
 		}
 
-		// Another handle over the same backing wrote or deleted an event: the
-		// index follows. This instance's own writes come through here too, and
-		// are already admitted or admitted next (`admit` is idempotent).
+		// Another handle over the same backing wrote or deleted an event, or
+		// recorded a sync outcome: the index follows. This instance's own writes
+		// come through here too, and are already admitted or admitted next
+		// (`admit` and `replace` are idempotent).
 		const stopListening = kv.listen((key) => {
 			if (!key.startsWith(keys.eventPrefix)) return
 			const id = key.slice(keys.eventPrefix.length)
 			try {
 				const raw = kv.get(key)
-				if (raw === undefined) index.remove(new Set([id]))
-				else if (!index.byId.has(id)) admit(decodeNode(id, raw))
+				if (raw === undefined) {
+					index.remove(new Set([id]))
+					return
+				}
+				const held = index.byId.get(id)
+				if (held === undefined) admit(decodeNode(id, raw))
+				else {
+					const node = decodeNode(id, raw)
+					if (node.isSynced !== held.isSynced) index.replace([node])
+				}
 			} catch {
 				// A record this build cannot read stays out of the index until the store reopens.
 			}
@@ -739,9 +755,85 @@ export const make = <Reg extends SealedEventRegistry>(
 				})
 			)
 
-		/** The sync queue and sync status are not this store's yet: its layer provides neither. */
-		const notProvided = (member: string) =>
-			Effect.die(new Error(`@causalog/kv: ${member} is not provided by this store's layer`))
+		// ------------------------------------------------------------
+		// The outbound queue (SyncQueue, SyncStatus)
+		// ------------------------------------------------------------
+
+		/**
+		 * What `syncStateOf` reads besides the event. Nothing is parked: `Synced`
+		 * is the only outcome recorded so far, and the outcomes that park come
+		 * with PR133, which fills this set from the stored records.
+		 */
+		const syncContext: SyncStateContext = { localOnly, parked: new Set() }
+
+		/**
+		 * The pending events (`syncStateOf`), as chains. The window and the
+		 * budget count causal components before any chain is built
+		 * (`budgetBy: "component"`), so a long backlog costs the batch, not the
+		 * backlog.
+		 */
+		const getPendingChains = (
+			deviceId: string,
+			options?: PendingChainsOptions
+		): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
+			Effect.gen(function* () {
+				const pending = pendingNodes(index.inSequence, syncContext)
+				return yield* buildPendingChains(
+					pending.map(
+						(node) =>
+							({
+								id: node.id,
+								tag: node.tag,
+								payload: node.payload,
+								backlinks: node.backlinks,
+								occurredAt: node.occurredAt,
+								...(node.rev === undefined ? {} : { rev: node.rev }),
+							}) as PersistedEvent
+					),
+					{ ...options, deviceId, budgetBy: "component" }
+				)
+			})
+
+		/**
+		 * `Synced`: the events held here, authored here, not local-only and not
+		 * yet synced are rewritten as synced, all in one `setMany` (none is
+		 * recorded when it throws). Without `setMany`, one `set` each: a failure
+		 * midway leaves the events written so far recorded and the rest pending,
+		 * which a retry of the same outcome completes. Under the write permit, so
+		 * no append or deletion interleaves.
+		 */
+		const recordSyncOutcome: StoreInstance["recordSyncOutcome"] = (eventIds) =>
+			writePermit.withPermits(1)(
+				Effect.gen(function* () {
+					const synced = [...new Set(eventIds)].flatMap((id) => {
+						const node = index.byId.get(id)
+						return node === undefined || node.isReplicated || node.isSynced || localOnly.has(node.tag)
+							? []
+							: [{ ...node, isSynced: true }]
+					})
+					if (synced.length > 0) {
+						const entries: Array<KeyValueEntry> = synced.map((node) => [keys.event(node.id), encodeNode(node)])
+						const setMany = kv.setMany
+						if (setMany !== undefined) {
+							yield* backing("recording a sync outcome", () => setMany(entries))
+							index.replace(synced)
+						} else {
+							yield* Effect.forEach(
+								entries,
+								([key, value], i) =>
+									backing("recording a sync outcome", () => kv.set(key, value)).pipe(
+										Effect.tap(() => Effect.sync(() => index.replace([synced[i]!])))
+									),
+								{ discard: true }
+							)
+						}
+					}
+				})
+			)
+
+		/** Counted from the index alone: no payload is read. */
+		const syncProgress = (): Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError> =>
+			Effect.sync(() => syncProgressOf(index.inSequence, syncContext))
 
 		const instance: StoreInstance = {
 			registry: eventRegistry,
@@ -756,9 +848,9 @@ export const make = <Reg extends SealedEventRegistry>(
 			insertReplicatedEvent,
 			replicateFromRemote,
 			deleteEvents,
-			getPendingChains: () => notProvided("getPendingChains"),
-			recordSyncOutcome: () => notProvided("recordSyncOutcome"),
-			syncProgress: () => notProvided("syncProgress"),
+			getPendingChains,
+			recordSyncOutcome,
+			syncProgress,
 		}
 		return instance
 	}).pipe(Effect.withSpan("causalog.kv.client.make", { root: true }))
