@@ -44,7 +44,25 @@ pins (section 5), the selection a device or replica syncs, and, later, a materia
 | `count()` | `number` | yes |
 | `list(f)` | `ReadonlyArray<A>` in `(occurredAt, id)` order | yes (the order is part of the answer) |
 | `reduce(init, step)` | `S` folded in `(occurredAt, id)` order | no: checked by `Verify.orderIndependent` (V04) |
-| `rows(handlers)` | a `ModelTable` built through the intent algebra | yes, when the creating-event rule holds (T36a, finding B-09) |
+| `rows(handlers)` | a `ModelTable` built through the intent algebra | yes, when the creating-event rule holds (T36a, finding B-09). Proposed for removal by DR-75: a reducer fold's table is derived ([`reducers.md`](reducers.md) §5) |
+
+**Reducers** (DR-74; their design note is [`reducers.md`](reducers.md), QL01, proposed). A fold may be a record of
+reducers from a closed set, each over one tag of the sources and reading a value through a selector string
+(`"id"`, `"occurredAt"`, `"payload.<field>"`, `"parents.<key>"`). From one definition come the in-memory answer,
+one SQL statement per store, an incremental state, a witness per field and a printed GQL pattern. `reduce` stays
+the escape hatch, which `Model.make` reports as unanalysed.
+
+| Reducer | Answer (empty) | Law | Witness | SQL (`FILTER (WHERE tag = T)`) | Kept warm as |
+|---|---|---|---|---|---|
+| `exists(T?)` | `boolean` (`false`) | semilattice | the first event | `count(*) > 0` | upsert, earliest wins |
+| `count(T?)` | `number` (`0`) | monoid, once per event id | every event | `count(*)` | `delta` |
+| `sum(T, sel)` | `number` (`0`), integers only | monoid, once per event id | every event | `sum` | `delta` |
+| `min`/`max(T, sel)` | `Option<A>` (none) | semilattice on `(value, stamp)` | the event | first of an ordered aggregate | upsert ranked by value |
+| `latest`/`first(T, sel)` | `Option<A>` (none) | semilattice on `(occurredAt, id)` | the event | first of an ordered aggregate | upsert, LWW / earliest wins |
+| `set(T, sel)` | `ReadonlyArray<A>`, sorted (`[]`) | semilattice (union) | the first event per value | distinct aggregate | insert-once per value |
+| `r.exclude(R, key)` | `r`'s, over the events no `R` backlinks by `key` | semilattice (two grow-only sets) | the revoker per excluded event | `NOT EXISTS` over the same sources | two insert-once tables, anti-joined at read |
+| `all({ a: r₁, … })` | `{ a: A₁, … }` | product | per field | one `SELECT` | one row |
+| `groupBy(X, via, inner)` | `Record<Id<X>, R>` (`{}`) | pointwise | per key | `GROUP BY` the key's `backlink_paths` entry | the row key |
 
 `(occurredAt, id)` is a total order every store can produce, so a `reduce` gives the same answer everywhere even
 when it is not order-independent; what V04 checks is that it does not depend on *arrival* order.
