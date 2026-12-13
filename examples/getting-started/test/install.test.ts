@@ -27,7 +27,7 @@ describe("install", () => {
 		const names = installed(page)
 		expect(names).toContain("causalog")
 		expect(names).toContain("effect")
-		const ours = ["causalog", "@causalog/api", "@causalog/testing", "@causalog/postgres"]
+		const ours = ["causalog", "api", "testing", "postgres"]
 		for (const dir of ours) {
 			const manifest = manifestOf(dir)
 			if (!names.includes(manifest.name)) continue

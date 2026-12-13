@@ -48,7 +48,8 @@ step("pack the public packages", () => {
 		const pkg = JSON.parse(readFileSync(manifestPath, "utf8")) as { name: string; version: string; private?: boolean };
 		if (pkg.private) continue;
 		run("pnpm", ["pack", "--pack-destination", tarballs], join(root, "packages", dir));
-		const tgz = readdirSync(tarballs).find((f) => f === `${pkg.name}-${pkg.version}.tgz`);
+		// A scoped name packs as `<scope>-<name>-<version>.tgz` (`@causalog/api` → `causalog-api-0.1.0.tgz`).
+		const tgz = readdirSync(tarballs).find((f) => f === `${pkg.name.replace(/^@/, "").replace("/", "-")}-${pkg.version}.tgz`);
 		if (!tgz) throw new Error(`${pkg.name}: pnpm pack wrote no tarball`);
 		packed.set(pkg.name, join(tarballs, tgz));
 		console.log(`  ${tgz}`);
@@ -87,7 +88,7 @@ else {
 
 	// 3. Install from the tarballs, test, type-check.
 	step("install the scaffolded project from the tarballs, test and type-check it", () => {
-		const overrides = [...packed].filter(([name]) => name !== "create-causalog").map(([name, file]) => `  ${name}: "file:${file}"`);
+		const overrides = [...packed].filter(([name]) => name !== "create-causalog").map(([name, file]) => `  "${name}": "file:${file}"`);
 		writeFileSync(
 			join(viaNpm, "pnpm-workspace.yaml"),
 			`# create-smoke: the causalog packages from their tarballs, until they are on the registry.\noverrides:\n${overrides.join("\n")}\nallowBuilds:\n  esbuild: true\n`

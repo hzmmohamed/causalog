@@ -20,7 +20,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const keep = process.argv.includes("--keep");
@@ -55,7 +55,8 @@ for (const dir of packageDirs()) {
 	if (pkg.private) continue;
 	console.log(`\n== ${pkg.name}@${pkg.version}`);
 	run("pnpm", ["pack", "--pack-destination", tarballs], dir, true);
-	const tgz = readdirSync(tarballs).find((f) => f.startsWith(`${pkg.name}-${pkg.version}`) && f.endsWith(".tgz"));
+	// A scoped name packs as `<scope>-<name>-<version>.tgz` (`@causalog/postgres` → `causalog-postgres-0.1.0.tgz`).
+	const tgz = readdirSync(tarballs).find((f) => f === `${pkg.name.replace(/^@/, "").replace("/", "-")}-${pkg.version}.tgz`);
 	if (!tgz) {
 		failures.push(`${pkg.name}: pnpm pack wrote no tarball`);
 		continue;
@@ -214,4 +215,4 @@ if (failures.length > 0) {
 	console.error(`\npack-smoke: failed\n${failures.map((f) => `  - ${f}`).join("\n")}`);
 	process.exit(1);
 }
-console.log(`\npack-smoke: ok (${packed.size} packages: ${[...packed.keys()].map((n) => basename(n)).join(", ")})`);
+console.log(`\npack-smoke: ok (${packed.size} packages: ${[...packed.keys()].join(", ")})`);
