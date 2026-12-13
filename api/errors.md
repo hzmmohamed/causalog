@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-54 tags.
+58 tags.
 
 ## definition
 
@@ -20,6 +20,10 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `EventStoreSchemaPendingError` | expected | yes | yes | 503 | tool-error | — | A store opened with `migrate: false` found its layout missing or older than its code's, and no owner migrated it in time. | `src/StoreErrors.ts` (`./store`) |
 | `GateFailed` | defect | no | yes | 500 | internal-error | — | The deploy gate (`@causalog/alchemy`'s `Graph.gate`) refused a deploy: a locked rule deleted, weakened or downgraded, a domain-lint finding the baseline does not accept, or a registry that cannot read what the deployed one wrote. | `src/Gate.ts` (`.`) |
 | `JsonLogicError` | expected | no | yes | 400 | tool-error | — | A payload predicate uses an operator or a shape outside the SQL compilers' set, or a field its payload schema does not declare (`json-logic-effect`; raised when the filter is built or compiled). | `src/errors.ts` (`.`) |
+| `RewriteEventMismatch` | expected | no | yes | 409 | tool-error | — | `Rewrite.verify`: the rewritten store misses an event of the plan, holds one the plan does not, or holds one whose content does not hash to its id. | `src/Rewrite.ts` (`.`) |
+| `RewriteQueryDiffers` | expected | no | yes | 409 | tool-error | — | `Rewrite.verify`: a query's answer over the rewritten store differs from its answer over the original mapped through the id map (the query reads what the rewrite changed). | `src/Rewrite.ts` (`.`) |
+| `RewriteTargetNotEmpty` | expected | no | yes | 409 | tool-error | — | `Rewrite.apply` was given a store that already holds events; a rewrite is applied to an empty copy. | `src/Rewrite.ts` (`.`) |
+| `RewriteTransformInvalid` | expected | no | yes | 400 | tool-error | — | A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form. | `src/Rewrite.ts` (`.`) |
 | `StoreLayoutTooNew` | defect | no | yes | 500 | internal-error | — | The store's recorded layout is newer than this build knows: a newer build migrated it. | `src/Migrations.ts` (`./store`) |
 
 ## append

@@ -72,17 +72,11 @@ import type { FetchEventResponse } from "./SyncPorts.js"
 // Errors
 // ============================================================================
 
-/** A transform asked its context for a salt or a nonce, and the plan was given no `rewriteKey`. */
-export class RewriteKeyMissing extends Schema.TaggedError<RewriteKeyMissing>()("RewriteKeyMissing", {
-	transform: Schema.String,
-	eventId: Schema.String,
-}) {
-	get message() {
-		return `Rewrite ${this.transform}: event ${this.eventId} needs a derived salt or nonce, and the plan was given no rewriteKey`
-	}
-}
-
-/** A transform's new payload for an event does not encode with its tag's schema, or has no canonical form. */
+/**
+ * A transform failed on an event: it threw, it asked for a derived salt or
+ * nonce and the plan was given no `rewriteKey`, or its new payload does not
+ * encode with the tag's schema or has no canonical form.
+ */
 export class RewriteTransformInvalid extends Schema.TaggedError<RewriteTransformInvalid>()("RewriteTransformInvalid", {
 	transform: Schema.String,
 	eventId: Schema.String,
@@ -239,7 +233,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 	original: Context.Context<EventStoreReader>,
 	rewrite: Transform<Reg, Tag>,
 	options: PlanOptions = {}
-): Effect.Effect<RewritePlan, PersistedStorageError | RewriteKeyMissing | RewriteTransformInvalid> =>
+): Effect.Effect<RewritePlan, PersistedStorageError | RewriteTransformInvalid> =>
 	Effect.gen(function* () {
 		const store = Context.get(original, EventStoreReader)
 		const registry = store.registry
@@ -265,7 +259,11 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 			if (event !== undefined) {
 				const seed = () => {
 					if (options.rewriteKey === undefined) {
-						throw new RewriteKeyMissing({ transform: rewrite.name, eventId: oldId })
+						throw new RewriteTransformInvalid({
+							transform: rewrite.name,
+							eventId: oldId,
+							detail: "it needs a derived salt or nonce, and the plan was given no rewriteKey",
+						})
 					}
 					return hmac(sha256, options.rewriteKey, utf8(oldId))
 				}
@@ -276,7 +274,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 				const change = yield* Effect.try({
 					try: () => rewrite.map(event as never, context),
 					catch: (e) =>
-						e instanceof RewriteKeyMissing
+						e instanceof RewriteTransformInvalid
 							? e
 							: new RewriteTransformInvalid({ transform: rewrite.name, eventId: oldId, detail: String(e) }),
 				})

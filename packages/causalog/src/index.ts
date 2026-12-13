@@ -56,6 +56,8 @@ export {
 	PathAgreementViolated,
 	PersistedStorageError,
 } from "./StoreErrors.js"
+// A history rewrite's failures (RW02).
+export { RewriteEventMismatch, RewriteQueryDiffers, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"
 
 // Deploying and checking it: the deployment manifest and the domain map.
 export * as Deployment from "./Deployment.js"

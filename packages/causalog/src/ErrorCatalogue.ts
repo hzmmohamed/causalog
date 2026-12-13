@@ -107,15 +107,10 @@ export const ErrorCatalogue = {
 		{ retryable: true },
 	),
 
-	RewriteKeyMissing: expected(
-		"definition",
-		400,
-		"A history rewrite's transform asked for a derived salt or nonce, and `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1).",
-	),
 	RewriteTransformInvalid: expected(
 		"definition",
 		400,
-		"A history rewrite's transform threw, or gave an event a payload that does not encode with its tag's schema or has no canonical form.",
+		"A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form.",
 	),
 	RewriteTargetNotEmpty: expected("definition", 409, "`Rewrite.apply` was given a store that already holds events; a rewrite is applied to an empty copy."),
 	RewriteEventMismatch: expected(
