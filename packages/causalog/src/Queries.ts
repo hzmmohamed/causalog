@@ -25,6 +25,9 @@
  * and no fold cache is in context; the in-memory triple is the reference it
  * equals. `{ explain: true }` answers with the reference engine and a witness
  * per field (§3.4).
+ *
+ * With a warm table in context (QL03b, `WarmFolds`), `run` reads the answer
+ * from it when the table is exactly at the frontier, before any other engine.
  */
 import { Effect, Equal, Metric, Option, Stream } from "effect"
 
@@ -40,6 +43,7 @@ import { inOrder } from "./Fold.js"
 import { EventStoreReader } from "./EventStore.js"
 import { groupPaths, tripleOf, witnessOf } from "./Reducer.js"
 import { planReducers, ReducerSql } from "./ReducerSql.js"
+import { WarmFolds } from "./WarmFolds.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
 import { decodePosition, positionAtOrBefore } from "./Position.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
@@ -146,6 +150,15 @@ export function run<Q extends Query<string, never, unknown, any>>(
 			const context = yield* contextFor(store, fold, events)
 			const value = fold.run(events as never, context)
 			return { value, frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
+		}
+		// A warm table exactly at the frontier answers first (QL03b); otherwise the engines below do.
+		const warm = yield* Effect.serviceOption(WarmFolds)
+		if (Option.isSome(warm)) {
+			const answered = yield* warm.value.read(query as unknown as AnyQuery, params, frontier)
+			if (Option.isSome(answered)) {
+				yield* Effect.annotateCurrentSpan("query.engine", "warm")
+				return { value: answered.value as AnswerOf<Q>, frontier }
+			}
 		}
 		const cache = yield* Effect.serviceOption(FoldCache)
 		const incremental = fold.incremental
