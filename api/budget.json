@@ -1,6 +1,6 @@
 {
 	"@causalog/alchemy": 28,
-	"@causalog/api": 12,
+	"@causalog/api": 16,
 	"@causalog/atom": 3,
 	"@causalog/kv": 10,
 	"@causalog/postgres": 13,

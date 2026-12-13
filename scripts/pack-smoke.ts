@@ -6,8 +6,8 @@
  *
  * 1. Packs every public workspace package with `pnpm pack` (its `prepack` builds it; pnpm rewrites the
  *    `workspace:` ranges to versions) and runs `npm publish --dry-run` on each tarball, printing the file list.
- * 2. Checks each packed manifest: no `workspace:` range left, not private, a LICENSE, and every `exports`
- *    target (both formats' code and types) present in the tarball.
+ * 2. Checks each packed manifest: no `workspace:` range left, not private, a LICENSE, every `exports`
+ *    target (both formats' code and types) present in the tarball, and every `bin` present with a Node shebang.
  * 3. Installs the core and json-logic-effect tarballs, with `effect`, into a scratch project outside the
  *    workspace, copies the walkthrough (`packages/causalog/examples/library-loans.ts` and
  *    `examples/library/`) with its `../src/*.js` imports rewritten to the package's entries
@@ -89,6 +89,15 @@ for (const dir of packageDirs()) {
 	for (const target of [...targetsOf(manifest.exports), ...targetsOf(manifest["main"]), ...targetsOf(manifest["types"])]) {
 		const path = target.replace(/^\.\//, "");
 		if (!listing.includes(path)) failures.push(`${pkg.name}: ${target} (from package.json) is not in the tarball`);
+	}
+	// Every `bin` (U03's `causalog` in @causalog/api, `create-causalog`): in the tarball, a Node script.
+	const bins = typeof manifest["bin"] === "string" ? { [manifest.name]: manifest["bin"] } : ((manifest["bin"] ?? {}) as Record<string, string>);
+	for (const [name, target] of Object.entries(bins)) {
+		const path = target.replace(/^\.\//, "");
+		if (!listing.includes(path)) failures.push(`${pkg.name}: bin ${name} (${target}) is not in the tarball`);
+		else if (!execFileSync("tar", ["-xzOf", file, `package/${path}`], { encoding: "utf8" }).startsWith("#!/usr/bin/env node"))
+			failures.push(`${pkg.name}: bin ${name} (${target}) does not start with #!/usr/bin/env node`);
+		else console.log(`  bin: ${name} → ${target}`);
 	}
 }
 
