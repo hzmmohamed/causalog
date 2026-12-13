@@ -112,7 +112,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR119 | merged | [#154](https://github.com/hzmmohamed/causalog/pull/154) | 8f704813-d888-4f7f-b80d-4fd4c2618f44 (coordinator) |
 | PR120 | not started | | |
 | PR121 | not started | | |
-| PR122 | not started | | |
+| PR122 | merged | [#159](https://github.com/hzmmohamed/causalog/pull/159) | PR122 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR123 | not started | | |
 | PR124 | not started | | |
 | PR125 | not started | | |

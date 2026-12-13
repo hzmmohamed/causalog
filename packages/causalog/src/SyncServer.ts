@@ -11,7 +11,7 @@
  * @module
  */
 import { Sequenced } from "./StoreCapabilities.js"
-import { Context, DateTime, Effect, Option, Result, Layer, Ref, Stream } from "effect"
+import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect"
 
 import { EventChain, type EventChain as EventChainType } from "./EventChain.js"
 import {
@@ -33,17 +33,11 @@ import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import type { LineageEventFilter } from "./LineageEventFilter.js"
 import { decodePosition, sequenceOf, sequencePosition } from "./Position.js"
 import type { Position, QueryBounds } from "./Position.js"
-import type {
-	ChainAck,
-	FetchEventRequest,
-	SubmitBatchRequest,
-	SubmitChainRequest,
-} from "./SyncProtocol.js"
+import type { ChainError, FetchEventRequest, SubmitBatchRequest, SubmitChainRequest } from "./SyncProtocol.js"
 import {
 	type AuthorizationError,
 	BacklinkTagMismatchError,
 	ChainValidationError,
-	DuplicateChainError,
 	EventNotFoundInRemoteError,
 	type FetchEventResponse,
 	MissingParentError,
@@ -124,34 +118,50 @@ interface DependencyGraph {
 // ============================================================================
 
 /**
+ * A chain the hub stored (or already held: storing is idempotent per event).
+ */
+export interface ChainAdmitted {
+	readonly chainId: string
+	/** The hub store's head after the chain's events, as a number (`Sequenced`). */
+	readonly sequence: number
+	/** The same head as a store position: the hub commit token's. */
+	readonly position: Position
+	readonly persistedAt: DateTime.Utc
+}
+
+/** One chain of a batch with what the hub did with it. */
+export interface ChainOutcome {
+	readonly chain: EventChainType
+	readonly result: Result.Result<ChainAdmitted, ChainError>
+}
+
+/**
  * Server-side sync service interface.
  */
 export interface SyncServerService {
 	/**
-	 * Process a single chain submission.
-	 * Validates external backlinks, persists events, returns ACK.
+	 * Process a single chain submission: validates it and its external
+	 * backlinks, stores its events. A chain whose events are all held already
+	 * is admitted again (storing is idempotent per event).
 	 */
-	readonly processChain: (request: SubmitChainRequest) => Effect.Effect<ChainAck, SyncError>
+	readonly processChain: (request: SubmitChainRequest) => Effect.Effect<ChainAdmitted, ChainError>
 
 	/**
-	 * Process multiple chains, handling cross-chain dependencies.
-	 * Chains are processed in topological order based on dependencies.
-	 * With a `gate`, each chain is authorized before it is processed.
+	 * Process multiple chains, handling cross-chain dependencies: chains are
+	 * processed in dependency order, and the outcomes are answered **in the
+	 * request's order**, one per chain. With a `gate`, each chain is
+	 * authorized before it is processed.
 	 */
 	readonly processBatch: (
 		request: SubmitBatchRequest,
 		gate?: SyncCallerGate
-	) => Effect.Effect<readonly Result.Result<ChainAck, SyncError>[]>
+	) => Effect.Effect<ReadonlyArray<ChainOutcome>>
 
 	/**
-	 * Check if a chain has already been processed.
+	 * Whether the hub holds every one of these events. `false` when it cannot
+	 * tell (a read failed).
 	 */
-	readonly isProcessed: (chainId: string) => Effect.Effect<boolean>
-
-	/**
-	 * Get the timestamp when a chain was processed, if any.
-	 */
-	readonly getProcessedTime: (chainId: string) => Effect.Effect<DateTime.Utc | undefined>
+	readonly holdsAll: (eventIds: ReadonlyArray<string>) => Effect.Effect<boolean>
 
 	/**
 	 * Fetch a single event by ID from this store.
@@ -313,15 +323,14 @@ export const make = Effect.gen(function* () {
 	const inbox = yield* SyncInbox
 	const sequenced = yield* Sequenced
 
-	// Track processed chains for idempotency (chainId -> processedAt)
-	const processedRef = yield* Ref.make<Map<string, DateTime.Utc>>(new Map())
-
 	/**
-	 * Validate that all external backlinks exist in the event store.
+	 * Validate that all external backlinks exist in the event store. A read
+	 * that fails is the hub's own transient failure (a retryable
+	 * `SyncPersistenceError`), never evidence that the parent is missing.
 	 */
 	const validateExternalBacklinks = (
 		chain: EventChainType
-	): Effect.Effect<void, MissingParentError> =>
+	): Effect.Effect<void, MissingParentError | SyncPersistenceError> =>
 		Effect.gen(function* () {
 			const externalBacklinks = EventChain.getExternalBacklinks(chain)
 
@@ -329,7 +338,15 @@ export const make = Effect.gen(function* () {
 				const exists = yield* eventStore.getById(ext.targetId).pipe(
 					Effect.map(() => true),
 					Effect.catchTag("EventNotFoundError", () => Effect.succeed(false)),
-					Effect.catchTag("PersistedStorageError", () => Effect.succeed(false))
+					Effect.catchTag("PersistedStorageError", (e) =>
+						Effect.fail(
+							new SyncPersistenceError({
+								chainId: chain.chainId,
+								message: `could not check backlink ${ext.backlinkKey} to ${ext.targetId}: ${String(e)}`,
+								retryable: true,
+							})
+						)
+					)
 				)
 
 				if (!exists) {
@@ -372,141 +389,131 @@ export const make = Effect.gen(function* () {
 	 */
 	const persistChain = (
 		chain: EventChainType
-	): Effect.Effect<ChainAck, SyncPersistenceError | BacklinkTagMismatchError> =>
-		Effect.catchTags(
-			Effect.gen(function* () {
-				const now = yield* DateTime.now
-				const events = chain.events
+	): Effect.Effect<ChainAdmitted, SyncPersistenceError | BacklinkTagMismatchError> =>
+		Effect.gen(function* () {
+			const now = yield* DateTime.now
+			const events = chain.events
 
-				// Insert each event using insertReplicatedEvent (idempotent via ON CONFLICT DO NOTHING)
-				for (const event of events) {
-					yield* inbox
-						.insertReplicatedEvent({
-							id: event.id,
-							tag: event.tag,
-							payload: event.payload,
-							backlinks: event.backlinks,
-							occurredAt: event.occurredAt ?? now,
-							persistedAt: now,
-							...(event.rev === undefined ? {} : { rev: event.rev }),
+			// Insert each event using insertReplicatedEvent (idempotent via ON CONFLICT DO NOTHING)
+			for (const event of events) {
+				yield* inbox
+					.insertReplicatedEvent({
+						id: event.id,
+						tag: event.tag,
+						payload: event.payload,
+						backlinks: event.backlinks,
+						occurredAt: event.occurredAt ?? now,
+						persistedAt: now,
+						...(event.rev === undefined ? {} : { rev: event.rev }),
+					})
+					.pipe(
+						// `InvalidBacklinkTag` is a verdict, not a transient failure —
+						// surfaced as its own final SyncError rather than folded into
+						// the generic retryable one, so a permanently-wrong-tag event
+						// is never retried forever (a verdict folded into a retryable
+						// error is retried without end). `catchTags`
+						// rather than `catchTag` + `mapError` so the mismatch verdict
+						// isn't itself re-wrapped by a mapError running after it.
+						Effect.catchTags({
+							InvalidBacklinkTag: (e: InvalidBacklinkTag) =>
+								Effect.fail(
+									new BacklinkTagMismatchError({
+										chainId: chain.chainId,
+										eventId: EventIdSchema.make(event.id),
+										backlinkKey: e.backlinkKey,
+										targetId: EventIdSchema.make(e.targetId),
+										actualTag: e.actualTag,
+										expectedTags: e.expectedTags,
+									})
+								),
+							// The event itself is wrong (it breaks the canonical-form
+							// rules, its content does not hash to its id, or its tag is
+							// unknown here): final, never retried.
+							PayloadNotCanonical: (e) =>
+								Effect.fail(
+									new SyncPersistenceError({
+										chainId: chain.chainId,
+										message: String(e),
+										retryable: false,
+									})
+								),
+							ContentAddressMismatch: (e) =>
+								Effect.fail(
+									new SyncPersistenceError({
+										chainId: chain.chainId,
+										message: String(e),
+										retryable: false,
+									})
+								),
+							UnregisteredEventTag: (e) =>
+								Effect.fail(
+									new SyncPersistenceError({
+										chainId: chain.chainId,
+										message: String(e),
+										retryable: false,
+									})
+								),
+							MissingCausalParent: (e) =>
+								Effect.fail(
+									new SyncPersistenceError({
+										chainId: chain.chainId,
+										message: String(e),
+										retryable: true,
+									})
+								),
+							PersistedStorageError: (e) =>
+								Effect.fail(
+									new SyncPersistenceError({
+										chainId: chain.chainId,
+										message: String(e),
+										retryable: true,
+									})
+								),
 						})
-						.pipe(
-							// `InvalidBacklinkTag` is a verdict, not a transient failure —
-							// surfaced as its own final SyncError rather than folded into
-							// the generic retryable one, so a permanently-wrong-tag event
-							// is never retried forever (a verdict folded into a retryable
-							// error is retried without end). `catchTags`
-							// rather than `catchTag` + `mapError` so the mismatch verdict
-							// isn't itself re-wrapped by a mapError running after it.
-							Effect.catchTags({
-								InvalidBacklinkTag: (e: InvalidBacklinkTag) =>
-									Effect.fail(
-										new BacklinkTagMismatchError({
-											chainId: chain.chainId,
-											eventId: EventIdSchema.make(event.id),
-											backlinkKey: e.backlinkKey,
-											targetId: EventIdSchema.make(e.targetId),
-											actualTag: e.actualTag,
-											expectedTags: e.expectedTags,
-										})
-									),
-								// The event itself is wrong (it breaks the canonical-form
-								// rules, its content does not hash to its id, or its tag is
-								// unknown here): final, never retried.
-								PayloadNotCanonical: (e) =>
-									Effect.fail(
-										new SyncPersistenceError({
-											chainId: chain.chainId,
-											message: String(e),
-											retryable: false,
-										})
-									),
-								ContentAddressMismatch: (e) =>
-									Effect.fail(
-										new SyncPersistenceError({
-											chainId: chain.chainId,
-											message: String(e),
-											retryable: false,
-										})
-									),
-								UnregisteredEventTag: (e) =>
-									Effect.fail(
-										new SyncPersistenceError({
-											chainId: chain.chainId,
-											message: String(e),
-											retryable: false,
-										})
-									),
-								MissingCausalParent: (e) =>
-									Effect.fail(
-										new SyncPersistenceError({
-											chainId: chain.chainId,
-											message: String(e),
-											retryable: true,
-										})
-									),
-								PersistedStorageError: (e) =>
-									Effect.fail(
-										new SyncPersistenceError({
-											chainId: chain.chainId,
-											message: String(e),
-											retryable: true,
-										})
-									),
-							})
-						)
-				}
-
-				// Record as processed
-				yield* Ref.update(processedRef, (m) => {
-					const updated = new Map(m)
-					updated.set(chain.chainId, now)
-					return updated
-				})
-
-				// Get the latest sequence number after insertion
-				const serverSeq = yield* sequenced.head.current
-
-				return {
-					chainId: chain.chainId,
-					serverSequence: serverSeq,
-					persistedAt: now,
-					eventCount: chain.events.length,
-				} satisfies ChainAck
-			}).pipe(
-				Effect.withSpan("sync_server.persist_chain", {
-					attributes: {
-						"chain.id": chain.chainId,
-						"chain.event_count": chain.events.length,
-					},
-				})
-			),
-			{
-				PersistedStorageError: () =>
-					Effect.die(new Error("TODO: catchTags() not implemented for PersistedStorageError")),
+					)
 			}
+
+			// The head after the chain's events. Read after they are stored: when it
+			// fails, the chain is a retryable failure, not a defect; sent again, its
+			// events are held already and it is admitted.
+			const sequence = yield* sequenced.head.current.pipe(
+				Effect.mapError(
+					(e) =>
+						new SyncPersistenceError({
+							chainId: chain.chainId,
+							message: `stored, but the hub's head could not be read: ${String(e)}`,
+							retryable: true,
+						})
+				)
+			)
+
+			return {
+				chainId: chain.chainId,
+				sequence,
+				position: sequencePosition(sequence),
+				persistedAt: now,
+			} satisfies ChainAdmitted
+		}).pipe(
+			Effect.withSpan("sync_server.persist_chain", {
+				attributes: {
+					"chain.id": chain.chainId,
+					"chain.event_count": chain.events.length,
+				},
+			})
 		)
 
 	/**
 	 * Process a single chain.
 	 */
-	const processChain = (request: SubmitChainRequest): Effect.Effect<ChainAck, SyncError> =>
+	const processChain = (request: SubmitChainRequest): Effect.Effect<ChainAdmitted, ChainError> =>
 		Effect.gen(function* () {
 			const { chain } = request
 
-			// 1. Check for duplicate (idempotency)
-			const processed = yield* Ref.get(processedRef)
-			const existingTime = processed.get(chain.chainId)
-			if (existingTime) {
-				return yield* Effect.fail(
-					new DuplicateChainError({
-						chainId: chain.chainId,
-						originalAckTime: existingTime,
-					})
-				)
-			}
+			// A resent chain is not refused: its events are content-addressed and
+			// storing them is idempotent, so it runs through the same checks and is
+			// admitted again (idempotency is the store's, not a list of chain ids).
 
-			// 2. Validate internal structure
+			// 1. Validate internal structure
 			const validation = EventChain.validateInternal(chain)
 			if (validation._tag === "Invalid") {
 				return yield* Effect.fail(
@@ -581,12 +588,13 @@ export const make = Effect.gen(function* () {
 		)
 
 	/**
-	 * Process a batch of chains with dependency handling and authorization.
+	 * Process a batch of chains with dependency handling and authorization:
+	 * in dependency order, answered in the request's order.
 	 */
 	const processBatch = (
 		request: SubmitBatchRequest,
 		gate?: SyncCallerGate
-	): Effect.Effect<readonly Result.Result<ChainAck, SyncError>[]> =>
+	): Effect.Effect<ReadonlyArray<ChainOutcome>> =>
 		Effect.gen(function* () {
 			const { chains } = request
 
@@ -594,28 +602,41 @@ export const make = Effect.gen(function* () {
 				return []
 			}
 
+			// A chain id names one chain of the batch: a later chain with the same
+			// id is refused (its result could not be told from the first's).
+			const firstIndex = new Map<string, number>()
+			chains.forEach((chain, index) => {
+				if (!firstIndex.has(chain.chainId)) firstIndex.set(chain.chainId, index)
+			})
+			const isRepeat = (chain: EventChainType, index: number) => firstIndex.get(chain.chainId) !== index
+			const distinct = chains.filter((chain, index) => !isRepeat(chain, index))
+
+			const byChain = new Map<string, Result.Result<ChainAdmitted, ChainError>>()
+
 			// Sort chains by dependencies
-			let sorted: readonly EventChainType[]
+			let sorted: readonly EventChainType[] | undefined
 			try {
-				sorted = topologicalSort(chains)
+				sorted = topologicalSort(distinct)
 			} catch (e) {
-				// Cycle detected - return error for all chains
-				return chains.map((chain) =>
-					Result.fail(
-						new ChainValidationError({
-							chainId: chain.chainId,
-							message: `Dependency cycle detected in batch: ${String(e)}`,
-						})
+				// Cycle detected - every chain fails
+				for (const chain of distinct) {
+					byChain.set(
+						chain.chainId,
+						Result.fail(
+							new ChainValidationError({
+								chainId: chain.chainId,
+								message: `Dependency cycle detected in batch: ${String(e)}`,
+							})
+						)
 					)
-				)
+				}
 			}
 
-			const results: Result.Result<ChainAck, SyncError>[] = []
 			const persistedChainIds = new Set<string>()
 			const failedChainIds = new Set<string>()
-			const graph = buildDependencyGraph(chains)
+			const graph = buildDependencyGraph(distinct)
 
-			for (const chain of sorted) {
+			for (const chain of sorted ?? []) {
 				// Check if any dependency failed
 				const deps = graph.dependencies.get(chain.chainId) ?? new Set()
 				const failedDep = Array.from(deps).find((d) => failedChainIds.has(d))
@@ -625,7 +646,8 @@ export const make = Effect.gen(function* () {
 
 				if (failedDep) {
 					// Dependency failed - this chain fails too
-					results.push(
+					byChain.set(
+						chain.chainId,
 						Result.fail(
 							new PendingDependencyError({
 								chainId: chain.chainId,
@@ -640,7 +662,8 @@ export const make = Effect.gen(function* () {
 
 				if (missingDep) {
 					// Dependency not yet processed (shouldn't happen with topological sort)
-					results.push(
+					byChain.set(
+						chain.chainId,
 						Result.fail(
 							new PendingDependencyError({
 								chainId: chain.chainId,
@@ -659,16 +682,28 @@ export const make = Effect.gen(function* () {
 					Effect.result
 				)
 
+				byChain.set(chain.chainId, result)
 				if (result._tag === "Success") {
-					results.push(Result.succeed(result.success))
 					persistedChainIds.add(chain.chainId)
 				} else {
-					results.push(Result.fail(result.failure))
 					failedChainIds.add(chain.chainId)
 				}
 			}
 
-			return results
+			// One outcome per chain, in the request's order.
+			return chains.map(
+				(chain, index): ChainOutcome => ({
+					chain,
+					result:
+						(isRepeat(chain, index) ? undefined : byChain.get(chain.chainId)) ??
+						Result.fail(
+							new ChainValidationError({
+								chainId: chain.chainId,
+								message: `chain id ${chain.chainId} appears more than once in the batch`,
+							})
+						),
+				})
+			)
 		}).pipe(
 			Effect.withSpan("sync_server.process_batch", {
 				attributes: {
@@ -678,6 +713,14 @@ export const make = Effect.gen(function* () {
 				},
 			})
 		)
+
+	const holdsAll = (eventIds: ReadonlyArray<string>): Effect.Effect<boolean> =>
+		Effect.forEach(eventIds, (id) =>
+			eventStore.getById(id).pipe(
+				Effect.as(true),
+				Effect.catch(() => Effect.succeed(false))
+			)
+		).pipe(Effect.map((held) => held.every(Boolean)))
 
 	/**
 	 * Fetch a single event by ID from this store.
@@ -939,9 +982,7 @@ export const make = Effect.gen(function* () {
 	return {
 		processChain,
 		processBatch,
-		isProcessed: (chainId: string) => Ref.get(processedRef).pipe(Effect.map((m) => m.has(chainId))),
-		getProcessedTime: (chainId: string) =>
-			Ref.get(processedRef).pipe(Effect.map((m) => m.get(chainId))),
+		holdsAll,
 		fetchEvent,
 		fetchByFilter,
 	} satisfies SyncServerService
@@ -954,66 +995,3 @@ export const SyncServerLive: Layer.Layer<SyncServer, never, EventStore | Sequenc
 	SyncServer,
 	make
 )
-
-// ============================================================================
-// Namespace with Utilities
-// ============================================================================
-
-/**
- * Utilities for working with the SyncServer.
- */
-// eslint-disable-next-line @typescript-eslint/no-namespace -- companion namespace for type helpers/utilities
-export namespace SyncServer {
-	/**
-	 * Build a dependency graph from chains.
-	 */
-	export const buildDependencies = buildDependencyGraph
-
-	/**
-	 * Sort chains topologically by dependencies.
-	 */
-	export const sortByDependencies = topologicalSort
-
-	/**
-	 * Check if chains have circular dependencies.
-	 */
-	export const hasCycles = (chains: readonly EventChainType[]): boolean => {
-		try {
-			topologicalSort(chains)
-			return false
-		} catch {
-			return true
-		}
-	}
-
-	/**
-	 * Get chains that have no dependencies (can be processed first).
-	 */
-	export const getRoots = (chains: readonly EventChainType[]): readonly EventChainType[] => {
-		const graph = buildDependencyGraph(chains)
-		return chains.filter((c) => {
-			const deps = graph.dependencies.get(c.chainId)
-			return !deps || deps.size === 0
-		})
-	}
-
-	/**
-	 * Partition batch results into ACKs and errors.
-	 */
-	export const partitionResults = (
-		results: readonly Result.Result<ChainAck, SyncError>[]
-	): { acks: ChainAck[]; errors: SyncError[] } => {
-		const acks: ChainAck[] = []
-		const errors: SyncError[] = []
-
-		for (const result of results) {
-			if (Result.isSuccess(result)) {
-				acks.push(result.success)
-			} else {
-				errors.push(result.failure)
-			}
-		}
-
-		return { acks, errors }
-	}
-}

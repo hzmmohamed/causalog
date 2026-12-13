@@ -8,19 +8,28 @@
  * @internal
  * @module
  */
-import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
+import { Context, DateTime, Effect, Layer, Result, Option, Ref } from "effect"
 
+import { EventIdSchema } from "./EventHash.js"
 import {
 	BatchTooLargeError,
 	checkProtocolVersion,
 	encodedBatchBytes,
 	MINIMUM_PROTOCOL_VERSION,
+	parseProtocolHeader,
+	PROTOCOL_VERSION,
+	ProtocolTooNew,
 	SYNC_MAX_BATCH_BYTES,
+	SYNC_PROTOCOL_HEADER,
 	SyncProtocol,
 } from "./SyncProtocol.js"
+import { DuplicateChainError } from "./SyncPorts.js"
 import { EventSyncRpcs } from "./SyncRpc.js"
 import { CurrentUserTag, SyncProtocolCheck } from "./SyncRpcMiddleware.js"
 import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
+
+import type { ChainResult, ChainResultV1 } from "./SyncProtocol.js"
+import type { ChainOutcome } from "./SyncServer.js"
 
 /**
  * The largest SubmitBatch this server accepts, in bytes of its chains' JSON
@@ -41,6 +50,60 @@ export const SyncHubInstance = Context.Reference<string>("causalog/SyncHubInstan
 })
 
 /**
+ * A chain's version 2 result (`docs/spec/sync-protocol.md` §5): stored, every
+ * event `admitted` with the hub commit token; refused for good, every event
+ * `refused`; not processed now (a retryable error), no verdicts.
+ */
+export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
+	if (Result.isSuccess(result)) {
+		return {
+			chainId: chain.chainId,
+			verdicts: chain.events.map((event) => ({ eventId: EventIdSchema.make(event.id), verdict: "admitted" })),
+			token: { position: result.success.position },
+		}
+	}
+	const error = result.failure
+	return {
+		chainId: chain.chainId,
+		verdicts: SyncProtocol.isRetryable(error)
+			? []
+			: chain.events.map((event) => ({
+					eventId: EventIdSchema.make(event.id),
+					verdict: "refused",
+					reason: error._tag,
+				})),
+		error,
+	}
+}
+
+/**
+ * The version 1 adapter (`docs/spec/sync-protocol.md` §13): a chain's result
+ * in version 1's shape, from the version 2 outcome. A chain whose events the
+ * hub held before this request is version 1's `DuplicateChainError`.
+ */
+export const chainResultV1 = ({ chain, result }: ChainOutcome, heldBefore: boolean): ChainResultV1 =>
+	Result.isFailure(result)
+		? { _tag: "Error", error: result.failure }
+		: heldBefore
+			? {
+					_tag: "Error",
+					error: new DuplicateChainError({ chainId: chain.chainId, originalAckTime: result.success.persistedAt }),
+				}
+			: {
+					_tag: "Ack",
+					ack: {
+						chainId: chain.chainId,
+						serverSequence: result.success.sequence,
+						persistedAt: result.success.persistedAt,
+						eventCount: chain.events.length,
+					},
+				}
+
+/** The protocol version a request names (its header; the middleware has refused any outside the window). */
+const requestVersion = (headers: Readonly<Record<string, string | undefined>>): number =>
+	parseProtocolHeader(headers[SYNC_PROTOCOL_HEADER]) ?? PROTOCOL_VERSION
+
+/**
  * When the application provides a `SyncGatekeeper` (to this layer), every
  * SubmitBatch, FetchEvent and FetchByFilter is authorized for the signed-in
  * caller (`CurrentUser`, from the auth middleware).
@@ -51,6 +114,10 @@ const handlers = EventSyncRpcs.toLayer(
 		const maxBytes = yield* SyncMaxBatchBytes
 		const hubInstance = yield* SyncHubInstance
 		const gatekeeper = yield* Effect.serviceOption(SyncGatekeeper)
+		// Version 1's `IsProcessed` only: the chains this hub process stored. The
+		// store keeps no chain ids, so this answers as version 1 did (per
+		// process); it goes when version 1 leaves the window.
+		const storedChains = yield* Ref.make<ReadonlySet<string>>(new Set())
 		yield* Effect.logInfo(
 			Option.isSome(gatekeeper)
 				? "[sync] gatekeeper on: batches and fetches are authorized per caller"
@@ -75,8 +142,9 @@ const handlers = EventSyncRpcs.toLayer(
 					}
 				}),
 
-			SubmitBatch: (payload) =>
+			SubmitBatch: (payload, { headers }) =>
 				Effect.gen(function* () {
+					const version = requestVersion(headers)
 					const bytes = encodedBatchBytes(payload.chains)
 					// The batch as the RPC span's attributes: one wide event per sync batch.
 					const caller = yield* Effect.serviceOption(CurrentUserTag)
@@ -101,20 +169,37 @@ const handlers = EventSyncRpcs.toLayer(
 						})
 					}
 					const gate = yield* callerGate
-					const results = yield* syncServer.processBatch(payload, gate)
-					const failed = results.filter(Result.isFailure).length
+					// Version 1 tells a resent chain apart (`DuplicateChainError`): which
+					// chains' events the hub held before this request.
+					const heldBefore =
+						version === 1
+							? yield* Effect.forEach(payload.chains, (chain) =>
+									chain.events.length === 0
+										? Effect.succeed(false)
+										: syncServer.holdsAll(chain.events.map((event) => event.id))
+								)
+							: []
+					const outcomes = yield* syncServer.processBatch(payload, gate)
+					yield* Ref.update(storedChains, (stored) => {
+						const next = new Set(stored)
+						for (const o of outcomes) if (Result.isSuccess(o.result)) next.add(o.chain.chainId)
+						return next
+					})
+					const failed = outcomes.filter((o) => Result.isFailure(o.result)).length
 					yield* Effect.annotateCurrentSpan({
 						"routelab.sync.outcome":
-							failed === 0 ? "ok" : failed === results.length ? "failed" : "partial",
-						"routelab.sync.acked": results.length - failed,
+							failed === 0 ? "ok" : failed === outcomes.length ? "failed" : "partial",
+						"routelab.sync.acked": outcomes.length - failed,
 						"routelab.sync.failed": failed,
+						"causalog.sync.protocol": version,
 					})
-					return {
-						results: results.map((r) =>
-							Result.isSuccess(r) ? SyncProtocol.ack(r.success) : SyncProtocol.error(r.failure)
-						),
-						serverTime: yield* DateTime.now,
-					}
+					const serverTime = yield* DateTime.now
+					return version === 1
+						? {
+								results: outcomes.map((o, i) => chainResultV1(o, heldBefore[i] === true)),
+								serverTime,
+							}
+						: { results: outcomes.map(chainResult), serverTime }
 				}),
 
 			FetchEvent: ({ eventId }) =>
@@ -123,8 +208,11 @@ const handlers = EventSyncRpcs.toLayer(
 			FetchByFilter: (payload) =>
 				Effect.flatMap(callerGate, (gate) => syncServer.fetchByFilter(payload, gate)),
 
-			IsProcessed: ({ chainId }) =>
-				syncServer.isProcessed(chainId).pipe(Effect.map((processed) => ({ processed }))),
+			// Version 1 only: a version 2 device is told the RPC ends at version 1.
+			IsProcessed: ({ chainId }, { headers }) =>
+				requestVersion(headers) === 1
+					? Ref.get(storedChains).pipe(Effect.map((stored) => ({ processed: stored.has(chainId) })))
+					: Effect.fail(new ProtocolTooNew({ maximum: 1 })),
 		}
 	})
 )

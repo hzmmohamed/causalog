@@ -9,8 +9,9 @@ import { Memory } from "../memory.js"
 import { submitWithinBytes } from "../SyncClient.js"
 import {
 	BatchTooLargeError,
-	type ChainAck,
+	type ChainResult,
 	encodedBatchBytes,
+	isSubmitBatchResponseV2,
 	encodedChainBytes,
 	splitByBytes,
 } from "../SyncProtocol.js"
@@ -115,27 +116,25 @@ describe("SubmitBatch's byte cap", () => {
 			}
 			// Under the cap, the same chains are accepted one at a time.
 			const one = yield* client.SubmitBatch({ chains: [chains[0]], deviceId: "test-device" })
-			expect(one.results[0]?._tag).toBe("Ack")
+			expect(isSubmitBatchResponseV2(one) && one.results[0]?.error === undefined).toBe(true)
 		}).pipe(Effect.scoped, Effect.provide(rpcLayer(cap)))
 	)
 })
 
 describe("submitWithinBytes", () => {
-	const ack = (chain: EventChain): ChainAck => ({
+	const ack = (chain: EventChain): ChainResult => ({
 		chainId: chain.chainId,
-		serverSequence: 1,
-		persistedAt: at,
-		eventCount: chain.events.length,
+		verdicts: chain.events.map((event) => ({ eventId: event.id, verdict: "admitted" })),
 	})
-	const tags = (verdicts: ReadonlyArray<ChainAck | { readonly _tag: string }>) =>
-		verdicts.map((v) => ("_tag" in v ? v._tag : "Ack"))
+	const tags = (replies: ReadonlyArray<{ readonly error?: { readonly _tag: string } | undefined }>) =>
+		replies.map((r) => r.error?._tag ?? "Ack")
 
 	/** A hub that acks, refuses batches over `hubMax`, and may drop the call at its `failAt`-th SubmitBatch. */
 	const hub = (hubMax: number, failAt?: number) => {
 		const calls: Array<number> = []
 		const send = (chains: ReadonlyArray<EventChain>) =>
 			Effect.suspend(
-				(): Effect.Effect<ReadonlyArray<ChainAck>, "socket closed" | BatchTooLargeError> => {
+				(): Effect.Effect<ReadonlyArray<ChainResult>, "socket closed" | BatchTooLargeError> => {
 					calls.push(chains.length)
 					if (calls.length === failAt) return Effect.fail("socket closed" as const)
 					const bytes = encodedBatchBytes(chains)
@@ -143,7 +142,8 @@ describe("submitWithinBytes", () => {
 						? Effect.fail(
 								new BatchTooLargeError({ bytes, maxBytes: hubMax, chains: chains.length })
 							)
-						: Effect.succeed(chains.map(ack))
+						: // Answered in reverse: replies are paired by chain id, not position.
+							Effect.succeed(chains.map(ack).reverse())
 				}
 			)
 		return { calls, send }
@@ -174,9 +174,9 @@ describe("submitWithinBytes", () => {
 			const tiny = hub(10)
 			const refused = yield* submitWithinBytes({ chains: [c], maxBytes: two, send: tiny.send })
 			expect(refused[0]).toMatchObject({
-				_tag: "ChainTooLargeError",
 				chainId: c.chainId,
-				maxBytes: 10,
+				verdicts: [],
+				error: { _tag: "ChainTooLargeError", chainId: c.chainId, maxBytes: 10 },
 			})
 		})
 	)
@@ -200,7 +200,7 @@ describe("submitWithinBytes", () => {
 				send,
 			})
 			expect(tags(verdicts)).toEqual(["Ack", "SyncPersistenceError", "SyncPersistenceError"])
-			expect(verdicts[1]).toMatchObject({ retryable: true })
+			expect(verdicts[1]).toMatchObject({ chainId: b.chainId, error: { retryable: true } })
 			// The third batch is not sent after the second was lost.
 			expect(calls).toEqual([1, 1])
 		})

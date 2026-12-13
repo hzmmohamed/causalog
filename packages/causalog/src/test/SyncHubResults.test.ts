@@ -1,0 +1,253 @@
+/**
+ * The hub's results (T12, PR122, `docs/spec/sync-protocol.md` §5): one per
+ * chain in the request's order, each naming its chain; a resent chain is
+ * acknowledged; a storage failure is a retryable result for that chain only,
+ * never a defect.
+ */
+import { describe, expect, it } from "@effect/vitest"
+import { DateTime, Effect, Layer, Ref, Result, Schema as S } from "effect"
+
+import { DraftEventChain } from "../DraftEventChain.js"
+import { EventChainSchema } from "../EventChain.js"
+import { hashEvent, toWireEventId } from "../EventHash.js"
+import { EventStore } from "../EventStore.js"
+import { Memory } from "../memory.js"
+import { PushSchedulerLive } from "../PushScheduler.js"
+import { Sequenced } from "../StoreCapabilities.js"
+import { PersistedStorageError } from "../StoreErrors.js"
+import { pushOnce, Sender, SubmitTransportError } from "../SyncClient.js"
+import { SyncProtocol } from "../SyncProtocol.js"
+import { chainResult } from "../SyncRpcServer.js"
+import { SyncServer, SyncServerLive } from "../SyncServer.js"
+import { BOOK, libraryRegistry, MARY, seedLibrary } from "./libraryFixture.js"
+import { pendingEvents } from "./pendingEvents.js"
+
+import type { EventChain } from "../EventChain.js"
+import type { ChainOutcome } from "../SyncServer.js"
+
+// ============================================================================
+// Chains as a device sends them
+// ============================================================================
+
+const at = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z")
+const iso = DateTime.formatIso(at)
+type WireId = ReturnType<typeof toWireEventId>
+
+const event = (tag: string, payload: unknown, backlinks: Record<string, WireId> = {}) => ({
+	id: toWireEventId(hashEvent({ tag, payload, occurredAt: at, backlinks })),
+	tag,
+	payload,
+	backlinks,
+	occurredAt: iso,
+})
+
+const chainOf = (...events: ReadonlyArray<ReturnType<typeof event>>): EventChain =>
+	S.decodeSync(EventChainSchema)({ chainId: crypto.randomUUID(), deviceId: "phone-1", createdAt: iso, events })
+
+const member = event("MemberRegistered", MARY)
+const book = event("BookAdded", BOOK)
+const loan = event("BookLoaned", {}, { book: book.id, member: member.id })
+const otherMember = event("MemberRegistered", { name: "Bob" })
+/** An event whose id is not the hash of its content: refused for good. */
+const forged = { ...event("MemberRegistered", { name: "Eve" }), id: otherMember.id }
+
+const ids = (outcomes: ReadonlyArray<ChainOutcome>) => outcomes.map((o) => o.chain.chainId)
+const tags = (outcomes: ReadonlyArray<ChainOutcome>) =>
+	outcomes.map((o) => (Result.isSuccess(o.result) ? "admitted" : o.result.failure._tag))
+
+// ============================================================================
+// Hubs
+// ============================================================================
+
+/** A hub on a fresh memory store; `around` replaces services the hub reads. */
+const hubLayer = <A = never>(around: Layer.Layer<A, never, EventStore | Sequenced> = Layer.empty as never) =>
+	Layer.fresh(SyncServerLive).pipe(
+		Layer.provide(around),
+		Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+	)
+
+/** The hub's head read fails `times` times, after which it reads as the store's. */
+const flakyHead = (times: number) =>
+	Layer.effect(
+		Sequenced,
+		Effect.gen(function* () {
+			const real = yield* Sequenced
+			const left = yield* Ref.make(times)
+			const current = Ref.modify(left, (n) => [n, Math.max(0, n - 1)] as const).pipe(
+				Effect.flatMap((n) =>
+					n > 0 ? Effect.fail(new PersistedStorageError({ message: "head read failed" })) : real.head.current
+				)
+			)
+			return { ...real, head: { ...real.head, current } }
+		})
+	)
+
+/** Every read of one event by id fails (the hub's external-backlink check). */
+const failingReads = Layer.effect(
+	EventStore,
+	Effect.gen(function* () {
+		const real = yield* EventStore
+		return {
+			...real,
+			getById: (() =>
+				Effect.fail(new PersistedStorageError({ message: "read failed" }))) as unknown as typeof real.getById,
+		}
+	})
+)
+
+// ============================================================================
+// Tests
+// ============================================================================
+
+describe("hub results", () => {
+	it.effect("answer in the request's order: a dependent chain listed first, a refused chain beside them", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const roots = chainOf(member, book)
+			const loans = chainOf(loan) // depends on `roots`, listed before it
+			const refused = chainOf(forged)
+
+			const outcomes = yield* hub.processBatch({ chains: [loans, roots, refused], deviceId: "phone-1" })
+
+			expect(ids(outcomes)).toEqual([loans.chainId, roots.chainId, refused.chainId])
+			expect(tags(outcomes)).toEqual(["admitted", "admitted", "ChainValidationError"])
+			const results = outcomes.map(chainResult)
+			expect(results.map((r) => r.chainId)).toEqual([loans.chainId, roots.chainId, refused.chainId])
+			expect(results[0]!.verdicts).toEqual([{ eventId: loan.id, verdict: "admitted" }])
+			expect(results[1]!.verdicts.map((v) => v.verdict)).toEqual(["admitted", "admitted"])
+			expect(results[1]!.token?.position).toBeDefined()
+			expect(results[2]!.verdicts).toEqual([
+				{ eventId: forged.id, verdict: "refused", reason: "ChainValidationError" },
+			])
+			expect(results[2]!.error?._tag).toBe("ChainValidationError")
+		}).pipe(Effect.provide(hubLayer()))
+	)
+
+	it.effect("refuse the dependency and fail its dependent, still in the request's order", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const forgedLoan = event("BookLoaned", {}, { book: book.id, member: forged.id })
+			const roots = chainOf(forged, book)
+			const loans = chainOf(forgedLoan)
+
+			const outcomes = yield* hub.processBatch({ chains: [loans, roots], deviceId: "phone-1" })
+
+			expect(ids(outcomes)).toEqual([loans.chainId, roots.chainId])
+			expect(tags(outcomes)).toEqual(["PendingDependencyError", "ChainValidationError"])
+		}).pipe(Effect.provide(hubLayer()))
+	)
+
+	it.effect("acknowledge a resent chain with its events admitted", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const chain = chainOf(member, book, loan)
+			yield* hub.processBatch({ chains: [chain], deviceId: "phone-1" })
+
+			const [again] = yield* hub.processBatch({ chains: [chain], deviceId: "phone-1" })
+			const result = chainResult(again!)
+
+			expect(result.error).toBeUndefined()
+			expect(result.verdicts.map((v) => v.verdict)).toEqual(["admitted", "admitted", "admitted"])
+			expect(result.token).toBeDefined()
+		}).pipe(Effect.provide(hubLayer()))
+	)
+
+	it.effect("refuse a second chain with the same id in one batch", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const first = chainOf(member)
+			const outcomes = yield* hub.processBatch({
+				chains: [first, { ...chainOf(otherMember), chainId: first.chainId }],
+				deviceId: "phone-1",
+			})
+			expect(tags(outcomes)).toEqual(["admitted", "ChainValidationError"])
+		}).pipe(Effect.provide(hubLayer()))
+	)
+
+	it.effect("a head read failing after the chain is stored: a retryable result for that chain, results for the others, no defect", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const store = yield* EventStore
+			const first = chainOf(member, book)
+			const second = chainOf(otherMember)
+
+			const outcomes = yield* hub.processBatch({ chains: [first, second], deviceId: "phone-1" })
+
+			expect(ids(outcomes)).toEqual([first.chainId, second.chainId])
+			expect(tags(outcomes)).toEqual(["SyncPersistenceError", "admitted"])
+			const failed = outcomes[0]!.result
+			expect(Result.isFailure(failed) && SyncProtocol.isRetryable(failed.failure)).toBe(true)
+			expect(chainResult(outcomes[0]!).verdicts).toEqual([]) // not processed: sent again
+			// The events were stored; sent again, the chain is admitted.
+			expect((yield* store.getById(member.id)).id).toBe(member.id)
+			const [again] = yield* hub.processBatch({ chains: [first], deviceId: "phone-1" })
+			expect(tags([again!])).toEqual(["admitted"])
+		}).pipe(Effect.provide(hubLayer(flakyHead(1))))
+	)
+
+	it.effect("a storage failure while checking an external backlink is retryable, not a missing parent", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const seeded = yield* seedLibrary
+			const ret = event("BookReturned", {}, { loan: toWireEventId(seeded.loan) })
+
+			const [outcome] = yield* hub.processBatch({ chains: [chainOf(ret)], deviceId: "phone-1" })
+			const result = outcome!.result
+
+			expect(Result.isFailure(result)).toBe(true)
+			if (Result.isFailure(result)) {
+				expect(result.failure._tag).toBe("SyncPersistenceError")
+				expect(SyncProtocol.isRetryable(result.failure)).toBe(true)
+			}
+		}).pipe(Effect.provide(hubLayer(failingReads)))
+	)
+})
+
+describe("a device pushing to the hub", () => {
+	/** Forwards to a real hub; the first answer is lost on the way back. */
+	const lossySender = Layer.effect(
+		Sender,
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const calls = yield* Ref.make(0)
+			return {
+				submit: () => Effect.die("unused"),
+				submitBatch: (chains: ReadonlyArray<EventChain>) =>
+					Effect.gen(function* () {
+						const outcomes = yield* hub.processBatch({ chains: [...chains], deviceId: "phone-1" })
+						if ((yield* Ref.getAndUpdate(calls, (n) => n + 1)) === 0) {
+							return yield* new SubmitTransportError({ message: "answer lost" })
+						}
+						return outcomes.map(chainResult)
+					}),
+			}
+		})
+	).pipe(Layer.provide(hubLayer()))
+
+	it.effect("a re-submitted chain ends synced, not parked", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			yield* store.append(
+				DraftEventChain.create(libraryRegistry).add("member", {
+					tag: "MemberRegistered",
+					payload: MARY,
+					backlinks: {},
+				})
+			)
+
+			const lost = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
+			expect(lost._tag).toBe("Unreachable")
+			expect(yield* pendingEvents).toHaveLength(1)
+
+			const resent = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
+			expect(resent).toMatchObject({ _tag: "Sent", acked: 1, rejectedChains: 0 })
+			expect(yield* pendingEvents).toHaveLength(0)
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(PushSchedulerLive("device-1"), lossySender).pipe(
+					Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+				)
+			)
+		)
+	)
+})

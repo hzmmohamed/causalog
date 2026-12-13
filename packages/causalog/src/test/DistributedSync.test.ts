@@ -426,11 +426,9 @@ describe("Distributed Sync — In-Memory Stores", () => {
 				})
 
 				expect(results.length).toBe(1)
-				const result = results[0]
-				expect(Result.isSuccess(result)).toBe(true)
-				if (Result.isSuccess(result)) {
-					expect(result.success.eventCount).toBe(1)
-				}
+				const outcome = results[0]!
+				expect(outcome.chain.chainId).toBe(orgChain.chainId)
+				expect(Result.isSuccess(outcome.result)).toBe(true)
 			})
 		)
 
@@ -478,13 +476,14 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					],
 				})
 
-				const [result] = yield* syncServer.processBatch({
+				const [outcome] = yield* syncServer.processBatch({
 					chains: [chain],
 					deviceId: "test-device",
 				})
+				const result = outcome!.result
 
-				expect(Result.isFailure(result!)).toBe(true)
-				if (Result.isFailure(result!)) {
+				expect(Result.isFailure(result)).toBe(true)
+				if (Result.isFailure(result)) {
 					expect(result.failure._tag).toBe("ChainValidationError")
 				}
 				// …and nothing was stored.
@@ -494,7 +493,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 		)
 
 		nodeTest(
-			"should reject duplicate chain submissions",
+			"acknowledges a re-submitted chain: its events are admitted again, not refused",
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const syncServer = yield* SyncServer
@@ -542,20 +541,20 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					chains: [chain],
 					deviceId: "test-device",
 				})
-				expect(Result.isSuccess(first[0])).toBe(true)
+				expect(Result.isSuccess(first[0]!.result)).toBe(true)
 
-				// Second submission with same chainId should be rejected
-				const result = yield* syncServer
-					.processChain({
-						chain,
-						clientSequence: 0,
-					})
-					.pipe(Effect.result)
+				// The same chain again (its acknowledgement lost, say): admitted, at
+				// the same head — idempotency is the store's.
+				const again = yield* syncServer.processChain({ chain, clientSequence: 0 })
+				const firstResult = first[0]!.result
+				expect(Result.isSuccess(firstResult) ? firstResult.success.sequence : undefined).toBe(again.sequence)
 
-				expect(result._tag).toBe("Failure")
-				if (result._tag === "Failure") {
-					expect(result.failure._tag).toBe("DuplicateChainError")
-				}
+				// …and under a fresh chain id, as a device's next discovery mints one.
+				const [resent] = yield* syncServer.processBatch({
+					chains: [{ ...chain, chainId: crypto.randomUUID() }],
+					deviceId: "test-device",
+				})
+				expect(Result.isSuccess(resent!.result)).toBe(true)
 			})
 		)
 
@@ -595,13 +594,14 @@ describe("Distributed Sync — In-Memory Stores", () => {
 					],
 				})
 
-				const [result] = yield* syncServer.processBatch({
+				const [outcome] = yield* syncServer.processBatch({
 					chains: [chain],
 					deviceId: "test-device",
 				})
+				const result = outcome!.result
 
-				expect(Result.isFailure(result!)).toBe(true)
-				if (Result.isFailure(result!)) {
+				expect(Result.isFailure(result)).toBe(true)
+				if (Result.isFailure(result)) {
 					expect(result.failure._tag).toBe("BacklinkTagMismatchError")
 					if (result.failure._tag === "BacklinkTagMismatchError") {
 						expect(result.failure.backlinkKey).toBe("loan")
