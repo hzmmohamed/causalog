@@ -39,7 +39,7 @@ decisions listed for it.
 | DR-71 | The root entry point holds what a model author uses (about 40 names); the store contract moves to `graph-eventstore/store` | `2026-12-api-ergonomics.md` study §5.5 | 2026-12-12 |
 | DR-72 | The batch AE02–AE11 lands before the getting-started guide and the template (PR98, PR99); AE01 first | `2026-12-api-ergonomics.md` study §7 | 2026-12-12 |
 | DR-73 | Zooming in has two levels; `{ answers }` after 0.1 (AE12); a design note for backlinks required of new events in 0.2 (AE13) | `2026-12-api-ergonomics.md` study §4 | 2026-12-12 |
-| DR-74 | A query language for the event DAG: a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept (the GQL notation of §3.7 is recommended there, not part of this decision) | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | 2026-12-13 |
+| DR-74 | A query language for the event DAG: a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept (the GQL notation of §3.7 is recommended there, not part of this decision). Pulled forward by the owner the same day: the QL batch starts before 0.1 closes, with T36a, Q06, T37 and T38 | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | 2026-12-13 |
 
 ## Owner actions
 

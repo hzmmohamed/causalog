@@ -1411,6 +1411,14 @@ Decisions: DR-30 to DR-33.
 | L09 | Cloudflare: one unit on a Durable Object, layout, serve (absorbs C18) | C06, C08, L04; DR-32 | L |
 | L14 | `GraphTest`: conformance and stacks under the test harness | T46, L05a, L09, C12 | M |
 | C14 | Export and backfill to R2 in the shared segment format | C06, C09, BK01 | M |
+| QL01 | Design note: reducers as the analysable fold (and the GQL notation they print as) | — ; DR-74 | M |
+| QL04 | Type cost of reducer records and effect-qb tables | — | S |
+| QL02 | Spike: the company example's folds as reducers | QL01 | S |
+| QL03a | Reducers in the fold kit: in memory and as SQL on Postgres and SQLite | QL02, QL04 | L |
+| QL07 | Sources printed as GQL patterns | QL01 | S |
+| QL03b | Reducers kept warm: incremental states as intents, fold caches, witnesses | QL03a, T36a, Q06 | L |
+| QL06 | effect-qb for projector declarations and emission (conditional on QL04) | QL04, T37, T38 | L |
+| QL05 | Sources as templates: footprints without probing | P03 | M |
 
 ### Todos
 
@@ -1626,6 +1634,40 @@ Decisions: DR-30 to DR-33.
 
 - **Milestone** 0.3 · **size** M · **depends on** C06, C09, BK01 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** One segment format with SC09, written through the `SegmentArchive` port bound to R2
+
+#### QL01. Design note: reducers as the analysable fold
+
+- **Milestone** 0.3, **pulled forward** (owner, 2026-12-13: the QL batch starts now, ahead of 0.1's close, with the 0.3 todos it needs: T36a, Q06, T37, T38) · **size** M · **depends on** —; DR-74 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3, §6
+- The reducer set, its laws, SQL per store, intent and witness per reducer, the `Option` rule, how `groupBy` keys meet T36a's creating-event rule, and the GQL pattern form of sources (§3.7). Written beside T36a, which reads it.
+
+#### QL04. Type cost of reducer records and effect-qb tables
+
+- **Milestone** 0.3, pulled forward · **size** S · **depends on** — · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §2, §6
+
+#### QL02. Spike: the company example's folds as reducers
+
+- **Milestone** 0.3, pulled forward · **size** S · **depends on** QL01 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3.2, §6
+
+#### QL03a. Reducers in the fold kit: in memory and as SQL on Postgres and SQLite
+
+- **Milestone** 0.3, pulled forward · **size** L · **depends on** QL02, QL04 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3.3, §6 (QL03's first half)
+- Additive to 0.1's surface: `Fold.reduce` and today's kinds keep their meaning; `Model.make` reports a `reduce` as unanalysed.
+
+#### QL07. Sources printed as GQL patterns
+
+- **Milestone** 0.3, pulled forward · **size** S · **depends on** QL01 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3.7, §6
+
+#### QL03b. Reducers kept warm: incremental states as intents, fold caches, witnesses
+
+- **Milestone** 0.3, pulled forward · **size** L · **depends on** QL03a, T36a, Q06 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3.3, §6 (QL03's second half)
+
+#### QL06. effect-qb for projector declarations and emission (conditional on QL04)
+
+- **Milestone** 0.3, pulled forward · **size** L · **depends on** QL04, T37, T38 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §6
+
+#### QL05. Sources as templates: footprints without probing
+
+- **Milestone** 0.3, pulled forward (from "later") · **size** M · **depends on** P03 · **detail** [`architecture/query-language.md`](../architecture/query-language.md) §3.5, §6
 
 ## Milestone 0.4: identity, access and personal data
 
