@@ -8,8 +8,8 @@
  * sync modules, which import the store: no store entry point reaches the sync
  * client. Pure moves; every signature is as it was.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
- * tested until a later milestone rebuilds or removes it.
+ * Exported from `causalog/internal`, the kit of this repository's store and sync
+ * packages: the stores implement these ports and `@causalog/sync` uses them (T44b).
  *
  * @internal
  * @module
@@ -19,7 +19,7 @@ import { Context, Data, Schema as S } from "effect"
 import { EventIdSchema } from "./EventHash.js"
 import { Position } from "./Position.js"
 
-import type { Effect } from "effect"
+import type { Effect, Option } from "effect"
 
 import type { EventChain } from "./EventChain.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -101,22 +101,6 @@ export class PendingDependencyError extends S.TaggedError<PendingDependencyError
 ) {}
 
 /**
- * Chain was already processed (idempotent handling).
- *
- * Version 1 of the protocol only: a version 2 hub acknowledges a resent chain
- * (its events' verdicts are `admitted`) and answers this only to a version 1
- * device, whose chain's events it already held. Not a refusal: the chain is
- * stored.
- */
-export class DuplicateChainError extends S.TaggedError<DuplicateChainError>()(
-	"DuplicateChainError",
-	{
-		chainId: S.String.check(S.isUUID()),
-		originalAckTime: S.DateTimeUtcFromString,
-	}
-) {}
-
-/**
  * Server-side persistence failure.
  *
  * This error indicates a transient or permanent failure during persistence.
@@ -165,35 +149,18 @@ export class ChainTooLargeError extends S.TaggedError<ChainTooLargeError>()("Cha
 }) {}
 
 /**
- * Union of all sync error types: the hub's chain errors of either version in
- * the window, and the device's own {@link ChainTooLargeError}.
+ * Union of all sync error types: the hub's chain errors
+ * ({@link ChainErrorSchema}) and the device's own {@link ChainTooLargeError}.
  */
 export type SyncError =
 	| ChainValidationError
 	| MissingParentError
 	| BacklinkTagMismatchError
 	| PendingDependencyError
-	| DuplicateChainError
 	| SyncPersistenceError
 	| AuthorizationError
 	| EventNotFoundInRemoteError
 	| ChainTooLargeError
-
-/**
- * Schema for decoding a version 1 chain error from wire format. Not
- * `ChainTooLargeError`: that is the device's verdict, never sent by a hub.
- * Version 2's chain errors are `ChainErrorSchema` (`SyncProtocol.ts`).
- */
-export const SyncErrorSchema = S.Union([
-	ChainValidationError,
-	MissingParentError,
-	BacklinkTagMismatchError,
-	PendingDependencyError,
-	DuplicateChainError,
-	SyncPersistenceError,
-	AuthorizationError,
-	EventNotFoundInRemoteError,
-])
 
 
 // ============================================================================
@@ -311,8 +278,7 @@ export const HubCommitTokenSchema = S.Struct({
 export type HubCommitToken = typeof HubCommitTokenSchema.Type
 
 /**
- * A chain error a version 2 hub answers (`docs/spec/sync-protocol.md` §9.2):
- * `DuplicateChainError` is gone (a resent chain is acknowledged) and
+ * A chain error a hub answers (`docs/spec/sync-protocol.md` §9.2):
  * `ChainTooLargeError` is the device's own verdict, never on the wire.
  */
 export const ChainErrorSchema = S.Union([
@@ -661,7 +627,7 @@ export class SyncQueue extends Context.Service<
 		 * time window and a batch budget ({@link PendingChainsOptions}).
 		 */
 		readonly getPendingChains: (
-			deviceId: string,
+			origin: string,
 			options?: PendingChainsOptions
 		) => Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError>
 
@@ -723,3 +689,16 @@ export class SyncStatus extends Context.Service<
 		readonly syncProgress: () => Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError>
 	}
 >()("SyncStatus") {}
+
+/**
+ * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.
+ * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
+ * on the key-value store keeps replication state in the same backing (T31).
+ */
+export interface StreamStateKV {
+	readonly getString: (key: string) => Option.Option<string>
+	readonly set: (key: string, value: string) => void
+	/** Deletes the key; returns whether it existed. */
+	readonly remove: (key: string) => boolean
+	readonly getAllKeys: () => ReadonlyArray<string>
+}

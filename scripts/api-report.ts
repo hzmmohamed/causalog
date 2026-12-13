@@ -50,18 +50,25 @@ type Report = { pkg: string; file: string; text: string; count: number; perEntry
 
 /**
  * Per package, the source modules no entry point may export from (paths relative to the package).
- * causalog: sync and its ports, the replicator, the push scheduler, leases, the relational and
- * in-memory projectors and what only they use (DR-15, T43).
+ * causalog: leases, the relational and in-memory projectors and what only they use (DR-15, T43).
+ * Sync is the package @causalog/sync (T44b); the ports the stores implement for it (`SyncPorts.ts`) are
+ * the store kit's (`./internal`).
  */
 const UNPUBLISHED: Record<string, RegExp> = {
 	"causalog":
-		/^src\/(Sync[^/]*|Replicator|ReplicationStream|StreamState|PushScheduler|ProjectorLease|LeaseSession|ProjectorSetup|ProjectorTrace|RelationalProjector|InMemoryProjector|TransientError|EventChain|DisplayAlias|projector\/.*)\.ts$/,
+		/^src\/(ProjectorLease|LeaseSession|ProjectorSetup|ProjectorTrace|RelationalProjector|InMemoryProjector|TransientError|DisplayAlias|projector\/.*)\.ts$/,
 };
 
 /** Per package, the entry subpaths that are internal: listed, not budgeted, type-only exports of `UNPUBLISHED` allowed. */
 const INTERNAL: Record<string, ReadonlyArray<string>> = {
 	"causalog": ["./internal"],
 };
+
+/**
+ * Packages whose errors are published inside namespace exports, so the error catalogue reads the namespaces'
+ * classes too (@causalog/sync, T44b). Other packages' namespaces are not read yet.
+ */
+const NAMESPACE_ERRORS: ReadonlySet<string> = new Set(["@causalog/sync"]);
 
 const posix = (p: string) => p.split(sep).join("/");
 
@@ -221,18 +228,27 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 			if (unpublished && files.some((f) => unpublished.test(f)) && !(internal.has(entry.subpath) && typeOnly))
 				violations.push(`${name}: \`${entry.subpath}\` exports ${decl.name} from ${decl.source}, which no entry point may export (DR-15)`);
 
-			for (const d of declarations) {
+			// In the packages `NAMESPACE_ERRORS` lists, the classes of a namespace export (`export * as
+			// SyncServer from …`) count too: a namespace is how they publish their errors (T44b).
+			const members = NAMESPACE_ERRORS.has(name) && declarations.some((d) => ts.isSourceFile(d))
+				? checker.getExportsOfModule(target).flatMap((m) => {
+						const t = m.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(m) : m;
+						return (t.declarations ?? []).map((d) => ({ d, n: m.name }));
+					})
+				: [];
+			for (const { d, n } of [...declarations.map((d) => ({ d, n: exported.name })), ...members]) {
 				if (!ts.isClassDeclaration(d)) continue;
 				const heritage = (d.heritageClauses ?? [])
 					.filter((h) => h.token === ts.SyntaxKind.ExtendsKeyword)
 					.flatMap((h) => h.types.map((t) => t.expression.getText(d.getSourceFile())));
 				const base = heritage[0] ?? "";
-				if (!exported.name.endsWith("Error") && !/TaggedError/.test(base)) continue;
-				const key = `${exported.name}\u0000${decl.source}`;
+				if (!n.endsWith("Error") && !/TaggedError/.test(base)) continue;
+				const source = declSource(pkgDir, d.getSourceFile().fileName);
+				const key = `${n}\u0000${source}`;
 				const head = /^[\w.]+/.exec(base.replace(/\s+/g, ""))?.[0] ?? "";
 				const prev = errors.get(key);
 				if (prev) prev.entries.push(entry.subpath);
-				else errors.set(key, { name: exported.name, extends: head, source: decl.source, entries: [entry.subpath] });
+				else errors.set(key, { name: n, extends: head, source, entries: [entry.subpath] });
 			}
 		}
 		decls.sort((a, b) => cmp(a.name, b.name) || cmp(a.source, b.source));

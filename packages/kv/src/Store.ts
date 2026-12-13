@@ -773,7 +773,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * backlog.
 		 */
 		const getPendingChains = (
-			deviceId: string,
+			origin: string,
 			options?: PendingChainsOptions
 		): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
 			Effect.gen(function* () {
@@ -790,7 +790,7 @@ export const make = <Reg extends SealedEventRegistry>(
 								...(node.rev === undefined ? {} : { rev: node.rev }),
 							}) as PersistedEvent
 					),
-					{ ...options, deviceId, budgetBy: "component" }
+					{ ...options, origin, budgetBy: "component" }
 				)
 			})
 

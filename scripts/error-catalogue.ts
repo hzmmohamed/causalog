@@ -80,7 +80,7 @@ const text = [
 	"",
 	"- **Kind**: `expected` errors are part of the API (typed, documented); a `defect` is a bug, sent as HTTP 500 and an MCP internal error with no detail.",
 	"- **Retryable**: whether repeating the same request can succeed.",
-	"- **Public**: stable API; renaming or removing a public tag is a breaking change. **legacy**: sync, the replicator, leases and projectors stay in the source tree but leave the published entries in T43 (DR-15).",
+	"- **Public**: stable API; renaming or removing a public tag is a breaking change. **legacy**: leases and projectors stay in the source tree but leave the published entries in T43 (DR-15).",
 	"- **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.",
 	"- **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).",
 	"",

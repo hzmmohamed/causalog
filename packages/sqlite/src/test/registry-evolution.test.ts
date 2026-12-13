@@ -19,7 +19,7 @@ import { EventStoreReader } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Sqlite } from "../index.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { SyncServer, SyncServerLive } from "../../../causalog/src/SyncServer.js"
+import { SyncServer, SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
 import {
 	base,
 	brand,

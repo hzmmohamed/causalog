@@ -1,0 +1,129 @@
+{
+	"protocolVersion": 3,
+	"description": "Results in the request's order: a chain listed before the chain it depends on, and a refused chain",
+	"exchanges": [
+		{
+			"rpc": "SubmitBatch",
+			"headers": {
+				"x-causalog-protocol": "3"
+			},
+			"request": {
+				"chains": [
+					{
+						"chainId": "0190a000-0000-7000-8000-000000000003",
+						"origin": "phone-1",
+						"createdAt": "2026-01-01T00:00:00.000Z",
+						"events": [
+							{
+								"id": "bciqo6gftq7lo3jcv7bsq3n4z6ufcjronoc3eg7cvpfuyfu643bvngmy",
+								"tag": "BookLoaned",
+								"payload": {},
+								"backlinks": {
+									"book": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+									"member": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta"
+								},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							}
+						]
+					},
+					{
+						"chainId": "0190a000-0000-7000-8000-000000000002",
+						"origin": "phone-1",
+						"createdAt": "2026-01-01T00:00:00.000Z",
+						"events": [
+							{
+								"id": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta",
+								"tag": "MemberRegistered",
+								"payload": {
+									"name": "Mary"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							},
+							{
+								"id": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+								"tag": "BookAdded",
+								"payload": {
+									"title": "Seeing Like a State",
+									"isbn": "978-0300078152"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							}
+						]
+					},
+					{
+						"chainId": "0190a000-0000-7000-8000-000000000004",
+						"origin": "phone-1",
+						"createdAt": "2026-01-01T00:00:00.000Z",
+						"events": [
+							{
+								"id": "bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga",
+								"tag": "MemberRegistered",
+								"payload": {
+									"name": "Eve"
+								},
+								"backlinks": {},
+								"occurredAt": "2026-01-01T00:00:00.000Z"
+							}
+						]
+					}
+				],
+				"origin": "phone-1"
+			},
+			"response": {
+				"_tag": "Success",
+				"value": {
+					"results": [
+						{
+							"chainId": "0190a000-0000-7000-8000-000000000003",
+							"verdicts": [
+								{
+									"eventId": "bciqo6gftq7lo3jcv7bsq3n4z6ufcjronoc3eg7cvpfuyfu643bvngmy",
+									"verdict": "admitted"
+								}
+							],
+							"token": {
+								"position": "{\"v\":1,\"kind\":\"seq\",\"seq\":3}"
+							}
+						},
+						{
+							"chainId": "0190a000-0000-7000-8000-000000000002",
+							"verdicts": [
+								{
+									"eventId": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta",
+									"verdict": "admitted"
+								},
+								{
+									"eventId": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+									"verdict": "admitted"
+								}
+							],
+							"token": {
+								"position": "{\"v\":1,\"kind\":\"seq\",\"seq\":2}"
+							}
+						},
+						{
+							"chainId": "0190a000-0000-7000-8000-000000000004",
+							"verdicts": [
+								{
+									"eventId": "bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga",
+									"verdict": "refused",
+									"reason": "ChainValidationError"
+								}
+							],
+							"error": {
+								"_tag": "ChainValidationError",
+								"chainId": "0190a000-0000-7000-8000-000000000004",
+								"message": "content address mismatch: MemberRegistered bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga does not hash to its id",
+								"eventIndex": 0,
+								"eventId": "bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga"
+							}
+						}
+					],
+					"serverTime": "1970-01-01T00:00:00.000Z"
+				}
+			}
+		}
+	]
+}

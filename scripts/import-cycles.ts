@@ -9,12 +9,8 @@
  * reported counting both kinds; value-only cycles are listed separately.
  *
  * Fails (exit 1) when, in `packages/causalog/src`:
- *   - a cycle contains `EventStore.ts` and a `Sync*.ts` file other than `SyncPorts.ts` (T16: the
- *     store contract must not need the sync modules, and they need the store). `SyncPorts.ts` is the store's
- *     side of the seam: it imports only `effect` and contract modules, so it sits inside the contract's own
- *     type cycle by design, and the sync modules depend on it, never the reverse;
- *   - `memory.ts` reaches `SyncClient.ts`, `PushScheduler.ts` or `ReplicationStream.ts` through value
- *     imports (T16: the memory entry point must not load the sync client);
+ *   - a module imports `@causalog/sync` by value (T16, T44b: sync is its own package and depends on the core, never
+ *     the reverse; the core keeps only the ports the stores implement, `SyncPorts.ts`);
  *   - `index.ts` (the root entry) reaches, through value imports, a module that imports `@effect/sql-pg`,
  *     `pg`, `pgsql-parser`, `effect-wide-event` or `effect/rpc` (T43: `import "causalog"` loads no
  *     SQL driver, parser, RPC or wide-event logging);
@@ -184,18 +180,9 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 	for (const c of value) console.log(`  value cycle (${c.length}): ${show(c)}`);
 
 	if (pkg !== "causalog") continue;
-	const gesc = join(srcDir, "EventStore.ts");
-	for (const c of all) {
-		const sync = c.filter((f) => /^Sync(?!Ports\.ts$)[^/]*\.ts$/.test(posix(relative(srcDir, f))));
-		if (c.includes(gesc) && sync.length > 0) {
-			failures.push(`${pkg}: a cycle contains EventStore and ${sync.map(name).join(", ")}: ${show(c)}`);
-		}
-	}
-	const memory = join(srcDir, "memory.ts");
-	for (const target of ["SyncClient.ts", "PushScheduler.ts", "ReplicationStream.ts"]) {
-		const path = valuePath(graph, memory, join(srcDir, target));
-		if (path) failures.push(`${pkg}: memory.ts reaches ${target} by value imports: ${path.map(name).join(" -> ")}`);
-	}
+	for (const [module, specs] of externals)
+		if (module.startsWith(srcDir) && [...specs].some((spec) => spec === "@causalog/sync" || spec.startsWith("@causalog/sync/")))
+			failures.push(`${pkg}: ${name(module)} imports @causalog/sync (the core never depends on sync)`);
 	const index = join(srcDir, "index.ts");
 	for (const forbidden of ["@effect/sql-pg", "pg", "pgsql-parser", "effect-wide-event", "effect/rpc"]) {
 		const matches = (spec: string) => spec === forbidden || spec.startsWith(`${forbidden}/`);

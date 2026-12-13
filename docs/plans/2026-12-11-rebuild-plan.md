@@ -1320,6 +1320,7 @@ flowchart LR
 - **Also (Alchemy amendment):** Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy sync code its packages replace (DR-15); nothing is kept for RouteLab.
 - **0.2 PR sequence (2026-12-13):** the key-value package `@causalog/kv` is built by T31 directly (PR114), so T44b builds the sync package only and no longer depends on T31.
+- **Done in PR132** ([#170](https://github.com/hzmmohamed/causalog/pull/170)): `@causalog/sync` with `protocol/` (the root entry, with the `Hub` client), `hub/` and `device/` entries, namespaces only; the core keeps the ports the stores implement (`SyncPorts.ts`, exported by value from `causalog/internal`), `PendingChains.ts`, `Replication.ts` and `LocalOnly.ts`, and nothing else of sync. DR-25: `deviceId` is `origin`, the RPC marker header defaults to `x-causalog-rpc`, span attributes to `causalog.sync.*`, and the middleware's caller is `SyncCaller` of the host's type. The sync protocol is version 3 (window `[2, 3]`, version 2 through an adapter; version 1 leaves the window). The wire id helpers stay in the core's `EventHash.ts` (the stores use them). T44b is done.
 
 #### T51. Devices delete synced events only below the hub's backup-safe watermark; re-offer after a restore
 

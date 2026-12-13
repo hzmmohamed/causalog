@@ -1,12 +1,12 @@
 /**
  * Compile-time check against the built `dist` through the package's own `exports` (T43, DR-15): no
- * published entry point exports sync, its ports, the replicator, the push scheduler, leases, the
- * relational or in-memory projectors, or the display aliases. Each forbidden import must fail to
+ * published entry point of the core exports the sync client or hub, the replicator, the push scheduler
+ * (all in @causalog/sync since T44b), leases, the relational or in-memory projectors, or the display aliases. Each forbidden import must fail to
  * compile (`@ts-expect-error`); the plain imports above them prove every entry resolves, so a missing
  * `dist` fails here rather than satisfying the expectations. Run by `scripts/dist-smoke.ts` after
- * `pnpm build`. The `./internal` entry (the store packages' and the testing package's kit, T44a, T47) names
- * the sync ports (`SyncQueue`, `SyncInbox`, `SyncStatus`, `Fetcher`) as types only; no sync value is exported
- * from it. The `./postgres` and `./sqlite`
+ * `pnpm build`. The `./internal` entry (the kit of the store packages, the testing package and @causalog/sync,
+ * T44a, T47, T44b) exports the sync ports (`Hub`, `SyncQueue`, `SyncInbox`, `SyncStatus`), which the stores
+ * implement; never the sync client, the hub or the protocol. The `./postgres` and `./sqlite`
  * entries are gone: the stores are the packages @causalog/postgres and @causalog/sqlite. The `.add` chain is
  * gone from every entry: `Registry.define` is the only way to write a registry (DR-65).
  */

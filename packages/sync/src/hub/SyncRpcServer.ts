@@ -1,0 +1,192 @@
+/**
+ * Wires EventSyncRpcs handlers to SyncServer business logic.
+ * Provide this layer to an RpcServer to serve the sync protocol.
+ *
+ * @module
+ */
+import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
+
+import { EventIdSchema } from "causalog/store"
+import {
+	BatchTooLargeError,
+	checkProtocolVersion,
+	encodedBatchBytes,
+	fromVersion2Request,
+	isRetryable,
+	MINIMUM_PROTOCOL_VERSION,
+	parseProtocolHeader,
+	PROTOCOL_VERSION,
+	SYNC_MAX_BATCH_BYTES,
+	SYNC_PROTOCOL_HEADER,
+} from "../protocol/SyncProtocol.js"
+import { ProtocolTooNew } from "causalog/internal"
+import { EventSyncRpcs } from "../protocol/SyncRpc.js"
+import { SyncCaller, SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
+import { SyncGatekeeper, SyncServer } from "./SyncServer.js"
+
+import type { ChainResult } from "causalog/internal"
+import type { ChainOutcome } from "./SyncServer.js"
+
+/**
+ * The largest SubmitBatch this server accepts, in bytes of its chains' JSON
+ * encoding; a larger one fails whole with `BatchTooLargeError` before anything
+ * is authorized or persisted. Defaults to `SYNC_MAX_BATCH_BYTES` (4 MiB); the
+ * host may provide another.
+ */
+export const SyncMaxBatchBytes = Context.Reference<number>("causalog/SyncMaxBatchBytes", {
+	defaultValue: () => SYNC_MAX_BATCH_BYTES,
+})
+
+/**
+ * The prefix of the attributes the hub puts on a `SubmitBatch` span
+ * (`<prefix>.chains`, `.events`, `.bytes`, `.outcome`, `.acked`, `.failed`,
+ * `.protocol`): `causalog.sync` by default (DR-25); the host may provide another.
+ */
+export const SyncSpanPrefix = Context.Reference<string>("causalog/SyncSpanPrefix", {
+	defaultValue: () => "causalog.sync",
+})
+
+/**
+ * This hub instance's id, as `Handshake` answers it: a random UUID per process
+ * by default; the host may provide a stable one.
+ */
+export const SyncHubInstance = Context.Reference<string>("causalog/SyncHubInstance", {
+	defaultValue: () => crypto.randomUUID(),
+})
+
+/**
+ * A chain's result (`docs/spec/sync-protocol.md` §5): stored, every
+ * event `admitted` with the hub commit token; refused for good, every event
+ * `refused`; not processed now (a retryable error), no verdicts.
+ */
+export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
+	if (Result.isSuccess(result)) {
+		return {
+			chainId: chain.chainId,
+			verdicts: chain.events.map((event) => ({ eventId: EventIdSchema.make(event.id), verdict: "admitted" })),
+			token: { position: result.success.position },
+		}
+	}
+	const error = result.failure
+	return {
+		chainId: chain.chainId,
+		verdicts: isRetryable(error)
+			? []
+			: chain.events.map((event) => ({
+					eventId: EventIdSchema.make(event.id),
+					verdict: "refused",
+					reason: error._tag,
+				})),
+		error,
+	}
+}
+
+/**
+ * The caller's id for the span's `enduser.id`: the `sub` claim, when the
+ * host's caller (`SyncCaller`) is a token's claims; nothing otherwise.
+ */
+const callerId = (caller: unknown): string | undefined =>
+	typeof caller === "object" && caller !== null && "sub" in caller && typeof caller.sub === "string"
+		? caller.sub
+		: undefined
+
+/** The protocol version a request names (its header; the middleware has refused any outside the window). */
+const requestVersion = (headers: Readonly<Record<string, string | undefined>>): number =>
+	parseProtocolHeader(headers[SYNC_PROTOCOL_HEADER]) ?? PROTOCOL_VERSION
+
+/**
+ * When the application provides a `SyncGatekeeper` (to this layer), every
+ * SubmitBatch, FetchEvent and FetchByFilter is authorized for the signed-in
+ * caller (`SyncCaller`, from the auth middleware).
+ */
+const handlers = EventSyncRpcs.toLayer(
+	Effect.gen(function* () {
+		const syncServer = yield* SyncServer
+		const maxBytes = yield* SyncMaxBatchBytes
+		const hubInstance = yield* SyncHubInstance
+		const gatekeeper = yield* Effect.serviceOption(SyncGatekeeper)
+		const prefix = yield* SyncSpanPrefix
+		yield* Effect.logInfo(
+			Option.isSome(gatekeeper)
+				? "[sync] gatekeeper on: batches and fetches are authorized per caller"
+				: "[sync] no gatekeeper: callers are authenticated only"
+		)
+
+		const callerGate = Option.match(gatekeeper, {
+			onNone: () => Effect.succeed(undefined),
+			onSome: (keeper) => Effect.flatMap(SyncCaller, (caller) => keeper.forCaller(caller)),
+		})
+
+		return {
+			Handshake: ({ protocolVersion }) =>
+				Effect.gen(function* () {
+					const refused = checkProtocolVersion(protocolVersion)
+					if (refused !== undefined) return yield* refused
+					return {
+						protocolVersion,
+						minimumVersion: MINIMUM_PROTOCOL_VERSION,
+						hubInstance,
+						serverTime: yield* DateTime.now,
+					}
+				}),
+
+			SubmitBatch: (payload, { headers }) =>
+				Effect.gen(function* () {
+					const version = requestVersion(headers)
+					// Version 2 names the device `deviceId`; the hub reads it as version 3's `origin`.
+					const request = fromVersion2Request(payload)
+					const bytes = encodedBatchBytes(request.chains)
+					// The batch as the RPC span's attributes: one wide event per sync batch.
+					const caller = Option.flatMap(yield* Effect.serviceOption(SyncCaller), (c) =>
+						Option.fromUndefinedOr(callerId(c))
+					)
+					yield* Effect.annotateCurrentSpan({
+						[`${prefix}.chains`]: request.chains.length,
+						[`${prefix}.events`]: request.chains.reduce((n, chain) => n + chain.events.length, 0),
+						[`${prefix}.bytes`]: bytes,
+						...Option.match(caller, {
+							onNone: () => ({}),
+							onSome: (id) => ({ "enduser.id": id }),
+						}),
+					})
+					if (bytes > maxBytes) {
+						yield* Effect.annotateCurrentSpan(`${prefix}.outcome`, "too_large")
+						yield* Effect.logWarning(
+							`[sync] batch refused: ${bytes} bytes over ${maxBytes} (${request.chains.length} chains)`
+						)
+						return yield* new BatchTooLargeError({
+							bytes,
+							maxBytes,
+							chains: request.chains.length,
+						})
+					}
+					const gate = yield* callerGate
+					const outcomes = yield* syncServer.processBatch(request, gate)
+					const failed = outcomes.filter((o) => Result.isFailure(o.result)).length
+					yield* Effect.annotateCurrentSpan({
+						[`${prefix}.outcome`]: failed === 0 ? "ok" : failed === outcomes.length ? "failed" : "partial",
+						[`${prefix}.acked`]: outcomes.length - failed,
+						[`${prefix}.failed`]: failed,
+						[`${prefix}.protocol`]: version,
+					})
+					return { results: outcomes.map(chainResult), serverTime: yield* DateTime.now }
+				}),
+
+			FetchEvent: ({ eventId }) =>
+				Effect.flatMap(callerGate, (gate) => syncServer.fetchEvent({ eventId }, gate)),
+
+			FetchByFilter: (payload) =>
+				Effect.flatMap(callerGate, (gate) => syncServer.fetchByFilter(payload, gate)),
+
+			// Version 1 only, and version 1 has left the window: a version 2 device
+			// is told the RPC ended at version 1.
+			IsProcessed: () => Effect.fail(new ProtocolTooNew({ maximum: 1 })),
+		}
+	})
+)
+
+/**
+ * The sync RPC handlers, with the hub half of the protocol version check
+ * (`SyncProtocolMiddleware`). The host provides the authentication middleware.
+ */
+export const EventSyncHandlers = Layer.merge(handlers, SyncProtocolCheck)

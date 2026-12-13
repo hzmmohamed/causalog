@@ -35,7 +35,7 @@ export interface ErrorCatalogueEntry {
 	readonly retryable: boolean
 	/** Stable API: renaming or removing a public tag is a breaking change. */
 	readonly public: boolean
-	/** Sync, the replicator, leases and projectors leave the published entries in T43 (DR-15). */
+	/** Leases and projectors leave the published entries in T43 (DR-15); sync is @causalog/sync (T44b). */
 	readonly legacy: boolean
 	readonly http: number
 	/**
@@ -181,67 +181,52 @@ export const ErrorCatalogue = {
 
 	// surface
 	InvalidInput: expected("surface", 400, "The input of an exposed command did not decode with its schema; nothing was read or appended."),
-	// sync (legacy: no published entry exports sync after T43)
-	AuthorizationError: expected("sync", 403, "The sync gatekeeper refused the request.", { ...legacy, sync: "refused" }),
+	// sync: @causalog/sync and the ports of causalog/internal (T44b)
+	AuthorizationError: expected("sync", 403, "The sync gatekeeper refused the request.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
-		...legacy,
 		sync: "refused",
 	}),
 	BacklinkTagMismatchError: expected("sync", 400, "A submitted chain's backlink names an event of the wrong tag.", {
-		...legacy,
 		sync: "refused",
 	}),
 	BatchTooLargeError: expected("sync", 413, "A submitted batch is over the server's byte limit; nothing was persisted (split and resend).", {
-		...legacy,
 		retryable: true,
 		sync: "retry",
 	}),
 	ChainTooLargeError: expected("sync", 413, "One chain is larger than any batch may be; the client parks it.", {
-		...legacy,
 		sync: "refused",
 	}),
 	ChainValidationError: expected("sync", 400, "A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain).", {
-		...legacy,
 		sync: "refused",
 	}),
-	DuplicateChainError: expected("sync", 409, "The chain was already accepted; the client treats it as success.", {
-		...legacy,
-		sync: "accepted",
-	}),
-	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store.", legacy),
+	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store."),
 	MissingParentError: expected("sync", 409, "A root event's backlink names an event the server does not hold yet; sync the dependency first.", {
-		...legacy,
 		retryable: true,
 		sync: "retry",
 	}),
 	PendingDependencyError: expected("sync", 409, "A chain depends on another chain of the batch that is not acknowledged yet.", {
-		...legacy,
 		retryable: true,
 		sync: "retry",
 	}),
 	SyncPersistenceError: expected("sync", 503, "Persisting a submitted chain failed; its own `retryable` flag says whether to retry.", {
-		...legacy,
 		retryable: true,
 		sync: "retry",
 	}),
 	HubUnreachable: expected("sync", 503, "No verdict: a call to the hub did not reach it, or its answer was lost or did not decode.", {
-		...legacy,
 		retryable: true,
 		sync: "retry",
 	}),
 	ProtocolTooOld: expected("sync", 426, "The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required).", {
-		...legacy,
 		sync: "refused",
 	}),
 	ProtocolTooNew: expected("sync", 400, "The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first).", {
-		...legacy,
 		sync: "refused",
 	}),
-	ReplicationDenied: expected("sync", 403, "The remote refused replication of a stream (a session to act on, never \"offline\").", legacy),
-	ReplicationIntegrityError: expected("sync", 502, "The remote served events that fail verification against their addresses.", legacy),
-	ReplicationStorageError: expected("sync", 503, "The local store rejected a replicated write.", { ...legacy, retryable: true }),
-	ReplicationUnavailable: expected("sync", 503, "The remote could not be reached (\"offline\").", { ...legacy, retryable: true }),
-	ReplicationUnsupported: expected("sync", 422, "The stream descriptor needs something the RPC surface does not offer.", legacy),
+	ReplicationDenied: expected("sync", 403, "The remote refused replication of a stream (a session to act on, never \"offline\")."),
+	ReplicationIntegrityError: expected("sync", 502, "The remote served events that fail verification against their addresses."),
+	ReplicationStorageError: expected("sync", 503, "The local store rejected a replicated write.", { retryable: true }),
+	ReplicationUnavailable: expected("sync", 503, "The remote could not be reached (\"offline\").", { retryable: true }),
+	ReplicationUnsupported: expected("sync", 422, "The stream descriptor needs something the RPC surface does not offer."),
 
 	// projection (legacy: no published entry exports projectors or leases after T43)
 	ApplyFailed: expected("projection", 500, "A projector's handlers failed on a run of events (the cause of a `StepFailed`).", {

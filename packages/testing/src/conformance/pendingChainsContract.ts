@@ -102,7 +102,7 @@ export const describePendingChainsContract = (subject: ConformanceStore) =>
 					const found = yield* chains()
 					expect(found).toHaveLength(1)
 					const [chain] = found
-					expect(chain.deviceId).toBe("device-1")
+					expect(chain.origin).toBe("device-1")
 					expect(chain.chainId).toMatch(UUID)
 					expect(chain.events).toEqual([
 						{

@@ -6,11 +6,11 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 - **Kind**: `expected` errors are part of the API (typed, documented); a `defect` is a bug, sent as HTTP 500 and an MCP internal error with no detail.
 - **Retryable**: whether repeating the same request can succeed.
-- **Public**: stable API; renaming or removing a public tag is a breaking change. **legacy**: sync, the replicator, leases and projectors stay in the source tree but leave the published entries in T43 (DR-15).
+- **Public**: stable API; renaming or removing a public tag is a breaking change. **legacy**: leases and projectors stay in the source tree but leave the published entries in T43 (DR-15).
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-58 tags.
+57 tags.
 
 ## definition
 
@@ -71,25 +71,24 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `AuthorizationError` | expected | no | yes, legacy | 403 | tool-error | refused | The sync gatekeeper refused the request. | unpublished (DR-15) |
-| `BacklinkTagMismatchError` | expected | no | yes, legacy | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | unpublished (DR-15) |
-| `BatchTooLargeError` | expected | yes | yes, legacy | 413 | tool-error | retry | A submitted batch is over the server's byte limit; nothing was persisted (split and resend). | unpublished (DR-15) |
-| `ChainTooLargeError` | expected | no | yes, legacy | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | unpublished (DR-15) |
-| `ChainValidationError` | expected | no | yes, legacy | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | unpublished (DR-15) |
-| `DuplicateChainError` | expected | no | yes, legacy | 409 | tool-error | accepted | The chain was already accepted; the client treats it as success. | unpublished (DR-15) |
-| `EventNotFoundInRemoteError` | expected | no | yes, legacy | 404 | tool-error | — | The requested event does not exist in the remote store. | unpublished (DR-15) |
-| `HubUnreachable` | expected | yes | yes, legacy | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | unpublished (DR-15) |
-| `MissingParentError` | expected | yes | yes, legacy | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | unpublished (DR-15) |
-| `PendingDependencyError` | expected | yes | yes, legacy | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | unpublished (DR-15) |
-| `ProtocolTooNew` | expected | no | yes, legacy | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | unpublished (DR-15) |
-| `ProtocolTooOld` | expected | no | yes, legacy | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | unpublished (DR-15) |
-| `ReplicationDenied` | expected | no | yes, legacy | 403 | tool-error | — | The remote refused replication of a stream (a session to act on, never "offline"). | unpublished (DR-15) |
-| `ReplicationIntegrityError` | expected | no | yes, legacy | 502 | tool-error | — | The remote served events that fail verification against their addresses. | unpublished (DR-15) |
-| `ReplicationStorageError` | expected | yes | yes, legacy | 503 | tool-error | — | The local store rejected a replicated write. | unpublished (DR-15) |
-| `ReplicationUnavailable` | expected | yes | yes, legacy | 503 | tool-error | — | The remote could not be reached ("offline"). | unpublished (DR-15) |
-| `ReplicationUnsupported` | expected | no | yes, legacy | 422 | tool-error | — | The stream descriptor needs something the RPC surface does not offer. | unpublished (DR-15) |
-| `SyncAuthDenied` | expected | no | yes, legacy | 401 | tool-error | refused | The sync RPC caller presented no valid token (deliberately without detail). | unpublished (DR-15) |
-| `SyncPersistenceError` | expected | yes | yes, legacy | 503 | tool-error | retry | Persisting a submitted chain failed; its own `retryable` flag says whether to retry. | unpublished (DR-15) |
+| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The sync gatekeeper refused the request. | `src/SyncPorts.ts` (`./internal`) |
+| `BacklinkTagMismatchError` | expected | no | yes | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | `src/SyncPorts.ts` (`./internal`) |
+| `BatchTooLargeError` | expected | yes | yes | 413 | tool-error | retry | A submitted batch is over the server's byte limit; nothing was persisted (split and resend). | `src/protocol/SyncProtocol.ts` (`.`) |
+| `ChainTooLargeError` | expected | no | yes | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | `src/SyncPorts.ts` (`./internal`) |
+| `ChainValidationError` | expected | no | yes | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | `src/SyncPorts.ts` (`./internal`) |
+| `EventNotFoundInRemoteError` | expected | no | yes | 404 | tool-error | — | The requested event does not exist in the remote store. | `src/SyncPorts.ts` (`./internal`) |
+| `HubUnreachable` | expected | yes | yes | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | `src/SyncPorts.ts` (`./internal`) |
+| `MissingParentError` | expected | yes | yes | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | `src/SyncPorts.ts` (`./internal`) |
+| `PendingDependencyError` | expected | yes | yes | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | `src/SyncPorts.ts` (`./internal`) |
+| `ProtocolTooNew` | expected | no | yes | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | `src/SyncPorts.ts` (`./internal`) |
+| `ProtocolTooOld` | expected | no | yes | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | `src/SyncPorts.ts` (`./internal`) |
+| `ReplicationDenied` | expected | no | yes | 403 | tool-error | — | The remote refused replication of a stream (a session to act on, never "offline"). | `src/device/Replicator.ts` (`./device`) |
+| `ReplicationIntegrityError` | expected | no | yes | 502 | tool-error | — | The remote served events that fail verification against their addresses. | `src/device/Replicator.ts` (`./device`) |
+| `ReplicationStorageError` | expected | yes | yes | 503 | tool-error | — | The local store rejected a replicated write. | `src/device/Replicator.ts` (`./device`) |
+| `ReplicationUnavailable` | expected | yes | yes | 503 | tool-error | — | The remote could not be reached ("offline"). | `src/device/Replicator.ts` (`./device`) |
+| `ReplicationUnsupported` | expected | no | yes | 422 | tool-error | — | The stream descriptor needs something the RPC surface does not offer. | `src/device/Replicator.ts` (`./device`) |
+| `SyncAuthDenied` | expected | no | yes | 401 | tool-error | refused | The sync RPC caller presented no valid token (deliberately without detail). | `src/SyncPorts.ts` (`./internal`) |
+| `SyncPersistenceError` | expected | yes | yes | 503 | tool-error | retry | Persisting a submitted chain failed; its own `retryable` flag says whether to retry. | `src/SyncPorts.ts` (`./internal`) |
 
 ## projection
 

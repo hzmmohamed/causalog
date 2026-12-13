@@ -18,7 +18,7 @@ import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { decodeStoredPayload } from "../../../causalog/src/Event.js"
-import { SyncServer, SyncServerLive } from "../../../causalog/src/SyncServer.js"
+import { SyncServer, SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
 import { pgEnabled, pgSkipReason, TestSqlLayer } from "./postgresFixtures.js"
 import { SyncInbox } from "../../../causalog/src/SyncPorts.js"
 
