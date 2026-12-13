@@ -98,5 +98,5 @@ export type {
 export { DeclarationError, ProjectorPoisonError } from "./Runtime.js"
 export * as Setup from "./Setup.js"
 export type { Escape, Migration, SetupOutcome } from "./Setup.js"
-export * as SmartTags from "./SmartTags.js"
+export * as SmartTags from "./postgraphile/SmartTags.js"
 export * as Undecodable from "./Undecodable.js"

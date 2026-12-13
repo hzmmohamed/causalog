@@ -15,17 +15,17 @@ import type {
 } from "../../projector/Catalog.js"
 import { ddl } from "../../projector/Ddl.js"
 import * as Declaration from "../../projector/Declaration.js"
-import type { DeclarationItem, ProjectorDeclaration } from "../../projector/Declaration.js"
+import type { ProjectorDeclaration } from "../../projector/Declaration.js"
 import * as Diff from "../../projector/Diff.js"
 import type { DdlPlan } from "../../projector/Diff.js"
 import { normaliseExpression } from "../../projector/Parse.js"
 import type { DdlParseError } from "../../projector/Parse.js"
-import * as SmartTags from "../../projector/SmartTags.js"
+import * as SmartTags from "../../projector/postgraphile/SmartTags.js"
 import * as Tombstone from "../../projector/Tombstone.js"
 
-const items: ReadonlyArray<DeclarationItem> = [
+const items: ReadonlyArray<SmartTags.Item> = [
 	Declaration.enumType("kind", ["A", "B"], { comment: "Kinds." }),
-	Declaration.table(
+	SmartTags.table(
 		"things",
 		ddl`CREATE TABLE things (
 			id TEXT PRIMARY KEY,
@@ -48,18 +48,25 @@ const items: ReadonlyArray<DeclarationItem> = [
 	Declaration.view("named", ddl`CREATE VIEW named AS SELECT id FROM thing_names`),
 ]
 
-const declared = Declaration.declare(items)
+/** The declaration's items without tags, and its PostGraphile layer. */
+const tagged = SmartTags.split(items)
 
-const text = (s: string) => (s === "" ? Option.none() : Option.some(s))
+const declared = Declaration.declare(tagged.items)
 
 /**
  * The catalog of a schema the declaration was applied to, as it is stored
  * (`Tombstone.physical`: `things` is the table `things__rows` and the row
- * view `things`); views render to their own text.
+ * view `things`), with the layer's smart tags in its comments; views render
+ * to their own text.
  */
-const applied = (authored: ProjectorDeclaration): Effect.Effect<CatalogModel, DdlParseError> =>
+const applied = (
+	authored: ProjectorDeclaration,
+	options: { readonly smartTags?: SmartTags.Layer } = { smartTags: tagged.layer }
+): Effect.Effect<CatalogModel, DdlParseError> =>
 	Effect.gen(function* () {
-		const d = yield* Tombstone.physical(authored)
+		const physical = yield* Tombstone.physical(authored)
+		const d =
+			options.smartTags === undefined ? physical : SmartTags.annotate(options.smartTags, physical)
 		const tables = yield* Effect.forEach(d.tables, (t) =>
 			Effect.gen(function* () {
 				const columns = yield* Effect.forEach(t.columns, (c) =>
@@ -78,7 +85,7 @@ const applied = (authored: ProjectorDeclaration): Effect.Effect<CatalogModel, Dd
 							nullable: c.nullable,
 							default: def,
 							generated: gen,
-							comment: SmartTags.renderColumn(c),
+							comment: Option.fromNullishOr(c.comment),
 						}
 					})
 				)
@@ -87,7 +94,7 @@ const applied = (authored: ProjectorDeclaration): Effect.Effect<CatalogModel, Dd
 					columns,
 					primaryKey: t.primaryKey,
 					uniques: t.uniques,
-					comment: text(SmartTags.render(t)),
+					comment: Option.fromNullishOr(t.comment),
 				} satisfies CatalogTable
 			})
 		)
@@ -116,11 +123,11 @@ const applied = (authored: ProjectorDeclaration): Effect.Effect<CatalogModel, Dd
 				materialized: v.materialized,
 				definition: v.text,
 				columns: [{ name: "id", pgType: "text" }],
-				comment: text(SmartTags.render(v)),
+				comment: Option.fromNullishOr(v.comment),
 				columnComments: HashMap.fromIterable(
 					Arr.getSomes(
 						Arr.map(v.columns, (c) =>
-							Option.map(SmartTags.renderColumn(c), (comment) => [c.name, comment] as const)
+							Option.map(Option.fromNullishOr(c.comment), (comment) => [c.name, comment] as const)
 						)
 					)
 				),
@@ -158,8 +165,20 @@ const renderedAs = (
 		)
 	)
 
-const planOf = (d: ProjectorDeclaration, catalog: CatalogModel, rendered = renderedAs(catalog)) =>
-	Diff.plan({ projectorId: "toy", schema: "toy", declaration: d, catalog, rendered })
+const planOf = (
+	d: ProjectorDeclaration,
+	catalog: CatalogModel,
+	rendered = renderedAs(catalog),
+	options: { readonly smartTags?: SmartTags.Layer } = { smartTags: tagged.layer }
+) =>
+	Diff.plan({
+		projectorId: "toy",
+		schema: "toy",
+		declaration: d,
+		catalog,
+		rendered,
+		smartTags: options.smartTags,
+	})
 
 const kinds = (plan: DdlPlan) =>
 	Arr.map(plan.steps, (s) => `${s.phase === "concurrent" ? "~" : ""}${s.kind} ${s.object}`)
@@ -223,6 +242,34 @@ describe("Diff.plan", () => {
 				`COMMENT ON TABLE "toy"."things__rows" IS E'@omit\\nStored rows of things, deleted and shadow rows included: read the view things'`,
 				`COMMENT ON VIEW "toy"."things" IS E'@omit create,update,delete\\n@primaryKey id\\nThings.'`,
 			])
+		})
+	)
+
+	it.effect("without the PostGraphile layer: the same steps, and no comment carries a smart tag", () =>
+		Effect.gen(function* () {
+			const d = yield* declared
+			const empty: CatalogModel = {
+				tables: HashMap.empty(),
+				indexes: HashMap.empty(),
+				views: HashMap.empty(),
+				enums: HashMap.empty(),
+			}
+			const tagged = yield* planOf(d, empty, HashMap.empty())
+			const plain = yield* planOf(d, empty, HashMap.empty(), {})
+			const notes = Arr.filter(plain.steps, (s) => s.kind === "comment")
+			expect(Arr.filter(notes, (s) => s.sql.includes("@"))).toEqual([])
+			expect(Arr.map(Arr.filter(tagged.steps, (s) => s.kind !== "comment"), (s) => s.sql)).toEqual(
+				Arr.map(Arr.filter(plain.steps, (s) => s.kind !== "comment"), (s) => s.sql)
+			)
+			expect(Arr.map(notes, (s) => s.sql)).toContain(
+				`COMMENT ON VIEW "toy"."things" IS E'Things.'`
+			)
+			expect(Arr.map(notes, (s) => s.sql)).toContain(
+				`COMMENT ON TABLE "toy"."things__rows" IS E'Stored rows of things, deleted and shadow rows included: read the view things'`
+			)
+			// Applied without the layer, there is nothing to do.
+			const bare = yield* applied(d, {})
+			expect((yield* planOf(d, bare, renderedAs(bare), {})).steps).toEqual([])
 		})
 	)
 

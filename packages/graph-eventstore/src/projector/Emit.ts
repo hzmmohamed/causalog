@@ -283,8 +283,14 @@ const numericColumns = (model: TableModel) =>
 /** The contribution log of an undoable delta table. */
 export const appliedLogName = (table: string): string => `${table}__applied`
 
-/** DDL of the contribution log (`deltas: { undo: true }`), unqualified. */
-export const appliedLogDdl = (table: string): ReadonlyArray<string> => [
+/**
+ * DDL of the contribution log (`deltas: { undo: true }`), unqualified. With
+ * `postgraphile`, its comment is `@omit`.
+ */
+export const appliedLogDdl = (
+	table: string,
+	options: { readonly postgraphile: boolean }
+): ReadonlyArray<string> => [
 	`CREATE TABLE IF NOT EXISTS ${quoteIdent(appliedLogName(table))} (
 		event_id TEXT NOT NULL,
 		key JSONB NOT NULL,
@@ -292,7 +298,7 @@ export const appliedLogDdl = (table: string): ReadonlyArray<string> => [
 		undone_at TIMESTAMPTZ,
 		PRIMARY KEY (event_id, key)
 	)`,
-	`COMMENT ON TABLE ${quoteIdent(appliedLogName(table))} IS E'@omit\\nContribution log of ${table}: what each event added per key, and whether it was undone'`,
+	`COMMENT ON TABLE ${quoteIdent(appliedLogName(table))} IS E'${options.postgraphile ? "@omit\\n" : ""}Contribution log of ${table}: what each event added per key, and whether it was undone'`,
 ]
 
 const returning = (cte: string) => `SELECT count(*)::int AS touched, 0 AS missed FROM ${cte}`
@@ -914,18 +920,9 @@ const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
 // A segment's data, ordered
 // ============================================================================
 
-/** Parent tables a table's `@foreignKey` tags reference, among `declared`. */
+/** Parent tables a table declares (`dependsOn`), among `declared`. */
 const parentsOf = (model: TableModel, declared: HashMap.HashMap<string, TableModel>) =>
-	Arr.getSomes(
-		Arr.map(model.tags.foreignKey ?? [], (fk) =>
-			pipe(
-				Arr.head(fk.references.split("(")),
-				Option.map((ref) => ref.trim()),
-				Option.flatMap((ref) => Arr.last(ref.split("."))),
-				Option.filter((name) => name !== model.name && HashMap.has(declared, name))
-			)
-		)
-	)
+	Arr.filter(model.dependsOn, (name) => name !== model.name && HashMap.has(declared, name))
 
 /** Depth in the FK forest: 0 for a table with no declared parent. Cycles are cut. */
 const depthOf = (

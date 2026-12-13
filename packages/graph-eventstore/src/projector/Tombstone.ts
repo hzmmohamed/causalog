@@ -22,7 +22,7 @@
  *
  * Non-key columns are nullable in the stored table (a shadow row has its
  * insert-only columns null, a tombstone-only row everything); the view
- * carries the declared `NOT NULL` to PostGraphile as `@notNull`. The view
+ * carries the declared `NOT NULL` as its columns' `notNull`. The view
  * shows a row when it is created and either has no tombstone or has a part
  * stamped after it: what `ModelTable.isLive` says. It is a plain projection
  * with a `WHERE`, so it stays automatically updatable.
@@ -30,8 +30,9 @@
  * The catalog diff owns the view: `physical` turns a declaration into the
  * relations it is stored as (the stored table, the row view, indexes on the
  * stored table), and `Diff.plan` plans that like any declared view. The
- * table's comment, smart tags, unique keys and column comments move to the
- * view (`@primaryKey`, `@unique`); the stored table is `@omit`.
+ * table's comment and column comments move to the view. The PostGraphile
+ * layer (`postgraphile/SmartTags.ts`) gives the view the table's smart tags,
+ * `@primaryKey` and `@unique`, and makes the stored table `@omit`.
  *
  * Deleted rows are never removed. A pruning rule (a tombstone is safe to drop
  * once no write stamped at or below it can still arrive: every device's
@@ -153,7 +154,6 @@ const storedTable = (table: TableModel): Effect.Effect<TableModel, DdlParseError
 		statementName: storedName(table.name),
 		columns: [...Arr.map(table.columns, (c) => plainColumn(c, table.primaryKey)), ...hiddenColumns],
 		comment: `Stored rows of ${table.name}, deleted and shadow rows included: read the view ${table.name}`,
-		tags: { omit: true },
 		text,
 		addedColumns: [...table.addedColumns, ...Arr.map(hiddenColumns, (c) => c.name)],
 	}))
@@ -183,23 +183,12 @@ export const rowView = (table: TableModel): ViewModel => ({
 	dependsOn: [storedName(table.name)],
 	materialized: false,
 	...(table.comment === undefined ? {} : { comment: table.comment }),
-	tags: {
-		...table.tags,
-		...(table.tags.primaryKey === undefined && table.primaryKey.length > 0
-			? { primaryKey: table.primaryKey }
-			: {}),
-		...(table.tags.unique === undefined && table.uniques.length > 0
-			? { unique: table.uniques }
-			: {}),
-	},
 	columns: Arr.filter(
 		Arr.map(
 			table.columns,
 			(c): { readonly name: string } & ColumnSpec => ({
 				name: c.name,
 				...(c.comment === undefined ? {} : { comment: c.comment }),
-				...(c.omit === undefined ? {} : { omit: c.omit }),
-				...(c.rename === undefined ? {} : { rename: c.rename }),
 				...(c.nullable ? {} : { notNull: true }),
 			})
 		),

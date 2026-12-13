@@ -62,6 +62,7 @@ import { emit } from "./Emit.js"
 import type { Carrier, StatementResult } from "./Emit.js"
 import type { Batch, Intent, Segment } from "./SqlIntent.js"
 import * as Lint from "./Lint.js"
+import * as SmartTags from "./postgraphile/SmartTags.js"
 import type { LintOptions } from "./Lint.js"
 import * as Lookup from "./Lookup.js"
 import type { AnyEvent } from "./Lookup.js"
@@ -125,6 +126,13 @@ export interface RuntimeSpec {
 	readonly escapes?: ReadonlyArray<Escape>
 	/** `.migration(from, sql)`: run inside the setup when upgrading from `from`. */
 	readonly migrations?: ReadonlyArray<Migration>
+	/**
+	 * The PostGraphile layer (`postgraphile/SmartTags.ts`): the smart tags of
+	 * the declared relations, rendered into their comments, with the
+	 * bookkeeping tables `@omit`. Without it, the comments are plain. The
+	 * builder always gives one.
+	 */
+	readonly smartTags?: SmartTags.Layer
 	/**
 	 * Lint options. `schema` is the schema the declaration's own smart tags
 	 * name (the projector's home schema, kept when the harness rebinds it to a
@@ -381,9 +389,11 @@ export const make = <const Id extends string = string>(
 	const declaration = Effect.cached(Declaration.declare(spec.declaration)).pipe(
 		Effect.runSync,
 		Effect.flatMap((d) => {
+			const lintOptions = { ...spec.lint, schema: spec.lint?.schema ?? schema }
 			const findings = [
 				...d.problems,
-				...Lint.lint(d, { ...spec.lint, schema: spec.lint?.schema ?? schema }),
+				...Lint.lint(d, lintOptions),
+				...(spec.smartTags === undefined ? [] : SmartTags.lint(spec.smartTags, d, lintOptions)),
 			]
 			return findings.length === 0
 				? Effect.succeed(d)
@@ -450,6 +460,7 @@ export const make = <const Id extends string = string>(
 			version,
 			escapes: spec.escapes ?? [],
 			migrations: spec.migrations ?? [],
+			...(spec.smartTags === undefined ? {} : { smartTags: spec.smartTags }),
 			...(spec.freshness === undefined ? {} : { freshness: toRecord(spec.freshness) }),
 		})
 	)
@@ -693,7 +704,7 @@ export const make = <const Id extends string = string>(
 			 */
 			const skipUndecodable = (undecodable: UndecodableEvent, action: string) =>
 				Effect.gen(function* () {
-					yield* Undecodable.ensureTable(schema)
+					yield* Undecodable.ensureTable(schema, { postgraphile: spec.smartTags !== undefined })
 					yield* inTransaction(
 						Undecodable.record(schema, projectorId, undecodable).pipe(
 							Effect.andThen(checkpointWrite(undecodable.sequenceNumber))
@@ -1086,8 +1097,9 @@ export const make = <const Id extends string = string>(
 		tags: eventTags,
 		freshness: Option.fromNullishOr(spec.freshness),
 		setup: Effect.map(declaration, (d) =>
-			CatchUp.SetupExpectation.Model({ modelHash: modelHash(d), version })
+			CatchUp.SetupExpectation.Model({ modelHash: modelHash(d, spec.smartTags), version })
 		),
+		postgraphile: spec.smartTags !== undefined,
 		runsAlone: isSequential,
 		install: Effect.map(installSetup, (o) => ({ ran: o.ran, replay: o.replay })),
 		...Option.match(Option.fromNullishOr(spec.settle), {

@@ -16,7 +16,7 @@ import type { ProjectorDeclaration } from "./Declaration.js"
 import * as Diff from "./Diff.js"
 import type { BuiltRuntimeProjector, RuntimePhase } from "./Runtime.js"
 import { dryRun } from "./Setup.js"
-import * as SmartTags from "./SmartTags.js"
+import * as SmartTags from "./postgraphile/SmartTags.js"
 
 export interface DeclarationView {
 	readonly tables: ReadonlyArray<{
@@ -50,11 +50,14 @@ export interface DeclarationView {
 	readonly enums: ReadonlyArray<{ readonly name: string; readonly values: ReadonlyArray<string> }>
 }
 
-/** The declaration, as JSON for the page. */
-export const declarationView = (d: ProjectorDeclaration): DeclarationView => ({
+/** The declaration, as JSON for the page; comments with the PostGraphile layer's tags when it has one. */
+export const declarationView = (
+	d: ProjectorDeclaration,
+	smartTags?: SmartTags.Layer
+): DeclarationView => ({
 	tables: Arr.map(d.tables, (t) => ({
 		name: t.name,
-		comment: SmartTags.render(t),
+		comment: smartTags === undefined ? (t.comment ?? "") : SmartTags.tableComment(smartTags, t),
 		primaryKey: t.primaryKey,
 		lww: t.lww,
 		restated: t.restated,
@@ -65,7 +68,10 @@ export const declarationView = (d: ProjectorDeclaration): DeclarationView => ({
 			type: c.pgType,
 			nullable: c.nullable,
 			generated: c.generated !== undefined,
-			comment: Option.getOrNull(SmartTags.renderColumn(c)),
+			comment:
+				smartTags === undefined
+					? (c.comment ?? null)
+					: Option.getOrNull(SmartTags.columnComment(smartTags, t, c)),
 		})),
 	})),
 	indexes: Arr.map(d.indexes, (i) => ({
@@ -111,7 +117,8 @@ export interface LeaseView {
 export const catalogStats = (
 	schema: string,
 	projectorId: string,
-	declaration: ProjectorDeclaration
+	declaration: ProjectorDeclaration,
+	smartTags?: SmartTags.Layer
 ): Effect.Effect<CatalogStats, SqlError.SqlError, SqlClient.SqlClient> =>
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
@@ -137,7 +144,7 @@ export const catalogStats = (
 			WHERE n.nspname = ${schema}
 			ORDER BY i.relname
 		`.withoutTransform
-		const plan = yield* dryRun({ schema, projectorId, declaration }).pipe(
+		const plan = yield* dryRun({ schema, projectorId, declaration, smartTags }).pipe(
 			Effect.map((p) => ({
 				drift: Diff.describe(p),
 				blocked: [] as ReadonlyArray<string>,
@@ -247,7 +254,10 @@ export const describeProjector = (
 				}))
 			),
 			record: Option.getOrNull(record),
-			declaration: declared._tag === "Success" ? declarationView(declared.success) : null,
+			declaration:
+				declared._tag === "Success"
+					? declarationView(declared.success, projector.spec.smartTags)
+					: null,
 			declarationError: declared._tag === "Failure" ? declared.failure.detail : null,
 		}
 	})

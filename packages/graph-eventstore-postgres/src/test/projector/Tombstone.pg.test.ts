@@ -19,6 +19,7 @@ import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
 import * as Declaration from "../../../../graph-eventstore/src/projector/Declaration.js"
 import * as Emit from "../../../../graph-eventstore/src/projector/Emit.js"
 import { del, upsert } from "../../../../graph-eventstore/src/projector/Intent.js"
+import * as SmartTags from "../../../../graph-eventstore/src/projector/postgraphile/SmartTags.js"
 import * as Setup from "../../../../graph-eventstore/src/projector/Setup.js"
 import * as ProjectorTesting from "../../../../graph-eventstore/src/projector/testing.js"
 
@@ -103,6 +104,9 @@ describePg("tombstones: the migration", () => {
 						version: 1,
 						escapes: [],
 						migrations: [],
+						// The PostGraphile layer, with no tags of its own: the row view's keys and
+						// NOT NULL, and the stored table's @omit.
+						smartTags: SmartTags.empty,
 					}
 					const first = yield* Setup.runSetup(spec)
 					expect(first.ran).toBe(true)
@@ -168,7 +172,7 @@ describePg("tombstones: the migration", () => {
 						schema,
 						Effect.gen(function* () {
 							const layout = yield* Setup.migrateLayout(schema, declaration)
-							const plan = yield* Setup.install(schema, declaration, "things")
+							const plan = yield* Setup.install(schema, declaration, "things", SmartTags.empty)
 							return { layout, plan }
 						})
 					)
