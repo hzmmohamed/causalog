@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-57 tags.
+58 tags.
 
 ## definition
 
@@ -30,6 +30,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
+| `BacklinkMissing` | expected | no | yes | 400 | tool-error | refused | An event recorded at or after the revision from which a `from-now` backlink is required lacks it (`rev` ≥ `requiredFrom`): a malformed new event. From `append` a backstop to the type check; from a replicated insert, a verdict. | `src/StoreErrors.ts` (`.`) |
 | `ContentAddressMismatch` | expected | no | yes | 400 | tool-error | refused | An event's content does not hash to the id it claims. | `src/StoreErrors.ts` (`./store`) |
 | `DeprecatedEventEmitted` | defect | no | yes | 500 | internal-error | — | A chain emits an event tag the registry has deprecated (runtime backstop to the type check). | `src/StoreErrors.ts` (`.`) |
 | `EventDeletionRefused` | expected | no | yes | 409 | tool-error | — | `deleteEvents` refused the call and deleted nothing; lists every refused id with its reason. | `src/StoreErrors.ts` (`./store`) |

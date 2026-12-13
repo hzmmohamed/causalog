@@ -4,8 +4,8 @@ import type { DateTime } from "effect"
 import { UndecodableEvent } from "./EventStore.js"
 import type {
 	OptionalBacklink,
-	OptionalBacklinkKeys,
-	RequiredBacklinkKeys,
+	ReadOptionalBacklinkKeys,
+	ReadRequiredBacklinkKeys,
 	SealedEventRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
@@ -44,11 +44,11 @@ type ParentId<Target> = Target extends readonly string[]
  * stored before it existed (the stored record is on {@link EncodedEventNode}).
  */
 export type Parents<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
-	readonly [K in RequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: ParentId<
+	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: ParentId<
 		Reg["events"][Tag]["backlinks"][K]
 	>
 } & {
-	readonly [K in OptionalBacklinkKeys<Reg["events"][Tag]["backlinks"]> &
+	readonly [K in ReadOptionalBacklinkKeys<Reg["events"][Tag]["backlinks"]> &
 		string]?: DistributedEventIdBrand<UnwrapBacklinkTarget<Reg["events"][Tag]["backlinks"][K]> & string>
 }
 

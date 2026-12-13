@@ -30,8 +30,8 @@ import type { EventNotFoundError } from "./StoreErrors.js"
 import { isOptionalBacklink } from "./EventRegistry.js"
 import type {
 	OptionalBacklink,
-	OptionalBacklinkKeys,
-	RequiredBacklinkKeys,
+	ReadOptionalBacklinkKeys,
+	ReadRequiredBacklinkKeys,
 	SealedEventRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
@@ -87,10 +87,10 @@ export interface ClosureNodeSingle<
 	readonly ancestors: ReadonlyArray<string>
 	/** Direct parent ids by backlink key, as on a read event; an optional key is absent when not set. */
 	readonly parents: {
-		readonly [K in RequiredBacklinkKeys<Events[Tag]["backlinks"]> &
+		readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> &
 			string]: DistributedEventIdBrand<BacklinkTargets<Events[Tag]["backlinks"][K]> & string>
 	} & {
-		readonly [K in OptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]?: DistributedEventIdBrand<
+		readonly [K in ReadOptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]?: DistributedEventIdBrand<
 			UnwrapBacklinkTarget<Events[Tag]["backlinks"][K]> & string
 		>
 	}
@@ -98,12 +98,12 @@ export interface ClosureNodeSingle<
 }
 
 export type ClosureBacklinks<Events extends ClosureEvents, Tag extends keyof Events & string> = {
-	readonly [K in RequiredBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
+	readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
 		ClosureNode<Events, BacklinkTargets<Events[Tag]["backlinks"][K]> & keyof Events & string>,
 		BacklinkMigrationError
 	>
 } & {
-	readonly [K in OptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
+	readonly [K in ReadOptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
 		Option.Option<
 			ClosureNode<Events, UnwrapBacklinkTarget<Events[Tag]["backlinks"][K]> & keyof Events & string>
 		>,

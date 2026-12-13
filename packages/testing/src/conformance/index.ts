@@ -33,6 +33,7 @@ import { describeReplicationContract } from "./replicationContract.js"
 import { describeSubscribeContract } from "./subscribeContract.js"
 import { describeUnionPathAgreementContract } from "./unionPathAgreementContract.js"
 import { describeUnknownTagContract } from "./unknownTagContract.js"
+import { describeRequiredBacklinkContract } from "./requiredBacklinkContract.js"
 
 import type { CapabilitiesOf, Capability, KnownGap } from "./capabilities.js"
 import { notLive, subscribes } from "./store.js"
@@ -164,6 +165,7 @@ export const runConformance = <Caps extends Capability>(
 		describeQueryContract(subject)
 		describeReplicationContract(subject)
 		describeUnknownTagContract(subject)
+		describeRequiredBacklinkContract(subject)
 		describeCanonicalFormContract(subject)
 		describePendingChainsContract(subject)
 	})

@@ -426,8 +426,17 @@ export const make = Effect.gen(function* () {
 									})
 								),
 							// The event itself is wrong (it breaks the canonical-form
-							// rules, or its content does not hash to its id): final, never
-							// retried.
+							// rules, its content does not hash to its id, or its `rev`
+							// says it must carry a "from-now" backlink it lacks): final,
+							// never retried.
+							BacklinkMissing: (e) =>
+								Effect.fail(
+									new SyncPersistenceError({
+										chainId: chain.chainId,
+										message: String(e),
+										retryable: false,
+									})
+								),
 							PayloadNotCanonical: (e) =>
 								Effect.fail(
 									new SyncPersistenceError({

@@ -12,6 +12,7 @@ import { addBacklinkTo, EventRegistry, optionalBacklink, personalUnderContent, s
 import type { AgreeOption } from "./PathAgreement.js"
 import type {
 	AddBacklinkOptions,
+	AddFromNowBacklinkOptions,
 	DeprecateOptions,
 	IdentityMode,
 	OptionalBacklink,
@@ -136,6 +137,20 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 		options: RevisePayloadOptions<Events, Tag, NewPayload>
 	): DefinedRegistry<RevisedEvents<Events, Tag, NewPayload>>
 	/**
+	 * A backlink required of events written from now on and absent on old ones
+	 * (`required: "from-now"`, `docs/architecture/required-backlinks.md`): the
+	 * tag's revision goes up by one and the key is required from it. No
+	 * `migrate`; writers must supply the key, readers find it optional.
+	 */
+	addBacklink<
+		Tag extends keyof Events & string,
+		Key extends string,
+		const Target extends (keyof Events & string) | readonly (keyof Events & string)[],
+	>(
+		tag: Tag,
+		options: AddFromNowBacklinkOptions<Events, Key, Target>
+	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, "from-now">>
+	/**
 	 * A backlink added to `tag`; stored events get it from `migrate` at read
 	 * time (`EventRegistry.addBacklink`). A target that already traces back
 	 * to `tag` is refused, naming the cycle.
@@ -190,7 +205,7 @@ const defined = <Events extends RegistryEvents>(registry: AnyRegistry): DefinedR
 	const result: DefinedRegistry<RegistryEvents> = {
 		events: sealed.events,
 		revisePayload: (tag, options) => defined(registry.revisePayload(tag, options as never)),
-		addBacklink: (tag, options) => defined(addBacklinkTo(registry, tag, options as never, "acyclic")),
+		addBacklink: ((tag: string, options: never) => defined(addBacklinkTo(registry, tag, options, "acyclic"))) as never,
 		agree: (tag, agree) => defined(registry.agree(tag, agree as never)),
 		deprecate: (tag, options) => defined(registry.deprecate(tag, options)),
 	}

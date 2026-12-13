@@ -6,18 +6,34 @@
  * `Registry.describe(registry)`, `Registry.evolution(previous, next)`.
  */
 import { hashCanonical } from "./EventHash.js"
-import { backlinkTargets, isOptionalBacklink, isUnionBacklink, type SealedEventRegistry } from "./EventRegistry.js"
+import {
+	backlinkTargets,
+	isOptionalBacklink,
+	isRequiredFromNow,
+	isUnionBacklink,
+	type SealedEventRegistry,
+} from "./EventRegistry.js"
 
 /**
  * The canonical description of one backlink: its target tags (sorted), whether
  * it is a union (declared with an array, even of one tag) and whether it is
- * required.
+ * required. A `"from-now"` backlink is required, from the revision it names
+ * (`requiredFrom`); no other backlink has the member, so the fingerprint of a
+ * registry without one is what it was before `"from-now"` existed.
  */
-const describeBacklink = (definition: unknown) => ({
-	targets: [...backlinkTargets(definition)].sort(),
-	union: isUnionBacklink(definition),
-	required: !isOptionalBacklink(definition),
-})
+const describeBacklink = (definition: unknown): BacklinkDescription =>
+	isRequiredFromNow(definition)
+		? {
+				targets: [...backlinkTargets(definition)].sort(),
+				union: isUnionBacklink(definition),
+				required: true,
+				requiredFrom: definition.requiredFrom,
+			}
+		: {
+				targets: [...backlinkTargets(definition)].sort(),
+				union: isUnionBacklink(definition),
+				required: !isOptionalBacklink(definition),
+			}
 
 /** One backlink of a tag, as a registry describes it. */
 export interface BacklinkDescription {
@@ -26,11 +42,16 @@ export interface BacklinkDescription {
 	/** Declared with an array of targets, even of one tag. */
 	readonly union: boolean
 	readonly required: boolean
+	/**
+	 * A `"from-now"` backlink's: the payload revision from which events carry it
+	 * (earlier ones may lack it). Absent on every other backlink.
+	 */
+	readonly requiredFrom?: number
 }
 
 /** One tag of a registry, as it describes it. */
 export interface TagDescription {
-	/** The index of its latest `.revisePayload` (0 for a tag never revised). */
+	/** Its latest revision, from `.revisePayload` or a `"from-now"` backlink (0 for a tag never revised). */
 	readonly revision: number
 	/** Each backlink key, `.addBacklink` keys included. */
 	readonly backlinks: Readonly<Record<string, BacklinkDescription>>
@@ -44,12 +65,13 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
 /**
  * The canonical description of a registry, per tag:
  *
- * - its current payload revision: the index of the latest `.revisePayload`
- *   (0 for a tag never revised). The schema itself is not described: a
+ * - its current payload revision: the index of the latest `.revisePayload` or
+ *   `"from-now"` backlink (0 for a tag never revised). The schema itself is not described: a
  *   payload change is a revision, and the revision index is what stored
  *   events record;
  * - its backlinks: each key with its target tags (sorted), whether it is a
- *   union and whether it is required — `.addBacklink` keys included;
+ *   union and whether it is required — `.addBacklink` keys included — and, for
+ *   a `"from-now"` backlink, the revision it is required from;
  * - its deprecation: absent, or the tags that supersede it (sorted). The
  *   reason is prose and is not described.
  *
@@ -110,6 +132,23 @@ export type Incompatibility =
 			readonly target: string
 			readonly message: string
 	  }
+	| {
+			readonly _tag: "RequiredFromNotAfterRevision"
+			readonly tag: string
+			readonly key: string
+			readonly requiredFrom: number
+			readonly deployed: number
+			readonly message: string
+	  }
+	| {
+			readonly _tag: "RequiredFromMoved"
+			readonly tag: string
+			readonly key: string
+			readonly from: number
+			/** The revision it is now required from, or `null` when it is now required of every event. */
+			readonly to: number | null
+			readonly message: string
+	  }
 
 /**
  * What `next` cannot read of what a build of `previous` wrote, in tag order;
@@ -121,9 +160,16 @@ export type Incompatibility =
  * - **a revision lowered**: events written at the later revision cannot be
  *   decoded (old readers never decode new shapes);
  * - **a backlink key removed**: stored events name it, and their ids hash it;
- * - **a backlink target removed**: a stored event may point at that tag.
+ * - **a backlink target removed**: a stored event may point at that tag;
+ * - **a `"from-now"` backlink required from a deployed revision**
+ *   (`RequiredFromNotAfterRevision`): a key newly required from revision `r`
+ *   where `r` is at most the tag's deployed revision, so events already written
+ *   at that revision would be malformed;
+ * - **a `"from-now"` backlink moved** (`RequiredFromMoved`): its `requiredFrom`
+ *   changed, or it became required of every event (old events lack it).
  *
- * Adding tags, revisions, backlink keys (`.addBacklink`) or targets, and
+ * Adding tags, revisions, backlink keys (`.addBacklink`, `"from-now"` ones with
+ * their bump included) or targets, turning a `"from-now"` backlink optional, and
  * deprecating, are compatible. The check reads descriptions only; reading a
  * history written under `previous` with `next` is V03's evolution law.
  */
@@ -151,9 +197,37 @@ export const evolution = (
 				to: is.revision,
 				message: `${tag} is at payload revision ${is.revision}, below the deployed ${was.revision}; events written at revision ${was.revision} could no longer be decoded`,
 			})
+		for (const key of Object.keys(is.backlinks).sort()) {
+			const after = is.backlinks[key]!
+			const before = was.backlinks[key]
+			if (after.requiredFrom !== undefined && before?.requiredFrom === undefined && after.requiredFrom <= was.revision)
+				found.push({
+					_tag: "RequiredFromNotAfterRevision",
+					tag,
+					key,
+					requiredFrom: after.requiredFrom,
+					deployed: was.revision,
+					message: `${tag}.${key} is required from revision ${after.requiredFrom}, not after the deployed ${was.revision}; ${tag} events already written at revision ${was.revision} lack it`,
+				})
+		}
 		for (const key of Object.keys(was.backlinks).sort()) {
 			const before = was.backlinks[key]!
 			const after = is.backlinks[key]
+			if (after !== undefined && before.requiredFrom !== undefined) {
+				const to = after.requiredFrom ?? (after.required ? null : undefined)
+				if (to !== undefined && to !== before.requiredFrom)
+					found.push({
+						_tag: "RequiredFromMoved",
+						tag,
+						key,
+						from: before.requiredFrom,
+						to,
+						message:
+							to === null
+								? `${tag}.${key} was required from revision ${before.requiredFrom} and is now required of every event; ${tag} events written before lack it`
+								: `${tag}.${key} was required from revision ${before.requiredFrom} and is now from ${to}; stored ${tag} events were checked against ${before.requiredFrom}`,
+					})
+			}
 			if (after === undefined) {
 				found.push({
 					_tag: "BacklinkRemoved",

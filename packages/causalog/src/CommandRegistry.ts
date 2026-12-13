@@ -2,8 +2,8 @@ import type { CommandDefinition } from "./CommandBuilder.js"
 import type * as Requirement from "./Requirement.js"
 import type {
 	EmittableTag,
-	OptionalBacklinkKeys,
-	RequiredBacklinkKeys,
+	ReadOptionalBacklinkKeys,
+	ReadRequiredBacklinkKeys,
 	SealedEventRegistry,
 } from "./EventRegistry.js"
 import type {
@@ -55,7 +55,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 	/** Follows a required backlink: the event `event.parents[key]` names. */
 	readonly follow: <
 		T extends keyof EReg["events"] & string,
-		K extends RequiredBacklinkKeys<EReg["events"][T]["backlinks"]> & string,
+		K extends ReadRequiredBacklinkKeys<EReg["events"][T]["backlinks"]> & string,
 	>(
 		event: StoredEventSingle<EReg, T>,
 		key: K
@@ -66,7 +66,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 	/** Follows an optional backlink: the event it names, if it is set. */
 	readonly followOptional: <
 		T extends keyof EReg["events"] & string,
-		K extends OptionalBacklinkKeys<EReg["events"][T]["backlinks"]> & string,
+		K extends ReadOptionalBacklinkKeys<EReg["events"][T]["backlinks"]> & string,
 	>(
 		event: StoredEventSingle<EReg, T>,
 		key: K

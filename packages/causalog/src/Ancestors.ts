@@ -19,8 +19,8 @@ import { EventStoreReader } from "./EventStore.js"
 import { EventTagMismatchError } from "./StoreErrors.js"
 
 import type {
-	OptionalBacklinkKeys,
-	RequiredBacklinkKeys,
+	ReadOptionalBacklinkKeys,
+	ReadRequiredBacklinkKeys,
 	SealedEventRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
@@ -51,12 +51,12 @@ type TargetTag<Target> = Target extends readonly string[] ? Target[number] & str
  * walk knows whether it is set only once it has read the child).
  */
 export type Ancestors<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
-	readonly [K in RequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: GhostNode<
+	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: GhostNode<
 		Reg,
 		TargetTag<Reg["events"][Tag]["backlinks"][K]>
 	>
 } & {
-	readonly [K in OptionalBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: Effect.Effect<
+	readonly [K in ReadOptionalBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: Effect.Effect<
 		Option.Option<GhostNode<Reg, UnwrapBacklinkTarget<Reg["events"][Tag]["backlinks"][K]> & string>>,
 		AncestorError,
 		EventStoreReader

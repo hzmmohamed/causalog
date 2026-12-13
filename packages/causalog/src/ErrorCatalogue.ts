@@ -130,6 +130,9 @@ export const ErrorCatalogue = {
 	InvalidBacklinkTag: expected("append", 400, "A backlink names an event of a tag the registry does not declare for that key.", {
 		sync: "refused",
 	}),
+	BacklinkMissing: expected("append", 400, "An event recorded at or after the revision from which a `from-now` backlink is required lacks it (`rev` ≥ `requiredFrom`): a malformed new event. From `append` a backstop to the type check; from a replicated insert, a verdict.", {
+		sync: "refused",
+	}),
 	PathAgreementViolated: defect("append", "An event's path agreement resolved two paths to different events."),
 	DeprecatedEventEmitted: defect("append", "A chain emits an event tag the registry has deprecated (runtime backstop to the type check)."),
 	EventDeletionRefused: expected("append", 409, "`deleteEvents` refused the call and deleted nothing; lists every refused id with its reason."),

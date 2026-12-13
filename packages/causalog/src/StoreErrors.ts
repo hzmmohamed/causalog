@@ -40,6 +40,27 @@ export class InvalidBacklinkTag extends Schema.TaggedError<InvalidBacklinkTag>()
 	}
 }
 
+/**
+ * An event recorded at or after the revision from which a `"from-now"` backlink
+ * is required (`requiredFrom`; `docs/architecture/required-backlinks.md`) lacks
+ * it. Its `rev` says a build that writes the key recorded it, so it is a
+ * malformed new event, not an old one. Every store refuses such an append
+ * (unreachable from typed code) and such a replicated insert.
+ */
+export class BacklinkMissing extends Schema.TaggedError<BacklinkMissing>()(
+	"BacklinkMissing",
+	{
+		eventTag: Schema.String,
+		backlinkKey: Schema.String,
+		rev: Schema.Number,
+		requiredFrom: Schema.Number,
+	}
+) {
+	get message() {
+		return `${this.eventTag} recorded at revision ${this.rev} lacks backlink "${this.backlinkKey}", required from revision ${this.requiredFrom}`
+	}
+}
+
 export class PersistedStorageError extends Schema.TaggedError<PersistedStorageError>()(
 	"PersistedStorageError",
 	{
@@ -258,6 +279,7 @@ export class BacklinkMigrationError extends Schema.TaggedError<BacklinkMigration
 export type GraphStoreError =
 	| MissingCausalParent
 	| InvalidBacklinkTag
+	| BacklinkMissing
 	| PersistedStorageError
 	| EventNotFoundError
 	| PathAgreementViolated

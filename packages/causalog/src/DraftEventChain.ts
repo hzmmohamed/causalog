@@ -4,8 +4,9 @@ import type { DateTime } from "effect"
 import { withDecodeFailure } from "./ChainDecodeFailure.js"
 import type {
 	EmittableTag,
-	OptionalBacklinkKeys,
-	RequiredBacklinkKeys,
+	OptionalBacklink,
+	WriteOptionalBacklinkKeys,
+	WriteRequiredBacklinkKeys,
 	SealedEventRegistry,
 	UnwrapBacklinkTarget,
 	WritePayloadEncoded,
@@ -112,12 +113,12 @@ export type ChainBacklinks<
 	EReg extends SealedEventRegistry,
 	Tag extends keyof EReg["events"] & string,
 > = {
-	readonly [K in RequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]> &
+	readonly [K in WriteRequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]> &
 		string]: EReg["events"][Tag]["backlinks"][K] extends readonly string[]
 		? BacklinkValue<EReg["events"][Tag]["backlinks"][K][number] & string>
-		: BacklinkValue<EReg["events"][Tag]["backlinks"][K] & string>
+		: BacklinkValue<UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string>
 } & {
-	readonly [K in OptionalBacklinkKeys<EReg["events"][Tag]["backlinks"]> & string]?: BacklinkValue<
+	readonly [K in WriteOptionalBacklinkKeys<EReg["events"][Tag]["backlinks"]> & string]?: BacklinkValue<
 		UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string
 	>
 }
@@ -259,19 +260,24 @@ type ConstrainedBacklinks<
 	Defined extends DefinedNodes,
 > = {
 	// Required backlinks — must be provided
-	readonly [K in RequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]> &
+	readonly [K in WriteRequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]> &
 		string]: EReg["events"][Tag]["backlinks"][K] extends readonly string[]
 		?
 				| DistributedEventIdBrand<EReg["events"][Tag]["backlinks"][K][number] & string>
 				| ValidNodeRefForBacklink<EReg["events"][Tag]["backlinks"][K][number] & string, Defined>
 				| InputSlotForBacklink<EReg["events"][Tag]["backlinks"][K][number] & string>
-		:
+		: EReg["events"][Tag]["backlinks"][K] extends OptionalBacklink<infer Target extends string>
+			? // A `"from-now"` key: required of writers, its target unwrapped.
+				| DistributedEventIdBrand<Target>
+				| ValidNodeRefForBacklink<Target, Defined>
+				| InputSlotForBacklink<Target>
+			:
 				| EventIdBrand<EReg["events"][Tag]["backlinks"][K] & string>
 				| ValidNodeRefForBacklink<EReg["events"][Tag]["backlinks"][K] & string, Defined>
 				| InputSlotForBacklink<EReg["events"][Tag]["backlinks"][K] & string>
 } & {
 	// Optional backlinks — may be omitted
-	readonly [K in OptionalBacklinkKeys<EReg["events"][Tag]["backlinks"]> & string]?:
+	readonly [K in WriteOptionalBacklinkKeys<EReg["events"][Tag]["backlinks"]> & string]?:
 		| DistributedEventIdBrand<UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string>
 		| ValidNodeRefForBacklink<
 				UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string,

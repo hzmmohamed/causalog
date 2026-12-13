@@ -42,6 +42,25 @@ function mkOptional<T extends string>(target: T | ReadonlyArray<T>): OptionalBac
 	return { [OptionalBacklinkBrand]: true, target }
 }
 
+const RequiredFromNowBrand: unique symbol = Symbol.for("causalog/RequiredFromNowBrand")
+
+/**
+ * A backlink required of events written from now on and absent on old ones
+ * (`addBacklink(tag, { …, required: "from-now" })`; `docs/architecture/required-backlinks.md`).
+ * An {@link OptionalBacklink} to readers, which cannot tell from the type which
+ * revision they hold; required of writers. `requiredFrom` is the payload
+ * revision (`rev`) from which events must carry it.
+ */
+export type RequiredFromNow<T extends string> = OptionalBacklink<T> & {
+	readonly [RequiredFromNowBrand]: true
+	readonly requiredFrom: number
+}
+
+/** Internal constructor for RequiredFromNow markers. */
+function mkRequiredFromNow<T extends string>(target: T | ReadonlyArray<T>, requiredFrom: number): RequiredFromNow<T> {
+	return { [OptionalBacklinkBrand]: true, [RequiredFromNowBrand]: true, target, requiredFrom }
+}
+
 /**
  * Unwrap: if T is OptionalBacklink<Tag>, return Tag. Otherwise return T unchanged.
  */
@@ -68,17 +87,34 @@ export type WritePayloadSchema<Definition> = Definition extends {
 export type WritePayloadEncoded<Definition> = Schema.Codec.Encoded<WritePayloadSchema<Definition>>
 
 /**
- * Extract keys of a backlinks record that are required (not wrapped in OptionalBacklink).
+ * The keys a reader always finds in `parents`: not wrapped in OptionalBacklink.
+ * A `"from-now"` key is not among them: old events lack it.
  */
-export type RequiredBacklinkKeys<Backlinks extends Record<string, unknown>> = {
+export type ReadRequiredBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? never : K
 }[keyof Backlinks]
 
-/**
- * Extract keys of a backlinks record that are optional (wrapped in OptionalBacklink).
- */
-export type OptionalBacklinkKeys<Backlinks extends Record<string, unknown>> = {
+/** The keys a reader may find absent from `parents`: optional and `"from-now"` keys. */
+export type ReadOptionalBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? K : never
+}[keyof Backlinks]
+
+/** The keys a writer must supply: required keys and `"from-now"` keys. */
+export type WriteRequiredBacklinkKeys<Backlinks extends Record<string, unknown>> = {
+	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string>
+		? Backlinks[K] extends RequiredFromNow<string>
+			? K
+			: never
+		: K
+}[keyof Backlinks]
+
+/** The keys a writer may omit: optional keys that are not `"from-now"`. */
+export type WriteOptionalBacklinkKeys<Backlinks extends Record<string, unknown>> = {
+	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string>
+		? Backlinks[K] extends RequiredFromNow<string>
+			? never
+			: K
+		: never
 }[keyof Backlinks]
 
 /**
@@ -92,6 +128,14 @@ export function isOptionalBacklink(value: unknown): value is OptionalBacklink<st
 		value[OptionalBacklinkBrand] === true
 	)
 }
+
+/** Runtime check: is this value a {@link RequiredFromNow} marker (a `"from-now"` backlink)? */
+export function isRequiredFromNow(value: unknown): value is RequiredFromNow<string> {
+	return isOptionalBacklink(value) && Predicate.hasProperty(value, RequiredFromNowBrand) && value[RequiredFromNowBrand] === true
+}
+
+/** May a writer omit this backlink? An optional one that is not `"from-now"`. */
+export const isWriteOptionalBacklink = (value: unknown): boolean => isOptionalBacklink(value) && !isRequiredFromNow(value)
 
 /** The tags a backlink definition (`backlinks[key]` of a registered event) may point at. */
 export const backlinkTargets = (definition: unknown): ReadonlyArray<string> => {
@@ -304,7 +348,10 @@ export type RegistryEvents = Record<
 		agree?: ReadonlyArray<PathAgreement>
 		backlinkMigrations?: ReadonlyArray<BacklinkMigrationSpec>
 		deprecation?: DeprecationInfo
-		/** The index of the current payload revision: 0 from `.add`, one more per `.revisePayload`. */
+		/**
+		 * The index of the current payload revision: 0 from `.add`, one more per `.revisePayload` and per
+		 * `"from-now"` backlink.
+		 */
 		revision?: number
 		/** How the tag's id is formed (`docs/spec/event-id.md` §5); absent means `"content"`. */
 		identity?: IdentityMode
@@ -339,7 +386,14 @@ export type RevisedEvents<
 	}
 }
 
-/** The options of `addBacklink` on a registry holding `Events`. */
+/**
+ * What `addBacklink`'s `required` takes: `false` (optional for every event; `migrate` may derive it for old
+ * ones), `true` (required of every event; `migrate` derives it for old ones) or `"from-now"` (required of
+ * events written from now on, absent on old ones; no `migrate`).
+ */
+export type BacklinkRequirement = boolean | "from-now"
+
+/** The options of `addBacklink` on a registry holding `Events`, for `required: false` or `true`. */
 export type AddBacklinkOptions<
 	Events extends RegistryEvents,
 	Tag extends keyof Events & string,
@@ -360,6 +414,18 @@ export type AddBacklinkOptions<
 	>
 }
 
+/** The options of `addBacklink` for `required: "from-now"`: no `migrate`, since old events lack the key. */
+export type AddFromNowBacklinkOptions<
+	Events extends RegistryEvents,
+	Key extends string,
+	Target extends (keyof Events & string) | readonly (keyof Events & string)[],
+> = {
+	key: Key
+	target: Target
+	required: "from-now"
+	migrate?: never
+}
+
 /**
  * `Events` after `addBacklink(tag, { key: Key, target: Target, required: Req })`.
  * An intersection, not `Omit<…> & …`: adding a key only adds to the
@@ -371,11 +437,15 @@ export type WithBacklink<
 	Tag extends keyof Events & string,
 	Key extends string,
 	Target,
-	Req extends boolean,
+	Req extends BacklinkRequirement,
 > = Events & {
 	[K in Tag]: {
 		backlinks: {
-			[K2 in Key]: Req extends true ? Target : OptionalBacklink<TargetTags<Target>>
+			[K2 in Key]: Req extends true
+				? Target
+				: Req extends "from-now"
+					? RequiredFromNow<TargetTags<Target>>
+					: OptionalBacklink<TargetTags<Target>>
 		}
 	}
 }
@@ -655,6 +725,12 @@ export class EventRegistry<
 	 *   Readers get the id in `parents`; writers must supply the key.
 	 * - `required: false` (default) — `migrate` returns `Option`; `none` leaves
 	 *   the backlink absent from `parents`.
+	 * - `required: "from-now"` — required of events written from now on, absent
+	 *   on old ones, with no `migrate` (`docs/architecture/required-backlinks.md`).
+	 *   The tag's revision goes up by one, and the new revision is the backlink's
+	 *   `requiredFrom`: every store refuses an event recorded at that revision or
+	 *   later without the key (`BacklinkMissing`) and accepts an earlier one
+	 *   without it. Writers must supply the key; readers find it optional.
 	 *
 	 * Migrations of one tag run in registration order: a later `migrate` sees
 	 * the keys derived by earlier ones.
@@ -684,12 +760,24 @@ export class EventRegistry<
 		const Target extends
 			| (keyof RegisteredEvents & string)
 			| readonly (keyof RegisteredEvents & string)[],
+	>(
+		tag: Tag,
+		options: AddFromNowBacklinkOptions<RegisteredEvents, Key, Target>
+	): EventRegistry<WithBacklink<RegisteredEvents, Tag, Key, Target, "from-now">>
+	addBacklink<
+		Tag extends keyof RegisteredEvents & string,
+		Key extends string,
+		const Target extends
+			| (keyof RegisteredEvents & string)
+			| readonly (keyof RegisteredEvents & string)[],
 		Req extends boolean = false,
 	>(
 		tag: Tag,
 		options: AddBacklinkOptions<RegisteredEvents, Tag, Key, Target, Req>
-	): EventRegistry<WithBacklink<RegisteredEvents, Tag, Key, Target, Req>> {
-		return addBacklinkTo(this, tag, options, "registration")
+	): EventRegistry<WithBacklink<RegisteredEvents, Tag, Key, Target, Req>>
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the overloads type it; this body is untyped
+	addBacklink(tag: keyof RegisteredEvents & string, options: object): EventRegistry<any> {
+		return addBacklinkTo(this, tag, options as never, "registration")
 	}
 
 	/**
@@ -818,11 +906,13 @@ export function addBacklinkTo<
 	Tag extends keyof RegisteredEvents & string,
 	Key extends string,
 	const Target extends (keyof RegisteredEvents & string) | readonly (keyof RegisteredEvents & string)[],
-	Req extends boolean,
+	Req extends BacklinkRequirement,
 >(
 	registry: EventRegistry<RegisteredEvents>,
 	tag: Tag,
-	options: AddBacklinkOptions<RegisteredEvents, Tag, Key, Target, Req>,
+	options:
+		| AddBacklinkOptions<RegisteredEvents, Tag, Key, Target, Req & boolean>
+		| AddFromNowBacklinkOptions<RegisteredEvents, Key, Target>,
 	order: "registration" | "acyclic"
 ): EventRegistry<WithBacklink<RegisteredEvents, Tag, Key, Target, Req>> {
 	const events = registry.events
@@ -852,6 +942,23 @@ export function addBacklinkTo<
 				`addBacklink: "${tag}" cannot backlink to "${target}": backlink cycle ${[tag, ...cycle].join(" → ")}`
 			)
 		}
+	}
+	if (options.required === "from-now") {
+		if (options.migrate !== undefined) {
+			throw new Error(
+				`addBacklink: "${tag}".${options.key} is required "from-now", so old events lack it; it takes no migrate`
+			)
+		}
+		// The bump is the marker (`docs/architecture/required-backlinks.md` §1): events
+		// recorded at the new revision or later carry the key, earlier ones need not.
+		const requiredFrom = (events[tag].revision ?? 0) + 1
+		return new EventRegistry(
+			withEntry<RegisteredEvents, WithBacklink<RegisteredEvents, Tag, Key, Target, Req>>(events, tag, {
+				...events[tag],
+				backlinks: { ...events[tag].backlinks, [options.key]: mkRequiredFromNow<string>(options.target, requiredFrom) },
+				revision: requiredFrom,
+			})
+		)
 	}
 	const updatedBacklinks = {
 		...events[tag].backlinks,
