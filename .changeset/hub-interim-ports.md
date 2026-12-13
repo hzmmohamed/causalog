@@ -8,7 +8,7 @@
 
 A hub is configured in one place (SEC04): `Sync.hub({ admit, receive })` in `@causalog/sync/hub`, with `admit: Admission.make(registry, { relations, standing })` and `receive: (actor, selection) => …`, functions the application supplies until the policy derives them (A06, 0.4). The actor is the value the host's authentication middleware provides as `SyncCaller`. `SyncGatekeeper`, `SyncCallerGate` and `gatekeeper` are gone: `canRead` is now `receive`, and `authorizeChain` is replaced by admission, which refuses a chain backlinking an event outside the actor's standing as of the device's last acknowledged position (quarantine replaces the refusal later). `SyncServer.layer(options)` builds the server alone; `SyncServerLive` admits by structure only, as before, and its methods take a `caller` instead of a gate.
 
-The hub records, per device (`origin`), the last position it acknowledged and the device's registry fingerprint, in the `DeviceLedger` port (`causalog/internal`), which every store layer that provides `SyncInbox` now provides: a `<table>_devices` table on Postgres (layout 4) and SQLite (layout 6), its own keys on the key-value store, a map in memory. The hub's `SyncServer` now needs `DeviceLedger`.
+The hub records, per device (`origin`), the last position it acknowledged and the device's registry fingerprint, in the `DeviceLedger` port (`causalog/internal`), which every store layer that provides `SyncInbox` now provides: a `<table>_devices` table on Postgres (layout 5) and SQLite (layout 7), its own keys on the key-value store, a map in memory. The hub's `SyncServer` now needs `DeviceLedger`.
 
 **Migrating:**
 
