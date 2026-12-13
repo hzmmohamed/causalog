@@ -19,7 +19,7 @@
  * runs every pending step in a single transaction, keeps no layout or id-format
  * record, and opens a newer database without complaint.
  */
-import { Data, Effect, Option } from "effect"
+import { Data, DateTime, Effect, Option } from "effect"
 import type { SqlClient, SqlError } from "effect/sql"
 
 /** The id format version this code writes (`docs/spec/event-id.md` §7). */
@@ -139,11 +139,12 @@ export const runMigrations = (
 				if (current >= step.id) return false
 				yield* Effect.logInfo(`eventstore migrate: table=${table} step ${step.id} ${step.name}`)
 				yield* step.run
+				const appliedAt = DateTime.formatIso(yield* DateTime.now)
 				yield* upsert(
 					sql,
 					metaTable,
 					`migration:${step.id}`,
-					JSON.stringify({ name: step.name, appliedAt: new Date().toISOString() })
+					JSON.stringify({ name: step.name, appliedAt })
 				)
 				yield* upsert(sql, metaTable, "layout_version", String(step.id))
 				yield* upsert(sql, metaTable, "id_format_version", String(ID_FORMAT_VERSION))

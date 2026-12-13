@@ -1191,6 +1191,7 @@ export class RelationalProjectorBuilder<
 												(error) =>
 													Effect.gen(function* () {
 														yield* Metric.update(metrics.eventsFailed, 1)
+														const failedAt = DateTime.formatIso(yield* DateTime.now)
 														yield* Ref.set(
 															lastErrorRef,
 															Option.some({
@@ -1198,7 +1199,7 @@ export class RelationalProjectorBuilder<
 																stack: error instanceof Error ? (error.stack ?? "") : "",
 																eventTag: event.tag,
 																eventSeq: sequenceOf(event),
-																occurredAt: new Date().toISOString(),
+																occurredAt: failedAt,
 															})
 														)
 														return yield* Effect.fail(error)

@@ -91,7 +91,7 @@ export const makeProjectorTraceLogger = (opts?: {
 	const max = opts?.maxEvents ?? 500
 	const buffer: TraceEvent[] = []
 
-	const logger = Logger.make(({ fiber }) => {
+	const logger = Logger.make(({ fiber, date }) => {
 		if (buffer.length >= max) return
 
 		const rawOption = Option.fromNullishOr(fiber.getRef(References.CurrentLogAnnotations)["trace"])
@@ -100,7 +100,7 @@ export const makeProjectorTraceLogger = (opts?: {
 		try {
 			const a: TraceAnnotation = JSON.parse(rawOption.value as string)
 			buffer.push({
-				timestamp: Date.now(),
+				timestamp: date.getTime(),
 				projector: a.p,
 				from: a.f,
 				to: a.t,
