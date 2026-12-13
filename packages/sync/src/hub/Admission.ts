@@ -102,8 +102,12 @@ export const make = <Actor = LibraryActor.Value, const Relations extends string 
 	standing: options.standing,
 })
 
-/** Which RPC is serving: one event by id, or a page of a selection. */
-export type ReceiveVia = "FetchEvent" | "FetchByFilter"
+/**
+ * Which RPC is serving: one event by id, a page of a selection, or the aliases
+ * of the hub's history rewrites (ids only: whether the event an alias stands
+ * for exists).
+ */
+export type ReceiveVia = "FetchEvent" | "FetchByFilter" | "FetchAliases"
 
 /** The events the hub is about to serve to a device, and through which RPC. */
 export interface ReceiveSelection {

@@ -496,6 +496,7 @@ describe("convergence", () => {
 				submit: () => Effect.never,
 				fetchEvent: () => Effect.never,
 				fetchByFilter: () => Effect.never,
+				fetchAliases: () => Effect.die("unused"),
 			})
 
 			const scope = define("myWork", (p: { user: EventIdBrand<"PersonHired"> }) => [

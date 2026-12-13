@@ -239,6 +239,7 @@ describe("a device pushing to the hub", () => {
 				handshake: () => Effect.die("unused"),
 				fetchEvent: () => Effect.die("unused"),
 				fetchByFilter: () => Effect.die("unused"),
+				fetchAliases: () => Effect.die("unused"),
 				submit: (chains: ReadonlyArray<EventChain>) =>
 					Effect.gen(function* () {
 						const outcomes = yield* hub.processBatch({ chains: [...chains], origin: "phone-1" })

@@ -10,6 +10,8 @@ import { PersistedStorageError } from "causalog"
 import {
 	AuthorizationError,
 	EventNotFoundInRemoteError,
+	FetchAliasesRequestSchema,
+	FetchAliasesResponseSchema,
 	FetchByFilterResponseSchema,
 	FetchEventResponseSchema,
 	HandshakeRequestSchema,
@@ -22,7 +24,7 @@ import {
 	FetchEventRequestSchema,
 	IsProcessedRequestSchema,
 	IsProcessedResponseSchema,
-	SubmitBatchPayloadSchema,
+	SubmitBatchRequestSchema,
 	SubmitBatchResponseSchema,
 } from "./SyncProtocol.js"
 import { SyncAuthMiddleware, SyncProtocolMiddleware } from "./SyncRpcMiddleware.js"
@@ -61,7 +63,7 @@ export const RPC_PROTOCOL_EFFECT4 = "effect4"
  */
 export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("SubmitBatch", {
-		payload: SubmitBatchPayloadSchema,
+		payload: SubmitBatchRequestSchema,
 		success: SubmitBatchResponseSchema,
 		error: Schema.Union([AuthorizationError, BatchTooLargeError]),
 	}),
@@ -78,9 +80,16 @@ export class EventSyncRpcs extends RpcGroup.make(
 		error: PersistedStorageError,
 	}),
 
+	/** Version 4: the hub's history rewrites after the device's alias-map version (`docs/spec/sync-protocol.md` §8). */
+	Rpc.make("FetchAliases", {
+		payload: FetchAliasesRequestSchema,
+		success: FetchAliasesResponseSchema,
+		error: PersistedStorageError,
+	}),
+
 	/**
-	 * Version 1 only (`docs/spec/sync-protocol.md` §8): removed in version 2.
-	 * Declared while version 2 is in the window, whose devices are told it
+	 * Version 1 only (`docs/spec/sync-protocol.md` §9): removed in version 2.
+	 * Declared while version 3 is in the window, whose devices are told it
 	 * ended at version 1.
 	 */
 	Rpc.make("IsProcessed", {

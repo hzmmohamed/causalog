@@ -17,6 +17,7 @@ import {
 	toWireEventIds,
 } from "causalog/internal"
 import {
+	AliasTable,
 	EventIdSchema,
 	PayloadNotCanonical,
 	Sequenced,
@@ -40,6 +41,7 @@ import {
 	AuthorizationError,
 	type ChainError,
 	type FetchByFilterResult,
+	type FetchAliasesResponse,
 	BacklinkTagMismatchError,
 	ChainValidationError,
 	EventNotFoundInRemoteError,
@@ -168,6 +170,21 @@ export interface SyncServerService {
 		request: FetchByFilterRequest,
 		caller?: Caller
 	) => Effect.Effect<FetchByFilterResult, PersistedStorageError>
+
+	/** The hub's alias-map version: how many history rewrites its store holds (`AliasTable`, RW02). */
+	readonly aliasVersion: Effect.Effect<number, PersistedStorageError>
+
+	/**
+	 * The hub's history rewrites after the first `after`, oldest first, each
+	 * with its aliases (`FetchAliases`, protocol version 4). On a hub built
+	 * with {@link HubOptions}, an alias whose event the caller may not receive
+	 * (the event its id stands for now) is left out: whether that event exists
+	 * is not theirs to learn.
+	 */
+	readonly fetchAliases: (
+		request: { readonly after: number },
+		caller?: Caller
+	) => Effect.Effect<FetchAliasesResponse, PersistedStorageError>
 }
 
 /**
@@ -316,6 +333,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 	const ledger = yield* DeviceLedger
 	// The registry builds a device's recorded fingerprint is looked up in (rule 4).
 	const known = knownBuilds(eventStore.registry, options?.admit.published)
+	const aliasTable = yield* AliasTable
 
 	/**
 	 * Of the events about to be served, which the caller may receive. With
@@ -1162,6 +1180,40 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 			})
 		)
 
+	const fetchAliases = (
+		request: { readonly after: number },
+		caller?: Caller
+	): Effect.Effect<FetchAliasesResponse, PersistedStorageError> =>
+		Effect.gen(function* () {
+			const records = yield* aliasTable.rewrites()
+			const rewrites: Array<FetchAliasesResponse["rewrites"][number]> = []
+			for (const record of records.slice(Math.max(0, request.after))) {
+				let pairs = yield* aliasTable.aliasesOf(record.id)
+				if (options !== undefined) {
+					// Judged by the event each alias stands for now (a later rewrite may have replaced it).
+					const nodes = yield* Effect.forEach(pairs, ([, newId]) =>
+						aliasTable.resolve(newId).pipe(
+							Effect.flatMap((later) => readableNode(Option.getOrElse(later, () => newId)))
+						)
+					)
+					const held = nodes.flatMap((node) => (Option.isSome(node) ? [node.value] : []))
+					const verdicts = yield* receivable(caller, "FetchAliases", held)
+					const allowed = new Set(held.filter((_, i) => verdicts[i] === true))
+					pairs = pairs.filter((_, i) => {
+						const node = nodes[i]!
+						return Option.isSome(node) && allowed.has(node.value)
+					})
+				}
+				rewrites.push({
+					id: record.id,
+					transform: record.transform,
+					appliedAt: record.appliedAt,
+					aliases: pairs.map(([oldId, newId]) => [EventIdSchema.make(oldId), EventIdSchema.make(newId)] as const),
+				})
+			}
+			return { version: records.length, rewrites }
+		}).pipe(Effect.withSpan("sync_server.fetch_aliases", { attributes: { "request.after": request.after } }))
+
 	return {
 		processChain,
 		processBatch,
@@ -1169,11 +1221,13 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 		present: (origin, registry) => ledger.present(origin, registry),
 		fetchEvent,
 		fetchByFilter,
+		aliasVersion: Effect.map(aliasTable.rewrites(), (records) => records.length),
+		fetchAliases,
 	} satisfies SyncServerService
 })
 
-/** The services a hub's {@link SyncServer} runs on: its store's, with the {@link DeviceLedger}. */
-export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger
+/** The services a hub's {@link SyncServer} runs on: its store's, with the {@link DeviceLedger} and its {@link AliasTable}. */
+export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable
 
 /**
  * The {@link SyncServer} of a hub judging its devices by `options` (what

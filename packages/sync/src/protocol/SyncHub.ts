@@ -208,6 +208,8 @@ export const rpc = (
 			// the same JSON, checked when the client encodes the request.
 			.FetchByFilter({ filters: seeds as never, limit, ...(cursor === undefined ? {} : { cursor }) })
 			.pipe(Effect.mapError(classify)),
+
+	fetchAliases: (after) => client.FetchAliases({ after }).pipe(Effect.mapError(classify)),
 })
 
 /** {@link rpc} as a layer. */

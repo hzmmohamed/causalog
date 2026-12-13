@@ -12,8 +12,8 @@ import {
 	BatchTooLargeError,
 	checkProtocolVersion,
 	encodedBatchBytes,
-	fromVersion2Request,
 	isRetryable,
+	ALIASES_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
@@ -133,19 +133,24 @@ const handlers = EventSyncRpcs.toLayer(
 								)
 							)
 					}
+					// Version 4 announces the alias-map version; version 3's answer is as it was.
+					const aliasVersion =
+						protocolVersion >= ALIASES_PROTOCOL_VERSION
+							? yield* syncServer.aliasVersion.pipe(Effect.orElseSucceed(() => 0))
+							: undefined
 					return {
 						protocolVersion,
 						minimumVersion: MINIMUM_PROTOCOL_VERSION,
 						hubInstance,
 						serverTime: yield* DateTime.now,
+						...(aliasVersion === undefined ? {} : { aliasVersion }),
 					}
 				}),
 
 			SubmitBatch: (payload, { headers }) =>
 				Effect.gen(function* () {
 					const version = requestVersion(headers)
-					// Version 2 names the device `deviceId`; the hub reads it as version 3's `origin`.
-					const request = fromVersion2Request(payload)
+					const request = payload
 					const bytes = encodedBatchBytes(request.chains)
 					// The batch as the RPC span's attributes: one wide event per sync batch.
 					const caller = Option.flatMap(yield* Effect.serviceOption(Actor.Any), (c) =>
@@ -188,7 +193,10 @@ const handlers = EventSyncRpcs.toLayer(
 			FetchByFilter: (payload) =>
 				Effect.flatMap(currentCaller, (c) => syncServer.fetchByFilter(payload, c)),
 
-			// Version 1 only, and version 1 has left the window: a version 2 device
+			FetchAliases: (payload) =>
+				Effect.flatMap(currentCaller, (c) => syncServer.fetchAliases(payload, c)),
+
+			// Version 1 only, and version 1 has left the window: a version 3 device
 			// is told the RPC ended at version 1.
 			IsProcessed: () => Effect.fail(new ProtocolTooNew({ maximum: 1 })),
 		}

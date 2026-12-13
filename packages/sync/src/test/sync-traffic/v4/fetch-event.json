@@ -1,17 +1,17 @@
 {
-	"protocolVersion": 2,
+	"protocolVersion": 4,
 	"description": "An event the hub holds, and one it does not",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
 				"chains": [
 					{
 						"chainId": "0190a000-0000-7000-8000-000000000001",
-						"deviceId": "phone-1",
+						"origin": "phone-1",
 						"createdAt": "2026-01-01T00:00:00.000Z",
 						"events": [
 							{
@@ -46,7 +46,7 @@
 						]
 					}
 				],
-				"deviceId": "phone-1"
+				"origin": "phone-1"
 			},
 			"response": {
 				"_tag": "Success",
@@ -80,7 +80,7 @@
 		{
 			"rpc": "FetchEvent",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
 				"eventId": "bciqo6gftq7lo3jcv7bsq3n4z6ufcjronoc3eg7cvpfuyfu643bvngmy"
@@ -103,7 +103,7 @@
 		{
 			"rpc": "FetchEvent",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
 				"eventId": "bciqbhihw3di4hvlr6c3enomvgfnm3je3glnghsw2ekpolrnvce355iy"

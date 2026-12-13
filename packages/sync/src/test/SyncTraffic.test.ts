@@ -133,8 +133,16 @@ const SESSIONS: Record<string, { readonly description: string; readonly steps: R
 			},
 		],
 	},
+	"fetch-aliases.json": {
+		description: "The hub's history rewrites after the device's alias-map version: none on a hub that holds none (version 4)",
+		steps: [
+			submitLibrary,
+			{ rpc: "FetchAliases", headers: v, request: { after: 0 } },
+			{ rpc: "FetchAliases", headers: v, request: { after: 3 } },
+		],
+	},
 	"is-processed.json": {
-		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 2 is in the window",
+		description: "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 3 is in the window",
 		steps: [
 			submitLibrary,
 			{ rpc: "IsProcessed", headers: v, request: { chainId: LIBRARY_CHAIN } },

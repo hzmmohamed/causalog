@@ -8,7 +8,7 @@
  */
 import { Schema as S, SchemaGetter } from "effect"
 
-import { fromVersion2, WireChainSchema, WireChainV2Schema } from "./WireChain.js"
+import { WireChainSchema } from "./WireChain.js"
 import { EventIdSchema } from "causalog/store"
 import { ID_FORMAT_VERSION } from "causalog/internal"
 import { Registry } from "causalog"
@@ -25,13 +25,19 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 3
+export const PROTOCOL_VERSION = 4
+
+/**
+ * The protocol version that added the alias map (RW02, PR141): the hub
+ * announces its alias-map version in `Handshake` and serves `FetchAliases`.
+ */
+export const ALIASES_PROTOCOL_VERSION = 4
 
 /**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 2
+export const MINIMUM_PROTOCOL_VERSION = 3
 
 /**
  * The request header that carries the protocol version on every RPC but
@@ -198,36 +204,6 @@ export const SubmitBatchRequestSchema = S.Struct({
 
 export type SubmitBatchRequest = typeof SubmitBatchRequestSchema.Type
 
-/**
- * A `SubmitBatch` request as version 2 sends it: `deviceId` where version 3
- * says `origin`, in the request and in each chain (DR-25). The hub decodes it
- * while version 2 is in its window and reads it as version 3's request
- * ({@link fromVersion2Request}).
- */
-export const SubmitBatchRequestV2Schema = S.Struct({
-	chains: S.Array(WireChainV2Schema),
-	deviceId: S.Trimmed.check(S.isNonEmpty()),
-	authzMetadata: S.optional(AuthzMetadataSchema),
-	pendingEventCount: S.optional(S.Number),
-	lastSyncedAt: S.optional(S.DateTimeUtcFromString),
-}).annotate({
-	identifier: "SubmitBatchRequestV2",
-	title: "Submit Batch Request (v2)",
-	description: "Version 2: a batch naming its device as deviceId",
-})
-
-/** What `SubmitBatch` decodes: version 3's request, or version 2's. */
-export const SubmitBatchPayloadSchema = S.Union([SubmitBatchRequestSchema, SubmitBatchRequestV2Schema])
-
-/** A version 2 request in version 3's shape (the adapter that keeps version 2 in the window). */
-export const fromVersion2Request = (
-	request: typeof SubmitBatchPayloadSchema.Type
-): SubmitBatchRequest => {
-	if (!("deviceId" in request)) return request
-	const { deviceId, chains, ...rest } = request
-	return { ...rest, origin: deviceId, chains: chains.map(fromVersion2) }
-}
-
 // ============================================================================
 // Response
 // ============================================================================
@@ -292,13 +268,14 @@ export const FetchByFilterRequestSchema = S.Struct({
 export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 
 // ============================================================================
-// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §8)
+// IsProcessed (version 1 only, `docs/spec/sync-protocol.md` §9)
 // ============================================================================
 
 /**
  * Version 1's `IsProcessed` request: was this chain acknowledged? Version 1 has
- * left the window; the RPC stays declared while version 2 does, whose devices
- * are told it ended at version 1 (`ProtocolTooNew { maximum: 1 }`).
+ * left the window; the RPC stays declared while version 3 is in it (its
+ * devices could call it, and were told it ended at version 1:
+ * `ProtocolTooNew { maximum: 1 }`).
  */
 export const IsProcessedRequestSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
@@ -308,6 +285,7 @@ export const IsProcessedRequestSchema = S.Struct({
 export const IsProcessedResponseSchema = S.Struct({
 	processed: S.Boolean,
 }).annotate({ identifier: "IsProcessedResponse", title: "Is Processed Response (v1)" })
+
 // ============================================================================
 // Protocol Utilities
 // ============================================================================

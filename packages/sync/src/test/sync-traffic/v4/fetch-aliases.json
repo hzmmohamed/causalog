@@ -1,17 +1,17 @@
 {
-	"protocolVersion": 2,
-	"description": "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }",
+	"protocolVersion": 4,
+	"description": "The hub's history rewrites after the device's alias-map version: none on a hub that holds none (version 4)",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
 				"chains": [
 					{
 						"chainId": "0190a000-0000-7000-8000-000000000001",
-						"deviceId": "phone-1",
+						"origin": "phone-1",
 						"createdAt": "2026-01-01T00:00:00.000Z",
 						"events": [
 							{
@@ -46,7 +46,7 @@
 						]
 					}
 				],
-				"deviceId": "phone-1"
+				"origin": "phone-1"
 			},
 			"response": {
 				"_tag": "Success",
@@ -78,45 +78,35 @@
 			}
 		},
 		{
-			"rpc": "IsProcessed",
+			"rpc": "FetchAliases",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
-				"chainId": "0190a000-0000-7000-8000-000000000001"
+				"after": 0
 			},
 			"response": {
-				"_tag": "Failure",
-				"cause": [
-					{
-						"_tag": "Fail",
-						"error": {
-							"_tag": "ProtocolTooNew",
-							"maximum": 1
-						}
-					}
-				]
+				"_tag": "Success",
+				"value": {
+					"version": 0,
+					"rewrites": []
+				}
 			}
 		},
 		{
-			"rpc": "IsProcessed",
+			"rpc": "FetchAliases",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
-				"chainId": "0190a000-0000-7000-8000-0000000000ff"
+				"after": 3
 			},
 			"response": {
-				"_tag": "Failure",
-				"cause": [
-					{
-						"_tag": "Fail",
-						"error": {
-							"_tag": "ProtocolTooNew",
-							"maximum": 1
-						}
-					}
-				]
+				"_tag": "Success",
+				"value": {
+					"version": 0,
+					"rewrites": []
+				}
 			}
 		}
 	]

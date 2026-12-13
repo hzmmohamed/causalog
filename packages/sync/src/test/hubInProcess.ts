@@ -11,7 +11,7 @@
 import { DateTime, Effect, Layer } from "effect"
 
 import { EventIdSchema } from "../../../causalog/src/EventHash.js"
-import { checkProtocolVersion, MINIMUM_PROTOCOL_VERSION } from "../protocol/SyncProtocol.js"
+import { ALIASES_PROTOCOL_VERSION, checkProtocolVersion, MINIMUM_PROTOCOL_VERSION } from "../protocol/SyncProtocol.js"
 import { Hub } from "../../../causalog/src/SyncPorts.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
 import { SyncServer } from "../hub/SyncServer.js"
@@ -36,6 +36,9 @@ export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServ
 							minimumVersion: MINIMUM_PROTOCOL_VERSION,
 							hubInstance: "in-process",
 							serverTime: yield* DateTime.now,
+							...(protocolVersion >= ALIASES_PROTOCOL_VERSION
+								? { aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie) }
+								: {}),
 						}
 					}),
 				submit: (chains) =>
@@ -45,6 +48,7 @@ export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServ
 				fetchEvent: (eventId) => server.fetchEvent({ eventId: EventIdSchema.make(eventId) }),
 				fetchByFilter: (seeds, limit, cursor) =>
 					server.fetchByFilter({ filters: seeds, limit, ...(cursor === undefined ? {} : { cursor }) }),
+				fetchAliases: (after) => server.fetchAliases({ after }),
 			} satisfies HubService
 		})
 	)
@@ -56,5 +60,6 @@ export const stubHub = (overrides: Partial<HubService>): Layer.Layer<Hub> =>
 		submit: () => Effect.die("unused"),
 		fetchEvent: () => Effect.die("unused"),
 		fetchByFilter: () => Effect.die("unused"),
+		fetchAliases: () => Effect.die("unused"),
 		...overrides,
 	})
