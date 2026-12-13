@@ -8,13 +8,30 @@
  * read-your-writes (`{ after: token }`, Q03) needs no waiting: the engine reads
  * at the head, which is at or past every position the store issued, and refuses
  * a token it cannot meet at once. Live answers (`watch`, U03) come in 0.2.
+ *
+ * With a {@link FoldCache} in context (Q06, `queries.md` §11.1:
+ * `Effect.provide(Queries.FoldCache.memory())`), `run` keeps the
+ * fold's state at the frontier it answered at and, next time, reads only the
+ * sources' events after it. The answer is the same as without the cache.
  */
-import { Effect, Stream } from "effect"
+import { Effect, Metric, Option, Stream } from "effect"
 
-import { runInOrder } from "./Fold.js"
+import { FoldCache, keyOf } from "./FoldCache.js"
+
+export {
+	FoldCache,
+	type FoldCacheEntry,
+	type FoldCacheShape,
+	type MemoryFoldCacheOptions,
+} from "./FoldCache.js"
+import { inOrder, runInOrder } from "./Fold.js"
 import { EventStoreReader } from "./EventStore.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
-import { positionAtOrBefore } from "./Position.js"
+import { decodePosition, positionAtOrBefore } from "./Position.js"
+import type { Fold, Incremental } from "./Fold.js"
+import type { FoldCacheShape } from "./FoldCache.js"
+import type { AnyQuery } from "./QueryRegistry.js"
+import type { DateTime } from "effect"
 import type { Position, PositionAhead, PositionFromAnotherInstance } from "./Position.js"
 import type { AnswerOf, ParamsOf, Query } from "./Query.js"
 
@@ -95,8 +112,105 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		// One store: the head is at or past every position it issued, so `after` is a check, not a wait.
 		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, frontier))
 		const sources = (query.sources as (p: ParamsOf<Q>) => Parameters<typeof store.query>[0])(params)
-		const stream = yield* store.query(sources, { upTo: frontier })
-		const events = yield* Stream.runCollect(stream)
-		return { value: runInOrder(query.fold, events) as AnswerOf<Q>, frontier }
+		const read = (from: Position | undefined) =>
+			Effect.flatMap(
+				store.query(sources, from === undefined ? { upTo: frontier } : { from, upTo: frontier }),
+				Stream.runCollect
+			)
+		const cache = yield* Effect.serviceOption(FoldCache)
+		const incremental = (query.fold as Fold<AnswerOf<Q>, never>).incremental
+		const key = Option.isSome(cache) && incremental !== undefined ? keyOf(query as unknown as AnyQuery, params) : Option.none()
+		if (Option.isNone(cache) || incremental === undefined || Option.isNone(key)) {
+			const events = yield* read(undefined)
+			return { value: runInOrder(query.fold, events) as AnswerOf<Q>, frontier }
+		}
+		const value = yield* cachedFold(cache.value, key.value, incremental, frontier, read)
+		return { value, frontier }
 	}).pipe(Effect.withSpan("Queries.run", { attributes: { "query.name": query.name } }))
 }
+
+// ============================================================================
+// Fold caches (Q06)
+// ============================================================================
+
+/**
+ * What a cached `run` did, as the span attribute `foldCache.outcome` and the
+ * metric `graph_eventstore_fold_cache_total{outcome}`:
+ *
+ * - `miss`: no entry; folded from scratch and stored.
+ * - `advanced`: the entry advanced with the events after its frontier (none, at the same frontier).
+ * - `refold`: the entry could not take the new events (a `reduce` meeting a late
+ *   event with an earlier `occurredAt`); folded from scratch and stored.
+ * - `dropped`: the entry's frontier is from another store instance (a store
+ *   restored from a backup); dropped, folded from scratch and stored.
+ * - `behind`: the run asked for a frontier (`upTo`) before the entry's;
+ *   folded from scratch, the entry kept.
+ */
+export type FoldCacheOutcome = "miss" | "advanced" | "refold" | "dropped" | "behind"
+
+const foldCacheRuns = Metric.counter("graph_eventstore_fold_cache_total", {
+	description: "Cached query runs by outcome (miss, advanced, refold, dropped, behind)",
+})
+
+/**
+ * How two positions compare: negative, zero or positive as `a` is before, at
+ * or after `b`; `None` when they are from different store instances or do not
+ * decode. A position without an instance (`sequencePosition`) is read as the
+ * other's own, as the stores read it.
+ */
+const comparePositions = (a: Position, b: Position): Option.Option<number> => {
+	const ea = decodePosition(a)
+	const eb = decodePosition(b)
+	if (Option.isNone(ea) || Option.isNone(eb)) return Option.none()
+	const ia = ea.value.instance
+	const ib = eb.value.instance
+	if (ia !== undefined && ib !== undefined && ia !== ib) return Option.none()
+	return Option.some(ea.value.seq - eb.value.seq)
+}
+
+/** What the cache needs of an event: its place in `(occurredAt, id)` order. */
+interface Ordered {
+	readonly occurredAt: DateTime.Utc
+	readonly id: string
+}
+
+/** The fold's answer at `frontier` through the cache: advanced from its entry, or folded afresh. */
+const cachedFold = <A, E>(
+	cache: FoldCacheShape,
+	key: string,
+	incremental: Incremental<A, never>,
+	frontier: Position,
+	read: (from: Position | undefined) => Effect.Effect<Iterable<Ordered>, E>
+): Effect.Effect<A, E> =>
+	Effect.gen(function* () {
+		const advance = (state: unknown, events: Iterable<Ordered>) =>
+			incremental.advance(state, inOrder(events as Iterable<never>))
+		const fresh = Effect.map(read(undefined), (events) =>
+			// From the empty state every fold advances.
+			Option.getOrThrow(advance(incremental.empty(), events))
+		)
+		const settle = (outcome: FoldCacheOutcome, state: unknown, store: boolean) =>
+			Effect.gen(function* () {
+				if (store) yield* cache.set(key, { state, frontier })
+				yield* Effect.annotateCurrentSpan("foldCache.outcome", outcome)
+				yield* Metric.update(Metric.withAttributes(foldCacheRuns, { outcome }), 1)
+				return incremental.answer(state)
+			})
+
+		const entry = yield* cache.get(key)
+		if (Option.isNone(entry)) return yield* settle("miss", yield* fresh, true)
+		const order = comparePositions(entry.value.frontier, frontier)
+		// Another instance's frontier (a restore from backup): the entry is gone. If
+		// the asked-for frontier is the foreign one, the read fails as it would uncached.
+		if (Option.isNone(order)) {
+			const state = yield* fresh
+			yield* cache.delete(key)
+			return yield* settle("dropped", state, true)
+		}
+		// Asked for a frontier before the entry's: answer from scratch, keep the newer entry.
+		if (order.value > 0) return yield* settle("behind", yield* fresh, false)
+		if (order.value === 0) return yield* settle("advanced", entry.value.state, false)
+		const advanced = advance(entry.value.state, yield* read(entry.value.frontier))
+		if (Option.isSome(advanced)) return yield* settle("advanced", advanced.value, true)
+		return yield* settle("refold", yield* fresh, true)
+	})
