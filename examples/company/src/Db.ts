@@ -44,5 +44,8 @@ const originOf = (url: string) => {
 
 export const CompanyDb = Cloudflare.Hyperdrive.Connection("CompanyDb", {
 	origin: databaseUrl === undefined ? local : originOf(databaseUrl),
+	// No query cache: Hyperdrive caches reads outside a transaction for 60 s by default, and a store's reads must
+	// see its writes (DEP01's first run, PR97: a query right after a command answered the cached, older result).
+	caching: { disabled: true },
 	dev: { ...local, sslmode: "disable" },
 })
