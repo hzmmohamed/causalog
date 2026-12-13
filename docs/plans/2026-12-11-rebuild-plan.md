@@ -1506,7 +1506,7 @@ Decisions: DR-30 to DR-33.
 #### Q06. Fold-state caches at a frontier
 
 - **Milestone** 0.3 · **size** L · **depends on** Q03 · **detail** [`architecture/queries.md`](../architecture/queries.md) §11
-- **Query-language study (PR #139, open; waits for DR-74):** done in PR #139 (open), pulled forward: the `FoldCache` port and `FoldCache.memory` (as `Queries.FoldCache`), `Fold.incremental` on every fold kind (`reduce` refolds on a late event), `Queries.run` advancing from a cached frontier, outcome spans and metric, `queries.md` §11.1, a conformance contract on the three stores. A store-kept cache is not built: it needs serialisable reducer states (QL03b).
+- **Done in PR Q06** (pulled forward with the QL batch, DR-74): `src/FoldCache.ts` (the `FoldCache` port, `FoldCache.memory`, keys from the query fingerprint, fold and parameters), `Fold.incremental` on every fold kind (`list` kept sorted; `reduce` refolds on a late event), `Queries.run` advancing a cached state from its frontier with outcome spans and the `causalog_fold_cache_total` metric; `queries.md` §11.1. Tested on memory, SQLite and Postgres by `@causalog/testing`'s `foldCacheContract.ts` over generated histories (V01) appended in chunks, and by `src/test/FoldCache.test.ts`.
 
 #### Q07. Materialisation policies and the SQL accelerator, shadow-read tested
 

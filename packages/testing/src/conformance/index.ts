@@ -27,6 +27,7 @@ import { describeMultiFilterContract } from "./multiFilterContract.js"
 import { describePendingChainsContract } from "./pendingChainsContract.js"
 import { describePositionContract } from "./positionContract.js"
 import { describeQueryContract } from "./queryContract.js"
+import { describeFoldCacheContract } from "./foldCacheContract.js"
 import { describeQueryWindowContract } from "./queryWindowContract.js"
 import { describeReadContract } from "./readContract.js"
 import { describeReplicationContract } from "./replicationContract.js"
@@ -164,6 +165,7 @@ export const runConformance = <Caps extends Capability>(
 		if (live) describeDeliveryContract(subject)
 		else describe.skip(`${name}: delivery ${notLive}`, () => {})
 		describeQueryContract(subject)
+		describeFoldCacheContract(subject)
 		describeReplicationContract(subject)
 		describeUnknownTagContract(subject)
 		describeRequiredBacklinkContract(subject)
