@@ -67,7 +67,10 @@ describe.skipIf(url === undefined)(`the deployed Worker${url === undefined ? " (
 			Effect.gen(function* () {
 				const transport = yield* McpClient.http({
 					url: new URL("/mcp", base).toString(),
-					protocol: McpProtocol.v2025_11_25,
+					// The stateless revision: a deployed Worker runs in many isolates, and a request may reach one that never
+					// saw the session a stateful revision (2025-11-25 and older) opened (DEP01's second run: "MCP session
+					// expired"). Under `alchemy dev`'s single workerd the stateful revisions work (`test/dev.test.ts`).
+					protocol: McpProtocol.v2026_07_28,
 					headers: { "x-courier": "Grace" },
 				})
 				const client = yield* McpClient.make({ name: "smoke.test", version: "0.0.0" }).pipe(
