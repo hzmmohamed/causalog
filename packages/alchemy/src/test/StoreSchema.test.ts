@@ -42,7 +42,7 @@ describePg("Graph.StoreSchema", () => {
 			const stack = testStack()
 			const first = yield* stack.deploy(Effect.map(schemaOf(), (s) => ({ layout: s.layout, applied: s.applied })))
 			expect(first.actions).toEqual({ Events: "create" })
-			expect(first.output).toEqual({ layout: POSTGRES_LAYOUT_VERSION, applied: ["1 baseline", "2 per-table object names", "3 payload_revision"] })
+			expect(first.output).toEqual({ layout: POSTGRES_LAYOUT_VERSION, applied: ["1 baseline", "2 per-table object names", "3 payload_revision", "4 sync_verdicts"] })
 			expect(yield* db(readStoreSchema(store))).toEqual({ table, layout: POSTGRES_LAYOUT_VERSION, ddlHash: postgresStoreSchema(store).ddlHash })
 
 			expect(yield* stack.plan(schemaOf())).toEqual({ Events: "noop" })
