@@ -3,7 +3,7 @@
  */
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import { make } from "./EventStoreMemory.js"
-import type { LocalOnlyOptions } from "./LocalOnly.js"
+import type { RetentionOptions } from "./Retention.js"
 import { allSyncPorts, storeLayer } from "./StoreCapabilities.js"
 import type { SyncedStoreServices } from "./StoreCapabilities.js"
 
@@ -12,5 +12,5 @@ import type { SyncedStoreServices } from "./StoreCapabilities.js"
  * concurrency: `EventStore`, its reader and writer views, `Sequenced`,
  * `Prunable` and the three sync ports, all from one instance.
  */
-export const layer = (registry: SealedEventRegistry, options?: LocalOnlyOptions) =>
+export const layer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
 	storeLayer<SyncedStoreServices, never, never>(make(registry, options), allSyncPorts)

@@ -3,7 +3,7 @@
  * options with their defaults, and its metrics. Built once per store.
  */
 import { PgClient } from "@effect/sql-pg"
-import { resolveLocalOnlyTags } from "causalog/store"
+import { resolveLocalOnlyTags, resolveNegatingTags } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { Duration, Effect, Metric } from "effect"
 import type { PostgresStoreOptions } from "./Options.js"
@@ -39,6 +39,8 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 		 * gains the option keeps no stale pending rows for those tags.
 		 */
 		const localOnly = yield* resolveLocalOnlyTags(eventRegistry, options)
+		/** Never deleted while what they negate stays: see {@link RetentionOptions}. */
+		const negating = yield* resolveNegatingTags(eventRegistry, options)
 		/**
 		 * Backlinks derived by `EventRegistry.addBacklink` migrations, one row per
 		 * (event, added key); `target_id` NULL records an optional backlink that
@@ -113,6 +115,7 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 			syncStatusTable,
 			trackPending,
 			localOnly,
+			negating,
 			migrationsTable,
 			payloadIndexes,
 			cycleInterval,

@@ -3,6 +3,8 @@ import { buildPendingChains, isPending } from "./PendingChains.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
 import type { LocalOnlyOptions } from "./LocalOnly.js"
 import { resolveLocalOnlyTags } from "./LocalOnly.js"
+import type { RetentionOptions } from "./Retention.js"
+import { resolveNegatingTags } from "./Retention.js"
 import { refusalOf } from "./EventDeletion.js"
 import {
 	Chunk,
@@ -353,11 +355,13 @@ type EventStoreService = Context.Service.Shape<typeof EventStore>
 
 export const make = <Reg extends SealedEventRegistry>(
 	eventRegistry: Reg,
-	options?: LocalOnlyOptions
+	options?: RetentionOptions
 ): Effect.Effect<StoreInstance, never, never> =>
 	Effect.gen(function* () {
 		/** Kept here, never sent: see {@link LocalOnlyOptions}. */
 		const localOnly = yield* resolveLocalOnlyTags(eventRegistry, options)
+		/** Never deleted while what they negate stays: see {@link RetentionOptions}. */
+		const negating = yield* resolveNegatingTags(eventRegistry, options)
 
 		// Initialize transactional state
 		const stateRef = yield* TxRef.make<StoreState>(emptyState)
@@ -1023,8 +1027,10 @@ export const make = <Reg extends SealedEventRegistry>(
 								id: node.id,
 								tag: node.tag,
 								pending: isPending(node, localOnly),
+								backlinks: Object.values(node.backlinks),
 							})),
-							withDescendants
+							withDescendants,
+							negating
 						)
 						if (refusal !== null) return Effect.fail(refusal)
 						if (found.length === 0) return Effect.succeed(0)

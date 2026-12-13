@@ -2,7 +2,7 @@ import { it } from "@effect/vitest"
 
 import type { Layer } from "effect"
 import type { EventStore } from "causalog"
-import type { EventStoreReader, EventStoreWriter, LocalOnlyOptions, SealedEventRegistry } from "causalog/store"
+import type { EventStoreReader, EventStoreWriter, RetentionOptions, SealedEventRegistry } from "causalog/store"
 import type { Capabilities, Capability, KnownGap } from "./capabilities.js"
 
 /**
@@ -12,7 +12,7 @@ import type { Capabilities, Capability, KnownGap } from "./capabilities.js"
  */
 export type ConformanceLayerFactory = (
 	registry: SealedEventRegistry,
-	options?: LocalOnlyOptions
+	options?: RetentionOptions
 ) => Layer.Layer<EventStore | EventStoreReader | Capability, unknown>
 
 /**

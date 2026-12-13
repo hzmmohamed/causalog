@@ -12,7 +12,7 @@ import type { WorkerPostgresOptions } from "../Cloudflare.js"
 import { Hyperdrive, RuntimeContext } from "../internal/alchemy.js"
 import { runConformance } from "@causalog/testing"
 import type { CapabilitiesOf } from "@causalog/testing"
-import type { LocalOnlyOptions } from "../../../causalog/src/LocalOnly.js"
+import type { RetentionOptions } from "../../../causalog/src/Retention.js"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
@@ -63,7 +63,7 @@ const deployed = (registry: SealedEventRegistry, tableName: string) =>
 /** A fresh Worker store per case, on one table. */
 const workerStore =
 	(tableName: string) =>
-	(registry: SealedEventRegistry, localOnly: LocalOnlyOptions = {}) =>
+	(registry: SealedEventRegistry, localOnly: RetentionOptions = {}) =>
 		workerLayer({ registry, tableName, ...localOnly }).pipe(Layer.provide(deployed(registry, tableName)))
 
 /** What the Worker's store provides: no outbound queue (`trackPending` is a long-lived host's). */

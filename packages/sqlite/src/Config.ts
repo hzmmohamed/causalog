@@ -3,7 +3,7 @@
  * defaults, its in-process notifications, and its metrics. Built once per store.
  */
 import * as SqlClient from "effect/sql/SqlClient"
-import { resolveLocalOnlyTags } from "causalog/store"
+import { resolveLocalOnlyTags, resolveNegatingTags } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { Effect, Metric, PubSub, Ref } from "effect"
 import { placeholders } from "./FilterSql.js"
@@ -42,6 +42,8 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 		 * bound.
 		 */
 		const localOnly = yield* resolveLocalOnlyTags(eventRegistry, options)
+		/** Never deleted while what they negate stays: see {@link RetentionOptions}. */
+		const negating = yield* resolveNegatingTags(eventRegistry, options)
 		const isLocalOnly: SqlWithParams =
 			localOnly.size === 0
 				? { sql: "0", params: [] }
@@ -82,6 +84,7 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 			sql,
 			table,
 			localOnly,
+			negating,
 			isLocalOnly,
 			maxBound,
 			notificationPubSub,

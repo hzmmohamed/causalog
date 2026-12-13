@@ -124,8 +124,10 @@ export class Prunable extends Context.Service<
 		 *
 		 * Refuses the call, deleting nothing ({@link EventDeletionRefused}),
 		 * when an id is `PENDING` (authored here, not synced and not
-		 * local-only: it exists nowhere else) or `HAS_DESCENDANTS` (a held
-		 * event outside `eventIds` has it in its causal past). Ids are content
+		 * local-only: it exists nowhere else), `HAS_DESCENDANTS` (a held
+		 * event outside `eventIds` has it in its causal past) or `NEGATES_HELD`
+		 * (of a negating tag, `RetentionOptions.negatingTags`, and an event it
+		 * backlinks is outside `eventIds`). Ids are content
 		 * addresses, so deleting an event changes no other event's id, and
 		 * with no held descendant no read of a remaining event changes. The
 		 * store's own bookkeeping for the event (sync state) goes with it.

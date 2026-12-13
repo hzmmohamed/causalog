@@ -3,7 +3,7 @@ import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/stor
 import { SyncQueue, SyncStatus } from "../internal/coreSource.js"
 import type { EventIdBrand } from "causalog"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S, Stream } from "effect"
+import { Cause, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
 
 import type { ConformanceStore } from "./store.js"
@@ -11,7 +11,8 @@ import type { ConformanceStore } from "./store.js"
 /**
  * `deleteEvents`, the same in every store (rules in EventDeletion.ts): a
  * synced or local-only event with no stored descendant outside the call goes;
- * a pending one or one with such a descendant refuses the whole call.
+ * a pending one or one with such a descendant refuses the whole call, and so
+ * does an event of a negating tag whose target stays (`NEGATES_HELD`).
  */
 
 const deleteRegistry = Registry.define({
@@ -20,10 +21,41 @@ const deleteRegistry = Registry.define({
 		Item: { payload: { name: S.String }, backlinks: { network: "Network" }, oneFactPer: ["name", "network"] },
 		Fix: { payload: { at: S.Number }, backlinks: { network: "Network" }, oneFactPer: ["at", "network"] },
 		Draft: { payload: { answer: S.String }, backlinks: { item: "Item" }, oneFactPer: ["answer", "item"] },
+		// Negates a fix (with `negatingTags`): the fix no longer counts.
+		Retraction: { payload: { why: S.String }, backlinks: { fix: "Fix" }, oneFactPer: ["fix"] },
 	},
 })
 
 const LOCAL_ONLY = { localOnlyTags: ["Draft"] } as const
+const NEGATING = { negatingTags: ["Retraction"] } as const
+
+/** The seed, every event synced, and a retraction of `fix1`, synced too (so nothing is pending). */
+const seedRetracted = Effect.gen(function* () {
+	const byName = yield* seed
+	const queue = yield* SyncQueue
+	const store = yield* EventStore
+	const { ids } = yield* store.append(
+		DraftEventChain.create(deleteRegistry).add("retraction", {
+			tag: "Retraction",
+			payload: { why: "w" },
+			backlinks: { fix: byName.fix1 },
+		})
+	)
+	yield* queue.recordSyncOutcome(
+		[byName.network, byName.item, byName.fix1, byName.fix2, ids.retraction],
+		{ _tag: "Synced" }
+	)
+	return { ...byName, retraction: ids.retraction }
+})
+
+const retractions = Effect.flatMap(EventStore, (store) =>
+	store
+		.query(makeLineageEventFilter(deleteRegistry, "Retraction", {}))
+		.pipe(
+			Effect.flatMap(Stream.runCollect),
+			Effect.map((events) => Array.from(events, (e) => String(e.id)))
+		)
+)
 
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
@@ -169,5 +201,47 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 				const { draft } = yield* seed
 				expect(yield* refusalOf([draft])).toEqual([`${draft}:PENDING`])
 			}).pipe(Effect.provide(subject.layer(deleteRegistry, {})))
+		)
+	
+		it.effect.skipIf(unable)("refuses a negating event while its target stays (NEGATES_HELD), and deletes nothing", () =>
+			Effect.gen(function* () {
+				const { network, fix1, fix2, retraction } = yield* seedRetracted
+
+				expect(yield* refusalOf([retraction])).toEqual([`${retraction}:NEGATES_HELD`])
+				// With another deletable event in the call: the whole call refuses.
+				expect(yield* refusalOf([retraction, fix2])).toEqual([`${retraction}:NEGATES_HELD`])
+				expect(yield* retractions).toEqual([retraction])
+				expect(yield* idsOf("Fix", network)).toContain(fix1)
+				expect(yield* idsOf("Fix", network)).toContain(fix2)
+			}).pipe(Effect.provide(subject.layer(deleteRegistry, { ...LOCAL_ONLY, ...NEGATING })))
+		)
+
+		it.effect.skipIf(unable)("deletes a negating event together with its target", () =>
+			Effect.gen(function* () {
+				const prunable = yield* Prunable
+				const { network, fix1, fix2, retraction } = yield* seedRetracted
+
+				expect(yield* prunable.deleteEvents([retraction, fix1])).toBe(2)
+				expect(yield* retractions).toEqual([])
+				expect(yield* idsOf("Fix", network)).toEqual([fix2])
+			}).pipe(Effect.provide(subject.layer(deleteRegistry, { ...LOCAL_ONLY, ...NEGATING })))
+		)
+
+		it.effect.skipIf(unable)("without negatingTags, a retraction goes alone", () =>
+			Effect.gen(function* () {
+				const prunable = yield* Prunable
+				const { retraction } = yield* seedRetracted
+				expect(yield* prunable.deleteEvents([retraction])).toBe(1)
+				expect(yield* retractions).toEqual([])
+			}).pipe(Effect.provide(subject.layer(deleteRegistry, LOCAL_ONLY)))
+		)
+
+		it.effect.skipIf(!subject.capabilities.prunable)("a negating tag the registry lacks is a defect at layer build", () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(
+					Effect.scoped(Layer.build(subject.layer(deleteRegistry, { negatingTags: ["Nope"] })))
+				)
+				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
+			})
 		)
 	})

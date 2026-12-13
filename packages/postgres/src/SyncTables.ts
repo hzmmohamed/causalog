@@ -2,7 +2,7 @@
  * The Postgres store's sync ports: replicated inserts, the sync-status side
  * table (`trackPending`), pending chains, sync progress and event deletion.
  */
-import { buildPendingChains, checkReplicated, isPending, lacksMigratedKey, refusalOf, replicateFromRemote as replicateShared } from "causalog/internal"
+import { backlinkIdsOf, buildPendingChains, checkReplicated, isPending, lacksMigratedKey, refusalOf, replicateFromRemote as replicateShared } from "causalog/internal"
 import type { EventChain, FetchEventResponse, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedParent } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
@@ -24,7 +24,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 		readonly parentMetaCache: Caches["parentMetaCache"]
 	}
 ) => {
-	const { eventRegistry, sql, table, syncStatusTable, trackPending, localOnly, migrationsTable } = config
+	const { eventRegistry, sql, table, syncStatusTable, trackPending, localOnly, negating, migrationsTable } = config
 	const { materialiseMigrations, cache, parentMetaCache } = deps
 
 	// ================================================================
@@ -240,13 +240,14 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 				readonly id: string
 				readonly tag: string
 				readonly unsynced: boolean
+				readonly backlinks: unknown
 			}>(
 				trackPending
-					? `SELECT e.id, e.tag, (s.event_id IS NOT NULL) AS unsynced
+					? `SELECT e.id, e.tag, e.backlinks, (s.event_id IS NOT NULL) AS unsynced
 						 FROM ${quoted} e
 						 LEFT JOIN ${quoteIdentifier(syncStatusTable)} s ON s.event_id = e.id
 						 WHERE e.id = ANY($1::text[])`
-					: `SELECT e.id, e.tag, FALSE AS unsynced FROM ${quoted} e WHERE e.id = ANY($1::text[])`,
+					: `SELECT e.id, e.tag, e.backlinks, FALSE AS unsynced FROM ${quoted} e WHERE e.id = ANY($1::text[])`,
 				[ids]
 			).withoutTransform
 			const held = yield* sql.unsafe<{ readonly ancestor: string }>(
@@ -266,8 +267,12 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						{ isReplicated: false, isSynced: !row.unsynced, tag: row.tag },
 						localOnly
 					),
+					backlinks: backlinkIdsOf(
+						typeof row.backlinks === "string" ? JSON.parse(row.backlinks) : row.backlinks
+					),
 				})),
-				new Set(held.map((row) => row.ancestor))
+				new Set(held.map((row) => row.ancestor)),
+				negating
 			)
 			if (refusal !== null) return yield* refusal
 			if (rows.length === 0) return 0

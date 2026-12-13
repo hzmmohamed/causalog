@@ -57,8 +57,12 @@ export class PersistedStorageError extends Schema.TaggedError<PersistedStorageEr
  *   break for every read, rule check and sync of it.
  * - `PENDING`: authored here and not yet synced (and not local-only). It
  *   exists nowhere else, so deleting it would lose data.
+ * - `NEGATES_HELD`: of a negating tag (`RetentionOptions.negatingTags`: a
+ *   revocation, a return), and an event it backlinks stays held. Deleting it
+ *   alone would make what it negates look live again, so a check it refused
+ *   would pass.
  */
-export const DeletionRefusalReason = Schema.Literals(["HAS_DESCENDANTS", "PENDING"])
+export const DeletionRefusalReason = Schema.Literals(["HAS_DESCENDANTS", "PENDING", "NEGATES_HELD"])
 export type DeletionRefusalReason = Schema.Schema.Type<typeof DeletionRefusalReason>
 
 /**
