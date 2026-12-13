@@ -71,7 +71,7 @@
 <div class="legend" id="legend"></div>
 <div class="stage" id="stage"></div>
 <p class="stats" id="stats"></p>
-<p class="sub">Dependencies between the packages point one way: every package depends on <code>graph-eventstore</code>; <code>graph-eventstore-postgres</code> and <code>-sqlite</code> depend on its root, its <code>./store</code> entry (the store contract, AE10) and its <code>./internal</code> entry (the store kit, not public API) and carry their driver as a peer dependency; <code>graph-eventstore-alchemy</code> depends on the core and the store packages, and <b>no package depends on <code>graph-eventstore-alchemy</code></b>. Done so far: the core, <code>-postgres</code> and <code>-sqlite</code> (T44a, PR84) and <code>-api</code>.</p>
+<p class="sub">Dependencies between the packages point one way: every package depends on <code>graph-eventstore</code>; <code>graph-eventstore-postgres</code> and <code>-sqlite</code> depend on its root, its <code>./store</code> entry (the store contract, AE10) and its <code>./internal</code> entry (the store kit, not public API) and carry their driver as a peer dependency; <code>graph-eventstore-alchemy</code> depends on the core and the store packages, and <b>no package depends on <code>graph-eventstore-alchemy</code></b>. Done so far: the core, <code>-postgres</code> and <code>-sqlite</code> (T44a, PR84), <code>-api</code>, and <code>-kv</code> (T31's first half, PR114, published as <code>@causalog/kv</code>; its reads, append and subscriptions sit in one <code>Store.ts</code> over <code>Layout.ts</code>'s index for now, and the memory backing is in <code>ListenableKeyValueStore.ts</code>).</p>
 
 <hr>
 <h2>Side by side</h2>
