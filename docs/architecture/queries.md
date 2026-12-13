@@ -33,6 +33,19 @@ with `f: FoldKit<Event<T>>` checks on both compilers, and so does `Match.exhaust
 `Filter` and `Id` come from the registry they are typed by (`Model.kit(registry)` or `registry.query(…)`), never
 as free functions that would need one global registry.
 
+**Sources as a template** (QL05, DR-74). When the parameters only go where ids go, `sources` may be a template
+over their slots instead of a function of their values:
+
+```ts
+sources: { template: (p) => Filter.tag("CaseResolved").tracesTo(p.case, { via: "case" }) },
+```
+
+`Query.make` calls it once with a slot per parameter (typed as the parameter, so a slot of `Id("CaseOpened")`
+traces only to `CaseOpened`) and keeps the filter expression as data (`query.template`); a template that reads a
+slot (a property, a comparison, a payload value) throws there. The query answers exactly as the function form
+(the slots filled in), and its watch shapes are read from the template: `Footprint.of` neither calls its sources
+nor runs a command whose reads are all requirements over template queries. The function form stays, probed.
+
 From that one definition the library derives: the one-shot answer, the live answer, the requirement a command
 pins (section 5), the selection a device or replica syncs, and, later, a materialised table as a policy.
 
