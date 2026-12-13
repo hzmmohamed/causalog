@@ -1278,6 +1278,7 @@ flowchart LR
 #### UI01. `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
 
 - **Milestone** 0.2 · **size** M · **depends on** Q03, U01, U03 · **detail** [`architecture/queries.md`](../architecture/queries.md) §9
+- **Done in PR127** ([#162](https://github.com/hzmmohamed/causalog/pull/162)): `packages/atom` (`@causalog/atom`). `QueryAtom.make(query, params, { source: "local", runtime })` watches with `Queries.watch` over the store an `Atom.runtime` provides; `{ source: client, runtime? }` watches through the client's `<name>.watch`. The value is an `AsyncResult` of `{ value, frontier, pendingLocal, lastSyncedAt, provisional }`: `pendingLocal` is `pending + blocked` of `SyncStatus.syncProgress()` (0 without sync ports and through a client), `lastSyncedAt` is none until the sync device records it, `provisional` is `pendingLocal > 0`. `CommandAtom.make(command, { source, runtime? })` returns the success with its commit token, and the query atoms of the same source in the same registry then watch with `{ after: token }`. **Naming note:** the entry point is the atom package's `QueryAtom.make`, not §9's `Query.atom`, which would put a UI dependency on the core's `Query`.
 
 #### UI02. Guide: offline answers and request events
 
