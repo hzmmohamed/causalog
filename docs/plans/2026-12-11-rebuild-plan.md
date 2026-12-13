@@ -1231,6 +1231,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** M · **depends on** DR-21 · **detail** [`architecture/evolution.md`](../architecture/evolution.md) §3
 - **Review round 1:** Every later todo that changes the wire (T12, SEC02, SC07, P08, BL09, I12, PD04) edits the spec and bumps the version in the same pull request.
+- **Done in PR113** ([#156](https://github.com/hzmmohamed/causalog/pull/156)): `docs/spec/sync-protocol.md`, version 1 (transport, encoding, the window, each RPC and schema, the error union, result pairing, known defects D1–D4, the version table). `PROTOCOL_VERSION = 1` and `MINIMUM_PROTOCOL_VERSION = 1` in `SyncProtocol.ts`; a `Handshake` RPC (`{ protocolVersion, registry: { fingerprint, revisions }, idFormat, origin? }` → `{ protocolVersion, minimumVersion, hubInstance, serverTime }`); every other RPC carries `x-causalog-protocol` (the causalog prefix of DR-25, not the brief's `x-ges-protocol`) and is refused outside the window with `ProtocolTooOld { minimum }` or `ProtocolTooNew { maximum }` (`SyncProtocolMiddleware`; the device half is `SyncProtocolClient`). Recorded v1 traffic for every RPC in `src/test/sync-traffic/v1/`, replayed against the current hub (`SyncTraffic.test.ts`); fast-check fuzz of every sync decoder (`SyncFuzz.test.ts`).
 
 #### MG02. Key-value layout migration under unsynced data
 
