@@ -23,6 +23,7 @@
  * the position of its revocation. Books are public.
  */
 import { describe, expect, it } from "@effect/vitest"
+import { Actor } from "causalog"
 import { DateTime, Effect, Layer, Option, Result, Schema as S } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
@@ -40,9 +41,8 @@ import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 import type { Position } from "../../../causalog/src/Position.js"
 import type { EventIdBrand } from "causalog"
 
-interface Actor {
-	readonly sub: string
-}
+/** The actor's account: who the application's grants name. */
+const accountOf = (actor: Actor.Value): string => actor.principals.account ?? ""
 
 /** One grant: `actor` may read `member`'s loans in `[from, until)`, positions as sequence numbers. */
 interface Grant {
@@ -57,14 +57,14 @@ const seqOf = (position: Position): number =>
 
 /** A hub over a fresh memory store, judging by `grants`; every `asOf` it is asked at is logged. */
 const makeHub = (grants: Array<Grant>, asked: Array<{ readonly actor: string; readonly asOf: number }>) => {
-	const admit = Admission.make<Actor>(libraryRegistry, {
+	const admit = Admission.make<Actor.Value>(libraryRegistry, {
 		standing: (actor, asOf) =>
 			Effect.sync(() => {
 				const at = seqOf(asOf)
-				asked.push({ actor: actor.sub, asOf: at })
+				asked.push({ actor: accountOf(actor), asOf: at })
 				const members = new Set(
 					grants
-						.filter((g) => g.actor === actor.sub && g.from <= at && (g.until === undefined || at < g.until))
+						.filter((g) => g.actor === accountOf(actor) && g.from <= at && (g.until === undefined || at < g.until))
 						.map((g) => g.member)
 				)
 				return Admission.standing(
@@ -123,7 +123,7 @@ const loan = (origin: string, now: DateTime.Utc, book: string, member: string) =
 const ownMember = (origin: string, now: DateTime.Utc, name: string) =>
 	wireChain(origin, now, { tag: "MemberRegistered", payload: { name }, backlinks: {} })
 
-const courier = { actor: { sub: "courier" } satisfies Actor }
+const courier = { actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value }
 
 /** Pushes one chain as the courier; its outcome, and whether the hub now holds its event. */
 const push = (chain: ReturnType<typeof wireChain>, origin: string) =>

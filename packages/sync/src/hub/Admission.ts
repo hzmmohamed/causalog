@@ -28,7 +28,7 @@
  */
 import { Effect } from "effect"
 
-import type { PersistedStorageError } from "causalog"
+import type { Actor as LibraryActor, PersistedStorageError } from "causalog"
 import type { Position, SealedEventRegistry } from "causalog/store"
 
 /** What a hub function sees of a stored event: its id, tag and causal past. */
@@ -76,10 +76,10 @@ export interface Admission<Actor, Relations extends string = string> {
 
 /**
  * Admission over the application's functions: the write relations by name
- * and the actor's standing, each of an actor of the host's type `Actor` (the
- * value its authentication middleware provides as `SyncCaller`).
+ * and the actor's standing, each of the caller's `Actor` (by default the
+ * library's `Actor.Value`, as the authentication middleware provides it).
  */
-export const make = <Actor, const Relations extends string = never>(
+export const make = <Actor = LibraryActor.Value, const Relations extends string = never>(
 	registry: SealedEventRegistry,
 	options: {
 		readonly relations?: { readonly [Name in Relations]: Relation<Actor> }
