@@ -21,7 +21,9 @@ import type { Brand } from "effect"
 import { baseType } from "./Declaration.js"
 import type { ProjectorDeclaration, TableModel } from "./Declaration.js"
 import * as Intent from "./Intent.js"
-import type { Key, Restate, Stamp } from "./Intent.js"
+import type { Key, Stamp } from "./Intent.js"
+import * as SqlIntent from "./SqlIntent.js"
+import type { Restate } from "./SqlIntent.js"
 
 /** A PostGIS value as the emitter carries it: EWKT text (`SRID=4326;POINT(31.2 30.0)`). */
 export type Ewkt = string & Brand.Brand<"Ewkt">
@@ -110,7 +112,7 @@ export const intents = <R extends RowsShape<R> = Untyped>(): Intents<R> => ({
 		Intent.delta(table, key as Key, add as Intent.AddVector, event),
 	del: (table, key, at) => Intent.del(table, key as Key, at),
 	undo: (table, key, of) => Intent.undo(table, key as Key, of),
-	restate: (table, key, run) => Intent.restate(table, key, run),
+	restate: (table, key, run) => SqlIntent.restate(table, key, run),
 })
 
 // ============================================================================

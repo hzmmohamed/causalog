@@ -46,7 +46,7 @@ import * as Drain from "../../../../graph-eventstore/src/projector/Drain.js"
 import { ddl } from "../../../../graph-eventstore/src/projector/Ddl.js"
 import { quoteIdent } from "../../../../graph-eventstore/src/projector/Emit.js"
 import { Freshness } from "../../../../graph-eventstore/src/projector/Freshness.js"
-import { raw } from "../../../../graph-eventstore/src/projector/Intent.js"
+import { raw } from "../../../../graph-eventstore/src/projector/SqlIntent.js"
 import * as ProjectorTesting from "../../../../graph-eventstore/src/projector/testing.js"
 
 const registry = Registry.define({
