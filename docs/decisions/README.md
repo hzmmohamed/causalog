@@ -42,6 +42,9 @@ decisions listed for it.
 | DR-73 | Zooming in has two levels; `{ answers }` after 0.1 (AE12); a design note for backlinks required of new events in 0.2 (AE13) | `2026-12-api-ergonomics.md` study §4 | 2026-12-12 |
 | DR-74 | A query language for the event DAG: a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept (the GQL notation of §3.7 is recommended there, not part of this decision). Pulled forward by the owner the same day: the QL batch starts before 0.1 closes, with T36a, Q06, T37 and T38 | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | 2026-12-13 |
 | DR-77 | Reducer answers are JSON-shaped: `set` a sorted array, `groupBy` a record keyed by id, `Option` as `null` on the wire through an answer schema derived from the fold | [`../architecture/reducers.md`](../architecture/reducers.md) §2.2, §4.6, §8.1 | 2026-12-13 |
+| DR-30 | The stored tombstone for declared and derived projector tables: a nullable `__deleted` stamp column hidden by a view, also holding shadow rows | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §3 | 2026-12-13 |
+| DR-75 | `rows(handlers)` is dropped from the fold kinds: a table is derived from reducers (QL03b) or declared (Q08) | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §1 | 2026-12-13 |
+| DR-76 | Strict fingerprints, no `foldVersion`: reducer specs hashed as data; folds whose logic is a function (`reduce`, `list` with a function) are never persisted beyond one process; `list` gains a selector-record form; each read tag's revision count is hashed. Supersedes `reducers.md` §6.3's `foldVersion` | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §2 | 2026-12-13 |
 
 ## Owner actions
 
@@ -96,9 +99,6 @@ confirmation is missing, and **open** when nothing is assumed.
 
 | Id | Question | Recommendation | Status | Blocks |
 |---|---|---|---|---|
-| DR-30 | The stored tombstone shape for declared projections | A nullable `__deleted` stamp column hidden by a view; explained with examples in [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §3 | recommended | T36b |
-| DR-75 | Drop `rows(handlers)` from the fold kinds: a table is derived from reducers (QL03b) or declared (Q08) | Drop it; explained in [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §1 | recommended | QL03b, Q08 |
-| DR-76 | Fold logic changes the fingerprint: strict (function folds never persisted beyond one process; `list` with a selector record; each read tag's revision count hashed) or a declared `foldVersion` | Strict, revised from `reducers.md` §6.3; explained in [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §2 | recommended | QL03a, Q06, Q07 |
 | DR-31 | Keep or drop `effect-wide-event` | Drop it for spans if its licence is not MIT-compatible; check first | open | T45 |
 | DR-32 | The first object-host path (deployment decision DS-8) | SQLite in Durable Objects (C02–C06, L09); the host-neutral `ObjectHost` path (L10) waits for placement | recommended | C02 onward, L09 |
 | DR-33 | Reactions: what is offered (`queries.md` §8) | Reactions by content idempotence and time-bucket schedules; no sagas with compensation. Exactly-once holds only under the derived-nonce and derived-salt rules (`spec/event-id.md` §4.1, §5) and with time buckets declared by natural key | recommended | RX02 |
