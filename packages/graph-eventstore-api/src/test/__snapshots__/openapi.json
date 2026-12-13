@@ -441,7 +441,7 @@
 						}
 					}
 				},
-				"description": "How many times a book was loaned.",
+				"description": "How many times a book was loaned.\n\n```cypher\nMATCH (e:BookLoaned)-[:book]->(:BookAdded {id: $book})\nRETURN count(e)\n```",
 				"requestBody": {
 					"content": {
 						"application/json": {
@@ -514,7 +514,7 @@
 						}
 					}
 				},
-				"description": "Every book's title, in the order they were added.",
+				"description": "Every book's title, in the order they were added.\n\n```cypher\nMATCH (e:BookAdded)\nRETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript\n```",
 				"requestBody": {
 					"content": {
 						"application/json": {
