@@ -209,10 +209,7 @@ devices must read it (the event is not synced and not refused: keep it, do not r
 **Pairing results to chains.** A device pairs each result with the chain it sent by `chainId`; the request
 order is a convenience, not the contract.
 
-**Hosts that take batches from a queue.** A host that receives `SubmitBatch` requests through a queue (one
-message per chain or per batch) maps the per-chain results to the queue's partial-batch response: a stored or
-refused-for-good chain is acknowledged (its message is done), a chain with no verdicts and a retryable `error`
-is reported as failed so that the queue redelivers it. The pairing is by `chainId`.
+A host that takes batches from a queue maps these results to the queue's partial-batch response (section 14).
 
 Errors of the call: `BatchTooLargeError`, `AuthorizationError` (reserved; hubs return the gatekeeper's
 refusal per chain), `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
@@ -355,3 +352,27 @@ answer is built at the RPC layer from the version 2 result; the hub's processing
   acknowledged the chain, as version 1 did (per process: D2). The store keeps no chain ids, so it is answered
   from memory the RPC layer keeps for version 1 only; it goes when version 1 leaves the window.
 - **`Handshake`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
+
+## 14. Hosts
+
+What a host that serves or calls the sync RPCs must know beyond the shapes above. None of it changes the wire.
+
+- **Errors of the middlewares.** The authentication and version middlewares' errors (`SyncAuthDenied`,
+  `ProtocolTooOld`, `ProtocolTooNew`) are declared on the middlewares, not repeated in each RPC's own error
+  schema; a handler may fail with them directly (Effect 4.1.3), as `IsProcessed` does. The JSON on the wire is
+  the same `Fail` reason either way (section 1).
+- **Requests rejected before dispatch.** A request the hub cannot decode (an unknown RPC, a payload or headers
+  that do not decode) is refused by Effect RPC before any handler runs, so neither the handlers nor the
+  middlewares see it. A host that wants to know (a device sending what this hub cannot read) passes
+  `onInvalidRequest` to `RpcServer.make` (Effect 4.2.0), which is called with each such request.
+- **Batches from a queue.** A host that receives `SubmitBatch` requests through a queue (one message per chain
+  or per batch) maps the per-chain results (section 5) to the queue's partial-batch response, pairing by
+  `chainId`: a **stored** or **refused-for-good** chain is acknowledged (its message is done); a chain with **no
+  verdicts and a retryable `error`** is reported as failed, so that the queue redelivers it. An error of the whole
+  call (`BatchTooLargeError`, the middlewares' errors) fails every message of the batch: `BatchTooLargeError` and
+  a store failure are retried (a batch too large split first), the version and authentication refusals are not.
+- **Devices.** This library's device side calls the hub through one port, `Hub` (`handshake`, `submit`,
+  `fetchEvent`, `fetchByFilter`); `SyncHub.rpc(client, { deviceId })` implements it over an RPC client of
+  `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains
+  into batches under the byte limit (section 5) and treats an answer in a shape other than the one it asked for
+  as no answer.
