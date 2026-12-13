@@ -15,7 +15,9 @@ const layer = Kv.layer(registry, { store: ListenableKeyValueStore.memory() })
 ```
 
 `Kv.layer(registry, options)` provides `EventStore`, its reader and writer, `Sequenced`, `Prunable` and the
-sync inbox. A chain is written with one `setMany` when the backing has it, so a failed write leaves nothing;
+sync inbox. Its options include the store's retention options (`RetentionOptions` of `causalog/store`):
+`localOnlyTags` (kept, never sent) and `negatingTags` (a revocation, a return: never deleted while an event it
+backlinks stays, `NEGATES_HELD`). A chain is written with one `setMany` when the backing has it, so a failed write leaves nothing;
 without it, events are written parents first and a failure leaves a valid prefix of the chain. The entry's
 API is in `api/causalog-kv.api.md`. Peers: `causalog` and `effect` at `^4.2.1`.
 

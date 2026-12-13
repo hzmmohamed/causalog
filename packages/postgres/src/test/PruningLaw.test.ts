@@ -11,47 +11,16 @@
  */
 import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { Effect, Layer, ManagedRuntime, Schema as S, Stream } from "effect"
+import { Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
 import * as fc from "fast-check"
 
-import { EventStore, Filter, Registry } from "causalog"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
 import { History, StoreLaws } from "@causalog/testing/laws"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
-
-const accessRegistry = Registry.define({
-	Access: {
-		Granted: { payload: { subject: S.Literals(["ana", "ben", "cy"]), n: S.Number }, oneFactPer: ["subject", "n"] },
-		Revoked: { payload: { why: S.String }, backlinks: { grant: "Granted" }, oneFactPer: ["grant", "why"] },
-		Noted: { payload: { text: S.String }, backlinks: { grant: "Granted" }, oneFactPer: ["grant", "text"] },
-	},
-})
-
-const NEGATING = ["Revoked"]
-
-const idsOfTag = (tag: "Granted" | "Revoked") =>
-	Effect.flatMap(EventStore, (store) =>
-		store.query(Filter.tag(accessRegistry, [tag]), { decode: false }).pipe(
-			Effect.flatMap(Stream.runCollect),
-			Effect.map((nodes) => Array.from(nodes))
-		)
-	)
-
-/** "Granted and not revoked": the subjects of grants no held revocation backlinks. */
-const allowedSubjects = Effect.gen(function* () {
-	const grants = yield* idsOfTag("Granted")
-	const revoked = new Set((yield* idsOfTag("Revoked")).map((node) => String(node.parents["grant"])))
-	return [
-		...new Set(
-			grants
-				.filter((grant) => !revoked.has(String(grant.id)))
-				.map((grant) => String((grant.encodedPayload as { subject: string }).subject))
-		),
-	].sort()
-})
+import { accessRegistry, allowedSubjects, NEGATING } from "../../../causalog/src/test/accessFixtures.js"
 
 const HISTORIES = 200
 

@@ -30,6 +30,7 @@ import {
 	queryOf,
 	refusalOf,
 	replicateFromRemote as replicateShared,
+	resolveNegatingTags,
 	reportUndecodable,
 	seqPositionFor,
 	sequenceBounds,
@@ -180,6 +181,8 @@ export const make = <Reg extends SealedEventRegistry>(
 		const keys = keysFor(prefix)
 		const onMetric = options.onMetric
 		const localOnly = yield* resolveLocalOnlyTags(eventRegistry, options)
+		/** Never deleted while what they negate stays: see `RetentionOptions`. */
+		const negating = yield* resolveNegatingTags(eventRegistry, options)
 
 		/** One call to the backing; a throw is a `PersistedStorageError`. */
 		const backing = <A>(what: string, f: () => A): Effect.Effect<A, PersistedStorageError> =>
@@ -712,8 +715,14 @@ export const make = <Reg extends SealedEventRegistry>(
 							.flatMap((node) => node.flatIds.filter((id) => deleting.has(id)))
 					)
 					const refusal = refusalOf(
-						found.map((node) => ({ id: node.id, tag: node.tag, pending: isPending(node, localOnly) })),
-						withDescendants
+						found.map((node) => ({
+							id: node.id,
+							tag: node.tag,
+							pending: isPending(node, localOnly),
+							backlinks: Object.values(node.backlinks),
+						})),
+						withDescendants,
+						negating
 					)
 					if (refusal !== null) return yield* Effect.fail(refusal)
 					const deleted = new Set<string>()

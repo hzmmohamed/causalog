@@ -1,9 +1,9 @@
 /** The key-value store's options. */
-import type { LocalOnlyOptions } from "causalog/store"
+import type { RetentionOptions } from "causalog/store"
 import type { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"
 import type { KvStoreMetric } from "./Metrics.js"
 
-export interface KvStoreOptions extends LocalOnlyOptions {
+export interface KvStoreOptions extends RetentionOptions {
 	/** The backing the store reads and writes. */
 	readonly store: ListenableKeyValueStore
 	/**

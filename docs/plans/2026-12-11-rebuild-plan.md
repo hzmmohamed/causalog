@@ -1215,7 +1215,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** M · **depends on** T28 · **detail** this plan
 - **Review round 1:** B-02. Derived from relation `revokedBy` declarations and from requirements with an absence leaf; until A03 exists a store option lists negating tags. Law: deleting any deletable set never turns a refused check into an allowed one.
-- **Done in [PR115](https://github.com/hzmmohamed/causalog/pull/155):** `RetentionOptions.negatingTags` (`causalog/store`) on the memory, SQLite and Postgres layers, the `NEGATES_HELD` refusal in the shared deletion rules, its delete-contract cases, and `StoreLaws.pruning` passing on all three stores and failing on a store without the rule. Deriving the tags from relations (A03) and from absence leaves stays open; the key-value layer takes the option when PR114 lands.
+- **Done in [PR115](https://github.com/hzmmohamed/causalog/pull/155):** `RetentionOptions.negatingTags` (`causalog/store`) on the memory, SQLite, Postgres and key-value layers, the `NEGATES_HELD` refusal in the shared deletion rules, its delete-contract cases, and `StoreLaws.pruning` passing on all four stores and failing on a store without the rule. Deriving the tags from relations (A03) and from absence leaves stays open.
 
 #### U03. Live queries (`watch`) and the CLI
 

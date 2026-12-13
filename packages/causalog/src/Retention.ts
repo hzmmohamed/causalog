@@ -8,7 +8,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
  * ({@link LocalOnlyOptions}) and its negating tags.
  *
  * Every store layer takes these options (`Memory.layer`, `Sqlite.layer`,
- * `Postgres.layer`).
+ * `Postgres.layer`, `Kv.layer`).
  */
 export interface RetentionOptions extends LocalOnlyOptions {
 	/**
