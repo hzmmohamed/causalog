@@ -12,7 +12,15 @@
  * - An event authored here and not yet synced may not go, unless its tag is
  *   local-only (`PENDING`): it exists nowhere else. A replicated event may go
  *   (the hub holds it), and so may a synced one.
- * - A refusal refuses the whole call: nothing is deleted.
+ * - An event of a negating tag (`RetentionOptions.negatingTags`: a
+ *   revocation, a return) may not go while an event it backlinks stays
+ *   (`NEGATES_HELD`): the event it negates would look live again, and a
+ *   check it refused would pass. Going together with all of them is fine. A
+ *   backlink's parent is held whenever its child is (stores refuse an event
+ *   whose parents they lack, and refuse to delete a parent with a child), so
+ *   "stays" is "not in this deletion".
+ * - A refusal refuses the whole call: nothing is deleted. One reason per
+ *   event: `PENDING`, else `HAS_DESCENDANTS`, else `NEGATES_HELD`.
  *
  * Ids are content addresses, so a deletion never changes another event's id.
  */
@@ -57,6 +65,11 @@ export interface DeletionCandidate {
 	readonly tag: string
 	/** Authored here, unsynced, and not of a local-only tag. */
 	readonly pending: boolean
+	/**
+	 * The ids its stored backlinks point at. Read only for an event of a
+	 * negating tag, so a store may leave it out for the others.
+	 */
+	readonly backlinks?: ReadonlyArray<string>
 }
 
 interface Refusal {
@@ -66,29 +79,46 @@ interface Refusal {
 
 /**
  * Every refusal among `candidates`, given the candidates that a stored event
- * outside the deletion descends from. Empty when the deletion may go ahead.
+ * outside the deletion descends from and the store's negating tags. Empty
+ * when the deletion may go ahead.
  */
 export const refusalsOf = (
 	candidates: ReadonlyArray<DeletionCandidate>,
-	withDescendants: ReadonlySet<string>
-): ReadonlyArray<Refusal> =>
-	candidates.flatMap(
+	withDescendants: ReadonlySet<string>,
+	negatingTags: ReadonlySet<string> = new Set()
+): ReadonlyArray<Refusal> => {
+	const deleting = new Set(candidates.map((candidate) => candidate.id))
+	const negatesHeld = (candidate: DeletionCandidate) =>
+		negatingTags.has(candidate.tag) && (candidate.backlinks ?? []).some((target) => !deleting.has(target))
+	return candidates.flatMap(
 		(candidate): ReadonlyArray<Refusal> =>
 			candidate.pending
 				? [{ id: candidate.id, reason: "PENDING" }]
 				: withDescendants.has(candidate.id)
 					? [{ id: candidate.id, reason: "HAS_DESCENDANTS" }]
-					: []
+					: negatesHeld(candidate)
+						? [{ id: candidate.id, reason: "NEGATES_HELD" }]
+						: []
 	)
+}
 
 /** The refusal to fail with, when there is one. */
 export const refusalOf = (
 	candidates: ReadonlyArray<DeletionCandidate>,
-	withDescendants: ReadonlySet<string>
+	withDescendants: ReadonlySet<string>,
+	negatingTags: ReadonlySet<string> = new Set()
 ): EventDeletionRefused | null => {
-	const refused = refusalsOf(candidates, withDescendants)
+	const refused = refusalsOf(candidates, withDescendants, negatingTags)
 	return refused.length === 0 ? null : new EventDeletionRefused({ refused })
 }
+
+/** A stored backlinks value's ids: a key holds one id, or none when an optional backlink is absent. */
+export const backlinkIdsOf = (backlinks: unknown): ReadonlyArray<string> =>
+	backlinks !== null && typeof backlinks === "object"
+		? Object.values(backlinks).flatMap((value): ReadonlyArray<string> =>
+				typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : []
+			)
+		: []
 
 /**
  * Descendants before their ancestors: a descendant's ancestor set strictly

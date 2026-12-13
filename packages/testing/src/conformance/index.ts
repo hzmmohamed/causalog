@@ -11,7 +11,7 @@ import { Context, Effect, Layer, Option, Schema as S } from "effect"
 import { EventStore, Registry } from "causalog"
 import { Prunable, Sequenced } from "causalog/store"
 import { SyncInbox, SyncQueue, SyncStatus } from "../internal/coreSource.js"
-import type { EventStoreReader, LocalOnlyOptions, SealedEventRegistry } from "causalog/store"
+import type { EventStoreReader, RetentionOptions, SealedEventRegistry } from "causalog/store"
 import { describeAdvisoryReadContract } from "./advisoryReadContract.js"
 import { describeAppendContract } from "./appendContract.js"
 import { describeBacklinkTagContract } from "./backlinkTagContract.js"
@@ -113,7 +113,7 @@ export const runConformance = <Caps extends Capability>(
 	name: string,
 	layer: (
 		registry: SealedEventRegistry,
-		options?: LocalOnlyOptions
+		options?: RetentionOptions
 	) => Layer.Layer<EventStore | EventStoreReader | Caps, unknown>,
 	capabilities: CapabilitiesOf<Caps>,
 	knownBugs: ReadonlyArray<KnownGap> = [],

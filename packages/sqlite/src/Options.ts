@@ -1,11 +1,11 @@
 /** The SQLite store's options. */
-import type { LocalOnlyOptions } from "causalog/store"
+import type { RetentionOptions } from "causalog/store"
 
 // Filter expressions compile to SQL in `SqliteFilterSql.ts` (T23): every
 // field path and literal is a bound parameter, never text spliced into the
 // query.
 
-export interface SqliteStoreOptions extends LocalOnlyOptions {
+export interface SqliteStoreOptions extends RetentionOptions {
 	readonly tableName?: string
 	/**
 	 * The most parameters one statement binds; inserts and id lookups are

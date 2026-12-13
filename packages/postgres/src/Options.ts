@@ -1,5 +1,5 @@
 /** The Postgres store's options. */
-import type { LocalOnlyOptions } from "causalog/store"
+import type { RetentionOptions } from "causalog/store"
 import { Duration, Effect } from "effect"
 
 /** A partial expression index on one payload field of one tag ({@link payloadFieldIndexOf}). */
@@ -8,7 +8,7 @@ export interface PayloadIndex {
 	readonly field: string
 }
 
-export interface PostgresStoreOptions extends LocalOnlyOptions {
+export interface PostgresStoreOptions extends RetentionOptions {
 	readonly tableName?: string
 	/**
 	 * The schema the store's tables live in. The store names its tables

@@ -18,13 +18,13 @@ import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
-import type { LocalOnlyOptions } from "../../../causalog/src/LocalOnly.js"
+import type { RetentionOptions } from "../../../causalog/src/Retention.js"
 
 /**
  * A fresh in-memory SQLite store per layer build. `SqliteClient.layer` can fail
  * with ConfigError, which is why the contract helpers accept a failable layer.
  */
-const sqliteTestLayer = (registry: SealedEventRegistry, options?: LocalOnlyOptions) =>
+const sqliteTestLayer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
 	Sqlite.layer(registry, options).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)

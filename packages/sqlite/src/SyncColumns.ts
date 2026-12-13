@@ -2,7 +2,7 @@
  * The SQLite store's sync ports: replicated inserts, the `is_synced` and
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
-import { buildPendingChains, checkReplicated, isPending, refusalOf, replicateFromRemote as replicateShared } from "causalog/internal"
+import { backlinkIdsOf, buildPendingChains, checkReplicated, isPending, refusalOf, replicateFromRemote as replicateShared } from "causalog/internal"
 import type { EventChain, FetchEventResponse, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
@@ -23,7 +23,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 		readonly cache: Caches<Reg>["cache"]
 	}
 ) => {
-	const { eventRegistry, sql, table, localOnly, isLocalOnly, maxBound } = config
+	const { eventRegistry, sql, table, localOnly, negating, isLocalOnly, maxBound } = config
 	const { cache } = deps
 	const { allocateSequenceNumbers, byIdChunks, insertRows, publishInserted } = deps.writes
 
@@ -239,7 +239,8 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 					readonly tag: string
 					readonly is_replicated: number | string
 					readonly is_synced: number | string
-				}>`SELECT id, tag, is_replicated, is_synced FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
+					readonly backlinks: string
+				}>`SELECT id, tag, is_replicated, is_synced, backlinks FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
 			)
 			// Stored descendants of the ids, outside the call.
 			const descendants = yield* byIdChunks(ids, 0, (chunk) =>
@@ -261,8 +262,11 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 						},
 						localOnly
 					),
+					// Parsed only for a negating tag: the only rows the rule reads it of.
+					...(negating.has(row.tag) ? { backlinks: backlinkIdsOf(JSON.parse(row.backlinks)) } : {}),
 				})),
-				new Set(descendants.filter((row) => !idSet.has(row.child)).map((row) => row.ancestor))
+				new Set(descendants.filter((row) => !idSet.has(row.child)).map((row) => row.ancestor)),
+				negating
 			)
 			if (refusal !== null) return yield* refusal
 			if (rows.length === 0) return []

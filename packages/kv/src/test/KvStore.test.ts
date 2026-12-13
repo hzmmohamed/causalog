@@ -3,7 +3,7 @@ import { Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
-import type { LocalOnlyOptions, SealedEventRegistry } from "causalog/store"
+import type { RetentionOptions, SealedEventRegistry } from "causalog/store"
 import { runConformance, runDifferential } from "@causalog/testing"
 import type { CapabilitiesOf } from "@causalog/testing"
 import type { SyncInbox } from "causalog/internal"
@@ -12,7 +12,7 @@ import { Kv, ListenableKeyValueStore, withStoreCallLabel } from "../index.js"
 import type { KvStoreMetric } from "../index.js"
 
 /** A fresh memory backing per layer build. */
-const kvTestLayer = (registry: SealedEventRegistry, options?: LocalOnlyOptions) =>
+const kvTestLayer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
 	Kv.layer(registry, { store: ListenableKeyValueStore.memory(), ...options })
 
 const kvCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncInbox> = {

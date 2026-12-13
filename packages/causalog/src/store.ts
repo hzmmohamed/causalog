@@ -123,6 +123,7 @@ export {
 	type PendingChainsOptions,
 } from "./PendingChains.js"
 export { resolveLocalOnlyTags, type LocalOnlyOptions } from "./LocalOnly.js"
+export type { RetentionOptions } from "./Retention.js"
 export { StoreLayoutTooNew, type StoreLayout } from "./Migrations.js"
 
 // Store errors (those a command caller handles are the root's).
