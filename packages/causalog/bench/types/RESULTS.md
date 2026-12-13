@@ -5,6 +5,36 @@ rerun: [`README.md`](README.md) (`pnpm bench:types`). The tables between the mar
 `run.mjs`; the text around them is not. The recommendation and per-feature text below are PR10's, written on its
 numbers (whose fixtures carried revisions and the builder requirement); the tables are today's.
 
+## QL03a: the library's reducers, re-measured (2026-12-13)
+
+QL03a made the reducers the library's (`docs/architecture/reducers.md` §10), so the `reducers` style is now written
+in the real kit (`Query.make` from `Model.kit`, `f.groupBy(parentTag, { [tag]: key }, { latest: f.latest(tag,
+"id").exclude(revoker, backlink), n: f.count(tag), seen: f.set(tag, "payload.<field>") })`, selectors as strings),
+and QL04's stand-in (`reducers.ts`) is deleted. Re-measured with `pnpm bench:types --quick` (one run per case, 100
+and 300 events; same machine and tsgo as the tables below). The generated tables below are still QL04's full run
+(three runs, up to 600 events, the stand-in): a quick run would replace them with fewer sizes and runs, so the
+quick figures are here.
+
+A first quick run of the real kit cost about twice the stand-in's instantiations on the literal registry (3,442
+per query in one registry, 4,165 in modules, at 300 events: over a command's 3,630 in modules). Nearly 1,500 of
+them were `groupBy`'s `via` typed by `PathsTo`, which enumerates every role path of the registry to depth 6 for each
+tag. QL03a now checks a given path by walking it step by step (`LeadsTo` in `src/Reducer.ts`): a path that does not
+reach the key's tag is still a type error, and the probes (`rprobe.ts`) still pass. The second run:
+
+| 300 events (quick) | Per query: inst. (ms) | QL04's stand-in, per query | Per command: inst. (ms) | Ratio (inst.) | Fits |
+|---|---:|---:|---:|---:|---|
+| reducers, literal, one registry | 2,099 (7.7) | 1,714 (25.7) | 3,804 (7.9) | 0.55 | yes |
+| reducers, literal, modules | 3,159 (3.9) | 2,764 (15.2) | 3,630 (4.7) | 0.87 | yes |
+| reducers, chained, one registry | 91,060 (23.7) | 81,792 (32.7) | 71,813 (24.4) | 1.27 | **no** |
+| reducers, chained, modules | 48,975 (10.0) | 45,488 (17.0) | 40,578 (11.0) | 1.21 | **no** |
+| `f.reduce` (control), literal one / modules | 653 / 1,028 | — | as above | 0.17 / 0.28 | yes |
+
+At 100 events: literal 2,143 (one) and 2,747 (modules) per query against 4,312 and 3,871 per command. QL04's
+finding of 26–27 ms of check time per reducer query (against 7–13 ms per command) does not hold for the real kit:
+per query it is now at or under a command's, though one quick run's milliseconds are noisy (instantiations are
+deterministic). The chained registry still does not fit, as with the stand-in: its cost is the registry's, which
+the reducers multiply (QL04's conclusion stands: models written with the literal `Registry.define`).
+
 ## QL04: reducer records and effect-qb tables (2026-12-13)
 
 [`query-language.md`](../../../../docs/architecture/query-language.md) §2 ("The type budget") names two costs that
@@ -297,7 +327,7 @@ The merge step alone (modules): events with the merge against every module witho
 
 ### Command and model styles
 
-The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (all the library's: the object form of `Command.make` since PR105, `Command.record` since PR107, the model from lists since PR108): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`. Against the builder row of the same style, form and size.
+The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (all the library's: the object form of `Command.make` since PR105, `Command.record` since PR107, the model from lists since PR108): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`; *template*, as *object* with each query's sources a template, `{ template: (p) => … }` (QL05). Against the builder row of the same style, form and size.
 
 | Style | Form | Events | Commands | Whole (s) | Whole inst. | Whole MB | Domain (s) | Domain inst. | Against the builder, whole (time, inst.) |
 |---|---|---:|---|---:|---:|---:|---:|---:|---|
@@ -364,7 +394,7 @@ The same registries and the same commands, queries and requirements, written in 
 
 ### QL04: reducer records and effect-qb tables
 
-Today's program (the builder) plus, for *reducers*, one query per plain-fact command whose fold is a record of reducers (`reducers.ts`: `groupBy` a backlink path of `{ latest(…).exclude(revoker, backlink), count, set }`, or a record with `exists` where the tag has no single-tag backlink), and for *foldq*, the control, the same queries with today's `f.reduce`; for *qb*, each command's event as an effect-qb 0.26.1 `Table.make` projector table (id, stamp, a column per backlink and payload field), and for *qbwrite*, the same with one `Query.upsert` per table. *Added*: the queries or tables. *Per added*: the whole program's cost over the builder's, over the added; *per command*: the builder's whole program less its registry, over its commands. *Fits*: per added under a command's instantiations (query-language.md §2).
+Today's program (the builder) plus, for *reducers*, one query per plain-fact command whose fold is a record of reducers (`reducers.ts`, QL04's stand-in, deleted by QL03a: `groupBy` a backlink path of `{ latest(…).exclude(revoker, backlink), count, set }`, or a record with `exists` where the tag has no single-tag backlink), and for *foldq*, the control, the same queries with today's `f.reduce`; for *qb*, each command's event as an effect-qb 0.26.1 `Table.make` projector table (id, stamp, a column per backlink and payload field), and for *qbwrite*, the same with one `Query.upsert` per table. *Added*: the queries or tables. *Per added*: the whole program's cost over the builder's, over the added; *per command*: the builder's whole program less its registry, over its commands. *Fits*: per added under a command's instantiations (query-language.md §2).
 
 | Style | Form | Events | What | Added | Whole (s) | Whole inst. | Over the builder (s, inst.) | Per added (ms, inst.) | Per command (ms, inst.) | Per added / per command (inst.) | Fits |
 |---|---|---:|---|---:|---:|---:|---|---|---|---:|---|
