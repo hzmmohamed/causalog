@@ -27,6 +27,10 @@
  *   (`SyncOutcome`). It is no longer pending; a `synced:` mark outranks it.
  * - `meta:hubToken` (layout 3): the last hub commit token recorded with a
  *   `Synced` outcome, as JSON.
+ * - `meta:rewrite:<n>` (layout 4): the `n`th history rewrite swapped in
+ *   (`AliasTable`, RW02): its record (id, transform, when, how many aliases)
+ *   and its aliases `[old, new]`, as JSON. The store reads them all when it
+ *   opens; an old id resolves through the newest rewrite that changed it.
  *
  * The index (every event by id, in sequence order, and per tag in sequence
  * order) is not stored: each store builds it from the `event:` keys when it
@@ -35,7 +39,7 @@
 import { DateTime } from "effect"
 
 /** The layout version this code writes and reads. */
-export const KV_LAYOUT_VERSION = 3
+export const KV_LAYOUT_VERSION = 4
 
 /** The store's keys under its prefix. */
 export const keysFor = (prefix: string) => ({
@@ -51,6 +55,9 @@ export const keysFor = (prefix: string) => ({
 	hubToken: `${prefix}meta:hubToken`,
 	migration: (step: number) => `${prefix}meta:migration:${step}`,
 	devicePrefix: `${prefix}device:`,
+	rewritePrefix: `${prefix}meta:rewrite:`,
+	/** The `n`th rewrite (1, 2, …), zero-padded so the keys sort in order. */
+	rewrite: (n: number) => `${prefix}meta:rewrite:${String(n).padStart(6, "0")}`,
 	/** The hub's ledger record of a device (SEC04), by its origin. */
 	device: (origin: string) => `${prefix}device:${origin}`,
 })
@@ -215,5 +222,29 @@ export class EventIndex {
 		const byTag = new Map<string, Array<EventNode>>()
 		for (const [tag, nodes] of this.byTag) byTag.set(tag, nodes.filter(kept))
 		this.byTag = byTag
+	}
+}
+
+/** `meta:rewrite:<n>`'s value: a rewrite's record and its aliases (layout 4). */
+export interface StoredRewrite {
+	readonly record: {
+		readonly id: string
+		readonly transform: string
+		readonly appliedAt: number
+		readonly aliases: number
+	}
+	readonly pairs: ReadonlyArray<readonly [string, string]>
+}
+
+export const encodeStoredRewrite = (stored: StoredRewrite): string =>
+	JSON.stringify({ ...stored.record, pairs: stored.pairs })
+
+/** A stored rewrite; throws when it is not one. */
+export const decodeStoredRewrite = (raw: string): StoredRewrite => {
+	const value = JSON.parse(raw) as StoredRewrite["record"] & { readonly pairs: ReadonlyArray<readonly [string, string]> }
+	if (typeof value.id !== "string" || !Array.isArray(value.pairs)) throw new Error(`not a rewrite record: ${raw.slice(0, 200)}`)
+	return {
+		record: { id: value.id, transform: value.transform, appliedAt: value.appliedAt, aliases: value.aliases },
+		pairs: value.pairs,
 	}
 }
