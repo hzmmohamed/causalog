@@ -11,7 +11,7 @@ import { EventStore, Filter, Registry } from "causalog"
 import { EventStoreReader, hashEvent, makeLineageEventFilter, StoredPayloadUndecodable } from "causalog/store"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "causalog"
-import type { EncodedEventNode, SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { EncodedEventNode, LineageEventFilter, SealedEventRegistry, UndecodableEvent } from "causalog/store"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"
@@ -58,8 +58,11 @@ const childOfLater = remoteEvent("Child", { name: "c" }, { root: later.id })
 /** A known tag at a payload revision newer than `narrow` knows. */
 const newerRoot = remoteEvent("Root", { name: "n", area: "north" }, {}, 3)
 
-/** A read filter naming a tag the registry may not declare. */
-const byTag = (registry: SealedEventRegistry, tag: string) =>
+/**
+ * A read filter naming a tag the registry may not declare. Typed by the
+ * registry's every tag: a literal tag it lacks has no type of its own.
+ */
+const byTag = (registry: SealedEventRegistry, tag: string): LineageEventFilter<SealedEventRegistry, string> =>
 	makeLineageEventFilter(registry, tag as never)
 
 const known = Filter.tag(narrow, ["Root", "Child"])

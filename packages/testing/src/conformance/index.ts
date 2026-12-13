@@ -121,7 +121,11 @@ export const runConformance = <Caps extends Capability>(
 	capabilities: CapabilitiesOf<Caps>,
 	knownBugs: ReadonlyArray<KnownGap> = [],
 	views?: ConformanceViewsFactory,
-	options: { readonly live?: boolean; readonly reopen?: ConformanceReopenFactory } = {}
+	options: {
+		readonly live?: boolean
+		/** The store's backing opened under several registries (see `ConformanceReopenFactory`). */
+		readonly reopen?: () => (registry: SealedEventRegistry) => Layer.Layer<EventStore | EventStoreReader | Caps, unknown>
+	} = {}
 ) => {
 	const subject: ConformanceStore = {
 		name,
@@ -132,7 +136,8 @@ export const runConformance = <Caps extends Capability>(
 		knownBugs,
 		...(views === undefined ? {} : { views }),
 		...(options.live === undefined ? {} : { live: options.live }),
-		...(options.reopen === undefined ? {} : { reopen: options.reopen }),
+		// Typed by `Caps` as `layer` is, for the same reason.
+		...(options.reopen === undefined ? {} : { reopen: options.reopen as ConformanceReopenFactory }),
 	}
 	const live = subscribes(subject)
 	describe(`${name}: conformance`, () => {
