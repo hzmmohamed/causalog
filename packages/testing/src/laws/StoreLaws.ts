@@ -28,6 +28,9 @@
  *   under n+1, every payload decoding and every backlink of the current view
  *   (those `addBacklink` derives at read time too) inside the event's
  *   ancestor closure.
+ * - {@link pruning}: deleting any set the store accepts never turns a refused
+ *   check into an allowed one (T50: a negating event is not deleted while
+ *   what it negates stays).
  *
  * A law fails with {@link StoreLawViolation}, which names the law, the order
  * and what differed. A run returns what it covered (B-17): the order law its
@@ -43,11 +46,11 @@
 import { Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 
 import { EventStore, Filter } from "causalog"
-import { backlinkTargets, DraftEventChain, filterMatcher, makeLineageEventFilter } from "causalog/store"
+import { backlinkTargets, DraftEventChain, filterMatcher, makeLineageEventFilter, Prunable } from "causalog/store"
 import { backlinkPathEntry } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { deprecationOf, resolveChain, SyncInbox } from "../internal/coreSource.js"
-import type { FilterExpr, MatchableEvent, Position, SealedEventRegistry, SubscribeFrom } from "causalog/store"
+import type { FilterExpr, MatchableEvent, Position, RetentionOptions, SealedEventRegistry, SubscribeFrom } from "causalog/store"
 import type { ResolvedEvent } from "../internal/coreSource.js"
 import * as History from "./History.js"
 import * as Orders from "./Orders.js"
@@ -68,7 +71,7 @@ export type StoreLayer<R = never> = (registry: SealedEventRegistry) => Layer.Lay
 
 /** A law broken: which law, in which order of the plan, and what differed. */
 export class StoreLawViolation extends Data.TaggedError("StoreLawViolation")<{
-	readonly law: "idempotence" | "order" | "missingParent" | "filterAlgebra" | "filterAgreement" | "conformance" | "convergence" | "positions" | "evolution"
+	readonly law: "idempotence" | "order" | "missingParent" | "filterAlgebra" | "filterAgreement" | "conformance" | "convergence" | "positions" | "evolution" | "pruning"
 	/** The arrival order (plan indices), when the law ran one. */
 	readonly order?: ReadonlyArray<number> | undefined
 	readonly message: string
@@ -1178,6 +1181,135 @@ export const evolution = <R>(
 }
 
 // ============================================================================
+// Pruning
+// ============================================================================
+
+/**
+ * A store under {@link pruning}: like {@link StoreLayer}, built with the
+ * retention options the law gives it, and `Prunable`.
+ */
+export type PruningStoreLayer<R = never> = (
+	registry: SealedEventRegistry,
+	options: RetentionOptions
+) => Layer.Layer<EventStore | Prunable | SyncInbox, unknown, R>
+
+/** Options of {@link pruning}. */
+export interface PruningOptions {
+	/** The store's negating tags (`RetentionOptions.negatingTags`), given to `layer`. */
+	readonly negatingTags: ReadonlyArray<string>
+	/**
+	 * A requirement-like check over the store: what it allows, as keys (the
+	 * subjects granted and not revoked, say). Anything absent is refused.
+	 */
+	readonly check: Effect.Effect<ReadonlyArray<string>, unknown, EventStore>
+	/** Deletions tried per history (default 8). */
+	readonly attempts?: number
+	/** Seed of the deletions (default 0). */
+	readonly seed?: number
+}
+
+/** What {@link pruning} covered on one history. */
+export interface PruningCoverage {
+	/** Deletions tried. */
+	readonly attempts: number
+	/** Of those, how many the store accepted (the law compared the check before and after). */
+	readonly accepted: number
+	/** Of the refused ones, how many named `NEGATES_HELD`. */
+	readonly negatesHeld: number
+}
+
+/**
+ * Deleting never allows what was refused (T50): the plan's events are
+ * received on a fresh store (`insertReplicatedEvent`, so none is pending),
+ * then deletions are tried one after another, each a set drawn from the
+ * events still held: one event, with or without its parents, with or without
+ * their held descendants. For every deletion the store accepts, the check
+ * allows after it nothing it refused before it. A refused deletion changes
+ * nothing, so the law needs nothing of it.
+ */
+export const pruning = <R>(
+	registry: SealedEventRegistry,
+	layer: PruningStoreLayer<R>,
+	plan: History.HistoryPlan,
+	options: PruningOptions
+): Effect.Effect<PruningCoverage, StoreLawViolation, R> => {
+	const history = resolve(registry, plan)
+	const rng = prng(options.seed ?? 0)
+	const attempts = options.attempts ?? 8
+	const ids = history.events.map((event) => event.id)
+	const parentsOf = new Map<string, ReadonlyArray<string>>()
+	const descendantsOf = new Map<string, Set<string>>()
+	plan.events.forEach((event, i) => {
+		parentsOf.set(ids[i], Object.values(event.parents).map((p) => ids[p]))
+		for (const a of history.ancestors[i]) {
+			const set = descendantsOf.get(ids[a]) ?? new Set<string>()
+			set.add(ids[i])
+			descendantsOf.set(ids[a], set)
+		}
+	})
+	const violation = (message: string) => new StoreLawViolation({ law: "pruning", message })
+	const check = options.check.pipe(
+		Effect.map((allowed) => new Set(allowed)),
+		Effect.mapError((e) => violation(`the check failed: ${describeFailure(e)}`))
+	)
+
+	const layerOf = (r: SealedEventRegistry) => layer(r, { negatingTags: options.negatingTags })
+	return Effect.gen(function* () {
+		const inbox = yield* SyncInbox
+		const prunable = yield* Prunable
+		for (const [i, event] of history.events.entries()) {
+			const result = yield* Effect.result(
+				inbox.insertReplicatedEvent({
+					id: event.id as never,
+					tag: event.tag,
+					payload: event.encodedPayload,
+					occurredAt: event.occurredAt,
+					persistedAt: event.occurredAt,
+					backlinks: { ...event.backlinks } as never,
+					rev: event.rev,
+				})
+			)
+			if (result._tag === "Failure") {
+				return yield* violation(`receiving event ${i} (${event.tag}) failed: ${describeFailure(result.failure)}`)
+			}
+		}
+		const held = new Set(ids)
+		let tried = 0
+		let accepted = 0
+		let negatesHeld = 0
+		for (; tried < attempts && held.size > 0; tried++) {
+			const picked = rng.pick([...held].sort())
+			const base = rng.chance(0.5) ? [picked, ...(parentsOf.get(picked) ?? [])] : [picked]
+			const deleting = new Set(base)
+			if (rng.chance(0.5)) {
+				for (const id of base) for (const d of descendantsOf.get(id) ?? []) if (held.has(d)) deleting.add(d)
+			}
+			const set = [...deleting].sort()
+			const before = yield* check
+			const result = yield* Effect.result(prunable.deleteEvents(set))
+			if (result._tag === "Failure") {
+				const error = result.failure
+				if (error._tag !== "EventDeletionRefused") {
+					return yield* violation(`deleting ${JSON.stringify(set)} failed: ${describeFailure(error)}`)
+				}
+				if (error.refused.some((r) => r.reason === "NEGATES_HELD")) negatesHeld++
+				continue
+			}
+			accepted++
+			for (const id of set) held.delete(id)
+			const after = yield* check
+			const opened = [...after].filter((key) => !before.has(key))
+			if (opened.length > 0) {
+				return yield* violation(
+					`deleting ${JSON.stringify(set.map((id) => `${id} (${history.events[ids.indexOf(id)].tag})`))} turned refused into allowed: ${JSON.stringify(opened)}`
+				)
+			}
+		}
+		return { attempts: tried, accepted, negatesHeld }
+	}).pipe(Effect.provide(Layer.orDie(layerOf(registry))))
+}
+
+// ============================================================================
 // Report
 // ============================================================================
 
@@ -1206,6 +1338,10 @@ export interface Tally {
 	/** Evolution law: events read under the later revision, and backlinks derived at read time. */
 	evolved: number
 	migrated: number
+	/** Pruning law: deletions tried, accepted, and refused as `NEGATES_HELD`. */
+	deletions: number
+	pruned: number
+	negatesHeld: number
 }
 
 export const emptyTally = (): Tally => ({
@@ -1225,6 +1361,9 @@ export const emptyTally = (): Tally => ({
 	live: 0,
 	evolved: 0,
 	migrated: 0,
+	deletions: 0,
+	pruned: 0,
+	negatesHeld: 0,
 })
 
 /** Adds one history's run to `tally`. */
@@ -1238,6 +1377,7 @@ export const record = (
 		readonly converged?: boolean
 		readonly positions?: PositionCoverage
 		readonly evolution?: EvolutionCoverage
+		readonly pruning?: PruningCoverage
 	} = {}
 ): void => {
 	tally.histories++
@@ -1267,6 +1407,11 @@ export const record = (
 		tally.evolved += more.evolution.events
 		tally.migrated += more.evolution.migrated
 	}
+	if (more.pruning !== undefined) {
+		tally.deletions += more.pruning.attempts
+		tally.pruned += more.pruning.accepted
+		tally.negatesHeld += more.pruning.negatesHeld
+	}
 }
 
 /** One line per law that ran. */
@@ -1294,6 +1439,9 @@ export const describeTally = (name: string, tally: Tally, options: Orders.Choose
 	}
 	if (tally.evolved > 0) {
 		lines.push(`  evolution: ${tally.evolved} events read under revision n+1, ${tally.migrated} backlinks derived at read time`)
+	}
+	if (tally.deletions > 0) {
+		lines.push(`  pruning: ${tally.deletions} deletions tried, ${tally.pruned} accepted, ${tally.negatesHeld} refused as NEGATES_HELD`)
 	}
 	return lines.join("\n")
 }
