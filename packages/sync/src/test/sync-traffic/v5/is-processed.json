@@ -1,6 +1,6 @@
 {
 	"protocolVersion": 5,
-	"description": "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 3 is in the window",
+	"description": "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 4 is in the window",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
