@@ -1291,6 +1291,7 @@ flowchart LR
 #### UI02. Guide: offline answers and request events
 
 - **Milestone** 0.2 · **size** S · **depends on** UI01 · **detail** [`architecture/queries.md`](../architecture/queries.md) §9
+- **Done in PR130** ([#190](https://github.com/hzmmohamed/causalog/pull/190)): `docs-site/guide/offline.md` (in the guide's sidebar after Deploying), with its code in `examples/getting-started/src/offline.ts` and `test/offline.test.ts`. A courier's `DayOffRequested` (`authoring: "device"`, recorded offline) and the hub's `DayOffDecided` (`authoring: "hub"`); one query, `DaysOff`, folds both into a status per request; a `QueryAtom` shows the request at once with `provisional` true, and the hub's refusal arrives as an event the same query folds, the request still there. Quarantine is one paragraph linking `threat-model.md` §3. The example's store stands in for the phone and the decision is recorded in it directly: the sync ports are not public, so sync is not in the example. `create-causalog`'s template carries the two files (its README and file-list test name them).
 
 #### T12. Sync hub: result order, duplicates, failures
 
