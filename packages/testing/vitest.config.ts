@@ -12,12 +12,15 @@ export default defineConfig({
 			{ find: /^causalog\/internal$/, replacement: fileURLToPath(new URL("../causalog/src/internal/index.ts", import.meta.url)) },
 			{ find: /^causalog\/store$/, replacement: fileURLToPath(new URL("../causalog/src/store.ts", import.meta.url)) },
 			{ find: /^causalog\/memory$/, replacement: fileURLToPath(new URL("../causalog/src/memory.ts", import.meta.url)) },
+			{ find: /^@causalog\/sync$/, replacement: fileURLToPath(new URL("../sync/src/index.ts", import.meta.url)) },
+			{ find: /^@causalog\/sync\/hub$/, replacement: fileURLToPath(new URL("../sync/src/hub.ts", import.meta.url)) },
+			{ find: /^@causalog\/sync\/device$/, replacement: fileURLToPath(new URL("../sync/src/device.ts", import.meta.url)) },
 		],
 	},
 	test: {
 		globals: true,
 		environment: "node",
-		include: ["./src/test/*.test.ts", "./src/laws/*.test.ts"],
+		include: ["./src/test/*.test.ts", "./src/laws/*.test.ts", "./src/sync/*.test.ts"],
 		fileParallelism: false,
 	},
 })

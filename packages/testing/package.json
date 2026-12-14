@@ -37,6 +37,16 @@
 				"default": "./dist/laws/index.cjs"
 			}
 		},
+		"./sync": {
+			"import": {
+				"types": "./dist/sync/index.d.ts",
+				"default": "./dist/sync/index.js"
+			},
+			"require": {
+				"types": "./dist/sync/index.d.cts",
+				"default": "./dist/sync/index.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -58,7 +68,13 @@
 		"@effect/vitest": "^4.2.1",
 		"effect": "^4.2.1",
 		"causalog": "workspace:^",
+		"@causalog/sync": "workspace:^",
 		"vitest": "^5.0.5"
+	},
+	"peerDependenciesMeta": {
+		"@causalog/sync": {
+			"optional": true
+		}
 	},
 	"dependencies": {
 		"fast-check": "^4.3.0"
@@ -69,6 +85,7 @@
 		"@types/node": "^24.0.0",
 		"effect": "4.2.1",
 		"causalog": "workspace:*",
+		"@causalog/sync": "workspace:*",
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.3",
 		"vitest": "^5.0.5"
