@@ -23,6 +23,7 @@ const guide: DefaultTheme.SidebarItem = {
 		{ text: "Stores", link: "/guide/stores" },
 		{ text: "Identity", link: "/guide/identity" },
 		{ text: "Sync", link: "/guide/sync" },
+		{ text: "Reducers and query patterns", link: "/guide/query-language" },
 		{ text: "Offline answers", link: "/guide/offline" },
 		{ text: "Command line", link: "/guide/cli" },
 	],
