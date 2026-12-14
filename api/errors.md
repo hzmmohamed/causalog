@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-65 tags.
+67 tags.
 
 ## definition
 
@@ -77,13 +77,15 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `AuthoringClassRefused` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's tag has authoring class `"hub"` (the default) in the hub's registry; only the hub writes it (I05, DR-E). | `src/SyncPorts.ts` (`./internal`) |
 | `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows. | `src/SyncPorts.ts` (`./internal`) |
 | `BacklinkTagMismatchError` | expected | no | yes | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | `src/SyncPorts.ts` (`./internal`) |
-| `BatchTooLargeError` | expected | yes | yes | 413 | tool-error | retry | A submitted batch is over the server's byte limit; nothing was persisted (split and resend). | `src/protocol/SyncProtocol.ts` (`.`) |
+| `BatchTooLargeError` | expected | yes | yes | 413 | tool-error | retry | A submitted batch is over one of admission's budgets (bytes, events a chain, depth inside a chain, events waiting on a missing parent); nothing was persisted (split and resend). | `src/protocol/SyncProtocol.ts` (`.`) |
 | `ChainTooLargeError` | expected | no | yes | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | `src/SyncPorts.ts` (`./internal`) |
 | `ChainValidationError` | expected | no | yes | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | `src/SyncPorts.ts` (`./internal`) |
 | `EventNotFoundInRemoteError` | expected | no | yes | 404 | tool-error | — | The requested event does not exist in the remote store. | `src/SyncPorts.ts` (`./internal`) |
 | `HubUnreachable` | expected | yes | yes | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | `src/SyncPorts.ts` (`./internal`) |
 | `MissingParentError` | expected | yes | yes | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | `src/SyncPorts.ts` (`./internal`) |
 | `ParentStillQuarantined` | expected | no | yes | 409 | tool-error | — | A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first. | `src/hub/Quarantine.ts` (`./hub`) |
+| `ParentUnavailable` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19). | `src/SyncPorts.ts` (`./internal`) |
+| `PathAgreementFailed` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event breaks one of its tag's path agreements (`agree`, from the hub's registry): two backlink paths reach different events. | `src/SyncPorts.ts` (`./internal`) |
 | `PendingDependencyError` | expected | yes | yes | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | `src/SyncPorts.ts` (`./internal`) |
 | `ProtocolTooNew` | expected | no | yes | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | `src/SyncPorts.ts` (`./internal`) |
 | `ProtocolTooOld` | expected | no | yes | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | `src/SyncPorts.ts` (`./internal`) |
