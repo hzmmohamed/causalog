@@ -1332,6 +1332,7 @@ flowchart LR
 - **Milestone** 0.2 · **size** M · **depends on** T13, T27d · **detail** [`architecture/operations.md`](../architecture/operations.md) §1
 - **Review round 1:** B-13.
 - **Review round 2:** Its restore test uses a store-level snapshot (in memory); the export-based drill is BK01's (R2A-24).
+- **Done in PR142** ([#183](https://github.com/hzmmohamed/causalog/pull/183)): the hub declares `backupSafe` (`Sync.hub`'s required option; `SyncServer.backupSafeBehind`, `backupSafeAtHead`) in `Handshake` and, with its instance, in every `SubmitBatch` answer: sync protocol version 5 (`sync-protocol.md` §5.1; window `[4, 5]`, version 3 out). The hub instance is the hub store's instance id by default. Device stores (memory, key-value layout 5, SQLite layout 10) keep each synced event's hub sequence and the last watermark (`SyncWatermark`); `deleteEvents` refuses a synced event above it (`ABOVE_BACKUP_WATERMARK`), and a new instance makes the events above the old watermark pending again. `handshake()` on the device; `SyncWorker` sends it on (re)connect. Test: `BackupWatermark.test.ts` (in-memory snapshot, restore under a new instance, two devices, every event back); conformance: the delete contract. T51 is done.
 
 #### EV02. Registry fingerprints in the handshake; unknown tags kept on every store
 
