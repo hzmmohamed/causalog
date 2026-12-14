@@ -1346,6 +1346,7 @@ flowchart LR
 #### EV03. The evolution law across two replicas
 
 - **Milestone** 0.2 · **size** S · **depends on** EV02, V03 · **detail** [`architecture/evolution.md`](../architecture/evolution.md) §2
+- **Done in PR147** ([#184](https://github.com/hzmmohamed/causalog/pull/184)): `SyncLaws.evolutionAcrossReplicas(before, after, { hub, device, persistent }, plans)` in a new entry, `@causalog/testing/sync` (`@causalog/sync` an optional peer: no cycle, but the laws' entry stays free of sync). A device on n and a hub on n + 1 each write a generated history and sync both ways through `@causalog/sync` (`drainPending`, `Replicator`, the hub's `SyncServer` in process); both hold every event as written, the device reports only `UNKNOWN_TAG`/`NEWER_REVISION` and decodes everything once its storage is opened under n + 1; a tag n + 1 deprecates, written under n, is accepted (rule 4). Passes on memory hub + memory device and memory hub + key-value device (`packages/kv/src/test/EvolutionAcrossReplicas.test.ts`); a device store that drops unknown tags fails it. Not wired into `Verify.model` (it needs two registry revisions). EV03 is done.
 
 #### TM02. Recorded time at the hub, the future-skew quarantine, the skewed-clock law
 
