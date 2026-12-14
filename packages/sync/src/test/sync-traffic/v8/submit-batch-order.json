@@ -1,11 +1,11 @@
 {
-	"protocolVersion": 6,
+	"protocolVersion": 8,
 	"description": "Results in the request's order: a chain listed before the chain it depends on, and a refused chain",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "6"
+				"x-causalog-protocol": "8"
 			},
 			"request": {
 				"chains": [

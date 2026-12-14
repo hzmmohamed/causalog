@@ -10,6 +10,8 @@ import * as DomainLint from "../DomainLint.js"
 import * as DomainMap from "../DomainMap.js"
 
 import * as Registry from "../Registry.js"
+import { reducerKit } from "../Reducer.js"
+import type { FoldSpec } from "../Reducer.js"
 import { libraryDomains, libraryRegistry } from "./libraryFixture.js"
 
 const library = DomainMap.domainMap(libraryRegistry)
@@ -177,5 +179,54 @@ describe("DomainLint.expectDomainMap", () => {
 			},
 		})
 		expect(DomainLint.checkDomainMap(DomainMap.domainMap(plain), "")).toEqual([])
+	})
+})
+
+// TM02: folds that let the claimed time decide between devices (threat-model §5).
+describe("DomainLint.clockAuthority", () => {
+	const fleet = Registry.define({
+		Fleet: {
+			StatusReported: { payload: { status: S.String }, oneFactPer: "occurrence", authoring: "device" },
+			StatusSet: { payload: { status: S.String }, oneFactPer: "occurrence" },
+		},
+	})
+	const kit = reducerKit() as unknown as {
+		latest: (tag: string, select: string) => { readonly spec: FoldSpec }
+		first: (tag: string, select: string) => { readonly spec: FoldSpec }
+		count: () => { readonly spec: FoldSpec }
+		all: (fields: Record<string, { readonly spec: FoldSpec }>) => { readonly spec: FoldSpec }
+	}
+
+	it("flags latest and first over a tag devices author, by fold and path", () => {
+		const findings = DomainLint.clockAuthority(fleet, {
+			statusOf: kit.latest("StatusReported", "payload.status"),
+			summary: kit.all({ n: kit.count(), firstSeen: kit.first("StatusReported", "payload.status") }),
+		})
+		expect(findings.map((f) => [f.fold, f.path, f.reducer, f.tag])).toEqual([
+			["statusOf", "", "Latest", "StatusReported"],
+			["summary", "firstSeen", "First", "StatusReported"],
+		])
+		expect(findings[0]!.message).toContain("a device whose clock runs fast wins it")
+		expect(findings[1]!.message).toContain("runs slow")
+	})
+
+	it("passes a hub-authored tag (one writer, the hub's recorded time), counts, and what review allowed", () => {
+		expect(
+			DomainLint.clockAuthority(
+				fleet,
+				{
+					official: kit.latest("StatusSet", "payload.status"),
+					reports: kit.count(),
+					statusOf: kit.latest("StatusReported", "payload.status"),
+					summary: kit.all({ firstSeen: kit.first("StatusReported", "payload.status") }),
+				},
+				{ allow: ["statusOf", "summary.firstSeen"] }
+			)
+		).toEqual([])
+	})
+
+	it("reads a spec as well as a reducer", () => {
+		const spec: FoldSpec = { _tag: "Latest", tag: "StatusReported", select: "payload.status" }
+		expect(DomainLint.clockAuthority(fleet, { raw: spec })).toHaveLength(1)
 	})
 })

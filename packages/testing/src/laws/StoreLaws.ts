@@ -72,7 +72,7 @@ export type StoreLayer<R = never> = (registry: SealedEventRegistry) => Layer.Lay
 
 /** A law broken: which law, in which order of the plan, and what differed. */
 export class StoreLawViolation extends Data.TaggedError("StoreLawViolation")<{
-	readonly law: "idempotence" | "order" | "missingParent" | "filterAlgebra" | "filterAgreement" | "conformance" | "convergence" | "positions" | "evolution" | "pruning"
+	readonly law: "idempotence" | "order" | "missingParent" | "filterAlgebra" | "filterAgreement" | "conformance" | "convergence" | "positions" | "evolution" | "pruning" | "skewedClocks"
 	/** The arrival order (plan indices), when the law ran one. */
 	readonly order?: ReadonlyArray<number> | undefined
 	readonly message: string

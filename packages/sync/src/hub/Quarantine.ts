@@ -25,6 +25,10 @@
  * These are library commands, not authorization: the application runs them
  * from a command of its own that decides who may.
  *
+ * - {@link releaseDue} accepts the events held for `ClockAhead` (TM02) whose
+ *   claimed time the hub's clock has passed. The hub runs it before each
+ *   batch it judges; a host may also run it from a fiber of its own.
+ *
  * @module
  */
 import { DateTime, Effect, Option, Schema as S } from "effect"
@@ -32,6 +36,8 @@ import { DateTime, Effect, Option, Schema as S } from "effect"
 import { EventStore } from "causalog"
 import { DraftEventChain, Sequenced, sequencePosition } from "causalog/store"
 import { QuarantineStore, SyncInbox } from "causalog/internal"
+
+import { CLOCK_AHEAD } from "./Admission.js"
 
 import type { PersistedStorageError } from "causalog"
 import type { Position } from "causalog/store"
@@ -156,3 +162,45 @@ export const reject = (
 		yield* quarantine.release(eventId)
 		return { eventId, rejection: String((ids as Record<string, string>)["rejection"]) }
 	}).pipe(Effect.withSpan("causalog.quarantine.reject", { attributes: { "event.id": eventId } }))
+
+/**
+ * Accepts ({@link accept}) every event held for `ClockAhead` (TM02,
+ * `docs/architecture/threat-model.md` §5) whose claimed time (`occurredAt`) the
+ * hub's clock has passed, parents before children: one whose parent is still
+ * held waits for it (a parent held for another reason keeps it held until a
+ * hub command decides). Returns the ids accepted, in the order they joined the
+ * log.
+ */
+export const releaseDue = (): Effect.Effect<
+	ReadonlyArray<string>,
+	PersistedStorageError | ReplicatedEventRefused,
+	QuarantineStore | SyncInbox | Sequenced
+> =>
+	Effect.gen(function* () {
+		const quarantine = yield* QuarantineStore
+		const now = DateTime.toEpochMillis(yield* DateTime.now)
+		const released: Array<string> = []
+		let due = (yield* quarantine.list()).filter(
+			(entry) => entry.reason === CLOCK_AHEAD && DateTime.toEpochMillis(entry.event.occurredAt) <= now
+		)
+		// Each round accepts the due events whose parents left the quarantine; a
+		// round that accepts none ends it.
+		while (due.length > 0) {
+			const waiting: typeof due = []
+			for (const entry of due) {
+				const outcome = yield* accept(entry.event.id).pipe(
+					Effect.map(() => "accepted" as const),
+					Effect.catchTags({
+						ParentStillQuarantined: () => Effect.succeed("waiting" as const),
+						// Released meanwhile (a hub command, another pass): nothing to do.
+						QuarantinedEventNotFound: () => Effect.succeed("gone" as const),
+					})
+				)
+				if (outcome === "accepted") released.push(entry.event.id)
+				else if (outcome === "waiting") waiting.push(entry)
+			}
+			if (waiting.length === due.length) break
+			due = waiting
+		}
+		return released
+	}).pipe(Effect.withSpan("causalog.quarantine.release_due"))

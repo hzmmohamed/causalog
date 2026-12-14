@@ -431,7 +431,8 @@ describe("admission's budgets (DR-22)", () => {
 })
 
 // ============================================================================
-// On the wire: version 7 names the budget; version 6 reads what it always did
+// On the wire: the current version names the budget (version 6, which read what it always did, left the window
+// with version 8; its adapter, `beforeAdmission`, is checked below)
 // ============================================================================
 
 const rpcHub = (version?: number) =>
@@ -458,7 +459,7 @@ const deepChain = (courier: string, now: DateTime.Utc) =>
 	])
 
 describe("budget refusals and admission errors on the wire", () => {
-	it.layer(rpcHub())("version 7", (it) => {
+	it.layer(rpcHub())("the current version", (it) => {
 		it.effect("refuses a submission over a budget whole, with BatchTooLargeError naming it", () =>
 			Effect.gen(function* () {
 				const fleet = yield* seedFleet
@@ -479,25 +480,6 @@ describe("budget refusals and admission errors on the wire", () => {
 				const { results } = yield* client.SubmitBatch({ chains: [orphan], origin: "ana-phone" })
 				expect(results[0]?.error).toMatchObject({ _tag: "ParentUnavailable", backlinkKey: "shift" })
 				expect(results[0]?.verdicts.map((v) => [v.verdict, v.reason])).toEqual([["refused", "ParentUnavailable"]])
-			}).pipe(Effect.scoped)
-		)
-	})
-
-	it.layer(rpcHub(6))("version 6", (it) => {
-		it.effect("gets the budget refusal without the budget's fields, and a missing parent as MissingParentError", () =>
-			Effect.gen(function* () {
-				const fleet = yield* seedFleet
-				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-				const now = yield* DateTime.now
-				const error = yield* client
-					.SubmitBatch({ chains: [deepChain(fleet.ana, now)], origin: "ana-phone" })
-					.pipe(Effect.flip)
-				expect(error._tag).toBe("BatchTooLargeError")
-				expect(error).not.toHaveProperty("budget")
-
-				const orphan = chainOf("ana-phone", now, [() => ({ tag: "LocationPinged", payload: {}, backlinks: { shift: toWireEventId(hashEvent({ tag: "ShiftStarted", payload: { day: "y" }, occurredAt: now, backlinks: {} } as never)) } })])
-				const { results } = yield* client.SubmitBatch({ chains: [orphan], origin: "ana-phone" })
-				expect(results[0]?.error).toMatchObject({ _tag: "MissingParentError", backlinkKey: "shift" })
 			}).pipe(Effect.scoped)
 		)
 	})

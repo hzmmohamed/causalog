@@ -7,7 +7,7 @@
  * @internal
  * @module
  */
-import { Effect, Option } from "effect"
+import { Clock, Effect, Option } from "effect"
 
 import { Position, sequencePosition } from "./Position.js"
 
@@ -67,29 +67,26 @@ export const deviceLedgerOver = (records: DeviceRecords): DeviceLedger["Service"
 	const device = (origin: string) =>
 		records.read(origin).pipe(Effect.map((raw) => Option.map(Option.fromUndefinedOr(raw), (r) => decode(origin, r))))
 	/** Rewrites the device's record, or writes a new one at position 0. */
-	const update = (origin: string, change: (record: DeviceRecord) => DeviceRecord) =>
-		Effect.flatMap(device(origin), (held) =>
-			records.write(
+	const update = (origin: string, change: (record: DeviceRecord, now: number) => DeviceRecord) =>
+		Effect.gen(function* () {
+			const held = yield* device(origin)
+			// The hub's recorded time: its `Clock`, never the host's `Date` (threat-model §5).
+			const now = yield* Clock.currentTimeMillis
+			const record = Option.getOrElse(held, () => ({
 				origin,
-				encode(
-					change(
-						Option.getOrElse(held, () => ({
-							origin,
-							sequence: 0,
-							position: LEDGER_ORIGIN_POSITION,
-							acknowledgedAt: Date.now(),
-						}))
-					)
-				)
-			)
-		)
+				sequence: 0,
+				position: LEDGER_ORIGIN_POSITION,
+				acknowledgedAt: now,
+			}))
+			yield* records.write(origin, encode(change(record, now)))
+		})
 	return {
 		device,
 		acknowledge: (origin, { sequence, position }) =>
 			Effect.gen(function* () {
 				const held = yield* device(origin)
 				if (Option.isSome(held) && held.value.sequence >= sequence) return
-				yield* update(origin, (record) => ({ ...record, sequence, position, acknowledgedAt: Date.now() }))
+				yield* update(origin, (record, now) => ({ ...record, sequence, position, acknowledgedAt: now }))
 			}),
 		present: (origin, registry) =>
 			update(origin, (record) => ({

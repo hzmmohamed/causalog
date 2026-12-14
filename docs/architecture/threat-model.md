@@ -123,9 +123,11 @@ existing event that references it" branch is a command-time check (`blob-storage
   with a corrected time without becoming another event, and its descendants would be stranded. It is released
   into the folds when the hub's clock passes its claimed time, or when a hub command accepts it. Events far in the
   past are accepted (devices are offline for days) but flagged in `syncProgress` when older than the device's last
-  acknowledged sync.
+  acknowledged sync. Built in PR146 (TM02): `Sync.hub`'s `clockAhead` option, `Quarantine.releaseDue`, the
+  verdict's `flag` (`spec/sync-protocol.md` §5.3) and `SyncLaws.skewedClocks`.
 - **Skew and last-writer-wins.** A device with a fast clock wins every stamped upsert it touches. Folds that use
-  `occurredAt` as authority over other writers ("the latest status wins") are flagged by a lint; the
+  `occurredAt` as authority over other writers ("the latest status wins") are flagged by a lint
+  (`DomainLint.clockAuthority`: a `latest` or `first` over a tag of authoring class `"device"`); the
   documentation recommends deciding such state by a hub command.
 
 ## 6. Backups

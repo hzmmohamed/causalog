@@ -185,7 +185,9 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	/**
 	 * Record what became of sent events (`SyncOutcome`), in one transaction
 	 * with the hub token. `Synced` deletes the sidecar rows (the events
-	 * table itself is append-only and is never UPDATEd); `Refused` and
+	 * table itself is append-only and is never UPDATEd), or, with the hub's
+	 * flag, keeps them as verdict `Flagged` (never pending, counted under
+	 * `reasons` and as received, as every settled event here); `Refused` and
 	 * `Quarantined` set the verdict on sidecar rows that have none, so
 	 * they leave the pending events and stay counted. Local-only events
 	 * are left as they are.
@@ -198,7 +200,15 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 		return Effect.gen(function* () {
 			if (ids.length > 0) {
 				const localOnlyTags = [...localOnly]
-				yield* outcome._tag === "Synced"
+				yield* outcome._tag === "Synced" && outcome.flag !== undefined
+					? sql.unsafe(
+							`UPDATE ${quoteIdentifier(syncStatusTable)} s
+							 SET verdict = 'Flagged', reason = $3
+							 FROM ${quoteIdentifier(table)} e
+							 WHERE s.event_id = e.id AND s.event_id = ANY($1::text[]) AND NOT (e.tag = ANY($2::text[]))`,
+							[ids, localOnlyTags, outcome.flag]
+						).withoutTransform
+					: outcome._tag === "Synced"
 					? sql.unsafe(
 							`DELETE FROM ${quoteIdentifier(syncStatusTable)} s
 							 USING ${quoteIdentifier(table)} e
@@ -451,7 +461,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						       COUNT(s.event_id) FILTER (WHERE s.verdict IS NULL)::int AS pending,
 						       COUNT(s.event_id) FILTER (WHERE s.verdict = 'Refused')::int AS refused,
 						       COUNT(s.event_id) FILTER (WHERE s.verdict = 'Quarantined')::int AS quarantined,
-						       (COUNT(*) - COUNT(s.event_id))::int AS received,
+						       (COUNT(*) - COUNT(s.event_id) + COUNT(s.event_id) FILTER (WHERE s.verdict = 'Flagged'))::int AS received,
 						       (EXTRACT(EPOCH FROM MIN(CASE WHEN s.event_id IS NOT NULL AND s.verdict IS NULL THEN e.occurred_at END)) * 1000)::float8
 						         AS oldest_pending_at
 						FROM ${sql(table)} e
@@ -478,8 +488,8 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 				).pipe(Effect.map((reasons) => ({ rows, reasons })))
 			),
 			Effect.map(({ rows, reasons }) => {
-				const byTag = new Map<string, Array<{ outcome: "Refused" | "Quarantined"; reason: string; count: number }>>()
-				for (const r of reasons as ReadonlyArray<{ tag: string; outcome: "Refused" | "Quarantined"; reason: string; n: number }>) {
+				const byTag = new Map<string, Array<{ outcome: "Refused" | "Quarantined" | "Flagged"; reason: string; count: number }>>()
+				for (const r of reasons as ReadonlyArray<{ tag: string; outcome: "Refused" | "Quarantined" | "Flagged"; reason: string; n: number }>) {
 					const list = byTag.get(r.tag) ?? []
 					list.push({ outcome: r.outcome, reason: r.reason, count: Number(r.n) })
 					byTag.set(r.tag, list)

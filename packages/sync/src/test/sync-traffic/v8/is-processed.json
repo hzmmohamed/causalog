@@ -1,11 +1,11 @@
 {
-	"protocolVersion": 6,
-	"description": "The hub's history rewrites after the device's alias-map version: none on a hub that holds none (version 4)",
+	"protocolVersion": 8,
+	"description": "Removed in version 2: refused with ProtocolTooNew { maximum: 1 }; declared while version 5 is in the window",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "6"
+				"x-causalog-protocol": "8"
 			},
 			"request": {
 				"chains": [
@@ -80,35 +80,45 @@
 			}
 		},
 		{
-			"rpc": "FetchAliases",
+			"rpc": "IsProcessed",
 			"headers": {
-				"x-causalog-protocol": "6"
+				"x-causalog-protocol": "8"
 			},
 			"request": {
-				"after": 0
+				"chainId": "0190a000-0000-7000-8000-000000000001"
 			},
 			"response": {
-				"_tag": "Success",
-				"value": {
-					"version": 0,
-					"rewrites": []
-				}
+				"_tag": "Failure",
+				"cause": [
+					{
+						"_tag": "Fail",
+						"error": {
+							"_tag": "ProtocolTooNew",
+							"maximum": 1
+						}
+					}
+				]
 			}
 		},
 		{
-			"rpc": "FetchAliases",
+			"rpc": "IsProcessed",
 			"headers": {
-				"x-causalog-protocol": "6"
+				"x-causalog-protocol": "8"
 			},
 			"request": {
-				"after": 3
+				"chainId": "0190a000-0000-7000-8000-0000000000ff"
 			},
 			"response": {
-				"_tag": "Success",
-				"value": {
-					"version": 0,
-					"rewrites": []
-				}
+				"_tag": "Failure",
+				"cause": [
+					{
+						"_tag": "Fail",
+						"error": {
+							"_tag": "ProtocolTooNew",
+							"maximum": 1
+						}
+					}
+				]
 			}
 		}
 	]

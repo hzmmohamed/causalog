@@ -1354,6 +1354,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** M · **depends on** TM01, T29, T12 · **detail** [`architecture/threat-model.md`](../architecture/threat-model.md) §5
 - **Review round 2:** `ClockAhead` quarantines, never refuses (R2A-10, DR-23).
+- **Done in PR146** ([#189](https://github.com/hzmmohamed/causalog/pull/189)): a hub built with options (`Sync.hub`) quarantines an event claimed more than `clockAhead` (default 5 minutes, `false` for none) ahead of its `Clock` (`ClockAhead`), after the admission checks admitted it; an event backlinking one runs its own checks and is held with it. `Quarantine.releaseDue()` accepts them, parents first, once the clock passes; the hub runs it before every `SubmitBatch`. `SyncServerLive` (no options) has no window. Sync protocol 8 (window `[7, 8]`): an admitted verdict carries `flag: "older than last sync"` when claimed before the device's last acknowledged sync (the ledger's `acknowledgedAt`, now the hub's `Clock`); the device records it and every store's `syncProgress` counts it under `reasons` as `Flagged`. `SyncLaws.skewedClocks` (`@causalog/testing/sync`; memory and key-value) and `DomainLint.clockAuthority` (`latest`/`first` over a device-authored tag). Tests: `ClockAhead.test.ts` with the test clock. TM02 is done.
 
 #### SC01. The hub persists a chain in one transaction
 

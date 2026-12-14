@@ -120,6 +120,7 @@ interface EventNode {
 	readonly hubSeq?: number | undefined
 	/** Refused or quarantined by the hub (`SyncOutcome`), with its reason. */
 	readonly verdict?: "Refused" | "Quarantined" | undefined
+	/** The verdict's reason; on a synced event, the hub's flag on it, if any. */
 	readonly verdictReason?: string | undefined
 }
 
@@ -823,7 +824,8 @@ export const make = <Reg extends SealedEventRegistry>(
 						isSynced: true,
 						hubSeq: hubSeq ?? node.hubSeq,
 						verdict: undefined,
-						verdictReason: undefined,
+						// The hub's flag on an uploaded event, if any (`Flagged` in `syncProgress`).
+						verdictReason: outcome.flag,
 					}
 				if (node.isSynced) return undefined
 				return { ...node, verdict: outcome._tag, verdictReason: outcome.reason }
@@ -1266,7 +1268,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				Effect.tx(TxRef.get(stateRef)).pipe(
 					Effect.map((state) => {
 						const byTag = new Map<string, LocalTagStats>()
-						const verdicts = new Map<string, Array<{ outcome: "Refused" | "Quarantined"; reason: string }>>()
+						const verdicts = new Map<string, Array<{ outcome: "Refused" | "Quarantined" | "Flagged"; reason: string }>>()
 						for (const node of HashMap.values(state.byId)) {
 							const prev = byTag.get(node.tag) ?? {
 								tag: node.tag,
@@ -1294,6 +1296,10 @@ export const make = <Reg extends SealedEventRegistry>(
 							if (node.verdict !== undefined && (key === "refused" || key === "quarantined")) {
 								const list = verdicts.get(node.tag) ?? []
 								list.push({ outcome: node.verdict, reason: node.verdictReason ?? "" })
+								verdicts.set(node.tag, list)
+							} else if (key === "uploaded" && node.verdictReason !== undefined) {
+								const list = verdicts.get(node.tag) ?? []
+								list.push({ outcome: "Flagged", reason: node.verdictReason })
 								verdicts.set(node.tag, list)
 							}
 							const occurredAt = DateTime.toEpochMillis(node.occurredAt)

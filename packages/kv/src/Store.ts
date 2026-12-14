@@ -92,7 +92,7 @@ import { runKvMigrations } from "./Migrations.js"
 import { elapsedMs, resolveCallLabel } from "./Metrics.js"
 import type { KvStoreMetric, KvStoreOp } from "./Metrics.js"
 import type { KvStoreOptions } from "./Options.js"
-import { pendingNodes, syncProgressOf } from "./SyncState.js"
+import { pendingNodes, syncProgressOf, unsyncedVerdict } from "./SyncState.js"
 import type { SyncStateContext, Verdict } from "./SyncState.js"
 
 type EventStoreService = Context.Service.Shape<typeof EventStore>
@@ -785,7 +785,7 @@ export const make = <Reg extends SealedEventRegistry>(
 						found.map((node) => ({
 							id: node.id,
 							tag: node.tag,
-							pending: isPending({ ...node, verdict: verdicts.get(node.id)?.outcome ?? null }, localOnly),
+							pending: isPending({ ...node, verdict: unsyncedVerdict(verdicts.get(node.id)) }, localOnly),
 							aboveWatermark: aboveBackupWatermark(node, localOnly, watermark),
 							backlinks: Object.values(node.backlinks),
 						})),
@@ -1021,10 +1021,16 @@ export const make = <Reg extends SealedEventRegistry>(
 						outcome._tag === "Synced" ? held.map((node) => ({ ...node, isSynced: true, hubSeq })) : []
 					const verdict: Verdict | undefined =
 						outcome._tag === "Synced" ? undefined : { outcome: outcome._tag, reason: outcome.reason }
+					// The hub's flag on the synced events, kept as a `Flagged` verdict mark.
+					const flag: Verdict | undefined =
+						outcome._tag === "Synced" && outcome.flag !== undefined
+							? { outcome: "Flagged", reason: outcome.flag }
+							: undefined
 					const entries: Array<KeyValueEntry> =
 						verdict === undefined
 							? synced.map((node) => [keys.synced(node.id), encodeSyncedMark(hubSeq)])
 							: held.map((node) => [keys.verdict(node.id), JSON.stringify(verdict)])
+					if (flag !== undefined) for (const node of synced) entries.push([keys.verdict(node.id), JSON.stringify(flag)])
 					/** What the index and the verdicts learn once entry `i` is written. */
 					const apply = (i: number) => {
 						const node = held[i]!
@@ -1050,9 +1056,11 @@ export const make = <Reg extends SealedEventRegistry>(
 							)
 						}
 					}
-					// A synced event's verdict mark, if any, is now outranked: drop it.
+					if (flag !== undefined) for (const node of synced) verdicts.set(node.id, flag)
+					// A synced event's verdict mark, if any, is now outranked: drop it
+					// (a flagged one's was just replaced by its flag).
 					for (const node of synced) {
-						if (!verdicts.has(node.id)) continue
+						if (flag !== undefined || !verdicts.has(node.id)) continue
 						yield* backing("dropping a verdict mark", () => kv.delete(keys.verdict(node.id)))
 						verdicts.delete(node.id)
 					}

@@ -25,6 +25,9 @@
  * - `verdict:<id>` (layout 3): the event, authored here and unsynced, was
  *   refused or quarantined by the hub: `{ outcome, reason }` as JSON
  *   (`SyncOutcome`). It is no longer pending; a `synced:` mark outranks it.
+ *   Beside a `synced:` mark, `{ outcome: "Flagged", reason }`: the hub's
+ *   flag on the uploaded event (TM02), counted under `syncProgress`'s
+ *   `reasons` only. A store of an older layout reads it as outranked.
  * - `device:<origin>`: the hub's ledger record of a device (SEC04), as JSON.
  * - `quarantine:<id>`: an event the hub's admission quarantined (SEC02), with
  *   its reason, origin and receipt, as JSON; not an `event:` key, so no read

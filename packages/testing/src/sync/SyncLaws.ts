@@ -8,6 +8,12 @@
  *   every event kept on both; the device keeps what it cannot decode, and
  *   decodes it once its registry updates; a tag n+1 deprecates, written by
  *   the device before it knew, is accepted (rule 4).
+ * - {@link skewedClocks} (TM02, `docs/architecture/threat-model.md` §5): three
+ *   devices, one clock correct, one 10 minutes fast, one a day slow, write in
+ *   turn; no event is refused, every event is eventually admitted, no admitted
+ *   event is ever claimed more than the hub's window ahead of its clock (a fast
+ *   clock cannot win early), and once released the fold by `(occurredAt, id)`
+ *   equals the fold with correct clocks.
  *
  * This entry (`@causalog/testing/sync`) is the only one of the package that
  * imports `@causalog/sync`, an optional peer: the suite and the other laws
@@ -16,11 +22,12 @@
  * @module
  */
 import { Actor, EventStore, Filter, Registry } from "causalog"
-import { EventIdSchema, makeLineageEventFilter } from "causalog/store"
+import { DeviceClock, DraftEventChain, EventIdSchema, makeLineageEventFilter } from "causalog/store"
 import { SyncProtocol } from "@causalog/sync"
-import { Admission, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
+import { Admission, Quarantine, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
 import { PushScheduler, ReplicationStream, Replicator, SyncClient } from "@causalog/sync/device"
-import { Context, DateTime, Effect, Layer, Stream } from "effect"
+import { Context, DateTime, Duration, Effect, Layer, Schema as S, Stream } from "effect"
+import { TestClock } from "effect/testing"
 
 import { Hub, SyncInbox, SyncQueue } from "../internal/coreSource.js"
 import type { SealedEventRegistry } from "causalog/store"
@@ -94,10 +101,10 @@ export interface ReplicaEvolutionCoverage {
 const ORIGIN = "device-under-law"
 
 /** The device's caller, as the hub's authentication would give it. */
-const caller = { actor: Actor.test(undefined, { principals: { account: ORIGIN } }) as Actor.Value }
+const deviceCaller = { actor: Actor.test(undefined, { principals: { account: ORIGIN } }) as Actor.Value }
 
 /** The `Hub` port over a `SyncServer` in the same process: no sockets, no RPC; the device's batches are `origin`'s. */
-const inProcess = (server: SyncServer.SyncServerService, origin: string) =>
+const inProcess = (server: SyncServer.SyncServerService, origin: string, caller = deviceCaller) =>
 	Hub.of({
 		handshake: ({ protocolVersion, registry, origin: presenting }) =>
 			Effect.gen(function* () {
@@ -341,4 +348,233 @@ export const evolutionAcrossReplicas = <R>(
 			} satisfies ReplicaEvolutionCoverage
 		})
 	)
+}
+
+// ============================================================================
+// Skewed clocks (TM02)
+// ============================================================================
+
+/**
+ * The registry {@link skewedClocks} writes: notes by a device (`writer`) with
+ * their write's index (`n`), each a `NoteOpened` or a `NoteContinued`, which
+ * backlinks the last note the same device opened.
+ */
+export const skewedClocksRegistry = Registry.define({
+	Notes: {
+		NoteOpened: { payload: { writer: S.String, n: S.Number }, oneFactPer: "occurrence", authoring: "device" },
+		NoteContinued: {
+			payload: { writer: S.String, n: S.Number },
+			backlinks: { thread: "NoteOpened" },
+			oneFactPer: "occurrence",
+			authoring: "device",
+		},
+	},
+})
+
+/** The three devices of {@link skewedClocks}, by their clocks. */
+export type SkewedDevice = "correct" | "fast" | "slow"
+
+/** One write of {@link skewedClocks}: which device writes, and whether it continues the last note it opened. */
+export interface SkewedWrite {
+	readonly device: SkewedDevice
+	readonly follows: boolean
+}
+
+/** The two sides of {@link skewedClocks}: the hub's store, and a new device's storage per call. */
+export interface SkewedSides<R = never> {
+	readonly hub: HubStoreLayer<R>
+	readonly device: () => DeviceStorage<R>
+}
+
+/** What {@link skewedClocks} covered for one list of writes. */
+export interface SkewedClocksCoverage {
+	readonly written: number
+	/** Events the hub quarantined for `ClockAhead` when they were pushed. */
+	readonly heldForClockAhead: number
+	/** Notes that continued one the hub held for `ClockAhead` when they were pushed. */
+	readonly continuedHeld: number
+}
+
+/** The hub's `ClockAhead` window the law runs with: DR-23's 5 minutes. */
+const WINDOW = Duration.minutes(5)
+
+/** The devices' clock offsets: correct, 10 minutes fast, a day slow. */
+const OFFSETS: Readonly<Record<SkewedDevice, Duration.Duration>> = {
+	correct: Duration.zero,
+	fast: Duration.minutes(10),
+	slow: Duration.negate(Duration.days(1)),
+}
+
+/**
+ * Hub time between two writes: more than the fast and the slow clocks lie
+ * apart (a day and 10 minutes), so that correct clocks and skewed ones order
+ * the writes alike, and the fold with correct clocks is the order of writing.
+ */
+const STEP = Duration.sum(Duration.days(1), Duration.hours(1))
+
+/** Where the hub's clock starts. */
+const START = DateTime.makeUnsafe("2026-06-01T00:00:00.000Z")
+
+/**
+ * Three devices, one with a correct clock, one 10 minutes fast, one a day slow
+ * (each a `DeviceClock` offset over the test clock), write `writes` in turn
+ * against a hub on `Sync.hub` (its `ClockAhead` window the default, 5
+ * minutes), each pushing its write at once; the hub's clock moves on by a day
+ * and an hour between writes.
+ *
+ * 1. **None is refused**: every push settles every event `admitted` or
+ *    `quarantined`.
+ * 2. **A fast clock cannot win early**: after every push, every event in the
+ *    hub's log is claimed at most the window ahead of the hub's clock (the
+ *    fast device's notes are held for `ClockAhead`, and an event backlinking
+ *    one is held with it).
+ * 3. **Every event is eventually admitted**: with the hub's clock past every
+ *    claimed time, its next batch releases them all; its quarantine is empty
+ *    and its log holds every note written, none twice.
+ * 4. **The fold equals the fold with correct clocks**: the hub's notes in
+ *    `(occurredAt, id)` order are the writes in the order they were written
+ *    (where correct clocks would put them, `STEP` apart), whatever order the
+ *    released notes joined the log in.
+ *
+ * The law runs on its own test clock and registry ({@link skewedClocksRegistry}).
+ * Fails with a {@link StoreLawViolation} (law `"skewedClocks"`) naming the
+ * step; returns what it covered.
+ */
+export const skewedClocks = <R>(
+	sides: SkewedSides<R>,
+	writes: ReadonlyArray<SkewedWrite>,
+	options: {
+		/** The hub's `clockAhead` option (default the law's window, 5 minutes): to show the law catches a hub without it. */
+		readonly clockAhead?: SyncServer.ClockAheadOption
+	} = {}
+): Effect.Effect<SkewedClocksCoverage, StoreLawViolation, R> => {
+	const registry = skewedClocksRegistry
+	const violation = (message: string) => new StoreLawViolation({ law: "skewedClocks", message })
+	const notes = [
+		makeLineageEventFilter(registry, "NoteOpened", { lineage: {} }),
+		makeLineageEventFilter(registry, "NoteContinued", { lineage: {} }),
+	]
+
+	/** The hub's notes, as stored: id, claimed time, writer and index. */
+	const hubNotes = Effect.gen(function* () {
+		const store = yield* EventStore
+		const nodes = (yield* Effect.forEach(notes, (filter) => store.query(filter).pipe(Effect.flatMap(Stream.runCollect)))).flatMap(
+			(chunk) => Array.from(chunk)
+		)
+		return nodes.map((node) => ({
+			id: String(node.id),
+			occurredAt: DateTime.toEpochMillis(node.occurredAt),
+			...(node.payload as { readonly writer: string; readonly n: number }),
+		}))
+	})
+
+	return Effect.scoped(
+		Effect.gen(function* () {
+			yield* TestClock.setTime(DateTime.toEpochMillis(START))
+			const hubContext = yield* Layer.build(
+				Layer.fresh(
+					Sync.hub({
+						admit: Admission.make<Actor.Value>(registry, { standing: () => Effect.succeed(Admission.everything) }),
+						receive: Admission.receiveAll,
+						backupSafe: SyncServer.backupSafeAtHead,
+						clockAhead: options.clockAhead ?? WINDOW,
+					})
+				).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(sides.hub(registry)))))
+			)
+			const server = Context.get(hubContext, SyncServer.SyncServer)
+			const onHub = <A, E>(effect: Effect.Effect<A, E, Sync.HubStore>) =>
+				Effect.provide(effect, hubContext).pipe(
+					Effect.mapError((e) => violation(`reading the hub failed: ${describeFailure(e)}`))
+				)
+
+			// Each device: its storage, its hub port (its own origin and caller) and its clock.
+			const devices = new Map<SkewedDevice, Context.Context<DeviceStore | Hub | PushScheduler.PushScheduler>>()
+			for (const name of ["correct", "fast", "slow"] as const) {
+				const origin = `device-${name}`
+				const caller = { actor: Actor.test(undefined, { principals: { account: origin } }) as Actor.Value }
+				const port = Layer.succeed(Hub, inProcess(server, origin, caller))
+				devices.set(
+					name,
+					yield* Layer.build(
+						Layer.mergeAll(port, PushScheduler.PushSchedulerLive(origin)).pipe(
+							Layer.provideMerge(Layer.orDie(Layer.fresh(sides.device().open(registry))))
+						)
+					)
+				)
+			}
+
+			/** Each device's last opened note, and whether the hub held it when it was pushed. */
+			const opened = new Map<SkewedDevice, { readonly id: string; readonly held: boolean }>()
+			const written: Array<string> = []
+			let heldForClockAhead = 0
+			let continuedHeld = 0
+			for (const [n, write] of writes.entries()) {
+				const writer = devices.get(write.device)!
+				yield* TestClock.setTime(DateTime.toEpochMillis(START) + n * Duration.toMillis(STEP))
+				const thread = write.follows ? opened.get(write.device) : undefined
+
+				// The device writes on its own clock.
+				const { ids } = yield* Effect.flatMap(EventStore, (store) =>
+					store.append(
+						DraftEventChain.create(registry).add("note", {
+							tag: thread === undefined ? "NoteOpened" : "NoteContinued",
+							payload: { writer: write.device, n },
+							backlinks: thread === undefined ? {} : { thread: thread.id },
+						} as never)
+					)
+				).pipe(
+					Effect.provide(DeviceClock.layer({ offset: OFFSETS[write.device] })),
+					Effect.provide(writer),
+					Effect.mapError((e) => violation(`write ${n} (${write.device}) could not be appended: ${describeFailure(e)}`))
+				)
+				const id = String((ids as Record<string, string>)["note"])
+				written.push(id)
+
+				// It pushes at once: every event admitted or quarantined, none refused.
+				const cycle = yield* SyncClient.pushOnce({ batchSize: 16, maxEventsPerBatch: 256 }).pipe(Effect.provide(writer))
+				if (cycle._tag !== "Sent") return yield* violation(`write ${n} (${write.device}): the push ended ${JSON.stringify(cycle)}`)
+				if (cycle.refused > 0) return yield* violation(`write ${n} (${write.device}): the hub refused ${cycle.refused} event(s)`)
+				heldForClockAhead += cycle.quarantined
+				if (thread === undefined) opened.set(write.device, { id, held: cycle.quarantined > 0 })
+				else if (thread.held) continuedHeld += 1
+
+				// No admitted event is claimed more than the window ahead of the hub's clock.
+				const now = DateTime.toEpochMillis(yield* DateTime.now)
+				const early = (yield* onHub(hubNotes)).filter((note) => note.occurredAt > now + Duration.toMillis(WINDOW))
+				if (early.length > 0) {
+					return yield* violation(
+						`after write ${n}, the hub's log holds notes claimed more than ${Duration.format(WINDOW)} ahead of its clock: ${JSON.stringify(early)}`
+					)
+				}
+			}
+
+			// The hub's clock passes every claimed time; its next batch releases them.
+			yield* TestClock.setTime(DateTime.toEpochMillis(START) + writes.length * Duration.toMillis(STEP))
+			yield* server.processBatch({ chains: [], origin: "device-correct" }, deviceCaller)
+			const held = yield* onHub(Quarantine.list())
+			if (held.length > 0) {
+				return yield* violation(
+					`with the hub's clock past every claimed time, its quarantine still holds ${JSON.stringify(held.map((h) => [h.event.id, h.reason]))}`
+				)
+			}
+
+			const stored = yield* onHub(hubNotes)
+			const ids = new Set(stored.map((note) => note.id))
+			if (stored.length !== writes.length || ids.size !== writes.length || !written.every((id) => ids.has(id))) {
+				return yield* violation(`the hub's log holds ${stored.length} notes (${ids.size} distinct), of ${writes.length} written`)
+			}
+
+			// The fold by (occurredAt, id), against the order of writing.
+			const folded = [...stored]
+				.sort((a, b) => a.occurredAt - b.occurredAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+				.map((note) => `${note.writer}#${note.n}`)
+			const correct = writes.map((write, n) => `${write.device}#${n}`)
+			if (folded.join(",") !== correct.join(",")) {
+				return yield* violation(
+					`the fold by (occurredAt, id) is ${JSON.stringify(folded)}; with correct clocks it is ${JSON.stringify(correct)}`
+				)
+			}
+			return { written: writes.length, heldForClockAhead, continuedHeld } satisfies SkewedClocksCoverage
+		})
+	).pipe(Effect.provide(TestClock.layer()))
 }

@@ -13,9 +13,15 @@
  *     Lending -> Catalog: BookLoaned.book -> BookAdded
  *
  * Blank lines and lines starting with `#` are ignored.
+ *
+ * Beside the map, {@link clockAuthority} flags folds that let the claimed time
+ * (`occurredAt`) decide between the devices writing a tag
+ * (`docs/architecture/threat-model.md` §5).
  */
 import { cyclesOf, domainMap, type DomainLink, type DomainMap, type DomainMapOptions } from "./DomainMap.js"
+import { authoringOf } from "./EventRegistry.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 
 /** The baseline line of a link. */
 export const baselineLine = (link: DomainLink): string =>
@@ -247,4 +253,88 @@ export const expectDomainMap = async (
 		)
 	}
 	return map
+}
+
+// ============================================================================
+// Claimed time as authority (TM02)
+// ============================================================================
+
+/**
+ * A fold whose answer the claimed time decides between writers: a `latest` or
+ * `first` reducer over a tag devices author (authoring class `"device"`). The
+ * event with the greatest (or least) `(occurredAt, id)` wins, so a device whose
+ * clock runs fast wins every `latest` it touches, and one that runs slow every
+ * `first` (`docs/architecture/threat-model.md` §5, "Skew and
+ * last-writer-wins").
+ */
+export interface ClockAuthority {
+	readonly _tag: "ClockAuthority"
+	/** The fold's name, as given to {@link clockAuthority}. */
+	readonly fold: string
+	/** Where in the fold the reducer sits: its fields' names, joined by `.`; `""` for the whole fold. */
+	readonly path: string
+	readonly reducer: "Latest" | "First"
+	readonly tag: string
+	readonly message: string
+}
+
+/** A fold as {@link clockAuthority} takes it: its spec, or anything carrying one (a reducer). */
+export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
+
+/**
+ * The folds of `folds` (by name: a query's, a rule's or a model's) that let
+ * the claimed time decide between the devices writing a tag (a
+ * {@link ClockAuthority} each), in name then path order. `allow` lists the
+ * ones accepted by review, as `fold` or `fold.path`. State that devices
+ * contend for is better decided by a hub command, which the hub's recorded
+ * time orders.
+ *
+ *     DomainLint.clockAuthority(registry, { courierOf: q.fold })
+ */
+export const clockAuthority = (
+	registry: SealedEventRegistry,
+	folds: Readonly<Record<string, FoldLike>>,
+	options: { readonly allow?: ReadonlyArray<string> } = {}
+): ReadonlyArray<ClockAuthority> => {
+	const allowed = new Set(options.allow ?? [])
+	const findings: Array<ClockAuthority> = []
+	const visit = (fold: string, path: ReadonlyArray<string>, spec: ReducerSpec): void => {
+		switch (spec._tag) {
+			case "All":
+				for (const [name, field] of Object.entries(spec.fields)) visit(fold, [...path, name], field)
+				return
+			case "GroupBy":
+				visit(fold, path, spec.inner)
+				return
+			case "Latest":
+			case "First": {
+				if (registry.events[spec.tag] === undefined || authoringOf(registry, spec.tag) !== "device") return
+				const at = path.join(".")
+				const name = at === "" ? fold : `${fold}.${at}`
+				if (allowed.has(fold) || allowed.has(name)) return
+				const wins = spec._tag === "Latest" ? "fast" : "slow"
+				findings.push({
+					_tag: "ClockAuthority",
+					fold,
+					path: at,
+					reducer: spec._tag,
+					tag: spec.tag,
+					message:
+						`${name}: ${spec._tag === "Latest" ? "latest" : "first"}("${spec.tag}", "${spec.select}") lets the claimed time ` +
+						`(occurredAt) decide between the devices that write ${spec.tag}: a device whose clock runs ${wins} wins it ` +
+						`(threat-model §5). Decide it by a hub command, or allow "${name}" once reviewed.`,
+				})
+				return
+			}
+			default:
+				return
+		}
+	}
+	for (const fold of Object.keys(folds).sort()) {
+		const given = folds[fold]!
+		// A reducer (a fold) carries its spec; a spec is its own.
+		const spec: FoldSpec = "spec" in given ? given.spec : given
+		if (spec._tag !== "List") visit(fold, [], spec)
+	}
+	return findings
 }

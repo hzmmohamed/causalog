@@ -169,6 +169,8 @@ export const quarantineHubContract = (name: string, options: QuarantineHubContra
 				}),
 				receive: Admission.receiveAll,
 				backupSafe: backupSafeAtHead,
+				// The test clock starts at 1970: every event here is claimed decades ahead (ClockAhead has its own tests).
+				clockAhead: false,
 			})
 		).pipe(Layer.provideMerge(options.store(quarantineRegistry)))
 

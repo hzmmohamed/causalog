@@ -1,7 +1,7 @@
-# Sync protocol, version 7
+# Sync protocol, version 8
 
-**Status:** normative, 2026-12-14 (todos SP01, T12, T44b, RW02, T51, I05 and SEC02, decisions DR-21, DR-22, DR-24, DR-25,
-DR-26 and DR-27,
+**Status:** normative, 2026-12-14 (todos SP01, T12, T44b, RW02, T51, I05, SEC02 and TM02, decisions DR-21, DR-22, DR-23, DR-24,
+DR-25, DR-26 and DR-27,
 `docs/architecture/evolution.md` §3 and §5). Version 1 was the wire as it was when this document was first
 written; version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes
 `IsProcessed` and `DuplicateChainError`; version 3 (T44b, PR132) renames `deviceId` to `origin` (DR-25); version 4
@@ -9,8 +9,10 @@ written; version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains
 and `FetchAliases` serves it (section 15); version 5 (T51, PR142) adds the hub's backup-safe watermark to
 `Handshake` and `SubmitBatch` answers (section 5.1); version 6 (I05, PR138) adds admission's `AuthorMismatch` and
 `AuthoringClassRefused` chain errors (section 9.2); version 7 (SEC02, PR145) adds admission's `ParentUnavailable` and
-`PathAgreementFailed` chain errors and names the budget a refused batch is over (section 5.2). A hub answers
-versions 6 and 7 (section 3); what version 6 differs in is in section 13. Versions 1 to 5 have left the window;
+`PathAgreementFailed` chain errors and names the budget a refused batch is over (section 5.2); version 8 (TM02,
+PR146) adds the hub's flag on an admitted event claimed before the device's last sync, beside the `ClockAhead`
+quarantine (section 5.3). A hub answers versions 7 and 8 (section 3); what version 7 differs in is in section 13.
+Versions 1 to 6 have left the window;
 version 1's known defects stay in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
@@ -73,10 +75,10 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **7**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+- The protocol version of this document is **8**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 7 the window is `[6, 7]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 8 the window is `[7, 8]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -215,7 +217,7 @@ A **result**:
 | Member | Value |
 |---|---|
 | `chainId` | the chain's id, as sent |
-| `verdicts` | an array of `{ "eventId", "verdict", "reason"? }`, one per event of the chain the hub decided on: `verdict` is `"admitted"` (stored, or already held), `"quarantined"` (held apart and not served) or `"refused"` (not stored); `reason` an optional string |
+| `verdicts` | an array of `{ "eventId", "verdict", "reason"?, "flag"? }`, one per event of the chain the hub decided on: `verdict` is `"admitted"` (stored, or already held), `"quarantined"` (held apart and not served) or `"refused"` (not stored); `reason` an optional string; `flag` (version 8), on an admitted event only, the hub's flag on it: `"older than last sync"` (section 5.3) |
 | `token` | optional: the **hub commit token** `{ "position": <string> }`, present when events were admitted: the hub store's position after them, opaque to the device. The device keeps it for those events in place of its local one |
 | `error` | optional: the chain error (section 9.2) when the chain was not stored, or, beside the verdicts, the first refusal's error when some of its events were refused |
 
@@ -279,7 +281,8 @@ since 2 read every verdict, `quarantined` included, so this needed no new versio
    of the device's last acknowledged position (quarantined otherwise, SEC04, and answered as `ParentUnavailable`);
    the write relation the tag declares (`authoring: { device: { relation, at } }`) must hold for the caller at the
    event its backlink `at` names, as of that position, unless that event is in the batch (quarantined otherwise);
-   then the application's admission checks. Descendants follow (above). The
+   then the application's admission checks; then, on an event those admitted, `ClockAhead` (section 5.3).
+   Descendants follow (above). The
    admitted events are stored, of a tag the backlink allows (`BacklinkTagMismatchError`), the quarantined ones
    held apart, and the chain is answered with its verdicts; a chain whose every event is refused fails with the
    first refusal's error. A failure to read or write the hub's store (including while checking a
@@ -338,14 +341,35 @@ event none settles is `admitted`. Whole-batch refusals (budgets, section 5 step 
 | Standing on every backlink to an event the hub held, as of the device's last acknowledged position | `refused` to the device, **quarantined** on the hub (`threat-model.md` §4 row 19) | `ParentUnavailable` | `ParentUnavailable` |
 | Write relation at its anchor, as of that position | `quarantined` | `write relation <name> does not hold for the author at <key> <anchor> of <id> as of <position>`, or `… its anchor backlink <key> is not set` | — |
 | The application's own checks | as they decide | theirs | theirs |
+| `ClockAhead` (section 5.3), on an event the checks admitted: claimed more than the hub's window ahead of its clock, or backlinking an event held for it | `quarantined` | `ClockAhead` | — |
 | A parent in the submission was refused | `refused` | the parent's | the parent's, or `ChainValidationError` naming the parent in another chain |
 | A parent in the submission was quarantined | `quarantined` (answered as the parent was) | `parent <id> is quarantined` | as the parent's answer |
+| A parent (in the submission or held) was quarantined for `ClockAhead` | not followed: its own checks run, then `ClockAhead` as above | — | — |
 
 A backlink to an event outside the author's standing gets exactly the answer a backlink to a missing event gets,
 so admission is no existence oracle: the hub holds the first in its quarantine (its reason starts
 `ParentUnavailable:` and names the backlink) and does not store the second. A revocation recorded after the
 device's last acknowledged position does not count against what it recorded before (catalogue item AC32).
 `ClockAhead` (PR146), signatures (0.4) and sidecars (0.4) are later rows.
+
+### 5.3 Recorded time, `ClockAhead` and the flag (version 8, TM02)
+
+An event's `occurredAt` is its **claimed time** (the writer's clock, hashed); the hub's **recorded time** is its own
+clock when it stored the event (`persistedAt`), never hashed (`architecture/threat-model.md` §5).
+
+- **`ClockAhead`.** An event the admission checks admitted whose claimed time is more than the hub's window
+  (default 5 minutes; `Sync.hub`'s `clockAhead` option, `false` for none) ahead of the hub's clock is
+  **quarantined**, `reason` `"ClockAhead"`, never refused: `occurredAt` is in the id, so a refused event could
+  never be sent again with a corrected time. An event backlinking one held for `ClockAhead` is not a follower: its
+  own checks run, and if they admit it, it is held for `ClockAhead` too. The hub **releases** them, parents first,
+  once its clock passes their claimed time (before each `SubmitBatch` it judges, or from a fiber of the host's):
+  each is stored as `accept` stores it, at the hub's position of release. A hub command may accept one earlier.
+  The device recorded the event `Quarantined` (`ClockAhead`) and does not send it again; it learns of the release
+  by pulling it. The quarantine itself needs no new version: hubs of every version since 2 could answer it.
+- **The flag.** An event far in the past is admitted (devices are offline for days), but an admitted event whose
+  claimed time is older than the hub's recorded time of the device's last acknowledged sync carries
+  `flag: "older than last sync"` (version 8). The device records it `Synced` with the flag and counts it in its
+  sync progress (`reasons`, outcome `Flagged`).
 
 ## 6. `FetchEvent`
 
@@ -389,8 +413,8 @@ An empty `filters`, a cursor that is not one of this hub's positions, or a faili
 
 Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. Version 1 has
 left the window, so a hub answers every `IsProcessed` request it lets through with `ProtocolTooNew { maximum: 1 }`
-(the RPC ended at version 1). The RPC stays declared while version 6 is in the window (version 6's recorded
-traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 6
+(the RPC ended at version 1). The RPC stays declared while version 7 is in the window (version 7's recorded
+traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 7
 leaves.
 
 ## 9. Errors
@@ -481,21 +505,20 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 5 | 2026-12-14 | PR142 (T51) | The backup-safe watermark: `Handshake` answers `backupSafe`; `SubmitBatch` answers `hubInstance` and `backupSafe` (section 5.1); `hubInstance` is the hub store's instance id by default, so a restore changes it. Version 3 leaves the window; `IsProcessed` stays declared while version 4 is in it |
 | 6 | 2026-12-14 | PR138 (I05) | `AuthorMismatch` and `AuthoringClassRefused` join the chain errors (section 9.2): admission refuses an event whose actor backlink is not the caller, or whose tag is of authoring class `"hub"` (section 5). Version 4 leaves the window; `IsProcessed` stays declared while version 5 is in it |
 | 7 | 2026-12-14 | PR145 (SEC02) | Admission's checks and budgets (section 5.2): `ParentUnavailable` (for `MissingParentError`, and for a backlink outside the standing, which the hub quarantines) and `PathAgreementFailed` join the chain errors; the write relation's quarantine; `BatchTooLargeError` names the budget (`budget`, `limit`, `count`): events a chain, depth inside a chain, parked events, bytes (the hub's default 8 MiB). Version 5 leaves the window; `IsProcessed` stays declared while version 6 is in it |
+| 8 | 2026-12-14 | PR146 (TM02) | `ClockAhead` quarantines an event claimed ahead of the hub's clock and releases it when the clock passes (section 5.3); an admitted event's verdict may carry `flag: "older than last sync"`. Version 6 leaves the window; `IsProcessed` stays declared while version 7 is in it |
 
-## 13. Version 6, as a version 7 hub answers it
+## 13. Version 7, as a version 8 hub answers it
 
-A hub of version 7 answers a request whose version is 6 (header, or handshake body) as version 6 says; its
-processing is the same.
+A hub of version 8 answers a request whose version is 7 (header, or handshake body) as version 7 says; its
+processing is the same (a version 7 device's events are quarantined for `ClockAhead` and released alike).
 
-- **`SubmitBatch`**: the request is the same in both versions. In the answer, a chain refused with
-  `ParentUnavailable` (version 7's) carries `MissingParentError { chainId, eventId, backlinkKey,
-  missingParentId }` instead (the `parentId` as `missingParentId`), and one refused with `PathAgreementFailed` a
-  final `SyncPersistenceError` (`retryable: false`, its `message` naming the error); the verdicts are the same in
-  both versions (the `reason` is a string). A `BatchTooLargeError` carries no `budget`, `limit` or `count`.
+- **`SubmitBatch`**: the request is the same in both versions. In the answer, the verdicts carry no `flag`.
 - **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }` (section 8).
 - **`Handshake`**, **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
 
-Version 5 left the window with version 7: a hub refuses it with `ProtocolTooOld { minimum: 6 }`.
+Version 6 left the window with version 8: a hub refuses it with `ProtocolTooOld { minimum: 7 }`. Its adapter
+(`ParentUnavailable` as `MissingParentError`, `PathAgreementFailed` as `SyncPersistenceError`, a
+`BatchTooLargeError` without the budget's fields) stays in the code until it is removed.
 
 ## 14. Hosts
 

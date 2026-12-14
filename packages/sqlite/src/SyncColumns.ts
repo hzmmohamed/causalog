@@ -158,8 +158,8 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 
 	/**
 	 * Record what became of sent events (`SyncOutcome`), in one transaction
-	 * with the hub token: `Synced` sets `is_synced` and clears a verdict,
-	 * `Refused` and `Quarantined` set `sync_verdict` on events still
+	 * with the hub token: `Synced` sets `is_synced`, clears a verdict and
+	 * keeps the hub's flag, if any, in `sync_reason` (`Flagged`), `Refused` and `Quarantined` set `sync_verdict` on events still
 	 * unsynced. Received and local-only events are left as they are.
 	 */
 	const recordSyncOutcome = (
@@ -172,8 +172,12 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 			const [set, setParams, guard] =
 				outcome._tag === "Synced"
 					? hubSeq === undefined
-						? ["is_synced = 1, sync_verdict = NULL, sync_reason = NULL", [], "is_replicated = 0"]
-						: ["is_synced = 1, sync_verdict = NULL, sync_reason = NULL, hub_seq = ?", [hubSeq], "is_replicated = 0"]
+						? ["is_synced = 1, sync_verdict = NULL, sync_reason = ?", [outcome.flag ?? null], "is_replicated = 0"]
+						: [
+								"is_synced = 1, sync_verdict = NULL, sync_reason = ?, hub_seq = ?",
+								[outcome.flag ?? null, hubSeq],
+								"is_replicated = 0",
+							]
 					: ["sync_verdict = ?, sync_reason = ?", [outcome._tag, outcome.reason], PENDING_SQL]
 			yield* byIdChunks([...new Set(eventIds)], setParams.length + isLocalOnly.params.length, (chunk) =>
 				sql.unsafe(
@@ -483,17 +487,20 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 				Effect.flatMap((rows) =>
 					sql
 						.unsafe(
-							`SELECT tag, sync_verdict AS outcome, COALESCE(sync_reason, '') AS reason, COUNT(*) AS n
+							// Refusals and quarantines of unsynced events, and the hub's flags on synced ones.
+							`SELECT tag, CASE WHEN is_synced = 1 THEN 'Flagged' ELSE sync_verdict END AS outcome,
+							        COALESCE(sync_reason, '') AS reason, COUNT(*) AS n
 							 FROM ${table}
-							 WHERE is_replicated = 0 AND is_synced = 0 AND sync_verdict IS NOT NULL AND NOT ${isLocalOnly.sql}
-							 GROUP BY tag, sync_verdict, sync_reason`,
+							 WHERE is_replicated = 0 AND NOT ${isLocalOnly.sql}
+							   AND ((is_synced = 0 AND sync_verdict IS NOT NULL) OR (is_synced = 1 AND sync_reason IS NOT NULL))
+							 GROUP BY tag, outcome, sync_reason`,
 							isLocalOnly.params
 						)
 						.pipe(Effect.map((reasons) => ({ rows, reasons })))
 				),
 				Effect.map(({ rows, reasons }) => {
-					const byTag = new Map<string, Array<{ outcome: "Refused" | "Quarantined"; reason: string; count: number }>>()
-					for (const r of reasons as ReadonlyArray<{ tag: string; outcome: "Refused" | "Quarantined"; reason: string; n: number }>) {
+					const byTag = new Map<string, Array<{ outcome: "Refused" | "Quarantined" | "Flagged"; reason: string; count: number }>>()
+					for (const r of reasons as ReadonlyArray<{ tag: string; outcome: "Refused" | "Quarantined" | "Flagged"; reason: string; n: number }>) {
 						const list = byTag.get(r.tag) ?? []
 						list.push({ outcome: r.outcome, reason: r.reason, count: Number(r.n) })
 						byTag.set(r.tag, list)

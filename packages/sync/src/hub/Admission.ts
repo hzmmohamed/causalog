@@ -179,12 +179,21 @@ export type Check<Actor> = (
  * submission (`earlier`, the verdicts of the chains judged before) is
  * refused naming it; one with a quarantined parent is quarantined, naming
  * the parent. Checks do not run on a follower.
+ *
+ * `ClockAhead` (TM02, `docs/architecture/threat-model.md` §5) is the
+ * exception: an event with a parent held for it is not a follower. Its checks
+ * run, and if they admit it, it is held for `ClockAhead` too, so the hub's
+ * clock releases it with its parent; `hold` (the hub's clock check) runs on
+ * every event the checks admit, and may hold it (a verdict) or not
+ * (`undefined`). So no event skips a check by following a parent that the
+ * clock alone holds.
  */
 export const judge = <Actor>(
 	checks: ReadonlyArray<Check<Actor>>,
 	events: ReadonlyArray<SubmittedEvent>,
 	context: CheckContext<Actor>,
-	earlier: ReadonlyMap<string, Verdict> = new Map()
+	earlier: ReadonlyMap<string, Verdict> = new Map(),
+	hold?: Check<Actor>
 ): Effect.Effect<ReadonlyArray<Verdict>, PersistedStorageError> =>
 	Effect.gen(function* () {
 		const byId = new Map<string, Verdict>()
@@ -200,7 +209,10 @@ export const judge = <Actor>(
 			const follow = (parent: { id: string; verdict: Refusal; inChain: boolean }): Refusal =>
 				parent.inChain ? parent.verdict : { _tag: "Refused", reason: parent.verdict.reason, follows: parent.id }
 			const refusedParent = parents.find((p) => p.verdict._tag === "Refused")
-			const quarantinedParent = parents.find((p) => p.verdict._tag === "Quarantined")
+			// A parent held for `ClockAhead` is not followed: the event is judged
+			// on its own, and held with it if its checks admit it (below).
+			const quarantinedParent = parents.find((p) => p.verdict._tag === "Quarantined" && !isClockAhead(p.verdict))
+			const clockAheadParent = parents.some((p) => isClockAhead(p.verdict))
 			const parentAnswer =
 				quarantinedParent?.verdict._tag === "Quarantined" ? quarantinedParent.verdict.answer : undefined
 			let verdict: Verdict | undefined =
@@ -219,12 +231,31 @@ export const judge = <Actor>(
 				if (verdict !== undefined) break
 				verdict = yield* check(event, context)
 			}
+			// An admitted event is held for `ClockAhead` with a parent held for it,
+			// or when `hold` holds it (the hub's clock check).
+			if ((verdict === undefined || verdict._tag === "Admitted") && clockAheadParent) verdict = quarantined(CLOCK_AHEAD)
+			else if ((verdict === undefined || verdict._tag === "Admitted") && hold !== undefined) {
+				verdict = (yield* hold(event, context)) ?? verdict
+			}
 			const settled = verdict ?? admitted
 			byId.set(event.id, settled)
 			verdicts.push(settled)
 		}
 		return verdicts
 	})
+
+/**
+ * The reason the hub quarantines an event whose claimed time (`occurredAt`)
+ * is ahead of its own clock by more than its `clockAhead` window (TM02,
+ * `docs/architecture/threat-model.md` §5), and an event its checks admitted
+ * that backlinks one. Such an event is released (accepted) once the hub's
+ * clock passes its claimed time (`Quarantine.releaseDue`).
+ */
+export const CLOCK_AHEAD = "ClockAhead"
+
+/** Whether `verdict` holds its event for {@link CLOCK_AHEAD}. */
+export const isClockAhead = (verdict: Verdict): boolean =>
+	verdict._tag === "Quarantined" && verdict.reason === CLOCK_AHEAD
 
 /** The reason an event is quarantined with when it backlinks a quarantined event. */
 export const parentQuarantined = (parentId: string): string => `parent ${parentId} is quarantined`
