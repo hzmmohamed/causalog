@@ -18,6 +18,7 @@
 		"effect": "4.2.1",
 		"causalog": "workspace:*",
 		"@causalog/api": "workspace:*",
+		"@causalog/atom": "workspace:*",
 		"@causalog/postgres": "workspace:*",
 		"pg": "^8.16.3"
 	},
