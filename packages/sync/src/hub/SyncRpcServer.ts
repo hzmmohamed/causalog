@@ -14,6 +14,7 @@ import {
 	encodedBatchBytes,
 	isRetryable,
 	ALIASES_PROTOCOL_VERSION,
+	WATERMARK_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
@@ -27,6 +28,7 @@ import { SyncServer } from "./SyncServer.js"
 
 import type { ChainError, ChainResult } from "causalog/internal"
 import type { Caller, ChainOutcome } from "./SyncServer.js"
+import type { Position } from "causalog/store"
 
 /**
  * The largest SubmitBatch this server accepts, in bytes of its chains' JSON
@@ -48,12 +50,16 @@ export const SyncSpanPrefix = Context.Reference<string>("causalog/SyncSpanPrefix
 })
 
 /**
- * This hub instance's id, as `Handshake` answers it: a random UUID per process
- * by default; the host may provide a stable one.
+ * This hub instance's id, as `Handshake` and (version 4) `SubmitBatch` answer
+ * it: by default (`undefined`) the hub store's instance id, which a restore
+ * from a backup changes, so devices see a restore as a new instance and offer
+ * again what the hub may have lost (T51). A host may provide its own; it must
+ * then change it whenever the store is restored.
  */
-export const SyncHubInstance = Context.Reference<string>("causalog/SyncHubInstance", {
-	defaultValue: () => crypto.randomUUID(),
+export const SyncHubInstance = Context.Reference<string | undefined>("causalog/SyncHubInstance", {
+	defaultValue: () => undefined,
 })
+
 
 /**
  * A refused event's reason: the error's tag, or the admission refusal an
@@ -107,8 +113,26 @@ const handlers = EventSyncRpcs.toLayer(
 	Effect.gen(function* () {
 		const syncServer = yield* SyncServer
 		const maxBytes = yield* SyncMaxBatchBytes
-		const hubInstance = yield* SyncHubInstance
+		const hubInstanceOverride = yield* SyncHubInstance
 		const prefix = yield* SyncSpanPrefix
+
+		/**
+		 * The hub instance and its backup-safe watermark (T51). A failure to read
+		 * them fails no call: the answer goes without the watermark (devices
+		 * then delete nothing new), and the instance falls back to the host's
+		 * or "unknown".
+		 */
+		const watermark = syncServer.watermark().pipe(
+			Effect.map(({ storeInstance, backupSafe }) => ({
+				hubInstance: hubInstanceOverride ?? storeInstance,
+				backupSafe: Option.some(backupSafe),
+			})),
+			Effect.catch((e) =>
+				Effect.logWarning(`[sync] could not read the backup-safe watermark: ${String(e)}`).pipe(
+					Effect.as({ hubInstance: hubInstanceOverride ?? "unknown", backupSafe: Option.none<Position>() })
+				)
+			)
+		)
 
 		/** The caller's actor, as the authentication middleware provided it; none without one. */
 		const currentCaller = Effect.map(
@@ -133,24 +157,27 @@ const handlers = EventSyncRpcs.toLayer(
 								)
 							)
 					}
-					// Version 4 announces the alias-map version; version 3's answer is as it was.
+					// Version 4 announces the alias-map version; an older version's answer is as it was.
 					const aliasVersion =
 						protocolVersion >= ALIASES_PROTOCOL_VERSION
 							? yield* syncServer.aliasVersion.pipe(Effect.orElseSucceed(() => 0))
 							: undefined
+					const { hubInstance, backupSafe } = yield* watermark
 					return {
 						protocolVersion,
 						minimumVersion: MINIMUM_PROTOCOL_VERSION,
 						hubInstance,
 						serverTime: yield* DateTime.now,
 						...(aliasVersion === undefined ? {} : { aliasVersion }),
+						...(protocolVersion >= WATERMARK_PROTOCOL_VERSION && Option.isSome(backupSafe)
+							? { backupSafe: backupSafe.value }
+							: {}),
 					}
 				}),
 
-			SubmitBatch: (payload, { headers }) =>
+			SubmitBatch: (request, { headers }) =>
 				Effect.gen(function* () {
 					const version = requestVersion(headers)
-					const request = payload
 					const bytes = encodedBatchBytes(request.chains)
 					// The batch as the RPC span's attributes: one wide event per sync batch.
 					const caller = Option.flatMap(yield* Effect.serviceOption(Actor.Any), (c) =>
@@ -184,7 +211,16 @@ const handlers = EventSyncRpcs.toLayer(
 						[`${prefix}.failed`]: failed,
 						[`${prefix}.protocol`]: version,
 					})
-					return { results: outcomes.map(chainResult), serverTime: yield* DateTime.now }
+					const results = outcomes.map(chainResult)
+					if (version < WATERMARK_PROTOCOL_VERSION) return { results, serverTime: yield* DateTime.now }
+					// Read after the batch is stored, so the watermark covers what it can.
+					const { hubInstance, backupSafe } = yield* watermark
+					return {
+						results,
+						serverTime: yield* DateTime.now,
+						hubInstance,
+						...(Option.isSome(backupSafe) ? { backupSafe: backupSafe.value } : {}),
+					}
 				}),
 
 			FetchEvent: ({ eventId }) =>
@@ -196,8 +232,8 @@ const handlers = EventSyncRpcs.toLayer(
 			FetchAliases: (payload) =>
 				Effect.flatMap(currentCaller, (c) => syncServer.fetchAliases(payload, c)),
 
-			// Version 1 only, and version 1 has left the window: a version 3 device
-			// is told the RPC ended at version 1.
+			// Version 1 only, and version 1 has left the window: a device is told
+			// the RPC ended at version 1.
 			IsProcessed: () => Effect.fail(new ProtocolTooNew({ maximum: 1 })),
 		}
 	})

@@ -23,8 +23,18 @@ import { Cause, Clock, Context, Duration, Effect, Fiber, Layer, Option, Ref, Sub
 
 import { PushScheduler } from "./PushScheduler.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
-import { Hub, SyncQueue } from "causalog/internal"
-import type { ChainReply, EventChain, SyncError, SyncOutcome } from "causalog/internal"
+import { Hub, SyncQueue, SyncWatermark } from "causalog/internal"
+import type {
+	ChainReply,
+	EventChain,
+	HandshakeRequest,
+	HandshakeResponse,
+	HubCallError,
+	HubWatermark,
+	SyncError,
+	SyncOutcome,
+} from "causalog/internal"
+import type { PersistedStorageError } from "causalog"
 
 import type { PushBatch } from "./PushScheduler.js"
 
@@ -55,6 +65,15 @@ export interface WorkerConfig {
 	readonly maxEventsPerBatch: number
 	/** Sleep duration when no pending work is found */
 	readonly idleInterval: Duration.Duration
+	/**
+	 * The handshake to open each session with (`handshakeRequest(registry,
+	 * origin)`): when set, the worker sends it before its first cycle and
+	 * again after each outage ({@link handshake}), so the device records the
+	 * hub's backup-safe watermark and sees a restored hub (a new instance)
+	 * even with nothing to send (T51). Without it, the device learns them from
+	 * `SubmitBatch` answers only.
+	 */
+	readonly handshake?: HandshakeRequest | undefined
 }
 
 /**
@@ -188,6 +207,10 @@ export type PushCycle =
 
 const idle: PushCycle = { _tag: "Idle" }
 
+/** A handshake failure's message: the error's own, or its tag. */
+const failureMessage = (error: HubCallError | PersistedStorageError): string =>
+	"message" in error && typeof error.message === "string" && error.message.length > 0 ? error.message : error._tag
+
 /** How much one cycle may send. */
 export type PushBudget = Pick<WorkerConfig, "batchSize" | "maxEventsPerBatch">
 
@@ -298,8 +321,18 @@ export const pushOnce = (
 			} satisfies PushCycle
 		}
 
+		// The hub's watermark first (T51): on a new instance (a restore) it
+		// offers events again, and the tokens below are that instance's.
+		if (outcome.success.watermark !== undefined) {
+			const noted = yield* recordWatermark(outcome.success.watermark).pipe(Effect.result)
+			if (noted._tag === "Failure") {
+				yield* Effect.logWarning(`[SyncWorker] recording the hub's watermark failed: ${noted.failure.message}`)
+				return { _tag: "StorageFailed", message: noted.failure.message } satisfies PushCycle
+			}
+		}
+
 		// Pair the replies with the chains sent by `chainId`, never by position.
-		const replies = new Map(outcome.success.map((reply) => [reply.chainId, reply] as const))
+		const replies = new Map(outcome.success.results.map((reply) => [reply.chainId, reply] as const))
 		const perChain = batch.map((chain) => outcomesOf(chain, replies.get(chain.chainId)))
 
 		// Each outcome atomically; a failure to record is a storage failure,
@@ -349,6 +382,46 @@ export const pushOnce = (
 	})
 
 /**
+ * Records a watermark the hub declared on the device's store, when the store
+ * records watermarks (`SyncWatermark`: memory, key-value, SQLite); else
+ * nothing. Returns how many events are pending again (a restore).
+ */
+const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, PersistedStorageError> =>
+	Effect.flatMap(Effect.serviceOption(SyncWatermark), (store) =>
+		Option.isSome(store) ? store.value.recordWatermark(watermark) : Effect.succeed(0)
+	)
+
+/** What {@link handshake} learned: the hub's answer, and how many events are pending again. */
+export interface HandshakeResult {
+	readonly response: HandshakeResponse
+	/** Synced events offered again because the hub is a new instance (a restore, T51). */
+	readonly reoffered: number
+}
+
+/**
+ * Opens a session with the hub (`Handshake`) and records the hub's backup-safe
+ * watermark on the device's store (T51): a new hub instance (the hub was
+ * restored from a backup) makes every synced event above the watermark last
+ * recorded pending again, so the next push offers it and the hub takes what
+ * it lacks. A hub that declares no watermark (protocol version 3) records
+ * nothing.
+ */
+export const handshake = (
+	request: HandshakeRequest
+): Effect.Effect<HandshakeResult, HubCallError | PersistedStorageError, Hub> =>
+	Effect.gen(function* () {
+		const hub = yield* Hub
+		const response = yield* hub.handshake(request)
+		const reoffered =
+			response.backupSafe === undefined
+				? 0
+				: yield* recordWatermark({ hubInstance: response.hubInstance, backupSafe: response.backupSafe })
+		if (reoffered > 0)
+			yield* Effect.logInfo(`[sync] hub ${response.hubInstance} is a new instance: offering ${reoffered} events again`)
+		return { response, reoffered }
+	})
+
+/**
  * Why a drain stopped: nothing eligible (`DONE`), no answer from the hub,
  * the device's store failed, the hub asked for every chain to be sent again
  * later (`RETRY_LATER`), or the deadline passed.
@@ -375,11 +448,27 @@ export interface DrainResult {
  * one submit: size the budget to what fits in the margin.
  */
 export const drainPending = (
-	options: PushBudget & { readonly deadline: number }
+	options: PushBudget & {
+		readonly deadline: number
+		/** The handshake to send first ({@link handshake}); none when absent. */
+		readonly handshake?: HandshakeRequest | undefined
+	}
 ): Effect.Effect<DrainResult, never, SyncQueue | Hub | PushScheduler> =>
 	Effect.gen(function* () {
 		let cycles = 0
 		let acked = 0
+		if (options.handshake !== undefined) {
+			const opened = yield* handshake(options.handshake).pipe(Effect.result)
+			if (opened._tag === "Failure") {
+				const failure = opened.failure
+				return {
+					cycles,
+					acked,
+					stoppedBy: failure._tag === "PersistedStorageError" ? "STORAGE_FAILED" : "UNREACHABLE",
+					failure: failureMessage(failure),
+				} satisfies DrainResult
+			}
+		}
 		for (;;) {
 			if ((yield* Clock.currentTimeMillis) >= options.deadline) {
 				return { cycles, acked, stoppedBy: "DEADLINE" } satisfies DrainResult
@@ -469,12 +558,27 @@ export const SyncWorkerLive = (
 				}
 			})
 
+			// A session is opened (the handshake sent) before the first cycle and
+			// after each outage, when the config names a handshake (T51).
+			const sessionOpen = yield* Ref.make(false)
+
 			const workerFiber = yield* Effect.gen(function* () {
 				yield* Effect.logDebug("[SyncWorker] started")
 
 				return yield* Effect.forever(
 					Effect.gen(function* () {
 						const cfg = yield* Ref.get(configRef)
+						if (cfg.handshake !== undefined && !(yield* Ref.get(sessionOpen))) {
+							const opened = yield* handshake(cfg.handshake).pipe(Effect.result)
+							if (opened._tag === "Failure") {
+								const failure = opened.failure
+								return yield* failed(
+									failure._tag === "PersistedStorageError" ? "Storage" : "Unreachable",
+									failureMessage(failure)
+								)
+							}
+							yield* Ref.set(sessionOpen, true)
+						}
 						const cycle = yield* pushOnce(cfg)
 
 						switch (cycle._tag) {
@@ -487,6 +591,7 @@ export const SyncWorkerLive = (
 							// nothing, remember when it began, and back off. Retrying
 							// every 100 ms is a battery drain that tells nobody anything.
 							case "Unreachable":
+								yield* Ref.set(sessionOpen, false)
 								return yield* failed("Unreachable", cycle.message)
 							case "StorageFailed":
 								return yield* failed("Storage", cycle.message)

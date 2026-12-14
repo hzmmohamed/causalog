@@ -8,6 +8,7 @@ import { DateTime, Effect, Fiber, Schema as S, Stream } from "effect"
 
 import type { Scope } from "effect"
 import type { ConformanceStore } from "./store.js"
+import { syncedBelowWatermark } from "./deleteContract.js"
 import type { Capability } from "./capabilities.js"
 
 const { or } = Filter
@@ -166,14 +167,13 @@ export const describeSubscribeContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const store = yield* EventStore
-						const queue = yield* SyncQueue
 						const prunable = yield* Prunable
 						const login = yield* appendLogin(T0)
 						yield* appendFix(login, 1, T0 + 1_000)
 						const head = yield* appendFix(login, 2, T0 + 2_000)
 						const first = yield* takeN(yield* store.subscribe(fixes), 2)
 						const saved: Position = first[1]!.position
-						yield* queue.recordSyncOutcome([head], { _tag: "Synced" })
+						yield* syncedBelowWatermark([head])
 						expect(yield* prunable.deleteEvents([head])).toBe(1)
 						yield* appendFix(login, 3, T0 + 3_000)
 						const resumed = yield* takeN(yield* store.subscribe(fixes, { from: saved }), 1)

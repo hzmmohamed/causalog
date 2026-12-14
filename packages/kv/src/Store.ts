@@ -28,6 +28,8 @@ import {
 	HubCommitTokenSchema,
 	ID_FORMAT_VERSION,
 	isPending,
+	aboveBackupWatermark,
+	hubSequenceOf,
 	makeBacklinkMigrator,
 	parentIdsOf,
 	pinnedFilters,
@@ -48,6 +50,7 @@ import type {
 	AppendError,
 	AppendOptions,
 	EventChain,
+	HubWatermark,
 	LocalTagStats,
 	PathAgreementReader,
 	PersistedEvent,
@@ -80,7 +83,7 @@ import type {
 	UndecodableEvent,
 } from "causalog/store"
 
-import { decodeNode, decodeStoredRewrite, encodeNode, encodeStoredRewrite, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
+import { decodeNode, decodeStoredRewrite, decodeSyncedMark, encodeNode, encodeStoredRewrite, encodeSyncedMark, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
 import type { StoredRewrite } from "./Layout.js"
 import type { EventNode } from "./Layout.js"
 import type { KeyValueEntry } from "./ListenableKeyValueStore.js"
@@ -242,11 +245,12 @@ export const make = <Reg extends SealedEventRegistry>(
 		const index = new EventIndex()
 		const buildStart = yield* startClock
 		const eventKeys = yield* backing("listing events", () => kv.keys(keys.eventPrefix))
-		const syncedIds = new Set(
-			(yield* backing("listing sync marks", () => kv.keys(keys.syncedPrefix))).map((key) =>
-				key.slice(keys.syncedPrefix.length)
-			)
-		)
+		/** The `synced:` marks by event id, with their values (the hub sequence, layout 4). */
+		const syncedMarks = new Map<string, string>()
+		for (const key of yield* backing("listing sync marks", () => kv.keys(keys.syncedPrefix))) {
+			const raw = yield* backing("reading a sync mark", () => kv.get(key))
+			if (raw !== undefined) syncedMarks.set(key.slice(keys.syncedPrefix.length), raw)
+		}
 		/** The `verdict:` marks (`Layout.ts`), kept current from the listener like the index. */
 		const verdicts = new Map<string, Verdict>()
 		for (const key of yield* backing("listing verdict marks", () => kv.keys(keys.verdictPrefix))) {
@@ -258,7 +262,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			if (raw === undefined) continue
 			const id = key.slice(keys.eventPrefix.length)
 			const node = yield* Effect.try({
-				try: () => decodeNode(id, raw, syncedIds.has(id)),
+				try: () => decodeNode(id, raw, syncedMarks.get(id)),
 				catch: (cause) => storageError(cause, `key-value store: the record of ${id} is not an event`),
 			})
 			index.admit(node)
@@ -298,8 +302,11 @@ export const make = <Reg extends SealedEventRegistry>(
 				}
 				if (key.startsWith(keys.syncedPrefix)) {
 					const held = index.byId.get(key.slice(keys.syncedPrefix.length))
-					const synced = kv.get(key) !== undefined
-					if (held !== undefined && held.isSynced !== synced) index.replace([{ ...held, isSynced: synced }])
+					const mark = kv.get(key)
+					const synced = mark !== undefined
+					const hubSeq = decodeSyncedMark(mark)
+					if (held !== undefined && (held.isSynced !== synced || held.hubSeq !== hubSeq))
+						index.replace([{ ...held, isSynced: synced, hubSeq }])
 					return
 				}
 				if (!key.startsWith(keys.eventPrefix)) return
@@ -310,7 +317,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					return
 				}
 				// A held event's record is never rewritten (its sync state is its mark).
-				if (!index.byId.has(id)) admit(decodeNode(id, raw, kv.get(keys.synced(id)) !== undefined))
+				if (!index.byId.has(id)) admit(decodeNode(id, raw, kv.get(keys.synced(id))))
 			} catch {
 				// A record this build cannot read stays out of the index until the store reopens.
 			}
@@ -772,11 +779,13 @@ export const make = <Reg extends SealedEventRegistry>(
 							.filter((node) => !deleting.has(node.id))
 							.flatMap((node) => node.flatIds.filter((id) => deleting.has(id)))
 					)
+					const watermark = (yield* readWatermark)?.seq
 					const refusal = refusalOf(
 						found.map((node) => ({
 							id: node.id,
 							tag: node.tag,
 							pending: isPending({ ...node, verdict: verdicts.get(node.id)?.outcome ?? null }, localOnly),
+							aboveWatermark: aboveBackupWatermark(node, localOnly, watermark),
 							backlinks: Object.values(node.backlinks),
 						})),
 						withDescendants,
@@ -1003,12 +1012,17 @@ export const make = <Reg extends SealedEventRegistry>(
 							? []
 							: [node]
 					})
-					const synced = outcome._tag === "Synced" ? held.map((node) => ({ ...node, isSynced: true })) : []
+					const hubSeq =
+						outcome._tag === "Synced" && outcome.token !== undefined
+							? hubSequenceOf(outcome.token.position)
+							: undefined
+					const synced =
+						outcome._tag === "Synced" ? held.map((node) => ({ ...node, isSynced: true, hubSeq })) : []
 					const verdict: Verdict | undefined =
 						outcome._tag === "Synced" ? undefined : { outcome: outcome._tag, reason: outcome.reason }
 					const entries: Array<KeyValueEntry> =
 						verdict === undefined
-							? synced.map((node) => [keys.synced(node.id), "1"])
+							? synced.map((node) => [keys.synced(node.id), encodeSyncedMark(hubSeq)])
 							: held.map((node) => [keys.verdict(node.id), JSON.stringify(verdict)])
 					/** What the index and the verdicts learn once entry `i` is written. */
 					const apply = (i: number) => {
@@ -1057,6 +1071,80 @@ export const make = <Reg extends SealedEventRegistry>(
 				)
 			)
 
+		/** `meta:backupWatermark`'s value (`Layout.ts`, layout 4). */
+		interface RecordedWatermark {
+			readonly hubInstance: string
+			readonly backupSafe: string
+			readonly seq: number
+		}
+
+		/** The watermark last recorded, or `undefined`. */
+		const readWatermark: Effect.Effect<RecordedWatermark | undefined, PersistedStorageError> = backing(
+			"reading the backup watermark",
+			() => {
+				const raw = kv.get(keys.backupWatermark)
+				return raw === undefined ? undefined : (JSON.parse(raw) as RecordedWatermark)
+			}
+		)
+
+		/**
+		 * `SyncWatermark.recordWatermark`, under the write permit. On a restore
+		 * the marks change first (one `setMany` when the backing has it: the
+		 * kept events' marks rewritten to 0, the others' deleted), then the
+		 * watermark: a failure midway leaves the old watermark, and a retry
+		 * redoes what is left.
+		 */
+		const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, PersistedStorageError> =>
+			writePermit.withPermits(1)(
+				Effect.gen(function* () {
+					const seq = hubSequenceOf(watermark.backupSafe) ?? 0
+					const next: RecordedWatermark = { hubInstance: watermark.hubInstance, backupSafe: watermark.backupSafe, seq }
+					const write = backing("recording the backup watermark", () =>
+						kv.set(keys.backupWatermark, JSON.stringify(next))
+					)
+					const recorded = yield* readWatermark
+					if (recorded !== undefined && recorded.hubInstance === watermark.hubInstance) {
+						if (seq > recorded.seq) yield* write
+						return 0
+					}
+					if (recorded === undefined) {
+						yield* write
+						return 0
+					}
+					const own = index.inSequence.filter(
+						(node) => !node.isReplicated && node.isSynced && !localOnly.has(node.tag)
+					)
+					const kept = own.filter((node) => node.hubSeq !== undefined && node.hubSeq <= recorded.seq)
+					const reoffered = own.filter((node) => !(node.hubSeq !== undefined && node.hubSeq <= recorded.seq))
+					const rewrites: Array<KeyValueEntry> = kept
+						.filter((node) => node.hubSeq !== 0)
+						.map((node) => [keys.synced(node.id), encodeSyncedMark(0)])
+					const setMany = kv.setMany
+					if (setMany !== undefined && rewrites.length > 0) {
+						yield* backing("keeping marks below the watermark", () => setMany(rewrites))
+					} else {
+						yield* Effect.forEach(
+							rewrites,
+							([key, value]) => backing("keeping a mark below the watermark", () => kv.set(key, value)),
+							{ discard: true }
+						)
+					}
+					index.replace(kept.filter((node) => node.hubSeq !== 0).map((node) => ({ ...node, hubSeq: 0 })))
+					yield* Effect.forEach(
+						reoffered,
+						(node) =>
+							backing("offering an event again", () => kv.delete(keys.synced(node.id))).pipe(
+								Effect.tap(() =>
+									Effect.sync(() => index.replace([{ ...node, isSynced: false, hubSeq: undefined }]))
+								)
+							),
+						{ discard: true }
+					)
+					yield* write
+					return reoffered.length
+				})
+			)
+
 		/** Counted from the index alone: no payload is read. */
 		const syncProgress = (): Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError> =>
 			Effect.sync(() => syncProgressOf(index.inSequence, syncContext))
@@ -1080,6 +1168,18 @@ export const make = <Reg extends SealedEventRegistry>(
 			hubToken,
 			syncProgress,
 			aliasTable,
+			syncWatermark: {
+				recordWatermark,
+				watermark: () =>
+					Effect.map(readWatermark, (recorded) =>
+						recorded === undefined
+							? Option.none()
+							: Option.some({
+									hubInstance: recorded.hubInstance,
+									backupSafe: recorded.backupSafe as Position,
+								})
+					),
+			},
 			deviceLedger: deviceLedgerOver({
 				read: (origin) => backing("reading a device record", () => kv.get(keys.device(origin))),
 				write: (origin, record) => backing("writing a device record", () => kv.set(keys.device(origin), record)),

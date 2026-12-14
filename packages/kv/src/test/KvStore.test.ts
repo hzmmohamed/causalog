@@ -183,7 +183,7 @@ describe("key-value store: layout and reopening", () => {
 	it.effect("a backing at a newer layout is refused", () =>
 		Effect.gen(function* () {
 			const store = ListenableKeyValueStore.memory()
-			store.set("causalog:meta:layout", "5")
+			store.set("causalog:meta:layout", "6")
 			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { store })).pipe(Effect.scoped))
 			expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("StoreLayoutTooNew")
 		})
@@ -329,9 +329,10 @@ describe("key-value store: metrics", () => {
 
 describe("key-value store: deleteEvents", () => {
 	/**
-	 * Appends the three events, marks them synced in the backing (as a sync
-	 * that recorded its outcome leaves them; the sync queue is not this store's
-	 * yet) unless `synced` is false, reopens the store and runs `f`.
+	 * Appends the three events, marks them synced in the backing at hub
+	 * sequence 1 with the hub's backup-safe watermark at 1 (as a sync that
+	 * recorded its outcome leaves them: below the watermark, so deletable)
+	 * unless `synced` is false, reopens the store and runs `f`.
 	 */
 	const withThree = <A, E>(
 		store: ListenableKeyValueStore,
@@ -344,8 +345,12 @@ describe("key-value store: deleteEvents", () => {
 			)
 			if (synced) {
 				for (const key of eventKeysOf(store)) {
-					store.set(key.replace("causalog:event:", "causalog:synced:"), "1")
+					store.set(key.replace("causalog:event:", "causalog:synced:"), JSON.stringify({ hubSeq: 1 }))
 				}
+				store.set(
+					"causalog:meta:backupWatermark",
+					JSON.stringify({ hubInstance: "hub-1", backupSafe: '{"v":1,"kind":"seq","seq":1}', seq: 1 })
+				)
 			}
 			return yield* Effect.flatMap(Prunable, (prunable) => f(all, prunable)).pipe(
 				Effect.provide(Kv.layer(registry, { store }))

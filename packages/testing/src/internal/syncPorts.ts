@@ -12,6 +12,7 @@ import type {
 	SyncInbox as CoreSyncInbox,
 	SyncQueue as CoreSyncQueue,
 	SyncStatus as CoreSyncStatus,
+	SyncWatermark as CoreSyncWatermark,
 } from "causalog/internal"
 
 /** The outbound queue (the core's `SyncQueue`). */
@@ -22,6 +23,11 @@ export const SyncInbox = Context.Service<CoreSyncInbox, Context.Service.Shape<ty
 
 /** What a store holds by sync state (the core's `SyncStatus`). */
 export const SyncStatus = Context.Service<CoreSyncStatus, Context.Service.Shape<typeof CoreSyncStatus>>("SyncStatus")
+
+/** The hub's backup-safe watermark on a device store (the core's `SyncWatermark`, T51). */
+export const SyncWatermark = Context.Service<CoreSyncWatermark, Context.Service.Shape<typeof CoreSyncWatermark>>(
+	"SyncWatermark"
+)
 
 /** The hub port (the core's `Hub`), through which `replicateFromRemote` fetches. */
 export const Hub = Context.Service<CoreHub, Context.Service.Shape<typeof CoreHub>>("@causalog/Hub")
@@ -48,4 +54,5 @@ export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRem
 export type SyncQueue = CoreSyncQueue
 export type SyncInbox = CoreSyncInbox
 export type SyncStatus = CoreSyncStatus
+export type SyncWatermark = CoreSyncWatermark
 export type Hub = CoreHub

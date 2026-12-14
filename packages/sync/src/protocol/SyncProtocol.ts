@@ -9,7 +9,7 @@
 import { Schema as S, SchemaGetter } from "effect"
 
 import { WireChainSchema } from "./WireChain.js"
-import { EventIdSchema } from "causalog/store"
+import { EventIdSchema, Position } from "causalog/store"
 import { ID_FORMAT_VERSION } from "causalog/internal"
 import { Registry } from "causalog"
 import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/internal"
@@ -25,7 +25,7 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 4
+export const PROTOCOL_VERSION = 5
 
 /**
  * The protocol version that added the alias map (RW02, PR141): the hub
@@ -34,10 +34,17 @@ export const PROTOCOL_VERSION = 4
 export const ALIASES_PROTOCOL_VERSION = 4
 
 /**
+ * The protocol version that added the backup-safe watermark (T51, PR142): the
+ * hub answers `backupSafe` in `Handshake`, and `hubInstance` and `backupSafe`
+ * in `SubmitBatch`.
+ */
+export const WATERMARK_PROTOCOL_VERSION = 5
+
+/**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 3
+export const MINIMUM_PROTOCOL_VERSION = 4
 
 /**
  * The request header that carries the protocol version on every RPC but
@@ -210,11 +217,14 @@ export type SubmitBatchRequest = typeof SubmitBatchRequestSchema.Type
 
 /**
  * Response to a batch submission: one result per chain, **in the request's
- * order**, each naming its chain. The same in versions 2 and 3.
+ * order**, each naming its chain, and (version 4) the hub instance and its
+ * backup-safe watermark (T51). Absent from a version 4 answer.
  */
 export const SubmitBatchResponseSchema = S.Struct({
 	results: S.Array(ChainResultSchema),
 	serverTime: S.DateTimeUtcFromString,
+	hubInstance: S.optional(S.String),
+	backupSafe: S.optional(Position),
 }).annotate({
 	identifier: "SubmitBatchResponse",
 	title: "Submit Batch Response",
@@ -274,8 +284,9 @@ export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 /**
  * Version 1's `IsProcessed` request: was this chain acknowledged? Version 1 has
  * left the window; the RPC stays declared while version 3 is in it (its
- * devices could call it, and were told it ended at version 1:
- * `ProtocolTooNew { maximum: 1 }`).
+ * left the window; the RPC stays declared while version 4 is in it (its
+ * recorded traffic calls it), and devices are told it ended at version 1
+ * (`ProtocolTooNew { maximum: 1 }`).
  */
 export const IsProcessedRequestSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),

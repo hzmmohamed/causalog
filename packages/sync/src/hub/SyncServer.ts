@@ -70,6 +70,63 @@ import {
 export interface HubOptions<App = unknown> {
 	readonly admit: Admission<Actor.Value<App>>
 	readonly receive: Receive<Actor.Value<App>>
+	/**
+	 * The hub's backup-safe watermark (T51, `docs/architecture/operations.md`
+	 * §1): given the hub store's head, a position at or below it that every
+	 * backup of the store holds (at least the point-in-time-recovery window
+	 * behind the head). Devices delete synced events only below it. Required:
+	 * no production hub gets a silent default; {@link backupSafeBehind} is the
+	 * head minus a window of sequence numbers, {@link backupSafeAtHead} the
+	 * head itself (a hub with no backups to restore, as in tests).
+	 */
+	readonly backupSafe: BackupSafe
+}
+
+/**
+ * How a hub declares its backup-safe watermark: from the store's head (an
+ * instance-less store position, as hub commit tokens are) to a position at or
+ * below it. A position past the head is read as the head.
+ */
+export type BackupSafe = (head: Position) => Effect.Effect<Position, PersistedStorageError>
+
+/**
+ * The head itself: every acknowledged event is in every backup. For a hub
+ * whose store is never restored (memory, tests); `SyncServerLive`'s.
+ */
+export const backupSafeAtHead: BackupSafe = (head) => Effect.succeed(head)
+
+/**
+ * The head minus `window` sequence numbers (never below 0): for a store whose
+ * backups lag its head by at most that many events (the point-in-time-recovery
+ * window, sized by the host).
+ */
+export const backupSafeBehind =
+	(window: number): BackupSafe =>
+	(head) =>
+		Effect.succeed(sequencePosition(Math.max(0, sequenceOfPosition(head) - Math.max(0, Math.floor(window)))))
+
+/** The sequence a hub position names (0 when it does not decode). */
+const sequenceOfPosition = (position: Position): number => {
+	const envelope = decodePosition(position)
+	return Option.isSome(envelope) ? envelope.value.seq : 0
+}
+
+/**
+ * A trusted hub's options ({@link layerTrusted}): it judges no caller, and
+ * declares its backup-safe watermark by `backupSafe`.
+ */
+export interface TrustedHubOptions {
+	readonly backupSafe: BackupSafe
+}
+
+/**
+ * The hub's identity and backup-safe watermark (T51): the hub store's
+ * instance id (a restore changes it) and the watermark, an instance-less
+ * position of that store at or below its head.
+ */
+export interface HubWatermarkNow {
+	readonly storeInstance: string
+	readonly backupSafe: Position
 }
 
 /** Who is calling: the `Actor` the RPC's authentication middleware provided. */
@@ -150,6 +207,13 @@ export interface SyncServerService {
 	 * and only if it moves forward (`docs/architecture/evolution.md` §2).
 	 */
 	readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, PersistedStorageError>
+
+	/**
+	 * The hub store's instance id and its backup-safe watermark now (T51), as
+	 * the handshake and every `SubmitBatch` answer declare them (protocol
+	 * version 4).
+	 */
+	readonly watermark: () => Effect.Effect<HubWatermarkNow, PersistedStorageError>
 
 	/**
 	 * Fetch a single event by ID from this store.
@@ -326,13 +390,16 @@ type ServedNode = EncodedEventNode
  * Create the SyncServer service. Without `options` the hub admits by
  * structure only and serves every event to every caller.
  */
-export const make = (options?: HubOptions) => Effect.gen(function* () {
+export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(function* () {
+	const backupSafeOption = options?.backupSafe
+	// The hub's judgement of callers, when it has one (`Sync.hub`); a trusted hub has none.
+	const judged: HubOptions | undefined = options !== undefined && "admit" in options ? options : undefined
 	const eventStore = yield* EventStore
 	const inbox = yield* SyncInbox
 	const sequenced = yield* Sequenced
 	const ledger = yield* DeviceLedger
 	// The registry builds a device's recorded fingerprint is looked up in (rule 4).
-	const known = knownBuilds(eventStore.registry, options?.admit.published)
+	const known = knownBuilds(eventStore.registry, judged?.admit.published)
 	const aliasTable = yield* AliasTable
 
 	/**
@@ -344,11 +411,11 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 		via: ReceiveVia,
 		nodes: ReadonlyArray<ReadableNode>
 	): Effect.Effect<ReadonlyArray<boolean>, PersistedStorageError> =>
-		options === undefined
+		judged === undefined
 			? Effect.succeed(nodes.map(() => true))
 			: caller === undefined
 				? Effect.succeed(nodes.map(() => false))
-				: options.receive(caller.actor, { via, nodes })
+				: judged.receive(caller.actor, { via, nodes })
 
 	/**
 	 * The position the device `origin` is judged as of: the last the hub
@@ -766,7 +833,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 			// with options, the caller's standing as of the device's last
 			// acknowledged position.
 			const admitByOptions: (chain: EventChainType) => Effect.Effect<void, ChainError> =
-				options === undefined
+				judged === undefined
 					? () => Effect.void
 					: caller === undefined
 						? () =>
@@ -779,7 +846,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 							).pipe(
 								Effect.map(
 									(asOf) => (chain: EventChainType) =>
-										admitChain(options.admit, caller.actor, asOf, submitted, chain)
+										admitChain(judged.admit, caller.actor, asOf, submitted, chain)
 								),
 								Effect.catch((e) =>
 									Effect.succeed((chain: EventChainType) =>
@@ -1189,7 +1256,7 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 			const rewrites: Array<FetchAliasesResponse["rewrites"][number]> = []
 			for (const record of records.slice(Math.max(0, request.after))) {
 				let pairs = yield* aliasTable.aliasesOf(record.id)
-				if (options !== undefined) {
+				if (judged !== undefined) {
 					// Judged by the event each alias stands for now (a later rewrite may have replaced it).
 					const nodes = yield* Effect.forEach(pairs, ([, newId]) =>
 						aliasTable.resolve(newId).pipe(
@@ -1214,10 +1281,25 @@ export const make = (options?: HubOptions) => Effect.gen(function* () {
 			return { version: records.length, rewrites }
 		}).pipe(Effect.withSpan("sync_server.fetch_aliases", { attributes: { "request.after": request.after } }))
 
+	const declareBackupSafe = backupSafeOption ?? backupSafeAtHead
+
+	/** The store's instance (from a context's position) and the watermark, clamped to the head. */
+	const watermark = (): Effect.Effect<HubWatermarkNow, PersistedStorageError> =>
+		Effect.gen(function* () {
+			const context = yield* eventStore.captureContext({})
+			const storeInstance = Option.getOrUndefined(decodePosition(context.at))?.instance ?? ""
+			const head = sequencePosition(yield* sequenced.head.current)
+			const declared = yield* declareBackupSafe(head)
+			const backupSafe =
+				sequenceOfPosition(declared) > sequenceOfPosition(head) ? head : sequencePosition(sequenceOfPosition(declared))
+			return { storeInstance, backupSafe }
+		})
+
 	return {
 		processChain,
 		processBatch,
 		holdsAll,
+		watermark,
 		present: (origin, registry) => ledger.present(origin, registry),
 		fetchEvent,
 		fetchByFilter,
@@ -1237,8 +1319,17 @@ export const layer = <App = unknown>(options: HubOptions<App>): Layer.Layer<Sync
 	Layer.effect(SyncServer, make(options as HubOptions))
 
 /**
+ * The {@link SyncServer} of a trusted hub (as {@link SyncServerLive}: it
+ * admits by structure only and serves every event to every caller) that
+ * declares its backup-safe watermark by `options.backupSafe` (T51).
+ */
+export const layerTrusted = (options: TrustedHubOptions): Layer.Layer<SyncServer, never, HubStore> =>
+	Layer.effect(SyncServer, make(options))
+
+/**
  * The {@link SyncServer} of a hub that admits by structure only and serves
  * every event to every caller: a trusted hub, or a test's. It still records
- * each device's acknowledged position.
+ * each device's acknowledged position. Its backup-safe watermark is the head
+ * ({@link backupSafeAtHead}).
  */
 export const SyncServerLive: Layer.Layer<SyncServer, never, HubStore> = Layer.effect(SyncServer, make())

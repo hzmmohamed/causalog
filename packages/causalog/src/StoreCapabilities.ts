@@ -13,7 +13,7 @@ import { Context, Effect, Layer } from "effect"
 import { EventStore, EventStoreReader, EventStoreWriter, coreOf, pickMembers, readerOf, writerOf } from "./EventStore.js"
 
 import { ReducerSql } from "./ReducerSql.js"
-import { DeviceLedger, SyncInbox, SyncQueue, SyncStatus } from "./SyncPorts.js"
+import { DeviceLedger, SyncInbox, SyncQueue, SyncStatus, SyncWatermark } from "./SyncPorts.js"
 import { AliasTable } from "./AliasTable.js"
 
 import type { Brand, Scope, Stream } from "effect"
@@ -191,6 +191,11 @@ export type StoreInstance = SequencedPrunableInstance &
 		readonly reducerSql?: ReducerSql["Service"]
 		/** The store's alias table (RW02, PR141), always provided. */
 		readonly aliasTable: AliasTable["Service"]
+		/**
+		 * The hub's backup-safe watermark, on a device store (T51): provided
+		 * with {@link SyncQueue} when the store records it.
+		 */
+		readonly syncWatermark?: SyncWatermark["Service"]
 	}
 
 /** The services the layer of a sequenced, prunable store provides. */
@@ -205,6 +210,9 @@ export type SequencedPrunableServices =
 /** The services the layer of a sequenced, prunable store with every sync port provides. */
 export type SyncedStoreServices = SequencedPrunableServices | SyncQueue | SyncInbox | SyncStatus | DeviceLedger
 
+/** The services the layer of a device store provides: every sync port and the {@link SyncWatermark} (T51). */
+export type DeviceStoreServices = SyncedStoreServices | SyncWatermark
+
 /** Which sync ports a store's layer provides. */
 export interface SyncPortsProvided {
 	readonly queue: boolean
@@ -215,24 +223,27 @@ export interface SyncPortsProvided {
 /**
  * The layer of a store that is sequenced and prunable: the core, its reader
  * and writer views, {@link Sequenced}, {@link Prunable} and the sync ports
- * `ports` names (with {@link SyncInbox}, the {@link DeviceLedger}), all from
+ * `ports` names (with {@link SyncInbox}, the {@link DeviceLedger}; with
+ * {@link SyncQueue}, the {@link SyncWatermark} when the store records it), all from
  * the one instance `make` builds. `S` is the services
  * the caller's type promises; it names no port `ports` leaves out.
  */
-export const storeLayer = <S extends SyncedStoreServices, E, R>(
+export const storeLayer = <S extends DeviceStoreServices, E, R>(
 	make: Effect.Effect<StoreInstance, E, R>,
 	ports: SyncPortsProvided
 ): Layer.Layer<S, E, Exclude<R, Scope.Scope>> =>
 	Layer.effectContext(
 		Effect.map(make, (instance) => {
-			let context: Context.Context<SyncedStoreServices> = Context.make(EventStore, coreOf(instance)).pipe(
+			let context: Context.Context<DeviceStoreServices> = Context.make(EventStore, coreOf(instance)).pipe(
 				Context.add(EventStoreReader, readerOf(instance)),
 				Context.add(EventStoreWriter, writerOf(instance)),
 				Context.add(Sequenced, sequencedOf(instance)),
 				Context.add(Prunable, prunableOf(instance)),
 				Context.add(AliasTable, instance.aliasTable)
-			) as Context.Context<SyncedStoreServices>
+			) as Context.Context<DeviceStoreServices>
 			if (ports.queue) context = Context.add(context, SyncQueue, syncQueueOf(instance))
+			if (ports.queue && instance.syncWatermark !== undefined)
+				context = Context.add(context, SyncWatermark, instance.syncWatermark)
 			if (ports.inbox) {
 				context = Context.add(context, SyncInbox, syncInboxOf(instance))
 				context = Context.add(context, DeviceLedger, instance.deviceLedger)
@@ -240,7 +251,7 @@ export const storeLayer = <S extends SyncedStoreServices, E, R>(
 			if (ports.status) context = Context.add(context, SyncStatus, syncStatusOf(instance))
 			// Not in `S`: `Queries.run` looks for it, and nothing requires it.
 			if (instance.reducerSql !== undefined)
-				context = Context.add(context, ReducerSql, instance.reducerSql) as Context.Context<SyncedStoreServices>
+				context = Context.add(context, ReducerSql, instance.reducerSql) as Context.Context<DeviceStoreServices>
 			return context as Context.Context<S>
 		})
 	)

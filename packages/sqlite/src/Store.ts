@@ -108,6 +108,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				recordSyncOutcome: sync.recordSyncOutcome,
 				syncProgress: sync.syncProgress,
 				hubToken: sync.hubToken,
+				syncWatermark: sync.syncWatermark,
 				deleteEvents: sync.deleteEvents,
 				getPendingChains: sync.getPendingChains,
 				append,

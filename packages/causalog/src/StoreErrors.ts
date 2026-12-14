@@ -78,12 +78,22 @@ export class PersistedStorageError extends Schema.TaggedError<PersistedStorageEr
  *   break for every read, rule check and sync of it.
  * - `PENDING`: authored here and not yet synced (and not local-only). It
  *   exists nowhere else, so deleting it would lose data.
+ * - `ABOVE_BACKUP_WATERMARK`: authored here and synced, but not yet below the
+ *   hub's backup-safe watermark (`docs/architecture/operations.md` §1): the
+ *   hub could still lose it in a restore, and only this device would hold it
+ *   to offer again. Device stores only (memory, key-value, SQLite), which
+ *   record the watermark (`SyncWatermark`).
  * - `NEGATES_HELD`: of a negating tag (`RetentionOptions.negatingTags`: a
  *   revocation, a return), and an event it backlinks stays held. Deleting it
  *   alone would make what it negates look live again, so a check it refused
  *   would pass.
  */
-export const DeletionRefusalReason = Schema.Literals(["HAS_DESCENDANTS", "PENDING", "NEGATES_HELD"])
+export const DeletionRefusalReason = Schema.Literals([
+	"HAS_DESCENDANTS",
+	"PENDING",
+	"ABOVE_BACKUP_WATERMARK",
+	"NEGATES_HELD",
+])
 export type DeletionRefusalReason = Schema.Schema.Type<typeof DeletionRefusalReason>
 
 /**

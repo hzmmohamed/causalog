@@ -17,7 +17,7 @@
 import { Context, Data, Schema as S } from "effect"
 
 import { EventIdSchema } from "./EventHash.js"
-import { Position } from "./Position.js"
+import { decodePosition, Position } from "./Position.js"
 
 import type { Effect, Option } from "effect"
 
@@ -234,7 +234,8 @@ export type HandshakeRequest = typeof HandshakeRequestSchema.Type
  * answers, the hub instance's id and the hub's clock, and (version 4) the
  * hub's alias-map version: how many history rewrites its store holds
  * (`AliasTable`, RW02). A device that holds fewer fetches the rest
- * (`FetchAliases`) and applies them before it continues.
+ * (`FetchAliases`) and applies them before it continues; and (version 5) its
+ * backup-safe watermark (T51).
  */
 export const HandshakeResponseSchema = S.Struct({
 	protocolVersion: S.Number,
@@ -242,6 +243,12 @@ export const HandshakeResponseSchema = S.Struct({
 	hubInstance: S.String,
 	serverTime: S.DateTimeUtcFromString,
 	aliasVersion: S.optional(S.Number),
+	/**
+	 * Version 5: the hub's backup-safe watermark, a position of the hub store
+	 * every backup of `hubInstance` holds (`docs/spec/sync-protocol.md` §4).
+	 * Absent from a version 4 answer.
+	 */
+	backupSafe: S.optional(Position),
 }).annotate({
 	identifier: "HandshakeResponse",
 	title: "Handshake Response",
@@ -314,6 +321,29 @@ export const HubCommitTokenSchema = S.Struct({
 })
 
 export type HubCommitToken = typeof HubCommitTokenSchema.Type
+
+/**
+ * The hub's backup-safe watermark as a device records it (T51,
+ * `docs/architecture/operations.md` §1): the hub instance that declared it and
+ * the position (of that instance's store) every backup of it holds. A device
+ * deletes a synced event only when it was acknowledged at or below it, and
+ * offers again every synced event above the last one it recorded when it sees
+ * a new instance (a restore).
+ */
+export interface HubWatermark {
+	readonly hubInstance: string
+	readonly backupSafe: Position
+}
+
+/**
+ * The hub sequence a hub position (a commit token's, a watermark's) names, or
+ * `undefined` when it does not decode. Hub positions are compared only within
+ * one hub instance.
+ */
+export const hubSequenceOf = (position: Position): number | undefined => {
+	const envelope = decodePosition(position)
+	return envelope._tag === "Some" ? envelope.value.seq : undefined
+}
 
 /**
  * A chain error a hub answers (`docs/spec/sync-protocol.md` §9.2):
@@ -500,7 +530,7 @@ export interface HubService {
 	 */
 	readonly submit: (
 		chains: ReadonlyArray<EventChain>
-	) => Effect.Effect<ReadonlyArray<ChainReply>, HubUnreachable>
+	) => Effect.Effect<SubmitReplies, HubUnreachable>
 
 	/** Reads one event (`FetchEvent`), as the hub stored it. */
 	readonly fetchEvent: (
@@ -522,6 +552,16 @@ export interface HubService {
 	 * version 4), oldest first, each with its aliases.
 	 */
 	readonly fetchAliases: (after: number) => Effect.Effect<FetchAliasesResponse, PersistedStorageError | HubCallError>
+}
+
+/**
+ * What a `submit` answers: one reply per chain, in the order given, and the
+ * hub's backup-safe watermark when the hub sent one (protocol version 5: the
+ * last batch's).
+ */
+export interface SubmitReplies {
+	readonly results: ReadonlyArray<ChainReply>
+	readonly watermark?: HubWatermark | undefined
 }
 
 /** The hub port ({@link HubService}). */
@@ -804,6 +844,40 @@ export class SyncInbox extends Context.Service<
 		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
 	}
 >()("SyncInbox") {}
+
+/**
+ * The hub's backup-safe watermark as this device last recorded it (T51,
+ * `docs/architecture/operations.md` §1). Device stores provide it (memory,
+ * key-value, SQLite); with it, `Prunable.deleteEvents` refuses a synced event
+ * not yet below the watermark (`ABOVE_BACKUP_WATERMARK`).
+ *
+ * The store keeps, per synced event, the hub sequence of the commit token it
+ * was acknowledged with (`SyncOutcome`'s `token`), and one watermark: the
+ * hub instance and the highest backup-safe sequence it declared.
+ */
+export class SyncWatermark extends Context.Service<
+	SyncWatermark,
+	{
+		/**
+		 * Records a watermark the hub declared (in a handshake or a
+		 * `SubmitBatch` answer), atomically:
+		 *
+		 * - the first one, or one of the instance already recorded, is kept if
+		 *   it is higher than the recorded one (a watermark never moves back);
+		 * - one of **another instance** is a restore: every synced event that
+		 *   was not at or below the recorded watermark (or that no token placed)
+		 *   is pending again, to be offered to the restored hub, and every one
+		 *   that was is kept as below every watermark from now on (the restored
+		 *   hub holds it). Then the new watermark replaces the old.
+		 *
+		 * Returns how many events are pending again (0 but on a restore).
+		 */
+		readonly recordWatermark: (watermark: HubWatermark) => Effect.Effect<number, PersistedStorageError>
+
+		/** The watermark last recorded, or none before the first. */
+		readonly watermark: () => Effect.Effect<Option.Option<HubWatermark>, PersistedStorageError>
+	}
+>()("SyncWatermark") {}
 
 /** What the store holds by sync state. */
 export class SyncStatus extends Context.Service<

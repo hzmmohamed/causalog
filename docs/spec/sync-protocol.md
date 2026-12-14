@@ -1,12 +1,13 @@
-# Sync protocol, version 4
+# Sync protocol, version 5
 
-**Status:** normative, 2026-12-13 (todos SP01, T12, T44b and RW02, decisions DR-21, DR-24 and DR-25,
+**Status:** normative, 2026-12-14 (todos SP01, T12, T44b, RW02 and T51, decisions DR-21, DR-24 and DR-25,
 `docs/architecture/evolution.md` §3 and §5). Version 1 was the wire as it was when this document was first
 written; version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes
 `IsProcessed` and `DuplicateChainError`; version 3 (T44b, PR132) renames `deviceId` to `origin` (DR-25); version 4
 (RW02, PR141) adds the alias map of the hub's history rewrites: the handshake announces its version (section 4)
-and `FetchAliases` serves it (section 15). A hub answers versions 3 and 4 (section 3); what version 3 differs in
-is in section 13. Versions 1 and 2 have left the window; version 1's known defects stay in section 11.
+and `FetchAliases` serves it (section 15); version 5 (T51, PR142) adds the hub's backup-safe watermark to
+`Handshake` and `SubmitBatch` answers (section 5.1). A hub answers versions 4 and 5 (section 3); what version 4
+differs in is in section 13. Versions 1 to 3 have left the window; version 1's known defects stay in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
 updated for months must either sync or be told to update, never be misread. Until now the wire was defined by
@@ -67,10 +68,10 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **4**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+- The protocol version of this document is **5**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 4 the window is `[3, 4]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 5 the window is `[4, 5]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -91,7 +92,7 @@ Request:
 
 ```json
 {
-  "protocolVersion": 4,
+  "protocolVersion": 5,
   "registry": {
     "fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
     "revisions": { "BookAdded": 0, "BookLoaned": 0, "BookReturned": 0, "MemberRegistered": 0 }
@@ -112,16 +113,20 @@ Request:
 Response:
 
 ```json
-{ "protocolVersion": 4, "minimumVersion": 3, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z", "aliasVersion": 1 }
+{
+  "protocolVersion": 5, "minimumVersion": 4, "hubInstance": "0190f3a2-…", "serverTime": "2026-12-14T10:00:00.000Z",
+  "aliasVersion": 1, "backupSafe": "{\"v\":1,\"kind\":\"seq\",\"seq\":41}"
+}
 ```
 
 | Member | Value |
 |---|---|
 | `protocolVersion` | the version the session speaks: the request's version |
 | `minimumVersion` | the oldest version this hub answers |
-| `hubInstance` | an opaque id of the hub instance (a random UUID per process unless the host gives a stable one) |
+| `hubInstance` | an opaque id of the hub instance: from version 5, the hub store's instance id unless the host gives its own (`SyncHubInstance`). A restore of the hub's store from a backup changes it (section 5.1); a host that gives its own must change it then too |
 | `serverTime` | the hub's clock |
 | `aliasVersion` | version 4: the hub's alias-map version, the number of history rewrites its store holds (0 for none). Absent in a version 3 answer |
+| `backupSafe` | version 5: the hub's **backup-safe watermark**, a hub position (a string, opaque to the device but ordered within one `hubInstance`; the shape of a hub commit token's `position`) at or below which every event the hub stored is in every backup of it (section 5.1). Absent from a version 4 answer, and when the hub could not read it |
 
 **The alias map (version 4).** A history rewrite (`docs/architecture/evolution.md` §5) gives some events new
 ids; the hub keeps every old id resolvable (its store's alias table). A device whose own alias-map version (the
@@ -197,6 +202,8 @@ Response:
 |---|---|
 | `results` | an array with **one result per chain, in the request's order** |
 | `serverTime` | the hub's clock |
+| `hubInstance` | version 5: the hub instance, as `Handshake` answers it (section 4) |
+| `backupSafe` | version 5: the hub's backup-safe watermark after the batch, as `Handshake` answers it (section 5.1); absent when the hub could not read it |
 
 A **result**:
 
@@ -214,7 +221,7 @@ So a result is one of:
 - **not processed now**: no verdicts, and a retryable `error` (`SyncPersistenceError` with `retryable: true`, or
   `PendingDependencyError`); the device sends the chain again.
 
-Hubs of versions 2 and 3 answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
+Hubs of versions 2 to 5 answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
 devices must read it (the event is not synced and not refused: keep it, do not resend it).
 
 **What the hub does**, per batch:
@@ -245,6 +252,26 @@ devices must read it (the event is not synced and not refused: keep it, do not r
 order is a convenience, not the contract.
 
 A host that takes batches from a queue maps these results to the queue's partial-batch response (section 14).
+
+### 5.1 The backup-safe watermark (version 5, T51)
+
+A hub's store may be restored from a backup that predates events the hub acknowledged; the restored hub lacks
+them, and only the devices that wrote them still hold them (`architecture/operations.md` §1).
+
+- **The hub** declares, in every version 5 `Handshake` and `SubmitBatch` answer, its instance (`hubInstance`) and
+  its watermark (`backupSafe`): a position at or below the hub store's head that every backup holds (at least the
+  point-in-time-recovery window behind the head). It is the host's to say (`Sync.hub`'s required `backupSafe`
+  option; `backupSafeBehind(window)` is the head minus a window of sequence numbers). A restore gives the hub a
+  new `hubInstance` (the store's instance id changes).
+- **A device** records, per synced event, the hub commit token's position it was acknowledged with, and the
+  latest watermark of the instance it talks to (a lower watermark of the same instance never moves it back). It
+  **must not delete** a synced event (retention, storage classes) unless its acknowledgement is at or below that
+  watermark; with no watermark recorded, or no token for the event, it keeps the event.
+- **After a restore**, the first answer naming a new `hubInstance` makes the device offer again (send in its next
+  `SubmitBatch`es) every synced event it holds whose acknowledgement was not at or below the watermark it last
+  recorded; the events that were are in the restored backup and stay below every later watermark. The hub takes
+  what it lacks: storing is idempotent per event (section 5), so an event it still holds is acknowledged again.
+- A device should send `Handshake` when it connects, so that it learns of a restore even with nothing to push.
 
 Errors of the call: `BatchTooLargeError`, `AuthorizationError` (reserved; hubs return admission's
 refusal per chain), `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
@@ -291,8 +318,8 @@ An empty `filters`, a cursor that is not one of this hub's positions, or a faili
 
 Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. Version 1 has
 left the window, so a hub answers every `IsProcessed` request it lets through with `ProtocolTooNew { maximum: 1 }`
-(the RPC ended at version 1). The RPC stays declared while version 3 is in the window (version 3's recorded
-traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 3
+(the RPC ended at version 1). The RPC stays declared while version 4 is in the window (version 4's recorded
+traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 4
 leaves.
 
 ## 9. Errors
@@ -376,16 +403,21 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 2 | 2026-12-13 | PR122 (T12) | `SubmitBatch` results in the request's order, each `{ chainId, verdicts, token?, error? }` with per-event verdicts (`admitted`, `quarantined`, `refused`) and the hub commit token; a resent chain acknowledged; `DuplicateChainError` and `IsProcessed` removed; `ChainTooLargeError` off the wire; store failures while checking backlinks or after storing are retryable `SyncPersistenceError` |
 | 3 | 2026-12-13 | PR132 (T44b) | `deviceId` renamed `origin`, in `SubmitBatch`'s request and in each chain (DR-25); version 1 leaves the window, with `DuplicateChainError`, version 1's `SubmitBatch` answer and `IsProcessed`'s answers (`IsProcessed` is refused with `ProtocolTooNew { maximum: 1 }` while version 2 is in the window). The sync code moves to `@causalog/sync` |
 | 4 | 2026-12-13 | PR141 (RW02) | The alias map of the hub's history rewrites (DR-24): `Handshake`'s answer carries `aliasVersion`, and `FetchAliases` serves the rewrites after a device's version (section 15); version 2 leaves the window, with its `SubmitBatch` adapter (`deviceId`); `IsProcessed` stays declared while version 3 is in the window |
+| 5 | 2026-12-14 | PR142 (T51) | The backup-safe watermark: `Handshake` answers `backupSafe`; `SubmitBatch` answers `hubInstance` and `backupSafe` (section 5.1); `hubInstance` is the hub store's instance id by default, so a restore changes it. Version 3 leaves the window; `IsProcessed` stays declared while version 4 is in it |
 
-## 13. Version 3, as a version 4 hub answers it
+## 13. Version 4, as a version 5 hub answers it
 
-A hub of version 4 answers a request whose version is 3 (header, or handshake body) as version 3 says; its
+A hub of version 5 answers a request whose version is 4 (header, or handshake body) as version 4 says; its
 processing is the same.
 
-- **`Handshake`** answers without `aliasVersion`: version 3's answer is as it was.
-- **`FetchAliases`** did not exist in version 3; a version 3 device does not send it.
-- **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }`, as version 3 hubs refused it (section 8).
-- **`SubmitBatch`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
+- **`Handshake`** answers without `backupSafe`, and **`SubmitBatch`** without `hubInstance` and `backupSafe`: a
+  version 4 device learns no watermark, so a device of this library on version 4 deletes no synced event (it never
+  has one below a watermark). `hubInstance` in the handshake is the hub store's instance id, as in version 5
+  (version 4 left its value to the host).
+- **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }` (section 8).
+- **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
+
+Version 3 left the window with version 5: a hub refuses it with `ProtocolTooOld { minimum: 4 }`.
 
 ## 14. Hosts
 
@@ -432,7 +464,11 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   `fetchEvent`, `fetchByFilter`, `fetchAliases`); `Rewrites.follow` (`@causalog/sync/device`) is the session
   opening of section 4 (the handshake, then the alias map); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
   `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains
-  into batches under the byte limit (section 5) and treats an answer that does not decode as no answer.
+  into batches under the byte limit (section 5) and treats an answer that does not decode as no answer; it
+  returns the last answered batch's watermark with the results. `handshake(request)` (`@causalog/sync/device`)
+  sends `Handshake` and records the watermark on the device's store (`SyncWatermark`: memory, key-value and
+  SQLite stores); `SyncWorker` sends it before its first push and after each outage when its config names a
+  handshake. A Postgres store keeps no watermark: it is a hub's store, and deletes synced events as before.
 
 ## 15. `FetchAliases` (version 4)
 

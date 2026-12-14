@@ -66,7 +66,7 @@ const answering = (reply: (chain: EventChain) => ChainReply, submits?: Ref.Ref<n
 	stubHub({
 		submit: (chains) =>
 			(submits === undefined ? Effect.void : Ref.update(submits, (n) => n + 1)).pipe(
-				Effect.as(chains.map(reply))
+				Effect.as({ results: chains.map(reply) })
 			),
 	})
 
@@ -191,8 +191,8 @@ describe("pushOnce", () => {
 					stubHub({
 						// Admits the first chain sent and refuses the others, answering in reverse order.
 						submit: (chains) =>
-							Effect.succeed(
-								chains
+							Effect.succeed({
+								results: chains
 									.map((chain, i) =>
 										i === 0
 											? {
@@ -201,8 +201,8 @@ describe("pushOnce", () => {
 												}
 											: verdictsOf(chain, "refused", "no")
 									)
-									.reverse()
-							),
+									.reverse(),
+							}),
 					})
 				)
 			)

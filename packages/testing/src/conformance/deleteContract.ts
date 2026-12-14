@@ -1,9 +1,9 @@
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/store"
-import { SyncQueue, SyncStatus } from "../internal/coreSource.js"
+import { encodePosition, SyncQueue, SyncStatus, SyncWatermark } from "../internal/coreSource.js"
 import type { EventIdBrand } from "causalog"
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, Effect, Exit, Layer, Schema as S, Stream } from "effect"
+import { Cause, Effect, Exit, Layer, Option, Schema as S, Stream } from "effect"
 
 
 import type { ConformanceStore } from "./store.js"
@@ -12,8 +12,25 @@ import type { ConformanceStore } from "./store.js"
  * `deleteEvents`, the same in every store (rules in EventDeletion.ts): a
  * synced or local-only event with no stored descendant outside the call goes;
  * a pending one or one with such a descendant refuses the whole call, and so
- * does an event of a negating tag whose target stays (`NEGATES_HELD`).
+ * does an event of a negating tag whose target stays (`NEGATES_HELD`). On a
+ * device store (one that provides `SyncWatermark`), a synced event goes only
+ * below the hub's backup-safe watermark (`ABOVE_BACKUP_WATERMARK`, T51).
  */
+
+/** A hub position at `seq` (instance-less, as hub commit tokens are). */
+const hubAt = (seq: number) => encodePosition({ v: 1, kind: "seq", seq })
+
+/**
+ * Records `ids` synced, acknowledged at hub sequence 1, and on a device store
+ * the hub's backup-safe watermark at 1: below it, so they may go.
+ */
+export const syncedBelowWatermark = (ids: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const queue = yield* SyncQueue
+		yield* queue.recordSyncOutcome(ids, { _tag: "Synced", token: { position: hubAt(1) } })
+		const watermark = yield* Effect.serviceOption(SyncWatermark)
+		if (Option.isSome(watermark)) yield* watermark.value.recordWatermark({ hubInstance: "hub-1", backupSafe: hubAt(1) })
+	})
 
 const deleteRegistry = Registry.define({
 	Test: {
@@ -32,7 +49,6 @@ const NEGATING = { negatingTags: ["Retraction"] } as const
 /** The seed, every event synced, and a retraction of `fix1`, synced too (so nothing is pending). */
 const seedRetracted = Effect.gen(function* () {
 	const byName = yield* seed
-	const queue = yield* SyncQueue
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
 		DraftEventChain.create(deleteRegistry).add("retraction", {
@@ -41,10 +57,7 @@ const seedRetracted = Effect.gen(function* () {
 			backlinks: { fix: byName.fix1 },
 		})
 	)
-	yield* queue.recordSyncOutcome(
-		[byName.network, byName.item, byName.fix1, byName.fix2, ids.retraction],
-		{ _tag: "Synced" }
-	)
+	yield* syncedBelowWatermark([byName.network, byName.item, byName.fix1, byName.fix2, ids.retraction])
 	return { ...byName, retraction: ids.retraction }
 })
 
@@ -116,11 +129,10 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 		it.effect.skipIf(unable)("deletes synced and local-only leaves; the rest reads as before", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				const queue = yield* SyncQueue
 				const status = yield* SyncStatus
 				const prunable = yield* Prunable
 				const { network, item, fix1, fix2, draft } = yield* seed
-				yield* queue.recordSyncOutcome([network, item, fix1, fix2], { _tag: "Synced" })
+				yield* syncedBelowWatermark([network, item, fix1, fix2])
 				const itemBefore = yield* store.getById(item)
 
 				expect(yield* prunable.deleteEvents([fix1, draft])).toBe(2)
@@ -152,10 +164,9 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 		it.effect.skipIf(unable)("getById after delete fails with EventNotFoundError (B11)", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				const queue = yield* SyncQueue
 				const prunable = yield* Prunable
 				const { network, item, fix1, fix2 } = yield* seed
-				yield* queue.recordSyncOutcome([network, item, fix1, fix2], { _tag: "Synced" })
+				yield* syncedBelowWatermark([network, item, fix1, fix2])
 				expect(String((yield* store.getById(fix1)).id)).toBe(String(fix1)) // now cached
 				expect(yield* prunable.deleteEvents([fix1])).toBe(1)
 				expect(
@@ -179,10 +190,9 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 
 		it.effect.skipIf(unable)("refuses an event with a stored descendant, unless the descendant goes too", () =>
 			Effect.gen(function* () {
-				const queue = yield* SyncQueue
 				const prunable = yield* Prunable
 				const { network, item, fix1, fix2, draft } = yield* seed
-				yield* queue.recordSyncOutcome([network, item, fix1, fix2], { _tag: "Synced" })
+				yield* syncedBelowWatermark([network, item, fix1, fix2])
 
 				expect(yield* refusalOf([item])).toEqual([`${item}:HAS_DESCENDANTS`])
 				// Transitive: the network's item and fixes (and the item's draft) stay.
@@ -234,6 +244,45 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 				expect(yield* prunable.deleteEvents([retraction])).toBe(1)
 				expect(yield* retractions).toEqual([])
 			}).pipe(Effect.provide(subject.layer(deleteRegistry, LOCAL_ONLY)))
+		)
+
+		it.effect.skipIf(unable)(
+			"on a device store, refuses a synced event above the hub's backup-safe watermark (ABOVE_BACKUP_WATERMARK), deletes it below, and offers it again after a restore",
+			() =>
+				Effect.gen(function* () {
+					const watermarks = yield* Effect.serviceOption(SyncWatermark)
+					// Not a device store (Postgres): it records no watermark.
+					if (Option.isNone(watermarks)) return
+					const watermark = watermarks.value
+					const queue = yield* SyncQueue
+					const prunable = yield* Prunable
+					const { network, item, fix1, fix2 } = yield* seed
+					yield* queue.recordSyncOutcome([network, item], { _tag: "Synced", token: { position: hubAt(2) } })
+					yield* queue.recordSyncOutcome([fix1], { _tag: "Synced", token: { position: hubAt(3) } })
+					// No token: never known to be below.
+					yield* queue.recordSyncOutcome([fix2], { _tag: "Synced" })
+
+					// No watermark yet: every synced event stays.
+					expect(yield* refusalOf([fix1])).toEqual([`${fix1}:ABOVE_BACKUP_WATERMARK`])
+					expect(yield* watermark.recordWatermark({ hubInstance: "hub-1", backupSafe: hubAt(2) })).toBe(0)
+					expect(yield* refusalOf([fix1, fix2])).toEqual(
+						[`${fix1}:ABOVE_BACKUP_WATERMARK`, `${fix2}:ABOVE_BACKUP_WATERMARK`].sort()
+					)
+					// A lower watermark from the same hub never moves it back.
+					expect(yield* watermark.recordWatermark({ hubInstance: "hub-1", backupSafe: hubAt(1) })).toBe(0)
+					expect(yield* watermark.watermark()).toEqual(Option.some({ hubInstance: "hub-1", backupSafe: hubAt(2) }))
+					expect(yield* watermark.recordWatermark({ hubInstance: "hub-1", backupSafe: hubAt(3) })).toBe(0)
+					expect(yield* prunable.deleteEvents([fix1])).toBe(1)
+
+					// A restore (a new instance): fix2 (no token) is pending again;
+					// network and item stay below every watermark.
+					expect(yield* watermark.recordWatermark({ hubInstance: "hub-2", backupSafe: hubAt(0) })).toBe(1)
+					expect(yield* refusalOf([fix2])).toEqual([`${fix2}:PENDING`])
+					expect(yield* refusalOf([network])).toEqual([`${network}:HAS_DESCENDANTS`])
+					expect((yield* queue.getPendingChains("device-1")).flatMap((c) => c.events.map((e) => String(e.id)))).toEqual([
+						String(fix2),
+					])
+				}).pipe(Effect.provide(subject.layer(deleteRegistry, LOCAL_ONLY)))
 		)
 
 		it.effect.skipIf(!subject.capabilities.prunable)("a negating tag the registry lacks is a defect at layer build", () =>

@@ -1,12 +1,12 @@
-import type { HubCommitToken, LocalTagStats, SyncOutcome } from "./SyncPorts.js"
-import { verdictReasons } from "./SyncPorts.js"
+import type { HubCommitToken, HubWatermark, LocalTagStats, SyncOutcome } from "./SyncPorts.js"
+import { hubSequenceOf, verdictReasons } from "./SyncPorts.js"
 import { buildPendingChains, closeOverPendingAncestors, isPending } from "./PendingChains.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
 import type { LocalOnlyOptions } from "./LocalOnly.js"
 import { resolveLocalOnlyTags } from "./LocalOnly.js"
 import type { RetentionOptions } from "./Retention.js"
 import { resolveNegatingTags } from "./Retention.js"
-import { refusalOf } from "./EventDeletion.js"
+import { aboveBackupWatermark, refusalOf } from "./EventDeletion.js"
 import {
 	Chunk,
 	Filter,
@@ -111,6 +111,12 @@ interface EventNode {
 	readonly rev?: number | undefined
 	readonly isReplicated: boolean
 	readonly isSynced: boolean
+	/**
+	 * The hub sequence the event was acknowledged at (its chain's hub commit
+	 * token), for the backup-safe watermark (T51); 0 once a restore kept it as
+	 * below every watermark. Absent when no token named it.
+	 */
+	readonly hubSeq?: number | undefined
 	/** Refused or quarantined by the hub (`SyncOutcome`), with its reason. */
 	readonly verdict?: "Refused" | "Quarantined" | undefined
 	readonly verdictReason?: string | undefined
@@ -792,16 +798,30 @@ export const make = <Reg extends SealedEventRegistry>(
 		/** The last hub commit token a `Synced` outcome carried. */
 		const hubTokenRef = yield* TxRef.make<Option.Option<HubCommitToken>>(Option.none())
 
+		/** The hub's backup-safe watermark last recorded, with its sequence (T51). */
+		const watermarkRef = yield* TxRef.make<
+			Option.Option<{ readonly watermark: HubWatermark; readonly seq: number }>
+		>(Option.none())
+
 		/** `SyncOutcome`'s rules, in one transaction with the hub token. */
 		const recordSyncOutcome = (
 			eventIds: ReadonlyArray<string>,
 			outcome: SyncOutcome
 		): Effect.Effect<void, PersistedStorageError> => {
 			const idsSet = new Set(eventIds)
+			const hubSeq =
+				outcome._tag === "Synced" && outcome.token !== undefined ? hubSequenceOf(outcome.token.position) : undefined
 			const update = (node: EventNode): EventNode | undefined => {
 				// Authored here and sent: a received or local-only event never was.
 				if (node.isReplicated || localOnly.has(node.tag)) return undefined
-				if (outcome._tag === "Synced") return { ...node, isSynced: true, verdict: undefined, verdictReason: undefined }
+				if (outcome._tag === "Synced")
+					return {
+						...node,
+						isSynced: true,
+						hubSeq: hubSeq ?? node.hubSeq,
+						verdict: undefined,
+						verdictReason: undefined,
+					}
 				if (node.isSynced) return undefined
 				return { ...node, verdict: outcome._tag, verdictReason: outcome.reason }
 			}
@@ -821,6 +841,37 @@ export const make = <Reg extends SealedEventRegistry>(
 					Effect.andThen(token === undefined ? Effect.void : TxRef.set(hubTokenRef, Option.some(token)))
 				)
 			).pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
+		}
+
+		/** `SyncWatermark.recordWatermark`'s rules, in one transaction. */
+		const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, PersistedStorageError> => {
+			const seq = hubSequenceOf(watermark.backupSafe) ?? 0
+			return Effect.tx(
+				Effect.gen(function* () {
+					const recorded = yield* TxRef.get(watermarkRef)
+					if (Option.isSome(recorded) && recorded.value.watermark.hubInstance === watermark.hubInstance) {
+						if (seq > recorded.value.seq) yield* TxRef.set(watermarkRef, Option.some({ watermark, seq }))
+						return 0
+					}
+					yield* TxRef.set(watermarkRef, Option.some({ watermark, seq }))
+					if (Option.isNone(recorded)) return 0
+					// A restore: what the old watermark covered stays below every
+					// watermark; every other synced event is offered again.
+					const below = recorded.value.seq
+					const state = yield* TxRef.get(stateRef)
+					let reoffered = 0
+					const byId = allNodes(state).reduce((acc, node) => {
+						if (node.isReplicated || !node.isSynced || localOnly.has(node.tag)) return acc
+						if (node.hubSeq !== undefined && node.hubSeq <= below) {
+							return node.hubSeq === 0 ? acc : HashMap.set(acc, node.id, { ...node, hubSeq: 0 })
+						}
+						reoffered += 1
+						return HashMap.set(acc, node.id, { ...node, isSynced: false, hubSeq: undefined })
+					}, state.byId)
+					yield* TxRef.set(stateRef, { ...state, byId })
+					return reoffered
+				})
+			)
 		}
 
 		const replicateFromRemote = (eventId: string) =>
@@ -1047,8 +1098,9 @@ export const make = <Reg extends SealedEventRegistry>(
 			eventIds: ReadonlyArray<string>
 		): Effect.Effect<number, EventDeletionRefused | PersistedStorageError> =>
 			Effect.tx(
-				TxRef.get(stateRef).pipe(
-					Effect.flatMap((state) => {
+				Effect.all([TxRef.get(stateRef), TxRef.get(watermarkRef)]).pipe(
+					Effect.flatMap(([state, recordedWatermark]) => {
+						const watermark = Option.getOrUndefined(Option.map(recordedWatermark, (w) => w.seq))
 						const deleting = new Set(eventIds)
 						const found = nodesOf(state, deleting)
 						const withDescendants = new Set(
@@ -1061,6 +1113,7 @@ export const make = <Reg extends SealedEventRegistry>(
 								id: node.id,
 								tag: node.tag,
 								pending: isPending(node, localOnly),
+								aboveWatermark: aboveBackupWatermark(node, localOnly, watermark),
 								backlinks: Object.values(node.backlinks),
 							})),
 							withDescendants,
@@ -1201,6 +1254,10 @@ export const make = <Reg extends SealedEventRegistry>(
 			insertReplicatedEvents,
 			recordSyncOutcome,
 			hubToken: () => Effect.tx(TxRef.get(hubTokenRef)),
+			syncWatermark: {
+				recordWatermark,
+				watermark: () => Effect.tx(TxRef.get(watermarkRef)).pipe(Effect.map(Option.map((w) => w.watermark))),
+			},
 			// No parking in this store, so nothing is ever blocked.
 			syncProgress: () =>
 				Effect.tx(TxRef.get(stateRef)).pipe(
