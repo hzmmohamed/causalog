@@ -13,6 +13,7 @@ its domain with yours, one file at a time; each file's first line names the guid
 | `src/model.ts` | the model, its rule, and what `Verify.model` checks | [5. Verify](https://hzmmohamed.github.io/causalog/guide/verify) |
 | `src/api.ts` | the `Api`: HTTP with OpenAPI, RPC and MCP | [6. Serve](https://hzmmohamed.github.io/causalog/guide/serve) |
 | `src/database.ts`, `src/migrate.ts`, `src/server.ts` | Postgres: the schema, then a Node server | [7. Deploying](https://hzmmohamed.github.io/causalog/guide/deploying) |
+| `src/offline.ts` | a phone's request, decided on the hub; answers while offline (`@causalog/atom`) | [Offline answers](https://hzmmohamed.github.io/causalog/guide/offline) |
 | `test/*.test.ts` | one test per page, on the memory store | |
 
 ## Commands

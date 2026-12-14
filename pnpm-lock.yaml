@@ -291,6 +291,9 @@ importers:
       '@causalog/api':
         specifier: workspace:*
         version: link:../../packages/api
+      '@causalog/atom':
+        specifier: workspace:*
+        version: link:../../packages/atom
       '@causalog/postgres':
         specifier: workspace:*
         version: link:../../packages/postgres

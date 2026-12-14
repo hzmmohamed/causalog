@@ -20,6 +20,9 @@ has a test named after it (`test/<page>.test.ts`). The guide cannot drift from t
 | 6 | [Serve](./serve) | `Api.make`: HTTP with OpenAPI, RPC and MCP | `serve.test.ts` |
 | 7 | [Deploying](./deploying) | with Alchemy (a Cloudflare Worker over Neon) and without it (`Config`) | `deploying.test.ts` |
 
+For a phone app, [Offline answers](./offline) shows answers that are provisional until the hub acknowledges them,
+and a request the hub decides (`offline.test.ts`).
+
 To run the guide's code yourself, in a clone of the repository:
 
 ```sh

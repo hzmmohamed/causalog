@@ -120,7 +120,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR127 | merged | [#162](https://github.com/hzmmohamed/causalog/pull/162) | pr/127-atom, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR128 | merged | [#163](https://github.com/hzmmohamed/causalog/pull/163) | PR128 thread, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR129 | merged | [#171](https://github.com/hzmmohamed/causalog/pull/171) | pr/129-kv-migration, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR130 | not started | | |
+| PR130 | merged | [#190](https://github.com/hzmmohamed/causalog/pull/190) | pr/130-offline-guide, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR131 | merged | [#169](https://github.com/hzmmohamed/causalog/pull/169) | pr/131-required-backlink, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR132 | merged | [#170](https://github.com/hzmmohamed/causalog/pull/170) | pr/132-sync-package, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR133 | merged | [#175](https://github.com/hzmmohamed/causalog/pull/175) | pr/133-sync-device, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
