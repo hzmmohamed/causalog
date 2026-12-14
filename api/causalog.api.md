@@ -149,6 +149,9 @@ Source: `src/internal/index.ts` · 196 exports · internal (not public API, not 
 | `ProtocolTooNew` | class | `src/SyncPorts.ts` |
 | `ProtocolTooOld` | class | `src/SyncPorts.ts` |
 | `ProtocolVersionErrorSchema` | const | `src/SyncPorts.ts` |
+| `QuarantineRecords` | interface | `src/QuarantineRecords.ts` |
+| `QuarantineStore` | class | `src/SyncPorts.ts` |
+| `QuarantinedEvent` | interface | `src/SyncPorts.ts` |
 | `QueryKit` | interface | `src/Query.ts` |
 | `QueryRegistry` | namespace | `src/QueryRegistry.ts` |
 | `REWRITE_META_PREFIX` | const | `src/AliasTable.ts` |
@@ -206,6 +209,7 @@ Source: `src/internal/index.ts` · 196 exports · internal (not public API, not 
 | `compareValues` | const | `src/Reducer.ts` |
 | `coreOf` | const | `src/EventStore.ts` |
 | `decodePosition` | const | `src/Position.ts` |
+| `decodeQuarantinedEvent` | const | `src/QuarantineRecords.ts` |
 | `decodeRewriteRecord` | const | `src/AliasTable.ts` |
 | `decodeStoredPayload` | const | `src/Event.ts` |
 | `deprecationOf` | const | `src/EventRegistry.ts` |
@@ -213,6 +217,7 @@ Source: `src/internal/index.ts` · 196 exports · internal (not public API, not 
 | `describeQuery` | const | `src/Pattern.ts` |
 | `deviceLedgerOver` | const | `src/DeviceLedger.ts` |
 | `encodePosition` | const | `src/Position.ts` |
+| `encodeQuarantinedEvent` | const | `src/QuarantineRecords.ts` |
 | `encodeRewriteRecord` | const | `src/AliasTable.ts` |
 | `ensureMetaTable` | const | `src/Migrations.ts` |
 | `eventIdFields` | const | `src/StoreSchemas.ts` |
@@ -239,6 +244,7 @@ Source: `src/internal/index.ts` · 196 exports · internal (not public API, not 
 | `planReducers` | const | `src/ReducerSql.ts` |
 | `positionSequence` | const | `src/Position.ts` |
 | `presentBacklinks` | const | `src/AppendChecks.ts` |
+| `quarantineOver` | const | `src/QuarantineRecords.ts` |
 | `queryKit` | const | `src/Query.ts` |
 | `queryOf` | const | `src/EventStore.ts` |
 | `readLayoutVersion` | const | `src/Migrations.ts` |

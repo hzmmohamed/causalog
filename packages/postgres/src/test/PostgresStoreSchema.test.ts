@@ -16,7 +16,7 @@ const options = { tableName: table, trackPending: true }
 const clean = Effect.gen(function* () {
 	const sql = yield* SqlClient.SqlClient
 	yield* sql.unsafe(
-		`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_devices", "${table}_aliases", "${table}_schema_meta" CASCADE`
+		`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_devices", "${table}_aliases", "${table}_quarantine", "${table}_schema_meta" CASCADE`
 	)
 })
 
@@ -29,7 +29,7 @@ describePg("applyStoreSchema", () => {
 			const first = yield* applyStoreSchema(options)
 			expect(first.from).toBe(0)
 			expect(first.layout).toBe(POSTGRES_LAYOUT_VERSION)
-			expect(first.applied.map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6, 7])
+			expect(first.applied.map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
 			expect(first.ddlHash).toBe(postgresStoreSchema(options).ddlHash)
 
 			const second = yield* applyStoreSchema(options)

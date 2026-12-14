@@ -20,6 +20,7 @@ import {
 	checkReplicatedChain,
 	closeOverPendingAncestors,
 	deviceLedgerOver,
+	quarantineOver,
 	decodeStoredPayload,
 	followAliases,
 	swapSteps,
@@ -1188,6 +1189,19 @@ export const make = <Reg extends SealedEventRegistry>(
 						kv.keys(keys.devicePrefix).flatMap((key) => {
 							const record = kv.get(key)
 							return record === undefined ? [] : [[key.slice(keys.devicePrefix.length), record] as const]
+						})
+					),
+			}),
+			quarantine: quarantineOver({
+				read: (id) => backing("reading a quarantined event", () => kv.get(keys.quarantine(id))),
+				write: (id, record) => backing("quarantining an event", () => kv.set(keys.quarantine(id), record)),
+				remove: (id) =>
+					backing("releasing a quarantined event", () => void kv.delete(keys.quarantine(id))),
+				all: () =>
+					backing("listing quarantined events", () =>
+						kv.keys(keys.quarantinePrefix).flatMap((key) => {
+							const raw = kv.get(key)
+							return raw === undefined ? [] : [raw]
 						})
 					),
 			}),

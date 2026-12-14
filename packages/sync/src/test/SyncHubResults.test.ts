@@ -124,7 +124,7 @@ describe("hub results", () => {
 		}).pipe(Effect.provide(hubLayer()))
 	)
 
-	it.effect("refuse the dependency and fail its dependent, still in the request's order", () =>
+	it.effect("refuse an event per event: its chain's other events are admitted, its descendants in the submission follow it", () =>
 		Effect.gen(function* () {
 			const hub = yield* SyncServer
 			const forgedLoan = event("BookLoaned", {}, { book: book.id, member: forged.id })
@@ -134,7 +134,19 @@ describe("hub results", () => {
 			const outcomes = yield* hub.processBatch({ chains: [loans, roots], origin: "phone-1" })
 
 			expect(ids(outcomes)).toEqual([loans.chainId, roots.chainId])
-			expect(tags(outcomes)).toEqual(["PendingDependencyError", "ChainValidationError"])
+			expect(tags(outcomes)).toEqual(["ChainValidationError", "admitted"])
+			const [loansResult, rootsResult] = outcomes.map(chainResult)
+			expect(rootsResult!.verdicts).toEqual([
+				{ eventId: forged.id, verdict: "refused", reason: "ChainValidationError" },
+				{ eventId: book.id, verdict: "admitted" },
+			])
+			expect(rootsResult!.token?.position).toBeDefined()
+			expect(rootsResult!.error?._tag).toBe("ChainValidationError")
+			expect(loansResult!.verdicts).toEqual([
+				{ eventId: forgedLoan.id, verdict: "refused", reason: "ChainValidationError" },
+			])
+			expect(yield* hub.holdsAll([book.id])).toBe(true)
+			expect(yield* hub.holdsAll([forged.id])).toBe(false)
 		}).pipe(Effect.provide(hubLayer()))
 	)
 

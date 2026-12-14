@@ -13,6 +13,7 @@ import {
 	authoringOf,
 	checkCanonical,
 	decodePosition,
+	LEDGER_ORIGIN_POSITION,
 	sequenceOf,
 	toWireBacklinks,
 	toWireEventId,
@@ -30,10 +31,21 @@ import {
 } from "causalog/store"
 import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect"
 
-import { externalBacklinks, internalIds, validateInternal } from "../protocol/WireChain.js"
+import { internalIds, validateInternal } from "../protocol/WireChain.js"
 
-import type { Admission, ReadableNode, Receive, ReceiveVia } from "./Admission.js"
+import { admitted, judge, parentQuarantined, quarantined, refused } from "./Admission.js"
 import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
+import type {
+	Admission,
+	Check,
+	CheckContext,
+	ReadableNode,
+	Receive,
+	ReceiveVia,
+	Standing,
+	SubmittedEvent,
+	Verdict,
+} from "./Admission.js"
 
 import type { EventIdBrand } from "causalog"
 import type { EventChain as EventChainType } from "causalog/internal"
@@ -52,10 +64,13 @@ import {
 	type FetchEventResponse,
 	MissingParentError,
 	PendingDependencyError,
+	type EventVerdict,
+	type FetchEventResponse as StoredEventResponse,
 	type SyncError,
 	type DeviceRecord,
 	type DeviceRegistry,
 	DeviceLedger,
+	QuarantineStore,
 	SyncInbox,
 	SyncPersistenceError,
 } from "causalog/internal"
@@ -157,15 +172,21 @@ interface DependencyGraph {
 // ============================================================================
 
 /**
- * A chain the hub stored (or already held: storing is idempotent per event).
+ * A chain the hub judged per event and settled (SEC02): its admitted events
+ * stored (or already held: storing is idempotent per event), its quarantined
+ * ones held in the quarantine, its refused ones neither.
  */
 export interface ChainAdmitted {
 	readonly chainId: string
 	/** The hub store's head after the chain's events, as a number (`Sequenced`). */
 	readonly sequence: number
-	/** The same head as a store position: the hub commit token's. */
+	/** The same head as a store position: the hub commit token's, when an event was admitted. */
 	readonly position: Position
 	readonly persistedAt: DateTime.Utc
+	/** One verdict per event, in the chain's order. */
+	readonly verdicts: ReadonlyArray<EventVerdict>
+	/** The first refusal's error, when an event was refused. */
+	readonly refusal?: ChainError | undefined
 }
 
 /** One chain of a batch with what the hub did with it. */
@@ -391,6 +412,28 @@ const refusedEventId = (
 			(event.backlinks as Record<string, string>)[refusal.backlinkKey] === refusal.targetId
 	)?.id ?? refusal.targetId
 
+/** An event's verdict as the wire carries it (`EventVerdict`). */
+const eventVerdict = (eventId: string, verdict: Verdict): EventVerdict => ({
+	eventId: EventIdSchema.make(eventId),
+	verdict: verdict._tag === "Admitted" ? "admitted" : verdict._tag === "Quarantined" ? "quarantined" : "refused",
+	...(verdict._tag === "Admitted" ? {} : { reason: verdict.reason }),
+})
+
+/** The chain error a refusal answers with: the check's own, else a validation error naming the event. */
+const refusalError = (
+	chain: EventChainType,
+	verdict: Extract<Verdict, { readonly _tag: "Refused" }>,
+	eventIndex: number
+): ChainError =>
+	verdict.error ??
+	new ChainValidationError({
+		chainId: chain.chainId,
+		message:
+			verdict.follows === undefined ? verdict.reason : `parent ${verdict.follows} was refused (${verdict.reason})`,
+		eventIndex,
+		eventId: EventIdSchema.make(chain.events[eventIndex]?.id ?? ""),
+	})
+
 /** A stored event as served to a peer: its stored form, as the id was hashed from it. */
 type ServedNode = EncodedEventNode
 
@@ -406,6 +449,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const inbox = yield* SyncInbox
 	const sequenced = yield* Sequenced
 	const ledger = yield* DeviceLedger
+	const quarantine = yield* QuarantineStore
 	// The registry builds a device's recorded fingerprint is looked up in (rule 4).
 	const known = knownBuilds(eventStore.registry, judged?.admit.published)
 	const aliasTable = yield* AliasTable
@@ -440,7 +484,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * Rule 4 (`docs/architecture/evolution.md` §2): an event of a tag the hub's
 	 * registry deprecates is refused when the device's **recorded** registry
 	 * knows the deprecation (`DeprecatedTagFromCurrentDevice`, an admission
-	 * refusal), and accepted from a device whose recorded registry predates it.
+	 * refusal of the whole chain, before its events are judged), and accepted
+	 * from a device whose recorded registry predates it.
 	 */
 	const admitDeprecated = (
 		record: Result.Result<DeviceRecord | undefined, PersistedStorageError>,
@@ -457,13 +502,13 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				})
 			)
 		}
-		const refused = deprecated.find((event) => knowsDeprecation(known, record.success, event.tag))
-		return refused === undefined
+		const refusedEvent = deprecated.find((event) => knowsDeprecation(known, record.success, event.tag))
+		return refusedEvent === undefined
 			? Effect.void
 			: Effect.fail(
 					new AuthorizationError({
-						reason: `DeprecatedTagFromCurrentDevice: ${refused.tag} ${refused.id} is deprecated, and the registry the hub recorded for this device (${record.success?.fingerprint}) knows it`,
-						metadata: { refusal: "DeprecatedTagFromCurrentDevice", tag: refused.tag, eventId: refused.id },
+						reason: `DeprecatedTagFromCurrentDevice: ${refusedEvent.tag} ${refusedEvent.id} is deprecated, and the registry the hub recorded for this device (${record.success?.fingerprint}) knows it`,
+						metadata: { refusal: "DeprecatedTagFromCurrentDevice", tag: refusedEvent.tag, eventId: refusedEvent.id },
 					})
 				)
 	}
@@ -492,44 +537,6 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		)
 
 	/**
-	 * Admission of one chain for `actor` as of `asOf`, before admission's own
-	 * checks (SEC02): every backlink to an event the hub already holds must
-	 * point inside the actor's standing as of `asOf`, or into the same
-	 * submission (`submitted`, the batch's event ids). A chain that fails is
-	 * refused (`AuthorizationError`); quarantine replaces the refusal with
-	 * PR140.
-	 */
-	const admitChain = (
-		admission: Admission<Actor.Value>,
-		actor: Actor.Value,
-		asOf: Position,
-		submitted: ReadonlySet<string>,
-		chain: EventChainType
-	): Effect.Effect<void, AuthorizationError | SyncPersistenceError> =>
-		Effect.gen(function* () {
-			const externals = externalBacklinks(chain).filter((ext) => !submitted.has(ext.targetId))
-			if (externals.length === 0) return
-			const retryable = (e: PersistedStorageError) =>
-				new SyncPersistenceError({
-					chainId: chain.chainId,
-					message: `could not judge the chain's standing: ${String(e)}`,
-					retryable: true,
-				})
-			const standing = yield* admission.standing(actor, asOf).pipe(Effect.mapError(retryable))
-			for (const ext of externals) {
-				const node = yield* readableNode(ext.targetId).pipe(Effect.mapError(retryable))
-				// A parent the hub does not hold is the structural check's to refuse.
-				if (Option.isNone(node)) continue
-				const inside = yield* standing.includes(node.value).pipe(Effect.mapError(retryable))
-				if (!inside) {
-					return yield* new AuthorizationError({
-						reason: `backlink ${ext.backlinkKey} of ${ext.eventId} points outside the author's standing as of ${asOf}`,
-					})
-				}
-			}
-		})
-
-	/**
 	 * The tag of the event `id` as held, whether or not this registry reads it:
 	 * an event of an unknown tag or a newer `rev` is held all the same, encoded
 	 * (`docs/architecture/evolution.md` §2 rule 2), and sync passes it on.
@@ -543,160 +550,243 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			)
 		)
 
+	/** Where the hub holds the event `id`: in its log, in its quarantine, or not at all. */
+	const whereHeld = (id: string): Effect.Effect<"log" | "quarantine" | "none", PersistedStorageError> =>
+		heldTag(id).pipe(
+			Effect.flatMap((tag) =>
+				Option.isSome(tag)
+					? Effect.succeed("log" as const)
+					: Effect.map(quarantine.get(id), (held) => (Option.isSome(held) ? ("quarantine" as const) : ("none" as const)))
+			)
+		)
+
+	/** A refusal by one of the hub's own checks: its reason is the chain error's tag. */
+	const refusedWith = (error: ChainError): Verdict => refused(error._tag, error)
+
+	// The hub's own checks (`Admission`'s module comment), run before the
+	// application's, in this order.
+
 	/**
-	 * Validate that all external backlinks exist in the event store. A read
-	 * that fails is the hub's own transient failure (a retryable
-	 * `SyncPersistenceError`), never evidence that the parent is missing.
+	 * Every event keeps the canonical-form rules (`docs/spec/event-id.md` §6),
+	 * checked before it is hashed: a string the hub's `jsonb` cannot hold, or
+	 * one not NFC, is refused here rather than at the insert.
 	 */
-	const validateExternalBacklinks = (
-		chain: EventChainType
-	): Effect.Effect<void, MissingParentError | SyncPersistenceError> =>
-		Effect.gen(function* () {
-			const externals = externalBacklinks(chain)
-
-			for (const ext of externals) {
-				const exists = yield* heldTag(ext.targetId).pipe(
-					Effect.map(Option.isSome),
-					Effect.catchTag("PersistedStorageError", (e) =>
-						Effect.fail(
-							new SyncPersistenceError({
-								chainId: chain.chainId,
-								message: `could not check backlink ${ext.backlinkKey} to ${ext.targetId}: ${String(e)}`,
-								retryable: true,
-							})
-						)
-					)
-				)
-
-				if (!exists) {
-					return yield* Effect.fail(
-						new MissingParentError({
-							chainId: chain.chainId,
-							eventId: EventIdSchema.make(ext.eventId),
-							backlinkKey: ext.backlinkKey,
-							missingParentId: EventIdSchema.make(ext.targetId),
+	const canonicalForm: Check<unknown> = (event) =>
+		Effect.sync(() => {
+			const refusal = canonicalRefusal(event)
+			return refusal === undefined
+				? undefined
+				: refusedWith(
+						new ChainValidationError({
+							chainId: event.chainId,
+							message: refusal.message,
+							eventIndex: event.index,
+							eventId: EventIdSchema.make(event.id),
 						})
 					)
-				}
-			}
-		}).pipe(
-			Effect.withSpan("sync_server.validate_external_backlinks", {
-				attributes: {
-					"chain.id": chain.chainId,
-					"chain.external_backlink_count": externalBacklinks(chain).length,
-				},
-			})
+		})
+
+	/**
+	 * Every id must be the content address of what was sent. This is the trust
+	 * boundary: once stored, an event that does not re-hash to its id fails
+	 * every replica that pulls it, and nothing short of rewriting history
+	 * repairs it. A device once shipped twenty such events (hashed over a
+	 * sub-millisecond occurredAt the wire cannot carry) and they were stored
+	 * as-is, because nothing on this path checked.
+	 */
+	const contentAddress: Check<unknown> = (event) =>
+		Effect.sync(() =>
+			hashEvent({ tag: event.tag, payload: event.payload, occurredAt: event.occurredAt, backlinks: event.backlinks }) ===
+			event.id
+				? undefined
+				: refusedWith(
+						new ChainValidationError({
+							chainId: event.chainId,
+							message: `content address mismatch: ${event.tag} ${event.id} does not hash to its id`,
+							eventIndex: event.index,
+							eventId: EventIdSchema.make(event.id),
+						})
+					)
 		)
 
 	/**
-	 * Persist a chain to the event store.
-	 *
-	 * Preserves client wire-format IDs. Idempotent via `ON CONFLICT DO NOTHING`.
-	 *
-	 * **No longer recomputes ancestor closures here.** It used to, in about sixty
-	 * lines that walked in-chain and external parents and folded their closures
-	 * together — necessary back when a closure could be supplied over the wire
-	 * and had to be distrusted. `insertReplicatedEvents` now derives it in the
-	 * store, so this would be the same derivation written twice, in two places
-	 * free to disagree.
-	 *
-	 * The chain goes to the store in one call (SC01): one transaction, one
-	 * parent read, one multi-row insert. A chain is topologically sorted by
-	 * contract, so each event's in-chain parents come before it and the store
-	 * resolves them inside the batch, in order. An external parent the store
-	 * cannot find refuses the chain and nothing of it is stored. A chain longer
-	 * than {@link maxEventsPerTransaction} goes in slices of that many.
+	 * An event the hub holds already keeps its verdict: in the log, admitted
+	 * again (storing is idempotent); in the quarantine, quarantined again for
+	 * its first reason. A resent chain is not refused: its events are
+	 * content-addressed (idempotency is the store's, not a list of chain ids).
 	 */
-	const persistChain = (
-		chain: EventChainType
+	const alreadyHeld: Check<unknown> = (event) =>
+		heldTag(event.id).pipe(
+			Effect.flatMap((tag) =>
+				Option.isSome(tag)
+					? Effect.succeed<Verdict | undefined>(admitted)
+					: Effect.map(quarantine.get(event.id), (held) =>
+							Option.isSome(held) ? quarantined(held.value.reason) : undefined
+						)
+			)
+		)
+
+	/**
+	 * Every parent outside the chain is held. One in the quarantine makes the
+	 * event follow it (quarantined), so a quarantined event never blocks its
+	 * device's later events; one the hub does not hold refuses it
+	 * (`MissingParentError`). A read that fails is the hub's own transient
+	 * failure, never evidence that the parent is missing.
+	 */
+	const parentsHeld =
+		(internal: ReadonlySet<string>): Check<unknown> =>
+		(event) =>
+			Effect.gen(function* () {
+				for (const [backlinkKey, targetId] of Object.entries(event.backlinks)) {
+					if (internal.has(targetId)) continue
+					const where = yield* whereHeld(targetId)
+					if (where === "quarantine") return quarantined(parentQuarantined(targetId))
+					if (where === "none")
+						return refusedWith(
+							new MissingParentError({
+								chainId: event.chainId,
+								eventId: EventIdSchema.make(event.id),
+								backlinkKey,
+								missingParentId: EventIdSchema.make(targetId),
+							})
+						)
+				}
+				return undefined
+			})
+
+	/**
+	 * Every backlink to an event the hub already held points inside the
+	 * actor's standing as of `asOf`, or into the same submission; otherwise
+	 * the event is quarantined (`docs/architecture/threat-model.md` §3).
+	 */
+	const insideStanding =
+		(standingOf: Effect.Effect<Standing, PersistedStorageError>): Check<unknown> =>
+		(event, context) =>
+			Effect.gen(function* () {
+				for (const [backlinkKey, targetId] of Object.entries(event.backlinks)) {
+					if (context.submitted.has(targetId)) continue
+					const node = yield* readableNode(targetId)
+					// A parent the hub does not hold is `parentsHeld`'s to judge.
+					if (Option.isNone(node)) continue
+					const standing = yield* standingOf
+					if (!(yield* standing.includes(node.value))) {
+						return quarantined(
+							`backlink ${backlinkKey} of ${event.id} points outside the author's standing as of ${context.asOf}`
+						)
+					}
+				}
+				return undefined
+			})
+
+	/** The hub's own checks of a chain (with the caller's principals for authorship), before the standing and the application's. */
+	const structuralChecks = (
+		chain: EventChainType,
+		principals: Readonly<Record<string, string | undefined>>
+	): ReadonlyArray<Check<unknown>> => [
+		canonicalForm,
+		contentAddress,
+		authorship(principals),
+		alreadyHeld,
+		parentsHeld(internalIds(chain)),
+	]
+
+	/**
+	 * Hold a chain's quarantined events, then store its admitted ones; refused
+	 * events are neither. Preserves client wire-format IDs; storing is
+	 * idempotent.
+	 *
+	 * Ancestor closures are derived by the store (`insertReplicatedEvents`),
+	 * never here. The admitted events go to the store in one call (SC01): one
+	 * transaction, in chain order; a chain is topologically sorted by contract
+	 * and an admitted event's parents are all admitted (a follower of a parent
+	 * not admitted is not), so the store resolves them inside the batch. A
+	 * chain longer than {@link maxEventsPerTransaction} goes in slices of that
+	 * many.
+	 */
+	const settleChain = (
+		chain: EventChainType,
+		verdicts: ReadonlyArray<Verdict>,
+		origin: string
 	): Effect.Effect<ChainAdmitted, SyncPersistenceError | BacklinkTagMismatchError> =>
 		Effect.gen(function* () {
 			const now = yield* DateTime.now
-			const events = chain.events
-
-			const replicated = events.map((event) => ({
-				id: event.id,
-				tag: event.tag,
-				payload: event.payload,
-				backlinks: event.backlinks,
-				occurredAt: event.occurredAt ?? now,
-				persistedAt: now,
-				...(event.rev === undefined ? {} : { rev: event.rev }),
-			}))
-
-			// One store transaction per slice of at most `maxEventsPerTransaction`
-			// events (idempotent via ON CONFLICT DO NOTHING); a chain no longer
-			// than that is stored whole or not at all.
-			for (let start = 0; start < replicated.length; start += maxEventsPerTransaction) {
-				const slice = replicated.slice(start, start + maxEventsPerTransaction)
-				yield* inbox
-					.insertReplicatedEvents(slice)
-					.pipe(
-						// `InvalidBacklinkTag` is a verdict, not a transient failure —
-						// surfaced as its own final SyncError rather than folded into
-						// the generic retryable one, so a permanently-wrong-tag event
-						// is never retried forever (a verdict folded into a retryable
-						// error is retried without end). `catchTags`
-						// rather than `catchTag` + `mapError` so the mismatch verdict
-						// isn't itself re-wrapped by a mapError running after it.
-						Effect.catchTags({
-							InvalidBacklinkTag: (e: InvalidBacklinkTag) =>
-								Effect.fail(
-									new BacklinkTagMismatchError({
-										chainId: chain.chainId,
-										eventId: EventIdSchema.make(refusedEventId(slice, e)),
-										backlinkKey: e.backlinkKey,
-										targetId: EventIdSchema.make(e.targetId),
-										actualTag: e.actualTag,
-										expectedTags: e.expectedTags,
-									})
-								),
-							// The event itself is wrong (it breaks the canonical-form
-							// rules, its content does not hash to its id, or its `rev`
-							// says it must carry a "from-now" backlink it lacks): final,
-							// never retried.
-							BacklinkMissing: (e) =>
-								Effect.fail(
-									new SyncPersistenceError({
-										chainId: chain.chainId,
-										message: String(e),
-										retryable: false,
-									})
-								),
-							PayloadNotCanonical: (e) =>
-								Effect.fail(
-									new SyncPersistenceError({
-										chainId: chain.chainId,
-										message: String(e),
-										retryable: false,
-									})
-								),
-							ContentAddressMismatch: (e) =>
-								Effect.fail(
-									new SyncPersistenceError({
-										chainId: chain.chainId,
-										message: String(e),
-										retryable: false,
-									})
-								),
-							MissingCausalParent: (e) =>
-								Effect.fail(
-									new SyncPersistenceError({
-										chainId: chain.chainId,
-										message: String(e),
-										retryable: true,
-									})
-								),
-							PersistedStorageError: (e) =>
-								Effect.fail(
-									new SyncPersistenceError({
-										chainId: chain.chainId,
-										message: String(e),
-										retryable: true,
-									})
-								),
-						})
+			const admittedEvents: Array<StoredEventResponse> = []
+			for (const [index, event] of chain.events.entries()) {
+				const verdict = verdicts[index]
+				if (verdict === undefined || verdict._tag === "Refused") continue
+				const received: StoredEventResponse = {
+					id: event.id,
+					tag: event.tag,
+					payload: event.payload,
+					backlinks: event.backlinks,
+					occurredAt: event.occurredAt ?? now,
+					persistedAt: now,
+					...(event.rev === undefined ? {} : { rev: event.rev }),
+				}
+				if (verdict._tag === "Admitted") {
+					admittedEvents.push(received)
+					continue
+				}
+				yield* quarantine.hold({ event: received, reason: verdict.reason, origin, receivedAt: now }).pipe(
+					Effect.mapError(
+						(e) =>
+							new SyncPersistenceError({
+								chainId: chain.chainId,
+								message: `could not quarantine ${event.id}: ${String(e)}`,
+								retryable: true,
+							})
 					)
+				)
+			}
+
+			for (let start = 0; start < admittedEvents.length; start += maxEventsPerTransaction) {
+				const slice = admittedEvents.slice(start, start + maxEventsPerTransaction)
+				yield* inbox.insertReplicatedEvents(slice).pipe(
+					// `InvalidBacklinkTag` is a verdict, not a transient failure —
+					// surfaced as its own final SyncError rather than folded into
+					// the generic retryable one, so a permanently-wrong-tag event
+					// is never retried forever (a verdict folded into a retryable
+					// error is retried without end). `catchTags`
+					// rather than `catchTag` + `mapError` so the mismatch verdict
+					// isn't itself re-wrapped by a mapError running after it.
+					Effect.catchTags({
+						InvalidBacklinkTag: (e: InvalidBacklinkTag) =>
+							Effect.fail(
+								new BacklinkTagMismatchError({
+									chainId: chain.chainId,
+									eventId: EventIdSchema.make(refusedEventId(slice, e)),
+									backlinkKey: e.backlinkKey,
+									targetId: EventIdSchema.make(e.targetId),
+									actualTag: e.actualTag,
+									expectedTags: e.expectedTags,
+								})
+							),
+						// The event itself is wrong (it breaks the canonical-form
+						// rules, its content does not hash to its id, or its `rev`
+						// says it must carry a "from-now" backlink it lacks): final,
+						// never retried.
+						BacklinkMissing: (e) =>
+							Effect.fail(
+								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: false })
+							),
+						PayloadNotCanonical: (e) =>
+							Effect.fail(
+								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: false })
+							),
+						ContentAddressMismatch: (e) =>
+							Effect.fail(
+								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: false })
+							),
+						MissingCausalParent: (e) =>
+							Effect.fail(
+								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: true })
+							),
+						PersistedStorageError: (e) =>
+							Effect.fail(
+								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: true })
+							),
+					})
+				)
 			}
 
 			// The head after the chain's events. Read after they are stored: when it
@@ -713,11 +803,14 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				)
 			)
 
+			const refusal = verdicts.find((v) => v._tag === "Refused")
 			return {
 				chainId: chain.chainId,
 				sequence,
 				position: sequencePosition(sequence),
 				persistedAt: now,
+				verdicts: chain.events.map((event, index) => eventVerdict(event.id, verdicts[index] ?? admitted)),
+				...(refusal?._tag === "Refused" ? { refusal: refusalError(chain, refusal, verdicts.indexOf(refusal)) } : {}),
 			} satisfies ChainAdmitted
 		}).pipe(
 			Effect.withSpan("sync_server.persist_chain", {
@@ -729,48 +822,59 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		)
 
 	/**
-	 * Process a single chain.
+	 * Judge a chain's events by `checks` (`Admission.judge`) and settle them: a
+	 * chain whose structure is broken, or every event of which is refused,
+	 * fails whole; otherwise its admitted events are stored, its quarantined
+	 * ones held, and the result names each event's verdict.
 	 */
 	/**
 	 * Admission's authorship checks (I05), per event, from the hub's registry: a
-	 * tag of authoring class `"hub"` is refused (`AuthoringClassRefused`), and an
-	 * actor backlink that is not the caller's principal of its kind
-	 * (`AuthorMismatch`). A tag the hub does not know is left to the store,
-	 * which refuses it.
+	 * tag of authoring class `"hub"` (the default) is refused
+	 * (`AuthoringClassRefused`), and an actor backlink that is not the caller's
+	 * principal of its kind (`AuthorMismatch`). A tag the hub does not know is
+	 * left to the store, which refuses it. After the hash check, so the ids
+	 * they name are the content's; without a caller, no actor backlink names
+	 * it, so none is admitted.
 	 */
-	const authorshipRefusal = (
+	const authorship =
+		(principals: Readonly<Record<string, string | undefined>>): Check<unknown> =>
+		(event) =>
+			Effect.sync(() => {
+				const registry = eventStore.registry
+				if (registry.events[event.tag] === undefined) return undefined
+				if (authoringOf(registry, event.tag) !== "device")
+					return refusedWith(
+						new AuthoringClassRefused({
+							chainId: event.chainId,
+							eventId: EventIdSchema.make(event.id),
+							tag: event.tag,
+						})
+					)
+				for (const [key, principal] of actorPrincipalsOf(registry, event.tag)) {
+					const target = event.backlinks[key]
+					if (target === undefined || target === principals[principal]) continue
+					return refusedWith(
+						new AuthorMismatch({
+							chainId: event.chainId,
+							eventId: EventIdSchema.make(event.id),
+							tag: event.tag,
+							backlinkKey: key,
+							principal,
+							targetId: EventIdSchema.make(target),
+						})
+					)
+				}
+				return undefined
+			})
+
+	const judgeChain = (
 		chain: EventChainType,
-		principals: Readonly<Record<string, string | undefined>>
-	): AuthorMismatch | AuthoringClassRefused | undefined => {
-		const registry = eventStore.registry
-		for (const event of chain.events) {
-			if (registry.events[event.tag] === undefined) continue
-			if (authoringOf(registry, event.tag) !== "device")
-				return new AuthoringClassRefused({ chainId: chain.chainId, eventId: event.id, tag: event.tag })
-			for (const [key, principal] of actorPrincipalsOf(registry, event.tag)) {
-				const target = event.backlinks[key]
-				if (target === undefined || target === principals[principal]) continue
-				return new AuthorMismatch({
-					chainId: chain.chainId,
-					eventId: event.id,
-					tag: event.tag,
-					backlinkKey: key,
-					principal,
-					targetId: target,
-				})
-			}
-		}
-		return undefined
-	}
-
-	const processChain = (chain: EventChainType, caller?: Caller): Effect.Effect<ChainAdmitted, ChainError> =>
+		checks: ReadonlyArray<Check<unknown>>,
+		context: CheckContext<unknown>,
+		earlier?: Map<string, Verdict>
+	): Effect.Effect<ChainAdmitted, ChainError> =>
 		Effect.gen(function* () {
-
-			// A resent chain is not refused: its events are content-addressed and
-			// storing them is idempotent, so it runs through the same checks and is
-			// admitted again (idempotency is the store's, not a list of chain ids).
-
-			// 1. Validate internal structure
+			// 1. The chain's own structure: whole-chain.
 			const validation = validateInternal(chain)
 			if (validation._tag === "Invalid") {
 				return yield* Effect.fail(
@@ -778,70 +882,51 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 						chainId: chain.chainId,
 						message: validation.reason,
 						eventIndex: validation.eventIndex,
-						eventId:
-							validation.eventId === undefined ? undefined : EventIdSchema.make(validation.eventId),
+						eventId: validation.eventId === undefined ? undefined : EventIdSchema.make(validation.eventId),
 						backlinkKey: validation.backlinkKey,
 					})
 				)
 			}
 
-			// 3a. Every event keeps the canonical-form rules (`docs/spec/event-id.md`
-			// §6), checked before it is hashed: a string the hub's `jsonb` cannot
-			// hold, or one not NFC, is refused here rather than at the insert.
-			for (const [eventIndex, event] of chain.events.entries()) {
-				const refusal = canonicalRefusal(event)
-				if (refusal !== undefined) {
-					return yield* Effect.fail(
-						new ChainValidationError({
-							chainId: chain.chainId,
-							message: refusal.message,
-							eventIndex,
-							eventId: EventIdSchema.make(event.id),
-						})
-					)
-				}
-			}
-
-			// 3. Every id must be the content address of what was sent. This is the
-			// trust boundary: once stored, an event that does not re-hash to its id
-			// fails every replica that pulls it, and nothing short of rewriting
-			// history repairs it. A device once shipped twenty such events (hashed
-			// over a sub-millisecond occurredAt the wire cannot carry) and they were
-			// stored as-is, because nothing on this path checked.
-			const forged = chain.events.findIndex(
-				(event) =>
-					hashEvent({
+			// 2. Per event: the verdicts.
+			const verdicts = yield* judge(
+				checks,
+				chain.events.map(
+					(event, index): SubmittedEvent => ({
+						id: event.id,
 						tag: event.tag,
 						payload: event.payload,
-						occurredAt: event.occurredAt,
 						backlinks: event.backlinks,
-					}) !== event.id
-			)
-			const forgedEvent = forged >= 0 ? chain.events[forged] : undefined
-			if (forgedEvent !== undefined) {
-				const event = forgedEvent
-				return yield* Effect.fail(
-					new ChainValidationError({
+						occurredAt: event.occurredAt,
+						...(event.rev === undefined ? {} : { rev: event.rev }),
 						chainId: chain.chainId,
-						message: `content address mismatch: ${event.tag} ${event.id} does not hash to its id`,
-						eventIndex: forged,
-						eventId: event.id,
+						index,
 					})
+				),
+				context,
+				earlier
+			).pipe(
+				Effect.mapError(
+					(e) =>
+						new SyncPersistenceError({
+							chainId: chain.chainId,
+							message: `could not judge the chain: ${String(e)}`,
+							retryable: true,
+						})
 				)
+			)
+
+			// What the submission's later chains follow.
+			chain.events.forEach((event, index) => earlier?.set(event.id, verdicts[index] ?? admitted))
+
+			// 3. Every event refused: the chain fails whole, with the first refusal.
+			const first = verdicts[0]
+			if (first?._tag === "Refused" && verdicts.every((v) => v._tag === "Refused")) {
+				return yield* Effect.fail(refusalError(chain, first, 0))
 			}
 
-			// 3b. Admission's authorship checks (I05): each event's tag may be
-			// authored by a device, and its actor backlinks name the caller. After
-			// the hash check, so the ids they name are the content's.
-			// Without a caller, no actor backlink names it: none is admitted.
-			const refusal = authorshipRefusal(chain, caller?.actor.principals ?? {})
-			if (refusal !== undefined) return yield* Effect.fail(refusal)
-
-			// 4. Validate external backlinks
-			yield* validateExternalBacklinks(chain)
-
-			// 5. Persist and return ACK
-			return yield* persistChain(chain)
+			// 4. Store the admitted, hold the quarantined.
+			return yield* settleChain(chain, verdicts, context.origin)
 		}).pipe(
 			Effect.withSpan("sync_server.process_chain", {
 				attributes: {
@@ -850,6 +935,18 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				},
 			})
 		)
+
+	/**
+	 * Process a single chain by the hub's structural checks alone (no
+	 * caller: no standing, no application checks), for its own `origin`.
+	 */
+	const processChain = (chain: EventChainType, caller?: Caller): Effect.Effect<ChainAdmitted, ChainError> =>
+		judgeChain(chain, structuralChecks(chain, caller?.actor.principals ?? {}), {
+			actor: caller?.actor,
+			origin: chain.origin,
+			asOf: LEDGER_ORIGIN_POSITION,
+			submitted: internalIds(chain),
+		})
 
 	/**
 	 * Process a batch of chains with dependency handling and authorization:
@@ -868,32 +965,46 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 
 			const submitted = new Set(chains.flatMap((chain) => chain.events.map((event) => event.id)))
 
+			// What each chain is judged by: the hub's structural checks without
+			// options; with options, also the caller's standing as of the
+			// device's last acknowledged position (read once for the batch) and
+			// the application's checks.
 			// The device's record, read once for the batch: what it is judged as
 			// of, and the registry the hub recorded for it.
-			const record = yield* ledger.device(request.origin).pipe(
-				Effect.map(Option.getOrUndefined),
-				Effect.result
-			)
+			const record = yield* ledger.device(request.origin).pipe(Effect.map(Option.getOrUndefined), Effect.result)
 
-			// What each chain is admitted by: rule 4 (deprecated tags, by the
-			// recorded registry), then nothing beyond structure without options;
-			// with options, the caller's standing as of the device's last
-			// acknowledged position.
-			const admitByOptions: (chain: EventChainType) => Effect.Effect<void, ChainError> =
+			// The verdicts of the chains judged so far: their descendants in later chains follow them.
+			const earlier = new Map<string, Verdict>()
+			const judgeByOptions: (chain: EventChainType) => Effect.Effect<ChainAdmitted, ChainError> =
 				judged === undefined
-					? () => Effect.void
+					? (chain) =>
+							judgeChain(chain, structuralChecks(chain, caller?.actor.principals ?? {}), {
+								actor: caller?.actor,
+								origin: request.origin,
+								asOf: LEDGER_ORIGIN_POSITION,
+								submitted,
+							}, earlier)
 					: caller === undefined
 						? () =>
 								Effect.fail(
 									new AuthorizationError({ reason: "no authenticated actor: the hub admits nothing" })
 								)
-						: yield* (Result.isSuccess(record)
-								? asOfFor(record.success)
-								: Effect.fail(record.failure)
-							).pipe(
-								Effect.map(
-									(asOf) => (chain: EventChainType) =>
-										admitChain(judged.admit, caller.actor, asOf, submitted, chain)
+						: yield* (Result.isSuccess(record) ? asOfFor(record.success) : Effect.fail(record.failure)).pipe(
+								Effect.flatMap((asOf) =>
+									Effect.map(
+										Effect.cached(judged.admit.standing(caller.actor, asOf)),
+										(standingOf) => (chain: EventChainType) =>
+											judgeChain(
+												chain,
+												[
+													...structuralChecks(chain, caller.actor.principals),
+													insideStanding(standingOf),
+													...(judged.admit.checks as ReadonlyArray<Check<unknown>>),
+												],
+												{ actor: caller.actor, origin: request.origin, asOf, submitted },
+												earlier
+											)
+									)
 								),
 								Effect.catch((e) =>
 									Effect.succeed((chain: EventChainType) =>
@@ -907,8 +1018,10 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 									)
 								)
 							)
-			const admit = (chain: EventChainType): Effect.Effect<void, ChainError> =>
-				Effect.andThen(admitDeprecated(record, chain), admitByOptions(chain))
+
+			// Rule 4 (deprecated tags, by the recorded registry) first, whole-chain.
+			const judgeBy = (chain: EventChainType): Effect.Effect<ChainAdmitted, ChainError> =>
+				Effect.andThen(admitDeprecated(record, chain), judgeByOptions(chain))
 
 			// A chain id names one chain of the batch: a later chain with the same
 			// id is refused (its result could not be told from the first's).
@@ -983,9 +1096,9 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					continue
 				}
 
-				// Admit, then process the chain. A refusal fails this chain
-				// only (and, below, the chains that depend on it).
-				const result = yield* admit(chain).pipe(Effect.andThen(processChain(chain, caller)), Effect.result)
+				// Judge and settle the chain. A whole-chain failure fails this
+				// chain only (and, below, the chains that depend on it).
+				const result = yield* judgeBy(chain).pipe(Effect.result)
 
 				byChain.set(chain.chainId, result)
 				if (result._tag === "Success") {
@@ -995,14 +1108,17 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				}
 			}
 
-			// The device has now been told of every admitted chain's position:
+			// The device has now been told of every position a chain with an
+			// admitted event answered with (a token goes with them only):
 			// record the highest as its own (the ledger never moves it back). A
 			// failure to record leaves the older position, which only judges
 			// the device's next batch as of an earlier point; it does not undo
 			// what was stored.
 			const reached = [...byChain.values()].reduce<ChainAdmitted | undefined>(
 				(highest, result) =>
-					Result.isSuccess(result) && (highest === undefined || result.success.sequence > highest.sequence)
+					Result.isSuccess(result) &&
+					result.success.verdicts.some((v) => v.verdict === "admitted") &&
+					(highest === undefined || result.success.sequence > highest.sequence)
 						? result.success
 						: highest,
 				undefined
@@ -1355,8 +1471,11 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	} satisfies SyncServerService
 })
 
-/** The services a hub's {@link SyncServer} runs on: its store's, with the {@link DeviceLedger} and its {@link AliasTable}. */
-export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable
+/**
+ * The services a hub's {@link SyncServer} runs on: its store's, with the
+ * {@link DeviceLedger}, its {@link AliasTable} and the {@link QuarantineStore}.
+ */
+export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable | QuarantineStore
 
 /**
  * The {@link SyncServer} of a hub judging its devices by `options` (what

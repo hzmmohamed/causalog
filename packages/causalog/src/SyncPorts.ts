@@ -19,7 +19,7 @@ import { Context, Data, Schema as S } from "effect"
 import { EventIdSchema } from "./EventHash.js"
 import { decodePosition, Position } from "./Position.js"
 
-import type { Effect, Option } from "effect"
+import type { DateTime, Effect, Option } from "effect"
 
 import type { EventChain } from "./EventChain.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -1010,6 +1010,43 @@ export class DeviceLedger extends Context.Service<
 		readonly seenSince: (since: number) => Effect.Effect<ReadonlyArray<DeviceRecord>, PersistedStorageError>
 	}
 >()("DeviceLedger") {}
+
+/**
+ * An event admission quarantined (SEC02, `docs/architecture/threat-model.md`
+ * §3): the event as the device pushed it, why it was held back, which device
+ * pushed it and when the hub received it.
+ */
+export interface QuarantinedEvent {
+	/** The event exactly as pushed; its `persistedAt` is `receivedAt`. */
+	readonly event: FetchEventResponse
+	readonly reason: string
+	/** The pushing device's `origin`. */
+	readonly origin: string
+	readonly receivedAt: DateTime.Utc
+}
+
+/**
+ * The hub's quarantine (SEC02): events admission held back, kept **apart from
+ * the log** (a table of its own on the SQL stores, its own records on the
+ * memory and key-value stores), so no read of the log (`query`, `count`,
+ * `subscribe`, `readRange`, the sync fetches) can see them. Accepting one
+ * stores it in the log as a new arrival; rejecting one records a rejection;
+ * both release it from here (`Quarantine` of `@causalog/sync/hub`). Every
+ * store layer that provides {@link SyncInbox} provides it.
+ */
+export class QuarantineStore extends Context.Service<
+	QuarantineStore,
+	{
+		/** Holds an event back. One already held keeps its first record. */
+		readonly hold: (entry: QuarantinedEvent) => Effect.Effect<void, PersistedStorageError>
+		/** The held event of this id; none when it is not held. */
+		readonly get: (eventId: string) => Effect.Effect<Option.Option<QuarantinedEvent>, PersistedStorageError>
+		/** Every held event, oldest received first (then by id). */
+		readonly list: () => Effect.Effect<ReadonlyArray<QuarantinedEvent>, PersistedStorageError>
+		/** Releases the held event of this id; nothing when it is not held. */
+		readonly release: (eventId: string) => Effect.Effect<void, PersistedStorageError>
+	}
+>()("QuarantineStore") {}
 
 /**
  * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.

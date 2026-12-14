@@ -130,7 +130,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR137 | merged | [#174](https://github.com/hzmmohamed/causalog/pull/174) | pr/137-hub-interim-ports, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR138 | merged | [#180](https://github.com/hzmmohamed/causalog/pull/180) | pr/138-actor-backlinks, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR139 | merged | [#185](https://github.com/hzmmohamed/causalog/pull/185) | pr/139-auth-oidc, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR140 | not started | | |
+| PR140 | merged | [#179](https://github.com/hzmmohamed/causalog/pull/179) | pr/140-quarantine, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR141 | merged | [#181](https://github.com/hzmmohamed/causalog/pull/181) | pr/141-alias-table, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR142 | merged | [#183](https://github.com/hzmmohamed/causalog/pull/183) | pr/142-backup-watermark, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR143 | not started | | |

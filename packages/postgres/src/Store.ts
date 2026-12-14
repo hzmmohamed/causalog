@@ -17,6 +17,7 @@ import { makeConfig } from "./Config.js"
 import { makeMigrations } from "./Migrate.js"
 import { makeDeviceLedger } from "./DeviceLedger.js"
 import { makeAliases } from "./Aliases.js"
+import { makeQuarantine } from "./Quarantine.js"
 import { makeCaches } from "./Caches.js"
 import { makeBacklinks, runBacklinkBackfill } from "./Backlinks.js"
 import { makeRangeRead, makeReads } from "./Read.js"
@@ -144,6 +145,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makePostgresReducerSql(sql, table, compileFilter, instanceId),
 				aliasTable,
+				quarantine: makeQuarantine(sql, table),
 			}
 		})
 	)

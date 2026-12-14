@@ -83,9 +83,11 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `EventNotFoundInRemoteError` | expected | no | yes | 404 | tool-error | — | The requested event does not exist in the remote store. | `src/SyncPorts.ts` (`./internal`) |
 | `HubUnreachable` | expected | yes | yes | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | `src/SyncPorts.ts` (`./internal`) |
 | `MissingParentError` | expected | yes | yes | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | `src/SyncPorts.ts` (`./internal`) |
+| `ParentStillQuarantined` | expected | no | yes | 409 | tool-error | — | A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first. | `src/hub/Quarantine.ts` (`./hub`) |
 | `PendingDependencyError` | expected | yes | yes | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | `src/SyncPorts.ts` (`./internal`) |
 | `ProtocolTooNew` | expected | no | yes | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | `src/SyncPorts.ts` (`./internal`) |
 | `ProtocolTooOld` | expected | no | yes | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | `src/SyncPorts.ts` (`./internal`) |
+| `QuarantinedEventNotFound` | expected | no | yes | 404 | tool-error | — | A hub command named an event the quarantine does not hold (never quarantined, or already accepted or rejected). | `src/hub/Quarantine.ts` (`./hub`) |
 | `ReplicationDenied` | expected | no | yes | 403 | tool-error | — | The remote refused replication of a stream (a session to act on, never "offline"). | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationIntegrityError` | expected | no | yes | 502 | tool-error | — | The remote served events that fail verification against their addresses. | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationStorageError` | expected | yes | yes | 503 | tool-error | — | The local store rejected a replicated write. | `src/device/Replicator.ts` (`./device`) |

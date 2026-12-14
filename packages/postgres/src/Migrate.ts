@@ -20,6 +20,7 @@ import {
 } from "./Schema.js"
 import type { PgStoreConfig } from "./Config.js"
 import { devicesRegistryColumns, devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
+import { quarantineTableDdl, quarantineTableOf } from "./Quarantine.js"
 
 /** What the schema migration reads of a store's config: its client, table names and DDL options. */
 export type MigrationConfig = Pick<
@@ -346,6 +347,18 @@ export const makeMigrations = (config: MigrationConfig) => {
 				{
 					span: "create_aliases_table",
 					statement: aliasesTableDdl(aliasesTableOf(table), quoteIdentifier),
+				},
+			]),
+		},
+		{
+			// Layout 8: the hub's quarantine (SEC02), one row per held event,
+			// apart from the events table so no read of the log sees it.
+			id: 8,
+			name: "quarantine",
+			run: runDdl([
+				{
+					span: "create_quarantine_table",
+					statement: quarantineTableDdl(quarantineTableOf(table), quoteIdentifier),
 				},
 			]),
 		},

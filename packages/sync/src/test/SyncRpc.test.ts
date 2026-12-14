@@ -336,7 +336,7 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 
 describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 	it.layer(makeGatedRpcTestLayer())("admission and receive", (it) => {
-		it.effect("refuses a chain backlinking outside the caller's standing, for the authenticated caller", () =>
+		it.effect("quarantines a chain backlinking outside the caller's standing, for the authenticated caller", () =>
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 				const now = yield* DateTime.now
@@ -346,11 +346,11 @@ describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 					origin: "test-device",
 				})
 				const results = response.results
-				expect(results.map((result) => result.error?._tag ?? "admitted")).toEqual([
-					"admitted",
-					"AuthorizationError",
-				])
-				expect(results[1]?.verdicts.map((v) => v.verdict)).toEqual(["refused"])
+				expect(results.map((result) => result.error?._tag ?? "settled")).toEqual(["settled", "settled"])
+				expect(results[0]?.token).toBeDefined()
+				expect(results[1]?.verdicts.map((v) => v.verdict)).toEqual(["quarantined"])
+				expect(results[1]?.verdicts[0]?.reason).toMatch(/outside the author's standing/)
+				expect(results[1]?.token).toBeUndefined()
 				expect(judgedActors).toContain("person:test-user-id")
 			}).pipe(Effect.scoped)
 		)

@@ -18,8 +18,9 @@ document is the definition; the code and its recorded traffic follow it.
 **How it changes.** Every change to the wire (a member added, removed or renamed, a meaning changed, an RPC or
 an error added) edits this document, adds a row to the version history (section 12), and bumps the protocol
 version in the same pull request; the previous version's recorded traffic stays and must still replay (section
-10). Several todos of milestone 0.2 are such changes: T12 (result pairing), SEC02 (admission verdicts and
-quarantine), SC07, P08, BL09, I12, PD04, and T44b's renames (DR-25).
+10). Several todos of milestone 0.2 are such changes: T12 (result pairing), SC07, P08, BL09, I12, PD04, and T44b's
+renames (DR-25). SEC02's verdicts and quarantine (PR140) used the `quarantined` verdict version 2 already
+defined and every device since reads, so they needed no new version (section 5).
 
 The key words **must**, **must not** and **may** are used as in RFC 2119.
 
@@ -213,17 +214,33 @@ A **result**:
 | `chainId` | the chain's id, as sent |
 | `verdicts` | an array of `{ "eventId", "verdict", "reason"? }`, one per event of the chain the hub decided on: `verdict` is `"admitted"` (stored, or already held), `"quarantined"` (held apart and not served) or `"refused"` (not stored); `reason` an optional string |
 | `token` | optional: the **hub commit token** `{ "position": <string> }`, present when events were admitted: the hub store's position after them, opaque to the device. The device keeps it for those events in place of its local one |
-| `error` | optional: the chain error (section 9.2) when the chain was not stored |
+| `error` | optional: the chain error (section 9.2) when the chain was not stored, or, beside the verdicts, the first refusal's error when some of its events were refused |
 
 So a result is one of:
 
-- **stored**: every event `admitted`, a `token`, no `error`;
+- **judged**: one verdict per event, each `admitted`, `quarantined` or `refused`; a `token` when an event was
+  admitted; the first refusal's `error` when an event was refused (a chain whose every event is admitted is
+  **stored**: every event `admitted`, a `token`, no `error`);
 - **refused for good**: every event `refused` (its `reason` is the error's `_tag`), and the final `error`;
 - **not processed now**: no verdicts, and a retryable `error` (`SyncPersistenceError` with `retryable: true`, or
   `PendingDependencyError`); the device sends the chain again.
 
-Hubs of versions 2 to 6 answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
-devices must read it (the event is not synced and not refused: keep it, do not resend it).
+**Verdicts are per event** (SEC02, `threat-model.md` §3). An event's descendants in the submission (in its chain or
+in a later chain of the batch) follow it: a descendant of a refused event is refused with its `reason`, a
+descendant of a quarantined event is quarantined (`reason`: `parent <id> is quarantined`). The admitted events are
+stored; a refused event is not; a **quarantined** event is stored on the hub apart from its log, with its reason,
+the device's `origin` and when it was received: it is in no read, fold, `FetchEvent` or `FetchByFilter` answer, and
+an event pushed later that backlinks it is quarantined too, so it never blocks the device's sync. An authorized
+hub command accepts it (it is stored then, at the hub's position of acceptance, and served from then on) or
+rejects it (a rejection event is recorded, naming it). A device records a quarantined event `Quarantined` with its
+reason, counts it in its sync progress, and does not send it again. In 0.2 the hub refuses an event of authoring class `"hub"` (`AuthoringClassRefused`) or whose actor
+backlink is not the caller's (`AuthorMismatch`), and quarantines an event with a
+backlink to an event it held outside the caller's standing as of the device's last acknowledged position (SEC04),
+an event backlinking a quarantined event, and what the application's own admission checks quarantine; resent, a
+quarantined event is quarantined again, with its first reason.
+
+Hubs before PR140 (versions 2 to 6 until then) answered `admitted` and `refused` only, every verdict of a chain alike; devices of every version
+since 2 read every verdict, `quarantined` included, so this needed no new version.
 
 **What the hub does**, per batch:
 
@@ -237,17 +254,22 @@ devices must read it (the event is not synced and not refused: keep it, do not r
    `ChainValidationError`; a second chain with a `chainId` already in the batch fails with
    `ChainValidationError`. Results are answered in the request's order whatever the processing order.
 3. **Per chain**, in that order: a chain depending on a chain that failed gets `PendingDependencyError` with
-   `retryAfterMs: 0`; otherwise the hub's admission may refuse it (`AuthorizationError`: in 0.2, a backlink to a held event outside the
-   caller's standing as of the device's last acknowledged position, SEC04); the chain must
-   be internally valid (backlinks only to earlier events, canonical strings, `event-id.md` §6) and every event
-   must re-hash to its `id` (`ChainValidationError`); **admission's authorship checks** (version 6, I05), per
-   event, from the hub's registry: an event whose tag is of authoring class `"hub"` (the default; only the hub
-   writes it) is refused with `AuthoringClassRefused`, and an event whose actor backlink (`Registry.define`'s
-   `actor`) is not the authenticated caller's principal of its kind with `AuthorMismatch` (authentication's "who
-   recorded it", not authorization; a tag the hub does not know is left to the store, which refuses it); every
-   backlink leaving the chain must name an event the hub
-   holds (`MissingParentError`) of a tag the backlink allows (`BacklinkTagMismatchError`); then the events are
-   stored and the chain is acknowledged. A failure to read or write the hub's store (including while checking a
+   `retryAfterMs: 0`; a chain with an event of a deprecated tag the device's recorded registry knows is refused
+   whole (`AuthorizationError`, `DeprecatedTagFromCurrentDevice`, section 4); a hub that judges callers refuses
+   every chain of a call with no authenticated actor (`AuthorizationError`); the chain must be internally valid (backlinks only to earlier events), or it fails
+   whole (`ChainValidationError`). Then **per event**, in chain order: an event must keep the canonical-form rules
+   (`event-id.md` §6) and re-hash to its `id` (refused, `ChainValidationError`); **admission's authorship checks**
+   (version 6, I05), from the hub's registry: an event whose tag is of authoring class `"hub"` (the default; only the
+   hub writes it) is refused with `AuthoringClassRefused`, and an event whose actor backlink (`Registry.define`'s
+   `actor`) is not the authenticated caller's principal of its kind with `AuthorMismatch` (a tag the hub does not
+   know is left to the store, which refuses it); an event the hub holds already
+   is admitted again (one in its quarantine is quarantined again); every backlink leaving the chain must name an
+   event the hub holds (refused, `MissingParentError`; quarantined when it names a quarantined event); a backlink
+   to an event the hub held must be inside the caller's standing as of the device's last acknowledged position
+   (quarantined otherwise, SEC04); then the application's admission checks. Descendants follow (above). The
+   admitted events are stored, of a tag the backlink allows (`BacklinkTagMismatchError`), the quarantined ones
+   held apart, and the chain is answered with its verdicts; a chain whose every event is refused fails with the
+   first refusal's error. A failure to read or write the hub's store (including while checking a
    backlink, and when reading the store's position after the events are stored) is a retryable
    `SyncPersistenceError`, never a `MissingParentError` and never a `Die`.
 4. **Resent chains.** Storing is idempotent per event (events are content-addressed), so a chain whose events the
@@ -360,7 +382,7 @@ depend on it.
 | `BacklinkTagMismatchError` | `chainId`, `eventId`, `backlinkKey`, `targetId`, `actualTag: string`, `expectedTags: string[]` | a backlink names an event of a tag it may not point at | no |
 | `PendingDependencyError` | `chainId`, `dependsOnChainId`, `retryAfterMs: number` | the chain depends on a chain of the batch that failed (`retryAfterMs: 0`) or was not yet stored | yes |
 | `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed: retryable when the hub's store failed (a read or a write), final when the event itself is wrong (its tag unknown here, say) | as `retryable` says |
-| `AuthorizationError` | `reason: string`, `metadata?: object` | admission refused this chain; `metadata.refusal`, when present, names the admission refusal (`DeprecatedTagFromCurrentDevice`, section 4), and the chain's refused verdicts carry it as their `reason` | no |
+| `AuthorizationError` | `reason: string`, `metadata?: object` | admission refused this chain whole (in 0.2: no authenticated actor, or a deprecated tag the device's recorded registry knows); `metadata.refusal`, when present, names the admission refusal (`DeprecatedTagFromCurrentDevice`, section 4), and the chain's refused verdicts carry it as their `reason` | no |
 | `AuthorMismatch` | `chainId`, `eventId`, `tag: string`, `backlinkKey: string`, `principal: string`, `targetId?` | admission (version 6): the event's actor backlink `backlinkKey` names `targetId`, which is not the authenticated caller's `principal` (`account`, `person`, `device` or `service`); an authentication check, not authorization | no |
 | `AuthoringClassRefused` | `chainId`, `eventId`, `tag: string` | admission (version 6): the event's tag is of authoring class `"hub"` in the hub's registry (the default), so no device may submit it | no |
 | `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |

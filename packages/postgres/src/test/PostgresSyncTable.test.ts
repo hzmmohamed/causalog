@@ -21,7 +21,7 @@ import type { PostgresStoreOptions } from "../Options.js"
 const dropStore = (table: string) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
 		sql.unsafe(
-			`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_devices", "${table}_schema_meta" CASCADE`
+			`DROP TABLE IF EXISTS "${table}", "${table}_sync_status", "${table}_backlink_migrations", "${table}_devices", "${table}_quarantine", "${table}_schema_meta" CASCADE`
 		)
 	)
 

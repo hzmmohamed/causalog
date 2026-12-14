@@ -6,6 +6,7 @@ import { Effect } from "effect"
 import { aliasesTableDdl, aliasesTableOf, backlinkPathEntry, hashDdl, knownLayoutVersion } from "causalog/internal"
 import type { MigrationStep } from "causalog/internal"
 import { devicesRegistryColumns, devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
+import { quarantineTableDdl, quarantineTableOf } from "./Quarantine.js"
 import type { SealedEventRegistry } from "causalog/store"
 import type { SqliteStoreConfig } from "./Config.js"
 
@@ -352,6 +353,15 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 				if (!columns.some((c) => c.name === "hub_seq"))
 					yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN hub_seq INTEGER`
 			}),
+		},
+		{
+			// Layout 11: the hub's quarantine (SEC02), one row per held event,
+			// apart from the events table so no read of the log sees it.
+			id: 11,
+			name: "quarantine",
+			run: sql
+				.unsafe(quarantineTableDdl(quarantineTableOf(table), (name) => `"${name.replaceAll('"', '""')}"`))
+				.pipe(Effect.asVoid),
 		},
 	]
 	const knownLayout = knownLayoutVersion(migrationSteps)

@@ -1,0 +1,158 @@
+/**
+ * The hub's quarantine (SEC02, `docs/architecture/threat-model.md` §3): the
+ * events admission held back, and the two hub commands that settle one.
+ *
+ * ```ts
+ * const events = Registry.define({ Org: { … }, Quarantine: Quarantine.events })
+ *
+ * const held = yield* Quarantine.list()                 // oldest received first
+ * yield* Quarantine.accept(held[0].event.id)            // joins the folds now
+ * yield* Quarantine.reject(held[1].event.id, "forged")  // a rejection is recorded
+ * ```
+ *
+ * A quarantined event is stored on the hub apart from its log, with its
+ * reason, its device's `origin` and when it was received; it is in no read
+ * of the log (`query`, `count`, `subscribe`, `readRange`), no fold, no
+ * last-writer-wins stamp and no sync fetch, and the device was told
+ * (`quarantined` in its `syncProgress`) and does not offer it again.
+ *
+ * - {@link accept} stores it in the log as a new arrival: it joins the folds
+ *   at its position of acceptance (its `persistedAt` is the acceptance);
+ *   positions issued before it do not include it.
+ * - {@link reject} appends a rejection event ({@link events}, which the
+ *   application includes in its registry) naming it, and releases it.
+ *
+ * These are library commands, not authorization: the application runs them
+ * from a command of its own that decides who may.
+ *
+ * @module
+ */
+import { DateTime, Effect, Option, Schema as S } from "effect"
+
+import { EventStore } from "causalog"
+import { DraftEventChain, Sequenced, sequencePosition } from "causalog/store"
+import { QuarantineStore, SyncInbox } from "causalog/internal"
+
+import type { PersistedStorageError } from "causalog"
+import type { Position } from "causalog/store"
+import type { AppendError, QuarantinedEvent, ReplicatedEventRefused } from "causalog/internal"
+
+/** The tag of the rejection event {@link reject} appends. */
+export const REJECTED_TAG = "QuarantinedEventRejected"
+
+/**
+ * The library's events of the quarantine, as a domain of
+ * `Registry.define`: the rejection {@link reject} appends, one fact per
+ * rejected event, naming it (its id, tag and device) and why.
+ */
+export const events = {
+	[REJECTED_TAG]: {
+		payload: { eventId: S.String, tag: S.String, origin: S.String, reason: S.String },
+		oneFactPer: ["eventId"],
+		description: "A hub command rejected an event admission had quarantined",
+	},
+} as const
+
+/** No event of this id is held in the quarantine. */
+export class QuarantinedEventNotFound extends S.TaggedError<QuarantinedEventNotFound>()("QuarantinedEventNotFound", {
+	eventId: S.String,
+}) {}
+
+/**
+ * The event cannot be accepted yet: a parent of it is still in the
+ * quarantine. Accept the parent first (or reject both).
+ */
+export class ParentStillQuarantined extends S.TaggedError<ParentStillQuarantined>()("ParentStillQuarantined", {
+	eventId: S.String,
+	parentId: S.String,
+}) {}
+
+/**
+ * The events in the quarantine, oldest received first; with `origin`, only
+ * those that device pushed.
+ */
+export const list = (options?: {
+	readonly origin?: string
+}): Effect.Effect<ReadonlyArray<QuarantinedEvent>, PersistedStorageError, QuarantineStore> =>
+	Effect.flatMap(QuarantineStore, (quarantine) => quarantine.list()).pipe(
+		Effect.map((held) =>
+			options?.origin === undefined ? held : held.filter((entry) => entry.origin === options.origin)
+		)
+	)
+
+/** The held event of this id, or {@link QuarantinedEventNotFound}. */
+const held = (eventId: string) =>
+	Effect.flatMap(QuarantineStore, (quarantine) => quarantine.get(eventId)).pipe(
+		Effect.flatMap(
+			Option.match({
+				onNone: () => Effect.fail(new QuarantinedEventNotFound({ eventId })),
+				onSome: Effect.succeed,
+			})
+		)
+	)
+
+/** What {@link accept} did: the event's position in the log and its `persistedAt`, the acceptance. */
+export interface Accepted {
+	readonly eventId: string
+	readonly position: Position
+	readonly persistedAt: DateTime.Utc
+}
+
+/**
+ * Accepts a quarantined event: stores it in the log as a new arrival, so it
+ * joins the folds at its position of acceptance, and releases it from the
+ * quarantine. Fails {@link ParentStillQuarantined} when a parent of it is
+ * still held there.
+ */
+export const accept = (
+	eventId: string
+): Effect.Effect<
+	Accepted,
+	QuarantinedEventNotFound | ParentStillQuarantined | PersistedStorageError | ReplicatedEventRefused,
+	QuarantineStore | SyncInbox | Sequenced
+> =>
+	Effect.gen(function* () {
+		const quarantine = yield* QuarantineStore
+		const entry = yield* held(eventId)
+		for (const parentId of Object.values(entry.event.backlinks)) {
+			if (Option.isSome(yield* quarantine.get(parentId))) {
+				return yield* new ParentStillQuarantined({ eventId, parentId })
+			}
+		}
+		const accepted = { ...entry.event, persistedAt: yield* DateTime.now }
+		yield* (yield* SyncInbox).insertReplicatedEvent(accepted)
+		yield* quarantine.release(eventId)
+		const sequence = yield* (yield* Sequenced).head.current
+		return { eventId, position: sequencePosition(sequence), persistedAt: accepted.persistedAt }
+	}).pipe(Effect.withSpan("causalog.quarantine.accept", { attributes: { "event.id": eventId } }))
+
+/** What {@link reject} did: the rejection event's id. */
+export interface Rejected {
+	readonly eventId: string
+	readonly rejection: string
+}
+
+/**
+ * Rejects a quarantined event: appends a rejection event (of
+ * {@link REJECTED_TAG}, which the store's registry must include:
+ * {@link events}) naming it and `reason`, then releases it from the
+ * quarantine. It never enters the log.
+ */
+export const reject = (
+	eventId: string,
+	reason: string
+): Effect.Effect<Rejected, QuarantinedEventNotFound | PersistedStorageError | AppendError, QuarantineStore | EventStore> =>
+	Effect.gen(function* () {
+		const quarantine = yield* QuarantineStore
+		const entry = yield* held(eventId)
+		const store = yield* EventStore
+		const { ids } = yield* store.append(
+			DraftEventChain.create(store.registry).add("rejection", {
+				tag: REJECTED_TAG,
+				payload: { eventId, tag: entry.event.tag, origin: entry.origin, reason },
+				backlinks: {},
+			} as never)
+		)
+		yield* quarantine.release(eventId)
+		return { eventId, rejection: String((ids as Record<string, string>)["rejection"]) }
+	}).pipe(Effect.withSpan("causalog.quarantine.reject", { attributes: { "event.id": eventId } }))
