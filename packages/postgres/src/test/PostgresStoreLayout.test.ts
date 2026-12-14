@@ -30,7 +30,7 @@ describePg("Postgres store", () => {
 		clean,
 		// What main's hash-gated Postgres build (0eed428) stored as ddl_hash for `layout_events`.
 		legacyDdlHash: "f20ec4436b45ea4f74c818c5800fe4a872d4f688da5865d3ae8d782f5ed1dd8f",
-		latest: 6,
+		latest: 7,
 		// The baseline adds backlink_paths only when it is missing; layout 2 does not touch it.
 		marker: {
 			drop: Effect.flatMap(Effect.gen(function* () { return yield* SqlClient.SqlClient }), (sql) =>
@@ -49,11 +49,11 @@ describePg("Postgres store", () => {
 			yield* clean.pipe(Effect.provide(TestSqlLayer))
 			yield* Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store()))
 			const sql = yield* SqlClient.SqlClient
-			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '7' WHERE key = 'layout_version'`
+			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '8' WHERE key = 'layout_version'`
 
 			const tooNew = yield* Effect.flip(Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store({ migrate: false }))))
 			expect(tooNew).toBeInstanceOf(StoreLayoutTooNew)
-			expect(tooNew).toMatchObject({ recorded: 7, known: 6 })
+			expect(tooNew).toMatchObject({ recorded: 8, known: 7 })
 
 			// At an older layout a reader waits for an owner to migrate instead.
 			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '0' WHERE key = 'layout_version'`

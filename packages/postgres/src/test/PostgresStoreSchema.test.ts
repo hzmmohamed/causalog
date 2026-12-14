@@ -29,7 +29,7 @@ describePg("applyStoreSchema", () => {
 			const first = yield* applyStoreSchema(options)
 			expect(first.from).toBe(0)
 			expect(first.layout).toBe(POSTGRES_LAYOUT_VERSION)
-			expect(first.applied.map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6])
+			expect(first.applied.map((s) => s.id)).toEqual([1, 2, 3, 4, 5, 6, 7])
 			expect(first.ddlHash).toBe(postgresStoreSchema(options).ddlHash)
 
 			const second = yield* applyStoreSchema(options)
