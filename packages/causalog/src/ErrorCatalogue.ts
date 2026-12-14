@@ -193,7 +193,7 @@ export const ErrorCatalogue = {
 		retryable: true,
 	}),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
-	AuthorizationError: expected("sync", 403, "The hub refused the request: no authenticated actor to judge it for.", { sync: "refused" }),
+	AuthorizationError: expected("sync", 403, "The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
 		sync: "refused",
 	}),
