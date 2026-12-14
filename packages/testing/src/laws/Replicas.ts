@@ -13,8 +13,13 @@
  *   command with the same input append different events, as two devices would.
  * - **Sync steps.** {@link Cluster.sync} moves a downward-closed set of the
  *   events one replica holds and another lacks through the receiver's
- *   `insertReplicatedEvent` (no transport: the sync-path variant is V11). The
- *   set is delivered in a chosen order. An event whose parent has not arrived
+ *   `insertReplicatedEvent`, carried there by the cluster's {@link Transport}:
+ *   {@link merge} (the default) hands the events over in process;
+ *   `SyncReplicas.transport()` of `@causalog/testing/sync` (V11) runs each
+ *   replica as a device of one hub and carries them through it, pushed by the
+ *   device's worker and admitted by the hub's admission, then fetched from the
+ *   hub. An event the transport does not deliver is **withheld**, with the
+ *   reason. The set is delivered in a chosen order. An event whose parent has not arrived
  *   is refused with `MissingCausalParent` (contract rule 1) and **parked**
  *   outside the store; each later insert retries the parked events, so a child
  *   delivered before its parent applies once the parent does. The store's
@@ -35,9 +40,11 @@
  *   schedule is reproducible from its seed. An `afterQuiescence` hook runs on the healed,
  *   quiesced cluster (the rules re-checked under merge, PR76).
  *
- * Out of scope here: classifying rules under merge and the two-branch
- * counterexample (PR76), clock skew, more than one partition by default, the
- * real transport (V11).
+ * - **Transports agree.** {@link agree} runs {@link converge} and
+ *   {@link classify} under two transports and fails with {@link Diverged},
+ *   carrying both answers, when they differ (V11).
+ *
+ * Out of scope here: clock skew, more than one partition by default.
  *
  * @module
  */
@@ -62,6 +69,60 @@ const { tag: tagFilter } = Filter
 // Options and steps
 // ============================================================================
 
+/** One replica's store, as a {@link Transport} builds it. */
+export type ReplicaStore = Layer.Layer<EventStore | Sequenced | SyncInbox>
+
+/** An event a transport did not deliver, and why. */
+export interface Withheld {
+	readonly id: string
+	readonly reason: string
+}
+
+/** What a transport carried from one replica toward another. */
+export interface Carried {
+	/** The events that reached the receiver's side, as it receives them, in the order given. */
+	readonly arrived: ReadonlyArray<FetchEventResponse>
+	readonly withheld: ReadonlyArray<Withheld>
+}
+
+/** The replicas' stores and the way between them, for one cluster. */
+export interface Network {
+	/** One store per replica, empty. */
+	readonly stores: ReadonlyArray<ReplicaStore>
+	/**
+	 * Carries `events` (held by `from`, as it ships them, in delivery order)
+	 * toward `to`. Never inserts them: the cluster does, through `to`'s
+	 * `insertReplicatedEvent`, parking what arrives before its parent.
+	 */
+	readonly carry: (from: number, to: number, events: ReadonlyArray<FetchEventResponse>) => Effect.Effect<Carried>
+}
+
+/**
+ * How replicas reach each other: `connect` builds `replicas` stores of
+ * `registry` and the way between them, living as long as the scope.
+ */
+export interface Transport {
+	/** Names the transport in reports (`"merge"`, `"sync"`). */
+	readonly name: string
+	readonly connect: (registry: SealedEventRegistry, replicas: number) => Effect.Effect<Network, never, Scope.Scope>
+}
+
+/** In-memory merging: `k` memory stores, the events handed over in process, none withheld. */
+export const merge: Transport = {
+	name: "merge",
+	connect: (registry, replicas) =>
+		Effect.map(
+			Effect.forEach(Array.from({ length: replicas }), () =>
+				Effect.map(Layer.build(Memory.layer(registry)), (context): ReplicaStore => Layer.succeedContext(context))
+			),
+			(stores) => ({ stores, carry: (_from, _to, events) => Effect.succeed({ arrived: events, withheld: [] }) })
+		),
+}
+
+/** The transport an option names: {@link merge} by default. */
+const transportOf = (transport: ReplicasOptions["transport"]): Transport =>
+	transport === undefined || transport === "merge" ? merge : transport
+
 export interface ReplicasOptions {
 	/** How many replicas, `k` (default 3). */
 	readonly replicas?: number
@@ -71,6 +132,13 @@ export interface ReplicasOptions {
 	readonly commands?: ReadonlyArray<string>
 	/** Per command name: how its inputs are formed (as {@link Explore.ExploreOptions.inputs}). */
 	readonly inputs?: Readonly<Record<string, Explore.CommandInputs>>
+	/**
+	 * How the replicas reach each other: `"merge"` ({@link merge}, the
+	 * default), or a {@link Transport} such as `SyncReplicas.transport()` of
+	 * `@causalog/testing/sync`, which runs each replica as a device of one hub
+	 * (that entry is the only one importing `@causalog/sync`, an optional peer).
+	 */
+	readonly transport?: "merge" | Transport
 }
 
 /**
@@ -119,6 +187,8 @@ export type Step =
 			readonly applied: ReadonlyArray<string>
 			/** The two replicas are on different sides of a partition: nothing moved. */
 			readonly blocked: boolean
+			/** The ids the transport did not deliver, with why (absent when it delivered every one). */
+			readonly withheld?: ReadonlyArray<Withheld>
 	  }
 	| { readonly _tag: "Partition"; readonly groups: ReadonlyArray<ReadonlyArray<number>> }
 	| { readonly _tag: "Heal" }
@@ -140,7 +210,10 @@ export interface Comparison {
 	readonly equal: boolean
 	/** Per replica: how many events it holds. */
 	readonly sizes: ReadonlyArray<number>
-	/** One line per difference against replica 0, and per replica with parked events. */
+	/**
+	 * One line per difference against replica 0, and per replica with parked
+	 * events; a missing event the transport withheld says why.
+	 */
 	readonly differences: ReadonlyArray<string>
 }
 
@@ -289,9 +362,11 @@ export const make = (
 		const k = options.replicas ?? 3
 		if (!Number.isInteger(k) || k < 1) return yield* Effect.die(new RangeError(`Replicas: ${k} replicas`))
 		const eventRegistry = model.registry
-		const stores = yield* Effect.forEach(Array.from({ length: k }), () =>
-			Effect.map(Layer.build(Memory.layer(eventRegistry)), (context) => Layer.succeedContext(context))
-		)
+		const network = yield* transportOf(options.transport).connect(eventRegistry, k)
+		const stores = network.stores
+		if (stores.length !== k) return yield* Effect.die(new RangeError(`Replicas: the transport built ${stores.length} stores of ${k}`))
+		/** The latest reason the transport withheld each event, by id. */
+		const withheldWhy = new Map<string, string>()
 		const parkedAt: Array<Map<string, FetchEventResponse>> = stores.map(() => new Map())
 		const steps: Array<Step> = []
 		let side: ReadonlyArray<number> | undefined
@@ -370,19 +445,21 @@ export const make = (
 							? [...chosen].reverse()
 							: shuffle(chosen, generator(syncOptions.seed ?? 0))
 
+				const carried = yield* network.carry(from, to, ordered.map((held) => held.wire))
+				for (const { id, reason } of carried.withheld) withheldWhy.set(id, reason)
 				const park = parkedAt[to]!
 				const parked: Array<string> = []
 				const applied: Array<string> = []
 				yield* on(
 					to,
 					Effect.gen(function* () {
-						for (const held of ordered) {
-							if (!(yield* insert(held.wire))) {
-								park.set(held.wire.id, held.wire)
-								parked.push(held.wire.id)
+						for (const wire of carried.arrived) {
+							if (!(yield* insert(wire))) {
+								park.set(wire.id, wire)
+								parked.push(wire.id)
 								continue
 							}
-							applied.push(held.wire.id)
+							applied.push(wire.id)
 							// A parent arrived: retry the parked events until none applies.
 							let progress = true
 							while (progress) {
@@ -406,6 +483,7 @@ export const make = (
 					parked,
 					applied,
 					blocked: false,
+					...(carried.withheld.length === 0 ? {} : { withheld: carried.withheld }),
 				} as const
 				steps.push(step)
 				return step
@@ -456,6 +534,11 @@ export const make = (
 				held.map((h) => h.stored).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 			)
 
+		const why = (id: string): string => {
+			const reason = withheldWhy.get(id)
+			return reason === undefined ? "" : ` (withheld: ${reason})`
+		}
+
 		const compare = Effect.gen(function* () {
 			const all = yield* Effect.forEach(stores, (_, r) => events(r))
 			const differences: Array<string> = []
@@ -466,11 +549,11 @@ export const make = (
 				const mine = new Map(held.map((event) => [event.id, event]))
 				for (const [id, event] of first) {
 					const other = mine.get(id)
-					if (other === undefined) differences.push(`replica ${r} lacks ${event.tag} ${id}`)
+					if (other === undefined) differences.push(`replica ${r} lacks ${event.tag} ${id}${why(id)}`)
 					else if (!sameEvent(event, other)) differences.push(`replica ${r} holds ${event.tag} ${id} differently`)
 				}
 				for (const [id, event] of mine) {
-					if (!first.has(id)) differences.push(`replica ${r} holds ${event.tag} ${id}, which replica 0 lacks`)
+					if (!first.has(id)) differences.push(`replica ${r} holds ${event.tag} ${id}, which replica 0 lacks${why(id)}`)
 				}
 			})
 			return { equal: differences.length === 0, sizes: all.map((held) => held.length), differences } satisfies Comparison
@@ -538,8 +621,23 @@ export class Diverged extends Data.TaggedError("Diverged")<{
 	readonly seed: number
 	readonly steps: ReadonlyArray<Step>
 	readonly differences: ReadonlyArray<string>
+	/**
+	 * When two transports disagree ({@link agree}): each one's answer (its
+	 * convergence and under-merge reports as text), by transport name.
+	 */
+	readonly answers?: Readonly<Record<string, string>>
 }> {
 	override get message(): string {
+		if (this.answers !== undefined) {
+			return [
+				`the transports disagree (seed ${this.seed}):`,
+				...this.differences.map((line) => `  ${line}`),
+				...Object.entries(this.answers).flatMap(([name, answer]) => [
+					`under ${name}:`,
+					...answer.split("\n").map((line) => `  ${line}`),
+				]),
+			].join("\n")
+		}
 		return [
 			`replicas differ after quiescence (schedule seed ${this.seed}):`,
 			...this.differences.map((line) => `  ${line}`),
@@ -557,7 +655,10 @@ export const describeStep = (step: Step): string => {
 		case "Sync":
 			return step.blocked
 				? `r${step.from} → r${step.to}: blocked by the partition`
-				: `r${step.from} → r${step.to}: ${step.delivered.length} delivered, ${step.parked.length} parked, ${step.applied.length} applied`
+				: `r${step.from} → r${step.to}: ${step.delivered.length} delivered, ${step.parked.length} parked, ${step.applied.length} applied` +
+						(step.withheld === undefined
+							? ""
+							: `, ${step.withheld.length} withheld (${[...new Set(step.withheld.map((w) => w.reason))].join("; ")})`)
 		case "Partition":
 			return `partition ${step.groups.map((group) => `{${group.map((r) => `r${r}`).join(", ")}}`).join(" | ")}`
 		case "Heal":
@@ -817,6 +918,11 @@ const twoBranches = (
 	Effect.gen(function* () {
 		const found: Found = new Map()
 		const registry = model.registry
+		/** The setup and the transport every cluster of the search is made with. */
+		const placed = {
+			...(options.setup === undefined ? {} : { setup: options.setup }),
+			...(options.transport === undefined ? {} : { transport: options.transport }),
+		}
 		const exploration = yield* Explore.run(model, {
 			depth: options.branch ?? 1,
 			staleness: 0,
@@ -843,7 +949,7 @@ const twoBranches = (
 			merged++
 			yield* Effect.scoped(
 				Effect.gen(function* () {
-					const cluster = yield* make(model, { replicas: 3, ...(options.setup === undefined ? {} : { setup: options.setup }) })
+					const cluster = yield* make(model, { replicas: 3, ...placed })
 					const past = (yield* cluster.on(2, heldEvents(registry))).map((held) => ({ id: held.stored.id, tag: held.stored.tag }))
 					const a = yield* runBranch(cluster, 0, branches[i]!)
 					const b = yield* runBranch(cluster, 1, branches[j]!)
@@ -860,7 +966,7 @@ const twoBranches = (
 						const answerOn = (replica: number) => cluster.on(replica, Rules.answerHere(rule, failure.params))
 						const sequential = yield* Effect.scoped(
 							Effect.gen(function* () {
-								const single = yield* make(model, { replicas: 1, ...(options.setup === undefined ? {} : { setup: options.setup }) })
+								const single = yield* make(model, { replicas: 1, ...placed })
 								const first = yield* runBranch(single, 0, branches[i]!, true)
 								if (first.some((step) => step.outcome._tag !== "Accepted")) return first
 								return [...first, ...(yield* runBranch(single, 0, branches[j]!, true))]
@@ -1119,3 +1225,84 @@ const describeCounterexample = (counterexample: MergeCounterexample, rule: AnyRu
 	} else lines.push(`      On one store, replica A's commands then replica B's are all accepted too.`)
 	return lines
 }
+
+// ============================================================================
+// Transports agree (V11)
+// ============================================================================
+
+/** What {@link agree} found: the convergence and under-merge reports, one per transport, in the order given. */
+export interface Agreement {
+	readonly transports: readonly [string, string]
+	readonly convergence: readonly [ConvergenceReport, ConvergenceReport]
+	readonly merge: readonly [MergeReport, MergeReport]
+}
+
+/** A convergence report as compared across transports: each schedule's steps and sizes, as text. */
+const convergenceAnswer = (report: ConvergenceReport): ReadonlyArray<string> =>
+	report.schedules.flatMap((schedule) => [
+		`schedule ${schedule.seed}: ${schedule.comparison.sizes.join(", ")} events per replica`,
+		...schedule.steps.map((step) => `  ${describeStep(step)}`),
+	])
+
+/** An under-merge report as compared across transports: its results, as JSON, and its text. */
+const mergeAnswer = (report: MergeReport): string => JSON.stringify(report.results)
+
+/**
+ * {@link converge} and {@link classify} of `model` with `options`, under each
+ * of two transports (`"merge"` and `SyncReplicas.transport()`, say): the same
+ * schedules converge the same way, and each rule is classified the same, with
+ * the same counterexample. Fails with {@link Diverged} when a transport's
+ * replicas do not converge, or when the two answers differ: then `answers`
+ * holds both (each transport's reports as text) and `differences` says where.
+ */
+export const agree = (
+	model: Rules.RuleModel,
+	transports: readonly ["merge" | Transport, "merge" | Transport],
+	options: Omit<UnderMergeOptions, "transport"> = {}
+): Effect.Effect<Agreement, Diverged> =>
+	Effect.gen(function* () {
+		const [a, b] = [transportOf(transports[0]), transportOf(transports[1])]
+		const names = [a.name, b.name === a.name ? `${b.name} (second)` : b.name] as const
+		const run = (transport: Transport) =>
+			Effect.gen(function* () {
+				const convergence = yield* converge(model, { ...options, transport })
+				const merged = yield* classify(model, { ...options, transport })
+				return { convergence, merged }
+			})
+		const first = yield* run(a)
+		const second = yield* run(b)
+
+		const differences: Array<string> = []
+		const one = convergenceAnswer(first.convergence)
+		const two = convergenceAnswer(second.convergence)
+		const at = one.findIndex((line, i) => line !== two[i])
+		if (at >= 0 || one.length !== two.length) {
+			const i = at >= 0 ? at : Math.min(one.length, two.length)
+			differences.push(`convergence: ${names[0]} has ${JSON.stringify(one[i] ?? "(nothing)")}, ${names[1]} has ${JSON.stringify(two[i] ?? "(nothing)")}`)
+		}
+		const byRule = new Map(second.merged.results.map((result) => [result.rule, result]))
+		for (const result of first.merged.results) {
+			const other = byRule.get(result.rule)
+			if (other === undefined) differences.push(`${result.rule}: classified under ${names[0]} only`)
+			else if (other.classification !== result.classification)
+				differences.push(`${result.rule}: ${result.classification} under ${names[0]}, ${other.classification} under ${names[1]}`)
+			else if (JSON.stringify(other) !== JSON.stringify(result))
+				differences.push(`${result.rule}: ${result.classification} under both, with different counterexamples or contradictions`)
+		}
+		if (differences.length === 0 && mergeAnswer(first.merged) !== mergeAnswer(second.merged))
+			differences.push("under merge: the reports differ")
+		if (differences.length > 0) {
+			const answer = (side: typeof first) => [side.convergence.text, ...convergenceAnswer(side.convergence), side.merged.text].join("\n")
+			return yield* new Diverged({
+				seed: options.seed ?? 0,
+				steps: [],
+				differences,
+				answers: { [names[0]]: answer(first), [names[1]]: answer(second) },
+			})
+		}
+		return {
+			transports: names,
+			convergence: [first.convergence, second.convergence],
+			merge: [first.merged, second.merged],
+		} satisfies Agreement
+	})
