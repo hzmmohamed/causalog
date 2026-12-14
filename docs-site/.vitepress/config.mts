@@ -21,6 +21,7 @@ const guide: DefaultTheme.SidebarItem = {
 		{ text: "6. Serve", link: "/guide/serve" },
 		{ text: "7. Deploying", link: "/guide/deploying" },
 		{ text: "Identity", link: "/guide/identity" },
+		{ text: "Reducers and query patterns", link: "/guide/query-language" },
 		{ text: "Offline answers", link: "/guide/offline" },
 		{ text: "Command line", link: "/guide/cli" },
 	],
