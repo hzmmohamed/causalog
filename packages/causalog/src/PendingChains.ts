@@ -45,6 +45,54 @@ export interface PendingChainsOptions {
 	 * the queue behind it forever.
 	 */
 	readonly maxEvents?: number
+	/**
+	 * Cut a chain longer than this many events into consecutive chains of at
+	 * most this many, each sent after the one it continues (its parents are
+	 * held by then, or earlier in the same batch): the hub's admission budget
+	 * of events a chain (DR-22). Applied before the budget, so a day of
+	 * readings hung off one episode recorded offline still goes. Absent, no cut.
+	 */
+	readonly maxChainEvents?: number
+	/**
+	 * Likewise, cut a chain so that no event has more than this many
+	 * ancestors on a path inside its chain: the hub's admission budget of
+	 * depth inside a chain (DR-22). Absent, no cut.
+	 */
+	readonly maxChainDepth?: number
+}
+
+/**
+ * Cut a chain (parents first) into consecutive chains within `maxEvents` events
+ * and `maxDepth` in-chain depth each: every event goes to the current slice
+ * unless that would break a limit, when a new slice starts. A slice's events'
+ * parents are in it or in an earlier slice, so the slices, in order, are
+ * chains a hub admits one after another.
+ */
+export const sliceChain = <E extends { readonly id: string; readonly backlinks: unknown }>(
+	events: ReadonlyArray<E>,
+	maxEvents = Number.POSITIVE_INFINITY,
+	maxDepth = Number.POSITIVE_INFINITY
+): ReadonlyArray<ReadonlyArray<E>> => {
+	const limit = Math.max(1, maxEvents)
+	const slices: Array<Array<E>> = []
+	let current: Array<E> = []
+	let depth = new Map<string, number>()
+	for (const event of events) {
+		const own = (parents: ReadonlyMap<string, number>) =>
+			Object.values(event.backlinks as Record<string, string>).reduce(
+				(deepest, parent) => Math.max(deepest, (parents.get(parent) ?? -1) + 1),
+				0
+			)
+		if (current.length > 0 && (current.length >= limit || own(depth) > maxDepth)) {
+			slices.push(current)
+			current = []
+			depth = new Map()
+		}
+		depth.set(event.id, own(depth))
+		current.push(event)
+	}
+	if (current.length > 0) slices.push(current)
+	return slices
 }
 
 /**
@@ -296,7 +344,7 @@ export const buildPendingChains = (
 				}
 			}
 
-			if (sorted.length > 0) groups.push(sorted)
+			if (sorted.length > 0) groups.push(...sliceChain(sorted, options.maxChainEvents, options.maxChainDepth).map((slice) => [...slice]))
 		}
 
 		const now = yield* DateTime.now
