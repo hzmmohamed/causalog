@@ -1,8 +1,9 @@
-# Runtime benchmarks (PF01): append, query, start-up and bundle size on memory, SQLite and
-# Postgres, compared with packages/causalog/bench/runtime/budgets.json and flagged
-# against the checked-in results.json at 20%. Non-blocking: nightly, on demand, and on PRs that
-# touch the bench. GitHub's runners are not the machine results.json was recorded on, so a flag
-# here is a prompt to measure locally, not a verdict.
+# Runtime benchmarks (PF01, PF02): append, query, start-up and bundle size on memory, SQLite and
+# Postgres, and sync throughput and device start-up on the key-value store, compared with
+# packages/causalog/bench/runtime/budgets.json and flagged against the checked-in results.json at
+# 20%. Non-blocking: nightly, on demand, and on PRs that touch the bench. GitHub's runners are not
+# the machine results.json was recorded on, so a flag here is a prompt to measure locally, not a
+# verdict.
 name: Bench
 
 on:
@@ -61,11 +62,12 @@ jobs:
         working-directory: .
       - run: pnpm build
         working-directory: .
-      # Every scenario on the three stores; start-up at 10,000 here.
+      # Every scenario on the three stores; start-up at 10,000 here (the stores' and the key-value
+      # store's); sync throughput (PF02) on the memory and Postgres hubs.
       - run: node bench/runtime/run.ts --startup-sizes 10000 --out run-main.json
-      # Start-up at 100,000 on SQLite and Postgres. Memory's is left out: loading a snapshot
+      # Start-up at 100,000 on SQLite, Postgres and the key-value store. Memory's is left out: loading a snapshot
       # through insertReplicatedEvent is quadratic today (RESULTS.md, notes), ~20 minutes at 100,000.
-      - run: node bench/runtime/run.ts --only startup --stores sqlite,postgres --startup-sizes 100000 --out run-startup.json
+      - run: node bench/runtime/run.ts --only startup,kv-startup --stores sqlite,postgres --startup-sizes 100000 --out run-startup.json
       - name: Compare with the budgets and the checked-in results
         run: node bench/runtime/compare.ts run-main.json run-startup.json --baseline bench/runtime/results.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

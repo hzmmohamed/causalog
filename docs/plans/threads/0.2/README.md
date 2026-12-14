@@ -133,7 +133,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR140 | merged | [#179](https://github.com/hzmmohamed/causalog/pull/179) | pr/140-quarantine, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR141 | merged | [#181](https://github.com/hzmmohamed/causalog/pull/181) | pr/141-alias-table, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR142 | merged | [#183](https://github.com/hzmmohamed/causalog/pull/183) | pr/142-backup-watermark, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR143 | not started | | |
+| PR143 | merged | [#186](https://github.com/hzmmohamed/causalog/pull/186) | pr/143-sync-benchmarks, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR144 | merged | [#182](https://github.com/hzmmohamed/causalog/pull/182) | pr/144-handshake-fingerprints, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR145 | not started | | |
 | PR146 | not started | | |

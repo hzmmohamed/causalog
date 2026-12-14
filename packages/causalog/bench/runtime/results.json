@@ -1,11 +1,11 @@
 {
-	"recordedAt": "2026-12-11T04:49:27.024Z",
+	"recordedAt": "2026-12-14T03:57:53.268Z",
 	"machine": {
 		"cpu": "12th Gen Intel(R) Core(TM) i7-12700H (20 threads)",
 		"memory": "31 GiB",
 		"os": "linux 6.18.66",
 		"node": "v24.22.3",
-		"postgres": "16.16 (GES_PG_URL host localhost)"
+		"postgres": "16.16 for PF01's rows, 16.15 for PF02's (GES_PG_URL host localhost)"
 	},
 	"runs": {
 		"memory.startup.n100000_ms": 1,
@@ -75,7 +75,11 @@
 		"bundle.projector/testing.gzip_kB": 3,
 		"bundle.projector/testing.with_deps_gzip_kB": 3,
 		"sqlite.startup.n100000_ms": 3,
-		"postgres.startup.n100000_ms": 3
+		"postgres.startup.n100000_ms": 3,
+		"memory.sync.n10000.events_per_s": 3,
+		"postgres.sync.n10000.events_per_s": 3,
+		"kv.startup.n10000_ms": 3,
+		"kv.startup.n100000_ms": 3
 	},
 	"metrics": {
 		"memory.startup.n100000_ms": 1240000,
@@ -145,6 +149,10 @@
 		"bundle.projector/testing.gzip_kB": 46,
 		"bundle.projector/testing.with_deps_gzip_kB": 138,
 		"sqlite.startup.n100000_ms": 35.1,
-		"postgres.startup.n100000_ms": 28.8
+		"postgres.startup.n100000_ms": 28.8,
+		"memory.sync.n10000.events_per_s": 1180,
+		"postgres.sync.n10000.events_per_s": 587,
+		"kv.startup.n10000_ms": 28.5,
+		"kv.startup.n100000_ms": 312
 	}
 }
