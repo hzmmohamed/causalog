@@ -75,9 +75,17 @@ describe("emit: rendering", () => {
 				upsert(
 					"demand_periods",
 					{ id: "dp1" },
-					{ name: "AM peak", network_model_id: "nm", days_of_week: ["MONDAY"] },
+					{ name: "AM peak" },
 					at(1, "e1"),
-					{ group: "name", insert: { created_at: at(1, "e1").at, defined_by: "u1" } }
+					{
+						group: "name",
+						insert: {
+							created_at: at(1, "e1").at,
+							defined_by: "u1",
+							network_model_id: "nm",
+							days_of_week: ["MONDAY"],
+						},
+					}
 				),
 				upsert("demand_periods", { id: "dp1" }, { basis: "observed" }, at(1, "e1"), {
 					group: "basis",

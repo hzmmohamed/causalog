@@ -22,6 +22,7 @@ export * as Access from "./access/Access.js"
 // package that exports one can name its type in its declarations.
 export type { DefinedRegistry } from "./RegistryDefine.js"
 export { type Fold } from "./Fold.js"
+export * as Reducers from "./Reducers.js"
 export { type AnswerOf, type Query } from "./Query.js"
 
 // Running it: commands and queries against the store service.

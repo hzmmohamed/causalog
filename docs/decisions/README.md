@@ -40,6 +40,12 @@ decisions listed for it.
 | DR-71 | The root entry point holds what a model author uses (about 40 names); the store contract moves to `causalog/store` | `2026-12-api-ergonomics.md` study §5.5 | 2026-12-12 |
 | DR-72 | The batch AE02–AE11 lands before the getting-started guide and the template (PR98, PR99); AE01 first | `2026-12-api-ergonomics.md` study §7 | 2026-12-12 |
 | DR-73 | Zooming in has two levels; `{ answers }` after 0.1 (AE12); a design note for backlinks required of new events in 0.2 (AE13) | `2026-12-api-ergonomics.md` study §4 | 2026-12-12 |
+| DR-79 | A query language for the event DAG (numbered DR-74 on the stacked PRs #132–#160; renumbered because the rename holds DR-74): a constrained fold algebra (reducers) in 0.3 after a spike; effect-qb for projector tables only if its type cost fits; JSONLogic kept (the GQL notation of §3.7 is recommended there, not part of this decision). Pulled forward by the owner the same day: the QL batch starts before 0.1 closes, with T36a, Q06, T37 and T38 | [`../architecture/query-language.md`](../architecture/query-language.md) §5 | 2026-12-13 |
+| DR-77 | Reducer answers are JSON-shaped: `set` a sorted array, `groupBy` a record keyed by id, `Option` as `null` on the wire through an answer schema derived from the fold | [`../architecture/reducers.md`](../architecture/reducers.md) §2.2, §4.6, §8.1 | 2026-12-13 |
+| DR-30 | The stored tombstone for declared and derived projector tables: a nullable `__deleted` stamp column hidden by a view, also holding shadow rows | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §3 | 2026-12-13 |
+| DR-75 | `rows(handlers)` is dropped from the fold kinds: a table is derived from reducers (QL03b) or declared (Q08) | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §1 | 2026-12-13 |
+| DR-76 | Strict fingerprints, no `foldVersion`: reducer specs hashed as data; folds whose logic is a function (`reduce`, `list` with a function) are never persisted beyond one process; `list` gains a selector-record form; each read tag's revision count is hashed. Supersedes `reducers.md` §6.3's `foldVersion` | [`../architecture/query-decisions-explained.md`](../architecture/query-decisions-explained.md) §2 | 2026-12-13 |
+| DR-78 | An ordered group (`wins: "earliest"` or `rank`) refuses deletes (`ORDERED_DELETE`); a declared projector that needs an earliest value and deletes keeps the earliest value in a separate table with no delete | [`../architecture/reducers.md`](../architecture/reducers.md) §11 | 2026-12-13 |
 
 ## Owner actions
 
@@ -94,7 +100,6 @@ confirmation is missing, and **open** when nothing is assumed.
 
 | Id | Question | Recommendation | Status | Blocks |
 |---|---|---|---|---|
-| DR-30 | The stored tombstone shape for declared projections | A nullable `__deleted` stamp column hidden by a view | recommended | T36b |
 | DR-31 | Keep or drop `effect-wide-event` | Drop it for spans if its licence is not MIT-compatible; check first | open | T45 |
 | DR-32 | The first object-host path (deployment decision DS-8) | SQLite in Durable Objects (C02–C06, L09); the host-neutral `ObjectHost` path (L10) waits for placement | recommended | C02 onward, L09 |
 | DR-33 | Reactions: what is offered (`queries.md` §8) | Reactions by content idempotence and time-bucket schedules; no sagas with compensation. Exactly-once holds only under the derived-nonce and derived-salt rules (`spec/event-id.md` §4.1, §5) and with time buckets declared by natural key | recommended | RX02 |

@@ -8,7 +8,8 @@
  *     Ai.toMcp(LibraryApi)                            // an MCP endpoint on a host's HttpRouter
  *
  * A tool is named as its command or query. Its description is the query's
- * or the command's `description` (for a command, the `description`
+ * `description` followed by its sources and fold printed as Cypher/GQL
+ * (`Query.describe`, QL07), or the command's (the `description`
  * annotation `Command.make` sets on its input schema; what the OpenAPI
  * document shows too).
  *
@@ -42,7 +43,7 @@ import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import { Headers, HttpServerRequest } from "effect/http"
 import { PersistedStorageError } from "causalog"
 
-import { commandFailure, commandSuccess, querySuccess } from "./Rpc.js"
+import { commandFailure, commandSuccess, queryDescription, querySuccess } from "./Rpc.js"
 
 import type { Any, Requirements } from "./Api.js"
 import type { Cause } from "effect"
@@ -89,10 +90,10 @@ const toolsOf = (api: Any): ReadonlyArray<Tool.Any> => {
 	const queries = api.exposed.queries.map((name) => {
 		const query = api.model.queries.find((candidate) => candidate.name === name)!
 		return Tool.make(name, {
-			description: query.description,
+			description: queryDescription(query),
 			// The handler takes the decoded parameters, unless they are empty.
 			parameters: parametersOf(query.params) === Tool.EmptyParams ? Tool.EmptyParams : query.params,
-			success: querySuccess,
+			success: querySuccess(query),
 			failure: PersistedStorageError,
 			failureMode: "return",
 		})

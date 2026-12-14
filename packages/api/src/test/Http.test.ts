@@ -130,10 +130,14 @@ describe("Http (U02)", () => {
 		const loan = document.paths["/commands/LoanBook"].post
 		expect(loan.description).toBe("Loan a book to a member.")
 		expect(Object.keys(loan.responses).sort()).toEqual(["200", "400", "401", "409", "503"])
-		// A query's description is its `description` field.
-		expect(document.paths["/queries/LoansOf"].post.description).toBe("How many times a book was loaned.")
+		// A query's description is its `description` field, then its sources and fold as Cypher/GQL (QL07).
+		expect(document.paths["/queries/LoansOf"].post.description).toBe(
+			"How many times a book was loaned.\n\n```cypher\n" +
+				"MATCH (e:BookLoaned)-[:book]->(:BookAdded {id: $book})\nRETURN count(e)\n```"
+		)
 		expect(document.paths["/queries/Titles"].post.description).toBe(
-			"Every book's title, in the order they were added."
+			"Every book's title, in the order they were added.\n\n```cypher\n" +
+				"MATCH (e:BookAdded)\nRETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript\n```"
 		)
 		expect(Object.keys(document.paths["/queries/LoansOf"].post.responses).sort()).toEqual(["200", "400", "401", "503"])
 		// The same value every time: a stack can publish it as an Output.

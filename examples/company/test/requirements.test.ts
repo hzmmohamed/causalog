@@ -2,6 +2,7 @@
 // literal in the type, so it is the command's error; `.for(params)` binds a requirement to its query's parameters.
 // Its queries carry their description in a field, which the Api shows (OpenAPI operation, MCP tool).
 import type { AnswerOf, ErrorsOf, EventIdBrand, InputOf } from "causalog"
+import type { Option } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { Company, CurrentAssignment, PackageIsUnassigned, queries } from "../src/Company.ts"
@@ -18,7 +19,11 @@ const assignInput: Exactly<
 > = true
 const assignment: Exactly<
 	AnswerOf<(typeof Company.queries)[0]>,
-	ReadonlyArray<{ id: EventIdBrand<"PackageAssigned">; courier: EventIdBrand<"CourierOnboarded"> }>
+	{
+		readonly assignments: number
+		readonly assignment: Option.Option<EventIdBrand<"PackageAssigned">>
+		readonly courier: Option.Option<EventIdBrand<"CourierOnboarded">>
+	}
 > = true
 
 describe("the company's requirements and queries (AE04)", () => {

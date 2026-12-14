@@ -36,7 +36,8 @@
  * A query's or a command's `description` (`Query.make(name, { description, … })`,
  * `Command.make(name, { description, … })`, which sets it as the input
  * schema's `description` annotation) is its operation's description in the
- * document.
+ * document; a query's is followed by its sources and fold printed as
+ * Cypher/GQL (`Query.describe`, QL07).
  *
  * The request-context middleware of the `Api` (`Api.withRequestContext`,
  * `Api.withAuthentication`) runs for every endpoint, with the request's HTTP
@@ -63,6 +64,7 @@ import {
 	ConflictRetryExhausted,
 	httpStatusOf,
 	InvalidInput,
+	queryDescription,
 	querySuccess,
 	watchName,
 } from "./Rpc.js"
@@ -120,12 +122,16 @@ const watchStreamErrors = S.Union([
 	AuthenticationUnavailable,
 ])
 
-/** One answer of a watch as a Server-Sent Event: `id:` its frontier, data the answer as JSON. */
-export const answerEvent = S.Struct({
-	id: S.String,
-	event: S.String,
-	data: S.fromJsonString(S.toCodecJson(querySuccess)),
-})
+/**
+ * One answer of a query's watch as a Server-Sent Event: `id:` its frontier,
+ * data the answer as JSON, encoded with the query's answer schema (DR-77).
+ */
+export const answerEvent = (query?: AnyQuery) =>
+	S.Struct({
+		id: S.String,
+		event: S.String,
+		data: S.fromJsonString(S.toCodecJson(querySuccess(query))),
+	})
 
 /** The search parameters of a watch's URL, each a string. */
 const watchUrlParams = S.Struct({
@@ -154,17 +160,17 @@ const queryEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 	describe(
 		HttpApiEndpoint.post(query.name, `/queries/${query.name}`, {
 			payload: query.params as S.Codec<unknown>,
-			success: querySuccess,
+			success: querySuccess(query),
 			error: queryErrors,
 		}) as unknown as HttpApiEndpoint.Top,
-		query.description
+		queryDescription(query)
 	)
 
 const watchEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 	describe(
 		HttpApiEndpoint.get(watchName(query.name), `/queries/${query.name}/watch`, {
 			query: watchUrlParams,
-			success: HttpApiSchema.StreamSse({ events: answerEvent, error: watchStreamErrors }),
+			success: HttpApiSchema.StreamSse({ events: answerEvent(query), error: watchStreamErrors }),
 			error: queryErrors,
 		}) as unknown as HttpApiEndpoint.Top,
 		`Watch ${query.name}: its answers as Server-Sent Events, one each time they change.` +

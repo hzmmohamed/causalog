@@ -30,6 +30,19 @@ export { checkCanonical, isCanonicalValue, toWireBacklinks, toWireEventId, toWir
 export { coreOf, getByIdWithTag, queryOf } from "../EventStore.js"
 export type { AppendableChain, AppendError, AppendOptions } from "../EventStore.js"
 export type { FoldKind } from "../Fold.js"
+export {
+	compareCodePoints,
+	compareValues,
+	keyAlong,
+	runBatched,
+	stateOf,
+	tripleOf,
+	witnessOf,
+	type Triple,
+	type ReducerEvent,
+} from "../Reducer.js"
+export { keyPathSteps, planReducers, type ReducerPlan } from "../ReducerSql.js"
+export { describe as describeQuery } from "../Pattern.js"
 export * as Footprint from "../Footprint.js"
 export { leavesOf, lineageConditions, lineageIds } from "../FilterLeaves.js"
 export type { LineageCondition } from "../FilterLeaves.js"
@@ -84,6 +97,6 @@ export type {
 	RequirementMetadata,
 } from "../CommandRegistry.js"
 export { queryKit, type QueryKit } from "../Query.js"
-export type { FoldKit } from "../Fold.js"
+export { foldKit, type FoldKit } from "../Fold.js"
 export * as QueryRegistry from "../QueryRegistry.js"
 export { ErrorCatalogue, type ErrorCatalogueEntry, type ErrorLayer } from "../ErrorCatalogue.js"

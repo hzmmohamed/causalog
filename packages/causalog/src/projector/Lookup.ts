@@ -17,7 +17,8 @@ import type { EventNotFoundError, PersistedStorageError } from "../StoreErrors.j
 import type { SealedEventRegistry } from "../EventRegistry.js"
 import type { StoredEvent } from "../Event.js"
 import type { TableModel } from "./Declaration.js"
-import { arrayCast, arrayParam, quoteIdent } from "./Emit.js"
+import { arrayCast, arrayParam } from "./Carriers.js"
+import { quoteIdent } from "./SqlText.js"
 import { keyString } from "./Intent.js"
 import type { Key, TableName } from "./Intent.js"
 

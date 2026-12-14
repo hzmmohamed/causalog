@@ -41,9 +41,11 @@
 import { Effect, Schema as S } from "effect"
 
 import { buildCommand } from "./CommandBuilder.js"
+import { declare } from "./DeclaredReads.js"
 import { backlinkTargets, isWriteOptionalBacklink } from "./EventRegistry.js"
 import { existingIdOf } from "./StoreSchemas.js"
 
+import type { DeclaredReads } from "./DeclaredReads.js"
 import type {
 	CommandDefinition,
 	CommandLimits,
@@ -345,8 +347,15 @@ export const make = <Reg extends SealedEventRegistry>(
 		if (why !== undefined && !names.includes(key)) readAdvisory[key] = why
 
 	// The pipeline (`CommandBuilder.ts`) runs it with its types erased; `Make`
-	// states them.
-	return buildCommand(registry, {
+	// states them. What it reads is recorded for `Footprint.of` (QL05).
+	const declaredReads: DeclaredReads = {
+		reads: reads !== undefined,
+		requirements: listed.map((bound) => ({
+			requirement: bound.requirement,
+			advisory: advised[bound.requirement.name] !== undefined,
+		})),
+	}
+	return declare(buildCommand(registry, {
 		name,
 		metadata: { offline: definition.offline },
 		inputSchema: S.Struct(definition.input).annotate({ description: definition.description }) as never,
@@ -366,7 +375,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		},
 		...(retryOnConflict === undefined ? {} : { retryOnConflict }),
 		...(limits === undefined ? {} : { limits }),
-	})
+	}), declaredReads)
 }
 
 // ============================================================================

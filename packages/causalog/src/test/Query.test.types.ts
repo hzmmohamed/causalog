@@ -149,3 +149,40 @@ const ViaSchema = Query.make("ViaSchema", {
 	fold: (f) => f.count(),
 })
 export const viaSchema: { readonly book: EventIdBrand<"BookAdded"> } = null as unknown as ParamsOf<typeof ViaSchema>
+
+// QL05: sources as a template. Its slots are typed as the parameters, so the
+// fold kit is typed by the template's events as by the function form's, and a
+// slot traces only to its own tag.
+Query.make("Template", {
+	description: "Counts a book's loans.",
+	params,
+	sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+	fold: (f) =>
+		f.reduce(0, (n, event) => {
+			const tag: "BookLoaned" = event.tag
+			const book: EventIdBrand<"BookAdded"> = event.parents.book
+			void tag
+			void book
+			return n + 1
+		}),
+})
+
+Query.make("TemplateWrongTag", {
+	description: "Traces a loan id along the path to a book.",
+	params: { loan: Id("BookLoaned") },
+	sources: {
+		// @ts-expect-error -- the slot is an id of BookLoaned, and "book" leads to BookAdded
+		template: (p) => Filter.tag("BookLoaned").tracesTo(p.loan, { via: "book" }),
+	},
+	fold: (f) => f.count(),
+})
+
+Query.make("TemplateUnknownParam", {
+	description: "Names a parameter it does not declare.",
+	params,
+	sources: {
+		// @ts-expect-error -- no parameter "loan"
+		template: (p) => Filter.tag("BookReturned").tracesTo(p.loan, { via: "loan" }),
+	},
+	fold: (f) => f.count(),
+})

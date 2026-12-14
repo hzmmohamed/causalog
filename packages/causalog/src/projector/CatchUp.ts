@@ -69,7 +69,7 @@ import {
 	readCheckpointState,
 } from "./Checkpoint.js"
 import * as Consumer from "./Consumer.js"
-import { quoteIdent } from "./Emit.js"
+import { quoteIdent } from "./SqlText.js"
 import { metrics as feedMetrics } from "./Feed.js"
 import type { FeedItem } from "./Feed.js"
 import type { Freshness } from "./Freshness.js"
@@ -268,6 +268,8 @@ export interface UnitSpec<Id extends string> {
 	readonly tags: ReadonlyArray<string>
 	readonly freshness: Option.Option<Freshness>
 	readonly setup: Effect.Effect<SetupExpectation, unknown>
+	/** Whether the bookkeeping tables it creates are `@omit` (a PostGraphile layer). Default true. */
+	readonly postgraphile?: boolean
 	/** The setup's DDL, gated (the unit's `setup`). */
 	readonly install: Effect.Effect<SetupReport, unknown, SqlClient.SqlClient | EventStoreReader | Sequenced>
 	/**
@@ -489,7 +491,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 	const recordUndecodable = (rows: ReadonlyArray<UndecodableEvent>) =>
 		Arr.isReadonlyArrayNonEmpty(rows)
 			? Effect.andThen(
-					Undecodable.ensureTable(schema),
+					Undecodable.ensureTable(schema, { postgraphile: spec.postgraphile !== false }),
 					Effect.forEach(rows, (u) => Undecodable.record(schema, id, u), { discard: true })
 				)
 			: Effect.void

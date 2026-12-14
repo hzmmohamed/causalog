@@ -6,7 +6,7 @@ import { Actor, Commands, Model, Rule } from "causalog"
 import { Effect, Result } from "effect"
 import { Verify } from "@causalog/testing"
 
-import { CasesAboutScan, company, courier, makeOpenCase, openCases, queries } from "./Company.ts"
+import { CasesAboutScan, company, courier, makeOpenCase, queries } from "./Company.ts"
 import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ResolveCase, ScanPackage, ShiftStarted } from "./Company.ts"
 import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.ts"
 
@@ -62,7 +62,7 @@ export const OfflineCases = Model.make("Company", {
 		Rule.always("OneOpenCasePerScan", {
 			over: CasesAboutScan,
 			forEach: "PackageScanned",
-			holds: (entries) => openCases(entries).length <= 1,
+			holds: (open) => open.length <= 1,
 			underMerge: "holds",
 		}),
 		AResolvedCaseStaysResolved,

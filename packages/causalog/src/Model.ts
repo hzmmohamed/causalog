@@ -44,6 +44,7 @@ import type { Schema as S } from "effect"
 import * as Command from "./Command.js"
 import { queryKit } from "./Query.js"
 import { sourceTags } from "./QueryProbe.js"
+import { keyPathSteps } from "./ReducerSql.js"
 import * as Requirement from "./Requirement.js"
 import { bindingOf } from "./RuleParams.js"
 import { existingId } from "./StoreSchemas.js"
@@ -196,6 +197,17 @@ export type ModelProblem =
 			readonly tag: string
 	  }
 	| {
+			/**
+			 * A `groupBy` (`reducers.md` §2.2, §6.1) whose inner reducers read a tag
+			 * its `via` gives no path for (or a tag-less reducer while a source tag
+			 * has none), or a path that does not end at the key's tag.
+			 */
+			readonly _tag: "ReducerPathMissing"
+			readonly query: string
+			readonly tag: string
+			readonly reason: string
+	  }
+	| {
 			/** The rule's `forEach` id fills no parameter of its query. */
 			readonly _tag: "RuleParamUnbound"
 			readonly rule: string
@@ -215,6 +227,16 @@ export type ModelWarning =
 			readonly _tag: "BeyondHorizon"
 			readonly query: string
 			readonly tags: ReadonlyArray<string>
+			readonly message: string
+	  }
+	| {
+			/**
+			 * A query whose fold is a `reduce` (`reducers.md` §6.1): answered by the
+			 * reference engine only, with no SQL, no incremental state kept beyond
+			 * one process and no witness per field. Legitimate, as an escape hatch.
+			 */
+			readonly _tag: "QueryFoldUnanalysed"
+			readonly query: string
 			readonly message: string
 	  }
 	| {
@@ -251,6 +273,8 @@ const problemText = (problem: ModelProblem): string => {
 			return `rule "${problem.rule}": forEach "${problem.tag}" is not in the registry`
 		case "RuleParamUnbound":
 			return `rule "${problem.rule}": forEach fills no parameter: ${problem.reason}`
+		case "ReducerPathMissing":
+			return `query "${problem.query}": groupBy over "${problem.tag}": ${problem.reason}`
 	}
 }
 
@@ -373,6 +397,14 @@ export const make = <
 				})
 		}
 
+		if (query.fold.kind === "reduce")
+			warnings.push({
+				_tag: "QueryFoldUnanalysed",
+				query: query.name,
+				message: `query "${query.name}" folds with reduce: it is answered by the reference engine only, with no SQL, no incremental state kept beyond one process and no witness per field`,
+			})
+		problems.push(...groupProblems(query, Option.getOrElse(probed, () => [] as ReadonlyArray<string>)))
+
 		if (query.bound === undefined)
 			warnings.push({
 				_tag: "QueryUnbounded",
@@ -418,4 +450,37 @@ export const make = <
 		horizonOnly: Object.freeze(horizonOnly),
 		warnings: Object.freeze(warnings.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))),
 	})
+}
+
+/** `ReducerPathMissing` problems of a query whose fold is a `groupBy` (`reducers.md` §2.2, §6.1). */
+const groupProblems = (query: Query<string, unknown, unknown>, sourceTagsRead: ReadonlyArray<string>): ReadonlyArray<ModelProblem> => {
+	const spec = query.fold.spec
+	if (spec?._tag !== "GroupBy") return []
+	const problems: Array<ModelProblem> = []
+	const missing = (tag: string, reason: string) => problems.push({ _tag: "ReducerPathMissing", query: query.name, tag, reason })
+	for (const [tag, path] of Object.entries(spec.via))
+		if (keyPathSteps(query.registry, tag, path.split("."), spec.target).length === 0)
+			missing(tag, `the path "${path}" does not lead to "${spec.target}"`)
+	const read = ownTags(spec.inner)
+	for (const tag of read.tags)
+		if (spec.via[tag] === undefined) missing(tag, "an inner reducer reads it, but via gives it no path")
+	if (read.tagless)
+		for (const tag of sourceTagsRead)
+			if (spec.via[tag] === undefined) missing(tag, "a tag-less inner reducer folds it, but via gives it no path")
+	return problems
+}
+
+/** The tags a spec's reducers fold (revokers aside: a revoker needs no path), and whether one is tag-less. */
+const ownTags = (spec: NonNullable<Query["fold"]["spec"]>): { readonly tags: ReadonlyArray<string>; readonly tagless: boolean } => {
+	switch (spec._tag) {
+		case "All": {
+			const parts = Object.values(spec.fields).map(ownTags)
+			return { tags: parts.flatMap((p) => p.tags), tagless: parts.some((p) => p.tagless) }
+		}
+		case "GroupBy":
+		case "List":
+			return { tags: [], tagless: false }
+		default:
+			return spec.tag === undefined ? { tags: [], tagless: true } : { tags: [spec.tag], tagless: false }
+	}
 }

@@ -44,9 +44,9 @@ import * as Checkpoint from "../../../../causalog/src/projector/Checkpoint.js"
 import { advanceCheckpointStep, leaseKey } from "../../../../causalog/src/projector/Checkpoint.js"
 import * as Drain from "../../../../causalog/src/projector/Drain.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
-import { quoteIdent } from "../../../../causalog/src/projector/Emit.js"
+import { quoteIdent } from "../../../../causalog/src/projector/SqlText.js"
 import { Freshness } from "../../../../causalog/src/projector/Freshness.js"
-import { raw } from "../../../../causalog/src/projector/Intent.js"
+import { raw } from "../../../../causalog/src/projector/SqlIntent.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
 
 const registry = Registry.define({

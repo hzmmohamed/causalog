@@ -8,7 +8,10 @@
 //             form, prototyped in styles.ts) | classes (a class per event)
 //   form:     one (one registry; commands typed by all of it) | modules (a module per domain, per-tag imports)
 //   commands: builder (today's API, the default) | fluent | list | object | record (the shapes of
-//             docs/architecture/api-ergonomics.md, the library's since PR108; see `commandsFile`)
+//             docs/architecture/api-ergonomics.md, the library's since PR108; see `commandsFile`) | reducers |
+//             foldq | qb | qbwrite (QL04: today's program plus one reducer-record query per plain-fact command, the
+//             same queries as today's `f.reduce`, or each command's event as an effect-qb projector table; see
+//             `groupQuery` and `tablesFile`)
 //   feature:  leaf5 | relation | pathref | ghosts | foldkit | curried | kit | free | store | rev | seam | param
 //
 // Files written: events.ts (the registry), commands<d>.ts (one per domain: its queries, requirements, commands
@@ -191,6 +194,70 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	//   list    the same program as builder (since PR108: the model from lists is the library's)
 	//   object  the same program as builder (since PR106 and PR108)
 	//   record  as object, each plain fact as the library's `Command.record(tag, { offline })` (since PR107)
+	//   template as object, each query's sources a template, `{ template: (p) => … }` (QL05)
+	// QL04: one more query per plain-fact command, over its tag (and a revoker: a tag of the domain backlinking to
+	// it), in the shape of docs/architecture/query-language.md §3.2. `reducers` writes the fold as a record of
+	// the library's reducers (QL03a: `f.groupBy(target, via, { … })` or `f.all({ … })`, selectors as strings);
+	// `foldq`, the control, writes the same question as today's `f.reduce`.
+	const revokerOf = (dom, e) => {
+		for (const x of dom.events)
+			if (x !== e) for (const [k, v] of Object.entries(x.links)) if (v === e.tag) return { tag: x.tag, via: k }
+		return null
+	}
+	// The path a group query keys by: a single-tag backlink, the root actor's only when there is no other.
+	const groupKey = (e) => {
+		const ks = Object.entries(e.links).filter(([, v]) => single(v) !== null).map(([k]) => k)
+		return ks.find((k) => k !== "actor") ?? ks[0]
+	}
+	const setField = (e) => e.fields.find(([, sch, v]) => v !== null && (sch === "S.String" || sch === "S.Int"))
+	const groupQuery = (dom, e, id) => {
+		const rev = revokerOf(dom, e)
+		const key = groupKey(e)
+		const field = setField(e)?.[0]
+		const tags = rev ? `["${e.tag}", "${rev.tag}"]` : `"${e.tag}"`
+		const head = `export const g${id} = Query.make("G${e.tag}", {\n\tdescription: "The ${e.tag} events, grouped.",\n\tparams: {},\n\tsources: () => Filter.tag(${tags}),\n`
+		const tail = `\tbound: { events: 1000 },\n})`
+		if (cmd === "foldq") {
+			const step = key
+				? `f.reduce(new Map<string, number>(), (m, e) => (e.tag === "${e.tag}" ? new Map(m).set(e.parents.${key}, (m.get(e.parents.${key}) ?? 0) + 1) : m))`
+				: `f.reduce(0, (n, e) => (e.tag === "${e.tag}" ? n + 1 : n))`
+			return `${head}\tfold: (f) => ${step},\n${tail}`
+		}
+		const latest = `f.latest("${e.tag}", "id")${rev ? `.exclude("${rev.tag}", "${rev.via}")` : ""}`
+		const set = `f.set("${e.tag}", "${field ? `payload.${field}` : "id"}")`
+		const record = `{ latest: ${latest}, n: f.count("${e.tag}"), seen: ${set} }`
+		const fold = key
+			? `f.groupBy("${single(e.links[key])}", { ${e.tag}: "${key}" }, ${record})`
+			: `f.all({ any: f.exists(), latest: ${latest}, n: f.count("${e.tag}"), seen: ${set} })`
+		return `${head}\tfold: (f) => ${fold},\n${tail}`
+	}
+	// QL04: each command's event as a projector table, an effect-qb `Table.make` (its id, stamp, one column per
+	// backlink and per payload field); `qbwrite` adds the projector's write, one `Query.upsert` per table.
+	const COLUMN = {
+		"S.String": "Column.text()",
+		"S.Int": "Column.int()",
+		"S.Number": "Column.real()",
+		"S.Boolean": "Column.boolean()",
+		'S.Literals(["OPEN", "PENDING", "CLOSED"])': "Column.text()",
+		"S.optional(S.String)": "Column.text().pipe(Column.nullable)",
+		"S.Array(S.String)": "Column.json(S.Array(S.String))",
+		"S.Struct({ lat: S.Number, lon: S.Number })": "Column.json(S.Struct({ lat: S.Number, lon: S.Number }))",
+		"S.NullOr(S.String)": "Column.text().pipe(Column.nullable)",
+	}
+	const snake = (t) => t.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase()
+	const tablesFile = (dom) => {
+		const L = [`import { Schema as S } from "effect"`, `import { Column, Query, Table } from "effect-qb"`, ``]
+		dom.events.forEach((e, i) => {
+			if (i % 4 === 3) return
+			const cols = [`id: Column.text().pipe(Column.primaryKey)`, `stamp: Column.timestamp()`, ...Object.keys(e.links).map((k) => `${k}_id: Column.text()`), ...currentFields(e).map(([n, sch]) => {
+				if (!(sch in COLUMN)) throw new Error(`no column for ${sch}`)
+				return `${n}: ${COLUMN[sch]}`
+			})]
+			L.push(`export const t${dom.d}_${i} = Table.make("${snake(e.tag)}", {\n\t${cols.join(",\n\t")},\n})`)
+			if (cmd === "qbwrite") L.push(`export const w${dom.d}_${i} = (row: Table.InsertOf<typeof t${dom.d}_${i}>) => Query.upsert(t${dom.d}_${i}, row, ["id"], { stamp: row.stamp })`)
+		})
+		return L.join("\n") + "\n"
+	}
 	const commandsFile = (dom, regImport, regName) => {
 		const kitOf = (k) => `const { Command, Requirement, Query, Filter, Id, refuse } = ${k}.kit(${regName})`
 		const lines = [
@@ -201,6 +268,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			kitOf("Model"),
 			``,
 		]
+		if (cmd === "qb" || cmd === "qbwrite") lines.push(`export * as tables from "./tables${dom.d}.js"`, ``)
 		const names = []
 		const queries = []
 		dom.events.forEach((e, i) => {
@@ -212,6 +280,10 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 				else
 					lines.push(`export const c${id} = Command.make("Record${e.tag}", {\n\tdescription: "Records ${e.tag}.",\n\toffline: true,\n\tinput: { ${factInput(e, (t) => `Id.existing("${t}")`)} },\n\temits: ["${e.tag}"],\n\thandle: (input, chain) => chain.add("made", { tag: "${e.tag}", payload: ${factPayload(e, "input")}, backlinks: ${linksFrom(e, "input")} }),\n})`)
 				names.push(`c${id}`)
+				if (cmd === "reducers" || cmd === "foldq") {
+					lines.push(groupQuery(dom, e, id))
+					queries.push(`g${id}`)
+				}
 				return
 			}
 			// The parent is the first backlink's tag (its first member, for a union), reached by that key.
@@ -222,7 +294,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			const made = (v) => `chain.add("made", { tag: "${e.tag}", payload: ${payloadValue(e)}, backlinks: ${linksFrom(e, v)} })`
 			// Queries and requirements are the library's in every style (AE04, PR104).
 			lines.push(
-				`export const q${id} = Query.make("Q${e.tag}", {\n\tdescription: "The ${e.tag} events under a parent.",\n\tparams: { parent: Id("${parent}") },\n\tsources: ({ parent }) => ${sources},\n\tfold: (f) => f.list((event) => ({ id: event.id })),\n\tbound: { events: 100 },\n})`,
+				`export const q${id} = Query.make("Q${e.tag}", {\n\tdescription: "The ${e.tag} events under a parent.",\n\tparams: { parent: Id("${parent}") },\n\tsources: ${cmd === "template" ? `{ template: (p) => ${sources.replace("tracesTo(parent", "tracesTo(p.parent")} }` : `({ parent }) => ${sources}`},\n\tfold: (f) => f.list((event) => ({ id: event.id })),\n\tbound: { events: 100 },\n})`,
 				`export const r${id} = Requirement.make("Unique${e.tag}", { over: q${id}, holds: (list) => list.length === 0, otherwise: refuse("Duplicate${e.tag}", "exists") })`
 			)
 			lines.push(
@@ -433,6 +505,40 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			P.push(`// @ts-expect-error a tag of another module that this module does not import`, `export const hidden = makeLineageEventFilter(${reg}, "${notImported}", {})`, `export const visibleOnMerged = makeLineageEventFilter(registry, "${notImported}", {})`)
 		w("probe.ts", P.join("\n") + "\n")
 	}
+	if (cmd === "reducers") {
+		// Probes of the reducer kit: a group query's answer is typed exactly, and misuse is rejected.
+		const i = last.events.findIndex((e, i) => i % 4 !== 3 && !decides(e) && groupKey(e) !== undefined && setField(e) !== undefined && revokerOf(last, e) !== null)
+		if (i < 0) throw new Error("no group query with a revoker in the last domain")
+		const e = last.events[i]
+		const rev = revokerOf(last, e)
+		const key = groupKey(e)
+		const reg = form === "one" ? "registry" : `reg${last.d}`
+		w("rprobe.ts", [
+			`import type { Option } from "effect"`,
+			`import { Model } from "${LIB}/index.js"`,
+			`import type { AnswerOf } from "${LIB}/index.js"`,
+			`import type { EventIdBrand } from "${LIB}/GraphNode.js"`,
+			form === "one" ? `import { registry } from "./events.js"` : `import { ${reg} } from "./events${last.d}.js"`,
+			`import { g${last.d}_${i} } from "./commands${last.d}.js"`,
+			`const { Filter, Query: R } = Model.kit(${reg})`,
+			`type A = AnswerOf<typeof g${last.d}_${i}>`,
+			`type Expected = Readonly<Record<EventIdBrand<"${single(e.links[key])}">, { readonly latest: Option.Option<EventIdBrand<"${e.tag}">>; readonly n: number; readonly seen: ReadonlyArray<${setField(e)[1] === "S.Int" ? "number" : "string"}> }>>`,
+			`export const exact: [A] extends [Expected] ? ([Expected] extends [A] ? true : false) : false = true`,
+			`// @ts-expect-error a reducer over a tag outside the sources`,
+			`export const q1 = R.make("Q1", { description: "", params: {}, sources: () => Filter.tag("${e.tag}"), fold: (f) => f.count("${rev.tag}") })`,
+			`// @ts-expect-error exclude through a backlink that does not point at the reduced tag`,
+			`export const q2 = R.make("Q2", { description: "", params: {}, sources: () => Filter.tag(["${e.tag}", "${rev.tag}"]), fold: (f) => f.latest("${e.tag}", "id").exclude("${rev.tag}", "nope") })`,
+			`// @ts-expect-error a path through a key that is not a backlink`,
+			`export const q3 = R.make("Q3", { description: "", params: {}, sources: () => Filter.tag("${e.tag}"), fold: (f) => f.groupBy("${single(e.links[key])}", { ${e.tag}: "nope" }, { n: f.count() }) })`,
+			`// @ts-expect-error a payload field that does not exist`,
+			`export const q4 = R.make("Q4", { description: "", params: {}, sources: () => Filter.tag("${e.tag}"), fold: (f) => f.set("${e.tag}", "payload.nope") })`,
+		].join("\n") + "\n")
+	}
+	if (cmd === "qb" || cmd === "qbwrite") {
+		for (const dom of doms) w(`tables${dom.d}.ts`, tablesFile(dom))
+		w("tablesonly.ts", doms.map((x) => `export * as t${x.d} from "./tables${x.d}.js"`).join("\n") + "\n")
+		w("qbfloor.ts", `import { Column, Query, Table } from "effect-qb"\nexport const floor = [Column.text, Query.upsert, Table.make]\n`)
+	}
 	w("all.ts", doms.map((x) => `import { model${x.d} } from "./commands${x.d}.js"`).join("\n") + `\nexport const all = [${doms.map((x) => `model${x.d}`).join(", ")}].map((m) => m.name)\n`)
 	return {
 		sizes,
@@ -440,6 +546,10 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		agree: all.filter((e) => e.agree).length,
 		revisions: all.filter((e) => e.revised).length,
 		commands: all.filter((e) => e.i % 4 !== 3).length,
+		// QL04: the queries the `reducers`/`foldq` styles add (one per plain-fact command) and the projector tables
+		// of `qb`/`qbwrite` (one per command).
+		groupQueries: cmd === "reducers" || cmd === "foldq" ? all.filter((e) => e.i % 4 !== 3 && !decides(e)).length : 0,
+		tables: cmd === "qb" || cmd === "qbwrite" ? all.filter((e) => e.i % 4 !== 3).length : 0,
 		lastDomain: last.d,
 	}
 }

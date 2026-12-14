@@ -429,26 +429,49 @@ const payloadDrawer = (registry: HistoryRegistry) => {
  * the same plan realises to the same chains.
  */
 export const realise = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyArray<RealisedChain> => {
-	const draw = payloadDrawer(registry)
+	const drafts = draftsOf(registry, plan)
 	return parts(plan).map((events) => {
 		let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.create(registry as SealedEventRegistry)
 		for (const i of events) {
-			const event = plan.events[i]
+			const draft = drafts[i]
 			const add = chain.add as unknown as (
 				name: string,
 				fn: (ctx: { readonly refs: Readonly<Record<string, unknown>> }) => object
 			) => DraftEventChain<SealedEventRegistry>
 			chain = add.call(chain, nodeName(i), (ctx) => ({
-				tag: event.tag,
-				payload: draw(event.tag, event.payloadSeed),
+				tag: draft.tag,
+				payload: draft.payload,
 				backlinks: Object.fromEntries(
-					Object.entries(event.parents).map(([key, parent]) => [key, ctx.refs[nodeName(parent)]])
+					Object.entries(draft.parents).map(([key, parent]) => [key, ctx.refs[nodeName(parent)]])
 				),
-				occurredAt: DateTime.makeUnsafe(EPOCH + event.time * 1000),
+				occurredAt: draft.occurredAt,
 			}))
 		}
 		return { events, chain }
 	})
+}
+
+/** One plan event with its payload and `occurredAt` drawn, its parents still plan indices. */
+export interface DraftedEvent {
+	readonly tag: string
+	readonly payload: unknown
+	readonly parents: Readonly<Record<string, number>>
+	readonly occurredAt: DateTime.Utc
+}
+
+/**
+ * Each plan event as {@link realise} draws it (payload by its seed,
+ * `occurredAt` from its logical time), by plan index: for appending a plan's
+ * events in another grouping or order than its chains (each parent first).
+ */
+export const draftsOf = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyArray<DraftedEvent> => {
+	const draw = payloadDrawer(registry)
+	return plan.events.map((event) => ({
+		tag: event.tag,
+		payload: draw(event.tag, event.payloadSeed),
+		parents: event.parents,
+		occurredAt: DateTime.makeUnsafe(EPOCH + event.time * 1000),
+	}))
 }
 
 /**

@@ -12,7 +12,8 @@
  * | index changed, invalid, or no longer declared | `DROP INDEX CONCURRENTLY` (+ `CREATE … CONCURRENTLY`) |
  * | view changed, columns only appended | `CREATE OR REPLACE VIEW` |
  * | view changed otherwise | drop it and its dependents (dependents first), recreate in dependency order |
- * | comment or smart tag differs | `COMMENT ON` |
+ * | comment differs (with the PostGraphile layer, its smart tags rendered in: `postgraphile/SmartTags.ts`) | `COMMENT ON` |
+ * | a tombstoned table (`Tombstone.ts`) | planned as its stored table `<t>__rows` and the row view `<t>`; renaming a table created before T36b is `Tombstone.migrate`'s, which runs first |
  * | anything else: a type change, `NOT NULL` tightened, a `NOT NULL` column added without a default, a generated expression changed, a key changed, an enum value removed or reordered | **drift**: no plan; the projector stops with {@link DeclarationDriftError} until the author bumps `.version(n)` and, for a type change, supplies `.migration(from, sql)` |
  *
  * Tables, views and indexes the declaration does not name are left alone
@@ -40,11 +41,13 @@ import type {
 	TableModel,
 	ViewModel,
 } from "./Declaration.js"
-import { appliedLogDdl, appliedLogName, quoteIdent } from "./Emit.js"
+import { appliedLogDdl, appliedLogName } from "./statements/Delta.js"
+import { commentLiteral, literal, qualified, quoteIdent } from "./SqlText.js"
 import { orderViews } from "./Lint.js"
-import { normaliseExpression, qualifiedIndex } from "./Parse.js"
-import type { DdlParseError } from "./Parse.js"
-import * as SmartTags from "./SmartTags.js"
+import type { DdlParseError } from "./Ast.js"
+import { normaliseExpression, qualifiedIndex as parsedQualifiedIndex } from "./ParseLazy.js"
+import * as SmartTags from "./postgraphile/SmartTags.js"
+import * as Tombstone from "./Tombstone.js"
 
 // ============================================================================
 // Plan
@@ -98,10 +101,6 @@ export const describe = (plan: DdlPlan): ReadonlyArray<string> =>
 // Helpers
 // ============================================================================
 
-const literal = (text: string) => `'${text.replaceAll("'", "''")}'`
-
-const qualified = (schema: string, name: string) => `${quoteIdent(schema)}.${quoteIdent(name)}`
-
 const step = (
 	kind: StepKind,
 	object: string,
@@ -113,11 +112,8 @@ const commentStep = (object: string, target: string, text: Option.Option<string>
 	step(
 		"comment",
 		object,
-		`COMMENT ON ${target} IS ${Option.match(text, { onNone: () => "NULL", onSome: SmartTags.literal })}`
+		`COMMENT ON ${target} IS ${Option.match(text, { onNone: () => "NULL", onSome: commentLiteral })}`
 	)
-
-const optionText = (text: string): Option.Option<string> =>
-	text === "" ? Option.none() : Option.some(text)
 
 const sameOption = (a: Option.Option<string>, b: Option.Option<string>) =>
 	Option.getOrNull(a) === Option.getOrNull(b)
@@ -223,7 +219,7 @@ const tableComments = (
 	}>
 ): ReadonlyArray<Step> => {
 	const target = `TABLE ${qualified(schema, table.name)}`
-	const wanted = optionText(SmartTags.render(table))
+	const wanted = Option.fromNullishOr(table.comment)
 	const tableStep = Option.match(existing, {
 		onNone: () => [commentStep(`table ${table.name}`, target, wanted)],
 		onSome: (e) =>
@@ -231,7 +227,7 @@ const tableComments = (
 	})
 	const columnSteps = Arr.getSomes(
 		Arr.map(table.columns, (c) => {
-			const declared = SmartTags.renderColumn(c)
+			const declared = Option.fromNullishOr(c.comment)
 			const present = Option.flatMap(existing, (e) =>
 				Option.flatMap(
 					Arr.findFirst(e.columns, (x) => x.name === c.name),
@@ -291,6 +287,24 @@ const columnPlan = (
 	})
 
 const keyText = (keys: ReadonlyArray<string>) => keys.join(",")
+
+/**
+ * A declared index as the statement the diff runs outside its transaction
+ * (`CONCURRENTLY` unless `concurrently` is false, `IF NOT EXISTS`, the table
+ * qualified). An effect-qb index (QL06) has plain columns and is written from
+ * its model, since effect-qb renders neither `CONCURRENTLY` nor a schema the
+ * projector binds at run time; a DDL string is parsed and rewritten.
+ */
+const qualifiedIndex = (
+	index: IndexModel,
+	schema: string,
+	options: { readonly concurrently: boolean }
+): Effect.Effect<string, DdlParseError> =>
+	index.source === "effect-qb"
+		? Effect.succeed(
+				`CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${options.concurrently ? "CONCURRENTLY " : ""}IF NOT EXISTS ${quoteIdent(index.name)} ON ${qualified(schema, index.table)} USING ${index.method} (${Arr.map(index.columns, quoteIdent).join(", ")})`
+			)
+		: parsedQualifiedIndex(index.text, schema, options)
 
 const tablePlan = (
 	schema: string,
@@ -405,14 +419,18 @@ const tablePlan = (
 	)
 
 /** Contribution logs of undoable delta tables that do not exist yet. */
-const logPlan = (declaration: ProjectorDeclaration, catalog: CatalogModel): ReadonlyArray<Step> =>
+const logPlan = (
+	declaration: ProjectorDeclaration,
+	catalog: CatalogModel,
+	postgraphile: boolean
+): ReadonlyArray<Step> =>
 	Arr.flatMap(
 		Arr.filter(
 			declaration.tables,
 			(t) => t.deltas?.undo === true && !HashMap.has(catalog.tables, appliedLogName(t.name))
 		),
 		(t: TableModel) =>
-			Arr.map(appliedLogDdl(t.name), (sql, i) =>
+			Arr.map(appliedLogDdl(t.name, { postgraphile }), (sql, i) =>
 				step(i === 0 ? "create" : "comment", `table ${appliedLogName(t.name)}`, sql)
 			)
 	)
@@ -457,11 +475,11 @@ const indexPlan = (
 					phase: "concurrent",
 					kind: "create",
 					object: `index ${index.name}`,
-					sql: yield* qualifiedIndex(index.text, schema, { concurrently: true }),
+					sql: yield* qualifiedIndex(index, schema, { concurrently: true }),
 					index: {
 						name: index.name,
 						table: index.table,
-						plain: yield* qualifiedIndex(index.text, schema, { concurrently: false }),
+						plain: yield* qualifiedIndex(index, schema, { concurrently: false }),
 					},
 				}
 				return Option.isSome(present)
@@ -515,7 +533,7 @@ const viewComments = (
 	}>
 ): ReadonlyArray<Step> => {
 	const target = `${view.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${qualified(schema, view.name)}`
-	const wanted = optionText(SmartTags.render(view))
+	const wanted = Option.fromNullishOr(view.comment)
 	const declaredColumns = HashSet.fromIterable(Arr.map(view.columns, (c) => c.name))
 	return [
 		...(Option.exists(existing, (e) => sameOption(e.comment, wanted))
@@ -523,7 +541,7 @@ const viewComments = (
 			: [commentStep(`view ${view.name}`, target, wanted)]),
 		...Arr.getSomes(
 			Arr.map(view.columns, (c) => {
-				const declared = SmartTags.renderColumn(c)
+				const declared = Option.fromNullishOr(c.comment)
 				const present = Option.flatMap(existing, (e) => HashMap.get(e.columnComments, c.name))
 				return Option.isSome(existing) && sameOption(present, declared)
 					? Option.none()
@@ -561,6 +579,7 @@ type ViewChange = "same" | "create" | "replace" | "rebuild"
 
 const viewChange = (
 	view: ViewModel,
+	tables: ReadonlyArray<TableModel>,
 	catalog: CatalogModel,
 	rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
 ): ViewChange =>
@@ -570,7 +589,16 @@ const viewChange = (
 			if (present.materialized !== view.materialized) return "rebuild"
 			if (view.materialized) return "same"
 			return Option.match(Option.flatten(HashMap.get(rendered, view.name)), {
-				onNone: () => "rebuild",
+				// A tombstoned table's row view cannot be rendered before the
+				// columns the plan adds to its stored table exist; it only ever
+				// appends them, so it is replaced in place while its present
+				// columns are a prefix of the table's.
+				onNone: () =>
+					Option.exists(Tombstone.rowViewColumns(view, tables), (names) =>
+						Arr.every(present.columns, (c, i) => names[i] === c.name)
+					)
+						? "replace"
+						: "rebuild",
 				onSome: (r) => {
 					const sameColumns = (n: number) =>
 						Arr.every(
@@ -616,7 +644,7 @@ const viewPlan = (
 		}),
 		onSuccess: (ordered) => {
 			const changes = HashMap.fromIterable(
-				Arr.map(ordered, (v) => [v.name, viewChange(v, catalog, rendered)] as const)
+				Arr.map(ordered, (v) => [v.name, viewChange(v, declaration.tables, catalog, rendered)] as const)
 			)
 			const existing = (v: ViewModel) => HashMap.has(catalog.views, v.name)
 			// Rebuilt: changed beyond appended columns, reading a reshaped table, or
@@ -661,8 +689,13 @@ const viewPlan = (
 
 /**
  * The DDL that brings `catalog` (the schema as it is) to `declaration`, or
- * the drift that stops it. `rendered` holds the declared views as the server
- * prints them (`Catalog.renderViews`).
+ * the drift that stops it. The declaration is planned as it is stored
+ * (`Tombstone.physical`): a tombstoned table as its stored table and its row
+ * view, which this diff owns like any declared view. `rendered` holds the
+ * physical declaration's views as the server prints them
+ * (`Catalog.renderViews`). With `smartTags`, the PostGraphile layer's tags are
+ * rendered into the comments (`SmartTags.annotate`) and the contribution
+ * logs are `@omit`; without it, the comments are the declaration's own.
  */
 export const plan = (options: {
 	readonly projectorId: string
@@ -670,9 +703,13 @@ export const plan = (options: {
 	readonly declaration: ProjectorDeclaration
 	readonly catalog: CatalogModel
 	readonly rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
+	readonly smartTags?: SmartTags.Layer | undefined
 }): Effect.Effect<DdlPlan, DeclarationDriftError | DdlParseError> =>
 	Effect.gen(function* () {
-		const { schema, declaration, catalog } = options
+		const { schema, catalog, smartTags } = options
+		const physical = yield* Tombstone.physical(options.declaration)
+		const declaration =
+			smartTags === undefined ? physical : SmartTags.annotate(smartTags, physical)
 		const enums = enumPlan(schema, declaration, catalog)
 		const tables = yield* tablePlan(schema, declaration, catalog)
 		const views = viewPlan(schema, declaration, catalog, options.rendered, tables.reshaped)
@@ -698,7 +735,7 @@ export const plan = (options: {
 			...Arr.filter(enums.steps, (s) => s.kind !== "comment"),
 			...views.drops,
 			...Arr.filter(tables.steps, (s) => s.kind !== "comment"),
-			...logPlan(declaration, catalog),
+			...logPlan(declaration, catalog, smartTags !== undefined),
 			...Arr.filter(indexes, (s) => s.phase === "transaction"),
 			...Arr.filter(views.creates, (s) => s.kind !== "comment"),
 			...Arr.filter(enums.steps, (s) => s.kind === "comment"),

@@ -16,46 +16,16 @@
  *
  * @internal
  */
-import { Data, Effect, Option, pipe } from "effect"
+import { Effect, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 import { deparseSync, loadModule, parseSync } from "pgsql-parser"
 
+import { DdlParseError, field, isNode, list, str, svals, unwrap } from "./Ast.js"
+import type { AstNode } from "./Ast.js"
 import type { DdlText } from "./Ddl.js"
 
-export type AstNode = Readonly<Record<string, unknown>>
-
-export const isNode = (value: unknown): value is AstNode =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
-export const field = (node: AstNode, key: string): Option.Option<AstNode> =>
-	pipe(node[key], Option.liftPredicate(isNode))
-
-export const list = (node: AstNode, key: string): ReadonlyArray<AstNode> => {
-	const value: unknown = node[key]
-	return Array.isArray(value) ? Arr.filter(value, isNode) : []
-}
-
-export const str = (node: AstNode, key: string): Option.Option<string> =>
-	Option.liftPredicate(node[key], (v): v is string => typeof v === "string")
-
-/** `{ String: { sval } }` nodes, as found in name lists. */
-export const svals = (nodes: ReadonlyArray<AstNode>): ReadonlyArray<string> =>
-	Arr.flatMap(nodes, (n) =>
-		pipe(
-			field(n, "String"),
-			Option.flatMap((s) => str(s, "sval")),
-			Option.toArray
-		)
-	)
-
-/** The single key of a `{ Kind: body }` node. */
-export const unwrap = (node: AstNode): Option.Option<readonly [string, AstNode]> =>
-	pipe(
-		Arr.head(Object.entries(node)),
-		Option.flatMap(([kind, body]) =>
-			isNode(body) ? Option.some([kind, body] as const) : Option.none()
-		)
-	)
+export { DdlParseError, field, isNode, list, str, svals, unwrap } from "./Ast.js"
+export type { AstNode } from "./Ast.js"
 
 /** SQL text of an AST node (an expression, a query), in libpg_query's canonical form. */
 export const deparse = (node: AstNode): string =>
@@ -71,12 +41,6 @@ export interface ParsedStatement {
 	readonly ast: AstNode
 	readonly text: string
 }
-
-export class DdlParseError extends Data.TaggedError("DdlParseError")<{
-	readonly kind: "NOT_A_CREATE" | "SYNTAX"
-	readonly reason: string
-	readonly text: string
-}> {}
 
 /** WASM init, once per process. Async: harmless at startup and in tests. */
 const initialised = Effect.runSync(Effect.cached(Effect.promise(() => loadModule())))

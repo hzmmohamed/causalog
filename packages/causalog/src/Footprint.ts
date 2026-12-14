@@ -26,6 +26,13 @@
  * `forEach` tag. `laws/Rules.ts` reads both kinds to skip commands that cannot
  * affect a rule and to lint a command that can break one without pinning.
  *
+ * **Templates (QL05).** A query whose sources are a template
+ * (`sources: { template: (p) => … }`) has its shape as data, so it is read,
+ * not probed: {@link of} given a query reads its template; given a command
+ * whose reads are all requirements over such queries (no `reads` of its own,
+ * no builder requirement), it reads their templates and runs nothing
+ * (`from: "templates"`, zero probes). Anything else is probed as above.
+ *
  * Out of scope here (later todos): role paths and refinements of a shape
  * (P02 extends {@link WatchShape}), the placement laws (law:placement-12).
  *
@@ -39,13 +46,15 @@ import { EventStore } from "./EventStore.js"
 import { Memory } from "./memory.js"
 import { leavesOf } from "./FilterLeaves.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
-import { sourceTags } from "./QueryProbe.js"
+import { declaredReads } from "./DeclaredReads.js"
+import { PROBES, probeSources, sourceTags } from "./QueryProbe.js"
 import { eventIdFields } from "./StoreSchemas.js"
 
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { FilterExpr, LineageEventFilter } from "./LineageEventFilter.js"
 import type { CaptureOptions } from "./ReadContext.js"
+import type { AnyQuery } from "./QueryRegistry.js"
 import type { AnyRule } from "./Rule.js"
 
 // ============================================================================
@@ -192,14 +201,18 @@ export interface ProbeOptions {
  * - `pins`: the watch shapes of the filters it pins;
  * - `reads`: every tag its context reads, pinned or advisory;
  * - `emits`: the tags it declares in `emits`;
+ * - `from`: `"templates"` when it was read from its requirements' query
+ *   templates without running the command (QL05), else `"probes"`;
  * - `probes`: how many generated inputs ran, how many reached
- *   `captureContext`, and why the others did not (distinct reasons, sorted).
+ *   `captureContext`, and why the others did not (distinct reasons, sorted);
+ *   none, read from templates.
  */
 export interface CommandFootprint {
 	readonly command: string
 	readonly pins: ReadonlyArray<WatchShape>
 	readonly reads: ReadonlyArray<string>
 	readonly emits: ReadonlyArray<string>
+	readonly from: "templates" | "probes"
 	readonly probes: {
 		readonly total: number
 		readonly captured: number
@@ -277,8 +290,74 @@ export interface RuleFootprint {
 	readonly reads: ReadonlyArray<string> | undefined
 }
 
-const isRule = (subject: AnyRule | AnyCommandDefinition): subject is AnyRule =>
-	(subject as { readonly _tag?: unknown })._tag === "Rule"
+const tagOf = (subject: object): unknown => (subject as { readonly _tag?: unknown })._tag
+
+/**
+ * What a query's sources pin and read, with ids abstracted to tags: what a
+ * command requiring it pins through it (V06, QL05).
+ *
+ * - `shapes`: the watch shapes of its sources' leaves; `undefined` when no
+ *   generated parameters reached them;
+ * - `reads`: the tags they select, sorted (`undefined` with `shapes`);
+ * - `from`: `"template"` when read from its template, `"probes"` when its
+ *   sources were called on generated parameters;
+ * - `probes`: how many times its sources were called (0 for a template).
+ */
+export interface QueryFootprint {
+	readonly query: string
+	readonly shapes: ReadonlyArray<WatchShape> | undefined
+	readonly reads: ReadonlyArray<string> | undefined
+	readonly from: "template" | "probes"
+	readonly probes: number
+}
+
+const tagsOfExpr = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<string> =>
+	[...new Set(leavesOf(expr).map((leaf) => leaf.eventTag))].sort()
+
+const queryFootprint = (query: AnyQuery): QueryFootprint => {
+	const template = query.template as FilterExpr<SealedEventRegistry> | undefined
+	if (template !== undefined)
+		return {
+			query: query.name,
+			shapes: normalise(leavesOf(template).flatMap(leafShapes)),
+			reads: tagsOfExpr(template),
+			from: "template",
+			probes: 0,
+		}
+	const probed = Option.getOrUndefined(probeSources(query))
+	return {
+		query: query.name,
+		shapes: probed === undefined ? undefined : normalise(probed.flatMap((p) => leavesOf(p.sources).flatMap(leafShapes))),
+		reads:
+			probed === undefined ? undefined : [...new Set(probed.flatMap((p) => tagsOfExpr(p.sources)))].sort(),
+		from: "probes",
+		probes: PROBES,
+	}
+}
+
+/**
+ * A command's footprint read from its requirements' query templates, when
+ * every read it makes is one (no `reads`, no requirement made with the
+ * builder): the probe-free path of QL05. `undefined` otherwise.
+ */
+const templateFootprint = (command: AnyCommandDefinition): CommandFootprint | undefined => {
+	const declared = declaredReads(command)
+	if (declared === undefined || declared.reads) return undefined
+	const templates: Array<{ readonly template: FilterExpr<SealedEventRegistry>; readonly advisory: boolean }> = []
+	for (const { requirement, advisory } of declared.requirements) {
+		const template = requirement.over?.template as FilterExpr<SealedEventRegistry> | undefined
+		if (template === undefined) return undefined
+		templates.push({ template, advisory })
+	}
+	return {
+		command: command.name,
+		pins: normalise(templates.flatMap((t) => (t.advisory ? [] : leavesOf(t.template).flatMap(leafShapes)))),
+		reads: [...new Set(templates.flatMap((t) => tagsOfExpr(t.template)))].sort(),
+		emits: [...command.emits].sort(),
+		from: "templates",
+		probes: { total: 0, captured: 0, missed: [] },
+	}
+}
 
 const ruleFootprint = (rule: AnyRule): RuleFootprint => {
 	const sources = Option.getOrUndefined(sourceTags(rule.over))
@@ -330,22 +409,35 @@ const idPools = (eventRegistry: SealedEventRegistry, tags: ReadonlyArray<string>
 	})
 
 /**
- * The footprint of one command, by probing it (see the module comment) over
- * a fresh memory store of `eventRegistry`, the registry its commands are
- * typed by; or, given a rule, the rule's footprint ({@link RuleFootprint}).
+ * The footprint of one command, read from its requirements' query templates
+ * when it can be (QL05), else by probing it (see the module comment) over a
+ * fresh memory store of `eventRegistry`, the registry its commands are typed
+ * by; given a rule, the rule's footprint ({@link RuleFootprint}); given a
+ * query, what its sources pin ({@link QueryFootprint}).
  */
 export function of(rule: AnyRule): Effect.Effect<RuleFootprint>
+export function of(query: AnyQuery): Effect.Effect<QueryFootprint>
 export function of(
 	command: AnyCommandDefinition,
 	eventRegistry: SealedEventRegistry,
 	options?: ProbeOptions
 ): Effect.Effect<CommandFootprint>
 export function of(
-	subject: AnyRule | AnyCommandDefinition,
+	subject: AnyRule | AnyQuery | AnyCommandDefinition,
 	eventRegistry?: SealedEventRegistry,
 	options: ProbeOptions = {}
-): Effect.Effect<RuleFootprint | CommandFootprint> {
-	return isRule(subject) ? Effect.sync(() => ruleFootprint(subject)) : commandFootprint(subject, eventRegistry!, options)
+): Effect.Effect<RuleFootprint | QueryFootprint | CommandFootprint> {
+	switch (tagOf(subject)) {
+		case "Rule":
+			return Effect.sync(() => ruleFootprint(subject as AnyRule))
+		case "Query":
+			return Effect.sync(() => queryFootprint(subject as AnyQuery))
+		default: {
+			const command = subject as AnyCommandDefinition
+			const read = templateFootprint(command)
+			return read === undefined ? commandFootprint(command, eventRegistry!, options) : Effect.succeed(read)
+		}
+	}
 }
 
 const commandFootprint = (
@@ -396,6 +488,7 @@ const commandFootprint = (
 			pins: normalise(pins),
 			reads: [...reads].sort(),
 			emits: [...command.emits].sort(),
+			from: "probes" as const,
 			probes: { total, captured, missed: [...missed].sort() },
 		}
 	})
@@ -465,8 +558,14 @@ export const report = (
 						: `  emits    ${tag}${registers.length === 0 ? " (free)" : ` → registers under ${registers.join(" ")}`}`
 				)
 			}
-			lines.push(`  probes   ${captured}/${total} reached captureContext`)
-			if (captured < total)
+			if (footprint.from === "templates")
+				lines.push(
+					footprint.reads.length === 0
+						? "  probes   none: it reads nothing"
+						: "  probes   none: read from its requirements' query templates"
+				)
+			else lines.push(`  probes   ${captured}/${total} reached captureContext`)
+			if (footprint.from === "probes" && captured < total)
 				for (const reason of missed) lines.push(`    missed: ${reason} — probing can miss a branch; the recorder is the backstop`)
 		}
 		lines.push("")

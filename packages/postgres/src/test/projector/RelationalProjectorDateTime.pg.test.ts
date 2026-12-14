@@ -26,7 +26,7 @@ import { describePg } from "../postgresFixtures.js"
 import { DraftEventChain } from "../../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore } from "../../../../causalog/src/EventStore.js"
-import { quoteIdent } from "../../../../causalog/src/projector/Emit.js"
+import { quoteIdent } from "../../../../causalog/src/projector/SqlText.js"
 import { RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
 

@@ -18,7 +18,10 @@ functions), a domain graph with cycles resolved by seam modules, the parametrise
 §3.3, a revision on one tag in 50 (`rev`), or the type-safety probes. `run.mjs` (`pnpm bench:types` at the root, after `pnpm build`) generates
 every fixture under `out/` (ignored by git), checks that it compiles (`tsgo --noEmit`), then checks each scope with
 `tsgo --extendedDiagnostics --singleThreaded` three times, keeps the median, and rewrites `results.json` and the
-tables of [`RESULTS.md`](RESULTS.md) between its markers; `--quick` makes one run at 100 and 300 events. A full run
+tables of [`RESULTS.md`](RESULTS.md) between its markers; `--quick` makes one run at 100 and 300 events. It also
+measures QL06's effect-qb projector family (`src/test/projector/QbFamily.ts`: `Table.make`, the declaration items,
+the typed rows and one write per table, over a floor importing the same modules); `--ql06` runs only that step and
+merges it into `results.json`. A full run
 takes about forty minutes on a 12th Gen i7-12700H (`tsgo` runs single-threaded; the quick one about eight).
 
 ## Every fixture compiles (AE01)
@@ -61,3 +64,25 @@ style to the library and deleted its part of the copy; PR108 deleted the last pa
 | AE07 (PR108), done | P6: `Model.make` from lists | `list` (the same program as `builder`), and every style's model |
 
 Every style is now written in the library's API; `builder`, `fluent`, `list` and `object` are one program.
+
+## Reducer records and effect-qb tables (QL04)
+
+The type budget of [`query-language.md`](../../../../docs/architecture/query-language.md) §2 names two costs that
+could grow with a model; four more command styles measure them (`gen.mjs … cmd=<style>`), each today's program
+(`builder`) plus something per command, at 100, 300 and 600 events, against the builder row:
+
+| Style | Adds | Over |
+|---|---|---|
+| `reducers` | one query per plain-fact command, its fold a record of the library's reducers (QL03a): `f.groupBy(parentTag, { [tag]: key }, { latest: f.latest(tag, "id").exclude(revoker, backlink), n: f.count(tag), seen: f.set(tag, "payload.<field>") })`, or `f.all({ any: f.exists(), … })` for a tag with no single-tag backlink; the revoker is a tag of the domain that backlinks to it, where there is one | chained, literal |
+| `foldq` | the control: the same queries, sources and question with today's `f.reduce` | chained, literal |
+| `qb` | each command's event as an [effect-qb](https://www.npmjs.com/package/effect-qb) projector table, `Table.make(name, { id, stamp, <key>_id per backlink, a column per payload field })`, in `tables<d>.ts`, re-exported by the domain's command file | literal (the tables import nothing of the registry) |
+| `qbwrite` | as `qb`, with one `Query.upsert(table, row, ["id"], { stamp })` per table (the projector's write) | literal |
+
+Since QL03a the `reducers` style is written in the library's kit (`Query.make` from `Model.kit`); QL04 measured a
+stand-in, `reducers.ts` (deleted by QL03a), whose `groupBy` took a `f.path(tag, key)` and whose selectors were
+functions. Each `reducers` fixture also checks `rprobe.ts`: one group query's answer is exactly
+`Readonly<Record<Id<parent>, { latest: Option<Id<tag>>; n: number; seen: ReadonlyArray<…> }>>`, and a reducer over a
+tag outside the sources, an `exclude` through a backlink that does not point at the reduced tag, a `groupBy` path
+through a key that is not a backlink and a missing payload field are errors. effect-qb is a devDependency of this package used
+only here; the `qb` fixtures also time every domain's tables alone against a file importing only `Column`,
+`Query` and `Table` from it.

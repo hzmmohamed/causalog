@@ -20,6 +20,14 @@
  * accepted too, as the escape hatch for parameters that are not a plain
  * struct.
  *
+ * `sources` may instead be a template (QL05, `query-language.md` §3.5):
+ * `{ template: (p) => … }` is called once, with a slot in place of each
+ * parameter, and may only place a parameter where an id goes (`tracesTo`,
+ * `only`). Its watch shape is then read without running it (`Footprint.of`),
+ * and it answers exactly as the function form:
+ *
+ *     sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+ *
  * `Queries.run` answers one. `Model.kit` (MD01) assembles this kit with the
  * command and requirement kits.
  */
@@ -28,6 +36,9 @@ import { Schema as S } from "effect"
 import { EventIdString } from "./EventHash.js"
 import * as FilterFns from "./Filter.js"
 import { foldKit } from "./Fold.js"
+import { describe } from "./Pattern.js"
+import { answerSchema } from "./ReducerSql.js"
+import { fill, slots } from "./SourceTemplate.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { Fold, FoldKit } from "./Fold.js"
@@ -65,9 +76,22 @@ export interface Query<
 	readonly params: S.Top
 	/** The filter expression the parameters select. */
 	readonly sources: (params: P) => FilterExpr<Reg, keyof Reg["events"] & string>
+	/**
+	 * The sources as a template (QL05), when `make` was given one: the filter
+	 * expression with a slot wherever a parameter's id goes. Its shape is read
+	 * without parameters; `sources` fills the slots in.
+	 */
+	readonly template?: FilterExpr<Reg, keyof Reg["events"] & string>
 	/** How the sources' events, in `(occurredAt, id)` order, become the answer. */
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the event type is the sources', erased here
 	readonly fold: Fold<A, any>
+	/**
+	 * The answer's schema, derived from a fold whose description is data (a
+	 * reducer, a `list` of selectors; `reducers.md` §4.6, DR-77): an `Option`
+	 * is `null` on the wire. The Api encodes the answer with it. Absent for
+	 * `list` of a function and `reduce`, whose answers travel as they are.
+	 */
+	readonly answer?: S.Top
 	/**
 	 * The most events the query may fold (`queries.md` §6), if it declares one.
 	 * Declared only in 0.1: `Model.make` warns about a query without one;
@@ -128,6 +152,15 @@ export type ParamsType<P extends ParamsDefinition> = P extends S.Top
 const paramsSchema = (params: ParamsDefinition): S.Top =>
 	S.isSchema(params) ? params : S.Struct(params as S.Struct.Fields)
 
+/** The parameters' names, for a template's slots: plain fields, or a struct schema's. */
+const paramNames = (query: string, params: ParamsDefinition): ReadonlyArray<string> => {
+	if (!S.isSchema(params)) return Object.keys(params)
+	const fields = (params as { readonly fields?: S.Struct.Fields }).fields
+	if (fields === undefined)
+		throw new Error(`Query "${query}": a template's parameters must be plain fields or a struct`)
+	return Object.keys(fields)
+}
+
 /** The query kit of one registry: `Query`, `Filter` and `Id` typed by it. */
 export interface QueryKit<Reg extends SealedEventRegistry> {
 	readonly registry: Reg
@@ -171,14 +204,26 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 				 * is accepted too, for parameters that are not a plain struct.
 				 */
 				readonly params: P
-				/** Required: the events the answer is folded from, given the parameters. */
-				readonly sources: (params: ParamsType<P>) => F
+				/**
+				 * Required: the events the answer is folded from, given the
+				 * parameters; or a template over the parameters' slots
+				 * (`{ template: (p) => … }`), whose shape is read without them.
+				 */
+				readonly sources:
+					| ((params: ParamsType<P>) => F)
+					| { readonly template: (params: ParamsType<P>) => F }
 				/** Required: how they become the answer. */
-				readonly fold: (f: FoldKit<SourceEvent<Reg, F>>) => Fold<A, SourceEvent<Reg, F>>
+				readonly fold: (f: FoldKit<SourceEvent<Reg, F>, Reg["events"]>) => Fold<A, SourceEvent<Reg, F>>
 				/** The most events it may fold (`queries.md` §6); `Model.make` warns without one. */
 				readonly bound?: QueryBound
 			}
 		) => Query<Name, ParamsType<P>, A, Reg>
+		/**
+		 * The query as Cypher/GQL text (QL07, `reducers.md` §7): its sources as a `MATCH` pattern with
+		 * parameters as `$name`, its fold as the `RETURN`. The Api appends it to the query's description.
+		 */
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query of this registry
+		readonly describe: (query: Query<string, any, unknown, Reg>) => string
 	}
 }
 
@@ -192,15 +237,32 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 		and: (...filters) => FilterFns.and(...filters) as never,
 	},
 	Query: {
-		make: (name, definition) => ({
-			_tag: "Query",
-			name,
-			description: definition.description,
-			registry,
-			params: paramsSchema(definition.params),
-			sources: definition.sources,
-			fold: definition.fold(foldKit()),
-			...(definition.bound === undefined ? {} : { bound: definition.bound }),
-		}),
+		make: (name, definition) => {
+			const given = definition.sources
+			const template =
+				typeof given === "function"
+					? undefined
+					: (given.template(slots(name, paramNames(name, definition.params)) as never) as FilterExpr<
+							Reg,
+							Tags<Reg>
+						>)
+			const fold = definition.fold(foldKit())
+			return {
+				_tag: "Query",
+				name,
+				description: definition.description,
+				registry,
+				params: paramsSchema(definition.params),
+				sources:
+					template === undefined
+						? (given as (params: ParamsType<typeof definition.params>) => FilterExpr<Reg, Tags<Reg>>)
+						: (params) => fill(name, template, params),
+				...(template === undefined ? {} : { template }),
+				fold,
+				...(fold.spec === undefined ? {} : { answer: answerSchema(fold.spec, registry) }),
+				...(definition.bound === undefined ? {} : { bound: definition.bound }),
+			}
+		},
+		describe,
 	},
 })
