@@ -160,7 +160,8 @@ const describeFailure = (error: unknown): string =>
  * 1. The hub's store is built under `after`, served by `Sync.hub` with
  *    `before` among its published builds; the device's storage is opened
  *    under `before`, and it presents `before` in its handshake.
- * 2. The device appends `plans.device` (realised under `before`); the hub
+ * 2. The device appends `plans.device` (realised under `before`: its tags
+ *    must be of authoring class `"device"`, or the hub refuses them); the hub
  *    appends `plans.hub` (realised under `after`: tags the device does not
  *    know, payload revisions newer than its own).
  * 3. The device pushes with `SyncClient.drainPending` and pulls every tag of
