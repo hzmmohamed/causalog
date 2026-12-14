@@ -105,20 +105,25 @@ const inProcess = (server: SyncServer.SyncServerService, origin: string) =>
 				if (refused !== undefined) return yield* refused
 				// As the RPC hub does: the presented registry is kept, never failing the handshake.
 				if (registry !== undefined) yield* server.present(presenting ?? origin, registry).pipe(Effect.ignore)
+				const { storeInstance, backupSafe } = yield* server.watermark().pipe(Effect.orDie)
 				return {
 					protocolVersion,
 					minimumVersion: SyncProtocol.MINIMUM_PROTOCOL_VERSION,
-					hubInstance: "in-process",
+					hubInstance: storeInstance,
 					serverTime: yield* DateTime.now,
 					...(protocolVersion >= SyncProtocol.ALIASES_PROTOCOL_VERSION
 						? { aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie) }
 						: {}),
+					backupSafe,
 				}
 			}),
+		// As the RPC hub answers version 5: the results, then the hub store's instance and watermark.
 		submit: (chains) =>
-			server
-				.processBatch({ chains: [...chains], origin }, caller)
-				.pipe(Effect.map((outcomes) => outcomes.map(SyncRpcServer.chainResult))),
+			Effect.gen(function* () {
+				const outcomes = yield* server.processBatch({ chains: [...chains], origin }, caller)
+				const { storeInstance, backupSafe } = yield* server.watermark().pipe(Effect.orDie)
+				return { results: outcomes.map(SyncRpcServer.chainResult), watermark: { hubInstance: storeInstance, backupSafe } }
+			}),
 		fetchEvent: (eventId) => server.fetchEvent({ eventId: EventIdSchema.make(eventId) }, caller),
 		fetchByFilter: (seeds, limit, cursor) =>
 			server.fetchByFilter({ filters: seeds, limit, ...(cursor === undefined ? {} : { cursor }) }, caller),
@@ -272,6 +277,8 @@ export const evolutionAcrossReplicas = <R>(
 							published: [Registry.describe(before)],
 						}),
 						receive: Admission.receiveAll,
+						// A hub in process is never restored from a backup: its watermark is its head.
+						backupSafe: SyncServer.backupSafeAtHead,
 					})
 				).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(sides.hub(after)))))
 			)
