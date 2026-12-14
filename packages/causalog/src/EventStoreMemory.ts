@@ -90,6 +90,7 @@ import { checkReplicatedChain, parentIdsOf, replicateFromRemote as replicateShar
 import { deviceLedgerOver } from "./DeviceLedger.js"
 import { followAliases, swapSteps } from "./AliasTable.js"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "./AliasTable.js"
+import { quarantineOver } from "./QuarantineRecords.js"
 import type { ReplicatedEventRefused, ReplicatedParent } from "./Replication.js"
 import type { Context } from "effect"
 
@@ -380,6 +381,8 @@ export const make = <Reg extends SealedEventRegistry>(
 		const stateRef = yield* TxRef.make<StoreState>(emptyState)
 		// The hub's ledger of devices (SEC04): one record per origin, for the process's life.
 		const devices = new Map<string, string>()
+		// The hub's quarantine (SEC02): apart from the log, so no read of it sees them.
+		const quarantined = new Map<string, string>()
 
 		// TxPubSub for notifications
 		const pubsub = yield* TxPubSub.unbounded<NotifyPayload>()
@@ -1315,6 +1318,12 @@ export const make = <Reg extends SealedEventRegistry>(
 				read: (origin) => Effect.sync(() => devices.get(origin)),
 				write: (origin, record) => Effect.sync(() => void devices.set(origin, record)),
 				list: () => Effect.sync(() => [...devices.entries()]),
+			}),
+			quarantine: quarantineOver({
+				read: (id) => Effect.sync(() => quarantined.get(id)),
+				write: (id, record) => Effect.sync(() => void quarantined.set(id, record)),
+				remove: (id) => Effect.sync(() => void quarantined.delete(id)),
+				all: () => Effect.sync(() => [...quarantined.values()]),
 			}),
 		}
 	})

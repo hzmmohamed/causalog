@@ -17,9 +17,13 @@ import { chainResult } from "../hub/SyncRpcServer.js"
 import { SyncServer } from "../hub/SyncServer.js"
 
 import type { HubService } from "../../../causalog/src/SyncPorts.js"
+import type { Caller } from "../hub/SyncServer.js"
 
-/** A hub in process over the `SyncServer` in context; `origin` names the device's batches. */
-export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServer> =>
+/**
+ * A hub in process over the `SyncServer` in context; `origin` names the
+ * device's batches, `caller` the actor they are judged for (none by default).
+ */
+export const inProcess = (origin = "device-1", caller?: Caller): Layer.Layer<Hub, never, SyncServer> =>
 	Layer.effect(
 		Hub,
 		Effect.gen(function* () {
@@ -46,7 +50,7 @@ export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServ
 				// As the RPC hub answers version 5: the results, then the hub store's instance and watermark.
 				submit: (chains) =>
 					Effect.gen(function* () {
-						const outcomes = yield* server.processBatch({ chains: [...chains], origin })
+						const outcomes = yield* server.processBatch({ chains: [...chains], origin }, caller)
 						const { storeInstance, backupSafe } = yield* server.watermark().pipe(Effect.orDie)
 						return {
 							results: outcomes.map(chainResult),

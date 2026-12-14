@@ -13,7 +13,7 @@ import { Context, Effect, Layer } from "effect"
 import { EventStore, EventStoreReader, EventStoreWriter, coreOf, pickMembers, readerOf, writerOf } from "./EventStore.js"
 
 import { ReducerSql } from "./ReducerSql.js"
-import { DeviceLedger, SyncInbox, SyncQueue, SyncStatus, SyncWatermark } from "./SyncPorts.js"
+import { DeviceLedger, QuarantineStore, SyncInbox, SyncQueue, SyncStatus, SyncWatermark } from "./SyncPorts.js"
 import { AliasTable } from "./AliasTable.js"
 
 import type { Brand, Scope, Stream } from "effect"
@@ -196,6 +196,8 @@ export type StoreInstance = SequencedPrunableInstance &
 		 * with {@link SyncQueue} when the store records it.
 		 */
 		readonly syncWatermark?: SyncWatermark["Service"]
+		/** The hub's quarantine, provided with {@link SyncInbox} (SEC02). */
+		readonly quarantine: QuarantineStore["Service"]
 	}
 
 /** The services the layer of a sequenced, prunable store provides. */
@@ -208,7 +210,13 @@ export type SequencedPrunableServices =
 	| AliasTable
 
 /** The services the layer of a sequenced, prunable store with every sync port provides. */
-export type SyncedStoreServices = SequencedPrunableServices | SyncQueue | SyncInbox | SyncStatus | DeviceLedger
+export type SyncedStoreServices =
+	| SequencedPrunableServices
+	| SyncQueue
+	| SyncInbox
+	| SyncStatus
+	| DeviceLedger
+	| QuarantineStore
 
 /** The services the layer of a device store provides: every sync port and the {@link SyncWatermark} (T51). */
 export type DeviceStoreServices = SyncedStoreServices | SyncWatermark
@@ -223,8 +231,9 @@ export interface SyncPortsProvided {
 /**
  * The layer of a store that is sequenced and prunable: the core, its reader
  * and writer views, {@link Sequenced}, {@link Prunable} and the sync ports
- * `ports` names (with {@link SyncInbox}, the {@link DeviceLedger}; with
- * {@link SyncQueue}, the {@link SyncWatermark} when the store records it), all from
+ * `ports` names (with {@link SyncInbox}, the {@link DeviceLedger} and the
+ * {@link QuarantineStore}; with {@link SyncQueue}, the {@link SyncWatermark}
+ * when the store records it), all from
  * the one instance `make` builds. `S` is the services
  * the caller's type promises; it names no port `ports` leaves out.
  */
@@ -247,6 +256,7 @@ export const storeLayer = <S extends DeviceStoreServices, E, R>(
 			if (ports.inbox) {
 				context = Context.add(context, SyncInbox, syncInboxOf(instance))
 				context = Context.add(context, DeviceLedger, instance.deviceLedger)
+				context = Context.add(context, QuarantineStore, instance.quarantine)
 			}
 			if (ports.status) context = Context.add(context, SyncStatus, syncStatusOf(instance))
 			// Not in `S`: `Queries.run` looks for it, and nothing requires it.

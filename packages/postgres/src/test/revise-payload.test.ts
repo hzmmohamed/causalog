@@ -21,7 +21,7 @@ import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter
 import { decodeStoredPayload } from "../../../causalog/src/Event.js"
 import { SyncServer, SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
 import { pgEnabled, pgSkipReason, TestSqlLayer } from "./postgresFixtures.js"
-import { DeviceLedger, SyncInbox } from "../../../causalog/src/SyncPorts.js"
+import { DeviceLedger, QuarantineStore, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 
@@ -106,7 +106,7 @@ describe("revisePayload", () => {
 const stores: ReadonlyArray<{
 	readonly name: string
 	readonly skip: boolean
-	readonly layer: (registry: SealedEventRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable, unknown>
+	readonly layer: (registry: SealedEventRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable | QuarantineStore, unknown>
 }> = [
 	{ name: "in-memory store", skip: false, layer: (r) => Memory.layer(r) },
 	{

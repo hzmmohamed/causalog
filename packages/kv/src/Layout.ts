@@ -25,6 +25,11 @@
  * - `verdict:<id>` (layout 3): the event, authored here and unsynced, was
  *   refused or quarantined by the hub: `{ outcome, reason }` as JSON
  *   (`SyncOutcome`). It is no longer pending; a `synced:` mark outranks it.
+ * - `device:<origin>`: the hub's ledger record of a device (SEC04), as JSON.
+ * - `quarantine:<id>`: an event the hub's admission quarantined (SEC02), with
+ *   its reason, origin and receipt, as JSON; not an `event:` key, so no read
+ *   of the log sees it. Neither needs a layout step: a store without them
+ *   simply has none.
  * - `meta:hubToken` (layout 3): the last hub commit token recorded with a
  *   `Synced` outcome, as JSON.
  * - `meta:rewrite:<n>` (layout 4): the `n`th history rewrite swapped in
@@ -66,6 +71,9 @@ export const keysFor = (prefix: string) => ({
 	rewrite: (n: number) => `${prefix}meta:rewrite:${String(n).padStart(6, "0")}`,
 	/** The hub's ledger record of a device (SEC04), by its origin. */
 	device: (origin: string) => `${prefix}device:${origin}`,
+	/** An event the hub's admission quarantined (SEC02), by its id: apart from `event:`, so no read sees it. */
+	quarantinePrefix: `${prefix}quarantine:`,
+	quarantine: (id: string) => `${prefix}quarantine:${id}`,
 })
 
 export type Keys = ReturnType<typeof keysFor>

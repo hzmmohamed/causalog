@@ -72,16 +72,20 @@ const refusalOf = (error: ChainError): string =>
 		: error._tag
 
 /**
- * A chain's result (`docs/spec/sync-protocol.md` §5): stored, every
- * event `admitted` with the hub commit token; refused for good, every event
- * `refused`; not processed now (a retryable error), no verdicts.
+ * A chain's result (`docs/spec/sync-protocol.md` §5): judged, one verdict
+ * per event (`admitted`, `quarantined` or `refused`), with the hub commit
+ * token when an event was admitted and the first refusal's error when one
+ * was refused; refused for good, every event `refused`; not processed now
+ * (a retryable error), no verdicts.
  */
 export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 	if (Result.isSuccess(result)) {
+		const { verdicts, position, refusal } = result.success
 		return {
 			chainId: chain.chainId,
-			verdicts: chain.events.map((event) => ({ eventId: EventIdSchema.make(event.id), verdict: "admitted" })),
-			token: { position: result.success.position },
+			verdicts,
+			...(verdicts.some((v) => v.verdict === "admitted") ? { token: { position } } : {}),
+			...(refusal === undefined ? {} : { error: refusal }),
 		}
 	}
 	const error = result.failure

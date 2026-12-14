@@ -11,7 +11,7 @@ import { make } from "./Store.js"
 /**
  * The key-value store's layer over `options.store`: `EventStore`, its reader
  * and writer views, `Sequenced`, `Prunable` and the three sync ports
- * (`SyncQueue`, `SyncInbox`, `SyncStatus`), the hub's `DeviceLedger` and the
+ * (`SyncQueue`, `SyncInbox`, `SyncStatus`), the hub's `DeviceLedger` and `QuarantineStore`, and the
  * hub's backup-safe watermark (`SyncWatermark`), all from one instance. Fails to
  * build when the backing holds a newer layout (`StoreLayoutTooNew`) or cannot
  * be read (`PersistedStorageError`).

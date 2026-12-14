@@ -13,10 +13,10 @@
  *
  * Here, against the application's `standing` given to `Sync.hub`'s `admit`,
  * judged as of the position the hub last acknowledged to each device (its
- * `DeviceLedger` record, by origin). Until quarantine (PR140) an event
- * outside the standing is refused, with its verdict, and is in no fold; the
- * authoring-class, author and write-relation clauses are SEC02's checks
- * (PR138, PR145).
+ * `DeviceLedger` record, by origin). An event outside the standing is
+ * quarantined (PR140): held in the hub's quarantine, in no fold, and the
+ * device is told; the authoring-class, author and write-relation clauses
+ * are SEC02's checks (PR138, PR145).
  *
  * The application's grants are positions on the hub: actor `courier` may
  * read a member's loans from the position its grant was recorded at until
@@ -32,7 +32,7 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
-import { DeviceLedger } from "../../../causalog/src/SyncPorts.js"
+import { DeviceLedger, QuarantineStore } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry, BOOK } from "../../../causalog/src/test/libraryFixture.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
@@ -125,12 +125,20 @@ const ownMember = (origin: string, now: DateTime.Utc, name: string) =>
 
 const courier = { actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value }
 
-/** Pushes one chain as the courier; its outcome, and whether the hub now holds its event. */
+/** The verdicts of a chain's outcome: each event's, or the chain's error tag when it failed whole. */
+const verdictsOf = (result: Result.Result<{ readonly verdicts: ReadonlyArray<{ readonly verdict: string }> }, { readonly _tag: string }>) =>
+	Result.isSuccess(result) ? result.success.verdicts.map((v) => v.verdict) : [result.failure._tag]
+
+/**
+ * Pushes one chain as the courier; its verdicts, whether the hub now holds
+ * its event in its log, and whether it holds it in its quarantine.
+ */
 const push = (chain: ReturnType<typeof wireChain>, origin: string) =>
 	Effect.gen(function* () {
 		const [outcome] = yield* (yield* SyncServer).processBatch({ chains: [chain], origin }, courier)
 		const held = yield* (yield* SyncServer).holdsAll(chain.events.map((e) => e.id))
-		return { result: outcome!.result, held }
+		const quarantined = Option.isSome(yield* (yield* QuarantineStore).get(chain.events[0]!.id))
+		return { result: outcome!.result, verdicts: verdictsOf(outcome!.result), held, quarantined }
 	})
 
 const later = (now: DateTime.Utc, seconds: number) => DateTime.add(now, { seconds })
@@ -153,16 +161,17 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 			grants.push({ actor: "courier", member: member.id, from: member.head })
 
 			// The stale device records a loan of that member without having synced:
-			// as of p0 the member is outside its standing. Refused, told, not held.
+			// as of p0 the member is outside its standing. Quarantined, told, in no fold.
 			const early = yield* push(loan("phone-stale", later(now, 1), book.id, member.id), "phone-stale")
-			expect(Result.isFailure(early.result) && early.result.failure._tag).toBe("AuthorizationError")
+			expect(early.verdicts).toEqual(["quarantined"])
 			expect(early.held).toBe(false)
+			expect(early.quarantined).toBe(true)
 			expect(asked.at(-1)).toEqual({ actor: "courier", asOf: p0 })
 
 			// Once the device has synced past the grant, the same act is inside: admitted.
 			yield* push(ownMember("phone-stale", later(now, 2), "Courier again"), "phone-stale")
 			const again = yield* push(loan("phone-stale", later(now, 3), book.id, member.id), "phone-stale")
-			expect(Result.isSuccess(again.result)).toBe(true)
+			expect(again.verdicts).toEqual(["admitted"])
 			expect(again.held).toBe(true)
 			expect(asked.at(-1)!.asOf).toBeGreaterThanOrEqual(member.head)
 		}).pipe(Effect.provide(makeHub(grants, asked)))
@@ -190,14 +199,15 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 
 			// The offline device's loan was recorded before it could hear: admitted.
 			const recorded = yield* push(loan("phone-offline", later(now, 2), book.id, member.id), "phone-offline")
-			expect(Result.isSuccess(recorded.result)).toBe(true)
+			expect(recorded.verdicts).toEqual(["admitted"])
 			expect(recorded.held).toBe(true)
 			expect(asked.at(-1)!.asOf).toBeLessThan(revocation.head)
 
-			// The device that synced after the revocation is judged after it: refused.
+			// The device that synced after the revocation is judged after it: quarantined.
 			const afterwards = yield* push(loan("phone-online", later(now, 3), book.id, member.id), "phone-online")
-			expect(Result.isFailure(afterwards.result) && afterwards.result.failure._tag).toBe("AuthorizationError")
+			expect(afterwards.verdicts).toEqual(["quarantined"])
 			expect(afterwards.held).toBe(false)
+			expect(afterwards.quarantined).toBe(true)
 		}).pipe(Effect.provide(makeHub(grants, asked)))
 	})
 
@@ -215,8 +225,9 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 			const acknowledged = Option.getOrThrow(yield* (yield* DeviceLedger).device("phone-modified")).sequence
 
 			// A loan of a member only another actor may read, in a request that
-			// claims a later position and another actor in its metadata: refused,
-			// judged for the authenticated actor as of the hub's own record.
+			// claims a later position and another actor in its metadata:
+			// quarantined, judged for the authenticated actor as of the hub's own
+			// record.
 			const server = yield* SyncServer
 			const forged = loan("phone-modified", later(now, 1), book.id, theirs.id)
 			const [outcome] = yield* server.processBatch(
@@ -227,13 +238,14 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 				} as never,
 				courier
 			)
-			expect(Result.isFailure(outcome!.result) && outcome!.result.failure._tag).toBe("AuthorizationError")
+			expect(verdictsOf(outcome!.result)).toEqual(["quarantined"])
 			expect(yield* server.holdsAll(forged.events.map((e) => e.id))).toBe(false)
 			expect(asked.at(-1)).toEqual({ actor: "courier", asOf: acknowledged })
 
-			// Its loan of its own member is inside: admitted, not refused.
+			// Its loan of its own member is inside: admitted, not quarantined.
 			const own = yield* push(loan("phone-modified", later(now, 2), book.id, mine.id), "phone-modified")
-			expect(Result.isSuccess(own.result)).toBe(true)
+			expect(own.verdicts).toEqual(["admitted"])
+			expect(own.quarantined).toBe(false)
 			expect(own.held).toBe(true)
 		}).pipe(Effect.provide(makeHub(grants, asked)))
 	})
@@ -251,7 +263,7 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 				{ chains: [member, loan("phone-new", later(now, 1), book.id, memberId)], origin: "phone-new" },
 				courier
 			)
-			expect(outcomes.map((o) => Result.isSuccess(o.result))).toEqual([true, true])
+			expect(outcomes.map((o) => verdictsOf(o.result))).toEqual([["admitted"], ["admitted"]])
 		}).pipe(Effect.provide(makeHub(grants, [])))
 	})
 

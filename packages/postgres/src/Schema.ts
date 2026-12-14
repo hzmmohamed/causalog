@@ -38,7 +38,7 @@ export const notifyFunctionOf = (table: string) => `${table}_notify_inserted`
 export const notifyTriggerOf = (table: string) => `${table}_inserted_trg`
 
 /** The newest layout of the Postgres store: its last numbered migration step. */
-export const POSTGRES_LAYOUT_VERSION = 7
+export const POSTGRES_LAYOUT_VERSION = 8
 
 /** One database object a Postgres store owns. */
 export interface PostgresStoreObject {
@@ -103,6 +103,7 @@ export const postgresStoreSchema = (
 		...sideTable("backlink_migrations"),
 		...sideTable("devices"),
 		...sideTable("aliases"),
+		...sideTable("quarantine"),
 	]
 	return {
 		table,

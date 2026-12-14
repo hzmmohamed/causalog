@@ -193,7 +193,7 @@ export const ErrorCatalogue = {
 		retryable: true,
 	}),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
-	AuthorizationError: expected("sync", 403, "The hub refused the request: outside the caller's standing.", { sync: "refused" }),
+	AuthorizationError: expected("sync", 403, "The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
 		sync: "refused",
 	}),
@@ -245,6 +245,8 @@ export const ErrorCatalogue = {
 	ProtocolTooNew: expected("sync", 400, "The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first).", {
 		sync: "refused",
 	}),
+	QuarantinedEventNotFound: expected("sync", 404, "A hub command named an event the quarantine does not hold (never quarantined, or already accepted or rejected)."),
+	ParentStillQuarantined: expected("sync", 409, "A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first."),
 	ReplicationDenied: expected("sync", 403, "The remote refused replication of a stream (a session to act on, never \"offline\")."),
 	ReplicationIntegrityError: expected("sync", 502, "The remote served events that fail verification against their addresses."),
 	ReplicationStorageError: expected("sync", 503, "The local store rejected a replicated write.", { retryable: true }),

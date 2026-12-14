@@ -72,8 +72,8 @@ describe("Deployment.manifest (L02)", () => {
 			    "fingerprint": "bciqboyhdwr3fkyd2csmq5wylzfe5fau35mddqqfw6mqeeomxqrj5ifa",
 			  },
 			  "store": {
-			    "ddlHash": "c940fe03fdb7fd4e40dc7f63d0fd25809588c6dcabadfea865138db05ae97e53",
-			    "layout": 7,
+			    "ddlHash": "720fa43a70d2352ebcdd05d6e207af524c7ddc902280fed4ee21d4b64415b89a",
+			    "layout": 8,
 			    "syncTable": false,
 			    "table": "company_events",
 			  },

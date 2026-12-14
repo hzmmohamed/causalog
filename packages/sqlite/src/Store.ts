@@ -17,6 +17,7 @@ import type { SqliteStoreOptions } from "./Options.js"
 import { makeConfig } from "./Config.js"
 import { makeMigrations } from "./Schema.js"
 import { makeDeviceLedger } from "./DeviceLedger.js"
+import { makeQuarantine } from "./Quarantine.js"
 import { makeCaches } from "./Caches.js"
 import { makeReads } from "./Read.js"
 import { makeAppend, makeWrites } from "./Append.js"
@@ -122,6 +123,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId),
 				aliasTable,
+				quarantine: makeQuarantine(sql, table),
 			}
 		})
 	)
