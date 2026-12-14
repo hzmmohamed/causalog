@@ -60,28 +60,6 @@ export const WireChainSchema = S.Struct({
 	description: "An ordered sequence of causally-related events for synchronization",
 })
 
-/**
- * A chain as protocol version 2 sends it: `deviceId` where version 3 says
- * `origin` (DR-25). Decoded by the hub while version 2 is in its window, and
- * read as {@link WireChainSchema}'s shape by {@link fromVersion2}.
- */
-export const WireChainV2Schema = S.Struct({
-	chainId: S.String.check(S.isUUID()),
-	events: S.Array(WireEventSchema),
-	createdAt: S.DateTimeUtcFromString,
-	deviceId: S.Trimmed.check(S.isNonEmpty()),
-}).annotate({
-	identifier: "EventChainV2",
-	title: "Event Chain (v2)",
-	description: "Version 2: an event chain naming its device as deviceId",
-})
-
-/** A version 2 chain in version 3's shape: `deviceId` is `origin`. */
-export const fromVersion2 = ({ deviceId, ...chain }: typeof WireChainV2Schema.Type): EventChain => ({
-	...chain,
-	origin: deviceId,
-})
-
 // The schemas decode to exactly the core's types.
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const sameEvent: Same<typeof WireEventSchema.Type, PersistedEvent> = true

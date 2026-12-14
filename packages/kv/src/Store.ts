@@ -21,6 +21,8 @@ import {
 	closeOverPendingAncestors,
 	deviceLedgerOver,
 	decodeStoredPayload,
+	followAliases,
+	swapSteps,
 	descendantsFirst,
 	getByIdWithTag,
 	HubCommitTokenSchema,
@@ -55,6 +57,7 @@ import type {
 	StoreInstance,
 } from "causalog/internal"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
+import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store"
 import type { EventStore, StoredEvent } from "causalog"
 import { filterMatcher, resolveLocalOnlyTags } from "causalog/store"
 import type {
@@ -77,7 +80,8 @@ import type {
 	UndecodableEvent,
 } from "causalog/store"
 
-import { decodeNode, encodeNode, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
+import { decodeNode, decodeStoredRewrite, encodeNode, encodeStoredRewrite, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
+import type { StoredRewrite } from "./Layout.js"
 import type { EventNode } from "./Layout.js"
 import type { KeyValueEntry } from "./ListenableKeyValueStore.js"
 import { runKvMigrations } from "./Migrations.js"
@@ -279,6 +283,12 @@ export const make = <Reg extends SealedEventRegistry>(
 		// (`admit` and `replace` are idempotent).
 		const stopListening = kv.listen((key) => {
 			try {
+				if (key.startsWith(keys.rewritePrefix)) {
+					// Another handle swapped a rewrite in (`swap`): its aliases resolve here too.
+					const raw = kv.get(key)
+					if (raw !== undefined) admitRewrite(decodeStoredRewrite(raw))
+					return
+				}
 				if (key.startsWith(keys.verdictPrefix)) {
 					const raw = kv.get(key)
 					const id = key.slice(keys.verdictPrefix.length)
@@ -797,6 +807,125 @@ export const make = <Reg extends SealedEventRegistry>(
 			)
 
 		// ------------------------------------------------------------
+		// The alias table (AliasTable, RW02)
+		// ------------------------------------------------------------
+
+		/** The rewrites swapped in, oldest first, with their aliases; read when the store opens. */
+		const rewriteLog: Array<StoredRewrite> = []
+		/** Each aliased id's newest alias. */
+		const newestAlias = new Map<string, string>()
+		const admitRewrite = (stored: StoredRewrite) => {
+			if (rewriteLog.some((held) => held.record.id === stored.record.id)) return
+			rewriteLog.push(stored)
+			for (const [oldId, newId] of stored.pairs) newestAlias.set(oldId, newId)
+		}
+		for (const key of [...(yield* backing("listing rewrites", () => kv.keys(keys.rewritePrefix)))].sort()) {
+			const raw = yield* backing("reading a rewrite", () => kv.get(key))
+			if (raw === undefined) continue
+			admitRewrite(
+				yield* Effect.try({
+					try: () => decodeStoredRewrite(raw),
+					catch: (cause) => storageError(cause, `key-value store: ${key} is not a rewrite record`),
+				})
+			)
+		}
+
+		/**
+		 * Under the permit, in an order a crash midway leaves readable: the new
+		 * events (each with the sync state of the event it replaces) and their
+		 * marks, then the replaced events, descendants first, then the
+		 * rewrite's record. Until the record is written the rewrite is not
+		 * recorded, so `swap` with the same id runs again and finishes it.
+		 */
+		const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+			writePermit.withPermits(1)(
+				Effect.gen(function* () {
+					const recorded = rewriteLog.find((held) => held.record.id === rewrite.id)
+					if (recorded !== undefined) return { record: recorded.record, applied: false, inserted: 0, removed: 0 }
+					const now = yield* DateTime.now
+					const steps = swapSteps(rewrite, (id) => index.byId.has(id))
+					const stored = new Map<string, ReplicatedParent>()
+					for (const parentId of parentIdsOf(steps.insert)) {
+						const parent = index.byId.get(parentId)
+						if (parent !== undefined) stored.set(parentId, { tag: parent.tag, flatIds: parent.flatIds })
+					}
+					const derived = checkReplicatedChain(eventRegistry, steps.insert, stored)
+					if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
+					const marks: Array<KeyValueEntry> = []
+					const nodes = steps.insert.map((event, i): EventNode => {
+						const fromId = steps.inherits.get(event.id)
+						const replaced = fromId === undefined ? undefined : index.byId.get(fromId)
+						if (replaced !== undefined && !replaced.isReplicated) {
+							if (replaced.isSynced) marks.push([keys.synced(event.id), "1"])
+							const verdict = verdicts.get(replaced.id)
+							if (verdict !== undefined) marks.push([keys.verdict(event.id), JSON.stringify(verdict)])
+						}
+						return {
+							id: event.id,
+							tag: event.tag,
+							payload: event.payload,
+							backlinks: event.backlinks as Record<string, string>,
+							flatIds: derived.success[i]!,
+							backlinkPaths: {},
+							sequenceNumber: index.nextSequence + i,
+							occurredAt: event.occurredAt,
+							persistedAt: event.persistedAt ?? now,
+							rev: event.rev,
+							isReplicated: replaced?.isReplicated ?? true,
+							isSynced: replaced?.isSynced ?? true,
+						}
+					})
+					// Marks first: a new event is never seen without its sync state.
+					yield* Effect.forEach(marks, ([key, value]) => backing("writing a sync mark", () => kv.set(key, value)), {
+						discard: true,
+					})
+					for (const [key, value] of marks) {
+						if (key.startsWith(keys.verdictPrefix)) verdicts.set(key.slice(keys.verdictPrefix.length), JSON.parse(value) as Verdict)
+					}
+					yield* writeNodes(nodes)
+					const removing = steps.remove.flatMap((id) => {
+						const node = index.byId.get(id)
+						return node === undefined ? [] : [node]
+					})
+					const removed = new Set<string>()
+					yield* Effect.forEach(
+						descendantsFirst(removing),
+						(node) =>
+							backing("deleting a replaced event", () => kv.delete(keys.event(node.id))).pipe(
+								Effect.tap(() => Effect.ignore(backing("deleting a sync mark", () => kv.delete(keys.synced(node.id))))),
+								Effect.tap(() =>
+									Effect.ignore(backing("deleting a verdict mark", () => kv.delete(keys.verdict(node.id)))).pipe(
+										Effect.tap(() => Effect.sync(() => verdicts.delete(node.id)))
+									)
+								),
+								Effect.tap(() => Effect.sync(() => removed.add(node.id)))
+							),
+						{ discard: true }
+					).pipe(Effect.ensuring(Effect.sync(() => index.remove(removed))))
+					const record: RewriteRecord = {
+						id: rewrite.id,
+						transform: rewrite.transform,
+						appliedAt: rewrite.appliedAt,
+						aliases: steps.aliases.length,
+					}
+					const entry: StoredRewrite = { record, pairs: steps.aliases }
+					yield* backing("writing a rewrite record", () =>
+						kv.set(keys.rewrite(rewriteLog.length + 1), encodeStoredRewrite(entry))
+					)
+					admitRewrite(entry)
+					return { record, applied: true, inserted: nodes.length, removed: removed.size }
+				})
+			)
+
+		const aliasTable: AliasTable["Service"] = {
+			resolve: followAliases((id) => Effect.sync(() => Option.fromUndefinedOr(newestAlias.get(id)))),
+			rewrites: () => Effect.sync(() => rewriteLog.map((held) => held.record)),
+			aliasesOf: (rewriteId) =>
+				Effect.sync(() => rewriteLog.find((held) => held.record.id === rewriteId)?.pairs ?? []),
+			swap,
+		}
+
+		// ------------------------------------------------------------
 		// The outbound queue (SyncQueue, SyncStatus)
 		// ------------------------------------------------------------
 
@@ -936,7 +1065,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			registry: eventRegistry,
 			layout: { version: KV_LAYOUT_VERSION, idFormat: ID_FORMAT_VERSION },
 			head: { current: latestSequenceNumber, changes: headChanges },
-			getById: getByIdWithTag(getById),
+			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
 			count: countMatching,
 			subscribe,
@@ -950,6 +1079,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			recordSyncOutcome,
 			hubToken,
 			syncProgress,
+			aliasTable,
 			deviceLedger: deviceLedgerOver({
 				read: (origin) => backing("reading a device record", () => kv.get(keys.device(origin))),
 				write: (origin, record) => backing("writing a device record", () => kv.set(keys.device(origin), record)),

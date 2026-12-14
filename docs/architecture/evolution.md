@@ -115,6 +115,13 @@ fields into commitments (`personal-data.md` §8), fixing fractional `occurredAt`
 - A rewrite is an operation, not an event: it is recorded in the store's layout record with its transform's name,
   and a deployment does it rarely, with devices drained or able to apply the map.
 
+Built (RW02): `Rewrite.plan`, `apply` and `verify` (PR120); `Rewrite.swap` into every store's `AliasTable`, with
+`getById(old)` answering `aliasOf: old` and each rewrite named in the layout record (id, transform, time); and the
+map synced in protocol version 4 (`Handshake`'s `aliasVersion`, `FetchAliases`; `docs/spec/sync-protocol.md`),
+which a device applies with `Rewrites.follow` before it pushes or pulls (PR141). A swap gives each new event the
+sync state of the event it replaces, so a device's pending events below a rewritten one are pushed under their new
+ids.
+
 ## 6. Migrating RouteLab's data
 
 The first consumer's path through all of the above (the production audit, the steps, the per-tag decisions) is

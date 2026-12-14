@@ -231,13 +231,17 @@ export type HandshakeRequest = typeof HandshakeRequestSchema.Type
 
 /**
  * The hub's answer: the version the session speaks, the oldest version the hub
- * answers, the hub instance's id and the hub's clock.
+ * answers, the hub instance's id and the hub's clock, and (version 4) the
+ * hub's alias-map version: how many history rewrites its store holds
+ * (`AliasTable`, RW02). A device that holds fewer fetches the rest
+ * (`FetchAliases`) and applies them before it continues.
  */
 export const HandshakeResponseSchema = S.Struct({
 	protocolVersion: S.Number,
 	minimumVersion: S.Number,
 	hubInstance: S.String,
 	serverTime: S.DateTimeUtcFromString,
+	aliasVersion: S.optional(S.Number),
 }).annotate({
 	identifier: "HandshakeResponse",
 	title: "Handshake Response",
@@ -245,6 +249,39 @@ export const HandshakeResponseSchema = S.Struct({
 })
 
 export type HandshakeResponse = typeof HandshakeResponseSchema.Type
+
+/** `FetchAliases` (version 4): the hub's rewrites after the first `after` (its alias-map version as the device holds it). */
+export const FetchAliasesRequestSchema = S.Struct({
+	after: S.Number.check(S.isInt(), S.isGreaterThanOrEqualTo(0)),
+}).annotate({
+	identifier: "FetchAliasesRequest",
+	title: "Fetch Aliases Request",
+	description: "The hub's history rewrites after the first `after`",
+})
+
+export type FetchAliasesRequest = typeof FetchAliasesRequestSchema.Type
+
+/** One history rewrite as the hub serves it: its record and its aliases `[old, new]`. */
+export const WireRewriteSchema = S.Struct({
+	id: S.String,
+	transform: S.String,
+	appliedAt: S.Number,
+	aliases: S.Array(S.Tuple([EventIdSchema, EventIdSchema])),
+}).annotate({ identifier: "Rewrite", title: "Rewrite", description: "A history rewrite and its aliases" })
+
+export type WireRewrite = typeof WireRewriteSchema.Type
+
+/** `FetchAliases`' answer: the hub's alias-map version and its rewrites after `after`, oldest first. */
+export const FetchAliasesResponseSchema = S.Struct({
+	version: S.Number,
+	rewrites: S.Array(WireRewriteSchema),
+}).annotate({
+	identifier: "FetchAliasesResponse",
+	title: "Fetch Aliases Response",
+	description: "The hub's alias-map version and the rewrites after the one asked from",
+})
+
+export type FetchAliasesResponse = typeof FetchAliasesResponseSchema.Type
 
 /**
  * What the hub did with one event of a pushed chain: `admitted` (stored),
@@ -479,6 +516,12 @@ export interface HubService {
 		limit: number,
 		cursor?: string
 	) => Effect.Effect<FetchByFilterResult, PersistedStorageError | HubCallError>
+
+	/**
+	 * The hub's history rewrites after the first `after` (`FetchAliases`,
+	 * version 4), oldest first, each with its aliases.
+	 */
+	readonly fetchAliases: (after: number) => Effect.Effect<FetchAliasesResponse, PersistedStorageError | HubCallError>
 }
 
 /** The hub port ({@link HubService}). */

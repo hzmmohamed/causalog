@@ -39,7 +39,7 @@ let mark: number | undefined
 
 describeLayoutContract("SQLite store", {
 	table,
-	latest: 8,
+	latest: 9,
 	db,
 	store: () => Sqlite.layer(layoutRegistry, { tableName: table }).pipe(Layer.provideMerge(db())),
 	clean: Effect.gen(function* () {

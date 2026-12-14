@@ -34,6 +34,7 @@ export const hubFetching = (
 		handshake: () => Effect.die("the replication contracts only fetch"),
 		submit: () => Effect.die("the replication contracts only fetch"),
 		fetchByFilter: () => Effect.die("the replication contracts only fetch"),
+		fetchAliases: () => Effect.die("the replication contracts only fetch"),
 		fetchEvent,
 	})
 

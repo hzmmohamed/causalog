@@ -1,8 +1,9 @@
 /**
- * History rewrites, first half (RW02, `docs/architecture/evolution.md` §5,
- * DR-24): a new history and its id map, planned from a store, applied to an
- * empty copy and verified there. The alias table on every store and its sync
- * are the second half (PR141).
+ * History rewrites (RW02, `docs/architecture/evolution.md` §5, DR-24): a new
+ * history and its id map, planned from a store, applied to an empty copy and
+ * verified there, then swapped into the store, whose alias table keeps every
+ * old id resolvable (`AliasTable`; `getById(old)` answers the new event with
+ * `aliasOf: old`).
  *
  * Ids are content addresses, and a backlink names its parent's id, so a
  * changed event changes its id and the id of every descendant. A rewrite is
@@ -17,6 +18,13 @@
  *   content may be untouched;
  * - {@link apply}: the planned events into an empty store, through
  *   `insertReplicatedEvent`, which re-hashes each one and checks its parents;
+ * - {@link swap}: the verified plan into the store itself, in place, with its
+ *   aliases and a record of the rewrite (its id, its transform's name, when);
+ *   each new event keeps the sync state of the event it replaces, so a
+ *   device's pending events are pushed under their new ids;
+ * - {@link follow}: on a device without the transform, the plan that follows
+ *   the hub's id map: the hub's events for the ids it changed, and the
+ *   device's own events below them re-hashed with renamed backlinks;
  * - {@link verify}: every event of the copy re-hashes to its id and is one
  *   the plan holds (none missing, none extra), and the query law: for each
  *   query and parameters given, the answer over the copy, with the parameters
@@ -39,6 +47,7 @@
  *     const plan = yield* Rewrite.plan(original, fix)
  *     yield* Rewrite.apply(plan, copy)
  *     yield* Rewrite.verify(original, copy, plan, { queries: [Rewrite.check(NotesOf, [{ project }])] })
+ *     yield* Rewrite.swap(original, plan)
  *
  * A store is passed as the context its layer builds (`Layer.build(Memory.layer(registry))`).
  *
@@ -46,7 +55,10 @@
  */
 import { hmac } from "@noble/hashes/hmac.js"
 import { sha256 } from "@noble/hashes/sha2.js"
-import { Context, DateTime, Effect, Schema, Stream } from "effect"
+import { Clock, Context, DateTime, Effect, Schema, Stream } from "effect"
+
+import { AliasTable } from "./AliasTable.js"
+import type { SwapResult } from "./AliasTable.js"
 
 import type { StoredEvent } from "./Event.js"
 import {
@@ -66,6 +78,7 @@ import type { Query } from "./Query.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
 import { SyncInbox } from "./SyncPorts.js"
+import { makeUuid7 } from "./Uuid7.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
 
 // ============================================================================
@@ -338,6 +351,129 @@ export const apply = (
 		for (const event of rewrite.events) yield* inbox.insertReplicatedEvent(event)
 		return rewrite.events.length
 	}).pipe(Effect.withSpan("Rewrite.apply", { attributes: { "rewrite.transform": rewrite.transform } }))
+
+// ============================================================================
+// Swapping in, and following a rewrite made elsewhere
+// ============================================================================
+
+/** Options of {@link swap}. */
+export interface SwapOptions {
+	/** The rewrite's id; a new UUIDv7 when absent. A device applying the hub's rewrite passes the hub's. */
+	readonly id?: string
+	/** When the rewrite was applied, in epoch milliseconds; now when absent. */
+	readonly appliedAt?: number
+}
+
+/**
+ * Swaps a verified plan into `store`, in place: the store's history becomes
+ * the plan's (`AliasTable.swap`). Every id the plan changed stays resolvable
+ * (`getById(old)` answers the new event with `aliasOf: old`), every new event
+ * keeps the sync state of the event it replaces, and the store's layout
+ * record names the rewrite (its id, the transform's name, when). Swapping the
+ * same rewrite id again changes nothing.
+ *
+ * Verify the plan first ({@link apply} into an empty copy, {@link verify}):
+ * `swap` checks each new event as `insertReplicatedEvent` does, not the
+ * query law. A store that serves the verified copy instead swaps the plan
+ * into the copy, which then records the aliases and the rewrite only.
+ */
+export const swap = (
+	store: Context.Context<AliasTable>,
+	rewrite: RewritePlan,
+	options: SwapOptions = {}
+): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+	Effect.gen(function* () {
+		const id = options.id ?? (yield* makeUuid7)
+		const appliedAt = options.appliedAt ?? (yield* Clock.currentTimeMillis)
+		return yield* Context.get(store, AliasTable).swap({
+			id,
+			transform: rewrite.transform,
+			appliedAt,
+			events: rewrite.events,
+			aliases: rewrite.aliases,
+		})
+	}).pipe(Effect.withSpan("Rewrite.swap", { attributes: { "rewrite.transform": rewrite.transform } }))
+
+/** A rewrite made elsewhere (the hub's), as {@link follow} takes it: its transform's name and id map. */
+export interface ForeignRewrite {
+	readonly transform: string
+	/** `old → new` for every id the rewrite changed where it was made. */
+	readonly aliases: ReadonlyMap<string, string>
+}
+
+/**
+ * The plan that brings `store` to a rewrite made elsewhere whose transform it
+ * does not have: reads the store's events in its order, parents first, and
+ *
+ * - for an event the rewrite's map names, takes the new event from `fetch`
+ *   (the hub's), with any parent of it the store neither holds nor has
+ *   planned fetched first;
+ * - for any other event, keeps its content and renames its backlinks to its
+ *   parents' new ids, re-hashed: an event the hub never saw (a pending one)
+ *   whose parents were rewritten gets a new id, aliased in the plan.
+ *
+ * The plan's `aliases` are the map's entries for the events the store holds
+ * and the store's own; `changed` counts the events the map named.
+ */
+export const follow = <E>(
+	store: Context.Context<EventStoreReader>,
+	rewrite: ForeignRewrite,
+	fetch: (id: string) => Effect.Effect<FetchEventResponse, E>
+): Effect.Effect<RewritePlan, PersistedStorageError | E> =>
+	Effect.gen(function* () {
+		const nodes = yield* readAll(Context.get(store, EventStoreReader))
+		const held = new Set(nodes.map((node) => node.id as string))
+		const aliases = new Map<string, string>()
+		const events: Array<FetchEventResponse> = []
+		const planned = new Set<string>()
+		let changed = 0
+		/** The hub's event `id`, after every parent of it the store will not hold. */
+		const fetchClosure = (id: string): Effect.Effect<void, E> =>
+			Effect.gen(function* () {
+				if (planned.has(id)) return
+				const event = yield* fetch(id)
+				for (const parent of Object.values(event.backlinks) as ReadonlyArray<string>) {
+					if (!planned.has(parent) && !(held.has(parent) && !rewrite.aliases.has(parent))) {
+						yield* fetchClosure(parent)
+					}
+				}
+				if (planned.has(id)) return
+				planned.add(id)
+				events.push(event)
+			})
+		for (const node of nodes) {
+			const oldId = node.id as string
+			const target = rewrite.aliases.get(oldId)
+			if (target !== undefined) {
+				changed++
+				if (target !== oldId) aliases.set(oldId, target)
+				yield* fetchClosure(target)
+				continue
+			}
+			const renamed = Object.fromEntries(
+				Object.entries(node.parents).map(([key, parent]) => [key, aliases.get(parent) ?? parent])
+			)
+			const id: string = hashEvent({
+				tag: node.tag,
+				payload: node.encodedPayload,
+				occurredAt: node.occurredAt,
+				backlinks: renamed,
+			})
+			if (id !== oldId) aliases.set(oldId, id)
+			if (planned.has(id)) continue
+			planned.add(id)
+			events.push({
+				id,
+				tag: node.tag,
+				payload: node.encodedPayload,
+				occurredAt: node.occurredAt,
+				persistedAt: node.stored.persistedAt,
+				backlinks: renamed,
+				...(node.rev === undefined ? {} : { rev: node.rev }),
+			} as FetchEventResponse)
+		}
+		return { transform: rewrite.transform, events, aliases, changed }
+	}).pipe(Effect.withSpan("Rewrite.follow", { attributes: { "rewrite.transform": rewrite.transform } }))
 
 // ============================================================================
 // Verification

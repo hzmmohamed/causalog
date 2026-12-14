@@ -205,7 +205,7 @@ describe("SQLite filter compiler (T23)", () => {
 			// batch, so parents come from earlier batches as well as this one.
 			const reads = yield* Effect.gen(function* () {
 				const store = yield* EventStore
-				expect(store.layout.version).toBe(8)
+				expect(store.layout.version).toBe(9)
 				return yield* rolePathReads(ids)
 			}).pipe(Effect.provide(Sqlite.layer(registry, { maxBoundParameters: 2 })))
 			expect(reads).toEqual(expectedRolePathReads)

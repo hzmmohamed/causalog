@@ -1,11 +1,12 @@
-# Sync protocol, version 3
+# Sync protocol, version 4
 
-**Status:** normative, 2026-12-13 (todos SP01, T12 and T44b, decisions DR-21 and DR-25,
-`docs/architecture/evolution.md` §3). Version 1 was the wire as it was when this document was first written;
-version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes `IsProcessed`
-and `DuplicateChainError`; version 3 (T44b, PR132) renames `deviceId` to `origin` (DR-25). A hub answers
-versions 2 and 3 (section 3); what version 2 differs in is in section 13. Version 1 has left the window; its
-known defects stay in section 11.
+**Status:** normative, 2026-12-13 (todos SP01, T12, T44b and RW02, decisions DR-21, DR-24 and DR-25,
+`docs/architecture/evolution.md` §3 and §5). Version 1 was the wire as it was when this document was first
+written; version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes
+`IsProcessed` and `DuplicateChainError`; version 3 (T44b, PR132) renames `deviceId` to `origin` (DR-25); version 4
+(RW02, PR141) adds the alias map of the hub's history rewrites: the handshake announces its version (section 4)
+and `FetchAliases` serves it (section 15). A hub answers versions 3 and 4 (section 3); what version 3 differs in
+is in section 13. Versions 1 and 2 have left the window; version 1's known defects stay in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
 updated for months must either sync or be told to update, never be misread. Until now the wire was defined by
@@ -66,10 +67,10 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **3**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+- The protocol version of this document is **4**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 3 the window is `[2, 3]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 4 the window is `[3, 4]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -90,7 +91,7 @@ Request:
 
 ```json
 {
-  "protocolVersion": 3,
+  "protocolVersion": 4,
   "registry": {
     "fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
     "revisions": { "BookAdded": 0, "BookLoaned": 0, "BookReturned": 0, "MemberRegistered": 0 }
@@ -111,7 +112,7 @@ Request:
 Response:
 
 ```json
-{ "protocolVersion": 3, "minimumVersion": 2, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z" }
+{ "protocolVersion": 4, "minimumVersion": 3, "hubInstance": "9b1d…", "serverTime": "2026-12-13T10:00:00.000Z", "aliasVersion": 1 }
 ```
 
 | Member | Value |
@@ -120,6 +121,17 @@ Response:
 | `minimumVersion` | the oldest version this hub answers |
 | `hubInstance` | an opaque id of the hub instance (a random UUID per process unless the host gives a stable one) |
 | `serverTime` | the hub's clock |
+| `aliasVersion` | version 4: the hub's alias-map version, the number of history rewrites its store holds (0 for none). Absent in a version 3 answer |
+
+**The alias map (version 4).** A history rewrite (`docs/architecture/evolution.md` §5) gives some events new
+ids; the hub keeps every old id resolvable (its store's alias table). A device whose own alias-map version (the
+rewrites its store holds) is below the hub's fetches the rewrites it lacks with `FetchAliases` (section 15) and
+applies each, oldest first, **before it pushes or pulls**: it rewrites the events it holds by the same
+deterministic plan when it has the rewrite's transform, and otherwise takes the hub's new events (`FetchEvent`)
+and re-hashes its own events below them. Either way it records the rewrite under the hub's id, so its version
+then equals the hub's. Events it authored and has not pushed keep their sync state under their new ids and are
+pushed under them. A device that pushed an event under an old id the hub no longer holds would be refused as an
+event with a missing parent; applying the map first is what prevents it.
 
 Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9).
 
@@ -154,7 +166,7 @@ Request:
 | Member | Value |
 |---|---|
 | `chains` | an array of chains (below) |
-| `origin` | a non-empty string naming the device (version 2: `deviceId`, section 13) |
+| `origin` | a non-empty string naming the device (version 2, which has left the window: `deviceId`) |
 | `authzMetadata` | optional: an object of the application's authorization data, opaque to the protocol |
 | `pendingEventCount` | optional: how many events the device still has to push (telemetry) |
 | `lastSyncedAt` | optional timestamp: when the device last synced (telemetry) |
@@ -164,7 +176,7 @@ A **chain** is a set of events a device wrote together, in topological order:
 | Member | Value |
 |---|---|
 | `chainId` | a chain id, made by the device; names the chain's result. Unique within a batch |
-| `origin` | a non-empty string, the device that made the chain (version 2: `deviceId`) |
+| `origin` | a non-empty string, the device that made the chain (version 2, which has left the window: `deviceId`) |
 | `createdAt` | timestamp |
 | `events` | an array of events (below), each backlink inside the chain pointing to an earlier event of it |
 
@@ -279,8 +291,9 @@ An empty `filters`, a cursor that is not one of this hub's positions, or a faili
 
 Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. Version 1 has
 left the window, so a hub answers every `IsProcessed` request it lets through with `ProtocolTooNew { maximum: 1 }`
-(the RPC ended at version 1). The RPC stays declared while version 2 is in the window, so that a version 2 device
-that sends it gets that answer rather than an unknown RPC; it goes when version 2 leaves.
+(the RPC ended at version 1). The RPC stays declared while version 3 is in the window (version 3's recorded
+traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 3
+leaves.
 
 ## 9. Errors
 
@@ -362,17 +375,17 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 1 | 2026-12-13 | PR113 (SP01) | The wire as it was, written down; `Handshake` added; the version header on every other RPC; `ProtocolTooOld` and `ProtocolTooNew` |
 | 2 | 2026-12-13 | PR122 (T12) | `SubmitBatch` results in the request's order, each `{ chainId, verdicts, token?, error? }` with per-event verdicts (`admitted`, `quarantined`, `refused`) and the hub commit token; a resent chain acknowledged; `DuplicateChainError` and `IsProcessed` removed; `ChainTooLargeError` off the wire; store failures while checking backlinks or after storing are retryable `SyncPersistenceError` |
 | 3 | 2026-12-13 | PR132 (T44b) | `deviceId` renamed `origin`, in `SubmitBatch`'s request and in each chain (DR-25); version 1 leaves the window, with `DuplicateChainError`, version 1's `SubmitBatch` answer and `IsProcessed`'s answers (`IsProcessed` is refused with `ProtocolTooNew { maximum: 1 }` while version 2 is in the window). The sync code moves to `@causalog/sync` |
+| 4 | 2026-12-13 | PR141 (RW02) | The alias map of the hub's history rewrites (DR-24): `Handshake`'s answer carries `aliasVersion`, and `FetchAliases` serves the rewrites after a device's version (section 15); version 2 leaves the window, with its `SubmitBatch` adapter (`deviceId`); `IsProcessed` stays declared while version 3 is in the window |
 
-## 13. Version 2, as a version 3 hub answers it
+## 13. Version 3, as a version 4 hub answers it
 
-A hub of version 3 answers a request whose version is 2 (header, or handshake body) through an adapter at the
-RPC layer; the hub's processing is the same.
+A hub of version 4 answers a request whose version is 3 (header, or handshake body) as version 3 says; its
+processing is the same.
 
-- **`SubmitBatch`** decodes version 2's request, which names the device `deviceId` where version 3 says
-  `origin`, in the request and in each chain, and reads it as version 3's. The answer is the same in both
-  versions (section 5).
-- **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }`, as version 2 hubs refused it (section 8).
-- **`Handshake`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
+- **`Handshake`** answers without `aliasVersion`: version 3's answer is as it was.
+- **`FetchAliases`** did not exist in version 3; a version 3 device does not send it.
+- **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }`, as version 3 hubs refused it (section 8).
+- **`SubmitBatch`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
 
 ## 14. Hosts
 
@@ -416,6 +429,43 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   functions' reads, the head read). A host serving `n` requests at once on one pool sizes it at `n + 1`; the
   append lock serialises their commits whatever the pool's size.
 - **Devices.** This library's device side calls the hub through one port, `Hub` (`handshake`, `submit`,
-  `fetchEvent`, `fetchByFilter`); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
+  `fetchEvent`, `fetchByFilter`, `fetchAliases`); `Rewrites.follow` (`@causalog/sync/device`) is the session
+  opening of section 4 (the handshake, then the alias map); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
   `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains
   into batches under the byte limit (section 5) and treats an answer that does not decode as no answer.
+
+## 15. `FetchAliases` (version 4)
+
+Reads the hub's history rewrites after the first `after` (the device's alias-map version), oldest first.
+
+Request: `{ "after": <non-negative integer> }`.
+
+Response:
+
+```json
+{
+  "version": 1,
+  "rewrites": [
+    {
+      "id": "0193b7e0-…",
+      "transform": "DropNoteAuthor",
+      "appliedAt": 1765620000000,
+      "aliases": [["bafkrei…old", "bafkrei…new"]]
+    }
+  ]
+}
+```
+
+| Member | Value |
+|---|---|
+| `version` | the hub's alias-map version (as in `Handshake`) |
+| `rewrites` | the hub's rewrites after the first `after`, oldest first; empty when `after` is at or past `version` |
+| `rewrites[].id` | the rewrite's id; a device records the rewrite under it |
+| `rewrites[].transform` | the name of the rewrite's transform; a device that has a transform of that name may run it itself |
+| `rewrites[].appliedAt` | when the hub applied it, in epoch milliseconds |
+| `rewrites[].aliases` | `[old id, new id]` for every id the rewrite changed. A rewrite's aliases name ids of the history it rewrote: an id two rewrites changed appears in both, and resolves through both |
+
+A hub that judges its callers (`Sync.hub`'s `receive`) leaves out an alias whose event (the event its new id
+stands for now) the caller may not receive, as `FetchEvent` answers such an event as absent.
+
+Errors: `PersistedStorageError`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.

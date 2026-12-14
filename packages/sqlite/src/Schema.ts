@@ -3,7 +3,7 @@
  * backlink paths, and the numbered migration steps (MG01).
  */
 import { Effect } from "effect"
-import { backlinkPathEntry, hashDdl, knownLayoutVersion } from "causalog/internal"
+import { aliasesTableDdl, aliasesTableOf, backlinkPathEntry, hashDdl, knownLayoutVersion } from "causalog/internal"
 import type { MigrationStep } from "causalog/internal"
 import { devicesRegistryColumns, devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
 import type { SealedEventRegistry } from "causalog/store"
@@ -324,6 +324,16 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 						yield* sql.unsafe(`ALTER TABLE "${devices.replaceAll('"', '""')}" ADD COLUMN ${column}`)
 				}
 			}),
+		},
+		{
+			// Layout 9: the alias table (RW02, PR141), one row per id a history
+			// rewrite changed; each rewrite's record is a `rewrite:<n>` row of
+			// the layout record.
+			id: 9,
+			name: "aliases",
+			run: sql
+				.unsafe(aliasesTableDdl(aliasesTableOf(table), (name) => `"${name.replaceAll('"', '""')}"`))
+				.pipe(Effect.asVoid),
 		},
 	]
 	const knownLayout = knownLayoutVersion(migrationSteps)

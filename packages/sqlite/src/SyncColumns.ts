@@ -57,7 +57,24 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 		events.length === 0
 			? Effect.void
-			: Effect.gen(function* () {
+			: insertReplicatedRows(events).pipe(
+					Effect.withSpan("causalog.sqlite.insert_replicated_events", {
+						attributes: { "event.count": events.length },
+					}),
+					sql.withTransaction,
+					// After the commit, never inside it.
+					Effect.flatMap(publishInserted),
+					Effect.catchTag("SqlError", (e) => Effect.fail(new PersistedStorageError({ cause: e })))
+				)
+
+	/**
+	 * The rows of {@link insertReplicatedEvents}, inside the caller's
+	 * transaction: checks and inserts the events the store does not hold, and
+	 * returns them for the caller to publish after its commit. `swap`
+	 * (`Aliases.ts`) shares it.
+	 */
+	const insertReplicatedRows = (events: ReadonlyArray<FetchEventResponse>) =>
+		Effect.gen(function* () {
 					const now = yield* DateTime.now
 
 					// `tag` rides along with `flat_ids` in the same batched lookup, so
@@ -127,15 +144,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 						}))
 					)
 					return toInsert.map(({ event }, k) => ({ id: event.id, tag: event.tag, sequence_number: first + k }))
-				}).pipe(
-					Effect.withSpan("causalog.sqlite.insert_replicated_events", {
-						attributes: { "event.count": events.length },
-					}),
-					sql.withTransaction,
-					// After the commit, never inside it.
-					Effect.flatMap(publishInserted),
-					Effect.catchTag("SqlError", (e) => Effect.fail(new PersistedStorageError({ cause: e })))
-				)
+				})
 
 	/** {@link insertReplicatedEvents} with one event. */
 	const insertReplicatedEvent = (
@@ -443,6 +452,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	return {
 		insertReplicatedEvent,
 		insertReplicatedEvents,
+		insertReplicatedRows,
 		recordSyncOutcome,
 		hubToken,
 		getPendingChains,

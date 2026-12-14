@@ -1,17 +1,17 @@
 {
-	"protocolVersion": 2,
+	"protocolVersion": 4,
 	"description": "Results in the request's order: a chain listed before the chain it depends on, and a refused chain",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "2"
+				"x-causalog-protocol": "4"
 			},
 			"request": {
 				"chains": [
 					{
 						"chainId": "0190a000-0000-7000-8000-000000000003",
-						"deviceId": "phone-1",
+						"origin": "phone-1",
 						"createdAt": "2026-01-01T00:00:00.000Z",
 						"events": [
 							{
@@ -28,7 +28,7 @@
 					},
 					{
 						"chainId": "0190a000-0000-7000-8000-000000000002",
-						"deviceId": "phone-1",
+						"origin": "phone-1",
 						"createdAt": "2026-01-01T00:00:00.000Z",
 						"events": [
 							{
@@ -54,7 +54,7 @@
 					},
 					{
 						"chainId": "0190a000-0000-7000-8000-000000000004",
-						"deviceId": "phone-1",
+						"origin": "phone-1",
 						"createdAt": "2026-01-01T00:00:00.000Z",
 						"events": [
 							{
@@ -69,7 +69,7 @@
 						]
 					}
 				],
-				"deviceId": "phone-1"
+				"origin": "phone-1"
 			},
 			"response": {
 				"_tag": "Success",

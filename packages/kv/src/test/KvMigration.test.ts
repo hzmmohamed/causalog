@@ -165,7 +165,7 @@ const syncToHub = (store: ListenableKeyValueStore) =>
 describe("key-value store: layout migrations (MG02)", () => {
 	it("the steps end at the layout this code writes", () => {
 		expect(kvMigrationSteps.at(-1)!.id).toBe(KV_LAYOUT_VERSION)
-		expect(KV_LAYOUT_VERSION).toBe(3)
+		expect(KV_LAYOUT_VERSION).toBe(4)
 	})
 
 	it.effect(
@@ -191,14 +191,14 @@ describe("key-value store: layout migrations (MG02)", () => {
 							.filter((key) => JSON.parse(inner.get(key)!).synced === true)
 						expect(flagged, boundary.name).toHaveLength(SYNCED)
 					} else {
-						expect(["2", "3"], boundary.name).toContain(layout)
+						expect(["2", "3", "4"], boundary.name).toContain(layout)
 						expect(inner.keys(`${prefix}synced:`), boundary.name).toHaveLength(SYNCED)
 					}
 					expect(inner.keys(`${prefix}event:`), boundary.name).toHaveLength(SYNCED + PENDING)
 
 					// Restart on a healthy backing: the step finishes, then the queue drains to the hub.
 					const { drained, pendingLeft, held } = yield* syncToHub(inner)
-					expect(inner.get(`${prefix}meta:layout`), boundary.name).toBe("3")
+					expect(inner.get(`${prefix}meta:layout`), boundary.name).toBe(String(KV_LAYOUT_VERSION))
 					expect(JSON.parse(inner.get(`${prefix}meta:migration:2`)!).phase, boundary.name).toBe("done")
 					expect(JSON.parse(inner.get(`${prefix}meta:migration:3`)!).phase, boundary.name).toBe("done")
 					expect(

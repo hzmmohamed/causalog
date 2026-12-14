@@ -21,6 +21,7 @@ export type {
 	EncodedQueryOptions,
 	EventStoreShape,
 	GetById,
+	Resolved,
 	OnUndecodable,
 	QueryOptions,
 	UndecodableReason,
@@ -42,6 +43,9 @@ export {
 // Capabilities a store may provide.
 export { Prunable, Sequenced } from "./StoreCapabilities.js"
 export { ReducerSql, type ReducerStatement } from "./ReducerSql.js"
+// The alias table every store keeps (RW02, PR141).
+export { AliasTable } from "./AliasTable.js"
+export type { RewriteRecord, SwapRequest, SwapResult } from "./AliasTable.js"
 export type {
 	RangeItem,
 	RangeRead,

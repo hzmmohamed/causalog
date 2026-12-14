@@ -14,6 +14,7 @@ import { EventStore, EventStoreReader, EventStoreWriter, coreOf, pickMembers, re
 
 import { ReducerSql } from "./ReducerSql.js"
 import { DeviceLedger, SyncInbox, SyncQueue, SyncStatus } from "./SyncPorts.js"
+import { AliasTable } from "./AliasTable.js"
 
 import type { Brand, Scope, Stream } from "effect"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -188,6 +189,8 @@ export type StoreInstance = SequencedPrunableInstance &
 		/** The hub's ledger of devices, provided with {@link SyncInbox} (SEC04). */
 		readonly deviceLedger: DeviceLedger["Service"]
 		readonly reducerSql?: ReducerSql["Service"]
+		/** The store's alias table (RW02, PR141), always provided. */
+		readonly aliasTable: AliasTable["Service"]
 	}
 
 /** The services the layer of a sequenced, prunable store provides. */
@@ -197,6 +200,7 @@ export type SequencedPrunableServices =
 	| EventStoreWriter
 	| Sequenced
 	| Prunable
+	| AliasTable
 
 /** The services the layer of a sequenced, prunable store with every sync port provides. */
 export type SyncedStoreServices = SequencedPrunableServices | SyncQueue | SyncInbox | SyncStatus | DeviceLedger
@@ -225,7 +229,8 @@ export const storeLayer = <S extends SyncedStoreServices, E, R>(
 				Context.add(EventStoreReader, readerOf(instance)),
 				Context.add(EventStoreWriter, writerOf(instance)),
 				Context.add(Sequenced, sequencedOf(instance)),
-				Context.add(Prunable, prunableOf(instance))
+				Context.add(Prunable, prunableOf(instance)),
+				Context.add(AliasTable, instance.aliasTable)
 			) as Context.Context<SyncedStoreServices>
 			if (ports.queue) context = Context.add(context, SyncQueue, syncQueueOf(instance))
 			if (ports.inbox) {

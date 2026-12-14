@@ -5,7 +5,7 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { Context, Effect, Scope } from "effect"
-import { ID_FORMAT_VERSION, queryOf, seqPositionFor } from "causalog/internal"
+import { getByIdWithTag, ID_FORMAT_VERSION, queryOf, seqPositionFor } from "causalog/internal"
 import type { StoreInstance } from "causalog/internal"
 import { EventStore } from "causalog"
 import { EventStoreSchemaPendingError, StoreLayoutTooNew } from "causalog/store"
@@ -16,6 +16,7 @@ import type { PostgresStoreOptions } from "./Options.js"
 import { makeConfig } from "./Config.js"
 import { makeMigrations } from "./Migrate.js"
 import { makeDeviceLedger } from "./DeviceLedger.js"
+import { makeAliases } from "./Aliases.js"
 import { makeCaches } from "./Caches.js"
 import { makeBacklinks, runBacklinkBackfill } from "./Backlinks.js"
 import { makeRangeRead, makeReads } from "./Read.js"
@@ -80,6 +81,12 @@ export const make = <Reg extends SealedEventRegistry>(
 				compileFilter,
 				schemaMetaTable,
 			})
+			const aliasTable = makeAliases(config, {
+				cache,
+				parentMetaCache,
+				schemaMetaTable,
+				insertReplicatedEvents: sync.insertReplicatedEvents,
+			})
 			const delivery = yield* startLiveDelivery(config)
 			yield* runBacklinkBackfill(config, { schemaMetaTable, getByIdMigrated })
 			const { readRange } = yield* makeRangeRead(config, {
@@ -132,10 +139,11 @@ export const make = <Reg extends SealedEventRegistry>(
 				head,
 				readRange,
 				unregisteredTagsBetween: reads.unregisteredTagsBetween,
-				getById: reads.getById,
+				getById: getByIdWithTag(reads.lookupById, aliasTable.resolve),
 				captureContext,
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makePostgresReducerSql(sql, table, compileFilter, instanceId),
+				aliasTable,
 			}
 		})
 	)

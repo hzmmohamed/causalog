@@ -1,7 +1,7 @@
 /** The Postgres store's schema migration: numbered steps over a layout record (MG01). */
 import { Effect, Option, Schedule } from "effect"
 import * as Arr from "effect/Array"
-import { ensureMetaTable, hashDdl, knownLayoutVersion, readLayoutVersion, runMigrations } from "causalog/internal"
+import { aliasesTableDdl, aliasesTableOf, ensureMetaTable, hashDdl, knownLayoutVersion, readLayoutVersion, runMigrations } from "causalog/internal"
 import type { MigrationRun, MigrationStep } from "causalog/internal"
 import { EventStoreSchemaPendingError, StoreLayoutTooNew } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
@@ -333,6 +333,19 @@ export const makeMigrations = (config: MigrationConfig) => {
 					span: "add_device_registry_columns",
 					statement: `ALTER TABLE ${quoteIdentifier(devicesTableOf(table))}
 						${devicesRegistryColumns.map((column) => `ADD COLUMN IF NOT EXISTS ${column}`).join(",\n\t\t\t\t\t\t")}`,
+				},
+			]),
+		},
+		{
+			// Layout 7: the alias table (RW02, PR141), one row per id a history
+			// rewrite changed; each rewrite's record is a `rewrite:<n>` row of
+			// the layout record.
+			id: 7,
+			name: "aliases",
+			run: runDdl([
+				{
+					span: "create_aliases_table",
+					statement: aliasesTableDdl(aliasesTableOf(table), quoteIdentifier),
 				},
 			]),
 		},

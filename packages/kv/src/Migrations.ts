@@ -111,8 +111,17 @@ const initial: KvMigrationStep = { id: 1, name: "event records", write: () => {}
  */
 const syncVerdicts: KvMigrationStep = { id: 3, name: "sync verdict marks", write: () => {}, cleanUp: () => {} }
 
+/**
+ * Layout 3 → 4: the alias table (`Layout.ts`, RW02, PR141): one
+ * `meta:rewrite:<n>` record per history rewrite swapped in, with its aliases.
+ * Nothing to write or clean up: no store held one before. The step exists so
+ * a build that does not know rewrites refuses the store instead of answering
+ * a rewritten id as not found.
+ */
+const rewriteRecords: KvMigrationStep = { id: 4, name: "rewrite records", write: () => {}, cleanUp: () => {} }
+
 /** The key-value store's steps; the last one's number is `KV_LAYOUT_VERSION` (`Layout.ts`). */
-export const kvMigrationSteps: ReadonlyArray<KvMigrationStep> = [initial, syncMarks, syncVerdicts]
+export const kvMigrationSteps: ReadonlyArray<KvMigrationStep> = [initial, syncMarks, syncVerdicts, rewriteRecords]
 
 /**
  * Brings the store under `prefix` to the newest layout `steps` know: refuses a

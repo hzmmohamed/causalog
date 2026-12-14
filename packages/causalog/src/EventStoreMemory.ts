@@ -88,6 +88,8 @@ import {
 import type { FetchEventResponse } from "./SyncPorts.js"
 import { checkReplicatedChain, parentIdsOf, replicateFromRemote as replicateShared } from "./Replication.js"
 import { deviceLedgerOver } from "./DeviceLedger.js"
+import { followAliases, swapSteps } from "./AliasTable.js"
+import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "./AliasTable.js"
 import type { ReplicatedEventRefused, ReplicatedParent } from "./Replication.js"
 import type { Context } from "effect"
 
@@ -1076,6 +1078,110 @@ export const make = <Reg extends SealedEventRegistry>(
 			)
 
 		// ================================================================
+		// The alias table (AliasTable.ts, RW02)
+		// ================================================================
+
+		/** The rewrites applied, oldest first, and each one's aliases. */
+		const rewritesRef = yield* TxRef.make<
+			ReadonlyArray<{ readonly record: RewriteRecord; readonly aliases: ReadonlyArray<readonly [string, string]> }>
+		>([])
+
+		/** The newest alias of an id: the last rewrite that changed it. */
+		const aliasStep = (id: string) =>
+			Effect.tx(TxRef.get(rewritesRef)).pipe(
+				Effect.map((rewrites) => {
+					for (let i = rewrites.length - 1; i >= 0; i--) {
+						const hit = rewrites[i]!.aliases.find(([oldId]) => oldId === id)
+						if (hit !== undefined) return Option.some(hit[1])
+					}
+					return Option.none<string>()
+				})
+			)
+
+		/**
+		 * One transaction: the new events checked and stored (each taking the
+		 * sync state of the event it replaces), the replaced ones removed, the
+		 * aliases and the record written.
+		 */
+		const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+			Effect.gen(function* () {
+				const now = yield* DateTime.now
+				const outcome = yield* Effect.tx(
+					Effect.gen(function* () {
+						const rewrites = yield* TxRef.get(rewritesRef)
+						const recorded = rewrites.find((r) => r.record.id === rewrite.id)
+						if (recorded !== undefined) {
+							return Result.succeed<SwapResult>({ record: recorded.record, applied: false, inserted: 0, removed: 0 })
+						}
+						const state = yield* TxRef.get(stateRef)
+						const steps = swapSteps(rewrite, (id) => HashMap.has(state.byId, id))
+						const stored = new Map<string, ReplicatedParent>()
+						for (const parentId of parentIdsOf(steps.insert)) {
+							const parent = nodeOf(state, parentId)
+							if (Option.isSome(parent)) stored.set(parentId, { tag: parent.value.tag, flatIds: parent.value.flatIds })
+						}
+						const checked = checkReplicatedChain(eventRegistry, steps.insert, stored)
+						if (Result.isFailure(checked)) return Result.fail<ReplicatedEventRefused>(checked.failure)
+						let next = state
+						const inserted: Array<NotifyPayload> = []
+						steps.insert.forEach((event, i) => {
+							const replaced = Option.flatMap(Option.fromUndefinedOr(steps.inherits.get(event.id)), (id) => nodeOf(state, id))
+							inserted.push({ id: event.id, sequence_number: next.nextSequence })
+							next = withNode(next, {
+								id: event.id,
+								tag: event.tag,
+								payload: event.payload,
+								backlinks: event.backlinks as Record<string, string>,
+								flatIds: checked.success[i]!,
+								backlinkPaths: {},
+								sequenceNumber: next.nextSequence,
+								occurredAt: event.occurredAt,
+								persistedAt: event.persistedAt ?? now,
+								rev: event.rev,
+								...Option.match(replaced, {
+									onNone: () => ({ isReplicated: true, isSynced: true }),
+									onSome: (old) => ({
+										isReplicated: old.isReplicated,
+										isSynced: old.isSynced,
+										verdict: old.verdict,
+										verdictReason: old.verdictReason,
+									}),
+								}),
+							})
+						})
+						next = withoutNodes(next, new Set(steps.remove))
+						const record: RewriteRecord = {
+							id: rewrite.id,
+							transform: rewrite.transform,
+							appliedAt: rewrite.appliedAt,
+							aliases: steps.aliases.length,
+						}
+						yield* TxRef.set(stateRef, next)
+						yield* TxRef.set(rewritesRef, [...rewrites, { record, aliases: steps.aliases }])
+						yield* Effect.forEach(inserted, (row) => TxPubSub.publish(pubsub, row), { discard: true })
+						return Result.succeed<SwapResult>({
+							record,
+							applied: true,
+							inserted: steps.insert.length,
+							removed: steps.remove.length,
+						})
+					})
+				)
+				if (Result.isFailure(outcome)) return yield* Effect.fail(outcome.failure)
+				return outcome.success
+			}).pipe(Effect.withSpan("causalog.memory.swap", { attributes: { "rewrite.id": rewrite.id } }))
+
+		const aliasTable: AliasTable["Service"] = {
+			resolve: followAliases(aliasStep),
+			rewrites: () => Effect.tx(TxRef.get(rewritesRef)).pipe(Effect.map((rewrites) => rewrites.map((r) => r.record))),
+			aliasesOf: (rewriteId) =>
+				Effect.tx(TxRef.get(rewritesRef)).pipe(
+					Effect.map((rewrites) => rewrites.find((r) => r.record.id === rewriteId)?.aliases ?? [])
+				),
+			swap,
+		}
+
+		// ================================================================
 		// Assemble the full EventStore service
 		// ================================================================
 
@@ -1084,7 +1190,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			// Nothing is stored past the process: one layout, always.
 			layout: { version: 1, idFormat: ID_FORMAT_VERSION },
 			head: { current: latestSequenceNumber, changes: Stream.unwrap(latestSequenceChanges) },
-			getById: getByIdWithTag(getById),
+			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
 			count: countMatching,
 			subscribe,
@@ -1147,6 +1253,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				),
 			deleteEvents,
 			replicateFromRemote,
+			aliasTable,
 			deviceLedger: deviceLedgerOver({
 				read: (origin) => Effect.sync(() => devices.get(origin)),
 				write: (origin, record) => Effect.sync(() => void devices.set(origin, record)),

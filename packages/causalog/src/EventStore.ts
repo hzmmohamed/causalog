@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer } from "effect"
+import { Context, Data, Effect, Layer, Option } from "effect"
 
 import { EventTagMismatchError, StoredPayloadUndecodable, StoreRegistryMismatch } from "./StoreErrors.js"
 
@@ -182,10 +182,22 @@ export const projectLayer = <A, E, R, I extends A, S, I2, S2>(
 ): Layer.Layer<I2, E, R> =>
 	Layer.flatMap(self, (context) => Layer.succeed(to, f(Context.get(context, from))))
 
-/** `getById` of a store typed by `Reg`: by id alone, or by id and the tag the caller expects. */
+/**
+ * What `getById` answers: the stored event, and `aliasOf`, the id asked for,
+ * when that id is an alias: a history rewrite replaced its event with this one
+ * (`AliasTable`, `docs/architecture/evolution.md` §5). Absent when the store
+ * holds the id itself.
+ */
+export type Resolved<E> = E & { readonly aliasOf?: string | undefined }
+
+/**
+ * `getById` of a store typed by `Reg`: by id alone, or by id and the tag the
+ * caller expects. An id a rewrite replaced answers the event that replaced
+ * it, with `aliasOf` ({@link Resolved}).
+ */
 export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> {
 	/** The stored event with this id, of any tag; fails {@link EventNotFoundError} when the store holds none. */
-	(id: string): Effect.Effect<StoredEvent<Reg>, EventNotFoundError | PersistedStorageError>
+	(id: string): Effect.Effect<Resolved<StoredEvent<Reg>>, EventNotFoundError | PersistedStorageError>
 	/**
 	 * The stored event with this id, of tag `tag`; fails
 	 * {@link EventNotFoundError} when the store holds none and
@@ -195,7 +207,7 @@ export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> 
 		id: string,
 		tag: T
 	): Effect.Effect<
-		StoredEventSingle<Reg, T>,
+		Resolved<StoredEventSingle<Reg, T>>,
 		EventNotFoundError | EventTagMismatchError | PersistedStorageError
 	>
 }
@@ -537,7 +549,9 @@ export const writerOf = (store: EventStore["Service"]): EventStoreWriter["Servic
 /**
  * `getById` with the optional expected tag, over a store's by-id lookup:
  * each store implements the lookup, and this adds the tag check every store
- * shares.
+ * shares. With `resolve` (the store's `AliasTable.resolve`), an id the store
+ * does not hold is looked up again as the id it is an alias of, and the
+ * answer carries `aliasOf`.
  */
 export const getByIdWithTag = (
 	lookup: (
@@ -545,12 +559,24 @@ export const getByIdWithTag = (
 	) => Effect.Effect<
 		StoredEvent<SealedEventRegistry, string>,
 		EventNotFoundError | PersistedStorageError
-	>
-): GetById =>
-	((id: string, tag?: string) =>
+	>,
+	resolve?: (id: string) => Effect.Effect<Option.Option<string>, PersistedStorageError>
+): GetById => {
+	const read =
+		resolve === undefined
+			? lookup
+			: (id: string): Effect.Effect<Resolved<StoredEvent<SealedEventRegistry, string>>, EventNotFoundError | PersistedStorageError> =>
+					Effect.catchTag(lookup(id), "EventNotFoundError", (notFound) =>
+						Effect.flatMap(resolve(id), (target) =>
+							Option.isNone(target)
+								? Effect.fail(notFound)
+								: Effect.map(lookup(target.value), (node) => ({ ...node, aliasOf: id }))
+						)
+					)
+	return ((id: string, tag?: string) =>
 		tag === undefined
-			? lookup(id)
-			: Effect.flatMap(lookup(id), (node) =>
+			? read(id)
+			: Effect.flatMap(read(id), (node) =>
 					node.tag === tag
 						? Effect.succeed(node)
 						: Effect.fail(new EventTagMismatchError({ id, expectedTag: tag, actualTag: node.tag }))
@@ -559,6 +585,7 @@ export const getByIdWithTag = (
 						attributes: { "eventstore.event_id": id, "eventstore.expected_tag": tag },
 					})
 				)) as GetById
+}
 
 /**
  * @internal. A store's `query` over its decoding read

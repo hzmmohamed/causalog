@@ -191,7 +191,16 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 	})
 
-	it.layer(makeRpcTestLayer())("IsProcessed at version 2", (it) => {
+	it.layer(makeRpcTestLayer())("FetchAliases", (it) => {
+		it.effect("answers the hub's alias-map version and no rewrites on a store that holds none", () =>
+			Effect.gen(function* () {
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				expect(yield* client.FetchAliases({ after: 0 })).toEqual({ version: 0, rewrites: [] })
+			}).pipe(Effect.scoped)
+		)
+	})
+
+	it.layer(makeRpcTestLayer(3))("IsProcessed at version 3", (it) => {
 		it.effect("is refused: the RPC ends at version 1", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -202,18 +211,15 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 	})
 })
 
-describe("EventSyncRpcs — a version 2 device (the window's previous version)", () => {
-	it.layer(makeRpcTestLayer(2))("SubmitBatch", (it) => {
-		it.effect("reads version 2's deviceId as the origin and answers as version 3 does", () =>
+describe("EventSyncRpcs — a version 3 device (the window's previous version)", () => {
+	it.layer(makeRpcTestLayer(3))("SubmitBatch", (it) => {
+		it.effect("is answered as version 4 answers it", () =>
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
-				const { origin, ...chain } = returnChain(ids, yield* DateTime.now)
+				const chain = returnChain(ids, yield* DateTime.now)
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 
-				const response = yield* client.SubmitBatch({
-					chains: [{ ...chain, deviceId: origin }],
-					deviceId: origin,
-				})
+				const response = yield* client.SubmitBatch({ chains: [chain], origin: chain.origin })
 				expect(response.results[0]).toMatchObject({
 					chainId: chain.chainId,
 					verdicts: [{ verdict: "admitted" }],
@@ -223,13 +229,13 @@ describe("EventSyncRpcs — a version 2 device (the window's previous version)",
 	})
 })
 
-describe("EventSyncRpcs — a version 1 device (left the window at version 3)", () => {
-	it.layer(makeRpcTestLayer(1))("SubmitBatch", (it) => {
-		it.effect("is refused: ProtocolTooOld with the window's minimum, 2", () =>
+describe("EventSyncRpcs — a version 2 device (left the window at version 4)", () => {
+	it.layer(makeRpcTestLayer(2))("SubmitBatch", (it) => {
+		it.effect("is refused: ProtocolTooOld with the window's minimum, 3", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
-				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 2 })
+				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 3 })
 			}).pipe(Effect.scoped)
 		)
 	})
