@@ -58,6 +58,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # `changeset status` needs main's history (the merge base with HEAD).
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           # Node 24: the npm that trusted publishing needs (>= 11.5.1) ships with it.
@@ -66,8 +69,12 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Informational: `changeset status` compares with the local `main` and exits 1 when a changed package has no
+      # changeset, which is the Changeset workflow's call (changeset-check.ts), not this dry run's.
       - name: pending changesets
-        run: pnpm changeset status --verbose
+        run: |
+          git rev-parse --verify -q refs/heads/main >/dev/null || git branch main origin/main
+          pnpm changeset status --verbose || echo "::notice::changeset status exited non-zero (a changed package without a changeset); the Changeset check decides that"
       # What the version pull request would contain, applied to this throwaway checkout only.
       - name: versions after `changeset version`
         run: |
