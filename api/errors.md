@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-63 tags.
+65 tags.
 
 ## definition
 
@@ -75,7 +75,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 |---|---|---|---|---|---|---|---|---|
 | `AuthorMismatch` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's actor backlink is not the authenticated caller's principal of its kind (I05; an authentication check, not authorization's `Forbidden`). | `src/SyncPorts.ts` (`./internal`) |
 | `AuthoringClassRefused` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's tag has authoring class `"hub"` (the default) in the hub's registry; only the hub writes it (I05, DR-E). | `src/SyncPorts.ts` (`./internal`) |
-| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The hub refused the request: outside the caller's standing. | `src/SyncPorts.ts` (`./internal`) |
+| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The hub refused the request: no authenticated actor to judge it for. | `src/SyncPorts.ts` (`./internal`) |
 | `BacklinkTagMismatchError` | expected | no | yes | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | `src/SyncPorts.ts` (`./internal`) |
 | `BatchTooLargeError` | expected | yes | yes | 413 | tool-error | retry | A submitted batch is over the server's byte limit; nothing was persisted (split and resend). | `src/protocol/SyncProtocol.ts` (`.`) |
 | `ChainTooLargeError` | expected | no | yes | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | `src/SyncPorts.ts` (`./internal`) |
