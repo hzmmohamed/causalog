@@ -1,10 +1,10 @@
 import { defineConfig, type Options } from "tsup"
 
-// `causalog`, `effect`, `vitest`, `@effect/vitest` and `fast-check` stay external: the suite runs on
+// `causalog`, `@causalog/sync`, `effect`, `vitest`, `@effect/vitest` and `fast-check` stay external: the suite runs on
 // the application's own copy of the core (one class per error and service tag). tsconfig.build.json resolves
 // `causalog` to the core's built types. Splitting shares the modules `.` and `./laws` both use.
 export default defineConfig((options: Options) => ({
-	entry: { index: "./src/index.ts", "laws/index": "./src/laws/index.ts" },
+	entry: { index: "./src/index.ts", "laws/index": "./src/laws/index.ts", "sync/index": "./src/sync/index.ts" },
 	tsconfig: "tsconfig.build.json",
 	clean: true,
 	dts: true,

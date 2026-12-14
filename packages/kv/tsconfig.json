@@ -66,6 +66,18 @@
 			],
 			"@causalog/testing/laws": [
 				"../testing/src/laws/index.ts"
+			],
+			"@causalog/testing/sync": [
+				"../testing/src/sync/index.ts"
+			],
+			"@causalog/sync": [
+				"../sync/src/index.ts"
+			],
+			"@causalog/sync/hub": [
+				"../sync/src/hub.ts"
+			],
+			"@causalog/sync/device": [
+				"../sync/src/device.ts"
 			]
 		}
 	}

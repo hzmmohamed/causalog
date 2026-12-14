@@ -14,6 +14,10 @@ What a store needs to prove itself, and what an application's tests can reuse:
   `OrderIndependence`, `Explore` (the command explorer), `Rules`, `Replicas` (rules under merge) and
   `StoreLaws`, `Report` (the model report's sections and summary), `Shrink` (a counterexample made
   smaller: commands dropped with what depends on them, staleness, payloads) and `Lock` (the rule lock).
+- **The laws over sync**, from `@causalog/testing/sync` (needs `@causalog/sync`, an optional peer):
+  `SyncLaws.evolutionAcrossReplicas(before, after, { hub, device }, plans)`, a device on registry revision n
+  and a hub on n + 1 syncing both ways through `@causalog/sync`, every event kept on both, and the device
+  decoding what it kept once its storage is opened under n + 1 (`docs/architecture/evolution.md` §2).
 - **`Verify.model(model, options)`**: every law over one model in one call (the rules on one store, the
   queries' order-independence, the store laws on each store, the rules under merge, seeded walks), with
   the report: *By construction*, *Checked*, *Under merge*, *Reached*, *Sampled*, *Left out*, *Assumed*,
