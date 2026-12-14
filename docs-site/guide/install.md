@@ -19,12 +19,63 @@ npm install @causalog/api                               # step 6: the Api (HTTP,
 npm install @causalog/postgres @effect/sql-pg pg        # step 7: the Postgres store
 ```
 
+A program that runs somewhere other than a server adds the packages for that place:
+
+```sh
+npm install @causalog/sqlite @effect/sql-sqlite-node   # the SQLite store (Node)
+npm install @causalog/kv                                # the key-value store (a phone, a browser)
+npm install @causalog/sync                              # sync between devices and a hub
+npm install @causalog/atom                              # query and command atoms for a UI
+npm install @causalog/auth-oidc                         # bearer tokens verified against an issuer's key set
+```
+
 Every package's peer dependencies are on those lines; `install.test.ts` fails if a package gains a peer this page
 does not install. Deploying with Alchemy adds its own packages, named on [its page](./deploying).
 
 > **Not on npm yet.** The packages publish with release 0.1. Until then, clone
 > [the repository](https://github.com/hzmmohamed/causalog), run `pnpm install && pnpm build`, and work in
-> `examples/getting-started`, which already depends on every package above.
+> `examples/getting-started`, which already depends on the packages of steps 1 to 7.
+
+## The packages
+
+| Package | What it holds | Page |
+|---|---|---|
+| `causalog` | The model (`Registry`, `Command`, `Query`, `Fold`, `Requirement`, `Rule`, `Model`), running it (`Commands`, `Queries`), the `Actor`, the `Authentication` port and the `Clock`; `causalog/memory` is the memory store, `causalog/store` the store contract a store implements | steps 2 to 4 |
+| `@causalog/testing` | `Verify.model` and the store laws; `@causalog/testing/sync` runs a hub and devices in one process | [Verify](./verify) |
+| `@causalog/api` | `Api.make`: the exposed commands and queries over HTTP (with OpenAPI), RPC and MCP, and typed clients. It also ships the `causalog` command | [Serve](./serve), [Command line](./cli) |
+| `@causalog/postgres` | The Postgres store, over `@effect/sql-pg` | [Deploying](./deploying) |
+| `@causalog/sqlite` | The SQLite store, over `@effect/sql-sqlite-node` | [Stores](./stores) |
+| `@causalog/kv` | The key-value store, over any synchronous key-value storage that tells its listeners which key changed; it ships a memory backing and no driver | [Stores](./stores) |
+| `@causalog/sync` | The sync protocol (`@causalog/sync`), the hub (`@causalog/sync/hub`) and the device (`@causalog/sync/device`) | [reference](/reference/causalog-sync) |
+| `@causalog/atom` | `QueryAtom` and `CommandAtom`, built on `effect/reactivity` | [Offline answers](./offline) |
+| `@causalog/auth-oidc` | `Oidc`: JWTs from any OpenID Connect provider, verified against its key set, behind the `Authentication` port | [reference](/reference/causalog-auth-oidc) |
+| `@causalog/alchemy` | Deploying with Alchemy: a Cloudflare Worker over Neon | [Deploying](./deploying) |
+| `json-logic-effect` | The predicate language of `.where`, in memory and compiled to Postgres and SQLite (a dependency of `causalog`, installed with it) | [Queries](./queries) |
+| `create-causalog` | The project template: the guide's end state | [below](#start-from-the-template) |
+
+Every package's exported API is listed in the [reference](/reference/), generated from the repository's API
+reports on every build.
+
+## Start from the template
+
+`create-causalog` writes the guide's end state into a new folder: every step's source, and the tests that run the
+commands, the queries, the `Api` and `Verify.model` on the memory store.
+
+```sh
+npm create causalog@latest my-app     # or: pnpm create causalog my-app
+cd my-app
+npm install
+npm test
+```
+
+The folder must be new or empty, and the project is named after it. The template is generated from
+`examples/getting-started` when `create-causalog` is built, so it is always the code CI runs.
+
+> **Before the packages are on npm**, `npm create causalog` has nothing to fetch. In a clone of the repository,
+> `node scripts/create-smoke.ts --keep` does what a user would: it packs every package, scaffolds the template
+> with `npm create` and `pnpm create` from the packed creator, installs the project with the causalog packages
+> taken from their tarballs, runs its tests and type-check, and prints the folder it kept (the project is its
+> `app-npm` folder).
 
 ## A first program
 
