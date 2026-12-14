@@ -15,7 +15,7 @@ import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { pushOnce } from "../device/SyncClient.js"
 import * as Admission from "../hub/Admission.js"
-import { layer as hubServer } from "../hub/SyncServer.js"
+import { backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 import { quarantineHubContract, quarantineRegistry } from "./quarantineHubContract.js"
 
@@ -42,6 +42,7 @@ const quarantiningHub: Layer.Layer<Hub> = inProcess("phone-d", {
 				],
 			}),
 			receive: Admission.receiveAll,
+				backupSafe: backupSafeAtHead,
 		})
 	),
 	Layer.provide(Layer.fresh(Memory.layer(quarantineRegistry)))

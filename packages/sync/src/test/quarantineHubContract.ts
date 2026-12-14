@@ -22,7 +22,7 @@ import { BOOK, libraryDomains } from "../../../causalog/src/test/libraryFixture.
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import * as Quarantine from "../hub/Quarantine.js"
-import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { HubStore } from "../hub/SyncServer.js"
 
@@ -168,6 +168,7 @@ export const quarantineHubContract = (name: string, options: QuarantineHubContra
 					checks: [suspectMembers],
 				}),
 				receive: Admission.receiveAll,
+				backupSafe: backupSafeAtHead,
 			})
 		).pipe(Layer.provideMerge(options.store(quarantineRegistry)))
 
