@@ -194,6 +194,15 @@ importers:
 
   .:
     devDependencies:
+      '@causalog/api':
+        specifier: workspace:*
+        version: link:packages/api
+      '@causalog/atom':
+        specifier: workspace:*
+        version: link:packages/atom
+      '@causalog/auth-oidc':
+        specifier: workspace:*
+        version: link:packages/auth-oidc
       '@causalog/kv':
         specifier: workspace:*
         version: link:packages/kv
