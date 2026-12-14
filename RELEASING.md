@@ -53,7 +53,28 @@ against the base branch and no new `.changeset/*.md` was added, it fails and nam
 - A CI check compares the licences of the dependency tree with an allowlist: MIT, Apache-2.0, ISC, BSD.
   `effect-wide-event` is the known open question (DR-31).
 
-The release workflow that does this is REL03; package names are REL02 (owner action).
+The release workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml), REL03) does this; package
+names are REL02 (owner action):
+
+- **Every pull request** runs the licence check and a dry run: the versions `changeset version` would write, which
+  of them are not on npm yet, and what `pnpm publish` would upload (the job summary).
+- **On `main`**, nothing is published until the owner sets the repository variable `RELEASE_ENABLED` to `true`;
+  until then `main` runs the dry run. Once it is set, changesets opens or updates a "chore: version packages"
+  pull request while changesets are pending. Merging it is the release: the next run publishes every package
+  whose version is not on npm (`pnpm release`: `pnpm -r publish --access public --provenance`, then
+  `changeset git-tag`), and changesets/action pushes the tags through the GitHub API, signed by GitHub. It
+  authenticates with the secret `NPM_TOKEN` while that exists (the first publish below), by npm trusted publishing
+  (GitHub OIDC) otherwise.
+- **By hand** (`workflow_dispatch`): the dry run, and a check that npm accepts this workflow as each package's
+  trusted publisher (the OIDC exchange `npm publish` makes, without publishing).
+
+The licence check is [`scripts/licence-check.ts`](scripts/licence-check.ts) (`pnpm licence-check`, which also runs
+its test): the production dependency tree, each package's own licence and its direct peers against the allow-list
+(MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0; an SPDX `OR` passes when one side does). A package that fails is
+replaced, or added to `EXCEPTIONS` in the script with the decision that allows it.
+
+Before `RELEASE_ENABLED` is set, GitHub Actions must be allowed to create pull requests (Settings → Actions →
+General), or changesets cannot open the version pull request.
 
 ## Package names
 
