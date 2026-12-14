@@ -1,0 +1,5 @@
+---
+"@causalog/auth-oidc": minor
+---
+
+New package `@causalog/auth-oidc` (I06): bearer tokens (JWTs) verified against an issuer's key set, behind the `Authentication` port. `Oidc.layer({ issuer, audience, jwks, claims? })` is the `Authentication` service and `Oidc.bearer(options)` the provider, to compose with `Authentication.oneOf`. `jwks` is a URL (fetched with `effect/http`'s client and cached by `effect/jose`'s `Jwks.makeRemote`: concurrent requests share one fetch, an unknown key id fetches the set again at most once per cooldown) or the keys themselves. `iss`, `aud`, `exp` and `nbf` are checked; a token longer than `maxTokenLength` (8192 by default) is refused before verification. A bad token is `Unauthenticated`, a key set that cannot be fetched `AuthenticationUnavailable`. The subject is `{ issuer: iss, id: sub }` as the token gives it (the keyed digest is I04, 0.4); `claims` is decoded by the schema given. `Oidc.betterAuth({ baseURL, basePath? })` gives the options for better-auth's JWT plugin; the README has a note for Auth0, Clerk, Cognito and Keycloak. `effect/jose` is unstable in Effect 4: the package follows the workspace's `effect` (4.2.1).

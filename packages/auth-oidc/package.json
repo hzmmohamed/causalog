@@ -1,0 +1,62 @@
+{
+	"name": "@causalog/auth-oidc",
+	"version": "0.1.0",
+	"type": "module",
+	"description": "Bearer tokens (JWTs) verified against an issuer's key set (JWKS), behind causalog's Authentication port: issuer, audience, expiry and not-before checked; claims typed by a schema; a better-auth preset.",
+	"license": "MIT",
+	"author": "Hazem Fahmi",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hzmmohamed/causalog.git",
+		"directory": "packages/auth-oidc"
+	},
+	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/auth-oidc#readme",
+	"bugs": "https://github.com/hzmmohamed/causalog/issues",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.cts",
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"build": "tsup",
+		"clean": "rm -rf dist node_modules",
+		"lint": "oxlint .",
+		"lint:fix": "oxlint --fix .",
+		"prepack": "pnpm run build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
+	},
+	"peerDependencies": {
+		"effect": "^4.2.1",
+		"causalog": "workspace:^"
+	},
+	"devDependencies": {
+		"@effect/language-service": "0.87.5",
+		"@effect/vitest": "4.2.1",
+		"@types/node": "^24.0.0",
+		"effect": "4.2.1",
+		"causalog": "workspace:*",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.3",
+		"vitest": "^5.0.5",
+		"@causalog/api": "workspace:*"
+	}
+}
