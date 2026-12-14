@@ -32,10 +32,10 @@
 			"max": 28.9
 		},
 		"kv.startup.n100000_ms": {
-			"max": 608
+			"max": 624
 		},
 		"kv.startup.n10000_ms": {
-			"max": 59
+			"max": 57
 		},
 		"memory.append.chain10.events_per_s": {
 			"min": 20700
@@ -92,7 +92,7 @@
 			"max": 18100
 		},
 		"memory.sync.n10000.events_per_s": {
-			"min": 635
+			"min": 590
 		},
 		"postgres.append.chain10.events_per_s": {
 			"min": 1080
@@ -149,7 +149,7 @@
 			"max": 77.4
 		},
 		"postgres.sync.n10000.events_per_s": {
-			"min": 295
+			"min": 294
 		},
 		"sqlite.append.chain10.events_per_s": {
 			"min": 805

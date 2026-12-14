@@ -11,18 +11,20 @@ import { Effect, Schema as S, Stream } from "effect"
 import { EventStore, Filter, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 
+// Every tag device-authored (I05): the sync scenario pushes them to a hub, which admits only those.
 export const registry = Registry.define({
 	Catalog: {
-		BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["title", "isbn"] },
-		MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+		BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["title", "isbn"], authoring: "device" },
+		MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
 	},
 	Lending: {
 		BookLoaned: {
 			payload: { day: S.Number },
 			backlinks: { book: "BookAdded", member: "MemberRegistered" },
 			oneFactPer: ["day", "book", "member"],
+			authoring: "device",
 		},
-		BookReturned: { payload: {}, backlinks: { loan: "BookLoaned" }, oneFactPer: ["loan"] },
+		BookReturned: { payload: {}, backlinks: { loan: "BookLoaned" }, oneFactPer: ["loan"], authoring: "device" },
 	},
 })
 

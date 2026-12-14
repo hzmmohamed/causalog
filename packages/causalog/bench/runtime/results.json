@@ -1,5 +1,5 @@
 {
-	"recordedAt": "2026-12-14T03:25:09.328Z",
+	"recordedAt": "2026-12-14T03:57:53.268Z",
 	"machine": {
 		"cpu": "12th Gen Intel(R) Core(TM) i7-12700H (20 threads)",
 		"memory": "31 GiB",
@@ -150,9 +150,9 @@
 		"bundle.projector/testing.with_deps_gzip_kB": 138,
 		"sqlite.startup.n100000_ms": 35.1,
 		"postgres.startup.n100000_ms": 28.8,
-		"memory.sync.n10000.events_per_s": 1270,
-		"postgres.sync.n10000.events_per_s": 589,
-		"kv.startup.n10000_ms": 29.5,
-		"kv.startup.n100000_ms": 304
+		"memory.sync.n10000.events_per_s": 1180,
+		"postgres.sync.n10000.events_per_s": 587,
+		"kv.startup.n10000_ms": 28.5,
+		"kv.startup.n100000_ms": 312
 	}
 }

@@ -1382,7 +1382,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** S · **depends on** PF01, T13, T31 · **detail** [`architecture/operations.md`](../architecture/operations.md) §4
 - **Review round 2:** New: the 0.2 rows split from PF01 (R2C-19).
-- **Done in PR143** ([#186](https://github.com/hzmmohamed/causalog/pull/186)): `sync` and `kv-startup` in `packages/causalog/bench/runtime/` (`sync.ts`): a key-value device with 10,000 pending events drained to the memory or Postgres hub over the sync RPCs, and a key-value store over 10,000 and 100,000 events to its first read; results, budgets and `RESULTS.md` recorded. First run: memory hub 1,270 events/s, Postgres hub 589 (under §4's 1,000: a finding, not tuned), key-value start-up 29.5 ms at 10,000 and 304 ms at 100,000.
+- **Done in PR143** ([#186](https://github.com/hzmmohamed/causalog/pull/186)): `sync` and `kv-startup` in `packages/causalog/bench/runtime/` (`sync.ts`): a key-value device with 10,000 pending events drained to the memory or Postgres hub over the sync RPCs, and a key-value store over 10,000 and 100,000 events to its first read; results, budgets and `RESULTS.md` recorded. First run: memory hub 1,180 events/s, Postgres hub 587 (under §4's 1,000: a finding, not tuned), key-value start-up 28.5 ms at 10,000 and 312 ms at 100,000. The fixture's tags are device-authored (I05), so the hub admits them.
 
 #### AE12. A handler reads the answers its requirements were checked against (`handle(input, chain, { answers })`)
 

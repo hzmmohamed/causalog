@@ -20,7 +20,7 @@ node bench/runtime/record.ts run.json [--set-budgets]        # make run.json the
 
 ## Machine
 
-Recorded 2026-12-14 03:25 UTC at commit `b04d3647`.
+Recorded 2026-12-14 03:57 UTC at commit `002d6396`.
 
 - cpu: 12th Gen Intel(R) Core(TM) i7-12700H (20 threads)
 - memory: 31 GiB
@@ -82,9 +82,9 @@ numbers are compared with the same budgets but are only reported.
 | Memory start-up at 10,000 | ≤ 1000 | 9070 | **not met** |
 | SQLite start-up at 10,000 | ≤ 1000 | 4.18 | met |
 | Core bundle, gzipped (kB) | ≤ 60 | 42 | met |
-| Sync throughput per device, 10,000 pending, memory hub (events/s) | ≥ 1000 | 1270 | met |
-| Sync throughput per device, 10,000 pending, Postgres hub (events/s) | ≥ 1000 | 589 | **not met** |
-| Device start-up on the key-value store at 10,000 | ≤ 1000 | 29.5 | met |
+| Sync throughput per device, 10,000 pending, memory hub (events/s) | ≥ 1000 | 1180 | met |
+| Sync throughput per device, 10,000 pending, Postgres hub (events/s) | ≥ 1000 | 587 | **not met** |
+| Device start-up on the key-value store at 10,000 | ≤ 1000 | 28.5 | met |
 
 ## Append
 
@@ -123,14 +123,14 @@ numbers are compared with the same budgets but are only reported.
 
 | Pending events on the device | memory hub | postgres hub |
 |---|---:|---:|
-| 10,000 | 1270 <sub>(≥ 635)</sub> | 589 <sub>(≥ 295)</sub> |
+| 10,000 | 1180 <sub>(≥ 590)</sub> | 587 <sub>(≥ 294)</sub> |
 
 ## Device start-up on the key-value store (ms, PF02)
 
 | Events | kv |
 |---|---:|
-| 10,000 | 29.5 <sub>(≤ 59)</sub> |
-| 100,000 | 304 <sub>(≤ 608)</sub> |
+| 10,000 | 28.5 <sub>(≤ 57)</sub> |
+| 100,000 | 312 <sub>(≤ 624)</sub> |
 
 ## Bundle size, gzipped (kB)
 
@@ -161,12 +161,12 @@ numbers are compared with the same budgets but are only reported.
   bench is that rename; a one-run smoke after it matched the record within noise. The commit named above is the
   pre-rebase one.
 - Every other §4 first budget in 0.1 is met.
-- **PF02's rows were recorded on 2026-12-14** (commit `b04d3647`, `main` after PR139) on the same machine and
+- **PF02's rows were recorded on 2026-12-14** (on `main` after PR138, `47362741`) on the same machine and
   merged into PF01's record (`record.ts results.json run-pf02.json`); every PF01 number is still the 2026-12-11
   one, from the commit its note names, though the header above names the merge's date and commit. PF02's
   Postgres hub was the PostGIS 16 image of `compose.yaml` (16.15), in Docker on the same machine.
-- **Sync throughput is under §4's first budget (1,000 events/s) on the Postgres hub**: 589 events/s. The memory
-  hub meets it (1,270), but its rate falls with the backlog (about 5,000 events/s draining 1,000 events, one
+- **Sync throughput is under §4's first budget (1,000 events/s) on the Postgres hub**: 587 events/s. The memory
+  hub meets it (1,180), but its rate falls with the backlog (about 5,000 events/s draining 1,000 events, one
   run): the hub takes each pushed event in through the memory store's `insertReplicatedEvent`, whose graph copy
   per event is the quadratic start-up above. Not tuned here (PF02 measures); inputs for the sync path's work.
 - Postgres was `postgres:16-alpine` in Docker on the same machine, not the PostGIS image of `compose.yaml`
