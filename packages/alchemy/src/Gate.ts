@@ -10,7 +10,12 @@
  * - **registry evolution**: a registry that cannot read what the deployed one
  *   wrote (`Registry.evolution` against the description the last deploy
  *   recorded): a tag removed, a revision lowered, a backlink key or target
- *   removed.
+ *   removed;
+ * - **registry skew** (EV02, `docs/architecture/evolution.md` §2 rule 1),
+ *   with `devices`: a device the hub recorded in the last N days (30 by
+ *   default) on a published build writes a tag or revision the new registry
+ *   cannot read. A recorded fingerprint no published build has is ignored,
+ *   so a modified client cannot block deploys.
  *
  * {@link check} is the plain function (a CLI or a test calls it with no
  * Alchemy); {@link gate} is the stack's Resource. A Resource, not an Action:
@@ -29,8 +34,37 @@ import { Provider, Resource } from "./internal/alchemy.js"
 
 import type { Model } from "causalog"
 
+/** A device's registry as the hub recorded it: what `recentRegistries` of `@causalog/sync/hub` lists. */
+export interface SeenDeviceRegistry {
+	readonly fingerprint: string
+	readonly revisions: Readonly<Record<string, number>>
+}
+
+/** How long a device counts as recently seen by {@link GateOptions}' `devices` check by default: 30 days. */
+export const RECENTLY_SEEN_DAYS = 30
+
 /** What {@link gate} and {@link check} take beside the model. */
 export interface GateOptions {
+	/**
+	 * The registry skew check (EV02): the hub registry must read every tag and
+	 * revision of every device the hub recorded in the last `days` days on a
+	 * published build. No skew check without it.
+	 */
+	readonly devices?: {
+		/**
+		 * The registries the hub recorded for devices seen since `since` (epoch
+		 * milliseconds): the hub's `recentRegistries`, run against its store.
+		 * A failure fails the gate.
+		 */
+		readonly seen: (since: number) => Effect.Effect<ReadonlyArray<SeenDeviceRegistry>, unknown>
+		/**
+		 * The fingerprints of the published registry builds (each deploy's
+		 * manifest `registry.fingerprint`); a device on any other is ignored.
+		 */
+		readonly published: ReadonlyArray<string>
+		/** How many days back a device counts as recently seen; {@link RECENTLY_SEEN_DAYS} by default. */
+		readonly days?: number
+	}
 	/** The model's rule lock file (V09, `Verify.model`'s `lock`); no lock check without it. */
 	readonly lock?: string
 	/** The domain lint (R02); no lint without it. */
@@ -109,14 +143,48 @@ const lintCheck = (model: Model.Model, domains: NonNullable<GateOptions["domains
 	}).pipe(Effect.catch((error) => Effect.succeed([`domain lint: cannot read ${domains.baseline}: ${String(error)}`])))
 
 /**
+ * What strands a device: of the registries recorded recently on a published
+ * build, each tag the new registry lacks or reads only at a lower revision.
+ */
+export const skewFindings = (
+	description: Registry.RegistryDescription,
+	seen: ReadonlyArray<SeenDeviceRegistry>,
+	published: ReadonlyArray<string>
+): ReadonlyArray<string> => {
+	const listed = new Set(published)
+	const byFingerprint = new Map(seen.filter((r) => listed.has(r.fingerprint)).map((r) => [r.fingerprint, r]))
+	return [...byFingerprint.values()].flatMap((device) =>
+		Object.entries(device.revisions).flatMap(([tag, revision]) => {
+			const held = description[tag]
+			return held === undefined
+				? [`registry skew: a recently seen device on ${device.fingerprint} writes ${tag}, which this registry does not have`]
+				: held.revision < revision
+					? [
+							`registry skew: a recently seen device on ${device.fingerprint} writes ${tag} at revision ${revision}; this registry reads up to ${held.revision}`,
+						]
+					: []
+		})
+	)
+}
+
+const devicesCheck = (model: Model.Model, devices: NonNullable<GateOptions["devices"]>) =>
+	Effect.suspend(() => devices.seen(Date.now() - (devices.days ?? RECENTLY_SEEN_DAYS) * 24 * 60 * 60 * 1000)).pipe(
+		Effect.map((seen) => skewFindings(Registry.describe(model.registry), seen, devices.published)),
+		Effect.catch((error) =>
+			Effect.succeed([`registry skew: cannot read the devices the hub recorded: ${String(error)}`])
+		)
+	)
+
+/**
  * The gate's inputs, checked: the registry's fingerprint and description, the
- * lock's hash, and what the lock and the lint found. No Alchemy; the files
+ * lock's hash, and what the lock, the lint and the skew check found. No Alchemy; the files
  * are read with `node:fs`.
  */
 export const check = (model: Model.Model, options: GateOptions = {}): Effect.Effect<GateProps> =>
 	Effect.gen(function* () {
 		const lock = options.lock === undefined ? undefined : yield* lockCheck(model, options.lock)
 		const lint = options.domains === undefined ? [] : yield* lintCheck(model, options.domains)
+		const skew = options.devices === undefined ? [] : yield* devicesCheck(model, options.devices)
 		return {
 			model: model.name,
 			registry: {
@@ -125,7 +193,7 @@ export const check = (model: Model.Model, options: GateOptions = {}): Effect.Eff
 			},
 			lock: options.lock === undefined ? null : { path: options.lock, hash: lock!.hash },
 			baseline: options.domains?.baseline ?? null,
-			findings: [...(lock?.findings ?? []), ...lint],
+			findings: [...(lock?.findings ?? []), ...lint, ...skew],
 		}
 	})
 

@@ -108,8 +108,15 @@ export const describe = (registry: SealedEventRegistry): RegistryDescription =>
  * irrelevant; the value is `hashCanonical` of `{ fingerprint: 1, tags }` (a
  * multibase sha2-256 string), where `1` is the version of this description.
  */
-export const fingerprint = (registry: SealedEventRegistry): string =>
-	hashCanonical({ fingerprint: 1, tags: describe(registry) })
+export const fingerprint = (registry: SealedEventRegistry): string => fingerprintOf(describe(registry))
+
+/**
+ * The {@link fingerprint} of the registry a description is of: what a hub
+ * compares a device's recorded fingerprint with when it holds only the
+ * description of a published build (a deploy's record), not the registry.
+ */
+export const fingerprintOf = (description: RegistryDescription): string =>
+	hashCanonical({ fingerprint: 1, tags: description })
 
 /**
  * Why a registry cannot follow another: what the previous one wrote that the

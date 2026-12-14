@@ -50,6 +50,7 @@ export const keysFor = (prefix: string) => ({
 	verdict: (id: string) => `${prefix}verdict:${id}`,
 	hubToken: `${prefix}meta:hubToken`,
 	migration: (step: number) => `${prefix}meta:migration:${step}`,
+	devicePrefix: `${prefix}device:`,
 	/** The hub's ledger record of a device (SEC04), by its origin. */
 	device: (origin: string) => `${prefix}device:${origin}`,
 })

@@ -1,11 +1,11 @@
 /**
  * The Postgres store's ledger of devices (`DeviceLedger`, SEC04): the
- * `<table>_devices` side table, one row per `origin`, created by layout 5.
+ * `<table>_devices` side table, one row per `origin`, created by layout 5, with the registry columns of layout 6 (EV02).
  */
 import { PersistedStorageError } from "causalog"
 import { Position } from "causalog/store"
 import { LEDGER_ORIGIN_POSITION } from "causalog/internal"
-import type { DeviceLedger } from "causalog/internal"
+import type { DeviceLedger, DeviceRecord, DeviceRegistry } from "causalog/internal"
 import { Effect, Option } from "effect"
 import type * as SqlClient from "effect/sql/SqlClient"
 import { describeSqlError } from "./SqlErrors.js"
@@ -23,24 +23,42 @@ export const devicesTableDdl = (devicesTable: string, quote: (name: string) => s
 		acknowledged_at BIGINT NOT NULL
 	)`
 
+/** The columns layout 6 adds to the ledger's table (EV02): the recorded revisions, when they were seen, the presented registry. */
+export const devicesRegistryColumns = ["revisions TEXT", "seen_at BIGINT", "presented TEXT"] as const
+
+interface DeviceRow {
+	readonly origin: string
+	readonly sequence: string | number
+	readonly position: string
+	readonly fingerprint: string | null
+	readonly revisions: string | null
+	readonly seen_at: string | number | null
+	readonly presented: string | null
+	readonly acknowledged_at: string | number
+}
+
+const fromRow = (row: DeviceRow): DeviceRecord => ({
+	origin: row.origin,
+	sequence: Number(row.sequence),
+	position: Position.make(row.position),
+	...(row.fingerprint === null ? {} : { fingerprint: row.fingerprint }),
+	...(row.revisions === null ? {} : { revisions: JSON.parse(row.revisions) as Record<string, number> }),
+	...(row.seen_at === null ? {} : { seenAt: Number(row.seen_at) }),
+	...(row.presented === null ? {} : { presented: JSON.parse(row.presented) as DeviceRegistry }),
+	acknowledgedAt: Number(row.acknowledged_at),
+})
+
 export const makeDeviceLedger = (sql: SqlClient.SqlClient, table: string): DeviceLedger["Service"] => {
 	const devices = devicesTableOf(table)
 	const storageError = (what: string) => (e: unknown) =>
 		new PersistedStorageError({ message: `${what}: ${describeSqlError(e)}`, cause: e })
 	return {
 		device: (origin) =>
-			sql<{ sequence: string | number; position: string; fingerprint: string | null; acknowledged_at: string | number }>`
-				SELECT sequence, position, fingerprint, acknowledged_at FROM ${sql(devices)} WHERE origin = ${origin}
+			sql<DeviceRow>`
+				SELECT origin, sequence, position, fingerprint, revisions, seen_at, presented, acknowledged_at
+				FROM ${sql(devices)} WHERE origin = ${origin}
 			`.withoutTransform.pipe(
-				Effect.map((rows) =>
-					Option.map(Option.fromUndefinedOr(rows[0]), (row) => ({
-						origin,
-						sequence: Number(row.sequence),
-						position: Position.make(row.position),
-						...(row.fingerprint === null ? {} : { fingerprint: row.fingerprint }),
-						acknowledgedAt: Number(row.acknowledged_at),
-					}))
-				),
+				Effect.map((rows) => Option.map(Option.fromUndefinedOr(rows[0]), fromRow)),
 				Effect.mapError(storageError(`reading device ${origin} from the ledger`))
 			),
 		// Never backwards: the update only applies to a lower recorded sequence.
@@ -52,14 +70,26 @@ export const makeDeviceLedger = (sql: SqlClient.SqlClient, table: string): Devic
 				SET sequence = EXCLUDED.sequence, position = EXCLUDED.position, acknowledged_at = EXCLUDED.acknowledged_at
 				WHERE ${sql(devices)}.sequence < EXCLUDED.sequence
 			`.withoutTransform.pipe(Effect.asVoid, Effect.mapError(storageError(`acknowledging device ${origin}`))),
-		recordFingerprint: (origin, fingerprint) =>
+		present: (origin, registry) =>
 			sql`
-				INSERT INTO ${sql(devices)} (origin, sequence, position, fingerprint, acknowledged_at)
-				VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${fingerprint}, ${Date.now()})
-				ON CONFLICT (origin) DO UPDATE SET fingerprint = EXCLUDED.fingerprint
+				INSERT INTO ${sql(devices)} (origin, sequence, position, presented, acknowledged_at)
+				VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${JSON.stringify(registry)}, ${Date.now()})
+				ON CONFLICT (origin) DO UPDATE SET presented = EXCLUDED.presented
+			`.withoutTransform.pipe(Effect.asVoid, Effect.mapError(storageError(`keeping device ${origin}'s presented registry`))),
+		record: (origin, registry, seenAt) =>
+			sql`
+				INSERT INTO ${sql(devices)} (origin, sequence, position, fingerprint, revisions, seen_at, acknowledged_at)
+				VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${registry.fingerprint}, ${JSON.stringify(registry.revisions)}, ${seenAt}, ${Date.now()})
+				ON CONFLICT (origin) DO UPDATE
+				SET fingerprint = EXCLUDED.fingerprint, revisions = EXCLUDED.revisions, seen_at = EXCLUDED.seen_at
+			`.withoutTransform.pipe(Effect.asVoid, Effect.mapError(storageError(`recording device ${origin}'s registry`))),
+		seenSince: (since) =>
+			sql<DeviceRow>`
+				SELECT origin, sequence, position, fingerprint, revisions, seen_at, presented, acknowledged_at
+				FROM ${sql(devices)} WHERE seen_at >= ${since}
 			`.withoutTransform.pipe(
-				Effect.asVoid,
-				Effect.mapError(storageError(`recording device ${origin}'s fingerprint`))
+				Effect.map((rows) => rows.map(fromRow)),
+				Effect.mapError(storageError("listing the devices seen recently"))
 			),
 	}
 }

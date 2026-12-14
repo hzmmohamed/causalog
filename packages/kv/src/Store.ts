@@ -953,6 +953,13 @@ export const make = <Reg extends SealedEventRegistry>(
 			deviceLedger: deviceLedgerOver({
 				read: (origin) => backing("reading a device record", () => kv.get(keys.device(origin))),
 				write: (origin, record) => backing("writing a device record", () => kv.set(keys.device(origin), record)),
+				list: () =>
+					backing("listing device records", () =>
+						kv.keys(keys.devicePrefix).flatMap((key) => {
+							const record = kv.get(key)
+							return record === undefined ? [] : [[key.slice(keys.devicePrefix.length), record] as const]
+						})
+					),
 			}),
 		}
 		return instance

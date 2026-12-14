@@ -19,6 +19,11 @@
  * store, which provides `EventStore`, `Sequenced`, `SyncInbox` and the
  * `DeviceLedger` (every store layer with `SyncInbox` does).
  *
+ * The hub records the registry each device presents in its handshake at the
+ * device's next acknowledged sync, only ever forward, and judges deprecated
+ * tags by it (EV02); {@link recentRegistries} lists what it recorded for the
+ * devices seen recently, for `Graph.gate`'s `devices` check.
+ *
  * @module
  */
 import { Layer } from "effect"
@@ -36,3 +41,6 @@ export const hub = <App = unknown>(options: HubOptions<App>) =>
 	EventSyncHandlers.pipe(Layer.provideMerge(serverLayer(options)))
 
 export type { HubOptions, HubStore }
+
+export { recentRegistries, RECENTLY_SEEN_DAYS } from "./Skew.js"
+export type { SeenRegistry } from "./Skew.js"

@@ -1,6 +1,7 @@
 /**
  * `Graph.gate` (L07) under `alchemy dev`: a deploy with nothing changed plans nothing; a weakened rule, a new
- * cross-domain link and an incompatible registry change each fail the plan, named.
+ * cross-domain link and an incompatible registry change each fail the plan, named; a deploy that would strand a
+ * recently seen device fails, and a fingerprint no published build has is ignored (EV02).
  */
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
@@ -8,6 +9,7 @@ import { Effect, Schema as S } from "effect"
 import * as Graph from "../index.js"
 import { bare, library, libraryBlocks, revised, Weakened, withGateFiles, withReviews } from "./fixtures.js"
 import { testStack } from "./harness.js"
+import type { SeenDeviceRegistry } from "../Gate.js"
 
 import { Registry } from "causalog"
 import { libraryRegistry } from "@causalog/testing"
@@ -73,6 +75,67 @@ describe("Graph.gate", () => {
 				upcast: (old) => ({ ...old, year: 0 }),
 			})
 			expect(yield* stack.plan(Graph.gate(bare(archived)))).toEqual({ LibraryGate: "update" })
+		})
+	)
+
+	it.effect("fails a deploy that would strand a recently seen device, and ignores an unlisted fingerprint (EV02)", () =>
+		Effect.gen(function* () {
+			// A device on the revised build (BookAdded at revision 1) was seen recently.
+			const revisedBuild = Registry.fingerprint(revised)
+			const onRevised = {
+				fingerprint: revisedBuild,
+				revisions: Object.fromEntries(Object.entries(Registry.describe(revised)).map(([tag, d]) => [tag, d.revision])),
+			}
+			const asked: Array<number> = []
+			const devices = (seen: ReadonlyArray<SeenDeviceRegistry>, published: ReadonlyArray<string>) => ({
+				seen: (since: number) => Effect.sync(() => (asked.push(since), seen)),
+				published,
+			})
+
+			// The hub going back to revision 0 would strand it.
+			const error = yield* Effect.flip(
+				testStack().deploy(Graph.gate(bare(libraryRegistry), { devices: devices([onRevised], [revisedBuild]) }))
+			)
+			expect(findingsOf(error)).toEqual([
+				`registry skew: a recently seen device on ${revisedBuild} writes BookAdded at revision 1; this registry reads up to 0`,
+			])
+			// "Recently" is the last 30 days by default.
+			const days = (Date.now() - asked[0]!) / (24 * 60 * 60 * 1000)
+			expect(days).toBeGreaterThan(29.99)
+			expect(days).toBeLessThan(30.01)
+
+			// A tag the hub no longer has strands it too.
+			const unknownTag = { fingerprint: "bciq-unpublished-or-not", revisions: { BookShelved: 0 } }
+			const stranded = yield* Effect.flip(
+				testStack().deploy(Graph.gate(bare(revised), { devices: devices([unknownTag], [unknownTag.fingerprint]) }))
+			)
+			expect(findingsOf(stranded)).toEqual([
+				"registry skew: a recently seen device on bciq-unpublished-or-not writes BookShelved, which this registry does not have",
+			])
+
+			// The same devices on a fingerprint no manifest lists are ignored: a
+			// modified client cannot block deploys.
+			const passed = yield* testStack().deploy(
+				Graph.gate(bare(libraryRegistry), { devices: devices([onRevised, unknownTag], []) })
+			)
+			expect(passed.actions).toEqual({ LibraryGate: "create" })
+
+			// A hub that reads what the device writes passes.
+			expect(
+				(yield* testStack().deploy(Graph.gate(bare(revised), { devices: devices([onRevised], [revisedBuild]) }))).actions
+			).toEqual({ LibraryGate: "create" })
+
+			// The hub's ledger unreadable: the gate fails rather than pass blind.
+			const unreadable = yield* Effect.flip(
+				testStack().deploy(
+					Graph.gate(bare(revised), {
+						devices: { seen: () => Effect.fail("connection refused"), published: [revisedBuild], days: 7 },
+					})
+				)
+			)
+			expect(findingsOf(unreadable)).toEqual([
+				"registry skew: cannot read the devices the hub recorded: connection refused",
+			])
 		})
 	)
 })

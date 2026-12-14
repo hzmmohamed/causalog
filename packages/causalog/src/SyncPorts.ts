@@ -782,12 +782,24 @@ export class SyncStatus extends Context.Service<
 >()("SyncStatus") {}
 
 /**
+ * A device's registry as the hub knows it: its fingerprint and, per tag, the
+ * index of its current payload revision (the handshake's `registry`).
+ */
+export interface DeviceRegistry {
+	readonly fingerprint: string
+	readonly revisions: Readonly<Record<string, number>>
+}
+
+/**
  * What the hub recorded of one device (`origin`): the last hub position it
- * acknowledged to that device, and the registry fingerprint the device last
- * presented (written from the handshake, PR144). Admission judges the
+ * acknowledged to that device; the registry the device last **presented** in
+ * a handshake (a claim, never trusted); and the registry the hub **recorded**
+ * for it at its last acknowledged sync, which only moves forward
+ * (`docs/architecture/evolution.md` §2, rule 4). Admission judges the
  * device's write relation and standing as of `position`
- * (`docs/architecture/threat-model.md` §3, "As of when"): a position the hub
- * issued, which the device cannot forge.
+ * (`docs/architecture/threat-model.md` §3, "As of when"), and its deprecated
+ * tags by the recorded registry: what the hub issued or recorded, which the
+ * device cannot forge.
  */
 export interface DeviceRecord {
 	readonly origin: string
@@ -797,20 +809,27 @@ export interface DeviceRecord {
 	readonly position: Position
 	/** The device's recorded registry fingerprint, once one is recorded. */
 	readonly fingerprint?: string | undefined
+	/** The recorded registry's revisions, beside its fingerprint. */
+	readonly revisions?: Readonly<Record<string, number>> | undefined
+	/** When the recorded registry was last confirmed by an acknowledged sync, in epoch milliseconds. */
+	readonly seenAt?: number | undefined
+	/** The registry the device presented in its last handshake: what it claims, not what the hub recorded. */
+	readonly presented?: DeviceRegistry | undefined
 	/** When the position was last moved, in epoch milliseconds. */
 	readonly acknowledgedAt: number
 }
 
 /**
  * The hub's ledger of devices (SEC04): per `origin`, the last position the hub
- * acknowledged to it. A store a hub runs on keeps it beside its events (a
- * table of its own on the SQL stores, its own keys on the key-value store);
- * every store layer that provides {@link SyncInbox} provides it.
+ * acknowledged to it and the registry it recorded for it (EV02). A store a
+ * hub runs on keeps it beside its events (a table of its own on the SQL
+ * stores, its own keys on the key-value store); every store layer that
+ * provides {@link SyncInbox} provides it.
  */
 export class DeviceLedger extends Context.Service<
 	DeviceLedger,
 	{
-		/** The device's record; none when the hub never acknowledged anything to it. */
+		/** The device's record; none when the hub never recorded anything of it. */
 		readonly device: (origin: string) => Effect.Effect<Option.Option<DeviceRecord>, PersistedStorageError>
 		/**
 		 * Records that the hub acknowledged `position` (numbered `sequence`) to
@@ -822,10 +841,23 @@ export class DeviceLedger extends Context.Service<
 			acknowledged: { readonly sequence: number; readonly position: Position }
 		) => Effect.Effect<void, PersistedStorageError>
 		/**
-		 * Records the device's registry fingerprint; creates the record at
-		 * position 0 when the device has none.
+		 * Keeps the registry the device presented in a handshake (replacing the
+		 * one it presented before); creates the record at position 0 when the
+		 * device has none. Nothing judges a device by it until the hub records it.
 		 */
-		readonly recordFingerprint: (origin: string, fingerprint: string) => Effect.Effect<void, PersistedStorageError>
+		readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, PersistedStorageError>
+		/**
+		 * Records the device's registry, seen at `seenAt` (epoch milliseconds);
+		 * creates the record at position 0 when the device has none. The hub
+		 * calls it only with a registry at or after the recorded one.
+		 */
+		readonly record: (
+			origin: string,
+			registry: DeviceRegistry,
+			seenAt: number
+		) => Effect.Effect<void, PersistedStorageError>
+		/** Every device whose recorded registry was seen at or after `since` (epoch milliseconds). */
+		readonly seenSince: (since: number) => Effect.Effect<ReadonlyArray<DeviceRecord>, PersistedStorageError>
 	}
 >()("DeviceLedger") {}
 

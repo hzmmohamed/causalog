@@ -25,7 +25,7 @@ import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
 
-import type { ChainResult } from "causalog/internal"
+import type { ChainError, ChainResult } from "causalog/internal"
 import type { Caller, ChainOutcome } from "./SyncServer.js"
 
 /**
@@ -56,6 +56,15 @@ export const SyncHubInstance = Context.Reference<string>("causalog/SyncHubInstan
 })
 
 /**
+ * A refused event's reason: the error's tag, or the admission refusal an
+ * `AuthorizationError` names (`metadata.refusal`, as `DeprecatedTagFromCurrentDevice`).
+ */
+const refusalOf = (error: ChainError): string =>
+	error._tag === "AuthorizationError" && typeof error.metadata?.["refusal"] === "string"
+		? error.metadata["refusal"]
+		: error._tag
+
+/**
  * A chain's result (`docs/spec/sync-protocol.md` §5): stored, every
  * event `admitted` with the hub commit token; refused for good, every event
  * `refused`; not processed now (a retryable error), no verdicts.
@@ -76,7 +85,7 @@ export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 			: chain.events.map((event) => ({
 					eventId: EventIdSchema.make(event.id),
 					verdict: "refused",
-					reason: error._tag,
+					reason: refusalOf(error),
 				})),
 		error,
 	}
@@ -108,10 +117,22 @@ const handlers = EventSyncRpcs.toLayer(
 		)
 
 		return {
-			Handshake: ({ protocolVersion }) =>
+			Handshake: ({ protocolVersion, registry, origin }) =>
 				Effect.gen(function* () {
 					const refused = checkProtocolVersion(protocolVersion)
 					if (refused !== undefined) return yield* refused
+					// The registry the device presents is kept, not trusted: its next
+					// acknowledged sync records it, if it moves forward (EV02). A
+					// failure to keep it does not fail the handshake.
+					if (origin !== undefined) {
+						yield* syncServer
+							.present(origin, registry)
+							.pipe(
+								Effect.catch((e) =>
+									Effect.logWarning(`[sync] could not keep device ${origin}'s presented registry: ${String(e)}`)
+								)
+							)
+					}
 					return {
 						protocolVersion,
 						minimumVersion: MINIMUM_PROTOCOL_VERSION,
