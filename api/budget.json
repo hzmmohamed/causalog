@@ -2,6 +2,7 @@
 	"@causalog/alchemy": 28,
 	"@causalog/api": 16,
 	"@causalog/atom": 3,
+	"@causalog/auth-oidc": 1,
 	"@causalog/kv": 10,
 	"@causalog/postgres": 13,
 	"@causalog/sqlite": 2,
