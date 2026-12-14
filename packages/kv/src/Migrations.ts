@@ -120,8 +120,18 @@ const syncVerdicts: KvMigrationStep = { id: 3, name: "sync verdict marks", write
  */
 const rewriteRecords: KvMigrationStep = { id: 4, name: "rewrite records", write: () => {}, cleanUp: () => {} }
 
+/**
+ * Layout 4 → 5: a `synced:` mark carries the hub sequence of the event's
+ * acknowledgement, and the store a `meta:backupWatermark` (`Layout.ts`, T51).
+ * Nothing to write or clean up: a mark written before (`1`) names no hub
+ * sequence, so its event stays until a restore offers it again. The step
+ * exists so a build that does not know the watermark refuses the store
+ * (`StoreLayoutTooNew`) instead of deleting events above it.
+ */
+const backupWatermark: KvMigrationStep = { id: 5, name: "backup-safe watermark", write: () => {}, cleanUp: () => {} }
+
 /** The key-value store's steps; the last one's number is `KV_LAYOUT_VERSION` (`Layout.ts`). */
-export const kvMigrationSteps: ReadonlyArray<KvMigrationStep> = [initial, syncMarks, syncVerdicts, rewriteRecords]
+export const kvMigrationSteps: ReadonlyArray<KvMigrationStep> = [initial, syncMarks, syncVerdicts, rewriteRecords, backupWatermark]
 
 /**
  * Brings the store under `prefix` to the newest layout `steps` know: refuses a

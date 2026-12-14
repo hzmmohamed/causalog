@@ -67,6 +67,9 @@ export const SEQUENCE_KEY = "last_sequence_number"
 /** The meta-table key of the last hub commit token recorded (`SyncOutcome`, layout 6). */
 export const HUB_TOKEN_KEY = "hub_token"
 
+/** The meta-table key of the hub's backup-safe watermark the device last recorded (T51, layout 10). */
+export const BACKUP_WATERMARK_KEY = "backup_watermark"
+
 /** The baseline's indexes, renamed `<table>_<index>` by layout 3. */
 export const INDEXED_COLUMNS: ReadonlyArray<{ readonly index: string; readonly column: string }> = [
 	{ index: "idx_tag", column: "tag" },
@@ -334,6 +337,21 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 			run: sql
 				.unsafe(aliasesTableDdl(aliasesTableOf(table), (name) => `"${name.replaceAll('"', '""')}"`))
 				.pipe(Effect.asVoid),
+		},
+		{
+			// Layout 10: the hub sequence a synced event was acknowledged at (its
+			// chain's hub commit token), for the backup-safe watermark (T51). NULL:
+			// none known, so the event is kept until a restore offers it again.
+			// The watermark itself is a meta-table row (`backup_watermark`).
+			id: 10,
+			name: "hub_sequence",
+			run: Effect.gen(function* () {
+				const columns = yield* sql<{ name: string }>`
+							SELECT name FROM pragma_table_info(${table})
+						`
+				if (!columns.some((c) => c.name === "hub_seq"))
+					yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN hub_seq INTEGER`
+			}),
 		},
 	]
 	const knownLayout = knownLayoutVersion(migrationSteps)

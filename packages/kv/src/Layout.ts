@@ -31,6 +31,11 @@
  *   (`AliasTable`, RW02): its record (id, transform, when, how many aliases)
  *   and its aliases `[old, new]`, as JSON. The store reads them all when it
  *   opens; an old id resolves through the newest rewrite that changed it.
+ * - layout 5 (T51): a `synced:` mark's value is `{"hubSeq":<n>}`, the hub
+ *   sequence of the commit token the event was acknowledged with (0: kept
+ *   below every watermark after a restore), or `1` when no token named it;
+ *   `meta:backupWatermark` is the hub's backup-safe watermark the device last
+ *   recorded, `{ hubInstance, backupSafe, seq }` as JSON.
  *
  * The index (every event by id, in sequence order, and per tag in sequence
  * order) is not stored: each store builds it from the `event:` keys when it
@@ -39,7 +44,7 @@
 import { DateTime } from "effect"
 
 /** The layout version this code writes and reads. */
-export const KV_LAYOUT_VERSION = 4
+export const KV_LAYOUT_VERSION = 5
 
 /** The store's keys under its prefix. */
 export const keysFor = (prefix: string) => ({
@@ -53,6 +58,7 @@ export const keysFor = (prefix: string) => ({
 	verdictPrefix: `${prefix}verdict:`,
 	verdict: (id: string) => `${prefix}verdict:${id}`,
 	hubToken: `${prefix}meta:hubToken`,
+	backupWatermark: `${prefix}meta:backupWatermark`,
 	migration: (step: number) => `${prefix}meta:migration:${step}`,
 	devicePrefix: `${prefix}device:`,
 	rewritePrefix: `${prefix}meta:rewrite:`,
@@ -82,6 +88,23 @@ export interface EventNode {
 	readonly rev?: number | undefined
 	readonly isReplicated: boolean
 	readonly isSynced: boolean
+	/** The hub sequence of a synced event's acknowledgement (its `synced:` mark, layout 4); absent when unknown. */
+	readonly hubSeq?: number | undefined
+}
+
+/** A `synced:` mark's value for a hub sequence, or for none known (layout 4). */
+export const encodeSyncedMark = (hubSeq: number | undefined): string =>
+	hubSeq === undefined ? "1" : JSON.stringify({ hubSeq })
+
+/** The hub sequence a `synced:` mark names; `undefined` for `1` or anything else. */
+export const decodeSyncedMark = (raw: string | undefined): number | undefined => {
+	if (raw === undefined || raw === "1") return undefined
+	try {
+		const value = JSON.parse(raw) as { hubSeq?: unknown }
+		return typeof value?.hubSeq === "number" && Number.isInteger(value.hubSeq) ? value.hubSeq : undefined
+	} catch {
+		return undefined
+	}
 }
 
 /** `event:<id>`'s value, as JSON. Whether it is synced is its `synced:<id>` mark (layout 2). */
@@ -116,8 +139,11 @@ export const encodeNode = (node: EventNode): string => {
 	return JSON.stringify(record)
 }
 
-/** A stored record as a node, synced when its mark is there; throws when it is not one. */
-export const decodeNode = (id: string, raw: string, synced: boolean): EventNode => {
+/**
+ * A stored record as a node, synced when its mark is there (the mark's value,
+ * or `undefined`); throws when it is not one.
+ */
+export const decodeNode = (id: string, raw: string, syncedMark: string | undefined): EventNode => {
 	const record = JSON.parse(raw) as EventRecord
 	if (
 		typeof record !== "object" ||
@@ -141,7 +167,8 @@ export const decodeNode = (id: string, raw: string, synced: boolean): EventNode 
 		persistedAt: DateTime.makeUnsafe(record.persistedAt),
 		rev: record.rev,
 		isReplicated: record.replicated === true,
-		isSynced: synced,
+		isSynced: syncedMark !== undefined,
+		hubSeq: decodeSyncedMark(syncedMark),
 	}
 }
 

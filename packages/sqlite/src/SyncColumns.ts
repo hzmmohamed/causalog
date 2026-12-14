@@ -2,15 +2,15 @@
  * The SQLite store's sync ports: replicated inserts, the `is_synced` and
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
-import { backlinkIdsOf, buildPendingChains, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import { aboveBackupWatermark, backlinkIdsOf, buildPendingChains, hubSequenceOf, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
+import type { EventChain, FetchEventResponse, HubCommitToken, HubWatermark, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
-import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
+import type { EventDeletionRefused, PendingChainsOptions, Position, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
 import { placeholders } from "./FilterSql.js"
-import { type StoredPaths, HUB_TOKEN_KEY, parsePaths, backlinkPathsOf, chunksOf } from "./Schema.js"
+import { type StoredPaths, BACKUP_WATERMARK_KEY, HUB_TOKEN_KEY, parsePaths, backlinkPathsOf, chunksOf } from "./Schema.js"
 import { EntrySql, decodeReplicateRow, parseJsonFields } from "./Decode.js"
 import type { SqliteStoreConfig } from "./Config.js"
 import type { Caches } from "./Caches.js"
@@ -167,9 +167,13 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 		outcome: SyncOutcome
 	): Effect.Effect<void, PersistedStorageError> =>
 		Effect.gen(function* () {
+			const hubSeq =
+				outcome._tag === "Synced" && outcome.token !== undefined ? hubSequenceOf(outcome.token.position) : undefined
 			const [set, setParams, guard] =
 				outcome._tag === "Synced"
-					? ["is_synced = 1, sync_verdict = NULL, sync_reason = NULL", [], "is_replicated = 0"]
+					? hubSeq === undefined
+						? ["is_synced = 1, sync_verdict = NULL, sync_reason = NULL", [], "is_replicated = 0"]
+						: ["is_synced = 1, sync_verdict = NULL, sync_reason = NULL, hub_seq = ?", [hubSeq], "is_replicated = 0"]
 					: ["sync_verdict = ?, sync_reason = ?", [outcome._tag, outcome.reason], PENDING_SQL]
 			yield* byIdChunks([...new Set(eventIds)], setParams.length + isLocalOnly.params.length, (chunk) =>
 				sql.unsafe(
@@ -203,6 +207,69 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 				Option.map(Arr.head(rows), (row) =>
 					Schema.decodeUnknownSync(HubCommitTokenSchema)(JSON.parse(row.value))
 				)
+			),
+			Effect.mapError((e) => new PersistedStorageError({ message: String(e), cause: e }))
+		)
+
+	/** `backup_watermark`'s value in the meta table (layout 10). */
+	interface RecordedWatermark {
+		readonly hubInstance: string
+		readonly backupSafe: string
+		readonly seq: number
+	}
+
+	/** The watermark last recorded, or `undefined`. */
+	const readWatermark = sql<{ value: string }>`SELECT value FROM ${sql(schemaMetaTable)} WHERE key = ${BACKUP_WATERMARK_KEY}`.pipe(
+		Effect.map((rows) => (rows[0] === undefined ? undefined : (JSON.parse(rows[0].value) as RecordedWatermark)))
+	)
+
+	/**
+	 * `SyncWatermark.recordWatermark`, in one transaction: on a restore the
+	 * synced events at or below the old watermark get `hub_seq = 0` (below
+	 * every watermark), the others are pending again, then the watermark is
+	 * replaced.
+	 */
+	const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, PersistedStorageError> =>
+		Effect.gen(function* () {
+			const seq = hubSequenceOf(watermark.backupSafe) ?? 0
+			const next: RecordedWatermark = { hubInstance: watermark.hubInstance, backupSafe: watermark.backupSafe, seq }
+			const write = sql`
+				INSERT INTO ${sql(schemaMetaTable)} (key, value) VALUES (${BACKUP_WATERMARK_KEY}, ${JSON.stringify(next)})
+				ON CONFLICT (key) DO UPDATE SET value = excluded.value
+			`
+			const recorded = yield* readWatermark
+			if (recorded !== undefined && recorded.hubInstance === watermark.hubInstance) {
+				if (seq > recorded.seq) yield* write
+				return 0
+			}
+			if (recorded === undefined) {
+				yield* write
+				return 0
+			}
+			const own = `is_replicated = 0 AND is_synced = 1 AND NOT ${isLocalOnly.sql}`
+			yield* sql.unsafe(`UPDATE ${table} SET hub_seq = 0 WHERE ${own} AND hub_seq IS NOT NULL AND hub_seq <= ?`, [
+				...isLocalOnly.params,
+				recorded.seq,
+			])
+			const reoffered = yield* sql.unsafe<{ id: string }>(
+				`UPDATE ${table} SET is_synced = 0, hub_seq = NULL WHERE ${own} AND (hub_seq IS NULL OR hub_seq > ?) RETURNING id`,
+				[...isLocalOnly.params, recorded.seq]
+			)
+			yield* write
+			return reoffered.length
+		}).pipe(
+			sql.withTransaction,
+			Effect.mapError((e) => new PersistedStorageError({ message: String(e), cause: e })),
+			Effect.withSpan("causalog.sqlite.record_watermark")
+		)
+
+	/** The watermark last recorded (`SyncWatermark.watermark`). */
+	const watermark = (): Effect.Effect<Option.Option<HubWatermark>, PersistedStorageError> =>
+		readWatermark.pipe(
+			Effect.map((recorded) =>
+				recorded === undefined
+					? Option.none()
+					: Option.some({ hubInstance: recorded.hubInstance, backupSafe: recorded.backupSafe as Position })
 			),
 			Effect.mapError((e) => new PersistedStorageError({ message: String(e), cause: e }))
 		)
@@ -331,8 +398,10 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 					readonly is_synced: number | string
 					readonly sync_verdict: string | null
 					readonly backlinks: string
-				}>`SELECT id, tag, is_replicated, is_synced, sync_verdict, backlinks FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
+					readonly hub_seq: number | null
+				}>`SELECT id, tag, is_replicated, is_synced, sync_verdict, backlinks, hub_seq FROM ${sql(table)} WHERE id IN ${sql.in(chunk)}`
 			)
+			const recorded = yield* readWatermark
 			// Stored descendants of the ids, outside the call.
 			const descendants = yield* byIdChunks(ids, 0, (chunk) =>
 				sql<{ readonly ancestor: string; readonly child: string }>`
@@ -353,6 +422,16 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							tag: row.tag,
 						},
 						localOnly
+					),
+					aboveWatermark: aboveBackupWatermark(
+						{
+							tag: row.tag,
+							isReplicated: Number(row.is_replicated) !== 0,
+							isSynced: Number(row.is_synced) !== 0,
+							hubSeq: row.hub_seq === null ? null : Number(row.hub_seq),
+						},
+						localOnly,
+						recorded?.seq
 					),
 					// Parsed only for a negating tag: the only rows the rule reads it of.
 					...(negating.has(row.tag) ? { backlinks: backlinkIdsOf(JSON.parse(row.backlinks)) } : {}),
@@ -455,6 +534,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 		insertReplicatedRows,
 		recordSyncOutcome,
 		hubToken,
+		syncWatermark: { recordWatermark, watermark },
 		getPendingChains,
 		replicateFromRemote,
 		deleteEvents,
