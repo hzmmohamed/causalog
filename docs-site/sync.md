@@ -239,12 +239,14 @@ it (decision: authorization happens at command time, `2026-12-identity-and-acces
 event, that the device was allowed to author it. That check is **admission**, and it is structural and cheap
 (`threat-model.md` §3):
 
-- **Authoring class.** Every tag declares who may author it on a device. `hub` (the default) covers grants,
+- **Authoring class.** Every tag declares who may author it on a device (`authoring` in `Registry.define`,
+  [events](/guide/events#who-may-author-it-authoring-classes)). `hub` (the default) covers grants,
   revocations and anything that changes authority: a `hub` tag in a device's chain is refused. `device` covers
   observations, request events and acts within the author's own standing (a courier scanning a package assigned
   to them).
 - **Refused outright:** an event that does not re-hash to its id, a non-canonical payload, a missing parent, a
-  `hub` tag, an act whose actor is not the authenticated one, a broken path agreement (a scan whose assignment and
+  `hub` tag (`AuthoringClassRefused`), an act whose actor is not the authenticated one (`AuthorMismatch`), a
+  broken path agreement (a scan whose assignment and
   shift name different couriers). Refused events stay on the device, marked, and are not offered again.
 - **Write authority and standing.** A `device` tag names the one relation that lets a device author it, checked at
   one backlink (`authoring: { device: { relation, at } }`), and every backlink must point inside what the author
@@ -274,7 +276,8 @@ from the access policy (A06). The `Actor` value and authentication that admissio
 | `Verify`: convergence of simulated replicas, order-independence of folds, rules under merge with counterexamples | **0.1** |
 | `Model.make`'s `horizonOnly` warning | **0.1** |
 | The sync protocol, the phone's store, pushing and receiving | 0.2 (SP01, T12–T14, T31) |
-| Admission: authoring classes, author, write relation, standing; quarantine | 0.2 (SEC02, SEC04) |
+| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatch`; sync protocol 6) | 0.2 (I05, built) |
+| Admission: write relation, standing; quarantine | 0.2 (SEC02, SEC04) |
 | Clock-ahead quarantine | 0.2 (TM02), once DR-23 is confirmed |
 | Convergence and rules under merge checked through the real sync path | 0.2 (V11) |
 | Write relations and standing derived from the access policy | 0.4 (A06) |

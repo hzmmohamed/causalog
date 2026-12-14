@@ -9,6 +9,8 @@
 import { EventStore, Filter, InvalidBacklinkTag, PersistedStorageError } from "causalog"
 import type { Actor } from "causalog"
 import {
+	actorPrincipalsOf,
+	authoringOf,
 	checkCanonical,
 	decodePosition,
 	sequenceOf,
@@ -39,6 +41,8 @@ import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, Seale
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import {
 	AuthorizationError,
+	AuthoringClassRefused,
+	AuthorMismatch,
 	type ChainError,
 	type FetchByFilterResult,
 	type FetchAliasesResponse,
@@ -175,11 +179,15 @@ export interface ChainOutcome {
  */
 export interface SyncServerService {
 	/**
-	 * Process one chain: validates it and its external backlinks, stores its
-	 * events. A chain whose events are all held already is admitted again
+	 * Process one chain: validates it, admits its authors (each event's tag of
+	 * authoring class `"device"`, each actor backlink the caller's: I05) and
+	 * its external backlinks, stores its events. A chain whose events are all held already is admitted again
 	 * (storing is idempotent per event).
 	 */
-	readonly processChain: (chain: EventChainType) => Effect.Effect<ChainAdmitted, ChainError>
+	readonly processChain: (
+		chain: EventChainType,
+		caller?: Caller
+	) => Effect.Effect<ChainAdmitted, ChainError>
 
 	/**
 	 * Process multiple chains, handling cross-chain dependencies: chains are
@@ -723,7 +731,39 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	/**
 	 * Process a single chain.
 	 */
-	const processChain = (chain: EventChainType): Effect.Effect<ChainAdmitted, ChainError> =>
+	/**
+	 * Admission's authorship checks (I05), per event, from the hub's registry: a
+	 * tag of authoring class `"hub"` is refused (`AuthoringClassRefused`), and an
+	 * actor backlink that is not the caller's principal of its kind
+	 * (`AuthorMismatch`). A tag the hub does not know is left to the store,
+	 * which refuses it.
+	 */
+	const authorshipRefusal = (
+		chain: EventChainType,
+		principals: Readonly<Record<string, string | undefined>>
+	): AuthorMismatch | AuthoringClassRefused | undefined => {
+		const registry = eventStore.registry
+		for (const event of chain.events) {
+			if (registry.events[event.tag] === undefined) continue
+			if (authoringOf(registry, event.tag) !== "device")
+				return new AuthoringClassRefused({ chainId: chain.chainId, eventId: event.id, tag: event.tag })
+			for (const [key, principal] of actorPrincipalsOf(registry, event.tag)) {
+				const target = event.backlinks[key]
+				if (target === undefined || target === principals[principal]) continue
+				return new AuthorMismatch({
+					chainId: chain.chainId,
+					eventId: event.id,
+					tag: event.tag,
+					backlinkKey: key,
+					principal,
+					targetId: target,
+				})
+			}
+		}
+		return undefined
+	}
+
+	const processChain = (chain: EventChainType, caller?: Caller): Effect.Effect<ChainAdmitted, ChainError> =>
 		Effect.gen(function* () {
 
 			// A resent chain is not refused: its events are content-addressed and
@@ -789,6 +829,13 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					})
 				)
 			}
+
+			// 3b. Admission's authorship checks (I05): each event's tag may be
+			// authored by a device, and its actor backlinks name the caller. After
+			// the hash check, so the ids they name are the content's.
+			// Without a caller, no actor backlink names it: none is admitted.
+			const refusal = authorshipRefusal(chain, caller?.actor.principals ?? {})
+			if (refusal !== undefined) return yield* Effect.fail(refusal)
 
 			// 4. Validate external backlinks
 			yield* validateExternalBacklinks(chain)
@@ -938,7 +985,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 
 				// Admit, then process the chain. A refusal fails this chain
 				// only (and, below, the chains that depend on it).
-				const result = yield* admit(chain).pipe(Effect.andThen(processChain(chain)), Effect.result)
+				const result = yield* admit(chain).pipe(Effect.andThen(processChain(chain, caller)), Effect.result)
 
 				byChain.set(chain.chainId, result)
 				if (result._tag === "Success") {

@@ -27,7 +27,7 @@ import type { KvMigrationStep } from "../Migrations.js"
 
 const registry = Registry.define({
 	Test: {
-		Thing: { payload: { name: S.String }, oneFactPer: ["name"] },
+		Thing: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
 	},
 })
 

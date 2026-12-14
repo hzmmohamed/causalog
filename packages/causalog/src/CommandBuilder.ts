@@ -17,7 +17,7 @@ import * as Actor from "./Actor.js"
 import { readContext } from "./ContextReads.js"
 import { DraftEventChain } from "./DraftEventChain.js"
 import { drawCommandSeed } from "./EventHash.js"
-import { identityOf } from "./EventRegistry.js"
+import { actorPrincipalsOf, identityOf, isWriteOptionalBacklink } from "./EventRegistry.js"
 import { EventStore, EventStoreReader } from "./EventStore.js"
 
 import type {
@@ -86,6 +86,10 @@ export type CommandInfrastructureError = PersistedStorageError | ChainExecutionE
  * - UndeclaredEventEmitted: handler's chain holds a tag the command does not
  *   declare in `emits` (the type level rejects it in `handle`; this
  *   is the runtime backstop)
+ * - ActorBacklinkMismatch: an actor backlink of the handler's chain is not the
+ *   running actor's principal (the handler set it; the type level does not let
+ *   it), or a required one could not be filled (the actor has no principal of
+ *   its kind)
  */
 export type CommandHandlerDefect =
 	| MissingCausalParent
@@ -95,6 +99,7 @@ export type CommandHandlerDefect =
 	| EventNotFoundError
 	| DeprecatedEventEmitted
 	| UndeclaredEventEmitted
+	| ActorBacklinkMismatch
 
 /** One failed requirement: which, the error it refused with, and why. */
 export const RequirementViolation = S.Struct({
@@ -139,6 +144,35 @@ export class UndeclaredEventEmitted extends S.TaggedError<UndeclaredEventEmitted
 		emits: S.Array(S.String),
 	}
 ) {}
+
+/**
+ * An actor backlink of a handler's chain (`Registry.define`'s `actor`) is not
+ * the running actor's principal of its kind: the handler set it to something
+ * else, or the actor has no such principal and the backlink is required. A
+ * defect in the handler or in who runs the command, raised as `Effect.die`
+ * before anything is appended. The pipeline fills actor backlinks; a handler
+ * never sets them.
+ */
+export class ActorBacklinkMismatch extends S.TaggedError<ActorBacklinkMismatch>()(
+	"ActorBacklinkMismatch",
+	{
+		command: S.String,
+		tag: S.String,
+		key: S.String,
+		/** The principal kind the backlink is filled from. */
+		principal: S.String,
+		/** The actor's principal of that kind, when it has one. */
+		expected: S.optional(S.String),
+		/** What the chain held, when it held an id. */
+		actual: S.optional(S.String),
+	}
+) {
+	override get message(): string {
+		return this.expected === undefined
+			? `${this.command}: ${this.tag}.${this.key} is an actor backlink filled from the actor's ${this.principal}, and the running actor has none`
+			: `${this.command}: ${this.tag}.${this.key} is an actor backlink filled from the actor's ${this.principal} (${this.expected}); the handler set it to ${this.actual ?? "something else"}`
+	}
+}
 
 /**
  * What a command returns when it succeeds: the ids of the chain it appended
@@ -619,14 +653,21 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 
 			// 4. Build EventChain from handler, with the streams of its reads
 			yield* Effect.logTrace("Building event chain from handler")
-			const chainBuilder = DraftEventChain.create(eventRegistry)
+			// The actor's principals pre-fill the chain's actor backlinks (I05).
+			const principals = Option.match(yield* Effect.serviceOption(Actor.Any), {
+				onNone: () => ({}),
+				onSome: (actor) => actor.principals,
+			})
+			const chainBuilder = DraftEventChain.create(eventRegistry, { principals })
 
 			const answers: Record<string, unknown> = {}
 			for (const [index, { key }] of runtimeRequirements.entries()) answers[key] = checkedAnswers[index]
-			const { chain: eventChain, reply } = yield* chainHandlerFn(
+			const { chain: handlerChain, reply } = yield* chainHandlerFn(
 				{ payload, reads: queryResults, answers },
 				chainBuilder
 			)
+			// A node composed in from a chain built elsewhere is filled too.
+			const eventChain = handlerChain.withActor(principals)
 
 			// A tag outside `emits` is a handler defect (the handler's
 			// type rejects it; this is the runtime backstop).
@@ -638,6 +679,27 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				return yield* Effect.die(
 					new UndeclaredEventEmitted({ command: name, tags: undeclared, emits: [...declared] })
 				)
+			}
+
+			// An actor backlink is the actor's principal, or a defect (the
+			// handler's type does not let it set one; this is the backstop).
+			for (const node of eventChain.nodes) {
+				for (const [key, principal] of actorPrincipalsOf(eventRegistry, node.tag)) {
+					const expected = (principals as Readonly<Record<string, string | undefined>>)[principal]
+					const actual: unknown = (node.backlinks as Readonly<Record<string, unknown>>)[key]
+					const required = !isWriteOptionalBacklink(eventRegistry.events[node.tag]?.backlinks[key])
+					if (actual === expected && (actual !== undefined || !required)) continue
+					return yield* Effect.die(
+						new ActorBacklinkMismatch({
+							command: name,
+							tag: node.tag,
+							key,
+							principal,
+							...(expected === undefined ? {} : { expected }),
+							...(typeof actual === "string" ? { actual } : {}),
+						})
+					)
+				}
 			}
 
 			yield* Effect.annotateCurrentSpan({

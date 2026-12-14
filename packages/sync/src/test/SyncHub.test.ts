@@ -58,7 +58,7 @@ describe("SyncHub.rpc", () => {
 		Effect.gen(function* () {
 			const hub = yield* Hub
 			const response = yield* hub.handshake(handshakeRequest(libraryRegistry, "phone-1"))
-			expect(response).toMatchObject({ protocolVersion: 5, minimumVersion: 4, aliasVersion: 0 })
+			expect(response).toMatchObject({ protocolVersion: 6, minimumVersion: 5, aliasVersion: 0 })
 		}).pipe(Effect.provide(rpcHub()))
 	)
 

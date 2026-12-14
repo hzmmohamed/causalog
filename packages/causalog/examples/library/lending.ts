@@ -11,10 +11,12 @@ export const lending = {
 		payload: {},
 		backlinks: { book: "BookAdded", member: "MemberRegistered" },
 		oneFactPer: ["book", "member"],
+		authoring: "device",
 	},
 	BookReturned: {
 		payload: {},
 		backlinks: { loan: "BookLoaned" },
 		oneFactPer: ["loan"],
+		authoring: "device",
 	},
 } as const

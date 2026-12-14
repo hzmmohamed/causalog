@@ -3,16 +3,27 @@
  *
  * Imported as a namespace: `Registry.define({ … })`, `Registry.optional("Tag")`,
  * `Registry.fingerprint(registry)`,
- * `Registry.describe(registry)`, `Registry.evolution(previous, next)`.
+ * `Registry.describe(registry)`, `Registry.evolution(previous, next)`,
+ * `Registry.actorBacklinks(registry)`, `Registry.lint(registry)`.
  */
 import { hashCanonical } from "./EventHash.js"
 import {
+	actorPrincipalsOf,
+	authoringOf,
 	backlinkTargets,
 	isOptionalBacklink,
 	isRequiredFromNow,
 	isUnionBacklink,
+	type Authoring as AuthoringClass,
+	type PrincipalKind as Principal,
 	type SealedEventRegistry,
 } from "./EventRegistry.js"
+
+/** Who may author a tag: `"device"` or `"hub"` (the default). */
+export type Authoring = AuthoringClass
+
+/** The kinds of principal an actor backlink is filled from: `account` (the default), `person`, `device`, `service`. */
+export type PrincipalKind = Principal
 
 /**
  * The canonical description of one backlink: its target tags (sorted), whether
@@ -57,6 +68,12 @@ export interface TagDescription {
 	readonly backlinks: Readonly<Record<string, BacklinkDescription>>
 	/** Absent (`null`), or the tags that supersede it, sorted. */
 	readonly deprecation: { readonly supersededBy: ReadonlyArray<string> } | null
+	/**
+	 * `"device"` for a tag a device may author; absent for a `"hub"` tag (the
+	 * default), so the fingerprint of a registry that never says `"device"` is
+	 * what it was before authoring classes existed.
+	 */
+	readonly authoring?: "device"
 }
 
 /** What a registry accepts and writes, by tag: plain data, what {@link fingerprint} hashes. */
@@ -73,7 +90,9 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  *   union and whether it is required — `.addBacklink` keys included — and, for
  *   a `"from-now"` backlink, the revision it is required from;
  * - its deprecation: absent, or the tags that supersede it (sorted). The
- *   reason is prose and is not described.
+ *   reason is prose and is not described;
+ * - its authoring class, when it is `"device"` (a `"hub"` tag, the default,
+ *   has no `authoring` member).
  *
  * Not described: the domain label, the description, path agreements
  * (checked on append, never stored) and backlink migrations (functions).
@@ -93,9 +112,91 @@ export const describe = (registry: SealedEventRegistry): RegistryDescription =>
 					definition.deprecation === undefined
 						? null
 						: { supersededBy: [...definition.deprecation.supersededBy].sort() },
+				...(authoringOf(registry, tag) === "device" ? { authoring: "device" as const } : {}),
 			},
 		])
 	)
+
+/** One actor backlink of a registry: a backlink the command pipeline fills from the running actor. */
+export interface ActorBacklink {
+	readonly tag: string
+	/** The backlink key (named for the role: `openedBy`, `invitedBy`). */
+	readonly key: string
+	/** The actor's principal it is filled from. */
+	readonly principal: PrincipalKind
+	/** The tags it may point at, sorted. */
+	readonly targets: ReadonlyArray<string>
+	/** The tag's authoring class. */
+	readonly authoring: Authoring
+}
+
+/**
+ * Every actor backlink of `registry`, by tag then key (`docs/architecture/authentication.md`
+ * §3.4, I05): what a policy derives "the actor's own acts" from, instead of a
+ * list kept by hand, and what the hub checks against the authenticated caller
+ * (`AuthorMismatch`).
+ */
+export const actorBacklinks = (registry: SealedEventRegistry): ReadonlyArray<ActorBacklink> =>
+	Object.keys(registry.events)
+		.sort()
+		.flatMap((tag) =>
+			actorPrincipalsOf(registry, tag).map(
+				([key, principal]): ActorBacklink => ({
+					tag,
+					key,
+					principal,
+					targets: [...backlinkTargets(registry.events[tag]!.backlinks[key])].sort(),
+					authoring: authoringOf(registry, tag),
+				})
+			)
+		)
+
+/**
+ * A registry warning: legal, but probably not meant. `ActorOnObservation`: an
+ * actor backlink on an observation. Actor backlinks belong on acts ("this
+ * person opened the case"); an observation ("this reading was taken") reaches
+ * its actor by path, and who recorded it is custody, outside the hash
+ * (`docs/architecture/authentication.md` §3.4).
+ */
+export interface RegistryWarning {
+	readonly _tag: "ActorOnObservation"
+	readonly tag: string
+	readonly key: string
+	readonly message: string
+}
+
+/**
+ * The registry's warnings, in tag order. A tag reads as an observation when no
+ * tag backlinks it (a terminal tag), or when it is of authoring class
+ * `"device"` with `"occurrence"` identity (each recording its own event: a
+ * reading, not an act). A warning is not a refusal: `define` accepts the
+ * registry, and a test or a deploy gate decides what to do with it.
+ */
+export const lint = (registry: SealedEventRegistry): ReadonlyArray<RegistryWarning> => {
+	const targeted = new Set(
+		Object.values(registry.events).flatMap((definition) =>
+			Object.values(definition.backlinks).flatMap((backlink) => [...backlinkTargets(backlink)])
+		)
+	)
+	return Object.keys(registry.events)
+		.sort()
+		.flatMap((tag) => {
+			const definition = registry.events[tag]!
+			const terminal = !targeted.has(tag)
+			const reading = authoringOf(registry, tag) === "device" && definition.identity === "occurrence"
+			if (!terminal && !reading) return []
+			return actorPrincipalsOf(registry, tag).map(
+				([key]): RegistryWarning => ({
+					_tag: "ActorOnObservation",
+					tag,
+					key,
+					message: `${tag}.${key} is an actor backlink on what reads as an observation (${
+						terminal ? "no tag backlinks it" : 'a "device" tag with "occurrence" identity'
+					}); actor backlinks belong on acts, and an observation reaches its actor by path`,
+				})
+			)
+		})
+}
 
 /**
  * A stable hash of what a registry accepts and writes, independent of the
@@ -261,6 +362,7 @@ export const evolution = (
 export {
 	define,
 	optional,
+	type ActorDefinition,
 	type BacklinkDefinition,
 	type DomainsDefinition,
 	type EventDefinition,

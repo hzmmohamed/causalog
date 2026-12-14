@@ -23,9 +23,9 @@ import type { ChainOutcome } from "../hub/SyncServer.js"
 
 const registry = Registry.define({
 	Org: {
-		DepotOpened: { payload: { name: S.String }, oneFactPer: ["name"] },
-		DeviceReceived: { payload: { serial: S.String }, oneFactPer: ["serial"] },
-		CourierOnboarded: { payload: { name: S.String }, backlinks: { depot: "DepotOpened" }, oneFactPer: ["name"] },
+		DepotOpened: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
+		DeviceReceived: { payload: { serial: S.String }, oneFactPer: ["serial"], authoring: "device" },
+		CourierOnboarded: { payload: { name: S.String }, backlinks: { depot: "DepotOpened" }, oneFactPer: ["name"], authoring: "device" },
 	},
 }).addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: "from-now" })
 

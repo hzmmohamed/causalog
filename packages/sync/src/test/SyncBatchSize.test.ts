@@ -23,7 +23,7 @@ import { SyncServerLive } from "../hub/SyncServer.js"
 
 const registry = Registry.define({
 	Identity: {
-		PersonHired: { payload: { name: S.String }, oneFactPer: ["name"] },
+		PersonHired: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
 	},
 })
 

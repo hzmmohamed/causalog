@@ -174,6 +174,10 @@ export const ErrorCatalogue = {
 	// command
 	RequirementFailed: expected("command", 409, "The command's requirements refused it; `violations` lists each failed requirement."),
 	UndeclaredEventEmitted: defect("command", "A handler's chain holds a tag its command does not declare in `emits`."),
+	ActorBacklinkMismatch: defect(
+		"command",
+		"An actor backlink of a handler's chain is not the running actor's principal: the handler set it (the pipeline fills it), or the actor has no principal of its kind and the backlink is required (I05).",
+	),
 	ChainExecutionError: expected("command", 400, "A chain node's payload failed to decode or encode, so the chain could not be executed."),
 	ConflictRetryExhausted: expected(
 		"command",
@@ -196,6 +200,18 @@ export const ErrorCatalogue = {
 	BacklinkTagMismatchError: expected("sync", 400, "A submitted chain's backlink names an event of the wrong tag.", {
 		sync: "refused",
 	}),
+	AuthorMismatch: expected(
+		"sync",
+		403,
+		"Admission: a submitted event's actor backlink is not the authenticated caller's principal of its kind (I05; an authentication check, not authorization's `Forbidden`).",
+		{ sync: "refused" },
+	),
+	AuthoringClassRefused: expected(
+		"sync",
+		403,
+		"Admission: a submitted event's tag has authoring class `\"hub\"` (the default) in the hub's registry; only the hub writes it (I05, DR-E).",
+		{ sync: "refused" },
+	),
 	BatchTooLargeError: expected("sync", 413, "A submitted batch is over the server's byte limit; nothing was persisted (split and resend).", {
 		retryable: true,
 		sync: "retry",

@@ -22,14 +22,15 @@ import type { SyncedStoreServices } from "../StoreCapabilities.js"
 
 export const aliasRegistry = Registry.define({
 	Notes: {
-		ProjectOpened: { payload: { name: S.String }, oneFactPer: ["name"] },
-		AuthorJoined: { payload: { name: S.String }, oneFactPer: ["name"] },
+		ProjectOpened: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
+		AuthorJoined: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
 		NoteWritten: {
 			payload: { text: S.String },
 			backlinks: { project: "ProjectOpened", by: Registry.optional("AuthorJoined") },
 			oneFactPer: ["text"],
+			authoring: "device",
 		},
-		NoteCommented: { payload: { text: S.String }, backlinks: { note: "NoteWritten" }, oneFactPer: ["text"] },
+		NoteCommented: { payload: { text: S.String }, backlinks: { note: "NoteWritten" }, oneFactPer: ["text"], authoring: "device" },
 	},
 })
 

@@ -14,6 +14,7 @@ import {
 	encodedBatchBytes,
 	isRetryable,
 	ALIASES_PROTOCOL_VERSION,
+	AUTHORSHIP_PROTOCOL_VERSION,
 	WATERMARK_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
@@ -21,7 +22,7 @@ import {
 	SYNC_MAX_BATCH_BYTES,
 	SYNC_PROTOCOL_HEADER,
 } from "../protocol/SyncProtocol.js"
-import { ProtocolTooNew } from "causalog/internal"
+import { ProtocolTooNew, SyncPersistenceError } from "causalog/internal"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
@@ -94,6 +95,25 @@ export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 					reason: refusalOf(error),
 				})),
 		error,
+	}
+}
+
+/**
+ * A result as a device before version 6 reads it (`docs/spec/sync-protocol.md`
+ * §13): admission's `AuthorMismatch` and `AuthoringClassRefused`, new in
+ * version 6, are a final `SyncPersistenceError` naming them; the verdicts,
+ * whose reason is a free string, are the same.
+ */
+export const beforeAuthorship = (result: ChainResult): ChainResult => {
+	const error = result.error
+	if (error === undefined || (error._tag !== "AuthorMismatch" && error._tag !== "AuthoringClassRefused")) return result
+	return {
+		...result,
+		error: new SyncPersistenceError({
+			chainId: result.chainId,
+			message: `${error._tag}: ${error.tag} ${error.eventId}`,
+			retryable: false,
+		}),
 	}
 }
 
@@ -211,7 +231,8 @@ const handlers = EventSyncRpcs.toLayer(
 						[`${prefix}.failed`]: failed,
 						[`${prefix}.protocol`]: version,
 					})
-					const results = outcomes.map(chainResult)
+					const answered = outcomes.map(chainResult)
+					const results = version < AUTHORSHIP_PROTOCOL_VERSION ? answered.map(beforeAuthorship) : answered
 					if (version < WATERMARK_PROTOCOL_VERSION) return { results, serverTime: yield* DateTime.now }
 					// Read after the batch is stored, so the watermark covers what it can.
 					const { hubInstance, backupSafe } = yield* watermark

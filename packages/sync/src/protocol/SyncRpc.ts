@@ -89,7 +89,7 @@ export class EventSyncRpcs extends RpcGroup.make(
 
 	/**
 	 * Version 1 only (`docs/spec/sync-protocol.md` §8): removed in version 2.
-	 * Declared while version 4 is in the window (its recorded traffic calls
+	 * Declared while version 5 is in the window (its recorded traffic calls
 	 * it); devices are told it ended at version 1.
 	 */
 	Rpc.make("IsProcessed", {

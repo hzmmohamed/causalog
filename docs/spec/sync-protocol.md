@@ -1,13 +1,14 @@
-# Sync protocol, version 5
+# Sync protocol, version 6
 
-**Status:** normative, 2026-12-14 (todos SP01, T12, T44b, RW02 and T51, decisions DR-21, DR-24 and DR-25,
+**Status:** normative, 2026-12-14 (todos SP01, T12, T44b, RW02, T51 and I05, decisions DR-21, DR-24, DR-25 and DR-27,
 `docs/architecture/evolution.md` §3 and §5). Version 1 was the wire as it was when this document was first
 written; version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes
 `IsProcessed` and `DuplicateChainError`; version 3 (T44b, PR132) renames `deviceId` to `origin` (DR-25); version 4
 (RW02, PR141) adds the alias map of the hub's history rewrites: the handshake announces its version (section 4)
 and `FetchAliases` serves it (section 15); version 5 (T51, PR142) adds the hub's backup-safe watermark to
-`Handshake` and `SubmitBatch` answers (section 5.1). A hub answers versions 4 and 5 (section 3); what version 4
-differs in is in section 13. Versions 1 to 3 have left the window; version 1's known defects stay in section 11.
+`Handshake` and `SubmitBatch` answers (section 5.1); version 6 (I05, PR138) adds admission's `AuthorMismatch` and
+`AuthoringClassRefused` chain errors (section 9.2). A hub answers versions 5 and 6 (section 3); what version 5
+differs in is in section 13. Versions 1 to 4 have left the window; version 1's known defects stay in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
 updated for months must either sync or be told to update, never be misread. Until now the wire was defined by
@@ -71,7 +72,7 @@ All messages are JSON (RFC 8259). In the shapes below:
 - The protocol version of this document is **5**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 5 the window is `[4, 5]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 6 the window is `[5, 6]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -92,7 +93,7 @@ Request:
 
 ```json
 {
-  "protocolVersion": 5,
+  "protocolVersion": 6,
   "registry": {
     "fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
     "revisions": { "BookAdded": 0, "BookLoaned": 0, "BookReturned": 0, "MemberRegistered": 0 }
@@ -114,7 +115,7 @@ Response:
 
 ```json
 {
-  "protocolVersion": 5, "minimumVersion": 4, "hubInstance": "0190f3a2-…", "serverTime": "2026-12-14T10:00:00.000Z",
+  "protocolVersion": 6, "minimumVersion": 5, "hubInstance": "0190f3a2-…", "serverTime": "2026-12-14T10:00:00.000Z",
   "aliasVersion": 1, "backupSafe": "{\"v\":1,\"kind\":\"seq\",\"seq\":41}"
 }
 ```
@@ -221,7 +222,7 @@ So a result is one of:
 - **not processed now**: no verdicts, and a retryable `error` (`SyncPersistenceError` with `retryable: true`, or
   `PendingDependencyError`); the device sends the chain again.
 
-Hubs of versions 2 to 5 answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
+Hubs of versions 2 to 6 answer `admitted` and `refused` only; `quarantined` is reserved for admission checks (SEC02) and
 devices must read it (the event is not synced and not refused: keep it, do not resend it).
 
 **What the hub does**, per batch:
@@ -239,7 +240,12 @@ devices must read it (the event is not synced and not refused: keep it, do not r
    `retryAfterMs: 0`; otherwise the hub's admission may refuse it (`AuthorizationError`: in 0.2, a backlink to a held event outside the
    caller's standing as of the device's last acknowledged position, SEC04); the chain must
    be internally valid (backlinks only to earlier events, canonical strings, `event-id.md` §6) and every event
-   must re-hash to its `id` (`ChainValidationError`); every backlink leaving the chain must name an event the hub
+   must re-hash to its `id` (`ChainValidationError`); **admission's authorship checks** (version 6, I05), per
+   event, from the hub's registry: an event whose tag is of authoring class `"hub"` (the default; only the hub
+   writes it) is refused with `AuthoringClassRefused`, and an event whose actor backlink (`Registry.define`'s
+   `actor`) is not the authenticated caller's principal of its kind with `AuthorMismatch` (authentication's "who
+   recorded it", not authorization; a tag the hub does not know is left to the store, which refuses it); every
+   backlink leaving the chain must name an event the hub
    holds (`MissingParentError`) of a tag the backlink allows (`BacklinkTagMismatchError`); then the events are
    stored and the chain is acknowledged. A failure to read or write the hub's store (including while checking a
    backlink, and when reading the store's position after the events are stored) is a retryable
@@ -318,8 +324,8 @@ An empty `filters`, a cursor that is not one of this hub's positions, or a faili
 
 Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. Version 1 has
 left the window, so a hub answers every `IsProcessed` request it lets through with `ProtocolTooNew { maximum: 1 }`
-(the RPC ended at version 1). The RPC stays declared while version 4 is in the window (version 4's recorded
-traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 4
+(the RPC ended at version 1). The RPC stays declared while version 5 is in the window (version 5's recorded
+traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 5
 leaves.
 
 ## 9. Errors
@@ -355,6 +361,8 @@ depend on it.
 | `PendingDependencyError` | `chainId`, `dependsOnChainId`, `retryAfterMs: number` | the chain depends on a chain of the batch that failed (`retryAfterMs: 0`) or was not yet stored | yes |
 | `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed: retryable when the hub's store failed (a read or a write), final when the event itself is wrong (its tag unknown here, say) | as `retryable` says |
 | `AuthorizationError` | `reason: string`, `metadata?: object` | admission refused this chain; `metadata.refusal`, when present, names the admission refusal (`DeprecatedTagFromCurrentDevice`, section 4), and the chain's refused verdicts carry it as their `reason` | no |
+| `AuthorMismatch` | `chainId`, `eventId`, `tag: string`, `backlinkKey: string`, `principal: string`, `targetId?` | admission (version 6): the event's actor backlink `backlinkKey` names `targetId`, which is not the authenticated caller's `principal` (`account`, `person`, `device` or `service`); an authentication check, not authorization | no |
+| `AuthoringClassRefused` | `chainId`, `eventId`, `tag: string` | admission (version 6): the event's tag is of authoring class `"hub"` in the hub's registry (the default), so no device may submit it | no |
 | `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |
 
 `DuplicateChainError` was version 1's and is gone. `ChainTooLargeError { chainId, bytes, maxBytes }` is the
@@ -379,7 +387,7 @@ new version's sessions beside the old
 ## 11. Known defects of version 1
 
 Written down so that the version that fixes each is visible in the history. D1, D2 and D3 are fixed in version
-2. Version 1 left the window with version 3: a hub refuses it with `ProtocolTooOld`.
+2. Version 1 left the window with version 3: a hub refuses it with `ProtocolTooOld`, as every version below the window.
 
 - **D1. Results are not paired with chains by position.** `results` is in the hub's processing order (dependency
   order, section 5), while today's device client (`pushOnce`) pairs `results[i]` with the i-th chain it sent. A
@@ -404,20 +412,21 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 3 | 2026-12-13 | PR132 (T44b) | `deviceId` renamed `origin`, in `SubmitBatch`'s request and in each chain (DR-25); version 1 leaves the window, with `DuplicateChainError`, version 1's `SubmitBatch` answer and `IsProcessed`'s answers (`IsProcessed` is refused with `ProtocolTooNew { maximum: 1 }` while version 2 is in the window). The sync code moves to `@causalog/sync` |
 | 4 | 2026-12-13 | PR141 (RW02) | The alias map of the hub's history rewrites (DR-24): `Handshake`'s answer carries `aliasVersion`, and `FetchAliases` serves the rewrites after a device's version (section 15); version 2 leaves the window, with its `SubmitBatch` adapter (`deviceId`); `IsProcessed` stays declared while version 3 is in the window |
 | 5 | 2026-12-14 | PR142 (T51) | The backup-safe watermark: `Handshake` answers `backupSafe`; `SubmitBatch` answers `hubInstance` and `backupSafe` (section 5.1); `hubInstance` is the hub store's instance id by default, so a restore changes it. Version 3 leaves the window; `IsProcessed` stays declared while version 4 is in it |
+| 6 | 2026-12-14 | PR138 (I05) | `AuthorMismatch` and `AuthoringClassRefused` join the chain errors (section 9.2): admission refuses an event whose actor backlink is not the caller, or whose tag is of authoring class `"hub"` (section 5). Version 4 leaves the window; `IsProcessed` stays declared while version 5 is in it |
 
-## 13. Version 4, as a version 5 hub answers it
+## 13. Version 5, as a version 6 hub answers it
 
-A hub of version 5 answers a request whose version is 4 (header, or handshake body) as version 4 says; its
+A hub of version 6 answers a request whose version is 5 (header, or handshake body) as version 5 says; its
 processing is the same.
 
-- **`Handshake`** answers without `backupSafe`, and **`SubmitBatch`** without `hubInstance` and `backupSafe`: a
-  version 4 device learns no watermark, so a device of this library on version 4 deletes no synced event (it never
-  has one below a watermark). `hubInstance` in the handshake is the hub store's instance id, as in version 5
-  (version 4 left its value to the host).
+- **`SubmitBatch`**: the request is the same in both versions. In the answer, a chain refused with
+  `AuthorMismatch` or `AuthoringClassRefused` (version 6's) carries a final `SyncPersistenceError`
+  (`retryable: false`, its `message` naming the error) instead, which a version 5 device can decode; its verdicts
+  are the same in both versions (every event `refused`, the `reason` the version 6 error's `_tag`).
 - **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }` (section 8).
-- **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
+- **`Handshake`**, **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
 
-Version 3 left the window with version 5: a hub refuses it with `ProtocolTooOld { minimum: 4 }`.
+Version 4 left the window with version 6: a hub refuses it with `ProtocolTooOld { minimum: 5 }`.
 
 ## 14. Hosts
 
