@@ -28,10 +28,11 @@ import {
 	isCold,
 	isFresh,
 	makeMemoryStreamStateStore,
+	recordedCounts,
 	scopeConvergedAt,
 	StreamStateStore,
 } from "../device/StreamState.js"
-import { makeReplicator } from "../device/Replicator.js"
+import { makeReplicator, Replicator, ReplicatorLive } from "../device/Replicator.js"
 import { Hub, HubUnreachable } from "../../../causalog/src/SyncPorts.js"
 import { inProcess } from "./hubInProcess.js"
 import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
@@ -456,6 +457,50 @@ describe("convergence", () => {
 			expect(outcome.thirdFrom).toBeUndefined()
 			expect(outcome.third.fetched).toBe(0)
 			expect(outcome.third.seedsSeen).toBe(TERMINALS)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a completed run leaves a watermark and a run record; a probe that finds nothing confirms it", () =>
+		Effect.gen(function* () {
+			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
+			const descriptor = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+				makeLineageEventFilter(registry, "TerminalDocumented", {
+					lineage: { NetworkCreated: [p.network] },
+				}),
+			])({ network: seeded.network })
+
+			const outcome = yield* Effect.gen(function* () {
+				const replicator = yield* Replicator
+				const state = yield* StreamStateStore
+				const stats = yield* replicator.run(descriptor)
+				const afterRun = yield* state.get(descriptor)
+				const changed = yield* replicator.probe(descriptor, recordedCounts(afterRun))
+				const afterProbe = yield* state.get(descriptor)
+				return { stats, afterRun, changed, afterProbe }
+			}).pipe(
+				Effect.provide(
+					ReplicatorLive.pipe(
+						Layer.provideMerge(Layer.effect(StreamStateStore, makeMemoryStreamStateStore)),
+						Layer.provideMerge(Layer.mergeAll(localLayer, sourceLayer))
+					)
+				)
+			)
+
+			// The watermark: the seed's remote count, converged when the run did.
+			expect(recordedCounts(outcome.afterRun)).toEqual({ [deriveSeedKey(descriptor.seeds[0]!)]: 2 })
+			expect(Option.getOrThrow(scopeConvergedAt(outcome.afterRun))).toEqual(outcome.stats.convergedAt)
+			// The run record, since it moved something.
+			expect(outcome.afterRun.runs).toHaveLength(1)
+			expect(outcome.afterRun.runs[0]?.fetched).toBe(outcome.stats.fetched)
+			// A probe that found nothing changed confirms the watermark as of now.
+			expect(outcome.changed).toBe(false)
+			expect(Option.isSome(outcome.afterProbe.lastProbeAt)).toBe(true)
+			expect(
+				DateTime.isGreaterThanOrEqualTo(
+					Option.getOrThrow(scopeConvergedAt(outcome.afterProbe)),
+					outcome.stats.convergedAt
+				)
+			).toBe(true)
 		}).pipe(Effect.scoped)
 	)
 

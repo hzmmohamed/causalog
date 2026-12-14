@@ -326,7 +326,7 @@ Request:
 | Member | Value |
 |---|---|
 | `filters` | an array of `{ "eventTag": <non-empty string>, "payloadPredicate": <a JSON Logic rule, or true>, "tracesTo": { <ancestor tag>: [<event id>, …] } }`; an event matches a filter when it has the tag, its payload satisfies the predicate, and it descends from every listed ancestor |
-| `limit` | the page size; the hub clamps it to 1..100 |
+| `limit` | the page size; the hub clamps it to an integer in 1..100 (a fraction rounds down; `NaN` is 100) |
 | `cursor` | optional: the `nextCursor` of the previous page |
 
 Response:
@@ -336,7 +336,7 @@ Response:
 | `events` | up to `limit` events, as `FetchEvent` returns them, in store order; those the caller may not read are left out |
 | `totalCount` | the number of matching events from the cursor on, before leaving out unreadable ones |
 | `nextCursor` | optional string: the cursor of the next page; absent (or `null`) when this page is the last. Opaque to the device: an encoded store position of this hub |
-| `ancestorIds` | the event ids every event of the page descends from, deduplicated, minus the page's own events; never clamped |
+| `ancestorIds` | the event ids every event of the page descends from, deduplicated, minus the page's own events and those the caller may not read; never clamped |
 
 An empty `filters`, a cursor that is not one of this hub's positions, or a failing read is a
 `PersistedStorageError { message?, cause? }`. Other errors: `ProtocolTooOld`, `ProtocolTooNew`,

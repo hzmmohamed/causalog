@@ -144,35 +144,6 @@ describe("makeKVStreamStateStore", () => {
 		})
 	)
 
-	it.effect("carries a scope-keyed watermark over to its seeds", () =>
-		Effect.gen(function* () {
-			const kv = makeMemoryKV()
-			// What a device holds from before watermarks moved per seed.
-			kv.set(
-				"ges:ss:legacy",
-				JSON.stringify({
-					key: "legacy",
-					lastConvergedAt: "2026-09-21T14:32:00.000Z",
-					remoteCounts: { [deriveSeedKey(A)]: 42 },
-					runs: [],
-				})
-			)
-
-			const store = yield* makeKVStreamStateStore(kv)
-			const state = yield* store.get(scope("renamed", [A, C]))
-
-			// A converged under the old scope, so the new one is stale rather than
-			// cold — which is what lets a device that upgraded offline keep working.
-			expect(recordedCounts(state)).toEqual({ [deriveSeedKey(A)]: 42 })
-			expect(unconfirmedSeeds(state)).toEqual([deriveSeedKey(C)])
-
-			// Rewritten without the legacy fields, so the migration runs once.
-			const rewritten = JSON.parse(Option.getOrThrow(kv.getString("ges:ss:legacy")))
-			expect(rewritten.remoteCounts).toBeUndefined()
-			expect(rewritten.lastConvergedAt).toBeUndefined()
-		})
-	)
-
 	it.effect("the run ring is capped and newest-first", () =>
 		Effect.gen(function* () {
 			const store = yield* makeKVStreamStateStore(makeMemoryKV())

@@ -261,16 +261,30 @@ export type FetchEventRequest = typeof FetchEventRequestSchema.Type
 // FetchByFilter Schemas
 // ============================================================================
 
+/** The most events one `FetchByFilter` page carries. */
+export const FETCH_BY_FILTER_MAX_LIMIT = 100
+
+/**
+ * A `FetchByFilter` page size as the hub serves it: an integer in
+ * 1..{@link FETCH_BY_FILTER_MAX_LIMIT}. A fraction is rounded down, anything
+ * below 1 is 1, anything above the cap (infinity included) is the cap, and a
+ * `NaN` is the cap. The RPC decoder and the hub both apply it, so a caller
+ * that reaches the hub without the decoder (in process) is held to it too.
+ */
+export const clampFetchLimit = (limit: number): number =>
+	Number.isNaN(limit) ? FETCH_BY_FILTER_MAX_LIMIT : Math.min(FETCH_BY_FILTER_MAX_LIMIT, Math.max(1, Math.floor(limit)))
+
 /**
  * Request for a page of the events matching any of `filters`: `limit` is
- * clamped to 1..100 on decode, `cursor` is the previous page's `nextCursor`.
- * The response is `FetchByFilterResponseSchema` (`SyncPorts.ts`).
+ * clamped by {@link clampFetchLimit} on decode, `cursor` is the previous
+ * page's `nextCursor`. The response is `FetchByFilterResponseSchema`
+ * (`SyncPorts.ts`).
  */
 export const FetchByFilterRequestSchema = S.Struct({
 	filters: S.Array(SeedFilterSchema),
 	limit: S.Number.pipe(
 		S.decode({
-			decode: SchemaGetter.transform((n: number) => Math.min(100, Math.max(1, n))),
+			decode: SchemaGetter.transform(clampFetchLimit),
 			encode: SchemaGetter.passthrough(),
 		})
 	),

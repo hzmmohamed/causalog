@@ -51,6 +51,7 @@ import type { EventIdBrand } from "causalog"
 import type { EventChain as EventChainType } from "causalog/internal"
 import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
+import { clampFetchLimit } from "../protocol/SyncProtocol.js"
 import {
 	AuthorizationError,
 	AuthoringClassRefused,
@@ -468,6 +469,20 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			: caller === undefined
 				? Effect.succeed(nodes.map(() => false))
 				: judged.receive(caller.actor, { via, nodes })
+
+	/**
+	 * Of `ids`, the ones the hub holds and the caller may receive, in order.
+	 * What `FetchByFilter` lists as a page's ancestors.
+	 */
+	const readableIds = (
+		caller: Caller | undefined,
+		ids: ReadonlyArray<string>
+	): Effect.Effect<ReadonlySet<string>, PersistedStorageError> =>
+		Effect.gen(function* () {
+			const held = (yield* Effect.forEach(ids, readableNode, { concurrency: 10 })).flatMap(Option.toArray)
+			const readable = yield* receivable(caller, "FetchByFilter", held)
+			return new Set(held.filter((_, i) => readable[i] === true).map((node) => String(node.id)))
+		})
 
 	/**
 	 * The position the device `origin` is judged as of: the last the hub
@@ -1279,9 +1294,11 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				})
 			}
 
+			// The decoder clamps too, but an in-process caller never meets it.
+			const limit = clampFetchLimit(request.limit)
 			const filterTags = request.filters.map((f) => f.eventTag)
 			yield* Effect.logInfo(
-				`[SyncServer] fetchByFilter: tags=[${filterTags.join(", ")}], limit=${request.limit}, cursor=${request.cursor ?? "none"}`
+				`[SyncServer] fetchByFilter: tags=[${filterTags.join(", ")}], limit=${limit}, cursor=${request.cursor ?? "none"}`
 			)
 
 			const filters = request.filters.map((f) => ({
@@ -1330,7 +1347,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				)
 
 			const matched: ReadonlyArray<ServedNode> = yield* stream.pipe(
-				Stream.take(request.limit),
+				Stream.take(limit),
 				Stream.runCollect,
 				Effect.map((chunk) => Array.from(chunk)),
 				Effect.catch((e) =>
@@ -1369,17 +1386,21 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			// a seed is replicated in its own right, so naming it as its own
 			// ancestor would just make the caller subtract it again.
 			const pageIds = new Set(events.map((event) => String(event.id)))
-			const ancestorIds = new Set<string>()
+			const closure = new Set<string>()
 			for (const node of nodes) {
 				for (const id of node.ancestors) {
-					if (!pageIds.has(String(id))) ancestorIds.add(String(id))
+					if (!pageIds.has(String(id))) closure.add(String(id))
 				}
 			}
+			// An ancestor is listed only when the caller may receive it, as the
+			// page's own events are: naming one the gate hides would tell the
+			// caller it exists. Without a gate every event is readable.
+			const ancestorIds = judged === undefined ? closure : yield* readableIds(caller, [...closure])
 
 			const lastEvent = matched[matched.length - 1]
 			const lastSeq = lastEvent === undefined ? undefined : sequenceOf(lastEvent)
 			const nextCursor =
-				matched.length >= request.limit && lastSeq ? sequencePosition(lastSeq) : undefined
+				matched.length >= limit && lastSeq ? sequencePosition(lastSeq) : undefined
 
 			yield* Effect.logInfo(
 				`[SyncServer] fetchByFilter: returning ${events.length}/${totalCount} events, nextCursor=${nextCursor ?? "none"}`
@@ -1405,7 +1426,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				attributes: {
 					"filter.count": request.filters.length,
 					"filter.tags": request.filters.map((f) => f.eventTag).join(","),
-					"request.limit": request.limit,
+					"request.limit": clampFetchLimit(request.limit),
 				},
 			})
 		)

@@ -406,64 +406,6 @@ const encodeScope = S.encodeSync(StreamStateSchema)
 const encodeSeed = S.encodeSync(SeedWatermarkSchema)
 
 /**
- * The watermark as scope records used to carry it, before it moved per seed.
- *
- * Read once, when the store is built, and never written again.
- */
-const parseLegacyWatermark = parseAs(
-	S.Struct({
-		lastConvergedAt: S.DateTimeUtcFromString,
-		remoteCounts: S.Record(S.String, S.Number),
-	})
-)
-
-/**
- * Carry scope-keyed watermarks over to their seeds.
- *
- * A legacy record's `remoteCounts` is already keyed by seed, and its
- * `lastConvergedAt` is when all of them agreed with the remote — exactly a
- * seed watermark apiece. Recovering them here, rather than letting the next
- * successful converge rebuild them, is what lets a device that upgraded while
- * offline keep serving the scopes it already holds instead of failing until it
- * next reaches the hub.
- *
- * Two scopes can share a seed; the later convergence wins, since it is the
- * better watermark and both were true when recorded. The record is rewritten
- * without the legacy fields, so this runs once per record.
- */
-const migrateScopeWatermarks = (kv: StreamStateKV, backend: Backend): void =>
-	Arr.forEach(
-		Arr.filter(kv.getAllKeys(), (k) => k.startsWith(STREAM_STATE_PREFIX)),
-		(k) =>
-			Option.match(Option.flatMap(kv.getString(k), parseLegacyWatermark), {
-				onNone: () => undefined,
-				onSome: ({ lastConvergedAt, remoteCounts }) => {
-					Arr.forEach(Record.toEntries(remoteCounts), ([key, remoteCount]) =>
-						pipe(
-							backend.readSeed(key),
-							// A watermark at least as recent as this one is kept as it is.
-							Option.filter((w) => DateTime.isGreaterThanOrEqualTo(w.convergedAt, lastConvergedAt)),
-							Option.match({
-								onNone: () =>
-									backend.writeSeed(key, {
-										convergedAt: lastConvergedAt,
-										remoteCount,
-									}),
-								onSome: () => undefined,
-							})
-						)
-					)
-					// Decoding drops the legacy fields and encoding does not bring them
-					// back, so the rewrite is what makes this one-time.
-					Option.match(Option.flatMap(kv.getString(k), parseScope), {
-						onNone: () => kv.remove(k),
-						onSome: backend.writeScope,
-					})
-				},
-			})
-	)
-
-/**
  * A durable {@link StreamStateStore} over a key-value store.
  *
  * What persistence buys is narrower than it looks, and worth stating so nobody
@@ -479,8 +421,9 @@ const migrateScopeWatermarks = (kv: StreamStateKV, backend: Backend): void =>
  * about — unlike the event index, nothing here is derived from a scan.
  */
 export const makeKVStreamStateStore = (kv: StreamStateKV) =>
-	Effect.sync((): StreamStateStoreService => {
-		const backend: Backend = {
+	Effect.sync(
+		(): StreamStateStoreService =>
+			serviceOver({
 			readScope: (key) => Option.flatMap(kv.getString(scopeKey(key)), parseScope),
 			writeScope: (state) =>
 				kv.set(scopeKey(state.key as StreamKey), JSON.stringify(encodeScope(state))),
@@ -505,9 +448,5 @@ export const makeKVStreamStateStore = (kv: StreamStateKV) =>
 					),
 					(k) => kv.remove(k)
 				),
-		}
-
-		migrateScopeWatermarks(kv, backend)
-
-		return serviceOver(backend)
-	})
+			})
+	)
