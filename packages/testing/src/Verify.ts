@@ -139,6 +139,12 @@ export interface ModelOptions {
 		readonly schedules?: number
 		readonly steps?: number
 		readonly seed?: number
+		/**
+		 * How the replicas reach each other (`Replicas.ReplicasOptions.transport`):
+		 * `"merge"` (the default) or a transport such as `SyncReplicas.transport()`
+		 * of `@causalog/testing/sync`, each replica a device of one hub.
+		 */
+		readonly transport?: "merge" | Replicas.Transport
 	}
 	/** Seeded walks beyond the exhaustive depth (default 50 walks of up to 8 commands, seed 1). */
 	readonly walks?: {
@@ -586,6 +592,7 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 					...(replicas.schedules === undefined ? {} : { schedules: replicas.schedules }),
 					...(replicas.steps === undefined ? {} : { steps: replicas.steps }),
 					...(replicas.seed === undefined ? {} : { seed: replicas.seed }),
+					...(replicas.transport === undefined ? {} : { transport: replicas.transport }),
 					...(options.commands?.downSets === undefined ? {} : { downSets: options.commands.downSets }),
 				})
 			)
