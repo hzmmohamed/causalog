@@ -331,6 +331,30 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 				expect(old._tag).toBe("PersistedStorageError")
 			})
 		)
+
+		it.effect("clamps a limit of NaN or 1000 to 100, though no decoder clamped it", () =>
+			Effect.gen(function* () {
+				const store = yield* EventStore
+				yield* Effect.forEach(Array.from({ length: 105 }, (_, i) => i), (i) =>
+					store.append(
+						DraftEventChain.create(libraryRegistry).add({
+							tag: "MemberRegistered",
+							payload: { name: `Clamp ${i}` },
+							backlinks: {},
+						})
+					)
+				)
+				const server = yield* SyncServer
+				const filters = [{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }]
+				for (const limit of [Number.NaN, 1000]) {
+					const page = yield* server.fetchByFilter({ filters, limit })
+					expect(page.events).toHaveLength(100)
+					expect(page.nextCursor).toBeDefined()
+				}
+				const fraction = yield* server.fetchByFilter({ filters, limit: 0.5 })
+				expect(fraction.events).toHaveLength(1)
+			})
+		)
 	})
 })
 
@@ -372,6 +396,31 @@ describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 					limit: 10,
 				})
 				expect(page.events).toEqual([])
+			}).pipe(Effect.scoped)
+		)
+
+		it.effect("lists only the ancestors the caller may read", () =>
+			Effect.gen(function* () {
+				const store = yield* EventStore
+				const { ids } = yield* store.append(
+					DraftEventChain.create(libraryRegistry)
+						.add("member", { tag: "MemberRegistered", payload: { name: "Ancestor" }, backlinks: {} })
+						.add("book", { tag: "BookAdded", payload: { title: "Hidden", isbn: "978-0000000001" }, backlinks: {} })
+						.add("loan", (ctx) => ({
+							tag: "BookLoaned",
+							payload: {},
+							backlinks: { book: ctx.refs.book, member: ctx.refs.member },
+						}))
+						.add("returned", (ctx) => ({ tag: "BookReturned", payload: {}, backlinks: { loan: ctx.refs.loan } }))
+				)
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				const page = yield* client.FetchByFilter({
+					filters: [{ eventTag: "BookReturned", payloadPredicate: true, tracesTo: {} }],
+					limit: 10,
+				})
+				expect(page.events.map((event) => event.id)).toEqual([toWireEventId(ids.returned)])
+				// The loan is hidden from this caller, so it is not named as an ancestor either.
+				expect([...page.ancestorIds].sort()).toEqual([toWireEventId(ids.member), toWireEventId(ids.book)].sort())
 			}).pipe(Effect.scoped)
 		)
 	})

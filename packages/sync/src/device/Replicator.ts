@@ -24,11 +24,9 @@
  * @module
  */
 import {
-	Chunk,
 	Context,
 	DateTime,
 	Effect,
-	HashSet,
 	Layer,
 	Option,
 	Schema as S,
@@ -40,7 +38,7 @@ import { Hub, SyncInbox } from "causalog/internal"
 import { StreamStateStore } from "./StreamState.js"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
-import type { FetchByFilterResult, FetchEventResponse, HubService, StreamSeed } from "causalog/internal"
+import type { HubService, StreamSeed } from "causalog/internal"
 
 // ============================================================================
 // Errors
@@ -130,20 +128,6 @@ export type ReplicationError =
 /** Per-seed remote cardinality, keyed by the seed's content address. */
 export type RemoteCounts = Readonly<Record<string, number>>
 
-/**
- * What a run *would* transfer, computed without writing anything.
- *
- * `ancestorIds` is the scope's full ancestor closure, not the missing subset —
- * membership is resolved during the run itself, fused with the fetch, so that
- * a dry run costs no local queries.
- */
-export interface ReplicationPlan {
-	readonly streamKey: StreamKey
-	readonly seedEvents: ReadonlyArray<FetchEventResponse>
-	readonly ancestorIds: ReadonlyArray<string>
-	readonly remoteCounts: RemoteCounts
-}
-
 export interface RunStats {
 	readonly streamKey: StreamKey
 	readonly seedsSeen: number
@@ -185,56 +169,18 @@ const transportFailure =
 					message: String(cause),
 				})
 
-/**
- * Drain one seed to exhaustion, following `nextCursor`.
- *
- * This is why the scope language does not leak the server's page cap: callers
- * that asked for more than 100 previously got silently truncated, because the
- * limit is `Schema.clamp(1, 100)` rather than a validation failure.
- */
-const drainSeed = (
-	streamKey: StreamKey,
-	source: HubService,
-	seed: StreamSeed
-): Effect.Effect<FetchByFilterResult, ReplicationUnavailable | ReplicationDenied> =>
-	Stream.paginate(Option.none<string>(), (cursor: Option.Option<string>) =>
-		source.fetchByFilter([seed], PAGE_SIZE, Option.getOrUndefined(cursor)).pipe(
-			Effect.mapError(transportFailure(streamKey, "resolve")),
-			Effect.map(
-				(page) =>
-					[
-						[page],
-						page.nextCursor === undefined
-							? Option.none<Option.Option<string>>()
-							: Option.some(Option.some(page.nextCursor)),
-					] as const
-			)
-		)
-	).pipe(
-		Stream.runCollect,
-		Effect.map((pages) => {
-			const all = pages
-			return {
-				events: all.flatMap((p) => p.events),
-				// Union across pages. Each page reports the closure of its own rows,
-				// so a scope spanning several pages needs them merged before the
-				// diff — a per-page closure would only ever be missing ancestors,
-				// never wrong, which is the failure mode that shows up later as a
-				// backlink resolving to nothing.
-				ancestorIds: [...new Set(all.flatMap((p) => p.ancestorIds))],
-				// Every page reports the same total; an empty seed reports zero.
-				totalCount: all[0]?.totalCount ?? 0,
-			} satisfies FetchByFilterResult
-		})
-	)
-
 // ============================================================================
 // Replicator
 // ============================================================================
 
 export interface ReplicatorService {
 	/**
-	 * Has the remote grown since the counts recorded at last convergence?
+	 * Has the remote **changed** since the counts recorded at last
+	 * convergence? `true` when any seed's remote count differs from its
+	 * recorded one, in either direction: a count that grew means new events,
+	 * and one that shrank (a hub restored from a backup, a seed whose
+	 * visibility narrowed) means the recorded watermark no longer describes
+	 * the remote. Either way the scope needs a run.
 	 *
 	 * Compares remote to **remote**, never remote to local. The device authors
 	 * its own events matching the same seeds, so local and remote cardinalities
@@ -242,18 +188,17 @@ export interface ReplicatorService {
 	 * monotonicity makes "the remote total is unchanged ⟹ nothing new" hold
 	 * exactly, which is what buys a ~300-byte liveness check.
 	 *
-	 * No recorded counts (cold start) ⟹ stale ⟹ full resolve. Correct fallback,
-	 * no special case.
+	 * No recorded counts (cold start) ⟹ changed ⟹ run, without asking the
+	 * remote. Correct fallback, no special case.
+	 *
+	 * With a {@link StreamStateStore} in context, a probe that asked the remote
+	 * is recorded: unchanged confirms each converged seed's watermark as of now
+	 * (`recordConfirmed`), changed records only that we looked (`recordProbe`).
 	 */
 	readonly probe: (
 		descriptor: ReplicationStreamDescriptor,
 		since: RemoteCounts | undefined
 	) => Effect.Effect<boolean, ReplicationError>
-
-	/** What a run would transfer. Writes nothing. */
-	readonly resolve: (
-		descriptor: ReplicationStreamDescriptor
-	) => Effect.Effect<ReplicationPlan, ReplicationError>
 
 	/**
 	 * Converge the scope: seeds plus their full ancestor closure.
@@ -263,6 +208,11 @@ export interface ReplicatorService {
 	 * seed's cursor is recorded after each one. A run resumes every seed from
 	 * its cursor, so an interrupted run keeps what it moved and a converged
 	 * seed re-reads only its last page plus what is new.
+	 *
+	 * On completion, with a state store, the run is recorded (`recordRun`):
+	 * each seed's watermark (its remote count, converged now) and, when it
+	 * moved anything, a run record. An interrupted or failed run records no
+	 * watermark.
 	 *
 	 * `fromStart` ignores the cursors and pages every seed from the beginning:
 	 * the escape hatch for a remote whose visibility widened behind a cursor
@@ -375,61 +325,13 @@ export const makeReplicator = Effect.gen(function* () {
 			})
 		)
 
-	const resolve = (
-		descriptor: ReplicationStreamDescriptor
-	): Effect.Effect<ReplicationPlan, ReplicationError> =>
-		Effect.gen(function* () {
-			if (isUnfiltered(descriptor)) {
-				return yield* Effect.fail(
-					new ReplicationUnsupported({
-						streamKey: descriptor.key,
-						message:
-							"unfiltered pull is not supported on the RPC substrate — FetchByFilter requires at least one filter",
-					})
-				)
-			}
-
-			const results = yield* Effect.forEach(
-				descriptor.seeds,
-				(seed) => drainSeed(descriptor.key, source, seed),
-				{ concurrency: 3 }
-			)
-
-			// Seeds may overlap (a scope can name the same event twice), so dedup
-			// before anything downstream counts or fetches.
-			const seedEvents = [
-				...new Map(results.flatMap((r) => r.events).map((e) => [e.id as string, e])).values(),
-			]
-			const seedIds = HashSet.fromIterable(seedEvents.map((e) => e.id as string))
-
-			// The closure arrives once per page rather than once per event: the
-			// remote answers "what does this result set descend from" as a property
-			// of the answer, deduplicated. Subtract the seeds themselves, since
-			// they are replicated in their own pass.
-			const ancestorIds = [
-				...HashSet.difference(
-					HashSet.fromIterable(results.flatMap((r) => r.ancestorIds.map((id) => id as string))),
-					seedIds
-				),
-			]
-
-			const remoteCounts = Object.fromEntries(
-				descriptor.seeds.map((seed, i) => [deriveSeedKey(seed), results[i]?.totalCount ?? 0])
-			)
-
-			return {
-				streamKey: descriptor.key,
-				seedEvents,
-				ancestorIds,
-				remoteCounts,
-			} satisfies ReplicationPlan
-		})
-
 	/**
-	 * Where each seed's pull resumes. Optional: without a state store (tests,
-	 * in-process harnesses) every run pages from the beginning, as it always did.
+	 * Where each seed's pull resumes, and where a run, a probe and a confirmed
+	 * watermark are recorded. Optional: without a state store (tests,
+	 * in-process harnesses) every run pages from the beginning and leaves no
+	 * record.
 	 */
-	const cursors = yield* Effect.serviceOption(StreamStateStore)
+	const state = yield* Effect.serviceOption(StreamStateStore)
 
 	interface SeedRun {
 		readonly seedsSeen: number
@@ -459,8 +361,8 @@ export const makeReplicator = Effect.gen(function* () {
 			const seedKey = deriveSeedKey(seed)
 			const resumeFrom = fromStart
 				? Option.none<string>()
-				: Option.isSome(cursors)
-					? yield* cursors.value.readCursor(seedKey)
+				: Option.isSome(state)
+					? yield* state.value.readCursor(seedKey)
 					: Option.none<string>()
 
 			const replicateNew = (ids: ReadonlyArray<string>) =>
@@ -485,8 +387,8 @@ export const makeReplicator = Effect.gen(function* () {
 							const events = yield* replicateNew([...pageIds])
 							// Only a full page moves the cursor: the last page's end is
 							// where the next run picks up what is new.
-							if (page.nextCursor !== undefined && Option.isSome(cursors)) {
-								yield* cursors.value.writeCursor(seedKey, page.nextCursor)
+							if (page.nextCursor !== undefined && Option.isSome(state)) {
+								yield* state.value.writeCursor(seedKey, page.nextCursor)
 							}
 							const all = [...ancestors, ...events]
 							const fetched = all.filter((r) => r._tag === "Fetched").length
@@ -571,6 +473,10 @@ export const makeReplicator = Effect.gen(function* () {
 				convergedAt,
 			}
 
+			// The watermark per seed and, when it moved something, a run record:
+			// what `probe` compares against next time.
+			if (Option.isSome(state)) yield* state.value.recordRun(stats)
+
 			yield* Effect.logDebug(
 				`[Replicator] ${descriptor.toString()} converged — ` +
 					`${stats.fetched} fetched, ${stats.alreadyLocal} already local, ${stats.durationMs}ms`
@@ -592,7 +498,7 @@ export const makeReplicator = Effect.gen(function* () {
 			Effect.onInterrupt(() =>
 				Effect.logWarning(
 					`[Replicator] ${descriptor.toString()} run interrupted before converging — ` +
-						(Option.isSome(cursors)
+						(Option.isSome(state)
 							? "pages inserted so far are kept, and the next run resumes each seed from its cursor"
 							: "no state store in context, so the next run restarts this scope's pagination from the beginning")
 				)
@@ -605,15 +511,33 @@ export const makeReplicator = Effect.gen(function* () {
 	): Effect.Effect<boolean, ReplicationError> =>
 		since === undefined
 			? Effect.succeed(true)
-			: Effect.forEach(
-					descriptor.seeds,
-					(seed) =>
-						source.fetchByFilter([seed], 1).pipe(
-							Effect.mapError(transportFailure(descriptor.key, "probe")),
-							Effect.map((page) => page.totalCount !== (since[deriveSeedKey(seed)] ?? -1))
-						),
-					{ concurrency: 3 }
-				).pipe(Effect.map((grew) => grew.includes(true)))
+			: Effect.gen(function* () {
+					const changed = yield* Effect.forEach(
+						descriptor.seeds,
+						(seed) =>
+							source.fetchByFilter([seed], 1).pipe(
+								Effect.mapError(transportFailure(descriptor.key, "probe")),
+								Effect.map((page) => page.totalCount !== (since[deriveSeedKey(seed)] ?? -1))
+							),
+						{ concurrency: 3 }
+					).pipe(Effect.map((seeds) => seeds.includes(true)))
+					if (Option.isSome(state)) {
+						const at = yield* DateTime.now
+						// Unchanged confirms the seeds' watermarks without a transfer;
+						// changed is only "we looked", and the run that follows records.
+						yield* changed
+							? state.value.recordProbe(descriptor.key, at)
+							: state.value.recordConfirmed(descriptor, at)
+					}
+					return changed
+				})
 
-	return { probe, resolve, run } satisfies ReplicatorService
+	return { probe, run } satisfies ReplicatorService
 })
+
+/**
+ * The {@link Replicator} over the `Hub` and `SyncInbox` in context. A
+ * {@link StreamStateStore} provided with them is where it records its runs,
+ * probes and watermarks; without one it records nothing.
+ */
+export const ReplicatorLive = Layer.effect(Replicator, makeReplicator)

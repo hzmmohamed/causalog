@@ -1314,6 +1314,7 @@ flowchart LR
 
 - **Milestone** 0.2 · **size** M · **depends on** T12 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (second-pass scope note):** One `Hub` client port in place of `Transport`, `Sender`, `Fetcher` and `RemoteSource`; batch-only submit; `SyncRpc.ts` derives its payloads from `SyncProtocol.ts`; push selectors as data
+- **Done in PR134** ([#187](https://github.com/hzmmohamed/causalog/pull/187)): with a `StreamStateStore` in context, `Replicator.run` records each completed run (`recordRun`: the seeds' watermarks and, when it moved something, a run record) and `probe` records itself (`recordConfirmed` when unchanged, `recordProbe` when changed; its doc says "changed"); `ReplicatorLive`. The hub's `fetchByFilter` lists only the ancestors the `receive` gate lets the caller read, and clamps `limit` to an integer in 1..100 itself (`clampFetchLimit`, which the RPC decoder shares). `Replicator.resolve`, `drainSeed`, `ReplicationPlan` and the key-value stream-state store's legacy watermark migration are deleted. The one-declaration part was already done by PR128 and PR132. T14 is done.
 
 #### T27d. Positions and command contexts in the key-value store
 
