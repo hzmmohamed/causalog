@@ -16,6 +16,7 @@ import {
 	ADMISSION_BUDGETS,
 	ADMISSION_PROTOCOL_VERSION,
 	ALIASES_PROTOCOL_VERSION,
+	CLOCK_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
@@ -134,6 +135,15 @@ export const beforeAdmission = (result: ChainResult): ChainResult => {
 	}
 	return result
 }
+
+/**
+ * A result as a device before version 8 reads it (`docs/spec/sync-protocol.md`):
+ * the verdicts without the hub's `flag`, new in version 8.
+ */
+export const beforeClockFlag = (result: ChainResult): ChainResult =>
+	result.verdicts.some((v) => v.flag !== undefined)
+		? { ...result, verdicts: result.verdicts.map(({ flag: _flag, ...verdict }) => verdict) }
+		: result
 
 /** The caller's id for the span's `enduser.id`: its actor's account, when it has one. */
 const callerId = (actor: Actor.Value): string | undefined => actor.principals.account
@@ -265,7 +275,8 @@ const handlers = EventSyncRpcs.toLayer(
 						[`${prefix}.protocol`]: version,
 					})
 					const answered = outcomes.map(chainResult)
-					const results = version < ADMISSION_PROTOCOL_VERSION ? answered.map(beforeAdmission) : answered
+					const flagless = version < CLOCK_PROTOCOL_VERSION ? answered.map(beforeClockFlag) : answered
+					const results = version < ADMISSION_PROTOCOL_VERSION ? flagless.map(beforeAdmission) : flagless
 					// Read after the batch is stored, so the watermark covers what it can.
 					const { hubInstance, backupSafe } = yield* watermark
 					return {

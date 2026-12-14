@@ -43,6 +43,8 @@ const quarantiningHub: Layer.Layer<Hub> = inProcess("phone-d", {
 			}),
 			receive: Admission.receiveAll,
 				backupSafe: backupSafeAtHead,
+				// The test clock starts at 1970: every event here is claimed decades ahead (ClockAhead has its own tests).
+				clockAhead: false,
 		})
 	),
 	Layer.provide(Layer.fresh(Memory.layer(quarantineRegistry)))

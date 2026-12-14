@@ -357,12 +357,16 @@ export type FetchAliasesResponse = typeof FetchAliasesResponseSchema.Type
 /**
  * What the hub did with one event of a pushed chain: `admitted` (stored),
  * `quarantined` (held apart, not served; stored by a later version of the hub)
- * or `refused` (not stored), with an optional reason.
+ * or `refused` (not stored), with an optional reason. An admitted event may
+ * carry a `flag` (protocol version 8): `"older than last sync"` when its
+ * claimed time is older than the device's last acknowledged sync
+ * (`docs/architecture/threat-model.md` §5).
  */
 export const EventVerdictSchema = S.Struct({
 	eventId: EventIdSchema,
 	verdict: S.Literals(["admitted", "quarantined", "refused"]),
 	reason: S.optional(S.String),
+	flag: S.optional(S.String),
 }).annotate({
 	identifier: "EventVerdict",
 	title: "Event Verdict",
@@ -724,21 +728,25 @@ export type ReplicationResult =
 	| { readonly _tag: "Fetched"; readonly event: FetchEventResponse }
 	| { readonly _tag: "AlreadyExists"; readonly event: FetchEventResponse }
 
-/** One reason the hub gave for refusing or quarantining a tag's events, with how many. */
+/**
+ * One reason the hub gave for refusing or quarantining a tag's events, or one
+ * flag it put on admitted ones (`Flagged`: uploaded all the same, such as
+ * `"older than last sync"`), with how many.
+ */
 export interface VerdictReason {
-	readonly outcome: "Refused" | "Quarantined"
+	readonly outcome: "Refused" | "Quarantined" | "Flagged"
 	readonly reason: string
 	readonly count: number
 }
 
 /**
- * The per-tag {@link VerdictReason}s of `verdicts` (one per refused or
- * quarantined event), sorted by outcome then reason: the one ordering every
+ * The per-tag {@link VerdictReason}s of `verdicts` (one per refused,
+ * quarantined or flagged event), sorted by outcome then reason: the one ordering every
  * store reports.
  */
 export const verdictReasons = (
 	verdicts: Iterable<{
-		readonly outcome: "Refused" | "Quarantined"
+		readonly outcome: "Refused" | "Quarantined" | "Flagged"
 		readonly reason: string
 		/** How many events this entry stands for; 1 when absent. */
 		readonly count?: number
@@ -781,8 +789,9 @@ export interface LocalTagStats {
 	 */
 	readonly quarantined: number
 	/**
-	 * Why the tag's refused and quarantined events were, one entry per
-	 * outcome and reason with its count, sorted by outcome then reason.
+	 * Why the tag's refused and quarantined events were, and the flags the hub
+	 * put on its uploaded ones (`Flagged`), one entry per outcome and reason
+	 * with its count, sorted by outcome then reason.
 	 */
 	readonly reasons: ReadonlyArray<VerdictReason>
 	/** Arrived from another store — never this device's to upload. */
@@ -812,13 +821,17 @@ export interface LocalTagStats {
  * - `Quarantined`: held apart by the hub, for `reason`, until an authorized
  *   hub command decides (DR-26).
  *
+ * A `Synced` outcome may carry the hub's `flag` on the events (`"older than
+ * last sync"`): they are uploaded all the same, and `syncProgress` counts them
+ * under `reasons` as `Flagged`.
+ *
  * Refused and quarantined events leave the pending events too, so they are
  * never offered again; they stay stored here, marked (sync deletes nothing),
  * and `syncProgress` counts them with their reasons. A retryable answer is no
  * outcome: nothing is recorded and the events stay pending.
  */
 export type SyncOutcome =
-	| { readonly _tag: "Synced"; readonly token?: HubCommitToken | undefined }
+	| { readonly _tag: "Synced"; readonly token?: HubCommitToken | undefined; readonly flag?: string | undefined }
 	| { readonly _tag: "Refused"; readonly reason: string }
 	| { readonly _tag: "Quarantined"; readonly reason: string }
 

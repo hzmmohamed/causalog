@@ -231,7 +231,8 @@ const retryAfterOf = (error: SyncError): number | undefined =>
 
 /**
  * What a reply records. The hub's per-event verdicts decide: `admitted`
- * events are `Synced` with the chain's token, `refused` and `quarantined`
+ * events are `Synced` with the chain's token (and the hub's flag on them, when
+ * it gave one), `refused` and `quarantined`
  * ones are recorded with their reason (the verdict's own, else the chain
  * error's tag). A chain-level error with no verdicts is retryable (the events
  * are neither admitted nor refused: nothing is recorded, they are sent again)
@@ -269,12 +270,12 @@ const outcomesOf = (chain: EventChain, reply: ChainReply | undefined): ChainOutc
 	for (const v of reply.verdicts) {
 		const outcome: SyncOutcome =
 			v.verdict === "admitted"
-				? { _tag: "Synced", token: reply.token }
+				? { _tag: "Synced", token: reply.token, ...(v.flag === undefined ? {} : { flag: v.flag }) }
 				: { _tag: v.verdict === "refused" ? "Refused" : "Quarantined", reason: v.reason ?? fallback }
 		if (v.verdict === "admitted") acked += 1
 		else if (v.verdict === "refused") refused += 1
 		else quarantined += 1
-		const key = outcome._tag === "Synced" ? "Synced" : `${outcome._tag}\u0000${outcome.reason}`
+		const key = outcome._tag === "Synced" ? `Synced\u0000${outcome.flag ?? ""}` : `${outcome._tag}\u0000${outcome.reason}`
 		const group = groups.get(key) ?? { ids: [], outcome }
 		group.ids.push(String(v.eventId))
 		groups.set(key, group)

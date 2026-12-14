@@ -82,6 +82,8 @@ const hub = (published: ReadonlyArray<Registry.RegistryDescription> = [Registry.
 			admit: Admission.make<Actor.Value>(hubRegistry, { standing: () => Effect.succeed(Admission.everything), published }),
 			receive: Admission.receiveAll,
 			backupSafe: backupSafeAtHead,
+			// The test clock starts at 1970: every event here is claimed decades ahead (ClockAhead has its own tests).
+			clockAhead: false,
 		})
 	).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(hubRegistry))))
 

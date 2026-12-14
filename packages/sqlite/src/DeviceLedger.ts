@@ -6,7 +6,7 @@ import { PersistedStorageError } from "causalog"
 import { Position } from "causalog/store"
 import { LEDGER_ORIGIN_POSITION } from "causalog/internal"
 import type { DeviceLedger, DeviceRecord, DeviceRegistry } from "causalog/internal"
-import { Effect, Option } from "effect"
+import { Clock, Effect, Option } from "effect"
 import type * as SqlClient from "effect/sql/SqlClient"
 
 /** The ledger's table of a store whose events are in `table`. */
@@ -61,27 +61,31 @@ export const makeDeviceLedger = (sql: SqlClient.SqlClient, table: string): Devic
 				Effect.mapError(storageError(`reading device ${origin} from the ledger`))
 			),
 		// Never backwards: the update only applies to a lower recorded sequence.
+		// Times are the hub's `Clock` (its recorded time), never the host's `Date`.
 		acknowledge: (origin, { sequence, position }) =>
-			sql`
-				INSERT INTO ${sql(devices)} (origin, sequence, position, acknowledged_at)
-				VALUES (${origin}, ${sequence}, ${position}, ${Date.now()})
-				ON CONFLICT (origin) DO UPDATE
-				SET sequence = excluded.sequence, position = excluded.position, acknowledged_at = excluded.acknowledged_at
-				WHERE ${sql(devices)}.sequence < excluded.sequence
-			`.pipe(Effect.asVoid, Effect.mapError(storageError(`acknowledging device ${origin}`))),
+			Effect.flatMap(Clock.currentTimeMillis, (now) =>
+				sql`
+					INSERT INTO ${sql(devices)} (origin, sequence, position, acknowledged_at)
+					VALUES (${origin}, ${sequence}, ${position}, ${now})
+					ON CONFLICT (origin) DO UPDATE
+					SET sequence = excluded.sequence, position = excluded.position, acknowledged_at = excluded.acknowledged_at
+					WHERE ${sql(devices)}.sequence < excluded.sequence
+				`.pipe(Effect.asVoid, Effect.mapError(storageError(`acknowledging device ${origin}`)))),
 		present: (origin, registry) =>
-			sql`
-				INSERT INTO ${sql(devices)} (origin, sequence, position, presented, acknowledged_at)
-				VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${JSON.stringify(registry)}, ${Date.now()})
-				ON CONFLICT (origin) DO UPDATE SET presented = excluded.presented
-			`.pipe(Effect.asVoid, Effect.mapError(storageError(`keeping device ${origin}'s presented registry`))),
+			Effect.flatMap(Clock.currentTimeMillis, (now) =>
+				sql`
+					INSERT INTO ${sql(devices)} (origin, sequence, position, presented, acknowledged_at)
+					VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${JSON.stringify(registry)}, ${now})
+					ON CONFLICT (origin) DO UPDATE SET presented = excluded.presented
+				`.pipe(Effect.asVoid, Effect.mapError(storageError(`keeping device ${origin}'s presented registry`)))),
 		record: (origin, registry, seenAt) =>
-			sql`
-				INSERT INTO ${sql(devices)} (origin, sequence, position, fingerprint, revisions, seen_at, acknowledged_at)
-				VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${registry.fingerprint}, ${JSON.stringify(registry.revisions)}, ${seenAt}, ${Date.now()})
-				ON CONFLICT (origin) DO UPDATE
-				SET fingerprint = excluded.fingerprint, revisions = excluded.revisions, seen_at = excluded.seen_at
-			`.pipe(Effect.asVoid, Effect.mapError(storageError(`recording device ${origin}'s registry`))),
+			Effect.flatMap(Clock.currentTimeMillis, (now) =>
+				sql`
+					INSERT INTO ${sql(devices)} (origin, sequence, position, fingerprint, revisions, seen_at, acknowledged_at)
+					VALUES (${origin}, 0, ${LEDGER_ORIGIN_POSITION}, ${registry.fingerprint}, ${JSON.stringify(registry.revisions)}, ${seenAt}, ${now})
+					ON CONFLICT (origin) DO UPDATE
+					SET fingerprint = excluded.fingerprint, revisions = excluded.revisions, seen_at = excluded.seen_at
+				`.pipe(Effect.asVoid, Effect.mapError(storageError(`recording device ${origin}'s registry`)))),
 		seenSince: (since) =>
 			sql<DeviceRow>`
 				SELECT origin, sequence, position, fingerprint, revisions, seen_at, presented, acknowledged_at

@@ -432,6 +432,35 @@ export const describePendingChainsContract = (subject: ConformanceStore) =>
 		)
 
 		it.effect.skipIf(!subject.capabilities.syncStatus)(
+			"sync progress counts the hub's flags on uploaded events (TM02); a flag is no verdict",
+			() =>
+				run(
+					Effect.gen(function* () {
+						const queue = yield* SyncQueue
+						const a = yield* appendRoot("a")
+						const b = yield* appendRoot("b")
+						const c = yield* appendRoot("c")
+						const d = yield* appendRoot("d")
+						yield* queue.recordSyncOutcome([d], { _tag: "Refused", reason: "no" })
+						// Synced with the hub's flag: uploaded all the same, and the flag outranks the refusal too.
+						yield* queue.recordSyncOutcome([a, b, d], { _tag: "Synced", flag: "older than last sync" })
+						yield* queue.recordSyncOutcome([c], { _tag: "Synced" })
+						// A later verdict leaves a flagged event as it is.
+						yield* queue.recordSyncOutcome([a], { _tag: "Quarantined", reason: "late" })
+						expect(yield* verdictCounts).toEqual({
+							Root: {
+								pending: 0,
+								refused: 0,
+								quarantined: 0,
+								reasons: [{ outcome: "Flagged", reason: "older than last sync", count: 3 }],
+							},
+						})
+						expect(yield* chains()).toEqual([])
+					})
+				)
+		)
+
+		it.effect.skipIf(!subject.capabilities.syncStatus)(
 			"Synced outranks a verdict; a verdict never undoes Synced",
 			() =>
 				run(

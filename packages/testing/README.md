@@ -17,7 +17,11 @@ What a store needs to prove itself, and what an application's tests can reuse:
 - **The laws over sync**, from `@causalog/testing/sync` (needs `@causalog/sync`, an optional peer):
   `SyncLaws.evolutionAcrossReplicas(before, after, { hub, device }, plans)`, a device on registry revision n
   and a hub on n + 1 syncing both ways through `@causalog/sync`, every event kept on both, and the device
-  decoding what it kept once its storage is opened under n + 1 (`docs/architecture/evolution.md` §2).
+  decoding what it kept once its storage is opened under n + 1 (`docs/architecture/evolution.md` §2);
+  `SyncLaws.skewedClocks({ hub, device }, writes)`, three devices (a correct clock, one 10 minutes fast,
+  one a day slow) writing through a hub with the test clock: none refused, every event eventually admitted,
+  no admitted event claimed past the hub's `ClockAhead` window, and the fold by `(occurredAt, id)` as with
+  correct clocks (`docs/architecture/threat-model.md` §5).
 - **`Verify.model(model, options)`**: every law over one model in one call (the rules on one store, the
   queries' order-independence, the store laws on each store, the rules under merge, seeded walks), with
   the report: *By construction*, *Checked*, *Under merge*, *Reached*, *Sampled*, *Left out*, *Assumed*,

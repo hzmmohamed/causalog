@@ -25,7 +25,7 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 7
+export const PROTOCOL_VERSION = 8
 
 /**
  * The protocol version that added the alias map (RW02, PR141): the hub
@@ -59,10 +59,17 @@ export const AUTHORSHIP_PROTOCOL_VERSION = 6
 export const ADMISSION_PROTOCOL_VERSION = 7
 
 /**
+ * The protocol version that added the hub's flag on an admitted event (TM02,
+ * PR146): `SubmitBatch`'s verdicts may carry `flag: "older than last sync"`.
+ * An older device gets the verdicts without it.
+ */
+export const CLOCK_PROTOCOL_VERSION = 8
+
+/**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 6
+export const MINIMUM_PROTOCOL_VERSION = 7
 
 /**
  * The request header that carries the protocol version on every RPC but

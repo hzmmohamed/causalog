@@ -31,13 +31,14 @@ import {
 	makeLineageEventFilter,
 	sequencePosition,
 } from "causalog/store"
-import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect"
+import { Context, DateTime, Duration, Effect, Option, Result, Layer, Stream } from "effect"
 
 import { internalIds, validateInternal } from "../protocol/WireChain.js"
 
 import {
 	admitted,
 	answered,
+	CLOCK_AHEAD,
 	chainOverBudget,
 	defaultBudgets,
 	judge,
@@ -45,6 +46,7 @@ import {
 	quarantined,
 	refused,
 } from "./Admission.js"
+import { releaseDue } from "./Quarantine.js"
 import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
 import type {
 	Admission,
@@ -115,7 +117,37 @@ export interface HubOptions<App = unknown> {
 	 * head itself (a hub with no backups to restore, as in tests).
 	 */
 	readonly backupSafe: BackupSafe
+	/**
+	 * How far ahead of the hub's clock an event's claimed time (`occurredAt`)
+	 * may be before admission quarantines it (`ClockAhead`, TM02,
+	 * `docs/architecture/threat-model.md` §5); `false` turns the check off.
+	 * Default 5 minutes. A quarantined event is released into the log once the
+	 * hub's clock passes its claimed time ({@link ClockAheadOption}).
+	 */
+	readonly clockAhead?: ClockAheadOption
 }
+
+/**
+ * The `clockAhead` option of a hub: the window an event's claimed time may run
+ * ahead of the hub's clock (default 5 minutes), or `false` for none. Never a
+ * refusal: `occurredAt` is in the id, so a refused event could never be sent
+ * again with a corrected time. Held `ClockAhead` events are released (as
+ * `Quarantine.accept` does) at the start of each `SubmitBatch` once the hub's
+ * clock has passed their claimed time, or by `Quarantine.releaseDue` from a
+ * fiber of the host's.
+ */
+export type ClockAheadOption = Duration.Input | false
+
+/** DR-23's window: 5 minutes. */
+export const DEFAULT_CLOCK_AHEAD: Duration.Duration = Duration.minutes(5)
+
+/**
+ * The flag an admitted event's verdict carries when its claimed time is older
+ * than the device's last acknowledged sync (`docs/architecture/threat-model.md`
+ * §5): admitted all the same (devices are offline for days), shown in the
+ * device's `syncProgress`.
+ */
+export const OLDER_THAN_LAST_SYNC = "older than last sync"
 
 /**
  * How a hub declares its backup-safe watermark: from the store's head (an
@@ -152,6 +184,8 @@ const sequenceOfPosition = (position: Position): number => {
  */
 export interface TrustedHubOptions {
 	readonly backupSafe: BackupSafe
+	/** As {@link HubOptions}' `clockAhead`: default 5 minutes, `false` for none. */
+	readonly clockAhead?: ClockAheadOption
 }
 
 /**
@@ -454,12 +488,13 @@ const refusedEventId = (
 	)?.id ?? refusal.targetId
 
 /** An event's verdict as the wire carries it (`EventVerdict`). */
-const eventVerdict = (eventId: string, judged: Verdict): EventVerdict => {
+const eventVerdict = (eventId: string, judged: Verdict, flag?: string): EventVerdict => {
 	const verdict = answered(judged)
 	return {
-	eventId: EventIdSchema.make(eventId),
-	verdict: verdict._tag === "Admitted" ? "admitted" : verdict._tag === "Quarantined" ? "quarantined" : "refused",
-	...(verdict._tag === "Admitted" ? {} : { reason: verdict.reason }),
+		eventId: EventIdSchema.make(eventId),
+		verdict: verdict._tag === "Admitted" ? "admitted" : verdict._tag === "Quarantined" ? "quarantined" : "refused",
+		...(verdict._tag === "Admitted" ? {} : { reason: verdict.reason }),
+		...(verdict._tag === "Admitted" && flag !== undefined ? { flag } : {}),
 	}
 }
 
@@ -492,7 +527,8 @@ type ServedNode = EncodedEventNode
 
 /**
  * Create the SyncServer service. Without `options` the hub admits by
- * structure only and serves every event to every caller.
+ * structure only (no `ClockAhead` either) and serves every event to every
+ * caller.
  */
 export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(function* () {
 	const backupSafeOption = options?.backupSafe
@@ -506,6 +542,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	// The registry builds a device's recorded fingerprint is looked up in (rule 4).
 	const known = knownBuilds(eventStore.registry, judged?.admit.published)
 	const aliasTable = yield* AliasTable
+	// The `ClockAhead` window, in milliseconds; none when the check is off, and
+	// on a hub built without options (`SyncServerLive`: structure only).
+	const clockAheadMillis =
+		options === undefined || options.clockAhead === false
+			? undefined
+			: Duration.toMillis(Duration.fromInputUnsafe(options?.clockAhead ?? DEFAULT_CLOCK_AHEAD))
 
 	/**
 	 * Of the events about to be served, which the caller may receive. With
@@ -739,6 +781,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					const where = yield* whereHeld(targetId)
 					if (where === "quarantine") {
 						const held = yield* quarantine.get(targetId)
+						// A parent the clock alone holds is not followed (`clockHold` holds the event after its checks).
+						if (Option.isSome(held) && held.value.reason === CLOCK_AHEAD) continue
 						const masked = Option.isSome(held) && outsideStanding(held.value.reason) !== undefined
 						return masked
 							? {
@@ -887,6 +931,46 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 						)
 			})
 
+	/**
+	 * `ClockAhead` (TM02, `docs/architecture/threat-model.md` §5), run by
+	 * `judge` on every event its checks admitted: an event claimed more than
+	 * the window ahead of the hub's clock is quarantined, never refused (unless
+	 * the log holds it already: accepted early by a hub command), and so is one
+	 * that backlinks an event held for it in an earlier submission.
+	 */
+	const clockHold: Check<unknown> | undefined =
+		clockAheadMillis === undefined
+			? undefined
+			: (event, context) =>
+					Effect.gen(function* () {
+						const now = DateTime.toEpochMillis(yield* DateTime.now)
+						if (DateTime.toEpochMillis(event.occurredAt) > now + clockAheadMillis) {
+							return Option.isNone(yield* heldTag(event.id)) ? quarantined(CLOCK_AHEAD) : undefined
+						}
+						for (const targetId of Object.values(event.backlinks)) {
+							if (context.submitted.has(targetId)) continue
+							const held = yield* quarantine.get(targetId)
+							if (Option.isSome(held) && held.value.reason === CLOCK_AHEAD) return quarantined(CLOCK_AHEAD)
+						}
+						return undefined
+					})
+
+	/**
+	 * Accepts the events held for `ClockAhead` whose claimed time the hub's
+	 * clock has passed (`Quarantine.releaseDue`), before a batch is judged. A
+	 * failure is logged: the events stay held until the next pass.
+	 */
+	const releaseClockAhead: Effect.Effect<void> =
+		clockAheadMillis === undefined
+			? Effect.void
+			: releaseDue().pipe(
+					Effect.provideService(QuarantineStore, quarantine),
+					Effect.provideService(SyncInbox, inbox),
+					Effect.provideService(Sequenced, sequenced),
+					Effect.catchCause((cause) => Effect.logWarning("causalog hub: releasing ClockAhead events failed", cause)),
+					Effect.asVoid
+				)
+
 	/** The hub's own checks of a chain (with the caller's principals for authorship), before the standing and the application's. */
 	const structuralChecks = (
 		chain: EventChainType,
@@ -952,7 +1036,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const settleChain = (
 		chain: EventChainType,
 		verdicts: ReadonlyArray<Verdict>,
-		origin: string
+		origin: string,
+		lastSyncAt: number | undefined
 	): Effect.Effect<ChainAdmitted, SyncPersistenceError | BacklinkTagMismatchError> =>
 		Effect.gen(function* () {
 			const now = yield* DateTime.now
@@ -1032,7 +1117,17 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				sequence,
 				position: sequencePosition(sequence),
 				persistedAt: now,
-				verdicts: chain.events.map((event, index) => eventVerdict(event.id, verdicts[index] ?? admitted)),
+				verdicts: chain.events.map((event, index) =>
+					eventVerdict(
+						event.id,
+						verdicts[index] ?? admitted,
+						lastSyncAt !== undefined &&
+							event.occurredAt !== undefined &&
+							DateTime.toEpochMillis(event.occurredAt) < lastSyncAt
+							? OLDER_THAN_LAST_SYNC
+							: undefined
+					)
+				),
 				...(refusal?._tag === "Refused" ? { refusal: refusalError(chain, refusal, answers.indexOf(refusal)) } : {}),
 			} satisfies ChainAdmitted
 		}).pipe(
@@ -1094,7 +1189,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		chain: EventChainType,
 		checks: ReadonlyArray<Check<unknown>>,
 		context: CheckContext<unknown>,
-		earlier?: Map<string, Verdict>
+		earlier?: Map<string, Verdict>,
+		lastSyncAt?: number
 	): Effect.Effect<ChainAdmitted, ChainError> =>
 		Effect.gen(function* () {
 			// 1. The chain's own structure: whole-chain.
@@ -1127,7 +1223,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					})
 				),
 				context,
-				earlier
+				earlier,
+				clockHold
 			).pipe(
 				Effect.mapError(
 					(e) =>
@@ -1152,7 +1249,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			}
 
 			// 4. Store the admitted, hold the quarantined.
-			return yield* settleChain(chain, verdicts, context.origin)
+			return yield* settleChain(chain, verdicts, context.origin, lastSyncAt)
 		}).pipe(
 			Effect.withSpan("sync_server.process_chain", {
 				attributes: {
@@ -1227,6 +1324,10 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		Effect.gen(function* () {
 			const { chains } = request
 
+			// The events the hub's clock has caught up with leave the quarantine
+			// first (an empty batch too: a device with nothing to push still syncs).
+			yield* releaseClockAhead
+
 			if (chains.length === 0) {
 				return []
 			}
@@ -1241,6 +1342,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			// The device's record, read once for the batch: what it is judged as
 			// of, and the registry the hub recorded for it.
 			const record = yield* ledger.device(request.origin).pipe(Effect.map(Option.getOrUndefined), Effect.result)
+			// When the hub last acknowledged a position to the device: an admitted
+			// event claimed before it is flagged (`OLDER_THAN_LAST_SYNC`).
+			const lastSyncAt =
+				Result.isSuccess(record) && record.success !== undefined && record.success.sequence > 0
+					? record.success.acknowledgedAt
+					: undefined
 
 			// The verdicts of the chains judged so far: their descendants in later chains follow them.
 			const earlier = new Map<string, Verdict>()
@@ -1252,7 +1359,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 								origin: request.origin,
 								asOf: LEDGER_ORIGIN_POSITION,
 								submitted,
-							}, earlier)
+							}, earlier, lastSyncAt)
 					: caller === undefined
 						? () =>
 								Effect.fail(
@@ -1272,7 +1379,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 													...(judged.admit.checks as ReadonlyArray<Check<unknown>>),
 												],
 												{ actor: caller.actor, origin: request.origin, asOf, submitted },
-												earlier
+												earlier,
+												lastSyncAt
 											)
 									)
 								),

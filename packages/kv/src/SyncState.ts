@@ -25,11 +25,19 @@ import type { EventNode } from "./Layout.js"
  */
 export type SyncState = "received" | "localOnly" | "uploaded" | "refused" | "quarantined" | "blocked" | "pending"
 
-/** A `verdict:<id>` mark's value: what the hub said of the event, and why. */
+/**
+ * A `verdict:<id>` mark's value: what the hub said of the event, and why. On
+ * a synced event, `Flagged`: the hub's flag on it (`"older than last sync"`),
+ * counted under `reasons` and nothing else.
+ */
 export interface Verdict {
-	readonly outcome: "Refused" | "Quarantined"
+	readonly outcome: "Refused" | "Quarantined" | "Flagged"
 	readonly reason: string
 }
+
+/** The refusal or quarantine a mark records, for the pending rules; a flag is none. */
+export const unsyncedVerdict = (verdict: Verdict | undefined): "Refused" | "Quarantined" | null =>
+	verdict === undefined || verdict.outcome === "Flagged" ? null : verdict.outcome
 
 /** What the classification reads beyond the event itself. */
 export interface SyncStateContext {
@@ -53,8 +61,8 @@ export const syncStateOf = (node: EventNode, context: SyncStateContext): SyncSta
 	if (node.isReplicated) return "received"
 	if (context.localOnly.has(node.tag)) return "localOnly"
 	if (node.isSynced) return "uploaded"
-	const verdict = context.verdicts?.get(node.id)
-	if (verdict !== undefined) return verdict.outcome === "Refused" ? "refused" : "quarantined"
+	const verdict = unsyncedVerdict(context.verdicts?.get(node.id))
+	if (verdict !== null) return verdict === "Refused" ? "refused" : "quarantined"
 	if (context.parked.size > 0 && (context.parked.has(node.id) || node.flatIds.some((id) => context.parked.has(id)))) {
 		return "blocked"
 	}
@@ -97,9 +105,13 @@ export const syncProgressOf = (nodes: Iterable<EventNode>, context: SyncStateCon
 		}
 		const state = syncStateOf(node, context)
 		stats[state] += 1
-		if (state === "refused" || state === "quarantined") {
+		const verdict = context.verdicts?.get(node.id)
+		if (
+			verdict !== undefined &&
+			(state === "refused" || state === "quarantined" || (state === "uploaded" && verdict.outcome === "Flagged"))
+		) {
 			const list = verdicts.get(node.tag) ?? []
-			list.push(context.verdicts!.get(node.id)!)
+			list.push(verdict)
 			verdicts.set(node.tag, list)
 		}
 		if (state === "pending") {
