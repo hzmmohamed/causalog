@@ -258,6 +258,9 @@ importers:
       '@causalog/sqlite':
         specifier: workspace:*
         version: link:../../packages/sqlite
+      '@causalog/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@cloudflare/workers-types':
         specifier: ^5.20261209.1
         version: 5.20261209.1
