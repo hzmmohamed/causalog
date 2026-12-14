@@ -1,16 +1,20 @@
 #!/usr/bin/env node
 /**
  * Runtime benchmarks (PF01): append, query, start-up and bundle size on the
- * memory, SQLite and Postgres stores. `docs/architecture/operations.md` §4
- * lists what is measured; `RESULTS.md` (next to this file) has the numbers.
+ * memory, SQLite and Postgres stores; and (PF02, `sync.ts`) sync throughput
+ * per device and device start-up on the key-value store.
+ * `docs/architecture/operations.md` §4 lists what is measured; `RESULTS.md`
+ * (next to this file) has the numbers.
  *
  *   pnpm build && pnpm bench:runtime             every scenario; Postgres when GES_PG_URL is set
  *   node bench/runtime/run.ts --only append --stores memory --runs 1
  *   node bench/runtime/run.ts --out run.json     also write the run as JSON (for compare.ts and record.ts)
  *
- * Options: `--stores memory,sqlite,postgres`, `--only append,query,startup,bundle`, `--runs N`
- * (default 3: each number is the median of N runs), `--query-sizes 1000,10000`,
- * `--startup-sizes 10000,100000`. Plain Node (>= 22.18 strips the types); it
+ * Options: `--stores memory,sqlite,postgres`, `--only append,query,startup,sync,kv-startup,bundle`,
+ * `--runs N` (default 3: each number is the median of N runs), `--query-sizes 1000,10000`,
+ * `--startup-sizes 10000,100000` (the stores' start-up and the key-value store's), `--sync-size 10000`
+ * (the device's pending events). `sync` runs on the memory and Postgres hubs among `--stores`;
+ * `kv-startup` on the key-value store whatever `--stores` says. Plain Node (>= 22.18 strips the types); it
  * imports the built package, so run `pnpm build` first.
  */
 import { writeFileSync } from "node:fs"
@@ -22,6 +26,7 @@ import type { Layer } from "effect"
 
 import { EventStore, Filter } from "causalog"
 import { Sequenced, makeLineageEventFilter } from "causalog/store"
+import { ListenableKeyValueStore } from "@causalog/kv"
 import pg from "pg"
 
 import { measureBundles } from "./bundle.ts"
@@ -29,6 +34,7 @@ import { type AnyChain, appendChain, expectedRows, libraryChain, type QueryKind,
 import type { Run } from "./runs.ts"
 import { median, percentile, round3 } from "./stats.ts"
 import { freshPlace, type Place, type StoreName, storeLayer, storeNames } from "./stores.ts"
+import { drainToHub, kvLayer, pendingDevice } from "./sync.ts"
 
 const { values: args } = parseArgs({
 	options: {
@@ -38,12 +44,13 @@ const { values: args } = parseArgs({
 		out: { type: "string" },
 		"query-sizes": { type: "string", default: "1000,10000" },
 		"startup-sizes": { type: "string", default: "10000,100000" },
+		"sync-size": { type: "string", default: "10000" },
 	},
 })
 
 const pgUrl = process.env["GES_PG_URL"] || undefined
 const stores = (args.stores?.split(",") ?? storeNames.filter((s) => s !== "postgres" || pgUrl !== undefined)) as Array<StoreName>
-const scenarios = args.only?.split(",") ?? ["append", "query", "startup", "bundle"]
+const scenarios = args.only?.split(",") ?? ["append", "query", "startup", "sync", "kv-startup", "bundle"]
 const runs = Number(args.runs)
 
 for (const s of stores) if (!storeNames.includes(s)) throw new Error(`unknown store ${s}`)
@@ -255,6 +262,40 @@ const startupScenario = async (store: StoreName, n: number) => {
 }
 
 // ---------------------------------------------------------------------------
+// Sync throughput (PF02): a key-value device with N pending events, drained to a hub
+// ---------------------------------------------------------------------------
+
+const syncScenario = async (hub: StoreName, n: number) => {
+	const rates: Array<number> = []
+	for (let r = 0; r < runs; r++) {
+		const backing = await pendingDevice(n)
+		await withPlace(hub, async (place) => {
+			const ms = await drainToHub(backing, place, n)
+			rates.push(n / (ms / 1000))
+		})
+	}
+	record(`${hub}.sync.n${n}.events_per_s`, median(rates))
+}
+
+// ---------------------------------------------------------------------------
+// Device start-up (PF02): a key-value store over a backing holding N events, to its first read
+// ---------------------------------------------------------------------------
+
+const kvStartupScenario = async (n: number) => {
+	const backing = ListenableKeyValueStore.memory()
+	const run = <A>(program: Effect.Effect<A, unknown, EventStore | Sequenced>): Promise<A> =>
+		Effect.runPromise(program.pipe(Effect.provide(kvLayer(backing))) as Effect.Effect<A>)
+	const seeded = await run(seed(n))
+	const times: Array<number> = []
+	for (let r = 0; r < runs; r++) {
+		const t0 = performance.now()
+		const t1 = await run(firstRead(seeded).pipe(Effect.andThen(now())))
+		times.push(t1 - t0)
+	}
+	record(`kv.startup.n${n}_ms`, median(times))
+}
+
+// ---------------------------------------------------------------------------
 
 const machine = async (): Promise<Record<string, string>> => {
 	const cpu = cpus()
@@ -291,7 +332,17 @@ const main = async () => {
 				console.log(`${store}: start-up with ${n} events`)
 				await startupScenario(store, n)
 			}
+		if (scenarios.includes("sync") && store !== "sqlite") {
+			const n = Number(args["sync-size"])
+			console.log(`${store} hub: sync throughput, a key-value device with ${n} pending events`)
+			await syncScenario(store, n)
+		}
 	}
+	if (scenarios.includes("kv-startup"))
+		for (const n of args["startup-sizes"].split(",").map(Number)) {
+			console.log(`kv: device start-up with ${n} events`)
+			await kvStartupScenario(n)
+		}
 	if (scenarios.includes("bundle")) {
 		console.log("bundle")
 		for (const [k, v] of Object.entries(await measureBundles())) record(k, v)

@@ -194,12 +194,18 @@ importers:
 
   .:
     devDependencies:
+      '@causalog/kv':
+        specifier: workspace:*
+        version: link:packages/kv
       '@causalog/postgres':
         specifier: workspace:*
         version: link:packages/postgres
       '@causalog/sqlite':
         specifier: workspace:*
         version: link:packages/sqlite
+      '@causalog/sync':
+        specifier: workspace:*
+        version: link:packages/sync
       '@changesets/cli':
         specifier: ^3.1.0
         version: 3.1.0
