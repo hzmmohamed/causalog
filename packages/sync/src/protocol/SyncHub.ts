@@ -20,7 +20,7 @@ import type { RpcClient, RpcClientError } from "effect/rpc"
 import type { AuthenticationUnavailable } from "causalog"
 
 import type { EventSyncRpcs } from "./SyncRpc.js"
-import type { ChainReply, ChainResult, EventChain, HubService, SyncError } from "causalog/internal"
+import type { ChainReply, ChainResult, EventChain, HubService, HubWatermark, SubmitReplies, SyncError } from "causalog/internal"
 
 /** A chain the device answers for itself (not sent, or too large): no verdicts. */
 const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, verdicts: [], error })
@@ -188,14 +188,22 @@ export const rpc = (
 	handshake: (request) => client.Handshake(request).pipe(Effect.mapError(classify)),
 
 	submit: (chains) =>
-		submitWithinBytes({
-			chains,
-			maxBytes: options.maxBytes ?? SYNC_MAX_BATCH_BYTES,
-			send: (batch) =>
-				client.SubmitBatch({ chains: batch, origin: options.origin }).pipe(
-					Effect.mapError(classify),
-					Effect.map((response) => response.results)
-				),
+		Effect.suspend(() => {
+			// The last answered batch's watermark (protocol version 4, T51).
+			let watermark: HubWatermark | undefined
+			return submitWithinBytes({
+				chains,
+				maxBytes: options.maxBytes ?? SYNC_MAX_BATCH_BYTES,
+				send: (batch) =>
+					client.SubmitBatch({ chains: batch, origin: options.origin }).pipe(
+						Effect.mapError(classify),
+						Effect.map((response) => {
+							if (response.hubInstance !== undefined && response.backupSafe !== undefined)
+								watermark = { hubInstance: response.hubInstance, backupSafe: response.backupSafe }
+							return response.results
+						})
+					),
+			}).pipe(Effect.map((results): SubmitReplies => ({ results, watermark })))
 		}),
 
 	fetchEvent: (eventId) =>

@@ -31,20 +31,28 @@ export const inProcess = (origin = "device-1"): Layer.Layer<Hub, never, SyncServ
 						if (refused !== undefined) return yield* refused
 						// As the RPC hub does: the presented registry is kept, never failing the handshake.
 						yield* server.present(presenting ?? origin, registry).pipe(Effect.ignore)
+						const { storeInstance, backupSafe } = yield* server.watermark().pipe(Effect.orDie)
 						return {
 							protocolVersion,
 							minimumVersion: MINIMUM_PROTOCOL_VERSION,
-							hubInstance: "in-process",
+							hubInstance: storeInstance,
 							serverTime: yield* DateTime.now,
 							...(protocolVersion >= ALIASES_PROTOCOL_VERSION
 								? { aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie) }
 								: {}),
+							backupSafe,
 						}
 					}),
+				// As the RPC hub answers version 5: the results, then the hub store's instance and watermark.
 				submit: (chains) =>
-					server
-						.processBatch({ chains: [...chains], origin })
-						.pipe(Effect.map((outcomes) => outcomes.map(chainResult))),
+					Effect.gen(function* () {
+						const outcomes = yield* server.processBatch({ chains: [...chains], origin })
+						const { storeInstance, backupSafe } = yield* server.watermark().pipe(Effect.orDie)
+						return {
+							results: outcomes.map(chainResult),
+							watermark: { hubInstance: storeInstance, backupSafe },
+						}
+					}),
 				fetchEvent: (eventId) => server.fetchEvent({ eventId: EventIdSchema.make(eventId) }),
 				fetchByFilter: (seeds, limit, cursor) =>
 					server.fetchByFilter({ filters: seeds, limit, ...(cursor === undefined ? {} : { cursor }) }),

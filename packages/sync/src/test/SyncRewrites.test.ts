@@ -20,7 +20,7 @@ import { Hub, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { aliasRegistry, dropAuthor, seedNotes } from "../../../causalog/src/test/aliasTableContract.js"
 import * as Rewrites from "../device/Rewrites.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
-import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 import * as Admission from "../hub/Admission.js"
 import { Actor } from "causalog"
 import { inProcess } from "./hubInProcess.js"
@@ -35,7 +35,7 @@ const pushAll = Effect.gen(function* () {
 	const hub = yield* Hub
 	const chains = yield* queue.getPendingChains(ORIGIN)
 	if (chains.length === 0) return []
-	const replies = yield* hub.submit(chains)
+	const { results: replies } = yield* hub.submit(chains)
 	for (const reply of replies) expect(reply.error).toBeUndefined()
 	const ids = chains.flatMap((chain) => chain.events.map((event) => event.id as string))
 	yield* queue.recordSyncOutcome(ids, { _tag: "Synced" })
@@ -180,6 +180,7 @@ describe("A device follows the hub's history rewrite (RW02, protocol 4)", () => 
 						hubServer({
 							admit: Admission.make(aliasRegistry, { standing: () => Effect.succeed(Admission.standing(() => true)) }),
 							receive: (_actor, { nodes }) => Effect.succeed(nodes.map((node) => node.tag !== "NoteCommented")),
+							backupSafe: backupSafeAtHead,
 						})
 					).pipe(Layer.provideMerge(Memory.layer(aliasRegistry)))
 				)

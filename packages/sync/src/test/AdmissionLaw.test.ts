@@ -36,7 +36,7 @@ import { DeviceLedger } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry, BOOK } from "../../../causalog/src/test/libraryFixture.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
-import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
 import type { EventIdBrand } from "causalog"
@@ -73,7 +73,7 @@ const makeHub = (grants: Array<Grant>, asked: Array<{ readonly actor: string; re
 				)
 			}),
 	})
-	return Layer.fresh(hubServer({ admit, receive: Admission.receiveAll })).pipe(
+	return Layer.fresh(hubServer({ admit, receive: Admission.receiveAll, backupSafe: backupSafeAtHead })).pipe(
 		Layer.provideMerge(Memory.layer(libraryRegistry))
 	)
 }

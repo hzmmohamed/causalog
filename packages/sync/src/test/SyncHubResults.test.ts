@@ -246,7 +246,7 @@ describe("a device pushing to the hub", () => {
 						if ((yield* Ref.getAndUpdate(calls, (n) => n + 1)) === 0) {
 							return yield* new HubUnreachable({ message: "answer lost" })
 						}
-						return outcomes.map(chainResult)
+						return { results: outcomes.map(chainResult) }
 					}),
 			})
 		})

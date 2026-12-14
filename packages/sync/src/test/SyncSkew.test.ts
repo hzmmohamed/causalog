@@ -21,7 +21,7 @@ import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import { recentRegistries } from "../hub/Skew.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 
@@ -81,6 +81,7 @@ const hub = (published: ReadonlyArray<Registry.RegistryDescription> = [Registry.
 		hubServer({
 			admit: Admission.make<Actor.Value>(hubRegistry, { standing: () => Effect.succeed(Admission.everything), published }),
 			receive: Admission.receiveAll,
+			backupSafe: backupSafeAtHead,
 		})
 	).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(hubRegistry))))
 
