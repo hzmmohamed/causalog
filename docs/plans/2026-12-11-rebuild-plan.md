@@ -1280,6 +1280,7 @@ flowchart LR
 - **Milestone** 0.2 · **size** M · **depends on** I03; DR-27 · **detail** [`architecture/authentication.md`](../architecture/authentication.md)
 - **Review round 1:** I04's keyed digest arrives in 0.4; until then the adapter takes the subject as given.
 - **Review round 2:** In 0.2 by DR-27 because admission needs an authenticated author; done when a command runs as the subject given by a test issuer's token (R2A-18).
+- **Done in PR139** ([#185](https://github.com/hzmmohamed/causalog/pull/185)): `packages/auth-oidc` (`@causalog/auth-oidc`). `Oidc.layer({ issuer, audience, jwks, claims? })` is the `Authentication` service and `Oidc.bearer(options)` the provider (to compose with `Authentication.oneOf`); a remote key set is `effect/jose`'s `Jwks.makeRemote` (cached, one fetch for concurrent requests, an unknown key id refetches once per cooldown); `iss`, `aud`, `exp`, `nbf` checked; an 8 kB token limit before verification; a fetch failure is `AuthenticationUnavailable`, every other refusal `Unauthenticated`; the subject is `{ issuer: iss, id: sub }` as given; `Oidc.betterAuth({ baseURL })` is the better-auth preset, and the README notes Auth0, Clerk, Cognito and Keycloak. **Naming note:** `target-api.md` §6's `Authentication.bearer({ jwks })` is `Oidc.bearer`, since `Authentication.bearer` is the credential constructor.
 
 #### UI01. `@causalog/atom`: query atoms with frontier, `pendingLocal`, `lastSyncedAt`
 
