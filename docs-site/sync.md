@@ -276,7 +276,7 @@ from the access policy (A06). The `Actor` value and authentication that admissio
 | `Verify`: convergence of simulated replicas, order-independence of folds, rules under merge with counterexamples | **0.1** |
 | `Model.make`'s `horizonOnly` warning | **0.1** |
 | The sync protocol, the phone's store, pushing and receiving | 0.2 (SP01, T12–T14, T31) |
-| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatch`; sync protocol 4) | 0.2 (I05, built) |
+| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatch`; sync protocol 6) | 0.2 (I05, built) |
 | Admission: write relation, standing; quarantine | 0.2 (SEC02, SEC04) |
 | Clock-ahead quarantine | 0.2 (TM02), once DR-23 is confirmed |
 | Convergence and rules under merge checked through the real sync path | 0.2 (V11) |
