@@ -1,0 +1,168 @@
+name: Release
+
+# Publishing from CI with changesets and npm provenance, and the licence check (REL03, RELEASING.md,
+# docs/architecture/release.md §2 and §4).
+#
+# - pull_request: the licence check, then a dry run: the versions `changeset version` would write, which of them
+#   are not on npm yet, and what `pnpm publish` would upload (the job summary). Nothing is pushed or published.
+# - push to main: the licence check, then the dry run, until the owner sets the repository variable
+#   RELEASE_ENABLED to `true` (after OA-2 and OA-3, release.md §4). From then on changesets/action opens or
+#   updates the "chore: version packages" pull request while changesets are pending, and publishes when that pull
+#   request is merged: `pnpm release` publishes every package whose version is not on npm, with provenance, then
+#   `changeset git-tag`; the action pushes the tags through the GitHub API (signed by GitHub).
+#   Authentication: the repository secret NPM_TOKEN when it exists (the first publish of a package, release.md
+#   §4 steps 1–2: a granular token limited to the org `causalog`, `causalog` and `create-causalog`), npm trusted
+#   publishing (GitHub OIDC) otherwise.
+# - workflow_dispatch: the licence check, the dry run, and a trusted-publisher check: for each package, the
+#   GitHub OIDC token is exchanged with npm as `npm publish` would; npm accepting it proves the package's trusted
+#   publisher is this workflow (release.md §4 step 3). Nothing is published.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  # Never cancel a publish half-way; a newer pull request run supersedes an older one.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  licences:
+    name: licence check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      # Production dependencies, the packages' own licences and their direct peers against the allow-list
+      # (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0); effect-wide-event is a known exception (DR-31).
+      # Then its test, which includes a scratch dependency with a disallowed licence that must fail the check.
+      - run: pnpm licence-check
+
+  dry-run:
+    name: release dry run
+    needs: licences
+    if: github.event_name != 'push' || vars.RELEASE_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # `changeset status` needs main's history (the merge base with HEAD).
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          # Node 24: the npm that trusted publishing needs (>= 11.5.1) ships with it.
+          node-version: 24
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # Informational: `changeset status` compares with the local `main` and exits 1 when a changed package has no
+      # changeset, which is the Changeset workflow's call (changeset-check.ts), not this dry run's.
+      - name: pending changesets
+        run: |
+          git rev-parse --verify -q refs/heads/main >/dev/null || git branch main origin/main
+          pnpm changeset status --verbose || echo "::notice::changeset status exited non-zero (a changed package without a changeset); the Changeset check decides that"
+      # What the version pull request would contain, applied to this throwaway checkout only.
+      - name: versions after `changeset version`
+        run: |
+          pnpm changeset version
+          {
+            echo "### Release dry run"
+            echo
+            echo "| Package | Version | On npm |"
+            echo "|---|---|---|"
+            for manifest in packages/*/package.json; do
+              [ "$(jq -r '.private // false' "$manifest")" = "true" ] && continue
+              name=$(jq -r .name "$manifest")
+              version=$(jq -r .version "$manifest")
+              if npm view "$name@$version" version >/dev/null 2>&1; then on=yes; else on="no: would publish"; fi
+              echo "| \`$name\` | $version | $on |"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      # What `pnpm release` runs, without uploading (provenance needs the real publish).
+      - name: pnpm publish --dry-run
+        run: pnpm -r publish --dry-run --access public --no-git-checks
+
+  trusted-publisher:
+    name: trusted publisher check
+    needs: licences
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      # npm's OIDC exchange, as `npm publish` makes it under trusted publishing: an accepted exchange (2xx) means
+      # npm trusts this repository and workflow for the package. The npm token it returns is discarded.
+      - name: exchange the OIDC token with npm, per package
+        run: |
+          oidc=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org" | jq -r .value)
+          echo "::add-mask::$oidc"
+          (
+          failed=0
+          for manifest in packages/*/package.json; do
+            [ "$(jq -r '.private // false' "$manifest")" = "true" ] && continue
+            name=$(jq -r .name "$manifest")
+            status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+              -H "Authorization: Bearer $oidc" -H "Content-Type: application/json" \
+              "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/${name//\//%2f}")
+            if [ "${status:0:1}" = "2" ]; then echo "$name: trusted publisher accepted ($status)"
+            else echo "::error::$name: trusted publisher not accepted (HTTP $status)"; failed=1; fi
+          done
+          exit "$failed"
+          ) | tee -a "$GITHUB_STEP_SUMMARY"  # bash -eo pipefail: the subshell's status fails the step
+
+  release:
+    name: release
+    needs: licences
+    if: github.event_name == 'push' && vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+          # No registry-url: an .npmrc with an empty token would be used instead of trusted publishing.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # First publish of a package (release.md §4): the granular token, while the owner keeps the secret.
+      - name: npm token for first publishes
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > "$HOME/.npmrc"
+            echo "NPM_TOKEN is set: publishing with the token (first publishes); remove it once every package uses trusted publishing."
+          else
+            echo "No NPM_TOKEN: publishing through npm trusted publishing (OIDC)."
+          fi
+      - uses: changesets/action@v2
+        with:
+          version-script: pnpm changeset version
+          publish-script: pnpm release
+          pr-title: "chore: version packages"
+          commit-message: "chore: version packages"
+          push-git-tags: true
+        env:
+          NPM_CONFIG_PROVENANCE: "true"
