@@ -29,15 +29,25 @@
  * every backlink to an event it already held),
  * then the application's `checks`; it stores the admitted events, holds the
  * quarantined ones in its quarantine (`Quarantine`) and refuses the rest.
- * The relations are held for the write-relation check
- * (`authoring: { device: { relation, at } }`, PR145).
+ * In full, the hub's checks run in `threat-model.md` §3's order: canonical
+ * form, content address, authoring class and author, already held, parents
+ * held, path agreements (`agree`), the standing on every backlink, then the
+ * write relation a `"device"` tag declares (`authoring: { device: { relation,
+ * at } }`) at its anchor; standing before the write relation, so an anchor
+ * outside the standing is answered as a missing one (row 19). Before any
+ * event is judged, the submission is held to its {@link Budgets}.
  *
  * @module
  */
 import { Effect } from "effect"
 
+import { authoringOf, writeRelationOf } from "causalog/internal"
+
+import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
+
 import type { Actor as LibraryActor, PersistedStorageError, Registry } from "causalog"
 import type { ChainError } from "causalog/internal"
+import type { AdmissionBudget } from "../protocol/SyncProtocol.js"
 import type { DateTime } from "effect"
 import type { Position, SealedEventRegistry } from "causalog/store"
 
@@ -89,14 +99,33 @@ export type StandingOf<Actor> = (actor: Actor, asOf: Position) => Effect.Effect<
  */
 export type Verdict =
 	| { readonly _tag: "Admitted" }
-	| { readonly _tag: "Quarantined"; readonly reason: string }
 	| {
-			readonly _tag: "Refused"
+			readonly _tag: "Quarantined"
 			readonly reason: string
-			readonly error?: ChainError | undefined
-			/** The refused parent in another chain of the submission this event follows. */
-			readonly follows?: string | undefined
+			/**
+			 * The refusal the device is answered with instead (threat model §4
+			 * row 19): a backlink outside the author's standing is answered as
+			 * one to a missing event, so admission is no existence oracle.
+			 */
+			readonly answer?: Refusal | undefined
 	  }
+	| Refusal
+
+/** A refused event's verdict. */
+export interface Refusal {
+	readonly _tag: "Refused"
+	readonly reason: string
+	readonly error?: ChainError | undefined
+	/** The refused parent in another chain of the submission this event follows. */
+	readonly follows?: string | undefined
+}
+
+/**
+ * The verdict as the device is answered: a quarantined event with an
+ * {@link Verdict} `answer` is answered as that refusal.
+ */
+export const answered = (verdict: Verdict): Verdict =>
+	verdict._tag === "Quarantined" && verdict.answer !== undefined ? verdict.answer : verdict
 
 /** The verdict that stores the event. */
 export const admitted: Verdict = { _tag: "Admitted" }
@@ -166,15 +195,25 @@ export const judge = <Actor>(
 				const verdict = inChain ?? earlier.get(id)
 				return verdict === undefined || verdict._tag === "Admitted" ? [] : [{ id, verdict, inChain: inChain !== undefined }]
 			})
+			// A follower is answered as its parent is: refused as it is, and
+			// quarantined, answered with the parent's answer when it has one.
+			const follow = (parent: { id: string; verdict: Refusal; inChain: boolean }): Refusal =>
+				parent.inChain ? parent.verdict : { _tag: "Refused", reason: parent.verdict.reason, follows: parent.id }
 			const refusedParent = parents.find((p) => p.verdict._tag === "Refused")
 			const quarantinedParent = parents.find((p) => p.verdict._tag === "Quarantined")
+			const parentAnswer =
+				quarantinedParent?.verdict._tag === "Quarantined" ? quarantinedParent.verdict.answer : undefined
 			let verdict: Verdict | undefined =
 				refusedParent !== undefined
-					? refusedParent.inChain
-						? refusedParent.verdict
-						: { _tag: "Refused", reason: refusedParent.verdict.reason, follows: refusedParent.id }
+					? follow({ ...refusedParent, verdict: refusedParent.verdict as Refusal })
 					: quarantinedParent !== undefined
-						? quarantined(parentQuarantined(quarantinedParent.id))
+						? {
+								_tag: "Quarantined",
+								reason: parentQuarantined(quarantinedParent.id),
+								...(parentAnswer === undefined
+									? {}
+									: { answer: follow({ ...quarantinedParent, verdict: parentAnswer }) }),
+							}
 						: undefined
 			for (const check of checks) {
 				if (verdict !== undefined) break
@@ -189,6 +228,77 @@ export const judge = <Actor>(
 
 /** The reason an event is quarantined with when it backlinks a quarantined event. */
 export const parentQuarantined = (parentId: string): string => `parent ${parentId} is quarantined`
+
+// ============================================================================
+// Budgets (SEC02, DR-22)
+// ============================================================================
+
+/**
+ * Admission's budgets on one submission (`threat-model.md` §3, DR-22); over
+ * any, the submission is refused whole, retryable in smaller ones
+ * (`BatchTooLargeError` naming the budget). The byte budget is the hub's
+ * `SyncMaxBatchBytes` (8 MiB by default), checked before these.
+ *
+ * - `chainEvents`: the most events in one chain (2,000);
+ * - `chainDepth`: the most in-chain ancestors on any path to an event of the
+ *   chain (64);
+ * - `parkedEvents`: the most events of the submission waiting on a missing
+ *   parent (10,000): with a backlink to an event the hub holds nowhere
+ *   (neither stored nor quarantined) and that is not in the submission.
+ *   Events whose parents are held, quarantined or sent alongside are not
+ *   parked, so a day of a device's offline readings never counts against it.
+ */
+export interface Budgets {
+	readonly chainEvents: number
+	readonly chainDepth: number
+	readonly parkedEvents: number
+}
+
+/** DR-22's defaults: 2,000 events a chain, 64 deep inside a chain, 10,000 parked events. */
+export const defaultBudgets: Budgets = {
+	chainEvents: ADMISSION_BUDGETS.chainEvents,
+	chainDepth: ADMISSION_BUDGETS.chainDepth,
+	parkedEvents: ADMISSION_BUDGETS.parkedEvents,
+}
+
+/** What a submission is over: the budget, its limit, the count, and the chain that counts (none for `parkedEvents`). */
+export interface OverBudget {
+	readonly budget: AdmissionBudget
+	readonly limit: number
+	readonly count: number
+	readonly chainId?: string | undefined
+}
+
+/**
+ * The first chain-shaped budget a chain is over (`chainEvents`, then
+ * `chainDepth`), if any. An event's depth is the length of the longest path
+ * of in-chain backlinks from it (0 for an event with no parent in the chain).
+ */
+export const chainOverBudget = (
+	chain: {
+		readonly chainId: string
+		readonly events: ReadonlyArray<{ readonly id: string; readonly backlinks: { readonly [key: string]: string } }>
+	},
+	budgets: Budgets
+): OverBudget | undefined => {
+	if (chain.events.length > budgets.chainEvents) {
+		return { budget: "chainEvents", limit: budgets.chainEvents, count: chain.events.length, chainId: chain.chainId }
+	}
+	const depth = new Map<string, number>()
+	let deepest = 0
+	for (const event of chain.events) {
+		let own = 0
+		for (const parent of Object.values(event.backlinks)) {
+			const parentDepth = depth.get(parent)
+			if (parentDepth !== undefined && parentDepth + 1 > own) own = parentDepth + 1
+		}
+		depth.set(event.id, own)
+		if (own > deepest) deepest = own
+	}
+	return deepest > budgets.chainDepth
+		? { budget: "chainDepth", limit: budgets.chainDepth, count: deepest, chainId: chain.chainId }
+		: undefined
+}
 
 /** The application's functions admission judges by, with the registry they are for. */
 export interface Admission<Actor, Relations extends string = string> {
@@ -206,13 +316,20 @@ export interface Admission<Actor, Relations extends string = string> {
 	readonly standing: StandingOf<Actor>
 	/** The application's own checks, run after the hub's (see the module's comment). */
 	readonly checks: ReadonlyArray<Check<Actor>>
+	/** The submission's budgets ({@link defaultBudgets} where not given). */
+	readonly budgets: Budgets
 }
 
 /**
  * Admission over the application's functions: the write relations by name,
  * the actor's standing and any checks of its own, each of the caller's
  * `Actor` (by default the library's `Actor.Value`, as the authentication
- * middleware provides it).
+ * middleware provides it), and the submission's budgets (DR-22's defaults
+ * where not given).
+ *
+ * Every write relation a `"device"` tag of the registry declares
+ * (`authoring: { device: { relation, at } }`) must be among `relations`: a
+ * missing one throws here, at the hub's composition, not at the first event.
  */
 export const make = <Actor = LibraryActor.Value, const Relations extends string = never>(
 	registry: SealedEventRegistry,
@@ -221,14 +338,32 @@ export const make = <Actor = LibraryActor.Value, const Relations extends string 
 		readonly standing: StandingOf<Actor>
 		readonly checks?: ReadonlyArray<Check<Actor>>
 		readonly published?: ReadonlyArray<Registry.RegistryDescription>
+		readonly budgets?: Partial<Budgets>
 	}
-): Admission<Actor, Relations> => ({
-	registry,
-	published: options.published ?? [],
-	relations: options.relations ?? ({} as { readonly [Name in Relations]: Relation<Actor> }),
-	standing: options.standing,
-	checks: options.checks ?? [],
-})
+): Admission<Actor, Relations> => {
+	const relations = options.relations ?? ({} as { readonly [Name in Relations]: Relation<Actor> })
+	const missing = Object.keys(registry.events)
+		.sort()
+		.flatMap((tag) => {
+			const declared = authoringOf(registry, tag) === "device" ? writeRelationOf(registry, tag) : undefined
+			return declared === undefined || Object.hasOwn(relations, declared.relation)
+				? []
+				: [`${tag} (relation "${declared.relation}")`]
+		})
+	if (missing.length > 0) {
+		throw new Error(
+			`Admission.make: the registry's device tags declare write relations not among \`relations\`: ${missing.join(", ")}`
+		)
+	}
+	return {
+		registry,
+		published: options.published ?? [],
+		relations,
+		standing: options.standing,
+		checks: options.checks ?? [],
+		budgets: { ...defaultBudgets, ...options.budgets },
+	}
+}
 
 /**
  * Which RPC is serving: one event by id, a page of a selection, or the aliases

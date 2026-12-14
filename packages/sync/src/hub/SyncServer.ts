@@ -12,6 +12,8 @@ import {
 	actorPrincipalsOf,
 	authoringOf,
 	checkCanonical,
+	pathAgreementViolations,
+	writeRelationOf,
 	decodePosition,
 	LEDGER_ORIGIN_POSITION,
 	sequenceOf,
@@ -33,13 +35,25 @@ import { Context, DateTime, Effect, Option, Result, Layer, Stream } from "effect
 
 import { internalIds, validateInternal } from "../protocol/WireChain.js"
 
-import { admitted, judge, parentQuarantined, quarantined, refused } from "./Admission.js"
+import {
+	admitted,
+	answered,
+	chainOverBudget,
+	defaultBudgets,
+	judge,
+	parentQuarantined,
+	quarantined,
+	refused,
+} from "./Admission.js"
 import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
 import type {
 	Admission,
 	Check,
+	Relation,
 	CheckContext,
+	OverBudget,
 	ReadableNode,
+	Refusal,
 	Receive,
 	ReceiveVia,
 	Standing,
@@ -48,7 +62,7 @@ import type {
 } from "./Admission.js"
 
 import type { EventIdBrand } from "causalog"
-import type { EventChain as EventChainType } from "causalog/internal"
+import type { EventChain as EventChainType, PathAgreementNode } from "causalog/internal"
 import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import { clampFetchLimit } from "../protocol/SyncProtocol.js"
@@ -63,7 +77,8 @@ import {
 	ChainValidationError,
 	EventNotFoundInRemoteError,
 	type FetchEventResponse,
-	MissingParentError,
+	ParentUnavailable,
+	PathAgreementFailed,
 	PendingDependencyError,
 	type EventVerdict,
 	type FetchEventResponse as StoredEventResponse,
@@ -226,6 +241,17 @@ export interface SyncServerService {
 	) => Effect.Effect<ReadonlyArray<ChainOutcome>>
 
 	/**
+	 * The first of admission's budgets (SEC02, DR-22) the submission is over,
+	 * if any, before any of its events is judged: events a chain, depth
+	 * inside a chain, then events waiting on a missing parent (`Admission`'s
+	 * `Budgets`; the hub's, or DR-22's defaults). The RPC refuses such a
+	 * submission whole with `BatchTooLargeError` naming the budget. A read
+	 * that fails counts the parent as held: the event's own judgement reads it
+	 * again.
+	 */
+	readonly overBudget: (request: SubmitBatchRequest) => Effect.Effect<OverBudget | undefined>
+
+	/**
 	 * Whether the hub holds every one of these events. `false` when it cannot
 	 * tell (a read failed).
 	 */
@@ -378,6 +404,20 @@ const topologicalSort = (chains: readonly EventChainType[]): readonly EventChain
 // Layer Implementation
 // ============================================================================
 
+/**
+ * The quarantine reason of an event with a backlink outside the author's
+ * standing (row 19): its prefix marks it as answered to the device as
+ * {@link ParentUnavailable}, as a resend of it and its followers are.
+ */
+const outsideStandingReason = (backlinkKey: string, eventId: string, targetId: string, asOf: Position): string =>
+	`ParentUnavailable: backlink ${backlinkKey} of ${eventId} names ${targetId}, outside the author's standing as of ${asOf}`
+
+/** The backlink and parent a quarantine reason of {@link outsideStandingReason} names. */
+const outsideStanding = (reason: string): { readonly backlinkKey: string; readonly targetId: string } | undefined => {
+	const match = /^ParentUnavailable: backlink (\S+) of \S+ names (\S+),/.exec(reason)
+	return match === null ? undefined : { backlinkKey: match[1]!, targetId: match[2]! }
+}
+
 /** The {@link PayloadNotCanonical} refusal of a pushed event, if it breaks the canonical-form rules. */
 const canonicalRefusal = (event: Parameters<typeof checkCanonical>[0]): PayloadNotCanonical | undefined => {
 	try {
@@ -414,18 +454,17 @@ const refusedEventId = (
 	)?.id ?? refusal.targetId
 
 /** An event's verdict as the wire carries it (`EventVerdict`). */
-const eventVerdict = (eventId: string, verdict: Verdict): EventVerdict => ({
+const eventVerdict = (eventId: string, judged: Verdict): EventVerdict => {
+	const verdict = answered(judged)
+	return {
 	eventId: EventIdSchema.make(eventId),
 	verdict: verdict._tag === "Admitted" ? "admitted" : verdict._tag === "Quarantined" ? "quarantined" : "refused",
 	...(verdict._tag === "Admitted" ? {} : { reason: verdict.reason }),
-})
+	}
+}
 
 /** The chain error a refusal answers with: the check's own, else a validation error naming the event. */
-const refusalError = (
-	chain: EventChainType,
-	verdict: Extract<Verdict, { readonly _tag: "Refused" }>,
-	eventIndex: number
-): ChainError =>
+const refusalError = (chain: EventChainType, verdict: Refusal, eventIndex: number): ChainError =>
 	verdict.error ??
 	new ChainValidationError({
 		chainId: chain.chainId,
@@ -434,6 +473,19 @@ const refusalError = (
 		eventIndex,
 		eventId: EventIdSchema.make(chain.events[eventIndex]?.id ?? ""),
 	})
+
+/** An event of the submission as the path-agreement check reads it. */
+interface SubmittedNode {
+	readonly tag: string
+	readonly backlinks: { readonly [key: string]: string }
+}
+
+/** The path-agreement check's view of an event: its backlinks and causal past, no materialised paths. */
+type AgreementNode = PathAgreementNode
+
+/** The events of a submission's chains, by id. */
+const submittedNodes = (chains: ReadonlyArray<EventChainType>): ReadonlyMap<string, SubmittedNode> =>
+	new Map(chains.flatMap((chain) => chain.events.map((event) => [event.id, event] as const)))
 
 /** A stored event as served to a peer: its stored form, as the id was hashed from it. */
 type ServedNode = EncodedEventNode
@@ -528,12 +580,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				)
 	}
 
-	/** A held event as a hub function sees it (id, tag, causal past); none when not held. */
-	const readableNode = (id: string): Effect.Effect<Option.Option<ReadableNode>, PersistedStorageError> =>
+	/** A held event as stored (its parents and causal past included); none when not held. */
+	const storedNode = (id: string): Effect.Effect<Option.Option<EncodedEventNode>, PersistedStorageError> =>
 		heldTag(id).pipe(
 			Effect.flatMap(
 				Option.match({
-					onNone: () => Effect.succeed(Option.none<ReadableNode>()),
+					onNone: () => Effect.succeed(Option.none<EncodedEventNode>()),
 					onSome: (tag) =>
 						eventStore
 							.query(
@@ -542,13 +594,20 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 							)
 							.pipe(
 								Effect.flatMap(Stream.runHead),
-								Effect.map(Option.map((node): ReadableNode => node)),
+								Effect.map(Option.map((node): EncodedEventNode => node)),
 								Effect.mapError(
 									(e) => new PersistedStorageError({ message: `reading ${id}: ${String(e)}`, cause: e })
 								)
 							),
 				})
 			)
+		)
+
+	/** A held event as a hub function sees it (id, tag, causal past); none when not held. */
+	const readableNode = (id: string): Effect.Effect<Option.Option<ReadableNode>, PersistedStorageError> =>
+		Effect.map(
+			storedNode(id),
+			Option.map((node): ReadableNode => ({ id: node.id, tag: node.tag, ancestors: node.ancestors }))
 		)
 
 	/**
@@ -635,18 +694,41 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			Effect.flatMap((tag) =>
 				Option.isSome(tag)
 					? Effect.succeed<Verdict | undefined>(admitted)
-					: Effect.map(quarantine.get(event.id), (held) =>
-							Option.isSome(held) ? quarantined(held.value.reason) : undefined
-						)
+					: Effect.map(quarantine.get(event.id), (held): Verdict | undefined => {
+							if (Option.isNone(held)) return undefined
+							// Held for a backlink outside the standing: answered as at first (row 19).
+							const outside = outsideStanding(held.value.reason)
+							return outside === undefined
+								? quarantined(held.value.reason)
+								: {
+										_tag: "Quarantined",
+										reason: held.value.reason,
+										answer: parentUnavailable(event, outside.backlinkKey, outside.targetId),
+									}
+						})
 			)
 		)
+
+	/** The refusal of an event whose backlink `backlinkKey` names an event it cannot have as a parent (row 19). */
+	const parentUnavailable = (event: SubmittedEvent, backlinkKey: string, targetId: string): Refusal => ({
+		_tag: "Refused",
+		reason: "ParentUnavailable",
+		error: new ParentUnavailable({
+			chainId: event.chainId,
+			eventId: EventIdSchema.make(event.id),
+			backlinkKey,
+			parentId: EventIdSchema.make(targetId),
+		}),
+	})
 
 	/**
 	 * Every parent outside the chain is held. One in the quarantine makes the
 	 * event follow it (quarantined), so a quarantined event never blocks its
 	 * device's later events; one the hub does not hold refuses it
-	 * (`MissingParentError`). A read that fails is the hub's own transient
-	 * failure, never evidence that the parent is missing.
+	 * (`ParentUnavailable`, row 19). A parent quarantined for a backlink
+	 * outside the standing is answered as a missing one. A read that fails is
+	 * the hub's own transient failure, never evidence that the parent is
+	 * missing.
 	 */
 	const parentsHeld =
 		(internal: ReadonlySet<string>): Check<unknown> =>
@@ -655,24 +737,103 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				for (const [backlinkKey, targetId] of Object.entries(event.backlinks)) {
 					if (internal.has(targetId)) continue
 					const where = yield* whereHeld(targetId)
-					if (where === "quarantine") return quarantined(parentQuarantined(targetId))
-					if (where === "none")
-						return refusedWith(
-							new MissingParentError({
-								chainId: event.chainId,
-								eventId: EventIdSchema.make(event.id),
-								backlinkKey,
-								missingParentId: EventIdSchema.make(targetId),
-							})
-						)
+					if (where === "quarantine") {
+						const held = yield* quarantine.get(targetId)
+						const masked = Option.isSome(held) && outsideStanding(held.value.reason) !== undefined
+						return masked
+							? {
+									_tag: "Quarantined",
+									reason: parentQuarantined(targetId),
+									answer: parentUnavailable(event, backlinkKey, targetId),
+								}
+							: quarantined(parentQuarantined(targetId))
+					}
+					if (where === "none") return parentUnavailable(event, backlinkKey, targetId)
 				}
 				return undefined
 			})
 
 	/**
+	 * Every path agreement of the event's tag (`agree`, from the hub's
+	 * registry) holds, from the backlink paths alone, as a local append checks
+	 * them: a parent is read from the submission, else from the store. One
+	 * that does not refuses the event (`PathAgreementFailed`).
+	 */
+	const pathAgreements =
+		(submission: ReadonlyMap<string, SubmittedNode>): Check<unknown> =>
+		(event) =>
+			Effect.gen(function* () {
+				const registry = eventStore.registry
+				if (registry.events[event.tag] === undefined) return undefined
+				const nodes = new Map<string, AgreementNode>()
+				const nodeOf = (id: string): Effect.Effect<AgreementNode, PersistedStorageError> =>
+					Effect.gen(function* () {
+						const known = nodes.get(id)
+						if (known !== undefined) return known
+						const sent = submission.get(id)
+						let node: AgreementNode
+						if (sent !== undefined) {
+							const ancestors = new Set<string>()
+							for (const parent of Object.values(sent.backlinks)) {
+								ancestors.add(parent)
+								const parentNode = yield* Effect.option(nodeOf(parent))
+								if (Option.isSome(parentNode)) for (const a of parentNode.value.ancestorClosure) ancestors.add(a)
+							}
+							node = { id, tag: sent.tag, backlinks: sent.backlinks, backlinkPaths: {}, ancestorClosure: [...ancestors] }
+						} else {
+							const stored = yield* storedNode(id)
+							if (Option.isNone(stored)) {
+								return yield* Effect.fail(new PersistedStorageError({ message: `no event ${id}` }))
+							}
+							node = {
+								id,
+								tag: stored.value.tag,
+								backlinks: stored.value.parents,
+								backlinkPaths: {},
+								ancestorClosure: stored.value.ancestors,
+							}
+						}
+						nodes.set(id, node)
+						return node
+					})
+				const violations = yield* pathAgreementViolations(registry, yield* nodeOf(event.id), {
+					node: nodeOf,
+					withTag: (ids, tag) =>
+						Effect.map(
+							Effect.forEach(ids, (id) => {
+								const sent = submission.get(id)
+								return sent !== undefined
+									? Effect.succeed(sent.tag === tag ? [id] : [])
+									: Effect.map(heldTag(id), (held) => (Option.contains(held, tag) ? [id] : []))
+							}),
+							(found) => found.flat()
+						),
+				}).pipe(
+					// A parent the hub holds nowhere is `parentsHeld`'s to judge; here the rule is skipped.
+					Effect.catch(() => Effect.succeed([]))
+				)
+				const violation = violations[0]
+				return violation === undefined
+					? undefined
+					: refusedWith(
+							new PathAgreementFailed({
+								chainId: event.chainId,
+								eventId: EventIdSchema.make(event.id),
+								tag: event.tag,
+								pathA: violation.pathA,
+								pathB: violation.pathB,
+								resolvedA: violation.resolvedA,
+								resolvedB: violation.resolvedB,
+							})
+						)
+			})
+
+	/**
 	 * Every backlink to an event the hub already held points inside the
 	 * actor's standing as of `asOf`, or into the same submission; otherwise
-	 * the event is quarantined (`docs/architecture/threat-model.md` §3).
+	 * the event is quarantined (`docs/architecture/threat-model.md` §3), and
+	 * answered to the device as a backlink to a missing event
+	 * (`ParentUnavailable`, row 19).
 	 */
 	const insideStanding =
 		(standingOf: Effect.Effect<Standing, PersistedStorageError>): Check<unknown> =>
@@ -685,24 +846,59 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					if (Option.isNone(node)) continue
 					const standing = yield* standingOf
 					if (!(yield* standing.includes(node.value))) {
-						return quarantined(
-							`backlink ${backlinkKey} of ${event.id} points outside the author's standing as of ${context.asOf}`
-						)
+						return {
+							_tag: "Quarantined",
+							reason: outsideStandingReason(backlinkKey, event.id, targetId, context.asOf),
+							answer: parentUnavailable(event, backlinkKey, targetId),
+						}
 					}
 				}
 				return undefined
 			})
 
+	/**
+	 * The write relation a `"device"` tag declares (`authoring: { device: {
+	 * relation, at } }`) holds for the author at the event its backlink `at`
+	 * names, as of `asOf` (`threat-model.md` §3); otherwise the event is
+	 * quarantined. An anchor in the same submission is the device's own (its
+	 * verdict, which this event follows, judges it); an absent anchor (an
+	 * optional backlink left unset) quarantines the event.
+	 */
+	const writeRelation =
+		(relations: { readonly [name: string]: Relation<Actor.Value> }): Check<unknown> =>
+		(event, context) =>
+			Effect.gen(function* () {
+				const declared = writeRelationOf(eventStore.registry, event.tag)
+				if (declared === undefined) return undefined
+				const anchor = event.backlinks[declared.at]
+				if (anchor === undefined) {
+					return quarantined(
+						`write relation ${declared.relation} of ${event.id}: its anchor backlink ${declared.at} is not set`
+					)
+				}
+				if (context.submitted.has(anchor)) return undefined
+				const relation = relations[declared.relation]
+				const holds =
+					relation === undefined ? false : yield* relation(context.actor as Actor.Value, anchor, context.asOf)
+				return holds
+					? undefined
+					: quarantined(
+							`write relation ${declared.relation} does not hold for the author at ${declared.at} ${anchor} of ${event.id} as of ${context.asOf}`
+						)
+			})
+
 	/** The hub's own checks of a chain (with the caller's principals for authorship), before the standing and the application's. */
 	const structuralChecks = (
 		chain: EventChainType,
-		principals: Readonly<Record<string, string | undefined>>
+		principals: Readonly<Record<string, string | undefined>>,
+		submission: ReadonlyMap<string, SubmittedNode> = submittedNodes([chain])
 	): ReadonlyArray<Check<unknown>> => [
 		canonicalForm,
 		contentAddress,
 		authorship(principals),
 		alreadyHeld,
 		parentsHeld(internalIds(chain)),
+		pathAgreements(submission),
 	]
 
 	/**
@@ -718,31 +914,29 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * chain longer than {@link maxEventsPerTransaction} goes in slices of that
 	 * many.
 	 */
-	const settleChain = (
+	/** A chain's event as the hub keeps it, received `now`. */
+	const receivedAt = (event: EventChainType["events"][number], now: DateTime.Utc): StoredEventResponse => ({
+		id: event.id,
+		tag: event.tag,
+		payload: event.payload,
+		backlinks: event.backlinks,
+		occurredAt: event.occurredAt ?? now,
+		persistedAt: now,
+		...(event.rev === undefined ? {} : { rev: event.rev }),
+	})
+
+	/** Hold a chain's quarantined events in the quarantine. */
+	const holdQuarantined = (
 		chain: EventChainType,
 		verdicts: ReadonlyArray<Verdict>,
 		origin: string
-	): Effect.Effect<ChainAdmitted, SyncPersistenceError | BacklinkTagMismatchError> =>
+	): Effect.Effect<void, SyncPersistenceError> =>
 		Effect.gen(function* () {
 			const now = yield* DateTime.now
-			const admittedEvents: Array<StoredEventResponse> = []
 			for (const [index, event] of chain.events.entries()) {
 				const verdict = verdicts[index]
-				if (verdict === undefined || verdict._tag === "Refused") continue
-				const received: StoredEventResponse = {
-					id: event.id,
-					tag: event.tag,
-					payload: event.payload,
-					backlinks: event.backlinks,
-					occurredAt: event.occurredAt ?? now,
-					persistedAt: now,
-					...(event.rev === undefined ? {} : { rev: event.rev }),
-				}
-				if (verdict._tag === "Admitted") {
-					admittedEvents.push(received)
-					continue
-				}
-				yield* quarantine.hold({ event: received, reason: verdict.reason, origin, receivedAt: now }).pipe(
+				if (verdict?._tag !== "Quarantined") continue
+				yield* quarantine.hold({ event: receivedAt(event, now), reason: verdict.reason, origin, receivedAt: now }).pipe(
 					Effect.mapError(
 						(e) =>
 							new SyncPersistenceError({
@@ -753,6 +947,19 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					)
 				)
 			}
+		})
+
+	const settleChain = (
+		chain: EventChainType,
+		verdicts: ReadonlyArray<Verdict>,
+		origin: string
+	): Effect.Effect<ChainAdmitted, SyncPersistenceError | BacklinkTagMismatchError> =>
+		Effect.gen(function* () {
+			const now = yield* DateTime.now
+			const admittedEvents: Array<StoredEventResponse> = chain.events.flatMap((event, index) =>
+				verdicts[index]?._tag === "Admitted" ? [receivedAt(event, now)] : []
+			)
+			yield* holdQuarantined(chain, verdicts, origin)
 
 			for (let start = 0; start < admittedEvents.length; start += maxEventsPerTransaction) {
 				const slice = admittedEvents.slice(start, start + maxEventsPerTransaction)
@@ -818,14 +1025,15 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				)
 			)
 
-			const refusal = verdicts.find((v) => v._tag === "Refused")
+			const answers = verdicts.map(answered)
+			const refusal = answers.find((v) => v._tag === "Refused")
 			return {
 				chainId: chain.chainId,
 				sequence,
 				position: sequencePosition(sequence),
 				persistedAt: now,
 				verdicts: chain.events.map((event, index) => eventVerdict(event.id, verdicts[index] ?? admitted)),
-				...(refusal?._tag === "Refused" ? { refusal: refusalError(chain, refusal, verdicts.indexOf(refusal)) } : {}),
+				...(refusal?._tag === "Refused" ? { refusal: refusalError(chain, refusal, answers.indexOf(refusal)) } : {}),
 			} satisfies ChainAdmitted
 		}).pipe(
 			Effect.withSpan("sync_server.persist_chain", {
@@ -934,9 +1142,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			// What the submission's later chains follow.
 			chain.events.forEach((event, index) => earlier?.set(event.id, verdicts[index] ?? admitted))
 
-			// 3. Every event refused: the chain fails whole, with the first refusal.
-			const first = verdicts[0]
-			if (first?._tag === "Refused" && verdicts.every((v) => v._tag === "Refused")) {
+			// 3. Every event refused (as the device is answered): the chain fails
+			// whole, with the first refusal; its events answered as quarantined
+			// for a backlink outside the standing are held all the same.
+			const first = verdicts[0] === undefined ? undefined : answered(verdicts[0])
+			if (first?._tag === "Refused" && verdicts.every((v) => answered(v)._tag === "Refused")) {
+				yield* holdQuarantined(chain, verdicts, context.origin)
 				return yield* Effect.fail(refusalError(chain, first, 0))
 			}
 
@@ -950,6 +1161,48 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				},
 			})
 		)
+
+	/** The submission's budgets: the hub's (`Admission.make`'s `budgets`), else DR-22's defaults. */
+	const budgets = judged?.admit.budgets ?? defaultBudgets
+
+	const overBudget = (request: SubmitBatchRequest): Effect.Effect<OverBudget | undefined> =>
+		Effect.gen(function* () {
+			for (const chain of request.chains) {
+				const over = chainOverBudget(chain, budgets)
+				if (over !== undefined) return over
+			}
+			// Parked: events with a backlink outside the submission to an event
+			// the hub holds nowhere. Only when more events reach outside than the
+			// budget allows is the hub read.
+			const submitted = new Set(request.chains.flatMap((chain) => chain.events.map((event) => event.id)))
+			const reaching = request.chains.flatMap((chain) =>
+				chain.events.flatMap((event) => {
+					const outside = Object.values(event.backlinks).filter((id) => !submitted.has(id))
+					return outside.length === 0 ? [] : [outside]
+				})
+			)
+			if (reaching.length <= budgets.parkedEvents) return undefined
+			const missing = new Map<string, boolean>()
+			let parked = 0
+			for (const outside of reaching) {
+				let waits = false
+				for (const id of outside) {
+					let isMissing = missing.get(id)
+					if (isMissing === undefined) {
+						isMissing = yield* whereHeld(id).pipe(
+							Effect.map((where) => where === "none"),
+							Effect.orElseSucceed(() => false)
+						)
+						missing.set(id, isMissing)
+					}
+					if (isMissing) waits = true
+				}
+				if (waits) parked += 1
+			}
+			return parked > budgets.parkedEvents
+				? { budget: "parkedEvents" as const, limit: budgets.parkedEvents, count: parked }
+				: undefined
+		})
 
 	/**
 	 * Process a single chain by the hub's structural checks alone (no
@@ -979,6 +1232,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			}
 
 			const submitted = new Set(chains.flatMap((chain) => chain.events.map((event) => event.id)))
+			const submission = submittedNodes(chains)
 
 			// What each chain is judged by: the hub's structural checks without
 			// options; with options, also the caller's standing as of the
@@ -993,7 +1247,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			const judgeByOptions: (chain: EventChainType) => Effect.Effect<ChainAdmitted, ChainError> =
 				judged === undefined
 					? (chain) =>
-							judgeChain(chain, structuralChecks(chain, caller?.actor.principals ?? {}), {
+							judgeChain(chain, structuralChecks(chain, caller?.actor.principals ?? {}, submission), {
 								actor: caller?.actor,
 								origin: request.origin,
 								asOf: LEDGER_ORIGIN_POSITION,
@@ -1012,8 +1266,9 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 											judgeChain(
 												chain,
 												[
-													...structuralChecks(chain, caller.actor.principals),
+													...structuralChecks(chain, caller.actor.principals, submission),
 													insideStanding(standingOf),
+													writeRelation(judged.admit.relations),
 													...(judged.admit.checks as ReadonlyArray<Check<unknown>>),
 												],
 												{ actor: caller.actor, origin: request.origin, asOf, submitted },
@@ -1482,6 +1737,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	return {
 		processChain,
 		processBatch,
+		overBudget,
 		holdsAll,
 		watermark,
 		present: (origin, registry) => ledger.present(origin, registry),

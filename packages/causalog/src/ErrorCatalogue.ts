@@ -212,7 +212,19 @@ export const ErrorCatalogue = {
 		"Admission: a submitted event's tag has authoring class `\"hub\"` (the default) in the hub's registry; only the hub writes it (I05, DR-E).",
 		{ sync: "refused" },
 	),
-	BatchTooLargeError: expected("sync", 413, "A submitted batch is over the server's byte limit; nothing was persisted (split and resend).", {
+	ParentUnavailable: expected(
+		"sync",
+		409,
+		"Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19).",
+		{ sync: "refused" },
+	),
+	PathAgreementFailed: expected(
+		"sync",
+		409,
+		"Admission: a submitted event breaks one of its tag's path agreements (`agree`, from the hub's registry): two backlink paths reach different events.",
+		{ sync: "refused" },
+	),
+	BatchTooLargeError: expected("sync", 413, "A submitted batch is over one of admission's budgets (bytes, events a chain, depth inside a chain, events waiting on a missing parent); nothing was persisted (split and resend).", {
 		retryable: true,
 		sync: "retry",
 	}),

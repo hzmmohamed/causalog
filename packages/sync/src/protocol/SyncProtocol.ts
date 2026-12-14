@@ -25,7 +25,7 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 6
+export const PROTOCOL_VERSION = 7
 
 /**
  * The protocol version that added the alias map (RW02, PR141): the hub
@@ -48,10 +48,21 @@ export const WATERMARK_PROTOCOL_VERSION = 5
 export const AUTHORSHIP_PROTOCOL_VERSION = 6
 
 /**
+ * The protocol version that added admission's checks and budgets (SEC02,
+ * PR145): `ParentUnavailable` and `PathAgreementFailed` among the chain
+ * errors, and `BatchTooLargeError` naming the budget a submission is over
+ * (`budget`, `limit`, `count`). A version 6 device gets `ParentUnavailable` as
+ * `MissingParentError`, `PathAgreementFailed` as a final
+ * `SyncPersistenceError` naming it, and `BatchTooLargeError` without the new
+ * fields.
+ */
+export const ADMISSION_PROTOCOL_VERSION = 7
+
+/**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 5
+export const MINIMUM_PROTOCOL_VERSION = 6
 
 /**
  * The request header that carries the protocol version on every RPC but
@@ -103,16 +114,29 @@ export const handshakeRequest = (
 // Error Types
 // ============================================================================
 
+/** Admission's budgets (`docs/architecture/threat-model.md` §3, DR-22), by name. */
+export const AdmissionBudgetSchema = S.Literals(["bytes", "chainEvents", "chainDepth", "parkedEvents"])
+
+/** One of admission's budgets: bytes a request, events a chain, depth inside a chain, parked events. */
+export type AdmissionBudget = typeof AdmissionBudgetSchema.Type
+
 /**
- * The whole SubmitBatch was refused for its size: its chains' encoding is
- * `bytes`, over the server's `maxBytes`.
- * Nothing was persisted. A client splits the batch and sends the halves; a
- * batch of one chain is {@link ChainTooLargeError}.
+ * The whole SubmitBatch was refused for its size, by one of admission's
+ * budgets (DR-22): its chains' encoding is `bytes`, over the server's
+ * `maxBytes`, or (version 7) it is over the budget `budget`, whose limit is
+ * `limit`, with `count`. Nothing was persisted. A client splits the batch and
+ * sends the halves; a batch of one chain is {@link ChainTooLargeError}.
  */
 export class BatchTooLargeError extends S.TaggedError<BatchTooLargeError>()("BatchTooLargeError", {
 	bytes: S.Number,
 	maxBytes: S.Number,
 	chains: S.Number,
+	/** Version 7: the budget the batch is over (absent: `bytes`). */
+	budget: S.optional(AdmissionBudgetSchema),
+	/** Version 7: that budget's limit. */
+	limit: S.optional(S.Number),
+	/** Version 7: what the batch counts against it (its largest chain, deepest event, or parked events). */
+	count: S.optional(S.Number),
 }) {}
 
 // ============================================================================
@@ -125,6 +149,23 @@ export class BatchTooLargeError extends S.TaggedError<BatchTooLargeError>()("Bat
  * more with {@link BatchTooLargeError}; clients split their batches below it.
  */
 export const SYNC_MAX_BATCH_BYTES = 4 * 1024 * 1024
+
+/**
+ * Admission's budgets' defaults (`docs/architecture/threat-model.md` §3,
+ * DR-22): 8 MiB a request (the hub's `SyncMaxBatchBytes`; devices send at most
+ * {@link SYNC_MAX_BATCH_BYTES}), 2,000 events a chain, 64 ancestors deep
+ * inside a chain, and 10,000 parked events a submission: events with a
+ * backlink to an event the hub holds nowhere (neither stored nor quarantined)
+ * and that is not in the submission, i.e. events waiting on a missing parent.
+ * An event whose parents are held, quarantined or sent alongside is never
+ * parked, however many a device sends.
+ */
+export const ADMISSION_BUDGETS = {
+	bytes: 8 * 1024 * 1024,
+	chainEvents: 2_000,
+	chainDepth: 64,
+	parkedEvents: 10_000,
+} as const satisfies Record<AdmissionBudget, number>
 
 const encodeChain = S.encodeSync(WireChainSchema)
 
@@ -337,6 +378,8 @@ export const isRetryable = (error: SyncError): boolean => {
 		case "AuthorizationError":
 		case "AuthorMismatch":
 		case "AuthoringClassRefused":
+		case "ParentUnavailable":
+		case "PathAgreementFailed":
 		case "EventNotFoundInRemoteError":
 		case "ChainTooLargeError":
 			return false

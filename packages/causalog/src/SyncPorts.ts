@@ -157,6 +157,37 @@ export class AuthoringClassRefused extends S.TaggedError<AuthoringClassRefused>(
 }) {}
 
 /**
+ * Admission (SEC02, `threat-model.md` §4 row 19, version 7): a backlink of an
+ * event of the chain names an event the device cannot use as a parent: one
+ * the hub does not hold, or one outside the author's read standing as of the
+ * device's last acknowledged sync. The two are answered alike, so admission
+ * is no existence oracle; on the hub the first is not stored and the second
+ * is quarantined. Final: the device marks the event refused and stops
+ * offering it. A device before version 7 gets it as {@link MissingParentError}.
+ */
+export class ParentUnavailable extends S.TaggedError<ParentUnavailable>()("ParentUnavailable", {
+	chainId: S.String.check(S.isUUID()),
+	eventId: EventIdSchema,
+	backlinkKey: S.String,
+	parentId: EventIdSchema,
+}) {}
+
+/**
+ * Admission (SEC02, version 7): an event of the chain breaks one of its tag's
+ * path agreements (`agree`, read from the hub's registry): two backlink paths
+ * that must reach the same event reach different ones. Final.
+ */
+export class PathAgreementFailed extends S.TaggedError<PathAgreementFailed>()("PathAgreementFailed", {
+	chainId: S.String.check(S.isUUID()),
+	eventId: EventIdSchema,
+	tag: S.String,
+	pathA: S.String,
+	pathB: S.String,
+	resolvedA: S.String,
+	resolvedB: S.String,
+}) {}
+
+/**
  * Error when requested event doesn't exist in remote store.
  */
 export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRemoteError>()(
@@ -191,6 +222,8 @@ export type SyncError =
 	| AuthorizationError
 	| AuthorMismatch
 	| AuthoringClassRefused
+	| ParentUnavailable
+	| PathAgreementFailed
 	| EventNotFoundInRemoteError
 	| ChainTooLargeError
 
@@ -389,6 +422,8 @@ export const ChainErrorSchema = S.Union([
 	AuthorizationError,
 	AuthorMismatch,
 	AuthoringClassRefused,
+	ParentUnavailable,
+	PathAgreementFailed,
 	EventNotFoundInRemoteError,
 ])
 

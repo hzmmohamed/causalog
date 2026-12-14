@@ -13,16 +13,15 @@ import {
 	checkProtocolVersion,
 	encodedBatchBytes,
 	isRetryable,
+	ADMISSION_BUDGETS,
+	ADMISSION_PROTOCOL_VERSION,
 	ALIASES_PROTOCOL_VERSION,
-	AUTHORSHIP_PROTOCOL_VERSION,
-	WATERMARK_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
-	SYNC_MAX_BATCH_BYTES,
 	SYNC_PROTOCOL_HEADER,
 } from "../protocol/SyncProtocol.js"
-import { ProtocolTooNew, SyncPersistenceError } from "causalog/internal"
+import { MissingParentError, ProtocolTooNew, SyncPersistenceError } from "causalog/internal"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
@@ -34,11 +33,12 @@ import type { Position } from "causalog/store"
 /**
  * The largest SubmitBatch this server accepts, in bytes of its chains' JSON
  * encoding; a larger one fails whole with `BatchTooLargeError` before anything
- * is authorized or persisted. Defaults to `SYNC_MAX_BATCH_BYTES` (4 MiB); the
- * host may provide another.
+ * is authorized or persisted: admission's byte budget (DR-22). Defaults to
+ * `ADMISSION_BUDGETS.bytes` (8 MiB; devices send at most `SYNC_MAX_BATCH_BYTES`,
+ * 4 MiB); the host may provide another.
  */
 export const SyncMaxBatchBytes = Context.Reference<number>("causalog/SyncMaxBatchBytes", {
-	defaultValue: () => SYNC_MAX_BATCH_BYTES,
+	defaultValue: () => ADMISSION_BUDGETS.bytes,
 })
 
 /**
@@ -103,22 +103,36 @@ export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 }
 
 /**
- * A result as a device before version 6 reads it (`docs/spec/sync-protocol.md`
- * §13): admission's `AuthorMismatch` and `AuthoringClassRefused`, new in
- * version 6, are a final `SyncPersistenceError` naming them; the verdicts,
- * whose reason is a free string, are the same.
+ * A result as a version 6 device reads it (`docs/spec/sync-protocol.md` §13):
+ * admission's `ParentUnavailable`, new in version 7, is the
+ * `MissingParentError` it was, and `PathAgreementFailed` a final
+ * `SyncPersistenceError` naming it; the verdicts, whose reason is a free
+ * string, are the same.
  */
-export const beforeAuthorship = (result: ChainResult): ChainResult => {
+export const beforeAdmission = (result: ChainResult): ChainResult => {
 	const error = result.error
-	if (error === undefined || (error._tag !== "AuthorMismatch" && error._tag !== "AuthoringClassRefused")) return result
-	return {
-		...result,
-		error: new SyncPersistenceError({
-			chainId: result.chainId,
-			message: `${error._tag}: ${error.tag} ${error.eventId}`,
-			retryable: false,
-		}),
+	if (error?._tag === "ParentUnavailable") {
+		return {
+			...result,
+			error: new MissingParentError({
+				chainId: error.chainId,
+				eventId: error.eventId,
+				backlinkKey: error.backlinkKey,
+				missingParentId: error.parentId,
+			}),
+		}
 	}
+	if (error?._tag === "PathAgreementFailed") {
+		return {
+			...result,
+			error: new SyncPersistenceError({
+				chainId: result.chainId,
+				message: `PathAgreementFailed: ${error.tag} ${error.eventId} (${error.pathA} and ${error.pathB} reach different events)`,
+				retryable: false,
+			}),
+		}
+	}
+	return result
 }
 
 /** The caller's id for the span's `enduser.id`: its actor's account, when it has one. */
@@ -193,9 +207,7 @@ const handlers = EventSyncRpcs.toLayer(
 						hubInstance,
 						serverTime: yield* DateTime.now,
 						...(aliasVersion === undefined ? {} : { aliasVersion }),
-						...(protocolVersion >= WATERMARK_PROTOCOL_VERSION && Option.isSome(backupSafe)
-							? { backupSafe: backupSafe.value }
-							: {}),
+						...(Option.isSome(backupSafe) ? { backupSafe: backupSafe.value } : {}),
 					}
 				}),
 
@@ -225,6 +237,23 @@ const handlers = EventSyncRpcs.toLayer(
 							bytes,
 							maxBytes,
 							chains: request.chains.length,
+							...(version >= ADMISSION_PROTOCOL_VERSION ? { budget: "bytes" as const, limit: maxBytes, count: bytes } : {}),
+						})
+					}
+					// Admission's other budgets (DR-22), whole-submission, before any event is judged.
+					const over = yield* syncServer.overBudget(request)
+					if (over !== undefined) {
+						yield* Effect.annotateCurrentSpan(`${prefix}.outcome`, "over_budget")
+						yield* Effect.logWarning(
+							`[sync] batch refused: ${over.budget} ${over.count} over ${over.limit}${over.chainId === undefined ? "" : ` (chain ${over.chainId})`}`
+						)
+						return yield* new BatchTooLargeError({
+							bytes,
+							maxBytes,
+							chains: request.chains.length,
+							...(version >= ADMISSION_PROTOCOL_VERSION
+								? { budget: over.budget, limit: over.limit, count: over.count }
+								: {}),
 						})
 					}
 					const outcomes = yield* syncServer.processBatch(request, yield* currentCaller)
@@ -236,8 +265,7 @@ const handlers = EventSyncRpcs.toLayer(
 						[`${prefix}.protocol`]: version,
 					})
 					const answered = outcomes.map(chainResult)
-					const results = version < AUTHORSHIP_PROTOCOL_VERSION ? answered.map(beforeAuthorship) : answered
-					if (version < WATERMARK_PROTOCOL_VERSION) return { results, serverTime: yield* DateTime.now }
+					const results = version < ADMISSION_PROTOCOL_VERSION ? answered.map(beforeAdmission) : answered
 					// Read after the batch is stored, so the watermark covers what it can.
 					const { hubInstance, backupSafe } = yield* watermark
 					return {

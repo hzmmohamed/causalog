@@ -132,19 +132,4 @@ describe("the hub admits a chain's authors (I05)", () => {
 			}).pipe(Effect.scoped)
 		)
 	})
-
-	it.layer(hub(5))("a version 5 device", (it) => {
-		it.effect("gets the refusal as a final SyncPersistenceError, the verdicts naming the reason", () =>
-			Effect.gen(function* () {
-				const { bob } = yield* seedAccounts
-				const now = yield* DateTime.now
-				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-				const spoofed = chainOf("CaseOpened", { title: "lost" }, { openedBy: bob }, now)
-				const { results } = yield* client.SubmitBatch({ chains: [spoofed], origin: "alice-phone" })
-
-				expect(results[0]?.error).toMatchObject({ _tag: "SyncPersistenceError", retryable: false })
-				expect(results[0]?.verdicts.map((v) => [v.verdict, v.reason])).toEqual([["refused", "AuthorMismatch"]])
-			}).pipe(Effect.scoped)
-		)
-	})
 })
