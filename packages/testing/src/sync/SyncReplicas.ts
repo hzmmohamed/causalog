@@ -14,6 +14,11 @@
  *   worker (`PushScheduler`, `SyncClient`) and its own port to the hub
  *   (origin `replica-r`, a test actor whose account is the origin). It shakes
  *   hands once, when the cluster is made.
+ * - **Time.** The cluster's commands run at logical times (`Explore.EPOCH`
+ *   plus a second a step); the hub's calls run on a fixed hub clock a year
+ *   after the epoch ({@link HUB_TIME}), so no event is ahead of the hub's
+ *   clock (`ClockAhead`, TM02) and the run is the same under a test clock and
+ *   the wall clock. Clock skew is not what this transport explores.
  * - **A sync step** from `from` to `to` pushes everything `from` has pending
  *   (`SyncClient.drainPending`: the device cuts its history into chains within
  *   the hub's budgets, the hub admits, refuses or quarantines each event and
@@ -40,9 +45,10 @@ import { writeRelationOf } from "causalog/internal"
 import { SyncProtocol } from "@causalog/sync"
 import { Admission, Sync, SyncServer } from "@causalog/sync/hub"
 import { PushScheduler, SyncClient } from "@causalog/sync/device"
-import { Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer } from "effect"
 
 import { Hub } from "../internal/coreSource.js"
+import * as Explore from "../laws/Explore.js"
 import { callerOf, inProcess } from "./hubInProcess.js"
 
 import type { Actor } from "causalog"
@@ -87,6 +93,12 @@ export const deviceAuthored = (registry: SealedEventRegistry): SealedEventRegist
 			)
 		),
 	}) as SealedEventRegistry
+
+/** The hub's clock, in seconds after `Explore.EPOCH`: a year, past any logical time a cluster reaches. */
+export const HUB_TIME = 365 * 24 * 60 * 60
+
+/** Runs `effect` with the hub's clock (see {@link HUB_TIME}). */
+const onHubTime = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideService(effect, Clock.Clock, Explore.fixedClock(HUB_TIME))
 
 /** A write relation that holds for every actor and anchor. */
 const permissive: Admission.Relation<Actor.Value> = () => Effect.succeed(true)
@@ -158,7 +170,8 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 					)
 					yield* SyncClient.handshake(SyncProtocol.handshakeRequest(registry, origin)).pipe(
 						Effect.provide(context),
-						Effect.orDie
+						Effect.orDie,
+						onHubTime
 					)
 					return { origin, port, context }
 				})
@@ -170,7 +183,7 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 						batchSize: 16,
 						maxEventsPerBatch: options.maxEventsPerBatch ?? 256,
 						deadline: Number.POSITIVE_INFINITY,
-					}).pipe(Effect.provide(devices[replica]!.context))
+					}).pipe(Effect.provide(devices[replica]!.context), onHubTime)
 					if (drained.stoppedBy !== "DONE")
 						return yield* Effect.die(
 							new Error(`SyncReplicas: replica ${replica}'s push stopped by ${drained.stoppedBy}: ${drained.failure ?? ""}`)
@@ -183,7 +196,7 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 					const arrived: Array<FetchEventResponse> = []
 					const withheld: Array<Withheld> = []
 					for (const event of events) {
-						const fetched = yield* devices[to]!.port.fetchEvent(event.id).pipe(Effect.result)
+						const fetched = yield* devices[to]!.port.fetchEvent(event.id).pipe(Effect.result, onHubTime)
 						if (fetched._tag === "Success") {
 							arrived.push(fetched.success)
 							continue
