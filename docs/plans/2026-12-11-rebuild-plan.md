@@ -1380,6 +1380,7 @@ flowchart LR
 #### V11. Convergence and rules under merge through the real sync path
 
 - **Milestone** 0.2 · **size** M · **depends on** V07, T12, SEC02 · **detail** this plan
+- **Done in PR148** ([#191](https://github.com/hzmmohamed/causalog/pull/191)): `Replicas` takes a `transport`, `"merge"` (in memory, the default) or a `Replicas.Transport`; `SyncReplicas.transport()` of `@causalog/testing/sync` (the only entry importing `@causalog/sync`, so no cycle) runs each replica as a device of one memory hub with admission on, a sync step a push by the device's worker (`drainPending`) and a fetch from the hub (`FetchEvent`) in the step's delivery order; what the hub refuses, quarantines or lost is withheld, with why. By default the hub's registry declares every tag `"device"` with permissive write relations; `devicesMayWrite: "as declared"` keeps the model's, and the company's hub tags are refused (the expected refusal, named in the divergence). `Replicas.agree` runs `converge` and `classify` under two transports and fails with `Diverged` carrying both answers; `Verify.model`'s `replicas.transport` passes it through. Equal under both for the library fixture (`packages/testing/src/sync/SyncReplicas.test.ts`) and the company and `OfflineCases` (`examples/company/test/sync-merge.test.ts`); a hub that drops an acknowledged chain is caught.
 
 #### PF02. Benchmarks: sync throughput and device start-up on the key-value store
 

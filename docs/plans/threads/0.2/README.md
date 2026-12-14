@@ -138,4 +138,4 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR145 | merged | [#188](https://github.com/hzmmohamed/causalog/pull/188) | pr/145-admission-checks, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR146 | merged | [#189](https://github.com/hzmmohamed/causalog/pull/189) | pr/146-recorded-time, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR147 | merged | [#184](https://github.com/hzmmohamed/causalog/pull/184) | pr/147-evolution-law, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR148 | not started | | |
+| PR148 | merged | [#191](https://github.com/hzmmohamed/causalog/pull/191) | pr/148-sync-convergence, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
