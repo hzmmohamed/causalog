@@ -60,6 +60,6 @@ outside them is **quarantined**, never dropped: it
 stays on the hub with its reason, out of every fold, until an authorized hub command accepts it or rejects it with
 a rejection event that backlinks it. The phone marks it locally, counts it in its sync progress, and stops
 offering it. A request tag exists so that ordinary refusals never come to this: the device records the ask, which
-it may author, and the hub records the answer. The details are in the
+it may author, and the hub records the answer. The guide's [Sync](./sync#admission) page lists the checks in order; the design is in the
 [threat model](https://github.com/hzmmohamed/causalog/blob/main/docs/architecture/threat-model.md#3-admission-the-device--hub-boundary)
 (§3, admission and quarantine).

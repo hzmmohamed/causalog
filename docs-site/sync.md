@@ -1,6 +1,6 @@
 ---
 title: Synchronisation and coordination
-description: What syncing event graphs between phones, a hub and replicas means, when a merge needs coordination, and what ships in 0.1.
+description: What syncing event graphs between phones, a hub and replicas means, when a merge needs coordination, and what ships in 0.1 and 0.2.
 ---
 
 # Synchronisation and coordination
@@ -10,11 +10,12 @@ principles: why two histories can always be merged, what a merge can still break
 coordinated instead. The running example is the shipping company of the [demo](/demo) and
 [Event sourcing from first principles](/first-principles).
 
-::: warning What ships when
-**0.1** (now) is "the case, on one machine": the store contract on memory, SQLite and Postgres, queries, and
-`Verify`, which checks rules under merge with replicas simulated in memory. **Sync between devices and the hub,
-phones, admission and quarantine are 0.2**; copies cut at horizons are later. Each section below says which
-applies, and the [table at the end](#what-ships-when) lists them. Design sources are in the repository's
+::: tip What ships when
+**0.1** is "the case, on one machine": the store contract on memory, SQLite and Postgres, queries, and
+`Verify`, which checks rules under merge with replicas simulated in memory. **0.2** adds sync between devices and
+a hub (`@causalog/sync`), the key-value store for phones, admission and quarantine; the guide's
+[Sync](/guide/sync) page shows how to put them together. Copies cut at horizons are later. Each section below
+says which applies, and the [table at the end](#what-ships-when) lists them. Design sources are in the repository's
 [`docs/decisions/`](https://github.com/hzmmohamed/causalog/tree/main/docs/decisions) and
 [`docs/architecture/`](https://github.com/hzmmohamed/causalog/tree/main/docs/architecture).
 :::
@@ -50,8 +51,9 @@ the store's rule is never relaxed for it.
 form, re-hashes the event, refuses a missing parent and derives the ancestor closure itself, never taking it from
 the sender. It sits behind the package's `internal` entry point, and `Verify` uses it to check convergence: it runs commands on simulated replicas, moves events between them
 in random orders (parents first, children first, shuffled) under a partition, heals, and fails if the replicas do
-not end with the same events (`@causalog/testing`, `laws/Replicas.ts`). The network protocol that does this
-between real devices is 0.2.
+not end with the same events (`@causalog/testing`, `laws/Replicas.ts`). **In 0.2** the same insert takes a whole
+chain in one transaction (`insertReplicatedEvents`), the sync protocol does this between real devices and a hub,
+and `@causalog/testing/sync` runs `Verify`'s merges through that protocol instead of in memory.
 
 ## What a merge can still break
 
@@ -198,9 +200,9 @@ wherever it arrives.</figcaption>
   device may receive.
 - **Replica.** A copy that serves reads. It never authors.
 
-Today's repository holds an older sync client, server and replicator; they are compiled and tested but outside
-every published entry point, and 0.2 replaces them (decision DR-15). Nothing on this page describes their wire
-format.
+These roles are built in 0.2: `@causalog/sync/hub` is the hub, `@causalog/sync/device` the phone's push and pull,
+and the [sync protocol specification](/reference/spec-sync-protocol) their wire format. The guide's
+[Sync](/guide/sync) page wires them together.
 
 ## Copies cut at horizons: stubs and rule 1′ (decided, built later)
 
@@ -255,16 +257,16 @@ event, that the device was allowed to author it. That check is **admission**, an
 - **Quarantine, never drop.** An event that fails write authority or standing is stored on the hub in
   quarantine: visible to a quarantine query, excluded from every other fold and feed. An authorized hub command
   accepts it (it joins the folds) or rejects it (a rejection event links it). Its descendants in the same push
-  follow it; the admitted prefix commits. The time policy, recommended but not yet confirmed by the owner
-  (DR-23), quarantines an event claiming a time more than five minutes ahead of the hub's clock until the hub's
-  clock passes it.
+  follow it; the admitted prefix commits. The time policy (DR-23) quarantines an event claiming a time more
+  than five minutes ahead of the hub's clock until the hub's clock passes it.
 
 An act a device cannot be allowed to decide offline is recorded as a **request** instead (`ScanRequested`), which
 needs no authority beyond reading its target; a later hub command accepts or rejects it.
 
-In 0.2 the write relations and standing are functions the application gives the hub (todo SEC04); 0.4 derives them
-from the access policy (A06). The `Actor` value and authentication that admission needs move to 0.2 with it
-(decision DR-27; `authentication.md`, `authorization.md`).
+In 0.2 the write relations and standing are functions the application gives the hub (`Admission.make`, todo
+SEC04); 0.4 derives them from the access policy (A06). The `Actor` value and the authentication that admission
+needs are 0.2 as well ([identity](/guide/identity)). The guide's [Sync](/guide/sync#admission) page lists the
+checks in order, with the budgets a push must stay within.
 
 ## What ships when
 
@@ -275,11 +277,14 @@ from the access policy (A06). The `Actor` value and authentication that admissio
 | `offline` on commands, `underMerge` on rules | **0.1** |
 | `Verify`: convergence of simulated replicas, order-independence of folds, rules under merge with counterexamples | **0.1** |
 | `Model.make`'s `horizonOnly` warning | **0.1** |
-| The sync protocol, the phone's store, pushing and receiving | 0.2 (SP01, T12–T14, T31) |
-| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatch`; sync protocol 6) | 0.2 (I05, built) |
-| Admission: write relation, standing; quarantine | 0.2 (SEC02, SEC04) |
-| Clock-ahead quarantine | 0.2 (TM02), once DR-23 is confirmed |
-| Convergence and rules under merge checked through the real sync path | 0.2 (V11) |
+| The sync protocol (version 8), the phone's key-value store, pushing and receiving | **0.2** (SP01, T12–T14, T31) |
+| Registry fingerprints in the handshake; events of unknown tags and newer revisions kept | **0.2** (EV02) |
+| History rewrites and the alias table | **0.2** (RW02) |
+| The backup-safe watermark | **0.2** (T51) |
+| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatch`) | **0.2** (I05) |
+| Admission: write relation, standing, budgets; quarantine | **0.2** (SEC02, SEC04) |
+| Clock-ahead quarantine | **0.2** (TM02) |
+| Convergence and rules under merge checked through the real sync path | **0.2** (V11) |
 | Write relations and standing derived from the access policy | 0.4 (A06) |
 | Rule 1′ in every store (stubs, known ids, `BeyondHorizon`), horizon tags | later, on evidence (P18, P20) |
 | Placement: which unit is authority for which conflict keys, derived from commands | later, on evidence (`dynamic-placement.md`) |
@@ -292,7 +297,8 @@ Todo ids refer to the repository's
 - [Event sourcing from first principles](/first-principles): requirements, the append check, and the comparison
   with aggregates and dynamic consistency boundaries.
 - [The demo](/demo): its last step is the two-desk counterexample, found by `Verify` in your browser.
-- Reference: [`causalog`](/reference/causalog),
+- The guide: [Sync](/guide/sync), [Identity](/guide/identity) and [Offline answers](/guide/offline).
+- Reference: [`causalog`](/reference/causalog), [`@causalog/sync`](/reference/causalog-sync),
   [`@causalog/testing`](/reference/causalog-testing) (`Verify`), the
   [event id specification](/reference/spec-event-id) and the [error catalogue](/reference/errors).
 - Design, in the repository:
