@@ -71,6 +71,7 @@ export default defineConfig({
 					items: [
 						{ text: "The same domain in both", link: "/side-by-side" },
 						{ text: "Demo", link: "/demo" },
+						{ text: "Benchmarks", link: "/benchmarks" },
 						{ text: "Reference", link: "/reference/" },
 					],
 				},
