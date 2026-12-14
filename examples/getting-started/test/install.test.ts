@@ -1,4 +1,4 @@
-// docs-site/guide/install.md: the packages the page installs bring every required peer dependency they need, and
+// docs-site/guide/install.md: the page installs every package but Alchemy's, with every required peer dependency, and
 // the first program of the page (`src/first.ts`: an empty registry on the memory store) runs.
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -28,10 +28,11 @@ describe("install", () => {
 		const names = installed(page)
 		expect(names).toContain("causalog")
 		expect(names).toContain("effect")
-		const ours = ["causalog", "api", "testing", "postgres"]
+		// Every published package but Alchemy's (its page, deploying.md, installs it) and the template.
+		const ours = ["causalog", "api", "testing", "postgres", "sqlite", "kv", "sync", "atom", "auth-oidc"]
 		for (const dir of ours) {
 			const manifest = manifestOf(dir)
-			if (!names.includes(manifest.name)) continue
+			expect(names, `the page installs ${manifest.name}`).toContain(manifest.name)
 			// An optional peer (effect-qb for the core, QL06) is installed only by whoever uses it.
 			const required = Object.keys(manifest.peerDependencies ?? {}).filter(
 				(peer) => manifest.peerDependenciesMeta?.[peer]?.optional !== true
