@@ -124,7 +124,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR131 | merged | [#169](https://github.com/hzmmohamed/causalog/pull/169) | pr/131-required-backlink, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR132 | merged | [#170](https://github.com/hzmmohamed/causalog/pull/170) | pr/132-sync-package, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR133 | merged | [#175](https://github.com/hzmmohamed/causalog/pull/175) | pr/133-sync-device, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR134 | not started | | |
+| PR134 | merged | [#187](https://github.com/hzmmohamed/causalog/pull/187) | pr/134-replicator-records, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR135 | merged | [#177](https://github.com/hzmmohamed/causalog/pull/177) | pr/135-chain-one-transaction, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR136 | merged | [#176](https://github.com/hzmmohamed/causalog/pull/176) | pr/136-authentication-port, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR137 | merged | [#174](https://github.com/hzmmohamed/causalog/pull/174) | pr/137-hub-interim-ports, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
