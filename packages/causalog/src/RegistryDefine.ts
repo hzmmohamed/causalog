@@ -13,6 +13,7 @@ import type { AgreeOption } from "./PathAgreement.js"
 import type {
 	AddBacklinkOptions,
 	Authoring,
+	AuthoringOption,
 	AddFromNowBacklinkOptions,
 	DeprecateOptions,
 	IdentityMode,
@@ -49,7 +50,11 @@ export type BacklinkDefinition = string | ReadonlyArray<string> | OptionalBackli
  *                          at most one per principal kind
  *   authoring    optional  default: "hub"; who may author the tag: "device" (a device may submit it to the
  *                          hub) or "hub" (only the hub writes it; a device's submission holding one is
- *                          refused with `AuthoringClassRefused`)
+ *                          refused with `AuthoringClassRefused`), or `{ device: { relation, at } }`: a
+ *                          "device" tag whose events the hub admits only when the write relation named
+ *                          `relation` (a key of `Admission.make`'s `relations`) holds for the author at
+ *                          the event its backlink `at` points to, as of the device's last acknowledged
+ *                          sync (otherwise quarantined)
  *   description  optional  default: the tag
  */
 export interface EventDefinition {
@@ -57,7 +62,7 @@ export interface EventDefinition {
 	readonly oneFactPer: OneFactPer
 	readonly backlinks?: { readonly [key: string]: BacklinkDefinition }
 	readonly actor?: ActorDefinition
-	readonly authoring?: Authoring
+	readonly authoring?: AuthoringOption
 	readonly description?: string
 }
 

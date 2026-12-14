@@ -118,7 +118,31 @@ export const enforcePathAgreements = <E>(
 	registry: SealedEventRegistry,
 	chain: ReadonlyArray<PathAgreementNode>,
 	reader: PathAgreementReader<E>
-): Effect.Effect<void, PathAgreementViolated | E> => {
+): Effect.Effect<void, PathAgreementViolated | E> =>
+	violationsOf(registry, chain, reader).pipe(
+		Effect.flatMap((violations) =>
+			violations.length === 0 ? Effect.void : Effect.fail(new PathAgreementViolated({ violations }))
+		)
+	)
+
+/**
+ * The rules of `node`'s tag that `node` breaks, every other event read through
+ * `reader` (the hub's admission: an event of a submission, its parents in the
+ * submission or the store, SEC02). `reader.withTag` must answer for every
+ * event it may be asked about, submitted or stored.
+ */
+export const pathAgreementViolations = <E>(
+	registry: SealedEventRegistry,
+	node: PathAgreementNode,
+	reader: PathAgreementReader<E>
+): Effect.Effect<ReadonlyArray<Violation>, E> => violationsOf(registry, [node], reader)
+
+/** The violations of every rule of every event in `chain`. */
+const violationsOf = <E>(
+	registry: SealedEventRegistry,
+	chain: ReadonlyArray<PathAgreementNode>,
+	reader: PathAgreementReader<E>
+): Effect.Effect<ReadonlyArray<Violation>, E> => {
 	const inChain = HashMap.fromIterable(chain.map((node) => [node.id, node] as const))
 
 	const lookup = (id: string): Effect.Effect<PathAgreementNode, E> =>
@@ -247,14 +271,7 @@ export const enforcePathAgreements = <E>(
 
 	return Effect.forEach(chain, (node) =>
 		Effect.forEach(rulesOf(registry, node.tag), (rule) => check(node, rule))
-	).pipe(
-		Effect.map((perNode) => perNode.flat().flatMap(Option.toArray)),
-		Effect.flatMap((violations) =>
-			violations.length === 0
-				? Effect.void
-				: Effect.fail(new PathAgreementViolated({ violations }))
-		)
-	)
+	).pipe(Effect.map((perNode) => perNode.flat().flatMap(Option.toArray)))
 }
 
 /**

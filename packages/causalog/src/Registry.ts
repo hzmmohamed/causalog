@@ -6,7 +6,7 @@
  * `Registry.describe(registry)`, `Registry.evolution(previous, next)`,
  * `Registry.actorBacklinks(registry)`, `Registry.lint(registry)`.
  */
-import { hashCanonical } from "./EventHash.js"
+import { hashCanonical, RESERVED_PAYLOAD_MEMBERS } from "./EventHash.js"
 import {
 	actorPrincipalsOf,
 	authoringOf,
@@ -15,12 +15,20 @@ import {
 	isRequiredFromNow,
 	isUnionBacklink,
 	type Authoring as AuthoringClass,
+	type AuthoringOption as AuthoringDeclaration,
+	type WriteRelation as DeclaredWriteRelation,
 	type PrincipalKind as Principal,
 	type SealedEventRegistry,
 } from "./EventRegistry.js"
 
 /** Who may author a tag: `"device"` or `"hub"` (the default). */
 export type Authoring = AuthoringClass
+
+/** How `define` takes a tag's authoring: `"device"`, `"hub"`, or `{ device: { relation, at } }`. */
+export type AuthoringOption<Key extends string = string> = AuthoringDeclaration<Key>
+
+/** A `"device"` tag's write relation: the relation's name and the backlink key of its anchor. */
+export type WriteRelation = DeclaredWriteRelation
 
 /** The kinds of principal an actor backlink is filled from: `account` (the default), `person`, `device`, `service`. */
 export type PrincipalKind = Principal
@@ -158,15 +166,79 @@ export const actorBacklinks = (registry: SealedEventRegistry): ReadonlyArray<Act
  * its actor by path, and who recorded it is custody, outside the hash
  * (`docs/architecture/authentication.md` §3.4).
  */
-export interface RegistryWarning {
-	readonly _tag: "ActorOnObservation"
-	readonly tag: string
-	readonly key: string
-	readonly message: string
+export type RegistryWarning =
+	| {
+			readonly _tag: "ActorOnObservation"
+			readonly tag: string
+			readonly key: string
+			readonly message: string
+	  }
+	| {
+			readonly _tag: "UnboundedField"
+			readonly tag: string
+			/** The field's path in the payload (`items[]` for an array's elements). */
+			readonly path: string
+			readonly kind: "string" | "array"
+			readonly message: string
+	  }
+
+type SchemaNode = {
+	readonly _tag: string
+	readonly checks?: ReadonlyArray<unknown> | undefined
+	readonly propertySignatures?: ReadonlyArray<{ readonly name: PropertyKey; readonly type: SchemaNode }>
+	readonly elements?: ReadonlyArray<SchemaNode>
+	readonly rest?: ReadonlyArray<SchemaNode>
+	readonly types?: ReadonlyArray<SchemaNode>
+}
+
+/** Whether a check (or a group of checks) bounds a length from above. */
+const boundsLength = (check: unknown): boolean => {
+	if (typeof check !== "object" || check === null) return false
+	const nested = (check as { checks?: unknown }).checks
+	if (Array.isArray(nested) && nested.some(boundsLength)) return true
+	const constraint = (check as { annotations?: { arbitraryConstraint?: { maxLength?: unknown } } }).annotations
+		?.arbitraryConstraint
+	return typeof constraint?.maxLength === "number" && Number.isFinite(constraint.maxLength)
 }
 
 /**
- * The registry's warnings, in tag order. A tag reads as an observation when no
+ * The string and array fields of a payload schema with no upper bound on their
+ * length (`S.isMaxLength`, `S.isLengthBetween`, …), by path: what a malicious
+ * device could make huge (threat model §4 row 14).
+ */
+const unboundedFields = (
+	node: SchemaNode,
+	path: string,
+	depth = 0
+): ReadonlyArray<{ readonly path: string; readonly kind: "string" | "array" }> => {
+	if (depth > 16) return []
+	const bounded = (node.checks ?? []).some(boundsLength)
+	switch (node._tag) {
+		case "String":
+			return bounded ? [] : [{ path, kind: "string" }]
+		case "Arrays":
+			return [
+				...(bounded || (node.rest ?? []).length === 0 ? [] : [{ path, kind: "array" as const }]),
+				...(node.elements ?? []).flatMap((element, i) => unboundedFields(element, `${path}[${i}]`, depth + 1)),
+				...(node.rest ?? []).flatMap((element) => unboundedFields(element, `${path}[]`, depth + 1)),
+			]
+		case "Objects":
+			return (node.propertySignatures ?? []).flatMap((property) =>
+				typeof property.name === "string" && !(depth === 0 && RESERVED_PAYLOAD_MEMBERS.includes(property.name))
+					? unboundedFields(property.type, path === "" ? property.name : `${path}.${property.name}`, depth + 1)
+					: []
+			)
+		case "Union":
+			return (node.types ?? []).flatMap((member) => unboundedFields(member, path, depth + 1))
+		default:
+			return []
+	}
+}
+
+/**
+ * The registry's warnings, in tag order. `UnboundedField`: a string or array
+ * field of a `"device"` tag's payload with no maximum length (threat model §4
+ * row 14), which a modified device could fill until a fold breaks. A tag reads as an observation when no
  * tag backlinks it (a terminal tag), or when it is of authoring class
  * `"device"` with `"occurrence"` identity (each recording its own event: a
  * reading, not an act). A warning is not a refusal: `define` accepts the
@@ -183,9 +255,22 @@ export const lint = (registry: SealedEventRegistry): ReadonlyArray<RegistryWarni
 		.flatMap((tag) => {
 			const definition = registry.events[tag]!
 			const terminal = !targeted.has(tag)
-			const reading = authoringOf(registry, tag) === "device" && definition.identity === "occurrence"
-			if (!terminal && !reading) return []
-			return actorPrincipalsOf(registry, tag).map(
+			const device = authoringOf(registry, tag) === "device"
+			const reading = device && definition.identity === "occurrence"
+			const payload = (definition.currentPayload ?? definition.payload) as unknown as { readonly ast: SchemaNode }
+			const unbounded = device
+				? unboundedFields(payload.ast, "").map(
+						({ path, kind }): RegistryWarning => ({
+							_tag: "UnboundedField",
+							tag,
+							path,
+							kind,
+							message: `${tag}.${path} is ${kind === "string" ? "a string" : "an array"} with no maximum length on a "device" tag; a device could send it huge (bound it with S.isMaxLength)`,
+						})
+					)
+				: []
+			if (!terminal && !reading) return unbounded
+			return [...unbounded, ...actorPrincipalsOf(registry, tag).map(
 				([key]): RegistryWarning => ({
 					_tag: "ActorOnObservation",
 					tag,
@@ -194,7 +279,7 @@ export const lint = (registry: SealedEventRegistry): ReadonlyArray<RegistryWarni
 						terminal ? "no tag backlinks it" : 'a "device" tag with "occurrence" identity'
 					}); actor backlinks belong on acts, and an observation reaches its actor by path`,
 				})
-			)
+			)]
 		})
 }
 
