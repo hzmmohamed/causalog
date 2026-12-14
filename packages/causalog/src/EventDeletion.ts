@@ -12,6 +12,11 @@
  * - An event authored here and not yet synced may not go, unless its tag is
  *   local-only (`PENDING`): it exists nowhere else. A replicated event may go
  *   (the hub holds it), and so may a synced one.
+ * - On a device store (one that records the hub's backup-safe watermark,
+ *   `SyncWatermark`), a synced event may go only once the hub has declared it
+ *   below that watermark (`ABOVE_BACKUP_WATERMARK`, T51,
+ *   `docs/architecture/operations.md` §1): until then a restore of the hub
+ *   could lose it, and the device must still hold it to offer it again.
  * - An event of a negating tag (`RetentionOptions.negatingTags`: a
  *   revocation, a return) may not go while an event it backlinks stays
  *   (`NEGATES_HELD`): the event it negates would look live again, and a
@@ -20,7 +25,8 @@
  *   whose parents they lack, and refuse to delete a parent with a child), so
  *   "stays" is "not in this deletion".
  * - A refusal refuses the whole call: nothing is deleted. One reason per
- *   event: `PENDING`, else `HAS_DESCENDANTS`, else `NEGATES_HELD`.
+ *   event: `PENDING`, else `ABOVE_BACKUP_WATERMARK`, else
+ *   `HAS_DESCENDANTS`, else `NEGATES_HELD`.
  *
  * Ids are content addresses, so a deletion never changes another event's id.
  */
@@ -66,6 +72,12 @@ export interface DeletionCandidate {
 	/** Authored here, unsynced, and not of a local-only tag. */
 	readonly pending: boolean
 	/**
+	 * Synced, and not below the hub's backup-safe watermark the device last
+	 * recorded ({@link aboveBackupWatermark}). Device stores only; absent is
+	 * false.
+	 */
+	readonly aboveWatermark?: boolean
+	/**
 	 * The ids its stored backlinks point at. Read only for an event of a
 	 * negating tag, so a store may leave it out for the others.
 	 */
@@ -94,13 +106,39 @@ export const refusalsOf = (
 		(candidate): ReadonlyArray<Refusal> =>
 			candidate.pending
 				? [{ id: candidate.id, reason: "PENDING" }]
-				: withDescendants.has(candidate.id)
+				: candidate.aboveWatermark === true
+					? [{ id: candidate.id, reason: "ABOVE_BACKUP_WATERMARK" }]
+					: withDescendants.has(candidate.id)
 					? [{ id: candidate.id, reason: "HAS_DESCENDANTS" }]
 					: negatesHeld(candidate)
 						? [{ id: candidate.id, reason: "NEGATES_HELD" }]
 						: []
 	)
 }
+
+/**
+ * Whether a device store must keep an event for the backup-safe watermark
+ * (T51): authored here, synced, and not known to be at or below `watermark`,
+ * the hub sequence the device last recorded as backup-safe for the hub it
+ * talks to. `hubSeq` is the hub sequence the event was acknowledged at (its
+ * chain's hub commit token); `undefined` when no token named it, so it is
+ * never known to be below. With no watermark recorded, every synced event is
+ * kept.
+ */
+export const aboveBackupWatermark = (
+	event: {
+		readonly tag: string
+		readonly isReplicated: boolean
+		readonly isSynced: boolean
+		readonly hubSeq?: number | null | undefined
+	},
+	localOnly: ReadonlySet<string>,
+	watermark: number | undefined
+): boolean =>
+	!event.isReplicated &&
+	event.isSynced &&
+	!localOnly.has(event.tag) &&
+	(watermark === undefined || event.hubSeq === undefined || event.hubSeq === null || event.hubSeq > watermark)
 
 /** The refusal to fail with, when there is one. */
 export const refusalOf = (
