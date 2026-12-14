@@ -15,8 +15,9 @@
  * judged as of the position the hub last acknowledged to each device (its
  * `DeviceLedger` record, by origin). An event outside the standing is
  * quarantined (PR140): held in the hub's quarantine, in no fold, and the
- * device is told; the authoring-class, author and write-relation clauses
- * are SEC02's checks (PR138, PR145).
+ * device is told as it would be of a backlink to a missing event
+ * (`ParentUnavailable`, threat model §4 row 19); the authoring-class, author
+ * and write-relation clauses are SEC02's checks (PR138, PR145).
  *
  * The application's grants are positions on the hub: actor `courier` may
  * read a member's loans from the position its grant was recorded at until
@@ -163,7 +164,7 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 			// The stale device records a loan of that member without having synced:
 			// as of p0 the member is outside its standing. Quarantined, told, in no fold.
 			const early = yield* push(loan("phone-stale", later(now, 1), book.id, member.id), "phone-stale")
-			expect(early.verdicts).toEqual(["quarantined"])
+			expect(early.verdicts).toEqual(["ParentUnavailable"])
 			expect(early.held).toBe(false)
 			expect(early.quarantined).toBe(true)
 			expect(asked.at(-1)).toEqual({ actor: "courier", asOf: p0 })
@@ -205,7 +206,7 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 
 			// The device that synced after the revocation is judged after it: quarantined.
 			const afterwards = yield* push(loan("phone-online", later(now, 3), book.id, member.id), "phone-online")
-			expect(afterwards.verdicts).toEqual(["quarantined"])
+			expect(afterwards.verdicts).toEqual(["ParentUnavailable"])
 			expect(afterwards.held).toBe(false)
 			expect(afterwards.quarantined).toBe(true)
 		}).pipe(Effect.provide(makeHub(grants, asked)))
@@ -238,7 +239,7 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 				} as never,
 				courier
 			)
-			expect(verdictsOf(outcome!.result)).toEqual(["quarantined"])
+			expect(verdictsOf(outcome!.result)).toEqual(["ParentUnavailable"])
 			expect(yield* server.holdsAll(forged.events.map((e) => e.id))).toBe(false)
 			expect(asked.at(-1)).toEqual({ actor: "courier", asOf: acknowledged })
 

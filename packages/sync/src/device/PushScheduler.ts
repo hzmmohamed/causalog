@@ -39,6 +39,8 @@ import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream 
 
 import { SyncQueue } from "causalog/internal"
 
+import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
+
 import type { EventChain } from "causalog/internal"
 import type { ChainBounds, FilterExpr, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import type { PersistedStorageError } from "causalog"
@@ -287,6 +289,10 @@ export const make = (
 							admit: (bounds) => inWindow(candidate.window, now, bounds),
 							maxChains: limit,
 							maxEvents,
+							// A chain over the hub's default chain budgets (DR-22) goes as
+							// consecutive chains within them, never refused whole.
+							maxChainEvents: ADMISSION_BUDGETS.chainEvents,
+							maxChainDepth: ADMISSION_BUDGETS.chainDepth,
 						}).pipe(
 							Effect.tap((chains) =>
 								// A one-shot request with nothing left has done its job.

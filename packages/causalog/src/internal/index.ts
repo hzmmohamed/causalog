@@ -12,8 +12,8 @@
  *
  * @internal
  */
-export { backlinkPathEntry, presentBacklinks } from "../AppendChecks.js"
-export type { PathAgreementReader } from "../AppendChecks.js"
+export { backlinkPathEntry, pathAgreementViolations, presentBacklinks } from "../AppendChecks.js"
+export type { PathAgreementNode, PathAgreementReader } from "../AppendChecks.js"
 export { planAppend } from "../AppendPlan.js"
 export {
 	aliasesTableDdl,
@@ -32,7 +32,7 @@ export { resolveChain } from "../ChainResolution.js"
 export type { ResolvedEvent } from "../ChainResolution.js"
 export { buildEncodedEventNode, buildStoredEvent, decodeStoredPayload, reportUndecodable } from "../Event.js"
 export type { RawEventRecord } from "../Event.js"
-export { actorPrincipalsOf, authoringOf, deprecationOf } from "../EventRegistry.js"
+export { actorPrincipalsOf, authoringOf, deprecationOf, writeRelationOf } from "../EventRegistry.js"
 export type { DeprecationInfo } from "../EventRegistry.js"
 export type { EventChain, PersistedEvent } from "../EventChain.js"
 export { aboveBackupWatermark, backlinkIdsOf, descendantsFirst, refusalOf } from "../EventDeletion.js"

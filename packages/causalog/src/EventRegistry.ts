@@ -361,6 +361,8 @@ export type RegistryEvents = Record<
 		actorPrincipals?: Readonly<Record<string, PrincipalKind>>
 		/** Who may author the tag (`docs/architecture/authentication.md` I05); absent means `"hub"`. */
 		authoring?: Authoring
+		/** A `"device"` tag's declared write relation (`authoring: { device: { relation, at } }`, SEC02). */
+		writeRelation?: WriteRelation
 	}
 >
 
@@ -379,6 +381,60 @@ export const principalKinds: ReadonlyArray<PrincipalKind> = ["account", "person"
  * submission holding one is refused (`AuthoringClassRefused`).
  */
 export type Authoring = "device" | "hub"
+
+/**
+ * A `"device"` tag's write relation (SEC02, `threat-model.md` §3): the hub
+ * admits a device's event of the tag only when the relation named `relation`
+ * (a key of `Admission.make`'s `relations`) holds for the author at the event
+ * its backlink `at` points to (the anchor), as of the device's last
+ * acknowledged sync; otherwise the event is quarantined.
+ */
+export interface WriteRelation {
+	readonly relation: string
+	readonly at: string
+}
+
+/**
+ * How `define` takes a tag's authoring class: `"device"`, `"hub"`, or a
+ * `"device"` tag with its write relation, `{ device: { relation, at } }`
+ * (`at` one of the tag's backlink keys).
+ */
+export type AuthoringOption<Key extends string = string> =
+	| Authoring
+	| { readonly device: { readonly relation: string; readonly at: Key } }
+
+/**
+ * The authoring class and write relation an `authoring` option declares;
+ * throws on anything else, or on an `at` that is not a backlink of the tag.
+ */
+const resolveAuthoring = (
+	tag: string,
+	option: unknown,
+	backlinks: Readonly<Record<string, unknown>>
+): { readonly authoring: Authoring; readonly writeRelation?: WriteRelation | undefined } => {
+	if (option === undefined || option === "hub") return { authoring: "hub" }
+	if (option === "device") return { authoring: "device" }
+	const device = typeof option === "object" && option !== null ? (option as { device?: unknown }).device : undefined
+	const relation = typeof device === "object" && device !== null ? (device as { relation?: unknown }).relation : undefined
+	const at = typeof device === "object" && device !== null ? (device as { at?: unknown }).at : undefined
+	if (typeof relation !== "string" || relation === "" || typeof at !== "string") {
+		throw new Error(
+			`Registry.define: "${tag}" has authoring ${JSON.stringify(option)}; it is "device", "hub" or { device: { relation, at } }`
+		)
+	}
+	if (!Object.hasOwn(backlinks, at)) {
+		throw new Error(
+			`Registry.define: "${tag}" anchors its write relation "${relation}" at "${at}", but declares no backlink "${at}"`
+		)
+	}
+	return { authoring: "device", writeRelation: { relation, at } }
+}
+
+/** The write relation `tag` declares in `registry`, if any. */
+export const writeRelationOf = (
+	registry: { readonly events: RegistryEvents },
+	tag: string
+): WriteRelation | undefined => registry.events[tag]?.writeRelation
 
 /** The authoring class of `tag` in `registry`: `"hub"` unless the tag declares `"device"`. */
 export const authoringOf = (registry: { readonly events: RegistryEvents }, tag: string): Authoring =>
@@ -547,8 +603,11 @@ export class EventRegistry<
 			 * named). At most one actor backlink per principal kind.
 			 */
 			actorPrincipals?: { readonly [K in keyof Links & string]?: PrincipalKind }
-			/** Who may author the tag: `"device"` or `"hub"` (the default). */
-			authoring?: Authoring
+			/**
+			 * Who may author the tag: `"device"`, `"hub"` (the default), or a
+			 * `"device"` tag with its write relation, `{ device: { relation, at } }`.
+			 */
+			authoring?: AuthoringOption<keyof Links & string>
 			// The plain form forbids optional markers (they come from `opt`): its
 			// values are strings or arrays, and `Links`' constraint already makes
 			// them registered tags. Intersecting with the tag union itself instead
@@ -613,10 +672,7 @@ export class EventRegistry<
 			byKind.set(kind, key)
 			actorPrincipals[key] = kind
 		}
-		const authoring = options.authoring ?? "hub"
-		if (authoring !== "hub" && authoring !== "device") {
-			throw new Error(`Registry.define: "${tag}" has authoring "${String(authoring)}"; it is "device" or "hub"`)
-		}
+		const { authoring, writeRelation } = resolveAuthoring(tag, options.authoring, resolvedBacklinks)
 		checkIdentityKey(tag, identity, options.payload, resolvedBacklinks)
 		const payload = withOccurrenceNonce(identity, options.payload)
 
@@ -649,6 +705,7 @@ export class EventRegistry<
 				actorBacklinks,
 				actorPrincipals,
 				authoring,
+				...(writeRelation === undefined ? {} : { writeRelation }),
 			})
 		)
 	}

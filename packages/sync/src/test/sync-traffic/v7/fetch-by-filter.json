@@ -1,11 +1,11 @@
 {
-	"protocolVersion": 5,
-	"description": "The hub's history rewrites after the device's alias-map version: none on a hub that holds none (version 4)",
+	"protocolVersion": 7,
+	"description": "The loans tracing to a member, with their ancestor closure",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "5"
+				"x-causalog-protocol": "7"
 			},
 			"request": {
 				"chains": [
@@ -80,34 +80,46 @@
 			}
 		},
 		{
-			"rpc": "FetchAliases",
+			"rpc": "FetchByFilter",
 			"headers": {
-				"x-causalog-protocol": "5"
+				"x-causalog-protocol": "7"
 			},
 			"request": {
-				"after": 0
+				"filters": [
+					{
+						"eventTag": "BookLoaned",
+						"payloadPredicate": true,
+						"tracesTo": {
+							"MemberRegistered": [
+								"bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta"
+							]
+						}
+					}
+				],
+				"limit": 10
 			},
 			"response": {
 				"_tag": "Success",
 				"value": {
-					"version": 0,
-					"rewrites": []
-				}
-			}
-		},
-		{
-			"rpc": "FetchAliases",
-			"headers": {
-				"x-causalog-protocol": "5"
-			},
-			"request": {
-				"after": 3
-			},
-			"response": {
-				"_tag": "Success",
-				"value": {
-					"version": 0,
-					"rewrites": []
+					"events": [
+						{
+							"id": "bciqo6gftq7lo3jcv7bsq3n4z6ufcjronoc3eg7cvpfuyfu643bvngmy",
+							"tag": "BookLoaned",
+							"payload": {},
+							"occurredAt": "2026-01-01T00:00:00.000Z",
+							"persistedAt": "1970-01-01T00:00:00.000Z",
+							"backlinks": {
+								"book": "bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+								"member": "bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta"
+							}
+						}
+					],
+					"totalCount": 1,
+					"nextCursor": null,
+					"ancestorIds": [
+						"bciqlfkkdpsjwoirfk7qb5rxdrmmswyrqlnzou7ym46udjzbjuxsdr5i",
+						"bciqe5vbqqawd3ynpzczznp7usk3hubdgh3elzjdrhgjh42g5gszcuta"
+					]
 				}
 			}
 		}

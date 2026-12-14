@@ -18,6 +18,7 @@ import { SyncServer, SyncServerLive, backupSafeAtHead } from "../hub/SyncServer.
 import * as Admission from "../hub/Admission.js"
 import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
+import { QuarantineStore } from "../../../causalog/src/SyncPorts.js"
 
 // ============================================================================
 // Layer Factories
@@ -200,7 +201,7 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 	})
 
-	it.layer(makeRpcTestLayer(5))("IsProcessed at version 5", (it) => {
+	it.layer(makeRpcTestLayer(6))("IsProcessed at version 6", (it) => {
 		it.effect("is refused: the RPC ends at version 1", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -211,9 +212,9 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 	})
 })
 
-describe("EventSyncRpcs — a version 5 device (the window's previous version)", () => {
-	it.layer(makeRpcTestLayer(5))("SubmitBatch", (it) => {
-		it.effect("is answered as version 6 answers it", () =>
+describe("EventSyncRpcs — a version 6 device (the window's previous version)", () => {
+	it.layer(makeRpcTestLayer(6))("SubmitBatch", (it) => {
+		it.effect("is answered as version 7 answers it", () =>
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 				const chain = returnChain(ids, yield* DateTime.now)
@@ -230,13 +231,13 @@ describe("EventSyncRpcs — a version 5 device (the window's previous version)",
 	})
 })
 
-describe("EventSyncRpcs — a version 4 device (left the window at version 6)", () => {
-	it.layer(makeRpcTestLayer(4))("SubmitBatch", (it) => {
-		it.effect("is refused: ProtocolTooOld with the window's minimum, 5", () =>
+describe("EventSyncRpcs — a version 5 device (left the window at version 7)", () => {
+	it.layer(makeRpcTestLayer(5))("SubmitBatch", (it) => {
+		it.effect("is refused: ProtocolTooOld with the window's minimum, 6", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
-				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 5 })
+				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 6 })
 			}).pipe(Effect.scoped)
 		)
 	})
@@ -360,7 +361,7 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 
 describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 	it.layer(makeGatedRpcTestLayer())("admission and receive", (it) => {
-		it.effect("quarantines a chain backlinking outside the caller's standing, for the authenticated caller", () =>
+		it.effect("quarantines a chain backlinking outside the caller's standing, answered as a missing parent (row 19)", () =>
 			Effect.gen(function* () {
 				const ids = yield* seedLibrary
 				const now = yield* DateTime.now
@@ -370,11 +371,14 @@ describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 					origin: "test-device",
 				})
 				const results = response.results
-				expect(results.map((result) => result.error?._tag ?? "settled")).toEqual(["settled", "settled"])
+				expect(results.map((result) => result.error?._tag ?? "settled")).toEqual(["settled", "ParentUnavailable"])
 				expect(results[0]?.token).toBeDefined()
-				expect(results[1]?.verdicts.map((v) => v.verdict)).toEqual(["quarantined"])
-				expect(results[1]?.verdicts[0]?.reason).toMatch(/outside the author's standing/)
+				// Told as of a backlink to a missing event: no existence oracle.
+				expect(results[1]?.verdicts.map((v) => [v.verdict, v.reason])).toEqual([["refused", "ParentUnavailable"]])
 				expect(results[1]?.token).toBeUndefined()
+				// Held on the hub, in its quarantine, with the reason.
+				const held = yield* (yield* QuarantineStore).get(results[1]!.verdicts[0]!.eventId)
+				expect(Option.getOrUndefined(held)?.reason).toMatch(/^ParentUnavailable: .*outside the author's standing/)
 				expect(judgedActors).toContain("person:test-user-id")
 			}).pipe(Effect.scoped)
 		)

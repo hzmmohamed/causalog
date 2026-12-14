@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect } from "effect"
 
-import { buildPendingChains, isPending } from "../PendingChains.js"
+import { buildPendingChains, isPending, sliceChain } from "../PendingChains.js"
 
 import type { PersistedEvent } from "../EventChain.js"
 
@@ -84,4 +84,30 @@ describe("buildPendingChains", () => {
 			expect(ids(chains)).toEqual([["f", "e"], ["d"]])
 		})
 	)
+})
+
+describe("chains within the hub's chain budgets (DR-22)", () => {
+	// A shift recorded offline and a day of pings hung off it: one chain.
+	const shift = event("s")
+	const pings = Array.from({ length: 7 }, (_, i) => event(`p${i}`, { shift: "s" }))
+
+	it.effect("cuts a chain over maxChainEvents into consecutive chains, each sent after the one it continues", () =>
+		Effect.gen(function* () {
+			const chains = yield* buildPendingChains([shift, ...pings], { origin: "dev", maxChainEvents: 3 })
+			expect(ids(chains)).toEqual([["s", "p0", "p1"], ["p2", "p3", "p4"], ["p5", "p6"]])
+			// The event budget then takes whole slices, the first always.
+			const first = yield* buildPendingChains([shift, ...pings], { origin: "dev", maxChainEvents: 3, maxEvents: 5 })
+			expect(ids(first)).toEqual([["s", "p0", "p1"]])
+		})
+	)
+
+	it("cuts a chain so that no event is deeper than maxChainDepth inside its chain", () => {
+		const list = Array.from({ length: 6 }, (_, i) => event(`l${i}`, i === 0 ? {} : { prev: `l${i - 1}` }))
+		expect(sliceChain(list, undefined, 2).map((slice) => slice.map((e) => String(e.id)))).toEqual([
+			["l0", "l1", "l2"],
+			["l3", "l4", "l5"],
+		])
+		// Without limits, one chain.
+		expect(sliceChain(list)).toHaveLength(1)
+	})
 })

@@ -158,8 +158,10 @@ describe("The registry lint", () => {
 				Acked: { payload: {}, backlinks: { ping: "Pinged" }, oneFactPer: "occurrence" },
 			},
 		})
-		expect(Registry.lint(linted).map(({ tag, key }) => `${tag}.${key}`)).toEqual(["LocationCaptured.by", "Pinged.by"])
-		expect(Registry.lint(registry).map(({ tag, key }) => `${tag}.${key}`)).toEqual(["CaseAssigned.assignedBy", "CaseAssigned.onBehalfOf"])
+		const actorWarnings = (r: Parameters<typeof Registry.lint>[0]) =>
+			Registry.lint(r).flatMap((w) => (w._tag === "ActorOnObservation" ? [`${w.tag}.${w.key}`] : []))
+		expect(actorWarnings(linted)).toEqual(["LocationCaptured.by", "Pinged.by"])
+		expect(actorWarnings(registry)).toEqual(["CaseAssigned.assignedBy", "CaseAssigned.onBehalfOf"])
 	})
 })
 
