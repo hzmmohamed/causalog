@@ -136,6 +136,6 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR143 | merged | [#186](https://github.com/hzmmohamed/causalog/pull/186) | pr/143-sync-benchmarks, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR144 | merged | [#182](https://github.com/hzmmohamed/causalog/pull/182) | pr/144-handshake-fingerprints, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR145 | merged | [#188](https://github.com/hzmmohamed/causalog/pull/188) | pr/145-admission-checks, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
-| PR146 | not started | | |
+| PR146 | merged | [#189](https://github.com/hzmmohamed/causalog/pull/189) | pr/146-recorded-time, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR147 | merged | [#184](https://github.com/hzmmohamed/causalog/pull/184) | pr/147-evolution-law, launched from 8f704813-d888-4f7f-b80d-4fd4c2618f44 |
 | PR148 | not started | | |
