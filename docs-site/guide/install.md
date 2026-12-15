@@ -46,7 +46,7 @@ does not install. Deploying with Alchemy adds its own packages, named on [its pa
 | `@causalog/postgres` | The Postgres store, over `@effect/sql-pg` | [Deploying](./deploying) |
 | `@causalog/sqlite` | The SQLite store, over `@effect/sql-sqlite-node` | [Stores](./stores) |
 | `@causalog/kv` | The key-value store, over any synchronous key-value storage that tells its listeners which key changed; it ships a memory backing and no driver | [Stores](./stores) |
-| `@causalog/sync` | The sync protocol (`@causalog/sync`), the hub (`@causalog/sync/hub`) and the device (`@causalog/sync/device`) | [reference](/reference/causalog-sync) |
+| `@causalog/sync` | The sync protocol (`@causalog/sync`), the hub (`@causalog/sync/hub`) and the device (`@causalog/sync/device`) | [Sync](./sync) |
 | `@causalog/atom` | `QueryAtom` and `CommandAtom`, built on `effect/reactivity` | [Offline answers](./offline) |
 | `@causalog/auth-oidc` | `Oidc`: JWTs from any OpenID Connect provider, verified against its key set, behind the `Authentication` port | [Identity](./identity) |
 | `@causalog/alchemy` | Deploying with Alchemy: a Cloudflare Worker over Neon | [Deploying](./deploying) |

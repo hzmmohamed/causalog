@@ -18,7 +18,7 @@ unchanged on the others.
 
 Every layer provides the same services from one instance: the `EventStore` (and its reader and writer views),
 `Sequenced` (positions, so that queries can wait for a command's writes), `Prunable` (deleting events it holds, below what sync allows), and
-the ports that sync needs on a device and on a hub. A persistent store opened over a layout newer than its code
+the ports that [sync](./sync) needs on a device and on a hub. A persistent store opened over a layout newer than its code
 refuses to open with `StoreLayoutTooNew`, which names both versions, instead of reading what it does not
 understand.
 
@@ -96,3 +96,5 @@ Every store takes two options about which events it keeps and sends (`RetentionO
 Both are checked against the registry when the layer is built, and a tag the registry does not define stops the
 program at once: a misspelt tag would otherwise push the events it was meant to keep, or let a revocation be
 deleted while its grant stays.
+
+Next: [sync between devices and a hub](./sync).
