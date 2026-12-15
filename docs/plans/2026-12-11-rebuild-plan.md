@@ -43,6 +43,9 @@ The package layout's one picture is [`../architecture/module-restructure.html`](
   names the todo (and half) it closes. Later milestones get their PR tables when they start.
 - **Upkeep:** a pull request that finishes, splits or adds a todo updates this file in the same pull request;
   `scripts/plan-graph.ts` (RD01) checks it in CI.
+- **Status lives in GitHub issues** (since 2026-12-15): one issue per open todo, decision and owner action, with
+  milestones and blocked-by links; a finishing PR says `Closes #n`. Start from [`BACKLOG.md`](BACKLOG.md) and the
+  pinned issue it links. This plan keeps the detail and the dependencies, and wins where the two differ.
 
 ## Milestones
 
