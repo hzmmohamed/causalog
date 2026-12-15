@@ -1071,7 +1071,8 @@ export const table = (rows: Row[]): string =>
 
 // ── The command line ─────────────────────────────────────────────────────────────────────────
 
-const git = (args: string[], cwd?: string): string => execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, ...(cwd === undefined ? {} : { cwd }) });
+const git = (args: string[], quiet = false): string =>
+	execFileSync("git", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", quiet ? "ignore" : "inherit"] });
 
 const gh = (path: string): string => execFileSync("gh", ["api", path, "--jq", ".body // \"\""], { encoding: "utf8" });
 
@@ -1196,7 +1197,7 @@ const runCheck = (args: Args) => {
 	const mergeBase = git(["merge-base", baseRef, headRef]).trim();
 	const show = (ref: string) => (path: string) => {
 		try {
-			return git(["show", `${ref}:${path}`]);
+			return git(["show", `${ref}:${path}`], true);
 		} catch {
 			return undefined;
 		}
