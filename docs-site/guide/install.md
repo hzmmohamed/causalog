@@ -48,7 +48,7 @@ does not install. Deploying with Alchemy adds its own packages, named on [its pa
 | `@causalog/kv` | The key-value store, over any synchronous key-value storage that tells its listeners which key changed; it ships a memory backing and no driver | [Stores](./stores) |
 | `@causalog/sync` | The sync protocol (`@causalog/sync`), the hub (`@causalog/sync/hub`) and the device (`@causalog/sync/device`) | [reference](/reference/causalog-sync) |
 | `@causalog/atom` | `QueryAtom` and `CommandAtom`, built on `effect/reactivity` | [Offline answers](./offline) |
-| `@causalog/auth-oidc` | `Oidc`: JWTs from any OpenID Connect provider, verified against its key set, behind the `Authentication` port | [reference](/reference/causalog-auth-oidc) |
+| `@causalog/auth-oidc` | `Oidc`: JWTs from any OpenID Connect provider, verified against its key set, behind the `Authentication` port | [Identity](./identity) |
 | `@causalog/alchemy` | Deploying with Alchemy: a Cloudflare Worker over Neon | [Deploying](./deploying) |
 | `json-logic-effect` | The predicate language of `.where`, in memory and compiled to Postgres and SQLite (a dependency of `causalog`, installed with it) | [Queries](./queries) |
 | `create-causalog` | The project template: the guide's end state | [below](#start-from-the-template) |
