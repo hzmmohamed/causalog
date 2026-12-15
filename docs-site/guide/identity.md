@@ -188,7 +188,7 @@ someone else is refused with `AuthorMismatch`, and a chain holding a tag the dev
 `authoring: "hub"` tag) is refused with `AuthoringClassRefused`. Both are final, and neither is an authorization
 decision: they check that the events say truthfully who wrote them, which is still authentication. The sync
 middleware's refusal of a missing or bad credential is `SyncAuthDenied`, distinct from the `Api`'s `Unauthenticated`
-([sync](/sync#admission-at-the-hub-0-2)).
+([sync](./sync#admission)).
 
 ## Authentication, authorization and requirements
 
@@ -210,6 +210,6 @@ derived from relations the registry declares) is planned for milestone 0.4; toda
 policy, and it is not wired into the pipeline. Until then, what a caller may reach is decided by what the `Api`
 exposes and by the provider, which refuses a credential it does not accept; on a hub, admission's write relations
 and standing are functions the application gives `Sync.hub`
-([sync](/sync#admission-at-the-hub-0-2)). The design is in
+([sync](./sync#admission)). The design is in
 [`authentication.md`](https://github.com/hzmmohamed/causalog/blob/main/docs/architecture/authentication.md) and
 [`authorization.md`](https://github.com/hzmmohamed/causalog/blob/main/docs/architecture/authorization.md).
