@@ -1,7 +1,7 @@
 # @causalog/sync
 
 Sync for [causalog](../causalog#readme): devices push the events they wrote to a hub and pull the hub's
-events back, over the sync protocol of `docs/spec/sync-protocol.md` (version 3) on Effect RPC.
+events back, over the sync protocol of `docs/spec/sync-protocol.md` (version 8; a hub accepts the current version and the one before) on Effect RPC.
 
 ```sh
 npm install causalog @causalog/sync effect
@@ -32,6 +32,7 @@ could not be reached is `AuthenticationUnavailable`, which a device reads as no 
 const hub = Sync.hub<{ readonly userId: string }>({
   admit: Admission.make(registry, { standing: (actor, asOf) => standingOf(actor, asOf) }),
   receive: (actor, { nodes }) => receivable(actor, nodes),
+  backupSafe: SyncServer.backupSafeBehind(10_000),   // required: devices delete synced events only below it
 }).pipe(
   Layer.provideMerge(syncAuthentication({ actor: (a) => Authentication.toActor(a, { app: (a) => ({ userId: a.subject.id }) }) })),
   Layer.provide(Authentication.layer(provider)),

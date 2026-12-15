@@ -20,7 +20,10 @@ const guide: DefaultTheme.SidebarItem = {
 		{ text: "5. Verify", link: "/guide/verify" },
 		{ text: "6. Serve", link: "/guide/serve" },
 		{ text: "7. Deploying", link: "/guide/deploying" },
+		{ text: "Stores", link: "/guide/stores" },
 		{ text: "Identity", link: "/guide/identity" },
+		{ text: "Sync", link: "/guide/sync" },
+		{ text: "Reducers and query patterns", link: "/guide/query-language" },
 		{ text: "Offline answers", link: "/guide/offline" },
 		{ text: "Command line", link: "/guide/cli" },
 	],
@@ -70,6 +73,7 @@ export default defineConfig({
 					items: [
 						{ text: "The same domain in both", link: "/side-by-side" },
 						{ text: "Demo", link: "/demo" },
+						{ text: "Benchmarks", link: "/benchmarks" },
 						{ text: "Reference", link: "/reference/" },
 					],
 				},

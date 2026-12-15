@@ -14,7 +14,9 @@ projection to keep up to date: the DAG is the index.
 The fold says what the answer is: `list` maps each event, `exists` answers whether any event matched. Both are
 order-independent by construction, so two replicas that hold the same events give the same answer whatever order
 the events arrived in. `bound` declares the most events the query is expected to fold; `Model.make` warns about a query
-that has neither a bound nor a materialisation policy (`QueryUnbounded`).
+that has neither a bound nor a materialisation policy (`QueryUnbounded`). The rest of the fold kit (`count`, `sum`,
+`min` and `max`, `latest` and `first`, `set`, `exclude`, `groupBy`), sources written as templates, and
+`Query.describe` are on [Reducers and query patterns](./query-language).
 
 ## Running them
 

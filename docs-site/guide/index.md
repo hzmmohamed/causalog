@@ -20,7 +20,8 @@ has a test named after it (`test/<page>.test.ts`). The guide cannot drift from t
 | 6 | [Serve](./serve) | `Api.make`: HTTP with OpenAPI, RPC and MCP | `serve.test.ts` |
 | 7 | [Deploying](./deploying) | with Alchemy (a Cloudflare Worker over Neon) and without it (`Config`) | `deploying.test.ts` |
 
-For a phone app, [Offline answers](./offline) shows answers that are provisional until the hub acknowledges them,
+[Stores](./stores) compares the four stores a model runs on (memory, SQLite, Postgres and key-value). For a phone
+app, [Offline answers](./offline) shows answers that are provisional until the hub acknowledges them,
 and a request the hub decides (`offline.test.ts`).
 
 To run the guide's code yourself, in a clone of the repository:
@@ -37,7 +38,8 @@ npm create causalog@latest my-app
 ```
 
 It writes the guide's code (every step's source and the tests that run on the memory store) into `my-app`; CI
-scaffolds it from the packed packages and runs its tests and type-check.
+scaffolds it from the packed packages and runs its tests and type-check. [Install](./install#start-from-the-template)
+says how to scaffold it from a clone until then.
 
 Every name the guide uses comes from the library's root entry (`causalog`), except the memory store
 (`causalog/memory`) and the separate packages for the Api, the tests, Postgres and Alchemy. Words such as
