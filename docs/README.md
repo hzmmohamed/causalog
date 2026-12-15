@@ -16,3 +16,4 @@
 | [`plans/`](plans/) | The rebuild plan, the thread briefs per milestone, the RouteLab migration |
 | [`spec/`](spec/) | The event id format and the sync protocol |
 | [`evaluation/`](evaluation/), [`reviews/`](reviews/) | Dated evaluations and review rounds |
+| [`research/`](research/) | Dated research on how to work: the [software factory](research/2026-12-15-software-factory.md) study |
