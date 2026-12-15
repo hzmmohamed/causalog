@@ -323,7 +323,7 @@ in `Authentication` and a provider in `Oidc`; `Oidc`'s typed claims are erased t
 
 ### 3.9 Alchemy and deployment — [`09-…`](2026-12-15-public-api-critique/09-alchemy-and-deployment.md)
 
-The task statement speaks of Alchemy "in every module". It is not, by decision: DR-09 keeps Alchemy out of the
+The brief for this critique speaks of Alchemy "in every module". It is not, by decision: DR-09 keeps Alchemy out of the
 core, and `pnpm alchemy-imports` enforces it. Alchemy touches exactly one package, `@causalog/alchemy`, through
 two resources (`Gate`, `StoreSchema`) and a Cloudflare entry. The boundary on the core's side is
 `Deployment.manifest`. That boundary is the problem: nothing crosses it.

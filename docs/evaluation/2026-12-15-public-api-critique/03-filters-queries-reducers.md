@@ -58,7 +58,7 @@ readonly Catalog: { readonly BookAdded: { … } … }>>, "BookLoaned">'.
 ```
 
 The working form is `Filter.tag(["BookLoaned", "BookReturned"])` (33 uses in the repository). The decision
-register, `target-api.md` §2 and the task statement for this critique all write the variadic form; the JSDoc in
+register, `target-api.md` §2 and the brief for this critique all write the variadic form; the JSDoc in
 `Model.ts:13` and `Query.ts:12` writes the array form.
 
 ### 3. A list means "any" in two places and "all" in the third
