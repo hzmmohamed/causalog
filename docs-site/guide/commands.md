@@ -65,6 +65,7 @@ Every command runs as an **actor**: who is acting and how they proved it. `Comma
 program that forgets it does not compile; there is no implicit anonymous. A server's request context builds it per
 request; a job runs as `Actor.asSystem("name")`; a test provides `Actor.test()`, as above. The application's own
 type (a courier's name, say) is the actor's `app` field: declare it with `Actor.Service<{ … }>()` and read it in a
-handler with `yield*`.
+handler with `yield*`. [Identity](./identity) covers the actor in full, and how an `Api` builds it from a
+request's credential.
 
 Next: [queries](./queries).

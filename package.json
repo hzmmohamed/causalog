@@ -40,6 +40,9 @@
 		"@causalog/sync": "workspace:*",
 		"oxlint": "^1.60.0",
 		"typescript": "^5.9.3",
-		"vitepress": "1.6.4"
+		"vitepress": "1.6.4",
+		"@causalog/api": "workspace:*",
+		"@causalog/atom": "workspace:*",
+		"@causalog/auth-oidc": "workspace:*"
 	}
 }
