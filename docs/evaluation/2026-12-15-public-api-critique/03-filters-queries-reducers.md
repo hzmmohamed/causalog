@@ -97,7 +97,13 @@ TypeError: ancestor is not iterable
 The query holds its parameters' schema (`query.params`) and does not use it here. `Commands.run` takes the
 encoded input and decodes it. There is no stated way to turn a string from a URL into an `EventIdBrand<"BookAdded">`
 for a query; the kit's `Id("BookAdded")` is a schema, so the answer is `S.decodeUnknownSync(Id("BookAdded"))(text)`,
-written nowhere.
+written nowhere. The running reference example does not know it either: it holds ids as strings and casts
+(`examples/company/src/Story.ts:206-210`):
+
+```ts
+const scans = (yield* Queries.run(Scans, { pkg: pkg as never })).value
+const timeline = (yield* Queries.run(PackageTimeline, { pkg: pkg as never })).value
+```
 
 ### 6. `sources` has two forms and the author must know the engine to pick
 
