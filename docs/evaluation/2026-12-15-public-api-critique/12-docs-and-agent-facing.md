@@ -278,6 +278,7 @@ out.
 | DX-10 | READMEs: an install line and one compiling example each (`api`, `postgres`, `sqlite`, `sync`, `alchemy`, `testing`); checked by `docs:examples` | S | no | high | 3 |
 | DX-11 | Ship source maps separately or drop them from the tarball (60% of 4.3 MB); spend the bytes on `AGENTS.md` and examples | S | no | low | 3 |
 | DX-12 | The owner deletes the untracked `packages/graph-eventstore/` in the main checkout | S | no | high | 7 |
+| DX-13 | A CI grep that fails on `EventIdBrand<` or `as EventIdBrand` in `docs-site/` and `examples/` (see `01-registry.md` finding 11) | S | no | high | 5 |
 
 ## Not verified
 

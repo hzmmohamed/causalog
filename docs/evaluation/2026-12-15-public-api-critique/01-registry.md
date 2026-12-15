@@ -177,6 +177,45 @@ the example.
 They are tools run from a script or a test, twice in a project's life. They sit beside `Registry` and `Model` in
 the root's 15 namespaces, with `Deployment` (which nothing calls, `09-alchemy-and-deployment.md` finding 2).
 
+### 11. An id's type is written by hand, and the hand-written type checks nothing
+
+Added 2026-12-15, after the owner noticed it in an example. The guide annotates a parameter with the raw generic
+(`docs-site/guide/query-language.md:99`), and the reference example's tests write it eleven times, seven of them casts
+(`examples/company/test/requirements.test.ts:18-46`, `zoom.test.ts:151-216`):
+
+```ts
+export const openLoans = (book: EventIdBrand<"BookAdded">) =>              // the guide
+const pkg = "p-1" as EventIdBrand<"PackageRegistered">                      // requirements.test.ts:41
+yield* CoarseOnboarded.execute({ name: "Amira", depot: depot as EventIdBrand<"DepotOpened"> })   // zoom.test.ts:151
+```
+
+The type is `EventIdBrand<T extends string = string> = Brand.Brand<T> & string` (`GraphNode.ts:4`). Checked with
+tsgo:
+
+- **A typo compiles.** `(book: EventIdBrand<"BookAded">) => book` has no error: `T` is any string, not a tag of a
+  registry, so an editor completes nothing and the compiler checks nothing. An explicit generic argument in a
+  public API is exactly where a human or an agent mistypes.
+- **The brand is not an event-id brand.** It is Effect's generic `Brand<"BookAdded">`. A user's own
+  `S.String.pipe(S.brand("BookAdded"))` is accepted where a book's id goes (`Queries.run(LoansOfBook, { book:
+  mine })` compiles).
+- **The root has two id types that do not relate.** `EventId` (`Brand<"EventId">`) is not assignable to
+  `EventIdBrand<"BookAdded">`, nor the reverse.
+- **The name** says "Brand" about a value that is an id.
+
+The builder with completion already exists and the examples do not use it. The kit's `Id(tag)` completes the tag
+and refuses a typo (`Id("BookAded")` is a type error), and the type can be taken from the value, which is
+Effect's own idiom (a schema and a type of one name). This compiles today:
+
+```ts
+const { Id } = Model.kit(library)
+
+export const BookId = Id("BookAdded")          // completed, checked against the registry
+export type BookId = typeof BookId.Type        // prints as EventIdBrand<"BookAdded">
+
+export const openLoans = (book: BookId) => …
+const book = S.decodeUnknownSync(BookId)(text) // a string from a URL, no cast
+```
+
 ## Proposed shape
 
 **One word for the edge when reading (RG-1).** Keep `backlinks` where an author declares and writes; give the
@@ -242,6 +281,14 @@ Type '"content"' is not assignable to type '{ "\"content\" needs an actor: add a
 and throw one tagged `RegistryInvalid` with `problems`, as `ModelInvalid` does, instead of bare `Error`s. Run the
 type-level checks again at run time (the `"content"` one is missing), so data-built registries are refused too.
 
+**Ids are named by the kit, never by a generic argument (RG-11, RG-12, RG-13).** The guide and both examples
+declare each id once, `const BookId = Id("BookAdded")` and `type BookId = typeof BookId.Type`, and the casts in
+the tests go (ids come from command results, or from `BookId.parse`, QR-1). `EventIdBrand` leaves the root; where
+a type-only position needs an id, `Registry.IdOf<typeof library, "BookAdded">` is constrained by the registry, so
+it completes and refuses a typo; the public name becomes `EventId<Tag>`, with today's untagged `EventId` as
+`EventId<string>`. The brand itself becomes an event-id brand (for example `Brand<"causalog/EventId"> &
+Brand<Tag>`), so a foreign brand named after a tag is refused and a tagged id is assignable to the untagged one.
+
 ## Ideas
 
 | Id | Idea | Cost | Breaks API? | Confidence | Finding |
@@ -256,6 +303,9 @@ type-level checks again at run time (the `"content"` one is missing), so data-bu
 | RG-8 | Per-property JSDoc on `EventDefinition` (hover shows it); one documented general form per slot, short forms as sugar | S | no | med | 8 |
 | RG-9 | `description` documented as a noun phrase, with a lint warning (`Registry.lint`) when it starts with a capital or ends with a full stop | S | no | med | 9 |
 | RG-10 | `DomainMap`, `DomainLint` (and `Deployment`) under one `causalog/tools` entry or a `Registry.domains` sub-namespace | S | yes | low | 10 |
+| RG-11 | Guide and examples never write `EventIdBrand<"…">`: `const BookId = Id("BookAdded")`, `type BookId = typeof BookId.Type`; no casts on ids in the example tests | S | no | high | 11 |
+| RG-12 | `EventIdBrand` out of the root; `Registry.IdOf<typeof r, "Tag">` constrained by the registry; one public name `EventId<Tag>` | S | yes (names) | med | 11 |
+| RG-13 | The brand is an event-id brand: a foreign brand named after a tag is refused, a tagged id is assignable to the untagged one | M | yes (types) | med | 11 |
 
 ## Where the shipped API diverges from target-api.md
 
@@ -273,3 +323,5 @@ type-level checks again at run time (the `"content"` one is missing), so data-bu
 - Whether renaming `parents` on the decoded event touches the id format's test vectors (it should not: the
   stored member is not renamed).
 - `DomainMap` and `DomainLint` were read by signature only.
+- RG-13's type cost on a large registry, and whether `DistributedEventIdBrand` (union backlinks) keeps working
+  with a compound brand.

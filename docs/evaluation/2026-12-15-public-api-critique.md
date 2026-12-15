@@ -107,6 +107,11 @@ fields; `addBacklink(tag, { key, target, required: false | true | "from-now", mi
 said. None of it is on the events page. `Registry.evolution(previous, next)` returns incompatibilities and takes
 descriptions where `fingerprint` takes a registry.
 
+Added after the first version, from the owner's reading: the guide and the reference example write an id's type
+by hand, `EventIdBrand<"BookAdded">`, twelve times, seven of them casts. The generic takes any string, so
+`EventIdBrand<"BookAded">` compiles, and the brand is not tied to event ids. The kit's `Id("BookAdded")` already
+completes and checks the tag; the examples do not use it for types (finding 11).
+
 **Proposed.**
 
 ```ts
@@ -128,6 +133,8 @@ Registry.evolution(previous, next)                             Registry.incompat
 | RG-7 | Property-name messages for the silent type refusals; tagged `RegistryInvalid`; type checks repeated at run time | S | no | high |
 | RG-3 | "Changing an event" on the events page | S | no | high |
 | RG-5 | One public registry type name; `model.events` | S | yes (names) | high |
+| RG-11 | Ids named by the kit (`const BookId = Id("BookAdded")`, `type BookId = typeof BookId.Type`), never `EventIdBrand<"…">` by hand; no id casts in the examples | S | no | high |
+| RG-12, RG-13 | `EventIdBrand` out of the root, a registry-constrained `Registry.IdOf`, and a brand that is an event-id brand | S, M | yes (names, types) | med |
 
 ### 3.2 Commands, requirements, the draft chain — [`02-…`](2026-12-15-public-api-critique/02-commands-requirements-chains.md)
 
@@ -581,9 +588,9 @@ each release. Docs-only items are grouped so they can land as one pull request e
 | # | Group | Ideas | Cost | Breaks | Why here |
 |---|---|---|---|---|---|
 | 1 | **Names frozen into state and wire** | AL-1, AP-11, DX-7 (resource types, header, env, `GraphStoreError`, `Graph` alias) | S | yes | free until the first user deploys; a migration after |
-| 2 | **Agent-facing files and docs fixes, no API change** (one docs PR) | DX-1, CC-1, DX-3, DX-8, DX-9, DX-10, RG-3, RG-6 (the pattern), ST-7, CH-1, the guide's two wrong calls (KV-2, SY-3 docs), AU-3 examples, DX-12 | S each, M together | no | the largest gain per day; independent of every decision below |
+| 2 | **Agent-facing files and docs fixes, no API change** (one docs PR) | DX-1, CC-1, DX-3, DX-8, DX-9, DX-10, RG-3, RG-6 (the pattern), RG-11, DX-13, ST-7, CH-1, the guide's two wrong calls (KV-2, SY-3 docs), AU-3 examples, DX-12 | S each, M together | no | the largest gain per day; independent of every decision below |
 | 3 | **The error rule** | X-4 note; then CM-1, CM-2, AP-3, AP-4, ST-3, ST-6, SY-2, QR-1, DX-6, RG-7 | L | yes (names, wire) | problem 1 and 8; touches every package, so it should precede other renames in the same files |
-| 4 | **One name, one signature** | FL-1, FL-2, CM-6, CM-7, RG-1, RG-5, QR-6, X-3, ST-4, SY-5, SY-6, AU-1, AP-1, AP-2, AP-6 | M–L | yes | problems 2, 3, 7; mechanical once decided; the decisions are small and can be taken in one owner session |
+| 4 | **One name, one signature** | FL-1, FL-2, CM-6, CM-7, RG-1, RG-5, RG-12, RG-13, QR-6, X-3, ST-4, SY-5, SY-6, AU-1, AP-1, AP-2, AP-6 | M–L | yes | problems 2, 3, 7; mechanical once decided; the decisions are small and can be taken in one owner session |
 | 5 | **Sync's public contract** | SY-1, AP-15, ST-2, PG-1, SY-3, SY-11, then SY-4 (`Sync.device`), SY-7, SY-8 | L | additive first, then yes | problem 4; the additive half can land before the rename half |
 | 6 | **Second ways removed** | CM-5, QR-2, RG-2, FL-3, QR-3, PG-2, PG-3, PG-4, KV-1, TE-8, TE-10 | M | yes | problem 10; each is local to one module |
 | 7 | **What the root claims** | AU-7, DP-1, DP-2, DP-3, AL-4, RG-10, ST-5, TE-9, TE-11, TE-12 | M | yes | surface that does nothing leaves; the gate becomes usable without Alchemy |
