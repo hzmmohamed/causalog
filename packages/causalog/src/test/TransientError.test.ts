@@ -1,6 +1,7 @@
-import { SqlError, UnknownError } from "effect/sql/SqlError"
+import { AuthenticationError, ConnectionError, SqlError, UnknownError } from "effect/sql/SqlError"
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, Effect, Exit, Option, Ref, Schedule } from "effect"
+import { Cause, Effect, Exit, Fiber, Option, Ref, Schedule } from "effect"
+import { TestClock } from "effect/testing"
 
 import {
 	isTransientCause,
@@ -123,6 +124,79 @@ describe("retryTransient", () => {
 				retryTransient(fast)
 			)
 			expect(result).toBe(2)
+		})
+	)
+})
+
+// ============================================================================
+// #228: a connection error from the driver is transient
+// ============================================================================
+
+/**
+ * A SqlError as the driver reports a lost connection: reason ConnectionError,
+ * its cause a plain Error with no SQLSTATE and no socket code.
+ */
+const connectionError = (message: string) =>
+	new SqlError({ reason: new ConnectionError({ cause: new Error(message), message }) })
+
+const retired = () => connectionError("Connection retired after unconfirmed cancellation")
+
+describe("#228: connection errors", () => {
+	it.fails("#228: a connection retired after an unconfirmed cancellation is transient", () => {
+		const error = retired()
+		expect(isTransientError(error)).toBe(true)
+		expect(isTransientError({ _tag: "PersistedStorageError", cause: error })).toBe(true)
+		expect(isTransientError(new Error("append failed", { cause: error }))).toBe(true)
+		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
+	})
+
+	it.fails("#228: a ConnectionError is transient whatever its message", () => {
+		const error = connectionError("socket closed by peer")
+		expect(isTransientError(error)).toBe(true)
+		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
+	})
+
+	it.effect.fails("#228: retryTransient retries a retired connection until the work succeeds", () =>
+		Effect.gen(function* () {
+			const attempts = yield* Ref.make(0)
+			const work = Ref.updateAndGet(attempts, (n) => n + 1).pipe(
+				Effect.flatMap((n) => (n < 3 ? Effect.fail(retired()) : Effect.succeed("done")))
+			)
+			const fiber = yield* work.pipe(retryTransient({ label: "test" }), Effect.forkChild)
+			yield* TestClock.adjust("10 minutes")
+			const result = yield* Fiber.join(fiber)
+			expect(result).toBe("done")
+			expect(yield* Ref.get(attempts)).toBe(3)
+		})
+	)
+
+	it.effect("#228: an AuthenticationError and an ended transaction stay non-transient", () =>
+		Effect.gen(function* () {
+			const authentication = new SqlError({
+				reason: new AuthenticationError({
+					cause: new Error("password authentication failed"),
+					message: "password authentication failed",
+				}),
+			})
+			const ended = new SqlError({
+				reason: new UnknownError({
+					cause: new Error("the transaction has already ended"),
+					message: "the transaction has already ended",
+				}),
+			})
+			expect(isTransientError(authentication)).toBe(false)
+			expect(isTransientError(ended)).toBe(false)
+
+			const attempts = yield* Ref.make(0)
+			const exit = yield* Ref.update(attempts, (n) => n + 1).pipe(
+				Effect.andThen(Effect.fail(authentication)),
+				retryTransient({ label: "test", schedule: Schedule.recurs(10) }),
+				Effect.exit
+			)
+			expect(Exit.isFailure(exit) && Cause.findErrorOption(exit.cause)).toEqual(
+				Option.some(authentication)
+			)
+			expect(yield* Ref.get(attempts)).toBe(1)
 		})
 	)
 })
