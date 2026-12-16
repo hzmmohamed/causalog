@@ -5,6 +5,7 @@
  */
 import { RpcMiddleware, RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
+import { Actor } from "causalog"
 import { Effect, Layer } from "effect"
 
 import { ID_FORMAT_VERSION } from "../../../causalog/src/Migrations.js"
@@ -21,8 +22,9 @@ import {
 	syncProtocolClient,
 	SyncProtocolMiddleware,
 } from "../protocol/SyncRpcMiddleware.js"
+import * as Admission from "../hub/Admission.js"
 import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
@@ -30,15 +32,29 @@ import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 /** A device that skipped the handshake's rules: it sends no version header. */
 const NoHeaderClient = RpcMiddleware.layerClient(SyncProtocolMiddleware, ({ request, next }) => next(request))
 
-/** A hub on a fresh memory store, called by a device whose header layer is `client`. */
-const hub = (client: Layer.Layer<RpcMiddleware.ForClient<SyncProtocolMiddleware>>) =>
+/** A hub on a fresh memory store, called by a device whose header layer is `client`; `server` is its sync server. */
+const hub = (
+	client: Layer.Layer<RpcMiddleware.ForClient<SyncProtocolMiddleware>>,
+	server: Layer.Layer<Layer.Success<typeof SyncServerLive>, never, Layer.Services<typeof SyncServerLive>> = SyncServerLive
+) =>
 	Layer.fresh(EventSyncHandlers).pipe(
-		Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+		Layer.provideMerge(Layer.fresh(server).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(TestAuthClient),
 		Layer.provideMerge(client),
 		Layer.provide(Layer.succeed(SyncHubInstance, "hub-test"))
 	)
+
+/** A sync server whose admission is configured with `budgets` (none: DR-22's defaults). */
+const admitting = (budgets?: Partial<Admission.Budgets>) =>
+	hubServer({
+		admit: Admission.make<Actor.Value>(libraryRegistry, {
+			standing: () => Effect.succeed(Admission.everything),
+			...(budgets === undefined ? {} : { budgets }),
+		}),
+		receive: Admission.receiveAll,
+		backupSafe: backupSafeAtHead,
+	})
 
 const handshakeAt = (protocolVersion: number) =>
 	Effect.gen(function* () {
@@ -91,6 +107,28 @@ describe("Handshake", () => {
 			expect(error).toBeInstanceOf(ProtocolTooNew)
 			expect(error).toMatchObject({ _tag: "ProtocolTooNew", maximum: 8 })
 		}).pipe(Effect.provide(hub(syncProtocolClient())))
+	)
+
+	it.effect.fails("#350: the handshake answer carries the hub's admission budgets", () =>
+		Effect.gen(function* () {
+			const configured = yield* handshakeAt(9).pipe(
+				Effect.provide(hub(syncProtocolClient(), admitting({ chainEvents: 50, chainDepth: 8 })))
+			)
+			expect(configured).toMatchObject({ protocolVersion: 9, budgets: { chainEvents: 50, chainDepth: 8 } })
+
+			// A hub given no budgets announces DR-22's defaults, with admission and without it.
+			for (const server of [admitting(), SyncServerLive]) {
+				const defaults = yield* handshakeAt(9).pipe(Effect.provide(hub(syncProtocolClient(), server)))
+				expect(defaults).toMatchObject({ protocolVersion: 9, budgets: { chainEvents: 2_000, chainDepth: 64 } })
+			}
+
+			// Version 8's answer keeps version 8's shape.
+			const previous = yield* handshakeAt(8).pipe(
+				Effect.provide(hub(syncProtocolClient(), admitting({ chainEvents: 50, chainDepth: 8 })))
+			)
+			expect(previous.protocolVersion).toBe(8)
+			expect("budgets" in previous).toBe(false)
+		})
 	)
 
 	it.effect("needs no version header: the version is in its body", () =>
