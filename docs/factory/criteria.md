@@ -1,7 +1,8 @@
 # Completion criteria
 
-**Status:** schema version 1, piloted on #350 · **Checked by:** `scripts/criteria-check.ts` (the `criteria-check`
-job of `.github/workflows/ci.yml`; not a required check until the ruleset on `main`, #346) · **Why:**
+**Status:** schema version 1, piloted on #350 · **Checked by:** `scripts/criteria-check.ts` (the `criteria-*`
+jobs of `.github/workflows/ci.yml`, with `criteria-results.yml`; required through `ci-ok` once the ruleset on `main`
+exists, #346) · **Why:**
 [`docs/research/2026-12-15-software-factory.md`](../research/2026-12-15-software-factory.md) §3
 
 An issue's completion criteria say, in a form a script reads, what proves the issue done: tests that fail on `main`
