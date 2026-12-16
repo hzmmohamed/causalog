@@ -16,7 +16,8 @@
  *      issue's criteria `scope` (or a `fail_to_pass` / `guards` file) covers. The overlapping pull request is
  *      reported, not hidden.
  *
- * Order: milestone number, then size (`size: S` < M < L < none), then issue number. The output is a table, or
+ * Order: milestone (MILESTONE_ORDER, the backlog's order; others after, by number), then size (`size: S` < M <
+ * L < none), then issue number. The output is a table, or
  * `--json` for the orchestrator. `--why` adds a one-line reason for every `todo` issue that is not ready. Both
  * forms say how many `factory/*` pull requests are open against the budget of 6, and how many implementation
  * slots are free (3 minus the open `factory/*` pull requests that are not criteria pull requests).
@@ -40,8 +41,22 @@ export const APPROVED = "criteria: approved";
 export const PR_BUDGET = 6;
 export const IMPLEMENTATION_THREADS = 3;
 export const FACTORY_BRANCH = "factory/";
-/** Changed files that never count as an overlap: every pull request adds its own, uniquely named changeset. */
-const SHARED_PREFIXES = [".changeset/"];
+/**
+ * Changed files that never count as an overlap: every pull request adds its own, uniquely named changeset, and
+ * nearly every one adds its "Done in" line to the plan's entry (or a line to the backlog), which rebases cleanly.
+ * Counting them would let one open pull request hold every other issue back (review of #387).
+ */
+const SHARED_PREFIXES = [".changeset/", "docs/plans/2026-12-11-rebuild-plan.md", "docs/plans/BACKLOG.md"];
+/**
+ * Milestone order, by title prefix: the order of docs/plans/BACKLOG.md (#358). A milestone not listed sorts after
+ * these, by its number.
+ */
+export const MILESTONE_ORDER = ["First publish", "API clean-up", "0.3", "0.4", "RouteLab migration", "Later, on evidence"];
+const milestoneRank = (r: Row): number => {
+	if (r.milestone === null) return Infinity;
+	const i = MILESTONE_ORDER.findIndex((t) => r.milestoneTitle?.startsWith(t));
+	return i >= 0 ? i : MILESTONE_ORDER.length + r.milestone;
+};
 
 // ── Data, as fetched ─────────────────────────────────────────────────────────────────────────
 
@@ -133,7 +148,7 @@ export const budgetOf = (prs: PullRequest[]): Budget => {
 };
 
 const compareRows = (a: Row, b: Row): number =>
-	(a.milestone ?? Infinity) - (b.milestone ?? Infinity) ||
+	milestoneRank(a) - milestoneRank(b) ||
 	(a.size ? SIZES.indexOf(a.size) : SIZES.length) - (b.size ? SIZES.indexOf(b.size) : SIZES.length) ||
 	a.number - b.number;
 
@@ -239,7 +254,7 @@ export const render = (s: Selection, options: { why?: boolean } = {}): string =>
 			out.push(`  ${pad(n!, 5)} ${pad(m!, 3)} ${pad(size!, 2)} ${r.reasons.join("; ")}`);
 		}
 	}
-	out.push("", "m<n> is the GitHub milestone number (the milestones have no due dates); sizes S < M < L");
+	out.push("", "m<n> is the GitHub milestone number; milestones sort in the backlog's order (MILESTONE_ORDER); sizes S < M < L");
 	return out.join("\n");
 };
 

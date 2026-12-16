@@ -151,6 +151,12 @@ describe("paths and pull requests in flight", () => {
 		assert.deepEqual(readyNumbers(issues, [pr(10, { files: [".changeset/some-name.md"] })]), [1]);
 	});
 
+	test("the plan and the backlog never overlap: each pull request adds its own line", () => {
+		const issues = [issue(1, { body: body(1, ["packages/sync/**", "docs/plans/2026-12-11-rebuild-plan.md"]) })];
+		const prs = [pr(10, { files: ["docs/plans/2026-12-11-rebuild-plan.md", "docs/plans/BACKLOG.md"] })];
+		assert.deepEqual(readyNumbers(issues, prs), [1]);
+	});
+
 	test("a renamed file counts under its old path too (the fetch lists both)", () => {
 		assert.deepEqual(overlapping(["a/**"], ["b/new.ts", "a/old.ts"]), ["a/old.ts"]);
 	});
@@ -198,6 +204,19 @@ describe("the order", () => {
 			issue(9, { milestone: m(1), labels: ["todo", "size: M", "criteria: approved"] }),
 		];
 		assert.deepEqual(readyNumbers(issues), [12, 13, 9, 11, 15, 10, 14]);
+	});
+
+	test("milestones sort in the backlog's order, by title, whatever their numbers", () => {
+		const m = (number: number, title: string) => ({ number, title });
+		const issues = [
+			issue(1, { milestone: m(1, "0.3 materialisation and serverless") }),
+			issue(2, { milestone: m(2, "0.4 identity, access and personal data") }),
+			issue(3, { milestone: m(3, "Later, on evidence") }),
+			issue(5, { milestone: m(5, "First publish") }),
+			issue(6, { milestone: m(6, "API clean-up") }),
+			issue(7, { milestone: m(7, "Something new") }),
+		];
+		assert.deepEqual(readyNumbers(issues), [5, 6, 1, 2, 3, 7]);
 	});
 
 	test("the input order does not matter", () => {
