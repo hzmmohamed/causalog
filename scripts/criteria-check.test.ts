@@ -475,8 +475,14 @@ describe("not-built-yet markers", () => {
 	});
 
 	test("a marker naming another issue fails anywhere in a changed test file, in either kind of PR", () => {
-		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 8, "old") }, baseResults0, criteriaResults), /markers: adds 1 not-built-yet marker\(s\) naming another issue/);
-		failsWith(run("implementation", implBase, { [FILE]: mark(implHead[FILE]!, 8, "old") }, implBaseResults, implResults), /markers: adds 1 not-built-yet marker\(s\) naming another issue/);
+		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 8, "old") }, baseResults0, criteriaResults), /markers: adds not-built-yet marker\(s\) naming another issue/);
+		failsWith(run("implementation", implBase, { [FILE]: mark(implHead[FILE]!, 8, "old") }, implBaseResults, implResults), /markers: adds not-built-yet marker\(s\) naming another issue/);
+	});
+
+	test("swapping another issue's marker for a third issue's, or moving it to another test, fails", () => {
+		const base8 = { [FILE]: mark(implBase[FILE]!, 8, "old") };
+		failsWith(run("implementation", base8, { [FILE]: mark(implHead[FILE]!, 9, "old") }, implBaseResults, implResults), /markers: adds not-built-yet marker\(s\) naming another issue \(#9 in /);
+		failsWith(run("implementation", base8, { [FILE]: mark(implHead[FILE]!, 8, "guard") }, implBaseResults, implResults), /markers: adds not-built-yet marker\(s\) naming another issue \(#8 in /);
 	});
 
 	test("removing another issue's marker is allowed (the PR built that API)", () => {

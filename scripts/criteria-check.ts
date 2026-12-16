@@ -972,9 +972,27 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 		// A marker naming another issue is never added by this pull request, anywhere in the file. Removing one is
 		// allowed: a PR that builds an API another issue's criteria test marks must drop that marker (TypeScript
 		// fails an unused @ts-expect-error), and the test stays .fails (review checks the diff is that line alone).
-		const others = (text: string | undefined) => (text === undefined ? 0 : markersIn(text).filter((n) => n !== criteria.issue).length);
-		const added = others(head) - others(repo.base(path));
-		if (added > 0) row("markers", path, "fail", `adds ${added} not-built-yet marker(s) naming another issue: a pull request marks only #${criteria.issue}'s missing API`);
+		// Counted per issue and per test (and outside any test), so a swapped number or a moved marker is caught too.
+		const others = (text: string | undefined): Map<string, number> => {
+			const counts = new Map<string, number>();
+			if (text === undefined) return counts;
+			const add = (key: string, by: number) => counts.set(key, (counts.get(key) ?? 0) + by);
+			const inTests = new Map<number, number>();
+			for (const c of findTestCalls(text)) {
+				for (const n of markersIn(c.args)) {
+					if (n === criteria.issue) continue;
+					add(`#${n} in "${c.title}"`, 1);
+					inTests.set(n, (inTests.get(n) ?? 0) + 1);
+				}
+			}
+			const all = new Map<number, number>();
+			for (const n of markersIn(text)) if (n !== criteria.issue) all.set(n, (all.get(n) ?? 0) + 1);
+			for (const [n, k] of all) if (k > (inTests.get(n) ?? 0)) add(`#${n} outside any test`, k - (inTests.get(n) ?? 0));
+			return counts;
+		};
+		const before = others(repo.base(path));
+		const added = [...others(head)].filter(([key, k]) => k > (before.get(key) ?? 0)).map(([key]) => key);
+		if (added.length > 0) row("markers", path, "fail", `adds not-built-yet marker(s) naming another issue (${added.join("; ")}): a pull request marks only #${criteria.issue}'s missing API`);
 	}
 
 	// Pass-to-pass: no test of the base lost.

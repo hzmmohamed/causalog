@@ -265,7 +265,8 @@ way. The script's own tests: `node --test scripts/criteria-check.test.ts`.
 - **It does not check where a marker sits within a test.** It finds marker lines by their exact text; that each
   stands above a statement using the missing API is the reviewer's and TypeScript's (an unused
   `@ts-expect-error` is an error, so a marker above a statement that type-checks breaks `pnpm typecheck`). A
-  marker naming another issue is never added anywhere in a changed test file. Removing one is allowed, and review
+  marker naming another issue is never added anywhere in a changed test file: counted per issue and per test, so
+  swapping its number or moving it to another test fails too. Removing one is allowed, and review
   checks that it is the marker line alone (see the flow's step 3). A plain `@ts-expect-error` anywhere is
   review's, as before.
 
