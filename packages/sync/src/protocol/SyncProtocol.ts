@@ -25,7 +25,7 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 8
+export const PROTOCOL_VERSION = 9
 
 /**
  * The protocol version that added the alias map (RW02, PR141): the hub
@@ -66,10 +66,17 @@ export const ADMISSION_PROTOCOL_VERSION = 7
 export const CLOCK_PROTOCOL_VERSION = 8
 
 /**
+ * The protocol version that added the hub's chain budgets to `Handshake`'s
+ * answer (#350, DR-22): a device splits its chains by the budgets its hub
+ * announces, and by DR-22's defaults when it learns none.
+ */
+export const BUDGETS_PROTOCOL_VERSION = 9
+
+/**
  * The oldest protocol version a hub of this code still answers: the current and
  * the previous version (DR-21), never below 1.
  */
-export const MINIMUM_PROTOCOL_VERSION = 7
+export const MINIMUM_PROTOCOL_VERSION = 8
 
 /**
  * The request header that carries the protocol version on every RPC but

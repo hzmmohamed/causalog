@@ -74,42 +74,48 @@ describe("Handshake", () => {
 		expect("origin" in handshakeRequest(libraryRegistry)).toBe(false)
 	})
 
-	it.effect("succeeds at version 7 with the negotiated version, the minimum, the hub instance, its clock, alias-map version and watermark", () =>
+	it.effect("succeeds at version 8 with the negotiated version, the minimum, the hub instance, its clock, alias-map version and watermark", () =>
 		Effect.gen(function* () {
-			const response = yield* handshakeAt(7)
-			expect(response).toMatchObject({ protocolVersion: 7, minimumVersion: 7, hubInstance: "hub-test", aliasVersion: 0 })
+			const response = yield* handshakeAt(8)
+			expect(response).toMatchObject({ protocolVersion: 8, minimumVersion: 8, hubInstance: "hub-test", aliasVersion: 0 })
 			expect(response.serverTime).toBeDefined()
 			expect(response.backupSafe).toBeDefined()
 		}).pipe(Effect.provide(hub(syncProtocolClient())))
 	)
 
-	it.effect("refuses version 6 with ProtocolTooOld { minimum: 7 }", () =>
+	it.effect("refuses version 7 with ProtocolTooOld { minimum: 8 }", () =>
 		Effect.gen(function* () {
-			const error = yield* handshakeAt(6).pipe(Effect.flip)
+			const error = yield* handshakeAt(7).pipe(Effect.flip)
 			expect(error).toBeInstanceOf(ProtocolTooOld)
 			expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: MINIMUM_PROTOCOL_VERSION })
-			expect(MINIMUM_PROTOCOL_VERSION).toBe(7)
+			expect(MINIMUM_PROTOCOL_VERSION).toBe(8)
 		}).pipe(Effect.provide(hub(syncProtocolClient())))
 	)
 
-	it.effect("succeeds at version 8, the current one (the hub's flag on admitted events, TM02)", () =>
+	it.effect("succeeds at version 9, the current one (the hub's chain budgets, #350)", () =>
 		Effect.gen(function* () {
-			const response = yield* handshakeAt(8)
-			expect(PROTOCOL_VERSION).toBe(8)
-			expect(response).toMatchObject({ protocolVersion: 8, minimumVersion: 7, hubInstance: "hub-test", aliasVersion: 0 })
+			const response = yield* handshakeAt(9)
+			expect(PROTOCOL_VERSION).toBe(9)
+			expect(response).toMatchObject({
+				protocolVersion: 9,
+				minimumVersion: 8,
+				hubInstance: "hub-test",
+				aliasVersion: 0,
+				budgets: { chainEvents: 2_000, chainDepth: 64 },
+			})
 			expect(response.backupSafe).toBeDefined()
 		}).pipe(Effect.provide(hub(syncProtocolClient())))
 	)
 
-	it.effect("refuses version 9 with ProtocolTooNew { maximum: 8 }", () =>
+	it.effect("refuses version 10 with ProtocolTooNew { maximum: 9 }", () =>
 		Effect.gen(function* () {
-			const error = yield* handshakeAt(9).pipe(Effect.flip)
+			const error = yield* handshakeAt(10).pipe(Effect.flip)
 			expect(error).toBeInstanceOf(ProtocolTooNew)
-			expect(error).toMatchObject({ _tag: "ProtocolTooNew", maximum: 8 })
+			expect(error).toMatchObject({ _tag: "ProtocolTooNew", maximum: 9 })
 		}).pipe(Effect.provide(hub(syncProtocolClient())))
 	)
 
-	it.effect.fails("#350: the handshake answer carries the hub's admission budgets", () =>
+	it.effect("#350: the handshake answer carries the hub's admission budgets", () =>
 		Effect.gen(function* () {
 			const configured = yield* handshakeAt(9).pipe(
 				Effect.provide(hub(syncProtocolClient(), admitting({ chainEvents: 50, chainDepth: 8 })))
@@ -133,8 +139,8 @@ describe("Handshake", () => {
 
 	it.effect("needs no version header: the version is in its body", () =>
 		Effect.gen(function* () {
-			const response = yield* handshakeAt(7)
-			expect(response.protocolVersion).toBe(7)
+			const response = yield* handshakeAt(8)
+			expect(response.protocolVersion).toBe(8)
 		}).pipe(Effect.provide(hub(NoHeaderClient)))
 	)
 })
@@ -149,9 +155,9 @@ describe("The version header on every other RPC", () => {
 		return yield* client.FetchAliases({ after: 0 })
 	}).pipe(Effect.scoped)
 
-	it.effect("answers SubmitBatch at version 7 and at version 8, with the hub instance and its watermark", () =>
+	it.effect("answers SubmitBatch at version 8 and at version 9, with the hub instance and its watermark", () =>
 		Effect.gen(function* () {
-			for (const version of [7, 8]) {
+			for (const version of [8, 9]) {
 				const answer = yield* submit.pipe(Effect.provide(hub(syncProtocolClient(version))))
 				expect(answer.results).toEqual([])
 				expect(answer.hubInstance).toBe("hub-test")
@@ -160,23 +166,23 @@ describe("The version header on every other RPC", () => {
 		})
 	)
 
-	it.effect("refuses SubmitBatch and FetchAliases without the header with ProtocolTooOld { minimum: 7 }", () =>
+	it.effect("refuses SubmitBatch and FetchAliases without the header with ProtocolTooOld { minimum: 8 }", () =>
 		Effect.gen(function* () {
 			const error = yield* submit.pipe(Effect.flip)
-			expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 7 })
+			expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 8 })
 			expect((yield* fetchAliases.pipe(Effect.flip))._tag).toBe("ProtocolTooOld")
 		}).pipe(Effect.provide(hub(NoHeaderClient)))
 	)
 
-	it.effect("refuses SubmitBatch at version 6 with ProtocolTooOld, and at version 9 with ProtocolTooNew", () =>
+	it.effect("refuses SubmitBatch at version 7 with ProtocolTooOld, and at version 10 with ProtocolTooNew", () =>
 		Effect.gen(function* () {
-			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(syncProtocolClient(6))))).toMatchObject({
+			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(syncProtocolClient(7))))).toMatchObject({
 				_tag: "ProtocolTooOld",
-				minimum: 7,
+				minimum: 8,
 			})
-			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(syncProtocolClient(9))))).toMatchObject({
+			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(syncProtocolClient(10))))).toMatchObject({
 				_tag: "ProtocolTooNew",
-				maximum: 8,
+				maximum: 9,
 			})
 		})
 	)
