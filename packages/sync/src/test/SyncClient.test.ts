@@ -535,7 +535,7 @@ const splitsWithin = (options: {
 	})
 
 describe("#350: the hub's admission budgets", () => {
-	it.effect.fails("#350: a device splits chains by the budgets the hub announces, below the defaults", () =>
+	it.effect("#350: a device splits chains by the budgets the hub announces, below the defaults", () =>
 		splitsWithin({
 			budgets: { chainEvents: 50, chainDepth: 8 },
 			configured: true,
@@ -545,7 +545,7 @@ describe("#350: the hub's admission budgets", () => {
 		})
 	)
 
-	it.effect.fails("#350: a second hub with other budgets is split by its own", () =>
+	it.effect("#350: a second hub with other budgets is split by its own", () =>
 		splitsWithin({
 			budgets: { chainEvents: 7, chainDepth: 3 },
 			configured: true,

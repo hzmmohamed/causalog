@@ -82,6 +82,7 @@ import {
 	ParentUnavailable,
 	PathAgreementFailed,
 	PendingDependencyError,
+	type ChainBudgets,
 	type EventVerdict,
 	type FetchEventResponse as StoredEventResponse,
 	type SyncError,
@@ -284,6 +285,13 @@ export interface SyncServerService {
 	 * again.
 	 */
 	readonly overBudget: (request: SubmitBatchRequest) => Effect.Effect<OverBudget | undefined>
+
+	/**
+	 * The chain budgets {@link overBudget} holds a submission to (`Admission`'s
+	 * `chainEvents` and `chainDepth`; the hub's, or DR-22's defaults): what
+	 * `Handshake` announces from version 9 (#350), so devices split by them.
+	 */
+	readonly chainBudgets: ChainBudgets
 
 	/**
 	 * Whether the hub holds every one of these events. `false` when it cannot
@@ -1846,6 +1854,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		processChain,
 		processBatch,
 		overBudget,
+		chainBudgets: { chainEvents: budgets.chainEvents, chainDepth: budgets.chainDepth },
 		holdsAll,
 		watermark,
 		present: (origin, registry) => ledger.present(origin, registry),

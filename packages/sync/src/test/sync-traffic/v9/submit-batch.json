@@ -1,11 +1,11 @@
 {
-	"protocolVersion": 7,
+	"protocolVersion": 9,
 	"description": "A chain of three events acknowledged, the same chain again (acknowledged: its events admitted), and a batch without the version header",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "7"
+				"x-causalog-protocol": "9"
 			},
 			"request": {
 				"chains": [
@@ -82,7 +82,7 @@
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "7"
+				"x-causalog-protocol": "9"
 			},
 			"request": {
 				"chains": [
@@ -170,7 +170,7 @@
 						"_tag": "Fail",
 						"error": {
 							"_tag": "ProtocolTooOld",
-							"minimum": 6
+							"minimum": 8
 						}
 					}
 				]

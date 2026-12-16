@@ -46,6 +46,8 @@ export const inProcess = (
 						? { aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie) }
 						: {}),
 					backupSafe,
+					// As the RPC hub answers version 9: the chain budgets devices split by (#350).
+					...(protocolVersion >= SyncProtocol.BUDGETS_PROTOCOL_VERSION ? { budgets: server.chainBudgets } : {}),
 				}
 			}),
 		// As the RPC hub answers version 5: the results, then the hub store's instance and watermark.

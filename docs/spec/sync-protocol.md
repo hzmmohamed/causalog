@@ -1,6 +1,6 @@
-# Sync protocol, version 8
+# Sync protocol, version 9
 
-**Status:** normative, 2026-12-14 (todos SP01, T12, T44b, RW02, T51, I05, SEC02 and TM02, decisions DR-21, DR-22, DR-23, DR-24,
+**Status:** normative, 2026-12-16 (todos SP01, T12, T44b, RW02, T51, I05, SEC02 and TM02, issue #350, decisions DR-21, DR-22, DR-23, DR-24,
 DR-25, DR-26 and DR-27,
 `docs/architecture/evolution.md` §3 and §5). Version 1 was the wire as it was when this document was first
 written; version 2 (T12, PR122) fixes how `SubmitBatch` results pair with chains (section 5) and removes
@@ -11,8 +11,9 @@ and `FetchAliases` serves it (section 15); version 5 (T51, PR142) adds the hub's
 `AuthoringClassRefused` chain errors (section 9.2); version 7 (SEC02, PR145) adds admission's `ParentUnavailable` and
 `PathAgreementFailed` chain errors and names the budget a refused batch is over (section 5.2); version 8 (TM02,
 PR146) adds the hub's flag on an admitted event claimed before the device's last sync, beside the `ClockAhead`
-quarantine (section 5.3). A hub answers versions 7 and 8 (section 3); what version 7 differs in is in section 13.
-Versions 1 to 6 have left the window;
+quarantine (section 5.3); version 9 (#350) adds the hub's chain budgets to `Handshake`'s answer, so a device
+splits its chains by its hub's budgets (section 4). A hub answers versions 8 and 9 (section 3); what version 8
+differs in is in section 13. Versions 1 to 7 have left the window;
 version 1's known defects stay in section 11.
 
 **Why it is written down.** A device and a hub are deployed separately and live for years: a phone that has not
@@ -75,10 +76,10 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **8**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+- The protocol version of this document is **9**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 8 the window is `[7, 8]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. With version 9 the window is `[8, 9]`.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -121,8 +122,9 @@ Response:
 
 ```json
 {
-  "protocolVersion": 6, "minimumVersion": 5, "hubInstance": "0190f3a2-…", "serverTime": "2026-12-14T10:00:00.000Z",
-  "aliasVersion": 1, "backupSafe": "{\"v\":1,\"kind\":\"seq\",\"seq\":41}"
+  "protocolVersion": 9, "minimumVersion": 8, "hubInstance": "0190f3a2-…", "serverTime": "2026-12-14T10:00:00.000Z",
+  "aliasVersion": 1, "backupSafe": "{\"v\":1,\"kind\":\"seq\",\"seq\":41}",
+  "budgets": { "chainEvents": 2000, "chainDepth": 64 }
 }
 ```
 
@@ -134,6 +136,7 @@ Response:
 | `serverTime` | the hub's clock |
 | `aliasVersion` | version 4: the hub's alias-map version, the number of history rewrites its store holds (0 for none). Absent in a version 3 answer |
 | `backupSafe` | version 5: the hub's **backup-safe watermark**, a hub position (a string, opaque to the device but ordered within one `hubInstance`; the shape of a hub commit token's `position`) at or below which every event the hub stored is in every backup of it (section 5.1). Absent from a version 4 answer, and when the hub could not read it |
+| `budgets` | version 9: the hub's **chain budgets**, `{ "chainEvents", "chainDepth" }`: the most events it admits in one chain, and the most in-chain ancestors on any path to an event of a chain (section 5, step 1). The hub's own where its host gave them (`Admission.make`'s `budgets`), else the defaults (2,000 and 64). Absent from a version 8 answer |
 
 **The alias map (version 4).** A history rewrite (`docs/architecture/evolution.md` §5) gives some events new
 ids; the hub keeps every old id resolvable (its store's alias table). A device whose own alias-map version (the
@@ -144,6 +147,13 @@ and re-hashes its own events below them. Either way it records the rewrite under
 then equals the hub's. Events it authored and has not pushed keep their sync state under their new ids and are
 pushed under them. A device that pushed an event under an old id the hub no longer holds would be refused as an
 event with a missing parent; applying the map first is what prevents it.
+
+**The chain budgets (version 9, #350).** A device must not send a chain over the budgets its hub announced in the
+session's handshake: a chain over them goes as consecutive chains within them, each after the one it continues
+(section 5, step 1). A device that learned no budgets (it sent no handshake, or the answer was version 8's) splits
+by the defaults. Before version 9 a device split by the defaults only, so a hub configured with lower chain
+budgets refused a long chain whole with `BatchTooLargeError` on every resend. Since hubs deploy first, a hub that
+lowers its chain budgets still refuses such chains from version 8 devices until they update.
 
 Errors: `ProtocolTooOld`, `ProtocolTooNew` (section 9).
 
@@ -258,8 +268,8 @@ since 2 read every verdict, `quarantined` included, so this needed no new versio
    `budget` is `"bytes"`, `"chainEvents"`, `"chainDepth"` or `"parkedEvents"`, `limit` its limit, `count` the
    batch's) and nothing is stored. A device splits the batch and sends the halves; a chain alone over the limit
    never leaves the device (`ChainTooLargeError`, the device's own verdict, never on the wire). A device of this
-   library sends a chain over the default chain and depth budgets as consecutive chains within them, each after
-   the one it continues.
+   library sends a chain over the chain and depth budgets its hub announced (version 9, section 4; the defaults
+   when it learned none) as consecutive chains within them, each after the one it continues.
 2. **Order.** Chains are processed in dependency order: a chain whose root event backlinks an event of another
    chain of the batch comes after it. A dependency cycle fails every chain of the batch with
    `ChainValidationError`; a second chain with a `chainId` already in the batch fails with
@@ -506,19 +516,21 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 6 | 2026-12-14 | PR138 (I05) | `AuthorMismatch` and `AuthoringClassRefused` join the chain errors (section 9.2): admission refuses an event whose actor backlink is not the caller, or whose tag is of authoring class `"hub"` (section 5). Version 4 leaves the window; `IsProcessed` stays declared while version 5 is in it |
 | 7 | 2026-12-14 | PR145 (SEC02) | Admission's checks and budgets (section 5.2): `ParentUnavailable` (for `MissingParentError`, and for a backlink outside the standing, which the hub quarantines) and `PathAgreementFailed` join the chain errors; the write relation's quarantine; `BatchTooLargeError` names the budget (`budget`, `limit`, `count`): events a chain, depth inside a chain, parked events, bytes (the hub's default 8 MiB). Version 5 leaves the window; `IsProcessed` stays declared while version 6 is in it |
 | 8 | 2026-12-14 | PR146 (TM02) | `ClockAhead` quarantines an event claimed ahead of the hub's clock and releases it when the clock passes (section 5.3); an admitted event's verdict may carry `flag: "older than last sync"`. Version 6 leaves the window; `IsProcessed` stays declared while version 7 is in it |
+| 9 | 2026-12-16 | #350 | `Handshake`'s answer carries the hub's chain budgets, `budgets: { chainEvents, chainDepth }` (section 4), and a device splits its chains by them, not by the defaults. Version 7 leaves the window; `IsProcessed` stays declared while version 8 is in it |
 
-## 13. Version 7, as a version 8 hub answers it
+## 13. Version 8, as a version 9 hub answers it
 
-A hub of version 8 answers a request whose version is 7 (header, or handshake body) as version 7 says; its
-processing is the same (a version 7 device's events are quarantined for `ClockAhead` and released alike).
+A hub of version 9 answers a request whose version is 8 (header, or handshake body) as version 8 says; its
+processing is the same (a version 8 device's chains are held to the same budgets, which it does not learn).
 
-- **`SubmitBatch`**: the request is the same in both versions. In the answer, the verdicts carry no `flag`.
+- **`Handshake`**: the request is the same in both versions. The answer carries no `budgets`.
 - **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }` (section 8).
-- **`Handshake`**, **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
+- **`SubmitBatch`**, **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
 
-Version 6 left the window with version 8: a hub refuses it with `ProtocolTooOld { minimum: 7 }`. Its adapter
-(`ParentUnavailable` as `MissingParentError`, `PathAgreementFailed` as `SyncPersistenceError`, a
-`BatchTooLargeError` without the budget's fields) stays in the code until it is removed.
+Version 7 left the window with version 9: a hub refuses it with `ProtocolTooOld { minimum: 8 }`. Its adapter (the
+verdicts without `flag`), and version 6's (`ParentUnavailable` as `MissingParentError`, `PathAgreementFailed` as
+`SyncPersistenceError`, a `BatchTooLargeError` without the budget's fields), stay in the code until they are
+removed.
 
 ## 14. Hosts
 

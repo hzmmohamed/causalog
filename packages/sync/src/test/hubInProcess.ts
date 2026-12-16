@@ -11,7 +11,12 @@
 import { DateTime, Effect, Layer } from "effect"
 
 import { EventIdSchema } from "../../../causalog/src/EventHash.js"
-import { ALIASES_PROTOCOL_VERSION, checkProtocolVersion, MINIMUM_PROTOCOL_VERSION } from "../protocol/SyncProtocol.js"
+import {
+	ALIASES_PROTOCOL_VERSION,
+	BUDGETS_PROTOCOL_VERSION,
+	checkProtocolVersion,
+	MINIMUM_PROTOCOL_VERSION,
+} from "../protocol/SyncProtocol.js"
 import { Hub } from "../../../causalog/src/SyncPorts.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
 import { SyncServer } from "../hub/SyncServer.js"
@@ -45,6 +50,8 @@ export const inProcess = (origin = "device-1", caller?: Caller): Layer.Layer<Hub
 								? { aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie) }
 								: {}),
 							backupSafe,
+							// As the RPC hub answers version 9: the chain budgets devices split by (#350).
+							...(protocolVersion >= BUDGETS_PROTOCOL_VERSION ? { budgets: server.chainBudgets } : {}),
 						}
 					}),
 				// As the RPC hub answers version 5: the results, then the hub store's instance and watermark.

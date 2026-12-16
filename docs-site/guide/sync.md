@@ -10,7 +10,7 @@ the chains it wrote to a **hub**, which admits them event by event and serves ba
 for the device. Why two histories can always be merged, and which commands must therefore run on the hub, is on
 [Synchronisation and coordination](/sync); this page is how the pieces are put together and what each rule is.
 
-The protocol is specified in [the sync protocol specification](/reference/spec-sync-protocol), version 8. It runs
+The protocol is specified in [the sync protocol specification](/reference/spec-sync-protocol), version 9. It runs
 on Effect RPC (`SyncRpc.EventSyncRpcs`) over HTTP; the package ships the RPC group, its handlers and its
 middlewares, and the host serves them with `effect/rpc`'s server and client, as it serves any other RPC group.
 
@@ -99,7 +99,7 @@ Every request but the handshake carries its protocol version in the `x-causalog-
 handshake carries it in its body. A hub at version N answers devices at N and N−1, and refuses any other with
 `ProtocolTooOld` (naming the oldest it accepts) or `ProtocolTooNew` (naming the newest). So **hubs deploy first**:
 a new hub keeps serving the devices that have not updated yet, and a device updates only once its hub runs the
-version it speaks. The current version is 8 and the oldest accepted is 7.
+version it speaks. The current version is 9 and the oldest accepted is 8.
 
 | Version | What it added |
 |---|---|
@@ -108,6 +108,7 @@ version it speaks. The current version is 8 and the oldest accepted is 7.
 | 6 | authorship: authoring classes and actor backlinks checked at the hub |
 | 7 | admission: per-event verdicts, quarantine, budgets |
 | 8 | the time policy: `ClockAhead` and the verdict's flag |
+| 9 | the hub's chain budgets in the handshake, which devices split their chains by |
 
 The repository replays recorded traffic of each supported version in CI, so a change that would break an older
 device fails before it ships.
@@ -117,7 +118,7 @@ device fails before it ships.
 A device opens with `Handshake`: its protocol version, its event id format, and its registry, as a
 **fingerprint** (a hash of every tag with its revision, backlinks, deprecation and authoring class, independent of
 the order they were defined in) with the revisions per tag. The hub answers with its own versions, its instance,
-its clock, its alias version and its backup-safe watermark.
+its clock, its alias version, its backup-safe watermark and (version 9) its chain budgets.
 
 The hub keeps the presented registry as a claim, and records it for the device at the device's next acknowledged
 push, only ever forward (a device cannot move its recorded build back). The recorded build is what the hub judges
@@ -250,8 +251,9 @@ A push over a budget fails whole with `BatchTooLargeError`, naming the budget, i
 of it is stored; the device halves the batch and sends it again. A device that was offline for a long time does
 not send its history as one huge chain: it cuts each chain into consecutive chains within the budgets, each sent
 after the one it continues, so the hub admits them in order. A hub changes the last three budgets with
-`Admission.make(..., { budgets })`; a device cuts its chains by the default budgets, so a hub should not lower
-the per-chain ones below them.
+`Admission.make(..., { budgets })`. From version 9 the handshake announces the per-chain ones and a device cuts its
+chains by them; a version 8 device still cuts by the defaults, so a hub that lowers them refuses its long chains
+until it updates.
 
 ## A chain is stored in one transaction
 
