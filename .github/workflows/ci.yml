@@ -157,6 +157,87 @@ jobs:
       # One run per case at 100 and 300 events (PR10's smoke mode); the full run stays local (RESULTS.md).
       - run: node packages/causalog/bench/types/run.mjs --quick
 
+  criteria-check:
+    # The completion criteria of the issues a pull request closes (docs/factory/criteria.md). Not a required check
+    # until the ruleset on main (#346). Runs the BASE's copy of scripts/criteria-check.ts, never the head's, so a
+    # pull request cannot loosen its own check. The block is read from the issue when the job runs: re-run the job
+    # after editing the pull request's body or the issue.
+    name: criteria-check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: ges
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres -d ges"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The merge commit and its first parent, the base.
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # The head's tests of the head's script: they test the code under review and decide nothing.
+      - name: tests of scripts/criteria-check.ts
+        if: hashFiles('scripts/criteria-check.test.ts') != ''
+        run: node --test scripts/criteria-check.test.ts
+      - name: plan (the base's criteria-check)
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(git rev-parse HEAD^1)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if ! git show "$base:scripts/criteria-check.ts" > "$RUNNER_TEMP/criteria-check.ts" 2>/dev/null; then
+            echo "criteria-check: not on the base yet, so nothing is checked (note)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node "$RUNNER_TEMP/criteria-check.ts" plan --pr ${{ github.event.pull_request.number }}
+      - name: results at the head
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          GES_PG_URL: postgres://postgres:password@localhost:5432/ges
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm build
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/head-results.json"
+      - name: results on the base
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          GES_PG_URL: postgres://postgres:password@localhost:5432/ges
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "${{ steps.plan.outputs.base }}"
+          cd "$RUNNER_TEMP/base"
+          pnpm install --frozen-lockfile
+          pnpm build
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/base-results.json"
+      - name: check
+        if: steps.plan.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          node "$RUNNER_TEMP/criteria-check.ts" check --pr ${{ github.event.pull_request.number }}
+          --base "${{ steps.plan.outputs.base }}" --head HEAD
+          --base-results "$RUNNER_TEMP/base-results.json" --head-results "$RUNNER_TEMP/head-results.json"
+
   plan-graph:
     runs-on: ubuntu-latest
     steps:
