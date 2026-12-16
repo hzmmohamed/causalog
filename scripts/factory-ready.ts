@@ -47,11 +47,14 @@ export const FACTORY_BRANCH = "factory/";
  * Counting them would let one open pull request hold every other issue back (review of #387).
  */
 const SHARED_PREFIXES = [".changeset/", "docs/plans/2026-12-11-rebuild-plan.md", "docs/plans/BACKLOG.md"];
+/** The milestones' progress tables, `docs/plans/threads/<milestone>/README.md`: one row per pull request, as above. */
+const SHARED_FILE = /^docs\/plans\/threads\/[^/]+\/README\.md$/;
+const shared = (f: string) => SHARED_PREFIXES.some((p) => f.startsWith(p)) || SHARED_FILE.test(f);
 /**
  * Milestone order, by title prefix: the order of docs/plans/BACKLOG.md (#358). A milestone not listed sorts after
  * these, by its number.
  */
-export const MILESTONE_ORDER = ["First publish", "API clean-up", "0.3", "0.4", "RouteLab migration", "Later, on evidence"];
+export const MILESTONE_ORDER = ["First publish", "API clean-up", "0.3", "0.4", "Later, on evidence", "RouteLab migration"];
 const milestoneRank = (r: Row): number => {
 	if (r.milestone === null) return Infinity;
 	const i = MILESTONE_ORDER.findIndex((t) => r.milestoneTitle?.startsWith(t));
@@ -131,7 +134,7 @@ export const matcher = (pattern: string): ((file: string) => boolean) => {
 /** The files of `pr` that one of the patterns covers. */
 export const overlapping = (patterns: string[], files: string[]): string[] => {
 	const tests = patterns.map(matcher);
-	return files.filter((f) => !SHARED_PREFIXES.some((p) => f.startsWith(p)) && tests.some((t) => t(f)));
+	return files.filter((f) => !shared(f) && tests.some((t) => t(f)));
 };
 
 export const budgetOf = (prs: PullRequest[]): Budget => {

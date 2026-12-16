@@ -151,9 +151,14 @@ describe("paths and pull requests in flight", () => {
 		assert.deepEqual(readyNumbers(issues, [pr(10, { files: [".changeset/some-name.md"] })]), [1]);
 	});
 
+	test("a brief is not a progress table: it still overlaps", () => {
+		const issues = [issue(1, { body: body(1, ["docs/plans/threads/0.3/**"]) })];
+		assert.deepEqual(readyNumbers(issues, [pr(10, { files: ["docs/plans/threads/0.3/PR168-x.md"] })]), []);
+	});
+
 	test("the plan and the backlog never overlap: each pull request adds its own line", () => {
-		const issues = [issue(1, { body: body(1, ["packages/sync/**", "docs/plans/2026-12-11-rebuild-plan.md"]) })];
-		const prs = [pr(10, { files: ["docs/plans/2026-12-11-rebuild-plan.md", "docs/plans/BACKLOG.md"] })];
+		const issues = [issue(1, { body: body(1, ["packages/sync/**", "docs/plans/2026-12-11-rebuild-plan.md", "docs/plans/threads/0.3/**"]) })];
+		const prs = [pr(10, { files: ["docs/plans/2026-12-11-rebuild-plan.md", "docs/plans/BACKLOG.md", "docs/plans/threads/0.3/README.md"] })];
 		assert.deepEqual(readyNumbers(issues, prs), [1]);
 	});
 
@@ -212,11 +217,12 @@ describe("the order", () => {
 			issue(1, { milestone: m(1, "0.3 materialisation and serverless") }),
 			issue(2, { milestone: m(2, "0.4 identity, access and personal data") }),
 			issue(3, { milestone: m(3, "Later, on evidence") }),
+			issue(4, { milestone: m(4, "RouteLab migration") }),
 			issue(5, { milestone: m(5, "First publish") }),
 			issue(6, { milestone: m(6, "API clean-up") }),
 			issue(7, { milestone: m(7, "Something new") }),
 		];
-		assert.deepEqual(readyNumbers(issues), [5, 6, 1, 2, 3, 7]);
+		assert.deepEqual(readyNumbers(issues), [5, 6, 1, 2, 3, 4, 7]);
 	});
 
 	test("the input order does not matter", () => {

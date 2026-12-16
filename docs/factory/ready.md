@@ -36,7 +36,8 @@ is in (`--repo owner/name` overrides). The tests need no network: `node --test s
      paths are its changed files (both names of a rename). A directory glob (`a/**`, `a/*`, or a bare directory) is a
      prefix; other globs match as `criteria-check` matches them. Draft pull requests count.
    - `.changeset/` files never count: each pull request adds a differently named one, and nearly every `scope` lists
-     `.changeset/**`. Nor do `docs/plans/2026-12-11-rebuild-plan.md` and `docs/plans/BACKLOG.md`: nearly every
+     `.changeset/**`. Nor do `docs/plans/2026-12-11-rebuild-plan.md`, `docs/plans/BACKLOG.md` and the progress tables
+     `docs/plans/threads/<milestone>/README.md` (the briefs beside them still count): nearly every
      pull request adds its own "Done in" line there, which rebases cleanly, and counting them would let one open
      pull request hold back every other issue.
    - Every overlapping pull request is listed, with the first files, in the reason. Nothing is dropped silently.
@@ -46,8 +47,8 @@ An issue with no block has no known paths, so only `--include-unapproved` lets i
 ## Order
 
 Milestone, then size, then issue number. Milestones go in the backlog's order (`docs/plans/BACKLOG.md`, #358),
-matched by title prefix in `MILESTONE_ORDER`: First publish, API clean-up, 0.3, 0.4, RouteLab migration, Later, on
-evidence. A milestone not in the list sorts after these, by its number. Then `size: S` < `M` < `L` < no size label,
+matched by title prefix in `MILESTONE_ORDER`: First publish, API clean-up, 0.3, 0.4, Later, on evidence, RouteLab
+migration. A milestone not in the list sorts after these, by its number. Then `size: S` < `M` < `L` < no size label,
 then the issue number. An issue with no milestone sorts after all of them. The sort is the same for the ready table and for `--why`.
 
 The research (§4.2) also suggests sorting by critical path. That is left out: `plan-graph`'s critical path is the
