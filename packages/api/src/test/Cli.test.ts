@@ -202,6 +202,28 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
+	it.effect.fails("#364: the URL and token come from CAUSALOG_URL and CAUSALOG_TOKEN", () =>
+		Effect.gen(function* () {
+			const { cli, requests } = yield* serve
+
+			requests.length = 0
+			expect((yield* cli(["query", "Titles"], { env: { CAUSALOG_URL: url } })).code).toBe(0)
+			expect(requests.map((request) => request.url)).toEqual([`${url}/queries/Titles`])
+
+			requests.length = 0
+			yield* cli(["query", "Titles", "--url", url], { env: { CAUSALOG_TOKEN: "from-env" } })
+			expect(requests.map((request) => request.headers.get("authorization"))).toEqual(["Bearer from-env"])
+
+			const oldUrl = yield* cli(["query", "Titles"], { env: { GES_URL: url } })
+			expect(oldUrl.code).toBe(1)
+			expect(oldUrl.err).toContain("CAUSALOG_URL")
+
+			requests.length = 0
+			yield* cli(["query", "Titles", "--url", url], { env: { GES_TOKEN: "x" } })
+			expect(requests.map((request) => request.headers.get("authorization"))).toEqual([null])
+		}).pipe(Effect.scoped)
+	)
+
 	it("urlFromOutputs takes the nearest single `url`", () => {
 		expect(urlFromOutputs({ url: "a", api: { url: "b" } })).toBe("a")
 		expect(urlFromOutputs({ api: { url: "b" } })).toBe("b")
