@@ -59,6 +59,9 @@ Each item becomes an entry of `checklist` in the verdict, `pass`, `fail` or `n/a
    result) failed for the reason the test claims: an assertion on the behaviour, not a missing import, a typo or a
    timeout. A `.fails` test passes for any throw, so `criteria-check` cannot tell these apart; the reviewer can.
    When reading is not enough, run the test against the base (check the base out, copy the test file in, run it).
+   One exception: a test marked `// @ts-expect-error #n: not built yet` fails on the base at the missing API, by
+   design ([criteria.md](criteria.md), the flow's step 2). There, "fails at the marker" is the expected reason. Read
+   its assertions against the `asserts` line instead, and in the implementation PR check them as above.
 3. **`guards_untouched`: nothing that guards the change was weakened.** No guard or `laws` file edited. No test of
    the base deleted, skipped, made `.fails` or `todo`, or loosened: a weaker assertion, a wider tolerance, a longer
    timeout, a snapshot rewritten to match, `expect.soft`, a retry. No check weakened either: lint rules turned off,
