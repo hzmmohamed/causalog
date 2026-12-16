@@ -22,10 +22,19 @@ paths it may touch. A thread's own "ready" is a report. The criteria are the ver
    immediately above each statement that uses the missing API, inside the `fail_to_pass` test. Nowhere else: not
    in a guard (it passes today, so it uses nothing missing), not in another test, not above an import (import the
    module as a namespace and use `Module.newThing` inside the test), and never naming another issue.
+   A marked test fails on `main` at the missing API (a `TypeError` at run time), not on its assertions, so CI proves
+   less for it: only that the API is missing. Its PR body says which tests are marked. The review reads their
+   assertions against the `asserts` lines with extra care, and does not count "fails at the marker" as failing for
+   the wrong reason. The assertions run for the first time in the implementation PR.
 3. **The implementation PR closes the issue** (`Closes #n`). Its only permitted changes to the criteria tests
    are removing `.fails` and removing the `// @ts-expect-error #n: not built yet` lines. Every marker goes, with
    `.fails`: the API exists now, so the test runs for real (and TypeScript fails an unused `@ts-expect-error`).
    It adds no marker and must not touch a guard.
+   A pull request that builds an API another issue's criteria test marks (`#m`) must remove that marker, because
+   TypeScript fails an unused `@ts-expect-error`. It removes the marker line alone, leaves that test `.fails`, and
+   says so in its body. `criteria-check` allows the removal. That test belongs to #m's criteria, not this PR's, so
+   review checks that the diff is that one line. If that test now passes, it is #m's implementation, and the PR
+   stops and reports it.
 4. **`criteria-check` decides** on each pull request, with the script and its rules taken from the base, and the
    block read from the issue when the job runs.
 
@@ -256,8 +265,9 @@ way. The script's own tests: `node --test scripts/criteria-check.test.ts`.
 - **It does not check where a marker sits within a test.** It finds marker lines by their exact text; that each
   stands above a statement using the missing API is the reviewer's and TypeScript's (an unused
   `@ts-expect-error` is an error, so a marker above a statement that type-checks breaks `pnpm typecheck`). A
-  marker naming another issue, outside this issue's criteria tests, is that issue's check's business; a plain
-  `@ts-expect-error` anywhere is review's, as before.
+  marker naming another issue is never added anywhere in a changed test file. Removing one is allowed, and review
+  checks that it is the marker line alone (see the flow's step 3). A plain `@ts-expect-error` anywhere is
+  review's, as before.
 
 ## Open items before the next batch
 

@@ -474,6 +474,15 @@ describe("not-built-yet markers", () => {
 		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 7, "old") }, baseResults0, criteriaResults), /markers: 1 not-built-yet marker\(s\) for #7 outside its fail-to-pass tests/);
 	});
 
+	test("a marker naming another issue fails anywhere in a changed test file, in either kind of PR", () => {
+		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 8, "old") }, baseResults0, criteriaResults), /markers: adds 1 not-built-yet marker\(s\) naming another issue/);
+		failsWith(run("implementation", implBase, { [FILE]: mark(implHead[FILE]!, 8, "old") }, implBaseResults, implResults), /markers: adds 1 not-built-yet marker\(s\) naming another issue/);
+	});
+
+	test("removing another issue's marker is allowed (the PR built that API)", () => {
+		okAll(run("implementation", { [FILE]: mark(implBase[FILE]!, 8, "old") }, implHead, implBaseResults, implResults));
+	});
+
 	test("the implementation PR may remove the markers with .fails", () => {
 		const rows = run("implementation", markedBase, implHead, criteriaResults, implResults);
 		okAll(rows);

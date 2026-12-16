@@ -952,7 +952,7 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 	}
 
 	// Not-built-yet markers for this issue outside its fail-to-pass tests (a criteria PR), or anywhere (the
-	// implementation PR), in the changed test files.
+	// implementation PR), in the changed test files; and markers naming another issue, added anywhere in them.
 	for (const path of changedPaths) {
 		if (!isTestPath(path)) continue;
 		const head = repo.head(path);
@@ -969,6 +969,12 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 				? `${all - inside} not-built-yet marker(s) for #${criteria.issue} outside its fail-to-pass tests`
 				: `${all} not-built-yet marker(s) for #${criteria.issue} at the head: the implementation removes them all`);
 		}
+		// A marker naming another issue is never added by this pull request, anywhere in the file. Removing one is
+		// allowed: a PR that builds an API another issue's criteria test marks must drop that marker (TypeScript
+		// fails an unused @ts-expect-error), and the test stays .fails (review checks the diff is that line alone).
+		const others = (text: string | undefined) => (text === undefined ? 0 : markersIn(text).filter((n) => n !== criteria.issue).length);
+		const added = others(head) - others(repo.base(path));
+		if (added > 0) row("markers", path, "fail", `adds ${added} not-built-yet marker(s) naming another issue: a pull request marks only #${criteria.issue}'s missing API`);
 	}
 
 	// Pass-to-pass: no test of the base lost.
