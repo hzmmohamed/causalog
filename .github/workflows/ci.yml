@@ -15,9 +15,51 @@ permissions:
 env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
+# The required check is `ci-ok` (at the end), not each job by name: a job skipped by its `if:` reports success, and a
+# matrix job skipped before its matrix expands reports under its unexpanded name, which a ruleset naming
+# `check (Node 22)` would wait for forever. No workflow-level `paths:` either: it would leave `ci-ok` pending.
+# On pull requests `changes` skips the jobs whose inputs did not change; a push to main runs everything
+# (docs/research/2026-12-16-ci-time.md §4.1).
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      types: ${{ steps.diff.outputs.types }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The merge commit and its first parent, the base.
+          fetch-depth: 2
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "types=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          printf '%s\n' "$changed"
+          # Docs only: every path under docs/, except docs/spec/ (the site's reference pages) and docs/factory/
+          # (criteria-check's tests read it). plan-graph and criteria-check run either way.
+          code=false
+          if printf '%s\n' "$changed" | grep -qvE '^docs/' || printf '%s\n' "$changed" | grep -qE '^docs/(spec|factory)/'; then
+            code=true
+          fi
+          # The type benchmark's inputs: the core's sources and package, the bench, json-logic-effect (its dist), the
+          # lockfile (effect, effect-qb, tsgo), the root package, Node's version, and this workflow.
+          types=false
+          if printf '%s\n' "$changed" | grep -qE '^(packages/causalog/(src/|bench/types/|package\.json|tsconfig|tsup)|packages/json-logic-effect/|pnpm-lock\.yaml|package\.json|\.nvmrc|\.github/workflows/ci\.yml)'; then
+            types=true
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "types=$types" >> "$GITHUB_OUTPUT"
+          echo "changes: code=$code types=$types" >> "$GITHUB_STEP_SUMMARY"
+
   check:
     name: check (Node ${{ matrix.node }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -54,6 +96,8 @@ jobs:
 
   postgres:
     name: postgres (Postgres ${{ matrix.postgres }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -89,6 +133,8 @@ jobs:
 
   docs:
     name: docs
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -107,6 +153,8 @@ jobs:
 
   pack:
     name: pack (publish dry run and scratch install)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -124,6 +172,8 @@ jobs:
 
   create:
     name: create (npm create causalog, from the packed packages)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -142,6 +192,9 @@ jobs:
   bench-types:
     # Timings never fail it; a fixture that does not compile does (run.mjs exits 1 naming it, AE01).
     name: type benchmark (quick; fails on a fixture that does not compile)
+    needs: changes
+    # Only when its inputs changed; every push to main runs it.
+    if: needs.changes.outputs.types == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -247,3 +300,18 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: node scripts/plan-graph.ts
+
+  ci-ok:
+    # The one check the ruleset requires: every job succeeded or was skipped on purpose. `always()`, so it runs (and
+    # fails) when a job it needs failed; it needs every job directly, so a job skipped because another failed is
+    # never the only sign of that failure.
+    name: ci-ok
+    if: always()
+    needs: [changes, check, postgres, docs, pack, create, bench-types, criteria-check, plan-graph]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
