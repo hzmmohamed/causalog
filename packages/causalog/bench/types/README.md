@@ -18,7 +18,9 @@ functions), a domain graph with cycles resolved by seam modules, the parametrise
 §3.3, a revision on one tag in 50 (`rev`), or the type-safety probes. `run.mjs` (`pnpm bench:types` at the root, after `pnpm build`) generates
 every fixture under `out/` (ignored by git), checks that it compiles (`tsgo --noEmit`), then checks each scope with
 `tsgo --extendedDiagnostics --singleThreaded` three times, keeps the median, and rewrites `results.json` and the
-tables of [`RESULTS.md`](RESULTS.md) between its markers; `--quick` makes one run at 100 and 300 events. It also
+tables of [`RESULTS.md`](RESULTS.md) between its markers; `--quick` makes one run at 100 and 300 events, several
+`tsgo` at a time (one per core, or `BENCH_TYPES_JOBS`): it first records the calls a passing run makes, runs them in
+parallel, then runs for real on their results, so its timings are noisier than the full run's. It also
 measures QL06's effect-qb projector family (`src/test/projector/QbFamily.ts`: `Table.make`, the declaration items,
 the typed rows and one write per table, over a floor importing the same modules); `--ql06` runs only that step and
 merges it into `results.json`. A full run

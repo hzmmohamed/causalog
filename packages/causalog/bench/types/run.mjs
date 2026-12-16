@@ -5,12 +5,13 @@
 // writes nothing, and exits 1 (AE01).
 //
 //   node bench/types/run.mjs            # everything (about 20 minutes on 20 cores)
-//   node bench/types/run.mjs --quick    # one run per case, 100 and 300 events only (a smoke test)
+//   node bench/types/run.mjs --quick    # one run per case, 100 and 300 events only (a smoke test); several
+//                                       # `tsgo` at a time (BENCH_TYPES_JOBS, default one per core)
 //   node bench/types/run.mjs --render   # rewrite RESULTS.md's tables from results.json
 //   node bench/types/run.mjs --ql06     # only QL06's effect-qb projector, merged into results.json
-import { execFileSync } from "node:child_process"
+import { execFile, execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs"
-import { cpus, totalmem } from "node:os"
+import { availableParallelism, cpus, totalmem } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { generate } from "./gen.mjs"
@@ -38,15 +39,48 @@ const FLAGS = ["--ignoreConfig", "--strict", "--skipLibCheck", "--module", "Node
 	"--target", "ES2022", "--lib", "ES2022,DOM,DOM.Iterable", "--types", "node", "--moduleDetection", "force",
 	"--singleThreaded", "--extendedDiagnostics"]
 
+// --quick runs the program twice. The first pass only records the `tsgo` calls it would make (each answering
+// "compiles", so every branch a passing run takes is recorded); they then run JOBS at a time, and the second pass,
+// the real one, reads their results. A call the first pass did not record (one a failure leads to) runs when it is
+// made, as does declaration emit, which writes to one shared directory. In quick mode the compile gate and the one
+// timed run of a scope are the same call, so it runs once. The timings of a parallel run are noisier than the full
+// run's, which stays one call at a time; --quick's timings are a smoke test either way (CI never fails on them).
+const JOBS = QUICK ? Math.max(1, Number(process.env.BENCH_TYPES_JOBS) || Math.min(availableParallelism(), Math.floor(totalmem() / 2 ** 30))) : 1
+let recording = false
+const planned = new Map()
+const done = new Map()
+const callKey = (files, extra) => JSON.stringify([extra, files])
+const RECORDED = { ok: true, errors: [], check: 0, emit: 0, total: 0, inst: 0, types: 0, mem: 0 }
 const tsgo = (files, extra = ["--noEmit"]) => {
-	let text
-	let ok = true
-	try {
-		text = execFileSync(TSGO, [...FLAGS, ...extra, ...files], { cwd: PKG, encoding: "utf8", maxBuffer: 1 << 26 })
-	} catch (e) {
-		text = String(e.stdout)
-		ok = false
+	const key = callKey(files, extra)
+	if (recording) {
+		if (!extra.includes("--declaration")) planned.set(key, [files, extra])
+		return RECORDED
 	}
+	const hit = done.get(key)
+	if (hit !== undefined) return hit
+	try {
+		return parse(execFileSync(TSGO, [...FLAGS, ...extra, ...files], { cwd: PKG, encoding: "utf8", maxBuffer: 1 << 26 }), true)
+	} catch (e) {
+		return parse(String(e.stdout), false)
+	}
+}
+const prefetch = async (log) => {
+	const queue = [...planned.values()]
+	let finished = 0
+	const worker = async () => {
+		for (let call = queue.shift(); call !== undefined; call = queue.shift()) {
+			const [files, extra] = call
+			const result = await new Promise((resolve) =>
+				execFile(TSGO, [...FLAGS, ...extra, ...files], { cwd: PKG, encoding: "utf8", maxBuffer: 1 << 26 }, (error, stdout) =>
+					resolve(parse(String(stdout), error === null))))
+			done.set(callKey(files, extra), result)
+			if (++finished % 50 === 0) log(`${finished}/${planned.size} tsgo calls, ${JOBS} at a time`)
+		}
+	}
+	await Promise.all(Array.from({ length: JOBS }, worker))
+}
+const parse = (text, ok) => {
 	const num = (k) => Number((text.match(new RegExp(`^${k}:\\s+([\\d.]+)`, "m")) ?? [])[1])
 	const errors = text.split("\n").filter((l) => l.includes("error TS"))
 	return { ok, errors, check: num("Check time"), emit: num("Emit time"), total: num("Total time"),
@@ -71,7 +105,7 @@ const EXPECTED = {
 const expectedFailure = (name, files) => {
 	const r = tsgo(files)
 	const codes = [...new Set(r.errors.map(code))]
-	if (r.ok) console.log(`  note: ${name} compiles now: drop it from EXPECTED in run.mjs`)
+	if (r.ok && !recording) console.log(`  note: ${name} compiles now: drop it from EXPECTED in run.mjs`)
 	else if (codes.some((c) => c !== EXPECTED[name])) compiles(name, files)
 	return { ok: r.ok, codes }
 }
@@ -159,11 +193,13 @@ else if (QL06_ONLY) {
 	console.log("wrote results.json (ql06)")
 } else {
 const QB_VERSION = JSON.parse(readFileSync(join(PKG, "node_modules/effect-qb/package.json"), "utf8")).version
-results = { effectQb: QB_VERSION, machine: `${cpus()[0].model}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GB`, tsgo: execFileSync(TSGO, ["--version"], { encoding: "utf8" }).trim(), runs: RUNS, styles: [], features: [], emit: [], extras: [], probes: [] }
+const TSGO_VERSION = execFileSync(TSGO, ["--version"], { encoding: "utf8" }).trim()
+const t0 = Date.now()
+const log = (s) => recording || console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`)
+const runAll = () => {
+results = { effectQb: QB_VERSION, machine: `${cpus()[0].model}, ${cpus().length} cores, ${Math.round(totalmem() / 2 ** 30)} GB`, tsgo: TSGO_VERSION, runs: RUNS, styles: [], features: [], emit: [], extras: [], probes: [] }
 rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
-const t0 = Date.now()
-const log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${s}`)
 
 // 0. The floor: a file that only imports the library's entry and effect.
 writeFileSync(join(OUT, "floor.ts"), `import { Model, Registry } from "../../../src/index.js"\nexport const r = [Model.make("Floor", { events: Registry.define({}), commands: [], queries: [] }), Model.kit]\n`)
@@ -256,7 +292,7 @@ for (const style of STYLES)
 		const fx = fixture(style, form, 300, 10, ["rev"])
 		const events = measure([fx.f("events.ts")])
 		const whole = tsgo([fx.f("all.ts"), fx.f("consumer.ts")])
-		if (whole.ok) console.log(`  note: ${fx.name} compiles: revisions can join the default model again (gen.mjs)`)
+		if (whole.ok && !recording) console.log(`  note: ${fx.name} compiles: revisions can join the default model again (gen.mjs)`)
 		if (events.ok) results.extras.push({ what: "rev", style, form, events, wholeOk: whole.ok, wholeCodes: [...new Set(whole.errors.map(code))], base })
 		else compiles(`${fx.name} (events.ts)`, [fx.f("events.ts")])
 	}
@@ -301,6 +337,15 @@ for (const style of STYLES)
 	log("param")
 }
 rmSync(DTS, { recursive: true, force: true })
+}
+if (JOBS > 1) {
+	recording = true
+	runAll()
+	recording = false
+	console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${planned.size} tsgo calls planned, ${JOBS} at a time`)
+	await prefetch(log)
+}
+runAll()
 if (failures.length > 0) {
 	writeFileSync(join(OUT, "results.partial.json"), JSON.stringify(results, null, "\t") + "\n")
 	console.error(`\n${failures.length} fixture${failures.length > 1 ? "s do" : " does"} not compile; nothing written (partial results: bench/types/out/results.partial.json):`)
