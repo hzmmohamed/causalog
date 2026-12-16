@@ -9,7 +9,7 @@
 	},
 	"scripts": {
 		"build": "pnpm -r build",
-		"test": "pnpm -r test",
+		"test": "pnpm -r --no-sort test",
 		"typecheck": "pnpm -r typecheck",
 		"lint": "oxlint .",
 		"plan-graph": "node scripts/plan-graph.ts",

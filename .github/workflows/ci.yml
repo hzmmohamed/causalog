@@ -15,9 +15,51 @@ permissions:
 env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
+# The required check is `ci-ok` (at the end), not each job by name: a job skipped by its `if:` reports success, and a
+# matrix job skipped before its matrix expands reports under its unexpanded name, which a ruleset naming
+# `check (Node 22)` would wait for forever. No workflow-level `paths:` either: it would leave `ci-ok` pending.
+# On pull requests `changes` skips the jobs whose inputs did not change; a push to main runs everything
+# (docs/research/2026-12-16-ci-time.md §4.1).
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      types: ${{ steps.diff.outputs.types }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The merge commit and its first parent, the base.
+          fetch-depth: 2
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "types=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          printf '%s\n' "$changed"
+          # Docs only: every path under docs/, except docs/spec/ (the site's reference pages) and docs/factory/
+          # (criteria-check's tests read it). plan-graph and criteria-check run either way.
+          code=false
+          if printf '%s\n' "$changed" | grep -qvE '^docs/' || printf '%s\n' "$changed" | grep -qE '^docs/(spec|factory)/'; then
+            code=true
+          fi
+          # The type benchmark's inputs: the core's sources and package, the bench, json-logic-effect (its dist), the
+          # lockfile (effect, effect-qb, tsgo), the root package, Node's version, and this workflow.
+          types=false
+          if printf '%s\n' "$changed" | grep -qE '^(packages/causalog/(src/|bench/types/|package\.json|tsconfig|tsup)|packages/json-logic-effect/|pnpm-lock\.yaml|package\.json|\.nvmrc|\.github/workflows/ci\.yml)'; then
+            types=true
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "types=$types" >> "$GITHUB_OUTPUT"
+          echo "changes: code=$code types=$types" >> "$GITHUB_STEP_SUMMARY"
+
   check:
     name: check (Node ${{ matrix.node }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -54,6 +96,8 @@ jobs:
 
   postgres:
     name: postgres (Postgres ${{ matrix.postgres }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -89,6 +133,8 @@ jobs:
 
   docs:
     name: docs
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -107,6 +153,8 @@ jobs:
 
   pack:
     name: pack (publish dry run and scratch install)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -124,6 +172,8 @@ jobs:
 
   create:
     name: create (npm create causalog, from the packed packages)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -142,6 +192,9 @@ jobs:
   bench-types:
     # Timings never fail it; a fixture that does not compile does (run.mjs exits 1 naming it, AE01).
     name: type benchmark (quick; fails on a fixture that does not compile)
+    needs: changes
+    # Only when its inputs changed; every push to main runs it.
+    if: needs.changes.outputs.types == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -157,19 +210,49 @@ jobs:
       # One run per case at 100 and 300 events (PR10's smoke mode); the full run stays local (RESULTS.md).
       - run: node packages/causalog/bench/types/run.mjs --quick
 
-  criteria-check:
-    # The completion criteria of the issues a pull request closes (docs/factory/criteria.md). Not a required check
-    # until the ruleset on main (#346). Runs the BASE's copy of scripts/criteria-check.ts, never the head's, so a
-    # pull request cannot loosen its own check. The block is read from the issue when the job runs: re-run the job
-    # after editing the pull request's body or the issue.
-    name: criteria-check
+  # criteria-check, in four jobs (docs/factory/criteria.md, "Where the rules come from"). The completion criteria of
+  # the issues a pull request closes. The BASE's copy of scripts/criteria-check.ts runs, never the head's, so a pull
+  # request cannot loosen its own check; and the job that decides, `criteria-check`, runs no code of the head: the
+  # head's results come from `criteria-head` as data, the base's from `criteria-base`. The block is read from the
+  # issue when the jobs run: re-run the workflow after editing the pull request's body or the issue.
+  criteria-plan:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
     permissions:
       contents: read
       issues: read
       pull-requests: read
+    outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+      base: ${{ steps.plan.outputs.base }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The merge commit and its first parent, the base.
+          fetch-depth: 2
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: plan (the base's criteria-check)
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(git rev-parse HEAD^1)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if ! git show "$base:scripts/criteria-check.ts" > "$RUNNER_TEMP/criteria-check.ts" 2>/dev/null; then
+            echo "criteria-check: not on the base yet, so nothing is checked (note)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node "$RUNNER_TEMP/criteria-check.ts" plan --pr ${{ github.event.pull_request.number }}
+
+  criteria-head:
+    # The head's code runs here, so this job decides nothing: its results go to criteria-check as an artifact.
+    needs: criteria-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgis/postgis:17-3.5-alpine
@@ -187,7 +270,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The merge commit and its first parent, the base.
           fetch-depth: 2
       - uses: actions/setup-node@v5
         with:
@@ -197,46 +279,129 @@ jobs:
       - name: tests of scripts/criteria-check.ts
         if: hashFiles('scripts/criteria-check.test.ts') != ''
         run: node --test scripts/criteria-check.test.ts
-      - name: plan (the base's criteria-check)
-        id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          base=$(git rev-parse HEAD^1)
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          if ! git show "$base:scripts/criteria-check.ts" > "$RUNNER_TEMP/criteria-check.ts" 2>/dev/null; then
-            echo "criteria-check: not on the base yet, so nothing is checked (note)" | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "needed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          node "$RUNNER_TEMP/criteria-check.ts" plan --pr ${{ github.event.pull_request.number }}
       - name: results at the head
-        if: steps.plan.outputs.needed == 'true'
+        if: needs.criteria-plan.outputs.needed == 'true'
+        env:
+          GES_PG_URL: postgres://postgres:password@localhost:5432/ges
+        run: |
+          git show "${{ needs.criteria-plan.outputs.base }}:scripts/criteria-check.ts" > "$RUNNER_TEMP/criteria-check.ts"
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm build
+          mkdir -p "$RUNNER_TEMP/head"
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/head/results.json"
+      - if: needs.criteria-plan.outputs.needed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: criteria-head-results
+          path: ${{ runner.temp }}/head/results.json
+          retention-days: 7
+
+  criteria-base:
+    # The base's results: the base's code with the base's script, as criteria-results.yml saved them for that SHA on
+    # its push to main; computed here when that run has not finished (or was re-run away). Only the base is checked
+    # out, so no code of the head runs in this job either.
+    needs: criteria-plan
+    if: needs.criteria-plan.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: ges
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres -d ges"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/criteria-results
+          key: criteria-results-${{ needs.criteria-plan.outputs.base }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.criteria-plan.outputs.base }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: results on the base (not cached yet)
+        if: steps.cache.outputs.cache-hit != 'true'
         env:
           GES_PG_URL: postgres://postgres:password@localhost:5432/ges
         run: |
           corepack enable
           pnpm install --frozen-lockfile
           pnpm build
-          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/head-results.json"
-      - name: results on the base
-        if: steps.plan.outputs.needed == 'true'
-        env:
-          GES_PG_URL: postgres://postgres:password@localhost:5432/ges
+          mkdir -p "$RUNNER_TEMP/criteria-results"
+          node scripts/criteria-check.ts results --out "$RUNNER_TEMP/criteria-results/results.json"
+      - env:
+          FROM: ${{ steps.cache.outputs.cache-hit == 'true' && 'restored from the cache main saved' || 'computed here' }}
         run: |
-          git worktree add "$RUNNER_TEMP/base" "${{ steps.plan.outputs.base }}"
-          cd "$RUNNER_TEMP/base"
-          pnpm install --frozen-lockfile
-          pnpm build
-          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/base-results.json"
+          echo "criteria-check: the base's results ($FROM, ${{ needs.criteria-plan.outputs.base }})" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: criteria-base-results
+          path: ${{ runner.temp }}/criteria-results/results.json
+          retention-days: 7
+
+  criteria-check:
+    # Decides, from the two result files and git, with the base's script. Not a required check itself: `ci-ok` is.
+    name: criteria-check
+    needs: [criteria-plan, criteria-head, criteria-base]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: the jobs it needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e '.["criteria-plan"].result == "success" and .["criteria-head"].result == "success"
+            and (.["criteria-plan"].outputs.needed != "true" or .["criteria-base"].result == "success")' > /dev/null
+      - if: needs.criteria-plan.outputs.needed == 'true'
+        uses: actions/checkout@v5
+        with:
+          # The merge commit and its first parent, the base: `check` reads both with git and runs nothing of them.
+          fetch-depth: 2
+      - if: needs.criteria-plan.outputs.needed == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - if: needs.criteria-plan.outputs.needed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: criteria-head-results
+          path: ${{ runner.temp }}/head
+      - if: needs.criteria-plan.outputs.needed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: criteria-base-results
+          path: ${{ runner.temp }}/base
       - name: check
-        if: steps.plan.outputs.needed == 'true'
+        if: needs.criteria-plan.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          node "$RUNNER_TEMP/criteria-check.ts" check --pr ${{ github.event.pull_request.number }}
-          --base "${{ steps.plan.outputs.base }}" --head HEAD
-          --base-results "$RUNNER_TEMP/base-results.json" --head-results "$RUNNER_TEMP/head-results.json"
+        run: |
+          base="${{ needs.criteria-plan.outputs.base }}"
+          git show "$base:scripts/criteria-check.ts" > "$RUNNER_TEMP/criteria-check.ts"
+          node "$RUNNER_TEMP/criteria-check.ts" check --pr ${{ github.event.pull_request.number }} \
+            --base "$base" --head HEAD \
+            --base-results "$RUNNER_TEMP/base/results.json" --head-results "$RUNNER_TEMP/head/results.json"
 
   plan-graph:
     runs-on: ubuntu-latest
@@ -247,3 +412,18 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: node scripts/plan-graph.ts
+
+  ci-ok:
+    # The one check the ruleset requires: every job succeeded or was skipped on purpose. `always()`, so it runs (and
+    # fails) when a job it needs failed; it needs every job directly, so a job skipped because another failed is
+    # never the only sign of that failure.
+    name: ci-ok
+    if: always()
+    needs: [changes, check, postgres, docs, pack, create, bench-types, criteria-plan, criteria-head, criteria-base, criteria-check, plan-graph]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null

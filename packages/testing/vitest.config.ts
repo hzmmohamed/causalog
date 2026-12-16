@@ -22,5 +22,8 @@ export default defineConfig({
 		environment: "node",
 		include: ["./src/test/*.test.ts", "./src/laws/*.test.ts", "./src/sync/*.test.ts"],
 		fileParallelism: false,
+		// Verify.model checks a whole model, about 2.5 s a call on CI's runner; the lock test makes five. vitest's
+		// default 5 s leaves no room when the root `pnpm test` runs four packages at a time.
+		testTimeout: 15_000,
 	},
 })

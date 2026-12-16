@@ -16,5 +16,5 @@
 | [`plans/`](plans/) | The rebuild plan, the thread briefs per milestone, the RouteLab migration |
 | [`spec/`](spec/) | The event id format and the sync protocol |
 | [`evaluation/`](evaluation/), [`reviews/`](reviews/) | Dated evaluations and review rounds |
-| [`research/`](research/) | Dated research on how to work: the [software factory](research/2026-12-15-software-factory.md) study |
+| [`research/`](research/) | Dated research on how to work: the [software factory](research/2026-12-15-software-factory.md) study, [CI time on pull requests](research/2026-12-16-ci-time.md) and the beta-channel question |
 | [`factory/`](factory/) | How the factory works: the [completion criteria](factory/criteria.md) block and `criteria-check` |

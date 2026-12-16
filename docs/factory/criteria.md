@@ -1,7 +1,8 @@
 # Completion criteria
 
-**Status:** schema version 1, piloted on #350 · **Checked by:** `scripts/criteria-check.ts` (the `criteria-check`
-job of `.github/workflows/ci.yml`; not a required check until the ruleset on `main`, #346) · **Why:**
+**Status:** schema version 1, piloted on #350 · **Checked by:** `scripts/criteria-check.ts` (the `criteria-*`
+jobs of `.github/workflows/ci.yml`, with `criteria-results.yml`; required through `ci-ok` once the ruleset on `main`
+exists, #346) · **Why:**
 [`docs/research/2026-12-15-software-factory.md`](../research/2026-12-15-software-factory.md) §3
 
 An issue's completion criteria say, in a form a script reads, what proves the issue done: tests that fail on `main`
@@ -195,11 +196,25 @@ not parse fails. The output is a table, also written to the job's summary; a thr
 
 ### Where the rules come from
 
-CI checks out the pull request's merge commit. Its first parent is the base. The job copies
+CI checks out the pull request's merge commit. Its first parent is the base. Every job copies
 `scripts/criteria-check.ts` from the base (`git show <base>:scripts/criteria-check.ts`) and runs that copy, so a
-pull request that changes the script is checked by the old one, and cannot loosen its own check. The job runs
-`plan` first and skips the two test runs when no block applies. Then it builds and runs the suites (Postgres
-included, as the `postgres` job runs them) at the head and in a worktree of the base, and runs `check`.
+pull request that changes the script is checked by the old one, and cannot loosen its own check. Four jobs of
+`ci.yml`:
+
+- `criteria-plan` runs `plan`; the two result jobs run only when a block applies.
+- `criteria-head` builds the head and runs `results` over its suites (Postgres included, as the `postgres` job runs
+  them), and runs the head's own tests of the script. The head's code runs here, so its results are data, passed on
+  as an artifact.
+- `criteria-base` has the base's results: restored from the Actions cache, where `criteria-results.yml` saves them for
+  each commit of `main` (`criteria-results-<sha>`), or computed from a checkout of the base when that run has not
+  finished. Only the base is checked out.
+- `criteria-check` runs `check` on the two files. It runs no code of the head, so nothing the head does can change the
+  script or the base's results before the decision. It fails when a job it needs failed.
+
+A flaky failure in `main`'s saved results holds for every pull request on that base: delete the entry
+(`gh cache delete criteria-results-<sha>`) and re-run `criteria-results.yml` on that commit. What none of this
+guards is the workflow file itself: on `pull_request` it comes from the head, so a pull request that edits
+`.github/` is high risk and merged by the owner (research §4.2).
 
 The block itself is read from the issue when the job runs, not from the repository. Anyone who can edit the
 issue can change it, including an agent with the owner's token. The `check` output prints a digest of the block,
