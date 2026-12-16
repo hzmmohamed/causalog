@@ -19,6 +19,7 @@ import {
 	findBlocks,
 	findTestCalls,
 	globToRegExp,
+	markersIn,
 	parseYaml,
 	sectionOf,
 	SYNC_PROTOCOL,
@@ -444,6 +445,63 @@ describe("the implementation PR", () => {
 		// The two PRs in sequence: what the criteria PR leaves on main is what the implementation PR is judged from.
 		okAll(run("criteria", base0, criteriaHead, baseResults0, criteriaResults));
 		okAll(run("implementation", criteriaHead, implHead, criteriaResults, implResults));
+	});
+});
+
+/** A `// @ts-expect-error #n: not built yet` line above the criteria test's statement (or, `guard`, the guard's). */
+const mark = (src: string, n = 7, where: "criteria" | "guard" | "old" = "criteria") =>
+	where === "criteria"
+		? src.replace("\texpect(split", `\t// @ts-expect-error #${n}: not built yet\n\texpect(split`)
+		: where === "guard"
+			? src.replace("() => Effect.sync(", `() =>\n\t// @ts-expect-error #${n}: not built yet\n\tEffect.sync(`)
+			: src.replace("it(\"old test\", () => {})", `it("old test", () => {\n\t// @ts-expect-error #${n}: not built yet\n\tx()\n})`);
+
+describe("not-built-yet markers", () => {
+	const markedBase = { [FILE]: mark(criteriaHead[FILE]!) };
+
+	test("markersIn reads the issue number of each marker line, and nothing else", () => {
+		assert.deepEqual(markersIn("// @ts-expect-error #7: not built yet\n\t// @ts-expect-error #12: not built yet\n"), [7, 12]);
+		assert.deepEqual(markersIn("// @ts-expect-error\n// @ts-expect-error #7 not built\nx() // @ts-expect-error #7: not built yet\n"), []);
+	});
+
+	test("a criteria PR may mark a statement in the issue's fail-to-pass test", () => {
+		okAll(run("criteria", base0, markedBase, baseResults0, criteriaResults));
+	});
+
+	test("a criteria PR fails with a marker for another issue, in a guard, or outside the fail-to-pass tests", () => {
+		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 8) }, baseResults0, criteriaResults), /fail-to-pass: a not-built-yet marker for #8: a criteria test marks only #7's missing API/);
+		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 7, "guard") }, baseResults0, criteriaResults), /guard: a not-built-yet marker in a guard/);
+		failsWith(run("criteria", base0, { [FILE]: mark(criteriaHead[FILE]!, 7, "old") }, baseResults0, criteriaResults), /markers: 1 not-built-yet marker\(s\) for #7 outside its fail-to-pass tests/);
+	});
+
+	test("the implementation PR may remove the markers with .fails", () => {
+		const rows = run("implementation", markedBase, implHead, criteriaResults, implResults);
+		okAll(rows);
+		assert.ok(rows.some((r) => r.detail === "fails on the base, passes at the head; only .fails and 1 not-built-yet marker(s) removed"));
+		// The two PRs in sequence.
+		okAll(run("criteria", base0, markedBase, baseResults0, criteriaResults));
+	});
+
+	test("the implementation PR fails when it removes a marker but keeps .fails", () => {
+		failsWith(run("implementation", markedBase, implBase, criteriaResults, implResults), /its not-built-yet marker is removed but it is still \.fails at the head .*must run for real/);
+	});
+
+	test("the implementation PR fails when it adds a marker, or leaves one", () => {
+		failsWith(run("implementation", implBase, { [FILE]: mark(implHead[FILE]!) }, implBaseResults, implResults), /fail-to-pass: adds a not-built-yet marker: only a criteria PR adds one/);
+		failsWith(run("implementation", markedBase, { [FILE]: mark(implHead[FILE]!) }, criteriaResults, implResults), /not-built-yet marker\(s\) left at the head/);
+		failsWith(run("implementation", implBase, { [FILE]: mark(implHead[FILE]!, 7, "old") }, implBaseResults, implResults), /markers: 1 not-built-yet marker\(s\) for #7 at the head/);
+	});
+
+	test("the implementation PR fails on a marker for another issue", () => {
+		const other = { [FILE]: mark(criteriaHead[FILE]!, 8) };
+		failsWith(run("implementation", other, { [FILE]: mark(implHead[FILE]!, 8) }, criteriaResults, implResults), /a not-built-yet marker for #8/);
+		failsWith(run("implementation", other, implHead, criteriaResults, implResults), /a not-built-yet marker for #8/);
+	});
+
+	test("the implementation PR fails on a marker in a guard, and on any other change to the test", () => {
+		failsWith(run("implementation", implBase, { [FILE]: mark(implHead[FILE]!, 7, "guard") }, implBaseResults, implResults), /guard: a not-built-yet marker in a guard/);
+		const edited = { [FILE]: testFile({ criteria: "", guard: "", body: "split(2000)" }) };
+		failsWith(run("implementation", markedBase, edited, criteriaResults, implResults), /changed beyond removing \.fails and its not-built-yet markers/);
 	});
 });
 
