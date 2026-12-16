@@ -105,3 +105,36 @@ describe("Commands.run (AE08)", () => {
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })
+
+describe("Commands.plan", () => {
+	it.effect("answers what a run would append, appends nothing, and the run then appends exactly that", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			const { book, mary } = yield* seed
+			const loans = store.count(Filter.tag("BookLoaned"))
+			expect(yield* loans).toBe(0)
+
+			const planned = yield* Commands.plan(LoanBook, { book, member: mary })
+			expect(planned.events).toEqual([
+				{ name: "loan", tag: "BookLoaned", payload: {}, backlinks: { book, member: mary } },
+			])
+			expect(planned.requirements).toEqual(["NotOnLoan"])
+			expect(planned.at).toBeDefined()
+			expect(yield* loans).toBe(0)
+
+			const ran = yield* Commands.run(LoanBook, { book, member: mary })
+			expect(Object.keys(ran.ids)).toEqual(["loan"])
+			expect(yield* loans).toBe(1)
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("refuses as a run refuses", () =>
+		Effect.gen(function* () {
+			const { book, mary } = yield* seed
+			yield* Commands.run(LoanBook, { book, member: mary })
+			const refused = yield* Effect.flip(Commands.plan(LoanBook, { book, member: mary }))
+			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookOnLoan" })
+			expect((yield* Effect.flip(Commands.plan(LoanBook, { book: mary, member: mary })))._tag).toBe("SchemaError")
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+})

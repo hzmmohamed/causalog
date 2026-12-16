@@ -180,3 +180,84 @@ describe("Api as MCP tools (U02)", () => {
 		)
 	})
 })
+
+describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
+	const confirming = { confirm: ["LoanBook"] as const }
+
+	it("marks the confirmed command's tool, and leaves the others as they are", () => {
+		const toolkit = Ai.toToolkit(LibraryApi, confirming)
+		expect(toolkit.tools.LoanBook.description).toMatch(/Needs a person's confirmation/)
+		expect(toolkit.tools.AddBook.description).toBe("Add a book, with the member who brought it.")
+	})
+
+	it.effect("the tool proposes and appends nothing; confirm runs exactly it, once", () =>
+		Effect.gen(function* () {
+			const client = yield* McpTest.makeClient(Ai.mcpTools(LibraryApi, confirming), {
+				protocols: Ai.defaultMcpProtocols,
+			})
+			const added = yield* client.callTool({ name: "AddBook", arguments: { title: "Metis", member: "Mary" } })
+			const { ids } = added.structuredContent as { ids: { book: string; member: string } }
+			const proposed = yield* client.callTool({ name: "LoanBook", arguments: ids })
+			const { proposal } = proposed.structuredContent as {
+				proposal: { id: string; command: string; plan: { events: Array<{ tag: string }> } }
+			}
+			expect(proposal.command).toBe("LoanBook")
+			expect(proposal.plan.events.map((event) => event.tag)).toEqual(["BookLoaned"])
+			const loans = () => client.callTool({ name: "LoansOf", arguments: { book: ids.book } })
+			expect(((yield* loans()).structuredContent as { value: number }).value).toBe(0)
+
+			const ran = (yield* Ai.confirm(LibraryApi, proposal.id)) as { ids: Record<string, string> }
+			expect(Object.keys(ran.ids)).toEqual(["loan"])
+			expect(((yield* loans()).structuredContent as { value: number }).value).toBe(1)
+			// Taken once.
+			const again = yield* Effect.flip(Ai.confirm(LibraryApi, proposal.id))
+			expect(again).toMatchObject({ _tag: "ProposalNotFound", id: proposal.id })
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+	)
+
+	it.effect("a refused plan is the tool's tagged result, and nothing is proposed", () =>
+		Effect.gen(function* () {
+			const client = yield* McpTest.makeClient(Ai.mcpTools(LibraryApi, confirming), {
+				protocols: Ai.defaultMcpProtocols,
+			})
+			const added = yield* client.callTool({ name: "AddBook", arguments: { title: "Metis", member: "Mary" } })
+			const { ids } = added.structuredContent as { ids: { book: string; member: string } }
+			const proposed = yield* client.callTool({ name: "LoanBook", arguments: ids })
+			const { proposal } = proposed.structuredContent as { proposal: { id: string } }
+			yield* Ai.confirm(LibraryApi, proposal.id)
+			const refused = yield* client.callTool({ name: "LoanBook", arguments: ids })
+			expect(refused.isError).toBe(true)
+			expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "RequirementFailed" })
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+	)
+})
+
+describe("Ai: catalogue mode", () => {
+	const catalogue = { mode: "catalogue", confirm: ["LoanBook"] } as const
+
+	it("is two tools, whatever the Api exposes", () => {
+		expect(Object.keys(Ai.toToolkit(LibraryApi, catalogue).tools)).toEqual(["find_operations", "run_operation"])
+	})
+
+	it.effect("finds operations with their input schema, and runs them by name (confirmation applies)", () =>
+		Effect.gen(function* () {
+			const client = yield* McpTest.makeClient(Ai.mcpTools(LibraryApi, catalogue), {
+				protocols: Ai.defaultMcpProtocols,
+			})
+			const found = yield* client.callTool({ name: "find_operations", arguments: { query: "loan a book" } })
+			const operations = found.structuredContent as Array<{ name: string; kind: string; input: { type: string } }>
+			expect(operations[0]).toMatchObject({ name: "LoanBook", kind: "command", input: { type: "object" } })
+
+			const run = (name: string, input: unknown) =>
+				client.callTool({ name: "run_operation", arguments: { name, inputJson: JSON.stringify(input) } })
+			const added = yield* run("AddBook", { title: "Metis", member: "Mary" })
+			const { ids } = added.structuredContent as { ids: { book: string; member: string } }
+			const proposed = yield* run("LoanBook", ids)
+			expect((proposed.structuredContent as { proposal: { command: string } }).proposal.command).toBe("LoanBook")
+			const loans = yield* run("LoansOf", { book: ids.book })
+			expect((loans.structuredContent as { value: number }).value).toBe(0)
+			const unknown = yield* run("BurnBooks", {})
+			expect(unknown.isError).toBe(true)
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+	)
+})

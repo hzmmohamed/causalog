@@ -355,6 +355,34 @@ export const commandHandler =
 			withoutDefectDetail
 		) as Effect.Effect<unknown, WireError, EventStore>
 
+/**
+ * Plans a command for its planner (`CommandDefinition.plan`): what a run
+ * would append, as success, or the refusal a run would answer, as a wire
+ * error. Nothing is appended. The approval flow's first half (`Ai`).
+ */
+export const planHandler =
+	(definition: AnyCommandDefinition) =>
+	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
+		definition.plan(input).pipe(
+			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.flatMap(
+				Result.match({
+					onSuccess: (plan) => Effect.succeed(plan),
+					onFailure: (error): Effect.Effect<never, WireError> => {
+						switch (error._tag) {
+							case "RequirementFailed":
+								return Effect.fail(error)
+							case "OptimisticLockError":
+								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
+							case "SchemaError":
+								return Effect.fail(new InvalidInput({ message: error.message }))
+						}
+					},
+				})
+			),
+			withoutDefectDetail
+		) as Effect.Effect<unknown, WireError, EventStore>
+
 /** Answers a query for its procedure. */
 export const queryHandler =
 	(query: AnyQuery) =>

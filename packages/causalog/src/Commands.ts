@@ -24,6 +24,7 @@ import type {
 	CommandDefinition,
 	CommandDomainError,
 	CommandInfrastructureError,
+	CommandPlan,
 	CommandSuccess,
 } from "./CommandBuilder.js"
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
@@ -55,4 +56,23 @@ export const run = <D extends AnyCommandDefinition>(
 > =>
 	Effect.flatMap(command.execute(input), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
+	)
+
+/**
+ * What running `command` with `input` would append, without appending it
+ * (`CommandDefinition.plan`): the run up to its append, exactly (decode,
+ * requirements, handler), so a plan never checks less than a run. Fails as
+ * `run` fails; succeeds with the draft events ({@link CommandPlan}). For a
+ * proposal a person confirms before it runs (`@causalog/api`'s `Ai`).
+ */
+export const plan = <D extends AnyCommandDefinition>(
+	command: D,
+	input: S.Codec.Encoded<D["inputSchema"]>
+): Effect.Effect<
+	CommandPlan,
+	CommandDomainError | CommandInfrastructureError,
+	EventStore | Actor.Identifier | ServicesOf<D>
+> =>
+	Effect.flatMap(command.plan(input), (result) =>
+		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure)
 	)

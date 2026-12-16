@@ -15,7 +15,7 @@ import { Stream } from "effect"
 
 import * as Actor from "./Actor.js"
 import { readContext } from "./ContextReads.js"
-import { DraftEventChain } from "./DraftEventChain.js"
+import { DraftEventChain, isNodeRef } from "./DraftEventChain.js"
 import { drawCommandSeed } from "./EventHash.js"
 import { actorPrincipalsOf, identityOf, isWriteOptionalBacklink } from "./EventRegistry.js"
 import { EventStore, EventStoreReader } from "./EventStore.js"
@@ -240,7 +240,48 @@ export interface CommandDefinition<
 		CommandInfrastructureError,
 		EventStore | R
 	>
+	/**
+	 * The run up to its append, exactly (decode, requirements, handler), then
+	 * what the run would append instead of appending it: {@link CommandPlan}.
+	 * Nothing is stored. The same refusals as `execute`, as `Result.fail`.
+	 */
+	readonly plan: (
+		input: unknown
+	) => Effect.Effect<Result.Result<CommandPlan, CommandDomainError>, CommandInfrastructureError, EventStore | R>
 }
+
+/**
+ * What a command would append (`CommandDefinition.plan`, `Commands.plan`):
+ * the draft events in chain order, payloads encoded with their event's
+ * schema and backlinks as event ids or `{ ref }` to an earlier node; the
+ * requirements that held; and the position its reads were taken at, if it
+ * read (a run appends against it).
+ */
+export interface CommandPlan {
+	readonly events: ReadonlyArray<{
+		readonly name: string | null
+		readonly tag: string
+		readonly payload: unknown
+		readonly backlinks: Readonly<Record<string, string | ReadonlyArray<string> | { readonly ref: string }>>
+	}>
+	readonly requirements: ReadonlyArray<string>
+	/** Absent when the command read nothing. */
+	readonly at?: Position
+	/** The handler's reply, when the command declares one. */
+	readonly reply?: unknown
+}
+
+/** One run's end inside `build`: appended (a run) or planned (a plan). */
+type RunOutcome =
+	| { readonly _tag: "Appended"; readonly success: CommandSuccess<any> }
+	| { readonly _tag: "Planned"; readonly plan: CommandPlan }
+
+const describeBacklink = (value: unknown): string | ReadonlyArray<string> | { readonly ref: string } =>
+	isNodeRef(value)
+		? { ref: value.name }
+		: Array.isArray(value)
+			? value.map((v) => (isNodeRef(v) ? `ref:${v.name}` : String(v)))
+			: String(value)
 
 /** Requirements validated at once unless the command sets `requirementConcurrency`. */
 export const DEFAULT_REQUIREMENT_CONCURRENCY = 8
@@ -458,7 +499,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 	)
 
 	const execute = Effect.fn(`command.${name}.execute`)(
-		function* (_payload: unknown, runSeed: () => Uint8Array) {
+		function* (_payload: unknown, runSeed: () => Uint8Array, mode: "execute" | "plan") {
 			const startTime = yield* DateTime.now
 
 			yield* Effect.annotateCurrentSpan({
@@ -716,6 +757,37 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				? { seed: runSeed() }
 				: {}
 
+			// 5. A plan ends here: what the run would append, nothing appended.
+			if (mode === "plan") {
+				const events = eventChain.nodes.map((node) => {
+					const definition = (eventRegistry.events as Readonly<Record<string, { readonly payload?: S.Top }>>)[
+						node.tag
+					]
+					return {
+						name: node.name,
+						tag: node.tag,
+						payload:
+							definition?.payload === undefined
+								? node.payload
+								: Schema.encodeUnknownSync(definition.payload as S.Codec<unknown, unknown>)(node.payload),
+						backlinks: Object.fromEntries(
+							Object.entries((node.backlinks ?? {}) as Readonly<Record<string, unknown>>)
+								.filter(([, value]) => value !== undefined)
+								.map(([key, value]) => [key, describeBacklink(value)])
+						),
+					}
+				})
+				return Result.succeed<RunOutcome>({
+					_tag: "Planned",
+					plan: {
+						events,
+						requirements: requirementNames,
+						...Option.match(captured, { onNone: () => ({}), onSome: ({ context }) => ({ at: context.at }) }),
+						...(reply === undefined ? {} : { reply }),
+					},
+				})
+			}
+
 			// 6. Execute the EventChain
 			yield* Effect.logTrace("Executing event chain")
 			const appended = yield* Option.match(
@@ -749,7 +821,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				position: appended.position,
 				reply,
 			}
-			return Result.succeed(success)
+			return Result.succeed<RunOutcome>({ _tag: "Appended", success })
 		},
 		(effect) =>
 			effect.pipe(
@@ -837,8 +909,28 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			// when its chain first needs one, and kept across conflict retries, so a
 			// retry derives the same occurrence nonces.
 			let seed: Uint8Array | undefined
-			return execute(payload, () => (seed ??= drawCommandSeed()))
+			return execute(payload, () => (seed ??= drawCommandSeed()), "execute").pipe(
+				Effect.flatMap(
+					(result): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError>> =>
+						Result.isFailure(result)
+							? Effect.succeed(Result.fail(result.failure))
+							: result.success._tag === "Appended"
+								? Effect.succeed(Result.succeed(result.success.success as CommandSuccess<EReg>))
+								: Effect.die(new Error(`command ${name}: a run answered a plan`))
+				)
+			)
 		},
+		plan: (payload: unknown) =>
+			execute(payload, drawCommandSeed, "plan").pipe(
+				Effect.flatMap(
+					(result): Effect.Effect<Result.Result<CommandPlan, CommandDomainError>> =>
+						Result.isFailure(result)
+							? Effect.succeed(Result.fail(result.failure))
+							: result.success._tag === "Planned"
+								? Effect.succeed(Result.succeed(result.success.plan))
+								: Effect.die(new Error(`command ${name}: a plan appended`))
+				)
+			),
 	}
 }
 

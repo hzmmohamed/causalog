@@ -44,6 +44,26 @@ events.onmessage = (event) => render(JSON.parse(event.data).value)
 From a terminal or a script, the [`causalog` command](./cli) does the same: `causalog run LoanBook --input …`,
 `causalog watch LoansOfMember --params …`.
 
+## Agents: confirmation and a catalogue
+
+An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpTools`, `Ai.toMcp`). Two options shape them:
+
+- `confirm` (`"all"`, or command names): those commands' tools don't run. They plan the command
+  (`Commands.plan`: decode, requirements and handler, as a run does, then the events it *would* append, nothing
+  appended) and answer a proposal, kept by the `Ai.Proposals` port (`Ai.Proposals.layerMemory`, or your own).
+  `Ai.confirm(api, id, { headers })` runs it, once, as whoever confirms. It is not a tool, so an agent can't
+  confirm its own proposal: call it from the person's own request (their button).
+- `mode: "catalogue"`: two tools whatever the `Api`'s size, `find_operations` (each operation's name,
+  description and input schema) and `run_operation` (by name, input as JSON text), so the tool list and a
+  model's prompt cache don't change as the model grows. `confirm` applies to it too.
+
+```ts
+const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue" }) // needs Ai.Proposals
+// the agent: run_operation LoanBook → { proposal: { id, plan: { events: [{ tag: "BookLoaned", … }] } } }
+// the person, from their own request:
+yield* Ai.confirm(api, proposalId, { headers })
+```
+
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.
 
 Next: [deploying](./deploying).

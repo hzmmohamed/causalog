@@ -31,6 +31,7 @@ import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 import { authenticated, provideRequestContext, provideRequestContextStream } from "./Middleware.js"
 import {
 	commandHandler,
+	planHandler,
 	commandRpc,
 	queryHandler,
 	queryRpc,
@@ -121,6 +122,12 @@ export interface Api<
 	>
 	/** Each procedure's handler by name: what `handlers` serves and `clientInProcess` calls. */
 	readonly procedures: { readonly [name: string]: Handler }
+	/**
+	 * Each exposed command's planner, by its name: `CommandDefinition.plan`
+	 * with the same request-context middleware as its procedure. Not served
+	 * over RPC or HTTP; `Ai`'s approval flow calls it.
+	 */
+	readonly planners: { readonly [name: string]: Handler }
 	/** Each exposed query's watch handler, by its procedure's name (`<name>.watch`). */
 	readonly watchers: { readonly [name: string]: StreamHandler }
 }
@@ -133,6 +140,7 @@ export interface Any {
 	readonly group: RpcGroup.RpcGroup<any>
 	readonly handlers: Layer.Layer<any, never, any>
 	readonly procedures: { readonly [name: string]: Handler }
+	readonly planners: { readonly [name: string]: Handler }
 	readonly watchers: { readonly [name: string]: StreamHandler }
 }
 
@@ -191,6 +199,9 @@ export const make = <
 	const watchers: Record<string, StreamHandler> = Object.fromEntries(
 		queries.map((query) => [watchName(query.name), watchHandler(query)])
 	)
+	const planners: Record<string, Handler> = Object.fromEntries(
+		commands.map((definition) => [definition.name, planHandler(definition)])
+	)
 
 	return {
 		_tag: "Api",
@@ -199,6 +210,7 @@ export const make = <
 		group: group as never,
 		handlers: handlersOf(group, procedures, watchers) as never,
 		procedures,
+		planners,
 		watchers,
 	}
 }
@@ -236,6 +248,12 @@ export const withRequestContext = <A extends Any, P, R = never>(
 			provideRequestContext(handler, context as RequestContext<unknown, unknown>),
 		])
 	)
+	const planners: Record<string, Handler> = Object.fromEntries(
+		Object.entries(api.planners).map(([name, handler]) => [
+			name,
+			provideRequestContext(handler, context as RequestContext<unknown, unknown>),
+		])
+	)
 	const watchers: Record<string, StreamHandler> = Object.fromEntries(
 		Object.entries(api.watchers).map(([name, handler]) => [
 			name,
@@ -246,6 +264,7 @@ export const withRequestContext = <A extends Any, P, R = never>(
 		...api,
 		handlers: handlersOf(api.group as never, procedures, watchers) as never,
 		procedures,
+		planners,
 		watchers,
 	} as never
 }
