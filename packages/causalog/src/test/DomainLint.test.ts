@@ -7,6 +7,7 @@ import { Schema as S } from "effect"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import * as DomainLint from "../DomainLint.js"
+import * as Access from "../access/Access.js"
 import * as DomainMap from "../DomainMap.js"
 
 import * as Registry from "../Registry.js"
@@ -228,5 +229,67 @@ describe("DomainLint.clockAuthority", () => {
 	it("reads a spec as well as a reducer", () => {
 		const spec: FoldSpec = { _tag: "Latest", tag: "StatusReported", select: "payload.status" }
 		expect(DomainLint.clockAuthority(fleet, { raw: spec })).toHaveLength(1)
+	})
+})
+
+// I10: payload fields that look like secrets but are not digests (authentication.md §3.2).
+describe("#251: the secret-field lint", () => {
+	it.fails("#251: the lint flags secret-looking payload fields that are not digests", () => {
+		const plain = Registry.define({
+			Identity: {
+				SessionOpened: { payload: { token: S.String }, oneFactPer: "occurrence" },
+				PasswordChosen: { payload: { password: S.String }, oneFactPer: "occurrence" },
+				KeyIssued: { payload: { secret: S.String }, oneFactPer: "occurrence" },
+				CodeSent: { payload: { code: S.String }, oneFactPer: "occurrence" },
+				OtpSent: { payload: { otp: S.String }, oneFactPer: "occurrence" },
+			},
+		})
+		// @ts-expect-error #251: not built yet
+		const findings: ReadonlyArray<{ tag: string; field: string; message: string }> = DomainLint.secretFields(plain)
+		expect(findings.map((f) => [f.tag, f.field]).sort()).toEqual(
+			[
+				["CodeSent", "code"],
+				["KeyIssued", "secret"],
+				["OtpSent", "otp"],
+				["PasswordChosen", "password"],
+				["SessionOpened", "token"],
+			].sort()
+		)
+		for (const f of findings) {
+			expect(f.message).toContain(f.tag)
+			expect(f.message).toContain(f.field)
+		}
+
+		const digested = Registry.define({
+			Identity: {
+				SessionOpened: { payload: { token: Access.Digest }, oneFactPer: "occurrence" },
+				PasswordChosen: { payload: { password: Access.Digest }, oneFactPer: "occurrence" },
+				KeyIssued: { payload: { secret: Access.Digest }, oneFactPer: "occurrence" },
+				CodeSent: { payload: { code: Access.Digest }, oneFactPer: "occurrence" },
+				OtpSent: { payload: { otp: Access.Digest }, oneFactPer: "occurrence" },
+			},
+		})
+		// @ts-expect-error #251: not built yet
+		expect(DomainLint.secretFields(digested)).toEqual([])
+
+		// A field review allowed: a country code is not a secret.
+		const allowed = Registry.define({
+			Places: { CountryAdded: { payload: { code: S.String }, oneFactPer: ["code"] } },
+		})
+		// @ts-expect-error #251: not built yet
+		expect(DomainLint.secretFields(allowed)).toHaveLength(1)
+		// @ts-expect-error #251: not built yet
+		expect(DomainLint.secretFields(allowed, { allow: ["CountryAdded.code"] })).toEqual([])
+
+		// RouteLab's legacy join link held its token in plain text (authentication.md §3.2).
+		const legacy = Registry.define({
+			Projects: {
+				ProjectCreated: { payload: { name: S.String }, oneFactPer: ["name"] },
+				JoinLinkIssued: { payload: { token: S.String }, backlinks: { project: "ProjectCreated" }, oneFactPer: "occurrence" },
+			},
+		})
+		// @ts-expect-error #251: not built yet
+		const reported: ReadonlyArray<{ tag: string; field: string }> = DomainLint.secretFields(legacy)
+		expect(reported.map((f) => [f.tag, f.field])).toEqual([["JoinLinkIssued", "token"]])
 	})
 })
