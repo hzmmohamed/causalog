@@ -4,6 +4,8 @@
 // codes (0, 2 for a refusal, 1 otherwise).
 import { describe, expect, it } from "@effect/vitest"
 import { Console, Effect, Fiber } from "effect"
+import { Model } from "causalog"
+import { Footprint } from "causalog/internal"
 import { Memory } from "causalog/memory"
 
 import { layerNode, main, urlFromOutputs, type MainOptions } from "../cli/Cli.js"
@@ -15,6 +17,9 @@ const LibraryApi = Api.make(library, {
 })
 
 const url = "http://library.test"
+
+/** The fixture's model module, by path, as `causalog inspect` is given one. */
+const fixtureModule = new URL("./fixture.ts", import.meta.url).pathname
 
 /** The tool against `LibraryApi` on a fresh store: each call's exit code, and what it printed. */
 const serve = Effect.gen(function* () {
@@ -238,6 +243,31 @@ describe("causalog CLI", () => {
 			const { code, out } = yield* cli(["--help"])
 			expect(code).toBe(0)
 			for (const name of ["describe", "run", "query", "watch"]) expect(out).toContain(name)
+		}).pipe(Effect.scoped)
+	)
+
+	// #206: `causalog inspect` over a model module given by path (loaded locally, as `Verify` loads one).
+
+	it.effect.fails("#206: inspect prints a query's sources as a GQL pattern", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { Query } = Model.kit(libraryRegistry)
+			const titles = yield* cli(["inspect", fixtureModule, "Titles"])
+			expect(titles.code).toBe(0)
+			expect(titles.out).toBe(Query.describe(Titles))
+			const loansOf = yield* cli(["inspect", fixtureModule, "LoansOf"])
+			expect(loansOf.code).toBe(0)
+			expect(loansOf.out).toBe(Query.describe(LoansOf))
+			expect(Query.describe(LoansOf)).not.toBe(Query.describe(Titles))
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect.fails("#206: inspect --footprints prints the footprint report", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { code, out } = yield* cli(["inspect", fixtureModule, "--footprints"])
+			expect(code).toBe(0)
+			expect(out).toBe(yield* Footprint.report(library))
 		}).pipe(Effect.scoped)
 	)
 })
