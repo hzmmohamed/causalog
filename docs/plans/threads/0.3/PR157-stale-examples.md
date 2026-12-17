@@ -53,7 +53,7 @@ Checked against `origin/main` at `497e84bd` (2026-12-16).
 
 ## Risks and defaults
 
-- "Per device or per push" is DR-22's meaning, the owner's: ask with the question tool (citing DR-22 and #351) before changing the threat model's wording or the code. The register's amendment ("confirm the 10,000-parked budget counts only events waiting on a missing parent") and the code agree on what is counted; only the unit (device or submission) is open. If no answer comes, land the other two fixes, leave the third in the PR body, and do not close #351.
+- "Per device or per push" was DR-22's meaning, the owner's. **Answered 2026-12-17: per submission** (register, DR-22), so only the threat model's wording changes; #351's criteria block holds the three fixes.
 
 ## Done when
 

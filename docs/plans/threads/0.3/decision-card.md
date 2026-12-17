@@ -18,7 +18,7 @@ query language, #167), DR-07 (the query design), DR-09 (ports and a manifest, ne
 
 | Id | Question | Recommendation (register) | Status | Gates (0.3 briefs) |
 |---|---|---|---|---|
-| DR-31 | Keep or drop `effect-wide-event`? | Drop it for spans if its licence is not MIT-compatible; check first | open | PR168 (T45), and 11 PRs after it: **on the critical path, decide first** |
+| DR-31 | Keep or drop `effect-wide-event`? | Drop it for spans if its licence is not MIT-compatible; check first | **decided 2026-12-17**: option 1, drop it | PR168 (T45), and 11 PRs after it: **on the critical path, decide first** |
 | DR-32 | Which object-host path comes first? | SQLite in Durable Objects; `ObjectHost` waits for placement | recommended | PR182 (L09) by the plan; the whole Durable Object track by the register |
 | DR-33 | What do reactions offer? | Content idempotence and time-bucket schedules; no sagas | recommended | PR183 (RX02), PR188 (RX03); RX01 is its acceptance |
 | DR-34 | Install Cloudflare's test tooling? | Accept, pinned, dev only | recommended | PR174 (C12), and PR178, PR181, PR187 |
@@ -119,11 +119,11 @@ compensation; exactly-once only under the derivation rules and natural-key time 
 These are not on the register; each brief takes the default and records it in its PR body, except where it says it asks.
 The owner may override any of them by editing the brief before it launches.
 
-- **PR157 (#351):** whether DR-22's parked-events budget counts per device (the threat model's wording) or per submission (the
-  code since PR145). This is DR-22's meaning, so the brief **asks** with the question tool rather than taking a default.
+- **PR157 (#351):** whether DR-22's parked-events budget counts per device or per submission. **Answered 2026-12-17: per
+  submission**, as the code since PR145; the threat model's wording is fixed (#351's criteria block).
 - **PR168 (T45, #354):** the entry points: `Tombstone` and `QbTable` from `@causalog/projection-postgres` (`QbTable` under its
   own subpath, effect-qb an optional peer), `Warm` from `@causalog/projection`, the policies on the core (PR163).
-- **PR179 (C10a):** the SQLite projection target as a new package `@causalog/projection-sqlite`, not in DR-12's list.
+- **PR179 (C10a):** the SQLite projection target as a new package `@causalog/projection-sqlite`. **Accepted 2026-12-17**; DR-12's list now names it.
 - **PR183 (RX02):** the durable cursor reuses the projection checkpoint table under the reaction's name.
 - **PR189 (L16):** the commands join the existing `causalog` bin of `@causalog/api` rather than a new package.
 - **PR152 (C15):** the bundle check uses `esbuild` (already in the lockfile through `tsup`); budgets are today's sizes plus 10 %.

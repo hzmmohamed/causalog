@@ -1,6 +1,6 @@
 # PR168: Workspace packages for projection; the legacy projectors deleted
 
-> **Pending owner decisions:** this PR builds on **DR-31** (DR-31 open; [decision card](decision-card.md)). Launch it after the owner decides, or earlier only if the launcher says so. It is written as if each recommendation were accepted; if the register shows otherwise when you start, follow the register (working rule 6).
+> **Owner decisions:** DR-31 was **decided 2026-12-17**: option 1, drop `effect-wide-event`; the batch's fields go on the step's span and a log line per batch ([decision card](decision-card.md)).
 
 **PR title:** `refactor: workspace packages for projection; the legacy projectors deleted (T45)`  
 **Branch:** `pr/168-projection-packages`  
@@ -21,7 +21,7 @@ The projector code leaves the core for `@causalog/projection` (pure), `@causalog
 Checked against `origin/main` at `497e84bd` (2026-12-16).
 
 - Everything under `packages/causalog/src/projector/` and the lease, setup, trace and transient-error modules; `RelationalProjector.ts` (2,462 lines) and `InMemoryProjector.ts` are the classic builders.
-- `effect-wide-event` (`^0.3.0`) is a dependency of the core, imported by `projector/Runtime.ts` and `RelationalProjector.ts` only. DR-31 (open) decides whether it stays.
+- `effect-wide-event` (`^0.3.0`) is a dependency of the core, imported by `projector/Runtime.ts` and `RelationalProjector.ts` only. DR-31 (decided 2026-12-17) drops it.
 - Review round 2: no private `legacy-projectors` package; the legacy code is deleted (DR-15).
 
 ### Builds on
@@ -42,7 +42,7 @@ Checked against `origin/main` at `497e84bd` (2026-12-16).
 
 ## Decisions that bind it
 
-- **DR-31** **open** — Keep or drop `effect-wide-event` (licence check); the register recommends dropping it for spans if its licence is not MIT-compatible, after checking. ([register](../../../decisions/README.md); [decision card](decision-card.md#dr-31))
+- **DR-31** **decided 2026-12-17** — drop `effect-wide-event` for spans: neither the npm package nor its repository states a licence. ([register](../../../decisions/README.md); [decision card](decision-card.md#dr-31))
 - **DR-12** (decided) — Package names: the core is `causalog`, every other package `@causalog/…` (the planned `@causalog/projection`, `-projection-postgres`, `-projection-postgraphile`, `-projection-hosting`, `@causalog/do` among them). ([register](../../../decisions/README.md))
 - **DR-15** (decided) — No compatibility kept with today's code or RouteLab's. ([register](../../../decisions/README.md))
 - Vocabulary: `docs/decisions/2026-12-domains-and-vocabulary.md`.
