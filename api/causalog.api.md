@@ -447,6 +447,7 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `InvalidBacklinkTag` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `MissingCausalParent` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `MissingParentError` | `S.TaggedError` | `src/SyncPorts.ts` | `./internal` |
+| `ModelInvalid` | `Data.TaggedError` | `src/Model.ts` | `.` |
 | `OptimisticLockError` | `Data.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `ParentUnavailable` | `S.TaggedError` | `src/SyncPorts.ts` | `./internal` |
 | `PathAgreementFailed` | `S.TaggedError` | `src/SyncPorts.ts` | `./internal` |
@@ -454,6 +455,7 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `PayloadNotCanonical` | `Schema.TaggedError` | `src/EventHash.ts` | `./store` |
 | `PendingDependencyError` | `S.TaggedError` | `src/SyncPorts.ts` | `./internal` |
 | `PersistedStorageError` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
+| `PlanChanged` | `Schema.TaggedError` | `src/Commands.ts` | `.` |
 | `PositionAhead` | `Schema.TaggedError` | `src/Position.ts` | `./store` |
 | `PositionFromAnotherInstance` | `Schema.TaggedError` | `src/Position.ts` | `./store` |
 | `PredicateEvaluationError` | `Error` | `src/FilterMatch.ts` | `./store` |
