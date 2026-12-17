@@ -1662,7 +1662,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** S · **depends on** — · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** Add the per-execution pool's failure (a URL that fails to resolve at connect) to the transient table, since `SQL.Postgres` resolves the URL on first statement
-- **Done in PR151 (#228):** `TransientError.ts` reads `SqlError.reason._tag`: a `ConnectionError` reason (along the `cause` chain, whatever its message) is transient, so `retryTransient` retries a connection the driver retired after an unconfirmed cancellation; `transientCode` falls back to `ConnectionError` when no failure carries a code. The SQLSTATE and message tables are unchanged (their replacement is T40); the Alchemy amendment's per-execution pool waits for that code.
+- **Done in PR151 (#396):** `TransientError.ts` reads `SqlError.reason._tag`: a `ConnectionError` reason (along the `cause` chain, whatever its message) is transient, so `retryTransient` retries a connection the driver retired after an unconfirmed cancellation; `transientCode` falls back to `ConnectionError` when no failure carries a code. The SQLSTATE and message tables are unchanged (their replacement is T40); the Alchemy amendment's per-execution pool waits for that code.
 
 #### BK01. `Export` and `Import` for every store; the restore drill
 
