@@ -50,7 +50,7 @@ The key words **must**, **must not** and **may** are used as in RFC 2119.
 
   | Header | Value | Sent on | Meaning |
   |---|---|---|---|
-  | `x-causalog-protocol` | the protocol version, decimal (`"3"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
+  | `x-causalog-protocol` | the protocol version, decimal (`"9"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
   | `x-causalog-rpc` | `"effect4"` | every RPC (application clients) | asks a hub that also serves Effect 3 clients for the Effect 4 failure envelope; this library's hub does not read it. The default name (`RPC_PROTOCOL_HEADER`, DR-25); a host whose server reads another name sends that one. Not part of the version: renaming it changed no shape |
   | the host's credentials | the host's (`authorization: Bearer <token>` with `syncAuthentication()`) | every RPC | read by the hub's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied`, and one whose credentials could not be checked (the identity provider out of reach) with `AuthenticationUnavailable` |
 
@@ -100,7 +100,7 @@ Request:
 
 ```json
 {
-  "protocolVersion": 6,
+  "protocolVersion": 9,
   "registry": {
     "fingerprint": "bciqdriqqxxyunkjlzmervibvha53ayy2nffwuco34xfrmnoz55tpm3y",
     "revisions": { "BookAdded": 0, "BookLoaned": 0, "BookReturned": 0, "MemberRegistered": 0 }
