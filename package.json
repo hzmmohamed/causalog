@@ -15,6 +15,8 @@
 		"plan-graph": "node scripts/plan-graph.ts",
 		"criteria-check": "node scripts/criteria-check.ts",
 		"criteria-check:test": "node --test scripts/criteria-check.test.ts",
+		"factory-ready": "node scripts/factory-ready.ts",
+		"factory-ready:test": "node --test scripts/factory-ready.test.ts",
 		"import-cycles": "node scripts/import-cycles.ts",
 		"alchemy-imports": "node scripts/alchemy-imports.ts",
 		"dist-smoke": "node scripts/dist-smoke.ts",
