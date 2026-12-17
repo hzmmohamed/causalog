@@ -1,8 +1,9 @@
 /**
  * #364 (DX-7): the shipped text names the product causalog, never the old name. The git-tracked files a user
- * reads or runs (each package's source outside its tests and its README, the create-causalog template, the
- * examples, the docs site and the root README) are matched line by line against the old names; the failure lists
- * each file and line. The same matcher, run on a planted string, must report it, so the walk cannot pass vacuously.
+ * reads or runs (each package's source outside its tests, its README and its package.json, the create-causalog
+ * template, the examples, the docs site and the root README) are matched line by line against the old names; the
+ * failure lists each file and line. The same matcher, run on a planted string, must report it, so the walk cannot
+ * pass vacuously.
  */
 import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
@@ -18,6 +19,7 @@ const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: import
 const shipped = (path: string): boolean =>
 	(/^packages\/[^/]+\/src\//.test(path) && !/^packages\/[^/]+\/src\/test\//.test(path)) ||
 	/^packages\/[^/]+\/README\.md$/.test(path) ||
+	/^packages\/[^/]+\/package\.json$/.test(path) ||
 	path.startsWith("packages/create-causalog/files/") ||
 	path.startsWith("examples/") ||
 	(path.startsWith("docs-site/") && !path.startsWith("docs-site/.vitepress/cache/") && !path.startsWith("docs-site/reference/")) ||
@@ -44,6 +46,7 @@ describe("#364: shipped text", () => {
 			expect(tracked.some((path) => path.startsWith(prefix)), prefix).toBe(true)
 		}
 		expect(tracked).toContain("README.md")
+		expect(tracked).toContain("packages/causalog/package.json")
 
 		const files = tracked.flatMap((path) => {
 			const text = readFileSync(join(root, path), "utf8")
