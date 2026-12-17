@@ -1407,7 +1407,9 @@ flowchart LR
 
 ## Milestone 0.3: materialisation and serverless
 
-Decisions: DR-30 to DR-33.
+Decisions: DR-30 to DR-34 (DR-34 gates C12).
+
+**PR sequence (2026-12-16, #352):** 39 PRs, PR150–PR189 (PR167 unused), one brief each in [`threads/0.3/`](threads/0.3/README.md), with the waves, the reconciliation with #167, the files the PRs share, the critical path (T15 → T39 → T40 → T45 → L06 → L08 → L16, about 11 agent-days) and the owner's [decision card](threads/0.3/decision-card.md) for DR-31 to DR-34. QL01 and RX01 are owner acceptances, not PRs. Beyond the dependencies below, the PRs are ordered so the projector code moves once: T15, T39, T40, E02, Q07's first half and L03 land before T45's move into the projection packages, and Q08, Q09, L06, C13, C10a and RX02 after it. Q07 is cut in two PRs (the policies with `QueryBoundExceeded`, #353; the SQL accelerator, shadow-read). #354 (entry points for #167's tombstones, effect-qb tables and warm tables) is T45's.
 
 **Query-language study (2026-12-13; landed in #167):** the stacked PRs (#132, #134, #135, #137, #138, #139, #140, #142, #143, #144, #145, #147, #149, #153, #160) land together as one batch PR, #167 (owner, 2026-12-13); [`query-language-reconciliation.md`](query-language-reconciliation.md) says how they related to this milestone. DR-79 pulled T36a, Q06, T37 and T38 forward and added the QL todos (QL01–QL07) to this milestone; DR-30 and DR-75 to DR-78 are decided.
 
@@ -1519,6 +1521,7 @@ Decisions: DR-30 to DR-33.
 - **Also (second-pass scope note):** Namespaces only from the projection packages; no symbol exported from two entry points; an `export` that reaches no entry point is removed or marked `@internal`
 - **Also (Alchemy amendment):** Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy projector code (relational and in-memory projectors, leases) its packages replace (DR-15); there is no private `legacy-projectors` package.
+- **Also (#354, planning 2026-12-16):** public entry points for #167's stored tombstones (`Tombstone`), effect-qb tables (`QbTable`) and warm tables (`Warm`) from the projection packages (PR168).
 
 #### Q06. Fold-state caches at a frontier
 
@@ -1528,6 +1531,7 @@ Decisions: DR-30 to DR-33.
 #### Q07. Materialisation policies and the SQL accelerator, shadow-read tested
 
 - **Milestone** 0.3 · **size** L · **depends on** Q06, T36a–T39 · **detail** [`architecture/queries.md`](../architecture/queries.md) §11
+- **Also (#353, planning 2026-12-16):** `Queries.run` refuses beyond a query's `bound` with `QueryBoundExceeded` unless the query has a policy (`queries.md` §6); built with the policies (Q07's first half, PR163).
 - **Query-language study (landed in #167, DR-79):** no PR for Q07 yet. Rescoped: the SQL accelerator is the reducers' SQL per store (QL03a, `reducers.md` §4), so a reducer fold needs no hand-written accelerator and the shadow read compares it with the in-memory triple; hand-written accelerators remain for `reduce` and `list`. Q06's dependency is met (Q06 done in #167).
 
 #### Q08. Declared projectors as queries kept warm
@@ -1658,6 +1662,7 @@ Decisions: DR-30 to DR-33.
 
 - **Milestone** 0.3 · **size** S · **depends on** — · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** Add the per-execution pool's failure (a URL that fails to resolve at connect) to the transient table, since `SQL.Postgres` resolves the URL on first statement
+- **Done in PR151 (#396):** `TransientError.ts` reads `SqlError.reason._tag`: a `ConnectionError` reason (along the `cause` chain, whatever its message) is transient, so `retryTransient` retries a connection the driver retired after an unconfirmed cancellation; `transientCode` falls back to `ConnectionError` when no failure carries a code. The SQLSTATE and message tables are unchanged (their replacement is T40); the Alchemy amendment's per-execution pool waits for that code.
 
 #### BK01. `Export` and `Import` for every store; the restore drill
 

@@ -1,0 +1,78 @@
+criteria: 1                     # schema version of this block
+issue: 350
+risk_floor: high                # wire change: the handshake answer gains the budgets; protocol version 9
+fail_to_pass:                   # land first, as it.effect.fails("#350: …"), in a criteria PR
+  - id: C1
+    file: packages/sync/src/test/SyncClient.test.ts
+    name: "#350: a device splits chains by the budgets the hub announces, below the defaults"
+    asserts: >
+      A device on a memory store and a hub in process whose admission budgets are { chainEvents: 50,
+      chainDepth: 8 }; the device holds one pending causal chain of 120 events whose depth reaches 20. One
+      drainPending with a handshake (handshakeRequest) admits all 120 events (each recorded synced), and every
+      chain the hub received has at most 50 events and depth at most 8.
+  - id: C2
+    file: packages/sync/src/test/SyncClient.test.ts
+    name: "#350: a second hub with other budgets is split by its own"
+    asserts: >
+      The same as C1 with { chainEvents: 7, chainDepth: 3 } and a chain of 30 events whose depth reaches 10:
+      all admitted, every chain within 7 and 3. (A second set of numbers, so the limits cannot be hard-coded.)
+  - id: C3
+    file: packages/sync/src/test/SyncHandshake.test.ts
+    name: "#350: the handshake answer carries the hub's admission budgets"
+    asserts: >
+      Over RPC, a version 9 handshake with a hub configured { chainEvents: 50, chainDepth: 8 } answers those two
+      budgets; with a hub given no budgets, DR-22's defaults (2,000 and 64); a version 8 handshake's answer
+      carries no budgets (the version 8 shape).
+guards:                         # land in the criteria PR as ordinary tests (they pass today); never edited
+  - id: G1
+    file: packages/sync/src/test/SyncClient.test.ts
+    name: "#350: a device that learns no budgets splits by the defaults"
+    asserts: >
+      A drainPending without a handshake, and one whose handshake answer carries no budgets (a stub answering
+      as version 8 does), each send a pending chain of 100 events whose depth reaches 70 as chains within
+      ADMISSION_BUDGETS (depth at most 64), all admitted by a hub with the default budgets.
+pass_to_pass: all               # every test of the base still runs and passes, unless retired below
+retire:                         # base tests the version bump renames or rewrites (window [7, 8] -> [8, 9], DR-21)
+  - file: packages/sync/src/test/SyncHandshake.test.ts
+    matching: "version [0-9]|minimum: [0-9]|maximum: [0-9]"
+    reason: "the protocol window's tests are named by version"
+  - file: packages/sync/src/test/SyncRpc.test.ts
+    matching: "version [0-9]"
+    reason: "the tests of the previous version and of the versions that left the window are named by version"
+  - file: packages/sync/src/test/SyncTraffic.test.ts
+    matching: "v[0-9]"
+    reason: "the recorded traffic's tests are named by version: v7 leaves the window, v9 is recorded"
+  - file: packages/sync/src/test/ClockAhead.test.ts
+    name: "a version 7 device gets the verdicts without the flag"
+    reason: "version 7 leaves the window"
+laws:                           # existing suites that must stay green, unmodified
+  - packages/sync/src/test/AdmissionChecks.test.ts
+  - packages/sync/src/test/DistributedSync.test.ts
+  - packages/sync/src/test/SyncFuzz.test.ts
+checks: [build, typecheck, lint, test, api-report:check, error-catalogue:check, import-cycles, dist-smoke, plan-graph]
+artifacts:
+  - protocol_version: 9
+    why: "the handshake answer gains the budgets; the window becomes [8, 9]"
+  - file: docs/spec/sync-protocol.md
+    section: "## 4."
+    matches: "budgets"
+    why: "section 4 documents the budgets in the handshake answer"
+  - file: docs/spec/sync-protocol.md
+    matches: "^## 13\\. Version 8, as a version 9 hub answers it"
+    why: "section 13 describes the previous version as the new hub answers it"
+  - api_report: additive
+  - changeset: [causalog, "@causalog/sync"]
+scope:                          # a diff outside these paths fails criteria-check
+  - packages/sync/**
+  - packages/causalog/src/SyncPorts.ts
+  - packages/testing/src/sync/**
+  - docs/spec/sync-protocol.md
+  - docs/architecture/**
+  - docs-site/sync.md
+  - docs-site/guide/sync.md
+  - api/**
+  - .changeset/**
+out_of_scope:
+  - budgets negotiated per device or changed mid-session
+  - the parked-events and bytes budgets (a separate issue if the device needs them too)
+exit: "If a criterion conflicts with DR-21, DR-22 or the spec, stop and report `Needs you: criterion Cn conflicts with …`; do not edit it."

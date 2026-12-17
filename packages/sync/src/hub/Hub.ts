@@ -9,6 +9,7 @@
  *     standing: (actor, asOf) => …,
  *   }),
  *   receive: (actor, selection) => …,
+ *   backupSafe: backupSafeAtHead, // or `backupSafeBehind(window)` for a store with backups
  * })
  * ```
  *

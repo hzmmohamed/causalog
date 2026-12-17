@@ -48,7 +48,7 @@ descendants in the submission follow it; the admitted prefix commits.
 | Check | On failure |
 |---|---|
 | The submission is authenticated (a device key or, until I12, a bearer token) | refused whole: anonymous |
-| Budgets: chain size, depth, parked children and bytes (defaults: 2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a device, 8 MB a request) | refused whole, retryable in smaller submissions: resource exhaustion |
+| Budgets: chain size, depth, parked children and bytes (defaults: 2,000 events a chain, 64 ancestors deep inside a chain, 10,000 parked events a submission, 8 MB a request) | refused whole, retryable in smaller submissions: resource exhaustion |
 | Every event re-hashes to its id; its payload is canonical (NFC, no U+0000 or lone surrogate, integral `occurredAt`, well-formed commitments: `spec/event-id.md` §6); parents are held or earlier in the submission (rule 1) | refused (`PayloadNotCanonical`, `MissingCausalParent`, hash mismatch): forged, detached or non-canonical events |
 | Every tag is of authoring class `device`, read from the hub's current registry, never the device's | refused (`AuthoringClassRefused`): grants, revocations, admin acts |
 | Every act's actor backlink is the authenticated actor (once I13 exists, the actor bound by the event's attestation, so a phone handed over at shift change keeps its first courier's events) | refused (`AuthorMismatch`, an admission error, not `Forbidden`): acting as someone else |

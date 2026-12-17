@@ -25,6 +25,7 @@ import { PushScheduler } from "./PushScheduler.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
 import { Hub, SyncQueue, SyncWatermark } from "causalog/internal"
 import type {
+	ChainBudgets,
 	ChainReply,
 	EventChain,
 	HandshakeRequest,
@@ -70,8 +71,10 @@ export interface WorkerConfig {
 	 * origin)`): when set, the worker sends it before its first cycle and
 	 * again after each outage ({@link handshake}), so the device records the
 	 * hub's backup-safe watermark and sees a restored hub (a new instance)
-	 * even with nothing to send (T51). Without it, the device learns them from
-	 * `SubmitBatch` answers only.
+	 * even with nothing to send (T51), and splits its chains by the chain
+	 * budgets the answer announces (version 9, #350). Without it, the device
+	 * learns the watermark from `SubmitBatch` answers only, and splits by
+	 * DR-22's defaults.
 	 */
 	readonly handshake?: HandshakeRequest | undefined
 }
@@ -211,8 +214,14 @@ const idle: PushCycle = { _tag: "Idle" }
 const failureMessage = (error: HubCallError | PersistedStorageError): string =>
 	"message" in error && typeof error.message === "string" && error.message.length > 0 ? error.message : error._tag
 
-/** How much one cycle may send. */
-export type PushBudget = Pick<WorkerConfig, "batchSize" | "maxEventsPerBatch">
+/**
+ * How much one cycle may send, and the hub's chain budgets when the device
+ * learned them from its handshake (version 9, #350; DR-22's defaults when
+ * absent).
+ */
+export type PushBudget = Pick<WorkerConfig, "batchSize" | "maxEventsPerBatch"> & {
+	readonly chainBudgets?: ChainBudgets | undefined
+}
 
 /** The outcomes one chain's reply records, grouped so each is one atomic call. */
 interface ChainOutcomes {
@@ -301,7 +310,9 @@ export const pushOnce = (
 		// Ask the ladder what goes next: re-arbitrated every cycle, which is
 		// what bounds preemption latency to one submit. A storage failure here
 		// is a failure, not "nothing to send".
-		const next = yield* scheduler.nextBatch(budget.batchSize, budget.maxEventsPerBatch).pipe(Effect.result)
+		const next = yield* scheduler
+			.nextBatch(budget.batchSize, budget.maxEventsPerBatch, budget.chainBudgets)
+			.pipe(Effect.result)
 		if (next._tag === "Failure") {
 			yield* Effect.logWarning(`[SyncWorker] reading the pending chains failed: ${next.failure.message}`)
 			return { _tag: "StorageFailed", message: next.failure.message } satisfies PushCycle
@@ -451,13 +462,19 @@ export interface DrainResult {
 export const drainPending = (
 	options: PushBudget & {
 		readonly deadline: number
-		/** The handshake to send first ({@link handshake}); none when absent. */
+		/**
+		 * The handshake to send first ({@link handshake}); none when absent.
+		 * The chain budgets its answer announces (version 9) replace
+		 * `chainBudgets`; an answer without them leaves DR-22's defaults.
+		 */
 		readonly handshake?: HandshakeRequest | undefined
 	}
 ): Effect.Effect<DrainResult, never, SyncQueue | Hub | PushScheduler> =>
 	Effect.gen(function* () {
 		let cycles = 0
 		let acked = 0
+		// The hub's chain budgets, when its handshake announces them (version 9, #350).
+		let chainBudgets = options.chainBudgets
 		if (options.handshake !== undefined) {
 			const opened = yield* handshake(options.handshake).pipe(Effect.result)
 			if (opened._tag === "Failure") {
@@ -469,12 +486,13 @@ export const drainPending = (
 					failure: failureMessage(failure),
 				} satisfies DrainResult
 			}
+			chainBudgets = opened.success.response.budgets
 		}
 		for (;;) {
 			if ((yield* Clock.currentTimeMillis) >= options.deadline) {
 				return { cycles, acked, stoppedBy: "DEADLINE" } satisfies DrainResult
 			}
-			const cycle = yield* pushOnce(options)
+			const cycle = yield* pushOnce({ ...options, chainBudgets })
 			cycles += 1
 			switch (cycle._tag) {
 				case "Idle":
@@ -562,6 +580,8 @@ export const SyncWorkerLive = (
 			// A session is opened (the handshake sent) before the first cycle and
 			// after each outage, when the config names a handshake (T51).
 			const sessionOpen = yield* Ref.make(false)
+			// The chain budgets the session's handshake announced (version 9, #350); none: DR-22's defaults.
+			const chainBudgets = yield* Ref.make<ChainBudgets | undefined>(undefined)
 
 			const workerFiber = yield* Effect.gen(function* () {
 				yield* Effect.logDebug("[SyncWorker] started")
@@ -578,9 +598,10 @@ export const SyncWorkerLive = (
 									failureMessage(failure)
 								)
 							}
+							yield* Ref.set(chainBudgets, opened.success.response.budgets)
 							yield* Ref.set(sessionOpen, true)
 						}
-						const cycle = yield* pushOnce(cfg)
+						const cycle = yield* pushOnce({ ...cfg, chainBudgets: yield* Ref.get(chainBudgets) })
 
 						switch (cycle._tag) {
 							case "Idle": {

@@ -1,0 +1,113 @@
+{
+	"$comment": "The factory's risk floor: path rules and facts read by scripts/factory-risk.ts, always from the BASE, so a pull request cannot lower its own floor. Documented in docs/factory/risk.md. A change to this file is high risk.",
+	"version": 1,
+	"default": "medium",
+	"rules": [
+		{
+			"risk": "high",
+			"paths": [".github/factory-risk.json"],
+			"why": "the risk rules themselves"
+		},
+		{
+			"risk": "high",
+			"paths": [".github/**"],
+			"why": "workflows and repository settings; on pull_request the workflow comes from the head"
+		},
+		{
+			"risk": "high",
+			"paths": ["scripts/**"],
+			"why": "the scripts CI runs as gates (criteria-check, factory-risk, api-report, licence-check, the smokes)"
+		},
+		{
+			"risk": "high",
+			"paths": ["package.json", "pnpm-workspace.yaml", ".changeset/config.json", "**/vitest.config.*", "**/vitest.workspace.*"],
+			"why": "what the checks run and which tests are collected; release configuration"
+		},
+		{
+			"risk": "high",
+			"paths": ["docs/factory/**", "**/AGENTS.md", "**/CLAUDE.md"],
+			"why": "the factory's rules: review standard, criteria, agent instructions"
+		},
+		{
+			"risk": "high",
+			"paths": ["docs/decisions/**"],
+			"why": "decision records (DR-); decisions are the owner's"
+		},
+		{
+			"risk": "high",
+			"paths": ["docs/spec/event-id.md", "packages/causalog/src/EventHash.ts"],
+			"why": "the event id format; ids are stored forever"
+		},
+		{
+			"risk": "high",
+			"paths": ["packages/causalog/src/Registry.ts", "packages/causalog/src/RegistryDefine.ts", "packages/causalog/src/EventRegistry.ts"],
+			"why": "the Registry: fingerprints and evolution rules"
+		},
+		{
+			"risk": "high",
+			"paths": [
+				"packages/*/src/**/*Migrat*.ts",
+				"packages/causalog/src/StoreSchemas.ts",
+				"packages/kv/src/Layout.ts",
+				"packages/postgres/src/Schema.ts",
+				"packages/postgres/src/StoreSchema.ts",
+				"packages/postgres/src/SyncTables.ts",
+				"packages/sqlite/src/Schema.ts",
+				"packages/sqlite/src/SyncColumns.ts",
+				"packages/alchemy/src/StoreSchema.ts"
+			],
+			"except": ["**/test/**", "**/*.test.ts"],
+			"why": "stored structure: migrations, layouts and schemas"
+		},
+		{
+			"risk": "low",
+			"paths": ["**/test/**", "**/*.test.ts", "**/*.test.tsx", "**/*.test-d.ts", "**/*.test.types.ts"],
+			"why": "tests only (criteria-check guards the criteria tests and the base's tests)"
+		},
+		{
+			"risk": "low",
+			"paths": ["api/*.api.md"],
+			"why": "API reports: the api_reports fact classifies the change"
+		},
+		{
+			"risk": "low",
+			"paths": [".changeset/*.md"],
+			"why": "changesets"
+		},
+		{
+			"risk": "medium",
+			"paths": ["docs/spec/**"],
+			"why": "normative specs; a protocol version bump is high (watch below)"
+		},
+		{
+			"risk": "low",
+			"paths": ["docs/**", "docs-site/**", "design/**", "*.md", "**/README.md"],
+			"why": "documentation"
+		},
+		{
+			"risk": "medium",
+			"paths": ["packages/**", "examples/**", "api/**", "pnpm-lock.yaml"],
+			"why": "runtime behaviour, examples, the API budget and catalogue, dependencies"
+		}
+	],
+	"api_reports": {
+		"paths": ["api/*.api.md"],
+		"removal": "high",
+		"additive": "medium",
+		"why": "an export gone or changed in kind breaks users; a new export is additive"
+	},
+	"watch": [
+		{
+			"file": "packages/sync/src/protocol/SyncProtocol.ts",
+			"pattern": "^export const PROTOCOL_VERSION = (\\d+)",
+			"risk": "high",
+			"why": "a sync protocol version bump (docs/spec/sync-protocol.md §12)"
+		},
+		{
+			"file": "packages/sync/src/protocol/SyncProtocol.ts",
+			"pattern": "^export const MINIMUM_PROTOCOL_VERSION = (\\d+)",
+			"risk": "high",
+			"why": "the protocol window moves (DR-21)"
+		}
+	]
+}

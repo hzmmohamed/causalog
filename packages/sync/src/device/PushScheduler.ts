@@ -41,7 +41,7 @@ import { SyncQueue } from "causalog/internal"
 
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
-import type { EventChain } from "causalog/internal"
+import type { ChainBudgets, EventChain } from "causalog/internal"
 import type { ChainBounds, FilterExpr, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import type { PersistedStorageError } from "causalog"
 
@@ -178,7 +178,13 @@ export interface PushSchedulerService {
 	readonly nextBatch: (
 		limit: number,
 		/** Event budget, on top of the chain count: see {@link PendingChainsOptions}. */
-		maxEvents?: number
+		maxEvents?: number,
+		/**
+		 * The hub's chain budgets, as its handshake announced them (version 9,
+		 * #350): a chain over them goes as consecutive chains within them.
+		 * DR-22's defaults (`ADMISSION_BUDGETS`) when the device learned none.
+		 */
+		chainBudgets?: ChainBudgets
 	) => Effect.Effect<Option.Option<PushBatch>, PersistedStorageError>
 
 	/**
@@ -271,7 +277,7 @@ export const make = (
 			]
 		})
 
-		const nextBatch = (limit: number, maxEvents?: number) =>
+		const nextBatch = (limit: number, maxEvents?: number, chainBudgets?: ChainBudgets) =>
 			Effect.gen(function* () {
 				const candidates = yield* ladder
 				const now = yield* DateTime.now.pipe(Effect.map(DateTime.toEpochMillis))
@@ -289,10 +295,11 @@ export const make = (
 							admit: (bounds) => inWindow(candidate.window, now, bounds),
 							maxChains: limit,
 							maxEvents,
-							// A chain over the hub's default chain budgets (DR-22) goes as
-							// consecutive chains within them, never refused whole.
-							maxChainEvents: ADMISSION_BUDGETS.chainEvents,
-							maxChainDepth: ADMISSION_BUDGETS.chainDepth,
+							// A chain over the hub's chain budgets (the ones it announced,
+							// else DR-22's defaults) goes as consecutive chains within
+							// them, never refused whole (#350).
+							maxChainEvents: chainBudgets?.chainEvents ?? ADMISSION_BUDGETS.chainEvents,
+							maxChainDepth: chainBudgets?.chainDepth ?? ADMISSION_BUDGETS.chainDepth,
 						}).pipe(
 							Effect.tap((chains) =>
 								// A one-shot request with nothing left has done its job.

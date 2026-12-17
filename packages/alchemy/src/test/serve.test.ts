@@ -248,3 +248,35 @@ describe("serve: the store's Layer", () => {
 		})
 	)
 })
+
+describe("#364: the commit token's header", () => {
+	it.effect.fails("#364: a command's response carries its commit token in causalog-commit-token", () =>
+		Effect.gen(function* () {
+			const store = yield* memoryStore
+			const fetch = yield* workerFetch(() => store)
+			const command = (ref: string) =>
+				Effect.gen(function* () {
+					const response = yield* Effect.promise(() =>
+						fetch("http://company.test/commands/RegisterPackage", {
+							method: "POST",
+							headers: { "content-type": "application/json", "x-courier": "Ada" },
+							body: JSON.stringify({ ref }),
+						})
+					)
+					expect(response.status).toBe(200)
+					const { position } = (yield* Effect.promise(() => response.json())) as { position: string }
+					return { response, position }
+				})
+
+			const first = yield* command("PKG-1")
+			const second = yield* command("PKG-2")
+			expect(first.response.headers.get("causalog-commit-token")).toBe(first.position)
+			expect(second.response.headers.get("causalog-commit-token")).toBe(second.position)
+			expect(first.response.headers.get("causalog-commit-token")).not.toBe(
+				second.response.headers.get("causalog-commit-token")
+			)
+			expect(first.response.headers.get("graph-commit-token")).toBeNull()
+			expect(second.response.headers.get("graph-commit-token")).toBeNull()
+		})
+	)
+})

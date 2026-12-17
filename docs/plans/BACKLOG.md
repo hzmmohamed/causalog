@@ -25,4 +25,5 @@ Dependencies are GitHub "blocked by" links, and each issue's body lists them (âœ
   taken on 2026-12-15, and the snapshot is not kept up to date.
 - A new todo goes into the plan and gets an issue in the same PR; a decision lands in
   [`../decisions/README.md`](../decisions/README.md) and closes its issue.
-- Milestones keep their PR briefs in `threads/<milestone>/` when they start (0.3's planning is an issue of its own).
+- Milestones keep their PR briefs in `threads/<milestone>/` when they start: 0.3's are in
+  [`threads/0.3/`](threads/0.3/README.md), with the owner's decision card for DR-31 to DR-34.

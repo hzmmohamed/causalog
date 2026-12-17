@@ -1,0 +1,59 @@
+name: Criteria results
+
+# The base's side of criteria-check (ci.yml), computed once per commit of main: main's code with main's
+# scripts/criteria-check.ts, `results` over every package's vitest suite (Postgres included), saved in the Actions
+# cache as `criteria-results-<sha>`. A pull request's `criteria-base` job restores the key of its base and computes
+# the results itself on a miss. Pull requests only restore: their own caches are scoped to their merge ref, so main's
+# entries are written by this workflow alone. A flaky failure here holds for every pull request on that base until the
+# entry is deleted (`gh cache delete criteria-results-<sha>`) and this run is repeated.
+on:
+  push:
+    branches: [main]
+
+# Never cancelled by a newer push: each commit's entry is one a pull request on that base may look for.
+concurrency:
+  group: criteria-results-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+
+jobs:
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: ges
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres -d ges"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      GES_PG_URL: postgres://postgres:password@localhost:5432/ges
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: |
+          mkdir -p "$RUNNER_TEMP/criteria-results"
+          node scripts/criteria-check.ts results --out "$RUNNER_TEMP/criteria-results/results.json"
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/criteria-results
+          key: criteria-results-${{ github.sha }}

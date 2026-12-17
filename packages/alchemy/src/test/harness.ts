@@ -25,6 +25,8 @@ export interface TestStack {
 	readonly plan: <A>(program: Program<A>) => Effect.Effect<Record<string, string>, unknown>
 	/** Plans and applies `program`; returns the plan's actions and the stack's output. */
 	readonly deploy: <A>(program: Program<A>) => Effect.Effect<{ readonly actions: Record<string, string>; readonly output: unknown }, unknown>
+	/** The stack state as it stands: each resource's state by stack, stage and logical id. */
+	readonly state: () => Record<string, Record<string, Record<string, { readonly resourceType: string }>>>
 }
 
 const run = (state: object, outputs: object) =>
@@ -51,8 +53,10 @@ const actionsOf = (plan: Plan.Plan): Record<string, string> =>
 
 /** A stack with empty state; each `deploy` and `plan` reads and writes the same state. */
 export const testStack = (): TestStack => {
-	const runIn = run({}, {})
+	const state = {}
+	const runIn = run(state, {})
 	return {
+		state: () => state,
 		plan: (program) => runIn(program, (plan) => Effect.succeed(actionsOf(plan))),
 		deploy: (program) =>
 			runIn(program, (plan) =>

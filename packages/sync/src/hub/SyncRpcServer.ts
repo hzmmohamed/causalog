@@ -16,6 +16,7 @@ import {
 	ADMISSION_BUDGETS,
 	ADMISSION_PROTOCOL_VERSION,
 	ALIASES_PROTOCOL_VERSION,
+	BUDGETS_PROTOCOL_VERSION,
 	CLOCK_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
@@ -218,6 +219,8 @@ const handlers = EventSyncRpcs.toLayer(
 						serverTime: yield* DateTime.now,
 						...(aliasVersion === undefined ? {} : { aliasVersion }),
 						...(Option.isSome(backupSafe) ? { backupSafe: backupSafe.value } : {}),
+						// Version 9 announces the chain budgets devices split by (#350).
+						...(protocolVersion >= BUDGETS_PROTOCOL_VERSION ? { budgets: syncServer.chainBudgets } : {}),
 					}
 				}),
 

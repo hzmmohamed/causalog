@@ -114,3 +114,21 @@ describePg("Graph.StoreSchema", () => {
 		)
 	)
 })
+
+describePg("#364: names frozen into the stack state", () => {
+	it.effect.fails("#364: the store schema is recorded in the stack state as Causalog.StoreSchema", () =>
+		Effect.gen(function* () {
+			yield* clean
+			const stack = testStack()
+			yield* stack.deploy(schemaOf())
+			const resources = Object.values(stack.state()).flatMap((stages) =>
+				Object.values(stages).flatMap((byId) => Object.entries(byId))
+			)
+			const types = resources.map(([, resource]) => resource.resourceType)
+			expect(Object.fromEntries(resources.map(([id, resource]) => [id, resource.resourceType]))).toEqual({
+				Events: "Causalog.StoreSchema",
+			})
+			expect(types.filter((type) => type.startsWith("GraphEventStore."))).toEqual([])
+		})
+	)
+})

@@ -139,3 +139,22 @@ describe("Graph.gate", () => {
 		})
 	)
 })
+
+describe("#364: names frozen into the stack state", () => {
+	it.effect.fails("#364: the gate is recorded in the stack state as Causalog.Gate", () =>
+		withGateFiles((files) =>
+			Effect.gen(function* () {
+				const stack = testStack()
+				yield* stack.deploy(Graph.gate(library(), { lock: files.lock, domains: { baseline: files.baseline } }))
+				const resources = Object.values(stack.state()).flatMap((stages) =>
+					Object.values(stages).flatMap((byId) => Object.entries(byId))
+				)
+				const types = resources.map(([, resource]) => resource.resourceType)
+				expect(Object.fromEntries(resources.map(([id, resource]) => [id, resource.resourceType]))).toEqual({
+					LibraryGate: "Causalog.Gate",
+				})
+				expect(types.filter((type) => type.startsWith("GraphEventStore."))).toEqual([])
+			})
+		)
+	)
+})

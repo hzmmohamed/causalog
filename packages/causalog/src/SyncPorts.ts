@@ -294,12 +294,28 @@ export const HandshakeRequestSchema = S.Struct({
 export type HandshakeRequest = typeof HandshakeRequestSchema.Type
 
 /**
+ * Admission's chain budgets as a hub announces them (version 9, #350;
+ * DR-22): the most events in one chain, and the most in-chain ancestors on
+ * any path to an event of a chain. A device splits what it sends by them.
+ */
+export const ChainBudgetsSchema = S.Struct({
+	chainEvents: S.Number,
+	chainDepth: S.Number,
+}).annotate({
+	identifier: "ChainBudgets",
+	title: "Chain Budgets",
+	description: "The most events in one chain, and the most in-chain ancestors on any path to an event of it",
+})
+
+export type ChainBudgets = typeof ChainBudgetsSchema.Type
+
+/**
  * The hub's answer: the version the session speaks, the oldest version the hub
  * answers, the hub instance's id and the hub's clock, and (version 4) the
  * hub's alias-map version: how many history rewrites its store holds
  * (`AliasTable`, RW02). A device that holds fewer fetches the rest
- * (`FetchAliases`) and applies them before it continues; and (version 5) its
- * backup-safe watermark (T51).
+ * (`FetchAliases`) and applies them before it continues; (version 5) its
+ * backup-safe watermark (T51); and (version 9) its chain budgets (#350).
  */
 export const HandshakeResponseSchema = S.Struct({
 	protocolVersion: S.Number,
@@ -313,6 +329,12 @@ export const HandshakeResponseSchema = S.Struct({
 	 * Absent from a version 4 answer.
 	 */
 	backupSafe: S.optional(Position),
+	/**
+	 * Version 9: the hub's chain budgets (`docs/spec/sync-protocol.md` §4), its
+	 * own where it was given them, else DR-22's defaults. Absent from a version
+	 * 8 answer: a device that learns none splits by the defaults.
+	 */
+	budgets: S.optional(ChainBudgetsSchema),
 }).annotate({
 	identifier: "HandshakeResponse",
 	title: "Handshake Response",

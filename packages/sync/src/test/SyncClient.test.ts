@@ -13,6 +13,7 @@
  * - `drainPending` stops on each of its reasons.
  */
 import { describe, expect, it } from "@effect/vitest"
+import { Actor } from "causalog"
 import { Duration, Effect, Layer, Option, Ref, Schema as S, SubscriptionRef } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -21,6 +22,7 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { PersistedStorageError } from "../../../causalog/src/StoreErrors.js"
+import * as Admission from "../hub/Admission.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { backoffFor, drainPending, pushOnce, SyncWorker, SyncWorkerLive } from "../device/SyncClient.js"
 import {
@@ -32,11 +34,12 @@ import {
 	SyncQueue,
 	SyncStatus,
 } from "../../../causalog/src/SyncPorts.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { ADMISSION_BUDGETS, handshakeRequest } from "../protocol/SyncProtocol.js"
+import { SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess, stubHub } from "./hubInProcess.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
-import type { ChainReply } from "../../../causalog/src/SyncPorts.js"
+import type { ChainReply, HubService } from "../../../causalog/src/SyncPorts.js"
 import type { EventChain } from "../../../causalog/src/EventChain.js"
 
 const registry = Registry.define({
@@ -356,5 +359,217 @@ describe("SyncWorkerLive", () => {
 			expect(health.lastContactAt).not.toBeNull()
 			expect(yield* pendingEvents).toHaveLength(0)
 		}).pipe(Effect.provide(worker(realHub)))
+	)
+})
+
+// ============================================================================
+// #350: the hub's admission budgets, learned in the handshake
+// ============================================================================
+
+/** The deepest chain any test here appends: G1's 70. */
+const DEEPEST = 70
+
+/**
+ * Steps, each backlinking the one before: the shape admission's chain budgets
+ * count (DR-22). A tag cannot backlink itself, so step `k` is the tag
+ * `Step<k>`, backlinking `Step<k - 1>`.
+ */
+const runs = Registry.define({
+	Runs: Object.fromEntries(
+		Array.from({ length: DEEPEST + 1 }, (_, k) => [
+			`Step${k}`,
+			{
+				payload: { n: S.Number },
+				...(k === 0 ? {} : { backlinks: { prev: `Step${k - 1}` } }),
+				oneFactPer: ["n"],
+				authoring: "device",
+			},
+		])
+	) as never,
+})
+
+/** A draft whose keys are only known at run time. */
+interface LooseDraft {
+	readonly add: (key: string, spec: unknown) => LooseDraft
+}
+
+/**
+ * Appends one connected causal chain of `events` events whose depth reaches
+ * `depth` (at most {@link DEEPEST}): a spine of `depth + 1` steps, each
+ * backlinking the one before, and the other events as leaves backlinking the
+ * spine's first step. A store sends it as one chain while it is within the
+ * default budgets.
+ */
+const appendChain = (events: number, depth: number) =>
+	Effect.flatMap(EventStore, (store) => {
+		let draft = DraftEventChain.create(runs) as unknown as LooseDraft
+		for (let i = 0; i < events; i++) {
+			draft =
+				i === 0
+					? draft.add("e0", { tag: "Step0", payload: { n: i }, backlinks: {} })
+					: draft.add(`e${i}`, (ctx: { readonly refs: Record<string, unknown> }) => ({
+							tag: `Step${i <= depth ? i : 1}`,
+							payload: { n: i },
+							backlinks: { prev: ctx.refs[i <= depth ? `e${i - 1}` : "e0"] },
+						}))
+		}
+		return store.append(draft as never)
+	})
+
+/** The most in-chain ancestors on any path to an event of `chain` (as admission counts depth). */
+const depthOf = (chain: EventChain): number => {
+	const inChain = new Map(chain.events.map((event) => [String(event.id), event]))
+	const memo = new Map<string, number>()
+	const depth = (id: string): number => {
+		const known = memo.get(id)
+		if (known !== undefined) return known
+		const parents = Object.values(inChain.get(id)!.backlinks)
+			.map(String)
+			.filter((parent) => inChain.has(parent))
+		const found = Math.max(0, ...parents.map((parent) => depth(parent) + 1))
+		memo.set(id, found)
+		return found
+	}
+	return Math.max(0, ...chain.events.map((event) => depth(String(event.id))))
+}
+
+const runner = { actor: Actor.test(undefined, { principals: { account: "device-1" } }) as Actor.Value }
+
+/**
+ * A hub in process on its own store, its admission configured with `budgets`
+ * (none: DR-22's defaults). Every chain submitted to it is pushed onto
+ * `received`. With `answerAs`, its handshake answers as that protocol version
+ * does, whatever the device presents.
+ */
+const hubOf = (options: {
+	readonly budgets?: Partial<Admission.Budgets>
+	readonly received: Array<EventChain>
+	readonly answerAs?: number
+}) =>
+	Layer.effect(
+		Hub,
+		Effect.gen(function* () {
+			const hub = yield* Hub
+			return {
+				...hub,
+				handshake: (request) =>
+					hub.handshake(options.answerAs === undefined ? request : { ...request, protocolVersion: options.answerAs }),
+				submit: (chains) =>
+					Effect.suspend(() => {
+						options.received.push(...chains)
+						return hub.submit(chains)
+					}),
+			} satisfies HubService
+		})
+	).pipe(
+		Layer.provide(inProcess("device-1", runner)),
+		Layer.provide(
+			Layer.fresh(
+				hubServer({
+					admit: Admission.make<Actor.Value>(runs, {
+						standing: () => Effect.succeed(Admission.everything),
+						...(options.budgets === undefined ? {} : { budgets: options.budgets }),
+					}),
+					receive: Admission.receiveAll,
+					backupSafe: backupSafeAtHead,
+				})
+			).pipe(Layer.provide(Layer.fresh(Memory.layer(runs))))
+		)
+	)
+
+/** A device on its own memory store of {@link runs}, talking to `hub`. */
+const runsDevice = (hub: Layer.Layer<Hub>) =>
+	Layer.mergeAll(PushSchedulerLive("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(runs))))
+
+/** A drain whose batch budget is no constraint here, so only the chain budgets shape what is sent. */
+const drainRuns = (withHandshake: boolean) =>
+	drainPending({
+		batchSize: 10,
+		maxEventsPerBatch: 10_000,
+		deadline: Number.POSITIVE_INFINITY,
+		...(withHandshake ? { handshake: handshakeRequest(runs, "device-1") } : {}),
+	})
+
+/** Each received chain as [events, depth]. */
+const shapes = (received: ReadonlyArray<EventChain>) => received.map((chain) => [chain.events.length, depthOf(chain)])
+
+/** The distinct events the hub received. */
+const distinctEvents = (received: ReadonlyArray<EventChain>) =>
+	new Set(received.flatMap((chain) => chain.events.map((event) => String(event.id)))).size
+
+/**
+ * Appends a chain of `events` events reaching `depth`, drains it once to a hub
+ * whose budgets are `budgets`, and checks every event was admitted within them.
+ */
+const splitsWithin = (options: {
+	readonly budgets: { readonly chainEvents: number; readonly chainDepth: number }
+	readonly configured: boolean
+	readonly events: number
+	readonly depth: number
+	readonly withHandshake: boolean
+	readonly answerAs?: number
+}) =>
+	Effect.gen(function* () {
+		const received: Array<EventChain> = []
+		yield* Effect.gen(function* () {
+			yield* appendChain(options.events, options.depth)
+			const drained = yield* drainRuns(options.withHandshake)
+
+			expect(drained).toMatchObject({ stoppedBy: "DONE", acked: options.events })
+			expect(yield* pendingEvents).toHaveLength(0)
+			expect(distinctEvents(received)).toBe(options.events)
+			expect(
+				shapes(received).filter(([events, depth]) => events! > options.budgets.chainEvents || depth! > options.budgets.chainDepth)
+			).toEqual([])
+		}).pipe(
+			Effect.provide(
+				runsDevice(
+					hubOf({
+						received,
+						...(options.configured ? { budgets: options.budgets } : {}),
+						...(options.answerAs === undefined ? {} : { answerAs: options.answerAs }),
+					})
+				)
+			)
+		)
+	})
+
+describe("#350: the hub's admission budgets", () => {
+	it.effect("#350: a device splits chains by the budgets the hub announces, below the defaults", () =>
+		splitsWithin({
+			budgets: { chainEvents: 50, chainDepth: 8 },
+			configured: true,
+			events: 120,
+			depth: 20,
+			withHandshake: true,
+		})
+	)
+
+	it.effect("#350: a second hub with other budgets is split by its own", () =>
+		splitsWithin({
+			budgets: { chainEvents: 7, chainDepth: 3 },
+			configured: true,
+			events: 30,
+			depth: 10,
+			withHandshake: true,
+		})
+	)
+
+	it.effect("#350: a device that learns no budgets splits by the defaults", () =>
+		Effect.gen(function* () {
+			const defaults = { chainEvents: ADMISSION_BUDGETS.chainEvents, chainDepth: ADMISSION_BUDGETS.chainDepth }
+			expect(defaults).toEqual({ chainEvents: 2_000, chainDepth: 64 })
+			// No handshake at all.
+			yield* splitsWithin({ budgets: defaults, configured: false, events: 100, depth: 70, withHandshake: false })
+			// A handshake answered as version 8 answers it: no budgets in it.
+			yield* splitsWithin({
+				budgets: defaults,
+				configured: false,
+				events: 100,
+				depth: 70,
+				withHandshake: true,
+				answerAs: 8,
+			})
+		})
 	)
 })

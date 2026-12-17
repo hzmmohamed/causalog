@@ -1,11 +1,11 @@
 {
-	"protocolVersion": 7,
+	"protocolVersion": 9,
 	"description": "The hub's history rewrites after the device's alias-map version: none on a hub that holds none (version 4)",
 	"exchanges": [
 		{
 			"rpc": "SubmitBatch",
 			"headers": {
-				"x-causalog-protocol": "7"
+				"x-causalog-protocol": "9"
 			},
 			"request": {
 				"chains": [
@@ -82,7 +82,7 @@
 		{
 			"rpc": "FetchAliases",
 			"headers": {
-				"x-causalog-protocol": "7"
+				"x-causalog-protocol": "9"
 			},
 			"request": {
 				"after": 0
@@ -98,7 +98,7 @@
 		{
 			"rpc": "FetchAliases",
 			"headers": {
-				"x-causalog-protocol": "7"
+				"x-causalog-protocol": "9"
 			},
 			"request": {
 				"after": 3
