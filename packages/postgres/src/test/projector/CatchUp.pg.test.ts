@@ -761,6 +761,216 @@ describePg("the projector step", () => {
 	)
 })
 
+// ============================================================================
+// #198: what the drain reports
+// ============================================================================
+
+/** A declared projector whose handler fails with a plain Error on the event with `n === failOn`. */
+const failingOn = (id: string, failOn: number) =>
+	Projector.for(registry)
+		.withId(id)
+		.withName(`Fails on ${failOn}`)
+		.withSchema(id)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+		.events(["Counted"])
+		.on("Counted", (e, ctx) =>
+			e.payload.n === failOn
+				? Effect.fail(new Error(`the handler fails on ${failOn}`))
+				: Effect.succeed([
+						raw(ctx.sql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`, {
+							writes: ["applied"],
+						}),
+					])
+		)
+		.build()
+
+/** Appends one `Counted` per `n`, in order: the position of each. */
+const appendEach = (store: StoreContext, ns: ReadonlyArray<number>) =>
+	Effect.forEach(ns, (n) => Effect.andThen(append(store, [{ tag: "Counted", n }]), head(store)))
+
+const appliedNs = (schema: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql
+			.unsafe<{ n: number }>(`SELECT n FROM ${quoteIdent(schema)}.applied ORDER BY n`)
+			.withoutTransform.pipe(Effect.map((rows) => Arr.map(rows, (r) => r.n)))
+	)
+
+const undecodableRows = (schema: string, id: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql<{ present: boolean }>`
+			SELECT to_regclass(format('%I.projection_undecodable_events', ${schema}::text)) IS NOT NULL AS present
+		`.withoutTransform.pipe(
+			Effect.flatMap((rows) =>
+				rows[0]?.present === true
+					? sql<{ n: number }>`
+							SELECT count(*)::int AS n FROM ${sql(schema)}.projection_undecodable_events
+							WHERE projection_id = ${id}
+						`.withoutTransform.pipe(Effect.map((r) => r[0]?.n ?? 0))
+					: Effect.succeed(0)
+			)
+		)
+	)
+
+/** Drains a projector failing on the `failOn`th of `count` events, `maxEvents` a step. */
+const drainFailing = (id: string, count: number, failOn: number, maxEvents: number) =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const store = yield* ProjectorTesting.memoryStore(registry)
+			const positions = yield* appendEach(store, Arr.range(1, count))
+			return yield* ProjectorTesting.withBuilt(failingOn(id, failOn), store, (h) =>
+				Effect.gen(function* () {
+					const unit = h.projector.catchUp
+					yield* Effect.provide(unit.setup, store)
+					const report = yield* Effect.provide(
+						Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents }),
+						store
+					)
+					return {
+						positions,
+						outcome: Option.getOrUndefined(HashMap.get(report.byUnit, unit.id)),
+						checkpoint: (yield* checkpointRow(h.schema, unit.id))?.checkpoint ?? 0,
+						applied: yield* appliedNs(h.schema),
+						undecodable: yield* undecodableRows(h.schema, unit.id),
+					}
+				})
+			)
+		})
+	)
+
+/** A unit whose step reaches `head` in one step, applying `applied`, and whose settle answers `settled`. */
+const settling = (
+	base: CatchUpUnit<string>,
+	id: string,
+	head: number,
+	applied: number,
+	settled: CatchUp.SettleOutcome
+): CatchUpUnit<string> => ({
+	...base,
+	id,
+	step: () =>
+		Effect.succeed(
+			CatchUp.StepOutcome.Advanced({ from: 0, to: head, applied, skipped: 1, committedAtMs: 0 })
+		),
+	settle: () => Effect.succeed(settled),
+})
+
+describePg("#198: what the drain reports", () => {
+	it.effect.fails(
+		"#198: a unit that fails after two committed steps reports their counts",
+		() =>
+			Effect.gen(function* () {
+				const r = yield* drainFailing("fails_fifth", 6, 5, 2)
+				expect(r.outcome).toMatchObject({ _tag: "Failed", steps: 2, applied: 4, skipped: 0 })
+				expect(r.checkpoint).toBe(r.positions[3])
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect.fails(
+		"#198: the same with steps of three reports 2 steps and 6 applied",
+		() =>
+			Effect.gen(function* () {
+				const r = yield* drainFailing("fails_seventh", 10, 7, 3)
+				expect(r.outcome).toMatchObject({ _tag: "Failed", steps: 2, applied: 6, skipped: 0 })
+				expect(r.checkpoint).toBe(r.positions[5])
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect.fails(
+		"#198: a settle that finds the lock held, the row paused or the setup changed is reported as such",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, counted(1, 3))
+					const to = yield* head(store)
+					yield* ProjectorTesting.withScratchSchema("drain_settle", (schema) =>
+						Effect.gen(function* () {
+							const base = buildOld(schema).catchUp
+							const units = [
+								settling(base, "settle_busy", to, 3, CatchUp.SettleOutcome.Busy()),
+								settling(base, "settle_paused", to, 4, CatchUp.SettleOutcome.Paused()),
+								settling(
+									base,
+									"settle_mismatch",
+									to,
+									5,
+									CatchUp.SettleOutcome.SetupMismatch({ detail: "changed" })
+								),
+								settling(base, "settle_ok", to, 6, CatchUp.SettleOutcome.Settled()),
+							]
+							const report = yield* Effect.provide(
+								Drain.run({ units, budget: Duration.seconds(30), concurrency: 1 }),
+								store
+							)
+							const outcome = (id: string) => Option.getOrUndefined(HashMap.get(report.byUnit, id))
+							expect(outcome("settle_busy")).toEqual(
+								Drain.UnitDrain.Busy({ steps: 1, applied: 3, skipped: 1 })
+							)
+							expect(outcome("settle_paused")).toEqual(Drain.UnitDrain.Paused())
+							expect(outcome("settle_mismatch")).toEqual(
+								Drain.UnitDrain.SetupMismatch({ detail: "changed" })
+							)
+							expect(outcome("settle_ok")).toEqual(
+								Drain.UnitDrain.CaughtUp({ checkpoint: to, steps: 1, applied: 6, skipped: 1 })
+							)
+							for (const id of ["settle_busy", "settle_paused", "settle_mismatch"])
+								expect(outcome(id)?._tag).not.toBe("CaughtUp")
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect(
+		"#198: a handler that throws on an event it can read fails the unit and commits nothing past it",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					const positions = yield* appendEach(store, [1, 2, 3])
+					yield* ProjectorTesting.withBuilt(failingOn("fails_second", 2), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* Effect.provide(unit.setup, store)
+							// A first step of one event applies the first.
+							const first = yield* Effect.provide(
+								Drain.run({
+									units: [unit],
+									to: positions[0]!,
+									budget: Duration.seconds(30),
+									concurrency: 1,
+									maxEvents: 1,
+								}),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(first.byUnit, unit.id))?._tag).toBe(
+								"CaughtUp"
+							)
+							expect(yield* appliedNs(h.schema)).toEqual([1])
+							// A second step of two then runs, and fails on the second event.
+							const second = yield* Effect.provide(
+								Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents: 2 }),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(second.byUnit, unit.id))?._tag).toBe(
+								"Failed"
+							)
+							const checkpoint = (yield* checkpointRow(h.schema, unit.id))?.checkpoint ?? 0
+							expect(checkpoint).toBeLessThan(positions[1]!)
+							expect(yield* undecodableRows(h.schema, unit.id)).toBe(0)
+							expect(yield* appliedNs(h.schema)).toEqual([1])
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+})
+
 // Typed placement (inline projections design §7): the builders keep literal ids, checked at compile time.
 export const _ids: readonly ["counted_new"] = [declared.catchUp.id]
 export type _OldId = ReturnType<typeof buildOld>["catchUp"]["id"]
