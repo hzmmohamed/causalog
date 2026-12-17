@@ -335,7 +335,7 @@ The deferred `settle` exists so a composed projector can recompute whole-network
 
 **Purpose.** The projector "step": one bounded transaction on the projector's target that brings its checkpoint row up to a sequence number, without a long-running fibre, a lease or an epoch. Both builders give a `CatchUpUnit` (`catchUp` on what they build); the drain and read-time freshness run it. A unit also has a `setup` (the DDL owner's entry) and an optional `settle` (deferred work).
 
-**Entry points.** `projector.ts`: namespace `CatchUp` (everything), types `CatchUpUnit`, `SetupReport`, `StepBound`, `StepOutcome`, classes `ApplyFailed`, `StepFailed`. `SettleOutcome`, `SetupExpectation`, `Applied`, `UnitSpec`, `makeUnit`, `prefetchParents`, `withFreshness`, `reachedOf` are reachable only as `CatchUp.x`. Note `StepOutcome` is exported by name as a type only; its value constructors are `CatchUp.StepOutcome`.
+**Entry points.** `projector.ts`: namespace `CatchUp` (everything), types `CatchUpUnit`, `SetupReport`, `StepBound`, `StepOutcome`, classes `ApplyFailed`, `StepFailed`. `SettleOutcome`, `SetupExpectation`, `Applied`, `UnitSpec`, `makeUnit`, `prefetchParents`, `reachedOf` are reachable only as `CatchUp.x`. Note `StepOutcome` is exported by name as a type only; its value constructors are `CatchUp.StepOutcome`.
 
 **Imports.** Internal: `GraphEventStoreClient.ts` (`EventStoreReader`, `UndecodableEvent`), `LineageEventFilter.ts`, `ProjectorSetup.ts` (`readSetupRecord`; type `SetupRecord`), `TransientError.ts` (`retryConflicts`), `projector/Checkpoint.ts`, `Consumer.ts`, `Emit.ts` (`quoteIdent`), `Feed.ts` (metrics; type `FeedItem`), `Lookup.ts` (`FETCH_CONCURRENCY`), `Undecodable.ts`; type-only `EventRegistry.ts`, `Freshness.ts`. External: `effect`, `effect/Array`, `effect/sql/SqlClient`.
 **Imported by.** src: `Runtime.ts`, `Drain.ts`, `ReadFreshness.ts`, `RelationalProjector.ts`, `index.ts`. Tests: `CatchUp.pg.test.ts`, `BackfillFailure.test.ts`, `PostgresBatchedLookup.test.ts`, `FailureFields.test.ts`.
@@ -354,7 +354,6 @@ The deferred `settle` exists so a composed projector can recompute whole-network
 | `SetupReport` | interface | `{ ran, replay }` | what a unit's `setup` did |
 | `CatchUpUnit<Id>` | interface | `{ id, name, schema, tags, freshness: Option<Freshness>, step(bound), setup, settle? }` | one projector's unit |
 | `prefetchParents` | function | `(events) => Effect<void, never, EventStoreReader>` | reads the backlink parents outside the run into the store's cache, `FETCH_CONCURRENCY` (200) at a time |
-| `withFreshness` | function | `(unit, freshness) => unit` | the unit with a declared requirement |
 | `Applied` | interface | `{ applied, skipped }` | |
 | `UnitSpec<Id>` | interface | `{ id, name, schema, registry, tags, freshness, setup, install, runsAlone, apply, settle?, onUndecodable?, onApplied? }` | what a builder gives `makeUnit` |
 | `makeUnit` | function | `(spec) => CatchUpUnit<Id>` | builds the step and settle |
@@ -397,7 +396,6 @@ The deferred `settle` exists so a composed projector can recompute whole-network
 
 ### Notes
 
-- `withFreshness` has no caller in `src` or `examples` (grep), only the comment at `:189` mentions it. `Applied` and `UnitSpec` are used by the builders.
 - Header says read-time freshness runs it "today, the drain and the backfill will (§8)": the drain exists in `Drain.ts`, so the sentence is stale.
 - The comment on `prefetchParents` records the 2026-11-06 OOM of the application's drain (1 GB). Application history.
 - `ApplyFailed.message` is an `override get message()` getter on a `TaggedError`.
@@ -430,7 +428,6 @@ The deferred `settle` exists so a composed projector can recompute whole-network
 | `runAll` | function | `(Omit<DrainOptions,"owner">) => Effect<DrainReport, UnitIncomplete, ...>` | the DDL owner's run; fails at the first unit that ends short of the head |
 | `describe` | function | `(DrainReport) => string` | outcome counts then every unit not caught up |
 | `appliedOf` | function | `(DrainReport) => number` | events applied over all units |
-| `countsOfUnit` | function | `(UnitDrain) => {steps, applied, skipped}` | |
 | `Concern` | tagged enum | `Paused{} \| Skipped{reason} \| Stalled{reason} \| Late{latencyMs, requirementMs}` | what a run's summary flags |
 | `UnitReading` | interface | `{ before, after, pending, latencyMs, requirementMs }` | where the caller found a unit after a run |
 | `concernsOf` | function | `(UnitDrain, UnitReading) => ReadonlyArray<Concern>` | the concerns of a unit |
@@ -456,11 +453,11 @@ The deferred `settle` exists so a composed projector can recompute whole-network
 
 ### Tests
 
-`CatchUp.pg.test.ts` (the drain cases listed above), `BackfillFailure.test.ts` (`Drain.runAll`: every unit to the head, ends at the first failed unit and interrupts the rest, a budget-cut unit fails the run), `DrainConcerns.test.ts` (`concernsOf`). Not found tested: `describe`, `describeUnit`, `countsOfUnit`, `settleUnit` paths (timeout, failure), `OWNER_BUSY_WAIT`.
+`CatchUp.pg.test.ts` (the drain cases listed above), `BackfillFailure.test.ts` (`Drain.runAll`: every unit to the head, ends at the first failed unit and interrupts the rest, a budget-cut unit fails the run), `DrainConcerns.test.ts` (`concernsOf`). Not found tested: `describe`, `describeUnit`, `settleUnit` paths (timeout, failure), `OWNER_BUSY_WAIT`.
 
 ### Notes
 
-- `countsOfUnit` has no caller (grep in `src` and `examples`); `describe`/`appliedOf` are used by `describe` and tests.
+- `describe`/`appliedOf` are used by `describe` and tests. (`countsOfUnit` and `CatchUp.withFreshness` were deleted in PR150, #399.)
 - `settleUnit`'s `onSome: () => outcome` ignores `SettleOutcome`: a settle that returns `Busy`, `Paused` or `SetupMismatch` leaves the unit reported as `CaughtUp`/`AtHead`.
 - The header, `positionFields` and `Concern` docs name `apps/projectors-drain` (`health.ts`), Lambda, SQS and Kubernetes.
 - Comments record incidents of 2026-11-06 and 2026-11-24 (production backfill) with dates.
