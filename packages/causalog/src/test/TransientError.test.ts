@@ -75,6 +75,14 @@ describe("isTransientCause", () => {
 		).toEqual(Option.some("40P01"))
 		expect(transientCode(Cause.fail(new Error("Connection terminated")))).toEqual(Option.none())
 	})
+
+	it("names the socket code of a ConnectionError before its reason", () => {
+		// @effect/sql-pg wraps a lost socket in a ConnectionError; the log line names the socket's code.
+		const refused = (code: string) =>
+			new SqlError({ reason: new ConnectionError({ cause: pgError(code, "connect failed"), message: "connect failed" }) })
+		expect(transientCode(Cause.fail(refused("ECONNREFUSED")))).toEqual(Option.some("ECONNREFUSED"))
+		expect(transientCode(Cause.fail(refused("57P01")))).toEqual(Option.some("57P01"))
+	})
 })
 
 describe("retryTransient", () => {
@@ -142,7 +150,7 @@ const connectionError = (message: string) =>
 const retired = () => connectionError("Connection retired after unconfirmed cancellation")
 
 describe("#228: connection errors", () => {
-	it.fails("#228: a connection retired after an unconfirmed cancellation is transient", () => {
+	it("#228: a connection retired after an unconfirmed cancellation is transient", () => {
 		const error = retired()
 		expect(isTransientError(error)).toBe(true)
 		expect(isTransientError({ _tag: "PersistedStorageError", cause: error })).toBe(true)
@@ -150,13 +158,13 @@ describe("#228: connection errors", () => {
 		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
 	})
 
-	it.fails("#228: a ConnectionError is transient whatever its message", () => {
+	it("#228: a ConnectionError is transient whatever its message", () => {
 		const error = connectionError("socket closed by peer")
 		expect(isTransientError(error)).toBe(true)
 		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
 	})
 
-	it.effect.fails("#228: retryTransient retries a retired connection until the work succeeds", () =>
+	it.effect("#228: retryTransient retries a retired connection until the work succeeds", () =>
 		Effect.gen(function* () {
 			const attempts = yield* Ref.make(0)
 			const work = Ref.updateAndGet(attempts, (n) => n + 1).pipe(
