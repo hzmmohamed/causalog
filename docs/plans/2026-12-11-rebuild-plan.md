@@ -1475,6 +1475,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** M · **depends on** — · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** The drain's report gets a stable schema (`Drain.Report`): it is what `Wake.toBatchResponse` and `Graph.Materialisation`'s progress line read
+- **Done in PR150 (#399):** one rule (`Runtime.classifyFailure`) classifies a handler's failure for the tenure and the step: an event its handler cannot read is skipped and recorded in `projection_undecodable_events` (`PAYLOAD`/`READ`, the step in its own transaction), a transient failure is retried, any other poisons the tenure and fails the step. The drain's `Failed` carries the steps, applied and skipped counts committed before the failure (a defect too); a settle that finds the lock held, the row paused or the setup changed is `Busy`, `Paused` or `SetupMismatch`, not `CaughtUp`. `Drain.Report` is the report as a JSON schema (outcomes by unit id, `before` a checkpoint or `null`, `elapsed` in ms). `Drain.countsOfUnit` and `CatchUp.withFreshness` deleted. The threads README's progress row is outside #198's criteria scope and is left for the owner.
 
 #### T36a. Close the intent algebra: stamped deletes, the creating-event rule, a reference applier, the permutation law
 
