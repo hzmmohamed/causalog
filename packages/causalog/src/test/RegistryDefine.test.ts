@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest"
 import { PersonalCommitmentSchema } from "../EventHash.js"
 import { EventRegistry, type SealedEventRegistry } from "../EventRegistry.js"
 import * as Registry from "../Registry.js"
+import * as Access from "../access/Access.js"
 
 const noMigrate = () => Effect.succeed(Option.none())
 /** A registry's definitions with the bookkeeping fields (`agree`, `deprecation`) its per-tag type leaves out. */
@@ -270,5 +271,64 @@ describe("Registry.define", () => {
 				`"DepotOpened" cannot backlink to "CourierOnboarded": backlink cycle DepotOpened → CourierOnboarded → DepotOpened`
 			)
 		})
+	})
+})
+
+/** The message `define` throws with, or `undefined` when it builds. */
+const refusalOf = (define: () => unknown): string | undefined => {
+	try {
+		define()
+		return undefined
+	} catch (error) {
+		expect(error).toBeInstanceOf(Error)
+		expect(error).not.toBeInstanceOf(TypeError)
+		return (error as Error).message
+	}
+}
+
+describe("#251: the Secret guard", () => {
+	it.fails("#251: a registry whose payload holds a Secret does not build", () => {
+		const flat = refusalOf(() =>
+			Registry.define({
+				Identity: {
+					// @ts-expect-error #251: not built yet
+					TokenIssued: { payload: { token: Access.Secret }, oneFactPer: "occurrence" },
+				},
+			})
+		)
+		expect(flat).toBeTypeOf("string")
+		expect(flat).toMatch(/^Registry\.define: /)
+		expect(flat).toContain('"TokenIssued"')
+		expect(flat).toMatch(/\btoken\b/)
+
+		const nested = refusalOf(() =>
+			Registry.define({
+				Identity: {
+					// @ts-expect-error #251: not built yet
+					LinkShared: { payload: { link: S.Struct({ key: Access.Secret }) }, oneFactPer: "occurrence" },
+				},
+			})
+		)
+		expect(nested).toBeTypeOf("string")
+		expect(nested).toMatch(/^Registry\.define: /)
+		expect(nested).toContain('"LinkShared"')
+		expect(nested).toContain("link.key")
+	})
+
+	it.fails("#251: a Redacted payload field is refused like a Secret", () => {
+		const refused = refusalOf(() =>
+			Registry.define({
+				Identity: { PasswordSet: { payload: { password: S.Redacted(S.String) }, oneFactPer: "occurrence" } },
+			})
+		)
+		expect(refused).toBeTypeOf("string")
+		expect(refused).toMatch(/^Registry\.define: /)
+		expect(refused).toContain('"PasswordSet"')
+		expect(refused).toMatch(/\bpassword\b/)
+
+		// The control: the same event with a plain field builds.
+		expect(
+			refusalOf(() => Registry.define({ Identity: { PasswordSet: { payload: { note: S.String }, oneFactPer: "occurrence" } } }))
+		).toBeUndefined()
 	})
 })
