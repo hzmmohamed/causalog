@@ -3,18 +3,29 @@
 // `watch`, the URL from a flag, `GES_URL` or a stack's outputs, and the exit
 // codes (0, 2 for a refusal, 1 otherwise).
 import { describe, expect, it } from "@effect/vitest"
-import { Console, Effect, Fiber } from "effect"
+import { Console, Effect, Fiber, Layer, Stream } from "effect"
+import { EventStore, Model } from "causalog"
+import { Footprint } from "causalog/internal"
 import { Memory } from "causalog/memory"
+import { DraftEventChain } from "causalog/store"
 
 import { layerNode, main, urlFromOutputs, type MainOptions } from "../cli/Cli.js"
 import { Api, Http } from "../index.js"
 import { AddBook, library, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
+import * as Sound from "./fixture-rules.js"
+import * as Weakened from "./fixture-rules-weakened.js"
+
+import type { EventIdBrand } from "causalog"
 
 const LibraryApi = Api.make(library, {
 	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
 })
 
 const url = "http://library.test"
+
+/** A model module by path, as `causalog inspect` is given one. */
+const modulePath = (file: string) => new URL(file, import.meta.url).pathname
+const fixtureModule = modulePath("./fixture.ts")
 
 /** The tool against `LibraryApi` on a fresh store: each call's exit code, and what it printed. */
 const serve = Effect.gen(function* () {
@@ -238,6 +249,108 @@ describe("causalog CLI", () => {
 			const { code, out } = yield* cli(["--help"])
 			expect(code).toBe(0)
 			for (const name of ["describe", "run", "query", "watch"]) expect(out).toContain(name)
+		}).pipe(Effect.scoped)
+	)
+
+	// #206: `causalog inspect` over a model module given by path (loaded locally, as `Verify` loads one).
+
+	it.effect.fails("#206: inspect prints a query's sources as a GQL pattern", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { Query } = Model.kit(libraryRegistry)
+			const titles = yield* cli(["inspect", fixtureModule, "Titles"])
+			expect(titles.code).toBe(0)
+			expect(titles.out).toBe(Query.describe(Titles))
+			const loansOf = yield* cli(["inspect", fixtureModule, "LoansOf"])
+			expect(loansOf.code).toBe(0)
+			expect(loansOf.out).toBe(Query.describe(LoansOf))
+			expect(Query.describe(LoansOf)).not.toBe(Query.describe(Titles))
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect.fails("#206: inspect with parameters lists the events the query folded", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { Filter } = Model.kit(libraryRegistry)
+			const store = yield* Effect.provide(Effect.service(EventStore), Memory.layer(libraryRegistry))
+			const seeded = yield* store.append(
+				DraftEventChain.create(libraryRegistry)
+					.add("dune", { tag: "BookAdded", payload: { title: "Dune" }, backlinks: {} })
+					.add("emma", { tag: "BookAdded", payload: { title: "Emma" }, backlinks: {} })
+					.add("ada", { tag: "MemberRegistered", payload: { name: "Ada" }, backlinks: {} })
+					.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
+					.add("duneToAda", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.dune, member: ctx.refs.ada } }))
+					.add("duneToBob", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.dune, member: ctx.refs.bob } }))
+					.add("emmaToAda", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.emma, member: ctx.refs.ada } }))
+			)
+			const everyEvent = yield* Stream.runCollect(yield* store.query(Filter.tag(["BookAdded", "MemberRegistered", "BookLoaned"])))
+			expect(everyEvent).toHaveLength(7)
+
+			const sets: Array<ReadonlyArray<string>> = []
+			for (const name of ["dune", "emma"] as const) {
+				const book = seeded.ids[name] as EventIdBrand<"BookAdded">
+				const folded = yield* Stream.runCollect(yield* store.query(LoansOf.sources({ book })))
+				expect(folded.length).toBeGreaterThan(0)
+				// @ts-expect-error #206: not built yet
+				const listed = yield* cli(["inspect", fixtureModule, "LoansOf", "--params", JSON.stringify({ book })], { store: Layer.succeed(EventStore, store) })
+				expect(listed.code).toBe(0)
+				// An event is listed when one line holds both its id and its tag (other lines may name ids: parameters, backlinks).
+				const lines = listed.out.split("\n")
+				const isListed = (event: { readonly id: string; readonly tag: string }) =>
+					lines.some((line) => line.includes(event.id) && line.includes(event.tag))
+				const foldedIds = new Set<string>(folded.map((event) => event.id))
+				for (const event of everyEvent) expect(isListed(event)).toBe(foldedIds.has(event.id))
+				sets.push([...foldedIds].sort())
+			}
+			expect(sets[0]).not.toEqual(sets[1])
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect.fails("#206: inspect --footprints prints the footprint report", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { code, out } = yield* cli(["inspect", fixtureModule, "--footprints"])
+			expect(code).toBe(0)
+			expect(out).toBe(yield* Footprint.report(library))
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect.fails("#206: inspect --verify prints a counterexample DAG in Mermaid, or says there is none", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			/** What the test reads of `@causalog/testing`: `Verify.model` and `Story.fromCounterexample`. */
+			interface TestingKit {
+				readonly Verify: {
+					model(
+						model: Model.Model,
+						options: typeof Weakened.verify
+					): Effect.Effect<unknown, { readonly report: { readonly counterexamples: ReadonlyArray<{ readonly counterexample: { readonly history: ReadonlyArray<unknown> } }> } }>
+				}
+				readonly Story: {
+					fromCounterexample(
+						model: Model.Model,
+						history: ReadonlyArray<unknown>,
+						options: { readonly setup: typeof Weakened.verify.setup }
+					): Effect.Effect<{ readonly mermaid: string }>
+				}
+			}
+			// @ts-expect-error #206: not built yet
+			const Testing: TestingKit = yield* Effect.promise(() => import("@causalog/testing"))
+			const failed = yield* Effect.flip(Testing.Verify.model(Weakened.library, Weakened.verify))
+			const example = failed.report.counterexamples[0]!
+			const story = yield* Testing.Story.fromCounterexample(Weakened.library, example.counterexample.history, {
+				setup: Weakened.verify.setup,
+			})
+			expect(story.mermaid).toMatch(/^flowchart /)
+
+			const broken = yield* cli(["inspect", modulePath("./fixture-rules-weakened.ts"), "--verify"])
+			expect(broken.code).toBe(1)
+			expect(broken.out).toContain(story.mermaid)
+
+			const sound = yield* cli(["inspect", modulePath("./fixture-rules.ts"), "--verify"])
+			expect(sound.code).toBe(0)
+			expect(sound.out).toMatch(/no counterexample/i)
+			expect(sound.out).not.toContain("flowchart")
 		}).pipe(Effect.scoped)
 	)
 })
