@@ -147,18 +147,18 @@ The plan wins in each case; the brief named follows it.
 
 ## Progress
 
-Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread sets its own row to `merged` with its PR link and thread in its own PR, so the row reaches `main` exactly when it becomes true. A launcher that wants `in progress` or `PR open` visible on `main` sets them in a small docs commit; otherwise they live in the thread list and on GitHub.
+Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread sets its own row to `merged` with its PR link and thread in its own PR, so the row reaches `main` exactly when it becomes true. **Factory threads don't:** their criteria block's `scope` leaves this table out, so the launcher sets the row in a small docs commit after the merge (working rule 10 of the briefs gives way to the block). A launcher that wants `in progress` or `PR open` visible on `main` sets them in a small docs commit; otherwise they live in the thread list and on GitHub.
 
 | PR | Status | PR link | Thread |
 |---|---|---|---|
-| PR150 | not started | | |
-| PR151 | not started | | |
+| PR150 | in progress | criteria [#397](https://github.com/hzmmohamed/causalog/pull/397) merged | factory |
+| PR151 | merged | [#396](https://github.com/hzmmohamed/causalog/pull/396) | factory |
 | PR152 | not started | | |
 | PR153 | not started | | |
 | PR154 | not started | | |
 | PR155 | not started | | |
 | PR156 | not started | | |
-| PR157 | not started | | |
+| PR157 | merged | [#395](https://github.com/hzmmohamed/causalog/pull/395) | factory |
 | PR158 | not started | | |
 | PR159 | not started | | |
 | PR160 | not started | | |
