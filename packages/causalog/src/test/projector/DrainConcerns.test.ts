@@ -98,7 +98,7 @@ describe("concernsOf", () => {
 })
 
 describe("#198: the drain's report", () => {
-	it.fails("#198: a drain report round-trips through Drain.Report as JSON", () => {
+	it("#198: a drain report round-trips through Drain.Report as JSON", () => {
 		const report: Drain.DrainReport = {
 			head: 90,
 			byUnit: HashMap.make(
@@ -121,11 +121,9 @@ describe("#198: the drain's report", () => {
 			),
 			elapsed: Duration.millis(1_234),
 		}
-		// @ts-expect-error #198: not built yet
 		const encoded = S.encodeSync(Drain.Report)(report)
 		const json = JSON.stringify(encoded)
 		expect(typeof json).toBe("string")
-		// @ts-expect-error #198: not built yet
 		const decoded = S.decodeUnknownSync(Drain.Report)(JSON.parse(json))
 		expect(decoded).toEqual(report)
 	})

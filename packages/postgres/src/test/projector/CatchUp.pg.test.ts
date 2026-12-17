@@ -856,7 +856,7 @@ const settling = (
 })
 
 describePg("#198: what the drain reports", () => {
-	it.effect.fails(
+	it.effect(
 		"#198: a unit that fails after two committed steps reports their counts",
 		() =>
 			Effect.gen(function* () {
@@ -867,7 +867,7 @@ describePg("#198: what the drain reports", () => {
 		60_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#198: the same with steps of three reports 2 steps and 6 applied",
 		() =>
 			Effect.gen(function* () {
@@ -878,7 +878,7 @@ describePg("#198: what the drain reports", () => {
 		60_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#198: a settle that finds the lock held, the row paused or the setup changed is reported as such",
 		() =>
 			Effect.scoped(

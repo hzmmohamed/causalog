@@ -33,7 +33,19 @@
  */
 import { Sequenced } from "../StoreCapabilities.js"
 import * as SqlClient from "effect/sql/SqlClient"
-import { Cause, Clock, Data, Duration, Effect, HashMap, Metric, Option, pipe } from "effect"
+import {
+	Cause,
+	Clock,
+	Data,
+	Duration,
+	Effect,
+	HashMap,
+	Metric,
+	Option,
+	pipe,
+	Schema as S,
+	SchemaTransformation,
+} from "effect"
 import * as Arr from "effect/Array"
 
 import { EventStoreReader } from "../EventStore.js"
@@ -64,7 +76,10 @@ export type UnitDrain = Data.TaggedEnum<{
 	Paused: {}
 	/** Its schema is not set up for this code: the backfill (the DDL owner) has not run it. */
 	SetupMismatch: { readonly detail: string }
-	/** A step failed and rolled back; the next run retries it from the row. */
+	/**
+	 * A step (or the settle) failed and rolled back; the next run retries it
+	 * from the row. The counts are what the steps before it committed.
+	 */
 	Failed: {
 		readonly message: string
 		readonly steps: number
@@ -84,6 +99,56 @@ export interface DrainReport {
 	readonly before: HashMap.HashMap<string, Option.Option<number>>
 	readonly elapsed: Duration.Duration
 }
+
+const counts = { steps: S.Number, applied: S.Number, skipped: S.Number }
+
+/** One unit's outcome ({@link UnitDrain}) as a schema: a tagged struct per outcome, JSON as it is. */
+export const UnitOutcomeSchema: S.Codec<UnitDrain> = S.Union([
+	S.TaggedStruct("AtHead", { checkpoint: S.Number }),
+	S.TaggedStruct("CaughtUp", { checkpoint: S.Number, ...counts }),
+	S.TaggedStruct("Busy", counts),
+	S.TaggedStruct("Paused", {}),
+	S.TaggedStruct("SetupMismatch", { detail: S.String }),
+	S.TaggedStruct("Failed", { message: S.String, ...counts }),
+	S.TaggedStruct("OutOfTime", counts),
+])
+
+/** A record of JSON values by unit, decoded to a `HashMap` of their types. */
+const byUnitId = <V extends S.Top>(value: V) =>
+	S.Record(S.String, value).pipe(
+		S.decodeTo(
+			S.HashMap(S.String, S.toType(value)),
+			SchemaTransformation.transform<HashMap.HashMap<string, V["Type"]>, S.Record.Type<S.String, V>>({
+				decode: (record) => HashMap.fromIterable(Object.entries(record) as Array<[string, V["Type"]]>),
+				encode: (map) => Object.fromEntries(map) as S.Record.Type<S.String, V>,
+			})
+		)
+	)
+
+/** The JSON form of a {@link DrainReport} ({@link Report}'s `Encoded`). */
+export interface ReportJson {
+	readonly head: number
+	/** Each unit's outcome by its id. */
+	readonly byUnit: { readonly [unit: string]: UnitDrain }
+	/** Each unit's checkpoint when the run reached it, `null` for none. */
+	readonly before: { readonly [unit: string]: number | null }
+	/** Milliseconds. */
+	readonly elapsed: number
+}
+
+/**
+ * The drain's report as a stable schema (the Alchemy amendment to T15): what a
+ * host reads of a run (`Wake.toBatchResponse`, `Graph.Materialisation`'s
+ * progress line). It encodes to JSON as {@link ReportJson}: the outcomes by
+ * unit id as tagged structs, `before` as a checkpoint or `null`, `elapsed` in
+ * milliseconds; decoding gives the {@link DrainReport} back.
+ */
+export const Report: S.Codec<DrainReport, ReportJson> = S.Struct({
+	head: S.Number,
+	byUnit: byUnitId(UnitOutcomeSchema),
+	before: byUnitId(S.OptionFromNullOr(S.Number)),
+	elapsed: S.DurationFromMillis,
+})
 
 export interface DrainOptions {
 	readonly units: ReadonlyArray<CatchUpUnit<string>>
@@ -157,6 +222,18 @@ const positionFields = (cause: unknown, before: Option.Option<number>) =>
 			}
 		: Option.match(before, { onNone: () => ({}), onSome: (checkpoint) => ({ checkpoint }) })
 
+type Counts = { readonly steps: number; readonly applied: number; readonly skipped: number }
+
+/**
+ * A step that failed or died, with what the unit's steps before it committed
+ * (they stay committed: each step is its own transaction).
+ */
+class Stopped extends Data.TaggedError("Stopped")<{
+	readonly error: unknown
+	readonly defect: boolean
+	readonly counts: Counts
+}> {}
+
 const drainUnit = (
 	unit: CatchUpUnit<string>,
 	head: number,
@@ -171,14 +248,26 @@ const drainUnit = (
 		applied: number,
 		skipped: number,
 		size: number
-	): Effect.Effect<UnitDrain, CatchUp.StepFailed, SqlClient.SqlClient | EventStoreReader | Sequenced> =>
+	): Effect.Effect<UnitDrain, Stopped, SqlClient.SqlClient | EventStoreReader | Sequenced> =>
 		Effect.gen(function* () {
 			const remaining = deadlineAt - (yield* Clock.currentTimeMillis)
 			if (remaining <= 0) return UnitDrain.OutOfTime({ steps, applied, skipped })
 			const sliced = size > 1 && sliceMs < remaining
+			const committed = { steps, applied, skipped }
 			const outcome = yield* unit
 				.step({ to: head, maxEvents: size, ...(owner ? { owner } : {}) })
-				.pipe(Effect.timeoutOption(Duration.millis(sliced ? sliceMs : remaining)))
+				.pipe(
+					Effect.timeoutOption(Duration.millis(sliced ? sliceMs : remaining)),
+					Effect.catchTag("StepFailed", (failed) =>
+						Effect.fail(new Stopped({ error: failed.cause, defect: false, counts: committed }))
+					),
+					// A defect is this unit's too: effect's `withTransaction` dies when its
+					// ROLLBACK fails, as on a session the server has terminated, and a
+					// handler's `throw` is one. The other units go on.
+					Effect.catchDefect((defect) =>
+						Effect.fail(new Stopped({ error: defect, defect: true, counts: committed }))
+					)
+				)
 			return yield* Option.match(outcome, {
 				onNone: () =>
 					sliced
@@ -226,38 +315,21 @@ const drainUnit = (
 					}),
 			})
 		})
-	return loop(0, 0, 0, maxEvents).pipe(
-		Effect.catchTag("StepFailed", (failed) =>
-			Effect.as(
-				Effect.logError("projector step failed", Cause.fail(failed.cause)).pipe(
-					Effect.annotateLogs({
-						...positionFields(failed.cause, before),
-						...failureFields(failed.cause),
-					})
-				),
-				UnitDrain.Failed({
-					message: failureMessage(failed.cause),
-					steps: 0,
-					applied: 0,
-					skipped: 0,
+	const failed = (error: unknown, defect: boolean, committed: Counts) =>
+		Effect.as(
+			Effect.logError("projector step failed", defect ? Cause.die(error) : Cause.fail(error)).pipe(
+				Effect.annotateLogs({
+					...positionFields(error, before),
+					...failureFields(error),
+					...(defect ? { defect: true } : {}),
 				})
-			)
-		),
-		// A defect is this unit's too: effect's `withTransaction` dies when its
-		// ROLLBACK fails, as on a session the server has terminated. The other
-		// units go on.
-		Effect.catchDefect((defect) =>
-			Effect.as(
-				Effect.logError("projector step failed", Cause.die(defect)).pipe(
-					Effect.annotateLogs({
-						...positionFields(defect, before),
-						...failureFields(defect),
-						defect: true,
-					})
-				),
-				UnitDrain.Failed({ message: failureMessage(defect), steps: 0, applied: 0, skipped: 0 })
-			)
+			),
+			UnitDrain.Failed({ message: failureMessage(error), ...committed })
 		)
+	return loop(0, 0, 0, maxEvents).pipe(
+		Effect.catchTag("Stopped", (stopped) => failed(stopped.error, stopped.defect, stopped.counts)),
+		// A defect outside a step (the drain's own): which steps committed is not known here.
+		Effect.catchDefect((defect) => failed(defect, true, { steps: 0, applied: 0, skipped: 0 }))
 	)
 }
 
@@ -438,7 +510,10 @@ export const runAll = (
 /**
  * The unit's settle after its steps, when it ended at the head and time is
  * left. A settle that fails is the unit's failure (its steps stay committed;
- * the next run settles); one that finds the lock held leaves it to the holder.
+ * the next run settles). One that finds the lock held is `Busy` with the
+ * steps' counts (the holder settles), one that finds the row paused is
+ * `Paused`, one that finds the setup changed is `SetupMismatch`: none of them
+ * is reported `CaughtUp`.
  */
 const settleUnit = (
 	unit: CatchUpUnit<string>,
@@ -460,7 +535,12 @@ const settleUnit = (
 					)
 					return Option.match(settled, {
 						onNone: () => UnitDrain.OutOfTime(countsOf(outcome)),
-						onSome: () => outcome,
+						onSome: CatchUp.SettleOutcome.$match({
+							Settled: () => outcome,
+							Busy: () => UnitDrain.Busy(countsOf(outcome)),
+							Paused: () => UnitDrain.Paused(),
+							SetupMismatch: ({ detail }) => UnitDrain.SetupMismatch({ detail }),
+						}),
 					})
 				}).pipe(
 					Effect.catchTag("StepFailed", (failed) =>
@@ -483,9 +563,7 @@ const settleUnit = (
 		})
 	)
 
-const countsOf = (
-	outcome: UnitDrain
-): { readonly steps: number; readonly applied: number; readonly skipped: number } =>
+const countsOf = (outcome: UnitDrain): Counts =>
 	UnitDrain.$is("CaughtUp")(outcome)
 		? { steps: outcome.steps, applied: outcome.applied, skipped: outcome.skipped }
 		: { steps: 0, applied: 0, skipped: 0 }
@@ -524,20 +602,6 @@ export const appliedOf = (report: DrainReport): number =>
 			OutOfTime: (t) => n + t.applied,
 		})
 	)
-
-/** Steps, events applied and rows skipped by one unit in the run. */
-export const countsOfUnit = (
-	outcome: UnitDrain
-): { readonly steps: number; readonly applied: number; readonly skipped: number } =>
-	UnitDrain.$match(outcome, {
-		AtHead: () => ({ steps: 0, applied: 0, skipped: 0 }),
-		CaughtUp: ({ steps, applied, skipped }) => ({ steps, applied, skipped }),
-		Busy: ({ steps, applied, skipped }) => ({ steps, applied, skipped }),
-		Paused: () => ({ steps: 0, applied: 0, skipped: 0 }),
-		SetupMismatch: () => ({ steps: 0, applied: 0, skipped: 0 }),
-		Failed: ({ steps, applied, skipped }) => ({ steps, applied, skipped }),
-		OutOfTime: ({ steps, applied, skipped }) => ({ steps, applied, skipped }),
-	})
 
 // ============================================================================
 // Concerns: what a run's summary flags

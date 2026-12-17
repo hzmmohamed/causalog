@@ -462,7 +462,7 @@ const seenIds = (rows: ReadonlyArray<ProjectorTesting.JsonRow>) =>
 	Arr.map(rows, (r) => String(r["id"])).sort()
 
 describePg("#198: a declared step and a payload its handler cannot read", () => {
-	it.effect.fails(
+	it.effect(
 		"#198: a declared step skips a payload that does not decode, records it as PAYLOAD and advances",
 		() =>
 			Effect.scoped(
@@ -495,7 +495,7 @@ describePg("#198: a declared step and a payload its handler cannot read", () => 
 		60_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#198: two undecodable payloads among five, in different steps, are both skipped and recorded",
 		() =>
 			Effect.scoped(
