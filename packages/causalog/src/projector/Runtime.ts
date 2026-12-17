@@ -303,6 +303,51 @@ const isParseError = (u: unknown) => Schema.isSchemaError(u)
 /** A read in the handler (an ancestor's `fetch`) hit a stored row this build cannot decode. */
 const isStoredUndecodable = (u: unknown) => Predicate.isTagged(u, "StoredPayloadUndecodable")
 
+/**
+ * What a handler's failure on one event means: the one rule the tenure and
+ * the step share.
+ */
+export type HandlerFailure = Data.TaggedEnum<{
+	/**
+	 * The handler could not read what it needs: its payload (`PAYLOAD`) or a
+	 * stored row it fetched (`READ`). The event is recorded in
+	 * `projection_undecodable_events` and passed, the checkpoint advances.
+	 */
+	Skip: { readonly reason: "PAYLOAD" | "READ" }
+	/**
+	 * A connection, deadlock or serialization failure: not the event's. The
+	 * tenure dies (its runner restarts it); the step fails and is rerun.
+	 */
+	Transient: {}
+	/**
+	 * The event fails on its own. The tenure stops on it
+	 * (`ProjectorPoisonError`); the step fails and rolls back, and the drain
+	 * reports the unit `Failed`.
+	 */
+	Poison: {}
+}>
+export const HandlerFailure = Data.taggedEnum<HandlerFailure>()
+
+/** Classifies a handler's failure (its squashed cause) on one event. */
+export const classifyFailure = (cause: unknown): HandlerFailure =>
+	isTransientError(cause)
+		? HandlerFailure.Transient()
+		: isParseError(cause)
+			? HandlerFailure.Skip({ reason: "PAYLOAD" })
+			: isStoredUndecodable(cause)
+				? HandlerFailure.Skip({ reason: "READ" })
+				: HandlerFailure.Poison()
+
+/** The row recorded for an event whose handler could not read it (a {@link HandlerFailure} `Skip`). */
+const unreadableOf = (event: AnyEvent, reason: "PAYLOAD" | "READ", cause: unknown) =>
+	new UndecodableEvent({
+		sequenceNumber: sequenceOf(event),
+		eventId: event.id,
+		tag: event.tag,
+		reason,
+		detail: `its handler could not read what it needs: ${messageOf(cause)}`,
+	})
+
 /** What the lane takes, in sequence order: an event, or a row the store could not decode. */
 export type LaneItem = AnyEvent | UndecodableEvent
 
@@ -717,16 +762,10 @@ export const make = <const Id extends string = string>(
 					yield* undecodableTracker.note(undecodable, action)
 				}).pipe(Effect.catchTag("SqlError", Effect.die))
 
-			const isolated = (event: AnyEvent, cause: unknown) =>
-				isParseError(cause) || isStoredUndecodable(cause)
+			const isolated = (event: AnyEvent, cause: unknown, failure: HandlerFailure) =>
+				HandlerFailure.$is("Skip")(failure)
 					? skipUndecodable(
-							new UndecodableEvent({
-								sequenceNumber: sequenceOf(event),
-								eventId: event.id,
-								tag: event.tag,
-								reason: isParseError(cause) ? "PAYLOAD" : "READ",
-								detail: `its handler could not read what it needs: ${messageOf(cause)}`,
-							}),
+							unreadableOf(event, failure.reason, cause),
 							"handler skipped, checkpoint advanced past it"
 						)
 					: poison(event, cause)
@@ -736,8 +775,9 @@ export const make = <const Id extends string = string>(
 			): Effect.Effect<void, ProjectorLeaseLostError | ProjectorPoisonError, SqlClient.SqlClient> =>
 				attempt(events).pipe(
 					Effect.catchTag("BatchFailed", (failure) => {
-						if (isTransientError(failure.cause)) return Effect.die(failure.cause)
-						if (events.length === 1) return isolated(events[0], failure.cause)
+						const kind = classifyFailure(failure.cause)
+						if (HandlerFailure.$is("Transient")(kind)) return Effect.die(failure.cause)
+						if (events.length === 1) return isolated(events[0], failure.cause, kind)
 						const [left, right] = Arr.splitAt(events, Math.ceil(events.length / 2))
 						return Effect.andThen(
 							Arr.isReadonlyArrayNonEmpty(left) ? settle(left) : Effect.void,
@@ -1085,7 +1125,8 @@ export const make = <const Id extends string = string>(
 
 	/**
 	 * The step's apply (inline projections design §5.2): the batch path of a
-	 * tenure without its setup, epoch or bisection. Handlers compute intents
+	 * tenure without its setup, epoch or bisection; a handler's failure is
+	 * classified as the tenure's is ({@link classifyFailure}). Handlers compute intents
 	 * from the rows as they stand, the combined segments are emitted in the
 	 * step's transaction. A sequential handler's event comes first in its step
 	 * (`runsAlone`), so it sees what the steps before it committed.
@@ -1114,19 +1155,40 @@ export const make = <const Id extends string = string>(
 				const tables = tablesOf(yield* declaration)
 				const lookup = yield* Lookup.make(schema, tables)
 				const ctx: HandlerContext = { lookup, schema, sql }
-				const intents = yield* Effect.forEach(
+				// Each handler's outcome is captured, as the tenure's are, and
+				// classified by the same rule (`classifyFailure`): an event its
+				// handler cannot read is passed and recorded (the step records it
+				// in its transaction), any other failure fails the step with its
+				// cause as it was (a defect stays a defect).
+				const exits = yield* Effect.forEach(
 					events,
 					(event) =>
-						Option.match(Option.fromNullishOr(spec.handlers[event.tag]), {
-							onNone: () => Effect.succeed<ReadonlyArray<Intent>>([]),
-							onSome: (h) => Effect.provideService(h.run(event, ctx), EventStoreReader, store),
-						}),
+						Effect.exit(
+							Effect.suspend(() =>
+								Option.match(Option.fromNullishOr(spec.handlers[event.tag]), {
+									onNone: () => Effect.succeed<ReadonlyArray<Intent>>([]),
+									onSome: (h) => Effect.provideService(h.run(event, ctx), EventStoreReader, store),
+								})
+							)
+						),
 					{ concurrency: "unbounded" }
 				)
-				yield* Effect.forEach(combine(Arr.flatten(intents)), emitSegmentWith(tables, sql), {
+				const intents: Array<Intent> = []
+				const unreadable: Array<UndecodableEvent> = []
+				for (const [i, exit] of exits.entries()) {
+					if (Exit.isSuccess(exit)) {
+						intents.push(...exit.value)
+						continue
+					}
+					const cause = Cause.squash(exit.cause)
+					const kind = classifyFailure(cause)
+					if (!HandlerFailure.$is("Skip")(kind)) return yield* Effect.failCause(exit.cause)
+					unreadable.push(unreadableOf(events[i]!, kind.reason, cause))
+				}
+				yield* Effect.forEach(combine(intents), emitSegmentWith(tables, sql), {
 					discard: true,
 				})
-				return { applied: events.length, skipped: 0 }
+				return { applied: events.length - unreadable.length, skipped: 0, unreadable }
 			}),
 		onUndecodable: (undecodable) =>
 			Effect.andThen(

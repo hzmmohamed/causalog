@@ -23,8 +23,10 @@
  *    inside the transaction it left the target session idle in transaction
  *    for its length, which a server's `idle_in_transaction_session_timeout`
  *    ends by terminating the session (docs/history/incidents.md).
- * 5. The handlers apply them; a row the store cannot decode is recorded and
- *    passed (as the runtimes do).
+ * 5. The handlers apply them; a row the store cannot decode, and an event
+ *    whose handler could not read it (the builder's `Applied.unreadable`),
+ *    are recorded in `projection_undecodable_events` and passed (as the
+ *    runtimes do).
  * 6. The checkpoint advances with `GREATEST`, epoch untouched
  *    (`advanceCheckpointStep`), and waiters are notified (delivered on commit).
  * 7. After the commit, each applied event is one SLI sample against the
@@ -194,7 +196,7 @@ export interface CatchUpUnit<Id extends string = string> {
 	readonly name: string
 	readonly schema: string
 	readonly tags: ReadonlyArray<string>
-	/** The declared requirement, when the builder knows it (the old builders' is given by id: `withFreshness`). */
+	/** The declared requirement, when the builder knows it. */
 	readonly freshness: Option.Option<Freshness>
 	/** One bounded step, in a transaction of the provided `SqlClient` (the unit's target). */
 	readonly step: (
@@ -248,16 +250,16 @@ export const prefetchParents = (
 		})
 	})
 
-/** The unit with a declared requirement (the old builders', from the runner's table). */
-export const withFreshness = <Id extends string>(
-	unit: CatchUpUnit<Id>,
-	freshness: Freshness
-): CatchUpUnit<Id> => ({ ...unit, freshness: Option.some(freshness) })
-
 /** What a builder's handlers did with a run of events, in the step's transaction. */
 export interface Applied {
 	readonly applied: number
 	readonly skipped: number
+	/**
+	 * Events whose handler could not read them (a payload or a stored row it
+	 * fetched): the step records them with the store's undecodable rows and
+	 * counts them as skipped. Not counted in `applied`.
+	 */
+	readonly unreadable?: ReadonlyArray<UndecodableEvent>
 }
 
 export interface UnitSpec<Id extends string> {
@@ -526,9 +528,8 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 				onNone: () => Effect.map(read(state.checkpoint, upTo, Math.max(1, bound.maxEvents)), cut),
 			})
 			yield* setSearchPath
-			const undecodable = Arr.filter(taken.items, (i): i is UndecodableEvent => !isEvent(i))
+			const stored = Arr.filter(taken.items, (i): i is UndecodableEvent => !isEvent(i))
 			const events = Arr.filter(taken.items, isEvent)
-			yield* recordUndecodable(undecodable)
 			const applied: Applied = Arr.isReadonlyArrayNonEmpty(events)
 				? yield* spec.apply(events).pipe(
 						Effect.mapError(
@@ -544,6 +545,8 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 						)
 					)
 				: { applied: 0, skipped: 0 }
+			const undecodable = Arr.sort([...stored, ...(applied.unreadable ?? [])], bySequence)
+			yield* recordUndecodable(undecodable)
 			// The bound was hit: the next event is no younger than the last one read.
 			const oldestPending =
 				taken.complete < upTo
