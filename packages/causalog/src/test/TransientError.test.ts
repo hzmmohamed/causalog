@@ -75,6 +75,14 @@ describe("isTransientCause", () => {
 		).toEqual(Option.some("40P01"))
 		expect(transientCode(Cause.fail(new Error("Connection terminated")))).toEqual(Option.none())
 	})
+
+	it("names the socket code of a ConnectionError before its reason", () => {
+		// @effect/sql-pg wraps a lost socket in a ConnectionError; the log line names the socket's code.
+		const refused = (code: string) =>
+			new SqlError({ reason: new ConnectionError({ cause: pgError(code, "connect failed"), message: "connect failed" }) })
+		expect(transientCode(Cause.fail(refused("ECONNREFUSED")))).toEqual(Option.some("ECONNREFUSED"))
+		expect(transientCode(Cause.fail(refused("57P01")))).toEqual(Option.some("57P01"))
+	})
 })
 
 describe("retryTransient", () => {
