@@ -928,13 +928,45 @@ describePg("#198: what the drain reports", () => {
 	it.effect(
 		"#198: a handler that throws on an event it can read fails the unit and commits nothing past it",
 		() =>
-			Effect.gen(function* () {
-				const r = yield* drainFailing("fails_second", 3, 2, 3)
-				expect(r.outcome?._tag).toBe("Failed")
-				expect(r.checkpoint).toBeLessThan(r.positions[1]!)
-				expect(r.undecodable).toBe(0)
-				expect(r.applied).toEqual([1])
-			}).pipe(Effect.provide(ProjectorTesting.layer)),
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					const positions = yield* appendEach(store, [1, 2, 3])
+					yield* ProjectorTesting.withBuilt(failingOn("fails_second", 2), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* Effect.provide(unit.setup, store)
+							// A first step of one event applies the first.
+							const first = yield* Effect.provide(
+								Drain.run({
+									units: [unit],
+									to: positions[0]!,
+									budget: Duration.seconds(30),
+									concurrency: 1,
+									maxEvents: 1,
+								}),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(first.byUnit, unit.id))?._tag).toBe(
+								"CaughtUp"
+							)
+							expect(yield* appliedNs(h.schema)).toEqual([1])
+							// A second step of two then runs, and fails on the second event.
+							const second = yield* Effect.provide(
+								Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents: 2 }),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(second.byUnit, unit.id))?._tag).toBe(
+								"Failed"
+							)
+							const checkpoint = (yield* checkpointRow(h.schema, unit.id))?.checkpoint ?? 0
+							expect(checkpoint).toBeLessThan(positions[1]!)
+							expect(yield* undecodableRows(h.schema, unit.id)).toBe(0)
+							expect(yield* appliedNs(h.schema)).toEqual([1])
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
 		60_000
 	)
 })
