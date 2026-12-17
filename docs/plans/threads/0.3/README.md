@@ -151,7 +151,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 
 | PR | Status | PR link | Thread |
 |---|---|---|---|
-| PR150 | in progress | criteria [#397](https://github.com/hzmmohamed/causalog/pull/397) merged | factory |
+| PR150 | merged | [#399](https://github.com/hzmmohamed/causalog/pull/399) (criteria [#397](https://github.com/hzmmohamed/causalog/pull/397)) | factory |
 | PR151 | merged | [#396](https://github.com/hzmmohamed/causalog/pull/396) | factory |
 | PR152 | not started | | |
 | PR153 | not started | | |
