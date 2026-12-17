@@ -32,21 +32,42 @@
  * call, with the HTTP request's headers when the tools are served over HTTP
  * (`toMcp`) and no headers otherwise.
  *
- * Limits (the same Alchemy states): every caller is listed every exposed
- * tool (no per-caller tool listing), and a call runs without asking anyone
- * first (no approval prompt). Who may call what is `access` (later).
+ * Options ({@link ToolkitOptions}): `confirm` makes a command's tool plan
+ * and propose instead of run (`Proposals`; `confirm(api, id)` appends
+ * exactly the proposal's plan or nothing, DR-80, and is never a tool);
+ * `mode: "catalogue"` gives two tools, `find_operations` and
+ * `run_operation`, instead of one per operation. In catalogue mode a failure
+ * is the same tagged result, plus `UnknownOperation` for a name the `Api`
+ * does not expose.
+ *
+ * Limit (the same Alchemy states): every caller is listed every exposed
+ * tool (no per-caller tool listing). Who may call what is `access` (later).
  *
  * @module
  */
-import { Effect, Layer, Option, Schema as S, SchemaAST } from "effect"
+import { Cause, Clock, Context, Effect, Exit, Layer, Option, Predicate, Ref, Schema as S, SchemaAST } from "effect"
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import { Headers, HttpServerRequest } from "effect/http"
-import { PersistedStorageError } from "causalog"
+import {
+	AuthenticationUnavailable,
+	ChainExecutionError,
+	PersistedStorageError,
+	RequirementFailed,
+	Unauthenticated,
+} from "causalog"
 
-import { commandFailure, commandSuccess, queryDescription, querySuccess } from "./Rpc.js"
+import {
+	commandFailure,
+	commandSuccess,
+	ConflictRetryExhausted,
+	InvalidInput,
+	queryDescription,
+	querySuccess,
+} from "./Rpc.js"
 
 import type { Any, Requirements } from "./Api.js"
-import type { Cause } from "effect"
+import type { WireError } from "./Rpc.js"
+import type { Commands } from "causalog"
 import type { HttpRouter } from "effect/http"
 
 /** The tool names of an `Api`: its exposed commands and queries. */
@@ -54,6 +75,109 @@ export type ToolName<A extends Any> = A["exposed"]["commands"][number] | A["expo
 
 /** The tools of an `Api`, by name. */
 export type Tools<A extends Any> = { readonly [N in ToolName<A>]: Tool.Any }
+
+/**
+ * How an `Api` becomes tools (`toToolkit`, `toolkitHandlers`, `mcpTools`, `toMcp`).
+ *
+ * - `confirm`: the commands a person confirms before they run (`"all"`, or
+ *   their names). Their tools don't run: they plan (`CommandDefinition.plan`,
+ *   with the request's context) and answer a proposal kept by `Proposals`;
+ *   `confirm(api, id)` appends exactly that plan's events or nothing
+ *   (DR-80), and is never a tool, so a model can't confirm its own proposal.
+ * - `mode`: `"operations"` (one tool per exposed command and query, the
+ *   default) or `"catalogue"`: two tools whatever the `Api`'s size,
+ *   `find_operations` (search, with each operation's parameter schema) and
+ *   `run_operation` (by name, input as JSON text), so a model's tool list
+ *   and prompt cache stay the same as the `Api` grows.
+ */
+export interface ToolkitOptions {
+	readonly confirm?: "all" | ReadonlyArray<string>
+	readonly mode?: "operations" | "catalogue"
+}
+
+/** A proposal as `Proposals` keeps it: what a tool needing confirmation planned, nothing run. */
+export interface Proposal {
+	readonly id: string
+	readonly command: string
+	/** The command's encoded input, exactly what `confirm` runs. */
+	readonly input: unknown
+	/** What the run would append: `confirm` appends exactly these events, against `plan.at`, or nothing (DR-80). */
+	readonly plan: Commands.CommandPlan
+	/** Epoch milliseconds after which `confirm` refuses it. */
+	readonly expiresAt: number
+}
+
+/**
+ * `confirm` found no proposal: never made, used up (appended, or refused
+ * for good), being confirmed by another call, expired, or of a command the
+ * `Api` does not expose.
+ */
+export class ProposalNotFound extends S.TaggedError<ProposalNotFound>()("ProposalNotFound", { id: S.String }) {
+	override get message(): string {
+		return `No proposal ${this.id} to confirm: never made, used up, being confirmed, or expired.`
+	}
+}
+
+/** `run_operation` was given a name the `Api` does not expose (catalogue mode). */
+export class UnknownOperation extends S.TaggedError<UnknownOperation>()("UnknownOperation", { name: S.String }) {
+	override get message(): string {
+		return `No operation ${this.name}: call find_operations for the names you may run.`
+	}
+}
+
+/**
+ * Where proposals wait for a person (a port: memory here, a table or a KV
+ * store in an app). `take` hands a proposal out once, and never after it
+ * expired; `confirm` `put`s it back after a failure that does not use it up.
+ */
+export class Proposals extends Context.Service<
+	Proposals,
+	{
+		readonly put: (proposal: Proposal) => Effect.Effect<void>
+		readonly get: (id: string) => Effect.Effect<Option.Option<Proposal>>
+		readonly take: (id: string) => Effect.Effect<Option.Option<Proposal>>
+	}
+>()("@causalog/api/Ai/Proposals") {
+	/**
+	 * Proposals in memory, for one process (tests, a single server). Each
+	 * call first drops the expired ones, so a proposal nobody confirms is
+	 * kept no longer than {@link PROPOSAL_TTL_MILLIS}.
+	 */
+	static readonly layerMemory: Layer.Layer<Proposals> = Layer.effect(
+		Proposals,
+		Effect.gen(function* () {
+			const store = yield* Ref.make(new Map<string, Proposal>())
+			/** `f` over the map without its expired proposals, which it keeps. */
+			const live = <A>(f: (map: Map<string, Proposal>) => readonly [A, Map<string, Proposal>]) =>
+				Effect.flatMap(Clock.currentTimeMillis, (now) =>
+					Ref.modify(store, (map) =>
+						f(new Map([...map].filter(([, proposal]) => proposal.expiresAt > now)))
+					)
+				)
+			return Proposals.of({
+				put: (proposal) => live((map) => [undefined, map.set(proposal.id, proposal)]),
+				get: (id) => live((map) => [Option.fromUndefinedOr(map.get(id)), map]),
+				take: (id) =>
+					live((map) => {
+						const found = Option.fromUndefinedOr(map.get(id))
+						map.delete(id)
+						return [found, map]
+					}),
+			})
+		})
+	)
+}
+
+/** How long a proposal can be confirmed. */
+export const PROPOSAL_TTL_MILLIS = 30 * 60 * 1000
+
+const needsConfirmation = (options: ToolkitOptions | undefined, command: string): boolean =>
+	options?.confirm === "all" || (options?.confirm ?? []).includes(command)
+
+/** The proposal a tool answers instead of running its command. */
+const ProposalAnswer = S.Struct({
+	proposal: S.Struct({ id: S.String, command: S.String, expiresAt: S.Number, plan: S.Unknown }),
+})
 
 /** The `description` annotation of `schema`, or `fallback`. */
 const descriptionOf = (schema: S.Top, fallback: string): string =>
@@ -73,13 +197,16 @@ const parametersOf = (schema: S.Top): S.Top => {
 		: S.toEncoded(schema)
 }
 
-const toolsOf = (api: Any): ReadonlyArray<Tool.Any> => {
+const toolsOf = (api: Any, options?: ToolkitOptions): ReadonlyArray<Tool.Any> => {
 	const commands = api.exposed.commands.map((name) => {
 		const definition = api.model.commands[name]!
+		const confirmed = needsConfirmation(options, name)
 		return Tool.make(name, {
-			description: descriptionOf(definition.inputSchema, `Runs the command ${name}.`),
+			description: confirmed
+				? `${descriptionOf(definition.inputSchema, `Runs the command ${name}.`)}\n\nNeeds a person's confirmation: answers a proposal (what would be appended); nothing runs until they confirm it.`
+				: descriptionOf(definition.inputSchema, `Runs the command ${name}.`),
 			parameters: parametersOf(definition.inputSchema),
-			success: commandSuccess(definition),
+			success: confirmed ? ProposalAnswer : commandSuccess(definition),
 			failure: commandFailure,
 			failureMode: "return",
 		})
@@ -104,12 +231,24 @@ const toolsOf = (api: Any): ReadonlyArray<Tool.Any> => {
 	return [...commands, ...queries] as ReadonlyArray<Tool.Any>
 }
 
+/** The two tools of catalogue mode, by name. */
+export type CatalogueTools = Toolkit.ToolsByName<readonly [typeof FindOperations, typeof RunOperation]>
+
+/** The tools `toToolkit(api, options)` has: the catalogue's two in catalogue mode, one per operation otherwise. */
+export type ToolsOf<A extends Any, O extends ToolkitOptions> = O extends { readonly mode: "catalogue" }
+	? CatalogueTools
+	: Tools<A>
+
 /**
  * The `Api` as a `Toolkit`: one tool per exposed command and query, in the
- * order exposed. Its handlers are `toolkitHandlers(api)`.
+ * order exposed, or `find_operations` and `run_operation` in catalogue mode.
+ * Its handlers are `toolkitHandlers(api, options)`.
  */
-export const toToolkit = <A extends Any>(api: A): Toolkit.Toolkit<Tools<A>> =>
-	Toolkit.make(...toolsOf(api)) as never
+export const toToolkit = <A extends Any, O extends ToolkitOptions = {}>(
+	api: A,
+	options?: O
+): Toolkit.Toolkit<ToolsOf<A, O>> =>
+	Toolkit.make(...(options?.mode === "catalogue" ? catalogueTools : toolsOf(api, options))) as never
 
 /** The request's HTTP headers, when the call came over HTTP; none otherwise. */
 const requestHeaders: Effect.Effect<Headers.Headers> = Effect.map(
@@ -118,30 +257,230 @@ const requestHeaders: Effect.Effect<Headers.Headers> = Effect.map(
 )
 
 /**
- * The handlers of `toToolkit(api)`: each runs its procedure, with the
- * `Api`'s request-context middleware, against the services the `Api` needs.
+ * The handlers of `toToolkit(api, options)`: each runs its procedure, with
+ * the `Api`'s request-context middleware, against the services the `Api`
+ * needs.
  */
-export const toolkitHandlers = <A extends Any>(
-	api: A
-): Layer.Layer<Tool.HandlersFor<Tools<A>>, never, Requirements<A>> =>
-	(toToolkit(api) as unknown as Toolkit.Toolkit<Record<string, Tool.Any>>).toLayer(
-		Object.fromEntries(
-			Object.entries(api.procedures).map(([procedure, handler]) => [
-				procedure,
-				(payload: unknown) =>
-					Effect.flatMap(requestHeaders, (headers) => handler(payload, { procedure, headers, payload })),
-			])
-		) as never
+export const toolkitHandlers = <A extends Any, O extends ToolkitOptions = {}>(
+	api: A,
+	options?: O
+): Layer.Layer<Tool.HandlersFor<ToolsOf<A, O>>, never, Requirements<A> | ProposalsOf<O>> =>
+	(toToolkit(api, options) as unknown as Toolkit.Toolkit<Record<string, Tool.Any>>).toLayer(
+		(options?.mode === "catalogue"
+			? catalogueHandlers(api, options)
+			: Object.fromEntries(
+					Object.keys(api.procedures).map((procedure) => [
+						procedure,
+						(payload: unknown) => runOrPropose(api, options, procedure, payload),
+					])
+				)) as never
 	) as never
+
+/** `Proposals` when `O` asks for confirmation; nothing otherwise. */
+export type ProposalsOf<O extends ToolkitOptions> = O extends { readonly confirm: "all" | ReadonlyArray<string> }
+	? Proposals
+	: never
+
+/** A procedure run with the request's headers, or, for a command needing confirmation, its plan proposed. */
+const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: string, payload: unknown) =>
+	Effect.flatMap(requestHeaders, (headers) => {
+		const request = { procedure, headers, payload }
+		const planner = api.planners[procedure]
+		if (planner === undefined || !needsConfirmation(options, procedure)) {
+			return api.procedures[procedure]!(payload, request)
+		}
+		return Effect.gen(function* () {
+			const plan = (yield* planner(payload, request)) as Commands.CommandPlan
+			const proposals = yield* Proposals
+			const now = yield* Clock.currentTimeMillis
+			const proposal: Proposal = {
+				id: globalThis.crypto.randomUUID(),
+				command: procedure,
+				input: payload,
+				plan,
+				expiresAt: now + PROPOSAL_TTL_MILLIS,
+			}
+			yield* proposals.put(proposal)
+			// As JSON carries it, as catalogue mode answers it (the plan's `S.Unknown`).
+			return asJson({ proposal: { id: proposal.id, command: procedure, expiresAt: proposal.expiresAt, plan } })
+		})
+	})
+
+/** How `confirm` fails: no proposal to confirm, a plan that would not append as approved, or a run's refusal. */
+export type ConfirmError = ProposalNotFound | Commands.PlanChanged | WireError
+
+/**
+ * Whether a confirm that ended with `exit` used its proposal up: it appended
+ * it, or the plan can never append as approved, the store having moved
+ * under it (`PlanChanged` `"moved"`, or a requirement that no longer holds:
+ * requirements never read the actor, so only the store changes them). Any
+ * other failure leaves the proposal for another confirm until it expires:
+ * `PlanChanged` `"events"` (someone else confirmed, and the person who can
+ * may still), a refused credential, storage out of reach, a defect.
+ */
+const usesUp = (exit: Exit.Exit<unknown, unknown>): boolean =>
+	Exit.isSuccess(exit) ||
+	Option.match(Cause.findErrorOption(exit.cause), {
+		onNone: () => false,
+		onSome: (error) =>
+			Predicate.isTagged(error, "RequirementFailed") ||
+			(Predicate.isTagged(error, "PlanChanged") && (error as Commands.PlanChanged).reason === "moved"),
+	})
+
+/**
+ * Appends a proposal a person confirmed, exactly as proposed or not at all
+ * (DR-80). It takes the proposal from `Proposals` (unexpired, and not to
+ * another confirm meanwhile) and runs its plan (`CommandDefinition.runPlan`)
+ * with the request's context, through the `Api`'s middleware: the run must
+ * draft the plan's events field for field, as whoever confirms, and appends
+ * against `plan.at`. So a confirm whose actor would draft other events (the
+ * plan was made as someone else) or after the store moved under the plan's
+ * reads fails with `PlanChanged` and appends nothing.
+ *
+ * The proposal is used up when it appends, and when it never can (see the
+ * guide: `PlanChanged` `"moved"`, `RequirementFailed`); after any other
+ * failure it is put back and can be confirmed again until it expires.
+ *
+ * Not a tool: an app calls it from the person's own request (a button),
+ * never from a model. It succeeds with what the command's procedure answers.
+ */
+export const confirm = <A extends Any>(
+	api: A,
+	id: string,
+	request: { readonly headers?: Headers.Headers } = {}
+): Effect.Effect<unknown, ConfirmError, Requirements<A> | Proposals> =>
+	Effect.gen(function* () {
+		const proposals = yield* Proposals
+		const taken = yield* proposals.take(id)
+		if (Option.isNone(taken)) return yield* new ProposalNotFound({ id })
+		const proposal = taken.value
+		const runner = api.planRunners[proposal.command]
+		if (runner === undefined) return yield* new ProposalNotFound({ id })
+		return yield* runner(
+			{ input: proposal.input, plan: proposal.plan },
+			{ procedure: proposal.command, headers: request.headers ?? Headers.empty, payload: proposal.input }
+		).pipe(Effect.onExit((exit) => (usesUp(exit) ? Effect.void : proposals.put(proposal))))
+	}) as never
+
+// ── catalogue mode ───────────────────────────────────────────────────────────
+
+/** `find_operations`: what the `Api` exposes that matches a query. */
+export const FindOperations = Tool.make("find_operations", {
+	description:
+		"Searches the operations you may call: each one's name, kind (command or query), description and the JSON Schema of its input. Call it before run_operation.",
+	parameters: S.Struct({ query: S.String }),
+	success: S.Unknown,
+	failure: S.Never,
+	failureMode: "return",
+})
+	.annotate(Tool.Readonly, true)
+	.annotate(Tool.OpenWorld, false)
+
+/**
+ * How `run_operation` fails, as the per-operation tools do (the error
+ * catalogue's tags, encoded as tagged JSON), plus `UnknownOperation`.
+ */
+export const runOperationFailure: S.Union<
+	readonly [
+		typeof RequirementFailed,
+		typeof InvalidInput,
+		typeof ConflictRetryExhausted,
+		typeof ChainExecutionError,
+		typeof PersistedStorageError,
+		typeof Unauthenticated,
+		typeof AuthenticationUnavailable,
+		typeof UnknownOperation,
+	]
+> = S.Union([
+	RequirementFailed,
+	InvalidInput,
+	ConflictRetryExhausted,
+	ChainExecutionError,
+	PersistedStorageError,
+	Unauthenticated,
+	AuthenticationUnavailable,
+	UnknownOperation,
+])
+
+/** `run_operation`: one operation by name, its input as JSON text. */
+export const RunOperation = Tool.make("run_operation", {
+	description:
+		"Runs one operation find_operations listed, by name, with its input as JSON text matching that operation's schema. A command that needs a person's confirmation answers a proposal instead of running.",
+	parameters: S.Struct({ name: S.String, inputJson: S.String }),
+	success: S.Unknown,
+	failure: runOperationFailure,
+	failureMode: "return",
+}).annotate(Tool.OpenWorld, false)
+
+const catalogueTools: ReadonlyArray<Tool.Any> = [FindOperations, RunOperation]
+
+/** As JSON carries it (an `undefined` field dropped): what an `S.Unknown` result must be to encode. */
+const asJson = (value: unknown): unknown => (value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown))
+
+/** How many operations `find_operations` answers at most. */
+export const FIND_LIMIT = 8
+
+const wordsOf = (text: string): ReadonlyArray<string> =>
+	text
+		.replace(/([a-z])([A-Z])/g, "$1 $2")
+		.toLowerCase()
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((word) => word.length > 1)
+
+const catalogueHandlers = (api: Any, options: ToolkitOptions | undefined) => {
+	const operations = toolsOf(api, options).map((tool) => ({
+		name: tool.name,
+		kind: api.exposed.commands.includes(tool.name) ? ("command" as const) : ("query" as const),
+		description: tool.description ?? "",
+		input: Tool.getJsonSchema(tool),
+	}))
+	return {
+		find_operations: ({ query }: { readonly query: string }) =>
+			Effect.sync(() => {
+				const wanted = wordsOf(query)
+				return operations
+					.map((operation) => {
+						const words = wordsOf(`${operation.name} ${operation.description}`)
+						return { operation, score: wanted.filter((word) => words.includes(word)).length }
+					})
+					.filter(({ score }) => score > 0 || wanted.length === 0)
+					.sort((a, b) => b.score - a.score)
+					.slice(0, FIND_LIMIT)
+					.map(({ operation }) => asJson(operation))
+			}),
+		run_operation: ({ name, inputJson }: { readonly name: string; readonly inputJson: string }) =>
+			Effect.gen(function* () {
+				if (!Object.hasOwn(api.procedures, name)) return yield* new UnknownOperation({ name })
+				const input = yield* Effect.try({
+					try: () => (inputJson.trim() === "" ? {} : (JSON.parse(inputJson) as unknown)),
+					catch: () => new InvalidInput({ message: "inputJson is not JSON." }),
+				})
+				const query = api.model.queries.find((candidate) => candidate.name === name)
+				// A query's handler takes its decoded parameters (the per-operation tool's own decode).
+				const payload =
+					query === undefined
+						? input
+						: yield* S.decodeUnknownEffect(query.params as S.Codec<unknown, unknown>)(input).pipe(
+								Effect.mapError((error) => new InvalidInput({ message: String(error) }))
+							)
+				// A failure is one of `runOperationFailure`'s tags, which the tool encodes.
+				return asJson(yield* runOrPropose(api, options, name, payload))
+			}),
+	}
+}
+
 
 /**
  * The `Api`'s tools registered on the `McpServer`, their handlers included:
  * what `McpServer.layerStdio`, `McpServer.layerHttp` or `McpTest.makeClient`
  * take as `registrations`.
  */
-export const mcpTools = <A extends Any>(api: A): Layer.Layer<never, never, McpServer.McpServer | Requirements<A>> =>
-	McpServer.toolkit(toToolkit(api) as unknown as Toolkit.Toolkit<Record<string, Tool.Any>>).pipe(
-		Layer.provide(toolkitHandlers(api) as unknown as Layer.Layer<never>)
+export const mcpTools = <A extends Any, O extends ToolkitOptions = {}>(
+	api: A,
+	options?: O
+): Layer.Layer<never, never, McpServer.McpServer | Requirements<A> | ProposalsOf<O>> =>
+	McpServer.toolkit(toToolkit(api, options) as unknown as Toolkit.Toolkit<Record<string, Tool.Any>>).pipe(
+		Layer.provide(toolkitHandlers(api, options) as unknown as Layer.Layer<never>)
 	) as never
 
 /** Where `toMcp` serves the tools unless told otherwise. */
@@ -169,6 +508,8 @@ export interface McpOptions {
 	readonly protocols?: readonly [McpProtocol.ProtocolAdapter, ...Array<McpProtocol.ProtocolAdapter>]
 	/** Browser origins allowed to call (none unless given); a request without `Origin` is always accepted. */
 	readonly allowedOrigins?: ReadonlyArray<string>
+	/** Confirmation and catalogue mode ({@link ToolkitOptions}). */
+	readonly tools?: ToolkitOptions
 }
 
 /**
@@ -177,10 +518,14 @@ export interface McpOptions {
  * the same app. The host binds the server and authenticates requests; the
  * request-context middleware sees each request's HTTP headers.
  */
-export const toMcp = <A extends Any>(
+export const toMcp = <A extends Any, O extends McpOptions = {}>(
 	api: A,
-	options?: McpOptions
-): Layer.Layer<never, Cause.IllegalArgumentError, HttpRouter.HttpRouter | Requirements<A>> =>
+	options?: O
+): Layer.Layer<
+	never,
+	Cause.IllegalArgumentError,
+	HttpRouter.HttpRouter | Requirements<A> | ProposalsOf<NonNullable<O["tools"]>>
+> =>
 	McpServer.layerHttp({
 		name: options?.name ?? api.model.name,
 		version: options?.version ?? "0.0.0",
@@ -188,5 +533,5 @@ export const toMcp = <A extends Any>(
 		...(options?.allowedOrigins === undefined ? {} : { allowedOrigins: options.allowedOrigins }),
 		path: options?.path ?? defaultMcpPath,
 		protocols: options?.protocols ?? defaultMcpProtocols,
-		registrations: mcpTools(api) as Layer.Layer<never>,
+		registrations: mcpTools(api, options?.tools) as Layer.Layer<never>,
 	}) as never

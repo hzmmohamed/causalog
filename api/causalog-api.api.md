@@ -42,3 +42,5 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 |---|---|---|---|
 | `ConflictRetryExhausted` | `S.TaggedError` | `src/Rpc.ts` | `.` |
 | `InvalidInput` | `S.TaggedError` | `src/Rpc.ts` | `.` |
+| `ProposalNotFound` | `S.TaggedError` | `src/Ai.ts` | `.` |
+| `UnknownOperation` | `S.TaggedError` | `src/Ai.ts` | `.` |

@@ -44,6 +44,39 @@ events.onmessage = (event) => render(JSON.parse(event.data).value)
 From a terminal or a script, the [`causalog` command](./cli) does the same: `causalog run LoanBook --input …`,
 `causalog watch LoansOfMember --params …`.
 
+## Agents: confirmation and a catalogue
+
+An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpTools`, `Ai.toMcp`). Two options shape them:
+
+- `confirm` (`"all"`, or command names): those commands' tools don't run. They plan the command
+  (`Commands.plan`: decode, requirements and handler, as a run does, then the events it *would* append, nothing
+  appended) and answer a proposal, kept by the `Ai.Proposals` port (`Ai.Proposals.layerMemory`, or your own).
+  A plan's events carry their payloads encoded, and a backlink to an earlier event of the same plan as
+  `{ ref: "<name>" }`; its `reply` is encoded with the command's reply schema.
+  `Ai.confirm(api, id, { headers })` appends **exactly the plan's events, or nothing** (DR-80): it runs the
+  command again as whoever confirms and appends only when that run drafts the same events, against the
+  position the plan read at. A plan made as someone else, or one an event stored since has overtaken, is
+  refused with `PlanChanged` (`reason: "events"` or `"moved"`); a requirement that no longer holds refuses as a
+  run does. `confirm` is not a tool, so an agent can't confirm its own proposal: call it from the person's own
+  request (their button).
+- `mode: "catalogue"`: two tools whatever the `Api`'s size, `find_operations` (each operation's name,
+  description and input schema) and `run_operation` (by name, input as JSON text), so the tool list and a
+  model's prompt cache don't change as the model grows. `confirm` applies to it too, and a failure is the same
+  tagged result as a per-operation tool's (`RequirementFailed`, `InvalidInput`, …), plus `UnknownOperation` for a
+  name the `Api` does not expose.
+
+A proposal lasts 30 minutes (`Ai.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one
+refused for good (`PlanChanged` `"moved"`, `RequirementFailed`): ask the agent again. After any other failure
+(`PlanChanged` `"events"`, a refused credential, storage out of reach) the proposal is kept, and the right person
+can confirm it again until it expires. Two confirms never run one proposal: the second gets `ProposalNotFound`.
+
+```ts
+const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue" }) // needs Ai.Proposals
+// the agent: run_operation LoanBook → { proposal: { id, plan: { events: [{ tag: "BookLoaned", … }] } } }
+// the person, from their own request:
+yield* Ai.confirm(api, proposalId, { headers }) // fails with Ai.ConfirmError: ProposalNotFound, PlanChanged, …
+```
+
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.
 
 Next: [deploying](./deploying).

@@ -10,21 +10,30 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-67 tags.
+79 tags.
 
 ## definition
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
 | `DifferentialMismatch` | defect | no | yes | 500 | internal-error | — | A store under the differential test (`@causalog/testing`) refused a history the memory store took, held other events than the memory store, or read an event before its parent. | `src/differential.ts` (`.`) |
+| `Diverged` | defect | no | yes | 500 | internal-error | — | The replica law (`@causalog/testing/laws`): after a schedule, healed and quiesced, the replicas differ. | `src/laws/Replicas.ts` (`./laws`) |
 | `EventStoreSchemaPendingError` | expected | yes | yes | 503 | tool-error | — | A store opened with `migrate: false` found its layout missing or older than its code's, and no owner migrated it in time. | `src/StoreErrors.ts` (`./store`) |
 | `GateFailed` | defect | no | yes | 500 | internal-error | — | The deploy gate (`@causalog/alchemy`'s `Graph.gate`) refused a deploy: a locked rule deleted, weakened or downgraded, a domain-lint finding the baseline does not accept, or a registry that cannot read what the deployed one wrote. | `src/Gate.ts` (`.`) |
 | `JsonLogicError` | expected | no | yes | 400 | tool-error | — | A payload predicate uses an operator or a shape outside the SQL compilers' set, or a field its payload schema does not declare (`json-logic-effect`; raised when the filter is built or compiled). | `src/errors.ts` (`.`) |
+| `MergeContradiction` | defect | no | yes | 500 | internal-error | — | The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations. | `src/laws/Replicas.ts` (`./laws`) |
+| `ModelInvalid` | defect | no | yes | 500 | internal-error | — | `Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check. | `src/Model.ts` (`.`) |
+| `OrderDependence` | defect | no | yes | 500 | internal-error | — | The order law: a query fold's answer depends on the order events arrive in; the report names the swap. | `src/laws/OrderIndependence.ts` (`./laws`) |
 | `RewriteEventMismatch` | expected | no | yes | 409 | tool-error | — | `Rewrite.verify`: the rewritten store misses an event of the plan, holds one the plan does not, or holds one whose content does not hash to its id. | `src/Rewrite.ts` (`.`) |
 | `RewriteQueryDiffers` | expected | no | yes | 409 | tool-error | — | `Rewrite.verify`: a query's answer over the rewritten store differs from its answer over the original mapped through the id map (the query reads what the rewrite changed). | `src/Rewrite.ts` (`.`) |
 | `RewriteTargetNotEmpty` | expected | no | yes | 409 | tool-error | — | `Rewrite.apply` was given a store that already holds events; a rewrite is applied to an empty copy. | `src/Rewrite.ts` (`.`) |
 | `RewriteTransformInvalid` | expected | no | yes | 400 | tool-error | — | A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form. | `src/Rewrite.ts` (`.`) |
+| `RuleBroken` | defect | no | yes | 500 | internal-error | — | The rule law: a rule broken, or a sometimes rule never reached; the report names the shortest history. | `src/laws/Rules.ts` (`./laws`) |
+| `StoreLawViolation` | defect | no | yes | 500 | internal-error | — | A store under the store laws (`@causalog/testing/laws`) broke one: which law, the arrival order, and what differed. | `src/laws/StoreLaws.ts` (`./laws`) |
 | `StoreLayoutTooNew` | defect | no | yes | 500 | internal-error | — | The store's recorded layout is newer than this build knows: a newer build migrated it. | `src/Migrations.ts` (`./store`) |
+| `StoryFailed` | defect | no | yes | 500 | internal-error | — | A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end. | `src/Story.ts` (`.`) |
+| `UnpinnedFilter` | defect | no | yes | 500 | internal-error | — | The rule law's lint: a command reads a rule's sources without pinning them, so no history was generated. | `src/laws/Rules.ts` (`./laws`) |
+| `VerifyFailed` | defect | no | yes | 500 | internal-error | — | `Verify.model` (`@causalog/testing`) found a line of its report that fails. | `src/Verify.ts` (`.`) |
 
 ## append
 
@@ -60,6 +69,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `ActorBacklinkMismatch` | defect | no | yes | 500 | internal-error | — | An actor backlink of a handler's chain is not the running actor's principal: the handler set it (the pipeline fills it), or the actor has no principal of its kind and the backlink is required (I05). | `src/CommandBuilder.ts` (`.`) |
 | `ChainExecutionError` | expected | no | yes | 400 | tool-error | — | A chain node's payload failed to decode or encode, so the chain could not be executed. | `src/DraftEventChain.ts` (`.`) |
 | `ConflictRetryExhausted` | expected | yes | yes | 409 | tool-error | — | A command's append conflicted with a concurrent one more often than its retries allow (the public name of `OptimisticLockError`). | `src/Rpc.ts` (`.`) |
+| `PlanChanged` | expected | no | yes | 409 | tool-error | — | `runPlan` / `Ai.confirm` refused a plan (DR-80): run now, the command drafts other events than the plan approved (`reason: "events"`, e.g. another actor), or an event the plan's pinned reads match was stored after its position (`"moved"`: plan again). Nothing was appended. | `src/Commands.ts` (`.`) |
 | `RequirementFailed` | expected | no | yes | 409 | tool-error | — | The command's requirements refused it; `violations` lists each failed requirement. | `src/CommandBuilder.ts` (`.`) |
 | `UndeclaredEventEmitted` | defect | no | yes | 500 | internal-error | — | A handler's chain holds a tag its command does not declare in `emits`. | `src/CommandBuilder.ts` (`.`) |
 
@@ -117,4 +127,6 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 |---|---|---|---|---|---|---|---|---|
 | `AuthenticationUnavailable` | expected | yes | yes | 503 | tool-error | — | The identity provider could not be reached, so the credential was not judged (I03): repeat later. | `src/Authentication.ts` (`.`) |
 | `InvalidInput` | expected | no | yes | 400 | tool-error | — | The input of an exposed command did not decode with its schema; nothing was read or appended. | `src/Rpc.ts` (`.`) |
+| `ProposalNotFound` | expected | no | yes | 404 | tool-error | — | `Ai.confirm` found no proposal of that id: never made, used up (appended, or refused for good), being confirmed by another call, expired, or of a command the `Api` does not expose. | `src/Ai.ts` (`.`) |
 | `Unauthenticated` | expected | no | yes | 401 | tool-error | — | The request's credential is missing, malformed, expired or unknown (I03; deliberately without detail): sign in again. | `src/Authentication.ts` (`.`) |
+| `UnknownOperation` | expected | no | yes | 404 | tool-error | — | `run_operation` (an `Ai` toolkit in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names. | `src/Ai.ts` (`.`) |

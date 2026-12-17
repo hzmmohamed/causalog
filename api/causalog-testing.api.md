@@ -72,3 +72,11 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | Name | Extends | Source | Entry points |
 |---|---|---|---|
 | `DifferentialMismatch` | `Data.TaggedError` | `src/differential.ts` | `.` |
+| `Diverged` | `Data.TaggedError` | `src/laws/Replicas.ts` | `./laws` |
+| `MergeContradiction` | `Data.TaggedError` | `src/laws/Replicas.ts` | `./laws` |
+| `OrderDependence` | `Data.TaggedError` | `src/laws/OrderIndependence.ts` | `./laws` |
+| `RuleBroken` | `Data.TaggedError` | `src/laws/Rules.ts` | `./laws` |
+| `StoreLawViolation` | `Data.TaggedError` | `src/laws/StoreLaws.ts` | `./laws` |
+| `StoryFailed` | `Data.TaggedError` | `src/Story.ts` | `.` |
+| `UnpinnedFilter` | `Data.TaggedError` | `src/laws/Rules.ts` | `./laws` |
+| `VerifyFailed` | `Data.TaggedError` | `src/Verify.ts` | `.` |
