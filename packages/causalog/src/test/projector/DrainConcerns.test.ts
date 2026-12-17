@@ -1,7 +1,8 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Option } from "effect"
+import { Duration, Effect, HashMap, Option, Schema as S } from "effect"
 import * as Arr from "effect/Array"
 
+import * as Drain from "../../projector/Drain.js"
 import { Concern, concernsOf, UnitDrain } from "../../projector/Drain.js"
 import type { UnitReading } from "../../projector/Drain.js"
 
@@ -94,4 +95,38 @@ describe("concernsOf", () => {
 			).toHaveLength(1)
 		})
 	)
+})
+
+describe("#198: the drain's report", () => {
+	it.fails("#198: a drain report round-trips through Drain.Report as JSON", () => {
+		const report: Drain.DrainReport = {
+			head: 90,
+			byUnit: HashMap.make(
+				["at_head", UnitDrain.AtHead({ checkpoint: 90 })],
+				["caught_up", UnitDrain.CaughtUp({ checkpoint: 90, steps: 2, applied: 3, skipped: 1 })],
+				["busy", UnitDrain.Busy({ steps: 4, applied: 5, skipped: 6 })],
+				["paused", UnitDrain.Paused()],
+				["mismatch", UnitDrain.SetupMismatch({ detail: "changed" })],
+				["failed", UnitDrain.Failed({ message: "boom", steps: 7, applied: 8, skipped: 9 })],
+				["out_of_time", UnitDrain.OutOfTime({ steps: 10, applied: 11, skipped: 12 })]
+			),
+			before: HashMap.make(
+				["at_head", Option.some(90)],
+				["caught_up", Option.some(40)],
+				["busy", Option.none()],
+				["paused", Option.some(20)],
+				["mismatch", Option.none()],
+				["failed", Option.some(30)],
+				["out_of_time", Option.some(50)]
+			),
+			elapsed: Duration.millis(1_234),
+		}
+		// @ts-expect-error #198: not built yet
+		const encoded = S.encodeSync(Drain.Report)(report)
+		const json = JSON.stringify(encoded)
+		expect(typeof json).toBe("string")
+		// @ts-expect-error #198: not built yet
+		const decoded = S.decodeUnknownSync(Drain.Report)(JSON.parse(json))
+		expect(decoded).toEqual(report)
+	})
 })

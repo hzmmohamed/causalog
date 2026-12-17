@@ -28,6 +28,7 @@ import {
 	Effect,
 	Exit,
 	Fiber,
+	HashMap,
 	Layer,
 	Option,
 	Predicate,
@@ -50,6 +51,7 @@ import { makeLineageEventFilter } from "../../../../causalog/src/LineageEventFil
 import { RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
+import * as Drain from "../../../../causalog/src/projector/Drain.js"
 import { stamp, upsert } from "../../../../causalog/src/projector/Intent.js"
 import type { AnyEvent } from "../../../../causalog/src/projector/Lookup.js"
 import type { RuntimeSpec } from "../../../../causalog/src/projector/Runtime.js"
@@ -393,6 +395,141 @@ describePg("unreadable stored rows", () => {
 						expect([summary.total, summary.byTag]).toEqual([1, { Note: 1 }])
 					})
 				)
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+})
+
+// ============================================================================
+// #198: a declared step skips a payload its handler cannot read
+// ============================================================================
+
+/** Payloads the store decodes: `n` any number. */
+const counting = Registry.define({
+	C: { Counted: { payload: { n: S.Number }, oneFactPer: ["n"] } },
+})
+
+/** What the handler reads: a positive `n`. A negative one fails its schema (a `SchemaError`). */
+const positive = S.Struct({ n: S.Number.check(S.isGreaterThan(0)) })
+
+const strict = (id: string): Omit<RuntimeSpec, "schema"> => ({
+	id,
+	name: `Strict ${id}`,
+	registry: counting,
+	declaration: [
+		Declaration.table(
+			"seen",
+			ddl`CREATE TABLE seen (id TEXT PRIMARY KEY, n INTEGER NOT NULL)`,
+			{ lww: ["row"] }
+		),
+	],
+	handlers: {
+		Counted: {
+			run: (e) =>
+				Effect.map(S.decodeUnknownEffect(positive)(e.payload), (p) => [
+					upsert("seen", { id: e.id }, { n: p.n }, stamp(e), { insert: {} }),
+				]),
+		},
+	},
+})
+
+/** Appends one `Counted` per `n`, in order: each event's id and position. */
+const appendCounted = (store: StoreContext, ns: ReadonlyArray<number>) =>
+	Effect.forEach(ns, (n) =>
+		Effect.provide(
+			Effect.gen(function* () {
+				const result = yield* Effect.flatMap(EventStore, (s) =>
+					s.append(DraftEventChain.create(counting).add("e", { tag: "Counted", payload: { n }, backlinks: {} }))
+				)
+				const position = yield* Effect.flatMap(Sequenced, (s) => s.head.current)
+				return { id: (result.ids as { readonly e: string }).e, position }
+			}),
+			store
+		)
+	)
+
+/** The recorded skips, oldest first. */
+const recordedInOrder = (schema: string, projectorId: string) =>
+	Effect.map(Undecodable.list(schema, projectorId), (rows) =>
+		Arr.map(Arr.reverse(rows), (r) => ({
+			eventId: r.eventId,
+			sequenceNumber: r.sequenceNumber,
+			reason: r.reason,
+		}))
+	)
+
+const seenIds = (rows: ReadonlyArray<ProjectorTesting.JsonRow>) =>
+	Arr.map(rows, (r) => String(r["id"])).sort()
+
+describePg("#198: a declared step and a payload its handler cannot read", () => {
+	it.effect.fails(
+		"#198: a declared step skips a payload that does not decode, records it as PAYLOAD and advances",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(counting)
+					const events = yield* appendCounted(store, [1, -2, 3])
+					const [first, second, third] = [events[0]!, events[1]!, events[2]!]
+					yield* ProjectorTesting.withStore(strict("strict_one"), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* h.withStore(unit.setup)
+							const report = yield* h.withStore(
+								Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1 })
+							)
+							expect(Option.getOrUndefined(HashMap.get(report.byUnit, unit.id))).toMatchObject({
+								_tag: "CaughtUp",
+								checkpoint: third.position,
+								applied: 2,
+								skipped: 1,
+							})
+							expect(report.head).toBe(third.position)
+							expect(yield* recordedInOrder(h.schema, unit.id)).toEqual([
+								{ eventId: second.id, sequenceNumber: second.position, reason: "PAYLOAD" },
+							])
+							expect(seenIds(yield* h.rows("seen"))).toEqual([first.id, third.id].sort())
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect.fails(
+		"#198: two undecodable payloads among five, in different steps, are both skipped and recorded",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(counting)
+					const events = yield* appendCounted(store, [-1, 2, 3, 4, -5])
+					const at = (i: number) => events[i]!
+					const head = at(4).position
+					yield* ProjectorTesting.withStore(strict("strict_two"), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* h.withStore(unit.setup)
+							const report = yield* h.withStore(
+								Drain.run({
+									units: [unit],
+									budget: Duration.seconds(30),
+									concurrency: 1,
+									maxEvents: 2,
+								})
+							)
+							expect(Option.getOrUndefined(HashMap.get(report.byUnit, unit.id))).toMatchObject({
+								_tag: "CaughtUp",
+								checkpoint: head,
+								applied: 3,
+								skipped: 2,
+							})
+							expect(yield* recordedInOrder(h.schema, unit.id)).toEqual([
+								{ eventId: at(0).id, sequenceNumber: at(0).position, reason: "PAYLOAD" },
+								{ eventId: at(4).id, sequenceNumber: at(4).position, reason: "PAYLOAD" },
+							])
+							expect(yield* h.checkpoint).toBe(head)
+						})
+					)
+				})
 			).pipe(Effect.provide(ProjectorTesting.layer)),
 		60_000
 	)
