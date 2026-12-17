@@ -294,10 +294,12 @@ describe("causalog CLI", () => {
 				// @ts-expect-error #206: not built yet
 				const listed = yield* cli(["inspect", fixtureModule, "LoansOf", "--params", JSON.stringify({ book })], { store: Layer.succeed(EventStore, store) })
 				expect(listed.code).toBe(0)
+				// An event is listed when one line holds both its id and its tag (other lines may name ids: parameters, backlinks).
 				const lines = listed.out.split("\n")
-				for (const event of folded) expect(lines.some((line) => line.includes(event.id) && line.includes(event.tag))).toBe(true)
+				const isListed = (event: { readonly id: string; readonly tag: string }) =>
+					lines.some((line) => line.includes(event.id) && line.includes(event.tag))
 				const foldedIds = new Set<string>(folded.map((event) => event.id))
-				for (const event of everyEvent) expect(listed.out.includes(event.id)).toBe(foldedIds.has(event.id))
+				for (const event of everyEvent) expect(isListed(event)).toBe(foldedIds.has(event.id))
 				sets.push([...foldedIds].sort())
 			}
 			expect(sets[0]).not.toEqual(sets[1])
