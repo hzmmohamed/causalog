@@ -8,7 +8,6 @@ import { Effect, Schema as S } from "effect"
 
 import * as Actor from "../Actor.js"
 import * as Commands from "../Commands.js"
-import { PlanChanged } from "../CommandBuilder.js"
 import type { CommandDomainError, CommandInfrastructureError, RequirementFailed } from "../CommandBuilder.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
@@ -248,7 +247,7 @@ describe("Commands.runPlan (DR-80)", () => {
 			const refused = yield* Effect.flip(
 				Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ name: "Ada" })))
 			)
-			expect(refused).toBeInstanceOf(PlanChanged)
+			expect(refused).toBeInstanceOf(Commands.PlanChanged)
 			expect(refused).toMatchObject({ _tag: "PlanChanged", command: "Join", reason: "events" })
 			expect(yield* members).toBe(0)
 

@@ -52,8 +52,7 @@ import {
 import type {
 	CommandDefinition,
 	CommandName,
-	CommandPlan,
-	PlanChanged,
+	Commands,
 	CommandSuccess,
 	ErrorsOf,
 	EventStore,
@@ -393,14 +392,14 @@ export const planHandler =
  */
 export const planRunHandler =
 	(definition: AnyCommandDefinition) =>
-	(payload: unknown): Effect.Effect<unknown, WireError | PlanChanged, EventStore> => {
-		const { input, plan } = payload as { readonly input: unknown; readonly plan: CommandPlan }
+	(payload: unknown): Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore> => {
+		const { input, plan } = payload as { readonly input: unknown; readonly plan: Commands.CommandPlan }
 		return definition.runPlan(input, plan).pipe(
 			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
-					onFailure: (error): Effect.Effect<never, WireError | PlanChanged> => {
+					onFailure: (error): Effect.Effect<never, WireError | Commands.PlanChanged> => {
 						switch (error._tag) {
 							case "RequirementFailed":
 							case "PlanChanged":
@@ -414,7 +413,7 @@ export const planRunHandler =
 				})
 			),
 			withoutDefectDetail
-		) as Effect.Effect<unknown, WireError | PlanChanged, EventStore>
+		) as Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore>
 	}
 
 /** Answers a query for its procedure. */

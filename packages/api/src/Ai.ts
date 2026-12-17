@@ -67,7 +67,7 @@ import {
 
 import type { Any, Requirements } from "./Api.js"
 import type { WireError } from "./Rpc.js"
-import type { CommandPlan, PlanChanged } from "causalog"
+import type { Commands } from "causalog"
 import type { HttpRouter } from "effect/http"
 
 /** The tool names of an `Api`: its exposed commands and queries. */
@@ -102,7 +102,7 @@ export interface Proposal {
 	/** The command's encoded input, exactly what `confirm` runs. */
 	readonly input: unknown
 	/** What the run would append: `confirm` appends exactly these events, against `plan.at`, or nothing (DR-80). */
-	readonly plan: CommandPlan
+	readonly plan: Commands.CommandPlan
 	/** Epoch milliseconds after which `confirm` refuses it. */
 	readonly expiresAt: number
 }
@@ -290,7 +290,7 @@ const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: 
 			return api.procedures[procedure]!(payload, request)
 		}
 		return Effect.gen(function* () {
-			const plan = (yield* planner(payload, request)) as CommandPlan
+			const plan = (yield* planner(payload, request)) as Commands.CommandPlan
 			const proposals = yield* Proposals
 			const now = yield* Clock.currentTimeMillis
 			const proposal: Proposal = {
@@ -307,7 +307,7 @@ const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: 
 	})
 
 /** How `confirm` fails: no proposal to confirm, a plan that would not append as approved, or a run's refusal. */
-export type ConfirmError = ProposalNotFound | PlanChanged | WireError
+export type ConfirmError = ProposalNotFound | Commands.PlanChanged | WireError
 
 /**
  * Whether a confirm that ended with `exit` used its proposal up: it appended
@@ -324,7 +324,7 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>): boolean =>
 		onNone: () => false,
 		onSome: (error) =>
 			Predicate.isTagged(error, "RequirementFailed") ||
-			(Predicate.isTagged(error, "PlanChanged") && (error as PlanChanged).reason === "moved"),
+			(Predicate.isTagged(error, "PlanChanged") && (error as Commands.PlanChanged).reason === "moved"),
 	})
 
 /**

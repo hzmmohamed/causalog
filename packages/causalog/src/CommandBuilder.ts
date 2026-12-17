@@ -15,6 +15,7 @@ import { Stream } from "effect"
 
 import * as Actor from "./Actor.js"
 import { readContext } from "./ContextReads.js"
+import { PlanChanged } from "./Commands.js"
 import { DraftEventChain, isNodeRef } from "./DraftEventChain.js"
 import { drawCommandSeed } from "./EventHash.js"
 import { actorPrincipalsOf, identityOf, isWriteOptionalBacklink } from "./EventRegistry.js"
@@ -300,26 +301,6 @@ export interface CommandPlan {
 	readonly at?: Position
 	/** The handler's reply, encoded with the command's `reply` schema, when it declares one. */
 	readonly reply?: unknown
-}
-
-/**
- * `runPlan` refused a plan (DR-80): appending now would not append exactly
- * the events approved. `reason` says why: `"events"`, the run drafted other
- * events than the plan's (another actor, another input, a handler that
- * reads what changed); `"moved"`, an event one of the plan's pinned reads
- * matches was stored after the plan's position (or that position is not
- * this store's). Nothing was appended. A moved store never un-moves: plan
- * again.
- */
-export class PlanChanged extends S.TaggedError<PlanChanged>()("PlanChanged", {
-	command: S.String,
-	reason: S.Literals(["events", "moved"]),
-}) {
-	override get message(): string {
-		return this.reason === "events"
-			? `${this.command}: running it now drafts other events than the plan approved`
-			: `${this.command}: the store moved under the plan's reads since it was planned`
-	}
 }
 
 /** How a pipeline run ends: `execute` appends, `plan` answers the draft, `runPlan` appends only the plan's draft. */

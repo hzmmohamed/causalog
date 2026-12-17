@@ -17,20 +17,47 @@
  *
  * @module
  */
-import { Effect, Result } from "effect"
-import type { Schema as S } from "effect"
+import { Effect, Result, Schema } from "effect"
 
 import type {
 	CommandDefinition,
 	CommandDomainError,
 	CommandInfrastructureError,
-	CommandPlan,
+	CommandPlan as Plan,
 	CommandSuccess,
-	PlanChanged,
+	PlannedBacklink as Backlink,
+	PlannedEvent as Event,
 } from "./CommandBuilder.js"
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type * as Actor from "./Actor.js"
 import type { EventStore } from "./EventStore.js"
+
+/** What a command would append: its draft events, the requirements that held, the position it read at, its reply. */
+export type CommandPlan = Plan
+/** One event of a {@link CommandPlan}. */
+export type PlannedEvent = Event
+/** A backlink of a planned event: an event id, or `{ ref }` to an earlier event of the plan. */
+export type PlannedBacklink = Backlink
+
+/**
+ * `runPlan` refused a plan (DR-80): appending now would not append exactly
+ * the events approved. `reason` says why: `"events"`, the run drafted other
+ * events than the plan's (another actor, another input, a handler that
+ * reads what changed); `"moved"`, an event one of the plan's pinned reads
+ * matches was stored after the plan's position (or that position is not
+ * this store's). Nothing was appended. A moved store never un-moves: plan
+ * again.
+ */
+export class PlanChanged extends Schema.TaggedError<PlanChanged>()("PlanChanged", {
+	command: Schema.String,
+	reason: Schema.Literals(["events", "moved"]),
+}) {
+	override get message(): string {
+		return this.reason === "events"
+			? `${this.command}: running it now drafts other events than the plan approved`
+			: `${this.command}: the store moved under the plan's reads since it was planned`
+	}
+}
 
 /** What `run` succeeds with for the command `D`: its chain's ids, position and reply. */
 export type SuccessOf<D> =
@@ -49,7 +76,7 @@ export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infe
  */
 export const run = <D extends AnyCommandDefinition>(
 	command: D,
-	input: S.Codec.Encoded<D["inputSchema"]>
+	input: Schema.Codec.Encoded<D["inputSchema"]>
 ): Effect.Effect<
 	SuccessOf<D>,
 	CommandDomainError | CommandInfrastructureError,
@@ -68,9 +95,9 @@ export const run = <D extends AnyCommandDefinition>(
  */
 export const plan = <D extends AnyCommandDefinition>(
 	command: D,
-	input: S.Codec.Encoded<D["inputSchema"]>
+	input: Schema.Codec.Encoded<D["inputSchema"]>
 ): Effect.Effect<
-	CommandPlan,
+	Plan,
 	CommandDomainError | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
@@ -88,8 +115,8 @@ export const plan = <D extends AnyCommandDefinition>(
  */
 export const runPlan = <D extends AnyCommandDefinition>(
 	command: D,
-	input: S.Codec.Encoded<D["inputSchema"]>,
-	plan: CommandPlan
+	input: Schema.Codec.Encoded<D["inputSchema"]>,
+	plan: Plan
 ): Effect.Effect<
 	SuccessOf<D>,
 	CommandDomainError | PlanChanged | CommandInfrastructureError,
