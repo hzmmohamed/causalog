@@ -18,13 +18,14 @@
  *   `$GITHUB_STEP_SUMMARY`). It fails (exit 1) when, for an issue the PR closes:
  *   - a named fail-to-pass test is missing, skipped or still `.fails` at the head, or does not pass there;
  *   - it is not on the base as `.fails`, or its body passes on the base (never a fail-to-pass test);
- *   - its body changed beyond removing `.fails` (a guard's body: at all);
+ *   - its body changed beyond removing `.fails` and its `// @ts-expect-error #n: not built yet` lines (a
+ *     guard's body: at all), or a marker for #n is left or added anywhere in a changed test file;
  *   - a test of the base disappeared, became skip or todo, failed, or was made `.fails` (vitest's JSON results,
  *     base against head), unless the block retires it;
  *   - a declared artefact is missing, a `laws` file changed, or the diff touches a path outside `scope`.
  *   For a criteria PR (`Criteria for #n`): each fail-to-pass test is added as `.fails` and its body fails on
  *   today's code, each guard is added and passes, no test of the base is lost, and the diff touches only test
- *   files within `scope`.
+ *   files within `scope`. Not-built-yet markers name #n and sit only in #n's fail-to-pass tests; never in a guard.
  *   A PR that names no issue with a criteria block passes with a note; a malformed block fails.
  *
  * CI runs this script as the BASE has it (`git show <base>:scripts/criteria-check.ts`), never the head's, so a
@@ -711,6 +712,20 @@ const NOT_PLAIN = ["fails", "skip", "todo", "only", "skipIf", "runIf", "each", "
 
 const sameArgs = (a: string, b: string) => a.replace(/\s+/g, " ") === b.replace(/\s+/g, " ");
 
+/**
+ * A criteria test's mark on a statement that uses an API not built yet, one line of its own:
+ * `// @ts-expect-error #n: not built yet`. It keeps `pnpm typecheck` green while the test is `.fails`; the
+ * implementation PR for #n removes it with `.fails`.
+ */
+const MARKER = /^[ \t]*\/\/[ \t]*@ts-expect-error[ \t]+#(\d+):[ \t]*not built yet[ \t]*$/gm;
+
+/** The issue numbers of the markers in a source text, one per marker line. */
+export const markersIn = (text: string): number[] => [...text.matchAll(MARKER)].map((m) => Number(m[1]));
+
+/** The text without its marker lines for `issue`. */
+const withoutMarkers = (text: string, issue: number) =>
+	text.replace(MARKER, (line, n: string) => (Number(n) === issue ? "" : line));
+
 // ── Results of a test run ────────────────────────────────────────────────────────────────────
 
 export type TestResult = { file: string; fullName: string; title: string; status: string };
@@ -854,7 +869,9 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 			if (head === undefined) continue;
 			const bad = blocking(head, ["fails"]);
 			const status = statusAt(headResults, t.file, t.name);
-			if (!head.modifiers.includes("fails")) row(check, subject(t), "fail", `not marked .fails (line ${head.line}): a criteria PR adds it as .fails, so main stays green`);
+			const foreign = markersIn(head.args).filter((n) => n !== criteria.issue);
+			if (foreign.length > 0) row(check, subject(t), "fail", `a not-built-yet marker for #${foreign.join(", #")}: a criteria test marks only #${criteria.issue}'s missing API`);
+			else if (!head.modifiers.includes("fails")) row(check, subject(t), "fail", `not marked .fails (line ${head.line}): a criteria PR adds it as .fails, so main stays green`);
 			else if (bad.length > 0) row(check, subject(t), "fail", `.${bad.join(", .")} (line ${head.line}): it must run`);
 			else if (status === undefined) row(check, subject(t), "fail", "did not run (no result for it)");
 			else if (status === "failed") row(check, subject(t), "fail", "its body passes on today's code, so it is not a fail-to-pass test");
@@ -869,6 +886,10 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 		const baseStatus = statusAt(baseResults, t.file, t.name);
 		const headStatus = statusAt(headResults, t.file, t.name);
 		const bad = blocking(head);
+		const baseMarkers = markersIn(base.args);
+		const headMarkers = markersIn(head.args);
+		const foreign = [...new Set([...baseMarkers, ...headMarkers])].filter((n) => n !== criteria.issue);
+		const removed = baseMarkers.length - headMarkers.length;
 		if (!base.modifiers.includes("fails")) {
 			row(check, subject(t), "fail", baseStatus === "passed"
 				? "passes on the base (it is there without .fails), so it never was a fail-to-pass test"
@@ -877,14 +898,26 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 			row(check, subject(t), "fail", baseStatus === "failed"
 				? "its body passes on the base (the .fails test fails there), so it never was a fail-to-pass test"
 				: `${baseStatus ?? "no result"} on the base`);
+		} else if (foreign.length > 0) {
+			row(check, subject(t), "fail", `a not-built-yet marker for #${foreign.join(", #")}: a criteria test marks only its own issue's missing API`);
+		} else if (headMarkers.length > baseMarkers.length) {
+			row(check, subject(t), "fail", "adds a not-built-yet marker: only a criteria PR adds one");
+		} else if (headMarkers.length > 0) {
+			row(check, subject(t), "fail", `${headMarkers.length} not-built-yet marker(s) left at the head: the implementation builds the API, so they go with .fails`);
 		} else if (bad.length > 0) {
-			row(check, subject(t), "fail", bad.includes("fails") ? `still .fails at the head (line ${head.line})` : `.${bad.join(", .")} at the head (line ${head.line})`);
+			row(check, subject(t), "fail", !bad.includes("fails")
+				? `.${bad.join(", .")} at the head (line ${head.line})`
+				: removed > 0
+					? `its not-built-yet marker is removed but it is still .fails at the head (line ${head.line}): the API exists now, so the test must run for real`
+					: `still .fails at the head (line ${head.line})`);
 		} else if (headStatus !== "passed") {
 			row(check, subject(t), "fail", `${headStatus ?? "no result"} at the head`);
-		} else if (base.modifiers.filter((m) => m !== "fails").join(".") !== head.modifiers.join(".") || !sameArgs(base.args, head.args)) {
-			row(check, subject(t), "fail", "the test changed beyond removing .fails");
+		} else if (base.modifiers.filter((m) => m !== "fails").join(".") !== head.modifiers.join(".") || !sameArgs(withoutMarkers(base.args, criteria.issue), head.args)) {
+			row(check, subject(t), "fail", "the test changed beyond removing .fails and its not-built-yet markers");
 		} else {
-			row(check, subject(t), "pass", "fails on the base, passes at the head; only .fails removed");
+			row(check, subject(t), "pass", removed > 0
+				? `fails on the base, passes at the head; only .fails and ${removed} not-built-yet marker(s) removed`
+				: "fails on the base, passes at the head; only .fails removed");
 		}
 	}
 
@@ -897,6 +930,10 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 		const bad = blocking(head);
 		if (bad.length > 0) {
 			row(check, subject(t), "fail", `.${bad.join(", .")} at the head (line ${head.line}): a guard is an ordinary test`);
+			continue;
+		}
+		if (markersIn(head.args).length > 0) {
+			row(check, subject(t), "fail", "a not-built-yet marker in a guard: a guard passes today, so it uses no missing API");
 			continue;
 		}
 		if (headStatus !== "passed") {
@@ -912,6 +949,50 @@ export const decide = ({ mode, criteria, repo, baseResults, headResults }: Decid
 		if (statusAt(baseResults, t.file, t.name) !== "passed") row(check, subject(t), "fail", "does not pass on the base");
 		else if (base.modifiers.join(".") !== head.modifiers.join(".") || !sameArgs(base.args, head.args)) row(check, subject(t), "fail", "the test changed");
 		else row(check, subject(t), "pass", "passes on the base and at the head, unchanged");
+	}
+
+	// Not-built-yet markers for this issue outside its fail-to-pass tests (a criteria PR), or anywhere (the
+	// implementation PR), in the changed test files; and markers naming another issue, added anywhere in them.
+	for (const path of changedPaths) {
+		if (!isTestPath(path)) continue;
+		const head = repo.head(path);
+		if (head === undefined) continue;
+		const all = markersIn(head).filter((n) => n === criteria.issue).length;
+		const inside = mode === "criteria"
+			? criteria.failToPass
+					.filter((t) => t.file === path)
+					.flatMap((t) => findTestCalls(head).filter((c) => c.title === t.name))
+					.reduce((sum, c) => sum + markersIn(c.args).filter((n) => n === criteria.issue).length, 0)
+			: 0;
+		if (all > inside) {
+			row("markers", path, "fail", mode === "criteria"
+				? `${all - inside} not-built-yet marker(s) for #${criteria.issue} outside its fail-to-pass tests`
+				: `${all} not-built-yet marker(s) for #${criteria.issue} at the head: the implementation removes them all`);
+		}
+		// A marker naming another issue is never added by this pull request, anywhere in the file. Removing one is
+		// allowed: a PR that builds an API another issue's criteria test marks must drop that marker (TypeScript
+		// fails an unused @ts-expect-error), and the test stays .fails (review checks the diff is that line alone).
+		// Counted per issue and per test (and outside any test), so a swapped number or a moved marker is caught too.
+		const others = (text: string | undefined): Map<string, number> => {
+			const counts = new Map<string, number>();
+			if (text === undefined) return counts;
+			const add = (key: string, by: number) => counts.set(key, (counts.get(key) ?? 0) + by);
+			const inTests = new Map<number, number>();
+			for (const c of findTestCalls(text)) {
+				for (const n of markersIn(c.args)) {
+					if (n === criteria.issue) continue;
+					add(`#${n} in "${c.title}"`, 1);
+					inTests.set(n, (inTests.get(n) ?? 0) + 1);
+				}
+			}
+			const all = new Map<number, number>();
+			for (const n of markersIn(text)) if (n !== criteria.issue) all.set(n, (all.get(n) ?? 0) + 1);
+			for (const [n, k] of all) if (k > (inTests.get(n) ?? 0)) add(`#${n} outside any test`, k - (inTests.get(n) ?? 0));
+			return counts;
+		};
+		const before = others(repo.base(path));
+		const added = [...others(head)].filter(([key, k]) => k > (before.get(key) ?? 0)).map(([key]) => key);
+		if (added.length > 0) row("markers", path, "fail", `adds not-built-yet marker(s) naming another issue (${added.join("; ")}): a pull request marks only #${criteria.issue}'s missing API`);
 	}
 
 	// Pass-to-pass: no test of the base lost.

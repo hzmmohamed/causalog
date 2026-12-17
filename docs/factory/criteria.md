@@ -17,8 +17,24 @@ paths it may touch. A thread's own "ready" is a report. The criteria are the ver
    `it.fails`), and each `guards` test as an ordinary test. Its body says `Criteria for #n` and does not close the
    issue. vitest passes a `.fails` test only while its body fails, so `main` stays green and CI proves the test
    fails on today's code. The review is reading the `asserts` lines against the tests.
-3. **The implementation PR closes the issue** (`Closes #n`). Its only permitted change to the criteria tests is
-   removing `.fails`. It must not touch a guard.
+   A test file is type-checked, so a `fail_to_pass` test that uses an API not built yet would break
+   `pnpm typecheck`. Put `// @ts-expect-error #n: not built yet` (exactly so, `n` the issue) on its own line
+   immediately above each statement that uses the missing API, inside the `fail_to_pass` test. Nowhere else: not
+   in a guard (it passes today, so it uses nothing missing), not in another test, not above an import (import the
+   module as a namespace and use `Module.newThing` inside the test), and never naming another issue.
+   A marked test fails on `main` at the missing API (a `TypeError` at run time), not on its assertions, so CI proves
+   less for it: only that the API is missing. Its PR body says which tests are marked. The review reads their
+   assertions against the `asserts` lines with extra care, and does not count "fails at the marker" as failing for
+   the wrong reason. The assertions run for the first time in the implementation PR.
+3. **The implementation PR closes the issue** (`Closes #n`). Its only permitted changes to the criteria tests
+   are removing `.fails` and removing the `// @ts-expect-error #n: not built yet` lines. Every marker goes, with
+   `.fails`: the API exists now, so the test runs for real (and TypeScript fails an unused `@ts-expect-error`).
+   It adds no marker and must not touch a guard.
+   A pull request that builds an API another issue's criteria test marks (`#m`) must remove that marker, because
+   TypeScript fails an unused `@ts-expect-error`. It removes the marker line alone, leaves that test `.fails`, and
+   says so in its body. `criteria-check` allows the removal. That test belongs to #m's criteria, not this PR's, so
+   review checks that the diff is that one line. If that test now passes, it is #m's implementation, and the PR
+   stops and reports it.
 4. **`criteria-check` decides** on each pull request, with the script and its rules taken from the base, and the
    block read from the issue when the job runs.
 
@@ -174,16 +190,20 @@ string though it looks like a number.
 **On a criteria PR** (`Criteria for #n` in the body, and no `Closes #n`):
 
 - each `fail_to_pass` test exists at the head, once, marked `.fails` and not skipped, and its result is "passed",
-  so its body fails on today's code;
-- each guard exists at the head as an ordinary test and passes;
+  so its body fails on today's code; a not-built-yet marker in it names `#n`;
+- each guard exists at the head as an ordinary test, passes, and has no not-built-yet marker;
+- no changed test file has a marker for `#n` outside `#n`'s `fail_to_pass` tests;
 - no test of the base is lost (as below), and the diff touches only test files (`*.test.ts`, or under a `test/`
   directory) within `scope`.
 
 **On the implementation PR** (`Closes #n`, or GitHub's other keywords):
 
 - each `fail_to_pass` test is on the base marked `.fails`, with the result "passed" there (its body failed). At the
-  head it is not `.fails`, skipped or `.only`, and passes. Its source differs from the base's only by `.fails` (whitespace aside);
-- each guard is on the base, passes there and at the head, and its source did not change;
+  head it is not `.fails`, skipped or `.only`, and passes. Its source differs from the base's only by `.fails` and
+  the `// @ts-expect-error #n: not built yet` lines (whitespace aside). A marker left, added, or naming another
+  issue fails it, and so does a marker removed while the test stays `.fails`;
+- each guard is on the base, passes there and at the head, has no marker, and its source did not change;
+- no changed test file has a marker for `#n` at the head;
 - **pass-to-pass:** every test result of the base (by file and full name) is at the head, and none that passed
   there is failed, skipped or todo at the head, unless `retire` names it. A test of the base made `.fails` fails
   this too (the script reads the changed test files' sources, since vitest reports such a test as passed). The
@@ -242,6 +262,13 @@ way. The script's own tests: `node --test scripts/criteria-check.test.ts`.
   record retries here, and no suite retries today.
 - **It reads the source to find `.fails`,** with a small TypeScript scanner (comments, strings, templates and
   regular expressions). A test written through a wrapper is invisible to it, hence the direct-call rule.
+- **It does not check where a marker sits within a test.** It finds marker lines by their exact text; that each
+  stands above a statement using the missing API is the reviewer's and TypeScript's (an unused
+  `@ts-expect-error` is an error, so a marker above a statement that type-checks breaks `pnpm typecheck`). A
+  marker naming another issue is never added anywhere in a changed test file: counted per issue and per test, so
+  swapping its number or moving it to another test fails too. Removing one is allowed, and review
+  checks that it is the marker line alone (see the flow's step 3). A plain `@ts-expect-error` anywhere is
+  review's, as before.
 
 ## Open items before the next batch
 
