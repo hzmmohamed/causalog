@@ -26,6 +26,7 @@ import type {
 	CommandInfrastructureError,
 	CommandPlan,
 	CommandSuccess,
+	PlanChanged,
 } from "./CommandBuilder.js"
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type * as Actor from "./Actor.js"
@@ -75,4 +76,25 @@ export const plan = <D extends AnyCommandDefinition>(
 > =>
 	Effect.flatMap(command.plan(input), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure)
+	)
+
+/**
+ * Appends exactly the events `plan` approved for `input`, or nothing
+ * (`CommandDefinition.runPlan`, DR-80): the run, as whoever runs it now,
+ * must draft the plan's events field for field, and appends against
+ * `plan.at`. Fails with `PlanChanged` (`"events"`: it drafts other events;
+ * `"moved"`: an event the plan's pinned reads match was stored since), or as
+ * `run` fails. Never retried on a conflict.
+ */
+export const runPlan = <D extends AnyCommandDefinition>(
+	command: D,
+	input: S.Codec.Encoded<D["inputSchema"]>,
+	plan: CommandPlan
+): Effect.Effect<
+	SuccessOf<D>,
+	CommandDomainError | PlanChanged | CommandInfrastructureError,
+	EventStore | Actor.Identifier | ServicesOf<D>
+> =>
+	Effect.flatMap(command.runPlan(input, plan), (result) =>
+		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
 	)

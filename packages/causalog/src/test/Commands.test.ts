@@ -8,6 +8,7 @@ import { Effect, Schema as S } from "effect"
 
 import * as Actor from "../Actor.js"
 import * as Commands from "../Commands.js"
+import { PlanChanged } from "../CommandBuilder.js"
 import type { CommandDomainError, CommandInfrastructureError, RequirementFailed } from "../CommandBuilder.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
@@ -106,8 +107,79 @@ describe("Commands.run (AE08)", () => {
 	)
 })
 
+/** Who joins: a member, by name (a handler that reads the actor). */
+const Member = Actor.Service<{ readonly name: string }>()
+
+const Join = Command.make("Join", {
+	description: "Registers the member running it.",
+	offline: true,
+	input: {},
+	emits: ["MemberRegistered"],
+	handle: (_input, chain) =>
+		Effect.map(Effect.service(Member), (actor) =>
+			chain.add("member", {
+				tag: "MemberRegistered",
+				payload: { name: actor.kind === "person" ? actor.app.name : actor.kind },
+				backlinks: {},
+			})
+		),
+})
+
+/** A book, its member and a loan of it, the loan's backlinks to the two before it. */
+const Shelve = Command.make("Shelve", {
+	description: "Adds a book and its member, and loans it to them.",
+	offline: true,
+	input: { title: S.String, isbn: S.String, member: S.String },
+	emits: ["BookAdded", "MemberRegistered", "BookLoaned"],
+	handle: (input, chain) =>
+		chain
+			.add("book", { tag: "BookAdded", payload: { title: input.title, isbn: input.isbn }, backlinks: {} })
+			.add("member", { tag: "MemberRegistered", payload: { name: input.member }, backlinks: {} })
+			.add("loan", (ctx) => ({
+				tag: "BookLoaned",
+				payload: {},
+				backlinks: { book: ctx.refs.book, member: ctx.refs.member },
+			})),
+})
+
+/** Counts a book's loans, reading them; appends a note that does not depend on them. */
+const Count = Command.make("Count", {
+	description: "Registers a counter after reading a book's loans.",
+	offline: true,
+	input: { book: Id.existing("BookAdded") },
+	reads: (input) => ({ loans: Filter.tag("BookLoaned").tracesTo(input.book, { via: "book" }) }),
+	emits: ["MemberRegistered"],
+	reply: S.Struct({ copies: S.BigIntFromString, since: S.DateFromString }),
+	handle: (_input, chain) => ({
+		chain: chain.add("counter", { tag: "MemberRegistered", payload: { name: "Counter" }, backlinks: {} }),
+		reply: { copies: 3n, since: new Date("2026-12-17T00:00:00.000Z") },
+	}),
+})
+
+/**
+ * The events `all` names, as a plan describes them: by their chain name,
+ * payload, and backlinks (an id of the same chain as `{ ref }`).
+ */
+const storedAsPlanned = (ids: Readonly<Record<string, string>>, all: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const store = yield* EventStore
+		const nameOf = new Map(Object.entries(ids).map(([name, id]) => [id, name]))
+		return yield* Effect.forEach(all, (id) =>
+			Effect.map(store.getById(id as EventIdBrand<"BookAdded">), (event) => ({
+				name: nameOf.get(id) ?? null,
+				tag: event.tag,
+				payload: event.payload,
+				backlinks: Object.fromEntries(
+					Object.entries(event.parents as Readonly<Record<string, string | undefined>>).flatMap(([key, parent]) =>
+						parent === undefined ? [] : [[key, nameOf.has(parent) ? { ref: nameOf.get(parent) } : parent]]
+					)
+				),
+			}))
+		)
+	})
+
 describe("Commands.plan", () => {
-	it.effect("answers what a run would append, appends nothing, and the run then appends exactly that", () =>
+	it.effect("answers what a run would append and appends nothing; runPlan then appends exactly that", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const { book, mary } = yield* seed
@@ -122,9 +194,34 @@ describe("Commands.plan", () => {
 			expect(planned.at).toBeDefined()
 			expect(yield* loans).toBe(0)
 
-			const ran = yield* Commands.run(LoanBook, { book, member: mary })
-			expect(Object.keys(ran.ids)).toEqual(["loan"])
+			const ran = yield* Commands.runPlan(LoanBook, { book, member: mary }, planned)
+			expect(yield* storedAsPlanned(ran.ids, ran.all)).toEqual(planned.events)
+			expect(ran.appended).toEqual(ran.all)
 			expect(yield* loans).toBe(1)
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("names an earlier event of the plan as { ref }, and runPlan appends the chain it describes", () =>
+		Effect.gen(function* () {
+			const input = { title: "Metis", isbn: "978-0300070163", member: "Ada" }
+			const planned = yield* Commands.plan(Shelve, input)
+			expect(planned.events).toEqual([
+				{ name: "book", tag: "BookAdded", payload: { title: "Metis", isbn: "978-0300070163" }, backlinks: {} },
+				{ name: "member", tag: "MemberRegistered", payload: { name: "Ada" }, backlinks: {} },
+				{ name: "loan", tag: "BookLoaned", payload: {}, backlinks: { book: { ref: "book" }, member: { ref: "member" } } },
+			])
+			// It reads nothing, so it has no position.
+			expect(planned.at).toBeUndefined()
+			const ran = yield* Commands.runPlan(Shelve, input, planned)
+			expect(yield* storedAsPlanned(ran.ids, ran.all)).toEqual(planned.events)
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("encodes the reply with the command's reply schema", () =>
+		Effect.gen(function* () {
+			const { book } = yield* seed
+			const planned = yield* Commands.plan(Count, { book })
+			expect(planned.reply).toEqual({ copies: "3", since: "2026-12-17T00:00:00.000Z" })
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
@@ -135,6 +232,58 @@ describe("Commands.plan", () => {
 			const refused = yield* Effect.flip(Commands.plan(LoanBook, { book, member: mary }))
 			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookOnLoan" })
 			expect((yield* Effect.flip(Commands.plan(LoanBook, { book: mary, member: mary })))._tag).toBe("SchemaError")
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+})
+
+describe("Commands.runPlan (DR-80)", () => {
+	it.effect("refuses a plan another actor would draft differently, and appends nothing", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			const members = store.count(Filter.tag("MemberRegistered"))
+			const planned = yield* Commands.plan(Join, {}).pipe(Actor.provide(Actor.test({ name: "nobody" })))
+			expect(planned.events).toEqual([
+				{ name: "member", tag: "MemberRegistered", payload: { name: "nobody" }, backlinks: {} },
+			])
+			const refused = yield* Effect.flip(
+				Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ name: "Ada" })))
+			)
+			expect(refused).toBeInstanceOf(PlanChanged)
+			expect(refused).toMatchObject({ _tag: "PlanChanged", command: "Join", reason: "events" })
+			expect(yield* members).toBe(0)
+
+			// As the actor who planned it, it appends.
+			yield* Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ name: "nobody" })))
+			expect(yield* members).toBe(1)
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("appends against the plan's position: an event its reads match stored since refuses it", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			const { book, mary } = yield* seed
+			const counters = store.count(Filter.tag("MemberRegistered"))
+			const before = yield* counters
+			const planned = yield* Commands.plan(Count, { book })
+			// The draft does not depend on the loans, but the plan read them.
+			yield* Commands.run(LoanBook, { book, member: mary })
+			const refused = yield* Effect.flip(Commands.runPlan(Count, { book }, planned))
+			expect(refused).toMatchObject({ _tag: "PlanChanged", command: "Count", reason: "moved" })
+			expect(yield* counters).toBe(before)
+
+			// Planned again, it appends.
+			yield* Commands.runPlan(Count, { book }, yield* Commands.plan(Count, { book }))
+			expect(yield* counters).toBe(before + 1)
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("refuses as a run refuses when a requirement no longer holds", () =>
+		Effect.gen(function* () {
+			const { book, mary } = yield* seed
+			const planned = yield* Commands.plan(LoanBook, { book, member: mary })
+			yield* Commands.run(LoanBook, { book, member: mary })
+			const refused = yield* Effect.flip(Commands.runPlan(LoanBook, { book, member: mary }, planned))
+			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookOnLoan" })
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })
