@@ -971,6 +971,66 @@ describePg("#198: what the drain reports", () => {
 	)
 })
 
+// ============================================================================
+// A handler's `throw` (a defect, not a failure) and the report as JSON
+// ============================================================================
+
+/** As {@link failingOn}, but the handler throws (a JavaScript `throw`: a defect) on `throwOn`. */
+const throwingOn = (id: string, throwOn: number) =>
+	Projector.for(registry)
+		.withId(id)
+		.withName(`Throws on ${throwOn}`)
+		.withSchema(id)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+		.events(["Counted"])
+		.on("Counted", (e, ctx) => {
+			if (e.payload.n === throwOn) throw new Error(`the handler throws on ${throwOn}`)
+			return Effect.succeed([
+				raw(ctx.sql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`, {
+					writes: ["applied"],
+				}),
+			])
+		})
+		.build()
+
+describePg("the drain and a handler that throws", () => {
+	it.effect(
+		"a handler's throw after two committed steps is Failed with their counts, and the report decodes from JSON",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					const positions = yield* appendEach(store, Arr.range(1, 6))
+					yield* ProjectorTesting.withBuilt(throwingOn("throws_fifth", 5), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* Effect.provide(unit.setup, store)
+							const report = yield* Effect.provide(
+								Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents: 2 }),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(report.byUnit, unit.id))).toMatchObject({
+								_tag: "Failed",
+								message: "the handler throws on 5",
+								steps: 2,
+								applied: 4,
+								skipped: 0,
+							})
+							expect((yield* checkpointRow(h.schema, unit.id))?.checkpoint).toBe(positions[3])
+							expect(yield* appliedNs(h.schema)).toEqual([1, 2, 3, 4])
+							expect(yield* undecodableRows(h.schema, unit.id)).toBe(0)
+							// The report the drain produced, through its schema and JSON.
+							const json = JSON.stringify(S.encodeSync(Drain.Report)(report))
+							expect(S.decodeUnknownSync(Drain.Report)(JSON.parse(json))).toEqual(report)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+})
+
 // Typed placement (inline projections design §7): the builders keep literal ids, checked at compile time.
 export const _ids: readonly ["counted_new"] = [declared.catchUp.id]
 export type _OldId = ReturnType<typeof buildOld>["catchUp"]["id"]
