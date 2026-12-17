@@ -53,6 +53,25 @@ const TRANSIENT_MESSAGES: ReadonlyArray<RegExp> = [
 
 const MAX_CAUSE_DEPTH = 8
 
+/**
+ * `effect/sql`'s classified reasons (`SqlError.reason._tag`) that the driver
+ * itself marks retryable: a lost or retired connection (for example one
+ * retired after an unconfirmed cancellation), whatever its message.
+ */
+const TRANSIENT_REASONS: ReadonlySet<string> = new Set(["ConnectionError"])
+
+/** The `_tag` of an error's `reason` (a SqlError's classification), if any. */
+const reasonTag = (u: object): Option.Option<string> =>
+	pipe(
+		Option.fromNullishOr((u as { reason?: unknown }).reason),
+		Option.filter(Predicate.isObject),
+		Option.flatMap((reason) => Option.fromNullishOr((reason as { _tag?: unknown })._tag)),
+		Option.filter(Predicate.isString)
+	)
+
+const transientReason = (u: object): Option.Option<string> =>
+	Option.filter(reasonTag(u), (tag) => TRANSIENT_REASONS.has(tag))
+
 const codeIsTransient = (code: string): boolean =>
 	TRANSIENT_SQLSTATES.has(code) ||
 	TRANSIENT_NODE_CODES.has(code) ||
@@ -65,6 +84,7 @@ const ownIsTransient = (u: object): boolean =>
 		Option.filter(Predicate.isString),
 		Option.exists(codeIsTransient)
 	) ||
+	Option.isSome(transientReason(u)) ||
 	pipe(
 		Option.fromNullishOr((u as { message?: unknown }).message),
 		Option.filter(Predicate.isString),
@@ -110,19 +130,29 @@ const failuresAndDefects = (cause: Cause.Cause<unknown>): ReadonlyArray<unknown>
 
 /**
  * The SQLSTATE or error code that made a cause transient, for log lines
- * ("deadlock 40P01"). None when no failure carries a code.
+ * ("deadlock 40P01"). When no failure carries one, the transient
+ * `SqlError.reason` instead ("ConnectionError"). None when neither is there.
  */
 export const transientCode = (cause: Cause.Cause<unknown>): Option.Option<string> => {
-	const codeOf = (u: unknown, depth: number): Option.Option<string> =>
-		depth > MAX_CAUSE_DEPTH || !Predicate.isObject(u)
-			? Option.none()
-			: pipe(
-					Option.fromNullishOr((u as { code?: unknown }).code),
-					Option.filter(Predicate.isString),
-					Option.filter(codeIsTransient),
-					Option.orElse(() => codeOf((u as { cause?: unknown }).cause, depth + 1))
-				)
-	return Arr.findFirst(failuresAndDefects(cause), (e) => codeOf(e, 0))
+	const alongCauses =
+		(own: (u: object) => Option.Option<string>) =>
+		(u: unknown, depth: number): Option.Option<string> =>
+			depth > MAX_CAUSE_DEPTH || !Predicate.isObject(u)
+				? Option.none()
+				: Option.orElse(own(u), () => alongCauses(own)((u as { cause?: unknown }).cause, depth + 1))
+	const codeOf = alongCauses((u) =>
+		pipe(
+			Option.fromNullishOr((u as { code?: unknown }).code),
+			Option.filter(Predicate.isString),
+			Option.filter(codeIsTransient)
+		)
+	)
+	const reasonOf = alongCauses(transientReason)
+	const failures = failuresAndDefects(cause)
+	return Option.orElse(
+		Arr.findFirst(failures, (e) => codeOf(e, 0)),
+		() => Arr.findFirst(failures, (e) => reasonOf(e, 0))
+	)
 }
 
 /**
@@ -234,13 +264,7 @@ const ownMatches =
 			Option.filter(Predicate.isString),
 			Option.exists((code) => codes.has(code))
 		) ||
-		pipe(
-			Option.fromNullishOr((u as { reason?: unknown }).reason),
-			Option.filter(Predicate.isObject),
-			Option.flatMap((reason) => Option.fromNullishOr((reason as { _tag?: unknown })._tag)),
-			Option.filter(Predicate.isString),
-			Option.exists((tag) => reasons.has(tag))
-		)
+		Option.exists(reasonTag(u), (tag) => reasons.has(tag))
 
 const alongChain =
 	(own: (u: object) => boolean) =>

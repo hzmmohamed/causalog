@@ -142,7 +142,7 @@ const connectionError = (message: string) =>
 const retired = () => connectionError("Connection retired after unconfirmed cancellation")
 
 describe("#228: connection errors", () => {
-	it.fails("#228: a connection retired after an unconfirmed cancellation is transient", () => {
+	it("#228: a connection retired after an unconfirmed cancellation is transient", () => {
 		const error = retired()
 		expect(isTransientError(error)).toBe(true)
 		expect(isTransientError({ _tag: "PersistedStorageError", cause: error })).toBe(true)
@@ -150,13 +150,13 @@ describe("#228: connection errors", () => {
 		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
 	})
 
-	it.fails("#228: a ConnectionError is transient whatever its message", () => {
+	it("#228: a ConnectionError is transient whatever its message", () => {
 		const error = connectionError("socket closed by peer")
 		expect(isTransientError(error)).toBe(true)
 		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
 	})
 
-	it.effect.fails("#228: retryTransient retries a retired connection until the work succeeds", () =>
+	it.effect("#228: retryTransient retries a retired connection until the work succeeds", () =>
 		Effect.gen(function* () {
 			const attempts = yield* Ref.make(0)
 			const work = Ref.updateAndGet(attempts, (n) => n + 1).pipe(
