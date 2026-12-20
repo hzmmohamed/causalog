@@ -19,7 +19,8 @@
 		"factory-ready:test": "node --test scripts/factory-ready.test.ts",
 		"import-cycles": "node scripts/import-cycles.ts",
 		"alchemy-imports": "node scripts/alchemy-imports.ts",
-		"dist-smoke": "node scripts/dist-smoke.ts",
+		"dist-smoke": "node scripts/dist-smoke.ts && pnpm workers-check",
+		"workers-check": "node scripts/workers-check.ts && node --test scripts/workers-check.test.ts",
 		"pack-smoke": "node scripts/pack-smoke.ts",
 		"create-smoke": "node scripts/create-smoke.ts",
 		"licence-check": "node scripts/licence-check.ts && node --test scripts/licence-check.test.ts",
@@ -47,6 +48,7 @@
 		"vitepress": "1.6.4",
 		"@causalog/api": "workspace:*",
 		"@causalog/atom": "workspace:*",
-		"@causalog/auth-oidc": "workspace:*"
+		"@causalog/auth-oidc": "workspace:*",
+		"esbuild": "0.28.2"
 	}
 }

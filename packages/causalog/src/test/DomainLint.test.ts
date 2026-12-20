@@ -1,10 +1,6 @@
 // R02: the domain lint against a baseline, each finding kind and each rule.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-
 import { Schema as S } from "effect"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import * as DomainLint from "../DomainLint.js"
 import * as Access from "../access/Access.js"
@@ -135,43 +131,7 @@ describe("DomainLint rules", () => {
 	})
 })
 
-describe("DomainLint.expectDomainMap", () => {
-	let dir: string
-	let previous: string | undefined
-	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), "domain-lint-"))
-		previous = process.env[DomainLint.UPDATE_BASELINE_ENV]
-		delete process.env[DomainLint.UPDATE_BASELINE_ENV]
-	})
-	afterEach(() => {
-		rmSync(dir, { recursive: true, force: true })
-		if (previous === undefined) delete process.env[DomainLint.UPDATE_BASELINE_ENV]
-		else process.env[DomainLint.UPDATE_BASELINE_ENV] = previous
-	})
-
-	it("fails with every finding against a missing baseline, and writes it when asked", async () => {
-		const baselinePath = join(dir, "domains.baseline")
-		await expect(DomainLint.expectDomainMap(libraryRegistry, { baselinePath })).rejects.toThrow(
-			/2 finding\(s\)[\s\S]*Lending -> Catalog: BookLoaned\.book -> BookAdded/
-		)
-		process.env[DomainLint.UPDATE_BASELINE_ENV] = "1"
-		await DomainLint.expectDomainMap(libraryRegistry, { baselinePath })
-		expect(readFileSync(baselinePath, "utf8")).toBe(libraryBaseline)
-		delete process.env[DomainLint.UPDATE_BASELINE_ENV]
-		await expect(DomainLint.expectDomainMap(libraryRegistry, { baselinePath })).resolves.toMatchObject({
-			edges: [{ from: "Lending", to: "Catalog", count: 2 }],
-		})
-	})
-
-	it("still fails on rules after writing the baseline", async () => {
-		const baselinePath = join(dir, "domains.baseline")
-		writeFileSync(baselinePath, "")
-		process.env[DomainLint.UPDATE_BASELINE_ENV] = "1"
-		await expect(
-			DomainLint.expectDomainMap(libraryRegistry, { baselinePath, rules: [{ deny: ["Lending", "Catalog"] }] })
-		).rejects.toThrow(/Rule \{"deny":\["Lending","Catalog"\]\} forbids/)
-	})
-
+describe("DomainLint.checkDomainMap without domains", () => {
 	it("an unlabelled registry has no cross-domain links", () => {
 		const plain = Registry.define({
 			Test: {

@@ -4,8 +4,9 @@
  * (`docs/architecture/composable-registries.md` §6).
  *
  * Imported as a namespace: `DomainLint.checkDomainMap(map, baseline, rules)`.
- * `checkDomainMap` is a plain function so a deploy gate can call it as well as
- * a test; `expectDomainMap` is the test helper.
+ * `checkDomainMap` is a plain function, so a deploy gate can call it as well as
+ * a test; the test helper that reads and writes the baseline file is
+ * `expectDomainMap`, from `@causalog/testing`.
  *
  * The baseline is text, one cross-domain link per line, as `baselineOf`
  * writes it:
@@ -20,7 +21,7 @@
  * fields that look like secrets but are not digests
  * (`docs/architecture/authentication.md` §3.2).
  */
-import { cyclesOf, domainMap, type DomainLink, type DomainMap, type DomainMapOptions } from "./DomainMap.js"
+import { cyclesOf, type DomainLink, type DomainMap } from "./DomainMap.js"
 import { authoringOf } from "./EventRegistry.js"
 import { holdsDigest, membersOf } from "./access/Secret.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -217,46 +218,6 @@ export const checkDomainMap = (
 /** The findings as one message, one paragraph each. */
 export const formatFindings = (findings: ReadonlyArray<DomainFinding>): string =>
 	findings.map((f) => f.message).join("\n\n")
-
-/** The environment variable that makes `expectDomainMap` write the baseline instead of checking it. */
-export const UPDATE_BASELINE_ENV = "GES_UPDATE_DOMAIN_BASELINE"
-
-export interface ExpectDomainMapOptions extends DomainMapOptions {
-	/** The baseline file. A missing file is an empty baseline. */
-	readonly baselinePath: string
-	readonly rules?: ReadonlyArray<DomainRule>
-}
-
-/**
- * A test helper (vitest or any runner that fails on a rejected promise): maps
- * the registry, checks it against the baseline file and the rules, and throws
- * with every finding's message. With `GES_UPDATE_DOMAIN_BASELINE` set (to
- * anything but `""` or `"0"`), it first writes the map's baseline to the file,
- * so only rule findings remain. Node only (it reads and writes the file).
- */
-export const expectDomainMap = async (
-	registry: SealedEventRegistry,
-	options: ExpectDomainMapOptions
-): Promise<DomainMap> => {
-	const fs = await import("node:fs/promises")
-	const map = domainMap(registry, options)
-	const flag = globalThis.process?.env?.[UPDATE_BASELINE_ENV]
-	if (flag !== undefined && flag !== "" && flag !== "0") {
-		await fs.writeFile(options.baselinePath, baselineOf(map))
-	}
-	const baseline = await fs.readFile(options.baselinePath, "utf8").catch((error: unknown) => {
-		if ((error as { code?: unknown } | null)?.code === "ENOENT") return ""
-		throw error
-	})
-	const findings = checkDomainMap(map, baseline, options.rules)
-	if (findings.length > 0) {
-		throw new Error(
-			`Domain lint: ${findings.length} finding(s) against ${options.baselinePath}` +
-				` (set ${UPDATE_BASELINE_ENV}=1 to rewrite the baseline)\n\n${formatFindings(findings)}`
-		)
-	}
-	return map
-}
 
 // ============================================================================
 // Claimed time as authority (TM02)
