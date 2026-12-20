@@ -304,7 +304,7 @@ describe("#241: the traces-to-any leaf in the reference semantics", () => {
 		for (const { depots, ids, expected } of examples) {
 			const events = depotCases(depots)
 			// @ts-expect-error #241: not built yet
-			const matches = filterMatcher(cases.tracesToAny(ids as ReadonlyArray<EventIdBrand<"Depot">>, { via: "depot" }))
+			const matches = filterMatcher(cases.tracesToAny(ids as unknown as ReadonlyArray<EventIdBrand<"Depot">>, { via: "depot" }))
 			expect({ depots, ids, selected: events.filter((e) => matches(e)).map((e) => e.id) }).toEqual({
 				depots,
 				ids,

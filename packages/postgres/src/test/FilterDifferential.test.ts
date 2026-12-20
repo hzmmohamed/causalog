@@ -451,7 +451,7 @@ describe("#241: the traces-to-any leaf: stores agree with its rewrite as an or (
 		"#241: memory: a traces-to-any leaf selects what the or of its traces-to leaves selects",
 		() => {
 			// @ts-expect-error #241: not built yet
-			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids, path)
+			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids as never, path as never)
 			return Effect.map(differential(memoryLayer, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
 				expect(checked).toBe(SEEDS * EXPRESSIONS)
 				expect(anyLeaves).toBeGreaterThanOrEqual((SEEDS * EXPRESSIONS) / 2)
@@ -465,7 +465,7 @@ describe("#241: the traces-to-any leaf: stores agree with its rewrite as an or (
 		"#241: SQLite: a traces-to-any leaf selects what the or of its traces-to leaves selects",
 		() => {
 			// @ts-expect-error #241: not built yet
-			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids, path)
+			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids as never, path as never)
 			return Effect.map(differential(sqliteLayer as never, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
 				expect(checked).toBe(SEEDS * EXPRESSIONS)
 				expect(anyLeaves).toBeGreaterThanOrEqual((SEEDS * EXPRESSIONS) / 2)
@@ -481,7 +481,7 @@ describePg("#241: the traces-to-any leaf: Postgres agrees with its rewrite as an
 		"#241: Postgres: a traces-to-any leaf selects what the or of its traces-to leaves selects",
 		() => {
 			// @ts-expect-error #241: not built yet
-			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids, path)
+			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids as never, path as never)
 			return Effect.map(differential(postgresLayer as never, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
 				expect(checked).toBe(SEEDS * EXPRESSIONS)
 				expect(anyLeaves).toBeGreaterThanOrEqual((SEEDS * EXPRESSIONS) / 2)
