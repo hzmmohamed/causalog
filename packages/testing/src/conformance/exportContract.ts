@@ -242,9 +242,10 @@ export const describeExportContract = (subject: ConformanceStore) =>
 			() =>
 				Effect.scoped(
 					Effect.gen(function* () {
-						const source = yield* Layer.build(Layer.fresh(subject.layer(registry)))
+						const built = yield* Layer.build(Layer.fresh(subject.layer(registry)))
 						// A device store records the hub's backup-safe watermark (T51); one that does not has no B-13 to keep.
-						if (Option.isNone(Ctx.getOption(source as Context.Context<SyncWatermark>, SyncWatermark))) return
+						const source = built as unknown as Context.Context<EventStore | SyncQueue | SyncWatermark | Prunable>
+						if (Option.isNone(Ctx.getOption(source, SyncWatermark))) return
 						const hubOne = { hubInstance: "hub-1", backupSafe: sequencePosition(0) }
 						const id = yield* Effect.gen(function* () {
 							const id = yield* measured(1)
@@ -261,8 +262,9 @@ export const describeExportContract = (subject: ConformanceStore) =>
 
 						const backup = Export.toMemory()
 						yield* Export.run(source as Context.Context<EventStore>, { to: backup.to })
-						const target = yield* Layer.build(Layer.fresh(subject.layer(registry)))
-						yield* Import.run(target as Context.Context<SyncInbox>, { from: Import.fromMemory(backup.segments) })
+						const imported = yield* Layer.build(Layer.fresh(subject.layer(registry)))
+						yield* Import.run(imported as Context.Context<SyncInbox>, { from: Import.fromMemory(backup.segments) })
+						const target = imported as unknown as Context.Context<EventStore | SyncQueue | SyncWatermark | Prunable>
 						yield* Effect.flatMap(SyncWatermark, (w) => w.recordWatermark(hubOne)).pipe(Effect.provide(target))
 						// Still not backed up: it cannot be deleted.
 						expect(yield* Effect.provide(deletion, target)).toEqual(["ABOVE_BACKUP_WATERMARK"])
