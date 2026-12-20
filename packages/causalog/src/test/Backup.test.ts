@@ -121,7 +121,7 @@ describe("Export and Import", () => {
 			Effect.gen(function* () {
 				const source = yield* memoryStore
 				yield* Effect.provide(members(3), source)
-				const later = Effect.provide(members(1), source)
+				const later = Effect.orDie(Effect.provide(members(1), source))
 				const to: Export.SegmentSink = {
 					// The first write happens after the export read its position.
 					write: (key, text) => Effect.andThen(later, () => Effect.sync(() => void segments.set(key, text))),

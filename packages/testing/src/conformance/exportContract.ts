@@ -13,7 +13,6 @@ import { DraftEventChain, Export, hashEvent, Import } from "causalog/store"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
 
 import type { Context } from "effect"
-import type { EventStoreReader } from "causalog/store"
 import type { ConformanceStore } from "./store.js"
 
 /** `Measured` gained a unit at revision 1; an event recorded before it reads as Celsius. */
@@ -82,7 +81,7 @@ export const describeExportContract = (subject: ConformanceStore) =>
 					])
 
 					const backup = Export.toMemory()
-					const exported = yield* Export.run(source as Context.Context<EventStoreReader>, { to: backup.to })
+					const exported = yield* Export.run(source as Context.Context<EventStore>, { to: backup.to })
 					expect(exported.events).toBe(3)
 					const lines = [...backup.segments.values()].join("").split("\n").filter((line) => line.length > 0)
 					expect(lines.map((line) => (JSON.parse(line) as { readonly rev?: unknown }).rev)).toEqual([
@@ -114,7 +113,7 @@ export const describeExportContract = (subject: ConformanceStore) =>
 					const source = yield* Layer.build(Layer.fresh(subject.layer(registry)))
 					yield* Effect.flatMap(SyncInbox, (inbox) => inbox.insertReplicatedEvent(before)).pipe(Effect.provide(source))
 					const backup = Export.toMemory()
-					yield* Export.run(source as Context.Context<EventStoreReader>, { to: backup.to })
+					yield* Export.run(source as Context.Context<EventStore>, { to: backup.to })
 					const target = yield* Layer.build(Layer.fresh(subject.layer(registry)))
 					const from = Import.fromMemory(backup.segments)
 					yield* Import.run(target as Context.Context<SyncInbox>, { from })

@@ -21,7 +21,7 @@
  */
 import { Context, Effect, FileSystem, Option, Path, Schema as S, Stream } from "effect"
 
-import { EventStoreReader } from "./EventStore.js"
+import { EventStore } from "./EventStore.js"
 import * as Filter from "./Filter.js"
 import { decodePosition, sequenceOf } from "./Position.js"
 import { defaultSegmentSize, lineOf, segmentKey, segmentText, segmentDigest } from "./Segments.js"
@@ -77,14 +77,14 @@ export class UnknownTagsHeld extends S.TaggedError<UnknownTagsHeld>()("UnknownTa
  * {@link UnknownTagsHeld}.
  */
 export const run = <E>(
-	store: Context.Context<EventStoreReader>,
+	store: Context.Context<EventStore>,
 	options: ExportOptions<E>
 ): Effect.Effect<Exported, E | PersistedStorageError | UnknownTagsHeld> =>
 	Effect.gen(function* () {
 		const size = options.segmentSize ?? defaultSegmentSize
 		if (!Number.isSafeInteger(size) || size < 1)
 			return yield* Effect.die(new RangeError(`Export.run: segmentSize must be a positive integer, not ${size}`))
-		const reader = Context.get(store, EventStoreReader)
+		const reader = Context.get(store, EventStore)
 		// Every event up to here, and none appended while the export runs.
 		const at = (yield* reader.captureContext({})).at
 		const upTo = Option.match(decodePosition(at), { onNone: () => 0, onSome: (envelope) => envelope.seq })
