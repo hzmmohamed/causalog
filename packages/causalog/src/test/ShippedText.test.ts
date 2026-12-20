@@ -6,7 +6,7 @@
  * pass vacuously.
  */
 import { execFileSync } from "node:child_process"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
@@ -53,5 +53,66 @@ describe("#364: shipped text", () => {
 			return text.includes("\0") ? [] : [{ path, text }]
 		})
 		expect(offences(files)).toEqual([])
+	})
+})
+
+/** A hand-written id brand: a type named by `EventIdBrand<…>`, or a cast to one (DX-13, RG-11). */
+const HAND_BRAND = /EventIdBrand<|as EventIdBrand/
+
+/** Each line of `files` that writes an id brand by hand, as `path:line: text`. */
+const handBrands = (files: ReadonlyArray<{ readonly path: string; readonly text: string }>): Array<string> =>
+	files.flatMap(({ path, text }) =>
+		text.split("\n").flatMap((line, i) => (HAND_BRAND.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : []))
+	)
+
+describe("#365: agent-facing files and docs", () => {
+	it.fails("#365: the agent guide ships with causalog and the stale one is gone", () => {
+		const manifest = JSON.parse(readFileSync(join(root, "packages/causalog/package.json"), "utf8")) as {
+			readonly files: ReadonlyArray<string>
+		}
+		const guidePath = join(root, "packages/causalog/AGENTS.md")
+		const guide = existsSync(guidePath) ? readFileSync(guidePath, "utf8") : ""
+		expect({
+			shipsAgentsMd: manifest.files.includes("AGENTS.md"),
+			guideExists: existsSync(guidePath),
+			namesRegistryDefine: guide.includes("Registry.define"),
+			namesCommandsRun: guide.includes("Commands.run"),
+			namesVerifyModel: guide.includes("Verify.model"),
+			staleGuideExists: existsSync(join(root, "packages/causalog/src/AGENTS.md")),
+			rootGuideExists: existsSync(join(root, "AGENTS.md")),
+		}).toEqual({
+			shipsAgentsMd: true,
+			guideExists: true,
+			namesRegistryDefine: true,
+			namesCommandsRun: true,
+			namesVerifyModel: true,
+			staleGuideExists: false,
+			rootGuideExists: true,
+		})
+	})
+
+	it.fails("#365: no guide page or example writes an id brand by hand", () => {
+		// The matcher reports a planted cast, so an empty result below is not a matcher that matches nothing.
+		expect(handBrands([{ path: "planted.ts", text: "first line\nconst id = raw as EventIdBrand<\"BookAdded\">" }])).toEqual([
+			'planted.ts:2: const id = raw as EventIdBrand<"BookAdded">',
+		])
+
+		const tracked = execFileSync("git", ["ls-files", "-z", "--", "docs-site", "examples"], {
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		})
+			.split("\0")
+			.filter((path) => path !== "")
+		// The walk reaches both places, so an empty result is not an empty walk.
+		for (const prefix of ["docs-site/guide/", "examples/"]) {
+			expect(tracked.some((path) => path.startsWith(prefix)), prefix).toBe(true)
+		}
+
+		const files = tracked.flatMap((path) => {
+			const text = readFileSync(join(root, path), "utf8")
+			return text.includes("\0") ? [] : [{ path, text }]
+		})
+		expect(handBrands(files)).toEqual([])
 	})
 })

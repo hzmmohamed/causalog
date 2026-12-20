@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 
 import { writeTemplate } from "../template.ts"
@@ -81,5 +81,20 @@ describe("create", () => {
 		expect(packageName("/x/___")).toBe("causalog-app")
 		expect(packageManager("pnpm/12.16.0 npm/? node/v24.0.0 linux x64")).toBe("pnpm")
 		expect(packageManager(undefined)).toBe("npm")
+	})
+})
+
+describe("#365: agent files", () => {
+	it.fails("#365: a new app has AGENTS.md, and a CLAUDE.md that points to it", () => {
+		const first = join(work, "agents-first")
+		const second = join(work, "Agents Second")
+		expect(create({ template, target: first })).toBe("agents-first")
+		expect(create({ template, target: second })).toBe("agents-second")
+		for (const target of [first, second]) {
+			const written = readFileSync(join(target, "AGENTS.md"), "utf8")
+			// One source (CC-1): the guide causalog ships.
+			expect(written, target).toBe(readFileSync(resolve(import.meta.dirname, "..", "..", "causalog", "AGENTS.md"), "utf8"))
+			expect(readFileSync(join(target, "CLAUDE.md"), "utf8"), target).toContain("AGENTS.md")
+		}
 	})
 })
