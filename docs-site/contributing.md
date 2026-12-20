@@ -35,7 +35,10 @@ export const registry = Registry.define({})
 `pnpm docs:examples` writes each one to `packages/causalog/examples/docs/<page>.<n>.ts` and runs
 `tsgo -p examples.tsconfig.json` over them. An example is a whole module: it imports what it uses, by the
 package's published name (`causalog`, `causalog/memory`, …), exactly as a reader would write it.
-A block without the marker (plain `ts`) is not checked; use it for fragments.
+A `ts` block without the marker fails the check, so every TypeScript block on a page is either a checked
+example or included from `examples/` (below); write output and pseudo-code as `text`. A package's README and the
+core's `AGENTS.md` are checked the same way, from the package's own folder (`packages/<dir>/build/docs-examples/`),
+so their examples resolve against that package's dependencies.
 
 ## The guide's code is included, and run
 

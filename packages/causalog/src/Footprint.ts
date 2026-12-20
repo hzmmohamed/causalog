@@ -468,7 +468,7 @@ const commandFootprint = (
 			const before = captured
 			// Each probe on a fresh store: the setup, then the command with its
 			// event-id fields taken from the store. The command's own services
-			// (`.uses`) are only read by its handler, which a probe never
+			// are only read by its handler, which a probe never
 			// reaches; a probe that gets there dies here.
 			const probe = Effect.gen(function* () {
 				if (options.setup !== undefined) yield* Effect.orDie(options.setup)

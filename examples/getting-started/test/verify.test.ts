@@ -13,9 +13,9 @@ import { queries } from "../src/queries.ts"
 describe("verify", () => {
 	it("keeps the library's rule", async () => {
 		// #region verify
-		const report = await Effect.runPromise(Verify.model(Library, verifyOptions))
+		// `Verify.model` fails when a rule breaks, a law fails or a search is cut short: nothing to assert after it.
+		await Effect.runPromise(Verify.model(Library, verifyOptions))
 		// #endregion verify
-		expect(report.rules.results.every((r) => r.verdict._tag !== "Broken")).toBe(true)
 	}, 120_000)
 
 	it("finds the merge that breaks the rule when loans are decided offline", async () => {
@@ -43,7 +43,7 @@ describe("verify", () => {
 		// #endregion offline
 		expect(Result.isFailure(result)).toBe(true)
 		if (!Result.isFailure(result)) return
-		const merged = (result.failure as Verify.VerifyFailed).report.merge?.results.find((r) => r.rule === "OneOpenLoanPerBook")
+		const merged = result.failure.report.merge?.results.find((r) => r.rule === "OneOpenLoanPerBook")
 		expect(merged?.contradiction).toBeDefined()
 		expect(merged?.counterexample?._tag).toBe("TwoBranches")
 	}, 120_000)

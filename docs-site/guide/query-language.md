@@ -47,7 +47,6 @@ by the types. A path that does not reach the target, or an inner reducer over a 
 ```ts example
 import { Effect, Schema as S } from "effect"
 import { Model, Queries, Registry } from "causalog"
-import type { EventIdBrand } from "causalog"
 
 export const library = Registry.define({
 	Catalog: {
@@ -66,10 +65,14 @@ export const library = Registry.define({
 
 const { Query, Filter, Id } = Model.kit(library)
 
+/** A book's id, named once through the kit: the tag is completed and checked. */
+export const BookId = Id("BookAdded")
+export type BookId = typeof BookId.Type
+
 /** A book's loans: how many there were, which are still open, and who borrowed it last. */
 export const BookLoans = Query.make("BookLoans", {
 	description: "A book's loans: how many, which are open, and the last borrower.",
-	params: { book: Id("BookAdded") },
+	params: { book: BookId },
 	sources: {
 		template: (p) =>
 			Filter.or(
@@ -96,7 +99,7 @@ export const LoansPerBook = Query.make("LoansPerBook", {
 })
 
 /** The open loans of a book, answered from a fold-state cache when one is provided. */
-export const openLoans = (book: EventIdBrand<"BookAdded">) =>
+export const openLoans = (book: BookId) =>
 	Queries.run(BookLoans, { book }).pipe(
 		Effect.map((answer) => answer.value.open),
 		Effect.provide(Queries.FoldCache.memory())

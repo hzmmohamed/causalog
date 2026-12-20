@@ -17,8 +17,14 @@
  * Each is written to `packages/causalog/examples/docs/<page>.<n>.ts` (git-ignored, outside the
  * published `files`) and the whole set is type-checked with `tsgo -p examples.tsconfig.json`. An example
  * imports the library by its package name (`causalog`, `causalog/memory`, …), as a reader
- * would, so it checks against the built `dist` (run `pnpm build` first). Blocks without the marker are not
- * checked: use them for fragments and pseudo-code.
+ * would, so it checks against the built `dist` (run `pnpm build` first). A `ts` (or `typescript`) block
+ * without the marker on a page of the site fails the check (DX-8): a page's TypeScript is either included
+ * from `examples/` with `<<<` or a checked example; write output and pseudo-code as `text`.
+ *
+ * Each package's README, and the `AGENTS.md` the core ships, are checked the same way from the package
+ * itself (DX-10): their examples are written to `packages/<dir>/build/docs-examples/` (git-ignored) with a
+ * generated `tsconfig.json`, so they resolve against that package's own dependencies, as in a project that
+ * installed it with its peers. Every example is checked as application code, without declaration emit.
  *
  * Plain Node (>= 22.18 strips the types); no dependencies beyond the root dev dependencies.
  */
@@ -164,27 +170,109 @@ const examplesOf = (text: string): Example[] => {
 	return found;
 };
 
+/** The `ts` blocks of a page that are not examples, by line: nothing checks them. */
+const uncheckedOf = (text: string): number[] => {
+	const found: number[] = [];
+	let open: { fence: string; unchecked: boolean; line: number } | undefined;
+	text.split("\n").forEach((line, i) => {
+		const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (open === undefined) {
+			if (m === null) return;
+			const info = m[2].trim().split(/\s+/);
+			open = { fence: m[1], unchecked: /^(ts|typescript)$/.test(info[0] ?? "") && !info.includes("example"), line: i + 1 };
+		} else if (m !== null && m[1][0] === open.fence[0] && m[1].length >= open.fence.length && m[2].trim() === "") {
+			if (open.unchecked) found.push(open.line);
+			open = undefined;
+		}
+	});
+	return found;
+};
+
+/** Writes `text`'s examples to `out` as `<stem>.<n>.ts`, each headed by where it came from; returns how many. */
+const extract = (text: string, sourceRel: string, out: string, stem: string): number => {
+	const found = examplesOf(text);
+	found.forEach(({ line, code }, i) => {
+		const header = `// Extracted from ${sourceRel}:${line} by \`pnpm docs:examples\`. Edit that file, not this one.\n`;
+		writeFileSync(join(out, `${stem}.${i + 1}.ts`), header + code);
+	});
+	return found.length;
+};
+
+const tsgo = join(root, "node_modules", ".bin", "tsgo");
+
+/** `tsgo -p <project>` in `cwd`, as application code (no declaration emit); whether it passed. */
+const typeCheck = (cwd: string, project: string): boolean =>
+	spawnSync(tsgo, ["-p", project, "--declaration", "false", "--declarationMap", "false"], { cwd, stdio: "inherit" }).status === 0;
+
+/** The compiler options of a package's docs examples: the core's strictness, for a Node application. */
+const packageExamplesConfig = {
+	compilerOptions: {
+		strict: true,
+		noEmit: true,
+		skipLibCheck: true,
+		module: "NodeNext",
+		moduleResolution: "NodeNext",
+		moduleDetection: "force",
+		target: "ES2022",
+		lib: ["ES2022", "DOM", "DOM.Iterable"],
+		types: ["node"],
+		isolatedModules: true,
+		exactOptionalPropertyTypes: false,
+	},
+	include: ["*.ts"],
+};
+
+/** The documents a package ships beside its code whose examples are checked: its README, and the core's AGENTS.md. */
+const packageDocs = ["README.md", "AGENTS.md"];
+
 const examples = () => {
 	rmSync(examplesOut, { recursive: true, force: true });
 	mkdirSync(examplesOut, { recursive: true });
 	let count = 0;
+	const unchecked: string[] = [];
 	for (const page of authoredPages(site).sort()) {
 		const rel = posix(relative(site, page));
 		const stem = rel.replace(/\.md$/, "").replace(/[^A-Za-z0-9]+/g, "-");
-		const found = examplesOf(readFileSync(page, "utf8"));
-		found.forEach(({ line, code }, i) => {
-			const header = `// Extracted from docs-site/${rel}:${line} by \`pnpm docs:examples\`. Edit the page, not this file.\n`;
-			writeFileSync(join(examplesOut, `${stem}.${i + 1}.ts`), header + code);
-		});
-		count += found.length;
+		const text = readFileSync(page, "utf8");
+		count += extract(text, `docs-site/${rel}`, examplesOut, stem);
+		unchecked.push(...uncheckedOf(text).map((line) => `docs-site/${rel}:${line}`));
 	}
 	console.log(`docs-site: ${count} example(s) extracted to ${posix(relative(root, examplesOut))}/`);
-	const tsgo = join(root, "node_modules", ".bin", "tsgo");
-	const result = spawnSync(tsgo, ["-p", "examples.tsconfig.json"], { cwd: pkgDir, stdio: "inherit" });
-	if (result.status !== 0) {
-		console.error("docs-site: an example does not type-check (paths above are under packages/causalog/)");
-		process.exit(result.status ?? 1);
+	let failed = !typeCheck(pkgDir, "examples.tsconfig.json");
+	if (failed) console.error("docs-site: an example does not type-check (paths above are under packages/causalog/)");
+
+	const packagesDir = join(root, "packages");
+	for (const dir of readdirSync(packagesDir).sort()) {
+		const docs = packageDocs.map((file) => join(packagesDir, dir, file)).filter(existsSync);
+		if (docs.length === 0) continue;
+		const out = join(packagesDir, dir, "build", "docs-examples");
+		rmSync(out, { recursive: true, force: true });
+		mkdirSync(out, { recursive: true });
+		let found = 0;
+		for (const doc of docs) {
+			const rel = posix(relative(root, doc));
+			const text = readFileSync(doc, "utf8");
+			found += extract(text, rel, out, posix(relative(join(packagesDir, dir), doc)).replace(/\.md$/, "").replace(/[^A-Za-z0-9]+/g, "-"));
+		}
+		if (found === 0) {
+			rmSync(out, { recursive: true, force: true });
+			continue;
+		}
+		writeFileSync(join(out, "tsconfig.json"), JSON.stringify(packageExamplesConfig, null, "\t") + "\n");
+		console.log(`docs-site: ${found} example(s) of packages/${dir} extracted to ${posix(relative(root, out))}/`);
+		if (!typeCheck(out, "tsconfig.json")) {
+			console.error(`docs-site: an example of packages/${dir} does not type-check (paths above are under ${posix(relative(root, out))}/)`);
+			failed = true;
+		}
 	}
+
+	if (unchecked.length > 0) {
+		console.error(
+			`docs-site: ${unchecked.length} \`ts\` block(s) that nothing checks; mark each \`ts example\` (a whole module), include it from examples/ with <<<, or write it as \`text\`:\n${unchecked.map((at) => `  ${at}`).join("\n")}`,
+		);
+		failed = true;
+	}
+	if (failed) process.exit(1);
 	console.log("docs-site: examples type-check");
 };
 

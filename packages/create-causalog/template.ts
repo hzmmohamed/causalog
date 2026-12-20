@@ -4,12 +4,16 @@
  *
  *   node template.ts [outDir]      # default: dist/template (the build runs it)
  *
- * What it takes from the example: every source file but `src/first.ts` (the install check of step 1), the tests of
+ * What it takes from the example: every source file (`src/first.ts` is the install check of step 1), the tests of
  * the steps that run on the memory store (`install.test.ts` and `deploying.test.ts` read the docs site and the
  * deploy workflow, which a new project does not have), `tsconfig.json` and `vitest.config.ts`. It rewrites the
  * guide's `docs-site/guide/<page>.md` references to the published pages, drops the `#region` markers the pages
- * include by, and writes a `package.json` whose `workspace:` ranges are the packages' versions. `files/` adds the
- * README and the `.gitignore` (stored as `gitignore`: npm drops `.gitignore` from a tarball).
+ * include by, and writes a `package.json` whose `workspace:` ranges are the packages' versions.
+ *
+ * `AGENTS.md` is a copy of `packages/causalog/AGENTS.md`, the guide for coding agents that the `causalog` package
+ * ships: one file is the source of both, so the project's copy and the installed package's cannot drift. `files/`
+ * adds the README, a `CLAUDE.md` that points to `AGENTS.md`, and the `.gitignore` (stored as `gitignore`: npm drops
+ * `.gitignore` from a tarball).
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
@@ -24,8 +28,11 @@ const example = join(root, "examples", "getting-started")
 /** The guide's pages, as published (`docs-site/.vitepress/config.mts`'s base). */
 export const guideUrl = "https://hzmmohamed.github.io/causalog/guide/"
 
-/** Sources and tests of the example the template leaves out. */
-const skipped = new Set(["src/first.ts", "test/install.test.ts", "test/deploying.test.ts"])
+/** The guide for coding agents, as the `causalog` package ships it: the project's `AGENTS.md` is this file. */
+export const agentsGuide = join(root, "packages", "causalog", "AGENTS.md")
+
+/** Tests of the example the template leaves out. */
+const skipped = new Set(["test/install.test.ts", "test/deploying.test.ts"])
 
 const rewrite = (source: string): string =>
 	source
@@ -97,6 +104,7 @@ export const writeTemplate = (out: string): void => {
 	}
 	for (const file of ["tsconfig.json", "vitest.config.ts"]) cpSync(join(example, file), join(out, file))
 	writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest(), null, "\t")}\n`)
+	cpSync(agentsGuide, join(out, "AGENTS.md"))
 	cpSync(join(here, "files"), out, { recursive: true })
 }
 

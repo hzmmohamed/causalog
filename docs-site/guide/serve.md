@@ -22,23 +22,20 @@ One `Api` gives three surfaces:
 
 <<< @/../examples/getting-started/test/serve.test.ts#call
 
-```ts
-await post("/commands/LoanBook", { book, member: mary, day: "2026-12-14" })
-// 200 { "ids": { "loan": "bciq…" }, "appended": ["bciq…"], "position": "…", … }
-await post("/commands/LoanBook", { book, member: ali, day: "2026-12-14" })
-// 409 { "_tag": "RequirementFailed", "requirementName": "BookIsAvailable",
-//       "errorTypeName": "BookAlreadyLoaned", "message": "This book is on loan.", … }
-await post("/queries/LoansOfMember", { member: mary })
-// 200 { "value": [{ "loan": "bciq…", "book": "bciq…" }], "frontier": "…" }
-```
+<<< @/../examples/getting-started/test/serve.test.ts#http
 
 `GET /queries/{name}/watch?params=<JSON>` answers with Server-Sent Events (`text/event-stream`): one event per
 answer as it changes, its data `{ value, frontier }` and its `id:` the frontier, so a browser's `EventSource`
 resumes where it left off (it sends `Last-Event-ID` when it reconnects):
 
-```ts
-const events = new EventSource(`/queries/LoansOfMember/watch?params=${encodeURIComponent(JSON.stringify({ member }))}`)
-events.onmessage = (event) => render(JSON.parse(event.data).value)
+```ts example
+/** In a browser: renders a member's loans now, and again each time they change. */
+export const follow = (member: string, render: (loans: unknown) => void): EventSource => {
+  const params = encodeURIComponent(JSON.stringify({ member }))
+  const events = new EventSource(`/queries/LoansOfMember/watch?params=${params}`)
+  events.onmessage = (event) => render(JSON.parse(event.data).value)
+  return events
+}
 ```
 
 From a terminal or a script, the [`causalog` command](./cli) does the same: `causalog run LoanBook --input …`,
@@ -77,11 +74,41 @@ A plan shows a handler-set `occurredAt` (it is part of the event's id), and conf
 field: a handler that stamps the current time drafts another event a minute later, and is refused as
 `PlanChanged` `"events"`. A command meant to be confirmed takes such a time in its input.
 
-```ts
-const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue" }) // needs Ai.Proposals
-// the agent: run_operation LoanBook → { proposal: { id, plan: { events: [{ tag: "BookLoaned", … }] } } }
-// the person, from their own request:
-yield* Ai.confirm(api, proposalId, { headers }) // fails with Ai.ConfirmError: ProposalNotFound, PlanChanged, …
+```ts example
+import { Layer, Schema as S } from "effect"
+import type { Headers } from "effect/http"
+import { Model, Registry } from "causalog"
+import { Ai, Api } from "@causalog/api"
+
+const library = Registry.define({
+  Catalog: {
+    BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] },
+    MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+  },
+  Lending: {
+    BookLoaned: { payload: { day: S.String }, backlinks: { book: "BookAdded", member: "MemberRegistered" }, oneFactPer: ["book", "member", "day"] },
+  },
+})
+const { Command, Id } = Model.kit(library)
+const LoanBook = Command.make("LoanBook", {
+  description: "Lends a book to a member.",
+  offline: false,
+  input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered"), day: S.String },
+  emits: ["BookLoaned"],
+  handle: (input, chain) =>
+    chain.add("loan", { tag: "BookLoaned", payload: { day: input.day }, backlinks: { book: input.book, member: input.member } }),
+})
+const Library = Model.make("Library", { events: library, commands: [LoanBook], queries: [], rules: [] })
+const api = Api.make(Library, { expose: { commands: [LoanBook], queries: [] } })
+
+// The agent sees two tools; `run_operation LoanBook` answers
+// { proposal: { id, plan: { events: [{ tag: "BookLoaned", … }] } } } and appends nothing.
+export const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue" }).pipe(
+  Layer.provide(Ai.Proposals.layerMemory)
+)
+
+/** The person, from their own request: fails with `Ai.ConfirmError` (`ProposalNotFound`, `PlanChanged`, …). */
+export const confirmLoan = (proposalId: string, headers: Headers.Headers) => Ai.confirm(api, proposalId, { headers })
 ```
 
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.

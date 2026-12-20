@@ -9,6 +9,9 @@ a schema you give. Sessions, cookies and sign-in ceremonies stay with the provid
 npm install causalog @causalog/auth-oidc effect
 ```
 
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
+
 ```ts
 import { Layer, Schema } from "effect"
 import { FetchHttpClient } from "effect/http"

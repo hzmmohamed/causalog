@@ -105,13 +105,34 @@ whole report and exits 1.
 `Verify.model` runs with the options the module exports as `verify`, if it exports one; without it, Verify's
 defaults (no setup, default bounds). Export `verify` when the model needs a setup to reach its rules:
 
-```ts
+```ts example
 // src/library.ts
-export const library = Model.make("Library", { events, commands, queries, rules })
+import { Effect, Schema as S } from "effect"
+import { Commands, Model, Registry } from "causalog"
+
+const events = Registry.define({
+  Catalog: {
+    BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] },
+    MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+  },
+})
+
+const { Command } = Model.kit(events)
+const BookAdded = Command.record("BookAdded", { offline: true })
+const MemberRegistered = Command.record("MemberRegistered", { offline: true })
+
+export const library = Model.make("Library", { events, commands: [BookAdded, MemberRegistered], queries: [], rules: [] })
+
+/** One book, two members: what every checked sequence starts from. */
+const seedShelf = Effect.gen(function* () {
+  yield* Commands.run(BookAdded, { title: "Seeing Like a State" })
+  yield* Commands.run(MemberRegistered, { name: "Mary" })
+  yield* Commands.run(MemberRegistered, { name: "Ali" })
+}).pipe(Effect.orDie)
 
 /** What `causalog inspect --verify` runs `Verify.model(library, verify)` with. */
 export const verify = {
-  setup: seedShelf,                   // an Effect over EventStore: one book, two members
+  setup: seedShelf,
   commands: { depth: 3 },
 }
 ```
@@ -131,13 +152,24 @@ export const verify = {
 Node. Passing `fetch` from `Http.toWebHandler(api, storeLayer)` runs it against an `Api` in process, with no
 network. `store` is the store `inspect --params` reads:
 
-```ts
-import { Effect, Layer } from "effect"
-import { EventStore } from "causalog"
+```ts example
+import { Effect, Layer, Schema as S } from "effect"
+import { Actor, Commands, EventStore, Model, Registry } from "causalog"
+import { Memory } from "causalog/memory"
 import { layerNode, main } from "@causalog/api/cli"
 
-// `store` is an EventStore, seeded with the history to inspect (a test's memory store, say).
-const code = yield* main(["inspect", "src/library.ts", "LoansOf", "--params", JSON.stringify({ book })], {
-  store: Layer.succeed(EventStore, store),
-}).pipe(Effect.provide(layerNode))
+const events = Registry.define({
+  Catalog: { BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] } },
+})
+const BookAdded = Model.kit(events).Command.record("BookAdded", { offline: true })
+
+/** Seeds a memory store, then inspects `LoansOf` over the history it holds; answers the exit code. */
+export const inspected = Effect.gen(function* () {
+  const book = (yield* Commands.run(BookAdded, { title: "Seeing Like a State" })).ids.bookAdded
+  // The store the program runs on, seeded above, is the one `inspect --params` reads.
+  const store = yield* EventStore
+  return yield* main(["inspect", "src/library.ts", "LoansOf", "--params", JSON.stringify({ book })], {
+    store: Layer.succeed(EventStore, store),
+  }).pipe(Effect.provide(layerNode))
+}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(events)))
 ```

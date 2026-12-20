@@ -10,19 +10,42 @@ L13), `./Testing` (`CausalogTest`, L14). Peers: `causalog`, `@causalog/postgres`
 `@causalog/testing`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
 `@alchemy.run/cloudflare`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md) lists as tested.
 
+```sh
+npm install causalog @causalog/alchemy @causalog/postgres @causalog/api @causalog/testing effect @effect/sql-pg pg alchemy
+npm install @alchemy.run/cloudflare        # for ./Cloudflare
+```
+
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
+
 ## The root entry: `Causalog.StoreSchema` and `Causalog.gate`
 
-```ts
+```ts example
+// alchemy.run.ts
+import * as Alchemy from "alchemy"
+import { Effect, Redacted, Schema as S } from "effect"
+import { Model, Registry } from "causalog"
 import * as Causalog from "@causalog/alchemy"
 
-export default Alchemy.Stack("Company", { providers: Layer.mergeAll(/* …, */ Causalog.providers()), state },
-  Effect.gen(function* () {
-    const gate = yield* Causalog.gate(Company, {
-      lock: "./Company.lock.json",                            // the rule lock (Verify.model's `lock`)
-      domains: { baseline: "./Company.domains.txt" },         // the domain lint's baseline
-    })
-    yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
-  }))
+const events = Registry.define({
+	Shipping: { PackageRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] } },
+})
+const PackageRegistered = Model.kit(events).Command.record("PackageRegistered", { offline: true })
+const Company = Model.make("Company", { events, commands: [PackageRegistered], queries: [], rules: [] })
+
+const databaseUrl = Redacted.make(process.env["DATABASE_URL"] ?? "postgres://postgres@localhost:5432/company")
+
+export default Alchemy.Stack(
+	"Company",
+	{ providers: Causalog.providers(), state: Alchemy.localState() },
+	Effect.gen(function* () {
+		const gate = yield* Causalog.gate(Company, {
+			lock: "./Company.lock.json", // the rule lock (Verify.model's `lock`)
+			domains: { baseline: "./Company.domains.txt" }, // the domain lint's baseline
+		})
+		yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
+	})
+)
 ```
 
 - **`Causalog.gate(model, { lock?, domains? })`** fails the plan, before anything is applied, on a locked rule
@@ -59,7 +82,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 `fetch`: the HTTP endpoints and `/openapi.json`, the RPC group at `/rpc` (what `Api.clientHttp` calls) and the MCP
 tools at `/mcp`; `http`, `rpc` and `mcp` move or turn off each one. The router is built once per isolate; `store`
 (the Layer `postgres` returns) is built per request, and a store that cannot be built answers 503. `context` is the
-Worker's request-context adapter: per call, it builds the services the commands `.uses` (the `Actor`) from the
+Worker's request-context adapter: per call, it builds the services the commands' handlers read (the `Actor`) from the
 Worker request. A command's response carries its commit token in the `causalog-commit-token` header.
 
 ```ts

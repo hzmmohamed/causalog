@@ -93,7 +93,8 @@ const JoinLibrary = Command.make("JoinLibrary", {
 	reply: S.Struct({ name: S.String }),
 	handle: (_input, chain) =>
 		Effect.map(Effect.service(Member), (actor) => {
-			const name = actor.kind === "person" ? actor.app.name : actor.kind
+			// `app` is there for a person and for a break-glass member; an anonymous or system actor has none.
+			const name = actor.kind === "person" || actor.kind === "break-glass" ? actor.app.name : actor.kind
 			return {
 				chain: chain.add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} }),
 				reply: { name },

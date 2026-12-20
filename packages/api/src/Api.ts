@@ -14,7 +14,7 @@
  *     LibraryApi.handlers   // the layer that runs them against the store
  *     Api.layerHttp(LibraryApi)                 // the group on a host's HttpRouter
  *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving it
- *     Api.withRequestContext(LibraryApi, ctx)   // `.uses` services built per request
+ *     Api.withRequestContext(LibraryApi, ctx)   // the services handlers read, built per request
  *     Api.withAuthentication(LibraryApi)        // the `Actor` from the `Authentication` port
  *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP
  *     Api.clientInProcess(LibraryApi)           // the same client, calling the handlers
@@ -153,8 +153,8 @@ export interface Any {
 }
 
 /**
- * The services an `Api`'s handlers need: the store, and the exposed commands'
- * `.uses` services its middleware does not provide, with the middleware's own.
+ * The services an `Api`'s handlers need: the store, and the services the exposed
+ * commands' handlers read that its middleware does not provide, with the middleware's own.
  */
 export type Requirements<A extends Any> =
 	A["handlers"] extends Layer.Layer<any, any, infer R> ? R : never

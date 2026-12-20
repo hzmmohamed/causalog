@@ -8,15 +8,16 @@
  * description runs over any transport that can implement the `Hub` port.
  *
  * ```ts
- * const memberLoans = ReplicationStream.define(
- *   registry,
- *   "memberLoans",
- *   (p: { member: EventIdBrand<"MemberRegistered"> }) => [
- *     seed(registry, "BookLoaned", {
- *       lineage: { MemberRegistered: [p.member] },
- *     }),
- *   ],
- * )
+ * import { Model } from "causalog"
+ * import { makeLineageEventFilter } from "causalog/store"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ *
+ * const { Id } = Model.kit(library)
+ * const MemberId = Id("MemberRegistered")
+ *
+ * const memberLoans = ReplicationStream.define("memberLoans", (p: { member: typeof MemberId.Type }) => [
+ *   makeLineageEventFilter(library, "BookLoaned", { lineage: { MemberRegistered: [p.member] } }),
+ * ])
  *
  * const d = memberLoans({ member })   // inert value
  * ```
@@ -158,14 +159,9 @@ export const seedOf = (filter: LineageEventFilter<SealedEventRegistry>): StreamS
  *
  * @example
  * ```ts
- * const terminalRoutes = ReplicationStream.define(
- *   "terminalRoutes",
- *   (p: { terminal: EventIdBrand<"TerminalDocumented"> }) => [
- *     makeLineageEventFilter(registry, "RouteDocumented", {
- *       lineage: { TerminalDocumented: [p.terminal] },
- *     }),
- *   ],
- * )
+ * const memberLoans = ReplicationStream.define("memberLoans", (p: { member: typeof MemberId.Type }) => [
+ *   makeLineageEventFilter(library, "BookLoaned", { lineage: { MemberRegistered: [p.member] } }),
+ * ])
  * ```
  */
 export const define =

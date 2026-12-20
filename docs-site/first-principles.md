@@ -105,7 +105,7 @@ The rule: **a package is assigned to at most one courier.** In the company model
 Classic domain-driven event sourcing groups events into **streams**, one per aggregate instance. The boundary is
 chosen up front: here a `Package` aggregate, whose stream holds everything that happens to one package.
 
-```ts
+```text
 // Pseudo-code, not a particular library.
 function assignPackage(cmd: { packageId: string; courierId: string }) {
 	const { events, version } = store.readStream(`package-${cmd.packageId}`)
@@ -130,7 +130,7 @@ way: a `decide` runs against the state of the aggregate instance a command is se
 No streams. The event carries tags for everything a rule might be checked by, and each command declares the query
 whose events must not change between its read and its append.
 
-```ts
+```text
 // Pseudo-code in the shape of the DCB specification.
 function assignPackage(cmd: { packageId: string; courierId: string }) {
 	const query = Query.fromItems([

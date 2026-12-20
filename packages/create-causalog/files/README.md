@@ -7,6 +7,7 @@ its domain with yours, one file at a time; each file's first line names the guid
 
 | File | What | The guide's page |
 |---|---|---|
+| `src/first.ts` | a first program, to check the install: `node src/first.ts` | [1. Install](https://hzmmohamed.github.io/causalog/guide/install) |
 | `src/events.ts` | the events, grouped by domain (`Registry.define`) | [2. Define events](https://hzmmohamed.github.io/causalog/guide/events) |
 | `src/commands.ts` | the commands and the requirements they check | [3. Commands](https://hzmmohamed.github.io/causalog/guide/commands) |
 | `src/queries.ts` | the queries: sources and a fold | [4. Queries](https://hzmmohamed.github.io/causalog/guide/queries) |
@@ -15,6 +16,27 @@ its domain with yours, one file at a time; each file's first line names the guid
 | `src/database.ts`, `src/migrate.ts`, `src/server.ts` | Postgres: the schema, then a Node server | [7. Deploying](https://hzmmohamed.github.io/causalog/guide/deploying) |
 | `src/offline.ts` | a phone's request, decided on the hub; answers while offline (`@causalog/atom`) | [Offline answers](https://hzmmohamed.github.io/causalog/guide/offline) |
 | `test/*.test.ts` | one test per page, on the memory store | |
+| `AGENTS.md` | for coding agents: the rules of the API and the mistakes they prevent (`CLAUDE.md` points to it) | |
+
+## Making it yours
+
+Replace the library with your domain in this order. Every later file reads the events' tags, so after step 1
+`npm run typecheck` lists each place that still names a book's events, and each later step clears part of that
+list:
+
+1. **`src/events.ts`**: your events.
+2. **`src/commands.ts`**: your commands, the queries their requirements read, and the requirements.
+3. **`src/queries.ts`**: the other queries.
+4. **`src/model.ts`**: your rules, and the setup `Verify.model` starts from.
+5. **`src/api.ts`**: what you expose. Then **`src/offline.ts`**, if a phone records offline, or delete it and its
+   test.
+6. **`test/`**: one test per file above; rewrite each as you replace its file.
+
+`src/database.ts`, `src/migrate.ts` and `src/server.ts` name no event: they keep working with your model.
+
+`npm create causalog` has no flags yet besides `--help`: no `--template`, `--yes`, `--pm` or `--no-git`. It
+always writes this project, into a folder that must be new or empty, and leaves installing and `git init` to
+you.
 
 ## Commands
 

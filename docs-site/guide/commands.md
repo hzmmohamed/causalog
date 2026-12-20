@@ -12,9 +12,7 @@ events. Two kinds:
 
 `Model.kit(library)` gives the builders typed by the registry, once:
 
-```ts
-export const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(library)
-```
+<<< @/../examples/getting-started/src/commands.ts#kit
 
 ## Records
 
@@ -50,6 +48,84 @@ the loan to close is the one `BookIsOnLoan` found open:
 
 A name `requires` does not list does not compile, and neither does a requirement listed twice (its answer would be
 ambiguous).
+
+## A command that appends two events
+
+A handler's chain can hold several events, appended together or not at all. A later event backlinks an earlier
+one by its name, through `ctx.refs` (the `add` callback's argument): the event has no id until the chain is
+appended, so the chain links them. Each named event's id is in the result's `ids`.
+
+A chain can also be built apart (`DraftEventChain.create(registry)`, from `causalog/store`) and **composed**: a
+chain whose backlink is an input slot (`ctx.input(name, tag)`) is filled by another chain's event of that tag,
+`first.compose(second, { slot: "name" })`. A chain with a slot still unfilled does not compile as a handler's
+result.
+
+```ts example
+import { Effect, Schema as S } from "effect"
+import { Actor, Commands, Model, Registry } from "causalog"
+import { Memory } from "causalog/memory"
+import { DraftEventChain } from "causalog/store"
+
+const library = Registry.define({
+  Catalog: {
+    BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] },
+    MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+  },
+  Lending: {
+    BookLoaned: {
+      payload: { day: S.String },
+      backlinks: { book: "BookAdded", member: "MemberRegistered" },
+      oneFactPer: ["book", "member", "day"],
+    },
+  },
+})
+
+const { Command, Id } = Model.kit(library)
+
+/** Two events in one chain: the loan backlinks the member registered just before it. */
+export const JoinAndBorrow = Command.make("JoinAndBorrow", {
+  description: "Registers a member and lends them a book, in one append.",
+  offline: true,
+  input: { name: S.String, book: Id.existing("BookAdded"), day: S.String },
+  emits: ["MemberRegistered", "BookLoaned"],
+  handle: (input, chain) =>
+    chain
+      .add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} })
+      .add("loan", (ctx) => ({
+        tag: "BookLoaned",
+        payload: { day: input.day },
+        backlinks: { book: input.book, member: ctx.refs.member },
+      })),
+})
+
+const BookId = Id("BookAdded")
+
+/** A loan to whichever member fills the `member` slot. */
+const lendTo = (book: typeof BookId.Type, day: string) =>
+  DraftEventChain.create(library).add("loan", (ctx) => ({
+    tag: "BookLoaned",
+    payload: { day },
+    backlinks: { book, member: ctx.input("member", "MemberRegistered") },
+  }))
+
+/** The same two events, composed: the registration fills the loan's slot. */
+export const JoinAndBorrowComposed = Command.make("JoinAndBorrowComposed", {
+  description: "Registers a member and lends them a book, from two chains.",
+  offline: true,
+  input: { name: S.String, book: Id.existing("BookAdded"), day: S.String },
+  emits: ["MemberRegistered", "BookLoaned"],
+  handle: (input, chain) =>
+    chain
+      .add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} })
+      .compose(lendTo(input.book, input.day), { member: "member" }),
+})
+
+export const program = Effect.gen(function* () {
+  const book = (yield* Commands.run(Command.record("BookAdded", { offline: true }), { title: "Seeing Like a State" })).ids.bookAdded
+  const { member, loan } = (yield* Commands.run(JoinAndBorrow, { name: "Mary", book, day: "2026-12-14" })).ids
+  return { member, loan }
+}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
+```
 
 ## Running them
 

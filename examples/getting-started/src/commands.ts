@@ -4,7 +4,9 @@ import { Model } from "causalog"
 
 import { library } from "./events.ts"
 
+// #region kit
 export const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(library)
+// #endregion kit
 
 // #region records
 // Facts recorded from elsewhere: nothing is decided, so each command is derived from its event. Its input is the

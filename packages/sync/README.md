@@ -28,16 +28,46 @@ request's credential (a bearer token unless `credential` says otherwise), provid
 hands the actor to the host's own functions (`Sync.hub`'s `admit` and `receive`, SEC04). A missing or refused credential is `SyncAuthDenied`; a provider that
 could not be reached is `AuthenticationUnavailable`, which a device reads as no answer (`HubUnreachable`).
 
-```ts
-const hub = Sync.hub<{ readonly userId: string }>({
-  admit: Admission.make(registry, { standing: (actor, asOf) => standingOf(actor, asOf) }),
-  receive: (actor, { nodes }) => receivable(actor, nodes),
-  backupSafe: SyncServer.backupSafeBehind(10_000),   // required: devices delete synced events only below it
+```ts example
+import { Effect, Layer, Schema as S } from "effect"
+import { Authentication, Registry } from "causalog"
+import { Memory } from "causalog/memory"
+import { SyncRpcMiddleware } from "@causalog/sync"
+import { Admission, Quarantine, Sync, SyncServer } from "@causalog/sync/hub"
+
+const registry = Registry.define({
+	Shipping: {
+		PackageScanned: { payload: { hub: S.String }, oneFactPer: "occurrence", authoring: "device" },
+	},
+	// The rejection event a hub command appends for a quarantined event.
+	Quarantine: Quarantine.events,
+})
+
+/** The application's own view of a caller: `actor.app` in admission and `receive`. */
+type Courier = { readonly userId: string }
+
+/** A test provider; in production, `Oidc` from `@causalog/auth-oidc` or the host's own. */
+const provider = Authentication.test({ "phone-token": { subject: "courier-17" } })
+
+export const hub = Sync.hub<Courier>({
+	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
+	receive: Admission.receiveAll,
+	backupSafe: SyncServer.backupSafeBehind(10_000), // required: devices delete synced events only below it
 }).pipe(
-  Layer.provideMerge(syncAuthentication({ actor: (a) => Authentication.toActor(a, { app: (a) => ({ userId: a.subject.id }) }) })),
-  Layer.provide(Authentication.layer(provider)),
+	Layer.provideMerge(Memory.layer(registry)),
+	Layer.provideMerge(
+		SyncRpcMiddleware.syncAuthentication({
+			actor: (caller) => Authentication.toActor(caller, { app: (caller) => ({ userId: caller.subject.id }) }),
+		}).pipe(Layer.provide(Authentication.layer(provider)))
+	)
 )
 ```
+
+A device and a hub together, over RPC in one process, are on the guide's
+[sync page](https://hzmmohamed.github.io/causalog/guide/sync).
+
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
 
 ### Migrating from `CurrentUser`
 

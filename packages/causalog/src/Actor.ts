@@ -34,7 +34,8 @@
  *   handle: (_input, chain) =>
  *     Effect.gen(function* () {
  *       const actor = yield* AppActor
- *       const by = actor.kind === "person" ? actor.app.userId : "system"
+ *       // `app` is there for a person and for a break-glass member, not for an anonymous or system actor.
+ *       const by = actor.kind === "person" || actor.kind === "break-glass" ? actor.app.userId : actor.kind
  *       return chain.add("case", { tag: "CaseOpened", payload: { by }, backlinks: {} })
  *     }),
  * })

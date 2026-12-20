@@ -87,7 +87,10 @@ export const drainAll = (): Promise<boolean> => Effect.runPromise(drain).then((r
   nothing is pending or the deadline passes; `SyncClient.SyncWorkerLive(config)` is the same loop as a background
   worker, which backs off while the hub is unreachable and handshakes again after each outage. `Replicator` pulls
   the hub's events into the device, by the selections the application defines (`ReplicationStream`), and
-  `StreamState` keeps its cursors (on the key-value store, `Kv.streamStateBacking`).
+  `StreamState` keeps its cursors: `Layer.effect(StreamState.StreamStateStore, StreamState.makeMemoryStreamStateStore)`,
+  or, in the key-value store's own backing,
+  `StreamState.makeKVStreamStateStore(streamStateBacking(backing))` (`streamStateBacking` is a root export of
+  `@causalog/kv`).
 
 `@causalog/testing/sync` runs the same pieces inside `Verify.model`: `SyncReplicas.transport()` replaces
 `Verify`'s in-memory merges with this hub and device, so rules under merge are checked through the real sync

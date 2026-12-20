@@ -8,6 +8,9 @@ and no driver: an application adapts its own storage (a phone's key-value store,
 npm install causalog @causalog/kv effect
 ```
 
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
+
 ```ts
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
 

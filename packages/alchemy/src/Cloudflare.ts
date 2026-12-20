@@ -116,8 +116,8 @@ export interface WorkerRequest extends Api.Request {
 }
 
 /**
- * The Worker `fetch` adapter of the request context: builds, per call, the services `P` the exposed commands
- * `.uses` (the `Actor` among them) from the Worker request, with services `R` from the Worker. It refuses a call
+ * The Worker `fetch` adapter of the request context: builds, per call, the services `P` the exposed commands'
+ * handlers read (the `Actor` among them) from the Worker request, with services `R` from the Worker. It refuses a call
  * only for authentication (`Unauthenticated` 401, `AuthenticationUnavailable` 503; I03). `Api.authenticated()`
  * is one: the `Actor` from the `Authentication` port, whose provider (`Authentication.layer(provider)`, built
  * from values: a JWKS address arrives as an Output when the provider is in the same stack) the Worker provides.
@@ -223,8 +223,8 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
  * needs the store's services per request, so the Layer {@link postgres} returns is provided to `fetch` and opens
  * its connection per request.
  *
- * `context` is the Worker's request-context adapter: per call, it builds the services the exposed commands
- * `.uses` (the `Actor`) from the Worker request, its headers and the procedure called (`Api.withRequestContext`).
+ * `context` is the Worker's request-context adapter: per call, it builds the services the exposed commands'
+ * handlers read (the `Actor`) from the Worker request, its headers and the procedure called (`Api.withRequestContext`).
  * A response to a request that ran a command carries the command's commit token in {@link commitTokenHeader}.
  * Failures answer with the error catalogue's statuses (DR-10), as each surface does on its own.
  */

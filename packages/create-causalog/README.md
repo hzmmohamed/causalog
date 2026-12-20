@@ -16,6 +16,11 @@ from the guide's tested code (`examples/getting-started`) when this package is b
 runs; CI scaffolds it from the packed packages, installs it and runs its tests and type-check
 (`scripts/create-smoke.ts`).
 
-The folder must be new or empty; the package is named after it.
+The project also holds an `AGENTS.md` for coding agents (and a `CLAUDE.md` that points to it): a copy of the
+`AGENTS.md` the `causalog` package ships, so an agent in the project reads the same rules as one reading
+`node_modules/causalog/AGENTS.md`.
+
+The folder must be new or empty; the package is named after it. There are no other flags yet (no `--template`,
+`--yes`, `--pm` or `--no-git`).
 
 MIT licence.

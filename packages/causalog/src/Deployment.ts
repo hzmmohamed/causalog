@@ -68,7 +68,7 @@ export const Manifest = Schema.Struct({
 	/** `Registry.fingerprint` of the model's registry: independent of registration order. */
 	registry: Schema.Struct({ fingerprint: Schema.String }),
 	store: StoreManifest,
-	/** Every query the model exposes, sorted by name. */
+	/** Every query of the model, sorted by name (exposed or not: which ones a client reaches is the `Api`'s). */
 	queries: Schema.Array(QueryManifest),
 })
 export type Manifest = typeof Manifest.Type
