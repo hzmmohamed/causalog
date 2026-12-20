@@ -174,7 +174,12 @@ export const ErrorCatalogue = {
 	SegmentRefused: expected(
 		"append",
 		400,
-		"`Import.run` (BK01): a segment's key names no position range or overlaps another's, its footer is missing or disagrees with its lines, a line is malformed or does not hash to its id, or the replicated insert refused one of its events; the segment is named, and nothing of it is stored.",
+		"`Import.run` (BK01): a segment's key names no position range or overlaps another's, its footer is missing or disagrees with its lines, a line is malformed, not canonical or does not hash to its id, a segment next to it is missing (the footers' chain is broken), or the replicated insert refused one of its events. Nothing is stored when the import's own checks refuse; a refusal by the store's insert leaves the batches before it stored, and a re-run goes on where it stopped.",
+	),
+	DestinationNotEmpty: expected(
+		"append",
+		409,
+		"`Export.toDirectory` (BK01): the directory already holds files, so an older export's segments would sit beside the new ones: export into an empty or absent directory.",
 	),
 
 	// read

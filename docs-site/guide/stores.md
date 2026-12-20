@@ -134,17 +134,25 @@ export const backUp: Effect.Effect<Import.Imported, unknown, FileSystem.FileSyst
 
 - **Segments.** A segment holds at most `segmentSize` events (10,000 by default) and is keyed by the positions
   of its first and last events, `1-10000.ndjson`. Each line is one event as stored (its id, tag, payload,
-  `occurredAt`, `persistedAt`, backlinks and payload revision); the last line is a footer with the segment's count
-  and the SHA-256 digest of its ids. The format is written down in `docs/architecture/operations.md` §1.
-- **What an import checks.** Each segment is checked whole before any of it is stored: its key, its footer, and
-  every line against its id. A failure is `SegmentRefused`, naming the segment and the line. Events the store
-  holds already are skipped, so an import repeated after a failure goes on where it stopped.
+  `occurredAt`, `persistedAt`, backlinks and payload revision, and `pending` when the store had yet to send it).
+  The last line is a footer with the segment's count, the SHA-256 digest of its ids, where the segment before it
+  ended, and `last` on the export's last segment. The format is written down in
+  `docs/architecture/operations.md` §1.
+- **What an import checks.** Before it stores anything, the import checks the whole export: every segment's
+  key, footer and lines (each against its id), and the chain of footers, so a lost segment, at the start, between
+  two or at the end, is refused. A failure is `SegmentRefused`, naming the segment and the line or the missing
+  positions. The store's own insert then checks every event again; if it refuses one (a parent it does not
+  hold), the batches before it stay stored. Events the store holds already are skipped, so a repeated import
+  goes on where it stopped.
+- **Pending events stay pending.** An event the exporting store had not yet synced is imported as pending, so
+  a device that moves its store by export and import still uploads it.
 - **A restore is a new store.** The imported store has its own instance id, so positions and commit tokens from
   before the restore are refused (`PositionFromAnotherInstance`), and devices that reconnect offer again what they
   hold above the hub's backup-safe watermark ([sync](./sync)).
-- **Tags the registry does not know.** No read delivers them, so the export cannot carry them. Postgres, which
-  can count them, refuses the export while it holds any (`UnknownTagsHeld`); export with a registry that declares
-  them.
+- **Tags the registry does not know.** No read delivers them, so the export cannot carry them: every store
+  refuses the export while it holds any (`UnknownTagsHeld`). Export with a registry that declares them.
+- **An empty directory.** `Export.toDirectory` refuses a directory that already holds files
+  (`DestinationNotEmpty`): give each export a directory of its own.
 
 ## Retention options
 

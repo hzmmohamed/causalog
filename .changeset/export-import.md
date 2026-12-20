@@ -1,16 +1,16 @@
 ---
 "causalog": minor
-"@causalog/sqlite": patch
-"@causalog/postgres": patch
-"@causalog/kv": patch
+"@causalog/sqlite": minor
+"@causalog/postgres": minor
+"@causalog/kv": minor
 "@causalog/testing": minor
 ---
 
 Export and import for every store (BK01, `docs/architecture/operations.md` §1). `causalog/store` exports two namespaces:
 
-- `Export.run(store, { to, segmentSize? })` writes a store's log (a store layer's built context) as NDJSON segments in position order: at most `segmentSize` events each (10,000 by default), keyed `<from>-<to>.ndjson` by the positions of their first and last events, one event a line in stored form (`id`, `tag`, `payload`, `occurredAt`, `persistedAt`, `backlinks`, and `rev`, the payload revision, when recorded), and a footer line `{ format: "causalog-segment/1", from, to, count, digest }`, the digest being SHA-256, hex, over the segment's ids joined by `"\n"`. It reads up to the store's position when it starts. A store that can count events of tags its registry does not declare (Postgres) refuses with `UnknownTagsHeld` while it holds any.
-- `Import.run(store, { from })` reads the segments in position order, checks each whole (footer, count, digest, each line's shape and its re-hash) and replays it through the store's replicated insert, which checks every event again. A damaged segment fails with `SegmentRefused`, naming it, and nothing of it is stored; events already held are skipped, so a repeated import goes on where it stopped.
-- Destinations and sources: `Export.toMemory()` and `Import.fromMemory(segments)`, `Export.toDirectory(dir)` and `Import.fromDirectory(dir)` (over Effect's `FileSystem`; each file is written beside its name and renamed into place).
+- `Export.run(store, { to, segmentSize? })` writes a store's log (a store layer's built context) as NDJSON segments in position order: at most `segmentSize` events each (10,000 by default), keyed `<from>-<to>.ndjson` by the positions of their first and last events. Each line is one event in stored form (`id`, `tag`, `payload`, `occurredAt`, `persistedAt`, `backlinks`, `rev` when recorded, and `pending: true` for an event the store still has to send). The footer line is `{ format: "causalog-segment/1", from, to, after, count, digest, last? }`: `after` is where the previous segment ended (0 for the first), `last: true` marks the export's last segment, and the digest is SHA-256, hex, over the segment's ids joined by `"\n"`. A store that holds no event exports one segment, `0-0.ndjson`. The export reads up to the store's position when it starts, and refuses with `UnknownTagsHeld` while the store holds events of tags its registry does not declare.
+- `Import.run(store, { from })` first checks the whole export, storing nothing. That means each segment's footer, count, digest and lines (shape, canonical form, re-hash), and the chain of footers, so a lost segment at the start, between two or at the end is refused. It then replays the segments through the store's replicated insert, which checks every event again. A refusal is `SegmentRefused`, naming the segment (and the line, or the missing positions). When the import's own checks refuse, nothing is stored. When the store's insert refuses an event, the batches before it stay stored; events already held are skipped, so a re-run goes on where it stopped. Events whose line says `pending` are held as authored here and pending, and the device uploads them; the others are held as received.
+- Destinations and sources: `Export.toMemory()` and `Import.fromMemory(segments)`, `Export.toDirectory(dir)` and `Import.fromDirectory(dir)` (over Effect's `FileSystem`; each file is written beside its name and renamed into place). `toDirectory` refuses a directory that already holds files (`DestinationNotEmpty`).
 
 ```ts
 import { Export, Import } from "causalog/store"
@@ -20,4 +20,11 @@ yield* Export.run(source, { to: backup.to })
 yield* Import.run(target, { from: Import.fromMemory(backup.segments) })
 ```
 
-The memory, SQLite, Postgres and key-value stores run it unchanged: each passes the export, wipe, import law, and the round trip both ways with the memory store. The restore drill passes on a memory hub: export, wipe, import under a new instance id; devices reconnect and re-offer above their watermark; every event is back. `@causalog/testing`'s conformance suite gains the export contract (export, wipe, import on the store under test, over a revised payload), so `runConformance` runs two more cases on a store with `SyncInbox`.
+The memory, SQLite and key-value stores now count events of tags their registry does not declare (`Sequenced.unregisteredTagsBetween`), as Postgres does: the export refuses while any is held, and the projector runtimes name them when their checkpoint passes them, on every store. The four stores' replicated insert takes `{ pending }` (`causalog/internal`'s `SyncInbox.insertReplicatedEvents`), the ids to hold as pending. Each store passes the export, wipe, import law, and the round trip both ways with the memory store. The restore drill passes on a memory hub: export, wipe, import under a new instance id; devices reconnect and re-offer above their watermark; every event is back. A device moved by export and import uploads the events it had not synced.
+
+`@causalog/testing`'s conformance suite gains the export contract, so `runConformance` runs four more cases on a store with `SyncInbox`:
+
+- export, wipe, import over a revised payload;
+- an import over events the store already holds;
+- the refusal of an export while the store holds events of undeclared tags;
+- pending events kept, on a store with `SyncQueue`.

@@ -24,29 +24,44 @@ platform's point-in-time recovery stays the first line; the export is the portab
 - **A segment** holds at most `segmentSize` events (default 10,000), in position order. Its key is
   `<from>-<to>.ndjson`: the store positions (sequence numbers) of its first and last events. Ranges never overlap
   and are not always contiguous: a store's sequence may have gaps (deleted events, a rolled-back append), so
-  `count ≤ to − from + 1`. The export reads up to the store's position when it starts (`captureContext`), so
-  events appended while it runs are left for the next one.
+  `count ≤ to − from + 1`. A store that holds no event exports one segment, `0-0.ndjson`, with no line but its
+  footer, so an empty export is told apart from a lost one. The export reads up to the store's position when it
+  starts (`captureContext`), so events appended while it runs are left for the next one.
 - **A line** is one JSON object and `"\n"`: `id`, `tag`, `payload` (as stored, the canonical form the id was
   hashed from), `occurredAt` and `persistedAt` (ISO 8601, UTC, milliseconds), `backlinks` (the record exactly as
-  stored, key → id) and `rev`, the payload revision the writer encoded with, when the store recorded one. `rev`
-  is outside the id's preimage (`docs/spec/event-id.md` §2), so the line carries it, and the import restores it:
-  without it a revised event would be read at the wrong revision. The fields are the sync protocol's fetched
-  event (`FetchEventResponse`), so the replicated insert takes a line as it is.
-- **The footer** is the last line: `{ "format": "causalog-segment/1", "from", "to", "count", "digest" }`.
-  `from` and `to` repeat the key's range, `count` is the number of event lines, and `digest` is SHA-256, as
-  lowercase hex, over the UTF-8 of the segment's event ids, in line order, joined by `"\n"` (no trailing
-  newline). Blank lines are ignored.
-- **The import** sorts the segments by their ranges and refuses overlapping ones. It checks each segment whole
-  before storing any of it (footer format and range, the count, each line's shape, each line's re-hash against
-  its id, the digest), then stores it through `SyncInbox.insertReplicatedEvents` in batches of 500, which checks
-  every event again (canonical form, re-hash, parents held, backlink tags). A segment that fails is
-  `SegmentRefused`, naming it (and the line, when one is to blame); the segments before it stay stored, and
-  events already held are skipped, so a repeated import goes on where it stopped. Imported events are held as
-  received from a remote: none is pending on the importing store.
-- **Not in the export:** events of tags the store's registry does not declare, which no read delivers. A store
-  that can count them (Postgres, `Sequenced.unregisteredTagsBetween`) refuses the export while it holds any
-  (`UnknownTagsHeld`); on the others, export with a registry that declares every tag the store holds. The key
-  store for personal data and blob bytes are backed up apart (above).
+  stored, key → id), `rev`, the payload revision the writer encoded with, when the store recorded one, and
+  `pending: true` for an event the exporting store still had to send (authored there, not acknowledged, refused
+  or quarantined, not local-only: what its `SyncQueue.getPendingChains` returns). `rev` and `pending` are outside
+  the id's preimage (`docs/spec/event-id.md` §2), so the line carries them, and the import restores them: without
+  `rev` a revised event would be read at the wrong revision, and without `pending` a device that moved its store
+  would never upload what it had not synced. The other fields are the sync protocol's fetched event
+  (`FetchEventResponse`), so the replicated insert takes a line as it is.
+- **The footer** is the last line: `{ "format": "causalog-segment/1", "from", "to", "after", "count", "digest",
+  "last"? }`. `from` and `to` repeat the key's range. `after` is the `to` of the segment before it, 0 for the
+  first, so the footers form a chain. `last: true` is on the export's last segment, and only there. `count` is
+  the number of event lines, and `digest` is SHA-256, as lowercase hex, over the UTF-8 of the segment's event
+  ids, in line order, joined by `"\n"` (no trailing newline). Blank lines are ignored.
+- **The import** reads the export twice. The first pass stores nothing:
+  - it sorts the segments by their ranges and refuses overlapping ones;
+  - it checks each segment whole: the footer's format and range, the count, and each line's shape, canonical
+    form (U+0000, lone surrogates; `docs/spec/event-id.md` §6) and re-hash against its id, then the digest;
+  - it follows the chain: the first segment must follow 0, each next one the segment before it, and the last
+    must say `last`, so a segment lost at the start, between two or at the end is refused, naming the positions
+    missing.
+
+  The second pass stores each segment through `SyncInbox.insertReplicatedEvents`, in batches of 500, which
+  checks every event again (canonical form, re-hash, parents held, backlink tags). The events of `pending` lines
+  are held as authored here and pending (`{ pending }`), the others as received from a remote; an event the
+  store holds already keeps its state. A refusal is `SegmentRefused`, naming the segment (and the line, or the
+  missing positions). When the first pass refuses, nothing is stored. When the store's insert refuses an event
+  (a parent it does not hold, say), the batches before it stay stored, the earlier segments' and that
+  segment's; events already held are skipped, so an import repeated once the cause is fixed goes on where it
+  stopped.
+- **Not in the export:** events of tags the store's registry does not declare, which no read delivers. Every
+  store counts them (`Sequenced.unregisteredTagsBetween`), and the export refuses while the store holds any
+  (`UnknownTagsHeld`): export with a registry that declares every tag the store holds. The key store for
+  personal data and blob bytes are backed up apart (above). `Export.toDirectory` refuses a directory that
+  already holds files (`DestinationNotEmpty`), so an older export's segments never sit beside a newer one's.
 
 **Restore changes the store's instance id**, so every position issued before is refused, cursors restart from a
 full comparison, and projectors replay (`queries.md` §4).
