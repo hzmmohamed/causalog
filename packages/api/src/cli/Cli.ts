@@ -6,6 +6,15 @@
  *     causalog run <Command> --input '<json>'             POST /commands/<Command>
  *     causalog query <Query> --params '<json>'            POST /queries/<Query>
  *     causalog watch <Query> --params '<json>'            GET /queries/<Query>/watch: one JSON answer per line
+ *     causalog inspect <module> <Query>                   the query's sources as a GQL pattern (`Query.describe`)
+ *     causalog inspect <module> <Query> --params '<json>' and the events it folded, at the answer's frontier
+ *     causalog inspect <module> --footprints              the footprint report of the model's commands
+ *     causalog inspect <module> --verify                  `Verify.model`'s counterexamples, as Mermaid DAGs
+ *
+ * `inspect` (DX01) reads no server: it imports the model module given by path
+ * (a module exporting one `Model`, and optionally `verify`, the options
+ * `Verify.model` runs it with). With `--params` it reads the store `main` is
+ * given (`MainOptions.store`).
  *
  * Where the `Api` is served: `--url <url>`, else the `url` output of a stack's
  * outputs file (`--outputs <file>`, read as JSON: no Alchemy here, DR-09), else
@@ -19,9 +28,12 @@
  *
  * @module
  */
-import { Console, Data, Effect, FileSystem, Layer, Option, Path, Sink, Stdio, Stream, Terminal } from "effect"
+import { Console, Data, Effect, FileSystem, Layer, Option, Path, Schema as S, Sink, Stdio, Stream, Terminal } from "effect"
 import { Argument, CliConfig, Command, Flag, GlobalFlag } from "effect/cli"
 import { ChildProcessSpawner } from "effect/process"
+import { EventStore, Model, Queries } from "causalog"
+import { Footprint } from "causalog/internal"
+import { EventStoreReader, readerOf } from "causalog/store"
 
 /** What the tool reaches outside itself: the network, the environment, files. */
 export interface MainOptions {
@@ -31,6 +43,12 @@ export interface MainOptions {
 	readonly env?: Readonly<Record<string, string | undefined>>
 	/** Reads a file as text (`--outputs`): `node:fs` unless given. */
 	readonly readFile?: (path: string) => Promise<string>
+	/**
+	 * The store `inspect <module> <Query> --params` reads the folded events
+	 * from: a Layer providing `EventStore` (a test's memory store, seeded). The
+	 * `causalog` bin gives none, so there `--params` fails.
+	 */
+	readonly store?: Layer.Layer<EventStore, unknown>
 }
 
 /** A failure of the tool: its message on standard error, and the exit code. */
@@ -309,6 +327,168 @@ const watch = (connection: Connection, query: string, params: unknown) =>
 		)
 	})
 
+// --- inspect ---
+
+const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+/** JSON when it encodes, else the value's text. */
+const showValue = (value: unknown): string => {
+	try {
+		return JSON.stringify(value) ?? String(value)
+	} catch {
+		return String(value)
+	}
+}
+
+/**
+ * A query's answer as the Api answers it (DR-77): encoded by the query's
+ * answer schema when it has one (an `Option` as `null` or the value), else
+ * as it is.
+ */
+const encodeAnswer = (query: { readonly answer?: S.Top }, value: unknown) =>
+	query.answer === undefined
+		? Effect.succeed(value)
+		: S.encodeUnknownEffect(S.toCodecJson(query.answer as S.Codec<unknown, unknown>))(value)
+
+/** A model module, loaded: its one `Model`, and its `verify` export (`Verify.model`'s options) if it has one. */
+interface ModelModule {
+	readonly model: Model.Model
+	readonly verify: object | undefined
+}
+
+const isModel = (value: unknown): value is Model.Model =>
+	typeof value === "object" && value !== null && (value as { readonly _tag?: unknown })["_tag"] === "Model"
+
+/**
+ * Imports the module at `file` (resolved from the working directory) and
+ * finds its model: the default export if it is a `Model`, else the one
+ * export that is.
+ */
+const loadModule = (file: string): Effect.Effect<ModelModule, Failure> =>
+	Effect.gen(function* () {
+		const { pathToFileURL } = yield* Effect.promise(() => import("node:url"))
+		const { resolve } = yield* Effect.promise(() => import("node:path"))
+		const exports = yield* Effect.tryPromise({
+			try: () => import(/* @vite-ignore */ pathToFileURL(resolve(file)).href) as Promise<Record<string, unknown>>,
+			catch: (cause) => new Failure({ message: `Cannot load ${file}: ${messageOf(cause)}`, exitCode: 1 }),
+		})
+		const named = Object.entries(exports).filter((entry): entry is [string, Model.Model] => isModel(entry[1]))
+		const models = isModel(exports["default"]) ? [exports["default"]] : [...new Set(named.map(([, model]) => model))]
+		if (models.length !== 1) {
+			return yield* fail(
+				models.length === 0
+					? `${file} exports no Model.`
+					: `${file} exports ${models.length} Models (${named.map(([name]) => name).join(", ")}): export the one to inspect as default.`
+			)
+		}
+		const verify = exports["verify"]
+		return { model: models[0]!, verify: typeof verify === "object" && verify !== null ? verify : undefined }
+	})
+
+/** The query of `model` named `name`. */
+const queryOf = (model: Model.Model, name: string) => {
+	const query = model.queries.find((query) => query.name === name)
+	return query === undefined
+		? fail(`${model.name} has no query ${name}; its queries: ${model.queries.map((query) => query.name).join(", ") || "none"}.`)
+		: Effect.succeed(query)
+}
+
+/**
+ * A query's sources as a GQL pattern; with `params`, also its answer, its
+ * frontier and the events it folded there (one line each: id, tag, backlinks),
+ * read from `store`.
+ */
+const inspectQuery = (
+	model: Model.Model,
+	name: string,
+	params: Option.Option<string>,
+	store: Layer.Layer<EventStore, unknown> | undefined
+) =>
+	Effect.gen(function* () {
+		const query = yield* queryOf(model, name)
+		const pattern = Model.kit(model.registry).Query.describe(query as never)
+		if (Option.isNone(params)) return yield* Console.log(pattern)
+		const json = yield* parseJson("params", params)
+		const values = yield* Effect.mapError(
+			S.decodeUnknownEffect(S.toCodecJson(query.params as S.Codec<unknown>))(json),
+			(error) => new Failure({ message: `--params do not decode: ${error.message}`, exitCode: 1 })
+		)
+		if (store === undefined) {
+			return yield* fail(
+				"inspect --params reads a store, and none was given: run it from a program, as main(args, { store })."
+			)
+		}
+		const lines = yield* Effect.gen(function* () {
+			const eventStore = yield* EventStore
+			const answer = yield* Queries.run(query as never, values as never).pipe(
+				Effect.provideService(EventStoreReader, readerOf(eventStore))
+			)
+			const value = yield* encodeAnswer(query, answer.value)
+			const folded = yield* Stream.runCollect(
+				yield* eventStore.query(query.sources(values as never), { upTo: answer.frontier })
+			)
+			return [
+				pattern,
+				"",
+				`params    ${showValue(json)}`,
+				`answer    ${showValue(value)}`,
+				`frontier  ${answer.frontier}`,
+				`folded    ${folded.length} ${folded.length === 1 ? "event" : "events"}`,
+				...folded.map((event) => {
+					const backlinks = Object.entries(event.parents).map(
+						([role, ids]) => `${role}=${typeof ids === "string" ? ids : (ids as ReadonlyArray<string>).join(",")}`
+					)
+					return `  ${event.id}  ${event.tag}${backlinks.length === 0 ? "" : `  ${backlinks.join(" ")}`}`
+				}),
+			]
+		}).pipe(
+			Effect.provide(store),
+			Effect.mapError((cause) => new Failure({ message: `inspect: the store failed: ${messageOf(cause)}`, exitCode: 1 }))
+		)
+		yield* Console.log(lines.join("\n"))
+	})
+
+/**
+ * `Verify.model` on the module's model, with its `verify` export as the
+ * options (Verify's defaults without one): each broken rule's shrunk
+ * counterexample as a Mermaid flowchart and exit 1, or that there is none.
+ * `@causalog/testing` is the user's: imported only here.
+ */
+const inspectVerify = ({ model, verify }: ModelModule) =>
+	Effect.gen(function* () {
+		const Testing = yield* Effect.tryPromise({
+			try: () => import("@causalog/testing"),
+			catch: (cause) =>
+				new Failure({
+					message: `inspect --verify needs @causalog/testing in your project: ${messageOf(cause)}`,
+					exitCode: 1,
+				}),
+		})
+		const outcome = yield* Effect.result(
+			Testing.Verify.model(model, (verify ?? {}) as Parameters<typeof Testing.Verify.model>[1])
+		)
+		if (outcome._tag === "Success") {
+			return yield* Console.log(`No counterexample: Verify.model passes on ${model.name}.`)
+		}
+		const { report } = outcome.failure
+		if (report.counterexamples.length === 0) {
+			yield* Console.log(report.text)
+			return yield* fail(
+				`Verify.model fails on ${model.name} with no counterexample: the report printed above shows the failing section.`
+			)
+		}
+		yield* Console.log(
+			report.counterexamples
+				.map((example) => `%% ${example.rule} (${example.section}): its shrunk counterexample\n${example.mermaid}`)
+				.join("\n\n")
+		)
+		const count = report.counterexamples.length
+		const rules = [...new Set(report.counterexamples.map((example) => example.rule))]
+		return yield* fail(
+			`Verify.model fails on ${model.name}: ${count === 1 ? "a counterexample" : `${count} counterexamples`} to ${rules.join(", ")}.`
+		)
+	})
+
 // --- The commands ---
 
 /** The command tree of the tool, its handlers reaching out through `options`. */
@@ -365,9 +545,49 @@ const command = (options: MainOptions = {}) => {
 		})
 	).pipe(Command.withDescription("Watch a query: prints each answer as it changes, one JSON line each."))
 
+	const inspect = Command.make(
+		"inspect",
+		{
+			module: Argument.String("module").pipe(
+				Argument.withDescription("The model module, by path: it exports one Model (and optionally `verify`).")
+			),
+			name: Argument.String("query").pipe(
+				Argument.withDescription("The query to inspect: its sources, and with --params the events it folded."),
+				Argument.optional
+			),
+			params,
+			footprints: Flag.Boolean("footprints").pipe(
+				Flag.withDescription("Print the footprint report of the model's commands."),
+				Flag.withDefault(false)
+			),
+			verify: Flag.Boolean("verify").pipe(
+				Flag.withDescription("Run Verify.model: each broken rule's counterexample as a Mermaid DAG (exit 1)."),
+				Flag.withDefault(false)
+			),
+		},
+		(flags) =>
+			Effect.gen(function* () {
+				const views = [Option.isSome(flags.name), flags.footprints, flags.verify].filter(Boolean).length
+				if (views !== 1) return yield* fail("inspect: give one of <query>, --footprints or --verify.")
+				if (Option.isSome(flags.params) && Option.isNone(flags.name)) {
+					return yield* fail("inspect: --params goes with <query>, not with --footprints or --verify.")
+				}
+				const loaded = yield* loadModule(flags.module)
+				if (flags.footprints) return yield* Console.log(yield* Footprint.report(loaded.model))
+				if (flags.verify) return yield* inspectVerify(loaded)
+				if (Option.isSome(flags.name)) {
+					return yield* inspectQuery(loaded.model, flags.name.value, flags.params, options.store)
+				}
+			})
+	).pipe(
+		Command.withDescription(
+			"Inspect a model module: a query's sources and folded events, the footprints, Verify's counterexamples."
+		)
+	)
+
 	return Command.make("causalog").pipe(
-		Command.withDescription("Talk to a served causalog Api: its commands and queries."),
-		Command.withSubcommands([describe, run, query, watchCommand])
+		Command.withDescription("Talk to a served causalog Api: its commands and queries; inspect a model."),
+		Command.withSubcommands([describe, run, query, watchCommand, inspect])
 	)
 }
 

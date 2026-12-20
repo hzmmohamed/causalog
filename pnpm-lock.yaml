@@ -430,6 +430,9 @@ importers:
 
   packages/api:
     devDependencies:
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:../testing
       '@effect/language-service':
         specifier: 0.87.5
         version: 0.87.5

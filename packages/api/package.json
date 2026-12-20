@@ -59,9 +59,16 @@
 	},
 	"peerDependencies": {
 		"effect": "^4.2.1",
-		"causalog": "workspace:^"
+		"causalog": "workspace:^",
+		"@causalog/testing": "workspace:^"
+	},
+	"peerDependenciesMeta": {
+		"@causalog/testing": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
+		"@causalog/testing": "workspace:*",
 		"@effect/language-service": "0.87.5",
 		"@effect/vitest": "4.2.1",
 		"@types/node": "^24.0.0",
