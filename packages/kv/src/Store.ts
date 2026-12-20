@@ -45,9 +45,11 @@ import {
 	seqPositionFor,
 	sequenceBounds,
 	sequenceStart,
+	unregisteredTagCounts,
 } from "causalog/internal"
 import type {
 	AppendableChain,
+	AuthoredSyncState,
 	AppendError,
 	AppendOptions,
 	EventChain,
@@ -336,14 +338,18 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * the write fails; a store opened later numbers after the prefix's
 		 * highest event (see `Layout.ts`).
 		 */
-		const writeNodes = (nodes: ReadonlyArray<EventNode>): Effect.Effect<void, PersistedStorageError> =>
+		const writeNodes = (
+			nodes: ReadonlyArray<EventNode>,
+			/** Sync marks written with the events (an import's authored states, BK01), after them without `setMany`. */
+			marks: ReadonlyArray<KeyValueEntry> = []
+		): Effect.Effect<void, PersistedStorageError> =>
 			Effect.suspend(() => {
 				if (nodes.length === 0) return Effect.void
 				const next = String(Math.max(...nodes.map((node) => node.sequenceNumber)) + 1)
 				const entries: Array<KeyValueEntry> = nodes.map((node) => [keys.event(node.id), encodeNode(node)])
 				const setMany = kv.setMany
 				if (setMany !== undefined) {
-					return backing("writing a chain", () => setMany([...entries, [keys.next, next]])).pipe(
+					return backing("writing a chain", () => setMany([...entries, ...marks, [keys.next, next]])).pipe(
 						Effect.tap(() => Effect.sync(() => nodes.forEach(admit)))
 					)
 				}
@@ -354,7 +360,14 @@ export const make = <Reg extends SealedEventRegistry>(
 							Effect.tap(() => Effect.sync(() => admit(nodes[i]!)))
 						),
 					{ discard: true }
-				).pipe(Effect.andThen(backing("writing the counter", () => kv.set(keys.next, next))))
+				).pipe(
+					Effect.andThen(
+						Effect.forEach(marks, ([key, value]) => backing("writing a sync mark", () => kv.set(key, value)), {
+							discard: true,
+						})
+					),
+					Effect.andThen(backing("writing the counter", () => kv.set(keys.next, next)))
+				)
 			}).pipe(
 				Effect.tap(() =>
 					onMetric === undefined
@@ -689,7 +702,8 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * when one fails (SC01). Checked and written under the write permit.
 		 */
 		const insertReplicatedEvents = (
-			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>
+			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>,
+			options?: Parameters<StoreInstance["insertReplicatedEvents"]>[1]
 		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 			events.length === 0
 				? Effect.void
@@ -705,9 +719,27 @@ export const make = <Reg extends SealedEventRegistry>(
 							if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
 							const seen = new Set<string>()
 							const nodes: Array<EventNode> = []
+							// Authored here, in its sync state, when an import says so (BK01): its marks.
+							const marks: Array<KeyValueEntry> = []
+							const marked = new Map<string, Verdict>()
 							events.forEach((event, i) => {
 								if (index.byId.has(event.id) || seen.has(event.id)) return
 								seen.add(event.id)
+								const authored = localOnly.has(event.tag) ? undefined : options?.authored?.get(event.id)
+								const verdict: Verdict | undefined =
+									authored?.state === "refused"
+										? { outcome: "Refused", reason: authored.reason }
+										: authored?.state === "quarantined"
+											? { outcome: "Quarantined", reason: authored.reason }
+											: authored?.state === "uploaded" && authored.flag !== undefined
+												? { outcome: "Flagged", reason: authored.flag }
+												: undefined
+								// Its hub position unknown: not yet known to be backed up.
+								if (authored?.state === "uploaded") marks.push([keys.synced(event.id), encodeSyncedMark(undefined)])
+								if (verdict !== undefined) {
+									marks.push([keys.verdict(event.id), JSON.stringify(verdict)])
+									marked.set(event.id, verdict)
+								}
 								nodes.push({
 									id: event.id,
 									tag: event.tag,
@@ -719,11 +751,13 @@ export const make = <Reg extends SealedEventRegistry>(
 									occurredAt: event.occurredAt,
 									persistedAt: event.persistedAt ?? now,
 									rev: event.rev,
-									isReplicated: true,
-									isSynced: true,
+									...(authored === undefined
+										? { isReplicated: true, isSynced: true }
+										: { isReplicated: false, isSynced: authored.state === "uploaded" }),
 								})
 							})
-							yield* writeNodes(nodes)
+							yield* writeNodes(nodes, marks)
+							for (const [id, verdict] of marked) verdicts.set(id, verdict)
 						})
 					)
 
@@ -1162,6 +1196,33 @@ export const make = <Reg extends SealedEventRegistry>(
 			registry: eventRegistry,
 			layout: { version: KV_LAYOUT_VERSION, idFormat: ID_FORMAT_VERSION },
 			head: { current: latestSequenceNumber, changes: headChanges },
+			// The sync state of every event authored here, local-only ones aside (BK01).
+			authoredStates: () =>
+				Effect.sync(() => {
+					const states = new Map<string, AuthoredSyncState>()
+					for (const node of index.inSequence) {
+						if (node.isReplicated || localOnly.has(node.tag)) continue
+						const verdict = verdicts.get(node.id)
+						states.set(
+							node.id,
+							node.isSynced
+								? verdict?.outcome === "Flagged"
+									? { state: "uploaded", flag: verdict.reason }
+									: { state: "uploaded" }
+								: verdict?.outcome === "Refused"
+									? { state: "refused", reason: verdict.reason }
+									: verdict?.outcome === "Quarantined"
+										? { state: "quarantined", reason: verdict.reason }
+										: { state: "pending" }
+						)
+					}
+					return states as ReadonlyMap<string, AuthoredSyncState>
+				}),
+			// No read delivers these; the export refuses while any is held (BK01), projectors name them.
+			unregisteredTagsBetween: (after: number, upTo: number) =>
+				Effect.sync(() =>
+					unregisteredTagCounts(eventRegistry, index.byTag.keys(), (tag) => index.byTag.get(tag) ?? [], after, upTo)
+				),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
 			count: countMatching,

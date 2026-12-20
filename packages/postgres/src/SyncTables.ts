@@ -3,7 +3,7 @@
  * table (`trackPending`), pending chains, sync progress and event deletion.
  */
 import { backlinkIdsOf, buildPendingChains, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, lacksMigratedKey, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import type { AuthoredSyncState, EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedInsertOptions, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Result, Option } from "effect"
@@ -52,7 +52,8 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	 * hub passes at most `maxEventsPerBatch` (500) events per call.
 	 */
 	const insertReplicatedEvents = (
-		events: ReadonlyArray<FetchEventResponse>
+		events: ReadonlyArray<FetchEventResponse>,
+		options?: ReplicatedInsertOptions
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 		events.length === 0
 			? Effect.void
@@ -130,14 +131,46 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						]
 					})
 					if (!Arr.isReadonlyArrayNonEmpty(rows)) return
-					yield* sql`
+					const inserted = yield* sql<{ id: string; tag: string }>`
 						INSERT INTO ${sql(table)} ${sql.insert(
 							rows as unknown as Arr.NonEmptyReadonlyArray<Record<string, unknown>>
 						)}
 						ON CONFLICT (id) DO NOTHING
+						RETURNING id, tag
 					`.withoutTransform.pipe(
 						Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
 					)
+					// Authored here, in its sync state, when an import says so (BK01): its sidecar row, as
+					// `append` and `recordSyncOutcome` write it (pending: no verdict; refused, quarantined:
+					// the verdict and reason; uploaded with the hub's flag: `Flagged`). An uploaded event
+					// without a flag has no row, like a received one. Only the events this call stored; one
+					// already held keeps its state.
+					const authored = options?.authored
+					const queued =
+						trackPending && authored !== undefined
+							? inserted.flatMap((row): Array<{ event_id: string; verdict: string | null; reason: string | null }> => {
+									const state = localOnly.has(row.tag) ? undefined : authored.get(row.id)
+									switch (state?.state) {
+										case "pending":
+											return [{ event_id: row.id, verdict: null, reason: null }]
+										case "refused":
+											return [{ event_id: row.id, verdict: "Refused", reason: state.reason }]
+										case "quarantined":
+											return [{ event_id: row.id, verdict: "Quarantined", reason: state.reason }]
+										case "uploaded":
+											return state.flag === undefined ? [] : [{ event_id: row.id, verdict: "Flagged", reason: state.flag }]
+										default:
+											return []
+									}
+								})
+							: []
+					if (Arr.isReadonlyArrayNonEmpty(queued))
+						yield* sql`
+							INSERT INTO ${sql(syncStatusTable)} ${sql.insert(queued as unknown as Arr.NonEmptyReadonlyArray<Record<string, unknown>>)}
+							ON CONFLICT (event_id) DO NOTHING
+						`.withoutTransform.pipe(
+							Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+						)
 				}).pipe(
 					sql.withTransaction,
 					Effect.catchTag("SqlError", (e) =>
@@ -160,6 +193,35 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						attributes: { "event.count": events.length },
 					})
 				)
+
+	/**
+	 * The sync state of every event authored here that the sidecar keeps one for (`SyncQueue.authoredStates`,
+	 * BK01): pending, refused, quarantined, or uploaded with the hub's flag. An uploaded event without a flag
+	 * has no row, so it is absent. Nothing without `trackPending`.
+	 */
+	const authoredStates = (): Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, PersistedStorageError> =>
+		trackPending
+			? sql<{ event_id: string; verdict: string | null; reason: string | null }>`
+					SELECT event_id, verdict, reason FROM ${sql(syncStatusTable)}
+				`.withoutTransform.pipe(
+					Effect.map(
+						(rows) =>
+							new Map(
+								rows.map((row): [string, AuthoredSyncState] => [
+									row.event_id,
+									row.verdict === "Refused"
+										? { state: "refused", reason: row.reason ?? "" }
+										: row.verdict === "Quarantined"
+											? { state: "quarantined", reason: row.reason ?? "" }
+											: row.verdict === "Flagged"
+												? { state: "uploaded", flag: row.reason ?? "" }
+												: { state: "pending" },
+								])
+							)
+					),
+					Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+				)
+			: Effect.succeed(new Map())
 
 	/** {@link insertReplicatedEvents} with one event. */
 	const insertReplicatedEvent = (
@@ -540,6 +602,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	return {
 		insertReplicatedEvent,
 		insertReplicatedEvents,
+		authoredStates,
 		recordSyncOutcome,
 		hubToken,
 		getPendingChains,

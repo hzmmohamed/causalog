@@ -3,7 +3,7 @@
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
 import { aboveBackupWatermark, backlinkIdsOf, buildPendingChains, hubSequenceOf, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { EventChain, FetchEventResponse, HubCommitToken, HubWatermark, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import type { AuthoredSyncState, EventChain, FetchEventResponse, HubCommitToken, HubWatermark, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedInsertOptions, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, Position, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
@@ -19,6 +19,26 @@ import type { SqliteFilterCompiler } from "./FilterSql.js"
 
 /** The pending rule (`isPending`) in SQL, before the local-only condition. */
 const PENDING_SQL = "is_replicated = 0 AND is_synced = 0 AND sync_verdict IS NULL"
+
+/**
+ * A replicated event's sync columns: received, or authored here in `authored`'s state (an import, BK01).
+ * Every row names the same columns, as one multi-row insert needs; `hub_seq` stays null (its hub position
+ * unknown: not yet known to be backed up).
+ */
+const syncColumnsOf = (authored: AuthoredSyncState | undefined) => {
+	switch (authored?.state) {
+		case undefined:
+			return { is_replicated: 1, is_synced: 1, sync_verdict: null, sync_reason: null }
+		case "pending":
+			return { is_replicated: 0, is_synced: 0, sync_verdict: null, sync_reason: null }
+		case "uploaded":
+			return { is_replicated: 0, is_synced: 1, sync_verdict: null, sync_reason: authored.flag ?? null }
+		case "refused":
+			return { is_replicated: 0, is_synced: 0, sync_verdict: "Refused", sync_reason: authored.reason }
+		case "quarantined":
+			return { is_replicated: 0, is_synced: 0, sync_verdict: "Quarantined", sync_reason: authored.reason }
+	}
+}
 
 export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	config: SqliteStoreConfig<Reg>,
@@ -53,11 +73,12 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	 * hub passes at most `maxEventsPerBatch` (500) events per call.
 	 */
 	const insertReplicatedEvents = (
-		events: ReadonlyArray<FetchEventResponse>
+		events: ReadonlyArray<FetchEventResponse>,
+		options?: ReplicatedInsertOptions
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 		events.length === 0
 			? Effect.void
-			: insertReplicatedRows(events).pipe(
+			: insertReplicatedRows(events, options).pipe(
 					Effect.withSpan("causalog.sqlite.insert_replicated_events", {
 						attributes: { "event.count": events.length },
 					}),
@@ -73,7 +94,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	 * returns them for the caller to publish after its commit. `swap`
 	 * (`Aliases.ts`) shares it.
 	 */
-	const insertReplicatedRows = (events: ReadonlyArray<FetchEventResponse>) =>
+	const insertReplicatedRows = (events: ReadonlyArray<FetchEventResponse>, options?: ReplicatedInsertOptions) =>
 		Effect.gen(function* () {
 					const now = yield* DateTime.now
 
@@ -139,12 +160,39 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							persisted_at: DateTime.formatIso(event.persistedAt ?? now),
 							synced_at: DateTime.formatIso(now),
 							rev: event.rev ?? null,
-							is_replicated: 1,
-							is_synced: 1,
+							// Authored here, in its sync state, when an import says so (BK01).
+							...syncColumnsOf(localOnly.has(event.tag) ? undefined : options?.authored?.get(event.id)),
 						}))
 					)
 					return toInsert.map(({ event }, k) => ({ id: event.id, tag: event.tag, sequence_number: first + k }))
 				})
+
+	/** The sync state of every event authored here, local-only ones aside (`SyncQueue.authoredStates`, BK01). */
+	const authoredStates = () =>
+		sql<{ id: string; tag: string; is_synced: number; sync_verdict: string | null; sync_reason: string | null }>`
+			SELECT id, tag, is_synced, sync_verdict, sync_reason FROM ${sql(table)} WHERE is_replicated = 0
+		`.pipe(
+			Effect.map((rows) => {
+				const states = new Map<string, AuthoredSyncState>()
+				for (const row of rows) {
+					if (localOnly.has(row.tag)) continue
+					states.set(
+						row.id,
+						row.is_synced === 1
+							? row.sync_reason === null
+								? { state: "uploaded" }
+								: { state: "uploaded", flag: row.sync_reason }
+							: row.sync_verdict === "Refused"
+								? { state: "refused", reason: row.sync_reason ?? "" }
+								: row.sync_verdict === "Quarantined"
+									? { state: "quarantined", reason: row.sync_reason ?? "" }
+									: { state: "pending" }
+					)
+				}
+				return states as ReadonlyMap<string, AuthoredSyncState>
+			}),
+			Effect.mapError((e) => new PersistedStorageError({ cause: e, message: "error reading sync states" }))
+		)
 
 	/** {@link insertReplicatedEvents} with one event. */
 	const insertReplicatedEvent = (
@@ -538,6 +586,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	return {
 		insertReplicatedEvent,
 		insertReplicatedEvents,
+		authoredStates,
 		insertReplicatedRows,
 		recordSyncOutcome,
 		hubToken,

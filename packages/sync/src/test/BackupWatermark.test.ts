@@ -282,7 +282,7 @@ const NotesTaken = Query.make("NotesTaken", {
 })
 
 describe("#229: the export-based restore drill (BK01)", () => {
-	it.effect.fails("#229: the restore drill: export, wipe, import; devices reconnect and every event is present", () =>
+	it.effect("#229: the restore drill: export, wipe, import; devices reconnect and every event is present", () =>
 		Effect.gen(function* () {
 			const backedUpTo = yield* Ref.make(0)
 			const { emptyHub, hubs, onHub, onA, onB } = yield* drillWorld(backedUpTo)
@@ -311,7 +311,6 @@ describe("#229: the export-based restore drill (BK01)", () => {
 
 			// The hub's store is exported.
 			const backup = collectedSegments()
-			// @ts-expect-error #229: not built yet
 			const exporting: Effect.Effect<unknown, unknown> = Store.Export.run(yield* Ref.get(hubs), { to: backup.to })
 			yield* exporting
 
@@ -326,7 +325,6 @@ describe("#229: the export-based restore drill (BK01)", () => {
 
 			// Wiped, and the export imported into a fresh store: a new instance id.
 			const restored = yield* emptyHub
-			// @ts-expect-error #229: not built yet
 			const importing: Effect.Effect<unknown, unknown> = Store.Import.run(restored, { from: backup.from })
 			yield* importing
 			yield* Ref.set(hubs, restored)
@@ -353,7 +351,7 @@ describe("#229: the export-based restore drill (BK01)", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#229: after a restore, a commit token from before it is refused", () =>
+	it.effect("#229: after a restore, a commit token from before it is refused", () =>
 		Effect.gen(function* () {
 			const store = yield* Layer.build(Layer.fresh(Memory.layer(registry)))
 			const appended = yield* Effect.flatMap(EventStore, (s) =>
@@ -364,11 +362,9 @@ describe("#229: the export-based restore drill (BK01)", () => {
 			expect((yield* Queries.run(NotesTaken, {}, { after: token }).pipe(Effect.provide(store))).value).toBe(1)
 
 			const backup = collectedSegments()
-			// @ts-expect-error #229: not built yet
 			const exporting: Effect.Effect<unknown, unknown> = Store.Export.run(store, { to: backup.to })
 			yield* exporting
 			const restored = yield* Layer.build(Layer.fresh(Memory.layer(registry)))
-			// @ts-expect-error #229: not built yet
 			const importing: Effect.Effect<unknown, unknown> = Store.Import.run(restored, { from: backup.from })
 			yield* importing
 			expect((yield* Queries.run(NotesTaken, {}).pipe(Effect.provide(restored))).value).toBe(1)

@@ -62,6 +62,35 @@ export interface UnregisteredTagCount {
 	readonly lastSequenceNumber: number
 }
 
+/**
+ * The events numbered in `(after, upTo]` whose tag `registry` does not declare, per tag, sorted by tag:
+ * `Sequenced.unregisteredTagsBetween` for a store that keeps an index by tag in memory (memory, key-value),
+ * so every store counts them alike. Only the undeclared tags' events are read (`rowsOf`), so a store that
+ * holds none pays one pass over its tags.
+ */
+export const unregisteredTagCounts = (
+	registry: SealedEventRegistry,
+	tags: Iterable<string>,
+	rowsOf: (tag: string) => Iterable<{ readonly sequenceNumber: number }>,
+	after: number,
+	upTo: number
+): ReadonlyArray<UnregisteredTagCount> => {
+	const declared = registry.events as Partial<SealedEventRegistry["events"]>
+	const counts: Array<UnregisteredTagCount> = []
+	for (const tag of tags) {
+		if (declared[tag] !== undefined) continue
+		let count = 0
+		let last = 0
+		for (const { sequenceNumber } of rowsOf(tag)) {
+			if (sequenceNumber <= after || sequenceNumber > upTo) continue
+			count += 1
+			last = Math.max(last, sequenceNumber)
+		}
+		if (count > 0) counts.push({ tag, count, lastSequenceNumber: last })
+	}
+	return counts.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0))
+}
+
 /** A store's head ({@link Sequenced}): as it is now, and as it advances. */
 export interface Head {
 	/** The head now. */
@@ -162,6 +191,7 @@ export type SyncPortsInstance = SyncQueue["Service"] & SyncInbox["Service"] & Sy
 export const syncQueueOf = (store: SyncQueue["Service"]): SyncQueue["Service"] => ({
 	getPendingChains: store.getPendingChains,
 	recordSyncOutcome: store.recordSyncOutcome,
+	...(store.authoredStates === undefined ? {} : { authoredStates: store.authoredStates }),
 })
 
 /** The {@link SyncInbox} service of a store instance. */

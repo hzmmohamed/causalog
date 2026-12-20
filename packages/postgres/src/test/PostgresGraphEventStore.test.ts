@@ -28,7 +28,8 @@ import { tagLineageCondition } from "../FilterSql.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
 import { describePg, MainTestLayer, pgLayer, TestSqlLayer, truncate } from "./postgresFixtures.js"
-import { SyncQueue } from "../../../causalog/src/SyncPorts.js"
+import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
+import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import {
 	describeUnionPathAgreementContract,
 	everyCapability,
@@ -1027,7 +1028,7 @@ const collectedSegments = () => {
 const libraryMemoryStore = Layer.build(Layer.fresh(Memory.layer(libraryRegistry)))
 
 describePg("#229: export and import between the memory store and Postgres", () => {
-	it.effect.fails(
+	it.effect(
 		"#229: Postgres: a memory export imports into Postgres, and Postgres's export imports back into memory",
 		() =>
 			Effect.scoped(
@@ -1039,11 +1040,9 @@ describePg("#229: export and import between the memory store and Postgres", () =
 
 					// Memory to Postgres.
 					const first = collectedSegments()
-					// @ts-expect-error #229: not built yet
 					const exportMemory: Effect.Effect<unknown, unknown> = Store.Export.run(memory, { to: first.to })
 					yield* exportMemory
 					const store = yield* Layer.build(Layer.fresh(postgresTestLayer("bk01_export")(libraryRegistry)))
-					// @ts-expect-error #229: not built yet
 					const importStore: Effect.Effect<unknown, unknown> = Store.Import.run(store, { from: first.from })
 					yield* importStore
 					expect(yield* Effect.provide(readLibrary, store)).toEqual(expected)
@@ -1051,15 +1050,35 @@ describePg("#229: export and import between the memory store and Postgres", () =
 
 					// Postgres's own export back into a fresh memory store.
 					const second = collectedSegments()
-					// @ts-expect-error #229: not built yet
 					const exportStore: Effect.Effect<unknown, unknown> = Store.Export.run(store, { to: second.to })
 					yield* exportStore
 					const back = yield* libraryMemoryStore
-					// @ts-expect-error #229: not built yet
 					const importBack: Effect.Effect<unknown, unknown> = Store.Import.run(back, { from: second.from })
 					yield* importBack
 					expect(yield* Effect.provide(readLibrary, back)).toEqual(expected)
 					expect(yield* Effect.provide(countLibrary, back)).toBe(40)
+				})
+			),
+		60_000
+	)
+})
+
+describePg("export: events of a tag the registry does not declare", () => {
+	it.effect(
+		"Postgres: an export refuses while the store holds events of a tag its registry does not declare",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* Layer.build(Layer.fresh(postgresTestLayer("bk01_unknown")(libraryRegistry)))
+					// Written by a newer build: stored encoded, delivered by no read (evolution.md §2 rule 2).
+					const occurredAt = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
+					const payload = { title: "a newer kind of event" }
+					const id = toWireEventId(hashEvent({ tag: "ShelfMoved", payload, occurredAt, backlinks: {} }))
+					yield* Effect.flatMap(SyncInbox, (inbox) =>
+						inbox.insertReplicatedEvent({ id, tag: "ShelfMoved", payload, backlinks: {}, occurredAt, persistedAt: occurredAt })
+					).pipe(Effect.provide(store))
+					const refused = yield* Effect.flip(Store.Export.run(store, { to: Store.Export.toMemory().to }))
+					expect(refused).toMatchObject({ _tag: "UnknownTagsHeld", tags: [{ tag: "ShelfMoved", count: 1 }] })
 				})
 			),
 		60_000

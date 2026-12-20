@@ -18,6 +18,64 @@ the replicated insert, which re-hashes every event. The same format serves backu
 ("a way off a store") and the Cloudflare export (C14, which adopts it). BK01, milestone 0.3. On Postgres the
 platform's point-in-time recovery stays the first line; the export is the portable second.
 
+**The segment format** (BK01, version `causalog-segment/1`). `Export` and `Import` are in `causalog/store`
+(`packages/causalog/src/{Export,Import,Segments}.ts`).
+
+- **A segment** holds at most `segmentSize` events (default 10,000), in position order. Its key is
+  `<from>-<to>.ndjson`: the store positions (sequence numbers) of its first and last events. Ranges never overlap
+  and are not always contiguous: a store's sequence may have gaps (deleted events, a rolled-back append), so
+  `count ≤ to − from + 1`. A store that holds no event exports one segment, `0-0.ndjson`, with no line but its
+  footer, so an empty export is told apart from a lost one. The export reads up to the store's position when it
+  starts (`captureContext`), so events appended while it runs are left for the next one.
+- **A line** is one JSON object and `"\n"`: `id`, `tag`, `payload` (as stored, the canonical form the id was
+  hashed from), `occurredAt` and `persistedAt` (ISO 8601, UTC, milliseconds), `backlinks` (the record exactly as
+  stored, key → id), `rev`, the payload revision the writer encoded with, when the store recorded one, and, for
+  an event authored on the exporting store, its sync state there (`SyncQueue.authoredStates`), at most one of:
+  - `pending: true`: still to send (neither acknowledged, refused nor quarantined by the hub, and not
+    local-only);
+  - `uploaded: true`: acknowledged by the hub, with `flag` when the hub flagged it (`"older than last sync"`);
+  - `refused: "<reason>"` or `quarantined: "<reason>"`: the hub's verdict at admission, with its reason.
+
+  A received event, a local-only one, and an uploaded one the store keeps no state for (Postgres records an
+  unflagged upload as it records a received event) carry none. `rev` and the sync state are outside the id's
+  preimage (`docs/spec/event-id.md` §2), so the line carries them, and the import restores them. Without `rev` a
+  revised event would be read at the wrong revision. Without the sync state a device that moved its store would
+  never upload what it had not synced, would let an upload not yet backed up be deleted and not offer it again
+  after a hub restore (finding B-13, below), and would lose its verdicts. The other fields are the sync
+  protocol's fetched event (`FetchEventResponse`), so the replicated insert takes a line as it is.
+- **The footer** is the last line: `{ "format": "causalog-segment/1", "from", "to", "after", "count", "digest",
+  "last"? }`. `from` and `to` repeat the key's range. `after` is the `to` of the segment before it, 0 for the
+  first, so the footers form a chain. `last: true` is on the export's last segment, and only there. `count` is
+  the number of event lines, and `digest` is SHA-256, as lowercase hex, over the UTF-8 of the segment's event
+  ids, in line order, joined by `"\n"` (no trailing newline). Blank lines are ignored.
+- **The import** reads the export twice. The first pass stores nothing:
+  - it sorts the segments by their ranges and refuses overlapping ones;
+  - it checks each segment whole: the footer's format and range, the count, and each line's shape, canonical
+    form (U+0000, lone surrogates; `docs/spec/event-id.md` §6) and re-hash against its id, then the digest;
+  - it follows the chain: the first segment must follow 0, each next one the segment before it, and the last
+    must say `last`, so a segment lost at the start, between two or at the end is refused, naming the positions
+    missing.
+
+  The second pass stores each segment through `SyncInbox.insertReplicatedEvents`, in batches of 500, which
+  checks every event again (canonical form, re-hash, parents held, backlink tags). An event whose line names a
+  sync state is held as authored here in that state (`{ authored }`), written with the event: in its
+  transaction, or in its `setMany` on a key-value backing that has one. A pending event is still to send. An
+  uploaded one is synced with its hub position unknown, so it counts as not yet backed up: it cannot be
+  deleted, and a hub restore offers it again. A refused or quarantined one keeps its verdict and reason. The
+  others are held as received from a remote, and an event the store holds already keeps its state.
+  A refusal is `SegmentRefused`, naming the segment (and the line, or the
+  missing positions). When the first pass refuses, nothing is stored. When the store's insert refuses an event
+  (a parent it does not hold, say), the batches before it stay stored, the earlier segments' and that
+  segment's; events already held are skipped, so an import repeated once the cause is fixed goes on where it
+  stopped.
+- **Not in the export:** events of tags the store's registry does not declare, which no read delivers. Every
+  store counts them (`Sequenced.unregisteredTagsBetween`), and the export refuses while the store holds any
+  (`UnknownTagsHeld`): export with a registry that declares every tag the store holds. The key store for
+  personal data and blob bytes are backed up apart (above). Nor is a device's own record of the hub's watermark
+  (`SyncWatermark`): a device that moves its store records the watermark again at its next handshake, so a hub
+  restore it first meets there is not one it can tell from a first sync, and it offers nothing again. `Export.toDirectory` refuses a directory that
+  already holds files (`DestinationNotEmpty`), so an older export's segments never sit beside a newer one's.
+
 **Restore changes the store's instance id**, so every position issued before is refused, cursors restart from a
 full comparison, and projectors replay (`queries.md` §4).
 
@@ -26,8 +84,10 @@ the hub has confirmed it is below the hub's **backup-safe watermark**: a positio
 its backups (at least the point-in-time-recovery window behind its head). After a restore (a new instance id
 seen in the handshake), a device re-offers every event it holds above the watermark it last received, and the
 hub takes what it lacks. T51 (milestone 0.2) tests this with a store-level snapshot (in memory: copy, wipe,
-restore under a new instance id; devices reconnect; every event present). The export-based drill (export, wipe,
-import, devices reconnect) is BK01's, milestone 0.3.
+restore under a new instance id; devices reconnect; every event present). BK01 (milestone 0.3) tests the
+export-based drill (`packages/sync/src/test/BackupWatermark.test.ts`): export, wipe, import under a new instance
+id; devices reconnect, see the new instance in the handshake and re-offer above their watermark; every event is
+back, and a commit token from before the restore is refused.
 
 ## 2. Observability
 

@@ -171,6 +171,16 @@ export const ErrorCatalogue = {
 		"A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6).",
 		{ sync: "refused" },
 	),
+	SegmentRefused: expected(
+		"append",
+		400,
+		"`Import.run` (BK01): a segment's key names no position range or overlaps another's, its footer is missing or disagrees with its lines, a line is malformed, not canonical or does not hash to its id, a segment next to it is missing (the footers' chain is broken), or the replicated insert refused one of its events. Nothing is stored when the import's own checks refuse; a refusal by the store's insert leaves the batches before it stored, and a re-run goes on where it stopped.",
+	),
+	DestinationNotEmpty: expected(
+		"append",
+		409,
+		"`Export.toDirectory` (BK01): the directory already holds files, so an older export's segments would sit beside the new ones: export into an empty or absent directory.",
+	),
 
 	// read
 	EventNotFoundError: expected("read", 404, "No event with the requested id (or the target is masked)."),
@@ -188,6 +198,11 @@ export const ErrorCatalogue = {
 	PredicateEvaluationError: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
 	StoredPayloadUndecodable: defect("read", "A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed)."),
 	StoreRegistryMismatch: defect("read", "`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types)."),
+	UnknownTagsHeld: expected(
+		"read",
+		409,
+		"`Export.run` (BK01): the store holds events of tags its registry does not declare, which no read delivers, so the export would leave them out: export with a registry that declares them.",
+	),
 	BacklinkMigrationError: defect("read", "A backlink migration failed on a stored event (surfaces as the cause of a `PersistedStorageError`)."),
 
 	// command

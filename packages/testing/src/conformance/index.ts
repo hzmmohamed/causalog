@@ -20,6 +20,7 @@ import { describeCommandContract } from "./commandContract.js"
 import { describeDeleteContract } from "./deleteContract.js"
 import { describeDeliveryContract } from "./deliveryContract.js"
 import { describeEncodedReadContract } from "./encodedReadContract.js"
+import { describeExportContract } from "./exportContract.js"
 import { describeFluentFilterContract } from "./fluentFilterContract.js"
 import { describeIdsReadContract } from "./idsReadContract.js"
 import { describeLocalOnlyContract } from "./localOnlyContract.js"
@@ -173,5 +174,6 @@ export const runConformance = <Caps extends Capability>(
 		describeRequiredBacklinkContract(subject)
 		describeCanonicalFormContract(subject)
 		describePendingChainsContract(subject)
+		describeExportContract(subject)
 	})
 }

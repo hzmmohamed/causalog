@@ -112,6 +112,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				syncWatermark: sync.syncWatermark,
 				deleteEvents: sync.deleteEvents,
 				getPendingChains: sync.getPendingChains,
+				authoredStates: sync.authoredStates,
 				append,
 				// Each read fails with `PositionFromAnotherInstance` only in its position form.
 				query: queryOf(reads.queryDecoded, reads.queryEncoded),
@@ -120,6 +121,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				getById: getByIdWithTag(reads.lookupById, aliasTable.resolve),
 				captureContext,
 				head,
+				unregisteredTagsBetween: reads.unregisteredTagsBetween,
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId),
 				aliasTable,

@@ -4,7 +4,7 @@
  * services and their shape, positions and capabilities, the draft event chain,
  * filters as data and their reference matcher, hashing and event ids on the
  * wire, the registry's shape as a store reads it, read-time backlink
- * migrations, pending chains, layouts and the store errors.
+ * migrations, pending chains, layouts, export and import, and the store errors.
  *
  * It re-exports nothing from the root entry (one home per name): `EventStore`,
  * `EventId`, `StoredEvent` and the errors a command caller handles are the
@@ -135,6 +135,10 @@ export { StoreLayoutTooNew, type StoreLayout } from "./Migrations.js"
 
 // The device clock (TM01): an NTP-corrected `Clock`.
 export * as DeviceClock from "./DeviceClock.js"
+
+// Backup and restore (BK01): the log as NDJSON segments, out of any store and into any store.
+export * as Export from "./Export.js"
+export * as Import from "./Import.js"
 
 // Store errors (those a command caller handles are the root's).
 export {

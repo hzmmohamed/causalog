@@ -471,7 +471,7 @@ const collectedSegments = () => {
 const libraryMemoryStore = Layer.build(Layer.fresh(Memory.layer(libraryRegistry)))
 
 describe("#229: export and import between the memory store and the key-value store", () => {
-	it.effect.fails(
+	it.effect(
 		"#229: KV: a memory export imports into the key-value store, and its export imports back into memory",
 		() =>
 			Effect.scoped(
@@ -483,11 +483,9 @@ describe("#229: export and import between the memory store and the key-value sto
 
 					// Memory to the key-value store.
 					const first = collectedSegments()
-					// @ts-expect-error #229: not built yet
 					const exportMemory: Effect.Effect<unknown, unknown> = Store.Export.run(memory, { to: first.to })
 					yield* exportMemory
 					const store = yield* Layer.build(Layer.fresh(kvTestLayer(libraryRegistry)))
-					// @ts-expect-error #229: not built yet
 					const importStore: Effect.Effect<unknown, unknown> = Store.Import.run(store, { from: first.from })
 					yield* importStore
 					expect(yield* Effect.provide(readLibrary, store)).toEqual(expected)
@@ -495,11 +493,9 @@ describe("#229: export and import between the memory store and the key-value sto
 
 					// The key-value store's own export back into a fresh memory store.
 					const second = collectedSegments()
-					// @ts-expect-error #229: not built yet
 					const exportStore: Effect.Effect<unknown, unknown> = Store.Export.run(store, { to: second.to })
 					yield* exportStore
 					const back = yield* libraryMemoryStore
-					// @ts-expect-error #229: not built yet
 					const importBack: Effect.Effect<unknown, unknown> = Store.Import.run(back, { from: second.from })
 					yield* importBack
 					expect(yield* Effect.provide(readLibrary, back)).toEqual(expected)

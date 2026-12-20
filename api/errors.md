@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-79 tags.
+82 tags.
 
 ## definition
 
@@ -42,6 +42,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `BacklinkMissing` | expected | no | yes | 400 | tool-error | refused | An event recorded at or after the revision from which a `from-now` backlink is required lacks it (`rev` ≥ `requiredFrom`): a malformed new event. From `append` a backstop to the type check; from a replicated insert, a verdict. | `src/StoreErrors.ts` (`.`) |
 | `ContentAddressMismatch` | expected | no | yes | 400 | tool-error | refused | An event's content does not hash to the id it claims. | `src/StoreErrors.ts` (`./store`) |
 | `DeprecatedEventEmitted` | defect | no | yes | 500 | internal-error | — | A chain emits an event tag the registry has deprecated (runtime backstop to the type check). | `src/StoreErrors.ts` (`.`) |
+| `DestinationNotEmpty` | expected | no | yes | 409 | tool-error | — | `Export.toDirectory` (BK01): the directory already holds files, so an older export's segments would sit beside the new ones: export into an empty or absent directory. | `src/Export.ts` (`./store`) |
 | `EventDeletionRefused` | expected | no | yes | 409 | tool-error | — | `deleteEvents` refused the call and deleted nothing; lists every refused id with its reason. | `src/StoreErrors.ts` (`./store`) |
 | `InvalidBacklinkTag` | expected | no | yes | 400 | tool-error | refused | A backlink names an event of a tag the registry does not declare for that key. | `src/StoreErrors.ts` (`.`) |
 | `MissingCausalParent` | expected | no | yes | 409 | tool-error | refused | A backlink names an event that is neither stored nor earlier in the same chain (rule 1); from `append` it names the event's `tag` and the `backlink` key. | `src/StoreErrors.ts` (`.`) |
@@ -49,6 +50,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `PathAgreementViolated` | defect | no | yes | 500 | internal-error | — | An event's path agreement resolved two paths to different events. | `src/StoreErrors.ts` (`.`) |
 | `PayloadNotCanonical` | expected | no | yes | 400 | tool-error | refused | A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6). | `src/EventHash.ts` (`./store`) |
 | `PersistedStorageError` | expected | yes | yes | 503 | tool-error | — | The underlying storage failed (connection, SQL, or a stored row that cannot be read). | `src/StoreErrors.ts` (`.`) |
+| `SegmentRefused` | expected | no | yes | 400 | tool-error | — | `Import.run` (BK01): a segment's key names no position range or overlaps another's, its footer is missing or disagrees with its lines, a line is malformed, not canonical or does not hash to its id, a segment next to it is missing (the footers' chain is broken), or the replicated insert refused one of its events. Nothing is stored when the import's own checks refuse; a refusal by the store's insert leaves the batches before it stored, and a re-run goes on where it stopped. | `src/Import.ts` (`./store`) |
 
 ## read
 
@@ -61,6 +63,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `PredicateEvaluationError` | defect | no | yes | 500 | internal-error | — | A payload predicate threw while it was evaluated: a failure of the read, never "no match". | `src/FilterMatch.ts` (`./store`) |
 | `StoreRegistryMismatch` | defect | no | yes | 500 | internal-error | — | `EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types). | `src/StoreErrors.ts` (`./store`) |
 | `StoredPayloadUndecodable` | defect | no | yes | 500 | internal-error | — | A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed). | `src/StoreErrors.ts` (`./store`) |
+| `UnknownTagsHeld` | expected | no | yes | 409 | tool-error | — | `Export.run` (BK01): the store holds events of tags its registry does not declare, which no read delivers, so the export would leave them out: export with a registry that declares them. | `src/Export.ts` (`./store`) |
 
 ## command
 

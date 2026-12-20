@@ -1,4 +1,4 @@
-import type { HubCommitToken, HubWatermark, LocalTagStats, SyncOutcome } from "./SyncPorts.js"
+import type { AuthoredSyncState, HubCommitToken, HubWatermark, LocalTagStats, ReplicatedInsertOptions, SyncOutcome } from "./SyncPorts.js"
 import { hubSequenceOf, verdictReasons } from "./SyncPorts.js"
 import { buildPendingChains, closeOverPendingAncestors, isPending } from "./PendingChains.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
@@ -61,6 +61,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import { pinnedFilters } from "./ReadContext.js"
 import type { CaptureOptions, ReadContext } from "./ReadContext.js"
 import type { StoreInstance } from "./StoreCapabilities.js"
+import { unregisteredTagCounts } from "./StoreCapabilities.js"
 import type {
 	AppendableChain,
 	AppendError,
@@ -167,6 +168,34 @@ const nodesOf = (state: StoreState, ids: Iterable<string>): Array<EventNode> => 
 
 /** Every stored event, in sequence order. */
 const allNodes = (state: StoreState): Array<EventNode> => nodesOf(state, state.inSequence)
+
+/** A replicated event's sync fields: received, or authored here in `authored`'s state (an import, BK01). */
+const syncFieldsOf = (
+	authored: AuthoredSyncState | undefined
+): Pick<EventNode, "isReplicated" | "isSynced" | "verdict" | "verdictReason"> => {
+	switch (authored?.state) {
+		case undefined:
+			return { isReplicated: true, isSynced: true }
+		case "pending":
+			return { isReplicated: false, isSynced: false }
+		case "uploaded":
+			// Its hub position unknown: not yet known to be backed up.
+			return { isReplicated: false, isSynced: true, verdictReason: authored.flag }
+		case "refused":
+			return { isReplicated: false, isSynced: false, verdict: "Refused", verdictReason: authored.reason }
+		case "quarantined":
+			return { isReplicated: false, isSynced: false, verdict: "Quarantined", verdictReason: authored.reason }
+	}
+}
+
+/** The sync state of an event authored here, or `undefined` for a received one. */
+const authoredStateOf = (node: EventNode): AuthoredSyncState | undefined => {
+	if (node.isReplicated) return undefined
+	if (node.isSynced) return node.verdictReason === undefined ? { state: "uploaded" } : { state: "uploaded", flag: node.verdictReason }
+	if (node.verdict === "Refused") return { state: "refused", reason: node.verdictReason ?? "" }
+	if (node.verdict === "Quarantined") return { state: "quarantined", reason: node.verdictReason ?? "" }
+	return { state: "pending" }
+}
 
 /** `node` stored at the end of the sequence, under the next sequence number. */
 const withNode = (state: StoreState, node: EventNode): StoreState => ({
@@ -739,10 +768,12 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * not do.
 		 */
 		const insertReplicatedEvents = (
-			events: ReadonlyArray<FetchEventResponse>
+			events: ReadonlyArray<FetchEventResponse>,
+			options?: ReplicatedInsertOptions
 		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 			Effect.gen(function* () {
 				if (events.length === 0) return
+				const authored = options?.authored
 				const now = yield* DateTime.now
 
 				// Checked inside the transaction, before the "already held" shortcut.
@@ -775,8 +806,8 @@ export const make = <Reg extends SealedEventRegistry>(
 									occurredAt: event.occurredAt,
 									persistedAt: event.persistedAt ?? now,
 									rev: event.rev,
-									isReplicated: true,
-									isSynced: true,
+									// Authored here, in its sync state, when an import says so (BK01).
+									...syncFieldsOf(localOnly.has(event.tag) ? undefined : authored?.get(event.id)),
 								})
 							})
 							return TxRef.set(stateRef, next).pipe(
@@ -1248,12 +1279,38 @@ export const make = <Reg extends SealedEventRegistry>(
 			// Nothing is stored past the process: one layout, always.
 			layout: { version: 1, idFormat: ID_FORMAT_VERSION },
 			head: { current: latestSequenceNumber, changes: Stream.unwrap(latestSequenceChanges) },
+			// No read delivers these; the export refuses while any is held (BK01), projectors name them.
+			unregisteredTagsBetween: (after: number, upTo: number) =>
+				Effect.tx(TxRef.get(stateRef)).pipe(
+					Effect.map((state) =>
+						unregisteredTagCounts(
+							eventRegistry,
+							HashMap.keys(state.byTag),
+							(tag) => nodesOf(state, Option.getOrElse(HashMap.get(state.byTag, tag), () => Chunk.empty<string>())),
+							after,
+							upTo
+						)
+					),
+					Effect.mapError((e) => new PersistedStorageError({ cause: e }))
+				),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
 			count: countMatching,
 			subscribe,
 			captureContext,
 			getPendingChains,
+			authoredStates: () =>
+				Effect.tx(TxRef.get(stateRef)).pipe(
+					Effect.map((state) => {
+						const states = new Map<string, AuthoredSyncState>()
+						for (const node of allNodes(state)) {
+							const authored = localOnly.has(node.tag) ? undefined : authoredStateOf(node)
+							if (authored !== undefined) states.set(node.id, authored)
+						}
+						return states
+					}),
+					Effect.mapError((e) => new PersistedStorageError({ cause: e }))
+				),
 			append,
 			insertReplicatedEvent,
 			insertReplicatedEvents,

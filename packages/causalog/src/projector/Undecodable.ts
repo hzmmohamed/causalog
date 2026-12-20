@@ -194,8 +194,9 @@ export const summaryOf = (projector: {
 /**
  * Says so when a checkpoint advance passes events of tags this registry does
  * not know (no read delivers them, so neither runtime ever sees them): one
- * warning per advance, per tag its count and last sequence. A store that
- * cannot count them (memory) says nothing.
+ * warning per advance, per tag its count and last sequence. Every store
+ * counts them (`Sequenced.unregisteredTagsBetween`); one that did not would
+ * say nothing.
  */
 export const warnUnregistered = (
 	sequenced: Sequenced["Service"],
