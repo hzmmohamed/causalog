@@ -149,7 +149,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 							: []
 					if (Arr.isReadonlyArrayNonEmpty(queued))
 						yield* sql`
-							INSERT INTO ${sql(syncStatusTable)} ${sql.insert(queued)}
+							INSERT INTO ${sql(syncStatusTable)} ${sql.insert(queued as unknown as Arr.NonEmptyReadonlyArray<Record<string, unknown>>)}
 							ON CONFLICT (event_id) DO NOTHING
 						`.withoutTransform.pipe(
 							Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))

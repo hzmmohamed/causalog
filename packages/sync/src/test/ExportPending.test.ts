@@ -12,6 +12,7 @@ import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
+import { sequencePosition } from "../../../causalog/src/Position.js"
 import { SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { handshake, pushOnce } from "../device/SyncClient.js"
@@ -47,7 +48,7 @@ describe("a device's store moved by export and import", () => {
 	it.effect("its unsynced events stay pending, and the device uploads them from its new store", () =>
 		Effect.gen(function* () {
 			const hub = yield* Layer.build(
-				Layer.fresh(layerTrusted({})).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+				Layer.fresh(layerTrusted({ backupSafe: () => Effect.succeed(sequencePosition(0)) })).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 			)
 			const onHub = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provide(hub as Context.Context<R>))
 			/** A device on a fresh memory store, reaching the hub in process. */
