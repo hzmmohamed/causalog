@@ -1,5 +1,5 @@
 /**
- * The `Actor`: who is running a command, and how they proved it (I02, DR-29;
+ * The `Actor`: who is running a command, and how they proved it (DR-29;
  * `docs/architecture/authentication.md` §2.2–§2.4).
  *
  * The library owns the value ({@link Value}): the actor's kind, its principal
@@ -181,7 +181,7 @@ export interface MakeOptions<App> {
 	/**
 	 * The identity facts, as an effect; the actor runs it at most once, the
 	 * first time something reads `identity`. Without it, `identity` is `None`
-	 * (principal resolution from identity facts is I04).
+	 * (principal resolution from identity facts is not built yet).
 	 */
 	readonly identity?: Effect.Effect<Option.Option<IdentityFacts>>
 	readonly app: App
@@ -270,7 +270,7 @@ export const schema = <App extends S.Top>(app: App) =>
 
 /**
  * Decodes an actor a transport carried (see {@link schema}). Its `identity`
- * is `None` until principal resolution (I04).
+ * is `None` until principal resolution.
  */
 export const decode =
 	<App extends S.Top>(app: App) =>

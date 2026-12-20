@@ -1,5 +1,5 @@
 /**
- * The model report (V08): what `Verify.model` did, in the sections of
+ * The model report: what `Verify.model` did, in the sections of
  * `docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.5, as data, as
  * text and as a machine-readable {@link Summary}.
  *

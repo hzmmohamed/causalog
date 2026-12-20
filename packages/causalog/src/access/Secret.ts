@@ -1,5 +1,5 @@
 /**
- * The `Secret` guard (I10, `docs/architecture/authentication.md` §3.2): a
+ * The `Secret` guard (`docs/architecture/authentication.md` §3.2): a
  * secret never reaches an event or a deployed query.
  *
  * An event is content-addressed, copied to every replica whose selection

@@ -1,5 +1,5 @@
 /**
- * Order-independence as a user-facing law, query folds first (V04).
+ * Order-independence as a user-facing law, query folds first.
  *
  * A query's fold sees its sources in `(occurredAt, id)` order, so the one-shot
  * engine gives the same answer on every store whatever the fold does. What
@@ -37,7 +37,7 @@
  * failing with {@link OrderDependence} on the first difference.
  *
  * The declared-projector half (`orderClass(projector)`, intents as
- * footprints) comes after T36a (0.3).
+ * footprints) comes with the projectors (0.3).
  */
 import { Data, DateTime, Effect, Equal, Stream } from "effect"
 import * as fc from "fast-check"

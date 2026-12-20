@@ -1,6 +1,6 @@
 /**
  * The sync RPCs' middlewares: the protocol version check (both halves) and
- * the authentication middleware (I03): the hub half drives it from the
+ * the authentication middleware: the hub half drives it from the
  * library's `Authentication` port ({@link syncAuthentication}), providing the
  * caller as `Authenticated` ({@link SyncCaller}) and as the library's `Actor`;
  * the device half sends the credentials ({@link syncCredentialsClient}).
@@ -26,7 +26,7 @@ import {
  * The authenticated caller of a sync RPC: what the host's identity provider
  * accepted (`Authentication.Authenticated`), as the authentication middleware
  * ({@link SyncAuthMiddleware}) provides it beside the caller's `Actor`. It
- * replaces version 0.1's `CurrentUser { sub, email }` (I03).
+ * replaces version 0.1's `CurrentUser { sub, email }`.
  */
 export class SyncCaller extends Context.Service<SyncCaller, Authentication.Authenticated<unknown>>()(
 	"@causalog/SyncCaller"

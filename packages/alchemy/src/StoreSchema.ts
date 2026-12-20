@@ -1,6 +1,6 @@
 /**
- * `Causalog.StoreSchema`: the store's DDL, owned by the deploy (L07,
- * `docs/architecture/alchemy-integration.md` §3.2). A Resource whose props
+ * `Causalog.StoreSchema`: the store's DDL, owned by the deploy
+ * (`docs/architecture/alchemy-integration.md` §3.2). A Resource whose props
  * are the deployment manifest's store fields (`ddlHash`, `layout`, `table`,
  * `syncTable`) and the registry fingerprint, so a deploy with nothing changed
  * plans nothing. Its reconcile is `applyStoreSchema` from

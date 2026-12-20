@@ -1,32 +1,32 @@
 /**
- * The one-shot reference engine (`docs/architecture/queries.md` §2–3, Q02):
+ * The one-shot reference engine (`docs/architecture/queries.md` §2–3):
  * reads a query's sources with `query` up to a frontier, puts them in
  * `(occurredAt, id)` order and folds them in process. It is the oracle every
  * faster path (fold caches, SQL accelerators) is tested against.
  *
  * On one store a frontier is one store {@link Position} (`queries.md` §4), and
- * read-your-writes (`{ after: token }`, Q03) needs no waiting: the engine reads
+ * read-your-writes (`{ after: token }`) needs no waiting: the engine reads
  * at the head, which is at or past every position the store issued, and refuses
  * a token it cannot meet at once.
  *
- * Live answers (`watch`, U03): the first answer at the head, then the query
+ * Live answers (`watch`): the first answer at the head, then the query
  * re-folded (no incremental fold) each time the store delivers an event its
  * sources match, once per delivered batch, at the batch's last position. An
  * answer equal to the one before it is not emitted. The live path reads the
  * store's `subscribe`, never `Sequenced.head`, so it works on any store.
  *
- * With a {@link FoldCache} in context (Q06, `queries.md` §11.1:
+ * With a {@link FoldCache} in context (`queries.md` §11.1:
  * `Effect.provide(Queries.FoldCache.memory())`), `run` keeps the
  * fold's state at the frontier it answered at and, next time, reads only the
  * sources' events after it. The answer is the same as without the cache.
  *
- * A reducer fold (QL03a, `docs/architecture/reducers.md`) is answered by one
+ * A reducer fold (`docs/architecture/reducers.md`) is answered by one
  * SQL statement when the store provides {@link ReducerSql} (Postgres, SQLite)
  * and no fold cache is in context; the in-memory triple is the reference it
  * equals. `{ explain: true }` answers with the reference engine and a witness
  * per field (§3.4).
  *
- * With a warm table in context (QL03b, `WarmFolds`), `run` reads the answer
+ * With a warm table in context (`WarmFolds`), `run` reads the answer
  * from it when the table is exactly at the frontier, before any other engine.
  */
 import { Effect, Equal, Metric, Option, Stream } from "effect"

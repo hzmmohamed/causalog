@@ -71,7 +71,7 @@ export interface WorkerConfig {
 	 * origin)`): when set, the worker sends it before its first cycle and
 	 * again after each outage ({@link handshake}), so the device records the
 	 * hub's backup-safe watermark and sees a restored hub (a new instance)
-	 * even with nothing to send (T51), and splits its chains by the chain
+	 * even with nothing to send, and splits its chains by the chain
 	 * budgets the answer announces (version 9, #350). Without it, the device
 	 * learns the watermark from `SubmitBatch` answers only, and splits by
 	 * DR-22's defaults.
@@ -406,13 +406,13 @@ const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, Persist
 /** What {@link handshake} learned: the hub's answer, and how many events are pending again. */
 export interface HandshakeResult {
 	readonly response: HandshakeResponse
-	/** Synced events offered again because the hub is a new instance (a restore, T51). */
+	/** Synced events offered again because the hub is a new instance (a restore). */
 	readonly reoffered: number
 }
 
 /**
  * Opens a session with the hub (`Handshake`) and records the hub's backup-safe
- * watermark on the device's store (T51): a new hub instance (the hub was
+ * watermark on the device's store: a new hub instance (the hub was
  * restored from a backup) makes every synced event above the watermark last
  * recorded pending again, so the next push offers it and the hub takes what
  * it lacks. A hub that declares no watermark (protocol version 3) records

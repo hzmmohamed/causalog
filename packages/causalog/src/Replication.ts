@@ -1,5 +1,5 @@
 /**
- * Replication shared by the three stores (T19, first half).
+ * Replication shared by the three stores.
  *
  * Every store used to carry its own `replicateFromRemote` (the Postgres store
  * died instead) and its own replicated-insert checks, each in a slightly
@@ -169,7 +169,7 @@ export const checkReplicated = (
  * ones in `stored`. On success, each event's ancestor closure, by index; on
  * failure, the refusal of the first event that fails. A store reads `stored`
  * in one lookup for every distinct parent id of the chain, runs this, then
- * writes the whole chain or nothing (SC01).
+ * writes the whole chain or nothing.
  */
 export const checkReplicatedChain = (
 	registry: SealedEventRegistry,

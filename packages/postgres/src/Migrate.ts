@@ -1,4 +1,4 @@
-/** The Postgres store's schema migration: numbered steps over a layout record (MG01). */
+/** The Postgres store's schema migration: numbered steps over a layout record. */
 import { Effect, Option, Schedule } from "effect"
 import * as Arr from "effect/Array"
 import { aliasesTableDdl, aliasesTableOf, ensureMetaTable, hashDdl, knownLayoutVersion, readLayoutVersion, runMigrations } from "causalog/internal"
@@ -175,7 +175,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 	])
 
 	/**
-	 * Layout 2 (T06, B6): every object the store owns is named for its
+	 * Layout 2 (B6): every object the store owns is named for its
 	 * table. A per-table notify function, channel and trigger replace the
 	 * shared ones; the shared function goes once no trigger uses it (another
 	 * store in the database may still be at layout 1); the never-read
@@ -255,7 +255,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 		)
 
 	/**
-	 * The numbered steps of this store's layout (MG01): each runs once,
+	 * The numbered steps of this store's layout: each runs once,
 	 * in a transaction of its own under the setup lock, and is recorded
 	 * in `schemaMetaTable` (`Migrations.ts`).
 	 */

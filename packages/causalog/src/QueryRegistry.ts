@@ -1,5 +1,5 @@
 /**
- * The registry of queries (`docs/architecture/queries.md` §10, Q05): an
+ * The registry of queries (`docs/architecture/queries.md` §10): an
  * immutable set of queries typed by one event registry. A model and an API enumerate it with each query's
  * parameter and answer types (`ParamsOf`, `AnswerOf` with a name).
  *
@@ -8,7 +8,7 @@
  *     const queries = QueryRegistry.make(libraryRegistry).add(OpenLoans).add(Titles)
  *     type P = QueryRegistry.ParamsOf<typeof queries, "OpenLoans">
  *
- * A typed registry only in 0.1; merging with modules is R07, later.
+ * A typed registry only in 0.1; merging registries from modules comes later.
  *
  * A duplicate name does not compile: the compile error names the kind
  * ("query name already registered").

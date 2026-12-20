@@ -11,7 +11,7 @@
  * a column that is not numeric does not compile. Without generated rows the
  * constructors of `Intent.ts` stay typed over plain strings.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

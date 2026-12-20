@@ -1,7 +1,7 @@
 /**
  * A failure as log fields and as one line of text: what a report or a
  * wide-event needs of an error, whatever its source (moved from the Postgres
- * store's reporting helpers, T41).
+ * store's reporting helpers).
  */
 import { isSqlError } from "effect/sql/SqlError"
 import { Cause, Option, pipe, Predicate } from "effect"

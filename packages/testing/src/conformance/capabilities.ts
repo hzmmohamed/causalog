@@ -1,6 +1,6 @@
 /**
- * What a store offers beyond the core contract, as named capabilities (T03,
- * names per T28). Contexts are core on every store (contract rule 2), so they
+ * What a store offers beyond the core contract, as named capabilities.
+ * Contexts are core on every store (contract rule 2), so they
  * are not a capability; neither is a frontier.
  *
  * Every flag comes from the store's layer type ({@link CapabilitiesOf}): a
@@ -70,9 +70,7 @@ export type BugId = `B${number}`
 /**
  * A todo (or the part of one) a store waits on before it can answer a case
  * written to the rule, under the parts rule ("For every todo" in the plan):
- * the case is `it.fails` on that store until the part lands. `T23` is the SQL
- * filter compiler (PR40 Postgres, PR41 SQLite); `T27b` and `T27c` were
- * positions on Postgres (PR69) and SQLite (PR72).
+ * the case is `it.fails` on that store until the part lands.
  */
 export type TodoId = `T${number}` | `T${number}${"a" | "b" | "c" | "d"}`
 

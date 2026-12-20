@@ -5,7 +5,7 @@
  * the process, and with it the container task, alive after the work has ended. The deploy waits for the task to stop and
  * reads its exit code; a task that never stops never fails the deploy.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

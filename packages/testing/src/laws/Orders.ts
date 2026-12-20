@@ -1,7 +1,7 @@
 /**
- * Every legal arrival order of a history (V02).
+ * Every legal arrival order of a history.
  *
- * A history plan (`History.HistoryPlan`, V01) is a DAG: each event names its
+ * A history plan (`History.HistoryPlan`) is a DAG: each event names its
  * parents by index. An arrival order is a permutation of the plan's indices in
  * which every parent comes before its child — a *linear extension* of the
  * DAG. This module produces them:

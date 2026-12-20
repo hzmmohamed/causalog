@@ -1,6 +1,6 @@
 /**
  * Stored tombstones and shadow rows for declared projector tables (DR-30,
- * decided 2026-12-13; T36b).
+ * decided 2026-12-13).
  *
  * A tombstoned table `t` is stored as the base table `t__rows`, and `t` is a
  * view over it that readers (lookups, restates, PostGraphile, raw SQL) use as
@@ -12,7 +12,7 @@
  *   tombstone and resets every stamped group written at or below it to
  *   unwritten: its stamp `(-infinity, '')` and the columns it owns
  *   (`TableModel.groupColumns`) their empty value, the default or null, so a
- *   revival by another group does not show them (T36c). A group write stamped
+ *   revival by another group does not show them. A group write stamped
  *   at or below the tombstone loses in any arrival order; one stamped after it
  *   revives the row. The touch column is the greatest stamp time among the
  *   parts left visible (the creating stamp and the written groups'), kept by
@@ -43,7 +43,7 @@
  * once no write stamped at or below it can still arrive: every device's
  * acknowledged sync position is past it) is not part of this; see DR-30.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -114,7 +114,7 @@ const constraintsOf = (nodes: ReadonlyArray<AstNode>): ReadonlyArray<AstNode> =>
 
 /**
  * The table's `CREATE TABLE` creating the stored table, `NOT NULL` dropped
- * from non-key columns. An effect-qb table's model carries it (QL06), so its
+ * from non-key columns. An effect-qb table's model carries it, so its
  * text is not parsed.
  */
 const storedText = (table: TableModel): Effect.Effect<string, DdlParseError> =>

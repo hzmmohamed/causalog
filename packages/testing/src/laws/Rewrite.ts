@@ -1,5 +1,5 @@
 /**
- * The rewrite law (RW02, first half; `docs/architecture/evolution.md` §5),
+ * The rewrite law (`docs/architecture/evolution.md` §5),
  * over generated histories: a history realised in a memory store, rewritten
  * by a transform (`Rewrite.plan`), applied to an empty memory copy
  * (`Rewrite.apply`) and verified there (`Rewrite.verify`).

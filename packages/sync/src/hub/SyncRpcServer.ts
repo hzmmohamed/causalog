@@ -56,7 +56,7 @@ export const SyncSpanPrefix = Context.Reference<string>("causalog/SyncSpanPrefix
  * This hub instance's id, as `Handshake` and (version 4) `SubmitBatch` answer
  * it: by default (`undefined`) the hub store's instance id, which a restore
  * from a backup changes, so devices see a restore as a new instance and offer
- * again what the hub may have lost (T51). A host may provide its own; it must
+ * again what the hub may have lost. A host may provide its own; it must
  * then change it whenever the store is restored.
  */
 export const SyncHubInstance = Context.Reference<string | undefined>("causalog/SyncHubInstance", {
@@ -166,7 +166,7 @@ const handlers = EventSyncRpcs.toLayer(
 		const prefix = yield* SyncSpanPrefix
 
 		/**
-		 * The hub instance and its backup-safe watermark (T51). A failure to read
+		 * The hub instance and its backup-safe watermark. A failure to read
 		 * them fails no call: the answer goes without the watermark (devices
 		 * then delete nothing new), and the instance falls back to the host's
 		 * or "unknown".

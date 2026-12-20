@@ -1,5 +1,5 @@
 /**
- * Access: the seam authorization plugs into (A02, merged into I02). A
+ * Access: the seam authorization plugs into. A
  * {@link Policy} decides, at command time, whether a {@link Subject} may run a
  * command; the relations, permissions and the reference evaluator are the
  * A-todos (0.4, `docs/architecture/authorization.md`). Today the library

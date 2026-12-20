@@ -17,7 +17,7 @@
  * projector). This function gives the candidate alias at a given length;
  * `allocateAlias` picks the length.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

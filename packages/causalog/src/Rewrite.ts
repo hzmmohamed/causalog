@@ -1,5 +1,5 @@
 /**
- * History rewrites (RW02, `docs/architecture/evolution.md` §5, DR-24): a new
+ * History rewrites (`docs/architecture/evolution.md` §5, DR-24): a new
  * history and its id map, planned from a store, applied to an empty copy and
  * verified there, then swapped into the store, whose alias table keeps every
  * old id resolvable (`AliasTable`; `getById(old)` answers the new event with
@@ -172,7 +172,7 @@ export interface Change<Payload> {
 /** A named transform of the events of some tags ({@link transform}). */
 export interface Transform<Reg extends SealedEventRegistry = SealedEventRegistry, Tag extends string = string> {
 	readonly _tag: "RewriteTransform"
-	/** Recorded with the rewrite (the store's layout record, PR141) and in its errors. */
+	/** Recorded with the rewrite (the store's layout record) and in its errors. */
 	readonly name: string
 	readonly registry: Reg
 	readonly tags: ReadonlyArray<Tag>

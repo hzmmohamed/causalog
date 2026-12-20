@@ -1,7 +1,7 @@
 /**
- * A query printed as Cypher/GQL text (QL07, `docs/architecture/reducers.md` §7): its sources as a `MATCH`
+ * A query printed as Cypher/GQL text (`docs/architecture/reducers.md` §7): its sources as a `MATCH`
  * pattern, its fold as the `RETURN`. Pure, and for reading only: what an MCP client or an OpenAPI reader
- * is shown beside the query's description. Nothing parses it back yet (QL08).
+ * is shown beside the query's description. Nothing parses it back yet.
  *
  * The event DAG reads as a property graph (`query-language.md` §3.7): nodes are events labelled by tag,
  * properties are payload fields, edges are backlinks labelled by role key and pointing to the ancestor.
@@ -430,7 +430,7 @@ const printed = (query: Describable, sources: FilterExpr<SealedEventRegistry, st
 }
 
 /**
- * The fold's `RETURN`. One case per fold kind: the reducers of QL03a (`reducers.md` §7.1, `agg(CASE WHEN
+ * The fold's `RETURN`. One case per fold kind: the reducers (`reducers.md` §7.1, `agg(CASE WHEN
  * e:T THEN x END)` per reducer, `RETURN r₁ AS a, …` for `all`, the key leg for `groupBy`) add their cases
  * here, from the fold's spec.
  */

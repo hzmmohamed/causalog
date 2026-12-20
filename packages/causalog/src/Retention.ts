@@ -23,9 +23,9 @@ export interface RetentionOptions extends LocalOnlyOptions {
 	 * backlinks count (a backlink `EventRegistry.addBacklink` added later does
 	 * not). Deleting the event together with every one of them goes ahead.
 	 *
-	 * Interim: until the registry declares relations (`revokedBy`, A03, 0.4)
+	 * Interim: until the registry declares relations (`revokedBy`, 0.4)
 	 * the store is told which tags negate. In 0.4 the option disappears into
-	 * the policy (A07), derived from relation declarations. Defaults to none.
+	 * the policy, derived from relation declarations. Defaults to none.
 	 */
 	readonly negatingTags?: ReadonlyArray<string>
 }

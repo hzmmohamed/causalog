@@ -1,5 +1,5 @@
 /**
- * Reducers as one SQL statement (QL03a, `docs/architecture/reducers.md` §4): a store that can answer a reducer
+ * Reducers as one SQL statement (`docs/architecture/reducers.md` §4): a store that can answer a reducer
  * fold in its database provides {@link ReducerSql}, and `Queries.run` uses it when it is in context. The
  * statement is planned here, from the fold's spec and the registry, as a {@link ReducerStatement}: one column
  * per reducer, an optional group key, and how each selected value is read. A store renders it over its events
@@ -80,7 +80,7 @@ export interface ReducerStatement {
 export type ReducerRow = Readonly<Record<string, unknown>>
 
 /**
- * The store answers a reducer fold with one SQL statement (QL03a). `Queries.run` uses it when it is in context
+ * The store answers a reducer fold with one SQL statement. `Queries.run` uses it when it is in context
  * and the fold's plan is exact; otherwise it folds in process. The Postgres and SQLite stores provide it.
  */
 export class ReducerSql extends Context.Service<

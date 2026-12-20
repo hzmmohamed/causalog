@@ -1,5 +1,5 @@
 /**
- * Filter expressions in one read (contract rule 3, T22): leaves combine only
+ * Filter expressions in one read (contract rule 3): leaves combine only
  * through `Filter.or` and `Filter.and`, each leaf evaluated on its own, so
  * neither payload predicates (B2) nor `tracesTo` lineage (B38) pool across
  * leaves. Role paths (DR-06): a leaf that names a path (`via`) matches only

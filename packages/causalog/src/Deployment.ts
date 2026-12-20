@@ -1,6 +1,6 @@
 /**
- * What a model needs deployed, as pure data with stable hashes (L02,
- * `docs/architecture/alchemy-integration.md` §3.1, DR-09): the manifest is the
+ * What a model needs deployed, as pure data with stable hashes
+ * (`docs/architecture/alchemy-integration.md` §3.1, DR-09): the manifest is the
  * boundary between the core and any deploy tool. It is computed with no
  * service, and a deploy tool diffs two of them, so "nothing changed" plans
  * nothing.
@@ -9,11 +9,10 @@
  *     Deployment.diff(deployed, manifest) // [{ _tag: "QueryChanged", query: "OpenLoans", … }]
  *
  * In 0.1 the manifest carries the registry fingerprint, the store's DDL hash
- * and layout version, and one fingerprint per query. Wake classes, schedules
- * and projector fields are added by 0.3 todos (after T39); storage classes,
- * units and access by SC04, P16 and A07.
+ * and layout version, and one fingerprint per query. Wake classes, schedules,
+ * projector fields, storage classes, units and access are later additions.
  *
- * A secret never reaches a deployment (I10, the `Secret` guard): `manifest`
+ * A secret never reaches a deployment (the `Secret` guard): `manifest`
  * refuses a query whose parameters hold an `Access.Secret` or a `Redacted`.
  *
  * Imported as a namespace: `Deployment.manifest(model, { store })`.
@@ -44,7 +43,7 @@ export const StoreManifest = Schema.Struct({
 	ddlHash: Schema.String,
 	/** The layout version: the store's last numbered migration step. */
 	layout: Schema.Number,
-	/** Whether the store keeps the `<table>_sync_status` side table (T07). */
+	/** Whether the store keeps the `<table>_sync_status` side table. */
 	syncTable: Schema.Boolean,
 })
 export type StoreManifest = typeof StoreManifest.Type
@@ -89,7 +88,7 @@ export interface ManifestOptions {
 }
 
 /**
- * The `Secret` guard on a query (I10, `docs/architecture/authentication.md`
+ * The `Secret` guard on a query (`docs/architecture/authentication.md`
  * §3.2; the Alchemy amendment): a query's parameters are what its callers
  * send and what the fold cache hashes into its key (`FoldCache.keyOf`), and a
  * plain hash of a secret is the secret, so a query that takes one is refused.

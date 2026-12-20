@@ -1,4 +1,4 @@
-/** `Lock.compare`, `Lock.updateRefusal` and `Lock.hash` on hand-written locks (V09). */
+/** `Lock.compare`, `Lock.updateRefusal` and `Lock.hash` on hand-written locks. */
 import { Effect } from "effect"
 import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"

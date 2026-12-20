@@ -1,6 +1,6 @@
 /**
- * Plan properties of `History.arbitrary` (V01, first half) and realisation
- * through the memory store (V01, second half), on the library
+ * Plan properties of `History.arbitrary` and realisation
+ * through the memory store, on the library
  * fixture, `unionPathAgreementContract.ts`'s registry and a registry with a
  * deprecated tag. The checker below reads the registry on its own, so it does
  * not share the generator's mistakes.

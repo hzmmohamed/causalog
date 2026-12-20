@@ -1,5 +1,5 @@
 /**
- * Replicas over the real sync path (V11) on the library fixture: each replica a
+ * Replicas over the real sync path on the library fixture: each replica a
  * device of one hub with admission on. The same schedules converge the same
  * way and every rule is classified the same as under in-memory merging
  * (`Replicas.agree`); a hub that drops a chain it acknowledged is caught.

@@ -1,5 +1,5 @@
 /**
- * Small fixtures the suite shares, owned here (T47): copies of the core's test helpers
+ * Small fixtures the suite shares, owned here: copies of the core's test helpers
  * (`packages/causalog/src/test/pendingEvents.ts`, `storedForm.ts`, and `stored` from
  * `registryEvolutionFixtures.ts`), written against the core's entries.
  */

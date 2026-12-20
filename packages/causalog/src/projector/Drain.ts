@@ -26,7 +26,7 @@
  * under a `SqlError`). The run's summary and its per-unit concerns
  * (`concernsOf`) are the caller's, which reads where each unit was left.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

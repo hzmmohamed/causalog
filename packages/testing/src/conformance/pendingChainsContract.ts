@@ -1,5 +1,5 @@
 /**
- * Pending chains (T19): `getPendingChains` groups the outbound queue the same
+ * Pending chains: `getPendingChains` groups the outbound queue the same
  * way on every store, through `buildPendingChains` (`src/PendingChains.ts`).
  * A chain starts at a pending event none of whose parents is pending, holds
  * what is reachable from it through pending children, parents first; chains
@@ -8,7 +8,7 @@
  * reports `syncProgress`, its pending counts are the chains' events, and each
  * tag's `oldestPendingAt` is its oldest pending `occurredAt`.
  *
- * A filter (`PendingChainsOptions.filter`, a push selector's: PR133) selects
+ * A filter (`PendingChainsOptions.filter`, a push selector's) selects
  * the pending events it matches, evaluated as the store's reads evaluate it,
  * with their pending ancestors. A refused or quarantined event (`SyncOutcome`)
  * leaves the queue for good and is counted, with its reason; `Synced` outranks

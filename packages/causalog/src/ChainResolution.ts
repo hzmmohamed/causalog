@@ -1,5 +1,5 @@
 /**
- * Resolving a draft chain into content-addressed events (T18).
+ * Resolving a draft chain into content-addressed events.
  *
  * Every store's `append` starts here: each payload is encoded through its
  * declared schema, each backlink resolved to an id (a `NodeRef` to an earlier

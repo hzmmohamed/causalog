@@ -3,12 +3,12 @@
  * on its own store, exchanging events through the hub's `SyncServer` and the
  * device's push worker and replicator.
  *
- * - {@link evolutionAcrossReplicas} (EV03, `docs/architecture/evolution.md`
+ * - {@link evolutionAcrossReplicas} (`docs/architecture/evolution.md`
  *   §2): a device on registry revision n and a hub on n+1 sync both ways with
  *   every event kept on both; the device keeps what it cannot decode, and
  *   decodes it once its registry updates; a tag n+1 deprecates, written by
  *   the device before it knew, is accepted (rule 4).
- * - {@link skewedClocks} (TM02, `docs/architecture/threat-model.md` §5): three
+ * - {@link skewedClocks} (`docs/architecture/threat-model.md` §5): three
  *   devices, one clock correct, one 10 minutes fast, one a day slow, write in
  *   turn; no event is refused, every event is eventually admitted, no admitted
  *   event is ever claimed more than the hub's window ahead of its clock (a fast

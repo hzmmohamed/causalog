@@ -1,5 +1,5 @@
 /**
- * The test actor for fixtures (I02, from A02): a person with account
+ * The test actor for fixtures: a person with account
  * `"test-account"` who signed in with a password (`SINGLE`) at the epoch, with
  * the application's type as `app`. It is `Actor.test` from `causalog`.
  *

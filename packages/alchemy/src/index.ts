@@ -9,7 +9,7 @@
  *       yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
  *     }))
  *
- * In 0.1: `StoreSchema` and `gate` (L07). Alchemy is reached only through `./internal/alchemy.ts` (DR-09).
+ * In 0.1: `StoreSchema` and `gate`. Alchemy is reached only through `./internal/alchemy.ts` (DR-09).
  *
  * @module
  */

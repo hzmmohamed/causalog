@@ -1,5 +1,5 @@
 /**
- * The `Authentication` port (I03, DR-27, DR-40; `docs/architecture/authentication.md` §5):
+ * The `Authentication` port (DR-27, DR-40; `docs/architecture/authentication.md` §5):
  * one interface every identity provider implements. A request's
  * {@link Credential} becomes {@link Authenticated}, or fails with one of two
  * errors kept apart on purpose:
@@ -63,7 +63,7 @@ export interface ServiceKeyCredential {
 
 /**
  * What a request presents to prove who it is. A signed challenge from a device
- * key joins these with device keys (I12, milestone 0.4).
+ * key joins these with device keys (milestone 0.4).
  */
 export type Credential = CookieCredential | BearerCredential | ServiceKeyCredential
 
@@ -285,7 +285,7 @@ export interface ToActorOptions<Claims, App> {
 	/**
 	 * The actor's principal ids. By default the account is the subject's id, as
 	 * the provider gives it (`account` is the default principal, DR-40); computed
-	 * principal ids are I04.
+	 * principal ids are not built yet.
 	 */
 	readonly principals?: (authenticated: Authenticated<Claims>) => Principals
 	/** The application's own value (`Actor.Value`'s `app`); `undefined` unless given. */

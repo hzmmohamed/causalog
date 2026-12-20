@@ -25,7 +25,7 @@
  * (`Catalog.renderViews`) so a view compares by what it means, not by how it
  * is spelt.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -291,7 +291,7 @@ const keyText = (keys: ReadonlyArray<string>) => keys.join(",")
 /**
  * A declared index as the statement the diff runs outside its transaction
  * (`CONCURRENTLY` unless `concurrently` is false, `IF NOT EXISTS`, the table
- * qualified). An effect-qb index (QL06) has plain columns and is written from
+ * qualified). An effect-qb index has plain columns and is written from
  * its model, since effect-qb renders neither `CONCURRENTLY` nor a schema the
  * projector binds at run time; a DDL string is parsed and rewritten.
  */

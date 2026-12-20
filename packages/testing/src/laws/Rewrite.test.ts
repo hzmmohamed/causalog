@@ -1,5 +1,5 @@
 /**
- * The rewrite law (RW02, first half) on the library fixture: every member's
+ * The rewrite law on the library fixture: every member's
  * name changes, so every member, loan and return gets a new id. Queries that
  * do not read names verify on the copy; one that does is caught.
  */

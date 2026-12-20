@@ -346,7 +346,7 @@ export const RESERVED_PAYLOAD_MEMBERS: ReadonlyArray<string> = ["$nonce", "$pers
 /**
  * A personal field's value in the stored payload and the preimage
  * (`docs/spec/event-id.md` §4): `{ "$personal": "b" ‖ base32(SHA-256(salt ‖ UTF-8(canonical(value)))) }`.
- * `Personal.field` (PD02) declares it in place of the field's schema.
+ * `Personal.field` declares it in place of the field's schema.
  */
 export const PersonalCommitmentSchema = Schema.Struct({
 	$personal: Schema.String.check(Schema.isPattern(COMMITMENT_PATTERN)),

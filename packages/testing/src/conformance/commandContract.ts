@@ -8,7 +8,7 @@ import type { EventIdBrand } from "causalog"
 import type { ConformanceStore } from "./store.js"
 
 /**
- * The command pipeline on the store (T27d): a command's reads come from the
+ * The command pipeline on the store: a command's reads come from the
  * context it captured, its append is checked against that context, a writer
  * that lands in between is an `OptimisticLockError` (retried when the command
  * asks), an advisory read never conflicts, and a refused command appends

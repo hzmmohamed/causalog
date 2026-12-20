@@ -1,6 +1,6 @@
 /**
  * Store layouts and the one migration runner of the SQL stores
- * (`docs/architecture/evolution.md` §4, MG01).
+ * (`docs/architecture/evolution.md` §4).
  *
  * Each SQL store keeps a **layout record** in its `<table>_schema_meta` table:
  *

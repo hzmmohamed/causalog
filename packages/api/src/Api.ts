@@ -1,5 +1,5 @@
 /**
- * `Api` (U01, R2C-17): the commands and queries of a model a client may
+ * `Api`: the commands and queries of a model a client may
  * reach, and the RPC group that serves them. Nothing is exposed by default
  * (DR-10): a command or query is reachable only when `expose` lists it, by
  * value: the definitions themselves, as the model lists them.
@@ -10,7 +10,7 @@
  *     })
  *
  *     LibraryApi.group      // an RpcGroup: one procedure per exposed command and query,
- *                           // and a `<name>.watch` stream per exposed query (U03)
+ *                           // and a `<name>.watch` stream per exposed query
  *     LibraryApi.handlers   // the layer that runs them against the store
  *     Api.layerHttp(LibraryApi)                 // the group on a host's HttpRouter
  *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving it
@@ -19,7 +19,7 @@
  *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP
  *     Api.clientInProcess(LibraryApi)           // the same client, calling the handlers
  *
- * The model is a `Model` (`Model.make`, MD01). `access` (authorization)
+ * The model is a `Model` (`Model.make`). `access` (authorization)
  * comes later.
  *
  * @module
@@ -296,7 +296,7 @@ export type WithRequestContext<A extends Any, P, R> =
 	A extends Api<infer M, infer CN, infer QN, infer P0, infer R0> ? Api<M, CN, QN, P0 | P, Exclude<R0, P> | R> : never
 
 /**
- * The `Api` with the `Authentication` port as its request context (I03): each
+ * The `Api` with the `Authentication` port as its request context: each
  * request's credential (its headers; a bearer token unless `credential` says
  * otherwise) is authenticated by the provider the host provides
  * (`Authentication.layer(provider)`), and the exposed commands run as the

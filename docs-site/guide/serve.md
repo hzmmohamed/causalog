@@ -108,7 +108,7 @@ export const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue"
 )
 
 /** The person, from their own request: fails with `Ai.ConfirmError` (`ProposalNotFound`, `PlanChanged`, …). */
-export const confirmLoan = (proposalId: string, headers: Headers.Headers) => Ai.confirm(api, proposalId, { headers })
+const confirmLoan = (proposalId: string, headers: Headers.Headers) => Ai.confirm(api, proposalId, { headers })
 ```
 
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.

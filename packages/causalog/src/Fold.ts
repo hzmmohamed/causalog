@@ -8,9 +8,9 @@
  * Every fold sees the events in `(occurredAt, id)` order, a total order every
  * store can produce, so a `reduce` gives the same answer on every store.
  * `exists`, `count` and `list` are order-independent by construction; a
- * `reduce` is checked by `Verify.orderIndependent` (V04).
+ * `reduce` is checked by `Verify.orderIndependent`.
  *
- * The reducers (QL03a, `docs/architecture/reducers.md`, module `Reducer`) are
+ * The reducers (`docs/architecture/reducers.md`, module `Reducer`) are
  * folds whose description is data: `sum`, `min`, `max`, `latest`, `first`,
  * `set` over one tag through a selector, `exists(tag)` and `count(tag)`,
  * `.exclude(revoker, via)`, `all({ … })` and `groupBy(target, via, inner)`.
@@ -19,7 +19,7 @@
  * fingerprint. `list` takes a record of selectors too (DR-76), so a timeline
  * can be data. `rows(handlers)` is not a fold kind (DR-75).
  *
- * Each fold also has an incremental form ({@link Incremental}, Q06): a state a
+ * Each fold also has an incremental form ({@link Incremental}): a state a
  * fold cache keeps at a frontier and advances with the events after it.
  */
 import { DateTime, Option } from "effect"
@@ -61,15 +61,15 @@ export interface Fold<A, Ev = never> {
 	 */
 	readonly spec?: FoldSpec
 	/**
-	 * The fold's incremental form, which a fold cache (`FoldCache`, Q06) keeps
+	 * The fold's incremental form, which a fold cache (`FoldCache`) keeps
 	 * and advances. Absent: the fold is always answered from scratch.
 	 */
 	readonly incremental?: Incremental<A, Ev>
 }
 
 /**
- * A fold as a state kept at a frontier (`docs/architecture/queries.md` §11,
- * Q06): `answer(advance(empty(), events))` is `run(events)` for events in
+ * A fold as a state kept at a frontier (`docs/architecture/queries.md` §11):
+ * `answer(advance(empty(), events))` is `run(events)` for events in
  * `(occurredAt, id)` order, and advancing a state with the events after its
  * frontier gives the state of all of them, or `None` when it cannot.
  *
@@ -113,7 +113,7 @@ const compareStamps = (a: Stamp, b: Stamp): number =>
  * The folds a query's `fold` can build, typed by the events its sources
  * select. A kit rather than free functions because TypeScript does not carry
  * the event type from `sources` into a lambda nested in a separate generic
- * call (finding R2B-10): with `fold: (f) => f.reduce(…)` the step's event is
+ * call: with `fold: (f) => f.reduce(…)` the step's event is
  * typed.
  */
 export interface FoldKit<Ev, Events = {}> extends ReducerKit<Ev, Events> {
@@ -204,7 +204,7 @@ const byOccurredAtThenId = (
 /**
  * `fold` over `events` in any order: they are put in `(occurredAt, id)` order
  * first. The reference engine (`Queries.run`) and a requirement over a query
- * (`Requirement.make`, Q04) answer with it.
+ * (`Requirement.make`) answer with it.
  */
 export const runInOrder = <A, Ev extends { readonly occurredAt: DateTime.Utc; readonly id: string }>(
 	fold: Fold<A, Ev>,

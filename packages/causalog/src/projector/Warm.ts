@@ -1,5 +1,5 @@
 /**
- * Reducers kept warm (QL03b, `docs/architecture/reducers.md` §5): from a
+ * Reducers kept warm (`docs/architecture/reducers.md` §5): from a
  * reducer fold's spec, the tables that hold its state (§5.1), the intents each
  * event writes into them (§5.2), keyed by the `groupBy` key and the parameter
  * anchors (§5.3), and how a row becomes the answer. The tables are a declared
@@ -35,7 +35,7 @@
  * lineage condition with a role path, a payload predicate over a revised tag,
  * and `min`/`max` over a field whose stored form is not its value.
  *
- * Not exported by any published entry point (DR-15, T43).
+ * Not exported by any published entry point (DR-15).
  *
  * @internal
  * @module

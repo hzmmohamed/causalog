@@ -1,10 +1,10 @@
 /**
  * Random, well-formed history *plans* from any registry — the input to every
- * law (V01).
+ * law.
  *
  * A plan is a list of events, each naming its tag, its parents as indices of
  * earlier events in the plan, a payload seed and a logical time. It holds no
- * payloads and no ids: `History.realise` (PR43) turns a plan into
+ * payloads and no ids: `History.realise` turns a plan into
  * `DraftEventChain`s, drawing payloads from `Arbitrary.schema` by the seeds.
  *
  * Every plan this module produces is well-formed against the registry:

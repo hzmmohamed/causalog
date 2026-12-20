@@ -1,5 +1,5 @@
 /**
- * The `Api` as tools for agents (U02, R2C-17): one tool per exposed command
+ * The `Api` as tools for agents: one tool per exposed command
  * and query, on `effect/ai`'s `Toolkit`, served over MCP by `McpServer`.
  *
  *     const tools = Ai.toToolkit(LibraryApi)          // a Toolkit: LoanBook, LoansOf, …
@@ -9,7 +9,7 @@
  *
  * A tool is named as its command or query. Its description is the query's
  * `description` followed by its sources and fold printed as Cypher/GQL
- * (`Query.describe`, QL07), or the command's (the `description`
+ * (`Query.describe`), or the command's (the `description`
  * annotation `Command.make` sets on its input schema; what the OpenAPI
  * document shows too).
  *

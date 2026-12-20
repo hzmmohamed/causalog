@@ -1,9 +1,9 @@
 /**
  * The model: one registry with the commands and queries over it, checked
- * once, when it is made (MD01, `docs/architecture/target-api.md` §2–3, §7).
+ * once, when it is made (`docs/architecture/target-api.md` §2–3, §7).
  *
  * Definitions come from a kit typed by the registry they belong to, never from
- * free functions that would need one global registry (finding R2B-10):
+ * free functions that would need one global registry:
  *
  *     const { Query, Command, Requirement, Filter, Id, refuse } = Model.kit(library)
  *
@@ -19,16 +19,15 @@
  *       events: library, commands: [LoanBook, ReturnBook], queries: [OpenLoans],
  *     })
  *
- * A domain's kit is a kit over the domain's own registry: the registry the
- * model's registry was built from by `.add` (sub-registries and modules are
- * R06, later). A query or command made from it names only the domain's tags.
+ * Every kit is typed by the whole registry, so a query or command made from
+ * it may name any of the registry's tags.
  *
  * `make` refuses (throws {@link ModelInvalid}) a command that emits, or a
  * query that selects, a tag not in the model's registry. It warns (on
  * `model.warnings`, never thrown) about a query with no bound (`queries.md`
  * §6; materialisation policies are 0.3) and about a query selecting a tag the
  * model marks as held only as stubs on a copy (`BeyondHorizon`, rule 1′).
- * Each rule (V06) is checked statically too: its query's sources (probed as a
+ * Each rule is checked statically too: its query's sources (probed as a
  * query's are) and its `forEach` tag are in the registry, the parameter its
  * `forEach` id fills is bound, and no rule name is listed twice. Checking a
  * rule over histories is `laws/Rules.ts` in @causalog/testing.
@@ -69,7 +68,7 @@ import type { AnyRule } from "./Rule.js"
 
 /**
  * Everything a domain defines, typed by its registry: `Query`, `Filter` and
- * `Id` (the query kit, Q02), `Command` (AE05) and `Requirement` (T35).
+ * `Id` (the query kit), `Command` and `Requirement`.
  */
 export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>, "Id"> {
 	/**
@@ -90,7 +89,7 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 		 */
 		readonly make: Command.Make<Reg>
 		/**
-		 * The command derived from a fact (AE06, DR-67):
+		 * The command derived from a fact (DR-67):
 		 * `Command.record("CourierOnboarded", { offline: true })` is named by
 		 * the tag, takes the event's payload fields and backlinks, flat, and
 		 * appends that one event (`Command.ts`).
@@ -101,7 +100,7 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 		/**
 		 * A requirement typed by the registry, as `Requirement.make`: a
 		 * condition on a query's answer,
-		 * `Requirement.make("Name", { over, holds, otherwise })` (Q04), or the
+		 * `Requirement.make("Name", { over, holds, otherwise })`, or the
 		 * builder, `Requirement.make("Name", { otherwise }).input(schema).filters(…).validate(…)`.
 		 */
 		readonly make: {
@@ -329,7 +328,7 @@ export interface Model<
  * - `commands`: every command, as a list (each may be typed by a domain's
  *   own registry); the model holds them by name
  *   (`model.commands.AssignPackage`). Their emitted tags are checked (their
- *   requirements are typed by their own registries, R04).
+ *   requirements are typed by their own registries).
  * - `queries`: every query the model exposes. Each one's tags are found by
  *   probing its sources with generated parameters; a query no probe reaches
  *   is warned about (`QuerySourcesUnprobed`), not refused.

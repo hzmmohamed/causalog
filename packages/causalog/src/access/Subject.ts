@@ -1,6 +1,6 @@
 /**
  * The subject of an access decision: what authorization receives about who
- * is acting (A02, merged into I02; `docs/architecture/authorization.md` §5.2,
+ * is acting (`docs/architecture/authorization.md` §5.2,
  * `docs/architecture/authentication.md` §2.2).
  *
  * The policy is typed by {@link Subject}, not by the `Actor` value itself, so
@@ -110,7 +110,7 @@ export type AuthenticationContext = typeof AuthenticationContext.Type
 /**
  * Identity facts about the principal (an address verified, an account
  * suspended), folded from events at the request's position. Their schema is
- * the identity domain's (I07); until then they are an open record.
+ * the identity domain's; until then they are an open record.
  */
 export type IdentityFacts = { readonly [fact: string]: unknown }
 

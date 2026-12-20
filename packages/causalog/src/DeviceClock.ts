@@ -1,6 +1,6 @@
 /**
- * A device's `Clock`, corrected by a measured offset (TM01,
- * `docs/architecture/threat-model.md` §5).
+ * A device's `Clock`, corrected by a measured offset
+ * (`docs/architecture/threat-model.md` §5).
  *
  * Commands read time from Effect's `Clock` (`DateTime.now`,
  * `Clock.currentTimeMillis`), never the global `Date` directly. A device whose wall clock

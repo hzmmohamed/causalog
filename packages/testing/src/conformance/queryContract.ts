@@ -1,15 +1,15 @@
 /**
- * Queries (Q02, `docs/architecture/queries.md` §1–3): the `OpenLoans` query of
+ * Queries (`docs/architecture/queries.md` §1–3): the `OpenLoans` query of
  * §1, defined from the library registry's kit, answered by the one-shot
  * reference engine with the same value on every store. The engine folds in
  * `(occurredAt, id)` order whatever order the store reads in, and an answer
  * carries the store head (or the `upTo` it was asked for) as its frontier.
  *
- * Sources as templates (QL05): `OpenLoansTemplate` and `LoanCountTemplate`
+ * Sources as templates: `OpenLoansTemplate` and `LoanCountTemplate`
  * are `OpenLoans` and `LoanCount` with `sources: { template }`, and answer
  * exactly as they do, as of now and as of an earlier position.
  *
- * Read-your-writes (Q03, §4): `run(q, p, { after: token })` with a command's
+ * Read-your-writes (§4): `run(q, p, { after: token })` with a command's
  * result as the token answers including the write, without waiting; a token
  * past the head (`PositionAhead`) or from another store instance
  * (`PositionFromAnotherInstance`) fails at once.
@@ -55,7 +55,7 @@ export const OpenLoans = Query.make("OpenLoans", {
 		),
 })
 
-/** `OpenLoans`, its sources a template over the parameter's slot (QL05). */
+/** `OpenLoans`, its sources a template over the parameter's slot. */
 const OpenLoansTemplate = Query.make("OpenLoansTemplate", {
 	description: "A book's loans that have not been returned, in the order they were made.",
 	params: { book: Id("BookAdded") },
@@ -77,7 +77,7 @@ const LoanCount = Query.make("LoanCount", {
 	fold: (f) => f.count(),
 })
 
-/** `LoanCount`, its sources a template (QL05). */
+/** `LoanCount`, its sources a template. */
 const LoanCountTemplate = Query.make("LoanCountTemplate", {
 	description: "How many times a book was loaned.",
 	params: { book: Id("BookAdded") },

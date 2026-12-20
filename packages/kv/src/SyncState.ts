@@ -45,7 +45,7 @@ export interface SyncStateContext {
 	/**
 	 * The ids of the parked events: authored here, not synced, and given up on
 	 * after repeated refusal. Empty while `Synced` is the only outcome a store
-	 * records (PR133 adds the outcomes that park).
+	 * records.
 	 */
 	readonly parked: ReadonlySet<string>
 	/** The recorded refusals and quarantines, by event id (`verdict:` marks). */

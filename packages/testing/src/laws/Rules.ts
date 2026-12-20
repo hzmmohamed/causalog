@@ -1,5 +1,5 @@
 /**
- * Checking rules (`Rule.ts`, V06) over the command explorer's histories (V05).
+ * Checking rules (`Rule.ts`) over the command explorer's histories.
  *
  * A **history** is what the store holds after an explored sequence of
  * commands (the setup alone included). Every sequence the explorer reached is
@@ -44,7 +44,7 @@
  * drops a command that can affect a rule.
  *
  * {@link failuresHere} checks the rules on one store as it stands: `laws/Replicas.ts`
- * re-checks them on merged replicas (V07). Out of scope here: the model report (V08).
+ * re-checks them on merged replicas. Out of scope here: the model report.
  *
  * @module
  */
@@ -445,7 +445,7 @@ const checkView = (tracker: Tracker, view: HistoryView, downSets: ReadonlyArray<
 /**
  * Checks every always and stable rule on the store in context, as one
  * history (a merged replica, say: `laws/Replicas.ts` re-checks the rules
- * after replicas converge, V07): per rule, in order, its first failure, or
+ * after replicas converge): per rule, in order, its first failure, or
  * `undefined` when it holds there. A sometimes rule is `undefined`.
  * `downSets` caps the down-sets enumerated for a stable rule (default 10 000).
  */

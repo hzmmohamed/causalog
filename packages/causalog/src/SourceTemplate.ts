@@ -1,5 +1,5 @@
 /**
- * Sources as templates (QL05, `docs/architecture/query-language.md` §3.5): a
+ * Sources as templates (`docs/architecture/query-language.md` §3.5): a
  * query's sources written once over *slots*, one per parameter, instead of
  * over parameter values. `Query.make` calls the template once with the slots
  * and keeps the filter expression it returns; the expression has a slot

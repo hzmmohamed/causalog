@@ -1,10 +1,10 @@
 /**
- * The creating-event rule (T36a, review round 1 B-09): a registry check.
+ * The creating-event rule (review round 1 B-09): a registry check.
  *
  * The intent algebra is order-independent (`Combine.ts`,
  * `internal/ModelTable.ts`): an upsert that reaches a row before its creating
  * intent makes a shadow row, and the creating intent completes it. The emitter
- * stores shadow rows on tombstoned tables (`Tombstone.ts`, T36b); on a plain
+ * stores shadow rows on tombstoned tables (`Tombstone.ts`); on a plain
  * one it counts the write as a miss. The check names where a shadow row can
  * arise, which is still worth knowing (it stays hidden until its creation
  * arrives): a declared projector never makes one when no intent can reach a
@@ -17,7 +17,7 @@
  * The check is per tag: that the key a handler writes is the row its
  * ancestor created is the handler's part, which no registry can see.
  *
- * Not exported by any published entry point (DR-15, T43).
+ * Not exported by any published entry point (DR-15).
  *
  * @internal
  */

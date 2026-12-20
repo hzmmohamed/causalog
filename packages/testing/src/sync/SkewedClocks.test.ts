@@ -1,5 +1,5 @@
 /**
- * The skewed-clock law (TM02) on a memory hub and memory devices; and against
+ * The skewed-clock law on a memory hub and memory devices; and against
  * a hub whose clock check is off, which it catches (a fast clock's note joins
  * the log claimed 10 minutes ahead of the hub's clock).
  */

@@ -3,9 +3,9 @@
  * (`Declaration`, `Tombstone`, `Diff`, `Catalog`) reach the parser only
  * through this, so `pgsql-parser` is loaded when a DDL string (or an
  * expression the catalog prints) is parsed, and never for a declaration made
- * with effect-qb (QL06; `ParserNotLoaded.test.ts`).
+ * with effect-qb (`ParserNotLoaded.test.ts`).
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

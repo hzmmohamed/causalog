@@ -1,6 +1,6 @@
 /**
- * `Sync.hub`: a hub configured in one place (SEC04,
- * `docs/architecture/target-api.md` §6).
+ * `Sync.hub`: a hub configured in one place
+ * (`docs/architecture/target-api.md` §6).
  *
  * ```ts
  * const hub = Sync.hub({
@@ -15,14 +15,14 @@
  *
  * The actor is the library's `Actor` the authentication middleware provides
  * (`SyncRpcMiddleware.syncAuthentication()` over the host's `Authentication`
- * provider, I03), with the application's type `App` as its `app`.
+ * provider), with the application's type `App` as its `app`.
  * The layer serves the sync RPCs (`SyncRpc.EventSyncRpcs`) over the hub's
  * store, which provides `EventStore`, `Sequenced`, `SyncInbox` and the
  * `DeviceLedger` (every store layer with `SyncInbox` does).
  *
  * The hub records the registry each device presents in its handshake at the
  * device's next acknowledged sync, only ever forward, and judges deprecated
- * tags by it (EV02); {@link recentRegistries} lists what it recorded for the
+ * tags by it; {@link recentRegistries} lists what it recorded for the
  * devices seen recently, for `Causalog.gate`'s `devices` check.
  *
  * @module

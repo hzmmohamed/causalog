@@ -1,5 +1,5 @@
 /**
- * The `causalog` command-line tool (U03, second half): a served `Api`, over
+ * The `causalog` command-line tool: a served `Api`, over
  * its plain HTTP surface (`Http`), from a terminal or a script.
  *
  *     causalog describe                                   the commands and queries, from /openapi.json
@@ -11,7 +11,7 @@
  *     causalog inspect <module> --footprints              the footprint report of the model's commands
  *     causalog inspect <module> --verify                  `Verify.model`'s counterexamples, as Mermaid DAGs
  *
- * `inspect` (DX01) reads no server: it imports the model module given by path
+ * `inspect` reads no server: it imports the model module given by path
  * (a module exporting one `Model`, and optionally `verify`, the options
  * `Verify.model` runs it with). With `--params` it reads the store `main` is
  * given (`MainOptions.store`).
@@ -56,7 +56,7 @@ class Failure extends Data.TaggedError("CliFailure")<{ readonly message: string;
 
 const fail = (message: string) => Effect.fail(new Failure({ message, exitCode: 1 }))
 
-/** An error the `Api` answered with (tagged JSON, ER01), as a failure; a `RequirementFailed` is a refusal. */
+/** An error the `Api` answered with (tagged JSON), as a failure; a `RequirementFailed` is a refusal. */
 const answeredError = (status: number, body: unknown): Failure => {
 	const error = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {}
 	const tag = typeof error["_tag"] === "string" ? error["_tag"] : undefined

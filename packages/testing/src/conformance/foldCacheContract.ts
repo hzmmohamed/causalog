@@ -1,8 +1,8 @@
 /**
- * Fold-state caches (Q06, `docs/architecture/queries.md` §11): `Queries.run`
+ * Fold-state caches (`docs/architecture/queries.md` §11): `Queries.run`
  * with a `FoldCache` in context answers exactly as without one.
  *
- * Histories are generated (V01) and appended one event at a time in a sampled
+ * Histories are generated and appended one event at a time in a sampled
  * arrival order (each parent first, `occurredAt` free to go backwards), and
  * after each chunk of appends every query is run with and without the cache:
  * so the cache advances over late events with an earlier `occurredAt`, which a

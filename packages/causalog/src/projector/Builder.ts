@@ -1,5 +1,5 @@
 /**
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -179,7 +179,7 @@ export class ProjectorBuilder<
 	}
 
 	/**
-	 * A table: a `CREATE TABLE` string, or an effect-qb `Table.make` (QL06),
+	 * A table: a `CREATE TABLE` string, or an effect-qb `Table.make`,
 	 * whose model is read from the table and whose statements are effect-qb
 	 * plans (`qb/QbTable.ts`); its rows are `QbTable.Rows`.
 	 */

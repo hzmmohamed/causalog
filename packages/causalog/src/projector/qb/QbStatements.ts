@@ -1,5 +1,5 @@
 /**
- * The emitter's statements for a table declared with effect-qb (QL06), as
+ * The emitter's statements for a table declared with effect-qb, as
  * effect-qb plans rendered by its Postgres renderer: on a tombstoned table
  * (`Tombstone.ts`), the upsert and the delete, each an
  * `INSERT … SELECT * FROM unnest(…) ON CONFLICT (key) DO UPDATE SET … WHERE …
@@ -146,7 +146,7 @@ const compare = (
 
 /**
  * The excluded write of `group` beats the stored one (`Statement.beatsSql`):
- * a greater stamp, or for an ordered group (QL03b) a greater (`latest`) or
+ * a greater stamp, or for an ordered group a greater (`latest`) or
  * lesser (`earliest`) `(rank, stamp)`, an unwritten stored group losing.
  */
 const beats = (

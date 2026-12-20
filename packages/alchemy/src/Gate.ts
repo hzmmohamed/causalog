@@ -1,17 +1,17 @@
 /**
- * `Causalog.gate`: the pre-deploy checks, owned by the deploy (L07,
- * `docs/architecture/alchemy-integration.md` §3.2). It fails the plan, before
+ * `Causalog.gate`: the pre-deploy checks, owned by the deploy
+ * (`docs/architecture/alchemy-integration.md` §3.2). It fails the plan, before
  * anything is applied, on:
  *
- * - **the rule lock** (V09): a locked rule deleted, weakened or downgraded
+ * - **the rule lock**: a locked rule deleted, weakened or downgraded
  *   (`Lock.compare` of `@causalog/testing/laws` against the lock file);
- * - **the domain lint** (R02): a cross-domain link, cycle or rule finding the
+ * - **the domain lint**: a cross-domain link, cycle or rule finding the
  *   baseline file does not accept (`DomainLint.checkDomainMap`);
  * - **registry evolution**: a registry that cannot read what the deployed one
  *   wrote (`Registry.evolution` against the description the last deploy
  *   recorded): a tag removed, a revision lowered, a backlink key or target
  *   removed;
- * - **registry skew** (EV02, `docs/architecture/evolution.md` §2 rule 1),
+ * - **registry skew** (`docs/architecture/evolution.md` §2 rule 1),
  *   with `devices`: a device the hub recorded in the last N days (30 by
  *   default) on a published build writes a tag or revision the new registry
  *   cannot read. A recorded fingerprint no published build has is ignored,
@@ -46,7 +46,7 @@ export const RECENTLY_SEEN_DAYS = 30
 /** What {@link gate} and {@link check} take beside the model. */
 export interface GateOptions {
 	/**
-	 * The registry skew check (EV02): the hub registry must read every tag and
+	 * The registry skew check: the hub registry must read every tag and
 	 * revision of every device the hub recorded in the last `days` days on a
 	 * published build. No skew check without it.
 	 */
@@ -65,9 +65,9 @@ export interface GateOptions {
 		/** How many days back a device counts as recently seen; {@link RECENTLY_SEEN_DAYS} by default. */
 		readonly days?: number
 	}
-	/** The model's rule lock file (V09, `Verify.model`'s `lock`); no lock check without it. */
+	/** The model's rule lock file (`Verify.model`'s `lock`); no lock check without it. */
 	readonly lock?: string
-	/** The domain lint (R02); no lint without it. */
+	/** The domain lint; no lint without it. */
 	readonly domains?: {
 		/** The baseline file (`DomainLint.baselineOf`). */
 		readonly baseline: string

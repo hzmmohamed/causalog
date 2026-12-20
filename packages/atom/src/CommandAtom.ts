@@ -1,5 +1,5 @@
 /**
- * Command atoms (UI01, `docs/architecture/queries.md` §9): a command as an
+ * Command atoms (`docs/architecture/queries.md` §9): a command as an
  * `effect/reactivity` function atom.
  *
  *     const loan = CommandAtom.make(LoanBook, { source: "local", runtime })

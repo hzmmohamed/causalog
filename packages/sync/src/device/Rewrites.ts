@@ -1,6 +1,6 @@
 /**
- * A device catching up with the hub's history rewrites (RW02, PR141;
- * `docs/architecture/evolution.md` §5, `docs/spec/sync-protocol.md` §4 and
+ * A device catching up with the hub's history rewrites
+ * (`docs/architecture/evolution.md` §5, `docs/spec/sync-protocol.md` §4 and
  * §15): {@link follow} opens a session (`Handshake`), and when the hub's
  * alias-map version is ahead of the device's it fetches the rewrites it lacks
  * (`FetchAliases`) and swaps each into the device's store, oldest first.

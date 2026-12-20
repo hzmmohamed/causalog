@@ -1,5 +1,5 @@
 /**
- * Linear extensions (V02): `Orders.all` against a naive permutation filter on
+ * Linear extensions: `Orders.all` against a naive permutation filter on
  * every DAG shape fast-check draws up to 7 events (and on generated library
  * histories), `singleSwap` on a deliberately order-dependent fold, and the
  * rest of the module's contracts. The oracles below read parents on their own.

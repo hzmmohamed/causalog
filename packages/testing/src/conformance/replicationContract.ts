@@ -1,6 +1,6 @@
 /**
- * Replication (T19): `replicateFromRemote`, `insertReplicatedEvent` and
- * `insertReplicatedEvents` (SC01: a chain, whole or not at all) behave
+ * Replication: `replicateFromRemote`, `insertReplicatedEvent` and
+ * `insertReplicatedEvents` (a chain, whole or not at all) behave
  * the same on every store, through `src/Replication.ts`. A replicated event is
  * re-hashed and its parents must be stored with declared tags, all before the
  * "already held" shortcut (an unknown tag is kept: `unknownTagContract.ts`);

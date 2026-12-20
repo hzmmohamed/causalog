@@ -1,6 +1,6 @@
 /**
- * What the suite and the laws take from the core beyond its root entry, in one place (T46; settled for
- * publishing by T47). Every line is either an export of a core entry (`causalog`, or the store kit
+ * What the suite and the laws take from the core beyond its root entry, in one place.
+ * Every line is either an export of a core entry (`causalog`, or the store kit
  * `causalog/internal`, which is not public API) or a copy owned here:
  *
  * - the sync ports' service keys and `EventNotFoundInRemoteError` (`syncPorts.ts`): DR-15 keeps the core's sync

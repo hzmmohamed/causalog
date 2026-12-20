@@ -1,12 +1,12 @@
 /**
- * In-memory replicas (V07, first half) on the library fixture: after
+ * In-memory replicas on the library fixture: after
  * quiescence every replica holds the same events across sampled schedules
  * (R6), a child delivered before its parent parks and applies once the parent
  * arrives (contract rule 1 kept), a partition blocks syncs until it heals, and
  * an unhealed partition leaves the replicas different (the check is not
  * vacuous).
  *
- * Rules under merge (V07, second half): `OneOpenLoanPerBook` needs
+ * Rules under merge: `OneOpenLoanPerBook` needs
  * coordination, with the two-branch counterexample of the evaluation's §3.5,
  * and `AReturnedLoanStaysReturned` holds under merge; a rule declared to hold
  * broken under merge, or one declared to need coordination that offline commands break,

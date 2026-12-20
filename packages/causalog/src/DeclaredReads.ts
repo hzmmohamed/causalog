@@ -1,6 +1,6 @@
 /**
  * What `Command.make` knows of a command's reads when it is defined, for
- * `Footprint.of` to read without running the command (QL05): whether it
+ * `Footprint.of` to read without running the command: whether it
  * declares `reads` (a function of the input, so only probing sees them), and
  * the requirements its `requires` lists, each with whether the command reads
  * it advisory. Kept beside the command, not on it, so the command's type does

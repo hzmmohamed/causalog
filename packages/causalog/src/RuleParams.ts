@@ -1,5 +1,5 @@
 /**
- * How a rule's `forEach` id becomes its query's parameters (V06): shared by
+ * How a rule's `forEach` id becomes its query's parameters: shared by
  * `Model.make`'s static check and @causalog/testing's `laws/Rules.ts`. Not part of the public
  * surface.
  */

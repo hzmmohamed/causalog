@@ -487,7 +487,7 @@ export type PipelineHandler<EReg extends SealedEventRegistry> = (
 ) => Effect.Effect<{ readonly chain: SatisfiedChain<EReg>; readonly reply: unknown }>
 
 /**
- * A command as `Command.make` hands it to the pipeline (AE05): the builder
+ * A command as `Command.make` hands it to the pipeline: the builder
  * chain that assembled it before 0.1 is gone (DR-68), and nothing outside
  * the core builds one.
  */
@@ -1061,7 +1061,7 @@ export interface CommandMetadata {
 	readonly summary?: string
 	/**
 	 * Whether the command may be decided on a replica that cannot reach the
-	 * others (V07): `true` says it runs offline, `false` that it runs online
+	 * others: `true` says it runs offline, `false` that it runs online
 	 * only. The under-merge check (`laws/Replicas.ts`) reads it: a rule
 	 * declared `underMerge: "needsCoordination"` that commands all marked `offline: true`
 	 * can break under merge is a contradiction. Unset, the command is not

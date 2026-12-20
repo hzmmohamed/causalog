@@ -2,7 +2,7 @@
  * Upsert statements: insert-or-update per stamp group, an update without an
  * insert part, and the tombstoned table's join with the stored row.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -57,7 +57,7 @@ const newer = (model: TableModel, group: string, incoming: string, target: strin
 
 /**
  * On a tombstoned table, a stamped group's write sets only the columns the
- * group owns, and an insert part none of them (T36c): a delete resets exactly
+ * group owns, and an insert part none of them: a delete resets exactly
  * a group's columns, so a column outside them would outlive it.
  */
 const checkGroupColumns = (model: TableModel, signature: Signature): Result.Result<void, EmitError> => {
@@ -271,7 +271,7 @@ const renderUpsertGroup = (
  * `missed` counts the shadow rows the statement created.
  *
  * A table declared with effect-qb renders the same statement as an effect-qb
- * plan (`qb/QbStatements.ts`, QL06) when that module supports it.
+ * plan (`qb/QbStatements.ts`) when that module supports it.
  */
 const renderTombstoned = (
 	model: TableModel,

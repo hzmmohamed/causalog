@@ -1,12 +1,12 @@
 /**
  * The intent algebra's data intents: what a handler writes, with no SQL in
- * them (T37). The two intents that carry SQL, `restate` (a recompute that
+ * them. The two intents that carry SQL, `restate` (a recompute that
  * reads the rows) and `raw` (a statement), live in `SqlIntent.ts`; this
  * module, `Combine.ts` and `internal/ModelTable.ts` import only `effect`, so
- * a reducer (QL03b) or another renderer (QL06) can use the algebra without a
+ * a reducer or another renderer can use the algebra without a
  * database client.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -63,7 +63,7 @@ export const stamp = (event: {
 })
 
 /**
- * Which write of a stamp group wins (QL03b, `reducers.md` §5.5): the greatest
+ * Which write of a stamp group wins (`reducers.md` §5.5): the greatest
  * `(rank, stamp)` (`"latest"`, last-writer-wins) or the least (`"earliest"`,
  * first-writer-wins). Both are a max in some total order, so the laws hold
  * either way. A group always takes one of them: every write of a group carries
@@ -128,14 +128,14 @@ export const keyString = (key: Key): KeyString =>
  * Last-writer-wins by stamp, per attribute group (the group's value is the
  * write with the maximum stamp, whole: a column of the group it leaves out
  * reads empty). `set` holds the group's columns; groups own disjoint columns,
- * which a declared table names (`Declaration.LwwGroup`, T36c). `insert` holds insert-only columns (`created_at`,
+ * which a declared table names (`Declaration.LwwGroup`). `insert` holds insert-only columns (`created_at`,
  * `defined_by`): an upsert carrying them is a *creating* intent, and when two
  * create one row the one with the minimum stamp wins.
  *
  * An upsert without `insert` on a row nothing has created yet makes a shadow
  * row: its group writes are kept, hidden, and a later creating intent
- * completes the row (T36a). The emitter stores it on a tombstoned table,
- * hidden by the row view (`Tombstone.ts`, T36b).
+ * completes the row. The emitter stores it on a tombstoned table,
+ * hidden by the row view (`Tombstone.ts`).
  */
 export interface Upsert {
 	readonly kind: "upsert"
@@ -145,10 +145,10 @@ export interface Upsert {
 	readonly stamp: Stamp
 	readonly group: string
 	readonly insert?: Values | undefined
-	/** Which write of the group wins; absent is `"latest"` (QL03b). */
+	/** Which write of the group wins; absent is `"latest"`. */
 	readonly wins?: Wins | undefined
 	/**
-	 * Compared before the stamp within the group (`min`/`max`, QL03b): the
+	 * Compared before the stamp within the group (`min`/`max`): the
 	 * winner is the greatest (`latest`) or least (`earliest`) `(rank, stamp)`.
 	 * A declared table names the columns of `set` that hold it
 	 * (`LwwGroup.rank`), and the emitter compares those.
@@ -175,7 +175,7 @@ export interface Delta {
  * below it is hidden, in any arrival order. A write stamped after the
  * tombstone revives the row; groups not written since read as unwritten:
  * stamp `(-infinity, '')`, columns empty (default or null), whichever group
- * or creating intent revived it (T36c).
+ * or creating intent revived it.
  *
  * The algebra, `internal/ModelTable.ts` and the emitter (`Tombstone.ts`,
  * T36b: the `__deleted` columns) hold the tombstone. A table without

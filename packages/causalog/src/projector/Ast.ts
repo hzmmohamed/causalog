@@ -3,9 +3,9 @@
  * walked structurally (`AstNode`), and the parse error. A module that only
  * walks an AST or names `DdlParseError` imports this, so `pgsql-parser` (the
  * WASM grammar) is loaded only when a DDL string is parsed (`ParseLazy.ts`),
- * never for a declaration made with effect-qb (QL06).
+ * never for a declaration made with effect-qb.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

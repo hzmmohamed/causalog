@@ -1,5 +1,5 @@
 /**
- * Reducers (QL03a, `docs/architecture/reducers.md`): every reducer answers the same on every store. A small shop
+ * Reducers (`docs/architecture/reducers.md`): every reducer answers the same on every store. A small shop
  * domain (stores, items listed in them, sales of items, refunds of sales) is seeded with a refund that claims to
  * have happened before the sale it refunds, a field missing on some events, a non-BMP string (code-point order,
  * §3.3), and a sale run under a promotion (an optional backlink).

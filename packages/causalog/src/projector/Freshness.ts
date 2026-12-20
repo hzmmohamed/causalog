@@ -19,7 +19,7 @@
  * fed mostly by field data out of the waited set. It is a read-side property:
  * not in `FreshnessRecord`, so it changes no setup hash and replays nothing.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

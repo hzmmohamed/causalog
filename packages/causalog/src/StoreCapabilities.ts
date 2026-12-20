@@ -186,17 +186,17 @@ export type SequencedPrunableInstance = EventStore["Service"] & Sequenced["Servi
  */
 export type StoreInstance = SequencedPrunableInstance &
 	SyncPortsInstance & {
-		/** The hub's ledger of devices, provided with {@link SyncInbox} (SEC04). */
+		/** The hub's ledger of devices, provided with {@link SyncInbox}. */
 		readonly deviceLedger: DeviceLedger["Service"]
 		readonly reducerSql?: ReducerSql["Service"]
-		/** The store's alias table (RW02, PR141), always provided. */
+		/** The store's alias table, always provided. */
 		readonly aliasTable: AliasTable["Service"]
 		/**
-		 * The hub's backup-safe watermark, on a device store (T51): provided
+		 * The hub's backup-safe watermark, on a device store: provided
 		 * with {@link SyncQueue} when the store records it.
 		 */
 		readonly syncWatermark?: SyncWatermark["Service"]
-		/** The hub's quarantine, provided with {@link SyncInbox} (SEC02). */
+		/** The hub's quarantine, provided with {@link SyncInbox}. */
 		readonly quarantine: QuarantineStore["Service"]
 	}
 
@@ -218,7 +218,7 @@ export type SyncedStoreServices =
 	| DeviceLedger
 	| QuarantineStore
 
-/** The services the layer of a device store provides: every sync port and the {@link SyncWatermark} (T51). */
+/** The services the layer of a device store provides: every sync port and the {@link SyncWatermark}. */
 export type DeviceStoreServices = SyncedStoreServices | SyncWatermark
 
 /** Which sync ports a store's layer provides. */

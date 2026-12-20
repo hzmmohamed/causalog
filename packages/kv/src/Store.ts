@@ -686,7 +686,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * Inserts a chain of replicated events: `checkReplicatedChain` over the
 		 * stored parents and the chain's earlier events, then one write of every
 		 * event not already held (`setMany` when the backing has it), or nothing
-		 * when one fails (SC01). Checked and written under the write permit.
+		 * when one fails. Checked and written under the write permit.
 		 */
 		const insertReplicatedEvents = (
 			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>
@@ -943,7 +943,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * What `syncStateOf` reads besides the event: the local-only tags and
 		 * the recorded verdicts. Nothing is parked: a refused or quarantined
 		 * event is its own state, and what descends from it is sent and judged
-		 * by the hub on its own (PR133).
+		 * by the hub on its own.
 		 */
 		const syncContext: SyncStateContext = { localOnly, parked: new Set(), verdicts }
 

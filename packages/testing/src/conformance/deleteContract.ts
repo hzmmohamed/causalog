@@ -14,7 +14,7 @@ import type { ConformanceStore } from "./store.js"
  * a pending one or one with such a descendant refuses the whole call, and so
  * does an event of a negating tag whose target stays (`NEGATES_HELD`). On a
  * device store (one that provides `SyncWatermark`), a synced event goes only
- * below the hub's backup-safe watermark (`ABOVE_BACKUP_WATERMARK`, T51).
+ * below the hub's backup-safe watermark (`ABOVE_BACKUP_WATERMARK`).
  */
 
 /** A hub position at `seq` (instance-less, as hub commit tokens are). */

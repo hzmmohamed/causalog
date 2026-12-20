@@ -24,7 +24,7 @@
  * Each package's README, and the `AGENTS.md` the core ships, are checked the same way from the package
  * itself (DX-10): their examples are written to `packages/<dir>/build/docs-examples/` (git-ignored) with a
  * generated `tsconfig.json`, so they resolve against that package's own dependencies, as in a project that
- * installed it with its peers. Every example is checked as application code, without declaration emit.
+ * installed it with its peers, as application code (no declaration emit).
  *
  * Plain Node (>= 22.18 strips the types); no dependencies beyond the root dev dependencies.
  */
@@ -200,9 +200,8 @@ const extract = (text: string, sourceRel: string, out: string, stem: string): nu
 
 const tsgo = join(root, "node_modules", ".bin", "tsgo");
 
-/** `tsgo -p <project>` in `cwd`, as application code (no declaration emit); whether it passed. */
-const typeCheck = (cwd: string, project: string): boolean =>
-	spawnSync(tsgo, ["-p", project, "--declaration", "false", "--declarationMap", "false"], { cwd, stdio: "inherit" }).status === 0;
+/** `tsgo -p <project>` in `cwd`; whether it passed. */
+const typeCheck = (cwd: string, project: string): boolean => spawnSync(tsgo, ["-p", project], { cwd, stdio: "inherit" }).status === 0;
 
 /** The compiler options of a package's docs examples: the core's strictness, for a Node application. */
 const packageExamplesConfig = {

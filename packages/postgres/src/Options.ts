@@ -105,7 +105,7 @@ export interface PostgresStoreOptions extends RetentionOptions {
 	/**
 	 * Keep the outbound sync queue: a `<table>_sync_status` side table with one
 	 * row per locally appended event not yet marked synced, written in the
-	 * append's transaction (T07, B7). Only a store that pushes its own appends
+	 * append's transaction (B7). Only a store that pushes its own appends
 	 * somewhere needs it, and only with it does the store's layer provide
 	 * `SyncQueue`. `false` (the default): no side table, no row per append, no
 	 * `SyncQueue`, and `SyncStatus.syncProgress` counts every event as

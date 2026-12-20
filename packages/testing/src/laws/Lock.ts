@@ -1,6 +1,6 @@
 /**
- * The rule lock (V09, `docs/evaluation/2026-12-10-alchemy-domain-comparison.md`
- * §1.3 and V09): a rule cannot be deleted, weakened or silently downgraded.
+ * The rule lock (`docs/evaluation/2026-12-10-alchemy-domain-comparison.md`
+ * §1.3): a rule cannot be deleted, weakened or silently downgraded.
  *
  * A lock file per model (`Library.lock.json`, say) holds one {@link Entry}
  * per rule: its name, kind, the query it reads (with `forEach` and `param`),

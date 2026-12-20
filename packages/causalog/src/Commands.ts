@@ -1,6 +1,6 @@
 /**
  * Running a command, beside `Queries.run` (`docs/architecture/api-ergonomics.md`
- * §6 row 1, AE08):
+ * §6 row 1):
  *
  *     const { ids } = yield* Commands.run(AssignPackage, { package, courier })
  *     ids.assignment   // by the name given in the chain
@@ -9,8 +9,8 @@
  * by name, `all` in chain order, `appended` what this call stored, the
  * `position` and the `reply`) and fails with its refusal
  * (`RequirementFailed`, `OptimisticLockError`, an input that does not decode)
- * or an infrastructure error, all typed. It always requires the `Actor`
- * (I02): there is no implicit anonymous, so running a command without an
+ * or an infrastructure error, all typed. It always requires the `Actor`:
+ * there is no implicit anonymous, so running a command without an
  * actor does not compile, whether or not its `handle` reads it. A command's own `execute` keeps the
  * refusal as a success value (`Result`) for the Api and its traces, where a
  * refusal is an answer, not an error; `run` is what application code calls.

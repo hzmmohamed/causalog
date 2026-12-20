@@ -1,5 +1,5 @@
 /**
- * One append plan shared by the three stores (T18).
+ * One append plan shared by the three stores.
  *
  * Every store's `append` used to repeat the same nine steps. They live here
  * once, in order:
@@ -99,7 +99,7 @@ const missingParent = (
 /**
  * Ancestor closures and `backlink_paths` of `events`, in one pass in chain
  * order. An in-chain parent is found by its first position (a chain may repeat
- * an event); one at or after the child contributes nothing, as before T18.
+ * an event); one at or after the child contributes nothing.
  */
 const closuresAndPaths = (
 	registry: SealedEventRegistry,

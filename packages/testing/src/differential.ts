@@ -1,5 +1,5 @@
 /**
- * The differential test (T46): random histories appended to the memory store and to a store under test,
+ * The differential test: random histories appended to the memory store and to a store under test,
  * what each then holds compared. Each history is a `History` plan of the registry (`laws/History.ts`):
  * random tags and backlinks, payloads drawn from `Arbitrary.schema` of each event's payload schema,
  * realised as chains and appended chain by chain to a fresh store of each kind. The two stores must hold

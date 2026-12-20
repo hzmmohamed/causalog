@@ -1,6 +1,6 @@
 /**
  * The one file of causalog that imports Alchemy (DR-09, `docs/decisions/2026-12-deployment-boundary.md`
- * §1 and §4; L04). Every other module of this package takes Alchemy's symbols from here, so a change in Alchemy's
+ * §1 and §4). Every other module of this package takes Alchemy's symbols from here, so a change in Alchemy's
  * surface is this file's diff. `pnpm alchemy-imports` fails on an Alchemy import anywhere else in the repository.
  *
  * The pinned list (`docs/architecture/alchemy-integration.md` §4.2), with where each lives at 2.0.0-beta.88:
@@ -13,13 +13,13 @@
  * | `Callbacks`      | `alchemy`                       |
  * | `ObjectHost`     | `alchemy/Workers/ObjectHost`    |
  * | `Output`         | `alchemy/Output` (namespace)    |
- * | `Provider`       | `alchemy/Provider` (namespace: `Provider`, `succeed`, `effect`; L07) |
+ * | `Provider`       | `alchemy/Provider` (namespace: `Provider`, `succeed`, `effect`) |
  * | `ProviderLayer`  | `alchemy/Local/ProviderLayer` (namespace: `dual`) |
  * | `Resource`       | `alchemy`                       |
  * | `RuntimeContext` | `alchemy`                       |
  * | `Stack`          | `alchemy`                       |
  *
- * Running a stack in-process, as `alchemy dev` does, without the CLI (the tests of L07; `CausalogTest.stack`, L14):
+ * Running a stack in-process, as `alchemy dev` does, without the CLI (the package's own tests; `CausalogTest.stack`):
  *
  * | Symbol           | Module                          |
  * |------------------|---------------------------------|

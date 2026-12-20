@@ -1,5 +1,5 @@
 /**
- * The root entry: what a model is written and run with (DR-71, AE10). The
+ * The root entry: what a model is written and run with (DR-71). The
  * store contract (readers, writers, positions, capabilities, the draft chain,
  * filters as data, hashing, store errors) is `causalog/store`; the
  * memory store is `causalog/memory`. One home per name: no name is

@@ -67,7 +67,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				})
 			)
 
-			/** Reads, counts and the conflict check build their WHERE clause here (T23). */
+			/** Reads, counts and the conflict check build their WHERE clause here. */
 			const { compileFilter } = makeSqliteFilterCompiler(eventRegistry)
 
 			const { cache, migrator, transactionMigrator, agreementReader } = yield* makeCaches(config, { eventPosition })

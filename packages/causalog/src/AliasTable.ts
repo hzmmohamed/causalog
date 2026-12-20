@@ -1,5 +1,5 @@
 /**
- * The alias table (RW02 second half, PR141; `docs/architecture/evolution.md`
+ * The alias table (`docs/architecture/evolution.md`
  * §5, DR-24): after a history rewrite is swapped into a store, every id it
  * changed stays resolvable. `getById(old)` answers the event that replaced it,
  * with `aliasOf: old`.

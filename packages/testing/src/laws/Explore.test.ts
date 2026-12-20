@@ -1,5 +1,5 @@
 /**
- * The command explorer (V05) on the library fixture: stale snapshots give
+ * The command explorer on the library fixture: stale snapshots give
  * `Conflict` exactly when the requirement pins its filter, refusals carry
  * every violation, ids come from the store by tag, the reductions and the
  * budget do what they say, the outcomes table finds each event and refusal

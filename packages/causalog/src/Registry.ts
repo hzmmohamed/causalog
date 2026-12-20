@@ -140,7 +140,7 @@ export interface ActorBacklink {
 
 /**
  * Every actor backlink of `registry`, by tag then key (`docs/architecture/authentication.md`
- * §3.4, I05): what a policy derives "the actor's own acts" from, instead of a
+ * §3.4): what a policy derives "the actor's own acts" from, instead of a
  * list kept by hand, and what the hub checks against the authenticated caller
  * (`AuthorMismatch`).
  */
@@ -285,8 +285,8 @@ export const lint = (registry: SealedEventRegistry): ReadonlyArray<RegistryWarni
 
 /**
  * A stable hash of what a registry accepts and writes, independent of the
- * order its tags were registered in. The deployment manifest (L02) records it,
- * and the sync handshake (EV02) will exchange it, so it changes only when a
+ * order its tags were registered in. The deployment manifest records it,
+ * and the sync handshake will exchange it, so it changes only when a
  * deploy or a peer would care.
  *
  * It covers exactly {@link describe}. The description is a record keyed by
@@ -345,8 +345,7 @@ export type Incompatibility =
 
 /**
  * What `next` cannot read of what a build of `previous` wrote, in tag order;
- * empty when `next` may follow `previous` (a deploy gate's registry check,
- * L07):
+ * empty when `next` may follow `previous` (a deploy gate's registry check):
  *
  * - **a tag removed**: its stored events have no definition any more (removing
  *   a tag is never a registry change; it is `deprecate`);
@@ -364,7 +363,7 @@ export type Incompatibility =
  * Adding tags, revisions, backlink keys (`.addBacklink`, `"from-now"` ones with
  * their bump included) or targets, turning a `"from-now"` backlink optional, and
  * deprecating, are compatible. The check reads descriptions only; reading a
- * history written under `previous` with `next` is V03's evolution law.
+ * history written under `previous` with `next` is the evolution law's (`@causalog/testing`).
  */
 export const evolution = (
 	previous: RegistryDescription,

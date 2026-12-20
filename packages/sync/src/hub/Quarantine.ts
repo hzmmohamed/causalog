@@ -1,5 +1,5 @@
 /**
- * The hub's quarantine (SEC02, `docs/architecture/threat-model.md` §3): the
+ * The hub's quarantine (`docs/architecture/threat-model.md` §3): the
  * events admission held back, and the two hub commands that settle one.
  *
  * ```ts
@@ -25,7 +25,7 @@
  * These are library commands, not authorization: the application runs them
  * from a command of its own that decides who may.
  *
- * - {@link releaseDue} accepts the events held for `ClockAhead` (TM02) whose
+ * - {@link releaseDue} accepts the events held for `ClockAhead` whose
  *   claimed time the hub's clock has passed. The hub runs it before each
  *   batch it judges; a host may also run it from a fiber of its own.
  *
@@ -164,8 +164,8 @@ export const reject = (
 	}).pipe(Effect.withSpan("causalog.quarantine.reject", { attributes: { "event.id": eventId } }))
 
 /**
- * Accepts ({@link accept}) every event held for `ClockAhead` (TM02,
- * `docs/architecture/threat-model.md` §5) whose claimed time (`occurredAt`) the
+ * Accepts ({@link accept}) every event held for `ClockAhead`
+ * (`docs/architecture/threat-model.md` §5) whose claimed time (`occurredAt`) the
  * hub's clock has passed, parents before children: one whose parent is still
  * held waits for it (a parent held for another reason keeps it held until a
  * hub command decides). Returns the ids accepted, in the order they joined the

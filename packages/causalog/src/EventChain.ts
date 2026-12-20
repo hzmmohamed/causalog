@@ -2,7 +2,7 @@
  * The chain a store's sync queue hands out (`SyncQueue.getPendingChains`): the
  * events a device wrote together, resolved and in topological order, as the
  * sync protocol sends them. Types only: the wire schema is `WireChain` in
- * `@causalog/sync` (T44b), which checks at compile time that it decodes to
+ * `@causalog/sync`, which checks at compile time that it decodes to
  * exactly these shapes.
  *
  * @internal

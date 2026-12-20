@@ -1,6 +1,6 @@
 /**
  * What a SQLite store keeps in its database: layout constants, the stored
- * backlink paths, and the numbered migration steps (MG01).
+ * backlink paths, and the numbered migration steps.
  */
 import { Effect } from "effect"
 import { aliasesTableDdl, aliasesTableOf, backlinkPathEntry, hashDdl, knownLayoutVersion } from "causalog/internal"
@@ -68,7 +68,7 @@ export const SEQUENCE_KEY = "last_sequence_number"
 /** The meta-table key of the last hub commit token recorded (`SyncOutcome`, layout 6). */
 export const HUB_TOKEN_KEY = "hub_token"
 
-/** The meta-table key of the hub's backup-safe watermark the device last recorded (T51, layout 10). */
+/** The meta-table key of the hub's backup-safe watermark the device last recorded (layout 10). */
 export const BACKUP_WATERMARK_KEY = "backup_watermark"
 
 /** The baseline's indexes, renamed `<table>_<index>` by layout 3. */
@@ -202,7 +202,7 @@ export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteSt
 	})
 
 	/**
-	 * The numbered steps of this store's layout (MG01), each run once in a
+	 * The numbered steps of this store's layout, each run once in a
 	 * transaction of its own and recorded in `schemaMetaTable`
 	 * (`Migrations.ts`).
 	 */

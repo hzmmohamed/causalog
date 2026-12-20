@@ -40,7 +40,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	/**
 	 * Insert a chain of replicated events (from another store) in one
 	 * transaction: one advisory lock, one read of every distinct parent id,
-	 * one multi-row insert and one commit (SC01). Each event's ancestor
+	 * one multi-row insert and one commit. Each event's ancestor
 	 * closure is derived from its parents (earlier events of the chain or
 	 * stored ones), never accepted from the sender; its parents must be held
 	 * and of the backlinks' tags. The first event that fails those checks

@@ -4,13 +4,14 @@
  * a fold. Definitions come from a kit typed by the registry they hang off,
  * never from free functions that would need one global registry:
  *
- *     const { Query, Filter, Id } = queryKit(libraryRegistry)
+ *     const { Query, Filter, Id } = Model.kit(library)
  *
  *     export const OpenLoans = Query.make("OpenLoans", {
  *       description: "The book's open loans.",
  *       params: { book: Id("BookAdded") },
  *       sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
  *       fold: (f) => f.reduce(Loans.empty, Loans.apply),
+ *       bound: { events: 10_000 },
  *     })
  *
  * `description` (one sentence) is required: the Api shows it as the query's
@@ -20,7 +21,7 @@
  * accepted too, as the escape hatch for parameters that are not a plain
  * struct.
  *
- * `sources` may instead be a template (QL05, `query-language.md` §3.5):
+ * `sources` may instead be a template (`query-language.md` §3.5):
  * `{ template: (p) => … }` is called once, with a slot in place of each
  * parameter, and may only place a parameter where an id goes (`tracesTo`,
  * `only`). Its watch shape is then read without running it (`Footprint.of`),
@@ -28,7 +29,7 @@
  *
  *     sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
  *
- * `Queries.run` answers one. `Model.kit` (MD01) assembles this kit with the
+ * `Queries.run` answers one. `Model.kit` assembles this kit with the
  * command and requirement kits.
  */
 import { Schema as S } from "effect"
@@ -77,7 +78,7 @@ export interface Query<
 	/** The filter expression the parameters select. */
 	readonly sources: (params: P) => FilterExpr<Reg, keyof Reg["events"] & string>
 	/**
-	 * The sources as a template (QL05), when `make` was given one: the filter
+	 * The sources as a template, when `make` was given one: the filter
 	 * expression with a slot wherever a parameter's id goes. Its shape is read
 	 * without parameters; `sources` fills the slots in.
 	 */
@@ -122,7 +123,7 @@ type QueryAt<R, N> = [N] extends [never]
 
 /**
  * A query's parameters: `ParamsOf<typeof q>`, or `ParamsOf<typeof queries, "Name">`
- * for query `Name` of a query registry (Q05).
+ * for query `Name` of a query registry.
  */
 export type ParamsOf<Q, N extends QueryNamesIn<Q> = never> =
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
@@ -130,7 +131,7 @@ export type ParamsOf<Q, N extends QueryNamesIn<Q> = never> =
 
 /**
  * A query's answer value: `AnswerOf<typeof q>`, or `AnswerOf<typeof queries, "Name">`
- * for query `Name` of a query registry (Q05).
+ * for query `Name` of a query registry.
  */
 export type AnswerOf<Q, N extends QueryNamesIn<Q> = never> =
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `sources` takes the parameters, so `unknown` would not match
@@ -186,8 +187,8 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 	}
 	readonly Query: {
 		/**
-		 * A query. The fold takes a kit typed by the events `sources` selects
-		 * (finding R2B-10): `fold: (f) => f.reduce(init, (s, e) => …)`.
+		 * A query. The fold takes a kit typed by the events `sources` selects:
+		 * `fold: (f) => f.reduce(init, (s, e) => …)`.
 		 */
 		readonly make: <
 			const Name extends string,
@@ -219,7 +220,7 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 			}
 		) => Query<Name, ParamsType<P>, A, Reg>
 		/**
-		 * The query as Cypher/GQL text (QL07, `reducers.md` §7): its sources as a `MATCH` pattern with
+		 * The query as Cypher/GQL text (`reducers.md` §7): its sources as a `MATCH` pattern with
 		 * parameters as `$name`, its fold as the `RETURN`. The Api appends it to the query's description.
 		 */
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query of this registry

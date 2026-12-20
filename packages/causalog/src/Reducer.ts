@@ -1,5 +1,5 @@
 /**
- * Reducers: the analysable folds (QL03a, `docs/architecture/reducers.md`, "the note"). A query's fold may be a
+ * Reducers: the analysable folds (`docs/architecture/reducers.md`, "the note"). A query's fold may be a
  * reducer, or a record of them, from a closed set: `exists`, `count`, `sum`, `min`, `max`, `latest`, `first`,
  * `set`, each over one tag and reading a value through a selector (a typed string such as `"payload.reason"` or
  * `"parents.courier"`); `.exclude(revoker, via)` on any of them; `all({ … })` for a record; `groupBy(target, via,
@@ -581,7 +581,7 @@ export const keyAlong = (event: ReducerEvent, path: string, context: FoldContext
  * `groupBy`'s state: per key, the inner state, and one more inner state for the events of a tag with no path.
  * Those can only be revokers (`Model.make` refuses an inner reducer over a tag without a path, §2.2), and a
  * revoker's group is its candidate's, which only the candidate's id tells: so the unkeyed state is combined into
- * every group when it is read (§3.2, changed by QL02).
+ * every group when it is read (§3.2).
  */
 interface Groups {
 	readonly groups: ReadonlyMap<string, State>
