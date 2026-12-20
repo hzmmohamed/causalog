@@ -28,7 +28,8 @@ import { tagLineageCondition } from "../FilterSql.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
 import { describePg, MainTestLayer, pgLayer, TestSqlLayer, truncate } from "./postgresFixtures.js"
-import { SyncQueue } from "../../../causalog/src/SyncPorts.js"
+import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
+import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import {
 	describeUnionPathAgreementContract,
 	everyCapability,
@@ -1056,6 +1057,28 @@ describePg("#229: export and import between the memory store and Postgres", () =
 					yield* importBack
 					expect(yield* Effect.provide(readLibrary, back)).toEqual(expected)
 					expect(yield* Effect.provide(countLibrary, back)).toBe(40)
+				})
+			),
+		60_000
+	)
+})
+
+describePg("export: events of a tag the registry does not declare", () => {
+	it.effect(
+		"Postgres: an export refuses while the store holds events of a tag its registry does not declare",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* Layer.build(Layer.fresh(postgresTestLayer("bk01_unknown")(libraryRegistry)))
+					// Written by a newer build: stored encoded, delivered by no read (evolution.md §2 rule 2).
+					const occurredAt = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
+					const payload = { title: "a newer kind of event" }
+					const id = toWireEventId(hashEvent({ tag: "ShelfMoved", payload, occurredAt, backlinks: {} }))
+					yield* Effect.flatMap(SyncInbox, (inbox) =>
+						inbox.insertReplicatedEvent({ id, tag: "ShelfMoved", payload, backlinks: {}, occurredAt, persistedAt: occurredAt })
+					).pipe(Effect.provide(store))
+					const refused = yield* Effect.flip(Store.Export.run(store, { to: Store.Export.toMemory().to }))
+					expect(refused).toMatchObject({ _tag: "UnknownTagsHeld", tags: [{ tag: "ShelfMoved", count: 1 }] })
 				})
 			),
 		60_000
