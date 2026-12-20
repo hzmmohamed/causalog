@@ -2,7 +2,7 @@
 // in process (`Http.toWebHandler`, no network): `describe`, `run`, `query` and
 // `watch`, the URL from a flag, `GES_URL` or a stack's outputs, and the exit
 // codes (0, 2 for a refusal, 1 otherwise).
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it, vi } from "@effect/vitest"
 import { Console, Effect, Fiber, Layer, Stream } from "effect"
 import { EventStore, Model } from "causalog"
 import { Footprint } from "causalog/internal"
@@ -368,6 +368,51 @@ describe("causalog CLI", () => {
 			expect(broken.code).toBe(1)
 			for (const mermaid of mermaids) expect(broken.out).toContain(mermaid)
 			expect(broken.err).toContain("OneOpenLoanPerBook")
+		}).pipe(Effect.scoped),
+		// Verify.model runs twice on its defaults: 3 s locally, past vitest's 5 s default on CI (as C4).
+		30_000
+	)
+
+	it.effect("inspect --verify when Verify.model fails with no counterexample prints the report and exits 1", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const failed = yield* cli(["inspect", modulePath("./fixture-rules-no-counterexample.ts"), "--verify"])
+			expect(failed.code).toBe(1)
+			expect(failed.out).toContain("NoSuchQuery")
+			expect(failed.out).toContain("required by construction: no such query in the model")
+			expect(failed.out).not.toContain("flowchart")
+			expect(failed.err).toBe(
+				"Verify.model fails on Library with no counterexample: the report printed above shows the failing section."
+			)
+		}).pipe(Effect.scoped),
+		30_000
+	)
+
+	it.effect("inspect --verify without @causalog/testing in the project exits 1 and says it needs it", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			vi.doMock("@causalog/testing", () => {
+				throw new Error("Cannot find package '@causalog/testing'")
+			})
+			const missing = yield* cli(["inspect", modulePath("./fixture-rules.ts"), "--verify"]).pipe(
+				Effect.ensuring(Effect.sync(() => vi.doUnmock("@causalog/testing")))
+			)
+			expect(missing.code).toBe(1)
+			expect(missing.out).toBe("")
+			expect(missing.err).toMatch(/^inspect --verify needs @causalog\/testing in your project: /)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("inspect takes a module's default export when it is a Model; two Models and no default is an error", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const { Query } = Model.kit(libraryRegistry)
+			const byDefault = yield* cli(["inspect", modulePath("./fixture-models-default.ts"), "Titles"])
+			expect(byDefault).toMatchObject({ code: 0, out: Query.describe(Titles) })
+
+			const two = yield* cli(["inspect", modulePath("./fixture-models-two.ts"), "Titles"])
+			expect(two.code).toBe(1)
+			expect(two.err).toMatch(/exports 2 Models \(library, rules\): export the one to inspect as default\.$/)
 		}).pipe(Effect.scoped)
 	)
 

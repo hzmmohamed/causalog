@@ -362,14 +362,13 @@ const loadModule = (file: string): Effect.Effect<ModelModule, Failure> =>
 			try: () => import(/* @vite-ignore */ pathToFileURL(resolve(file)).href) as Promise<Record<string, unknown>>,
 			catch: (cause) => new Failure({ message: `Cannot load ${file}: ${messageOf(cause)}`, exitCode: 1 }),
 		})
-		const models = isModel(exports["default"])
-			? [exports["default"]]
-			: [...new Set(Object.values(exports).filter(isModel))]
+		const named = Object.entries(exports).filter((entry): entry is [string, Model.Model] => isModel(entry[1]))
+		const models = isModel(exports["default"]) ? [exports["default"]] : [...new Set(named.map(([, model]) => model))]
 		if (models.length !== 1) {
 			return yield* fail(
 				models.length === 0
 					? `${file} exports no Model.`
-					: `${file} exports ${models.length} Models (${models.map((model) => model.name).join(", ")}): export the one to inspect as default.`
+					: `${file} exports ${models.length} Models (${named.map(([name]) => name).join(", ")}): export the one to inspect as default.`
 			)
 		}
 		const verify = exports["verify"]
@@ -463,7 +462,9 @@ const inspectVerify = ({ model, verify }: ModelModule) =>
 		const { report } = outcome.failure
 		if (report.counterexamples.length === 0) {
 			yield* Console.log(report.text)
-			return yield* fail(`Verify.model fails on ${model.name}, with no counterexample: the report says which line.`)
+			return yield* fail(
+				`Verify.model fails on ${model.name} with no counterexample: the report printed above shows the failing section.`
+			)
 		}
 		yield* Console.log(
 			report.counterexamples

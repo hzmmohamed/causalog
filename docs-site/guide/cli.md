@@ -93,7 +93,13 @@ Each run prints one view:
 - `inspect <module> --footprints` prints the footprint report of the model's commands (`Footprint.report`).
 - `inspect <module> --verify` runs `Verify.model` on the model and prints each broken rule's shrunk
   counterexample as a Mermaid flowchart (the DAG `Story.fromCounterexample` draws), exiting 1; or it says there is no
-  counterexample and exits 0. It needs `@causalog/testing` in your project (imported only here).
+  counterexample and exits 0.
+
+`--verify` needs `@causalog/testing` installed in your project (`npm install -D @causalog/testing`): `@causalog/api`
+imports it only for `--verify`, and declares it an optional peer dependency, so it never installs it for you.
+Without it, `inspect --verify` exits 1 with `inspect --verify needs @causalog/testing in your project: …`. If
+`Verify.model` fails with no counterexample (a failing line that is not a broken rule), `inspect --verify` prints the
+whole report and exits 1.
 
 `Verify.model` runs with the options the module exports as `verify`, if it exports one; without it, Verify's
 defaults (no setup, default bounds). Export `verify` when the model needs a setup to reach its rules:
