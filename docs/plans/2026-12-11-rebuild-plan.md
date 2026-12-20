@@ -1671,6 +1671,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** M · **depends on** T28, T29 · **detail** [`architecture/operations.md`](../architecture/operations.md) §1
 - **Review round 2:** Owns the export-based restore drill (export, wipe, import, devices reconnect) (R2A-24).
+- **Done in PR154 (#415):** `Export` and `Import` in `causalog/store` (`src/{Export,Import,Segments}.ts`): `Export.run(store, { to, segmentSize? })` writes the log in position order as `<from>-<to>.ndjson` segments (10,000 events by default), one event a line in stored form with its `rev`, and a footer `{ format: "causalog-segment/1", from, to, count, digest }`, the digest SHA-256 hex over the ids joined by `"\n"`; `Import.run(store, { from })` checks each segment whole (footer, count, re-hash, digest) and replays it through `SyncInbox.insertReplicatedEvents`, refusing a damaged one with `SegmentRefused`; Postgres refuses an export while it holds events of undeclared tags (`UnknownTagsHeld`). Memory and directory sinks and sources. Memory, SQLite, Postgres 16 and 17 and the key-value store pass export, wipe, import both ways with memory (#229 C1–C5) and with themselves over a revised payload (the conformance suite's export contract); the drill (C6) and the stale commit token (C7) pass on a memory hub. The format is in `operations.md` §1.
 
 #### RX01. Owner accepts reactions' scope
 
