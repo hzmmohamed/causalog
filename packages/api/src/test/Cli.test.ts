@@ -14,6 +14,7 @@ import { Api, Http } from "../index.js"
 import { AddBook, library, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 import * as Sound from "./fixture-rules.js"
 import * as Weakened from "./fixture-rules-weakened.js"
+import * as Defaults from "./fixture-rules-defaults.js"
 
 import type { EventIdBrand } from "causalog"
 
@@ -254,7 +255,7 @@ describe("causalog CLI", () => {
 
 	// #206: `causalog inspect` over a model module given by path (loaded locally, as `Verify` loads one).
 
-	it.effect.fails("#206: inspect prints a query's sources as a GQL pattern", () =>
+	it.effect("#206: inspect prints a query's sources as a GQL pattern", () =>
 		Effect.gen(function* () {
 			const { cli } = yield* serve
 			const { Query } = Model.kit(libraryRegistry)
@@ -268,7 +269,7 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#206: inspect with parameters lists the events the query folded", () =>
+	it.effect("#206: inspect with parameters lists the events the query folded", () =>
 		Effect.gen(function* () {
 			const { cli } = yield* serve
 			const { Filter } = Model.kit(libraryRegistry)
@@ -291,7 +292,6 @@ describe("causalog CLI", () => {
 				const book = seeded.ids[name] as EventIdBrand<"BookAdded">
 				const folded = yield* Stream.runCollect(yield* store.query(LoansOf.sources({ book })))
 				expect(folded.length).toBeGreaterThan(0)
-				// @ts-expect-error #206: not built yet
 				const listed = yield* cli(["inspect", fixtureModule, "LoansOf", "--params", JSON.stringify({ book })], { store: Layer.succeed(EventStore, store) })
 				expect(listed.code).toBe(0)
 				// An event is listed when one line holds both its id and its tag (other lines may name ids: parameters, backlinks).
@@ -306,7 +306,7 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#206: inspect --footprints prints the footprint report", () =>
+	it.effect("#206: inspect --footprints prints the footprint report", () =>
 		Effect.gen(function* () {
 			const { cli } = yield* serve
 			const { code, out } = yield* cli(["inspect", fixtureModule, "--footprints"])
@@ -315,7 +315,7 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#206: inspect --verify prints a counterexample DAG in Mermaid, or says there is none", () =>
+	it.effect("#206: inspect --verify prints a counterexample DAG in Mermaid, or says there is none", () =>
 		Effect.gen(function* () {
 			const { cli } = yield* serve
 			/** What the test reads of `@causalog/testing`: `Verify.model` and `Story.fromCounterexample`. */
@@ -334,7 +334,6 @@ describe("causalog CLI", () => {
 					): Effect.Effect<{ readonly mermaid: string }>
 				}
 			}
-			// @ts-expect-error #206: not built yet
 			const Testing: TestingKit = yield* Effect.promise(() => import("@causalog/testing"))
 			const failed = yield* Effect.flip(Testing.Verify.model(Weakened.library, Weakened.verify))
 			const example = failed.report.counterexamples[0]!
@@ -354,5 +353,50 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped),
 		// Verify.model runs three times by design (owner, 2026-12-20): 2 s locally, past vitest's 5 s default on CI.
 		30_000
+	)
+
+	it.effect("inspect --verify on a module with no `verify` export runs Verify.model on its defaults", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			expect("verify" in Defaults).toBe(false)
+			const { Verify } = yield* Effect.promise(() => import("@causalog/testing"))
+			const failed = yield* Effect.flip(Verify.model(Defaults.library))
+			const mermaids = failed.report.counterexamples.map((example) => example.mermaid)
+			expect(mermaids.length).toBeGreaterThan(0)
+
+			const broken = yield* cli(["inspect", modulePath("./fixture-rules-defaults.ts"), "--verify"])
+			expect(broken.code).toBe(1)
+			for (const mermaid of mermaids) expect(broken.out).toContain(mermaid)
+			expect(broken.err).toContain("OneOpenLoanPerBook")
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("inspect: a module with no Model, an unknown query, --params with no store, no view", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const noModel = yield* cli(["inspect", modulePath("../cli/Cli.ts"), "Titles"])
+			expect(noModel).toMatchObject({ code: 1 })
+			expect(noModel.err).toMatch(/exports no Model\.$/)
+
+			const absent = yield* cli(["inspect", modulePath("./absent.ts"), "Titles"])
+			expect(absent.code).toBe(1)
+			expect(absent.err).toMatch(/^Cannot load /)
+
+			const unknown = yield* cli(["inspect", fixtureModule, "Nope"])
+			expect(unknown).toMatchObject({ code: 1, err: "Library has no query Nope; its queries: LoansOf, Titles." })
+
+			const noStore = yield* cli(["inspect", fixtureModule, "Titles", "--params", "{}"])
+			expect(noStore.code).toBe(1)
+			expect(noStore.err).toContain("main(args, { store })")
+
+			const badParams = yield* cli(["inspect", fixtureModule, "LoansOf", "--params", '{"book":1}'])
+			expect(badParams.code).toBe(1)
+			expect(badParams.err).toMatch(/^--params do not decode: /)
+
+			const none = yield* cli(["inspect", fixtureModule])
+			expect(none).toMatchObject({ code: 1, err: "inspect: give one of <query>, --footprints or --verify." })
+			const two = yield* cli(["inspect", fixtureModule, "--footprints", "--verify"])
+			expect(two.code).toBe(1)
+		}).pipe(Effect.scoped)
 	)
 })
