@@ -86,8 +86,9 @@ causalog inspect src/library.ts --verify
 Each run prints one view:
 
 - `inspect <module> <Query>` prints the query's sources as a GQL pattern (`Query.describe`).
-- `inspect <module> <Query> --params '<json>'` also folds the query and prints the parameters, the answer, its
-  frontier and the events it folded there, one line each (id, tag, backlinks). It reads a store, so it runs from a
+- `inspect <module> <Query> --params '<json>'` also folds the query and prints the parameters, the answer (encoded
+  as `causalog query` prints it: an `Option` as `null` or its value), its frontier and the events it folded there,
+  one line each (id, tag, backlinks). `--params` goes only with a query: with `--footprints` or `--verify` it exits 1. It reads a store, so it runs from a
   program, not from the bin: `main(args, { store })`, where `store` is a Layer providing `EventStore` (see
   [In a program or a test](#in-a-program-or-a-test)). Without one it exits 1.
 - `inspect <module> --footprints` prints the footprint report of the model's commands (`Footprint.report`).

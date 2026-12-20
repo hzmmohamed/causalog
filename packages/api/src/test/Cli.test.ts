@@ -3,11 +3,11 @@
 // `watch`, the URL from a flag, `GES_URL` or a stack's outputs, and the exit
 // codes (0, 2 for a refusal, 1 otherwise).
 import { describe, expect, it, vi } from "@effect/vitest"
-import { Console, Effect, Fiber, Layer, Stream } from "effect"
-import { EventStore, Model } from "causalog"
+import { Console, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { EventStore, Model, Queries } from "causalog"
 import { Footprint } from "causalog/internal"
 import { Memory } from "causalog/memory"
-import { DraftEventChain } from "causalog/store"
+import { DraftEventChain, EventStoreReader, readerOf } from "causalog/store"
 
 import { layerNode, main, urlFromOutputs, type MainOptions } from "../cli/Cli.js"
 import { Api, Http } from "../index.js"
@@ -15,6 +15,7 @@ import { AddBook, library, libraryRegistry, LoanBook, LoansOf, Titles } from "./
 import * as Sound from "./fixture-rules.js"
 import * as Weakened from "./fixture-rules-weakened.js"
 import * as Defaults from "./fixture-rules-defaults.js"
+import * as Answers from "./fixture-answers.js"
 
 import type { EventIdBrand } from "causalog"
 
@@ -441,7 +442,65 @@ describe("causalog CLI", () => {
 			const none = yield* cli(["inspect", fixtureModule])
 			expect(none).toMatchObject({ code: 1, err: "inspect: give one of <query>, --footprints or --verify." })
 			const two = yield* cli(["inspect", fixtureModule, "--footprints", "--verify"])
-			expect(two.code).toBe(1)
+			expect(two).toMatchObject({ code: 1, err: "inspect: give one of <query>, --footprints or --verify." })
+			const queryAndView = yield* cli(["inspect", fixtureModule, "Titles", "--footprints"])
+			expect(queryAndView).toMatchObject({ code: 1, err: "inspect: give one of <query>, --footprints or --verify." })
+
+			for (const view of ["--footprints", "--verify"]) {
+				const withParams = yield* cli(["inspect", fixtureModule, view, "--params", "{}"])
+				expect(withParams).toMatchObject({
+					code: 1,
+					out: "",
+					err: "inspect: --params goes with <query>, not with --footprints or --verify.",
+				})
+			}
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("inspect --params prints the answer encoded by its schema: an Option as null or its value", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const store = yield* Effect.provide(Effect.service(EventStore), Memory.layer(libraryRegistry))
+			const answers = modulePath("./fixture-answers.ts")
+			const answerLine = (out: string) => out.split("\n").find((line) => line.startsWith("answer "))
+			const inspect = (query: string) => cli(["inspect", answers, query, "--params", "{}"], { store: Layer.succeed(EventStore, store) })
+
+			const empty = yield* inspect("LastTitle")
+			expect(empty.code).toBe(0)
+			expect(answerLine(empty.out)).toBe("answer    null")
+
+			yield* store.append(
+				DraftEventChain.create(libraryRegistry)
+					.add("dune", { tag: "BookAdded", payload: { title: "Dune" }, backlinks: {} })
+					.add("emma", { tag: "BookAdded", payload: { title: "Emma" }, backlinks: {} })
+			)
+			for (const query of [Answers.LastTitle, Answers.Shelf]) {
+				const answer = yield* Queries.run(query as never, {} as never).pipe(Effect.provideService(EventStoreReader, readerOf(store)))
+				const encoded = Schema.encodeUnknownSync(Schema.toCodecJson(query.answer as Schema.Codec<unknown, unknown>))(answer.value)
+				const printed = yield* inspect(query.name)
+				expect(printed.code).toBe(0)
+				expect(answerLine(printed.out)).toBe(`answer    ${JSON.stringify(encoded)}`)
+				expect(printed.out).not.toContain("_id")
+			}
+			const shelf = JSON.parse(answerLine((yield* inspect("Shelf")).out)!.slice("answer    ".length)) as { titles: ReadonlyArray<string>; last: string }
+			expect([...shelf.titles].sort()).toEqual(["Dune", "Emma"])
+			expect(typeof shelf.last).toBe("string")
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("inspect --params when the store fails exits 1 and says so", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const store = yield* Effect.provide(Effect.service(EventStore), Memory.layer(libraryRegistry))
+			const unbuilt = yield* cli(["inspect", fixtureModule, "Titles", "--params", "{}"], {
+				store: Layer.effect(EventStore, Effect.fail(new Error("the disk is gone"))),
+			})
+			expect(unbuilt).toMatchObject({ code: 1, out: "", err: "inspect: the store failed: the disk is gone" })
+
+			const unreadable = yield* cli(["inspect", fixtureModule, "Titles", "--params", "{}"], {
+				store: Layer.succeed(EventStore, { ...store, query: () => Effect.fail(new Error("the read broke off")) } as never),
+			})
+			expect(unreadable).toMatchObject({ code: 1, out: "", err: "inspect: the store failed: the read broke off" })
 		}).pipe(Effect.scoped)
 	)
 })

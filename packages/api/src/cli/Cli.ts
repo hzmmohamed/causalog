@@ -340,6 +340,16 @@ const showValue = (value: unknown): string => {
 	}
 }
 
+/**
+ * A query's answer as the Api answers it (DR-77): encoded by the query's
+ * answer schema when it has one (an `Option` as `null` or the value), else
+ * as it is.
+ */
+const encodeAnswer = (query: { readonly answer?: S.Top }, value: unknown) =>
+	query.answer === undefined
+		? Effect.succeed(value)
+		: S.encodeUnknownEffect(S.toCodecJson(query.answer as S.Codec<unknown, unknown>))(value)
+
 /** A model module, loaded: its one `Model`, and its `verify` export (`Verify.model`'s options) if it has one. */
 interface ModelModule {
 	readonly model: Model.Model
@@ -413,6 +423,7 @@ const inspectQuery = (
 			const answer = yield* Queries.run(query as never, values as never).pipe(
 				Effect.provideService(EventStoreReader, readerOf(eventStore))
 			)
+			const value = yield* encodeAnswer(query, answer.value)
 			const folded = yield* Stream.runCollect(
 				yield* eventStore.query(query.sources(values as never), { upTo: answer.frontier })
 			)
@@ -420,7 +431,7 @@ const inspectQuery = (
 				pattern,
 				"",
 				`params    ${showValue(json)}`,
-				`answer    ${showValue(answer.value)}`,
+				`answer    ${showValue(value)}`,
 				`frontier  ${answer.frontier}`,
 				`folded    ${folded.length} ${folded.length === 1 ? "event" : "events"}`,
 				...folded.map((event) => {
@@ -558,6 +569,9 @@ const command = (options: MainOptions = {}) => {
 			Effect.gen(function* () {
 				const views = [Option.isSome(flags.name), flags.footprints, flags.verify].filter(Boolean).length
 				if (views !== 1) return yield* fail("inspect: give one of <query>, --footprints or --verify.")
+				if (Option.isSome(flags.params) && Option.isNone(flags.name)) {
+					return yield* fail("inspect: --params goes with <query>, not with --footprints or --verify.")
+				}
 				const loaded = yield* loadModule(flags.module)
 				if (flags.footprints) return yield* Console.log(yield* Footprint.report(loaded.model))
 				if (flags.verify) return yield* inspectVerify(loaded)
