@@ -9,8 +9,10 @@
  * - The laws, from `@causalog/testing/laws`.
  * - {@link Verify}: `Verify.model(model, options)`, every law over one model, with the report.
  * - {@link Story}: given a chain, when a command, then events or a refusal; every counterexample is printed as one.
+ * - {@link expectDomainMap}: the domain lint as a test, against a baseline file it rewrites on request.
  *
- * The suite imports nothing Node-only, so it also runs where vitest runs in a Worker.
+ * The suite imports nothing Node-only, so it also runs where vitest runs in a Worker; `expectDomainMap` and
+ * `Lock.check` import `node:fs` when they run.
  */
 export {
 	describeUnionPathAgreementContract,
@@ -35,6 +37,7 @@ export {
 	type DifferentialLayer,
 	type DifferentialOptions,
 } from "./differential.js"
+export { expectDomainMap, type ExpectDomainMapOptions } from "./DomainBaseline.js"
 export { BOOK, libraryRegistry, MARY, seedLibrary, type LibraryRegistry } from "./libraryRegistry.js"
 export * as Story from "./Story.js"
 export { testActor } from "./testActor.js"

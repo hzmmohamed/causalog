@@ -24,8 +24,8 @@ import { quoteIdent } from "./SqlText.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, RuntimeSpec } from "./Runtime.js"
 
-/** Whether the SQL integration tests run: `GES_PG_URL` names their Postgres. */
-export const enabled: boolean = (process.env["GES_PG_URL"] ?? "") !== ""
+/** Whether the SQL integration tests run: `GES_PG_URL` names their Postgres. Read when called, never at import. */
+export const enabled = (): boolean => (globalThis.process?.env?.["GES_PG_URL"] ?? "") !== ""
 
 /** The prefix of every schema the harness creates, and the only kind it drops. */
 export const SCHEMA_PREFIX = "zz_projtest_"
