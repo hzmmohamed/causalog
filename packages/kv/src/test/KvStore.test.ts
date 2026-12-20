@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
-import * as Causalog from "causalog"
+import * as Store from "causalog/store"
 import { EventStore, Filter, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
@@ -483,11 +483,11 @@ describe("#229: export and import between the memory store and the key-value sto
 					// Memory to the key-value store.
 					const first = collectedSegments()
 					// @ts-expect-error #229: not built yet
-					const exportMemory: Effect.Effect<unknown, unknown> = Causalog.Export.run(memory, { to: first.to })
+					const exportMemory: Effect.Effect<unknown, unknown> = Store.Export.run(memory, { to: first.to })
 					yield* exportMemory
 					const store = yield* Layer.build(Layer.fresh(kvTestLayer(libraryRegistry)))
 					// @ts-expect-error #229: not built yet
-					const importStore: Effect.Effect<unknown, unknown> = Causalog.Import.run(store, { from: first.from })
+					const importStore: Effect.Effect<unknown, unknown> = Store.Import.run(store, { from: first.from })
 					yield* importStore
 					expect(yield* Effect.provide(readLibrary, store)).toEqual(expected)
 					expect(yield* Effect.provide(countLibrary, store)).toBe(40)
@@ -495,11 +495,11 @@ describe("#229: export and import between the memory store and the key-value sto
 					// The key-value store's own export back into a fresh memory store.
 					const second = collectedSegments()
 					// @ts-expect-error #229: not built yet
-					const exportStore: Effect.Effect<unknown, unknown> = Causalog.Export.run(store, { to: second.to })
+					const exportStore: Effect.Effect<unknown, unknown> = Store.Export.run(store, { to: second.to })
 					yield* exportStore
 					const back = yield* libraryMemoryStore
 					// @ts-expect-error #229: not built yet
-					const importBack: Effect.Effect<unknown, unknown> = Causalog.Import.run(back, { from: second.from })
+					const importBack: Effect.Effect<unknown, unknown> = Store.Import.run(back, { from: second.from })
 					yield* importBack
 					expect(yield* Effect.provide(readLibrary, back)).toEqual(expected)
 					expect(yield* Effect.provide(countLibrary, back)).toBe(40)

@@ -6,7 +6,7 @@ import { createHash } from "node:crypto"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Exit, Layer, Stream } from "effect"
 import * as fc from "fast-check"
-import * as Causalog from "causalog"
+import * as Store from "causalog/store"
 import { EventStore, Filter } from "causalog"
 import { toWireEventId } from "causalog/internal"
 import { Memory } from "causalog/memory"
@@ -201,11 +201,11 @@ describe("#229: export and import", () => {
 				yield* Effect.provide(libraryHistory(40), source)
 				const { segments, to } = collected()
 				// @ts-expect-error #229: not built yet
-				const exporting: Effect.Effect<unknown, unknown> = Causalog.Export.run(source, { to })
+				const exporting: Effect.Effect<unknown, unknown> = Store.Export.run(source, { to })
 				yield* exporting
 				const target = yield* memoryStore
 				// @ts-expect-error #229: not built yet
-				const importing: Effect.Effect<unknown, unknown> = Causalog.Import.run(target, { from: sourceOf(segments) })
+				const importing: Effect.Effect<unknown, unknown> = Store.Import.run(target, { from: sourceOf(segments) })
 				yield* importing
 				const before = yield* Effect.provide(readAll, source)
 				expect(before).toHaveLength(40)
@@ -224,7 +224,7 @@ describe("#229: export and import", () => {
 				yield* Effect.provide(libraryHistory(40), forty)
 				const exported = collected()
 				// @ts-expect-error #229: not built yet
-				const exportForty: Effect.Effect<unknown, unknown> = Causalog.Export.run(forty, { to: exported.to, segmentSize: 16 })
+				const exportForty: Effect.Effect<unknown, unknown> = Store.Export.run(forty, { to: exported.to, segmentSize: 16 })
 				yield* exportForty
 				const keys = keysInOrder(exported.segments)
 				expect(keys.map(rangeOf)).toEqual([
@@ -239,7 +239,7 @@ describe("#229: export and import", () => {
 				yield* Effect.provide(libraryHistory(7), seven)
 				const small = collected()
 				// @ts-expect-error #229: not built yet
-				const exportSeven: Effect.Effect<unknown, unknown> = Causalog.Export.run(seven, { to: small.to, segmentSize: 16 })
+				const exportSeven: Effect.Effect<unknown, unknown> = Store.Export.run(seven, { to: small.to, segmentSize: 16 })
 				yield* exportSeven
 				expect(keysInOrder(small.segments).map(rangeOf)).toEqual([[1, 7]])
 				checkSegments(small.segments, yield* Effect.provide(readNodes, seven))
@@ -251,7 +251,7 @@ describe("#229: export and import", () => {
 				)
 				const target = yield* memoryStore
 				// @ts-expect-error #229: not built yet
-				const importAltered: Effect.Effect<unknown, unknown> = Causalog.Import.run(target, { from: sourceOf(altered) })
+				const importAltered: Effect.Effect<unknown, unknown> = Store.Import.run(target, { from: sourceOf(altered) })
 				const alteredExit = yield* Effect.exit(importAltered)
 				expect(Exit.isFailure(alteredExit)).toBe(true)
 				expect(String(Exit.isFailure(alteredExit) && alteredExit.cause)).toContain(second)
@@ -261,7 +261,7 @@ describe("#229: export and import", () => {
 				const dropped = withLine(exported.segments, third, lineOfTag("BookReturned"), () => undefined)
 				const other = yield* memoryStore
 				// @ts-expect-error #229: not built yet
-				const importDropped: Effect.Effect<unknown, unknown> = Causalog.Import.run(other, { from: sourceOf(dropped) })
+				const importDropped: Effect.Effect<unknown, unknown> = Store.Import.run(other, { from: sourceOf(dropped) })
 				const droppedExit = yield* Effect.exit(importDropped)
 				expect(Exit.isFailure(droppedExit)).toBe(true)
 				expect(String(Exit.isFailure(droppedExit) && droppedExit.cause)).toContain(third)

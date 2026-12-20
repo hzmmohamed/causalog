@@ -13,7 +13,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer, Option, Ref, Schema as S } from "effect"
 
-import * as Causalog from "../../../causalog/src/index.js"
+import * as Store from "../../../causalog/src/store.js"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
@@ -312,7 +312,7 @@ describe("#229: the export-based restore drill (BK01)", () => {
 			// The hub's store is exported.
 			const backup = collectedSegments()
 			// @ts-expect-error #229: not built yet
-			const exporting: Effect.Effect<unknown, unknown> = Causalog.Export.run(yield* Ref.get(hubs), { to: backup.to })
+			const exporting: Effect.Effect<unknown, unknown> = Store.Export.run(yield* Ref.get(hubs), { to: backup.to })
 			yield* exporting
 
 			// Syncs after the export: the hub holds them, the export does not.
@@ -327,7 +327,7 @@ describe("#229: the export-based restore drill (BK01)", () => {
 			// Wiped, and the export imported into a fresh store: a new instance id.
 			const restored = yield* emptyHub
 			// @ts-expect-error #229: not built yet
-			const importing: Effect.Effect<unknown, unknown> = Causalog.Import.run(restored, { from: backup.from })
+			const importing: Effect.Effect<unknown, unknown> = Store.Import.run(restored, { from: backup.from })
 			yield* importing
 			yield* Ref.set(hubs, restored)
 			const after = (yield* hubWatermark).storeInstance
@@ -365,11 +365,11 @@ describe("#229: the export-based restore drill (BK01)", () => {
 
 			const backup = collectedSegments()
 			// @ts-expect-error #229: not built yet
-			const exporting: Effect.Effect<unknown, unknown> = Causalog.Export.run(store, { to: backup.to })
+			const exporting: Effect.Effect<unknown, unknown> = Store.Export.run(store, { to: backup.to })
 			yield* exporting
 			const restored = yield* Layer.build(Layer.fresh(Memory.layer(registry)))
 			// @ts-expect-error #229: not built yet
-			const importing: Effect.Effect<unknown, unknown> = Causalog.Import.run(restored, { from: backup.from })
+			const importing: Effect.Effect<unknown, unknown> = Store.Import.run(restored, { from: backup.from })
 			yield* importing
 			expect((yield* Queries.run(NotesTaken, {}).pipe(Effect.provide(restored))).value).toBe(1)
 
