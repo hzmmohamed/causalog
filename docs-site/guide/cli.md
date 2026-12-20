@@ -6,6 +6,7 @@ title: "Command line"
 
 `@causalog/api` ships a `causalog` command that talks to a served `Api` over its [HTTP surface](./serve): it
 lists the commands and queries, runs a command, and runs or watches a query. It needs nothing but the `Api`'s URL.
+`causalog inspect` reads a model module instead, on your machine: see [Inspecting a model](#inspecting-a-model).
 
 ```sh
 npm install @causalog/api          # or run it once: npx -p @causalog/api causalog --help
@@ -55,17 +56,81 @@ causalog watch LoansOfMember --params '{"member":"bciq…"}'
 - `watch` reads `GET /queries/<Query>/watch` (Server-Sent Events) and prints each answer as it changes, one JSON
   value per line, until the server closes the stream or you stop it: pipe it into `jq` or a script.
 
+## Inspecting a model
+
+`causalog inspect <module>` imports a model module by path, in your project (no server, no URL): a module that
+exports one `Model` (the default export, if it is one, else the one export that is). A TypeScript module needs
+Node 22.18 or later, which strips the types.
+
+```sh
+causalog inspect src/library.ts LoansOf
+#   MATCH (e:BookLoaned)-[:book]->(:BookAdded {id: $book})
+#   RETURN count(e)
+
+causalog inspect src/library.ts --footprints
+#   LoanBook
+#     pins     (BookLoaned, BookAdded) (BookReturned, BookAdded)
+#     reads    BookLoaned BookReturned
+#     emits    BookLoaned → registers under (BookLoaned, BookAdded)
+#     probes   32/32 reached captureContext
+#   …
+
+causalog inspect src/library.ts --verify
+#   %% OneOpenLoanPerBook (Checked): its shrunk counterexample
+#   flowchart BT
+#     subgraph given["given"]
+#       ba1["ba1 · BookAdded"]
+#   …
+```
+
+Each run prints one view:
+
+- `inspect <module> <Query>` prints the query's sources as a GQL pattern (`Query.describe`).
+- `inspect <module> <Query> --params '<json>'` also folds the query and prints the parameters, the answer, its
+  frontier and the events it folded there, one line each (id, tag, backlinks). It reads a store, so it runs from a
+  program, not from the bin: `main(args, { store })`, where `store` is a Layer providing `EventStore` (see
+  [In a program or a test](#in-a-program-or-a-test)). Without one it exits 1.
+- `inspect <module> --footprints` prints the footprint report of the model's commands (`Footprint.report`).
+- `inspect <module> --verify` runs `Verify.model` on the model and prints each broken rule's shrunk
+  counterexample as a Mermaid flowchart (the DAG `Story.fromCounterexample` draws), exiting 1; or it says there is no
+  counterexample and exits 0. It needs `@causalog/testing` in your project (imported only here).
+
+`Verify.model` runs with the options the module exports as `verify`, if it exports one; without it, Verify's
+defaults (no setup, default bounds). Export `verify` when the model needs a setup to reach its rules:
+
+```ts
+// src/library.ts
+export const library = Model.make("Library", { events, commands, queries, rules })
+
+/** What `causalog inspect --verify` runs `Verify.model(library, verify)` with. */
+export const verify = {
+  setup: seedShelf,                   // an Effect over EventStore: one book, two members
+  commands: { depth: 3 },
+}
+```
+
 ## Exit codes
 
 | Code | When |
 |---|---|
 | 0 | success |
 | 2 | a refusal: a requirement of the command failed. Standard error has its tag, requirement and message: `refused: BookAlreadyLoaned (BookIsAvailable): This book is on loan.` |
-| 1 | anything else: no URL, the server cannot be reached, an input that does not decode (`InvalidInput: …`), an unknown command, a storage failure |
+| 1 | anything else: no URL, the server cannot be reached, an input that does not decode (`InvalidInput: …`), an unknown command, a storage failure; for `inspect --verify`, a counterexample |
 
 ## In a program or a test
 
 `@causalog/api/cli` is the same tool as a module (`effect/cli` stays out of `@causalog/api` itself):
-`main(args, { fetch, env, readFile })` runs it and answers the exit code, and `layerNode` is what it needs on
+`main(args, { fetch, env, readFile, store })` runs it and answers the exit code, and `layerNode` is what it needs on
 Node. Passing `fetch` from `Http.toWebHandler(api, storeLayer)` runs it against an `Api` in process, with no
-network.
+network. `store` is the store `inspect --params` reads:
+
+```ts
+import { Effect, Layer } from "effect"
+import { EventStore } from "causalog"
+import { layerNode, main } from "@causalog/api/cli"
+
+// `store` is an EventStore, seeded with the history to inspect (a test's memory store, say).
+const code = yield* main(["inspect", "src/library.ts", "LoansOf", "--params", JSON.stringify({ book })], {
+  store: Layer.succeed(EventStore, store),
+}).pipe(Effect.provide(layerNode))
+```
