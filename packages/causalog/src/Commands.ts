@@ -27,6 +27,7 @@ import type {
 	CommandSuccess,
 	PlannedBacklink as Backlink,
 	PlannedEvent as Event,
+	RunPlanOptions as PlanRunOptions,
 } from "./CommandBuilder.js"
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type * as Actor from "./Actor.js"
@@ -38,6 +39,8 @@ export type CommandPlan = Plan
 export type PlannedEvent = Event
 /** A backlink of a planned event: an event id, or `{ ref }` to an earlier event of the plan. */
 export type PlannedBacklink = Backlink
+/** Options of `runPlan` (`onAppend`: runs just before the append starts). */
+export type RunPlanOptions = PlanRunOptions
 
 /**
  * `runPlan` refused a plan (DR-80): appending now would not append exactly
@@ -116,12 +119,13 @@ export const plan = <D extends AnyCommandDefinition>(
 export const runPlan = <D extends AnyCommandDefinition>(
 	command: D,
 	input: Schema.Codec.Encoded<D["inputSchema"]>,
-	plan: Plan
+	plan: Plan,
+	options?: PlanRunOptions
 ): Effect.Effect<
 	SuccessOf<D>,
 	CommandDomainError | PlanChanged | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
-	Effect.flatMap(command.runPlan(input, plan), (result) =>
+	Effect.flatMap(command.runPlan(input, plan, options), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
 	)

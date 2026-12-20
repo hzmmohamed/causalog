@@ -255,18 +255,30 @@ export interface CommandDefinition<
 	 * as whoever runs it now; its draft must be the plan's events, field for
 	 * field, and it appends against `plan.at`, so an event a pinned read
 	 * matches stored since the plan refuses it. Refuses with
-	 * {@link PlanChanged} when the draft differs (`reason: "events"`) or the
-	 * store moved under the plan's reads (`reason: "moved"`), and with
-	 * `execute`'s refusals otherwise; never retried on a conflict.
+	 * {@link PlanChanged} when the draft differs (`reason: "events"`; a
+	 * handler-set `occurredAt` included) or the store moved under the plan's
+	 * reads (`reason: "moved"`), and with `execute`'s refusals otherwise;
+	 * never retried on a conflict.
+	 *
+	 * `options.onAppend` runs just before the append starts: a caller that
+	 * must know whether a failure may have followed a commit (`Ai.confirm`)
+	 * marks it there. A failure before it appended nothing.
 	 */
 	readonly runPlan: (
 		input: unknown,
-		plan: CommandPlan
+		plan: CommandPlan,
+		options?: RunPlanOptions
 	) => Effect.Effect<
 		Result.Result<CommandSuccess<EReg, Named, Reply>, CommandDomainError | PlanChanged>,
 		CommandInfrastructureError,
 		EventStore | R
 	>
+}
+
+/** Options of `runPlan`. */
+export interface RunPlanOptions {
+	/** Runs just before the append starts (after the draft matched the plan); nothing was appended before it. */
+	readonly onAppend?: Effect.Effect<void>
 }
 
 /**
@@ -284,6 +296,11 @@ export interface PlannedEvent {
 	readonly payload: unknown
 	/** By key: one {@link PlannedBacklink}, or an array of them for a many-valued backlink. */
 	readonly backlinks: Readonly<Record<string, PlannedBacklink | ReadonlyArray<PlannedBacklink>>>
+	/**
+	 * When the event happened, as the handler set it (ISO 8601, UTC; part of
+	 * the event's id). Absent when the store sets it at append.
+	 */
+	readonly occurredAt?: string
 }
 
 /**
@@ -307,7 +324,7 @@ export interface CommandPlan {
 type RunMode =
 	| { readonly _tag: "execute" }
 	| { readonly _tag: "plan" }
-	| { readonly _tag: "runPlan"; readonly plan: CommandPlan }
+	| { readonly _tag: "runPlan"; readonly plan: CommandPlan; readonly onAppend: Effect.Effect<void> }
 
 /** One run's end inside `build`: appended (a run) or planned (a plan). */
 type RunOutcome =
@@ -826,6 +843,8 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 								.filter(([, value]) => value !== undefined)
 								.map(([key, value]) => [key, describeBacklink(value)])
 						),
+						// Stored and hashed into the id: in the plan, and so compared (DR-80).
+						...(node.occurredAt === undefined ? {} : { occurredAt: DateTime.formatIso(node.occurredAt) }),
 					}
 				})
 			if (mode._tag === "plan") {
@@ -865,6 +884,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 						store.append(eventChain, { validatedAgainst: against(context as ReadContext<EReg>), ...seeded }),
 				}
 			)
+			if (mode._tag === "runPlan") yield* mode.onAppend
 			const appended = yield* mode._tag === "runPlan"
 				? append.pipe(
 						Effect.catchTags({
@@ -1021,8 +1041,8 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 								: Effect.die(new Error(`command ${name}: a plan appended`))
 				)
 			),
-		runPlan: (payload: unknown, plan: CommandPlan) =>
-			runPlanRun(payload, drawCommandSeed, { _tag: "runPlan", plan }).pipe(
+		runPlan: (payload: unknown, plan: CommandPlan, options?: RunPlanOptions) =>
+			runPlanRun(payload, drawCommandSeed, { _tag: "runPlan", plan, onAppend: options?.onAppend ?? Effect.void }).pipe(
 				Effect.flatMap(
 					(result): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError | PlanChanged>> =>
 						Result.isFailure(result)

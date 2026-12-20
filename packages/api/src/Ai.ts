@@ -310,16 +310,21 @@ const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: 
 export type ConfirmError = ProposalNotFound | Commands.PlanChanged | WireError
 
 /**
- * Whether a confirm that ended with `exit` used its proposal up: it appended
- * it, or the plan can never append as approved, the store having moved
- * under it (`PlanChanged` `"moved"`, or a requirement that no longer holds:
- * requirements never read the actor, so only the store changes them). Any
- * other failure leaves the proposal for another confirm until it expires:
- * `PlanChanged` `"events"` (someone else confirmed, and the person who can
- * may still), a refused credential, storage out of reach, a defect.
+ * Whether a confirm that ended with `exit` used its proposal up. It did when
+ * it appended; when its append had started (`appending`), whatever the
+ * failure, since a storage error, a defect or an interrupt may follow a
+ * commit, and a second confirm would append the plan again; and when it never
+ * can append as approved: a requirement that no longer holds (requirements
+ * never read the actor, so only a moved store fails one), or `PlanChanged`
+ * `"moved"` (raised by the append itself). A failure known to come before the
+ * append leaves the proposal for another confirm until it expires:
+ * `PlanChanged` `"events"` (someone else confirmed; the right person may
+ * still), a refused credential, an input that no longer decodes, storage out
+ * of reach while the run read, a defect or an interrupt before the append.
  */
-const usesUp = (exit: Exit.Exit<unknown, unknown>): boolean =>
+const usesUp = (exit: Exit.Exit<unknown, unknown>, appending: boolean): boolean =>
 	Exit.isSuccess(exit) ||
+	appending ||
 	Option.match(Cause.findErrorOption(exit.cause), {
 		onNone: () => false,
 		onSome: (error) =>
@@ -332,14 +337,16 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>): boolean =>
  * (DR-80). It takes the proposal from `Proposals` (unexpired, and not to
  * another confirm meanwhile) and runs its plan (`CommandDefinition.runPlan`)
  * with the request's context, through the `Api`'s middleware: the run must
- * draft the plan's events field for field, as whoever confirms, and appends
- * against `plan.at`. So a confirm whose actor would draft other events (the
- * plan was made as someone else) or after the store moved under the plan's
- * reads fails with `PlanChanged` and appends nothing.
+ * draft the plan's events field for field (a handler-set `occurredAt`
+ * included), as whoever confirms, and appends against `plan.at`. So a
+ * confirm whose actor would draft other events (the plan was made as someone
+ * else) or after the store moved under the plan's reads fails with
+ * `PlanChanged` and appends nothing.
  *
- * The proposal is used up when it appends, and when it never can (see the
- * guide: `PlanChanged` `"moved"`, `RequirementFailed`); after any other
- * failure it is put back and can be confirmed again until it expires.
+ * The proposal is used up when it appends, when its append started and then
+ * failed (it may have committed), and when it never can append (`PlanChanged`
+ * `"moved"`, `RequirementFailed`). Only a failure known to come before the
+ * append puts it back, to be confirmed again until it expires.
  *
  * Not a tool: an app calls it from the person's own request (a button),
  * never from a model. It succeeds with what the command's procedure answers.
@@ -356,10 +363,17 @@ export const confirm = <A extends Any>(
 		const proposal = taken.value
 		const runner = api.planRunners[proposal.command]
 		if (runner === undefined) return yield* new ProposalNotFound({ id })
+		const appending = yield* Ref.make(false)
 		return yield* runner(
-			{ input: proposal.input, plan: proposal.plan },
+			{ input: proposal.input, plan: proposal.plan, onAppend: Ref.set(appending, true) },
 			{ procedure: proposal.command, headers: request.headers ?? Headers.empty, payload: proposal.input }
-		).pipe(Effect.onExit((exit) => (usesUp(exit) ? Effect.void : proposals.put(proposal))))
+		).pipe(
+			Effect.onExit((exit) =>
+				Effect.flatMap(Ref.get(appending), (started) =>
+					usesUp(exit, started) ? Effect.void : proposals.put(proposal)
+				)
+			)
+		)
 	}) as never
 
 // ── catalogue mode ───────────────────────────────────────────────────────────

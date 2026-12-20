@@ -386,15 +386,20 @@ export const planHandler =
 
 /**
  * Appends a plan a person approved, for `Ai.confirm` (`CommandDefinition.runPlan`,
- * DR-80): its payload is `{ input, plan }`. Exactly the plan's events, or a
+ * DR-80): its payload is `{ input, plan, onAppend? }`, `onAppend` running
+ * just before the append starts. Exactly the plan's events, or a
  * refusal: `PlanChanged` (the run drafts other events, or the store moved
  * under the plan's reads), or a run's refusal as a wire error.
  */
 export const planRunHandler =
 	(definition: AnyCommandDefinition) =>
 	(payload: unknown): Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore> => {
-		const { input, plan } = payload as { readonly input: unknown; readonly plan: Commands.CommandPlan }
-		return definition.runPlan(input, plan).pipe(
+		const { input, plan, onAppend } = payload as {
+			readonly input: unknown
+			readonly plan: Commands.CommandPlan
+			readonly onAppend?: Effect.Effect<void>
+		}
+		return definition.runPlan(input, plan, onAppend === undefined ? {} : { onAppend }).pipe(
 			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
 			Effect.flatMap(
 				Result.match({

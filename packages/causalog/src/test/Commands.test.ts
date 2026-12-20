@@ -4,7 +4,8 @@
  * this call stored) and fails with its refusal, typed.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S } from "effect"
+import { DateTime, Effect, Schema as S } from "effect"
+import { TestClock } from "effect/testing"
 
 import * as Actor from "../Actor.js"
 import * as Commands from "../Commands.js"
@@ -155,6 +156,23 @@ const Count = Command.make("Count", {
 	}),
 })
 
+/** Registers a member, stamping the event with the time the handler runs (or the input's). */
+const Stamp = Command.make("Stamp", {
+	description: "Registers a member at a time.",
+	offline: true,
+	input: { name: S.String, at: S.optional(S.String) },
+	emits: ["MemberRegistered"],
+	handle: (input, chain) =>
+		Effect.map(DateTime.now, (now) =>
+			chain.add("member", {
+				tag: "MemberRegistered",
+				payload: { name: input.name },
+				backlinks: {},
+				occurredAt: input.at === undefined ? now : DateTime.makeUnsafe(input.at),
+			})
+		),
+})
+
 /**
  * The events `all` names, as a plan describes them: by their chain name,
  * payload, and backlinks (an id of the same chain as `{ ref }`).
@@ -273,6 +291,53 @@ describe("Commands.runPlan (DR-80)", () => {
 			// Planned again, it appends.
 			yield* Commands.runPlan(Count, { book }, yield* Commands.plan(Count, { book }))
 			expect(yield* counters).toBe(before + 1)
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("a handler-set occurredAt is in the plan; a re-run that sets another refuses (planned at 0, confirmed at 60 s)", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			const members = store.count(Filter.tag("MemberRegistered"))
+			const planned = yield* Commands.plan(Stamp, { name: "Ada" })
+			expect(planned.events).toEqual([
+				{
+					name: "member",
+					tag: "MemberRegistered",
+					payload: { name: "Ada" },
+					backlinks: {},
+					occurredAt: "1970-01-01T00:00:00.000Z",
+				},
+			])
+			yield* TestClock.adjust("60 seconds")
+			const refused = yield* Effect.flip(Commands.runPlan(Stamp, { name: "Ada" }, planned))
+			expect(refused).toMatchObject({ _tag: "PlanChanged", command: "Stamp", reason: "events" })
+			expect(yield* members).toBe(0)
+
+			// A time the input fixes is the same at confirm: appended, stamped as planned.
+			const at = "2026-12-17T09:00:00.000Z"
+			const fixed = yield* Commands.plan(Stamp, { name: "Ada", at })
+			yield* TestClock.adjust("60 seconds")
+			const ran = yield* Commands.runPlan(Stamp, { name: "Ada", at }, fixed)
+			const stored = yield* store.getById(ran.ids.member)
+			expect(DateTime.formatIso(stored.occurredAt)).toBe(at)
+			expect(fixed.events[0]?.occurredAt).toBe(at)
+		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
+	)
+
+	it.effect("refuses a plan made on another store (its position is not this store's) as moved", () =>
+		Effect.gen(function* () {
+			// Planned on one store...
+			const { book, planned } = yield* Effect.gen(function* () {
+				const { book } = yield* seed
+				return { book, planned: yield* Commands.plan(Count, { book }) }
+			}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+			// ...and run on another holding the same book.
+			const store = yield* EventStore
+			yield* seed
+			const before = yield* store.count(Filter.tag("MemberRegistered"))
+			const refused = yield* Effect.flip(Commands.runPlan(Count, { book }, planned))
+			expect(refused).toMatchObject({ _tag: "PlanChanged", command: "Count", reason: "moved" })
+			expect(yield* store.count(Filter.tag("MemberRegistered"))).toBe(before)
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
