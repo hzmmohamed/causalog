@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema"
 
 import { OccurrenceNonceSchema, RESERVED_PAYLOAD_MEMBERS } from "./EventHash.js"
 import { resolveAgreements } from "./PathAgreement.js"
+import { secretsOf } from "./access/Secret.js"
 
 import type { BacklinkMigrationSpec, ClosureNodeSingle } from "./BacklinkMigration.js"
 import type { PathAgreement, AgreeOption } from "./PathAgreement.js"
@@ -195,6 +196,22 @@ const refuseReservedMembers = (method: string, tag: string, payload: unknown): v
 			`${method === "add" ? "Registry.define" : method}: "${tag}" declares ${reserved.map((name) => `"${name}"`).join(", ")}, a payload member the id format reserves`
 		)
 	}
+}
+
+/**
+ * The `Secret` guard (I10, `docs/architecture/authentication.md` §3.2): a
+ * payload is public within its cone and permanent, so a schema that holds a
+ * `Secret` or a `Redacted`, at any depth, is refused. The event holds a
+ * digest (`Access.Digest`) instead.
+ */
+const refuseSecrets = (method: string, tag: string, payload: Parameters<typeof secretsOf>[0]): void => {
+	const found = secretsOf(payload)
+	if (found.length === 0) return
+	const fields = found.map((at) => `"${at.path}" (a ${at.kind})`).join(", ")
+	throw new Error(
+		`${method === "add" ? "Registry.define" : method}: "${tag}"'s payload holds a secret at ${fields}; ` +
+			`an event is copied to every replica and kept, so it holds a digest (Access.Digest) instead (authentication.md §3.2)`
+	)
 }
 
 // ============================================================================
@@ -647,6 +664,7 @@ export class EventRegistry<
 			throw new Error(`Registry.define: "${tag}" is already registered`)
 		}
 		refuseReservedMembers("add", tag, options.payload)
+		refuseSecrets("add", tag, options.payload)
 		// Resolve backlinks — plain record or callback
 		const resolvedBacklinks: Links =
 			typeof options.backlinks === "function" ? options.backlinks(mkOptional) : options.backlinks
@@ -767,6 +785,7 @@ export class EventRegistry<
 		options: RevisePayloadOptions<RegisteredEvents, Tag, NewPayload>
 	): EventRegistry<RevisedEvents<RegisteredEvents, Tag, NewPayload>> {
 		refuseReservedMembers("revisePayload", tag, options.payload)
+		refuseSecrets("revisePayload", tag, options.payload)
 		const identity = this.events[tag].identity ?? "content"
 		checkIdentityKey(tag, identity, options.payload, this.events[tag].backlinks)
 		const revised = withOccurrenceNonce(identity, options.payload)

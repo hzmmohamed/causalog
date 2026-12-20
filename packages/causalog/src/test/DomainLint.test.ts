@@ -234,7 +234,7 @@ describe("DomainLint.clockAuthority", () => {
 
 // I10: payload fields that look like secrets but are not digests (authentication.md §3.2).
 describe("#251: the secret-field lint", () => {
-	it.fails("#251: the lint flags secret-looking payload fields that are not digests", () => {
+	it("#251: the lint flags secret-looking payload fields that are not digests", () => {
 		const plain = Registry.define({
 			Identity: {
 				SessionOpened: { payload: { token: S.String }, oneFactPer: "occurrence" },
@@ -244,7 +244,6 @@ describe("#251: the secret-field lint", () => {
 				OtpSent: { payload: { otp: S.String }, oneFactPer: "occurrence" },
 			},
 		})
-		// @ts-expect-error #251: not built yet
 		const findings: ReadonlyArray<{ tag: string; field: string; message: string }> = DomainLint.secretFields(plain)
 		expect(findings.map((f) => [f.tag, f.field]).sort()).toEqual(
 			[
@@ -269,16 +268,13 @@ describe("#251: the secret-field lint", () => {
 				OtpSent: { payload: { otp: Access.Digest }, oneFactPer: "occurrence" },
 			},
 		})
-		// @ts-expect-error #251: not built yet
 		expect(DomainLint.secretFields(digested)).toEqual([])
 
 		// A field review allowed: a country code is not a secret.
 		const allowed = Registry.define({
 			Places: { CountryAdded: { payload: { code: S.String }, oneFactPer: ["code"] } },
 		})
-		// @ts-expect-error #251: not built yet
 		expect(DomainLint.secretFields(allowed)).toHaveLength(1)
-		// @ts-expect-error #251: not built yet
 		expect(DomainLint.secretFields(allowed, { allow: ["CountryAdded.code"] })).toEqual([])
 
 		// RouteLab's legacy join link held its token in plain text (authentication.md §3.2).
@@ -288,7 +284,6 @@ describe("#251: the secret-field lint", () => {
 				JoinLinkIssued: { payload: { token: S.String }, backlinks: { project: "ProjectCreated" }, oneFactPer: "occurrence" },
 			},
 		})
-		// @ts-expect-error #251: not built yet
 		const reported: ReadonlyArray<{ tag: string; field: string }> = DomainLint.secretFields(legacy)
 		expect(reported.map((f) => [f.tag, f.field])).toEqual([["JoinLinkIssued", "token"]])
 	})

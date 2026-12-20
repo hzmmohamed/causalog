@@ -189,7 +189,7 @@ describe("Deployment.diff (L02)", () => {
 
 // I10, question F: a secret never reaches the manifest, so a query whose parameters hold one does not deploy.
 describe("#251: the manifest and Redacted", () => {
-	it.fails("#251: the manifest refuses a Redacted value", () => {
+	it("#251: the manifest refuses a Redacted value", () => {
 		const ScansBy = shippingKit.Query.make("ScansBy", {
 			description: "The ScansBy query.",
 			params: { at: S.String, apiKey: S.Redacted(S.String) },
