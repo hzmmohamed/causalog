@@ -194,17 +194,15 @@ const lineOfTag = (tag: string) => (lines: ReadonlyArray<string>) =>
 	lines.findIndex((line) => (JSON.parse(line) as { readonly tag?: unknown }).tag === tag)
 
 describe("#229: export and import", () => {
-	it.effect.fails("#229: memory: export then import into an empty store holds the same events in the same order", () =>
+	it.effect("#229: memory: export then import into an empty store holds the same events in the same order", () =>
 		Effect.scoped(
 			Effect.gen(function* () {
 				const source = yield* memoryStore
 				yield* Effect.provide(libraryHistory(40), source)
 				const { segments, to } = collected()
-				// @ts-expect-error #229: not built yet
 				const exporting: Effect.Effect<unknown, unknown> = Store.Export.run(source, { to })
 				yield* exporting
 				const target = yield* memoryStore
-				// @ts-expect-error #229: not built yet
 				const importing: Effect.Effect<unknown, unknown> = Store.Import.run(target, { from: sourceOf(segments) })
 				yield* importing
 				const before = yield* Effect.provide(readAll, source)
@@ -216,14 +214,13 @@ describe("#229: export and import", () => {
 		)
 	)
 
-	it.effect.fails("#229: segments name their position ranges and end with the digest of their ids", () =>
+	it.effect("#229: segments name their position ranges and end with the digest of their ids", () =>
 		Effect.scoped(
 			Effect.gen(function* () {
 				// 40 events, 16 a segment: three segments covering 1..40.
 				const forty = yield* memoryStore
 				yield* Effect.provide(libraryHistory(40), forty)
 				const exported = collected()
-				// @ts-expect-error #229: not built yet
 				const exportForty: Effect.Effect<unknown, unknown> = Store.Export.run(forty, { to: exported.to, segmentSize: 16 })
 				yield* exportForty
 				const keys = keysInOrder(exported.segments)
@@ -238,7 +235,6 @@ describe("#229: export and import", () => {
 				const seven = yield* memoryStore
 				yield* Effect.provide(libraryHistory(7), seven)
 				const small = collected()
-				// @ts-expect-error #229: not built yet
 				const exportSeven: Effect.Effect<unknown, unknown> = Store.Export.run(seven, { to: small.to, segmentSize: 16 })
 				yield* exportSeven
 				expect(keysInOrder(small.segments).map(rangeOf)).toEqual([[1, 7]])
@@ -250,7 +246,6 @@ describe("#229: export and import", () => {
 					line.replace("Title", "Titlf")
 				)
 				const target = yield* memoryStore
-				// @ts-expect-error #229: not built yet
 				const importAltered: Effect.Effect<unknown, unknown> = Store.Import.run(target, { from: sourceOf(altered) })
 				const alteredExit = yield* Effect.exit(importAltered)
 				expect(Exit.isFailure(alteredExit)).toBe(true)
@@ -260,7 +255,6 @@ describe("#229: export and import", () => {
 				const third = keys[2]!
 				const dropped = withLine(exported.segments, third, lineOfTag("BookReturned"), () => undefined)
 				const other = yield* memoryStore
-				// @ts-expect-error #229: not built yet
 				const importDropped: Effect.Effect<unknown, unknown> = Store.Import.run(other, { from: sourceOf(dropped) })
 				const droppedExit = yield* Effect.exit(importDropped)
 				expect(Exit.isFailure(droppedExit)).toBe(true)
