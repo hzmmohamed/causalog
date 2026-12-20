@@ -4,12 +4,12 @@
  * replication stream.
  *
  * Moved here from `SyncClient.ts`, `SyncProtocol.ts` and
- * `EventStore.ts` (T16) so the store contract no longer imports the
+ * `EventStore.ts` so the store contract no longer imports the
  * sync modules, which import the store: no store entry point reaches the sync
  * client. Pure moves; every signature is as it was.
  *
  * Exported from `causalog/internal`, the kit of this repository's store and sync
- * packages: the stores implement these ports and `@causalog/sync` uses them (T44b).
+ * packages: the stores implement these ports and `@causalog/sync` uses them.
  *
  * @internal
  * @module
@@ -117,7 +117,7 @@ export class SyncPersistenceError extends S.TaggedError<SyncPersistenceError>()(
 
 /**
  * The hub refused a chain for its caller: a backlink outside the caller's
- * standing, or no authenticated caller (`Sync.hub`, SEC04).
+ * standing, or no authenticated caller (`Sync.hub`).
  */
 export class AuthorizationError extends S.TaggedError<AuthorizationError>()("AuthorizationError", {
 	reason: S.String,
@@ -128,7 +128,7 @@ export class AuthorizationError extends S.TaggedError<AuthorizationError>()("Aut
 }) {}
 
 /**
- * Admission (I05): an event of the chain has an actor backlink (`Registry.define`'s
+ * Admission: an event of the chain has an actor backlink (`Registry.define`'s
  * `actor`, read from the hub's registry) that is not the authenticated caller's
  * principal of its kind. "Who recorded it" is an authentication check, not
  * authorization's `Forbidden`: the device's events claim another author.
@@ -146,7 +146,7 @@ export class AuthorMismatch extends S.TaggedError<AuthorMismatch>()("AuthorMisma
 }) {}
 
 /**
- * Admission (I05, DR-E): an event of the chain is of a tag the hub's registry
+ * Admission (DR-E): an event of the chain is of a tag the hub's registry
  * gives authoring class `"hub"` (the default): only the hub writes it, so a
  * device's submission holding one is refused. Final.
  */
@@ -157,7 +157,7 @@ export class AuthoringClassRefused extends S.TaggedError<AuthoringClassRefused>(
 }) {}
 
 /**
- * Admission (SEC02, `threat-model.md` §4 row 19, version 7): a backlink of an
+ * Admission (`threat-model.md` §4 row 19, version 7): a backlink of an
  * event of the chain names an event the device cannot use as a parent: one
  * the hub does not hold, or one outside the author's read standing as of the
  * device's last acknowledged sync. The two are answered alike, so admission
@@ -173,7 +173,7 @@ export class ParentUnavailable extends S.TaggedError<ParentUnavailable>()("Paren
 }) {}
 
 /**
- * Admission (SEC02, version 7): an event of the chain breaks one of its tag's
+ * Admission (version 7): an event of the chain breaks one of its tag's
  * path agreements (`agree`, read from the hub's registry): two backlink paths
  * that must reach the same event reach different ones. Final.
  */
@@ -313,9 +313,9 @@ export type ChainBudgets = typeof ChainBudgetsSchema.Type
  * The hub's answer: the version the session speaks, the oldest version the hub
  * answers, the hub instance's id and the hub's clock, and (version 4) the
  * hub's alias-map version: how many history rewrites its store holds
- * (`AliasTable`, RW02). A device that holds fewer fetches the rest
+ * (`AliasTable`). A device that holds fewer fetches the rest
  * (`FetchAliases`) and applies them before it continues; (version 5) its
- * backup-safe watermark (T51); and (version 9) its chain budgets (#350).
+ * backup-safe watermark; and (version 9) its chain budgets (#350).
  */
 export const HandshakeResponseSchema = S.Struct({
 	protocolVersion: S.Number,
@@ -413,8 +413,8 @@ export const HubCommitTokenSchema = S.Struct({
 export type HubCommitToken = typeof HubCommitTokenSchema.Type
 
 /**
- * The hub's backup-safe watermark as a device records it (T51,
- * `docs/architecture/operations.md` §1): the hub instance that declared it and
+ * The hub's backup-safe watermark as a device records it
+ * (`docs/architecture/operations.md` §1): the hub instance that declared it and
  * the position (of that instance's store) every backup of it holds. A device
  * deletes a synced event only when it was acknowledged at or below it, and
  * offers again every synced event above the last one it recorded when it sees
@@ -990,8 +990,8 @@ export class SyncInbox extends Context.Service<
 >()("SyncInbox") {}
 
 /**
- * The hub's backup-safe watermark as this device last recorded it (T51,
- * `docs/architecture/operations.md` §1). Device stores provide it (memory,
+ * The hub's backup-safe watermark as this device last recorded it
+ * (`docs/architecture/operations.md` §1). Device stores provide it (memory,
  * key-value, SQLite); with it, `Prunable.deleteEvents` refuses a synced event
  * not yet below the watermark (`ABOVE_BACKUP_WATERMARK`).
  *
@@ -1081,8 +1081,8 @@ export interface DeviceRecord {
 }
 
 /**
- * The hub's ledger of devices (SEC04): per `origin`, the last position the hub
- * acknowledged to it and the registry it recorded for it (EV02). A store a
+ * The hub's ledger of devices: per `origin`, the last position the hub
+ * acknowledged to it and the registry it recorded for it. A store a
  * hub runs on keeps it beside its events (a table of its own on the SQL
  * stores, its own keys on the key-value store); every store layer that
  * provides {@link SyncInbox} provides it.
@@ -1123,7 +1123,7 @@ export class DeviceLedger extends Context.Service<
 >()("DeviceLedger") {}
 
 /**
- * An event admission quarantined (SEC02, `docs/architecture/threat-model.md`
+ * An event admission quarantined (`docs/architecture/threat-model.md`
  * §3): the event as the device pushed it, why it was held back, which device
  * pushed it and when the hub received it.
  */
@@ -1137,7 +1137,7 @@ export interface QuarantinedEvent {
 }
 
 /**
- * The hub's quarantine (SEC02): events admission held back, kept **apart from
+ * The hub's quarantine: events admission held back, kept **apart from
  * the log** (a table of its own on the SQL stores, its own records on the
  * memory and key-value stores), so no read of the log (`query`, `count`,
  * `subscribe`, `readRange`, the sync fetches) can see them. Accepting one
@@ -1162,7 +1162,7 @@ export class QuarantineStore extends Context.Service<
 /**
  * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.
  * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
- * on the key-value store keeps replication state in the same backing (T31).
+ * on the key-value store keeps replication state in the same backing.
  */
 export interface StreamStateKV {
 	readonly getString: (key: string) => Option.Option<string>

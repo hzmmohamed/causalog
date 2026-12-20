@@ -115,7 +115,7 @@ interface EventNode {
 	readonly isSynced: boolean
 	/**
 	 * The hub sequence the event was acknowledged at (its chain's hub commit
-	 * token), for the backup-safe watermark (T51); 0 once a restore kept it as
+	 * token), for the backup-safe watermark; 0 once a restore kept it as
 	 * below every watermark. Absent when no token named it.
 	 */
 	readonly hubSeq?: number | undefined
@@ -760,7 +760,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * Insert a chain of replicated events in one transaction:
 		 * `checkReplicatedChain` over the stored parents and the chain's earlier
 		 * events, then the write of every event not already held, or nothing
-		 * when one fails (SC01).
+		 * when one fails.
 		 *
 		 * Same rule as the other stores, and it matters that they agree: this is
 		 * the store the tests and training mode run on, so a version that trusted
@@ -833,7 +833,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		/** The last hub commit token a `Synced` outcome carried. */
 		const hubTokenRef = yield* TxRef.make<Option.Option<HubCommitToken>>(Option.none())
 
-		/** The hub's backup-safe watermark last recorded, with its sequence (T51). */
+		/** The hub's backup-safe watermark last recorded, with its sequence. */
 		const watermarkRef = yield* TxRef.make<
 			Option.Option<{ readonly watermark: HubWatermark; readonly seq: number }>
 		>(Option.none())

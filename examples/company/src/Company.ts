@@ -105,6 +105,14 @@ export const courierName = (actor: Actor.Value<{ readonly name: string }>): stri
 
 const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(company)
 
+/** The ids other code names by type, from the kit: the tag is completed and checked against the registry. */
+export const PackageId = Id("PackageRegistered")
+export type PackageId = typeof PackageId.Type
+export const CourierId = Id("CourierOnboarded")
+export type CourierId = typeof CourierId.Type
+export const AssignmentId = Id("PackageAssigned")
+export type AssignmentId = typeof AssignmentId.Type
+
 // ============================================================================
 // Queries: sources computed from parameters, and a fold. Four of the six folds are reducers
 // (`docs/architecture/reducers.md` §7.3): data, answered by one SQL statement on Postgres and SQLite and in
@@ -117,7 +125,7 @@ const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(company)
 /** A package's assignments, and the latest one: more than one would break `OneAssignmentPerPackage`. */
 export const CurrentAssignment = Query.make("CurrentAssignment", {
 	description: "Who a package is assigned to.",
-	params: { pkg: Id("PackageRegistered") },
+	params: { pkg: PackageId },
 	sources: { template: (p) => Filter.tag("PackageAssigned").tracesTo(p.pkg, { via: "package" }) },
 	fold: (f) =>
 		f.all({
@@ -131,7 +139,7 @@ export const CurrentAssignment = Query.make("CurrentAssignment", {
 /** A package's scans, in order. */
 export const Scans = Query.make("Scans", {
 	description: "A package's scans, in order.",
-	params: { pkg: Id("PackageRegistered") },
+	params: { pkg: PackageId },
 	sources: ({ pkg }) =>
 		Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" }),
 	fold: (f) => f.list((scan) => ({ id: scan.id, at: scan.payload.at, by: scan.payload.by })),
@@ -149,7 +157,7 @@ export type TimelineEntry =
 /** Everything that happened to a package, from its registration on: no aggregate holds it. */
 export const PackageTimeline = Query.make("PackageTimeline", {
 	description: "Everything that happened to a package.",
-	params: { pkg: Id("PackageRegistered") },
+	params: { pkg: PackageId },
 	sources: ({ pkg }) =>
 		Filter.or(
 			Filter.tag("PackageRegistered").only(pkg),

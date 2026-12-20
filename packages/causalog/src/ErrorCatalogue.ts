@@ -1,9 +1,9 @@
 /**
- * The error catalogue (ER01, `docs/architecture/operations.md` §3): every error
+ * The error catalogue (`docs/architecture/operations.md` §3): every error
  * the library can return, keyed by its tag, with its layer, whether it is an
  * expected error or a defect, whether repeating the request can succeed,
  * whether the tag is stable API, and its wire mapping (HTTP status, MCP
- * result, sync verdict). The surfaces (U01, U02) map refusals from this data.
+ * result, sync verdict). The surfaces map refusals from this data.
  *
  * `scripts/error-catalogue.ts` writes `api/errors.md` from it and fails CI when
  * an exported error class has no entry here, or an entry names no exported
@@ -35,7 +35,7 @@ export interface ErrorCatalogueEntry {
 	readonly retryable: boolean
 	/** Stable API: renaming or removing a public tag is a breaking change. */
 	readonly public: boolean
-	/** Leases and projectors leave the published entries in T43 (DR-15); sync is @causalog/sync (T44b). */
+	/** Leases and projectors are outside the published entries (DR-15); sync is @causalog/sync. */
 	readonly legacy: boolean
 	readonly http: number
 	/**

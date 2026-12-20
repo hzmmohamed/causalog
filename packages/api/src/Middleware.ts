@@ -1,12 +1,12 @@
 /**
- * Request-context middleware (U01, T33): builds, per request, the services an
+ * Request-context middleware: builds, per request, the services an
  * exposed command's `handle` reads (the `Actor` among them) from
  * what the request carries, and provides them to its handler.
  *
  * The middleware is a plain function of the request (its procedure, headers
  * and payload) to an Effect `Context`; a host supplies it (the serverless
  * function and Worker adapters come with the Alchemy package). It refuses a
- * request only for authentication (I03): `Unauthenticated` (401) or
+ * request only for authentication: `Unauthenticated` (401) or
  * `AuthenticationUnavailable` (503), which every procedure declares. A failure
  * of access is `access` (later), and a defect in it reaches the caller as a
  * defect with no detail (500), its cause logged on the server.
@@ -22,9 +22,9 @@
  *       })))
  *     }
  *
- * The context holds the library's `Actor` value (I02), with the application's
+ * The context holds the library's `Actor` value, with the application's
  * type as its `app` field. {@link authenticated} builds that context from the
- * `Authentication` port (I03), which is what `Api.withAuthentication` does.
+ * `Authentication` port, which is what `Api.withAuthentication` does.
  *
  *     const served = Api.withRequestContext(LibraryApi, fromHeader)
  *
@@ -107,7 +107,7 @@ export interface AuthenticatedOptions<App> {
 }
 
 /**
- * The request context of the `Authentication` port (I03): the request's
+ * The request context of the `Authentication` port: the request's
  * credential (from its headers) authenticated by the provider in the
  * environment, and the `Actor` built from it. No credential is
  * `Unauthenticated` (or the anonymous actor, with `anonymous: true`); a

@@ -1,5 +1,5 @@
 /**
- * The opt-in ancestor walk (T29's second half). A read returns a plain
+ * The opt-in ancestor walk. A read returns a plain
  * {@link StoredEvent}; {@link withAncestors} adds `backlinks`, a lazy typed
  * walk over its parents (`backlinks.x.fetch`, `.id`, `.backlinks`, and
  * `narrow` / `match` on a union parent). It is the only part of an event that

@@ -8,7 +8,7 @@
  * unreadable-event log (`Undecodable`). The SQL test harness (P0.6) is
  * the subpath `causalog/projector/testing`.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

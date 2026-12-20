@@ -102,14 +102,14 @@ import {
  * What a hub judges its devices by (`Sync.hub`): `admit`, the application's
  * write relations and standing, judged as of the device's last acknowledged
  * position, and `receive`, what a device may receive. Both take the caller's
- * `Actor` as the authentication middleware provides it (I03), with the
+ * `Actor` as the authentication middleware provides it, with the
  * application's type `App` as its `app`.
  */
 export interface HubOptions<App = unknown> {
 	readonly admit: Admission<Actor.Value<App>>
 	readonly receive: Receive<Actor.Value<App>>
 	/**
-	 * The hub's backup-safe watermark (T51, `docs/architecture/operations.md`
+	 * The hub's backup-safe watermark (`docs/architecture/operations.md`
 	 * §1): given the hub store's head, a position at or below it that every
 	 * backup of the store holds (at least the point-in-time-recovery window
 	 * behind the head). Devices delete synced events only below it. Required:
@@ -120,7 +120,7 @@ export interface HubOptions<App = unknown> {
 	readonly backupSafe: BackupSafe
 	/**
 	 * How far ahead of the hub's clock an event's claimed time (`occurredAt`)
-	 * may be before admission quarantines it (`ClockAhead`, TM02,
+	 * may be before admission quarantines it (`ClockAhead`,
 	 * `docs/architecture/threat-model.md` §5); `false` turns the check off.
 	 * Default 5 minutes. A quarantined event is released into the log once the
 	 * hub's clock passes its claimed time ({@link ClockAheadOption}).
@@ -190,7 +190,7 @@ export interface TrustedHubOptions {
 }
 
 /**
- * The hub's identity and backup-safe watermark (T51): the hub store's
+ * The hub's identity and backup-safe watermark: the hub store's
  * instance id (a restore changes it) and the watermark, an instance-less
  * position of that store at or below its head.
  */
@@ -223,7 +223,7 @@ interface DependencyGraph {
 // ============================================================================
 
 /**
- * A chain the hub judged per event and settled (SEC02): its admitted events
+ * A chain the hub judged per event and settled: its admitted events
  * stored (or already held: storing is idempotent per event), its quarantined
  * ones held in the quarantine, its refused ones neither.
  */
@@ -252,7 +252,7 @@ export interface ChainOutcome {
 export interface SyncServerService {
 	/**
 	 * Process one chain: validates it, admits its authors (each event's tag of
-	 * authoring class `"device"`, each actor backlink the caller's: I05) and
+	 * authoring class `"device"`, each actor backlink the caller's) and
 	 * its external backlinks, stores its events. A chain whose events are all held already is admitted again
 	 * (storing is idempotent per event).
 	 */
@@ -276,7 +276,7 @@ export interface SyncServerService {
 	) => Effect.Effect<ReadonlyArray<ChainOutcome>>
 
 	/**
-	 * The first of admission's budgets (SEC02, DR-22) the submission is over,
+	 * The first of admission's budgets (DR-22) the submission is over,
 	 * if any, before any of its events is judged: events a chain, depth
 	 * inside a chain, then events waiting on a missing parent (`Admission`'s
 	 * `Budgets`; the hub's, or DR-22's defaults). The RPC refuses such a
@@ -300,14 +300,14 @@ export interface SyncServerService {
 	readonly holdsAll: (eventIds: ReadonlyArray<string>) => Effect.Effect<boolean>
 
 	/**
-	 * Keeps the registry a device presented in its handshake (EV02). Nothing
+	 * Keeps the registry a device presented in its handshake. Nothing
 	 * judges the device by it until its next acknowledged sync records it,
 	 * and only if it moves forward (`docs/architecture/evolution.md` §2).
 	 */
 	readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, PersistedStorageError>
 
 	/**
-	 * The hub store's instance id and its backup-safe watermark now (T51), as
+	 * The hub store's instance id and its backup-safe watermark now, as
 	 * the handshake and every `SubmitBatch` answer declare them (protocol
 	 * version 4).
 	 */
@@ -333,7 +333,7 @@ export interface SyncServerService {
 		caller?: Caller
 	) => Effect.Effect<FetchByFilterResult, PersistedStorageError>
 
-	/** The hub's alias-map version: how many history rewrites its store holds (`AliasTable`, RW02). */
+	/** The hub's alias-map version: how many history rewrites its store holds (`AliasTable`). */
 	readonly aliasVersion: Effect.Effect<number, PersistedStorageError>
 
 	/**
@@ -472,7 +472,7 @@ const canonicalRefusal = (event: Parameters<typeof checkCanonical>[0]): PayloadN
 }
 
 /**
- * The most events the hub stores in one store transaction (SC01): the device's
+ * The most events the hub stores in one store transaction: the device's
  * `maxEventsPerBatch` default. The store holds its append lock for the whole
  * transaction, so a chain longer than this (a device sends its first chain
  * whole whatever its size) is stored in slices of this many, each whole or
@@ -940,7 +940,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			})
 
 	/**
-	 * `ClockAhead` (TM02, `docs/architecture/threat-model.md` §5), run by
+	 * `ClockAhead` (`docs/architecture/threat-model.md` §5), run by
 	 * `judge` on every event its checks admitted: an event claimed more than
 	 * the window ahead of the hub's clock is quarantined, never refused (unless
 	 * the log holds it already: accepted early by a hub command), and so is one
@@ -999,7 +999,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * idempotent.
 	 *
 	 * Ancestor closures are derived by the store (`insertReplicatedEvents`),
-	 * never here. The admitted events go to the store in one call (SC01): one
+	 * never here. The admitted events go to the store in one call: one
 	 * transaction, in chain order; a chain is topologically sorted by contract
 	 * and an admitted event's parents are all admitted (a follower of a parent
 	 * not admitted is not), so the store resolves them inside the batch. A
@@ -1154,7 +1154,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * ones held, and the result names each event's verdict.
 	 */
 	/**
-	 * Admission's authorship checks (I05), per event, from the hub's registry: a
+	 * Admission's authorship checks, per event, from the hub's registry: a
 	 * tag of authoring class `"hub"` (the default) is refused
 	 * (`AuthoringClassRefused`), and an actor backlink that is not the caller's
 	 * principal of its kind (`AuthorMismatch`). A tag the hub does not know is
@@ -1881,7 +1881,7 @@ export const layer = <App = unknown>(options: HubOptions<App>): Layer.Layer<Sync
 /**
  * The {@link SyncServer} of a trusted hub (as {@link SyncServerLive}: it
  * admits by structure only and serves every event to every caller) that
- * declares its backup-safe watermark by `options.backupSafe` (T51).
+ * declares its backup-safe watermark by `options.backupSafe`.
  */
 export const layerTrusted = (options: TrustedHubOptions): Layer.Layer<SyncServer, never, HubStore> =>
 	Layer.effect(SyncServer, make(options))

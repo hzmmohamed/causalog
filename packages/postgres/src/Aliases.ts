@@ -1,5 +1,5 @@
 /**
- * The Postgres store's alias table (`AliasTable`, RW02): the `<table>_aliases`
+ * The Postgres store's alias table (`AliasTable`): the `<table>_aliases`
  * side table (layout 7), one row per id a rewrite changed, and one
  * `rewrite:<n>` row per rewrite in the layout record (`<table>_schema_meta`).
  */

@@ -1,6 +1,6 @@
 /**
- * The SQLite store's ledger of devices (`DeviceLedger`, SEC04): the
- * `<table>_devices` side table, one row per `origin`, created by layout 7, with the registry columns of layout 8 (EV02).
+ * The SQLite store's ledger of devices (`DeviceLedger`): the
+ * `<table>_devices` side table, one row per `origin`, created by layout 7, with the registry columns of layout 8.
  */
 import { PersistedStorageError } from "causalog"
 import { Position } from "causalog/store"
@@ -22,7 +22,7 @@ export const devicesTableDdl = (devicesTable: string, quote: (name: string) => s
 		acknowledged_at INTEGER NOT NULL
 	)`
 
-/** The columns layout 8 adds to the ledger's table (EV02): the recorded revisions, when they were seen, the presented registry. */
+/** The columns layout 8 adds to the ledger's table: the recorded revisions, when they were seen, the presented registry. */
 export const devicesRegistryColumns = ["revisions TEXT", "seen_at INTEGER", "presented TEXT"] as const
 
 interface DeviceRow {

@@ -269,7 +269,7 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 
 	/**
 	 * The store's layout: the version of its stored structure after its
-	 * numbered migration steps, and its id format version (MG01). A store
+	 * numbered migration steps, and its id format version. A store
 	 * refuses to open a layout newer than its code (`StoreLayoutTooNew`).
 	 */
 	readonly layout: StoreLayout

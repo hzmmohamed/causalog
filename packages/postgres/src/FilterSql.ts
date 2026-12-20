@@ -1,5 +1,5 @@
 /**
- * The Postgres filter compiler (T23): one WHERE clause for a filter
+ * The Postgres filter compiler: one WHERE clause for a filter
  * expression, used by `query`, `count`, the conflict check and
  * `captureContext`, so a read and the check of what it read select the same
  * events. It follows the reference semantics of `filterMatcher` (contract

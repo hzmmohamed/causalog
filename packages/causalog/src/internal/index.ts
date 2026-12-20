@@ -1,14 +1,14 @@
 /**
  * The store kit: what the store packages (`@causalog/postgres`, `@causalog/sqlite`, `@causalog/kv`) need
- * from the core beyond its root and `./store` entries (T44a), what @causalog/testing's conformance
- * suite and laws need besides (T47), and the command and query plumbing the Api package and the testing
- * package read (the type helpers over a model's commands, the query registry, the error catalogue; AE10).
+ * from the core beyond its root and `./store` entries, what @causalog/testing's conformance
+ * suite and laws need besides, and the command and query plumbing the Api package and the testing
+ * package read (the type helpers over a model's commands, the query registry, the error catalogue).
  * Not public API: no semver promise covers this entry, it may change in any release, and only the store
  * packages, the Api package and the testing package of this repository import it.
  *
  * It exports no symbol another entry exports (one entry per symbol). The sync ports (`SyncPorts.ts`: the
  * `Hub` port, the sync queue, inbox and status, the wire schemas they name) are here as values: the stores
- * implement them and `@causalog/sync` (T44b) uses them. The sync client, hub and protocol are that package's.
+ * implement them and `@causalog/sync` uses them. The sync client, hub and protocol are that package's.
  *
  * @internal
  */

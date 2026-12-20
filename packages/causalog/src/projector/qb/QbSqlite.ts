@@ -1,7 +1,7 @@
 /**
- * An effect-qb projector table rendered for SQLite (QL06), from the same
+ * An effect-qb projector table rendered for SQLite, from the same
  * declaration the Postgres path reads. The emitter has no SQLite path yet
- * (C10a owns the SQLite projection target, with its own answer for
+ * (the SQLite projection target is later work, with its own answer for
  * tombstones and the row view), so this renders the two statements a
  * last-writer-wins table needs, through effect-qb's SQLite renderer, and the
  * tests run them on SQLite as statements:

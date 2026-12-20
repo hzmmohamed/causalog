@@ -1,5 +1,5 @@
 /**
- * The Postgres store's quarantine (`QuarantineStore`, SEC02): the
+ * The Postgres store's quarantine (`QuarantineStore`): the
  * `<table>_quarantine` side table, one row per held event, created by
  * layout 8. A held event is not in the events table, so no read of the log
  * can see it.

@@ -1,9 +1,9 @@
 /**
- * Store laws over generated histories (V03): idempotence, order and missing
+ * Store laws over generated histories: idempotence, order and missing
  * parent (part 1); filter algebra, SQL agreement, conformance and convergence
  * (part 2); positions and evolution (part 3).
  *
- * Each law takes a history plan (`History`, V01), the registry and a store
+ * Each law takes a history plan (`History`), the registry and a store
  * Layer, and runs against fresh stores built from that Layer, so the same
  * laws run on memory, SQLite and Postgres today and on a deployed substrate
  * later (the Alchemy amendment: `GraphTest.conformance`). The Layer is built
@@ -30,7 +30,7 @@
  *   ancestor closure; and a store whose registry lacks one of its tags keeps
  *   every event, those of the unknown tag encoded (`evolution.md` §2 rule 2).
  * - {@link pruning}: deleting any set the store accepts never turns a refused
- *   check into an allowed one (T50: a negating event is not deleted while
+ *   check into an allowed one (a negating event is not deleted while
  *   what it negates stays).
  *
  * A law fails with {@link StoreLawViolation}, which names the law, the order
@@ -547,7 +547,7 @@ const routesFrom = (registry: SealedEventRegistry, tag: string, depth = 4) => {
 const SAFE_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 /**
- * One random leaf, drawn so that it hits real data (the PR57 default): its tag
+ * One random leaf, drawn so that it hits real data: its tag
  * mostly one the history holds; a payload comparison against a value an event
  * of that tag holds; a window bounded by events' times; ids among the tag's
  * events; lineage through the registry's backlink paths to an ancestor some
@@ -804,7 +804,7 @@ export interface ConvergenceOptions {
 
 /**
  * Two replicas converge (through `insertReplicatedEvent`; the sync-path
- * variant is V11): the plan's events are split into two random halves; each
+ * variant is in `SyncLaws`): the plan's events are split into two random halves; each
  * replica, on a fresh store, takes the events in its own linear extension of
  * the plan (`Orders.sample`), appending its half (one event per append) and
  * receiving the other half with `insertReplicatedEvent`, as a peer sends it.
@@ -1301,7 +1301,7 @@ export interface PruningCoverage {
 }
 
 /**
- * Deleting never allows what was refused (T50): the plan's events are
+ * Deleting never allows what was refused: the plan's events are
  * received on a fresh store (`insertReplicatedEvent`, so none is pending),
  * then deletions are tried one after another, each a set drawn from the
  * events still held: one event, with or without its parents, with or without

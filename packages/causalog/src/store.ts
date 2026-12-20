@@ -1,5 +1,5 @@
 /**
- * `causalog/store`: the store contract (DR-71, AE10), for the store
+ * `causalog/store`: the store contract (DR-71), for the store
  * packages and for code that appends or reads directly. The reader and writer
  * services and their shape, positions and capabilities, the draft event chain,
  * filters as data and their reference matcher, hashing and event ids on the

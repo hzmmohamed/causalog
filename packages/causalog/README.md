@@ -27,6 +27,11 @@ library.
 npm install causalog effect
 ```
 
+**Coding agents:** the package ships [`AGENTS.md`](./AGENTS.md) (`node_modules/causalog/AGENTS.md` once
+installed): the entry points, the rules of the API, a complete model, and the mistakes it prevents. Read it
+before writing code against causalog. The docs site is also at
+[`llms.txt`](https://hzmmohamed.github.io/causalog/llms.txt), with every page as Markdown.
+
 In short: events are declared once, grouped by domain; a command checks a
 requirement and appends; a query answers from the DAG.
 

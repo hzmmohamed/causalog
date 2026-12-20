@@ -25,9 +25,16 @@ describe("serve", () => {
 		const mary = (await post("/commands/MemberRegistered", { name: "Mary" })).body.ids.memberRegistered
 		const ali = (await post("/commands/MemberRegistered", { name: "Ali" })).body.ids.memberRegistered
 
+		// #region http
 		const loaned = await post("/commands/LoanBook", { book, member: mary, day: "2026-12-14" })
-		expect(loaned.status).toBe(200)
+		// 200 { "ids": { "loan": "bciq…" }, "appended": ["bciq…"], "position": "…", … }
 		const refused = await post("/commands/LoanBook", { book, member: ali, day: "2026-12-14" })
+		// 409 { "_tag": "RequirementFailed", "requirementName": "BookIsAvailable",
+		//       "errorTypeName": "BookAlreadyLoaned", "message": "This book is on loan.", … }
+		const loans = await post("/queries/LoansOfMember", { member: mary })
+		// 200 { "value": [{ "loan": "bciq…", "book": "bciq…" }], "frontier": "…" }
+		// #endregion http
+		expect(loaned.status).toBe(200)
 		expect(refused.status).toBe(409)
 		expect(refused.body).toMatchObject({
 			_tag: "RequirementFailed",
@@ -35,8 +42,6 @@ describe("serve", () => {
 			errorTypeName: "BookAlreadyLoaned",
 			message: "This book is on loan.",
 		})
-
-		const loans = await post("/queries/LoansOfMember", { member: mary })
 		expect(loans.body.value).toEqual([{ loan: loaned.body.ids.loan, book }])
 	})
 

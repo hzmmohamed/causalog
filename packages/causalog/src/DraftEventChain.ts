@@ -477,30 +477,23 @@ type EventOrFn<
  *
  * @example
  * ```typescript
- * // Chain that requires a project to exist
- * const createZone = DraftEventChain.create(registry)
- *   .add("zone", (ctx) => ({
- *     tag: "ZoneCreated",
- *     payload: { name: "Zone A" },
- *     backlinks: {
- *       project: ctx.input("project", "ProjectCreated"),
- *       createdBy: userId
- *     }
+ * // A loan of `book` to a member that another chain provides: an input slot
+ * const lend = DraftEventChain.create(library)
+ *   .add("loan", (ctx) => ({
+ *     tag: "BookLoaned",
+ *     payload: { day: "2026-12-14" },
+ *     backlinks: { book, member: ctx.input("member", "MemberRegistered") },
  *   }))
  *
- * // Chain that creates the project
- * const createProject = DraftEventChain.create(registry)
- *   .add("project", {
- *     tag: "ProjectCreated",
- *     payload: { name: "Project 1" },
- *     backlinks: { organization: orgId, createdBy: userId }
- *   })
+ * // A chain that registers the member
+ * const register = DraftEventChain.create(library)
+ *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
  *
- * // Compose: createProject satisfies createZone's "project" requirement
- * const fullChain = createProject.compose(createZone, { project: "project" })
+ * // Compose: `register` fills `lend`'s "member" slot
+ * const chain = register.compose(lend, { member: "member" })
  *
- * // Now fullChain has no required inputs and can be appended
- * const result = yield* store.append(fullChain)
+ * // No slot is left: a command's handler returns it, or a store appends it
+ * const result = yield* store.append(chain)
  * ```
  */
 export class DraftEventChain<

@@ -1,5 +1,5 @@
 /**
- * A command as one definition object (AE05, DR-68): its fields read as a
+ * A command as one definition object (DR-68): its fields read as a
  * sentence, and it builds the same {@link CommandDefinition} the pipeline
  * runs (decode, capture a context, check requirements, run the handler,
  * append, retry). Made from a kit, `Model.kit(registry).Command.make`:
@@ -28,7 +28,7 @@
  * out does not compile.
  *
  * A command that only records a fact is derived from the event's tag
- * (AE06, DR-67), `Command.record(tag, { offline, description?, requires? })`:
+ * (DR-67), `Command.record(tag, { offline, description?, requires? })`:
  *
  *     export const CourierOnboarded = Command.record("CourierOnboarded", { offline: true })
  *
@@ -186,7 +186,7 @@ export interface Definition<
 	readonly description: string
 	/**
 	 * Required: whether the command may be decided on a replica that cannot
-	 * reach the others (V07). The under-merge check (`laws/Replicas.ts`)
+	 * reach the others. The under-merge check (`laws/Replicas.ts`)
 	 * reads it.
 	 */
 	readonly offline: boolean

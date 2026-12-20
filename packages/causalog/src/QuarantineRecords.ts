@@ -1,5 +1,5 @@
 /**
- * The hub's quarantine (`QuarantineStore`, SEC02) over a store's own
+ * The hub's quarantine (`QuarantineStore`) over a store's own
  * records: one JSON record per held event id, read, written, removed and
  * listed through the four functions a store gives. The memory store keeps
  * them in a map, the key-value store under its own keys; the SQL stores keep

@@ -1,5 +1,5 @@
 /**
- * Registry skew at the hub (EV02, `docs/architecture/evolution.md` §2 rules 1
+ * Registry skew at the hub (`docs/architecture/evolution.md` §2 rules 1
  * and 4): what a device's **recorded** registry knows, judged from the
  * registry builds the hub knows (its own and the published ones), never from
  * what the device claims now.

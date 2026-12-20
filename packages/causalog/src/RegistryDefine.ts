@@ -34,35 +34,60 @@ export type OneFactPer = "content" | "content-per-run" | "occurrence" | Readonly
 export type BacklinkDefinition = string | ReadonlyArray<string> | OptionalBacklink<string>
 
 /**
- * One event, as written inside its domain.
+ * One event, as written inside its domain: `payload` and `oneFactPer` are required, the rest optional.
  *
- *   payload      REQUIRED  the fields (plain `Schema` fields; `{}` for none); `define` makes the struct
- *   oneFactPer   REQUIRED  what makes two recordings one fact (the spec's identity mode):
- *                            ["field", "backlink", …]   those payload fields and backlinks (a natural key)
- *                            "occurrence"               never: each recording is its own event
- *                            "content"                  the whole content; only with an `actor`
- *                            "content-per-run"          as "content", for a tag with a personal field; only
- *                                                       with an `actor`
- *   backlinks    optional  default: none (a root event); a tag, a list of tags (a union) or `optional(…)`
- *   actor        optional  default: none; the backlinks that name who did it, filled by the command pipeline
- *                          from the running actor's principal: a list of keys (each filled from the
- *                          actor's `account`), or `{ key: "account" | "person" | "device" | "service" }`;
- *                          at most one per principal kind
- *   authoring    optional  default: "hub"; who may author the tag: "device" (a device may submit it to the
- *                          hub) or "hub" (only the hub writes it; a device's submission holding one is
- *                          refused with `AuthoringClassRefused`), or `{ device: { relation, at } }`: a
- *                          "device" tag whose events the hub admits only when the write relation named
- *                          `relation` (a key of `Admission.make`'s `relations`) holds for the author at
- *                          the event its backlink `at` points to, as of the device's last acknowledged
- *                          sync (otherwise quarantined)
- *   description  optional  default: the tag
+ * ```ts
+ * BookLoaned: {
+ *   payload: { day: S.String },
+ *   backlinks: { book: "BookAdded", member: "MemberRegistered" },
+ *   oneFactPer: ["book", "member", "day"],
+ *   description: "a book's loan to a member",
+ * }
+ * ```
  */
 export interface EventDefinition {
+	/**
+	 * The event's fields, as plain `Schema` fields (`{ title: S.String }`; `{}` for none); `define` makes the
+	 * struct. A field and a backlink may not share a name.
+	 */
 	readonly payload: { readonly [field: string]: SchemaNoContext }
+	/**
+	 * What makes two recordings one fact (the event id spec's identity mode). The general form is a key: the
+	 * payload fields and backlinks whose values make the fact (`["isbn"]`, `["book", "member", "day"]`). The
+	 * other forms:
+	 *
+	 * - `"occurrence"`: never one fact; each recording is its own event.
+	 * - `"content"`: the whole content; only with an `actor`.
+	 * - `"content-per-run"`: as `"content"`, for a tag with a personal field; only with an `actor`.
+	 */
 	readonly oneFactPer: OneFactPer
+	/**
+	 * The events this one depends on, by name (default: none, a root event). The general form is
+	 * `Registry.optional([...tags])`; the short forms are one tag (`"BookAdded"`, required) and a list of tags (a
+	 * required union, `["BookAdded", "MagazineAdded"]`). A backlink to a tag no domain defines does not compile;
+	 * a cycle is refused when `define` runs.
+	 */
 	readonly backlinks?: { readonly [key: string]: BacklinkDefinition }
+	/**
+	 * The backlinks that name who did it, filled by the command pipeline from the running actor's principal
+	 * (default: none). The general form names each key's principal kind,
+	 * `{ openedBy: "account", onBehalfOf: "person" }`; a list of keys (`["openedBy"]`) fills each from the
+	 * actor's `account`. At most one key per principal kind; each must be one of `backlinks`.
+	 */
 	readonly actor?: ActorDefinition
+	/**
+	 * Who may author the tag (default `"hub"`: only the hub writes it, and a device's submission holding one is
+	 * refused with `AuthoringClassRefused`). `"device"`: a device may submit it to the hub. The general form,
+	 * `{ device: { relation, at } }`, is a `"device"` tag whose events the hub admits only when the write
+	 * relation named `relation` (a key of `Admission.make`'s `relations`) holds for the author at the event its
+	 * backlink `at` points to, as of the device's last acknowledged sync (otherwise quarantined).
+	 */
 	readonly authoring?: AuthoringOption
+	/**
+	 * A lower-case noun phrase with no full stop (`"a book's addition to the catalogue"`; default: the tag).
+	 * `Command.record` builds its command's sentence from it ("Records a book's addition to the catalogue."),
+	 * and the Api's documents show it.
+	 */
 	readonly description?: string
 }
 
@@ -290,9 +315,10 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  * `"content"` (the type cannot see personal fields), and two actor backlinks
  * filled from the same principal kind.
  *
- * The result is a sealed registry: it has no `.add` and no `.seal()`; evolution
- * (`revisePayload`, `addBacklink`, `deprecate`) and path agreements
- * (`agree`) are methods on it ({@link DefinedRegistry}).
+ * The result is the registry every store, chain, filter and kit takes; its
+ * evolution (`revisePayload`, `addBacklink`, `deprecate`) and path agreements
+ * (`agree`) are methods on it ({@link DefinedRegistry}), each returning a new
+ * registry.
  */
 export const define = <const D extends DomainsDefinition>(domains: D & Checked<D>): DefinedRegistry<EventsOf<D>> => {
 	const all = new Map<string, EventDefinition & { readonly domain: string }>()

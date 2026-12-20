@@ -28,9 +28,9 @@ describe("events", () => {
 		const title = await Effect.runPromise(
 			Effect.gen(function* () {
 				const { ids } = yield* Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" })
-				const store = yield* EventStore
-				const event = yield* store.getById(ids.bookAdded)
-				return (event.payload as { readonly title: string }).title
+				const store = yield* EventStore.for(library)
+				const event = yield* store.getById(ids.bookAdded, "BookAdded")
+				return event.payload.title
 			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 		)
 		expect(title).toBe("Seeing Like a State")

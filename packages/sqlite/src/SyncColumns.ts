@@ -60,7 +60,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	/**
 	 * Insert a chain of replicated events in one transaction, deriving each
 	 * one's ancestor closure from its parents (earlier events of the chain
-	 * or stored ones) rather than accepting the sender's (SC01).
+	 * or stored ones) rather than accepting the sender's.
 	 *
 	 * Reachability is what scopes are built on, so a store that restated a
 	 * remote's claim about it would let a peer place an event in scopes it

@@ -1,5 +1,5 @@
 /**
- * The canonical form, version 1 (ID02, `docs/spec/event-id.md` §2, §3, §6), the
+ * The canonical form, version 1 (`docs/spec/event-id.md` §2, §3, §6), the
  * same on every store: an append NFC-normalises its payload strings and refuses
  * U+0000 and lone surrogates; it records the payload revision as `rev`, outside
  * the id; a replicated insert refuses a non-canonical event with

@@ -1,5 +1,5 @@
 /**
- * The `Api` as plain HTTP with an OpenAPI document (U02, first half): one
+ * The `Api` as plain HTTP with an OpenAPI document: one
  * endpoint per exposed command and query on Effect's `HttpApi`, and
  * `/openapi.json` generated from it, for scripts and tools that speak HTTP
  * rather than Effect RPC.
@@ -17,7 +17,7 @@
  * - `/queries/{name}`: the query's encoded parameters as the body; answers
  *   `{ value, frontier }`.
  * - `GET /queries/{name}/watch?params=<JSON>&after=<position>&from=<position>`
- *   (U03): Server-Sent Events (`text/event-stream`), one `message` event per
+ *   Server-Sent Events (`text/event-stream`), one `message` event per
  *   answer as it changes (`Queries.watch`), its data `{ value, frontier }` as
  *   JSON and its `id:` the frontier. `params` is the query's encoded
  *   parameters as JSON (absent: `{}`); `after` is a commit token's position
@@ -27,7 +27,7 @@
  *   (`effect/http-api/stream/failure`, its data the tagged error).
  * - `GET /openapi.json`: the document (`openApi`).
  *
- * A failure answers with the error catalogue's status (ER01, DR-10) and the
+ * A failure answers with the error catalogue's status (DR-10) and the
  * error as tagged JSON (`{ "_tag": "RequirementFailed", ... }`): a refusal
  * 409, an input or body that does not decode `InvalidInput` 400, a storage
  * failure 503. A defect answers 500 with no detail; its cause is logged on
@@ -37,12 +37,12 @@
  * `Command.make(name, { description, … })`, which sets it as the input
  * schema's `description` annotation) is its operation's description in the
  * document; a query's is followed by its sources and fold printed as
- * Cypher/GQL (`Query.describe`, QL07).
+ * Cypher/GQL (`Query.describe`).
  *
  * The request-context middleware of the `Api` (`Api.withRequestContext`,
  * `Api.withAuthentication`) runs for every endpoint, with the request's HTTP
  * headers. Its refusals answer as the others do: `Unauthenticated` 401,
- * `AuthenticationUnavailable` 503 (I03). On a watch it runs when the stream
+ * `AuthenticationUnavailable` 503. On a watch it runs when the stream
  * starts, so a refusal there is the stream's last event.
  *
  * @module

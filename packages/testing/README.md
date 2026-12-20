@@ -2,6 +2,13 @@
 
 What a store needs to prove itself, and what an application's tests can reuse:
 
+```sh
+npm install -D @causalog/testing vitest @effect/vitest
+```
+
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
+
 - **The conformance suite**, `runConformance`: every contract case of the store contract, run on one store
   from its layer. A case that needs a capability the store lacks is skipped, visibly; which ones is fixed
   by the layer's type.
@@ -41,14 +48,15 @@ it checks a lock file).
 
 ## Running the suite against a new store
 
-```ts
+```ts example
+// test/conformance.test.ts
 import { describe } from "@effect/vitest"
 import { everyCapability, runConformance, runDifferential } from "@causalog/testing"
-import { MyStoreLayer } from "my-causalog-store"
+import { Memory } from "causalog/memory"
 import type { SealedEventRegistry } from "causalog/store"
 
-// An empty store of `registry` every time the layer is built.
-const layer = (registry: SealedEventRegistry) => MyStoreLayer(registry)
+// An empty store of `registry` every time the layer is built: here the memory store, in a store package its own.
+const layer = (registry: SealedEventRegistry) => Memory.layer(registry)
 
 runConformance("my store", layer, everyCapability)
 describe("my store: differential", () => runDifferential("my store", layer))

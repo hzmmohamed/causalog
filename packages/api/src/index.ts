@@ -1,13 +1,13 @@
 /**
- * @causalog/api: the exposed surface of a model (U01). `Api.make`
+ * @causalog/api: the exposed surface of a model. `Api.make`
  * names the commands and queries a client may reach; the `Api` carries their
  * RPC group and handlers, served over HTTP by `Api.layerHttp` or one `fetch`
  * from `Api.toWebHandler`. `Api.withRequestContext` builds the services the
- * commands `.uses` (the `Actor`) per request; `Api.clientHttp` and
+ * commands' handlers read (the `Actor`) per request; `Api.clientHttp` and
  * `Api.clientInProcess` are its typed clients. `Http.toHttpApi` serves the
  * same `Api` as plain HTTP endpoints with an OpenAPI document;
- * `Ai.toToolkit` and `Ai.toMcp` give it to agents as tools, over MCP (U02).
- * Each exposed query is also watched (U03): a `<name>.watch` RPC stream and
+ * `Ai.toToolkit` and `Ai.toMcp` give it to agents as tools, over MCP.
+ * Each exposed query is also watched: a `<name>.watch` RPC stream and
  * Server-Sent Events at `GET /queries/<name>/watch`.
  *
  * @module

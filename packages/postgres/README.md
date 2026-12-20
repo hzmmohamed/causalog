@@ -7,6 +7,27 @@ The Postgres store of [causalog](../causalog#readme): the store, reader and writ
 npm install causalog @causalog/postgres effect @effect/sql-pg pg
 ```
 
+```ts example
+import { PgClient } from "@effect/sql-pg"
+import { Config, Layer, Schema as S } from "effect"
+import { Registry } from "causalog"
+import { Postgres } from "@causalog/postgres"
+
+const registry = Registry.define({
+	Shipping: {
+		PackageScanned: { payload: { hub: S.String }, oneFactPer: ["hub"] },
+	},
+})
+
+/** The store over Postgres, its connection from `DATABASE_URL`. */
+export const Store = Postgres.layer(registry, { tableName: "shipping_events" }).pipe(
+	Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+)
+```
+
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
+
 `Postgres.layer` and its options are the entry's API (`api/causalog-postgres.api.md`). Tested
 against Postgres 16 and 17. Peers: `causalog`, `effect` and `@effect/sql-pg` at `^4.2.1`, `pg`.
 

@@ -79,7 +79,8 @@ The folder must be new or empty, and the project is named after it. The template
 
 ## A first program
 
-A registry with no events yet, and a memory store over it:
+A registry with no events yet, and a memory store over it. `yield* EventStore.for(registry)` gives the store
+typed by the registry, so its reads know the registry's tags (a bare `yield* EventStore` is the untyped store):
 
 <<< @/../examples/getting-started/src/first.ts
 

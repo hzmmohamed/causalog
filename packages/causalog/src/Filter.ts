@@ -4,7 +4,7 @@
  * (tag, window, ids, predicate, lineage); `filterMatcher` is the reference
  * semantics. There is no `not` (DR-01).
  *
- * A leaf reads as a sentence (AE03): the tag, then what narrows it.
+ * A leaf reads as a sentence: the tag, then what narrows it.
  *
  *     Filter.or(
  *       Filter.tag("TaskAssigned").tracesTo(project, { via: "task.project" }),

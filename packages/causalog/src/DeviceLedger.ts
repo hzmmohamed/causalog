@@ -1,5 +1,5 @@
 /**
- * The hub's ledger of devices (`DeviceLedger`, SEC04, EV02) over a store's own
+ * The hub's ledger of devices (`DeviceLedger`) over a store's own
  * records: one JSON record per `origin`, read, written and listed through the
  * functions a store gives. The memory store keeps them in a map, the
  * key-value store under its own keys; the SQL stores keep a table instead.

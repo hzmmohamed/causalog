@@ -81,9 +81,9 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 /**
  * A requirement, as written: a condition a command's input must meet against
  * the store before the command appends. Defined once, against the registry whose tags its filters name: from a
- * query and a condition on its answer (`Requirement.make(…, { over, holds })`,
- * Q04), or from filters and a validation (the builder). A command
- * of another registry may list it in `requires` (R04): at run time it is filters and
+ * query and a condition on its answer (`Requirement.make(…, { over, holds })`),
+ * or from filters and a validation (the builder). A command
+ * of another registry may list it in `requires`: at run time it is filters and
  * a function evaluated by the one store.
  */
 export interface RequirementDescription<
@@ -96,7 +96,7 @@ export interface RequirementDescription<
 	readonly metadata: Metadata
 	readonly inputSchema: S.Top
 	/**
-	 * The query the requirement is a condition on (Q04, `queries.md` §5): its
+	 * The query the requirement is a condition on (`queries.md` §5): its
 	 * input is the query's parameters and its one read is the query's sources.
 	 * Absent for a requirement built with `.filters()` or none (a payload check).
 	 */
@@ -128,7 +128,7 @@ export interface RequirementDescription<
  * command's input maps to the requirement's. `Command.make` makes one per
  * requirement its `requires` lists. Allows static
  * introspection. `EReg` is the requirement's registry, which need not be
- * the command's (R04).
+ * the command's.
  */
 export interface BoundRequirement<
 	Payload,

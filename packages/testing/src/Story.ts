@@ -1,5 +1,5 @@
 /**
- * A minimal story (V08, second half): **given** a chain, **when** a command,
+ * A minimal story: **given** a chain, **when** a command,
  * **then** the events it appends or its refusal, on a fresh memory store,
  * strict about what is not asserted. A counterexample of `Verify.model` is
  * printed as one ({@link fromCounterexample}), to paste into a test.

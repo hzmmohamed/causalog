@@ -2,7 +2,7 @@
  * What every statement renderer shares: the error, the rendered statement, and
  * the table helpers (columns, key, tuple equality, stamp columns).
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -113,7 +113,7 @@ export const stampColumnsOf = (model: TableModel, group: string): readonly [stri
 	return stamp === undefined ? [`${group}_at`, `${group}_event`] : [stamp.at, stamp.event]
 }
 
-/** A group's order (QL03b): plain last-writer-wins unless the declaration says otherwise. */
+/** A group's order: plain last-writer-wins unless the declaration says otherwise. */
 export const orderOf = (model: TableModel, group: string): GroupOrder =>
 	model.groupOrder?.[group] ?? { wins: "latest", rank: [] }
 
@@ -125,7 +125,7 @@ const isTextColumn = (model: TableModel, name: string): boolean =>
 
 /**
  * `incoming`'s write of `group` beats `target`'s: a greater stamp, or for an
- * ordered group (QL03b) a greater (`latest`) or lesser (`earliest`) `(rank,
+ * ordered group a greater (`latest`) or lesser (`earliest`) `(rank,
  * stamp)`, text compared by code point. An unwritten target group (its
  * event `''`) loses to any write of an ordered group, as `-infinity` loses to
  * any stamp of a plain one.
@@ -145,7 +145,7 @@ export const beatsSql = (model: TableModel, group: string, incoming: string, tar
 }
 
 /**
- * Every write of a declared group carries the group's order (QL03b): its
+ * Every write of a declared group carries the group's order: its
  * `wins`, and a rank exactly when the group declares rank columns.
  */
 export const checkGroupOrder = (
@@ -171,7 +171,7 @@ export const checkGroupOrder = (
 	return Result.void
 }
 
-/** A column's empty value as SQL: its declared default, or `NULL` (T36c). */
+/** A column's empty value as SQL: its declared default, or `NULL`. */
 export const emptySql = (model: TableModel, name: string): string =>
 	Option.getOrElse(
 		Option.flatMap(
@@ -186,7 +186,7 @@ export const groupColumnsOf = (model: TableModel, group: string): ReadonlyArray<
 	model.groupColumns[group] ?? []
 
 /**
- * What a tombstoned upsert writes beyond its sources (T36c): the columns of a
+ * What a tombstoned upsert writes beyond its sources: the columns of a
  * written stamped group its writes leave out (set to empty when the group
  * wins: the group's value is its winning write, whole), and every stamped
  * group's stamp column, written or not (the touch column is the greatest of

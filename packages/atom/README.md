@@ -8,6 +8,9 @@ bindings (React, Vue) are the application's.
 npm install causalog @causalog/atom effect
 ```
 
+Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
+mistakes it prevents).
+
 ```ts
 import { Atom } from "effect/reactivity"
 import { Memory } from "causalog/memory"

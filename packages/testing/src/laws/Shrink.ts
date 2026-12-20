@@ -1,5 +1,5 @@
 /**
- * Shrinking a rule's counterexample (V08, second half), after
+ * Shrinking a rule's counterexample, after
  * `docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.5.
  *
  * A counterexample is a sequence of commands from the setup (`Explore.Step`s)

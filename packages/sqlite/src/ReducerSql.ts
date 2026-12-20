@@ -1,5 +1,5 @@
 /**
- * Reducers as one statement on SQLite (QL03a, `docs/architecture/reducers.md` §4): the store's `ReducerSql`.
+ * Reducers as one statement on SQLite (`docs/architecture/reducers.md` §4): the store's `ReducerSql`.
  * A {@link ReducerStatement} planned by the core is rendered over the events table, the sources' WHERE from the
  * store's own filter compiler:
  *

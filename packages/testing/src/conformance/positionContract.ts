@@ -10,14 +10,13 @@ import type { Position } from "causalog/store"
 import type { ConformanceStore } from "./store.js"
 
 /**
- * Positions (`docs/architecture/queries.md` §4, T27): the store issues an
+ * Positions (`docs/architecture/queries.md` §4): the store issues an
  * opaque position on every context (`at`) and append (`position`); reads take
  * them as bounds (`from` exclusive, `upTo` inclusive); `append({
  * validatedAgainst })` conflicts by `at`; and a position another store
  * instance issued is refused (`PositionFromAnotherInstance`), never compared.
- * Every store reads position bounds (the callers read by positions since
- * PR67); Postgres and SQLite check conflicts by `at` and refuse another
- * instance's context since T27b (PR69) and T27c (PR72).
+ * Every store reads position bounds; Postgres and SQLite check conflicts by
+ * `at` and refuse another instance's context.
  */
 export const positionRegistry = Registry.define({
 	Test: {

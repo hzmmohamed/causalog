@@ -1,5 +1,5 @@
 /**
- * Replicas over the real sync path (V11): the `"sync"` {@link Transport} of
+ * Replicas over the real sync path: the `"sync"` {@link Transport} of
  * `Replicas` (`@causalog/testing/laws`), each replica a device of one hub.
  *
  * - **The hub.** One memory store served by `Sync.hub`, admission on
@@ -17,7 +17,7 @@
  * - **Time.** The cluster's commands run at logical times (`Explore.EPOCH`
  *   plus a second a step); the hub's calls run on a fixed hub clock a year
  *   after the epoch ({@link HUB_TIME}), so no event is ahead of the hub's
- *   clock (`ClockAhead`, TM02) and the run is the same under a test clock and
+ *   clock (`ClockAhead`) and the run is the same under a test clock and
  *   the wall clock. Clock skew is not what this transport explores.
  * - **A sync step** from `from` to `to` pushes everything `from` has pending
  *   (`SyncClient.drainPending`: the device cuts its history into chains within

@@ -1,5 +1,5 @@
 /**
- * Projector tables declared with effect-qb's `Table.make` (QL06; DR-79;
+ * Projector tables declared with effect-qb's `Table.make` (DR-79;
  * findings F§4.6), beside the DDL-string form, which stays the escape hatch
  * for PostGIS columns, views, functions and anything below.
  *
@@ -241,7 +241,7 @@ export type Options<T extends AnyTable = AnyTable> = TableOptions & {
 	 * effect-qb's own `Index.make` works too, and costs far more to check:
 	 * about 300,000 type instantiations for the first in a program in its
 	 * `.pipe` form (28,000 table-first) and 5,700 to 12,000 for each further
-	 * table (`bench/types`, QL06).
+	 * table (`bench/types`).
 	 */
 	readonly indexes?: ReadonlyArray<IndexOption<ColumnOf<T>>>
 }

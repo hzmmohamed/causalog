@@ -26,20 +26,20 @@
  *   refused or quarantined by the hub: `{ outcome, reason }` as JSON
  *   (`SyncOutcome`). It is no longer pending; a `synced:` mark outranks it.
  *   Beside a `synced:` mark, `{ outcome: "Flagged", reason }`: the hub's
- *   flag on the uploaded event (TM02), counted under `syncProgress`'s
+ *   flag on the uploaded event, counted under `syncProgress`'s
  *   `reasons` only. A store of an older layout reads it as outranked.
- * - `device:<origin>`: the hub's ledger record of a device (SEC04), as JSON.
- * - `quarantine:<id>`: an event the hub's admission quarantined (SEC02), with
+ * - `device:<origin>`: the hub's ledger record of a device, as JSON.
+ * - `quarantine:<id>`: an event the hub's admission quarantined, with
  *   its reason, origin and receipt, as JSON; not an `event:` key, so no read
  *   of the log sees it. Neither needs a layout step: a store without them
  *   simply has none.
  * - `meta:hubToken` (layout 3): the last hub commit token recorded with a
  *   `Synced` outcome, as JSON.
  * - `meta:rewrite:<n>` (layout 4): the `n`th history rewrite swapped in
- *   (`AliasTable`, RW02): its record (id, transform, when, how many aliases)
+ *   (`AliasTable`): its record (id, transform, when, how many aliases)
  *   and its aliases `[old, new]`, as JSON. The store reads them all when it
  *   opens; an old id resolves through the newest rewrite that changed it.
- * - layout 5 (T51): a `synced:` mark's value is `{"hubSeq":<n>}`, the hub
+ * - layout 5: a `synced:` mark's value is `{"hubSeq":<n>}`, the hub
  *   sequence of the commit token the event was acknowledged with (0: kept
  *   below every watermark after a restore), or `1` when no token named it;
  *   `meta:backupWatermark` is the hub's backup-safe watermark the device last
@@ -72,9 +72,9 @@ export const keysFor = (prefix: string) => ({
 	rewritePrefix: `${prefix}meta:rewrite:`,
 	/** The `n`th rewrite (1, 2, …), zero-padded so the keys sort in order. */
 	rewrite: (n: number) => `${prefix}meta:rewrite:${String(n).padStart(6, "0")}`,
-	/** The hub's ledger record of a device (SEC04), by its origin. */
+	/** The hub's ledger record of a device, by its origin. */
 	device: (origin: string) => `${prefix}device:${origin}`,
-	/** An event the hub's admission quarantined (SEC02), by its id: apart from `event:`, so no read sees it. */
+	/** An event the hub's admission quarantined, by its id: apart from `event:`, so no read sees it. */
 	quarantinePrefix: `${prefix}quarantine:`,
 	quarantine: (id: string) => `${prefix}quarantine:${id}`,
 })

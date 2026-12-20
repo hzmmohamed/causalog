@@ -1,5 +1,5 @@
 /**
- * Query atoms (UI01, `docs/architecture/queries.md` §9): a query's live
+ * Query atoms (`docs/architecture/queries.md` §9): a query's live
  * answer as an `effect/reactivity` atom.
  *
  *     const runtime = Atom.runtime(Memory.layer(registry))
@@ -80,7 +80,7 @@ export type ClientOptions<C extends Client, N extends string, ER> = {
 
 /**
  * The store's `SyncStatus` port, by its key: the core exports its class as a
- * type only until the sync code has a package of its own (PR132), and a
+ * type only until the sync code has a package of its own, and a
  * service is looked up by its key.
  */
 const SyncStatusPort = Context.Service<SyncStatus, SyncStatus["Service"]>("SyncStatus")

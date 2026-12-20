@@ -1,6 +1,6 @@
 /**
- * Per-key combining of a batch's intents (projector runtime plan P0.3;
- * findings F§8.2; closed in T36a).
+ * Per-key combining of a batch's intents (the projector runtime's plan, findings
+ * F§8.2).
  *
  * Postgres rejects a multi-row `INSERT … ON CONFLICT DO UPDATE` that hits one
  * row twice, and an `UPDATE … FROM unnest(…)` with two source rows for one
@@ -13,7 +13,7 @@
  * properties, named so reducers can map onto them:
  *
  * - **LWW upsert = max by stamp**, per stamp group; with `wins: "earliest"`
- *   min by stamp, and with a `rank` max (min) by `(rank, stamp)` (QL03b).
+ *   min by stamp, and with a `rank` max (min) by `(rank, stamp)`.
  * - **insert-once = min by stamp**: the insert-only columns come from the
  *   creating intent with the least stamp.
  * - **delta = sum once per event id**: the `add` vectors are kept per event;
@@ -23,22 +23,22 @@
  *   so the emission records the event as undone.
  * - **delete = stamped tombstone = max by stamp**: nothing is pruned here;
  *   the tombstone hides the upsert parts at or below it when the row is read
- *   (`internal/ModelTable.ts`), and the emitter stores it (`Tombstone.ts`,
- *   T36b). A table without tombstones (a counter table) deletes causally and
+ *   (`internal/ModelTable.ts`), and the emitter stores it (`Tombstone.ts`).
+ *   A table without tombstones (a counter table) deletes causally and
  *   prunes them itself (`pruneDeleted`).
  * - restate: deduped by `(table, key)`, ordered by the first requester (not
  *   part of the semilattice: it reads the rows).
  * - raw: never combined; it splits the batch into segments.
  *
  * Restates and raws carry SQL (`SqlIntent.ts`); combining sees them only as
- * `RestateLike` and `RawLike`, so this module imports only `effect` (T37).
+ * `RestateLike` and `RawLike`, so this module imports only `effect`.
  *
  * The one condition left is stated once: stamps are a total order and groups
  * own disjoint columns. Arrival order matters neither to the model nor to the
  * emitter on a tombstoned table, which stores shadow rows and tombstones
- * (`Tombstone.ts`, T36b).
+ * (`Tombstone.ts`).
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

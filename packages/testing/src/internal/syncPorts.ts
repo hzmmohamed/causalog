@@ -1,5 +1,5 @@
 /**
- * The sync ports' service keys and the remote's not-found error, owned here (T47). DR-15 keeps the core's
+ * The sync ports' service keys and the remote's not-found error, owned here. DR-15 keeps the core's
  * sync modules out of every published entry point through 0.1, so the published suite cannot import their
  * values; the core's `./internal` entry exports their types. A service key's runtime identity is its string
  * key (`Context.Service`), so each key below, typed by the core's service, reaches the same slot a store
@@ -24,7 +24,7 @@ export const SyncInbox = Context.Service<CoreSyncInbox, Context.Service.Shape<ty
 /** What a store holds by sync state (the core's `SyncStatus`). */
 export const SyncStatus = Context.Service<CoreSyncStatus, Context.Service.Shape<typeof CoreSyncStatus>>("SyncStatus")
 
-/** The hub's backup-safe watermark on a device store (the core's `SyncWatermark`, T51). */
+/** The hub's backup-safe watermark on a device store (the core's `SyncWatermark`). */
 export const SyncWatermark = Context.Service<CoreSyncWatermark, Context.Service.Shape<typeof CoreSyncWatermark>>(
 	"SyncWatermark"
 )

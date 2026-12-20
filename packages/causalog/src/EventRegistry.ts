@@ -184,7 +184,7 @@ type OptFn<RegisteredEvents> = <T extends keyof RegisteredEvents & string>(
 /**
  * The payload members the id format reserves (`docs/spec/event-id.md` §2):
  * `$nonce` and `$personal` are declared by the registry in the payload schemas
- * it builds (identity modes, ID03; personal fields, PD02), never by a tag's own
+ * it builds (identity modes; personal fields), never by a tag's own
  * schema, so a stored `$nonce` or commitment always means what the spec says.
  */
 const refuseReservedMembers = (method: string, tag: string, payload: unknown): void => {
@@ -199,7 +199,7 @@ const refuseReservedMembers = (method: string, tag: string, payload: unknown): v
 }
 
 /**
- * The `Secret` guard (I10, `docs/architecture/authentication.md` §3.2): a
+ * The `Secret` guard (`docs/architecture/authentication.md` §3.2): a
  * payload is public within its cone and permanent, so a schema that holds a
  * `Secret` or a `Redacted`, at any depth, is refused. The event holds a
  * digest (`Access.Digest`) instead.
@@ -238,7 +238,7 @@ const pointerSegment = (key: string): string => key.replaceAll("~", "~0").replac
 /**
  * The personal fields a payload schema declares, as JSON Pointers: the members
  * whose schema is a `$personal` commitment (`PersonalCommitment`, which
- * `Personal.field` (PD02) puts in place of the field's schema). An array
+ * `Personal.field` puts in place of the field's schema). An array
  * element is `*`.
  */
 export const personalFieldsOf = (schema: unknown, path = ""): ReadonlyArray<string> => {
@@ -376,9 +376,9 @@ export type RegistryEvents = Record<
 		actorBacklinks?: ReadonlyArray<string>
 		/** The principal kind each actor backlink is filled from (`account` unless declared). */
 		actorPrincipals?: Readonly<Record<string, PrincipalKind>>
-		/** Who may author the tag (`docs/architecture/authentication.md` I05); absent means `"hub"`. */
+		/** Who may author the tag (`docs/architecture/authentication.md`); absent means `"hub"`. */
 		authoring?: Authoring
-		/** A `"device"` tag's declared write relation (`authoring: { device: { relation, at } }`, SEC02). */
+		/** A `"device"` tag's declared write relation (`authoring: { device: { relation, at } }`). */
 		writeRelation?: WriteRelation
 	}
 >
@@ -400,7 +400,7 @@ export const principalKinds: ReadonlyArray<PrincipalKind> = ["account", "person"
 export type Authoring = "device" | "hub"
 
 /**
- * A `"device"` tag's write relation (SEC02, `threat-model.md` §3): the hub
+ * A `"device"` tag's write relation (`threat-model.md` §3): the hub
  * admits a device's event of the tag only when the relation named `relation`
  * (a key of `Admission.make`'s `relations`) holds for the author at the event
  * its backlink `at` points to (the anchor), as of the device's last

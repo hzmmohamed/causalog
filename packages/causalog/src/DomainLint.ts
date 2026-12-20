@@ -1,7 +1,7 @@
 /**
  * The domain lint: a domain map checked against a baseline file, so every new
  * coupling between domains is a reviewed diff
- * (`docs/architecture/composable-registries.md` §6, R02).
+ * (`docs/architecture/composable-registries.md` §6).
  *
  * Imported as a namespace: `DomainLint.checkDomainMap(map, baseline, rules)`.
  * `checkDomainMap` is a plain function so a deploy gate can call it as well as

@@ -1,5 +1,5 @@
 /**
- * The typed clients of an `Api` (U01, R2C-17), both typed from its
+ * The typed clients of an `Api`, both typed from its
  * declaration: one procedure per exposed command and query, their inputs,
  * answers and refusals as the `Api` declares them.
  *
@@ -8,7 +8,7 @@
  *
  *     yield* client.LoanBook({ book, member })   // over HTTP
  *     yield* local.LoanBook({ book, member })    // in process: needs the store
- *     client["OpenLoans.watch"]({ params: { book } })   // a Stream of answers (U03)
+ *     client["OpenLoans.watch"]({ params: { book } })   // a Stream of answers
  *
  * `clientHttp` calls the `Api`'s RPC group over HTTP with NDJSON (what
  * `Api.layerHttp` and `Api.toWebHandler` serve); a refusal arrives as its

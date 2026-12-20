@@ -1,5 +1,5 @@
 /**
- * Order-independence for query folds (V04): one order per footprint class
+ * Order-independence for query folds: one order per footprint class
  * against a brute-force oracle, a deliberately order-dependent fold caught
  * and reduced to one swap, the library fixture's folds passing, and the
  * reductions' saving printed (orders run versus orders possible).

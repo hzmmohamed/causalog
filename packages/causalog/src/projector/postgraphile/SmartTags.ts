@@ -1,6 +1,6 @@
 /**
- * The PostGraphile layer of a declared projector (projector runtime plan
- * P0.2; apart from the declaration in T37).
+ * The PostGraphile layer of a declared projector (the projector runtime's
+ * plan; apart from the declaration).
  *
  * The declaration model (`Declaration.ts`) knows nothing of PostGraphile: a
  * table, view or column has a plain `comment`. This layer holds the smart
@@ -23,7 +23,7 @@
  * `@foreignKey` is table-level in PostGraphile, so it is only rendered on
  * tables and views.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

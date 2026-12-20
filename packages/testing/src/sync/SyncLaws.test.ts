@@ -1,5 +1,5 @@
 /**
- * The evolution law across replicas (EV03) on a memory hub and a memory device, and on a device store that
+ * The evolution law across replicas on a memory hub and a memory device, and on a device store that
  * drops the events it cannot decode (it fails the law).
  */
 import { describe, expect, it } from "@effect/vitest"

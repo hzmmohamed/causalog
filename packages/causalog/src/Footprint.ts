@@ -1,7 +1,7 @@
 /**
  * Footprints: what each command of a model pins, reads and emits,
  * derived without declarations (P03, `docs/architecture/dynamic-placement.md`
- * §2.3 and §7.4). The one owner of `Footprint`: V06's lint reads it, storage
+ * §2.3 and §7.4). The one owner of `Footprint`: the rules' lint reads it, storage
  * classes read the free-tag list from it.
  *
  * A command's filters are functions of its input, so the concrete keys exist
@@ -21,12 +21,12 @@
  * event-id field (`Id.existing`) takes an id of its tag from that store, so
  * a command whose input names stored events can be probed too.
  *
- * A rule's footprint ({@link of} given a rule, V06) is what it reads: the tags
+ * A rule's footprint ({@link of} given a rule) is what it reads: the tags
  * its query's sources select (probed as `Model.make` probes them) and its
  * `forEach` tag. `laws/Rules.ts` reads both kinds to skip commands that cannot
  * affect a rule and to lint a command that can break one without pinning.
  *
- * **Templates (QL05).** A query whose sources are a template
+ * **Templates.** A query whose sources are a template
  * (`sources: { template: (p) => … }`) has its shape as data, so it is read,
  * not probed: {@link of} given a query reads its template; given a command
  * whose reads are all requirements over such queries (no `reads` of its own,
@@ -202,7 +202,7 @@ export interface ProbeOptions {
  * - `reads`: every tag its context reads, pinned or advisory;
  * - `emits`: the tags it declares in `emits`;
  * - `from`: `"templates"` when it was read from its requirements' query
- *   templates without running the command (QL05), else `"probes"`;
+ *   templates without running the command, else `"probes"`;
  * - `probes`: how many generated inputs ran, how many reached
  *   `captureContext`, and why the others did not (distinct reasons, sorted);
  *   none, read from templates.
@@ -272,7 +272,7 @@ const generatedInputs = (command: AnyCommandDefinition, count: number, seed: num
 	})
 
 /**
- * What a rule reads, with ids abstracted to tags (V06):
+ * What a rule reads, with ids abstracted to tags:
  *
  * - `sources`: the tags its query's sources select, across generated
  *   parameters; `undefined` when no parameters reached them (`Model.make`
@@ -294,7 +294,7 @@ const tagOf = (subject: object): unknown => (subject as { readonly _tag?: unknow
 
 /**
  * What a query's sources pin and read, with ids abstracted to tags: what a
- * command requiring it pins through it (V06, QL05).
+ * command requiring it pins through it.
  *
  * - `shapes`: the watch shapes of its sources' leaves; `undefined` when no
  *   generated parameters reached them;
@@ -338,7 +338,7 @@ const queryFootprint = (query: AnyQuery): QueryFootprint => {
 /**
  * A command's footprint read from its requirements' query templates, when
  * every read it makes is one (no `reads`, no requirement made with the
- * builder): the probe-free path of QL05. `undefined` otherwise.
+ * builder): the probe-free path of a template. `undefined` otherwise.
  */
 const templateFootprint = (command: AnyCommandDefinition): CommandFootprint | undefined => {
 	const declared = declaredReads(command)
@@ -410,7 +410,7 @@ const idPools = (eventRegistry: SealedEventRegistry, tags: ReadonlyArray<string>
 
 /**
  * The footprint of one command, read from its requirements' query templates
- * when it can be (QL05), else by probing it (see the module comment) over a
+ * when it can be, else by probing it (see the module comment) over a
  * fresh memory store of `eventRegistry`, the registry its commands are typed
  * by; given a rule, the rule's footprint ({@link RuleFootprint}); given a
  * query, what its sources pin ({@link QueryFootprint}).
@@ -468,7 +468,7 @@ const commandFootprint = (
 			const before = captured
 			// Each probe on a fresh store: the setup, then the command with its
 			// event-id fields taken from the store. The command's own services
-			// (`.uses`) are only read by its handler, which a probe never
+			// are only read by its handler, which a probe never
 			// reaches; a probe that gets there dies here.
 			const probe = Effect.gen(function* () {
 				if (options.setup !== undefined) yield* Effect.orDie(options.setup)

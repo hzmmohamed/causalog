@@ -19,6 +19,8 @@ const files = (dir: string, prefix = ""): string[] =>
 describe("the template", () => {
 	it("is the guide's end state: its sources, the memory-store tests, and the project files", () => {
 		expect(files(template).sort()).toEqual([
+			"AGENTS.md",
+			"CLAUDE.md",
 			"README.md",
 			"gitignore",
 			"package.json",
@@ -26,6 +28,7 @@ describe("the template", () => {
 			"src/commands.ts",
 			"src/database.ts",
 			"src/events.ts",
+			"src/first.ts",
 			"src/migrate.ts",
 			"src/model.ts",
 			"src/offline.ts",
@@ -85,7 +88,7 @@ describe("create", () => {
 })
 
 describe("#365: agent files", () => {
-	it.fails("#365: a new app has AGENTS.md, and a CLAUDE.md that points to it", () => {
+	it("#365: a new app has AGENTS.md, and a CLAUDE.md that points to it", () => {
 		const first = join(work, "agents-first")
 		const second = join(work, "Agents Second")
 		expect(create({ template, target: first })).toBe("agents-first")

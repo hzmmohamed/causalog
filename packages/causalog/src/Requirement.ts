@@ -2,11 +2,11 @@
  * Requirements: the domain rules a command checks when it decides, whoever
  * the actor is (`.require`). `make` makes one typed by a command registry
  * (from a kit, `Model.kit(registry).Requirement.make`, without the registry
- * argument); a command of another registry may `.require` it (R04). A
+ * argument); a command of another registry may `.require` it. A
  * command whose requirements refuse it fails with `RequirementFailed`.
  *
- * A requirement is named once and is a condition on a query's answer (Q04,
- * `queries.md` §5), with the refusal it gives when the condition does not
+ * A requirement is named once and is a condition on a query's answer
+ * (`queries.md` §5), with the refusal it gives when the condition does not
  * hold:
  *
  *     export const BookNotOnLoan = Requirement.make("BookNotOnLoan", {
@@ -23,7 +23,7 @@
  *
  * Its input is the query's parameters: `BookNotOnLoan.for({ book })` is the
  * requirement bound to these parameters (a {@link Bound}), what a command's
- * `requires` lists (AE05). Its pinned read is the
+ * `requires` lists. Its pinned read is the
  * query's sources, so a command's consistency boundary is exactly what its
  * requirements read; and the command answers the query from the context it
  * captured, never the live store. The same query runs on its own with
@@ -69,7 +69,7 @@ export type Outcome = boolean | Refused
  * A requirement checked: its outcome, and the answer it was checked against
  * (its query's, for a requirement over one; `undefined` for one made with the
  * builder). The command's handler gets the answers by requirement name
- * (`handle(input, chain, { answers })`, AE12).
+ * (`handle(input, chain, { answers })`).
  */
 export interface Checked {
 	readonly outcome: Outcome
@@ -283,7 +283,7 @@ export class Builder<
 }
 
 /**
- * A requirement as a condition on a query's answer (Q04, `queries.md` §5).
+ * A requirement as a condition on a query's answer (`queries.md` §5).
  */
 export interface Over<
 	Name extends string,
@@ -343,7 +343,7 @@ const overQuery = <
 
 /**
  * A requirement named `name`, typed by the event registry `registry`. With a
- * query, the condition on its answer (Q04):
+ * query, the condition on its answer:
  * `Requirement.make(registry, "Name", { over, holds, otherwise })`. Without
  * one, the builder:
  * `Requirement.make(registry, "Name", { otherwise }).input(schema).filters(…).validate(…)`.

@@ -1,7 +1,7 @@
 /**
  * Schemas that read the store: an event id that must name a stored event of a
  * given tag, and the same id decoded to that event. Both need
- * `EventStoreReader` in context; the registry itself reads nothing (T17).
+ * `EventStoreReader` in context; the registry itself reads nothing.
  *
  * In both: a missing id is "not found"; the wrong tag says which tag the event
  * has; a storage failure or a defect is never reported as either — it stays a

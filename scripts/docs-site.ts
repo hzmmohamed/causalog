@@ -17,8 +17,14 @@
  * Each is written to `packages/causalog/examples/docs/<page>.<n>.ts` (git-ignored, outside the
  * published `files`) and the whole set is type-checked with `tsgo -p examples.tsconfig.json`. An example
  * imports the library by its package name (`causalog`, `causalog/memory`, …), as a reader
- * would, so it checks against the built `dist` (run `pnpm build` first). Blocks without the marker are not
- * checked: use them for fragments and pseudo-code.
+ * would, so it checks against the built `dist` (run `pnpm build` first). A `ts` (or `typescript`) block
+ * without the marker on a page of the site fails the check (DX-8): a page's TypeScript is either included
+ * from `examples/` with `<<<` or a checked example; write output and pseudo-code as `text`.
+ *
+ * Each package's README, and the `AGENTS.md` the core ships, are checked the same way from the package
+ * itself (DX-10): their examples are written to `packages/<dir>/build/docs-examples/` (git-ignored) with a
+ * generated `tsconfig.json`, so they resolve against that package's own dependencies, as in a project that
+ * installed it with its peers, as application code (no declaration emit).
  *
  * Plain Node (>= 22.18 strips the types); no dependencies beyond the root dev dependencies.
  */
@@ -164,27 +170,141 @@ const examplesOf = (text: string): Example[] => {
 	return found;
 };
 
+/**
+ * Whether a fence's info string opens TypeScript: `ts`, `typescript` or `tsx`, alone or with VitePress's
+ * options (`ts{1,3}`, `ts:line-numbers`, `ts [file.ts]`).
+ */
+const isTypeScript = (info: ReadonlyArray<string>): boolean => /^(ts|typescript|tsx)([{:]|$)/.test(info[0] ?? "");
+
+/**
+ * The TypeScript blocks of a page that are not examples, by line: nothing checks them. Only a block whose info
+ * string is exactly `ts example` (or `typescript example`) is extracted, so `ts{1,3} example` is reported too.
+ */
+const uncheckedOf = (text: string): number[] => {
+	const found: number[] = [];
+	let open: { fence: string; unchecked: boolean; line: number } | undefined;
+	text.split("\n").forEach((line, i) => {
+		const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (open === undefined) {
+			if (m === null) return;
+			const info = m[2].trim().split(/\s+/);
+			const example = /^(ts|typescript)$/.test(info[0] ?? "") && info.includes("example");
+			open = { fence: m[1], unchecked: isTypeScript(info) && !example, line: i + 1 };
+		} else if (m !== null && m[1][0] === open.fence[0] && m[1].length >= open.fence.length && m[2].trim() === "") {
+			if (open.unchecked) found.push(open.line);
+			open = undefined;
+		}
+	});
+	return found;
+};
+
+/** Writes `text`'s examples to `out` as `<stem>.<n>.ts`, each headed by where it came from; returns how many. */
+const extract = (text: string, sourceRel: string, out: string, stem: string): number => {
+	const found = examplesOf(text);
+	found.forEach(({ line, code }, i) => {
+		const header = `// Extracted from ${sourceRel}:${line} by \`pnpm docs:examples\`. Edit that file, not this one.\n`;
+		writeFileSync(join(out, `${stem}.${i + 1}.ts`), header + code);
+	});
+	return found.length;
+};
+
+const tsgo = join(root, "node_modules", ".bin", "tsgo");
+
+/** `tsgo -p <project>` in `cwd`; whether it passed. */
+const typeCheck = (cwd: string, project: string): boolean => spawnSync(tsgo, ["-p", project], { cwd, stdio: "inherit" }).status === 0;
+
+/** The compiler options of a package's docs examples: the core's strictness, for a Node application. */
+const packageExamplesConfig = {
+	compilerOptions: {
+		strict: true,
+		noEmit: true,
+		skipLibCheck: true,
+		module: "NodeNext",
+		moduleResolution: "NodeNext",
+		moduleDetection: "force",
+		target: "ES2022",
+		lib: ["ES2022", "DOM", "DOM.Iterable"],
+		types: ["node"],
+		isolatedModules: true,
+		exactOptionalPropertyTypes: false,
+	},
+	include: ["*.ts"],
+};
+
+/** The documents a package ships beside its code whose examples are checked: its README, and the core's AGENTS.md. */
+const packageDocs = ["README.md", "AGENTS.md"];
+
+/**
+ * The unchecked-block matcher on a planted page, so a matcher that matches nothing cannot pass: every kind of
+ * TypeScript fence is reported by its line, and an example, another language and a block nested in a longer
+ * fence are not.
+ */
+const plantedUnchecked = [
+	"```ts", "a", "```", //                          1: reported
+	"```ts example", "a", "```", //                  4
+	"```ts{1,3}", "a", "```", //                     7: reported
+	"```ts:line-numbers", "a", "```", //            10: reported
+	"```tsx", "a", "```", //                        13: reported
+	"~~~typescript", "a", "~~~", //                 16: reported
+	"````md", "```ts", "a", "```", "````", //       19
+	"```text", "a", "```", //                       24
+	"```ts [file.ts]", "a", "```", //               27: reported
+].join("\n");
+const plantedReported = [1, 7, 10, 13, 16, 27];
+
 const examples = () => {
+	const reported = uncheckedOf(plantedUnchecked);
+	if (JSON.stringify(reported) !== JSON.stringify(plantedReported)) {
+		console.error(`docs-site: the unchecked-block matcher reported lines ${JSON.stringify(reported)} of the planted page, not ${JSON.stringify(plantedReported)}`);
+		process.exit(1);
+	}
 	rmSync(examplesOut, { recursive: true, force: true });
 	mkdirSync(examplesOut, { recursive: true });
 	let count = 0;
+	const unchecked: string[] = [];
 	for (const page of authoredPages(site).sort()) {
 		const rel = posix(relative(site, page));
 		const stem = rel.replace(/\.md$/, "").replace(/[^A-Za-z0-9]+/g, "-");
-		const found = examplesOf(readFileSync(page, "utf8"));
-		found.forEach(({ line, code }, i) => {
-			const header = `// Extracted from docs-site/${rel}:${line} by \`pnpm docs:examples\`. Edit the page, not this file.\n`;
-			writeFileSync(join(examplesOut, `${stem}.${i + 1}.ts`), header + code);
-		});
-		count += found.length;
+		const text = readFileSync(page, "utf8");
+		count += extract(text, `docs-site/${rel}`, examplesOut, stem);
+		unchecked.push(...uncheckedOf(text).map((line) => `docs-site/${rel}:${line}`));
 	}
 	console.log(`docs-site: ${count} example(s) extracted to ${posix(relative(root, examplesOut))}/`);
-	const tsgo = join(root, "node_modules", ".bin", "tsgo");
-	const result = spawnSync(tsgo, ["-p", "examples.tsconfig.json"], { cwd: pkgDir, stdio: "inherit" });
-	if (result.status !== 0) {
-		console.error("docs-site: an example does not type-check (paths above are under packages/causalog/)");
-		process.exit(result.status ?? 1);
+	let failed = !typeCheck(pkgDir, "examples.tsconfig.json");
+	if (failed) console.error("docs-site: an example does not type-check (paths above are under packages/causalog/)");
+
+	const packagesDir = join(root, "packages");
+	for (const dir of readdirSync(packagesDir).sort()) {
+		const docs = packageDocs.map((file) => join(packagesDir, dir, file)).filter(existsSync);
+		if (docs.length === 0) continue;
+		const out = join(packagesDir, dir, "build", "docs-examples");
+		rmSync(out, { recursive: true, force: true });
+		mkdirSync(out, { recursive: true });
+		let found = 0;
+		for (const doc of docs) {
+			const rel = posix(relative(root, doc));
+			const text = readFileSync(doc, "utf8");
+			found += extract(text, rel, out, posix(relative(join(packagesDir, dir), doc)).replace(/\.md$/, "").replace(/[^A-Za-z0-9]+/g, "-"));
+		}
+		if (found === 0) {
+			rmSync(out, { recursive: true, force: true });
+			continue;
+		}
+		writeFileSync(join(out, "tsconfig.json"), JSON.stringify(packageExamplesConfig, null, "\t") + "\n");
+		console.log(`docs-site: ${found} example(s) of packages/${dir} extracted to ${posix(relative(root, out))}/`);
+		if (!typeCheck(out, "tsconfig.json")) {
+			console.error(`docs-site: an example of packages/${dir} does not type-check (paths above are under ${posix(relative(root, out))}/)`);
+			failed = true;
+		}
 	}
+
+	if (unchecked.length > 0) {
+		console.error(
+			`docs-site: ${unchecked.length} \`ts\` block(s) that nothing checks; mark each \`ts example\` (a whole module), include it from examples/ with <<<, or write it as \`text\`:\n${unchecked.map((at) => `  ${at}`).join("\n")}`,
+		);
+		failed = true;
+	}
+	if (failed) process.exit(1);
 	console.log("docs-site: examples type-check");
 };
 

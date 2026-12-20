@@ -1,5 +1,5 @@
 /**
- * Reducers (QL03a, `docs/architecture/reducers.md`): the names a caller may need beside the fold kit, which
+ * Reducers (`docs/architecture/reducers.md`): the names a caller may need beside the fold kit, which
  * builds them (`fold: (f) => f.all({ n: f.count(), last: f.latest("Tag", "payload.at") })`). The kit's members
  * are typed from the sources, so most code names none of these.
  *

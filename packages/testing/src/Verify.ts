@@ -1,7 +1,7 @@
 /**
- * `Verify.model(model, options)`: the single test of a model (V08,
- * `docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.7), composing
- * the laws (V03–V07) and printing the report of §3.5 (`laws/Report.ts`).
+ * `Verify.model(model, options)`: the single test of a model
+ * (`docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.7), composing
+ * the laws and printing the report of §3.5 (`laws/Report.ts`).
  *
  *     it.effect("the library keeps its rules", () =>
  *       Verify.model(Library, {
@@ -52,7 +52,7 @@
  * story: it holds on one store, and its line says what one store does
  * instead.
  *
- * **The rule lock and `require`** (V09, `laws/Lock.ts`). With `lock: path`,
+ * **The rule lock and `require`** (`laws/Lock.ts`). With `lock: path`,
  * after the run under merge, every rule is compared with the model's lock
  * file: a rule deleted, a kind changed, a narrower footprint, a changed merge
  * class or changed source text fails, under *Checked*, with the rule named.
@@ -115,7 +115,7 @@ export interface ModelOptions {
 	/** The store command footprints are probed over (default `setup`'s): one holding what every event-id input names. */
 	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
 	/**
-	 * The actor the setups and every checked command run as (I02). Default: the actor the caller provides, else
+	 * The actor the setups and every checked command run as. Default: the actor the caller provides, else
 	 * the system actor `"causalog/verify"`.
 	 */
 	readonly actor?: Actor.Value<any>

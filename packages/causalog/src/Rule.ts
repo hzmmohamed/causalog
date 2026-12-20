@@ -1,11 +1,11 @@
 /**
- * Rules: statements over every reachable history, as pure data (V06,
- * `docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.2 and §3.7).
+ * Rules: statements over every reachable history, as pure data
+ * (`docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.2 and §3.7).
  * A rule is a predicate over a query's answer; the query's sources are what
  * the rule reads.
  *
  *     export const OneOpenLoanPerBook = Rule.always("OneOpenLoanPerBook", {
- *       over: OpenLoans,          // a query (Q02)
+ *       over: OpenLoans,          // a query
  *       forEach: "BookAdded",     // one check per book: its id is the query's parameter
  *       holds: (open) => open <= 1,
  *     })
@@ -24,8 +24,8 @@
  *
  * Declarations only: `Model.make` checks them statically (the query's sources
  * and the `forEach` tag are in the registry, the parameter is bound), and
- * @causalog/testing's `laws/Rules.ts` checks them over the command explorer's histories (V05).
- * `underMerge` is read by the under-merge check (`laws/Replicas.ts`, V07).
+ * @causalog/testing's `laws/Rules.ts` checks them over the command explorer's histories.
+ * `underMerge` is read by the under-merge check (`laws/Replicas.ts`).
  *
  * Imported as a namespace: `Rule.always(name, …)`.
  *
@@ -38,7 +38,7 @@ import type { Query } from "./Query.js"
 export type Kind = "always" | "stable" | "sometimes"
 
 /**
- * How a rule fares when replicas merge (V07), in the words `Verify`'s report
+ * How a rule fares when replicas merge, in the words `Verify`'s report
  * prints: `"holds"` must survive offline decisions; `"needsCoordination"`
  * documents that the commands that can
  * break it run online only.
@@ -70,7 +70,7 @@ export interface Rule<
 	readonly param?: string
 	/** The predicate: of an answer, or of a {@link Transition} for a `stable` rule. */
 	readonly holds: (value: K extends "stable" ? Transition<A> : A, params: P) => boolean
-	/** How the rule must fare under merge (V07). */
+	/** How the rule must fare under merge. */
 	readonly underMerge?: UnderMerge
 }
 

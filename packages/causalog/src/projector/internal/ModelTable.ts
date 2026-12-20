@@ -1,6 +1,6 @@
 /**
- * The reference applier of the intent algebra (projector runtime plan P0.3;
- * closed in T36a): what every combined batch, every arrival order and every
+ * The reference applier of the intent algebra (the projector runtime's
+ * plan): what every combined batch, every arrival order and every
  * emitter must equal. Used by the property tests and, in P1.5, by
  * `ctx.pending`.
  *
@@ -9,7 +9,7 @@
  *
  * - groups: per stamp group the write with the greatest stamp (LWW upsert =
  *   max by stamp); for a group whose writes win `"earliest"` the least, and
- *   with a `rank` the greatest (least) `(rank, stamp)` (QL03b).
+ *   with a `rank` the greatest (least) `(rank, stamp)`.
  *   An ordered group (earliest or ranked) keeps one write, so a tombstone
  *   above it hides the group even when a write it lost to is stamped after
  *   the tombstone: such groups are for keys that are never deleted (a
@@ -23,7 +23,7 @@
  *   at or below it are hidden; a write stamped after it revives the row, with
  *   the groups not written since read as unwritten.
  *
- * Read against the table's declaration ({@link TableShape}, T36c), a stamped
+ * Read against the table's declaration ({@link TableShape}), a stamped
  * group is *unwritten* when no write of it is stamped after the tombstone: its
  * stamp reads `(-infinity, '')` and every column it owns reads its empty
  * value (the column's default, or null), whether the group was never written
@@ -37,7 +37,7 @@
  *   arrives before or after the delta).
  * - restate and raw need a database and are not modelled.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -174,7 +174,7 @@ export const applyAll = (model: Model, intents: ReadonlyArray<BatchItem>): Model
 // ============================================================================
 
 /**
- * What the model reads of a declared table (T36c): its stamped groups, their
+ * What the model reads of a declared table: its stamped groups, their
  * stamp columns and the columns each owns, the touch column, the columns'
  * defaults. A `Declaration.TableModel` is one; the algebra does not import it.
  */
@@ -234,7 +234,7 @@ export const isLive = (row: ModelRow): boolean =>
 export const isShadow = (row: ModelRow): boolean =>
 	Option.isNone(row.insert) && !HashMap.isEmpty(row.groups)
 
-/** Shadow rows per table: what the emitter stores hidden on a tombstoned table (T36b) and counts as misses. */
+/** Shadow rows per table: what the emitter stores hidden on a tombstoned table and counts as misses. */
 export const shadows = (model: Model): Readonly<Record<TableName, number>> =>
 	Object.fromEntries(
 		Arr.filter(
@@ -262,7 +262,7 @@ const sums = (
 
 /**
  * A live row's columns: insert-only, then each group written after the
- * tombstone. With `shape` (T36c), every declared group: a written one its
+ * tombstone. With `shape`, every declared group: a written one its
  * owned columns, empty but for what its write sets; an unwritten one empty,
  * stamped `(-infinity, '')`; and the touch column.
  */

@@ -1,5 +1,5 @@
 /**
- * Evolution rule 2 (`docs/architecture/evolution.md` §2, EV02): a store keeps
+ * Evolution rule 2 (`docs/architecture/evolution.md` §2): a store keeps
  * what it cannot decode. A replicated event of a tag the registry does not
  * know, or whose recorded `rev` is newer than the registry knows, is checked
  * as far as the registry can check it (canonical form, the re-hash, parents

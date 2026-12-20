@@ -1,5 +1,5 @@
 /**
- * Folds kept warm (QL03b, `docs/architecture/reducers.md` §5): a service that
+ * Folds kept warm (`docs/architecture/reducers.md` §5): a service that
  * answers a query from its warm table when that table is exactly at the
  * frontier asked for. `Queries.run` consults it first when it is in context
  * and falls back to its other engines (fold cache, SQL, reference) when it
@@ -7,8 +7,8 @@
  *
  * The service is the read side only; the tables are written by a projector
  * (`projector/Warm.ts`), whose checkpoint tells whether a table covers a
- * frontier. Not exported by any published entry point: Q07 gives it its
- * policies and surface.
+ * frontier. Not exported by any published entry point: its policies and
+ * surface come later.
  *
  * @internal
  * @module

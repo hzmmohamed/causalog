@@ -1,10 +1,10 @@
 /**
- * The intents that carry SQL (T37): `restate`, a recompute that reads the
+ * The intents that carry SQL: `restate`, a recompute that reads the
  * rows through the batch's `SqlClient`, and `raw`, a statement. The algebra
  * (`Intent.ts`, `Combine.ts`) sees them only through `RestateLike` and
  * `RawLike`: a restate is deduped per `(table, key)`, a raw splits the batch.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal

@@ -1,5 +1,5 @@
 /**
- * Fold-state caches at a frontier (Q06, `docs/architecture/queries.md` §11):
+ * Fold-state caches at a frontier (`docs/architecture/queries.md` §11):
  * "cache fold states, never answers"
  * (`docs/history/2026-10-28-read-side-without-postgres-and-plan-algebra.md` §4).
  *
@@ -84,7 +84,7 @@ const makeMemory = (options: MemoryFoldCacheOptions = {}): FoldCacheShape => {
 }
 
 /**
- * The fold cache `Queries.run` uses when it is in context (Q06). Without one,
+ * The fold cache `Queries.run` uses when it is in context. Without one,
  * `run` answers from scratch, as the reference engine.
  */
 export class FoldCache extends Context.Service<FoldCache, FoldCacheShape>()("causalog/FoldCache") {

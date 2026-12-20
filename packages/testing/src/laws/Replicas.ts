@@ -1,5 +1,5 @@
 /**
- * In-memory replicas (V07, first half): `k` memory stores of one model,
+ * In-memory replicas: `k` memory stores of one model,
  * commands placed on replicas, sync steps, a partition, and convergence after
  * quiescence (R6).
  *
@@ -15,7 +15,7 @@
  *   events one replica holds and another lacks through the receiver's
  *   `insertReplicatedEvent`, carried there by the cluster's {@link Transport}:
  *   {@link merge} (the default) hands the events over in process;
- *   `SyncReplicas.transport()` of `@causalog/testing/sync` (V11) runs each
+ *   `SyncReplicas.transport()` of `@causalog/testing/sync` runs each
  *   replica as a device of one hub and carries them through it, pushed by the
  *   device's worker and admitted by the hub's admission, then fetched from the
  *   hub. An event the transport does not deliver is **withheld**, with the
@@ -38,11 +38,11 @@
  *   first or shuffled), then heals, quiesces and compares; it fails with
  *   {@link Diverged} on the first schedule whose replicas differ. Every
  *   schedule is reproducible from its seed. An `afterQuiescence` hook runs on the healed,
- *   quiesced cluster (the rules re-checked under merge, PR76).
+ *   quiesced cluster (the rules re-checked under merge).
  *
  * - **Transports agree.** {@link agree} runs {@link converge} and
  *   {@link classify} under two transports and fails with {@link Diverged},
- *   carrying both answers, when they differ (V11).
+ *   carrying both answers, when they differ.
  *
  * Out of scope here: clock skew, more than one partition by default.
  *

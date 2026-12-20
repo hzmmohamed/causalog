@@ -1,5 +1,5 @@
 /**
- * The command explorer (V05): every sequence of up to `depth`
+ * The command explorer: every sequence of up to `depth`
  * commands on the memory store, each decided against a snapshot up to
  * `staleness` commands back, with each command's outcome.
  *
@@ -19,7 +19,7 @@
  * - **Concurrency is a stale snapshot.** A command with lag `l` captures its
  *   context at the position the store had `l` commands back and appends with
  *   `validatedAgainst` that context, as a concurrent writer would. The memory
- *   store checks the lock inside the write (T21), so a `Conflict` is a legal
+ *   store checks the lock inside the write, so a `Conflict` is a legal
  *   outcome, not a failure.
  * - **Outcomes.** `Accepted` (the events appended), `Refused` (every
  *   violation) or `Conflict` (the optimistic lock).
@@ -37,7 +37,7 @@
  * - **Seeded walks.** {@link walk} draws random sequences for depths beyond
  *   exhaustive search, reproducible from their seed.
  *
- * Replicas (V07) run commands the same way, in `Replicas.ts`. Rules (V06) are checked by `Rules.ts` over
+ * Replicas run commands the same way, in `Replicas.ts`. Rules are checked by `Rules.ts` over
  * the sequences explored here, each read back with {@link replay}.
  *
  * @module
@@ -200,8 +200,8 @@ export const EPOCH = Date.UTC(2026, 0, 1)
 
 /**
  * The position a command with `lag` decides against: the store's position
- * `lag` commands back. Until positions land (PR65–PR72) a position is a
- * sequence number; this is the one line that changes then.
+ * `lag` commands back. A position is a sequence number here;
+ * this is the one line that changes if it stops being one.
  */
 export const snapshotAt = (positions: ReadonlyArray<number>, lag: number): number =>
 	positions[positions.length - 1 - lag]!
@@ -650,7 +650,7 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * Replays an explored sequence on a fresh memory store of `registry`: the
  * setup at logical time 0, then each step's command with its input, snapshot
  * and logical time, as the search ran it (ids and sequence numbers come out
- * the same). Then runs `then` on that store. The rules checker (V06) reads
+ * the same). Then runs `then` on that store. The rules checker reads
  * each history this way.
  */
 export const replay = <A, E>(

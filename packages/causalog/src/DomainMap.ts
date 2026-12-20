@@ -1,6 +1,6 @@
 /**
  * The domain map: a registry's domains and the backlinks between them
- * (`docs/architecture/composable-registries.md` §6, R01).
+ * (`docs/architecture/composable-registries.md` §6).
  *
  * Imported as a namespace: `DomainMap.domainMap(registry)`, then
  * `DomainMap.toMermaid(map)`, `DomainMap.toDot(map)` or

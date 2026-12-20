@@ -42,7 +42,7 @@ describe("commands", () => {
 				const mary = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
 				const loan = (yield* Commands.run(LoanBook, { book, member: mary, day: "2026-12-14" })).ids.loan
 				const returned = (yield* Commands.run(ReturnBookOnLoan, { book })).ids.return
-				const store = yield* EventStore
+				const store = yield* EventStore.for(library)
 				return { loan, returned: yield* store.getById(returned) }
 			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 		)

@@ -4,14 +4,12 @@
 // on ("from-now") and absent on those recorded before; the command keeps its name and its input, finds the parts
 // in its requirements' answers, and refuses until they are there. The stored onboardings keep their ids: the
 // key-value store below is written by the example's model and reopened by the zoomed one.
-import { Effect, Schema as S, Stream } from "effect"
+import { Effect, Result, Schema as S, Stream } from "effect"
 import { EventStore, Filter as CoreFilter, Model, Registry } from "causalog"
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
 import { describe, expect, it } from "vitest"
 
 import { company, CourierOnboarded as CoarseOnboarded, DepotOpened as CoarseDepot } from "../src/Company.ts"
-
-import type { EventIdBrand } from "causalog"
 
 const CaseReason = S.Literals(["LATE", "DAMAGED", "LOST"])
 
@@ -127,9 +125,10 @@ const DeviceReceived = Command.record("DeviceReceived", { offline: true })
 const UniformIssued = Command.record("UniformIssued", { offline: true })
 const AccessIdIssued = Command.record("AccessIdIssued", { offline: true })
 
-const succeeded = <A extends { readonly _tag: string }>(result: A) => {
-	if (result._tag !== "Success") throw new Error(`expected Success, got ${JSON.stringify(result)}`)
-	return (result as unknown as { readonly success: { readonly ids: Record<string, string> } }).success.ids
+/** The ids a command's run appended, typed by its chain; throws on a refusal. */
+const succeeded = <Ids>(result: Result.Result<{ readonly ids: Ids }, unknown>): Ids => {
+	if (Result.isFailure(result)) throw new Error(`expected Success, got ${JSON.stringify(result)}`)
+	return result.success.ids
 }
 
 /** A store written by the example's model, then reopened by the zoomed one. */
@@ -148,7 +147,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 			Effect.gen(function* () {
 				const depot = succeeded(yield* CoarseDepot.execute({ name: "Cairo East", city: "Cairo" })).depotOpened!
 				const amira = succeeded(
-					yield* CoarseOnboarded.execute({ name: "Amira", depot: depot as EventIdBrand<"DepotOpened"> })
+					yield* CoarseOnboarded.execute({ name: "Amira", depot })
 				).courierOnboarded!
 				return { depot, amira }
 			}).pipe(Effect.provide(coarse))
@@ -156,7 +155,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 		const read = await Effect.runPromise(
 			Effect.gen(function* () {
 				const store = yield* EventStore
-				const onboarding = yield* store.getById(ids.amira as EventIdBrand<"CourierOnboarded">)
+				const onboarding = yield* store.getById(ids.amira)
 				const encoded = yield* store
 					.query(CoreFilter.tag(zoomed, "CourierOnboarded"), { decode: false })
 					.pipe(Effect.flatMap(Stream.runCollect))
@@ -191,7 +190,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 			Effect.gen(function* () {
 				const depot = succeeded(
 					yield* Command.record("DepotOpened", { offline: true }).execute({ name: "Cairo East", city: "Cairo" })
-				).depotOpened! as EventIdBrand<"DepotOpened">
+				).depotOpened!
 				return yield* CourierOnboarded.execute({ name: "Amira", depot })
 			}).pipe(Effect.provide(after))
 		)
@@ -207,13 +206,13 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 			Effect.gen(function* () {
 				const depot = succeeded(
 					yield* Command.record("DepotOpened", { offline: true }).execute({ name: "Cairo East", city: "Cairo" })
-				).depotOpened! as EventIdBrand<"DepotOpened">
+				).depotOpened!
 				const device = succeeded(yield* DeviceReceived.execute({ name: "Amira", serial: "D-1", depot })).deviceReceived!
 				const uniform = succeeded(yield* UniformIssued.execute({ name: "Amira", size: "M", depot })).uniformIssued!
 				const accessId = succeeded(yield* AccessIdIssued.execute({ name: "Amira", badge: "B-7", depot })).accessIdIssued!
 				const onboarding = succeeded(yield* CourierOnboarded.execute({ name: "Amira", depot })).courierOnboarded!
 				const store = yield* EventStore
-				const read = yield* store.getById(onboarding as EventIdBrand<"CourierOnboarded">)
+				const read = yield* store.getById(onboarding)
 				const encoded = yield* store
 					.query(CoreFilter.tag(zoomed, "CourierOnboarded"), { decode: false })
 					.pipe(Effect.flatMap(Stream.runCollect))

@@ -1,5 +1,5 @@
 /**
- * The RPC procedures of an `Api` (U01): one per exposed command and query,
+ * The RPC procedures of an `Api`: one per exposed command and query,
  * their wire schemas, and the handlers that run them against the store.
  *
  * A command's procedure takes the command's *encoded* input (what `execute`
@@ -18,7 +18,7 @@
  * encodes the value (an `Option` as `null`); any other answer travels as it
  * is: over HTTP it must be a JSON value.
  *
- * Each exposed query also has a watch procedure, `<name>.watch` (U03): a
+ * Each exposed query also has a watch procedure, `<name>.watch`: a
  * stream of answers (`Queries.watch`), the first at the store's head, then one
  * each time an append changes what the query reads. It takes the query's
  * parameters as `params`, with `after` (a commit token's position:
@@ -75,7 +75,7 @@ type AnswerOf<Q> = QueryRegistry.AnswerOf<Q>
 
 /**
  * A query's description as the Api shows it (OpenAPI operation, MCP tool): its one sentence, then its
- * sources and fold printed as Cypher/GQL (`Query.describe`, QL07) in a fenced block.
+ * sources and fold printed as Cypher/GQL (`Query.describe`) in a fenced block.
  */
 export const queryDescription = (query: AnyQuery): string =>
 	`${query.description}\n\n\`\`\`cypher\n${describeQuery(query)}\n\`\`\``
@@ -104,7 +104,7 @@ export class ConflictRetryExhausted extends S.TaggedError<ConflictRetryExhausted
 export type Refusal<E extends string> = RequirementFailed & { readonly errorTypeName: E }
 
 /**
- * How the request-context middleware may refuse a request (I03): the
+ * How the request-context middleware may refuse a request: the
  * credential is bad (`Unauthenticated`, 401) or the identity provider could
  * not be reached (`AuthenticationUnavailable`, 503). Every procedure can fail
  * with them.
@@ -127,7 +127,7 @@ export type WireError =
 	| RequestError
 
 /**
- * The HTTP status the error catalogue (ER01, DR-10) gives an error tag, for a
+ * The HTTP status the error catalogue (DR-10) gives an error tag, for a
  * surface that answers with HTTP statuses; 500 for a tag it does not list.
  */
 export const httpStatusOf = (error: { readonly _tag: string }): number =>

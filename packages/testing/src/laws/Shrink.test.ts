@@ -1,5 +1,5 @@
 /**
- * Shrinking (V08, second half): a seeded walk's counterexample reduced to a
+ * Shrinking: a seeded walk's counterexample reduced to a
  * stated small size, and each pass (drop a command with its dependents,
  * staleness toward sequential, payloads toward the first base input) on a
  * history built for it.

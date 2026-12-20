@@ -1,5 +1,5 @@
 /**
- * The Postgres store's structure as a deploy step (L07): `readStoreSchema`
+ * The Postgres store's structure as a deploy step: `readStoreSchema`
  * reads what a database holds, `applyStoreSchema` brings it to this build's
  * layout. They are the store's own migration (`Migrate.ts`), callable without
  * building a store, so a deploy tool (`@causalog/alchemy`'s

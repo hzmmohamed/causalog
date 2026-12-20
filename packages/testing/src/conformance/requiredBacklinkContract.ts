@@ -1,6 +1,6 @@
 /**
  * A backlink required of new events and absent on old ones
- * (`addBacklink(…, { required: "from-now" })`, AE13,
+ * (`addBacklink(…, { required: "from-now" })`,
  * `docs/architecture/required-backlinks.md` §2 and §5, tests 7–10): every
  * store tells an old event from a malformed new one by its recorded `rev`.
  * Append refuses a chain without the key (`BacklinkMissing`) and writes

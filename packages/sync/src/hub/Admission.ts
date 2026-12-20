@@ -1,8 +1,8 @@
 /**
- * The hub's interim ports (SEC04, `docs/architecture/threat-model.md` §2–§3):
+ * The hub's interim ports (`docs/architecture/threat-model.md` §2–§3):
  * what a device may **receive**, and the **write relations** and **standing**
  * admission judges a device's events by, as functions the application
- * supplies until the policy derives them (A06, 0.4).
+ * supplies until the policy derives them (0.4).
  *
  * ```ts
  * const hub = Sync.hub({
@@ -19,13 +19,13 @@
  * device cannot forge. A revocation stored after it does not count against
  * what the device recorded before it could hear of it.
  *
- * **Verdicts** (SEC02, `threat-model.md` §3) are per event: {@link judge}
+ * **Verdicts** (`threat-model.md` §3) are per event: {@link judge}
  * runs a list of {@link Check}s over a pushed chain's events in order; the
  * first check that settles an event gives its verdict (`admitted`,
  * `quarantined` or `refused`), and an event none settles is admitted. An
  * event whose parent earlier in the chain was not admitted follows it. The
  * hub runs its own checks first (canonical form, content address, authoring
- * class and author (I05), already held, parents held, then the standing on
+ * class and author, already held, parents held, then the standing on
  * every backlink to an event it already held),
  * then the application's `checks`; it stores the admitted events, holds the
  * quarantined ones in its quarantine (`Quarantine`) and refuses the rest.
@@ -180,7 +180,7 @@ export type Check<Actor> = (
  * refused naming it; one with a quarantined parent is quarantined, naming
  * the parent. Checks do not run on a follower.
  *
- * `ClockAhead` (TM02, `docs/architecture/threat-model.md` §5) is the
+ * `ClockAhead` (`docs/architecture/threat-model.md` §5) is the
  * exception: an event with a parent held for it is not a follower. Its checks
  * run, and if they admit it, it is held for `ClockAhead` too, so the hub's
  * clock releases it with its parent; `hold` (the hub's clock check) runs on
@@ -246,8 +246,8 @@ export const judge = <Actor>(
 
 /**
  * The reason the hub quarantines an event whose claimed time (`occurredAt`)
- * is ahead of its own clock by more than its `clockAhead` window (TM02,
- * `docs/architecture/threat-model.md` §5), and an event its checks admitted
+ * is ahead of its own clock by more than its `clockAhead` window
+ * (`docs/architecture/threat-model.md` §5), and an event its checks admitted
  * that backlinks one. Such an event is released (accepted) once the hub's
  * clock passes its claimed time (`Quarantine.releaseDue`).
  */

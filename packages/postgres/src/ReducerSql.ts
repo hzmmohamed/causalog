@@ -1,5 +1,5 @@
 /**
- * Reducers as one statement on Postgres (QL03a, `docs/architecture/reducers.md` §4): the store's
+ * Reducers as one statement on Postgres (`docs/architecture/reducers.md` §4): the store's
  * `ReducerSql`. A {@link ReducerStatement} planned by the core is rendered over the events table, the sources'
  * WHERE from the store's own filter compiler, so the lineage probe and the role-path containment use the
  * indexes they always use:

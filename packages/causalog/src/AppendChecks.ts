@@ -128,7 +128,7 @@ export const enforcePathAgreements = <E>(
 /**
  * The rules of `node`'s tag that `node` breaks, every other event read through
  * `reader` (the hub's admission: an event of a submission, its parents in the
- * submission or the store, SEC02). `reader.withTag` must answer for every
+ * submission or the store). `reader.withTag` must answer for every
  * event it may be asked about, submitted or stored.
  */
 export const pathAgreementViolations = <E>(

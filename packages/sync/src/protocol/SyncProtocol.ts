@@ -28,28 +28,27 @@ import type { HandshakeRequest, SyncError } from "causalog/internal"
 export const PROTOCOL_VERSION = 9
 
 /**
- * The protocol version that added the alias map (RW02, PR141): the hub
+ * The protocol version that added the alias map: the hub
  * announces its alias-map version in `Handshake` and serves `FetchAliases`.
  */
 export const ALIASES_PROTOCOL_VERSION = 4
 
 /**
- * The protocol version that added the backup-safe watermark (T51, PR142): the
+ * The protocol version that added the backup-safe watermark: the
  * hub answers `backupSafe` in `Handshake`, and `hubInstance` and `backupSafe`
  * in `SubmitBatch`.
  */
 export const WATERMARK_PROTOCOL_VERSION = 5
 
 /**
- * The protocol version that added admission's authorship refusals (I05, PR138):
+ * The protocol version that added admission's authorship refusals:
  * `AuthorMismatch` and `AuthoringClassRefused` among the chain errors. An
  * older device gets them as a final `SyncPersistenceError` naming them.
  */
 export const AUTHORSHIP_PROTOCOL_VERSION = 6
 
 /**
- * The protocol version that added admission's checks and budgets (SEC02,
- * PR145): `ParentUnavailable` and `PathAgreementFailed` among the chain
+ * The protocol version that added admission's checks and budgets: `ParentUnavailable` and `PathAgreementFailed` among the chain
  * errors, and `BatchTooLargeError` naming the budget a submission is over
  * (`budget`, `limit`, `count`). A version 6 device gets `ParentUnavailable` as
  * `MissingParentError`, `PathAgreementFailed` as a final
@@ -59,8 +58,7 @@ export const AUTHORSHIP_PROTOCOL_VERSION = 6
 export const ADMISSION_PROTOCOL_VERSION = 7
 
 /**
- * The protocol version that added the hub's flag on an admitted event (TM02,
- * PR146): `SubmitBatch`'s verdicts may carry `flag: "older than last sync"`.
+ * The protocol version that added the hub's flag on an admitted event: `SubmitBatch`'s verdicts may carry `flag: "older than last sync"`.
  * An older device gets the verdicts without it.
  */
 export const CLOCK_PROTOCOL_VERSION = 8
@@ -280,7 +278,7 @@ export type SubmitBatchRequest = typeof SubmitBatchRequestSchema.Type
 /**
  * Response to a batch submission: one result per chain, **in the request's
  * order**, each naming its chain, and (version 4) the hub instance and its
- * backup-safe watermark (T51). Absent from a version 4 answer.
+ * backup-safe watermark. Absent from a version 4 answer.
  */
 export const SubmitBatchResponseSchema = S.Struct({
 	results: S.Array(ChainResultSchema),

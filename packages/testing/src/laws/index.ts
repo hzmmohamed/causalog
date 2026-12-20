@@ -1,5 +1,5 @@
 /**
- * The laws (V01–V07), checked over generated histories:
+ * The laws, checked over generated histories:
  *
  * - `History`: random history plans of a registry, realised as chains (payloads from `Arbitrary.schema`).
  * - `Orders`: the arrival orders of a plan (linear extensions, samples, adversarial ones, batchings).
@@ -10,9 +10,9 @@
  * - `StoreLaws`: idempotence, order, missing parents, filters, convergence, positions and evolution on a
  *   store layer.
  * - `Rewrite`: a history rewritten by a transform verifies on its copy for queries that do not read the change,
- *   and catches one that does (RW02).
- * - `Report`: the model report's sections and its machine-readable summary (`Verify.model`, V08).
- * - `Lock`: the rule lock (V09): each rule's name, kind, footprint, merge class and source, compared with a lock file.
+ *   and catches one that does.
+ * - `Report`: the model report's sections and its machine-readable summary (`Verify.model`).
+ * - `Lock`: the rule lock: each rule's name, kind, footprint, merge class and source, compared with a lock file.
  * - `Shrink`: a rule's counterexample made smaller: commands dropped with their dependents, staleness, payloads.
  */
 export * as Explore from "./Explore.js"

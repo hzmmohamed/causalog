@@ -46,7 +46,7 @@ export const probeSources = (query: AnyQuery): Option.Option<ReadonlyArray<Probe
 
 /**
  * The tags a query's sources select, sorted: read from its template when it
- * has one (QL05, no probe), else across its probes; `none` when no probe
+ * has one (no probe), else across its probes; `none` when no probe
  * reached them.
  */
 export const sourceTags = (query: AnyQuery): Option.Option<ReadonlyArray<string>> => {

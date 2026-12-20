@@ -1,5 +1,5 @@
 /**
- * The OIDC and bearer-token provider (I06, DR-27; `docs/architecture/authentication.md`
+ * The OIDC and bearer-token provider (DR-27; `docs/architecture/authentication.md`
  * §9.2): any issuer with a key set (JWKS) works behind causalog's
  * `Authentication` port. A request's bearer token is a JWT; it is verified
  * against the issuer's key set, its `iss`, `aud`, `exp` and `nbf` are checked,
@@ -16,7 +16,7 @@
  * unknown key id fetches the set again (a rotated key), at most once per
  * cooldown. Nothing is read from the environment: the host passes every value.
  *
- * Until the keyed digest of subjects (I04, milestone 0.4) the subject is taken
+ * Until the keyed digest of subjects (milestone 0.4) the subject is taken
  * as the token gives it: `{ issuer: iss, id: sub }`.
  *
  * `effect/jose` is marked unstable in Effect 4: this package follows the

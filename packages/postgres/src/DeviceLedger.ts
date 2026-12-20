@@ -1,6 +1,6 @@
 /**
- * The Postgres store's ledger of devices (`DeviceLedger`, SEC04): the
- * `<table>_devices` side table, one row per `origin`, created by layout 5, with the registry columns of layout 6 (EV02).
+ * The Postgres store's ledger of devices (`DeviceLedger`): the
+ * `<table>_devices` side table, one row per `origin`, created by layout 5, with the registry columns of layout 6.
  */
 import { PersistedStorageError } from "causalog"
 import { Position } from "causalog/store"
@@ -23,7 +23,7 @@ export const devicesTableDdl = (devicesTable: string, quote: (name: string) => s
 		acknowledged_at BIGINT NOT NULL
 	)`
 
-/** The columns layout 6 adds to the ledger's table (EV02): the recorded revisions, when they were seen, the presented registry. */
+/** The columns layout 6 adds to the ledger's table: the recorded revisions, when they were seen, the presented registry. */
 export const devicesRegistryColumns = ["revisions TEXT", "seen_at BIGINT", "presented TEXT"] as const
 
 interface DeviceRow {

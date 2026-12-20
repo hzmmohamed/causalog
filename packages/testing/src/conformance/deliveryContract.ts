@@ -1,7 +1,7 @@
 /**
  * Who hears an event, and how often: a replicated insert of an event already
  * held is not delivered again, nor announced as a new sequence number (B8); a reader view hears what a writer view of
- * the same store appends (B9, fixed by T20: memory and SQLite derive both views from one instance).
+ * the same store appends (B9: memory and SQLite derive both views from one instance).
  */
 import { EventStore, Registry } from "causalog"
 import {

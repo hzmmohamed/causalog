@@ -1,5 +1,5 @@
 /**
- * The conformance suite (T03): every contract case, run on one store from one
+ * The conformance suite: every contract case, run on one store from one
  * place. A store test file calls `runConformance` once with its layer, its
  * capabilities and the divergences it has today; every store runs the same
  * case list, and what a store lacks shows as skipped cases or as `it.fails`

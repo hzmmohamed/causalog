@@ -1,5 +1,5 @@
 /**
- * Rules (V06) over the command explorer's histories on the library fixture:
+ * Rules over the command explorer's histories on the library fixture:
  * the fixture's three rules are checked (always, stable, sometimes); a rule
  * broken by a weakened command (the requirement's pin made advisory) or by a
  * wrong statement fails with a shortest history; a sometimes rule nothing

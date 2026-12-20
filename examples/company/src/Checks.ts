@@ -78,7 +78,7 @@ export const runVerify = async (model: typeof OfflineCases) => {
 	const result = await Effect.runPromise(Effect.result(verify(model)))
 	return Result.isSuccess(result)
 		? { passed: true, report: result.success }
-		: { passed: false, report: (result.failure as Verify.VerifyFailed).report }
+		: { passed: false, report: result.failure.report }
 }
 
 /** The fixed model and the one with the mistake, for the demo (which imports nothing from `effect` itself). */

@@ -21,7 +21,7 @@ Per event:
 | `backlinks` | no | its parents, by name: one tag, a union of tags, or `Registry.optional(…)`; default none (a root event) |
 | `actor` | no | the backlinks that name who did it: `["openedBy"]` (filled from the actor's account), or by principal kind, `{ openedBy: "account", onBehalfOf: "person" }`; at most one per kind |
 | `authoring` | no | who may author it: `"hub"` (the default; only the hub writes it) or `"device"` (a device may submit it to the hub) |
-| `description` | no | a phrase; derived commands and the Api's documents use it |
+| `description` | no | a lower-case noun phrase with no full stop (`"a book's addition to the catalogue"`); `Command.record` builds its sentence from it ("Records a book's addition to the catalogue."), and the Api's documents show it; default: the tag |
 
 The types check every backlink and key against the literal: a backlink to a tag that does not exist, or a key
 naming a field the event does not have, does not compile. A backlink cycle is refused when `define` runs.
@@ -35,13 +35,23 @@ itself guarantees that every return has a loan and every loan a book.
 An **act** ("this person opened the case") names its actor in a backlink, named for the role, and lists it in
 `actor`:
 
-```ts
-CaseOpened: {
-  payload: { title: S.String },
-  backlinks: { openedBy: "AccountOpened" },
-  actor: ["openedBy"],
-  oneFactPer: "content",
-},
+```ts example
+import { Registry } from "causalog"
+import { Schema as S } from "effect"
+
+export const cases = Registry.define({
+  Accounts: {
+    AccountOpened: { payload: { email: S.String }, oneFactPer: ["email"] },
+  },
+  Cases: {
+    CaseOpened: {
+      payload: { title: S.String },
+      backlinks: { openedBy: "AccountOpened" },
+      actor: ["openedBy"],
+      oneFactPer: "content",
+    },
+  },
+})
 ```
 
 A command never sets an actor backlink: the pipeline fills it from the running `Actor`'s principal, so a handler
@@ -95,5 +105,96 @@ console.log(DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] }))
 ## Its test
 
 <<< @/../examples/getting-started/test/events.test.ts
+
+## Changing an event
+
+An event is stored for ever, so an event already stored is never edited in `Registry.define`: its definition stays
+as it was stored, and each change is a method on the registry `define` returns. Each method returns a new
+registry and leaves the one it was called on as it was:
+
+- **`revisePayload(tag, { payload, upcast })`**: a new payload revision. Events stored before decode through
+  `upcast`, so every reader sees the new shape. The payload is a struct here (`S.Struct({ … })`), not the plain
+  fields `define` takes.
+- **`addBacklink(tag, { key, target, … })`**: a backlink added late. With `required: "from-now"` it is required of
+  events recorded from now on and absent on older ones (the tag's revision goes up by one). Otherwise old events
+  get it at read time from `migrate`, which sees only the event's own past (`event.backlinks.<key>` follows a
+  backlink); `required: true` makes it required.
+- **`agree(tag, (path, same) => [same(a, b)])`**: two backlink paths from the tag that must reach the same event,
+  checked on every append.
+- **`deprecate(tag, { reason, supersededBy })`**: no command may emit the tag any more; its events stay readable.
+
+```ts example
+import { Effect, Schema as S } from "effect"
+import { Registry } from "causalog"
+
+/** The events as they were first stored: this literal does not change. */
+const stored = Registry.define({
+  Catalog: {
+    BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["isbn"] },
+    MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+  },
+  Lending: {
+    DeskOpened: { payload: { name: S.String }, oneFactPer: ["name"] },
+    BookLoaned: {
+      payload: { day: S.String },
+      backlinks: { book: "BookAdded", member: "MemberRegistered" },
+      oneFactPer: ["book", "member", "day"],
+    },
+    BookReturned: { payload: {}, backlinks: { loan: "BookLoaned" }, oneFactPer: ["loan"] },
+  },
+})
+
+export const library = stored
+  // Books now record their page count; a book added before has 0.
+  .revisePayload("BookAdded", {
+    payload: S.Struct({ title: S.String, isbn: S.String, pages: S.Int }),
+    upcast: (old) => ({ ...old, pages: 0 }),
+  })
+  // A loan names the desk that made it, from now on; older loans have no desk.
+  .addBacklink("BookLoaned", { key: "desk", target: "DeskOpened", required: "from-now" })
+  // A return names its book too. Old returns get it from their loan, at read time.
+  .addBacklink("BookReturned", {
+    key: "book",
+    target: "BookAdded",
+    required: true,
+    migrate: (returned) => returned.backlinks.loan.pipe(Effect.map((loan) => loan.parents.book)),
+  })
+  // A return's book is its loan's book.
+  .agree("BookReturned", (path, same) => [same(path.book, path.loan.book)])
+  // Members are no longer registered by name alone.
+  .deprecate("MemberRegistered", { reason: "members now register with a card number" })
+
+// Every change above is compatible: the new registry reads everything the old one wrote.
+console.log(Registry.evolution(Registry.describe(stored), Registry.describe(library))) // []
+```
+
+`Registry.evolution(previous, next)` lists what a new registry would break for the events already stored:
+removing a tag, lowering a revision, removing a backlink or one of its targets. The deploy gate runs it against
+the registry last deployed ([deploying](./deploying)); [sync](./sync#evolving-the-registry-while-devices-lag)
+covers a hub and its devices running different revisions for a while.
+
+## Naming the registry's type
+
+Every query, command and filter is typed by the registry, so a type error prints the whole literal before the
+sentence that helps. Give the registry's type a name, and errors print `Library` instead:
+
+```ts example
+import { Schema as S } from "effect"
+import { Registry } from "causalog"
+import type { DefinedRegistry } from "causalog"
+
+const definition = Registry.define({
+  Catalog: {
+    BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["isbn"] },
+  },
+})
+
+type Events = typeof definition extends DefinedRegistry<infer E> ? E : never
+interface LibraryEvents extends Events {}
+export interface Library extends DefinedRegistry<LibraryEvents> {}
+export const library: Library = definition
+```
+
+The kit, `tracesTo`'s path completion and every builder infer from `library` as before.
 
 Next: [commands](./commands).

@@ -1,5 +1,5 @@
 /**
- * Two builds of one small registry for the evolution law across replicas (EV03), shared with the store
+ * Two builds of one small registry for the evolution law across replicas, shared with the store
  * packages' tests by relative path (not exported):
  *
  * - `before` (revision n, the device's): members, books, loans and notes.

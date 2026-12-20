@@ -14,7 +14,7 @@
  *   (the hub holds it), and so may a synced one.
  * - On a device store (one that records the hub's backup-safe watermark,
  *   `SyncWatermark`), a synced event may go only once the hub has declared it
- *   below that watermark (`ABOVE_BACKUP_WATERMARK`, T51,
+ *   below that watermark (`ABOVE_BACKUP_WATERMARK`,
  *   `docs/architecture/operations.md` §1): until then a restore of the hub
  *   could lose it, and the device must still hold it to offer it again.
  * - An event of a negating tag (`RetentionOptions.negatingTags`: a
@@ -117,8 +117,8 @@ export const refusalsOf = (
 }
 
 /**
- * Whether a device store must keep an event for the backup-safe watermark
- * (T51): authored here, synced, and not known to be at or below `watermark`,
+ * Whether a device store must keep an event for the backup-safe watermark:
+ * authored here, synced, and not known to be at or below `watermark`,
  * the hub sequence the device last recorded as backup-safe for the hub it
  * talks to. `hubSeq` is the hub sequence the event was acknowledged at (its
  * chain's hub commit token); `undefined` when no token named it, so it is

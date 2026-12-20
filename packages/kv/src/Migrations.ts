@@ -1,6 +1,6 @@
 /**
  * The key-value store's migration runner (`docs/architecture/evolution.md`
- * §4, MG02): the SQL stores' contract (`causalog`'s `runMigrations`) over a
+ * §4): the SQL stores' contract (`causalog`'s `runMigrations`) over a
  * backing with no transactions.
  *
  * Steps are numbered 1…n, each runs once and is recorded, the runner is
@@ -104,7 +104,7 @@ const initial: KvMigrationStep = { id: 1, name: "event records", write: () => {}
 
 /**
  * Layout 2 → 3: refused and quarantined events get `verdict:<id>` marks and
- * the store a `meta:hubToken` (`Layout.ts`, PR133). Nothing to write or clean
+ * the store a `meta:hubToken` (`Layout.ts`). Nothing to write or clean
  * up: no store recorded either before. The step exists so a build that does
  * not know the marks refuses the store (`StoreLayoutTooNew`) instead of
  * offering refused events again.
@@ -112,7 +112,7 @@ const initial: KvMigrationStep = { id: 1, name: "event records", write: () => {}
 const syncVerdicts: KvMigrationStep = { id: 3, name: "sync verdict marks", write: () => {}, cleanUp: () => {} }
 
 /**
- * Layout 3 → 4: the alias table (`Layout.ts`, RW02, PR141): one
+ * Layout 3 → 4: the alias table (`Layout.ts`): one
  * `meta:rewrite:<n>` record per history rewrite swapped in, with its aliases.
  * Nothing to write or clean up: no store held one before. The step exists so
  * a build that does not know rewrites refuses the store instead of answering
@@ -122,7 +122,7 @@ const rewriteRecords: KvMigrationStep = { id: 4, name: "rewrite records", write:
 
 /**
  * Layout 4 → 5: a `synced:` mark carries the hub sequence of the event's
- * acknowledgement, and the store a `meta:backupWatermark` (`Layout.ts`, T51).
+ * acknowledgement, and the store a `meta:backupWatermark` (`Layout.ts`).
  * Nothing to write or clean up: a mark written before (`1`) names no hub
  * sequence, so its event stays until a restore offers it again. The step
  * exists so a build that does not know the watermark refuses the store

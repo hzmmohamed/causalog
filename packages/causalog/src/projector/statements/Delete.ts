@@ -1,7 +1,7 @@
 /**
  * Delete statements: a causal `DELETE`, or a tombstone on a tombstoned table.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -39,10 +39,10 @@ import type { EmitError, Rendered } from "./Statement.js"
  * greatest delete stamp, and every stamped group written at or below it is
  * reset to unwritten: its stamp `(-infinity, '')`, the columns it owns their
  * empty value (default or null), so a later revival by another group does
- * not show them (T36c). The touch column becomes the greatest stamp time of
+ * not show them. The touch column becomes the greatest stamp time of
  * the parts left visible. A delete arriving before anything else on the key
  * leaves a tombstone-only row (not created, so hidden). A table declared
- * with effect-qb renders it as an effect-qb plan (`qb/QbStatements.ts`, QL06).
+ * with effect-qb renders it as an effect-qb plan (`qb/QbStatements.ts`).
  */
 export const renderDeletes = (
 	model: TableModel,

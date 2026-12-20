@@ -11,7 +11,8 @@ const registry = Registry.define({})
 
 /** Opens a memory store over the registry and counts the event types it knows (none yet). */
 export const program = Effect.gen(function* () {
-	const store = yield* EventStore
+	// The store, typed by the registry: its reads know the registry's tags.
+	const store = yield* EventStore.for(registry)
 	return Object.keys(store.registry.events).length
 }).pipe(Effect.provide(Memory.layer(registry)))
 

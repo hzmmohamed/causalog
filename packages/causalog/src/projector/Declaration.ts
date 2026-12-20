@@ -4,18 +4,18 @@
  * A projector declares its tables, indexes, views and enums as `ddl`
  * statements plus options (comment, column comments, LWW groups). Smart tags
  * are not part of the model: the PostGraphile layer
- * (`postgraphile/SmartTags.ts`) holds them beside it (T37).
+ * (`postgraphile/SmartTags.ts`) holds them beside it.
  * `declare` parses them into `TableModel` / `IndexModel` / `ViewModel` /
  * `EnumModel`, shaped like effect-qb's `TableModel` / `ColumnModel` so the
  * Effect 4 port is a swap. Statements that cannot be read become `problems`
  * (Diagnostics of kind `NOT_A_CREATE`); `Lint.lint` checks the rest.
  *
  * A table may instead be declared with effect-qb's `Table.make`
- * (`qb/QbTable.ts`, QL06): its item carries the models read from the
+ * (`qb/QbTable.ts`): its item carries the models read from the
  * effect-qb table, so `declare` passes them through and the parser
  * (`ParseLazy.ts`) is never loaded for it.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -47,7 +47,7 @@ export interface ColumnSpec {
 /**
  * An LWW stamp group: its name (stamped by `<g>_at` and `<g>_event`), or its
  * name with the stamp columns the DDL already has under other names, and the
- * columns the group owns (T36c).
+ * columns the group owns.
  *
  * A group owns its `columns` when given; otherwise the column named like the
  * group, when the table has one (`name` owns `name`); otherwise (`row`)
@@ -65,7 +65,7 @@ export type LwwGroup =
 			readonly event?: string
 			readonly columns?: ReadonlyArray<string>
 			/**
-			 * Which write wins (QL03b): the latest stamp (the default) or the
+			 * Which write wins: the latest stamp (the default) or the
 			 * earliest. Every upsert of the group must say the same.
 			 */
 			readonly wins?: "latest" | "earliest"
@@ -78,7 +78,7 @@ export type LwwGroup =
 	  }
 
 /**
- * A stamp group's order when it is not plain last-writer-wins (QL03b): which
+ * A stamp group's order when it is not plain last-writer-wins: which
  * write wins and the columns compared before the stamp. A table with one takes
  * no delete (an ordered group keeps only its winner, which a tombstone cannot
  * split; `ORDERED_DELETE`, DR-78). A projector that needs an earliest value
@@ -171,10 +171,10 @@ export interface TableModel {
 	readonly stamps: Readonly<Record<string, { readonly at: string; readonly event: string }>>
 	/**
 	 * The columns each LWW group owns ({@link LwwGroup}): what a delete resets
-	 * to empty and what a write of the group sets (T36c).
+	 * to empty and what a write of the group sets.
 	 */
 	readonly groupColumns: Readonly<Record<string, ReadonlyArray<string>>>
-	/** The groups that are not plain last-writer-wins, and their order (QL03b); absent when none. */
+	/** The groups that are not plain last-writer-wins, and their order; absent when none. */
 	readonly groupOrder?: Readonly<Record<string, GroupOrder>>
 	readonly restated: ReadonlyArray<string>
 	readonly touch?: string
@@ -182,7 +182,7 @@ export interface TableModel {
 	readonly unchecked: boolean
 	/**
 	 * Whether the table is stored with tombstones and shadow rows (DR-30,
-	 * T36b; `Tombstone.ts`): every checked table without `deltas`. A counter
+	 * `Tombstone.ts`): every checked table without `deltas`. A counter
 	 * table keeps its plain shape: its rows exist while something counts in
 	 * them, and a delete on it stays causal.
 	 */
@@ -191,8 +191,8 @@ export interface TableModel {
 	/** Columns the model adds to what the DDL creates (LWW stamps it leaves out). */
 	readonly addedColumns: ReadonlyArray<string>
 	/**
-	 * Where the model came from: a DDL string (absent), or an effect-qb table
-	 * (QL06), whose statements the emitter renders as effect-qb plans.
+	 * Where the model came from: a DDL string (absent), or an effect-qb table,
+	 * whose statements the emitter renders as effect-qb plans.
 	 */
 	readonly source?: "effect-qb"
 	/**
@@ -213,7 +213,7 @@ export interface IndexModel {
 	readonly unique: boolean
 	readonly method: string
 	readonly text: string
-	/** Declared with effect-qb (QL06): plain columns only, rendered without the parser. */
+	/** Declared with effect-qb: plain columns only, rendered without the parser. */
 	readonly source?: "effect-qb"
 	/** The index on the stored table (`Tombstone.ts`): set for an effect-qb index. */
 	readonly storedText?: string

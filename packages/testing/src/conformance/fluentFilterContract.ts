@@ -10,7 +10,7 @@ import type { ConformanceStore } from "./store.js"
 
 /**
  * A filter `Filter.tag(…).tracesTo(id, { via })` made narrows, the same in
- * every store (AE03). The study's sketch found the regression this guards:
+ * every store. The study's sketch found the regression this guards:
  * a method named like the leaf's lineage field replaced the field, and the
  * filter matched every event of the tag (the demo's second assignment was
  * refused). Two packages, each assigned and scanned: a filter traced to the

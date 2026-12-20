@@ -26,7 +26,7 @@
  * under a `SqlError`). The run's summary and its per-unit concerns
  * (`concernsOf`) are the caller's, which reads where each unit was left.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -137,7 +137,7 @@ export interface ReportJson {
 }
 
 /**
- * The drain's report as a stable schema (the Alchemy amendment to T15): what a
+ * The drain's report as a stable schema (the Alchemy amendment): what a
  * host reads of a run (`Wake.toBatchResponse`, `Causalog.Materialisation`'s
  * progress line). It encodes to JSON as {@link ReportJson}: the outcomes by
  * unit id as tagged structs, `before` as a checkpoint or `null`, `elapsed` in

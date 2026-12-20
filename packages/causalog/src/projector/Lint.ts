@@ -7,7 +7,7 @@
  * (`postgraphile/SmartTags.ts`, `lint`). Tables declared `unchecked` are
  * skipped by every rule but the name rules.
  *
- * Not exported by any published entry point (DR-15, T43): kept compiled and
+ * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
  * @internal
@@ -220,7 +220,7 @@ const lwwRules = (table: TableModel): ReadonlyArray<Diagnostic> =>
 	})
 
 /**
- * The columns each LWW group owns (T36c): declared, not a key or a stamp
+ * The columns each LWW group owns: declared, not a key or a stamp
  * column, and owned by one group only.
  */
 const groupColumnRules = (table: TableModel): ReadonlyArray<Diagnostic> => {
