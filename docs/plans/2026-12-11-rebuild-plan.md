@@ -1548,6 +1548,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 #### DOC04. Cost per deploy target
 
 - **Milestone** 0.3 · **size** S · **depends on** PF01, L02 · **detail** [`architecture/operations.md`](../architecture/operations.md) §6
+- **Done in PR155 (#205):** `docs-site/guide/cost.md`, dated 2026-12-20 and in the sidebar: the Worker over Neon's idle cost ($5 a month plus $0.35 per GB, from the price list), its cost per million events appended and per million queries (Workers request price plus Neon compute at PF01's measured Postgres times, linking `bench/runtime/RESULTS.md`; the Worker's own CPU is not measured and is stated as the gap), each price with its page and date. `Deployment.estimate` is not built (owner's answer to question B: a later todo); AWS and Durable Objects add their sections with their own todos.
 
 #### DX01. `causalog inspect`: sources, folded events, counterexample DAGs, footprints
 

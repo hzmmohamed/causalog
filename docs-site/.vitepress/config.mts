@@ -74,6 +74,7 @@ export default defineConfig({
 						{ text: "The same domain in both", link: "/side-by-side" },
 						{ text: "Demo", link: "/demo" },
 						{ text: "Benchmarks", link: "/benchmarks" },
+						{ text: "Cost per deploy target", link: "/guide/cost" },
 						{ text: "Reference", link: "/reference/" },
 					],
 				},
