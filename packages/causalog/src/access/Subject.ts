@@ -18,6 +18,8 @@
 import { Schema as S } from "effect"
 import type { DateTime, Effect, Option } from "effect"
 
+import { MARKER } from "./Secret.js"
+
 /**
  * The kinds of actor:
  *
@@ -68,9 +70,11 @@ export type Strength = typeof Strength.Type
 
 /**
  * A keyed digest of a secret or an attribute (a link token the request
- * presented, a verified address): never the value itself.
+ * presented, a verified address): never the value itself. What an event holds
+ * in place of a `Secret` (authentication.md §3.2); its marker annotation is
+ * how the domain lint (`DomainLint.secretFields`) tells it from a `string`.
  */
-export const Digest = S.String.pipe(S.brand("causalog/Digest"))
+export const Digest = S.String.pipe(S.brand("causalog/Digest")).annotate({ [MARKER]: "Digest" })
 /** {@link Digest}'s type. */
 export type Digest = typeof Digest.Type
 

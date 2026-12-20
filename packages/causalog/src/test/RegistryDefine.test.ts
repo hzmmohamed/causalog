@@ -287,11 +287,10 @@ const refusalOf = (define: () => unknown): string | undefined => {
 }
 
 describe("#251: the Secret guard", () => {
-	it.fails("#251: a registry whose payload holds a Secret does not build", () => {
+	it("#251: a registry whose payload holds a Secret does not build", () => {
 		const flat = refusalOf(() =>
 			Registry.define({
 				Identity: {
-					// @ts-expect-error #251: not built yet
 					TokenIssued: { payload: { token: Access.Secret }, oneFactPer: "occurrence" },
 				},
 			})
@@ -304,7 +303,6 @@ describe("#251: the Secret guard", () => {
 		const nested = refusalOf(() =>
 			Registry.define({
 				Identity: {
-					// @ts-expect-error #251: not built yet
 					LinkShared: { payload: { link: S.Struct({ key: Access.Secret }) }, oneFactPer: "occurrence" },
 				},
 			})
@@ -315,7 +313,7 @@ describe("#251: the Secret guard", () => {
 		expect(nested).toContain("link.key")
 	})
 
-	it.fails("#251: a Redacted payload field is refused like a Secret", () => {
+	it("#251: a Redacted payload field is refused like a Secret", () => {
 		const refused = refusalOf(() =>
 			Registry.define({
 				Identity: { PasswordSet: { payload: { password: S.Redacted(S.String) }, oneFactPer: "occurrence" } },

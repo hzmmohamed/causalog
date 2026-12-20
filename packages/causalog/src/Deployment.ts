@@ -13,6 +13,9 @@
  * and projector fields are added by 0.3 todos (after T39); storage classes,
  * units and access by SC04, P16 and A07.
  *
+ * A secret never reaches a deployment (I10, the `Secret` guard): `manifest`
+ * refuses a query whose parameters hold an `Access.Secret` or a `Redacted`.
+ *
  * Imported as a namespace: `Deployment.manifest(model, { store })`.
  *
  * @module
@@ -21,6 +24,7 @@ import { DateTime, Option, Schema, SchemaRepresentation } from "effect"
 
 import { hashCanonical } from "./EventHash.js"
 import { probeSources } from "./QueryProbe.js"
+import { secretsOf } from "./access/Secret.js"
 import { fingerprint as registryFingerprint } from "./Registry.js"
 
 import type { FilterExpr } from "./LineageEventFilter.js"
@@ -84,8 +88,33 @@ export interface ManifestOptions {
 	}
 }
 
-/** The manifest of `model` deployed to `options.store`: pure data, no service. */
-export const manifest = (model: Model, options: ManifestOptions): Manifest => ({
+/**
+ * The `Secret` guard on a query (I10, `docs/architecture/authentication.md`
+ * §3.2; the Alchemy amendment): a query's parameters are what its callers
+ * send and what the fold cache hashes into its key (`FoldCache.keyOf`), and a
+ * plain hash of a secret is the secret, so a query that takes one is refused.
+ * It takes the secret's digest (`Access.Digest`) instead.
+ */
+const refuseSecretParams = (query: AnyQuery): void => {
+	const found = secretsOf(query.params)
+	if (found.length === 0) return
+	const fields = found.map((at) => `"${at.path}" (a ${at.kind})`).join(", ")
+	throw new Error(
+		`Deployment.manifest: query "${query.name}"'s parameters hold a secret at ${fields}; ` +
+			`a query takes the secret's digest (Access.Digest) instead (authentication.md §3.2)`
+	)
+}
+
+/**
+ * The manifest of `model` deployed to `options.store`: pure data, no service.
+ * Throws when a query's parameters hold an `Access.Secret` or a `Redacted`.
+ */
+export const manifest = (model: Model, options: ManifestOptions): Manifest => {
+	for (const query of model.queries) refuseSecretParams(query)
+	return manifestOf(model, options)
+}
+
+const manifestOf = (model: Model, options: ManifestOptions): Manifest => ({
 	version: 1,
 	model: model.name,
 	registry: { fingerprint: registryFingerprint(model.registry) },

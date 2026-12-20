@@ -16,10 +16,13 @@
  *
  * Beside the map, {@link clockAuthority} flags folds that let the claimed time
  * (`occurredAt`) decide between the devices writing a tag
- * (`docs/architecture/threat-model.md` §5).
+ * (`docs/architecture/threat-model.md` §5), and {@link secretFields} payload
+ * fields that look like secrets but are not digests
+ * (`docs/architecture/authentication.md` §3.2).
  */
 import { cyclesOf, domainMap, type DomainLink, type DomainMap, type DomainMapOptions } from "./DomainMap.js"
 import { authoringOf } from "./EventRegistry.js"
+import { holdsDigest, membersOf } from "./access/Secret.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 
@@ -335,6 +338,64 @@ export const clockAuthority = (
 		// A reducer (a fold) carries its spec; a spec is its own.
 		const spec: FoldSpec = "spec" in given ? given.spec : given
 		if (spec._tag !== "List") visit(fold, [], spec)
+	}
+	return findings
+}
+
+// ============================================================================
+// Secret-looking fields (I10)
+// ============================================================================
+
+/** The payload field names {@link secretFields} reads as secrets (authentication.md §3.2). */
+const SECRET_NAMES: ReadonlySet<string> = new Set(["token", "password", "secret", "code", "otp"])
+
+/**
+ * A payload field named like a secret (`token`, `password`, `secret`, `code`
+ * or `otp`) whose schema is not an `Access.Digest`. An event is copied to
+ * every replica whose selection covers it and kept, so a live secret in it
+ * can be redeemed by any of them, for ever (`docs/architecture/authentication.md`
+ * §3.2). `Registry.define` refuses a field typed `Access.Secret` or
+ * `Redacted`; this finds the one typed as a plain value.
+ */
+export interface SecretField {
+	readonly _tag: "SecretField"
+	readonly tag: string
+	/** The field's path in the payload: its members' names, joined by `.`. */
+	readonly field: string
+	readonly message: string
+}
+
+/**
+ * The payload fields of `registry` named like secrets that are not digests
+ * (a {@link SecretField} each), by tag, then in the order the fields are
+ * declared. A field is read at
+ * any depth of a tag's current payload, by its own name, in any case. `allow`
+ * lists the ones accepted by review, as `Tag.field` (a country's `code` is
+ * not a secret).
+ *
+ *     DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] })
+ */
+export const secretFields = (
+	registry: SealedEventRegistry,
+	options: { readonly allow?: ReadonlyArray<string> } = {}
+): ReadonlyArray<SecretField> => {
+	const allowed = new Set(options.allow ?? [])
+	const findings: Array<SecretField> = []
+	for (const tag of Object.keys(registry.events).sort()) {
+		const event = registry.events[tag]!
+		for (const { path, ast } of membersOf(event.currentPayload ?? event.payload)) {
+			const name = path.slice(path.lastIndexOf(".") + 1)
+			if (!SECRET_NAMES.has(name.toLowerCase()) || holdsDigest(ast) || allowed.has(`${tag}.${path}`)) continue
+			findings.push({
+				_tag: "SecretField",
+				tag,
+				field: path,
+				message:
+					`${tag}.${path}: a payload field named "${name}" that is not a Digest. An event is copied to every replica ` +
+					`and kept, so a secret in it can be redeemed by any of them (authentication.md §3.2). Keep the secret out ` +
+					`of the event and type the field as Access.Digest, or allow "${tag}.${path}" once reviewed.`,
+			})
+		}
 	}
 	return findings
 }

@@ -5,11 +5,16 @@
  * A-todos (0.4, `docs/architecture/authorization.md`). Today the library
  * ships only the policy's type and {@link allowAll}.
  *
+ * Beside it, the vocabulary of what events may hold (authentication.md
+ * §3.2): `Digest`, a keyed digest, and `Secret`, a live secret that
+ * `Registry.define` refuses in any payload.
+ *
  * @module
  */
 import type { Subject } from "./Subject.js"
 
 export { Digest, type Subject } from "./Subject.js"
+export { Secret } from "./Secret.js"
 
 /** What a policy is asked: which command, run by whom. */
 export interface Request<Attributes = unknown> {

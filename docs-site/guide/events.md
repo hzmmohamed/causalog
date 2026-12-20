@@ -59,6 +59,39 @@ grants, revocations and anything only the hub may decide. The hub refuses a `"hu
 `AuthoringClassRefused`, and an actor backlink that is not the signed-in caller with `AuthorMismatch`
 ([sync](/sync#admission-at-the-hub-0-2)).
 
+## What never goes in it: secrets
+
+An event is copied to every replica whose selection covers it and kept for ever, so treat a payload as public
+within its cone and permanent. A password, a one-time code, a link or reset token, a key: none goes in an event.
+The event holds a keyed digest, `Access.Digest`, and the secret stays in the credential store
+([`authentication.md` §3.2](https://github.com/hzmmohamed/causalog/blob/main/docs/architecture/authentication.md#32-what-must-never-be-an-event)).
+
+`Access.Secret` brands a live secret. `Registry.define` refuses a payload that holds an `Access.Secret` or an
+Effect `S.Redacted`, at any depth, naming the event and the field (`link.key` when it is nested), and so does
+`revisePayload`. `Deployment.manifest` refuses a query whose parameters hold one, naming the query and the
+parameter.
+
+A field typed as a plain string is not caught by the type, so the domain lint reads names:
+`DomainLint.secretFields(registry)` reports each payload field named `token`, `password`, `secret`, `code` or
+`otp` that is not an `Access.Digest`. Allow the ones review accepts, as `Tag.field`:
+
+```ts example
+import { Access, DomainLint, Registry } from "causalog"
+import { Schema as S } from "effect"
+
+const registry = Registry.define({
+  Identity: {
+    LinkIssued: { payload: { digest: Access.Digest }, oneFactPer: "occurrence" },
+  },
+  Places: {
+    CountryAdded: { payload: { code: S.String }, oneFactPer: ["code"] },
+  },
+})
+
+// A country's code is not a secret.
+console.log(DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] })) // []
+```
+
 ## Its test
 
 <<< @/../examples/getting-started/test/events.test.ts
