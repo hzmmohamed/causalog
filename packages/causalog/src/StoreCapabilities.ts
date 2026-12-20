@@ -63,26 +63,32 @@ export interface UnregisteredTagCount {
 }
 
 /**
- * The events of `rows` numbered in `(after, upTo]` whose tag `registry` does not declare, per tag, sorted by
- * tag: `Sequenced.unregisteredTagsBetween` for a store that keeps its rows in memory (memory, key-value) or
- * reads them back (SQLite), so every store counts them alike.
+ * The events numbered in `(after, upTo]` whose tag `registry` does not declare, per tag, sorted by tag:
+ * `Sequenced.unregisteredTagsBetween` for a store that keeps an index by tag in memory (memory, key-value),
+ * so every store counts them alike. Only the undeclared tags' events are read (`rowsOf`), so a store that
+ * holds none pays one pass over its tags.
  */
 export const unregisteredTagCounts = (
 	registry: SealedEventRegistry,
-	rows: Iterable<{ readonly tag: string; readonly sequenceNumber: number }>,
+	tags: Iterable<string>,
+	rowsOf: (tag: string) => Iterable<{ readonly sequenceNumber: number }>,
 	after: number,
 	upTo: number
 ): ReadonlyArray<UnregisteredTagCount> => {
 	const declared = registry.events as Partial<SealedEventRegistry["events"]>
-	const byTag = new Map<string, { count: number; last: number }>()
-	for (const { tag, sequenceNumber } of rows) {
-		if (sequenceNumber <= after || sequenceNumber > upTo || declared[tag] !== undefined) continue
-		const seen = byTag.get(tag)
-		byTag.set(tag, { count: (seen?.count ?? 0) + 1, last: Math.max(seen?.last ?? 0, sequenceNumber) })
+	const counts: Array<UnregisteredTagCount> = []
+	for (const tag of tags) {
+		if (declared[tag] !== undefined) continue
+		let count = 0
+		let last = 0
+		for (const { sequenceNumber } of rowsOf(tag)) {
+			if (sequenceNumber <= after || sequenceNumber > upTo) continue
+			count += 1
+			last = Math.max(last, sequenceNumber)
+		}
+		if (count > 0) counts.push({ tag, count, lastSequenceNumber: last })
 	}
-	return [...byTag]
-		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-		.map(([tag, { count, last }]) => ({ tag, count, lastSequenceNumber: last }))
+	return counts.sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0))
 }
 
 /** A store's head ({@link Sequenced}): as it is now, and as it advances. */
@@ -185,6 +191,7 @@ export type SyncPortsInstance = SyncQueue["Service"] & SyncInbox["Service"] & Sy
 export const syncQueueOf = (store: SyncQueue["Service"]): SyncQueue["Service"] => ({
 	getPendingChains: store.getPendingChains,
 	recordSyncOutcome: store.recordSyncOutcome,
+	...(store.authoredStates === undefined ? {} : { authoredStates: store.authoredStates }),
 })
 
 /** The {@link SyncInbox} service of a store instance. */

@@ -29,13 +29,20 @@ platform's point-in-time recovery stays the first line; the export is the portab
   starts (`captureContext`), so events appended while it runs are left for the next one.
 - **A line** is one JSON object and `"\n"`: `id`, `tag`, `payload` (as stored, the canonical form the id was
   hashed from), `occurredAt` and `persistedAt` (ISO 8601, UTC, milliseconds), `backlinks` (the record exactly as
-  stored, key → id), `rev`, the payload revision the writer encoded with, when the store recorded one, and
-  `pending: true` for an event the exporting store still had to send (authored there, not acknowledged, refused
-  or quarantined, not local-only: what its `SyncQueue.getPendingChains` returns). `rev` and `pending` are outside
-  the id's preimage (`docs/spec/event-id.md` §2), so the line carries them, and the import restores them: without
-  `rev` a revised event would be read at the wrong revision, and without `pending` a device that moved its store
-  would never upload what it had not synced. The other fields are the sync protocol's fetched event
-  (`FetchEventResponse`), so the replicated insert takes a line as it is.
+  stored, key → id), `rev`, the payload revision the writer encoded with, when the store recorded one, and, for
+  an event authored on the exporting store, its sync state there (`SyncQueue.authoredStates`), at most one of:
+  - `pending: true`: still to send (neither acknowledged, refused nor quarantined by the hub, and not
+    local-only);
+  - `uploaded: true`: acknowledged by the hub, with `flag` when the hub flagged it (`"older than last sync"`);
+  - `refused: "<reason>"` or `quarantined: "<reason>"`: the hub's verdict at admission, with its reason.
+
+  A received event, a local-only one, and an uploaded one the store keeps no state for (Postgres records an
+  unflagged upload as it records a received event) carry none. `rev` and the sync state are outside the id's
+  preimage (`docs/spec/event-id.md` §2), so the line carries them, and the import restores them. Without `rev` a
+  revised event would be read at the wrong revision. Without the sync state a device that moved its store would
+  never upload what it had not synced, would let an upload not yet backed up be deleted and not offer it again
+  after a hub restore (finding B-13, below), and would lose its verdicts. The other fields are the sync
+  protocol's fetched event (`FetchEventResponse`), so the replicated insert takes a line as it is.
 - **The footer** is the last line: `{ "format": "causalog-segment/1", "from", "to", "after", "count", "digest",
   "last"? }`. `from` and `to` repeat the key's range. `after` is the `to` of the segment before it, 0 for the
   first, so the footers form a chain. `last: true` is on the export's last segment, and only there. `count` is
@@ -50,9 +57,13 @@ platform's point-in-time recovery stays the first line; the export is the portab
     missing.
 
   The second pass stores each segment through `SyncInbox.insertReplicatedEvents`, in batches of 500, which
-  checks every event again (canonical form, re-hash, parents held, backlink tags). The events of `pending` lines
-  are held as authored here and pending (`{ pending }`), the others as received from a remote; an event the
-  store holds already keeps its state. A refusal is `SegmentRefused`, naming the segment (and the line, or the
+  checks every event again (canonical form, re-hash, parents held, backlink tags). An event whose line names a
+  sync state is held as authored here in that state (`{ authored }`), written with the event: in its
+  transaction, or in its `setMany` on a key-value backing that has one. A pending event is still to send. An
+  uploaded one is synced with its hub position unknown, so it counts as not yet backed up: it cannot be
+  deleted, and a hub restore offers it again. A refused or quarantined one keeps its verdict and reason. The
+  others are held as received from a remote, and an event the store holds already keeps its state.
+  A refusal is `SegmentRefused`, naming the segment (and the line, or the
   missing positions). When the first pass refuses, nothing is stored. When the store's insert refuses an event
   (a parent it does not hold, say), the batches before it stay stored, the earlier segments' and that
   segment's; events already held are skipped, so an import repeated once the cause is fixed goes on where it
@@ -60,7 +71,9 @@ platform's point-in-time recovery stays the first line; the export is the portab
 - **Not in the export:** events of tags the store's registry does not declare, which no read delivers. Every
   store counts them (`Sequenced.unregisteredTagsBetween`), and the export refuses while the store holds any
   (`UnknownTagsHeld`): export with a registry that declares every tag the store holds. The key store for
-  personal data and blob bytes are backed up apart (above). `Export.toDirectory` refuses a directory that
+  personal data and blob bytes are backed up apart (above). Nor is a device's own record of the hub's watermark
+  (`SyncWatermark`): a device that moves its store records the watermark again at its next handshake, so a hub
+  restore it first meets there is not one it can tell from a first sync, and it offers nothing again. `Export.toDirectory` refuses a directory that
   already holds files (`DestinationNotEmpty`), so an older export's segments never sit beside a newer one's.
 
 **Restore changes the store's instance id**, so every position issued before is refused, cursors restart from a

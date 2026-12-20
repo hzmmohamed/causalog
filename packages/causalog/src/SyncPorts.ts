@@ -893,13 +893,37 @@ export class SyncQueue extends Context.Service<
 			eventIds: ReadonlyArray<string>,
 			outcome: SyncOutcome
 		) => Effect.Effect<void, PersistedStorageError>
+
+		/**
+		 * The sync state of every event authored here that the store keeps one
+		 * for, by id ({@link AuthoredSyncState}): what `Export.run` writes into
+		 * each line (BK01). Local-only and received events are absent; so is an
+		 * uploaded event on a store that keeps no state for it (Postgres, unless
+		 * the hub flagged it). Without it, an export knows only the pending
+		 * events (`getPendingChains`).
+		 */
+		readonly authoredStates?: () => Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, PersistedStorageError>
 	}
 >()("SyncQueue") {}
 
+/**
+ * Where an event authored here stands with the hub (BK01: what an export carries and an import restores):
+ * still to send (`pending`), acknowledged (`uploaded`, with the hub's `flag` when it put one), or refused or
+ * quarantined at admission, with the hub's reason.
+ */
+export type AuthoredSyncState =
+	| { readonly state: "pending" }
+	| { readonly state: "uploaded"; readonly flag?: string | undefined }
+	| { readonly state: "refused"; readonly reason: string }
+	| { readonly state: "quarantined"; readonly reason: string }
+
 /** Options of `SyncInbox.insertReplicatedEvents`. */
 export interface ReplicatedInsertOptions {
-	/** Ids of events to hold as authored here and pending, not as received (`Import.run`, BK01). */
-	readonly pending?: ReadonlySet<string> | undefined
+	/**
+	 * Events to hold as authored here, in the sync state given, not as received (`Import.run`, BK01). An
+	 * uploaded event is held as synced with its hub position unknown, so it counts as not yet backed up.
+	 */
+	readonly authored?: ReadonlyMap<string, AuthoredSyncState> | undefined
 }
 
 /** The inbound side: events received from a remote, checked before they are held. */
@@ -948,12 +972,15 @@ export class SyncInbox extends Context.Service<
 		 * whole batch, so a caller bounds its size: the hub passes at most
 		 * `maxEventsPerBatch` (500) events per call.
 		 *
-		 * `options.pending` names events to hold as authored here and not yet
-		 * synced (pending), as `Import.run` restores them (BK01): each such
-		 * event the call stores is offered to the hub like one appended here.
-		 * An event of a local-only tag stays local-only, and an event already
-		 * held keeps its state. A store that keeps no outbound queue
-		 * (Postgres without `trackPending`) ignores it.
+		 * `options.authored` names events to hold as authored here, each in its
+		 * sync state ({@link AuthoredSyncState}), as `Import.run` restores them
+		 * (BK01): a pending one is offered to the hub like one appended here, an
+		 * uploaded one is synced with its hub position unknown, a refused or
+		 * quarantined one keeps its verdict and reason. An event of a local-only
+		 * tag stays local-only, and an event already held keeps its state. A
+		 * store that keeps no outbound queue (Postgres without `trackPending`)
+		 * ignores it; Postgres keeps no state for an uploaded event without a
+		 * flag, so it holds that one as it holds a received one.
 		 */
 		readonly insertReplicatedEvents: (
 			events: ReadonlyArray<FetchEventResponse>,

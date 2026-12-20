@@ -132,6 +132,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				deleteEvents: sync.deleteEvents,
 				syncProgress: sync.syncProgress,
 				getPendingChains: sync.getPendingChains,
+				authoredStates: sync.authoredStates,
 				append,
 				// Each read fails with `PositionFromAnotherInstance` only in its position form.
 				query: queryOf(reads.queryDecoded, reads.queryEncoded),

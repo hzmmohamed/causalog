@@ -18,9 +18,11 @@
  * stored, the earlier segments and the earlier batches of that segment; events the store holds already are
  * skipped, so an import repeated once the cause is fixed goes on where it stopped.
  *
- * Each event keeps its `persistedAt`, its payload revision (`rev`) and, when its line says `pending`, its
- * pending state: it is held as authored here and not yet synced, and offered to the hub like one appended
- * here. Every other event is held as received from a remote. The store's own positions and instance id are
+ * Each event keeps its `persistedAt`, its payload revision (`rev`) and, when its line names one, its sync
+ * state as authored here: `pending` (offered to the hub like one appended here), `uploaded` (synced, its hub
+ * position unknown, so not yet known to be backed up: a device keeps it, and offers it again after a hub
+ * restore), `refused` or `quarantined` (the verdict and its reason). An event whose line names none is held
+ * as received from a remote. The store's own positions and instance id are
  * its own: positions issued by the exporting store mean nothing here (`queries.md` §4).
  *
  * @module
@@ -33,7 +35,7 @@ import { FetchEventResponseSchema, SyncInbox } from "./SyncPorts.js"
 
 import type { PlatformError } from "effect/PlatformError"
 import type { PersistedStorageError } from "./StoreErrors.js"
-import type { FetchEventResponse } from "./SyncPorts.js"
+import type { AuthoredSyncState, FetchEventResponse } from "./SyncPorts.js"
 
 /** Where an import reads segments from: their keys, and each one's text. */
 export interface SegmentSource<E = never> {
@@ -88,15 +90,23 @@ const Footer = S.Struct({
 	last: S.optional(S.Literal(true)),
 })
 
-const Line = S.Struct({ ...FetchEventResponseSchema.fields, pending: S.optional(S.Literal(true)) })
+const Line = S.Struct({
+	...FetchEventResponseSchema.fields,
+	pending: S.optional(S.Literal(true)),
+	uploaded: S.optional(S.Literal(true)),
+	flag: S.optional(S.String),
+	refused: S.optional(S.String),
+	quarantined: S.optional(S.String),
+})
 
 const decodeLine = S.decodeUnknownResult(Line)
 const decodeFooter = S.decodeUnknownResult(Footer)
 
-/** A segment that passed its own checks: its events, the ids among them pending, and its footer's chain. */
+/** A segment that passed its own checks: its events, the sync states of those authored there, and its footer's chain. */
 interface Checked {
 	readonly events: ReadonlyArray<FetchEventResponse>
-	readonly pending: ReadonlySet<string>
+	readonly authored: ReadonlyMap<string, AuthoredSyncState>
+	readonly pending: number
 	readonly after: number
 	readonly last: boolean
 }
@@ -136,11 +146,15 @@ const checkSegment = (key: string, [from, to]: readonly [number, number], text: 
 	if (!Number.isSafeInteger(footer.after) || footer.after < 0 || (!empty && footer.after >= from))
 		return refused(`its footer says it follows position ${footer.after}, which is not before ${from}`)
 	const events: Array<FetchEventResponse> = []
-	const pending = new Set<string>()
+	const authored = new Map<string, AuthoredSyncState>()
+	let pending = 0
 	for (const [line, value] of numbered) {
 		const decodedLine = decodeLine(value)
 		if (Result.isFailure(decodedLine)) return refused("not an event in stored form", line)
-		const { pending: isPending, ...event } = decodedLine.success
+		const { pending: isPending, uploaded, flag, refused: refusedFor, quarantined, ...event } = decodedLine.success
+		const states = [isPending, uploaded, refusedFor, quarantined].filter((state) => state !== undefined)
+		if (states.length > 1) return refused("it names more than one sync state", line)
+		if (flag !== undefined && uploaded === undefined) return refused("it names a flag on an event not uploaded", line)
 		let computed: string
 		try {
 			checkCanonical(event)
@@ -156,11 +170,16 @@ const checkSegment = (key: string, [from, to]: readonly [number, number], text: 
 		}
 		if (computed !== event.id) return refused(`its content hashes to ${computed}, not ${event.id}`, line)
 		events.push(event)
-		if (isPending === true) pending.add(event.id)
+		if (isPending === true) {
+			authored.set(event.id, { state: "pending" })
+			pending += 1
+		} else if (uploaded === true) authored.set(event.id, flag === undefined ? { state: "uploaded" } : { state: "uploaded", flag })
+		else if (refusedFor !== undefined) authored.set(event.id, { state: "refused", reason: refusedFor })
+		else if (quarantined !== undefined) authored.set(event.id, { state: "quarantined", reason: quarantined })
 	}
 	const digest = segmentDigest(events.map((event) => event.id))
 	if (digest !== footer.digest) return refused(`its ids digest to ${digest}, its footer says ${footer.digest}`)
-	return Result.succeed({ events, pending, after: footer.after, last: footer.last === true })
+	return Result.succeed({ events, authored, pending, after: footer.after, last: footer.last === true })
 }
 
 /** The positions between two segments, as a reason names them. */
@@ -227,7 +246,7 @@ export const run = <E>(
 		for (const { key, range } of ranged) {
 			const segment = yield* read(key, range)
 			for (let at = 0; at < segment.events.length; at += insertBatch) {
-				yield* inbox.insertReplicatedEvents(segment.events.slice(at, at + insertBatch), { pending: segment.pending }).pipe(
+				yield* inbox.insertReplicatedEvents(segment.events.slice(at, at + insertBatch), { authored: segment.authored }).pipe(
 					Effect.catchIf(
 						(e): e is Exclude<typeof e, PersistedStorageError> => e._tag !== "PersistedStorageError",
 						(cause) =>
@@ -242,7 +261,7 @@ export const run = <E>(
 				)
 			}
 			events += segment.events.length
-			pending += segment.pending.size
+			pending += segment.pending
 		}
 		return { segments: ranged.length, events, pending }
 	})

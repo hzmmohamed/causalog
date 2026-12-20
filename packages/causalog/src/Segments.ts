@@ -15,6 +15,7 @@ import { bytesToHex } from "@noble/hashes/utils.js"
 import { DateTime } from "effect"
 
 import type { EncodedEventNode } from "./EventStore.js"
+import type { AuthoredSyncState } from "./SyncPorts.js"
 
 /** The format a footer names: what `Import` reads, and what a later format must be told apart from. */
 export const segmentFormat = "causalog-segment/1"
@@ -59,8 +60,17 @@ export interface SegmentLine {
 	readonly backlinks: Readonly<Record<string, string>>
 	/** The payload revision it was written at, outside the id; absent for revision 0 recorded before revisions were. */
 	readonly rev?: number
-	/** Present, `true`, when the exporting store held it as pending: authored there, not yet synced. */
+	/**
+	 * Its sync state on the exporting store, for an event authored there (at most one of the four; none for a
+	 * received event, or an uploaded one the store keeps no state for). `pending`: still to send. `uploaded`:
+	 * acknowledged by the hub, with the hub's `flag` when it put one. `refused`, `quarantined`: the hub's
+	 * verdict at admission, with its reason.
+	 */
 	readonly pending?: true
+	readonly uploaded?: true
+	readonly flag?: string
+	readonly refused?: string
+	readonly quarantined?: string
 }
 
 /** A segment's last line. */
@@ -77,8 +87,24 @@ export interface SegmentFooter {
 	readonly last?: true
 }
 
-/** The line of a stored event, `pending` when the store holds it as pending. */
-export const lineOf = (node: EncodedEventNode, pending: boolean): SegmentLine => ({
+/** A line's sync-state fields for `authored`: none for a received event. */
+export const syncFieldsOf = (authored: AuthoredSyncState | undefined): Partial<SegmentLine> => {
+	switch (authored?.state) {
+		case undefined:
+			return {}
+		case "pending":
+			return { pending: true }
+		case "uploaded":
+			return authored.flag === undefined ? { uploaded: true } : { uploaded: true, flag: authored.flag }
+		case "refused":
+			return { refused: authored.reason }
+		case "quarantined":
+			return { quarantined: authored.reason }
+	}
+}
+
+/** The line of a stored event, with its sync state when it was authored on the exporting store. */
+export const lineOf = (node: EncodedEventNode, authored: AuthoredSyncState | undefined): SegmentLine => ({
 	id: String(node.id),
 	tag: node.tag,
 	payload: node.encodedPayload,
@@ -86,7 +112,7 @@ export const lineOf = (node: EncodedEventNode, pending: boolean): SegmentLine =>
 	persistedAt: DateTime.formatIso(node.stored.persistedAt),
 	backlinks: node.parents,
 	...(node.rev === undefined ? {} : { rev: node.rev }),
-	...(pending ? { pending: true as const } : {}),
+	...syncFieldsOf(authored),
 })
 
 /** What a segment's footer says beside its lines. */

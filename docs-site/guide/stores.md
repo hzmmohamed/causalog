@@ -134,7 +134,7 @@ export const backUp: Effect.Effect<Import.Imported, unknown, FileSystem.FileSyst
 
 - **Segments.** A segment holds at most `segmentSize` events (10,000 by default) and is keyed by the positions
   of its first and last events, `1-10000.ndjson`. Each line is one event as stored (its id, tag, payload,
-  `occurredAt`, `persistedAt`, backlinks and payload revision, and `pending` when the store had yet to send it).
+  `occurredAt`, `persistedAt`, backlinks and payload revision, and, for an event authored there, its sync state).
   The last line is a footer with the segment's count, the SHA-256 digest of its ids, where the segment before it
   ended, and `last` on the export's last segment. The format is written down in
   `docs/architecture/operations.md` §1.
@@ -144,8 +144,10 @@ export const backUp: Effect.Effect<Import.Imported, unknown, FileSystem.FileSyst
   positions. The store's own insert then checks every event again; if it refuses one (a parent it does not
   hold), the batches before it stay stored. Events the store holds already are skipped, so a repeated import
   goes on where it stopped.
-- **Pending events stay pending.** An event the exporting store had not yet synced is imported as pending, so
-  a device that moves its store by export and import still uploads it.
+- **Sync state is kept.** An event authored on the exporting store keeps where it stood with the hub. A
+  pending one is still uploaded. An uploaded one is still kept from deletion until the hub's backup-safe
+  watermark covers it, and is offered again after a hub restore. A refused or quarantined one keeps its verdict
+  and reason. So a device can move its store by export and import.
 - **A restore is a new store.** The imported store has its own instance id, so positions and commit tokens from
   before the restore are refused (`PositionFromAnotherInstance`), and devices that reconnect offer again what they
   hold above the hub's backup-safe watermark ([sync](./sync)).

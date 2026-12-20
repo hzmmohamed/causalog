@@ -8,8 +8,9 @@
  * Each segment holds at most `segmentSize` events (10,000 by default). Its key, `<from>-<to>.ndjson`,
  * names the store positions (sequence numbers) of its first and last events. Each line is one event in
  * stored form: `id`, `tag`, `payload` (as stored, the canonical form the id was hashed from), `occurredAt`,
- * `persistedAt`, `backlinks`, `rev` (the payload revision, outside the id) when recorded, and
- * `pending: true` when the store holds it as pending (authored there, not yet synced). The last line is the
+ * `persistedAt`, `backlinks`, `rev` (the payload revision, outside the id) when recorded, and, for an event
+ * authored on the store, its sync state: `pending: true` (still to send), `uploaded: true` (with the hub's
+ * `flag` when it put one), or `refused` / `quarantined` with the hub's reason. The last line is the
  * footer: `{ "format": "causalog-segment/1", "from", "to", "after", "count", "digest", "last"? }`. `after`
  * is where the previous segment ended (0 for the first), `last: true` marks the export's last segment, and
  * the digest is SHA-256, hex, over the segment's event ids joined by `"\n"`. A store that holds no event
@@ -34,6 +35,7 @@ import type { PlatformError } from "effect/PlatformError"
 import type { EncodedEventNode } from "./EventStore.js"
 import type { SegmentLine, SegmentPlace } from "./Segments.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
+import type { AuthoredSyncState } from "./SyncPorts.js"
 
 export { defaultSegmentSize }
 
@@ -110,13 +112,17 @@ export const run = <E>(
 			if (unknown.length > 0)
 				return yield* new UnknownTagsHeld({ tags: unknown.map(({ tag, count }) => ({ tag, count })) })
 		}
-		// What the store still has to send: each such line says so, and the import keeps it so.
+		// Where each event authored here stands with the hub: each line says so, and the import keeps it so.
 		const queue = Context.getOption(store, SyncQueue)
-		const pendingIds = new Set<string>(
-			Option.isSome(queue)
-				? (yield* queue.value.getPendingChains("export")).flatMap((chain) => chain.events.map((event) => String(event.id)))
-				: []
-		)
+		const authored: ReadonlyMap<string, AuthoredSyncState> = Option.isNone(queue)
+			? new Map()
+			: queue.value.authoredStates !== undefined
+				? yield* queue.value.authoredStates()
+				: new Map(
+						(yield* queue.value.getPendingChains("export")).flatMap((chain) =>
+							chain.events.map((event): [string, AuthoredSyncState] => [String(event.id), { state: "pending" }])
+						)
+					)
 
 		const written: Array<SegmentWritten> = []
 		let pending = 0
@@ -153,9 +159,9 @@ export const run = <E>(
 						previous = position
 					}
 					const lines = group.map((node) => {
-						const isPending = pendingIds.has(String(node.id))
-						if (isPending) pending += 1
-						return lineOf(node, isPending)
+						const state = authored.get(String(node.id))
+						if (state?.state === "pending") pending += 1
+						return lineOf(node, state)
 					})
 					const before = held
 					held = { from: positions[0]!, to: positions[positions.length - 1]!, lines }
