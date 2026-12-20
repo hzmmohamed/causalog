@@ -26,15 +26,15 @@ it("the day and Verify run from a browser bundle, without Node", async () => {
 	})
 	const chunks = (Array.isArray(output) ? output : [output]).flatMap((o) => ("output" in o ? o.output : []))
 	const code = chunks.flatMap((chunk) => (chunk.type === "chunk" ? [chunk.code] : [])).join("\n")
-	// Vite stubs a Node built-in with an empty module. Two lazy `import("node:fs/promises")` reach the bundle, and
-	// neither runs here: Verify's rule lock file (`lock:`, not used) and the domain map's baseline
-	// (`DomainMap.expect`). Any other use of a built-in, or an eager one, fails.
+	// Vite stubs a Node built-in with an empty module. One lazy `import("node:fs/promises")` reaches the bundle, and
+	// it does not run here: Verify's rule lock file (`lock:`, not used). The domain lint's left the core when
+	// `expectDomainMap` moved to @causalog/testing (C15). Any other use of a built-in, or an eager one, fails.
 	const lines = code.split("\n")
 	const stubs = lines.flatMap((line, i) =>
 		line.includes("// __vite-browser-external") ? [/var (\w+) =/.exec(lines[i + 1] ?? "")?.[1] ?? "?"] : []
 	)
 	const stubbed = lines.filter((line) => stubs.some((stub) => line.includes(`${stub}()`)))
-	expect(stubbed).toHaveLength(2)
+	expect(stubbed).toHaveLength(1)
 	for (const line of stubbed) expect(line).toMatch(/const fs = (await|yield\* promise\(\(\) =>) Promise\.resolve\(\)\.then/)
 	expect(warnings.filter((w) => !/externalized for browser compatibility/.test(w) && /node:/.test(w))).toEqual([])
 
