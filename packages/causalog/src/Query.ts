@@ -170,7 +170,8 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 	readonly Filter: {
 		/**
 		 * One leaf per tag, all narrowed the same way (`Filter.tag`): narrow it
-		 * with `.tracesTo(id, { via })`, `.only(id, …)`, `.where({ field: value })`.
+		 * with `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
+		 * `.where({ field: value })`.
 		 */
 		readonly tag: <const T extends Tags<Reg>>(
 			tags: T | ReadonlyArray<T>,

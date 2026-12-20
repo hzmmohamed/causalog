@@ -542,7 +542,7 @@ const selectedIds = (filter: Parameters<EventStore["Service"]["query"]>[0]) =>
 	)
 
 describe("#241: the traces-to-any leaf on the key-value store", () => {
-	it.effect.fails("#241: KV: a traces-to-any leaf selects what the or of its traces-to leaves selects", () =>
+	it.effect("#241: KV: a traces-to-any leaf selects what the or of its traces-to leaves selects", () =>
 		Effect.gen(function* () {
 			const cases = Filter.tag(depotRegistry, "Case")
 			// Three depots, any of the first two; five depots, any of the second, fourth and fifth.
@@ -556,7 +556,6 @@ describe("#241: the traces-to-any leaf on the key-value store", () => {
 					const ids = picked.map((i) => seeded[i]!.depot as EventIdBrand<"Depot">)
 					const expected = picked.flatMap((i) => seeded[i]!.cases).sort()
 					const others = seeded.filter((_, i) => !(picked as ReadonlyArray<number>).includes(i)).flatMap((d) => d.cases)
-					// @ts-expect-error #241: not built yet
 					const anyOf = cases.tracesToAny(ids, { via: "depot" })
 					const rewrite = Filter.or(...ids.map((id) => cases.tracesTo(id, { via: "depot" })))
 
