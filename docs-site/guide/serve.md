@@ -66,9 +66,16 @@ An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpToo
   name the `Api` does not expose.
 
 A proposal lasts 30 minutes (`Ai.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one
-refused for good (`PlanChanged` `"moved"`, `RequirementFailed`): ask the agent again. After any other failure
-(`PlanChanged` `"events"`, a refused credential, storage out of reach) the proposal is kept, and the right person
-can confirm it again until it expires. Two confirms never run one proposal: the second gets `ProposalNotFound`.
+refused for good (`PlanChanged` `"moved"`, `RequirementFailed`): ask the agent again. So does any failure once the
+append has started (storage out of reach, a defect, a cancelled request): the events may have been stored, and a
+second confirm would store them twice. Check what was appended, then ask the agent again if it wasn't. Only a
+failure known to come before the append keeps the proposal, for the right person to confirm again until it
+expires: `PlanChanged` `"events"`, a refused credential, an input that no longer decodes, storage out of reach
+while the command reads. Two confirms never run one proposal: the second gets `ProposalNotFound`.
+
+A plan shows a handler-set `occurredAt` (it is part of the event's id), and confirm compares it like any other
+field: a handler that stamps the current time drafts another event a minute later, and is refused as
+`PlanChanged` `"events"`. A command meant to be confirmed takes such a time in its input.
 
 ```ts
 const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue" }) // needs Ai.Proposals
