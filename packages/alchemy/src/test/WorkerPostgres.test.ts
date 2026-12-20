@@ -1,4 +1,4 @@
-// The Postgres contract tests through `GraphCloudflare.postgres`'s Layer, the one a Worker provides to each
+// The Postgres contract tests through `CausalogCloudflare.postgres`'s Layer, the one a Worker provides to each
 // handler. The Hyperdrive binding is the only stand-in: `Connect` hands the Layer the local Postgres's connection
 // string, as `alchemy dev`'s Hyperdrive emulation does inside workerd. The Worker itself, under `alchemy dev`, is
 // `examples/company`'s test. Needs `GES_PG_URL` (skipped without it, as every Postgres suite).

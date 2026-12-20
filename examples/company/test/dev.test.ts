@@ -1,5 +1,5 @@
 // L13, done when: under `alchemy dev`, the generated HTTP client (`Api.clientHttp`) and an MCP client (`McpClient`)
-// reach the same Worker (`GraphCloudflare.serve`) and run the same command and query. L05a's part: the Worker
+// reach the same Worker (`CausalogCloudflare.serve`) and run the same command and query. L05a's part: the Worker
 // appends and queries through the Postgres store's Layer against a local Postgres (compose.yaml's Postgres 16, the
 // stack's `dev` origin), with no environment variable written by hand. `serve` itself, without workerd, is
 // `@causalog/alchemy`'s `src/test/serve.test.ts`.

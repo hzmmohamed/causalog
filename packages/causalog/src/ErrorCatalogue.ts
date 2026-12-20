@@ -89,7 +89,7 @@ export const ErrorCatalogue = {
 	StoreLayoutTooNew: defect("definition", "The store's recorded layout is newer than this build knows: a newer build migrated it."),
 	GateFailed: defect(
 		"definition",
-		"The deploy gate (`@causalog/alchemy`'s `Graph.gate`) refused a deploy: a locked rule deleted, weakened or downgraded, a domain-lint finding the baseline does not accept, or a registry that cannot read what the deployed one wrote.",
+		"The deploy gate (`@causalog/alchemy`'s `Causalog.gate`) refused a deploy: a locked rule deleted, weakened or downgraded, a domain-lint finding the baseline does not accept, or a registry that cannot read what the deployed one wrote.",
 	),
 	DifferentialMismatch: defect(
 		"definition",
