@@ -1554,6 +1554,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** M · **depends on** Q03, V08, P03 · **detail** [`architecture/release.md`](../architecture/release.md) §5
 - **Query-language study (landed in #167, DR-79):** `Query.describe` (QL07) prints sources as a GQL pattern `inspect` can show, and `Footprint.of` reads template queries' footprints without probing (QL05). Neither changes DX01's dependencies.
+- **Done in PR156 (#408):** `causalog inspect <module>` (`@causalog/api/cli`) imports a model module by path, locally: `<Query>` prints `Query.describe`; `--params` also folds the query over `MainOptions.store` (a Layer providing `EventStore`) and lists the events it folded at the answer's frontier; `--footprints` prints `Footprint.report`; `--verify` runs `Verify.model` with the module's optional `verify` export (Verify's defaults without one) and prints each counterexample as Mermaid, exit 1. `@causalog/testing` is a dev dependency and an optional peer, imported only for `--verify`. No `Api` route was added. The CLI guide documents it.
 
 #### L03. The `Wake` and `Budget` ports
 
