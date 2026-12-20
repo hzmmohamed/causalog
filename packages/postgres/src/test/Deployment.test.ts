@@ -186,3 +186,35 @@ describe("Deployment.diff (L02)", () => {
 		])
 	})
 })
+
+// I10, question F: a secret never reaches the manifest, so a query whose parameters hold one does not deploy.
+describe("#251: the manifest and Redacted", () => {
+	it.fails("#251: the manifest refuses a Redacted value", () => {
+		const ScansBy = shippingKit.Query.make("ScansBy", {
+			description: "The ScansBy query.",
+			params: { at: S.String, apiKey: S.Redacted(S.String) },
+			sources: ({ at }) => shippingKit.Filter.tag("PackageScanned", { payload: { "==": [{ var: "at" }, at] } }),
+			fold: (f) => f.count(),
+			bound: { events: 1_000 },
+		})
+		let refusal: unknown
+		try {
+			Deployment.manifest(companyOf(company, [DeviceHolder, PackageTimeline, ScansAt, ScansBy]), { store })
+		} catch (error) {
+			refusal = error
+		}
+		expect(refusal).toBeInstanceOf(Error)
+		expect(refusal).not.toBeInstanceOf(TypeError)
+		expect((refusal as Error).message).toContain("ScansBy")
+		expect((refusal as Error).message).toMatch(/\bapiKey\b/)
+
+		// The shipping model, with no Redacted, keeps the manifest the first test pins.
+		const manifest = Deployment.manifest(Company, { store })
+		expect(manifest.registry.fingerprint).toBe("bciqboyhdwr3fkyd2csmq5wylzfe5fau35mddqqfw6mqeeomxqrj5ifa")
+		expect(manifest.queries).toEqual([
+			{ name: "DeviceHolder", fingerprint: "bciqdwuessfj2qpvbociayi633p3eqglcrohyy7w75kxu5bo7rlljogq" },
+			{ name: "PackageTimeline", fingerprint: "bciqdqkd5zi4qnx6e2iy6vavihjbd2ebhtokxu56m3hxmjuym373lfea" },
+			{ name: "ScansAt", fingerprint: "bciqncyfohsbgqhzwqo4ao6rjwm3vwcs2h4bg7dgysx2pzggqbh5r3ly" },
+		])
+	})
+})
