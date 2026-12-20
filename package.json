@@ -47,6 +47,7 @@
 		"vitepress": "1.6.4",
 		"@causalog/api": "workspace:*",
 		"@causalog/atom": "workspace:*",
-		"@causalog/auth-oidc": "workspace:*"
+		"@causalog/auth-oidc": "workspace:*",
+		"esbuild": "0.28.2"
 	}
 }
