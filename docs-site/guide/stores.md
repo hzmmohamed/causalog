@@ -84,6 +84,68 @@ still waiting to be synced: nothing is sent or drained first, and no event's id 
 keys beside the old ones, then switches the layout with one write, then removes the old keys, and records each
 phase as it finishes, so a crash at any point leaves a store that opens and finishes the step.
 
+## Export and import
+
+Every store exports its log in one format and imports it back, so the same file set is a backup, a way from one
+store to another, and a way off a store altogether. `Export.run(store, { to })` writes the events in position
+order as NDJSON segments; `Import.run(store, { from })` replays them through the store's replicated insert, which
+re-hashes every event, so a damaged or edited line is refused rather than restored. Both take a store layer's
+built context, and both live in `causalog/store`.
+
+```ts example
+import { Effect, Layer, Schema as S } from "effect"
+import type { FileSystem, Path } from "effect"
+import { Registry } from "causalog"
+import { Memory } from "causalog/memory"
+import { Export, Import } from "causalog/store"
+import { Sqlite } from "@causalog/sqlite"
+import { SqliteClient } from "@effect/sql-sqlite-node"
+
+const registry = Registry.define({
+	Shipping: {
+		PackageScanned: { payload: { hub: S.String }, oneFactPer: ["hub"] },
+	},
+})
+
+/** Moves every event of a memory store into SQLite: the same ids, in the same order. */
+export const moveToSqlite: Effect.Effect<number, unknown> = Effect.scoped(
+	Effect.gen(function* () {
+		const from = yield* Layer.build(Memory.layer(registry))
+		const to = yield* Layer.build(
+			Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: "shipping.db" })))
+		)
+		const backup = Export.toMemory()
+		const exported = yield* Export.run(from, { to: backup.to })
+		yield* Import.run(to, { from: Import.fromMemory(backup.segments) })
+		return exported.events
+	})
+)
+
+/** A backup in a directory (Effect's `FileSystem`), and the restore from it into a fresh store. */
+export const backUp: Effect.Effect<Import.Imported, unknown, FileSystem.FileSystem | Path.Path> = Effect.scoped(
+	Effect.gen(function* () {
+		const store = yield* Layer.build(Memory.layer(registry))
+		yield* Export.run(store, { to: yield* Export.toDirectory("backups/2026-12-20") })
+		const restored = yield* Layer.build(Memory.layer(registry))
+		return yield* Import.run(restored, { from: yield* Import.fromDirectory("backups/2026-12-20") })
+	})
+)
+```
+
+- **Segments.** A segment holds at most `segmentSize` events (10,000 by default) and is keyed by the positions
+  of its first and last events, `1-10000.ndjson`. Each line is one event as stored (its id, tag, payload,
+  `occurredAt`, `persistedAt`, backlinks and payload revision); the last line is a footer with the segment's count
+  and the SHA-256 digest of its ids. The format is written down in `docs/architecture/operations.md` §1.
+- **What an import checks.** Each segment is checked whole before any of it is stored: its key, its footer, and
+  every line against its id. A failure is `SegmentRefused`, naming the segment and the line. Events the store
+  holds already are skipped, so an import repeated after a failure goes on where it stopped.
+- **A restore is a new store.** The imported store has its own instance id, so positions and commit tokens from
+  before the restore are refused (`PositionFromAnotherInstance`), and devices that reconnect offer again what they
+  hold above the hub's backup-safe watermark ([sync](./sync)).
+- **Tags the registry does not know.** No read delivers them, so the export cannot carry them. Postgres, which
+  can count them, refuses the export while it holds any (`UnknownTagsHeld`); export with a registry that declares
+  them.
+
 ## Retention options
 
 Every store takes two options about which events it keeps and sends (`RetentionOptions` of `causalog/store`):

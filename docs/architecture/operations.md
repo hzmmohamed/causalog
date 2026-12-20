@@ -18,6 +18,36 @@ the replicated insert, which re-hashes every event. The same format serves backu
 ("a way off a store") and the Cloudflare export (C14, which adopts it). BK01, milestone 0.3. On Postgres the
 platform's point-in-time recovery stays the first line; the export is the portable second.
 
+**The segment format** (BK01, version `causalog-segment/1`). `Export` and `Import` are in `causalog/store`
+(`packages/causalog/src/{Export,Import,Segments}.ts`).
+
+- **A segment** holds at most `segmentSize` events (default 10,000), in position order. Its key is
+  `<from>-<to>.ndjson`: the store positions (sequence numbers) of its first and last events. Ranges never overlap
+  and are not always contiguous: a store's sequence may have gaps (deleted events, a rolled-back append), so
+  `count ≤ to − from + 1`. The export reads up to the store's position when it starts (`captureContext`), so
+  events appended while it runs are left for the next one.
+- **A line** is one JSON object and `"\n"`: `id`, `tag`, `payload` (as stored, the canonical form the id was
+  hashed from), `occurredAt` and `persistedAt` (ISO 8601, UTC, milliseconds), `backlinks` (the record exactly as
+  stored, key → id) and `rev`, the payload revision the writer encoded with, when the store recorded one. `rev`
+  is outside the id's preimage (`docs/spec/event-id.md` §2), so the line carries it, and the import restores it:
+  without it a revised event would be read at the wrong revision. The fields are the sync protocol's fetched
+  event (`FetchEventResponse`), so the replicated insert takes a line as it is.
+- **The footer** is the last line: `{ "format": "causalog-segment/1", "from", "to", "count", "digest" }`.
+  `from` and `to` repeat the key's range, `count` is the number of event lines, and `digest` is SHA-256, as
+  lowercase hex, over the UTF-8 of the segment's event ids, in line order, joined by `"\n"` (no trailing
+  newline). Blank lines are ignored.
+- **The import** sorts the segments by their ranges and refuses overlapping ones. It checks each segment whole
+  before storing any of it (footer format and range, the count, each line's shape, each line's re-hash against
+  its id, the digest), then stores it through `SyncInbox.insertReplicatedEvents` in batches of 500, which checks
+  every event again (canonical form, re-hash, parents held, backlink tags). A segment that fails is
+  `SegmentRefused`, naming it (and the line, when one is to blame); the segments before it stay stored, and
+  events already held are skipped, so a repeated import goes on where it stopped. Imported events are held as
+  received from a remote: none is pending on the importing store.
+- **Not in the export:** events of tags the store's registry does not declare, which no read delivers. A store
+  that can count them (Postgres, `Sequenced.unregisteredTagsBetween`) refuses the export while it holds any
+  (`UnknownTagsHeld`); on the others, export with a registry that declares every tag the store holds. The key
+  store for personal data and blob bytes are backed up apart (above).
+
 **Restore changes the store's instance id**, so every position issued before is refused, cursors restart from a
 full comparison, and projectors replay (`queries.md` §4).
 
@@ -26,8 +56,10 @@ the hub has confirmed it is below the hub's **backup-safe watermark**: a positio
 its backups (at least the point-in-time-recovery window behind its head). After a restore (a new instance id
 seen in the handshake), a device re-offers every event it holds above the watermark it last received, and the
 hub takes what it lacks. T51 (milestone 0.2) tests this with a store-level snapshot (in memory: copy, wipe,
-restore under a new instance id; devices reconnect; every event present). The export-based drill (export, wipe,
-import, devices reconnect) is BK01's, milestone 0.3.
+restore under a new instance id; devices reconnect; every event present). BK01 (milestone 0.3) tests the
+export-based drill (`packages/sync/src/test/BackupWatermark.test.ts`): export, wipe, import under a new instance
+id; devices reconnect, see the new instance in the handshake and re-offer above their watermark; every event is
+back, and a commit token from before the restore is refused.
 
 ## 2. Observability
 
