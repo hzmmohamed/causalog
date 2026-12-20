@@ -16,7 +16,8 @@ path). Other targets add their own section when they exist (AWS, Durable Objects
 Each figure is a platform price from the list in [the prices](#the-prices) multiplied by a quantity. Where the
 quantity is *measured*, it comes from the benchmark record
 [`bench/runtime/RESULTS.md`](https://github.com/hzmmohamed/causalog/blob/main/packages/causalog/bench/runtime/RESULTS.md)
-(recorded 2026-12-14; see [Benchmarks](../benchmarks)); where it is not, the row says so.
+(the PF01 append and query rows this page uses were recorded 2026-12-11; see [Benchmarks](../benchmarks)); where
+it is not, the row says so.
 
 - **A request** is one call to the Worker: one command or one query. Requests are billed per million.
 - **Database time** is the time the store spends on one operation. The record measures it as the time of the
@@ -51,6 +52,9 @@ every hour it is awake: one CU for a 730-hour month is $77.38 at $0.106 per CU-h
 |---|---:|---:|---:|---:|---:|
 | 1 | 1,000,000 | 3.21 ms each, 3,210 s | $0.30 | $0.0945 | **$0.39 per million events** |
 | 100 (a chain) | 10,000 | 8,370 events/s, 119 s | $0.003 | $0.0035 | **$0.0065 per million events** |
+
+Both price columns are marginal: the Workers column is the price beyond the 10 million requests the $5 plan
+already includes, and the Neon column is compute for the measured database time only. Neither is a monthly bill.
 
 The rows use the record's Postgres append rows: one event, p50, and chains of 100 (events per second). Each total
 is the Workers request price plus the Neon compute price for that database time. **The Worker's own CPU time is not
