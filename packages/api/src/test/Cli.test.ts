@@ -351,6 +351,8 @@ describe("causalog CLI", () => {
 			expect(sound.code).toBe(0)
 			expect(sound.out).toMatch(/no counterexample/i)
 			expect(sound.out).not.toContain("flowchart")
-		}).pipe(Effect.scoped)
+		}).pipe(Effect.scoped),
+		// Verify.model runs three times by design (owner, 2026-12-20): 2 s locally, past vitest's 5 s default on CI.
+		30_000
 	)
 })
