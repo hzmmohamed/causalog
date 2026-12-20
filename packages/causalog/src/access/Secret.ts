@@ -63,13 +63,21 @@ const join = (path: string, name: PropertyKey): string => (path === "" ? String(
  * `Option`, a class) keep their parent's. The encoded side of a
  * transformation is visited as well as its type side. `enter` returning
  * `false` skips what is inside a node; a recursive schema (a `suspend`) is
- * visited once round its cycle.
+ * visited once round its cycle. A node is visited once per path: a class
+ * reaches its fields' struct both as its type parameter and as its encoded
+ * side, and its fields are reported once.
  */
 const walk = (ast: SchemaAST.AST, enter: (ast: SchemaAST.AST, path: string, member: boolean) => boolean): void => {
 	// The nodes above the one visited.
 	const above = new Set<SchemaAST.AST>()
+	// The paths each node has been visited at.
+	const visited = new Map<SchemaAST.AST, Set<string>>()
 	const visit = (node: SchemaAST.AST, path: string, member: boolean): void => {
-		if (above.has(node) || !enter(node, path, member)) return
+		if (above.has(node)) return
+		const paths = visited.get(node) ?? new Set<string>()
+		if (paths.has(path)) return
+		visited.set(node, paths.add(path))
+		if (!enter(node, path, member)) return
 		above.add(node)
 		switch (node._tag) {
 			case "Objects":
