@@ -177,8 +177,8 @@ export interface Delta {
  * stamp `(-infinity, '')`, columns empty (default or null), whichever group
  * or creating intent revived it.
  *
- * The algebra, `internal/ModelTable.ts` and the emitter (`Tombstone.ts`,
- * T36b: the `__deleted` columns) hold the tombstone. A table without
+ * The algebra, `internal/ModelTable.ts` and the emitter (`Tombstone.ts`:
+ * the `__deleted` columns) hold the tombstone. A table without
  * tombstones (a counter table) still deletes causally.
  */
 export interface Delete {

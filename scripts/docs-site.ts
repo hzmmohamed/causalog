@@ -170,7 +170,16 @@ const examplesOf = (text: string): Example[] => {
 	return found;
 };
 
-/** The `ts` blocks of a page that are not examples, by line: nothing checks them. */
+/**
+ * Whether a fence's info string opens TypeScript: `ts`, `typescript` or `tsx`, alone or with VitePress's
+ * options (`ts{1,3}`, `ts:line-numbers`, `ts [file.ts]`).
+ */
+const isTypeScript = (info: ReadonlyArray<string>): boolean => /^(ts|typescript|tsx)([{:]|$)/.test(info[0] ?? "");
+
+/**
+ * The TypeScript blocks of a page that are not examples, by line: nothing checks them. Only a block whose info
+ * string is exactly `ts example` (or `typescript example`) is extracted, so `ts{1,3} example` is reported too.
+ */
 const uncheckedOf = (text: string): number[] => {
 	const found: number[] = [];
 	let open: { fence: string; unchecked: boolean; line: number } | undefined;
@@ -179,7 +188,8 @@ const uncheckedOf = (text: string): number[] => {
 		if (open === undefined) {
 			if (m === null) return;
 			const info = m[2].trim().split(/\s+/);
-			open = { fence: m[1], unchecked: /^(ts|typescript)$/.test(info[0] ?? "") && !info.includes("example"), line: i + 1 };
+			const example = /^(ts|typescript)$/.test(info[0] ?? "") && info.includes("example");
+			open = { fence: m[1], unchecked: isTypeScript(info) && !example, line: i + 1 };
 		} else if (m !== null && m[1][0] === open.fence[0] && m[1].length >= open.fence.length && m[2].trim() === "") {
 			if (open.unchecked) found.push(open.line);
 			open = undefined;
@@ -224,7 +234,30 @@ const packageExamplesConfig = {
 /** The documents a package ships beside its code whose examples are checked: its README, and the core's AGENTS.md. */
 const packageDocs = ["README.md", "AGENTS.md"];
 
+/**
+ * The unchecked-block matcher on a planted page, so a matcher that matches nothing cannot pass: every kind of
+ * TypeScript fence is reported by its line, and an example, another language and a block nested in a longer
+ * fence are not.
+ */
+const plantedUnchecked = [
+	"```ts", "a", "```", //                          1: reported
+	"```ts example", "a", "```", //                  4
+	"```ts{1,3}", "a", "```", //                     7: reported
+	"```ts:line-numbers", "a", "```", //            10: reported
+	"```tsx", "a", "```", //                        13: reported
+	"~~~typescript", "a", "~~~", //                 16: reported
+	"````md", "```ts", "a", "```", "````", //       19
+	"```text", "a", "```", //                       24
+	"```ts [file.ts]", "a", "```", //               27: reported
+].join("\n");
+const plantedReported = [1, 7, 10, 13, 16, 27];
+
 const examples = () => {
+	const reported = uncheckedOf(plantedUnchecked);
+	if (JSON.stringify(reported) !== JSON.stringify(plantedReported)) {
+		console.error(`docs-site: the unchecked-block matcher reported lines ${JSON.stringify(reported)} of the planted page, not ${JSON.stringify(plantedReported)}`);
+		process.exit(1);
+	}
 	rmSync(examplesOut, { recursive: true, force: true });
 	mkdirSync(examplesOut, { recursive: true });
 	let count = 0;

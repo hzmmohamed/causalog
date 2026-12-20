@@ -124,7 +124,8 @@ awaits it and needs no assertion after it: it fails when anything fails.
 Each rule is a trap the library's own API review found, with the right call.
 
 1. **Definitions come from the kit.** `const { Command, Query, Requirement, Filter, Id, refuse } = Model.kit(events)`.
-   `Command` and `Query` are not exported by `causalog`; the root's `Filter.tag(registry, …)` and
+   `Command` and `Query` are not exported as values by `causalog` (only the `Query` type is, so
+   `import { Query } from "causalog"` compiles and `Query.make` then fails); the root's `Filter.tag(registry, …)` and
    `Requirement.make(registry, …)` take the registry first and are not the kit's.
 2. **One literal for the registry.** `Registry.define({ Domain: { Tag: { … } } })`. There is no `.add`, no
    `.seal()`, no `Domain.make`, no `withInput`; those are older shapes.

@@ -44,7 +44,8 @@ pnpm plan-graph             # after editing docs/plans/2026-12-11-rebuild-plan.m
   from the package itself.
 - **The guide, the template and `packages/causalog/AGENTS.md` teach one way.** Definitions come from the kit
   (`Model.kit`), ids are named through it (`Id("Tag")`), never written as `EventIdBrand<…>` by hand (a test fails
-  on one in `docs-site/` or `examples/`). Keep the package's `AGENTS.md` true when the API it describes changes.
+  on one in `docs-site/` or `examples/`). Keep the package's `AGENTS.md` true when the API it describes changes; a change to it
+  takes a `create-causalog` changeset too, since the template copies it at build time.
 - **Vocabulary and decisions.** Words are the ones `docs/decisions/2026-12-domains-and-vocabulary.md` decided; a
   design choice cites its `DR-<n>` from the register. Comments that ship (JSDoc in `packages/*/src`) say what the
   code does for a user, without plan or todo ids.
@@ -52,4 +53,5 @@ pnpm plan-graph             # after editing docs/plans/2026-12-11-rebuild-plan.m
 - **The old name** (`graph-eventstore`) appears only in history (`docs/`, `packages/*/docs/history/`); a test
   fails on it in shipped text.
 - **Factory work** follows `docs/factory/criteria.md`: an issue's completion criteria are the verdict, and an
-  implementation may only remove `.fails` from its criteria tests.
+  implementation may only remove `.fails` and the `// @ts-expect-error #n: not built yet` markers from its
+  criteria tests (every marker goes with `.fails`).

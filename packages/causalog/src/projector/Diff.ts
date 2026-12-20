@@ -13,7 +13,7 @@
  * | view changed, columns only appended | `CREATE OR REPLACE VIEW` |
  * | view changed otherwise | drop it and its dependents (dependents first), recreate in dependency order |
  * | comment differs (with the PostGraphile layer, its smart tags rendered in: `postgraphile/SmartTags.ts`) | `COMMENT ON` |
- * | a tombstoned table (`Tombstone.ts`) | planned as its stored table `<t>__rows` and the row view `<t>`; renaming a table created before T36b is `Tombstone.migrate`'s, which runs first |
+ * | a tombstoned table (`Tombstone.ts`) | planned as its stored table `<t>__rows` and the row view `<t>`; renaming a table created before tombstones is `Tombstone.migrate`'s, which runs first |
  * | anything else: a type change, `NOT NULL` tightened, a `NOT NULL` column added without a default, a generated expression changed, a key changed, an enum value removed or reordered | **drift**: no plan; the projector stops with {@link DeclarationDriftError} until the author bumps `.version(n)` and, for a type change, supplies `.migration(from, sql)` |
  *
  * Tables, views and indexes the declaration does not name are left alone

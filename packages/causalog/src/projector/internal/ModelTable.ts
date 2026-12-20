@@ -1,6 +1,6 @@
 /**
- * The reference applier of the intent algebra (projector runtime plan P0.3;
- * closed in T36a): what every combined batch, every arrival order and every
+ * The reference applier of the intent algebra (the projector runtime's
+ * plan): what every combined batch, every arrival order and every
  * emitter must equal. Used by the property tests and, in P1.5, by
  * `ctx.pending`.
  *

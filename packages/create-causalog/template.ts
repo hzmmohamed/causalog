@@ -11,7 +11,9 @@
  * include by, and writes a `package.json` whose `workspace:` ranges are the packages' versions.
  *
  * `AGENTS.md` is a copy of `packages/causalog/AGENTS.md`, the guide for coding agents that the `causalog` package
- * ships: one file is the source of both, so the project's copy and the installed package's cannot drift. `files/`
+ * ships: one file is the source of both, so the project's copy is the one of the release `create-causalog` was
+ * built with. The project installs `causalog` by a caret range, so a later `causalog` release may ship a newer
+ * `AGENTS.md` than the project's copy until `create-causalog` is released again. `files/`
  * adds the README, a `CLAUDE.md` that points to `AGENTS.md`, and the `.gitignore` (stored as `gitignore`: npm drops
  * `.gitignore` from a tarball).
  */

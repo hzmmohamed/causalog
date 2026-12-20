@@ -1,6 +1,6 @@
 /**
- * The PostGraphile layer of a declared projector (projector runtime plan
- * P0.2; apart from the declaration in T37).
+ * The PostGraphile layer of a declared projector (the projector runtime's
+ * plan; apart from the declaration).
  *
  * The declaration model (`Declaration.ts`) knows nothing of PostGraphile: a
  * table, view or column has a plain `comment`. This layer holds the smart

@@ -50,8 +50,12 @@ type Courier = { readonly userId: string }
 const provider = Authentication.test({ "phone-token": { subject: "courier-17" } })
 
 export const hub = Sync.hub<Courier>({
-	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
-	receive: Admission.receiveAll,
+	// An open hub, for a test: it admits every device's events and sends every event to every device. A real hub
+	// decides per actor: `standing: (actor, asOf) => …` answers what the actor could read as of its last
+	// acknowledged sync (an `Admission.standing((node) => …)`), and `receive: (actor, { nodes }) => …` answers, per
+	// event about to be served, whether this actor may see it.
+	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }), // admits everything
+	receive: Admission.receiveAll, // sends everything
 	backupSafe: SyncServer.backupSafeBehind(10_000), // required: devices delete synced events only below it
 }).pipe(
 	Layer.provideMerge(Memory.layer(registry)),

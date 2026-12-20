@@ -287,7 +287,7 @@ const isTable = (kind: Option.Option<string>) => Option.exists(kind, (k) => k ==
 
 /**
  * Brings existing tombstoned tables to the stored shape: a declared table
- * that is still a base table under its own name (created before T36b) is
+ * that is still a base table under its own name (created before tombstones) is
  * renamed to its stored name. The catalog diff then adds the hidden columns
  * (their defaults mark every existing row created and not deleted), drops
  * `NOT NULL` from non-key columns, moves the comments, creates the row view

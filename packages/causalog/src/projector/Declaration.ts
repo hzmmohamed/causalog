@@ -182,7 +182,7 @@ export interface TableModel {
 	readonly unchecked: boolean
 	/**
 	 * Whether the table is stored with tombstones and shadow rows (DR-30,
-	 * T36b; `Tombstone.ts`): every checked table without `deltas`. A counter
+	 * `Tombstone.ts`): every checked table without `deltas`. A counter
 	 * table keeps its plain shape: its rows exist while something counts in
 	 * them, and a delete on it stays causal.
 	 */
@@ -191,8 +191,8 @@ export interface TableModel {
 	/** Columns the model adds to what the DDL creates (LWW stamps it leaves out). */
 	readonly addedColumns: ReadonlyArray<string>
 	/**
-	 * Where the model came from: a DDL string (absent), or an effect-qb table
-	 * (QL06), whose statements the emitter renders as effect-qb plans.
+	 * Where the model came from: a DDL string (absent), or an effect-qb table,
+	 * whose statements the emitter renders as effect-qb plans.
 	 */
 	readonly source?: "effect-qb"
 	/**

@@ -7,8 +7,8 @@
  *
  * The service is the read side only; the tables are written by a projector
  * (`projector/Warm.ts`), whose checkpoint tells whether a table covers a
- * frontier. Not exported by any published entry point: Q07 gives it its
- * policies and surface.
+ * frontier. Not exported by any published entry point: its policies and
+ * surface come later.
  *
  * @internal
  * @module
