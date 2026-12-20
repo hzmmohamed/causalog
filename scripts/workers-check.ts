@@ -24,12 +24,18 @@
  *   `globalThis.__ALCHEMY_RUNTIME__` defined as `true`, as Alchemy's own bundler does, and fails when the bundle
  *   holds provider code: a resource provider (`…Provider.ts`), the Cloudflare API client (`@distilled.cloud/*`), or
  *   Alchemy's plan, apply and state machinery.
- * - `node-only`: not bundled; the reason is written beside it (the SQLite store, the test kits, the CLIs, the
+ * - `node-only`: not bundled; the reason is written beside it (the CLI, the test kits that import `node:fs`, the
  *   deploy-time constructs).
  *
- * Gzipped sizes are measured as PF01's bench measures them (`packages/causalog/bench/runtime/bundle.ts`, minified,
- * gzip level 9): `gzip_kB` with every dependency external, `with_deps_gzip_kB` with only the peers external. An
- * entry the bench names fails when either is over its budget in `packages/causalog/bench/runtime/budgets.json`
+ * A package with no `exports` is reported: skipped when it is private or only a command (`bin`), a failure
+ * otherwise, so every published entry has a kind.
+ *
+ * Gzipped sizes follow PF01's bench (`packages/causalog/bench/runtime/bundle.ts`): minified ESM, gzip level 9, every
+ * file of the output; `gzip_kB` with every dependency, peer and dev dependency external, `with_deps_gzip_kB` with
+ * only the peers external; rounded to 3 significant figures (the bench's `round3`) before the comparison. One thing
+ * differs: the bench bundles for platform `node`, this script for `neutral` with the workerd conditions, so a
+ * dependency that ships a different file to Workers measures differently (today the two agree to within 0.03 kB). An
+ * entry the bench names fails when either number is over its budget in `packages/causalog/bench/runtime/budgets.json`
  * (`bundle.<name>.gzip_kB`, `bundle.<name>.with_deps_gzip_kB`); the budgets are the bench's, not this script's.
  *
  * `pnpm workers-check` runs this script and its tests (`scripts/workers-check.test.ts`); `pnpm dist-smoke` runs it
@@ -61,7 +67,7 @@ export interface Entry {
 	readonly alchemyRuntime?: boolean;
 	/** The entry's name in the bench's budgets (`bundle.<budget>.gzip_kB`), when it has one. */
 	readonly budget?: string;
-	/** The dependencies kept external for `gzip_kB` (every dependency) and `with_deps_gzip_kB` (the peers). */
+	/** The dependencies kept external for `gzip_kB` (every dependency, peer and dev dependency) and `with_deps_gzip_kB` (the peers). */
 	readonly dependencies?: ReadonlyArray<string>;
 	readonly peers?: ReadonlyArray<string>;
 }
@@ -80,7 +86,7 @@ export type Budgets = Readonly<Record<string, number>>;
 // Which entries are checked
 // ============================================================================
 
-type Kind =
+export type Kind =
 	| { readonly kind: "clean"; readonly budget?: string }
 	| { readonly kind: "node-compat"; readonly budget?: string; readonly alchemyRuntime?: boolean }
 	| { readonly kind: "node-only"; readonly why: string };
@@ -89,7 +95,7 @@ type Kind =
  * Every published entry, by package directory and `exports` subpath. Budget names are the bench's
  * (`bench/runtime/bundle.ts`): the core's entries by subpath, a store package by its store's name.
  */
-const ENTRIES: Readonly<Record<string, Readonly<Record<string, Kind>>>> = {
+const ENTRIES: EntryTable = {
 	causalog: {
 		".": { kind: "clean", budget: "root" },
 		"./store": { kind: "clean", budget: "store" },
@@ -106,42 +112,69 @@ const ENTRIES: Readonly<Record<string, Readonly<Record<string, Kind>>>> = {
 		"./cli": { kind: "node-only", why: "the command-line client, run by Node" },
 	},
 	postgres: { ".": { kind: "node-compat", budget: "postgres" } },
-	sqlite: { ".": { kind: "node-only", why: "@effect/sql-sqlite-node is a Node driver" } },
+	sqlite: { ".": { kind: "clean", budget: "sqlite" } },
 	testing: {
-		".": { kind: "node-only", why: "test kits, run by vitest" },
-		"./laws": { kind: "node-only", why: "test kits, run by vitest" },
-		"./sync": { kind: "node-only", why: "test kits, run by vitest" },
+		".": { kind: "node-only", why: "expectDomainMap and Lock.check import node:fs when they run" },
+		"./laws": { kind: "node-only", why: "Lock.check imports node:fs when it runs" },
+		"./sync": { kind: "clean" },
 	},
 	alchemy: {
 		".": { kind: "node-only", why: "deploy-time constructs, run by the Alchemy CLI" },
 		"./Cloudflare": { kind: "node-compat", alchemyRuntime: true },
-		"./Testing": { kind: "node-only", why: "runs a stack in process, as `alchemy dev` does" },
+		"./Testing": { kind: "clean" },
 	},
 };
 
+/** The entries' kinds, by package directory and `exports` subpath. */
+export type EntryTable = Readonly<Record<string, Readonly<Record<string, Kind>>>>;
+
 interface PackageJson {
 	readonly name: string;
+	readonly private?: boolean;
+	readonly bin?: string | Record<string, string>;
 	readonly exports?: Record<string, string | { readonly import?: string | { readonly default?: string } }>;
 	readonly dependencies?: Record<string, string>;
 	readonly peerDependencies?: Record<string, string>;
+	readonly devDependencies?: Record<string, string>;
 }
 
-/** The repository's entries (`ENTRIES`), and a failure for each published entry it does not classify. */
-export const repositoryEntries = (): { entries: ReadonlyArray<Entry>; skipped: ReadonlyArray<string>; failures: ReadonlyArray<string> } => {
+/**
+ * The entries of the packages under `packagesDir` as `table` classifies them, the ones skipped (with why), and a
+ * failure for each published entry `table` does not classify, each name in `table` that is not published, and each
+ * package with no `exports` that is neither private nor only a command.
+ */
+export const repositoryEntries = (
+	packagesDir: string = join(root, "packages"),
+	table: EntryTable = ENTRIES
+): { entries: ReadonlyArray<Entry>; skipped: ReadonlyArray<string>; failures: ReadonlyArray<string> } => {
 	const entries: Array<Entry> = [];
 	const skipped: Array<string> = [];
 	const failures: Array<string> = [];
-	for (const dir of Object.keys(ENTRIES)) {
-		if (!existsSync(join(root, "packages", dir, "package.json"))) failures.push(`packages/${dir}: named in ENTRIES but missing`);
+	const read = (dir: string) => JSON.parse(readFileSync(join(packagesDir, dir, "package.json"), "utf8")) as PackageJson;
+	const dirs = packageDirs(packagesDir);
+	for (const dir of Object.keys(table)) {
+		if (!dirs.includes(dir)) {
+			failures.push(`packages/${dir}: named in ENTRIES but missing`);
+			continue;
+		}
+		const pkg = read(dir);
+		for (const subpath of Object.keys(table[dir]!)) {
+			if (pkg.exports?.[subpath] === undefined) failures.push(`${pkg.name}: ENTRIES names "${subpath}", which it does not export`);
+		}
 	}
-	const dirs = readdirPackages();
 	for (const dir of dirs) {
-		const pkgDir = join(root, "packages", dir);
-		const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as PackageJson;
-		for (const [subpath, target] of Object.entries(pkg.exports ?? {})) {
+		const pkgDir = join(packagesDir, dir);
+		const pkg = read(dir);
+		if (pkg.exports === undefined) {
+			if (pkg.private === true) skipped.push(`${pkg.name} (private, no exports)`);
+			else if (pkg.bin !== undefined) skipped.push(`${pkg.name} (a command, no exports)`);
+			else failures.push(`${pkg.name}: published with no exports, so no entry of it is checked`);
+			continue;
+		}
+		for (const [subpath, target] of Object.entries(pkg.exports)) {
 			if (subpath === "./package.json") continue;
 			const name = subpath === "." ? pkg.name : `${pkg.name}/${subpath.slice(2)}`;
-			const kind = ENTRIES[dir]?.[subpath];
+			const kind = table[dir]?.[subpath];
 			if (kind === undefined) {
 				failures.push(`${name}: a published entry with no kind in scripts/workers-check.ts (ENTRIES["${dir}"]["${subpath}"])`);
 				continue;
@@ -164,24 +197,18 @@ export const repositoryEntries = (): { entries: ReadonlyArray<Entry>; skipped: R
 				kind: kind.kind,
 				...(kind.budget !== undefined ? { budget: kind.budget } : {}),
 				...("alchemyRuntime" in kind && kind.alchemyRuntime ? { alchemyRuntime: true } : {}),
-				dependencies: withSubpaths([...Object.keys(pkg.dependencies ?? {}), ...peers]),
+				dependencies: withSubpaths([...Object.keys(pkg.dependencies ?? {}), ...peers, ...Object.keys(pkg.devDependencies ?? {})]),
 				peers: withSubpaths(peers),
 			});
-		}
-	}
-	for (const dir of Object.keys(ENTRIES)) {
-		for (const subpath of Object.keys(ENTRIES[dir]!)) {
-			const pkg = JSON.parse(readFileSync(join(root, "packages", dir, "package.json"), "utf8")) as PackageJson;
-			if (pkg.exports?.[subpath] === undefined) failures.push(`packages/${dir}: ENTRIES names "${subpath}", which it does not export`);
 		}
 	}
 	return { entries, skipped, failures };
 };
 
-/** The workspace's package directories (`packages/*` with a `package.json`). */
-const readdirPackages = (): ReadonlyArray<string> =>
-	readdirSync(join(root, "packages"), { withFileTypes: true })
-		.filter((d) => d.isDirectory() && existsSync(join(root, "packages", d.name, "package.json")))
+/** The package directories under `packagesDir` (those with a `package.json`). */
+const packageDirs = (packagesDir: string): ReadonlyArray<string> =>
+	readdirSync(packagesDir, { withFileTypes: true })
+		.filter((d) => d.isDirectory() && existsSync(join(packagesDir, d.name, "package.json")))
 		.map((d) => d.name)
 		.sort();
 
@@ -258,11 +285,14 @@ const baseOptions = (entry: Entry): BuildOptions => ({
 
 const where = (file: string) => (file.includes("/node_modules/") ? file.slice(file.lastIndexOf("/node_modules/") + 14) : relative(root, resolve(root, file)));
 
-/** Gzipped size in kB, as the bench measures it. */
+/** 3 significant figures, as the bench's `round3` (`bench/runtime/stats.ts`) rounds. */
+export const round3 = (x: number): number => (x === 0 || !Number.isFinite(x) ? x : Number(x.toPrecision(3)));
+
+/** Gzipped size in kB, rounded as the bench rounds it. */
 const gzipKb = async (entry: Entry, external: ReadonlyArray<string>): Promise<number> => {
 	const result = await build({ ...baseOptions(entry), format: "esm", minify: true, external: [...external], plugins: [resolvePlugin(new Map())] });
 	const bytes = result.outputFiles!.reduce((sum, f) => sum + gzipSync(f.contents, { level: 9 }).length, 0);
-	return Math.round((bytes / 1024) * 1000) / 1000;
+	return round3(bytes / 1024);
 };
 
 /** The Web globals a Worker has, copied from this process into the evaluation's context. */
