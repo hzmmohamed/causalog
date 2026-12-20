@@ -52,6 +52,7 @@ import {
 import type {
 	CommandDefinition,
 	CommandName,
+	Commands,
 	CommandSuccess,
 	ErrorsOf,
 	EventStore,
@@ -354,6 +355,71 @@ export const commandHandler =
 			),
 			withoutDefectDetail
 		) as Effect.Effect<unknown, WireError, EventStore>
+
+/**
+ * Plans a command for its planner (`CommandDefinition.plan`): what a run
+ * would append, as success, or the refusal a run would answer, as a wire
+ * error. Nothing is appended. The approval flow's first half (`Ai`).
+ */
+export const planHandler =
+	(definition: AnyCommandDefinition) =>
+	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
+		definition.plan(input).pipe(
+			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.flatMap(
+				Result.match({
+					onSuccess: (plan) => Effect.succeed(plan),
+					onFailure: (error): Effect.Effect<never, WireError> => {
+						switch (error._tag) {
+							case "RequirementFailed":
+								return Effect.fail(error)
+							case "OptimisticLockError":
+								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
+							case "SchemaError":
+								return Effect.fail(new InvalidInput({ message: error.message }))
+						}
+					},
+				})
+			),
+			withoutDefectDetail
+		) as Effect.Effect<unknown, WireError, EventStore>
+
+/**
+ * Appends a plan a person approved, for `Ai.confirm` (`CommandDefinition.runPlan`,
+ * DR-80): its payload is `{ input, plan, onAppend? }`, `onAppend` running
+ * just before the append starts. Exactly the plan's events, or a
+ * refusal: `PlanChanged` (the run drafts other events, or the store moved
+ * under the plan's reads), or a run's refusal as a wire error.
+ */
+export const planRunHandler =
+	(definition: AnyCommandDefinition) =>
+	(payload: unknown): Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore> => {
+		const { input, plan, onAppend } = payload as {
+			readonly input: unknown
+			readonly plan: Commands.CommandPlan
+			readonly onAppend?: Effect.Effect<void>
+		}
+		return definition.runPlan(input, plan, onAppend === undefined ? {} : { onAppend }).pipe(
+			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.flatMap(
+				Result.match({
+					onSuccess: (success) => Effect.succeed(success),
+					onFailure: (error): Effect.Effect<never, WireError | Commands.PlanChanged> => {
+						switch (error._tag) {
+							case "RequirementFailed":
+							case "PlanChanged":
+								return Effect.fail(error)
+							case "OptimisticLockError":
+								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
+							case "SchemaError":
+								return Effect.fail(new InvalidInput({ message: error.message }))
+						}
+					},
+				})
+			),
+			withoutDefectDetail
+		) as Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore>
+	}
 
 /** Answers a query for its procedure. */
 export const queryHandler =

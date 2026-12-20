@@ -17,18 +17,50 @@
  *
  * @module
  */
-import { Effect, Result } from "effect"
-import type { Schema as S } from "effect"
+import { Effect, Result, Schema } from "effect"
 
 import type {
 	CommandDefinition,
 	CommandDomainError,
 	CommandInfrastructureError,
+	CommandPlan as Plan,
 	CommandSuccess,
+	PlannedBacklink as Backlink,
+	PlannedEvent as Event,
+	RunPlanOptions as PlanRunOptions,
 } from "./CommandBuilder.js"
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type * as Actor from "./Actor.js"
 import type { EventStore } from "./EventStore.js"
+
+/** What a command would append: its draft events, the requirements that held, the position it read at, its reply. */
+export type CommandPlan = Plan
+/** One event of a {@link CommandPlan}. */
+export type PlannedEvent = Event
+/** A backlink of a planned event: an event id, or `{ ref }` to an earlier event of the plan. */
+export type PlannedBacklink = Backlink
+/** Options of `runPlan` (`onAppend`: runs just before the append starts). */
+export type RunPlanOptions = PlanRunOptions
+
+/**
+ * `runPlan` refused a plan (DR-80): appending now would not append exactly
+ * the events approved. `reason` says why: `"events"`, the run drafted other
+ * events than the plan's (another actor, another input, a handler that
+ * reads what changed); `"moved"`, an event one of the plan's pinned reads
+ * matches was stored after the plan's position (or that position is not
+ * this store's). Nothing was appended. A moved store never un-moves: plan
+ * again.
+ */
+export class PlanChanged extends Schema.TaggedError<PlanChanged>()("PlanChanged", {
+	command: Schema.String,
+	reason: Schema.Literals(["events", "moved"]),
+}) {
+	override get message(): string {
+		return this.reason === "events"
+			? `${this.command}: running it now drafts other events than the plan approved`
+			: `${this.command}: the store moved under the plan's reads since it was planned`
+	}
+}
 
 /** What `run` succeeds with for the command `D`: its chain's ids, position and reply. */
 export type SuccessOf<D> =
@@ -47,12 +79,53 @@ export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infe
  */
 export const run = <D extends AnyCommandDefinition>(
 	command: D,
-	input: S.Codec.Encoded<D["inputSchema"]>
+	input: Schema.Codec.Encoded<D["inputSchema"]>
 ): Effect.Effect<
 	SuccessOf<D>,
 	CommandDomainError | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
 	Effect.flatMap(command.execute(input), (result) =>
+		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
+	)
+
+/**
+ * What running `command` with `input` would append, without appending it
+ * (`CommandDefinition.plan`): the run up to its append, exactly (decode,
+ * requirements, handler), so a plan never checks less than a run. Fails as
+ * `run` fails; succeeds with the draft events ({@link CommandPlan}). For a
+ * proposal a person confirms before it runs (`@causalog/api`'s `Ai`).
+ */
+export const plan = <D extends AnyCommandDefinition>(
+	command: D,
+	input: Schema.Codec.Encoded<D["inputSchema"]>
+): Effect.Effect<
+	Plan,
+	CommandDomainError | CommandInfrastructureError,
+	EventStore | Actor.Identifier | ServicesOf<D>
+> =>
+	Effect.flatMap(command.plan(input), (result) =>
+		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure)
+	)
+
+/**
+ * Appends exactly the events `plan` approved for `input`, or nothing
+ * (`CommandDefinition.runPlan`, DR-80): the run, as whoever runs it now,
+ * must draft the plan's events field for field, and appends against
+ * `plan.at`. Fails with `PlanChanged` (`"events"`: it drafts other events;
+ * `"moved"`: an event the plan's pinned reads match was stored since), or as
+ * `run` fails. Never retried on a conflict.
+ */
+export const runPlan = <D extends AnyCommandDefinition>(
+	command: D,
+	input: Schema.Codec.Encoded<D["inputSchema"]>,
+	plan: Plan,
+	options?: PlanRunOptions
+): Effect.Effect<
+	SuccessOf<D>,
+	CommandDomainError | PlanChanged | CommandInfrastructureError,
+	EventStore | Actor.Identifier | ServicesOf<D>
+> =>
+	Effect.flatMap(command.runPlan(input, plan, options), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
 	)

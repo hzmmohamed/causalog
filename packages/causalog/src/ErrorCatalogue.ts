@@ -95,6 +95,25 @@ export const ErrorCatalogue = {
 		"definition",
 		"A store under the differential test (`@causalog/testing`) refused a history the memory store took, held other events than the memory store, or read an event before its parent.",
 	),
+	ModelInvalid: defect(
+		"definition",
+		"`Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check.",
+	),
+	// @causalog/testing: what a law, a story or `Verify.model` reports (a test's failure, never a request's)
+	StoreLawViolation: defect(
+		"definition",
+		"A store under the store laws (`@causalog/testing/laws`) broke one: which law, the arrival order, and what differed.",
+	),
+	Diverged: defect("definition", "The replica law (`@causalog/testing/laws`): after a schedule, healed and quiesced, the replicas differ."),
+	MergeContradiction: defect(
+		"definition",
+		"The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations.",
+	),
+	OrderDependence: defect("definition", "The order law: a query fold's answer depends on the order events arrive in; the report names the swap."),
+	RuleBroken: defect("definition", "The rule law: a rule broken, or a sometimes rule never reached; the report names the shortest history."),
+	UnpinnedFilter: defect("definition", "The rule law's lint: a command reads a rule's sources without pinning them, so no history was generated."),
+	StoryFailed: defect("definition", "A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end."),
+	VerifyFailed: defect("definition", "`Verify.model` (`@causalog/testing`) found a line of its report that fails."),
 	JsonLogicError: expected(
 		"definition",
 		400,
@@ -185,6 +204,11 @@ export const ErrorCatalogue = {
 		"A command's append conflicted with a concurrent one more often than its retries allow (the public name of `OptimisticLockError`).",
 		{ retryable: true },
 	),
+	PlanChanged: expected(
+		"command",
+		409,
+		"`runPlan` / `Ai.confirm` refused a plan (DR-80): run now, the command drafts other events than the plan approved (`reason: \"events\"`, e.g. another actor), or an event the plan's pinned reads match was stored after its position (`\"moved\"`: plan again). Nothing was appended.",
+	),
 
 	// surface
 	InvalidInput: expected("surface", 400, "The input of an exposed command did not decode with its schema; nothing was read or appended."),
@@ -192,6 +216,12 @@ export const ErrorCatalogue = {
 	AuthenticationUnavailable: expected("surface", 503, "The identity provider could not be reached, so the credential was not judged (I03): repeat later.", {
 		retryable: true,
 	}),
+	ProposalNotFound: expected(
+		"surface",
+		404,
+		"`Ai.confirm` found no proposal of that id: never made, used up (appended, or refused for good), being confirmed by another call, expired, or of a command the `Api` does not expose.",
+	),
+	UnknownOperation: expected("surface", 404, "`run_operation` (an `Ai` toolkit in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names."),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
 	AuthorizationError: expected("sync", 403, "The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
