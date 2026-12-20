@@ -121,7 +121,7 @@ awaits it and needs no assertion after it: it fails when anything fails.
 
 ## Rules of the API, and the mistakes they prevent
 
-Each line is a mistake measured in agents' and newcomers' code, with the right call.
+Each rule is a trap the library's own API review found, with the right call.
 
 1. **Definitions come from the kit.** `const { Command, Query, Requirement, Filter, Id, refuse } = Model.kit(events)`.
    `Command` and `Query` are not exported by `causalog`; the root's `Filter.tag(registry, …)` and
