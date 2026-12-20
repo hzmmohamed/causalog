@@ -141,7 +141,7 @@ describe("Graph.gate", () => {
 })
 
 describe("#364: names frozen into the stack state", () => {
-	it.effect.fails("#364: the gate is recorded in the stack state as Causalog.Gate", () =>
+	it.effect("#364: the gate is recorded in the stack state as Causalog.Gate", () =>
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const stack = testStack()

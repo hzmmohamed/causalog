@@ -1,5 +1,5 @@
 /**
- * `Graph.StoreSchema`: the store's DDL, owned by the deploy (L07,
+ * `Causalog.StoreSchema`: the store's DDL, owned by the deploy (L07,
  * `docs/architecture/alchemy-integration.md` §3.2). A Resource whose props
  * are the deployment manifest's store fields (`ddlHash`, `layout`, `table`,
  * `syncTable`) and the registry fingerprint, so a deploy with nothing changed
@@ -71,10 +71,10 @@ export interface StoreSchemaAttributes {
 	readonly applied: ReadonlyArray<string>
 }
 
-export type StoreSchemaResource = Resource<"GraphEventStore.StoreSchema", StoreSchemaProps, StoreSchemaAttributes>
+export type StoreSchemaResource = Resource<"Causalog.StoreSchema", StoreSchemaProps, StoreSchemaAttributes>
 
 /** The resource itself; {@link StoreSchema} builds its props from a model. */
-export const StoreSchemaResource = Resource<StoreSchemaResource>("GraphEventStore.StoreSchema")
+export const StoreSchemaResource = Resource<StoreSchemaResource>("Causalog.StoreSchema")
 
 /** What {@link StoreSchema} takes beside its id. */
 export interface StoreSchemaOptions {
@@ -92,8 +92,8 @@ export interface StoreSchemaOptions {
 /**
  * The store's schema in a stack:
  *
- *     const gate = yield* Graph.gate(Company, { lock: "./Company.lock.json" })
- *     yield* Graph.StoreSchema("events", { model: Company, url: databaseUrl, gate })
+ *     const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json" })
+ *     yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
  */
 export const StoreSchema = (id: string, options: StoreSchemaOptions) => {
 	const store = options.store ?? {}
@@ -154,7 +154,7 @@ const provider = (connection: (props: StoreSchemaProps) => ConnectionString) =>
 		delete: () => Effect.void,
 	})
 
-/** `Graph.StoreSchema`'s provider: live over `url`, local (`alchemy dev`) over `devUrl ?? url`. */
+/** `Causalog.StoreSchema`'s provider: live over `url`, local (`alchemy dev`) over `devUrl ?? url`. */
 export const StoreSchemaProvider = (): Layer.Layer<Provider.Provider<StoreSchemaResource>> =>
 	ProviderLayer.dual(StoreSchemaResource, {
 		live: () => provider((props) => props.url),

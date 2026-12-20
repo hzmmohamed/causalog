@@ -1,6 +1,6 @@
 /**
  * A stack run in-process, as `alchemy dev` runs it (the local providers), with its state in memory: what the
- * tests of L07 deploy and plan with. `GraphTest.stack` (L14) will grow from it.
+ * tests of L07 deploy and plan with. `CausalogTest.stack` (L14) will grow from it.
  */
 import { Effect, Layer, Logger } from "effect"
 import { describe } from "vitest"

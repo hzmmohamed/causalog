@@ -19,7 +19,7 @@
  * | `RuntimeContext` | `alchemy`                       |
  * | `Stack`          | `alchemy`                       |
  *
- * Running a stack in-process, as `alchemy dev` does, without the CLI (the tests of L07; `GraphTest.stack`, L14):
+ * Running a stack in-process, as `alchemy dev` does, without the CLI (the tests of L07; `CausalogTest.stack`, L14):
  *
  * | Symbol           | Module                          |
  * |------------------|---------------------------------|

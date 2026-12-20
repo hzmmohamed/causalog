@@ -334,7 +334,6 @@ Source: `src/store.ts` · 125 exports
 | `GetById` | interface | `src/EventStore.ts` |
 | `GetLineageRecord` | type | `src/LineageEventFilter.ts` |
 | `GhostNode` | type | `src/Ancestors.ts` |
-| `GraphStoreError` | type | `src/StoreErrors.ts` |
 | `IdentityMode` | type | `src/EventRegistry.ts` |
 | `LineageEventFilter` | interface | `src/LineageEventFilter.ts` |
 | `LineageIds` | type | `src/LineageEventFilter.ts` |
@@ -373,6 +372,7 @@ Source: `src/store.ts` · 125 exports
 | `SealedEventRegistry` | type | `src/EventRegistry.ts` |
 | `SequenceNumber` | type | `src/StoreCapabilities.ts` |
 | `Sequenced` | class | `src/StoreCapabilities.ts` |
+| `StoreError` | type | `src/StoreErrors.ts` |
 | `StoreLayout` | interface | `src/Migrations.ts` |
 | `StoreLayoutTooNew` | class | `src/Migrations.ts` |
 | `StoreRegistryMismatch` | class | `src/StoreErrors.ts` |

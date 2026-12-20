@@ -155,7 +155,7 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 		const registered = await post("/commands/PackageRegistered", { ref: "PKG-2" })
 		const body = (await registered.json()) as { ids: { packageRegistered: string }; position: string }
 		expect(registered.status, JSON.stringify(body)).toBe(200)
-		expect(registered.headers.get("graph-commit-token")).toBe(body.position)
+		expect(registered.headers.get("causalog-commit-token")).toBe(body.position)
 
 		const scans = await post("/queries/Scans", { pkg: body.ids.packageRegistered })
 		expect(scans.status).toBe(200)

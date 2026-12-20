@@ -32,7 +32,7 @@ const offences = (files: ReadonlyArray<{ readonly path: string; readonly text: s
 	)
 
 describe("#364: shipped text", () => {
-	it.fails("#364: no shipped file names the old product", () => {
+	it("#364: no shipped file names the old product", () => {
 		// The matcher reports a planted line, so an empty result below is not a matcher that matches nothing.
 		expect(offences([{ path: "planted.md", text: "first line\nset GES_URL to the hub" }])).toEqual([
 			"planted.md:2: set GES_URL to the hub",

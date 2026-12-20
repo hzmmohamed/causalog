@@ -1,12 +1,12 @@
 /**
  * @causalog/alchemy: the deploy-time constructs of causalog
- * (`docs/architecture/alchemy-integration.md` §3.2), imported as `Graph`:
+ * (`docs/architecture/alchemy-integration.md` §3.2), imported as `Causalog`:
  *
- *     import * as Graph from "@causalog/alchemy"
+ *     import * as Causalog from "@causalog/alchemy"
  *
- *     Alchemy.Stack("Company", { providers: Layer.mergeAll(…, Graph.providers()), state }, Effect.gen(function* () {
- *       const gate = yield* Graph.gate(Company, { lock: "./Company.lock.json" })
- *       yield* Graph.StoreSchema("events", { model: Company, url: databaseUrl, gate })
+ *     Alchemy.Stack("Company", { providers: Layer.mergeAll(…, Causalog.providers()), state }, Effect.gen(function* () {
+ *       const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json" })
+ *       yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
  *     }))
  *
  * In 0.1: `StoreSchema` and `gate` (L07). Alchemy is reached only through `./internal/alchemy.ts` (DR-09).

@@ -1,6 +1,6 @@
 /**
  * The errors the store service and its capabilities fail with, and the union
- * `append` fails with ({@link GraphStoreError}).
+ * `append` fails with ({@link StoreError}).
  */
 import { Data, Schema } from "effect"
 
@@ -286,7 +286,7 @@ export class BacklinkMigrationError extends Schema.TaggedError<BacklinkMigration
 	}
 }
 
-export type GraphStoreError =
+export type StoreError =
 	| MissingCausalParent
 	| InvalidBacklinkTag
 	| BacklinkMissing

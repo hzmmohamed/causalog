@@ -1,4 +1,4 @@
-# Graph Event Store — Projector Implementation Guide
+# causalog — Projector Implementation Guide
 
 This document provides guidance for implementing projectors using the `RelationalProjector` and `FreeRelationalProjector` builders. It focuses on the checkpoint management model, the distinction between relevant and irrelevant events, and the coordination mechanisms that make lag detection accurate.
 

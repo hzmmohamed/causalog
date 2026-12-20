@@ -1,6 +1,6 @@
 # causalog
 
-Entity-less event sourcing over a graph event store, built with
+Entity-less event sourcing over a log of linked events, built with
 [Effect](https://effect.website). No aggregates and no stream per entity: one
 append-only log of content-addressed events, each linked by typed
 **backlinks** to the events it depends on, so the store is a DAG. Commands

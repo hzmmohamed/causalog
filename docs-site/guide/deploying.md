@@ -37,8 +37,8 @@ Worker.
 
 ### The Worker
 
-`examples/company/src/Api.ts`: `GraphCloudflare.postgres` binds the store to the Hyperdrive connection;
-`GraphCloudflare.serve` serves the `Api` (HTTP with OpenAPI, RPC and MCP) on one `fetch`, with the store built per
+`examples/company/src/Api.ts`: `CausalogCloudflare.postgres` binds the store to the Hyperdrive connection;
+`CausalogCloudflare.serve` serves the `Api` (HTTP with OpenAPI, RPC and MCP) on one `fetch`, with the store built per
 request (`live: false`, `migrate: false`: the schema is the deploy's) and a request context from a header.
 
 <<< @/../examples/company/src/Api.ts
@@ -116,6 +116,6 @@ On a host that takes a web `fetch` (Deno, Bun, a Worker), `Http.toWebHandler(Lib
 server. With `GES_PG_URL` set, `deploying.test.ts` runs both commands against that database and calls the server
 over HTTP.
 
-What 0.1 does not have yet: a command line for this path. The pre-deploy gate is `Graph.check(model)` in
+What 0.1 does not have yet: a command line for this path. The pre-deploy gate is `Causalog.check(model)` in
 `@causalog/alchemy`, a plain function, but that package needs Alchemy installed; the `causalog`
 CLI (todo L16, release 0.3) will run the gate, the schema and the rest as four commands against any Postgres.

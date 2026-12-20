@@ -250,7 +250,7 @@ describe("serve: the store's Layer", () => {
 })
 
 describe("#364: the commit token's header", () => {
-	it.effect.fails("#364: a command's response carries its commit token in causalog-commit-token", () =>
+	it.effect("#364: a command's response carries its commit token in causalog-commit-token", () =>
 		Effect.gen(function* () {
 			const store = yield* memoryStore
 			const fetch = yield* workerFetch(() => store)

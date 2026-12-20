@@ -116,7 +116,7 @@ describePg("Graph.StoreSchema", () => {
 })
 
 describePg("#364: names frozen into the stack state", () => {
-	it.effect.fails("#364: the store schema is recorded in the stack state as Causalog.StoreSchema", () =>
+	it.effect("#364: the store schema is recorded in the stack state as Causalog.StoreSchema", () =>
 		Effect.gen(function* () {
 			yield* clean
 			const stack = testStack()

@@ -1,6 +1,6 @@
 # causalog
 
-Entity-less event sourcing over a graph event store: content-addressed events
+Entity-less event sourcing over one append-only log: content-addressed events
 linked by typed backlinks into a DAG, commands that check requirements over
 queries, rules checked under merge by `Verify`, and memory, SQLite and Postgres
 stores. Built with [Effect](https://effect.website).
@@ -38,7 +38,7 @@ depot, run in your browser on the memory store, ending with Verify breaking a ru
 - `packages/sqlite` — the SQLite store (`@effect/sql-sqlite-node` as a peer)
 - `packages/api` — a model's exposed commands and queries as RPC and HTTP
 - `packages/testing` — `Verify.model`, `Story`, the conformance suite, the differential test, the library fixture and the laws
-- `packages/alchemy` — a model on Cloudflare, wired by Alchemy (`GraphCloudflare`)
+- `packages/alchemy` — a model on Cloudflare, wired by Alchemy (`CausalogCloudflare`)
 - `packages/json-logic-effect` — JSONLogic with Effect Schema (a dependency)
 
 ## Development
