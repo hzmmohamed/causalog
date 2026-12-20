@@ -1,8 +1,9 @@
 /**
  * The segment format of `Export` and `Import` (BK01, `docs/architecture/operations.md` §1): the store's
  * log as NDJSON segments in position order, one stored event a line, the segment's key naming the position
- * range it holds, and a footer line with the digest of its ids. The one place the format is written and
- * read, so the two cannot drift.
+ * range it holds, and a footer line with the digest of its ids that chains the segments: each footer names
+ * where the previous segment ended, and the last one says it is the last. The one place the format is
+ * written and read, so the two cannot drift.
  *
  * Not an entry of its own: `Export` and `Import` (in `causalog/store`) are its public face.
  *
@@ -24,13 +25,20 @@ export const defaultSegmentSize = 10_000
 /** The key of the segment holding positions `from` to `to`: `<from>-<to>.ndjson`. */
 export const segmentKey = (from: number, to: number): string => `${from}-${to}.ndjson`
 
-/** The position range a segment key names, or `undefined` when it names none. */
+/** A file name that is a segment key. */
+export const isSegmentKey = (name: string): boolean => /^\d+-\d+\.ndjson$/.test(name)
+
+/**
+ * The position range a segment key names, or `undefined` when it names none. `0-0` is the one segment of
+ * an export of a store that held no event.
+ */
 export const segmentRange = (key: string): readonly [number, number] | undefined => {
 	const match = /(?:^|\/)(\d+)-(\d+)\.ndjson$/.exec(key)
 	if (match === null) return undefined
 	const from = Number(match[1])
 	const to = Number(match[2])
-	return Number.isSafeInteger(from) && Number.isSafeInteger(to) && from >= 1 && from <= to ? [from, to] : undefined
+	if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to)) return undefined
+	return (from >= 1 && from <= to) || (from === 0 && to === 0) ? [from, to] : undefined
 }
 
 /** SHA-256, hex, over the segment's event ids joined by `"\n"` (operations.md §1). */
@@ -51,6 +59,8 @@ export interface SegmentLine {
 	readonly backlinks: Readonly<Record<string, string>>
 	/** The payload revision it was written at, outside the id; absent for revision 0 recorded before revisions were. */
 	readonly rev?: number
+	/** Present, `true`, when the exporting store held it as pending: authored there, not yet synced. */
+	readonly pending?: true
 }
 
 /** A segment's last line. */
@@ -58,13 +68,17 @@ export interface SegmentFooter {
 	readonly format: typeof segmentFormat
 	readonly from: number
 	readonly to: number
+	/** Where the previous segment ended (its `to`); 0 for the first. */
+	readonly after: number
 	readonly count: number
 	/** {@link segmentDigest} of the segment's ids, in line order. */
 	readonly digest: string
+	/** Present, `true`, on the export's last segment. */
+	readonly last?: true
 }
 
-/** The line of a stored event. */
-export const lineOf = (node: EncodedEventNode): SegmentLine => ({
+/** The line of a stored event, `pending` when the store holds it as pending. */
+export const lineOf = (node: EncodedEventNode, pending: boolean): SegmentLine => ({
 	id: String(node.id),
 	tag: node.tag,
 	payload: node.encodedPayload,
@@ -72,16 +86,28 @@ export const lineOf = (node: EncodedEventNode): SegmentLine => ({
 	persistedAt: DateTime.formatIso(node.stored.persistedAt),
 	backlinks: node.parents,
 	...(node.rev === undefined ? {} : { rev: node.rev }),
+	...(pending ? { pending: true as const } : {}),
+})
+
+/** What a segment's footer says beside its lines. */
+export interface SegmentPlace {
+	readonly from: number
+	readonly to: number
+	readonly after: number
+	readonly last: boolean
+}
+
+/** A segment's footer for `lines` at `place`. */
+export const footerOf = (place: SegmentPlace, lines: ReadonlyArray<SegmentLine>): SegmentFooter => ({
+	format: segmentFormat,
+	from: place.from,
+	to: place.to,
+	after: place.after,
+	count: lines.length,
+	digest: segmentDigest(lines.map((line) => line.id)),
+	...(place.last ? { last: true as const } : {}),
 })
 
 /** A segment's text: its lines, then its footer, each ending in `"\n"`. */
-export const segmentText = (from: number, to: number, lines: ReadonlyArray<SegmentLine>): string => {
-	const footer: SegmentFooter = {
-		format: segmentFormat,
-		from,
-		to,
-		count: lines.length,
-		digest: segmentDigest(lines.map((line) => line.id)),
-	}
-	return [...lines, footer].map((line) => `${JSON.stringify(line)}\n`).join("")
-}
+export const segmentText = (place: SegmentPlace, lines: ReadonlyArray<SegmentLine>): string =>
+	[...lines, footerOf(place, lines)].map((line) => `${JSON.stringify(line)}\n`).join("")

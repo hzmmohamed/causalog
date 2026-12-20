@@ -3,7 +3,7 @@
  * table (`trackPending`), pending chains, sync progress and event deletion.
  */
 import { backlinkIdsOf, buildPendingChains, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, lacksMigratedKey, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import type { EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedInsertOptions, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Result, Option } from "effect"
@@ -52,7 +52,8 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	 * hub passes at most `maxEventsPerBatch` (500) events per call.
 	 */
 	const insertReplicatedEvents = (
-		events: ReadonlyArray<FetchEventResponse>
+		events: ReadonlyArray<FetchEventResponse>,
+		options?: ReplicatedInsertOptions
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 		events.length === 0
 			? Effect.void
@@ -130,14 +131,29 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						]
 					})
 					if (!Arr.isReadonlyArrayNonEmpty(rows)) return
-					yield* sql`
+					const inserted = yield* sql<{ id: string; tag: string }>`
 						INSERT INTO ${sql(table)} ${sql.insert(
 							rows as unknown as Arr.NonEmptyReadonlyArray<Record<string, unknown>>
 						)}
 						ON CONFLICT (id) DO NOTHING
+						RETURNING id, tag
 					`.withoutTransform.pipe(
 						Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
 					)
+					// Pending when an import says so (BK01): queued like an event appended here. Only the
+					// events this call stored; one already held keeps its state.
+					const pending = options?.pending
+					const queued =
+						trackPending && pending !== undefined
+							? inserted.filter((row) => pending.has(row.id) && !localOnly.has(row.tag)).map((row) => ({ event_id: row.id }))
+							: []
+					if (Arr.isReadonlyArrayNonEmpty(queued))
+						yield* sql`
+							INSERT INTO ${sql(syncStatusTable)} ${sql.insert(queued)}
+							ON CONFLICT (event_id) DO NOTHING
+						`.withoutTransform.pipe(
+							Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+						)
 				}).pipe(
 					sql.withTransaction,
 					Effect.catchTag("SqlError", (e) =>

@@ -295,6 +295,27 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		)
 	)
 
+	/**
+	 * Events no read delivers (their tags are not this registry's), per tag, in `(after, upTo]`: the export
+	 * refuses while any is held (BK01), and the projector runtimes name them when they advance past them.
+	 */
+	const unregisteredTagsBetween = (after: number, upTo: number) => {
+		const declared = Object.keys(eventRegistry.events)
+		return sql<{ tag: string; count: number | string; last: number | string }>`
+					SELECT tag, count(*) AS count, max(sequence_number) AS last
+					FROM ${sql(table)}
+					WHERE sequence_number > ${after} AND sequence_number <= ${upTo}
+					${declared.length === 0 ? sql`` : sql`AND tag NOT IN ${sql.in(declared)}`}
+					GROUP BY tag
+					ORDER BY tag
+				`.pipe(
+			Effect.map((rows) =>
+				rows.map((row) => ({ tag: row.tag, count: Number(row.count), lastSequenceNumber: Number(row.last) }))
+			),
+			Effect.mapError((e) => new PersistedStorageError({ cause: e, message: "error counting events of unknown tags" }))
+		)
+	}
+
 	/** One event by id, as `getById` reads it before aliases (`Aliases.ts`) and the tag check. */
 	const lookupById = (id: string) =>
 		Effect.gen(function* () {
@@ -335,7 +356,16 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 
 	const getById = getByIdWithTag(lookupById)
 
-	return { checkConflicts, countMatching, queryDecoded, queryEncoded, latestSequenceNumber, getById, lookupById }
+	return {
+		checkConflicts,
+		countMatching,
+		queryDecoded,
+		queryEncoded,
+		latestSequenceNumber,
+		unregisteredTagsBetween,
+		getById,
+		lookupById,
+	}
 }
 
 /** A store's {@link makeReads}. */

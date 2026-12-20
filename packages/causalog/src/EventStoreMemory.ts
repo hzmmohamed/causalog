@@ -1,4 +1,4 @@
-import type { HubCommitToken, HubWatermark, LocalTagStats, SyncOutcome } from "./SyncPorts.js"
+import type { HubCommitToken, HubWatermark, LocalTagStats, ReplicatedInsertOptions, SyncOutcome } from "./SyncPorts.js"
 import { hubSequenceOf, verdictReasons } from "./SyncPorts.js"
 import { buildPendingChains, closeOverPendingAncestors, isPending } from "./PendingChains.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
@@ -61,6 +61,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import { pinnedFilters } from "./ReadContext.js"
 import type { CaptureOptions, ReadContext } from "./ReadContext.js"
 import type { StoreInstance } from "./StoreCapabilities.js"
+import { unregisteredTagCounts } from "./StoreCapabilities.js"
 import type {
 	AppendableChain,
 	AppendError,
@@ -739,10 +740,12 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * not do.
 		 */
 		const insertReplicatedEvents = (
-			events: ReadonlyArray<FetchEventResponse>
+			events: ReadonlyArray<FetchEventResponse>,
+			options?: ReplicatedInsertOptions
 		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 			Effect.gen(function* () {
 				if (events.length === 0) return
+				const pending = options?.pending
 				const now = yield* DateTime.now
 
 				// Checked inside the transaction, before the "already held" shortcut.
@@ -775,8 +778,10 @@ export const make = <Reg extends SealedEventRegistry>(
 									occurredAt: event.occurredAt,
 									persistedAt: event.persistedAt ?? now,
 									rev: event.rev,
-									isReplicated: true,
-									isSynced: true,
+									// Pending when an import says so (BK01): authored here, not yet synced.
+									...(pending?.has(event.id) === true && !localOnly.has(event.tag)
+										? { isReplicated: false, isSynced: false }
+										: { isReplicated: true, isSynced: true }),
 								})
 							})
 							return TxRef.set(stateRef, next).pipe(
@@ -1248,6 +1253,12 @@ export const make = <Reg extends SealedEventRegistry>(
 			// Nothing is stored past the process: one layout, always.
 			layout: { version: 1, idFormat: ID_FORMAT_VERSION },
 			head: { current: latestSequenceNumber, changes: Stream.unwrap(latestSequenceChanges) },
+			// No read delivers these; the export refuses while any is held (BK01), projectors name them.
+			unregisteredTagsBetween: (after: number, upTo: number) =>
+				Effect.tx(TxRef.get(stateRef)).pipe(
+					Effect.map((state) => unregisteredTagCounts(eventRegistry, allNodes(state), after, upTo)),
+					Effect.mapError((e) => new PersistedStorageError({ cause: e }))
+				),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
 			count: countMatching,

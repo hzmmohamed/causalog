@@ -896,6 +896,12 @@ export class SyncQueue extends Context.Service<
 	}
 >()("SyncQueue") {}
 
+/** Options of `SyncInbox.insertReplicatedEvents`. */
+export interface ReplicatedInsertOptions {
+	/** Ids of events to hold as authored here and pending, not as received (`Import.run`, BK01). */
+	readonly pending?: ReadonlySet<string> | undefined
+}
+
 /** The inbound side: events received from a remote, checked before they are held. */
 export class SyncInbox extends Context.Service<
 	SyncInbox,
@@ -941,9 +947,17 @@ export class SyncInbox extends Context.Service<
 		 * The store holds its write lock (Postgres: the append lock) for the
 		 * whole batch, so a caller bounds its size: the hub passes at most
 		 * `maxEventsPerBatch` (500) events per call.
+		 *
+		 * `options.pending` names events to hold as authored here and not yet
+		 * synced (pending), as `Import.run` restores them (BK01): each such
+		 * event the call stores is offered to the hub like one appended here.
+		 * An event of a local-only tag stays local-only, and an event already
+		 * held keeps its state. A store that keeps no outbound queue
+		 * (Postgres without `trackPending`) ignores it.
 		 */
 		readonly insertReplicatedEvents: (
-			events: ReadonlyArray<FetchEventResponse>
+			events: ReadonlyArray<FetchEventResponse>,
+			options?: ReplicatedInsertOptions
 		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
 	}
 >()("SyncInbox") {}

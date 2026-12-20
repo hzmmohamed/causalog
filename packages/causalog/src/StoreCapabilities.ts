@@ -62,6 +62,29 @@ export interface UnregisteredTagCount {
 	readonly lastSequenceNumber: number
 }
 
+/**
+ * The events of `rows` numbered in `(after, upTo]` whose tag `registry` does not declare, per tag, sorted by
+ * tag: `Sequenced.unregisteredTagsBetween` for a store that keeps its rows in memory (memory, key-value) or
+ * reads them back (SQLite), so every store counts them alike.
+ */
+export const unregisteredTagCounts = (
+	registry: SealedEventRegistry,
+	rows: Iterable<{ readonly tag: string; readonly sequenceNumber: number }>,
+	after: number,
+	upTo: number
+): ReadonlyArray<UnregisteredTagCount> => {
+	const declared = registry.events as Partial<SealedEventRegistry["events"]>
+	const byTag = new Map<string, { count: number; last: number }>()
+	for (const { tag, sequenceNumber } of rows) {
+		if (sequenceNumber <= after || sequenceNumber > upTo || declared[tag] !== undefined) continue
+		const seen = byTag.get(tag)
+		byTag.set(tag, { count: (seen?.count ?? 0) + 1, last: Math.max(seen?.last ?? 0, sequenceNumber) })
+	}
+	return [...byTag]
+		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+		.map(([tag, { count, last }]) => ({ tag, count, lastSequenceNumber: last }))
+}
+
 /** A store's head ({@link Sequenced}): as it is now, and as it advances. */
 export interface Head {
 	/** The head now. */

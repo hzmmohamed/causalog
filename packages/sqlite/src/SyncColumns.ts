@@ -3,7 +3,7 @@
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
 import { aboveBackupWatermark, backlinkIdsOf, buildPendingChains, hubSequenceOf, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { EventChain, FetchEventResponse, HubCommitToken, HubWatermark, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import type { EventChain, FetchEventResponse, HubCommitToken, HubWatermark, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedInsertOptions, ReplicatedParent, SyncOutcome } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, Position, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
@@ -53,11 +53,12 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	 * hub passes at most `maxEventsPerBatch` (500) events per call.
 	 */
 	const insertReplicatedEvents = (
-		events: ReadonlyArray<FetchEventResponse>
+		events: ReadonlyArray<FetchEventResponse>,
+		options?: ReplicatedInsertOptions
 	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 		events.length === 0
 			? Effect.void
-			: insertReplicatedRows(events).pipe(
+			: insertReplicatedRows(events, options).pipe(
 					Effect.withSpan("causalog.sqlite.insert_replicated_events", {
 						attributes: { "event.count": events.length },
 					}),
@@ -73,7 +74,7 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 	 * returns them for the caller to publish after its commit. `swap`
 	 * (`Aliases.ts`) shares it.
 	 */
-	const insertReplicatedRows = (events: ReadonlyArray<FetchEventResponse>) =>
+	const insertReplicatedRows = (events: ReadonlyArray<FetchEventResponse>, options?: ReplicatedInsertOptions) =>
 		Effect.gen(function* () {
 					const now = yield* DateTime.now
 
@@ -139,8 +140,10 @@ export const makeSyncColumns = <Reg extends SealedEventRegistry>(
 							persisted_at: DateTime.formatIso(event.persistedAt ?? now),
 							synced_at: DateTime.formatIso(now),
 							rev: event.rev ?? null,
-							is_replicated: 1,
-							is_synced: 1,
+							// Pending when an import says so (BK01): authored here, not yet synced.
+							...(options?.pending?.has(event.id) === true && !localOnly.has(event.tag)
+								? { is_replicated: 0, is_synced: 0 }
+								: { is_replicated: 1, is_synced: 1 }),
 						}))
 					)
 					return toInsert.map(({ event }, k) => ({ id: event.id, tag: event.tag, sequence_number: first + k }))

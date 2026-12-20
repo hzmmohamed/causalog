@@ -45,6 +45,7 @@ import {
 	seqPositionFor,
 	sequenceBounds,
 	sequenceStart,
+	unregisteredTagCounts,
 } from "causalog/internal"
 import type {
 	AppendableChain,
@@ -689,7 +690,8 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * when one fails (SC01). Checked and written under the write permit.
 		 */
 		const insertReplicatedEvents = (
-			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>
+			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>,
+			options?: Parameters<StoreInstance["insertReplicatedEvents"]>[1]
 		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
 			events.length === 0
 				? Effect.void
@@ -719,8 +721,10 @@ export const make = <Reg extends SealedEventRegistry>(
 									occurredAt: event.occurredAt,
 									persistedAt: event.persistedAt ?? now,
 									rev: event.rev,
-									isReplicated: true,
-									isSynced: true,
+									// Pending when an import says so (BK01): authored here, not yet synced.
+									...(options?.pending?.has(event.id) === true && !localOnly.has(event.tag)
+										? { isReplicated: false, isSynced: false }
+										: { isReplicated: true, isSynced: true }),
 								})
 							})
 							yield* writeNodes(nodes)
@@ -1162,6 +1166,9 @@ export const make = <Reg extends SealedEventRegistry>(
 			registry: eventRegistry,
 			layout: { version: KV_LAYOUT_VERSION, idFormat: ID_FORMAT_VERSION },
 			head: { current: latestSequenceNumber, changes: headChanges },
+			// No read delivers these; the export refuses while any is held (BK01), projectors name them.
+			unregisteredTagsBetween: (after: number, upTo: number) =>
+				Effect.sync(() => unregisteredTagCounts(eventRegistry, index.inSequence, after, upTo)),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
 			count: countMatching,

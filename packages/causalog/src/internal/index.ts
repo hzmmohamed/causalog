@@ -81,7 +81,7 @@ export type { DeviceRecords } from "../DeviceLedger.js"
 export { decodeQuarantinedEvent, encodeQuarantinedEvent, quarantineOver } from "../QuarantineRecords.js"
 export type { QuarantineRecords } from "../QuarantineRecords.js"
 export type { RecordedEvent, ReplicatedEventRefused, ReplicatedParent } from "../Replication.js"
-export { allSyncPorts, sequencedOf, storeLayer } from "../StoreCapabilities.js"
+export { allSyncPorts, sequencedOf, storeLayer, unregisteredTagCounts } from "../StoreCapabilities.js"
 export type { DeviceStoreServices, SequencedPrunableServices, StoreInstance, SyncedStoreServices } from "../StoreCapabilities.js"
 export { eventIdFields } from "../StoreSchemas.js"
 // The sync ports (values: the stores implement them, @causalog/sync uses them), and the key-value surface

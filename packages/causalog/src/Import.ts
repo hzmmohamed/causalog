@@ -5,24 +5,30 @@
  * - {@link run}: the import, over any store's built context.
  * - {@link fromMemory} and {@link fromDirectory}: two sources, in memory and in a directory of files.
  *
- * Segments are read in the order of their position ranges, which must not overlap. Each is checked whole
- * before any of it is stored: its footer (format, range, count, the digest of its ids), each line's shape,
- * and each line's content against its id (the re-hash). It is then stored through the replicated insert
- * (`SyncInbox.insertReplicatedEvents`), which checks every event again (canonical form, re-hash, parents
- * held, backlink tags). A segment that fails fails the import with {@link SegmentRefused}, naming it;
- * segments before it stay stored. Events the store holds already are skipped, so an import repeated after
- * a failure goes on where it stopped.
+ * The import reads the segments twice. First it checks the whole export, storing nothing: the segments in
+ * the order of their ranges, which must not overlap; each segment's own checks (its footer's format, range
+ * and count, each line's shape and canonical form, each line's content against its id, the digest of its
+ * ids); and the chain of footers (each names where the previous segment ended, the first after 0, and only
+ * the last says it is the last), so a lost segment, at the start, between or at the end, is named. Then it
+ * stores each segment through the replicated insert (`SyncInbox.insertReplicatedEvents`, in batches of
+ * 500), which checks every event again (canonical form, re-hash, parents held, backlink tags).
  *
- * Imported events are held as received from a remote: none is pending on the importing store. Each keeps
- * its `persistedAt` and its payload revision (`rev`). The store's own positions and instance id are its
- * own: positions issued by the exporting store mean nothing here (`queries.md` §4).
+ * A failure is {@link SegmentRefused}, naming the segment. When the first pass refuses, nothing is stored.
+ * When the store's insert refuses an event (a parent it does not hold, say), the batches before it stay
+ * stored, the earlier segments and the earlier batches of that segment; events the store holds already are
+ * skipped, so an import repeated once the cause is fixed goes on where it stopped.
+ *
+ * Each event keeps its `persistedAt`, its payload revision (`rev`) and, when its line says `pending`, its
+ * pending state: it is held as authored here and not yet synced, and offered to the hub like one appended
+ * here. Every other event is held as received from a remote. The store's own positions and instance id are
+ * its own: positions issued by the exporting store mean nothing here (`queries.md` §4).
  *
  * @module
  */
 import { Context, Effect, FileSystem, Path, Result, Schema as S } from "effect"
 
-import { hashEvent } from "./EventHash.js"
-import { segmentDigest, segmentFormat, segmentRange } from "./Segments.js"
+import { checkCanonical, hashEvent, PayloadNotCanonical } from "./EventHash.js"
+import { isSegmentKey, segmentDigest, segmentFormat, segmentRange } from "./Segments.js"
 import { FetchEventResponseSchema, SyncInbox } from "./SyncPorts.js"
 
 import type { PlatformError } from "effect/PlatformError"
@@ -43,17 +49,20 @@ export interface ImportOptions<E = never> {
 	readonly from: SegmentSource<E>
 }
 
-/** What {@link run} answers: how many segments it read, and how many events they held. */
+/** What {@link run} answers: how many segments it read, how many events they held, and how many of those pending. */
 export interface Imported {
 	readonly segments: number
 	readonly events: number
+	readonly pending: number
 }
 
 /**
- * A segment that cannot be imported: its key names no position range or overlaps another segment's, its
- * footer is missing or disagrees with its lines, a line is malformed or does not hash to its id, or the
- * store's replicated insert refused one of its events (`cause`). `line` is the 1-based line, when one is
- * to blame. Final: the segment is damaged, or not one `Export.run` wrote.
+ * Segments that cannot be imported. `segment` names the one to blame: its key names no position range or
+ * overlaps another's, its footer is missing or disagrees with its lines, a line (`line`, 1-based) is
+ * malformed, not in canonical form or does not hash to its id, the store's replicated insert refused one of
+ * its events (`cause`), or a segment next to it is missing (the reason names the positions). With no
+ * segment at all, `segment` is empty. Final: the export is damaged or incomplete, or not one `Export.run`
+ * wrote.
  */
 export class SegmentRefused extends S.TaggedError<SegmentRefused>()("SegmentRefused", {
 	segment: S.String,
@@ -73,21 +82,36 @@ const Footer = S.Struct({
 	format: S.Literal(segmentFormat),
 	from: S.Number,
 	to: S.Number,
+	after: S.Number,
 	count: S.Number,
 	digest: S.String,
+	last: S.optional(S.Literal(true)),
 })
 
-const decodeLine = S.decodeUnknownResult(FetchEventResponseSchema)
+const Line = S.Struct({ ...FetchEventResponseSchema.fields, pending: S.optional(S.Literal(true)) })
+
+const decodeLine = S.decodeUnknownResult(Line)
 const decodeFooter = S.decodeUnknownResult(Footer)
 
-/** The events of segment `key` once every check of its own passed, or why it is refused. */
-const checkSegment = (
-	key: string,
-	[from, to]: readonly [number, number],
-	text: string
-): Result.Result<ReadonlyArray<FetchEventResponse>, SegmentRefused> => {
-	const refused = (reason: string, line?: number) =>
-		Result.fail(new SegmentRefused({ segment: key, reason, ...(line === undefined ? {} : { line }) }))
+/** A segment that passed its own checks: its events, the ids among them pending, and its footer's chain. */
+interface Checked {
+	readonly events: ReadonlyArray<FetchEventResponse>
+	readonly pending: ReadonlySet<string>
+	readonly after: number
+	readonly last: boolean
+}
+
+/** Segment `key`'s events once every check of its own passed, or why it is refused. */
+const checkSegment = (key: string, [from, to]: readonly [number, number], text: string): Result.Result<Checked, SegmentRefused> => {
+	const refused = (reason: string, line?: number, cause?: unknown) =>
+		Result.fail(
+			new SegmentRefused({
+				segment: key,
+				reason,
+				...(line === undefined ? {} : { line }),
+				...(cause === undefined ? {} : { cause }),
+			})
+		)
 	const lines = text.split("\n")
 	const numbered: Array<readonly [number, unknown]> = []
 	for (let i = 0; i < lines.length; i++) {
@@ -100,36 +124,53 @@ const checkSegment = (
 	}
 	const footerLine = numbered.pop()
 	if (footerLine === undefined) return refused("empty: no footer")
-	const footer = decodeFooter(footerLine[1])
-	if (Result.isFailure(footer)) return refused("its last line is not a segment footer", footerLine[0])
-	if (footer.success.from !== from || footer.success.to !== to)
-		return refused(`its footer names positions ${footer.success.from}-${footer.success.to}, its key ${from}-${to}`)
-	if (footer.success.count !== numbered.length)
-		return refused(`its footer counts ${footer.success.count} events, it holds ${numbered.length}`)
-	if (numbered.length === 0 || numbered.length > to - from + 1)
+	const decoded = decodeFooter(footerLine[1])
+	if (Result.isFailure(decoded)) return refused("its last line is not a segment footer", footerLine[0])
+	const footer = decoded.success
+	if (footer.from !== from || footer.to !== to)
+		return refused(`its footer names positions ${footer.from}-${footer.to}, its key ${from}-${to}`)
+	if (footer.count !== numbered.length) return refused(`its footer counts ${footer.count} events, it holds ${numbered.length}`)
+	const empty = from === 0
+	if (empty ? numbered.length !== 0 : numbered.length === 0 || numbered.length > to - from + 1)
 		return refused(`${numbered.length} events cannot fill positions ${from}-${to}`)
+	if (!Number.isSafeInteger(footer.after) || footer.after < 0 || (!empty && footer.after >= from))
+		return refused(`its footer says it follows position ${footer.after}, which is not before ${from}`)
 	const events: Array<FetchEventResponse> = []
+	const pending = new Set<string>()
 	for (const [line, value] of numbered) {
-		const event = decodeLine(value)
-		if (Result.isFailure(event)) return refused("not an event in stored form", line)
-		const computed = hashEvent({
-			tag: event.success.tag,
-			payload: event.success.payload,
-			occurredAt: event.success.occurredAt,
-			backlinks: event.success.backlinks as Record<string, string>,
-		})
-		if (computed !== event.success.id) return refused(`its content hashes to ${computed}, not ${event.success.id}`, line)
-		events.push(event.success)
+		const decodedLine = decodeLine(value)
+		if (Result.isFailure(decodedLine)) return refused("not an event in stored form", line)
+		const { pending: isPending, ...event } = decodedLine.success
+		let computed: string
+		try {
+			checkCanonical(event)
+			computed = hashEvent({
+				tag: event.tag,
+				payload: event.payload,
+				occurredAt: event.occurredAt,
+				backlinks: event.backlinks as Record<string, string>,
+			})
+		} catch (e) {
+			if (e instanceof PayloadNotCanonical) return refused(`not in canonical form: ${e.message}`, line, e)
+			throw e
+		}
+		if (computed !== event.id) return refused(`its content hashes to ${computed}, not ${event.id}`, line)
+		events.push(event)
+		if (isPending === true) pending.add(event.id)
 	}
 	const digest = segmentDigest(events.map((event) => event.id))
-	if (digest !== footer.success.digest) return refused(`its ids digest to ${digest}, its footer says ${footer.success.digest}`)
-	return Result.succeed(events)
+	if (digest !== footer.digest) return refused(`its ids digest to ${digest}, its footer says ${footer.digest}`)
+	return Result.succeed({ events, pending, after: footer.after, last: footer.last === true })
 }
+
+/** The positions between two segments, as a reason names them. */
+const missing = (after: number, before: number) =>
+	after + 1 === before - 1 ? `position ${after + 1}` : `positions ${after + 1}-${before - 1}`
 
 /**
  * Replays the segments of `options.from` into `store` (a store layer's built context), in position order,
- * through its replicated insert. Fails with what the source fails with, with {@link SegmentRefused}, or
- * with the store's storage failure.
+ * through its replicated insert, once the whole export passed its checks. Fails with what the source fails
+ * with, with {@link SegmentRefused}, or with the store's storage failure.
  */
 export const run = <E>(
 	store: Context.Context<SyncInbox>,
@@ -144,28 +185,66 @@ export const run = <E>(
 				return yield* new SegmentRefused({ segment: key, reason: "its key names no position range (<from>-<to>.ndjson)" })
 			ranged.push({ key, range })
 		}
+		if (ranged.length === 0)
+			return yield* new SegmentRefused({ segment: "", reason: "the source holds no segment: an export writes at least one" })
 		ranged.sort((a, b) => a.range[0] - b.range[0])
 		for (let i = 1; i < ranged.length; i++) {
 			if (ranged[i]!.range[0] <= ranged[i - 1]!.range[1])
 				return yield* new SegmentRefused({ segment: ranged[i]!.key, reason: `it overlaps segment ${ranged[i - 1]!.key}` })
 		}
-		let count = 0
+		const read = (key: string, range: readonly [number, number]) =>
+			Effect.flatMap(options.from.read(key), (text) => Effect.fromResult(checkSegment(key, range, text)))
+
+		// First pass: the whole export, storing nothing.
+		let previous = 0
+		for (let i = 0; i < ranged.length; i++) {
+			const { key, range } = ranged[i]!
+			const segment = yield* read(key, range)
+			if (segment.after !== previous)
+				return yield* new SegmentRefused({
+					segment: key,
+					reason:
+						segment.after > previous
+							? `a segment is missing before it: ${missing(previous, segment.after + 1)} (it follows position ${segment.after})`
+							: `it follows position ${segment.after}, but the segment before it ends at ${previous}`,
+				})
+			if (segment.last && i < ranged.length - 1)
+				return yield* new SegmentRefused({
+					segment: key,
+					reason: `it says it is the export's last segment, but ${ranged[i + 1]!.key} follows it`,
+				})
+			if (!segment.last && i === ranged.length - 1)
+				return yield* new SegmentRefused({
+					segment: key,
+					reason: `the export's last segment is missing: the segments after position ${range[1]} are not in the source`,
+				})
+			previous = range[1]
+		}
+
+		// Second pass: each segment stored, checked again as it is read.
+		let events = 0
+		let pending = 0
 		for (const { key, range } of ranged) {
-			const events = yield* Effect.fromResult(checkSegment(key, range, yield* options.from.read(key)))
-			for (let at = 0; at < events.length; at += insertBatch) {
-				yield* inbox.insertReplicatedEvents(events.slice(at, at + insertBatch)).pipe(
+			const segment = yield* read(key, range)
+			for (let at = 0; at < segment.events.length; at += insertBatch) {
+				yield* inbox.insertReplicatedEvents(segment.events.slice(at, at + insertBatch), { pending: segment.pending }).pipe(
 					Effect.catchIf(
 						(e): e is Exclude<typeof e, PersistedStorageError> => e._tag !== "PersistedStorageError",
 						(cause) =>
 							Effect.fail(
-								new SegmentRefused({ segment: key, reason: `the store refused an event: ${cause._tag}`, cause })
+								new SegmentRefused({
+									segment: key,
+									reason: `the store refused an event (${cause._tag}); the batches before it are stored`,
+									cause,
+								})
 							)
 					)
 				)
 			}
-			count += events.length
+			events += segment.events.length
+			pending += segment.pending.size
 		}
-		return { segments: ranged.length, events: count }
+		return { segments: ranged.length, events, pending }
 	})
 
 /** A source over segments in memory, by key (what `Export.toMemory` collects). */
@@ -182,9 +261,7 @@ export const fromDirectory = (
 		const fs = yield* FileSystem.FileSystem
 		const path = yield* Path.Path
 		return {
-			keys: Effect.map(fs.readDirectory(directory), (names) =>
-				names.filter((name) => /^\d+-\d+\.ndjson$/.test(name))
-			),
+			keys: Effect.map(fs.readDirectory(directory), (names) => names.filter(isSegmentKey)),
 			read: (key) => fs.readFileString(path.join(directory, path.basename(key))),
 		}
 	})

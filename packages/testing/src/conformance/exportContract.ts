@@ -2,15 +2,17 @@
  * Export and import (BK01, `docs/architecture/operations.md` §1), the same on every store: what one store
  * exports, a fresh store of the same kind imports, and then holds the same events in the same order, each
  * in the same stored form, with the same payload revision (`rev`, outside the id) and so the same decoded
- * payload. The criteria tests of #229 cross from the memory store to each other store; this is each store
- * with itself, over a revised payload, which the library fixture has none of.
+ * payload, and each event the exporting store still had to send is pending again. A store that holds events
+ * of tags its registry does not declare refuses the export, since no read delivers them. The criteria tests
+ * of #229 cross from the memory store to each other store; this is each store with itself, over a revised
+ * payload, which the library fixture has none of.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Schema as S, Stream } from "effect"
 
 import { EventStore, Filter, Registry } from "causalog"
 import { DraftEventChain, Export, hashEvent, Import } from "causalog/store"
-import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
+import { SyncInbox, SyncQueue, toWireEventId } from "../internal/coreSource.js"
 
 import type { Context } from "effect"
 import type { ConformanceStore } from "./store.js"
@@ -95,7 +97,7 @@ export const describeExportContract = (subject: ConformanceStore) =>
 					const imported = yield* Import.run(target as Context.Context<SyncInbox>, {
 						from: Import.fromMemory(backup.segments),
 					})
-					expect(imported).toEqual({ segments: 1, events: 3 })
+					expect(imported).toMatchObject({ segments: 1, events: 3 })
 					expect(yield* Effect.provide(stored, target)).toEqual(expected)
 					expect(yield* Effect.provide(decoded, target)).toEqual([
 						{ tag: "Measured", payload: { celsius: 20, unit: "C" } },
@@ -121,5 +123,63 @@ export const describeExportContract = (subject: ConformanceStore) =>
 					expect(yield* Effect.provide(stored, target)).toEqual(yield* Effect.provide(stored, source))
 				})
 			)
+		)
+
+		it.effect("an export refuses while the store holds events of a tag its registry does not declare", () =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const source = yield* Layer.build(Layer.fresh(subject.layer(registry)))
+					// Written by a newer build: stored encoded, delivered by no read (evolution.md §2 rule 2).
+					const payload = { shelf: "B" }
+					const id = toWireEventId(hashEvent({ tag: "ShelfMoved", payload, occurredAt: at, backlinks: {} }))
+					yield* Effect.gen(function* () {
+						yield* (yield* SyncInbox).insertReplicatedEvent(before)
+						yield* (yield* SyncInbox).insertReplicatedEvent({
+							id,
+							tag: "ShelfMoved",
+							payload,
+							backlinks: {},
+							occurredAt: at,
+							persistedAt: at,
+						})
+					}).pipe(Effect.provide(source))
+					const backup = Export.toMemory()
+					const refused = yield* Effect.flip(Export.run(source as Context.Context<EventStore>, { to: backup.to }))
+					expect(refused).toMatchObject({ _tag: "UnknownTagsHeld", tags: [{ tag: "ShelfMoved", count: 1 }] })
+					expect(backup.segments.size).toBe(0)
+				})
+			)
+		)
+
+		it.effect.skipIf(!subject.capabilities.syncQueue)(
+			"an event the store still has to send is pending after export, wipe, import; a received one is not",
+			() =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						const pendingOf = Effect.flatMap(SyncQueue, (queue) => queue.getPendingChains("conformance")).pipe(
+							Effect.map((chains) => chains.flatMap((chain) => chain.events.map((event) => String(event.id))).sort())
+						)
+						const source = yield* Layer.build(Layer.fresh(subject.layer(registry)))
+						const appended = yield* Effect.gen(function* () {
+							yield* (yield* SyncInbox).insertReplicatedEvent(before)
+							return yield* (yield* EventStore).append(
+								DraftEventChain.create(registry)
+									.add("measured", { tag: "Measured", payload: { celsius: 70, unit: "F" }, backlinks: {} })
+									.add("note", (ctx) => ({ tag: "Noted", payload: { text: "warm" }, backlinks: { measured: ctx.refs.measured } }))
+							)
+						}).pipe(Effect.provide(source))
+						const pending = [String(appended.ids.measured), String(appended.ids.note)].sort()
+						expect(yield* Effect.provide(pendingOf, source)).toEqual(pending)
+
+						const backup = Export.toMemory()
+						expect((yield* Export.run(source as Context.Context<EventStore>, { to: backup.to })).pending).toBe(2)
+						const target = yield* Layer.build(Layer.fresh(subject.layer(registry)))
+						const imported = yield* Import.run(target as Context.Context<SyncInbox>, {
+							from: Import.fromMemory(backup.segments),
+						})
+						expect(imported).toEqual({ segments: 1, events: 3, pending: 2 })
+						expect(yield* Effect.provide(pendingOf, target)).toEqual(pending)
+					})
+				)
 		)
 	})

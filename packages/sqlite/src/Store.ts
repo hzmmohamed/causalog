@@ -120,6 +120,7 @@ export const make = <Reg extends SealedEventRegistry>(
 				getById: getByIdWithTag(reads.lookupById, aliasTable.resolve),
 				captureContext,
 				head,
+				unregisteredTagsBetween: reads.unregisteredTagsBetween,
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId),
 				aliasTable,

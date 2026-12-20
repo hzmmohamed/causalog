@@ -8,14 +8,16 @@
  * Each segment holds at most `segmentSize` events (10,000 by default). Its key, `<from>-<to>.ndjson`,
  * names the store positions (sequence numbers) of its first and last events. Each line is one event in
  * stored form: `id`, `tag`, `payload` (as stored, the canonical form the id was hashed from), `occurredAt`,
- * `persistedAt`, `backlinks` and, when recorded, `rev`, the payload revision (outside the id). The last line
- * is the footer: `{ "format": "causalog-segment/1", "from", "to", "count", "digest" }`, the digest being
- * SHA-256, hex, over the segment's event ids joined by `"\n"`.
+ * `persistedAt`, `backlinks`, `rev` (the payload revision, outside the id) when recorded, and
+ * `pending: true` when the store holds it as pending (authored there, not yet synced). The last line is the
+ * footer: `{ "format": "causalog-segment/1", "from", "to", "after", "count", "digest", "last"? }`. `after`
+ * is where the previous segment ended (0 for the first), `last: true` marks the export's last segment, and
+ * the digest is SHA-256, hex, over the segment's event ids joined by `"\n"`. A store that holds no event
+ * exports one segment, `0-0.ndjson`, with no line but its footer.
  *
  * The export reads up to the store's position when it starts, so events appended while it runs are left
- * for the next one. It reads events of the tags the store's registry declares; a store that can count the
- * events of other tags (Postgres) refuses the export while it holds any ({@link UnknownTagsHeld}), since
- * they would not be in it.
+ * for the next one. No read delivers events of tags the store's registry does not declare, so the export
+ * refuses while the store holds any ({@link UnknownTagsHeld}).
  *
  * @module
  */
@@ -24,10 +26,13 @@ import { Context, Effect, FileSystem, Option, Path, Schema as S, Stream } from "
 import { EventStore } from "./EventStore.js"
 import * as Filter from "./Filter.js"
 import { decodePosition, sequenceOf } from "./Position.js"
-import { defaultSegmentSize, lineOf, segmentKey, segmentText, segmentDigest } from "./Segments.js"
+import { defaultSegmentSize, footerOf, lineOf, segmentKey, segmentText } from "./Segments.js"
 import { Sequenced } from "./StoreCapabilities.js"
+import { SyncQueue } from "./SyncPorts.js"
 
 import type { PlatformError } from "effect/PlatformError"
+import type { EncodedEventNode } from "./EventStore.js"
+import type { SegmentLine, SegmentPlace } from "./Segments.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
 
 export { defaultSegmentSize }
@@ -49,7 +54,7 @@ export interface ExportOptions<E = never> {
 /** One segment an export wrote. */
 export interface SegmentWritten {
 	readonly key: string
-	/** The positions of its first and last events. */
+	/** The positions of its first and last events (0 and 0 for an empty store's one segment). */
 	readonly from: number
 	readonly to: number
 	readonly count: number
@@ -57,9 +62,10 @@ export interface SegmentWritten {
 	readonly digest: string
 }
 
-/** What {@link run} answers: how many events it wrote, and its segments in position order. */
+/** What {@link run} answers: how many events it wrote, how many of them pending, and its segments in order. */
 export interface Exported {
 	readonly events: number
+	readonly pending: number
 	readonly segments: ReadonlyArray<SegmentWritten>
 }
 
@@ -69,6 +75,16 @@ export interface Exported {
  */
 export class UnknownTagsHeld extends S.TaggedError<UnknownTagsHeld>()("UnknownTagsHeld", {
 	tags: S.Array(S.Struct({ tag: S.String, count: S.Number })),
+}) {}
+
+/**
+ * {@link toDirectory} was given a directory that already holds files: an older export's segments would
+ * sit beside the new ones, and the import would refuse the mix. Export into an empty or absent directory.
+ * Final for that directory.
+ */
+export class DestinationNotEmpty extends S.TaggedError<DestinationNotEmpty>()("DestinationNotEmpty", {
+	directory: S.String,
+	entries: S.Array(S.String),
 }) {}
 
 /**
@@ -94,35 +110,64 @@ export const run = <E>(
 			if (unknown.length > 0)
 				return yield* new UnknownTagsHeld({ tags: unknown.map(({ tag, count }) => ({ tag, count })) })
 		}
-		const tags = Object.keys(reader.registry.events)
-		if (tags.length === 0) return { events: 0, segments: [] }
-		const events = yield* reader
-			.query(Filter.tag(reader.registry, tags as never), { decode: false, upTo: at })
-			// The position was this store's own a moment ago.
-			.pipe(Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)))
+		// What the store still has to send: each such line says so, and the import keeps it so.
+		const queue = Context.getOption(store, SyncQueue)
+		const pendingIds = new Set<string>(
+			Option.isSome(queue)
+				? (yield* queue.value.getPendingChains("export")).flatMap((chain) => chain.events.map((event) => String(event.id)))
+				: []
+		)
+
 		const written: Array<SegmentWritten> = []
-		let last = 0
-		yield* Stream.runForEach(Stream.grouped(events, size), (group) => {
-			const positions = group.map((node) => sequenceOf(node))
-			for (const position of positions) {
-				// The format's ranges rest on it: a store that reads out of order is a bug, not a backup.
-				if (position <= last)
-					return Effect.die(new Error(`Export.run: the store read position ${position} after ${last}`))
-				last = position
-			}
-			const from = positions[0]!
-			const to = positions[positions.length - 1]!
-			const lines = group.map(lineOf)
-			const key = segmentKey(from, to)
-			return Effect.as(options.to.write(key, segmentText(from, to, lines)), undefined).pipe(
+		let pending = 0
+		let after = 0
+		const write = (place: SegmentPlace, lines: ReadonlyArray<SegmentLine>) => {
+			const key = segmentKey(place.from, place.to)
+			const { count, digest } = footerOf(place, lines)
+			return Effect.as(options.to.write(key, segmentText(place, lines)), undefined).pipe(
 				Effect.tap(() =>
-					Effect.sync(() =>
-						written.push({ key, from, to, count: lines.length, digest: segmentDigest(lines.map((line) => line.id)) })
-					)
+					Effect.sync(() => {
+						written.push({ key, from: place.from, to: place.to, count, digest })
+						after = place.to
+					})
 				)
 			)
-		})
-		return { events: written.reduce((n, segment) => n + segment.count, 0), segments: written }
+		}
+
+		const tags = Object.keys(reader.registry.events)
+		if (tags.length > 0) {
+			const events = yield* reader
+				.query(Filter.tag(reader.registry, tags as never), { decode: false, upTo: at })
+				// The position was this store's own a moment ago.
+				.pipe(Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)))
+			// One group held back, so the export knows which segment is the last.
+			let held: { readonly from: number; readonly to: number; readonly lines: ReadonlyArray<SegmentLine> } | undefined
+			let previous = 0
+			yield* Stream.runForEach(Stream.grouped(events, size), (group: ReadonlyArray<EncodedEventNode>) =>
+				Effect.suspend(() => {
+					const positions = group.map((node) => sequenceOf(node))
+					for (const position of positions) {
+						// The format's ranges rest on it: a store that reads out of order is a bug, not a backup.
+						if (position <= previous)
+							return Effect.die(new Error(`Export.run: the store read position ${position} after ${previous}`))
+						previous = position
+					}
+					const lines = group.map((node) => {
+						const isPending = pendingIds.has(String(node.id))
+						if (isPending) pending += 1
+						return lineOf(node, isPending)
+					})
+					const before = held
+					held = { from: positions[0]!, to: positions[positions.length - 1]!, lines }
+					return before === undefined ? Effect.void : write({ ...before, after, last: false }, before.lines)
+				})
+			)
+			const final = held
+			if (final !== undefined) yield* write({ ...final, after, last: true }, final.lines)
+		}
+		// A store that holds no event: one segment, so the import can tell an empty export from a lost one.
+		if (written.length === 0) yield* write({ from: 0, to: 0, after: 0, last: true }, [])
+		return { events: written.reduce((n, segment) => n + segment.count, 0), pending, segments: written }
 	})
 
 /** A destination in memory: `segments` holds each segment's text by its key. */
@@ -132,16 +177,20 @@ export const toMemory = (): { readonly to: SegmentSink; readonly segments: Reado
 }
 
 /**
- * A destination in a directory, created when absent: one file a segment, named by its key. A segment is
- * written beside its name and renamed into place, so a file of the segment's name is always whole.
+ * A destination in a directory, created when absent and refused when it holds anything
+ * ({@link DestinationNotEmpty}): one file a segment, named by its key. A segment is written beside its
+ * name and renamed into place, so a file of the segment's name is always whole.
  */
 export const toDirectory = (
 	directory: string
-): Effect.Effect<SegmentSink<PlatformError>, PlatformError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<SegmentSink<PlatformError>, PlatformError | DestinationNotEmpty, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem
 		const path = yield* Path.Path
-		yield* fs.makeDirectory(directory, { recursive: true })
+		if (yield* fs.exists(directory)) {
+			const entries = yield* fs.readDirectory(directory)
+			if (entries.length > 0) return yield* new DestinationNotEmpty({ directory, entries: [...entries].sort() })
+		} else yield* fs.makeDirectory(directory, { recursive: true })
 		return {
 			write: (key, text) => {
 				const file = path.join(directory, path.basename(key))
