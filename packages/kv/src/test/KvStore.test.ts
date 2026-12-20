@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
-import { EventStore, Registry } from "causalog"
+import * as Store from "causalog/store"
+import { EventStore, Filter, Registry } from "causalog"
+import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
 import type { RetentionOptions, SealedEventRegistry } from "causalog/store"
-import { everyCapability, runConformance, runDifferential } from "@causalog/testing"
+import { everyCapability, libraryRegistry, runConformance, runDifferential } from "@causalog/testing"
 import type { CapabilitiesOf } from "@causalog/testing"
 import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/internal"
 
@@ -405,5 +407,103 @@ describe("key-value store: deleteEvents", () => {
 			expect(result).toEqual({ failed: true, things: 1, parts: 1 })
 			expect(eventKeysOf(inner)).toHaveLength(2)
 		})
+	)
+})
+
+// ============================================================================
+// #229: export and import across stores (operations.md §1)
+// ============================================================================
+
+/** A member, a book, the member's loan of it and its return: four events, each loan and return backlinking. */
+const returnedLoan = (i: number) =>
+	DraftEventChain.create(libraryRegistry)
+		.add("member", { tag: "MemberRegistered", payload: { name: `Member ${i}` }, backlinks: {} })
+		.add("book", { tag: "BookAdded", payload: { title: `Title ${i}`, isbn: `isbn-${i}` }, backlinks: {} })
+		.add("loan", (ctx) => ({
+			tag: "BookLoaned",
+			payload: {},
+			backlinks: { book: ctx.refs.book, member: ctx.refs.member },
+		}))
+		.add("return", (ctx) => ({ tag: "BookReturned", payload: {}, backlinks: { loan: ctx.refs.loan } }))
+
+/** The library fixture's history of 40 events: ten chains of four. */
+const libraryHistory = Effect.flatMap(EventStore, (store) =>
+	Effect.forEach(Array.from({ length: 10 }, (_, i) => i), (i) => store.append(returnedLoan(i)), { discard: true })
+)
+
+const everyLibraryTag = Filter.tag(libraryRegistry, Object.keys(libraryRegistry.events) as never)
+
+const canonicalJson = (value: unknown): string =>
+	JSON.stringify(value, (_, v: unknown) =>
+		v !== null && typeof v === "object" && !Array.isArray(v)
+			? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+			: v
+	)
+
+/** Every event the store holds, in its read's (position) order: id, tag, stored payload and parents. */
+const readLibrary = Effect.gen(function* () {
+	const store = yield* EventStore
+	const nodes = yield* Effect.flatMap(store.query(everyLibraryTag, { decode: false }), Stream.runCollect)
+	return Array.from(nodes, (node) => ({
+		id: String(node.id),
+		tag: node.tag,
+		payload: canonicalJson(node.encodedPayload),
+		parents: canonicalJson(node.parents),
+	}))
+})
+
+const countLibrary = Effect.flatMap(EventStore, (store) => store.count(everyLibraryTag))
+
+/** A destination the test collects: each segment's text by its key; and a source over what it collected. */
+const collectedSegments = () => {
+	const segments = new Map<string, string>()
+	return {
+		to: { write: (key: string, text: string) => Effect.sync(() => void segments.set(key, text)) },
+		from: {
+			keys: Effect.sync(() => [...segments.keys()]),
+			read: (key: string) => Effect.sync(() => segments.get(key) ?? ""),
+		},
+	}
+}
+
+/** A fresh memory store of the library, built in the test's scope. */
+const libraryMemoryStore = Layer.build(Layer.fresh(Memory.layer(libraryRegistry)))
+
+describe("#229: export and import between the memory store and the key-value store", () => {
+	it.effect.fails(
+		"#229: KV: a memory export imports into the key-value store, and its export imports back into memory",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const memory = yield* libraryMemoryStore
+					yield* Effect.provide(libraryHistory, memory)
+					const expected = yield* Effect.provide(readLibrary, memory)
+					expect(expected).toHaveLength(40)
+
+					// Memory to the key-value store.
+					const first = collectedSegments()
+					// @ts-expect-error #229: not built yet
+					const exportMemory: Effect.Effect<unknown, unknown> = Store.Export.run(memory, { to: first.to })
+					yield* exportMemory
+					const store = yield* Layer.build(Layer.fresh(kvTestLayer(libraryRegistry)))
+					// @ts-expect-error #229: not built yet
+					const importStore: Effect.Effect<unknown, unknown> = Store.Import.run(store, { from: first.from })
+					yield* importStore
+					expect(yield* Effect.provide(readLibrary, store)).toEqual(expected)
+					expect(yield* Effect.provide(countLibrary, store)).toBe(40)
+
+					// The key-value store's own export back into a fresh memory store.
+					const second = collectedSegments()
+					// @ts-expect-error #229: not built yet
+					const exportStore: Effect.Effect<unknown, unknown> = Store.Export.run(store, { to: second.to })
+					yield* exportStore
+					const back = yield* libraryMemoryStore
+					// @ts-expect-error #229: not built yet
+					const importBack: Effect.Effect<unknown, unknown> = Store.Import.run(back, { from: second.from })
+					yield* importBack
+					expect(yield* Effect.provide(readLibrary, back)).toEqual(expected)
+					expect(yield* Effect.provide(countLibrary, back)).toBe(40)
+				})
+			)
 	)
 })
