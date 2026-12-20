@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-79 tags.
+81 tags.
 
 ## definition
 
@@ -49,6 +49,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `PathAgreementViolated` | defect | no | yes | 500 | internal-error | — | An event's path agreement resolved two paths to different events. | `src/StoreErrors.ts` (`.`) |
 | `PayloadNotCanonical` | expected | no | yes | 400 | tool-error | refused | A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6). | `src/EventHash.ts` (`./store`) |
 | `PersistedStorageError` | expected | yes | yes | 503 | tool-error | — | The underlying storage failed (connection, SQL, or a stored row that cannot be read). | `src/StoreErrors.ts` (`.`) |
+| `SegmentRefused` | expected | no | yes | 400 | tool-error | — | `Import.run` (BK01): a segment's key names no position range or overlaps another's, its footer is missing or disagrees with its lines, a line is malformed or does not hash to its id, or the replicated insert refused one of its events; the segment is named, and nothing of it is stored. | `src/Import.ts` (`./store`) |
 
 ## read
 
@@ -61,6 +62,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `PredicateEvaluationError` | defect | no | yes | 500 | internal-error | — | A payload predicate threw while it was evaluated: a failure of the read, never "no match". | `src/FilterMatch.ts` (`./store`) |
 | `StoreRegistryMismatch` | defect | no | yes | 500 | internal-error | — | `EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types). | `src/StoreErrors.ts` (`./store`) |
 | `StoredPayloadUndecodable` | defect | no | yes | 500 | internal-error | — | A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed). | `src/StoreErrors.ts` (`./store`) |
+| `UnknownTagsHeld` | expected | no | yes | 409 | tool-error | — | `Export.run` (BK01): the store holds events of tags its registry does not declare, which no read delivers, so the export would leave them out: export with a registry that declares them. | `src/Export.ts` (`./store`) |
 
 ## command
 
