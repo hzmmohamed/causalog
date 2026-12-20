@@ -72,7 +72,7 @@ const storeLayerOf = (options: WorkerPostgresOptions) => {
  *
  * ```ts
  * Effect.gen(function* () {
- *   const store = yield* GraphCloudflare.postgres(CompanyDb, { registry: company })
+ *   const store = yield* CausalogCloudflare.postgres(CompanyDb, { registry: company })
  *   return { fetch: handler.pipe(Effect.provide(store)) }
  * }).pipe(Effect.provide(Hyperdrive.ConnectBinding))
  * ```
@@ -107,7 +107,7 @@ export const postgres = <Reg extends SealedEventRegistry>(
  * command's answer has it (`position`). A response that ran several commands (an RPC batch) carries the last one's.
  * A host that forwards the request to another host forwards this header back.
  */
-export const commitTokenHeader = "graph-commit-token" as const
+export const commitTokenHeader = "causalog-commit-token" as const
 
 /** What the Worker's request-context middleware sees: the procedure's request, and the Worker request itself. */
 export interface WorkerRequest extends Api.Request {
@@ -211,8 +211,8 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
  *
  * ```ts
  * Effect.gen(function* () {
- *   const store = yield* GraphCloudflare.postgres(yield* CompanyDb, { registry: company })
- *   const api = yield* GraphCloudflare.serve(CompanyApi, { context: actorFromHeaders })
+ *   const store = yield* CausalogCloudflare.postgres(yield* CompanyDb, { registry: company })
+ *   const api = yield* CausalogCloudflare.serve(CompanyApi, { context: actorFromHeaders })
  *   return { fetch: api.fetch.pipe(Effect.provide(store)) }
  * })
  * ```

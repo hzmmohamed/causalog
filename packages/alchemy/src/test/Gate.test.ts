@@ -8,7 +8,7 @@ import { Effect, Schema as S } from "effect"
 
 import * as Graph from "../index.js"
 import { bare, library, libraryBlocks, revised, Weakened, withGateFiles, withReviews } from "./fixtures.js"
-import { testStack } from "./harness.js"
+import { retype, testStack, typesOf } from "./harness.js"
 import type { SeenDeviceRegistry } from "../Gate.js"
 
 import { Registry } from "causalog"
@@ -141,7 +141,7 @@ describe("Graph.gate", () => {
 })
 
 describe("#364: names frozen into the stack state", () => {
-	it.effect.fails("#364: the gate is recorded in the stack state as Causalog.Gate", () =>
+	it.effect("#364: the gate is recorded in the stack state as Causalog.Gate", () =>
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const stack = testStack()
@@ -156,5 +156,30 @@ describe("#364: names frozen into the stack state", () => {
 				expect(types.filter((type) => type.startsWith("GraphEventStore."))).toEqual([])
 			})
 		)
+	)
+})
+
+describe("state written under the old resource types", () => {
+	it.effect("a deploy over a GraphEventStore.Gate row adopts it as Causalog.Gate, and still gates against its registry", () =>
+		Effect.gen(function* () {
+			const stack = testStack()
+			yield* stack.deploy(Graph.gate(bare(revised)))
+			retype(stack, "GraphEventStore.Gate")
+
+			// The old-typed row keeps the deployed registry: an incompatible one is still refused against it.
+			const error = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+			expect(findingsOf(error)).toEqual([
+				"registry evolution: BookAdded is at payload revision 0, below the deployed 1; events written at revision 1 could no longer be decoded",
+			])
+			expect(typesOf(stack)).toEqual({ LibraryGate: "GraphEventStore.Gate" })
+
+			// The same registry deploys as a noop, and the row is rewritten to the new type.
+			expect((yield* stack.deploy(Graph.gate(bare(revised)))).actions).toEqual({ LibraryGate: "noop" })
+			expect(typesOf(stack)).toEqual({ LibraryGate: "Causalog.Gate" })
+
+			// After the rewrite the gate still compares against the same deployed registry.
+			const again = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+			expect(findingsOf(again)).toEqual(findingsOf(error))
+		})
 	)
 })

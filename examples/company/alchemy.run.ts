@@ -8,19 +8,19 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import * as Alchemy from "alchemy"
 import { Effect, Layer, Redacted } from "effect"
-import * as Graph from "@causalog/alchemy"
+import * as Causalog from "@causalog/alchemy"
 import Api from "./src/Api.ts"
 import { Company, tableName } from "./src/Company.ts"
 import { databaseUrl, devUrl } from "./src/Db.ts"
 
 export default Alchemy.Stack(
 	"Company",
-	{ providers: Layer.mergeAll(Cloudflare.providers(), Graph.providers()), state: Alchemy.localState() },
+	{ providers: Layer.mergeAll(Cloudflare.providers(), Causalog.providers()), state: Alchemy.localState() },
 	Effect.gen(function* () {
 		// The gate (domain lint, registry evolution) passes before the schema is applied over the migration
 		// connection, from the deploying machine; the Worker's store then runs with `migrate: false`.
-		const gate = yield* Graph.gate(Company)
-		yield* Graph.StoreSchema("events", {
+		const gate = yield* Causalog.gate(Company)
+		yield* Causalog.StoreSchema("events", {
 			model: Company,
 			url: Redacted.make(databaseUrl ?? devUrl),
 			devUrl: Redacted.make(devUrl),

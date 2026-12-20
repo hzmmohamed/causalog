@@ -20,9 +20,9 @@ Every subcommand takes the URL from, in order:
 |---|---|
 | `--url <url>` | `causalog describe --url http://localhost:3000` |
 | `--outputs <file>`: the `url` in a stack's outputs, read as JSON (the nearest `url` key, which must be the only one at its level) | `causalog describe --outputs outputs.json` with `{ "url": "https://…workers.dev" }` |
-| the `GES_URL` environment variable | `GES_URL=http://localhost:3000 causalog describe` |
+| the `CAUSALOG_URL` environment variable | `CAUSALOG_URL=http://localhost:3000 causalog describe` |
 
-`--token <token>` (or `GES_TOKEN`) is sent as `Authorization: Bearer <token>`, for an `Api` whose request
+`--token <token>` (or `CAUSALOG_TOKEN`) is sent as `Authorization: Bearer <token>`, for an `Api` whose request
 context reads it.
 
 ## Subcommands

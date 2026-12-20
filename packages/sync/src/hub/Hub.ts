@@ -23,7 +23,7 @@
  * The hub records the registry each device presents in its handshake at the
  * device's next acknowledged sync, only ever forward, and judges deprecated
  * tags by it (EV02); {@link recentRegistries} lists what it recorded for the
- * devices seen recently, for `Graph.gate`'s `devices` check.
+ * devices seen recently, for `Causalog.gate`'s `devices` check.
  *
  * @module
  */

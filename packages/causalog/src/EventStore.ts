@@ -12,7 +12,7 @@ import type { StoredAt, StoredEvent, StoredEventSingle } from "./Event.js"
 import type { FilterExpr, RegistryOfFilter, TagsOfFilter } from "./LineageEventFilter.js"
 import type {
 	EventNotFoundError,
-	GraphStoreError,
+	StoreError,
 	InvalidBacklinkTag,
 	MissingCausalParent,
 	OptimisticLockError,
@@ -246,7 +246,7 @@ export interface AppendOptions<Reg extends SealedEventRegistry = SealedEventRegi
 }
 
 /** What `append` can fail with. */
-export type AppendError = OptimisticLockError | PositionFromAnotherInstance | GraphStoreError | ChainExecutionError
+export type AppendError = OptimisticLockError | PositionFromAnotherInstance | StoreError | ChainExecutionError
 
 /**
  * The registry a decoding read types its events by: the store's, or, on a

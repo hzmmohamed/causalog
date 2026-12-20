@@ -144,7 +144,7 @@ export {
 	EventDeletionRefused,
 	EventStoreSchemaPendingError,
 	EventTagMismatchError,
-	type GraphStoreError,
+	type StoreError,
 	StoreRegistryMismatch,
 	StoredPayloadUndecodable,
 } from "./StoreErrors.js"

@@ -138,7 +138,7 @@ export interface ReportJson {
 
 /**
  * The drain's report as a stable schema (the Alchemy amendment to T15): what a
- * host reads of a run (`Wake.toBatchResponse`, `Graph.Materialisation`'s
+ * host reads of a run (`Wake.toBatchResponse`, `Causalog.Materialisation`'s
  * progress line). It encodes to JSON as {@link ReportJson}: the outcomes by
  * unit id as tagged structs, `before` as a checkpoint or `null`, `elapsed` in
  * milliseconds; decoding gives the {@link DrainReport} back.

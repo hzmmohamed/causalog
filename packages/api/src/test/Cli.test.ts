@@ -1,6 +1,6 @@
 // U03 (second half): the `causalog` command-line tool against an `Api` served
 // in process (`Http.toWebHandler`, no network): `describe`, `run`, `query` and
-// `watch`, the URL from a flag, `GES_URL` or a stack's outputs, and the exit
+// `watch`, the URL from a flag, `CAUSALOG_URL` or a stack's outputs, and the exit
 // codes (0, 2 for a refusal, 1 otherwise).
 import { describe, expect, it, vi } from "@effect/vitest"
 import { Console, Effect, Fiber, Layer, Schema, Stream } from "effect"
@@ -171,10 +171,10 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect("the URL comes from --url, else --outputs, else GES_URL; --token or GES_TOKEN is a bearer header", () =>
+	it.effect("the URL comes from --url, else --outputs, else CAUSALOG_URL; --token or CAUSALOG_TOKEN is a bearer header", () =>
 		Effect.gen(function* () {
 			const { cli, requests } = yield* serve
-			expect((yield* cli(["query", "Titles"], { env: { GES_URL: url } })).code).toBe(0)
+			expect((yield* cli(["query", "Titles"], { env: { CAUSALOG_URL: url } })).code).toBe(0)
 
 			const files: Record<string, string> = {
 				"outputs.json": JSON.stringify({ url: `${url}/` }),
@@ -189,7 +189,7 @@ describe("causalog CLI", () => {
 			requests.length = 0
 			const fromOutputs = yield* cli(["query", "Titles", "--outputs", "outputs.json"], {
 				readFile,
-				env: { GES_URL: "http://elsewhere.test" },
+				env: { CAUSALOG_URL: "http://elsewhere.test" },
 			})
 			expect(fromOutputs.code).toBe(0)
 			expect(requests[0]!.url).toBe(`${url}/queries/Titles`)
@@ -201,11 +201,11 @@ describe("causalog CLI", () => {
 			expect(absent).toMatchObject({ code: 1, err: "--outputs: cannot read absent.json" })
 
 			const noUrl = yield* cli(["query", "Titles"])
-			expect(noUrl).toMatchObject({ code: 1, err: "No URL: pass --url, --outputs <file>, or set GES_URL." })
+			expect(noUrl).toMatchObject({ code: 1, err: "No URL: pass --url, --outputs <file>, or set CAUSALOG_URL." })
 
 			requests.length = 0
 			yield* cli(["query", "Titles", "--url", url, "--token", "secret"])
-			yield* cli(["query", "Titles", "--url", url], { env: { GES_TOKEN: "from-env" } })
+			yield* cli(["query", "Titles", "--url", url], { env: { CAUSALOG_TOKEN: "from-env" } })
 			yield* cli(["query", "Titles", "--url", url])
 			expect(requests.map((request) => request.headers.get("authorization"))).toEqual([
 				"Bearer secret",
@@ -215,7 +215,7 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#364: the URL and token come from CAUSALOG_URL and CAUSALOG_TOKEN", () =>
+	it.effect("#364: the URL and token come from CAUSALOG_URL and CAUSALOG_TOKEN", () =>
 		Effect.gen(function* () {
 			const { cli, requests } = yield* serve
 

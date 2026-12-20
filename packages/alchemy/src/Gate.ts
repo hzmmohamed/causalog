@@ -1,5 +1,5 @@
 /**
- * `Graph.gate`: the pre-deploy checks, owned by the deploy (L07,
+ * `Causalog.gate`: the pre-deploy checks, owned by the deploy (L07,
  * `docs/architecture/alchemy-integration.md` §3.2). It fails the plan, before
  * anything is applied, on:
  *
@@ -98,9 +98,9 @@ export interface GateAttributes {
 	readonly lockHash: string | null
 }
 
-export type GateResource = Resource<"GraphEventStore.Gate", GateProps, GateAttributes>
+export type GateResource = Resource<"Causalog.Gate", GateProps, GateAttributes>
 
-export const GateResource = Resource<GateResource>("GraphEventStore.Gate")
+export const GateResource = Resource<GateResource>("Causalog.Gate")
 
 /** The gate refused a deploy: every finding, one per line. */
 export class GateFailed extends Data.TaggedError("GateFailed")<{
@@ -211,7 +211,7 @@ export const failures = (olds: GateProps | undefined, news: GateProps): Readonly
  * The model's gate in a stack. Pass it to `StoreSchema` (`gate`) so the
  * schema is applied only once it passed:
  *
- *     const gate = yield* Graph.gate(Company, { lock: "./Company.lock.json",
+ *     const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json",
  *                                               domains: { baseline: "./Company.domains.txt" } })
  */
 export const gate = (model: Model.Model, options: GateOptions = {}) => GateResource(`${model.name}Gate`, check(model, options))
@@ -221,7 +221,7 @@ const refuse = (olds: GateProps | undefined, news: GateProps) => {
 	return found.length === 0 ? Effect.void : Effect.fail(new GateFailed({ model: news.model, findings: found }))
 }
 
-/** `Graph.gate`'s provider: the same in `alchemy deploy` and `alchemy dev` (it touches nothing remote). */
+/** `Causalog.gate`'s provider: the same in `alchemy deploy` and `alchemy dev` (it touches nothing remote). */
 export const GateProvider = (): Layer.Layer<Provider.Provider<GateResource>> =>
 	Provider.succeed(GateResource, {
 		// Plan time: a failing gate fails the plan, before anything is applied.

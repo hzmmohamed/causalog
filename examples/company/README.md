@@ -2,19 +2,19 @@
 
 The 0.1 example of [`docs/architecture/alchemy-integration.md`](../../docs/architecture/alchemy-integration.md) §3.4,
 as DEP01 deploys it: one Cloudflare Worker serving the model's generated API (HTTP with OpenAPI, RPC and MCP, through
-`GraphCloudflare.serve`) over the Postgres store on Neon, reached through Hyperdrive and wired by Alchemy, with the
-model's `Graph.gate` and the store's `Graph.StoreSchema` applied before it.
+`CausalogCloudflare.serve`) over the Postgres store on Neon, reached through Hyperdrive and wired by Alchemy, with the
+model's `Causalog.gate` and the store's `Causalog.StoreSchema` applied before it.
 
 | File | What |
 |---|---|
-| `alchemy.run.ts` | The stack: `Graph.gate`, `Graph.StoreSchema` and the Worker, with Alchemy's local state |
+| `alchemy.run.ts` | The stack: `Causalog.gate`, `Causalog.StoreSchema` and the Worker, with Alchemy's local state |
 | `src/Company.ts` | The model and `CompanyApi`, what the Worker exposes (below) |
 | `src/Day.ts` | A day at the Cairo East depot: the calls the in-browser demo runs, step by step |
 | `src/Story.ts` | The demo's state after each step: the DAG's events, each call's outcome, the queries' answers |
 | `src/Requests.ts` | The demo's command card: a call as TypeScript, as the HTTP request and as the MCP tool call |
 | `src/Checks.ts` | What `Verify.model` checks the model with, and `OfflineCases`, the model the demo's last step breaks |
 | `src/Db.ts` | The Hyperdrive connection: deployed over `GES_DATABASE_URL` (Neon), its `dev` origin `compose.yaml`'s Postgres 16 |
-| `src/Api.ts` | The Worker: `GraphCloudflare.postgres` binds the connection; `GraphCloudflare.serve` serves `CompanyApi` on one `fetch`, with the store per request and the courier from a header |
+| `src/Api.ts` | The Worker: `CausalogCloudflare.postgres` binds the connection; `CausalogCloudflare.serve` serves `CompanyApi` on one `fetch`, with the store per request and the courier from a header |
 | `test/day.test.ts` | The day on the memory store: one refusal, and the queries the demo shows |
 | `test/story.test.ts` | The demo's state per step, as the mockups draw it, and the command card's three tabs |
 | `test/verify.test.ts` | `Verify.model`: the model keeps its rules; `OfflineCases` breaks `OneOpenCasePerScan` under merge |
@@ -61,7 +61,7 @@ GES_ALCHEMY_DEV=1 pnpm test  # the same, driven by the test (it applies the stor
 ```
 
 The store in a Worker runs with `live: false` and `migrate: false`: the schema is the deploy step's, so before the
-first request the stack's `Graph.StoreSchema` applies it (`alchemy dev` too, over the `dev` origin). What the Worker serves:
+first request the stack's `Causalog.StoreSchema` applies it (`alchemy dev` too, over the `dev` origin). What the Worker serves:
 
 | Route | Surface |
 |---|---|
@@ -71,11 +71,11 @@ first request the stack's `Graph.StoreSchema` applies it (`alchemy dev` too, ove
 | `POST /mcp` | the MCP tools, for any MCP client (`McpClient.http`) |
 
 The courier who scans comes from the `x-courier` header (the Worker's request context; authentication is 0.2). A
-command's response carries its commit token in the `graph-commit-token` header.
+command's response carries its commit token in the `causalog-commit-token` header.
 
 ```sh
 curl -X POST localhost:1337/commands/DepotOpened -d '{"name":"Cairo East","city":"Cairo"}'
-#   graph-commit-token: <position>     {"ids":{"depotOpened":"<depot>"},"all":[…],…,"position":"<position>"}
+#   causalog-commit-token: <position>     {"ids":{"depotOpened":"<depot>"},"all":[…],…,"position":"<position>"}
 curl -X POST localhost:1337/commands/CourierOnboarded -d '{"depot":"<depot>","name":"Ada"}'          # → <courier>
 curl -X POST localhost:1337/commands/PackageRegistered -d '{"ref":"PKG-1"}'                            # → <package>
 curl -X POST localhost:1337/commands/AssignPackage -d '{"package":"<package>","courier":"<courier>"}' # → <assignment>

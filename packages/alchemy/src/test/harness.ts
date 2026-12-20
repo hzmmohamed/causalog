@@ -1,6 +1,6 @@
 /**
  * A stack run in-process, as `alchemy dev` runs it (the local providers), with its state in memory: what the
- * tests of L07 deploy and plan with. `GraphTest.stack` (L14) will grow from it.
+ * tests of L07 deploy and plan with. `CausalogTest.stack` (L14) will grow from it.
  */
 import { Effect, Layer, Logger } from "effect"
 import { describe } from "vitest"
@@ -64,3 +64,21 @@ export const testStack = (): TestStack => {
 			),
 	}
 }
+
+/**
+ * Rewrites every resource row of `stack`'s state to `resourceType`, as state written by an earlier release that
+ * named the types differently would hold it (#364: `GraphEventStore.*` before `Causalog.*`).
+ */
+export const retype = (stack: TestStack, resourceType: string): void => {
+	for (const stages of Object.values(stack.state()))
+		for (const byId of Object.values(stages))
+			for (const row of Object.values(byId)) (row as { resourceType: string }).resourceType = resourceType
+}
+
+/** Each resource's type in `stack`'s state, by logical id. */
+export const typesOf = (stack: TestStack): Record<string, string> =>
+	Object.fromEntries(
+		Object.values(stack.state()).flatMap((stages) =>
+			Object.values(stages).flatMap((byId) => Object.entries(byId).map(([id, row]) => [id, row.resourceType]))
+		)
+	)

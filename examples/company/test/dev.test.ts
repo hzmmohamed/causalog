@@ -1,5 +1,5 @@
 // L13, done when: under `alchemy dev`, the generated HTTP client (`Api.clientHttp`) and an MCP client (`McpClient`)
-// reach the same Worker (`GraphCloudflare.serve`) and run the same command and query. L05a's part: the Worker
+// reach the same Worker (`CausalogCloudflare.serve`) and run the same command and query. L05a's part: the Worker
 // appends and queries through the Postgres store's Layer against a local Postgres (compose.yaml's Postgres 16, the
 // stack's `dev` origin), with no environment variable written by hand. `serve` itself, without workerd, is
 // `@causalog/alchemy`'s `src/test/serve.test.ts`.
@@ -155,7 +155,7 @@ describe.skipIf(!enabled)(`the Worker under alchemy dev${enabled ? "" : " (skipp
 		const registered = await post("/commands/PackageRegistered", { ref: "PKG-2" })
 		const body = (await registered.json()) as { ids: { packageRegistered: string }; position: string }
 		expect(registered.status, JSON.stringify(body)).toBe(200)
-		expect(registered.headers.get("graph-commit-token")).toBe(body.position)
+		expect(registered.headers.get("causalog-commit-token")).toBe(body.position)
 
 		const scans = await post("/queries/Scans", { pkg: body.ids.packageRegistered })
 		expect(scans.status).toBe(200)

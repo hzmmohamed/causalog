@@ -18,7 +18,7 @@
  *
  * Where the `Api` is served: `--url <url>`, else the `url` output of a stack's
  * outputs file (`--outputs <file>`, read as JSON: no Alchemy here, DR-09), else
- * `GES_URL`. `--token` (or `GES_TOKEN`) is sent as `Authorization: Bearer <token>`.
+ * `CAUSALOG_URL`. `--token` (or `CAUSALOG_TOKEN`) is sent as `Authorization: Bearer <token>`.
  *
  * Exit codes: 0 success; 2 a refusal (a `RequirementFailed`: its tag and
  * message on standard error); 1 any other error.
@@ -39,7 +39,7 @@ import { EventStoreReader, readerOf } from "causalog/store"
 export interface MainOptions {
 	/** The `fetch` to call: the global one unless given (a test's `Http.toWebHandler(…).fetch`). */
 	readonly fetch?: typeof globalThis.fetch
-	/** The environment variables (`GES_URL`, `GES_TOKEN`): `process.env` unless given. */
+	/** The environment variables (`CAUSALOG_URL`, `CAUSALOG_TOKEN`): `process.env` unless given. */
 	readonly env?: Readonly<Record<string, string | undefined>>
 	/** Reads a file as text (`--outputs`): `node:fs` unless given. */
 	readonly readFile?: (path: string) => Promise<string>
@@ -115,7 +115,7 @@ export const urlFromOutputs = (outputs: unknown): string | undefined => {
 
 const target = {
 	url: Flag.String("url").pipe(
-		Flag.withDescription("The URL the Api is served at (else --outputs, else GES_URL)."),
+		Flag.withDescription("The URL the Api is served at (else --outputs, else CAUSALOG_URL)."),
 		Flag.optional
 	),
 	outputs: Flag.String("outputs").pipe(
@@ -123,7 +123,7 @@ const target = {
 		Flag.optional
 	),
 	token: Flag.String("token").pipe(
-		Flag.withDescription("Sent as `Authorization: Bearer <token>` (else GES_TOKEN)."),
+		Flag.withDescription("Sent as `Authorization: Bearer <token>` (else CAUSALOG_TOKEN)."),
 		Flag.optional
 	),
 }
@@ -161,10 +161,10 @@ const connect = (options: MainOptions, flags: Target): Effect.Effect<Connection,
 					return url
 				}),
 		})
-		const url = Option.isSome(flags.url) ? flags.url.value : ((yield* fromOutputs) ?? env["GES_URL"])
-		if (url === undefined || url === "") return yield* fail("No URL: pass --url, --outputs <file>, or set GES_URL.")
+		const url = Option.isSome(flags.url) ? flags.url.value : ((yield* fromOutputs) ?? env["CAUSALOG_URL"])
+		if (url === undefined || url === "") return yield* fail("No URL: pass --url, --outputs <file>, or set CAUSALOG_URL.")
 		const baseUrl = url.replace(/\/+$/, "")
-		const token = Option.getOrUndefined(flags.token) ?? env["GES_TOKEN"]
+		const token = Option.getOrUndefined(flags.token) ?? env["CAUSALOG_TOKEN"]
 		const fetch = options.fetch ?? globalThis.fetch
 		return {
 			baseUrl,

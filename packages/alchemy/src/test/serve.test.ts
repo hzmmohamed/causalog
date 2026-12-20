@@ -1,7 +1,7 @@
 // L13: `serve` puts the generated surfaces of an `Api` on one Worker `fetch`. The generated HTTP client
 // (`Api.clientHttp`, over the RPC group) and an MCP client (`McpClient`) reach the same `fetch` and run the same
 // command and query; the HTTP endpoints and their OpenAPI document answer beside them. The store is provided to
-// `fetch` per request, as a Worker provides `GraphCloudflare.postgres`'s Layer; the request context is built from
+// `fetch` per request, as a Worker provides `CausalogCloudflare.postgres`'s Layer; the request context is built from
 // the Worker request; a command's response carries its commit token in a header. The Worker itself, under
 // `alchemy dev`, is `examples/company`'s test.
 import { describe, expect, it } from "@effect/vitest"
@@ -250,7 +250,7 @@ describe("serve: the store's Layer", () => {
 })
 
 describe("#364: the commit token's header", () => {
-	it.effect.fails("#364: a command's response carries its commit token in causalog-commit-token", () =>
+	it.effect("#364: a command's response carries its commit token in causalog-commit-token", () =>
 		Effect.gen(function* () {
 			const store = yield* memoryStore
 			const fetch = yield* workerFetch(() => store)

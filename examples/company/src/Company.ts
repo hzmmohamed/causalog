@@ -77,7 +77,7 @@ export const company = Registry.define({
 	},
 })
 
-/** The store's table: the stack's `Graph.StoreSchema` applies its schema (`alchemy.run.ts`, L07). */
+/** The store's table: the stack's `Causalog.StoreSchema` applies its schema (`alchemy.run.ts`, L07). */
 export const tableName = "company_events"
 
 /**

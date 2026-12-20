@@ -154,7 +154,7 @@ describe("the command card's tabs", () => {
 				"content-type: application/json",
 				"",
 				`{ "about": "${scan}…", "reason": "LATE" }`,
-				"→ 200  graph-commit-token: <position 11>",
+				"→ 200  causalog-commit-token: <position 11>",
 				"# nothing is sent: it runs here",
 			].join("\n")
 		)

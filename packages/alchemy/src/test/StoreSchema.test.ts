@@ -13,7 +13,7 @@ import { postgresStoreSchema, readStoreSchema } from "@causalog/postgres"
 
 import * as Graph from "../index.js"
 import { bare, library, withGateFiles, withReviews } from "./fixtures.js"
-import { describePg, pgUrl, testStack } from "./harness.js"
+import { describePg, pgUrl, retype, testStack, typesOf } from "./harness.js"
 
 const table = "alchemy_store_schema_events"
 const store = { tableName: table, trackPending: true }
@@ -116,7 +116,7 @@ describePg("Graph.StoreSchema", () => {
 })
 
 describePg("#364: names frozen into the stack state", () => {
-	it.effect.fails("#364: the store schema is recorded in the stack state as Causalog.StoreSchema", () =>
+	it.effect("#364: the store schema is recorded in the stack state as Causalog.StoreSchema", () =>
 		Effect.gen(function* () {
 			yield* clean
 			const stack = testStack()
@@ -129,6 +129,21 @@ describePg("#364: names frozen into the stack state", () => {
 				Events: "Causalog.StoreSchema",
 			})
 			expect(types.filter((type) => type.startsWith("GraphEventStore."))).toEqual([])
+		})
+	)
+})
+
+describePg("state written under the old resource types", () => {
+	it.effect("a deploy over a GraphEventStore.StoreSchema row adopts it as Causalog.StoreSchema, applying nothing", () =>
+		Effect.gen(function* () {
+			yield* clean
+			const stack = testStack()
+			yield* stack.deploy(schemaOf())
+			retype(stack, "GraphEventStore.StoreSchema")
+
+			expect((yield* stack.deploy(schemaOf())).actions).toEqual({ Events: "noop" })
+			expect(typesOf(stack)).toEqual({ Events: "Causalog.StoreSchema" })
+			expect((yield* db(readStoreSchema(store))).layout).toBe(POSTGRES_LAYOUT_VERSION)
 		})
 	)
 })
