@@ -6,6 +6,11 @@
  * store's `query` and `count` must select exactly what it selects.
  * Memory and SQLite always run; Postgres when `GES_PG_URL` is set.
  *
+ * #241's tests add "any of" leaves (`tracesToAny`) through an option the
+ * three runs above do not pass. Their reference is the rewrite of each such
+ * leaf as `Filter.or` of `tracesTo` leaves, one per id, read through the same
+ * store (contract rule 3), not `filterMatcher`.
+ *
  * `GES_DIFF_SEEDS` (default 5) datasets × `GES_DIFF_EXPRESSIONS` (default 40)
  * expressions per dataset.
  */
@@ -18,13 +23,14 @@ import { backlinkPathEntry } from "../../../causalog/src/AppendChecks.js"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { and, or } from "../../../causalog/src/Filter.js"
+import * as Filter from "../../../causalog/src/Filter.js"
 import { filterMatcher } from "../../../causalog/src/FilterMatch.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { pgEnabled, TestSqlLayer } from "./postgresFixtures.js"
+import { describePg, pgEnabled, TestSqlLayer } from "./postgresFixtures.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 import type { MatchableEvent } from "../../../causalog/src/FilterMatch.js"
@@ -224,17 +230,140 @@ const describeExpr = (expr: FilterExpr<Reg>): unknown =>
 			}
 		: { [expr._tag]: expr.filters.map(describeExpr) }
 
-/** Every seed's dataset and expressions against one store: how many were checked, how many selected an event. */
-const differential = (layer: () => Layer.Layer<EventStore, unknown>) =>
+/**
+ * #241: what makes an "any of" leaf of a filter `Filter.tag` made, the ids
+ * and the path. Only the #241 tests pass one, since only they name the new API.
+ */
+type AnyOf = (
+	leaf: Filter.TagFilter<Reg, Tag>,
+	ids: ReadonlyArray<string>,
+	path: { readonly via: string } | { readonly anyRole: string }
+) => FilterExpr<Reg>
+
+/** An expression with "any of" leaves, the same with each rewritten as `Filter.or` of `tracesTo` leaves, and how many. */
+interface WithRewrite {
+	readonly expr: FilterExpr<Reg>
+	readonly rewrite: FilterExpr<Reg>
+	readonly anyLeaves: number
+}
+
+/** One to three distinct ids of `tag`, or every one of them. */
+const someIds = (rng: Rng, stored: ReadonlyArray<MatchableEvent>, tag: Tag): ReadonlyArray<string> => {
+	const all = idsOf(stored, tag)
+	if (rng.chance(0.15)) return all
+	const left = [...all]
+	return Array.from({ length: 1 + rng.int(3) }, () => left.splice(rng.int(left.length), 1)[0]!)
+}
+
+/**
+ * A random "any of" leaf: a tag, perhaps a predicate, a window, own ids and
+ * (on a comment) a lineage of another tag, then any of some ids by one path.
+ */
+const randomAnyOfLeaf = (rng: Rng, stored: ReadonlyArray<MatchableEvent>, anyOf: AnyOf): WithRewrite => {
+	const tag = rng.pick<Tag>(["Post", "Shift", "Comment"])
+	const options: Record<string, unknown> = {}
+	if (rng.chance(0.4)) {
+		options["payload"] =
+			tag === "Post"
+				? rng.pick([
+						{ "==": [{ var: "title" }, rng.pick(["a", "b", "c"])] },
+						{ ">=": [{ var: "score" }, rng.int(10)] },
+					])
+				: tag === "Comment"
+					? { "==": [{ var: "text" }, rng.pick(["x", "y"])] }
+					: { "<": [{ var: "n" }, rng.int(50)] }
+	}
+	if (rng.chance(0.3)) {
+		const a = T0 + rng.int(SPAN)
+		options["occurredAt"] = { from: DateTime.makeUnsafe(a), to: DateTime.makeUnsafe(a + rng.int(SPAN / 2)) }
+	}
+	let leaf = Filter.tag(registry, tag, options as never) as unknown as Filter.TagFilter<Reg, Tag>
+	if (rng.chance(0.15)) leaf = leaf.only(...(idsOf(stored, tag).filter(() => rng.chance(0.5)) as never[]))
+	const [ancestor, path]: readonly [Tag, { readonly via: string } | { readonly anyRole: string }] =
+		tag === "Post"
+			? ["Org", { via: "org" }]
+			: tag === "Shift"
+				? rng.chance(0.3)
+					? ["Account", { anyRole: "Account" }]
+					: ["Account", { via: rng.pick(["courier", "actor"]) }]
+				: rng.pick<readonly [Tag, { readonly via: string } | { readonly anyRole: string }]>([
+						["Org", { via: "parent.org" }],
+						["Org", { anyRole: "Org" }],
+						["Account", { via: rng.pick(["parent.courier", "parent.actor"]) }],
+						["Account", { anyRole: "Account" }],
+						["Post", { anyRole: "Post" }],
+						["Shift", { anyRole: "Shift" }],
+					])
+	// A comment's "any of" its posts may also trace to one org: every lineage holds.
+	if (ancestor === "Post" && rng.chance(0.4))
+		leaf = leaf.tracesTo(rng.pick(idsOf(stored, "Org")) as never, { via: "parent.org" } as never)
+	const ids = someIds(rng, stored, ancestor)
+	return {
+		expr: anyOf(leaf, ids, path),
+		rewrite: or(...ids.map((id) => leaf.tracesTo(id as never, path as never))) as never,
+		anyLeaves: 1,
+	}
+}
+
+/** `randomExpr` with half its leaves "any of" leaves, and its rewrite. */
+const randomExprWithAnyOf = (
+	rng: Rng,
+	stored: ReadonlyArray<MatchableEvent>,
+	anyOf: AnyOf,
+	depth = 0
+): WithRewrite => {
+	if (depth >= 2 || rng.chance(0.4)) {
+		if (rng.chance(0.5)) return randomAnyOfLeaf(rng, stored, anyOf)
+		const leaf = randomLeaf(rng, stored)
+		return { expr: leaf, rewrite: leaf, anyLeaves: 0 }
+	}
+	const parts = Array.from({ length: 2 + rng.int(2) }, () => randomExprWithAnyOf(rng, stored, anyOf, depth + 1))
+	const combine = rng.chance(0.65) ? or : and
+	return {
+		expr: combine(...parts.map((p) => p.expr)) as never,
+		rewrite: combine(...parts.map((p) => p.rewrite)) as never,
+		anyLeaves: parts.reduce((n, p) => n + p.anyLeaves, 0),
+	}
+}
+
+/** The ids a store's `query` selects, sorted, and its `count`. */
+const selected = (store: EventStore["Service"], expr: FilterExpr<Reg>) =>
+	Effect.gen(function* () {
+		const read = Array.from(yield* store.query(expr).pipe(Effect.flatMap(Stream.runCollect)))
+			.map((e) => String(e.id))
+			.sort()
+		const count = yield* store.count(expr)
+		return { ids: read, count }
+	})
+
+/**
+ * Every seed's dataset and expressions against one store: how many were
+ * checked, how many selected an event, and how many "any of" leaves they had.
+ * With `anyOf` (#241's tests), half the leaves are "any of" leaves and the
+ * reference is the store's own read of the rewrite; without it, `filterMatcher`.
+ */
+const differential = (layer: () => Layer.Layer<EventStore, unknown>, anyOf?: AnyOf) =>
 	Effect.gen(function* () {
 		let checked = 0
 		let nonEmpty = 0
+		let anyLeaves = 0
 		for (let seed = 1; seed <= SEEDS; seed++) {
 			const rng = prng(seed)
 			yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				const stored = yield* appendAll(plan(rng))
 				for (let i = 0; i < EXPRESSIONS; i++) {
+					if (anyOf !== undefined) {
+						const { expr, rewrite, anyLeaves: leaves } = randomExprWithAnyOf(rng, stored, anyOf)
+						const reference = yield* selected(store, rewrite)
+						const actual = yield* selected(store, expr)
+						const context = { seed, expression: i, rewrite: describeExpr(rewrite) }
+						expect({ ...context, ...actual }).toEqual({ ...context, ...reference })
+						checked++
+						anyLeaves += leaves
+						if (reference.count > 0) nonEmpty++
+						continue
+					}
 					const expr = randomExpr(rng, stored)
 					const matches = filterMatcher(expr)
 					const expected = stored.filter((e) => matches(e)).map((e) => e.id).sort()
@@ -252,7 +381,7 @@ const differential = (layer: () => Layer.Layer<EventStore, unknown>) =>
 				}
 			}).pipe(Effect.provide(layer()))
 		}
-		return { checked, nonEmpty }
+		return { checked, nonEmpty, anyLeaves }
 	})
 
 const memoryLayer = () => Memory.layer(registry as unknown as SealedEventRegistry)
@@ -310,6 +439,55 @@ describe("filter expressions: stores agree with filterMatcher (differential)", (
 				)
 				expect(checked).toBe(SEEDS * EXPRESSIONS)
 			}),
+		300_000
+	)
+})
+
+// #241: the "any of" lineage leaf (A08). Its meaning is the or of its
+// traces-to leaves, one per id (contract rule 3): each store reads an
+// expression with such leaves as it reads the rewrite.
+describe("#241: the traces-to-any leaf: stores agree with its rewrite as an or (differential)", () => {
+	it.live.fails(
+		"#241: memory: a traces-to-any leaf selects what the or of its traces-to leaves selects",
+		() => {
+			// @ts-expect-error #241: not built yet
+			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids, path)
+			return Effect.map(differential(memoryLayer, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
+				expect(checked).toBe(SEEDS * EXPRESSIONS)
+				expect(anyLeaves).toBeGreaterThanOrEqual((SEEDS * EXPRESSIONS) / 2)
+				expect(nonEmpty).toBeGreaterThan(0)
+			})
+		},
+		120_000
+	)
+
+	it.live.fails(
+		"#241: SQLite: a traces-to-any leaf selects what the or of its traces-to leaves selects",
+		() => {
+			// @ts-expect-error #241: not built yet
+			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids, path)
+			return Effect.map(differential(sqliteLayer as never, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
+				expect(checked).toBe(SEEDS * EXPRESSIONS)
+				expect(anyLeaves).toBeGreaterThanOrEqual((SEEDS * EXPRESSIONS) / 2)
+				expect(nonEmpty).toBeGreaterThan(0)
+			})
+		},
+		120_000
+	)
+})
+
+describePg("#241: the traces-to-any leaf: Postgres agrees with its rewrite as an or (differential)", () => {
+	it.live.fails(
+		"#241: Postgres: a traces-to-any leaf selects what the or of its traces-to leaves selects",
+		() => {
+			// @ts-expect-error #241: not built yet
+			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids, path)
+			return Effect.map(differential(postgresLayer as never, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
+				expect(checked).toBe(SEEDS * EXPRESSIONS)
+				expect(anyLeaves).toBeGreaterThanOrEqual((SEEDS * EXPRESSIONS) / 2)
+				expect(nonEmpty).toBeGreaterThan(0)
+			})
+		},
 		300_000
 	)
 })

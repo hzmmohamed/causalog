@@ -6,6 +6,7 @@ import { EventStore, Filter, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
 import type { RetentionOptions, SealedEventRegistry } from "causalog/store"
+import type { EventIdBrand } from "causalog"
 import { everyCapability, libraryRegistry, runConformance, runDifferential } from "@causalog/testing"
 import type { CapabilitiesOf } from "@causalog/testing"
 import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/internal"
@@ -505,5 +506,73 @@ describe("#229: export and import between the memory store and the key-value sto
 					expect(yield* Effect.provide(countLibrary, back)).toBe(40)
 				})
 			)
+	)
+})
+
+// ============================================================================
+// #241: the "any of" lineage leaf (A08): the or of its traces-to leaves
+// ============================================================================
+
+const depotRegistry = Registry.define({
+	Test: {
+		Depot: { payload: { name: S.String }, oneFactPer: ["name"] },
+		Case: { payload: { name: S.String }, backlinks: { depot: "Depot" }, oneFactPer: ["name"] },
+	},
+})
+
+/** `depots` depots, each with two cases under it: the depots' ids, and each depot's cases' ids. */
+const seedDepots = (depots: number) =>
+	Effect.gen(function* () {
+		const store = yield* EventStore
+		const seeded: Array<{ readonly depot: string; readonly cases: ReadonlyArray<string> }> = []
+		for (let d = 1; d <= depots; d++) {
+			const { ids } = yield* store.append(
+				DraftEventChain.create(depotRegistry)
+					.add("depot", { tag: "Depot", payload: { name: `depot ${d}` }, backlinks: {} })
+					.add("a", (ctx) => ({ tag: "Case", payload: { name: `case ${d}a` }, backlinks: { depot: ctx.refs.depot } }))
+					.add("b", (ctx) => ({ tag: "Case", payload: { name: `case ${d}b` }, backlinks: { depot: ctx.refs.depot } }))
+			)
+			seeded.push({ depot: String(ids.depot), cases: [String(ids.a), String(ids.b)] })
+		}
+		return seeded
+	})
+
+/** The ids a filter selects on the store, sorted. */
+const selectedIds = (filter: Parameters<EventStore["Service"]["query"]>[0]) =>
+	Effect.flatMap(EventStore, (store) =>
+		Effect.map(Effect.flatMap(store.query(filter), Stream.runCollect), (nodes) =>
+			Array.from(nodes, (node) => String(node.id)).sort()
+		)
+	)
+
+describe("#241: the traces-to-any leaf on the key-value store", () => {
+	it.effect.fails("#241: KV: a traces-to-any leaf selects what the or of its traces-to leaves selects", () =>
+		Effect.gen(function* () {
+			const cases = Filter.tag(depotRegistry, "Case")
+			// Three depots, any of the first two; five depots, any of the second, fourth and fifth.
+			for (const [depots, picked] of [
+				[3, [0, 1]],
+				[5, [1, 3, 4]],
+			] as const) {
+				yield* Effect.gen(function* () {
+					const store = yield* EventStore
+					const seeded = yield* seedDepots(depots)
+					const ids = picked.map((i) => seeded[i]!.depot as EventIdBrand<"Depot">)
+					const expected = picked.flatMap((i) => seeded[i]!.cases).sort()
+					const others = seeded.filter((_, i) => !(picked as ReadonlyArray<number>).includes(i)).flatMap((d) => d.cases)
+					// @ts-expect-error #241: not built yet
+					const anyOf = cases.tracesToAny(ids, { via: "depot" })
+					const rewrite = Filter.or(...ids.map((id) => cases.tracesTo(id, { via: "depot" })))
+
+					const selected = yield* selectedIds(anyOf)
+					expect({ depots, picked, selected }).toEqual({ depots, picked, selected: expected })
+					expect(selected.filter((id) => others.includes(id))).toEqual([])
+					expect(yield* store.count(anyOf)).toBe(expected.length)
+					// The same as its rewrite as an or, one traces-to leaf per id.
+					expect(selected).toEqual(yield* selectedIds(rewrite))
+					expect(yield* store.count(anyOf)).toBe(yield* store.count(rewrite))
+				}).pipe(Effect.provide(kvTestLayer(depotRegistry)))
+			}
+		})
 	)
 })

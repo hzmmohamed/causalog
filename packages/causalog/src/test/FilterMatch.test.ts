@@ -266,3 +266,50 @@ describe("makeLineageEventFilter: role paths (DR-06)", () => {
 		).toThrow(/does not lead to Account/)
 	})
 })
+
+// #241: the "any of" lineage leaf (A08): the reference matcher on the
+// key-value store's two examples, the expected cases written out.
+const depotRegistry = Registry.define({
+	Test: {
+		Depot: { payload: Named.fields, oneFactPer: ["name"] },
+		Case: { payload: Named.fields, backlinks: { depot: "Depot" }, oneFactPer: ["name"] },
+	},
+})
+
+/** `depots` depots, and two cases (`case-<d>a`, `case-<d>b`) under each depot `depot-<d>`. */
+const depotCases = (depots: number): ReadonlyArray<MatchableEvent> =>
+	Array.from({ length: depots }, (_, i) => `depot-${i + 1}`).flatMap((depot) => [
+		{ id: depot, tag: "Depot", occurredAt: 0, payload: { name: depot }, ancestors: [] },
+		...["a", "b"].map((x) => ({
+			id: `case-${depot.slice("depot-".length)}${x}`,
+			tag: "Case",
+			occurredAt: 0,
+			payload: { name: x },
+			ancestors: [depot],
+			backlinkPaths: { depot: { _id: depot } },
+		})),
+	])
+
+describe("#241: the traces-to-any leaf in the reference semantics", () => {
+	it.fails("#241: the reference matcher selects the cases under any of the ids, and no others", () => {
+		const cases = tag(depotRegistry, "Case")
+		const examples = [
+			{ depots: 3, ids: ["depot-1", "depot-2"], expected: ["case-1a", "case-1b", "case-2a", "case-2b"] },
+			{
+				depots: 5,
+				ids: ["depot-2", "depot-4", "depot-5"],
+				expected: ["case-2a", "case-2b", "case-4a", "case-4b", "case-5a", "case-5b"],
+			},
+		]
+		for (const { depots, ids, expected } of examples) {
+			const events = depotCases(depots)
+			// @ts-expect-error #241: not built yet
+			const matches = filterMatcher(cases.tracesToAny(ids as ReadonlyArray<EventIdBrand<"Depot">>, { via: "depot" }))
+			expect({ depots, ids, selected: events.filter((e) => matches(e)).map((e) => e.id) }).toEqual({
+				depots,
+				ids,
+				selected: expected,
+			})
+		}
+	})
+})

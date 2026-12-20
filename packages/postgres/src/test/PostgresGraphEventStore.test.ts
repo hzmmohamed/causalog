@@ -46,6 +46,7 @@ import type {
 	ConformanceViewsFactory,
 } from "@causalog/testing"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
+import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 
 
 /** A Postgres store on its own table, emptied every time the layer builds. */
@@ -1061,6 +1062,78 @@ describePg("#229: export and import between the memory store and Postgres", () =
 					expect(yield* Effect.provide(countLibrary, back)).toBe(40)
 				})
 			),
+		60_000
+	)
+})
+
+// ============================================================================
+// #241: the "any of" lineage leaf (A08): the conflict check per id, in SQL
+// ============================================================================
+
+/** Depots, cases under a depot, and notes under a depot (what the command appends). */
+const depotRegistry = Registry.define({
+	Test: {
+		Depot: { payload: { name: S.String }, oneFactPer: ["name"] },
+		Case: { payload: { title: S.String }, backlinks: { depot: "Depot" }, oneFactPer: ["title"] },
+		Note: { payload: { text: S.String }, backlinks: { depot: "Depot" }, oneFactPer: ["text"] },
+	},
+})
+
+describePg("#241: a context read through the traces-to-any leaf on Postgres", () => {
+	it.effect.fails(
+		"#241: Postgres: a context read through traces-to-any conflicts per id",
+		() =>
+			Effect.gen(function* () {
+				const store = yield* EventStore
+				const depot = (name: string) =>
+					Effect.map(
+						store.append(
+							DraftEventChain.create(depotRegistry).add("depot", { tag: "Depot", payload: { name }, backlinks: {} })
+						),
+						({ ids }) => ids.depot
+					)
+				const depotA = yield* depot("A")
+				const depotB = yield* depot("B")
+				const depotC = yield* depot("C")
+				const cases = Filter.tag(depotRegistry, "Case")
+				// @ts-expect-error #241: not built yet
+				const anyOf = (ids: ReadonlyArray<EventIdBrand<"Depot">>) => cases.tracesToAny(ids, { via: "depot" })
+				/** Captures the cases under any of `read`, lets a case land under `concurrent`, then appends against the capture. */
+				const appendAfter = (read: ReadonlyArray<EventIdBrand<"Depot">>, concurrent: EventIdBrand<"Depot">) =>
+					Effect.gen(function* () {
+						const context = yield* store.captureContext({ cases: anyOf(read) })
+						const label = `${read.join(",")} then ${concurrent}`
+						yield* store.append(
+							DraftEventChain.create(depotRegistry).add({
+								tag: "Case",
+								payload: { title: label },
+								backlinks: { depot: concurrent },
+							})
+						)
+						return yield* Effect.exit(
+							store.append(
+								DraftEventChain.create(depotRegistry).add({
+									tag: "Note",
+									payload: { text: label },
+									backlinks: { depot: depotA },
+								}),
+								{ validatedAgainst: context }
+							)
+						)
+					})
+
+				// A case under one of the ids read conflicts: under either of them.
+				const underB = yield* appendAfter([depotA, depotB], depotB)
+				expect(Exit.isFailure(underB)).toBe(true)
+				expect(JSON.stringify(underB)).toContain("OptimisticLockError")
+				const underA = yield* appendAfter([depotA, depotB], depotA)
+				expect(Exit.isFailure(underA)).toBe(true)
+				expect(JSON.stringify(underA)).toContain("OptimisticLockError")
+				// A case under another id does not.
+				expect(Exit.isSuccess(yield* appendAfter([depotA, depotB], depotC))).toBe(true)
+				// One key per id: read under depotA only, a case under depotB does not conflict.
+				expect(Exit.isSuccess(yield* appendAfter([depotA], depotB))).toBe(true)
+			}).pipe(Effect.provide(postgresTestLayer("a08_any_of_conflict_events")(depotRegistry))),
 		60_000
 	)
 })
