@@ -1099,7 +1099,7 @@ const depotRegistry = Registry.define({
 })
 
 describePg("#241: a context read through the traces-to-any leaf on Postgres", () => {
-	it.effect.fails(
+	it.effect(
 		"#241: Postgres: a context read through traces-to-any conflicts per id",
 		() =>
 			Effect.gen(function* () {
@@ -1115,7 +1115,6 @@ describePg("#241: a context read through the traces-to-any leaf on Postgres", ()
 				const depotB = yield* depot("B")
 				const depotC = yield* depot("C")
 				const cases = Filter.tag(depotRegistry, "Case")
-				// @ts-expect-error #241: not built yet
 				const anyOf = (ids: ReadonlyArray<EventIdBrand<"Depot">>) => cases.tracesToAny(ids, { via: "depot" })
 				/** Captures the cases under any of `read`, lets a case land under `concurrent`, then appends against the capture. */
 				const appendAfter = (read: ReadonlyArray<EventIdBrand<"Depot">>, concurrent: EventIdBrand<"Depot">) =>

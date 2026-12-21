@@ -291,7 +291,7 @@ const depotCases = (depots: number): ReadonlyArray<MatchableEvent> =>
 	])
 
 describe("#241: the traces-to-any leaf in the reference semantics", () => {
-	it.fails("#241: the reference matcher selects the cases under any of the ids, and no others", () => {
+	it("#241: the reference matcher selects the cases under any of the ids, and no others", () => {
 		const cases = tag(depotRegistry, "Case")
 		const examples = [
 			{ depots: 3, ids: ["depot-1", "depot-2"], expected: ["case-1a", "case-1b", "case-2a", "case-2b"] },
@@ -303,7 +303,6 @@ describe("#241: the traces-to-any leaf in the reference semantics", () => {
 		]
 		for (const { depots, ids, expected } of examples) {
 			const events = depotCases(depots)
-			// @ts-expect-error #241: not built yet
 			const matches = filterMatcher(cases.tracesToAny(ids as unknown as ReadonlyArray<EventIdBrand<"Depot">>, { via: "depot" }))
 			expect({ depots, ids, selected: events.filter((e) => matches(e)).map((e) => e.id) }).toEqual({
 				depots,

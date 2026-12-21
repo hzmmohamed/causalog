@@ -447,10 +447,9 @@ describe("filter expressions: stores agree with filterMatcher (differential)", (
 // traces-to leaves, one per id (contract rule 3): each store reads an
 // expression with such leaves as it reads the rewrite.
 describe("#241: the traces-to-any leaf: stores agree with its rewrite as an or (differential)", () => {
-	it.live.fails(
+	it.live(
 		"#241: memory: a traces-to-any leaf selects what the or of its traces-to leaves selects",
 		() => {
-			// @ts-expect-error #241: not built yet
 			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids as never, path as never)
 			return Effect.map(differential(memoryLayer, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
 				expect(checked).toBe(SEEDS * EXPRESSIONS)
@@ -461,10 +460,9 @@ describe("#241: the traces-to-any leaf: stores agree with its rewrite as an or (
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#241: SQLite: a traces-to-any leaf selects what the or of its traces-to leaves selects",
 		() => {
-			// @ts-expect-error #241: not built yet
 			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids as never, path as never)
 			return Effect.map(differential(sqliteLayer as never, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
 				expect(checked).toBe(SEEDS * EXPRESSIONS)
@@ -477,10 +475,9 @@ describe("#241: the traces-to-any leaf: stores agree with its rewrite as an or (
 })
 
 describePg("#241: the traces-to-any leaf: Postgres agrees with its rewrite as an or (differential)", () => {
-	it.live.fails(
+	it.live(
 		"#241: Postgres: a traces-to-any leaf selects what the or of its traces-to leaves selects",
 		() => {
-			// @ts-expect-error #241: not built yet
 			const anyOf: AnyOf = (leaf, ids, path) => leaf.tracesToAny(ids as never, path as never)
 			return Effect.map(differential(postgresLayer as never, anyOf), ({ checked, nonEmpty, anyLeaves }) => {
 				expect(checked).toBe(SEEDS * EXPRESSIONS)

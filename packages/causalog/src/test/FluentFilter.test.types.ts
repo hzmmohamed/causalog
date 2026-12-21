@@ -48,6 +48,12 @@ Filter.tag("PackageRegistered").only(pkg)
 Filter.tag("NoteAdded").tracesTo(pkg, { via: "subject" })
 Filter.tag("NoteAdded").tracesTo(depot, { via: "subject" })
 Filter.tag("PackageRegistered").where({ ref: "P-1", weight: 2 })
+// tracesToAny: the same ids and paths as tracesTo, any of the ids.
+Filter.tag("PackageScanned")
+	.tracesToAny([pkg, pkg], { via: "assignment.package" })
+	.tracesToAny([depot], { via: "shift.courier.depot" })
+	.where({ by: "ann" })
+Filter.tag(["PackageScanned", "PackageAssigned"]).tracesToAny([pkg], { anyRole: "PackageRegistered" })
 
 // @ts-expect-error a misspelt path
 Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.pakage" })
@@ -59,6 +65,16 @@ Filter.tag(["PackageScanned", "PackageAssigned"]).tracesTo(pkg, { via: "assignme
 Filter.tag("PackageRegistered").tracesTo(scan, { anyRole: "PackageScanned" })
 // @ts-expect-error anyRole names the id's own tag
 Filter.tag("PackageScanned").tracesTo(pkg, { anyRole: "DepotOpened" })
+// @ts-expect-error tracesToAny: an id that is not branded
+Filter.tag("PackageScanned").tracesToAny(["pkg-1"], { via: "assignment.package" })
+// @ts-expect-error tracesToAny: a misspelt path
+Filter.tag("PackageScanned").tracesToAny([pkg], { via: "assignment.pakage" })
+// @ts-expect-error tracesToAny: a path that leads to another tag than the ids'
+Filter.tag("PackageScanned").tracesToAny([pkg], { via: "shift.courier" })
+// @ts-expect-error tracesToAny: a path that is not one from every tag of the filter
+Filter.tag(["PackageScanned", "PackageAssigned"]).tracesToAny([pkg], { via: "assignment.package" })
+// @ts-expect-error tracesToAny: an ancestor the tag cannot reach, path-free
+Filter.tag("PackageRegistered").tracesToAny([scan], { anyRole: "PackageScanned" })
 // @ts-expect-error an id of another tag
 Filter.tag("PackageRegistered").only(depot)
 // @ts-expect-error a payload field the tag does not have

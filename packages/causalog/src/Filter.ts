@@ -137,6 +137,25 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
 			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
 	) => TagFilter<Reg, Tag>
+	/**
+	 * Only the events that trace to at least one of `ancestors`, through the
+	 * path given (as `tracesTo`'s). It is `Filter.or` of one `tracesTo` leaf
+	 * per id, and is built as that `or` (contract rule 3): every store reads it
+	 * as it reads the `or`, and a context read through it conflicts with an
+	 * append under one of the ids, not under another. No ids: no event.
+	 *
+	 *     Filter.tag("CaseOpened").tracesToAny([depotA, depotB], { via: "depot" })
+	 *
+	 * Calls compose with every other narrowing: each lineage named must hold,
+	 * and of each `tracesToAny`, one of its ids. Ids only, not a template's
+	 * parameter: write such sources as a function of the parameters.
+	 */
+	readonly tracesToAny: <const Target extends Tags<Reg>>(
+		ancestors: ReadonlyArray<EventIdBrand<Target>>,
+		path:
+			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
+			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
+	) => TagFilter<Reg, Tag>
 	/** Only these events of the tag, by their own ids (`LineageEventFilter.ids`). */
 	readonly only: (...ids: ReadonlyArray<DistributedEventIdBrand<Tag>>) => TagFilter<Reg, Tag>
 	/**
@@ -165,6 +184,8 @@ interface Recipe {
 	readonly occurredAt?: OccurredAtWindow
 	readonly ids?: ReadonlyArray<string>
 	readonly lineage: ReadonlyArray<LineageStep>
+	/** Each `tracesToAny`: one of its ids (a step per id), with the path. */
+	readonly anyOf: ReadonlyArray<ReadonlyArray<LineageStep>>
 }
 
 const recipes = new WeakMap<object, Recipe>()
@@ -220,6 +241,23 @@ const lineageFor = (
 	return record
 }
 
+/** One lineage step: these ids through `tracesTo`'s path argument. */
+const stepOf = (
+	ids: ReadonlyArray<string>,
+	path: { readonly via: unknown } | { readonly anyRole: unknown }
+): LineageStep =>
+	"via" in path ? { ids, via: path.via as string } : { ids, anyRole: path.anyRole as string }
+
+/**
+ * The lineages of a recipe's leaves: its own steps, with one step of each
+ * `tracesToAny` (every choice of one id per call). None when a call has no ids.
+ */
+const lineageChoices = (recipe: Recipe): ReadonlyArray<ReadonlyArray<LineageStep>> =>
+	recipe.anyOf.reduce<ReadonlyArray<ReadonlyArray<LineageStep>>>(
+		(choices, steps) => choices.flatMap((choice) => steps.map((step) => [...choice, step])),
+		[recipe.lineage]
+	)
+
 const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 	tracesTo(this: object, ancestor, path) {
 		const recipe = recipeOf(this)
@@ -228,9 +266,18 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 			typeof ancestor === "string" || isSlot(ancestor)
 				? [ancestor as string]
 				: [...(ancestor as ReadonlyArray<string>)]
-		const step: LineageStep =
-			"via" in path ? { ids, via: path.via as string } : { ids, anyRole: path.anyRole as string }
-		return build({ ...recipe, lineage: [...recipe.lineage, step] }) as never
+		return build({ ...recipe, lineage: [...recipe.lineage, stepOf(ids, path)] }) as never
+	},
+	tracesToAny(this: object, ancestors, path) {
+		const recipe = recipeOf(this)
+		// A slot filled with several ids would read as "all of them" in one leaf.
+		const ids: ReadonlyArray<unknown> = isSlot(ancestors) ? [ancestors] : [...ancestors]
+		if (ids.some(isSlot))
+			throw new Error(
+				"Filter: tracesToAny takes ids, not a template's parameter; write the sources as a function of the parameters"
+			)
+		const steps = (ids as ReadonlyArray<string>).map((id) => stepOf([id], path))
+		return build({ ...recipe, anyOf: [...recipe.anyOf, steps] }) as never
 	},
 	only(this: object, ...ids) {
 		const recipe = recipeOf(this)
@@ -250,13 +297,16 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 }
 
 const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
-	const leaves = recipe.tags.map((t) =>
-		makeLineageEventFilter(recipe.registry, t, {
-			...(recipe.payload === undefined ? {} : { payload: recipe.payload as never }),
-			...(recipe.occurredAt === undefined ? {} : { occurredAt: recipe.occurredAt }),
-			...(recipe.ids === undefined ? {} : { ids: recipe.ids as never }),
-			lineage: lineageFor(recipe.registry, t, recipe.lineage) as never,
-		})
+	const choices = lineageChoices(recipe)
+	const leaves = recipe.tags.flatMap((t) =>
+		choices.map((lineage) =>
+			makeLineageEventFilter(recipe.registry, t, {
+				...(recipe.payload === undefined ? {} : { payload: recipe.payload as never }),
+				...(recipe.occurredAt === undefined ? {} : { occurredAt: recipe.occurredAt }),
+				...(recipe.ids === undefined ? {} : { ids: recipe.ids as never }),
+				lineage: lineageFor(recipe.registry, t, lineage) as never,
+			})
+		)
 	)
 	const data =
 		leaves.length === 1 ? leaves[0]! : { _tag: "FilterOr", filters: leaves, eventTags: recipe.tags }
@@ -269,7 +319,8 @@ const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
 /**
  * One leaf per tag, all narrowed the same way (the shorthand of contract rule
  * 3): one tag gives the leaf itself, several their `or`. Narrow it with
- * `.tracesTo(id, { via })`, `.only(id, …)` and `.where({ field: value })`.
+ * `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)` and
+ * `.where({ field: value })`.
  */
 export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>>(
 	registry: Reg,
@@ -282,4 +333,5 @@ export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>
 		...(options?.payload === undefined ? {} : { payload: options.payload }),
 		...(options?.occurredAt === undefined ? {} : { occurredAt: options.occurredAt }),
 		lineage: [],
+		anyOf: [],
 	}) as never

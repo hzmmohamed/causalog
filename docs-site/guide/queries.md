@@ -11,6 +11,11 @@ projection to keep up to date: the DAG is the index.
 
 <<< @/../examples/getting-started/src/queries.ts
 
+Several ids in `tracesTo` mean all of them. For any of them, `tracesToAny(ids, { via })` takes the same path:
+`Filter.tag("BookLoaned").tracesToAny([book1, book2], { via: "book" })` selects the loans of either book. It is
+`Filter.or` of one `tracesTo` per id, and every store reads it as that `or`: a command that read through it
+conflicts with a later loan of one of those books, not of another.
+
 The fold says what the answer is: `list` maps each event, `exists` answers whether any event matched. Both are
 order-independent by construction, so two replicas that hold the same events give the same answer whatever order
 the events arrived in. `bound` declares the most events the query is expected to fold; `Model.make` warns about a query
