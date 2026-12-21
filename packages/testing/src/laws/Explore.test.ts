@@ -12,7 +12,7 @@ import { Effect, Schema as S, Stream } from "effect"
 import { EventStore, Model, Requirement } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import type { EventIdBrand } from "causalog"
-import type { AnyCommandDefinition } from "causalog/internal"
+import type { AnyCommandDefinition } from "causalog"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
 

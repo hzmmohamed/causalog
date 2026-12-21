@@ -55,6 +55,9 @@
 			"causalog/internal": [
 				"../causalog/src/internal/index.ts"
 			],
+			"causalog/sync-ports": [
+				"../causalog/src/sync-ports.ts"
+			],
 			"causalog/store": [
 				"../causalog/src/store.ts"
 			],

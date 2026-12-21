@@ -162,16 +162,16 @@ which tags negate.
   widens only when CI tests a newer minor. Effect 4 is a recent major and
   its own API still moves.
 - **Not exported at all in 0.1:** the projector builders (relational,
-  in-memory and declarative), projector leases and setup, the
-  replication/sync protocol and its ports (`SyncServer`, `SyncClient`,
-  `SyncQueue`, `SyncInbox`, `SyncStatus`, `Replicator`, `ReplicationStream`,
-  `PushScheduler`, …) and `DisplayAlias` (DR-15). They stay in the source
+  in-memory and declarative), projector leases and setup, and
+  `DisplayAlias` (DR-15). They stay in the source
   tree, compiled and tested, but no entry point exports them: the root
   (`causalog`) exports what a model is written and run with,
   `./store` the store contract (readers, writers, positions, capabilities,
-  the draft event chain, filters as data, hashing, store errors) for store
-  packages and code that appends or reads directly, and `./memory` the
-  memory store;
+  what a store's layer provides, the draft event chain, filters as data,
+  hashing, store errors) for store packages and code that appends or reads
+  directly, `./memory` the memory store, and `./sync-ports` the ports a
+  store implements for sync and their errors; the sync protocol, client and
+  hub are `@causalog/sync`, and
   `@causalog/sqlite` and `@causalog/postgres` are the SQL
   stores. The `./internal` entry is the store packages' kit, not public API.
   Sync is rebuilt in 0.2, projections in 0.3.
