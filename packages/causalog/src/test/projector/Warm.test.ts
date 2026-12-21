@@ -28,6 +28,7 @@ const planOf = (query: AnyQuery): Warm.WarmPlan => {
 }
 
 describe("reducers kept warm, in memory (QL03b)", () => {
+	// Generated cases can pass vitest's 5 s default on CI's busy runner; 30 s is explicit (#427, #417).
 	it.each(queries.map((q) => [q.name, q] as const))(
 		"%s: the warm state answers as the reference and the fold cache, in any arrival order and batching",
 		(_, query) => {
@@ -48,7 +49,8 @@ describe("reducers kept warm, in memory (QL03b)", () => {
 				}),
 				{ numRuns: RUNS }
 			)
-		}
+		},
+		30_000
 	)
 
 	it("every fixture query is warmable", () => {

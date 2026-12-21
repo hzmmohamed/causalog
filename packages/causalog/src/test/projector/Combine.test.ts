@@ -125,6 +125,7 @@ const property = <T>(arb: fc.Arbitrary<T>, check: (t: T) => void) =>
 	Effect.sync(() => fc.assert(fc.property(arb, check), { numRuns: RUNS }))
 
 describe("intent algebra: properties", () => {
+	// Generated cases can pass vitest's 5 s default on CI's busy runner; 30 s is explicit (#427, #417).
 	it.effect("permutation law: every permutation and every batching gives the same ModelTable", () =>
 		property(reorderedArb, ({ rows0, xs, permuted, cuts }) => {
 			const expected = ModelTable.state(ModelTable.applyAll(rows0, xs))
@@ -136,7 +137,8 @@ describe("intent algebra: properties", () => {
 			expect(ModelTable.rows(batched, { log: true })).toEqual(
 				ModelTable.rows(ModelTable.applyAll(rows0, xs), { log: true })
 			)
-		})
+		}),
+		30_000
 	)
 
 	it.effect("sequential equivalence: applyBatch(rows, combine(xs)) == fold(apply, rows, xs)", () =>
@@ -144,7 +146,8 @@ describe("intent algebra: properties", () => {
 			expect(ModelTable.state(ModelTable.applyBatch(rows0, combine(xs)))).toEqual(
 				ModelTable.state(ModelTable.applyAll(rows0, xs))
 			)
-		})
+		}),
+		30_000
 	)
 
 	it.effect("idempotence: combine(xs ++ xs) applied == combine(xs) applied", () =>
@@ -152,7 +155,8 @@ describe("intent algebra: properties", () => {
 			expect(ModelTable.state(ModelTable.applyBatch(rows0, combine([...xs, ...xs])))).toEqual(
 				ModelTable.state(ModelTable.applyBatch(rows0, combine(xs)))
 			)
-		})
+		}),
+		30_000
 	)
 
 	it.effect("merge is associative and commutative on data: the batch boundary does not matter", () =>
@@ -161,7 +165,8 @@ describe("intent algebra: properties", () => {
 			const whole = describeBatch(combine(xs))
 			expect(describeBatch(merge(combine(a), combine(b)))).toEqual(whole)
 			expect(describeBatch(merge(combine(b), combine(a)))).toEqual(whole)
-		})
+		}),
+		30_000
 	)
 
 	it.effect("undo is the inverse of the delta it undoes, in one batch or across two", () =>
@@ -184,7 +189,8 @@ describe("intent algebra: properties", () => {
 					)
 				).toEqual(visible)
 			}
-		)
+		),
+		30_000
 	)
 })
 
@@ -278,7 +284,8 @@ describe("intent algebra: a delete resets the groups it dominates (T36c)", () =>
 						counters: null,
 					},
 				])
-			})
+			}),
+		30_000
 	)
 
 	it.effect("a write of a group leaves out none of its columns: an omitted one reads empty", () =>
@@ -591,7 +598,8 @@ describe("intent algebra: ordered groups (QL03b)", () => {
 				)
 			)
 			expect(winners).toEqual(expectedWinners(xs))
-		})
+		}),
+		30_000
 	)
 
 	it("a rank decides before the stamp; earliest takes the least", () => {

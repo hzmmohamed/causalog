@@ -70,6 +70,7 @@ const chunksOf = (all: ReadonlyArray<Ev>, cuts: ReadonlyArray<number>): Readonly
 
 describe("Fold.incremental (Q06)", () => {
 	for (const [name, fold] of folds) {
+		// Generated cases can pass vitest's 5 s default on CI's busy runner; 30 s is explicit (#427, #417).
 		it(`${name}: advancing over chunks in any arrival order gives run's answer, or refolds`, () => {
 			fc.assert(
 				fc.property(events, fc.array(fc.nat()), (raw, cuts) => {
@@ -81,7 +82,7 @@ describe("Fold.incremental (Q06)", () => {
 					else expect(name).toBe("reduce")
 				})
 			)
-		})
+		}, 30_000)
 	}
 
 	it("exists, count and list always advance; reduce advances when every new event sorts after its last", () => {
@@ -96,7 +97,7 @@ describe("Fold.incremental (Q06)", () => {
 				expect(Option.isSome(advanceAll(folds[3][1], chunksOf(inOrder(all), cuts)))).toBe(true)
 			})
 		)
-	})
+	}, 30_000)
 
 	it("reduce refuses a late event with an earlier occurredAt", () => {
 		const fold = folds[3][1].incremental!

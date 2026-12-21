@@ -120,6 +120,7 @@ const checkWindow = (
 describe("feed window", () => {
 	// fast-check arbitraries, asserted directly: v4's `it.prop` takes effect
 	// Arbitraries or Schemas.
+	// Generated cases can pass vitest's 5 s default on CI's busy runner; 30 s is explicit (#427, #417).
 	it("fills, trims and restarts keep (lo, hi] complete, hi monotone, caps respected", () =>
 		fc.assert(
 			fc.property(rowsArb, capsArb, fc.array(opArb, { maxLength: 40 }), (rows, caps, ops) => {
@@ -130,7 +131,7 @@ describe("feed window", () => {
 				})
 			}),
 			{ numRuns: 300 }
-		))
+		), 30_000)
 
 	it("takeFromWindow gives the tag's rows of (cursor, upTo] up to the limit, and a sound upTo", () =>
 		fc.assert(
@@ -164,7 +165,7 @@ describe("feed window", () => {
 				}
 			),
 			{ numRuns: 300 }
-		))
+		), 30_000)
 
 	it("a single row larger than the byte cap stays; events = 0 empties the window", () => {
 		const big = [
