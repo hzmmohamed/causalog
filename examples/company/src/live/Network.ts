@@ -145,9 +145,9 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 				)
 			).pipe(Effect.orDie)) as Context.Context<any>
 		}
-		const on = <A>(id: DeviceId, effect: Effect.Effect<A, any, any>) =>
-			effect.pipe(Effect.provide(contexts[id])) as Effect.Effect<A, never>
-		const onHub = <A>(effect: Effect.Effect<A, any, any>) => effect.pipe(Effect.provide(hub)) as Effect.Effect<A, never>
+		const on = <A, E>(id: DeviceId, effect: Effect.Effect<A, E, any>) =>
+			effect.pipe(Effect.provide(contexts[id])) as Effect.Effect<A, E>
+		const onHub = <A, E>(effect: Effect.Effect<A, E, any>) => effect.pipe(Effect.provide(hub)) as Effect.Effect<A, E>
 
 		/** Which device authored each event, learned as the commands run. */
 		const authored = new Map<string, DeviceId>()
@@ -215,8 +215,8 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 			} satisfies NetworkState
 		})
 
-		const state = yield* SubscriptionRef.make<NetworkState>(yield* snapshot)
-		const refresh = Effect.flatMap(snapshot, (next) => SubscriptionRef.set(state, next))
+		const state = yield* SubscriptionRef.make<NetworkState>(yield* Effect.orDie(snapshot))
+		const refresh = Effect.flatMap(Effect.orDie(snapshot), (next) => SubscriptionRef.set(state, next))
 
 		const lock = Semaphore.makeUnsafe(1)
 
@@ -249,7 +249,8 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 				})
 			)
 
-		const syncOnce = (device: DeviceId) =>
+		/** One sync; a failure of the link or the store is logged and leaves the device as it was. */
+		const syncOnce = (device: DeviceId): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				const drained = yield* on(
 					device,
@@ -267,7 +268,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 					if (Result.isSuccess(pulled)) meta[device].lastReachedHub = yield* now
 				}
 				yield* refresh
-			})
+			}).pipe(Effect.catchCause((cause) => Effect.logDebug(`sync of ${device} failed`, cause)))
 		const sync: Network["sync"] = (device) => lock.withPermits(1)(syncOnce(device))
 
 		const setOnline: Network["setOnline"] = (device, online) =>
@@ -281,7 +282,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 				? yield* Effect.forkIn(
 						Effect.forever(
 							Effect.sleep(tickMs).pipe(
-								Effect.andThen(Effect.forEach(deviceIds.filter((id) => meta[id].online), sync, { discard: true }))
+								Effect.andThen(Effect.suspend(() => Effect.forEach(deviceIds.filter((id) => meta[id].online), sync, { discard: true })))
 							)
 						),
 						yield* Effect.scope

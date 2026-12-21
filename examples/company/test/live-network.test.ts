@@ -1,6 +1,6 @@
 // The live demo's network: a dispatcher console and two courier phones, each its own store, syncing through an
 // in-page hub with the real sync path.
-import { Effect, Logger, SubscriptionRef } from "effect"
+import { Effect, Fiber, Logger, Stream, SubscriptionRef } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { AssignPackage, Company, ScanPackage } from "../src/Company.ts"
@@ -207,6 +207,65 @@ describe("the live demo's network", () => {
 					expect(s.devices.amira.waiting).toBe(0)
 				}),
 			{ tickMs: 0, wrap: { amira: refusing } }
+		)
+	})
+
+	it("does not sync an offline device in the background", async () => {
+		let calls = 0
+		const counting = (port: HubService): HubService => ({
+			...port,
+			submit: (chains) => Effect.suspend(() => (calls++, port.submit(chains))),
+			fetchEvent: (id) => Effect.suspend(() => (calls++, port.fetchEvent(id))),
+			fetchByFilter: (seeds, limit, cursor) => Effect.suspend(() => (calls++, port.fetchByFilter(seeds, limit, cursor))),
+		})
+		await withNetwork(
+			(network) =>
+				Effect.gen(function* () {
+					yield* seed(network)
+					const k = yield* seeded(network)
+					yield* network.setOnline("amira", false)
+					yield* scan(network, "amira", k.assignment("0042"), k.shift("Amira"), "Nasr City")
+					yield* network.setOnline("dispatcher", false)
+					yield* network.setOnline("omar", false)
+					calls = 0
+					// Every sync, even a failed one, publishes the state: a network of offline devices makes none.
+					let published = 0
+					const watcher = yield* Effect.forkChild(
+						Stream.runForEach(SubscriptionRef.changes(network.state), () => Effect.sync(() => void published++))
+					)
+					yield* Effect.sleep("300 millis")
+					yield* Fiber.interrupt(watcher)
+					expect(calls).toBe(0)
+					expect(published).toBe(1)
+					expect((yield* state(network)).devices.amira.waiting).toBe(1)
+				}),
+			{ tickMs: 20, wrap: { amira: counting } }
+		)
+	})
+
+	it("keeps syncing the other devices after one sync fails", async () => {
+		let dieNext = false
+		const dying = (port: HubService): HubService => ({
+			...port,
+			submit: (chains) => (dieNext ? ((dieNext = false), Effect.die("link broke")) : port.submit(chains)),
+		})
+		await withNetwork(
+			(network) =>
+				Effect.gen(function* () {
+					yield* seed(network)
+					const k = yield* seeded(network)
+					dieNext = true
+					yield* scan(network, "amira", k.assignment("0042"), k.shift("Amira"), "Nasr City")
+					yield* Effect.sleep("100 millis")
+					expect(dieNext).toBe(false)
+					yield* scan(network, "omar", k.assignment("0044"), k.shift("Omar"), "Maadi")
+					yield* Effect.sleep("300 millis")
+					const s = yield* state(network)
+					expect(s.devices.omar.waiting).toBe(0)
+					expect(s.devices.amira.waiting).toBe(0)
+					expect(tags(s.hub.events, "PackageScanned")).toHaveLength(4)
+				}),
+			{ tickMs: 20, wrap: { amira: dying } }
 		)
 	})
 })
