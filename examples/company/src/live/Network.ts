@@ -312,17 +312,20 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 		const sync: Network["sync"] = (device) => lock.withPermits(1)(syncOnce(device))
 
 		const setOnline: Network["setOnline"] = (device, online) =>
-			Effect.suspend(() => {
-				meta[device].online = online
-				return refresh
-			})
+			// Under the lock, so a sync already in flight finishes first: once this returns, an offline device is never synced.
+			lock.withPermits(1)(
+				Effect.suspend(() => {
+					meta[device].online = online
+					return refresh
+				})
+			)
 
 		const ticker =
 			tickMs > 0
 				? yield* Effect.forkIn(
 						Effect.forever(
 							Effect.sleep(tickMs).pipe(
-								Effect.andThen(Effect.suspend(() => Effect.forEach(deviceIds.filter((id) => meta[id].online), sync, { discard: true })))
+								Effect.andThen(Effect.suspend(() => Effect.forEach(deviceIds, (id) => lock.withPermits(1)(Effect.suspend(() => (meta[id].online ? syncOnce(id) : Effect.void))), { discard: true })))
 							)
 						),
 						yield* Effect.scope
