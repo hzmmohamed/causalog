@@ -287,7 +287,7 @@ export class ProjectorBuilder<
 		return this.with<Tags, R, HasId, HasName, true>({ freshness })
 	}
 
-	/** Events per batch (default `PROJECTOR_BATCH_SIZE`, else 1,000). */
+	/** Events per batch, and per read while catching up (default 1,000). */
 	batchSize(batchSize: number): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		return this.with({ batchSize })
 	}

@@ -15,8 +15,8 @@
  * beside the tier but apart from it: the tier is the promise to every
  * reader, `waited` lets a read API block a writer's read on the schema.
  * It defaults to INTERACTIVE only (no NEAR schema blocks a writer's read);
- * `Freshness.notWaited` takes an INTERACTIVE projector
- * fed mostly by field data out of the waited set. It is a read-side property:
+ * `Freshness.of(requirement, { waited: false })` takes an INTERACTIVE
+ * projector fed mostly by field data out of the waited set. It is a read-side property:
  * not in `FreshnessRecord`, so it changes no setup hash and replays nothing.
  *
  * Not exported by any published entry point (DR-15): kept compiled and
@@ -95,7 +95,10 @@ export const Freshness = {
 	/**
 	 * An explicit budget. The tier word, linger and batch follow from it (the
 	 * linger at most a tenth of the requirement, never above the tier's);
-	 * `linger`, `maxBatch`, `priority` and `waited` may be overridden.
+	 * `linger`, `maxBatch`, `priority` and `waited` may be overridden. The
+	 * one constructor: `waited: false` keeps a writer's read from waiting on
+	 * an INTERACTIVE projector whose tags are field data no dashboard act
+	 * writes (its readers are re-read at its horizon instead).
 	 */
 	of: (
 		requirement: Duration.Input,
@@ -120,13 +123,6 @@ export const Freshness = {
 			waited: overrides.waited ?? base.waited,
 		}
 	},
-
-	/**
-	 * The same requirement, never waited on by a writer's read: an INTERACTIVE
-	 * projector whose tags are field data no dashboard act writes (interactive
-	 * scope audit §8 step 3). Its readers are re-read at its horizon instead.
-	 */
-	notWaited: (freshness: Freshness): Freshness => ({ ...freshness, waited: false }),
 } as const
 
 /**

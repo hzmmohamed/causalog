@@ -14,6 +14,7 @@ import { readSetupRecord } from "../ProjectorSetup.js"
 import type { SetupRecord } from "../ProjectorSetup.js"
 import type { ProjectorDeclaration } from "./Declaration.js"
 import * as Diff from "./Diff.js"
+import { lockId } from "./ProjectionLocks.js"
 import type { BuiltRuntimeProjector, RuntimePhase } from "./Runtime.js"
 import { dryRun } from "./Setup.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
@@ -181,7 +182,7 @@ export const leaseView = (
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
 		const [holder] = yield* sql<{ pid: number; since: string; application_name: string | null }>`
-			WITH k AS (SELECT hashtextextended(${leaseKey}, 0) AS key)
+			WITH k AS (SELECT ${lockId(sql, leaseKey)} AS key)
 			SELECT l.pid, a.backend_start::text AS since, a.application_name
 			FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid, k
 			WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1

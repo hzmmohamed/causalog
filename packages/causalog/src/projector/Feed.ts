@@ -31,6 +31,7 @@
 import { Sequenced } from "../StoreCapabilities.js"
 import {
 	Clock,
+	Config,
 	Context,
 	Duration,
 	Effect,
@@ -40,6 +41,7 @@ import {
 	Option,
 	Predicate,
 	Ref,
+	Schema as S,
 	Stream,
 	SubscriptionRef,
 } from "effect"
@@ -47,22 +49,17 @@ import * as Arr from "effect/Array"
 
 import type { Scope } from "effect"
 
-import { or } from "../Filter.js"
+import type { ConfigError } from "effect/Config"
+import { SourceError } from "effect/ConfigProvider"
 import { EventStoreReader } from "../EventStore.js"
+import type { UndecodableEvent } from "../EventStore.js"
 import { PersistedStorageError } from "../StoreErrors.js"
-import type {
-	UndecodableEvent,
-} from "../EventStore.js"
-import type {
-	RangeItem,
-	RangeRead,
-	RangeReadOptions,
-} from "../StoreCapabilities.js"
-import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import { ownPositions, sequenceRange, sequenceOf } from "../Position.js"
+import type { RangeItem } from "../StoreCapabilities.js"
+import { sequenceOf } from "../Position.js"
 import { toRecord } from "./Freshness.js"
 import type { Freshness, Priority, Tier } from "./Freshness.js"
 import type { AnyEvent } from "./Lookup.js"
+import { readRangeOf } from "./ReadRange.js"
 import * as TieredSemaphore from "./TieredSemaphore.js"
 
 // ============================================================================
@@ -110,7 +107,7 @@ const sumBytes = (entries: ReadonlyArray<Entry>) => Arr.reduce(entries, 0, (n, e
 export const trim = (w: WindowState, caps: WindowCaps): WindowState => {
 	const n = w.entries.length
 	const byCount = Math.max(0, n - Math.max(0, caps.events))
-	// A tight index walk on every fill (the window is up to FEED_WINDOW_EVENTS
+	// A tight index walk on every fill (the window is up to `windowEvents`
 	// long): no prefix-sum array, stops at the first entry that may stay.
 	let drop = byCount
 	let bytes = w.bytes - sumBytes(w.entries.slice(0, byCount))
@@ -199,24 +196,24 @@ export const takeFromWindow = (
 // ============================================================================
 
 export interface FeedConfig {
-	/** Window cap in events (`FEED_WINDOW_EVENTS`, default 5,000); 0 = every take reads the database. */
+	/** Window cap in events (default 5,000); 0 = every take reads the database. */
 	readonly windowEvents: number
-	/** Window cap in estimated bytes (`FEED_WINDOW_BYTES`, default 64 MB). */
+	/** Window cap in estimated bytes (default 64 MB). */
 	readonly windowBytes: number
-	/** Estimated in-memory size per stored byte (`FEED_BYTES_FACTOR`, default 3). */
+	/** Estimated in-memory size per stored byte (default 3). */
 	readonly bytesFactor: number
 	/**
 	 * Estimated in-memory size of a decoded event beyond its stored bytes
-	 * (`FEED_EVENT_OVERHEAD_BYTES`): the node, its ghost backlinks, its dates.
+	 * (default 2 kB): the node, its ghost backlinks, its dates.
 	 * Measured (Feed.pg.test.ts, the benchmark): a decoded event costs 2–5 kB
 	 * of heap against ~100 B of stored JSON, so the cost is mostly this.
 	 */
 	readonly eventOverheadBytes: number
-	/** Consumers reading the database at once, in all (`FEED_CATCHUP_CONCURRENCY`, default 4). */
+	/** Consumers reading the database at once, in all (default 4). */
 	readonly catchUpConcurrency: number
 	/**
-	 * Of those, reserved per priority (`FEED_CATCHUP_RESERVED`, default
-	 * `[1, 1, 0]`, freshness SLA D5): the rest is shared. A replaying
+	 * Of those, reserved per priority (default `[1, 1, 0]`, freshness SLA
+	 * D5): the rest is shared. A replaying
 	 * ANALYTIC projector never blocks an INTERACTIVE lane's catch-up.
 	 */
 	readonly catchUpReserved: readonly [number, number, number]
@@ -247,7 +244,7 @@ export const defaultConfig: FeedConfig = {
 /**
  * What a consumer runs with: its projector's freshness requirement
  * (`Freshness.ts`), overridden by the runner's registration (old builders,
- * `FEED_CONSUMER_SETTINGS`) where it gives one. Without a requirement: the
+ * `FeedOptions.settingsFor`) where it gives one. Without a requirement: the
  * feed's behaviour before tiers (no linger, the projector's batch size,
  * the lowest priority, 60 s).
  */
@@ -294,13 +291,13 @@ export const metrics = {
 	}),
 	windowBytes: Metric.gauge("projector_feed_window_bytes", {
 		description:
-			"Estimated bytes in the shared feed window (FEED_EVENT_OVERHEAD_BYTES + stored size × FEED_BYTES_FACTOR per event)",
+			"Estimated bytes in the shared feed window (eventOverheadBytes + stored size × bytesFactor per event)",
 	}),
 	capacityEvents: Metric.gauge("projector_feed_window_capacity_events", {
-		description: "FEED_WINDOW_EVENTS",
+		description: "The feed window's cap in events (windowEvents)",
 	}),
 	capacityBytes: Metric.gauge("projector_feed_window_capacity_bytes", {
-		description: "FEED_WINDOW_BYTES",
+		description: "The feed window's cap in estimated bytes (windowBytes)",
 	}),
 	fillDuration: Metric.histogram("projector_feed_fill_duration_seconds", {
 		boundaries: Metric.exponentialBoundaries({ start: 0.001, factor: 2, count: 14 }),
@@ -426,56 +423,6 @@ export class EventFeed extends Context.Service<
 	}
 >()("causalog/EventFeed") {}
 
-/** `readRange` from `query`, for stores without one (memory: tests). */
-const readRangeVia =
-	(store: Context.Service.Shape<typeof EventStoreReader>) =>
-	(options: RangeReadOptions): Effect.Effect<RangeRead, PersistedStorageError> =>
-		Effect.gen(function* () {
-			const tags = options.tags ?? Object.keys(store.registry.events)
-			const filters = Arr.map(tags, (tag) =>
-				makeLineageEventFilter(store.registry, tag, { lineage: {} })
-			)
-			const undecodable = yield* Ref.make<ReadonlyArray<UndecodableEvent>>([])
-			const events = yield* store
-				.query(or(...filters), {
-					...sequenceRange({ after: options.after, upTo: options.upTo }),
-					onUndecodable: (u) => Ref.update(undecodable, Arr.append(u)),
-				})
-				.pipe(ownPositions, Effect.flatMap(Stream.runCollect))
-			const all = Arr.sort(
-				[
-					...Arr.map(
-						Arr.fromIterable(events),
-						(e): RangeItem => ({
-							item: e as AnyEvent,
-							storedBytes: JSON.stringify(e.payload ?? null).length + 128,
-						})
-					),
-					...Arr.map(
-						yield* Ref.get(undecodable),
-						(u): RangeItem => ({ item: u, storedBytes: 128 })
-					),
-				],
-				(a: RangeItem, b: RangeItem) =>
-					sequenceOf(a.item) < sequenceOf(b.item)
-						? -1
-						: sequenceOf(a.item) > sequenceOf(b.item)
-							? 1
-							: 0
-			)
-			const items = Arr.take(all, options.limit)
-			return {
-				items,
-				complete:
-					all.length > options.limit
-						? Option.match(Arr.last(items), {
-								onNone: () => options.upTo,
-								onSome: (last) => sequenceOf(last.item),
-							})
-						: options.upTo,
-			}
-		})
-
 export interface FeedOptions extends Partial<FeedConfig> {
 	/**
 	 * Where the window starts: the lowest checkpoint of the process's projectors,
@@ -483,7 +430,7 @@ export interface FeedOptions extends Partial<FeedConfig> {
 	 * within `windowEvents` of the frontier; else the window starts at the frontier.
 	 */
 	readonly startAt?: Effect.Effect<Option.Option<number>>
-	/** The runner's per-consumer overrides by projector id (old builders' requirement, env). */
+	/** The runner's per-consumer overrides by projector id (the old builders' requirement). */
 	readonly settingsFor?: (consumer: string) => Partial<ConsumerSettings>
 }
 
@@ -510,7 +457,7 @@ export const make = (
 		const caps: WindowCaps = { events: config.windowEvents, bytes: config.windowBytes }
 		const store = yield* EventStoreReader
 		const sequenced = yield* Sequenced
-		const readRange = sequenced.readRange ?? readRangeVia(store)
+		const readRange = readRangeOf(store, sequenced)
 		const frontierNow = sequenced.head.current
 
 		const frontier0 = yield* frontierNow
@@ -746,3 +693,64 @@ export const layer = (
 	options: FeedOptions = {}
 ): Layer.Layer<EventFeed, PersistedStorageError, EventStoreReader | Sequenced> =>
 	Layer.effect(EventFeed, make(options))
+
+/**
+ * `catchUpReserved`, three integers (per priority: interactive, near,
+ * analytic), absent when the key is. A value under the key that is not
+ * three integers fails, as a bad value of any other option does: a string
+ * (`"1,0,0"`, `"[1,0,0]"`) or a list of another length.
+ */
+const catchUpReserved: Config.Config<Option.Option<readonly [number, number, number]>> = Config.all({
+	triple: Config.option(Config.schema(S.Tuple([S.Int, S.Int, S.Int]), "catchUpReserved")),
+	text: Config.option(Config.String("catchUpReserved")),
+}).pipe(
+	Config.flatMap(({ triple, text }) =>
+		Option.isNone(triple) && Option.isSome(text)
+			? Config.fail(
+					new SourceError({
+						message: `catchUpReserved: expected three integers (a list, or keys 0, 1 and 2), got the text ${JSON.stringify(text.value)}`,
+					})
+				)
+			: Config.succeed(triple)
+	)
+)
+
+/**
+ * The feed's options as Effect `Config` reads them, under `feed`, keyed by
+ * their names (`feed.windowEvents`, `feed.fillBatch`, …); an option absent
+ * there takes its default, and a value of the wrong shape fails with a
+ * `ConfigError`. A host maps its own environment onto these keys through its
+ * `ConfigProvider`; the feed reads no variable itself.
+ */
+export const config: Config.Config<FeedOptions> = Config.all({
+	windowEvents: Config.option(Config.Int("windowEvents")),
+	windowBytes: Config.option(Config.Int("windowBytes")),
+	bytesFactor: Config.option(Config.Finite("bytesFactor")),
+	eventOverheadBytes: Config.option(Config.Int("eventOverheadBytes")),
+	catchUpConcurrency: Config.option(Config.Int("catchUpConcurrency")),
+	catchUpReserved,
+	fillBatch: Config.option(Config.Int("fillBatch")),
+	pollInterval: Config.option(Config.Duration("pollInterval")),
+	stallWarnAfter: Config.option(Config.Duration("stallWarnAfter")),
+}).pipe(
+	Config.map((read) =>
+		Object.fromEntries(
+			Arr.flatMap(Object.entries(read), ([name, value]: [string, Option.Option<unknown>]) =>
+				Option.isSome(value) ? [[name, value.value] as const] : []
+			)
+		) as FeedOptions
+	),
+	Config.nested("feed")
+)
+
+/** The process's feed, its options read from `Config` ({@link config}): the optional reader beside {@link layer}. */
+export const layerConfig: Layer.Layer<
+	EventFeed,
+	ConfigError | PersistedStorageError,
+	EventStoreReader | Sequenced
+> = Layer.effect(
+	EventFeed,
+	Effect.gen(function* () {
+		return yield* make(yield* config)
+	})
+)

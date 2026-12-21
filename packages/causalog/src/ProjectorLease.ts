@@ -11,6 +11,7 @@ import type * as SqlError from "effect/sql/SqlError"
 import type { Context } from "effect"
 
 import { LeaseSession } from "./LeaseSession.js"
+import { SESSION_UNLOCK, TRY_SESSION_LOCK } from "./projector/ProjectionLocks.js"
 
 /**
  * The projector no longer owns its lease: the lock session died, the heartbeat
@@ -147,7 +148,7 @@ const withOwnLeaseConnection = <A, E, R>(
 				        set_config('tcp_keepalives_count', '3', false)`
 			)
 
-			const unlock = query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [leaseKey]).pipe(
+			const unlock = query(SESSION_UNLOCK, [leaseKey]).pipe(
 				Effect.timeout("5 seconds"),
 				Effect.ignore
 			)
@@ -157,7 +158,7 @@ const withOwnLeaseConnection = <A, E, R>(
 			// Only the query is masked: the sleep between attempts stays
 			// interruptible so a standby shuts down promptly.
 			const tryAcquire = Effect.uninterruptible(
-				query(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired`, [leaseKey]).pipe(
+				query(TRY_SESSION_LOCK, [leaseKey]).pipe(
 					Effect.map((rows) => rows[0]?.acquired === true),
 					Effect.tap((acquired) => (acquired ? Effect.addFinalizer(() => unlock) : Effect.void))
 				)

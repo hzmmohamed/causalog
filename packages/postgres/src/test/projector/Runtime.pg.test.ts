@@ -651,7 +651,7 @@ describePg("runtime: Postgres", () => {
 			}).pipe(Effect.provide(ProjectorTesting.layer))
 	)
 
-	it.live.fails(
+	it.live(
 		"#199: a subscription that fails ends the projector's run with that error",
 		() =>
 			Effect.gen(function* () {
@@ -665,7 +665,6 @@ describePg("runtime: Postgres", () => {
 							const ids = yield* h.withStore(append(Arr.map(Arr.range(1, stored), define)))
 							const lastDelivered = yield* h.withStore(seqOf(ids[delivered - 1]!))
 							const reader = yield* h.withStore(Effect.service(EventStoreReader))
-							// @ts-expect-error #199: not built yet
 							const run = h.projector.run as Effect.Effect<unknown, unknown, EventStoreReader | Sequenced | SqlClient.SqlClient>
 							// No EventFeed in context: the projector's own subscription, broken after `delivered` events.
 							const exit = yield* run.pipe(
@@ -690,7 +689,7 @@ describePg("runtime: Postgres", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#199: the batch size is the spec's or the default, never the environment's",
 		() =>
 			withEnv(
@@ -734,7 +733,7 @@ describePg("runtime: Postgres", () => {
 		30_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#199: catching up reads the backlog in batches",
 		() =>
 			Effect.gen(function* () {
@@ -769,7 +768,7 @@ describePg("runtime: Postgres", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#199: a built projector runs, steps and reports its status",
 		() =>
 			Effect.gen(function* () {
@@ -780,7 +779,6 @@ describePg("runtime: Postgres", () => {
 						const ids = yield* h.withStore(append(Arr.map(Arr.range(1, 8), define)))
 						const head = yield* h.withStore(headOf)
 						yield* h.withStore(h.projector.catchUp.setup)
-						// @ts-expect-error #199: not built yet
 						const step = h.projector.step as typeof h.projector.catchUp.step
 						const first = yield* h.withStore(step({ to: head, maxEvents: 3 }))
 						expect(first).toMatchObject({ _tag: "Advanced", to: yield* h.withStore(seqOf(ids[2]!)), applied: 3 })
@@ -794,7 +792,6 @@ describePg("runtime: Postgres", () => {
 					Effect.gen(function* () {
 						yield* h.withStore(append(Arr.map(Arr.range(1, 8), define)))
 						const head = yield* h.withStore(headOf)
-						// @ts-expect-error #199: not built yet
 						const run = h.projector.run as Effect.Effect<unknown, unknown, EventStoreReader | Sequenced | SqlClient.SqlClient>
 						const reached = yield* h.projector.checkpointStream.pipe(
 							Stream.filter((cp) => cp !== null && cp >= head),

@@ -49,6 +49,7 @@ import * as Registry from "../../../../causalog/src/Registry.js"
 import { Postgres } from "../../index.js"
 import * as LeaseSession from "../../../../causalog/src/LeaseSession.js"
 import { readCheckpoint } from "../../../../causalog/src/projector/Checkpoint.js"
+import * as BatchPermits from "../../../../causalog/src/projector/BatchPermits.js"
 import * as Consumer from "../../../../causalog/src/projector/Consumer.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
@@ -295,7 +296,7 @@ const runtimeLayer =
 	path === "feed"
 		? Layer.mergeAll(
 				Feed.layer({}),
-				Consumer.batchPermitsLayer(8, batchReserved),
+				BatchPermits.layer(8, batchReserved),
 				LeaseSession.layer().pipe(Layer.provide(targetLayer))
 			).pipe(Layer.provideMerge(Layer.merge(storeLayer, targetLayer)))
 		: Layer.merge(storeLayer, targetLayer)

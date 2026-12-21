@@ -98,24 +98,26 @@ describe("freshness", () => {
 		expect(hashOf(Freshness.NEAR)).not.toBe(hashOf(Freshness.INTERACTIVE))
 		expect(hashOf(Freshness.NEAR)).not.toBe(hashOf())
 		// `waited` is read-side only: taking a projector out of the waited set replays nothing.
-		expect(hashOf(Freshness.notWaited(Freshness.INTERACTIVE))).toBe(hashOf(Freshness.INTERACTIVE))
+		expect(hashOf(Freshness.of(Freshness.INTERACTIVE.requirement, { waited: false }))).toBe(
+			hashOf(Freshness.INTERACTIVE)
+		)
 	})
 
-	it("waited defaults to INTERACTIVE only; notWaited and of's override take it out or in", () => {
+	it("waited defaults to INTERACTIVE only; of's override takes it out or in", () => {
 		expect(
 			[Freshness.INTERACTIVE, Freshness.NEAR, Freshness.ANALYTIC].map((f) => f.waited)
 		).toEqual([true, false, false])
 		expect(Freshness.of("500 millis").waited).toBe(true)
 		expect(Freshness.of("10 seconds").waited).toBe(false)
 		expect(Freshness.of("5 seconds", { waited: true }).waited).toBe(true)
-		expect(Freshness.notWaited(Freshness.INTERACTIVE)).toMatchObject({
+		expect(Freshness.of(Freshness.INTERACTIVE.requirement, { waited: false })).toMatchObject({
 			tier: "INTERACTIVE",
 			waited: false,
 		})
 		expect(fromRecord(toRecord(Freshness.INTERACTIVE)).waited).toBe(true)
 	})
 
-	it.fails("#199: Freshness.of is the one constructor, and waited is one of its options", () => {
+	it("#199: Freshness.of is the one constructor, and waited is one of its options", () => {
 		const declaration = Declaration.declare([])
 		const hashOf = (freshness: Freshness) =>
 			Effect.runSync(

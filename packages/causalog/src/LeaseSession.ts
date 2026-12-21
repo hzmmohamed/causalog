@@ -25,6 +25,8 @@ import {
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 
+import { lockIdOf, SESSION_UNLOCK, TRY_SESSION_LOCK } from "./projector/ProjectionLocks.js"
+
 export interface LeaseSessionOptions {
 	/** How often the session proves its keys are still granted. Default 10s. */
 	readonly heartbeatInterval?: Duration.Input
@@ -138,7 +140,7 @@ export const make = (
 						SELECT 1 FROM pg_locks l
 						WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted
 						  AND l.objsubid = 1
-						  AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended(k, 0)
+						  AND ((l.classid::bigint << 32) | l.objid::bigint) = ${lockIdOf("k")}
 					 )`,
 					[keys]
 				)
@@ -230,7 +232,7 @@ export const make = (
 				if (HashMap.has(yield* Ref.get(gen.holders), key)) return Option.none<LeaseHandle>()
 				const lost = yield* Deferred.make<string>()
 				const rows = yield* gen
-					.query(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired`, [key])
+					.query(TRY_SESSION_LOCK, [key])
 					.pipe(Effect.tapError((e) => end(gen, `acquire failed: ${e.message}`)))
 				if (rows[0]?.["acquired"] !== true) return Option.none<LeaseHandle>()
 				yield* Ref.update(gen.holders, HashMap.set(key, lost))
@@ -245,7 +247,7 @@ export const make = (
 					)
 					if (!mine) return
 					yield* Effect.interruptible(
-						gen.query(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key])
+						gen.query(SESSION_UNLOCK, [key])
 					).pipe(Effect.timeout("5 seconds"), Effect.ignore)
 					yield* publishKeys
 				})

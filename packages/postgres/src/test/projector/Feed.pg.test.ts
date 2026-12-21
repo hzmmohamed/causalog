@@ -47,7 +47,7 @@ import { Postgres } from "../../index.js"
 import * as LeaseSession from "../../../../causalog/src/LeaseSession.js"
 import { FreeRelationalProjector, RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { readCheckpoint } from "../../../../causalog/src/projector/Checkpoint.js"
-import * as Consumer from "../../../../causalog/src/projector/Consumer.js"
+import * as BatchPermits from "../../../../causalog/src/projector/BatchPermits.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
 import * as Feed from "../../../../causalog/src/projector/Feed.js"
@@ -350,7 +350,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(feedLayer({ windowEvents: 500, fillBatch: 200, catchUpConcurrency: 2 })),
-				Effect.provide(Consumer.batchPermitsLayer(4))
+				Effect.provide(BatchPermits.layer(4))
 			),
 		180_000
 	)
@@ -387,7 +387,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(feedLayer({ windowEvents: 5_000 })),
-				Effect.provide(Consumer.batchPermitsLayer(4))
+				Effect.provide(BatchPermits.layer(4))
 			),
 		180_000
 	)
@@ -603,7 +603,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(feedLayer({ windowEvents: 300 })),
-				Effect.provide(Consumer.batchPermitsLayer(2))
+				Effect.provide(BatchPermits.layer(2))
 			),
 		120_000
 	)
@@ -699,7 +699,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(feedLayer({})),
-				Effect.provide(Consumer.batchPermitsLayer(8))
+				Effect.provide(BatchPermits.layer(8))
 			),
 		120_000
 	)
@@ -790,7 +790,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(feedLayer({})),
-				Effect.provide(Consumer.batchPermitsLayer(8))
+				Effect.provide(BatchPermits.layer(8))
 			),
 		180_000
 	)

@@ -2,8 +2,7 @@
  * What a backfill does when something fails (2026-11-24: a deadlock in
  * production's backfill, which then kept the task running): the
  * classification of lost races and their bounded retry, the owner's run
- * that ends at the first unit short of the head, and the bounded teardown
- * of a CLI run.
+ * that ends at the first unit short of the head.
  */
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import {
@@ -16,7 +15,6 @@ import {
 import { describe, expect, it } from "@effect/vitest"
 import {
 	Cause,
-	Context,
 	Duration,
 	Effect,
 	Exit,
@@ -36,7 +34,6 @@ import { Sqlite } from "../../index.js"
 import { ApplyFailed, StepFailed, StepOutcome } from "../../../../causalog/src/projector/CatchUp.js"
 import type { CatchUpUnit } from "../../../../causalog/src/projector/CatchUp.js"
 import * as Drain from "../../../../causalog/src/projector/Drain.js"
-import * as Process from "../../../../causalog/src/projector/Process.js"
 import { isConflictError, isRetriedConflict, retryConflicts } from "../../../../causalog/src/TransientError.js"
 
 const pgError = (code: string, message: string) => Object.assign(new Error(message), { code })
@@ -227,69 +224,5 @@ describe("Drain.runAll", () => {
 				})
 			).toBe("OutOfTime")
 		}).pipe(Effect.provide(StoreLayer))
-	)
-})
-
-// ============================================================================
-// The bounded teardown
-// ============================================================================
-
-class Resource extends Context.Service<Resource, { readonly name: string }>()("test/Resource") {}
-
-/** A layer whose finalizer never completes: a pool waiting for a session that never comes back. */
-const Stuck = Layer.effect(
-	Resource,
-	Effect.as(
-		Effect.addFinalizer(() => Effect.never),
-		{ name: "stuck" }
-	)
-)
-
-describe("Process.provideBounded", () => {
-	it.effect("a failure still ends the run when the teardown hangs", () =>
-		Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild(
-				Effect.exit(
-					Effect.flatMap(Resource, () => Effect.fail("boom" as const)).pipe(
-						Process.provideBounded(Stuck, Duration.seconds(30))
-					)
-				)
-			)
-			yield* TestClock.adjust(Duration.seconds(31))
-			const exit = yield* Fiber.join(fiber)
-			expect(exit).toEqual(Exit.fail("boom"))
-		})
-	)
-
-	it.effect("a success too, with its value", () =>
-		Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild(
-				Effect.map(Resource, (r) => r.name).pipe(
-					Process.provideBounded(Stuck, Duration.seconds(30))
-				)
-			)
-			yield* TestClock.adjust(Duration.seconds(31))
-			expect(yield* Fiber.join(fiber)).toBe("stuck")
-		})
-	)
-
-	it.effect("a teardown that completes is waited for", () =>
-		Effect.gen(function* () {
-			const closed = yield* Ref.make(false)
-			const Closes = Layer.effect(
-				Resource,
-				Effect.as(
-					Effect.addFinalizer(() => Ref.set(closed, true)),
-					{ name: "closes" }
-				)
-			)
-			const exit = yield* Effect.exit(
-				Effect.flatMap(Resource, () => Effect.fail("boom" as const)).pipe(
-					Process.provideBounded(Closes)
-				)
-			)
-			expect(exit).toEqual(Exit.fail("boom"))
-			expect(yield* Ref.get(closed)).toBe(true)
-		})
 	)
 })

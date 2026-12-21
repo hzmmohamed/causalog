@@ -9,6 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { Duration, Effect, Option } from "effect"
 
 import { hashDdl } from "./internal/DdlHash.js"
+import { transactionLock } from "./projector/ProjectionLocks.js"
 import { quoteIdent } from "./projector/SqlText.js"
 import type * as SqlError from "effect/sql/SqlError"
 
@@ -111,7 +112,7 @@ const readStoredSetupHash = (schema: string, projectorId: string) =>
 export const lockForSetup = (lockTimeout: Duration.Input = DEFAULT_LOCK_TIMEOUT) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
 		Effect.gen(function* () {
-			yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${SETUP_LOCK_KEY}, 0))`
+			yield* transactionLock(SETUP_LOCK_KEY)
 			// After the advisory lock: waiting for another setup is fine, waiting
 			// on a table lock behind readers is not.
 			const ms = Math.max(1, Math.round(Duration.toMillis(lockTimeout)))
@@ -297,7 +298,7 @@ export const runGatedSetup = <E, R>(
 			if (replay) {
 				const leaseKey = Option.flatMapNullishOr(replayOf, (r) => r.leaseKey)
 				if (Option.isSome(leaseKey)) {
-					yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${leaseKey.value}, 0))`
+					yield* transactionLock(leaseKey.value)
 				}
 				const tables = Option.match(replayOf, { onNone: () => [], onSome: (r) => r.tables })
 				if (tables.length > 0) {

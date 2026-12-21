@@ -7,7 +7,7 @@
  * backfill will (§8).
  *
  * In one `withTransaction` on the provided `SqlClient`:
- * 1. `pg_try_advisory_xact_lock` on the lease key (`Checkpoint.leaseKey`), so
+ * 1. `pg_try_advisory_xact_lock` on the lease key (`ProjectionLocks.ts`), so
  *    it excludes the runner's session lease and every other step; held to the
  *    commit, never past it. Not granted: `Busy`.
  * 2. The setup check, without DDL: a projector whose schema is not set up for
@@ -53,29 +53,24 @@
  */
 import { Sequenced } from "../StoreCapabilities.js"
 import * as SqlClient from "effect/sql/SqlClient"
-import { Data, DateTime, Duration, Effect, Metric, Option, Order, pipe, Ref, Stream } from "effect"
+import { Data, DateTime, Duration, Effect, Metric, Option, Order, pipe, Ref } from "effect"
 import * as Arr from "effect/Array"
 
 import type { SealedEventRegistry } from "../EventRegistry.js"
-import { or } from "../Filter.js"
 import { EventStoreReader, UndecodableEvent } from "../EventStore.js"
-import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import { ownPositions, sequenceRange, sequenceOf } from "../Position.js"
+import { sequenceOf } from "../Position.js"
 import { readSetupRecord } from "../ProjectorSetup.js"
 import type { SetupRecord } from "../ProjectorSetup.js"
 import { retryConflicts } from "../TransientError.js"
-import {
-	advanceCheckpointStep,
-	leaseKey as makeLeaseKey,
-	notifyAdvanced,
-	readCheckpointState,
-} from "./Checkpoint.js"
+import { advanceCheckpointStep, notifyAdvanced, readCheckpointState } from "./Checkpoint.js"
 import * as Consumer from "./Consumer.js"
+import { leaseKey as makeLeaseKey, tryTransactionLock } from "./ProjectionLocks.js"
+import { readRange } from "./ReadRange.js"
 import { quoteIdent } from "./SqlText.js"
 import { metrics as feedMetrics } from "./Feed.js"
 import type { FeedItem } from "./Feed.js"
 import type { Freshness } from "./Freshness.js"
-import { FETCH_CONCURRENCY } from "./Lookup.js"
+import { FETCH_BOUND } from "./Lookup.js"
 import type { AnyEvent } from "./Lookup.js"
 import * as Undecodable from "./Undecodable.js"
 
@@ -224,7 +219,7 @@ export interface CatchUpUnit<Id extends string = string> {
  * one by one. A parent that cannot be read is left to the handler that
  * fetches it, which fails as it would have.
  *
- * Bounded at `FETCH_CONCURRENCY` (Lookup.ts), not unbounded: a run is up to a
+ * Bounded at `FETCH_BOUND` (Lookup.ts), not unbounded: a run is up to a
  * unit's `maxBatch` (1,000 for ANALYTIC) events, each with its own distinct
  * parents (up to a few thousand distinct external parents per run).
  * Unbounded requested every one of them into the cache's batched read at
@@ -245,7 +240,7 @@ export const prefetchParents = (
 			)
 		)
 		return Effect.forEach(parents, (id) => Effect.exit(store.getById(id)), {
-			concurrency: FETCH_CONCURRENCY,
+			concurrency: FETCH_BOUND,
 			discard: true,
 		})
 	})
@@ -365,9 +360,6 @@ const mismatchOf = (
 export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUnit<Id> => {
 	const { id, schema } = spec
 	const leaseKey = makeLeaseKey(schema, id)
-	const filters = Arr.map(spec.tags, (tag) =>
-		makeLineageEventFilter(spec.registry, tag, { lineage: {} })
-	)
 	const latency = Consumer.applyLatencyOf(id)
 	const requirementMs = Option.map(spec.freshness, (f) => Duration.toMillis(f.requirement))
 	const within = Metric.withAttributes(feedMetrics.applyWithin, { projector: id })
@@ -393,13 +385,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 	// it is redeployed (a later replay pauses the row, which the step reads).
 	const setupMatched = Ref.makeUnsafe(false)
 
-	const tryLock = Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql<{
-			locked: boolean
-		}>`SELECT pg_try_advisory_xact_lock(hashtextextended(${leaseKey}, 0)) AS locked`.withoutTransform.pipe(
-			Effect.map((rows) => rows[0]?.locked === true)
-		)
-	)
+	const tryLock = tryTransactionLock(leaseKey)
 
 	const setSearchPath = Effect.flatMap(SqlClient.SqlClient, (sql) =>
 		Effect.asVoid(sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`)
@@ -412,39 +398,11 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 		return detail
 	})
 
-	/** `(after, upTo]` of the tags, at most `limit` rows: a range read where the store has one (Postgres). */
+	/** `(after, upTo]` of the tags, at most `limit` rows (`ReadRange.ts`). */
 	const read = (after: number, upTo: number, limit: number) =>
-		Effect.flatMap(Effect.all([EventStoreReader, Sequenced]), ([store, sequenced]) =>
-			Option.match(Option.fromNullishOr(sequenced.readRange), {
-				onSome: (readRange) =>
-					Effect.map(
-						readRange({ after, upTo, tags: spec.tags, limit }),
-						(r): Read => ({ items: Arr.map(r.items, (i) => i.item), complete: r.complete })
-					),
-				onNone: () =>
-					Effect.gen(function* () {
-						const unreadable = yield* Ref.make<ReadonlyArray<UndecodableEvent>>([])
-						const stream = yield* ownPositions(
-							store.query(or(...filters), {
-								...sequenceRange({ after, upTo }),
-								onUndecodable: (u) => Ref.update(unreadable, Arr.append(u)),
-							})
-						)
-						const events: ReadonlyArray<AnyEvent> = yield* Stream.runCollect(
-							Stream.take(stream, limit)
-						)
-						const complete = pipe(
-							Arr.last(events),
-							Option.filter(() => events.length >= limit),
-							Option.match({ onNone: () => upTo, onSome: (e) => sequenceOf(e) })
-						)
-						const skipped = Arr.filter(
-							yield* Ref.get(unreadable),
-							(u) => u.sequenceNumber <= complete
-						)
-						return { items: Arr.sort([...events, ...skipped], bySequence), complete }
-					}),
-			})
+		Effect.map(
+			readRange({ after, upTo, tags: spec.tags, limit }),
+			(r): Read => ({ items: Arr.map(r.items, (i) => i.item as FeedItem), complete: r.complete })
 		)
 
 	/**

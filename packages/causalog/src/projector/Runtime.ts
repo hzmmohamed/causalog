@@ -15,6 +15,7 @@ import {
 	Duration,
 	Effect,
 	Exit,
+	Fiber,
 	HashMap,
 	Match,
 	Metric,
@@ -48,12 +49,14 @@ import {
 	advanceCheckpoint,
 	advanceCheckpointMeasured,
 	claimCheckpointEpoch,
-	leaseKey as makeLeaseKey,
+	idleAdvance,
 	markFreshness,
 	notifyAdvanced,
 	readCheckpoint,
 } from "./Checkpoint.js"
 import { combine } from "./Combine.js"
+import { leaseKey as makeLeaseKey } from "./ProjectionLocks.js"
+import { readRangeOf } from "./ReadRange.js"
 import * as Consumer from "./Consumer.js"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem, ProjectorDeclaration, TableModel } from "./Declaration.js"
@@ -115,7 +118,7 @@ export interface RuntimeSpec {
 	readonly declaration: ReadonlyArray<DeclarationItem>
 	/** One handler per subscribed tag. */
 	readonly handlers: Readonly<Record<string, HandlerSpec>>
-	/** Events per batch; default `PROJECTOR_BATCH_SIZE`, else 1,000. */
+	/** Events per batch, and per read while catching up. Default 1,000. */
 	readonly batchSize?: number
 	/** How often an idle lane reads the store's safe frontier. Default 1 second. */
 	readonly idleTick?: Duration.Input
@@ -257,6 +260,21 @@ export interface BuiltRuntimeProjector<
 	/** The parsed declaration; fails on a statement that cannot be read. */
 	readonly declaration: Effect.Effect<ProjectorDeclaration, DeclarationError>
 	readonly status: SubscriptionRef.SubscriptionRef<RuntimeStatus>
+	/**
+	 * Runs the projector while this process holds its lease, standing by
+	 * while another does: setup, then every event of its tags as it comes,
+	 * on the shared feed when the process has one, else on its own
+	 * subscription. It ends only by failing: a poison event, a broken
+	 * declaration, or the subscription's own error when it breaks. `execute`
+	 * is its name in the old builders' interface.
+	 */
+	readonly run: BuiltRelationalProjector["execute"]
+	/**
+	 * One step (`catchUp.step`): a bounded transaction that brings the
+	 * checkpoint towards `to`, at most `maxEvents` events, under the
+	 * projector's lock.
+	 */
+	readonly step: CatchUpUnit<Id>["step"]
 	/** Setup, epoch claim and lookups, without the lease: the tests' and the harness's entry. */
 	readonly openTenure: Effect.Effect<
 		Tenure,
@@ -264,9 +282,10 @@ export interface BuiltRuntimeProjector<
 		SqlClient.SqlClient | EventStoreReader | Sequenced | Scope.Scope
 	>
 	/**
-	 * Processes every stored event of the projector's tags after the checkpoint,
-	 * then advances the checkpoint to the store's safe frontier (its head when
-	 * it has none). No lease. Returns the checkpoint.
+	 * Processes every stored event of the projector's tags after the
+	 * checkpoint, reading and committing them `batchSize` at a time, then
+	 * advances the checkpoint to the store's head. No lease. Returns the
+	 * checkpoint.
 	 */
 	readonly runUntilCaughtUp: Effect.Effect<
 		number,
@@ -285,13 +304,8 @@ export interface BuiltRuntimeProjector<
 	readonly catchUp: CatchUpUnit<Id>
 }
 
-const batchSizeFromEnv = (): number =>
-	pipe(
-		Option.fromNullishOr(process.env["PROJECTOR_BATCH_SIZE"]),
-		Option.map(Number),
-		Option.filter((n) => Number.isInteger(n) && n > 0),
-		Option.getOrElse(() => 1000)
-	)
+/** Events per batch when the spec gives none. */
+const DEFAULT_BATCH_SIZE = 1_000
 
 /**
  * A handler could not read the payload: effect 4's `SchemaError` (v3's
@@ -353,9 +367,6 @@ export type LaneItem = AnyEvent | UndecodableEvent
 
 const isEvent = (item: LaneItem): item is AnyEvent => !(item instanceof UndecodableEvent)
 
-const bySequence = (a: LaneItem, b: LaneItem) =>
-	sequenceOf(a) < sequenceOf(b) ? -1 : sequenceOf(a) > sequenceOf(b) ? 1 : 0
-
 const messageOf = (u: unknown): string =>
 	u instanceof Error
 		? u.message
@@ -387,7 +398,7 @@ export const make = <const Id extends string = string>(
 	const schema = spec.schema
 	const leaseKey = makeLeaseKey(schema, projectorId)
 	const eventTags = Object.keys(spec.handlers)
-	const batchSize = spec.batchSize ?? batchSizeFromEnv()
+	const batchSize = spec.batchSize ?? DEFAULT_BATCH_SIZE
 	const idleTick = Duration.fromInputUnsafe(spec.idleTick ?? "1 second")
 	const filters = Arr.map(eventTags, (tag) =>
 		makeLineageEventFilter(spec.registry, tag, { lineage: {} })
@@ -409,9 +420,6 @@ export const make = <const Id extends string = string>(
 			Metric.counter("projector_events_failed", {
 				description: "Total events that failed processing",
 			})
-		),
-		lag: tagged(
-			Metric.gauge("projector_lag", { description: "Events behind head sequence number" })
 		),
 	}
 	// Batch shape (events, statements, rows touched, duration) is on the batch's
@@ -827,56 +835,48 @@ export const make = <const Id extends string = string>(
 	const openTenure: BuiltRuntimeProjector["openTenure"] = openTenureWith(Option.none())
 
 	/**
-	 * Every stored event of the tags after the checkpoint, and every row of them
-	 * the store could not decode (reported per event), in sequence order.
+	 * Every stored event of the tags in `(checkpoint, head]`, and every row of
+	 * them the store could not decode, read and processed `batchSize` at a
+	 * time (`ReadRange.ts`), then the idle advance to the head.
 	 */
-	const backlog = (from: number, to: number) =>
-		Effect.gen(function* () {
-			const store = yield* EventStoreReader
-			const unreadable = yield* Ref.make<ReadonlyArray<UndecodableEvent>>([])
-			const events = yield* store
-				.query(or(...filters), {
-					...sequenceRange({ after: from, upTo: to }),
-					onUndecodable: (undecodable) => Ref.update(unreadable, Arr.append(undecodable)),
-				})
-				.pipe(ownPositions, Effect.flatMap(Stream.runCollect))
-			return Arr.sort(
-				[...Arr.map(events, (e): LaneItem => e), ...(yield* Ref.get(unreadable))],
-				bySequence
-			)
-		})
-
 	const runUntilCaughtUp: BuiltRuntimeProjector["runUntilCaughtUp"] = Effect.scoped(
 		Effect.gen(function* () {
-			const store = yield* EventStoreReader
 			const sequenced = yield* Sequenced
+			const readRange = readRangeOf(yield* EventStoreReader, sequenced)
 			const tenure = yield* openTenure
 			const head = yield* sequenced.head.current
-			const events = yield* backlog(yield* tenure.checkpoint, head)
-			yield* Effect.forEach(Arr.chunksOf(events, batchSize), tenure.process, { discard: true })
-			const checkpoint = yield* tenure.checkpoint
-			if (head > checkpoint) {
-				yield* Undecodable.warnUnregistered(sequenced, projectorName, checkpoint, head)
-				yield* tenure.advanceTo(head)
+			let after = yield* tenure.checkpoint
+			while (after < head) {
+				const read = yield* readRange({ after, upTo: head, tags: eventTags, limit: batchSize })
+				yield* tenure.process(Arr.map(read.items, (r) => r.item as LaneItem))
+				after = read.complete
 			}
+			yield* idleAdvance({
+				projector: projectorName,
+				sequenced,
+				checkpoint: yield* tenure.checkpoint,
+				to: head,
+				advance: tenure.advanceTo,
+			})
 			// What the batches deferred: once, now that it is caught up.
 			yield* Effect.orDie(tenure.settle)
 			return yield* tenure.checkpoint
 		})
 	)
 
-	/** The idle step: advance to the safe frontier when nothing of ours lies below it. */
+	/** The subscription lane's idle advance: to the head, when nothing of its tags lies below it. */
 	const idleStep = (tenure: Tenure) =>
 		Effect.gen(function* () {
 			const store = yield* EventStoreReader
 			const sequenced = yield* Sequenced
-			const frontier = yield* sequenced.head.current
-			const checkpoint = yield* tenure.checkpoint
-			if (frontier <= checkpoint) return
-			const pending = yield* ownPositions(store.count(or(...filters), sequenceRange({ after: checkpoint, upTo: frontier })))
-			if (pending > 0) return
-			yield* Undecodable.warnUnregistered(sequenced, projectorName, checkpoint, frontier)
-			yield* tenure.advanceTo(frontier)
+			yield* idleAdvance({
+				projector: projectorName,
+				sequenced,
+				checkpoint: yield* tenure.checkpoint,
+				to: yield* sequenced.head.current,
+				pending: (after, upTo) => ownPositions(store.count(or(...filters), sequenceRange({ after, upTo }))),
+				advance: tenure.advanceTo,
+			})
 		})
 
 	/**
@@ -912,7 +912,9 @@ export const make = <const Id extends string = string>(
 				from: sequencePosition(start),
 				onUndecodable: (undecodable) => Effect.asVoid(Queue.offer(queue, undecodable)),
 			})
-			yield* subscription.pipe(
+			// The producer is joined below: when the subscription breaks, the lane
+			// ends with its error instead of idling on a queue nothing fills.
+			const producer = yield* subscription.pipe(
 				Stream.runForEach((delivered) => Queue.offer(queue, delivered.event as AnyEvent)),
 				Effect.forkScoped
 			)
@@ -938,7 +940,10 @@ export const make = <const Id extends string = string>(
 						),
 				})
 			})
-			return yield* Effect.forever(step)
+			return yield* Effect.raceFirst(
+				Effect.forever(step),
+				Effect.andThen(Fiber.join(producer), Effect.never)
+			)
 		})
 	)
 
@@ -1072,9 +1077,14 @@ export const make = <const Id extends string = string>(
 							yield* Effect.raceFirst(consumer.wake(cursor), Effect.sleep(Duration.millis(wait)))
 							return cursor
 						}
-						yield* Undecodable.warnUnregistered(sequenced, projectorName, checkpoint, cursor)
 						yield* Ref.set(pending, { items: [], after: null })
-						yield* consumer.withBatchPermit(tenure.advanceTo(cursor))
+						yield* idleAdvance({
+							projector: projectorName,
+							sequenced,
+							checkpoint,
+							to: cursor,
+							advance: (seq) => consumer.withBatchPermit(tenure.advanceTo(seq)),
+						})
 						yield* Ref.set(lastIdleWrite, now)
 						return cursor
 					})
@@ -1095,7 +1105,7 @@ export const make = <const Id extends string = string>(
 		Option.match(feed, { onNone: () => runLeased, onSome: runLeasedOnFeed })
 	)
 
-	const execute: BuiltRelationalProjector["execute"] = runWhileLeased(leaseKey, runLeasedChosen, {
+	const run: BuiltRuntimeProjector["run"] = runWhileLeased(leaseKey, runLeasedChosen, {
 		onStandby: setPhase("standby"),
 	}).pipe(
 		Effect.catchTags({
@@ -1209,7 +1219,9 @@ export const make = <const Id extends string = string>(
 		version,
 		declaration,
 		status: statusRef,
-		execute,
+		run,
+		execute: run,
+		step: catchUp.step,
 		metrics,
 		getLastError: Ref.get(lastErrorRef),
 		getUndecodable: undecodableTracker.summary,

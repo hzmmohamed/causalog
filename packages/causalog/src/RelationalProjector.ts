@@ -42,6 +42,7 @@ import {
 	claimCheckpointEpoch,
 	leaseKey as projectorLeaseKey,
 	markFreshness,
+	idleAdvance,
 	notifyAdvanced,
 } from "./projector/Checkpoint.js"
 import * as Undecodable from "./projector/Undecodable.js"
@@ -50,9 +51,9 @@ import * as CatchUp from "./projector/CatchUp.js"
 import type { CatchUpUnit } from "./projector/CatchUp.js"
 import {
 	make as makeFeedConsumer,
-	runQueueProducer,
-	withBatchPermit,
 } from "./projector/Consumer.js"
+import { withBatchPermit } from "./projector/BatchPermits.js"
+import { runQueueProducer } from "./projector/QueueProducer.js"
 import { EventFeed, isUndecodable } from "./projector/Feed.js"
 import type { Summary as UndecodableSummary } from "./projector/Undecodable.js"
 
@@ -100,8 +101,6 @@ export interface BuiltRelationalProjector {
 		readonly eventsProcessed: Metric.Counter<number>
 		/** Counter for events that failed to process */
 		readonly eventsFailed: Metric.Counter<number>
-		/** Gauge: events behind head sequence number */
-		readonly lag: Metric.Gauge<number>
 	}
 
 	/** Get the last handler error, if any. Cleared on next successful handler. */
@@ -339,17 +338,21 @@ const advanceToFrontierEverySecond = <E, R>(options: {
 }) =>
 	Effect.gen(function* () {
 		const { store, sequenced } = options
-		const frontier = yield* sequenced.head.current
-		const checkpoint = yield* options.checkpoint
-		if (frontier <= checkpoint) return
-		const own = yield* ownPositions(
-			store.count(or(...options.filters), sequenceRange({ after: checkpoint, upTo: frontier }))
-		)
-		const skipped =
-			options.ownSkipped === undefined ? 0 : yield* options.ownSkipped(checkpoint, frontier)
-		if (own - skipped > 0) return
-		yield* Undecodable.warnUnregistered(sequenced, options.projectorName, checkpoint, frontier)
-		yield* options.advance(frontier)
+		yield* idleAdvance({
+			projector: options.projectorName,
+			sequenced,
+			checkpoint: yield* options.checkpoint,
+			to: yield* sequenced.head.current,
+			pending: (after, upTo) =>
+				Effect.gen(function* () {
+					const own = yield* ownPositions(
+						store.count(or(...options.filters), sequenceRange({ after, upTo }))
+					)
+					const skipped = options.ownSkipped === undefined ? 0 : yield* options.ownSkipped(after, upTo)
+					return own - skipped
+				}),
+			advance: options.advance,
+		})
 	}).pipe(Effect.delay("1 second"), Effect.forever)
 
 /** An old builder's declared setup identity (`withSetupIdentity`). */
@@ -800,12 +803,6 @@ export class RelationalProjectorBuilder<
 				}),
 				labels
 			),
-			lag: Metric.withAttributes(
-				Metric.gauge("projector_lag", {
-					description: "Events behind head sequence number",
-				}),
-				labels
-			),
 		}
 		const eventRegistry = this.registry
 
@@ -1056,8 +1053,8 @@ export class RelationalProjectorBuilder<
 									isDrained: TxQueue.isEmpty(queue),
 									checkpoint: Ref.get(checkpointRef),
 									advance: (seq) => permit(updateCheckpoint(seq)),
-									beforeAdvance: (after, upTo) =>
-										Undecodable.warnUnregistered(sequenced, projectorName, after, upTo),
+									projector: projectorName,
+									sequenced,
 								})
 							)
 						)
@@ -1923,12 +1920,6 @@ export class FreeRelationalProjectorBuilder<
 				}),
 				freeLabels
 			),
-			lag: Metric.withAttributes(
-				Metric.gauge("projector_lag", {
-					description: "Events behind head sequence number",
-				}),
-				freeLabels
-			),
 		}
 
 		const eventRegistry = this.registry
@@ -2259,8 +2250,8 @@ export class FreeRelationalProjectorBuilder<
 									isDrained: Effect.map(SubscriptionRef.get(queueSizeRef), (size) => size === 0),
 									checkpoint: Ref.get(checkpointRef),
 									advance: (seq) => permit(updateCheckpoint(seq)),
-									beforeAdvance: (after, upTo) =>
-										Undecodable.warnUnregistered(sequenced, projectorName, after, upTo),
+									projector: projectorName,
+									sequenced,
 								})
 							)
 						)

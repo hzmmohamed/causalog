@@ -46,7 +46,7 @@ const lagGauges = (files: ReadonlyArray<Source>): Array<string> =>
 const read = (path: string): Source => ({ path, text: readFileSync(join(root, path), "utf8") })
 
 describe("#199: the projector reads no environment", () => {
-	it.fails("#199: no projector module reads the environment or names a variable", () => {
+	it("#199: no projector module reads the environment or names a variable", () => {
 		// The matcher reports planted lines, so an empty result below is not a matcher that matches nothing.
 		const planted = [{ path: "planted.ts", text: 'const a = process.env["X"]\nconst b = 1\nconst c = FEED_WINDOW_BYTES' }]
 		expect(environmentOffences(planted)).toEqual([
