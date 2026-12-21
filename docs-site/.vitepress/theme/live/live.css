@@ -247,9 +247,6 @@
 	border-left-style: solid;
 	background: var(--vp-c-bg-alt);
 }
-.live .ev.broken {
-	box-shadow: 0 0 0 2px var(--vp-c-danger-1);
-}
 .live .badge.warning {
 	color: var(--vp-badge-warning-text);
 	background: var(--vp-badge-warning-bg);
