@@ -167,11 +167,15 @@ const names = (spans: ReadonlyArray<Traced>) =>
 		.map((x) => (typeof x === "number" ? `${x} statement${x === 1 ? "" : "s"}` : x))
 		.join(", ")
 
-/** The spans from the first `BEGIN` to the `COMMIT` after it, inclusive. */
-const firstTransaction = (spans: ReadonlyArray<Traced>) => {
+/**
+ * The batch's commit: the spans from the first `BEGIN` to the `COMMIT` after
+ * it, inclusive. A commit that opens no `BEGIN` (the whole commit as one
+ * `sql.batch`, an implicit transaction) is every span given.
+ */
+const batchCommit = (spans: ReadonlyArray<Traced>) => {
 	const begin = spans.findIndex((s) => /^BEGIN\b/.test(s.name))
+	if (begin < 0) return spans
 	const commit = spans.findIndex((s, i) => i > begin && /^COMMIT\b/.test(s.name))
-	expect(begin, `no BEGIN in ${names(spans)}`).toBeGreaterThanOrEqual(0)
 	expect(commit, `no COMMIT after the BEGIN in ${names(spans)}`).toBeGreaterThan(begin)
 	return spans.slice(begin, commit + 1)
 }
@@ -194,7 +198,8 @@ const tenureBatch = (id: string, count: number) =>
 					expect(Exit.isSuccess(exit), String(exit)).toBe(true)
 					// The batch committed: every row is there.
 					expect(yield* h.rows("cells")).toHaveLength(count)
-					return firstTransaction(spans)
+					// Every client span of the batch's process, or its BEGIN to COMMIT when it opens one.
+					return batchCommit(spans)
 				})
 			)
 		)
@@ -384,10 +389,11 @@ describePg("projector step: round trips (#227)", () => {
 										tag,
 									})
 									// The tenure splits a failing batch and commits the halves that succeed:
-									// the rows of the events before the poison one are stored, its own is not.
+									// the rows of the events before the poison one are stored, and neither
+									// its own nor any row after it is.
 									const stored = Arr.map(yield* h.rows(table), (r) => r["id"])
 									expect([...stored].sort()).toEqual([...events.slice(0, poisonAt - 1)].sort())
-									expect(stored).not.toContain(events[poisonAt - 1])
+									for (const after of events.slice(poisonAt - 1)) expect(stored).not.toContain(after)
 									expect(yield* h.checkpoint).toBe(yield* seqOfId(events[poisonAt - 2]!))
 								})
 							)
