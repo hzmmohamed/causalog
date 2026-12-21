@@ -76,7 +76,7 @@ const GetEvent = Request.tagged<GetEvent>("GetEvent")
  * still coalesces a wave's misses into one query; only the wave size — and
  * so the rows alive at once — shrinks.
  */
-export const FETCH_CONCURRENCY = 200
+export const FETCH_BOUND = 200
 
 // ============================================================================
 // Resolvers
@@ -168,13 +168,13 @@ const rowResolver = (
 
 const eventResolver = (store: Context.Service.Shape<typeof EventStoreReader>) =>
 	RequestResolver.make((entries: Arr.NonEmptyArray<Request.Entry<GetEvent>>) =>
-		// Bounded at FETCH_CONCURRENCY: the store still batches a wave's misses
-		// into one statement, but no more than FETCH_CONCURRENCY rows are ever
+		// Bounded at FETCH_BOUND: the store still batches a wave's misses
+		// into one statement, but no more than FETCH_BOUND rows are ever
 		// decoded and held in memory at once.
 		Effect.forEach(
 			entries,
 			(e) => Request.completeEffect(e, store.getById(e.request.id)),
-			{ concurrency: FETCH_CONCURRENCY, discard: true }
+			{ concurrency: FETCH_BOUND, discard: true }
 		)
 	)
 
@@ -197,7 +197,7 @@ export const make = (
 			// v4 batches through the resolver whenever the fetches run concurrently.
 			ancestor: (node, tag) =>
 				Effect.forEach(node.ancestors, (id) => Effect.result(event(id)), {
-					concurrency: FETCH_CONCURRENCY,
+					concurrency: FETCH_BOUND,
 				}).pipe(
 					Effect.flatMap((fetched) => Effect.fromResult(Result.all(fetched))),
 					Effect.map((ancestors) => Arr.findFirst(ancestors, (a) => a.tag === tag))

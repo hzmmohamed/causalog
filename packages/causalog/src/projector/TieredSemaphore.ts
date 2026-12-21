@@ -1,8 +1,8 @@
 /**
  * Permits with reserved capacity per priority (freshness SLA §3.3, D5): the
  * two resources projectors contend for, the transaction connection
- * (`BATCH_CONCURRENCY`, `[2, 2, 1]` + 3 shared) and database catch-up reads
- * (`FEED_CATCHUP_CONCURRENCY`, `[1, 1, 0]` + 2 shared), are taken through one.
+ * (`BatchPermits.ts`, `[2, 2, 1]` + 3 shared) and database catch-up reads
+ * (the feed's `catchUpConcurrency`, `[1, 1, 0]` + 2 shared), are taken through one.
  *
  * `reserved[p]` permits are usable by priorities ≤ p only; the `shared`
  * permits by anyone. So an INTERACTIVE (0) batch can use every permit, a
