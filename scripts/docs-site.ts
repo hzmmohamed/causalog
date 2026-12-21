@@ -131,7 +131,7 @@ const reference = () => {
 				text: s,
 				items: pages
 					.filter((p) => p.section === s)
-					.map((p) => ({ text: p.title, link: `/reference/${p.file.replace(/\.md$/, "")}` })),
+					.map((p) => ({ text: p.title.replace(/^API report: /, ""), link: `/reference/${p.file.replace(/\.md$/, "")}` })),
 			})),
 			null,
 			"\t",
