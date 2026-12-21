@@ -42,7 +42,7 @@ const runInBrowser = async (entry: string, expectedModules: ReadonlyArray<string
 	const code = chunks.flatMap((chunk) => (chunk.type === "chunk" ? [chunk.code] : [])).join("\n")
 	// Vite stubs a Node built-in with an empty module. One lazy `import("node:fs/promises")` reaches the bundle, and
 	// it does not run here: Verify's rule lock file (`lock:`, not used). The domain lint's baseline import left the
-	// core when `expectDomainMap` moved to @causalog/testing (C15). Any other use of a built-in, or an eager one, fails.
+	// core when `expectDomainMap` moved to @causalog/testing (C15). The bundle imports exactly these built-ins; a call to one that runs is caught by the call-site check, but an uncalled static import of an allowed module is not.
 	const lines = code.split("\n")
 	const stubs = lines.flatMap((line, i) =>
 		line.includes("// __vite-browser-external") ? [/var (\w+) =/.exec(lines[i + 1] ?? "")?.[1] ?? "?"] : []
