@@ -13,6 +13,7 @@ import { Replicator, ReplicationStream, StreamState, SyncClient } from "@causalo
 import { company, courier } from "../Company.ts"
 import { dagEvent, readAll } from "../Story.ts"
 import { deviceLayer, hubLayer } from "./Link.ts"
+import { ruleBreaks } from "./Rules.ts"
 
 import type { DagEvent, Stored } from "../Story.ts"
 import type { AnyModel } from "./Link.ts"
@@ -209,11 +210,12 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 				])
 			)
 			const hubEvents = live(yield* readStore("hub"), "hub", () => ({}))
+			const breaks = yield* onHub(ruleBreaks(model, (id) => authored.get(id) ?? "hub"))
 			return {
 				model: model.commands.OpenCase.metadata.offline ? "unsafe" : "safe",
 				devices: Object.fromEntries(entries) as Record<DeviceId, DeviceState>,
 				hub: { position: hubEvents.length, events: hubEvents },
-				breaks: [],
+				breaks,
 			} satisfies NetworkState
 		})
 
