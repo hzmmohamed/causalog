@@ -9,6 +9,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
 
 import { Rule } from "causalog"
+import * as Report from "../laws/Report.js"
 import * as Verify from "../Verify.js"
 import { library, Library, OneOpenLoanPerBook, OpenLoans, options } from "./libraryModel.js"
 
@@ -30,7 +31,7 @@ describe("Verify.model", () => {
 			const result = yield* Verify.model(Library, options)
 			const encoded = Verify.encodeSummary(result.summary)
 			const json = JSON.parse(JSON.stringify(encoded)) as unknown
-			expect(S.decodeUnknownSync(Verify.Report.Summary)(json)).toEqual(result.summary)
+			expect(S.decodeUnknownSync(Report.Summary)(json)).toEqual(result.summary)
 			expect(result.summary).toMatchObject({ model: "Library", passed: true, failures: 0, notDone: 0 })
 			expect(json).toMatchSnapshot()
 		})

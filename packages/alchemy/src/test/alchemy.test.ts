@@ -27,7 +27,7 @@ describe("internal/alchemy.ts", () => {
 })
 
 describe("entries", () => {
-	it.each(["../index.js", "../Cloudflare.js", "../Testing.js"])("%s loads", async (entry) => {
+	it.each(["../index.js", "../Cloudflare.js"])("%s loads", async (entry) => {
 		await expect(import(entry)).resolves.toBeDefined()
 	})
 })
@@ -36,7 +36,7 @@ describe("entries", () => {
 const reportSections = (report: string): Array<string> => [...report.matchAll(/^## `([^`]+)`$/gm)].map((m) => m[1]!)
 
 describe("#370: what the package claims", () => {
-	it.fails("#370: @causalog/alchemy has no Testing entry", () => {
+	it("#370: @causalog/alchemy has no Testing entry", () => {
 		// The section reader finds a planted heading and skips the error catalogue, so its results below are not a
 		// reader that finds nothing.
 		expect(reportSections("# x\n\n## `.`\n\n## `./Planted`\n\n## Error catalogue\n")).toEqual([".", "./Planted"])

@@ -64,7 +64,10 @@
 			"@causalog/testing": [
 				"../testing/src/index.ts"
 			],
-			"@causalog/testing/laws": [
+			"@causalog/testing/store": [
+				"../testing/src/store.ts"
+			],
+			"@causalog/testing/internal": [
 				"../testing/src/laws/index.ts"
 			],
 			"@causalog/sqlite": [

@@ -12,7 +12,7 @@ import { toWireEventId } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, hashEvent } from "causalog/store"
 
-import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../index.js"
+import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../store.js"
 import * as History from "../laws/History.js"
 
 import type { EncodedEventNode, SealedEventRegistry } from "causalog/store"

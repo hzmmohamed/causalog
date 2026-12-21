@@ -1,6 +1,6 @@
 /**
  * The library-loans domain in causalog, for DOC02: the same domain as `../alchemy/Library.ts`, and the
- * library's own fixture (`@causalog/testing`'s `libraryRegistry`), written as a reader would write it.
+ * library's own fixture (`@causalog/testing/store`'s `libraryRegistry`), written as a reader would write it.
  *
  * There are no aggregates. Books and members are root events; a loan is a `BookLoaned` event that backlinks
  * its book and its member, so a loan of a book nobody added, or to someone who never registered, cannot be

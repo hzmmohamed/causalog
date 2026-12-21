@@ -1,5 +1,8 @@
 /**
- * The laws, checked over generated histories:
+ * @causalog/testing/internal: the laws `Verify.model` composes, checked over generated histories. Not public API:
+ * no semver promise covers this entry, it may change in any release, as the core's `causalog/internal` may. A store
+ * package's own law tests and the repository's examples import it; an application's tests use `Verify` and `Story`
+ * from `@causalog/testing`.
  *
  * - `History`: random history plans of a registry, realised as chains (payloads from `Arbitrary.schema`).
  * - `Orders`: the arrival orders of a plan (linear extensions, samples, adversarial ones, batchings).

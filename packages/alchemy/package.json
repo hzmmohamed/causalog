@@ -37,16 +37,6 @@
 				"default": "./dist/Cloudflare.cjs"
 			}
 		},
-		"./Testing": {
-			"import": {
-				"types": "./dist/Testing.d.ts",
-				"default": "./dist/Testing.js"
-			},
-			"require": {
-				"types": "./dist/Testing.d.cts",
-				"default": "./dist/Testing.cjs"
-			}
-		},
 		"./package.json": "./package.json"
 	},
 	"files": [

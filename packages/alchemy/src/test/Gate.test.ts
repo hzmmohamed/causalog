@@ -12,7 +12,7 @@ import { retype, testStack, typesOf } from "./harness.js"
 import type { SeenDeviceRegistry } from "../Gate.js"
 
 import { Registry } from "causalog"
-import { libraryRegistry } from "@causalog/testing"
+import { libraryRegistry } from "@causalog/testing/store"
 
 const findingsOf = (error: unknown): ReadonlyArray<string> => {
 	expect(error).toBeInstanceOf(Graph.GateFailed)

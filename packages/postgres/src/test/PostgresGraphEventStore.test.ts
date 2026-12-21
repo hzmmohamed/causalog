@@ -36,7 +36,7 @@ import {
 	libraryRegistry,
 	runConformance,
 	runDifferential,
-} from "@causalog/testing"
+} from "@causalog/testing/store"
 import * as Store from "../../../causalog/src/store.js"
 import * as Filter from "../../../causalog/src/Filter.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -45,7 +45,7 @@ import type {
 	ConformanceLayerFactory,
 	ConformanceStore,
 	ConformanceViewsFactory,
-} from "@causalog/testing"
+} from "@causalog/testing/store"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
 import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 

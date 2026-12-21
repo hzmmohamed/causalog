@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 
 describe("#370: the root entry", () => {
-	it.fails("#370: the root does not claim Access", async () => {
+	it("#370: the root does not claim Access", async () => {
 		const keys = Object.keys(await import("../index.js"))
 		expect({
 			access: keys.includes("Access"),

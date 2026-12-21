@@ -43,7 +43,8 @@
  * search the budget cut short (unless `allow: { truncated: true }`), a lint
  * that could not probe a command, a query with no parameters to check at.
  * The report is on the success and on the failure, as text and as a
- * {@link Report.Summary} (a `Schema` value, the gate's input).
+ * `Report.Summary` (a `Schema` value, the gate's input; {@link encodeSummary}
+ * encodes it, and `Report` is `@causalog/testing/internal`'s).
  *
  * Every broken rule's counterexample (in *Checked* and in *Sampled*) is
  * shrunk (`laws/Shrink.ts`) and printed under its line as a story
@@ -84,8 +85,6 @@ import * as Story from "./Story.js"
 import type { EventStore, Model, Query } from "causalog"
 import type { AnyRule, FoldKind } from "./internal/coreSource.js"
 import type * as Orders from "./laws/Orders.js"
-
-export { Lock, Report }
 
 // ============================================================================
 // Options

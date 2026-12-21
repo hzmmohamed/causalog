@@ -28,7 +28,8 @@ export default defineConfig({
 			{ find: /^causalog\/store$/, replacement: fileURLToPath(new URL("../causalog/src/store.ts", import.meta.url)) },
 			{ find: /^causalog\/memory$/, replacement: fileURLToPath(new URL("../causalog/src/memory.ts", import.meta.url)) },
 			{ find: /^@causalog\/testing$/, replacement: fileURLToPath(new URL("../testing/src/index.ts", import.meta.url)) },
-			{ find: /^@causalog\/testing\/laws$/, replacement: fileURLToPath(new URL("../testing/src/laws/index.ts", import.meta.url)) },
+			{ find: /^@causalog\/testing\/store$/, replacement: fileURLToPath(new URL("../testing/src/store.ts", import.meta.url)) },
+			{ find: /^@causalog\/testing\/internal$/, replacement: fileURLToPath(new URL("../testing/src/laws/index.ts", import.meta.url)) },
 			// The company example (Warm.pg.test.ts) imports the Api; one core under it too.
 			{ find: /^@causalog\/api$/, replacement: fileURLToPath(new URL("../api/src/index.ts", import.meta.url)) },
 			{ find: /^@causalog\/sqlite$/, replacement: fileURLToPath(new URL("../sqlite/src/index.ts", import.meta.url)) },

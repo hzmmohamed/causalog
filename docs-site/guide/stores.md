@@ -6,7 +6,7 @@ title: Stores
 
 A model runs on any store: the same registry, commands and queries, and the same answers, whichever store holds
 the events. Each store is a layer built from the registry, and every one of them implements the same contract and
-passes the same laws (`@causalog/testing/laws`), so a program written against the memory store in the guide runs
+passes the same conformance suite (`@causalog/testing/store`), so a program written against the memory store in the guide runs
 unchanged on the others.
 
 | Store | Package | Where it runs | Built with |

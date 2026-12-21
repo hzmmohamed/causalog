@@ -5,8 +5,8 @@ Alchemy resources and Layers for causalog. It is the only package of the reposit
 [`docs/decisions/2026-12-deployment-boundary.md`](../../docs/decisions/2026-12-deployment-boundary.md));
 `pnpm alchemy-imports` enforces both.
 
-Entries (0.1): `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, and `serve`,
-L13), `./Testing` (`CausalogTest`, L14). Peers: `causalog`, `@causalog/postgres`,
+Entries (0.1): `.` (deploy-time constructs, L07) and `./Cloudflare` (the Worker's Postgres Layer, L05a, and
+`serve`, L13). Peers: `causalog`, `@causalog/postgres`,
 `@causalog/testing`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
 `@alchemy.run/cloudflare`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md) lists as tested.
 

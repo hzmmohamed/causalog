@@ -202,7 +202,7 @@ const refuseReservedMembers = (method: string, tag: string, payload: unknown): v
  * The `Secret` guard (`docs/architecture/authentication.md` §3.2): a
  * payload is public within its cone and permanent, so a schema that holds a
  * `Secret` or a `Redacted`, at any depth, is refused. The event holds a
- * digest (`Access.Digest`) instead.
+ * digest (`Actor.Digest`) instead.
  */
 const refuseSecrets = (method: string, tag: string, payload: Parameters<typeof secretsOf>[0]): void => {
 	const found = secretsOf(payload)
@@ -210,7 +210,7 @@ const refuseSecrets = (method: string, tag: string, payload: Parameters<typeof s
 	const fields = found.map((at) => `"${at.path}" (a ${at.kind})`).join(", ")
 	throw new Error(
 		`${method === "add" ? "Registry.define" : method}: "${tag}"'s payload holds a secret at ${fields}; ` +
-			`an event is copied to every replica and kept, so it holds a digest (Access.Digest) instead (authentication.md §3.2)`
+			`an event is copied to every replica and kept, so it holds a digest (Actor.Digest) instead (authentication.md §3.2)`
 	)
 }
 

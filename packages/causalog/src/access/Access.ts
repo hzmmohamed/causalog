@@ -3,7 +3,9 @@
  * {@link Policy} decides, at command time, whether a {@link Subject} may run a
  * command; the relations, permissions and the reference evaluator are the
  * A-todos (0.4, `docs/architecture/authorization.md`). Today the library
- * ships only the policy's type and {@link allowAll}.
+ * ships only the policy's type and {@link allowAll}, and nothing enforces a
+ * policy, so the root entry does not export this module: it is exported again
+ * when the pipeline reads a policy (A05).
  *
  * Beside it, the vocabulary of what events may hold (authentication.md
  * §3.2): `Digest`, a keyed digest, and `Secret`, a live secret that

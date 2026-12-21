@@ -93,7 +93,7 @@ export const ErrorCatalogue = {
 	),
 	DifferentialMismatch: defect(
 		"definition",
-		"A store under the differential test (`@causalog/testing`) refused a history the memory store took, held other events than the memory store, or read an event before its parent.",
+		"A store under the differential test (`@causalog/testing/store`) refused a history the memory store took, held other events than the memory store, or read an event before its parent.",
 	),
 	ModelInvalid: defect(
 		"definition",
@@ -102,9 +102,9 @@ export const ErrorCatalogue = {
 	// @causalog/testing: what a law, a story or `Verify.model` reports (a test's failure, never a request's)
 	StoreLawViolation: defect(
 		"definition",
-		"A store under the store laws (`@causalog/testing/laws`) broke one: which law, the arrival order, and what differed.",
+		"A store under the store laws (`@causalog/testing/internal`) broke one: which law, the arrival order, and what differed.",
 	),
-	Diverged: defect("definition", "The replica law (`@causalog/testing/laws`): after a schedule, healed and quiesced, the replicas differ."),
+	Diverged: defect("definition", "The replica law (`@causalog/testing/internal`): after a schedule, healed and quiesced, the replicas differ."),
 	MergeContradiction: defect(
 		"definition",
 		"The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations.",

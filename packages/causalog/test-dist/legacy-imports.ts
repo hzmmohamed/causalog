@@ -23,6 +23,8 @@ import { DraftEventChain as _DraftEventChain_root } from "causalog"
 import { EventStoreReader as _EventStoreReader_root } from "causalog"
 // @ts-expect-error -- one home per name: EventStore is the root's (AE10)
 import { EventStore as _EventStore_store } from "causalog/store"
+// @ts-expect-error -- no authorization policy is enforced yet, so the root does not claim Access (AU-7, A05)
+import { Access as _Access_root } from "causalog"
 
 // @ts-expect-error -- entry removed: the Postgres store is @causalog/postgres (T44a)
 import { Postgres as _Postgres } from "causalog/postgres"

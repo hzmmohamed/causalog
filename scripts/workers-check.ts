@@ -115,13 +115,13 @@ const ENTRIES: EntryTable = {
 	sqlite: { ".": { kind: "clean", budget: "sqlite" } },
 	testing: {
 		".": { kind: "node-only", why: "expectDomainMap and Lock.check import node:fs when they run" },
-		"./laws": { kind: "node-only", why: "Lock.check imports node:fs when it runs" },
+		"./store": { kind: "node-compat" },
+		"./internal": { kind: "node-only", why: "Lock.check imports node:fs when it runs" },
 		"./sync": { kind: "clean" },
 	},
 	alchemy: {
 		".": { kind: "node-only", why: "deploy-time constructs, run by the Alchemy CLI" },
 		"./Cloudflare": { kind: "node-compat", alchemyRuntime: true },
-		"./Testing": { kind: "clean" },
 	},
 };
 

@@ -77,7 +77,7 @@ const vitestReached = (
 }
 
 describe("#370: the entries of @causalog/testing", () => {
-	it.fails("#370: the testing root reaches no vitest, and ./store does", () => {
+	it("#370: the testing root reaches no vitest, and ./store does", () => {
 		// The walk reports a planted chain, through a re-export, a type import and a multi-line import, and ignores a
 		// comment that names vitest, so an empty result below is not a walk that finds nothing.
 		const planted: Record<string, string> = {
@@ -99,7 +99,7 @@ describe("#370: the entries of @causalog/testing", () => {
 		expect(vitestReached(join(src, "store.ts")).some((line) => line.endsWith(" imports @effect/vitest"))).toBe(true)
 	})
 
-	it.fails("#370: a store author's suites come from @causalog/testing/store", async () => {
+	it("#370: a store author's suites come from @causalog/testing/store", async () => {
 		const root = Object.keys(await import("../index.js"))
 		const meta = manifest().peerDependenciesMeta ?? {}
 		expect.soft({
@@ -109,14 +109,13 @@ describe("#370: the entries of @causalog/testing", () => {
 			effectVitestOptional: meta["@effect/vitest"]?.optional === true,
 		}).toEqual({ storeEntry: true, rootRegistrars: [], vitestOptional: true, effectVitestOptional: true })
 
-		// @ts-expect-error #370: not built yet
 		const store = (await import(/* @vite-ignore */ "../store.js")) as typeof import("../store.js")
 		expect(typeof store.runConformance).toBe("function")
 		expect(typeof store.runDifferential).toBe("function")
 		expect(store.everyCapability).toBeDefined()
 	})
 
-	it.fails("#370: the testing root exports no fixtures", async () => {
+	it("#370: the testing root exports no fixtures", async () => {
 		const root = Object.keys(await import("../index.js"))
 		expect.soft({
 			fixtures: ["testActor", "BOOK", "MARY", "libraryRegistry", "seedLibrary"].filter((name) => root.includes(name)),
@@ -124,12 +123,11 @@ describe("#370: the entries of @causalog/testing", () => {
 			verify: root.includes("Verify"),
 		}).toEqual({ fixtures: [], story: true, verify: true })
 
-		// @ts-expect-error #370: not built yet
 		const store = (await import(/* @vite-ignore */ "../store.js")) as typeof import("../store.js")
 		expect(["BOOK", "MARY", "libraryRegistry", "seedLibrary"].filter((name) => !Object.hasOwn(store, name))).toEqual([])
 	})
 
-	it.fails("#370: the laws are @causalog/testing/internal, and Verify re-exports neither Lock nor Report", () => {
+	it("#370: the laws are @causalog/testing/internal, and Verify re-exports neither Lock nor Report", () => {
 		// The section reader finds a planted heading and skips the error catalogue, so its results below are not a
 		// reader that finds nothing.
 		expect(reportSections("# x\n\n## `.`\n\n## `./planted`\n\n## Error catalogue\n")).toEqual([".", "./planted"])

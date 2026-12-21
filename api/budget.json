@@ -7,10 +7,10 @@
 	"@causalog/postgres": 13,
 	"@causalog/sqlite": 2,
 	"@causalog/sync": 16,
-	"@causalog/testing": 42,
+	"@causalog/testing": 41,
 	"causalog": {
-		"total": 180,
-		".": 52,
+		"total": 179,
+		".": 51,
 		"./store": 127
 	},
 	"json-logic-effect": 16
