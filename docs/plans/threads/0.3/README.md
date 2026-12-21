@@ -159,7 +159,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR155 | merged | [#407](https://github.com/hzmmohamed/causalog/pull/407) | factory |
 | PR156 | merged | [#408](https://github.com/hzmmohamed/causalog/pull/408) (criteria [#404](https://github.com/hzmmohamed/causalog/pull/404), [#410](https://github.com/hzmmohamed/causalog/pull/410)) | factory |
 | PR157 | merged | [#395](https://github.com/hzmmohamed/causalog/pull/395) | factory |
-| PR158 | not started | | |
+| PR158 | merged | [#441](https://github.com/hzmmohamed/causalog/pull/441) | factory |
 | PR159 | not started | | |
 | PR160 | not started | | |
 | PR161 | not started | | |
