@@ -14,6 +14,8 @@ export default defineConfig((options: Options) => ({
 		// The store contract (AE10): store packages and code that appends or reads directly.
 		"./src/store.ts",
 		"./src/memory.ts",
+		// The sync ports (SY-1): what a store implements for sync, and what a device or hub talks through.
+		"./src/sync-ports.ts",
 		// The store kit of @causalog/postgres and @causalog/sqlite (T44a); not public API.
 		"./src/internal/index.ts",
 	],

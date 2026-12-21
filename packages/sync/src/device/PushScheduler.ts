@@ -37,11 +37,11 @@
  */
 import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream } from "effect"
 
-import { SyncQueue } from "causalog/internal"
+import { SyncQueue } from "causalog/sync-ports"
 
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
-import type { ChainBudgets, EventChain } from "causalog/internal"
+import type { ChainBudgets, EventChain } from "causalog/sync-ports"
 import type { ChainBounds, FilterExpr, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import type { PersistedStorageError } from "causalog"
 

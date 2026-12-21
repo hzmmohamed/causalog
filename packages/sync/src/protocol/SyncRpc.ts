@@ -17,7 +17,7 @@ import {
 	HandshakeRequestSchema,
 	HandshakeResponseSchema,
 	ProtocolVersionErrorSchema,
-} from "causalog/internal"
+} from "causalog/sync-ports"
 import {
 	BatchTooLargeError,
 	FetchByFilterRequestSchema,

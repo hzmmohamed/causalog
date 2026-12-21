@@ -23,7 +23,7 @@ import { Cause, Clock, Context, Duration, Effect, Fiber, Layer, Option, Ref, Sub
 
 import { PushScheduler } from "./PushScheduler.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
-import { Hub, SyncQueue, SyncWatermark } from "causalog/internal"
+import { Hub, SyncQueue, SyncWatermark } from "causalog/sync-ports"
 import type {
 	ChainBudgets,
 	ChainReply,
@@ -34,7 +34,7 @@ import type {
 	HubWatermark,
 	SyncError,
 	SyncOutcome,
-} from "causalog/internal"
+} from "causalog/sync-ports"
 import type { PersistedStorageError } from "causalog"
 
 import type { PushBatch } from "./PushScheduler.js"

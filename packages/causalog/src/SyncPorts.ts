@@ -8,10 +8,9 @@
  * sync modules, which import the store: no store entry point reaches the sync
  * client. Pure moves; every signature is as it was.
  *
- * Exported from `causalog/internal`, the kit of this repository's store and sync
- * packages: the stores implement these ports and `@causalog/sync` uses them.
+ * Exported from `causalog/sync-ports`, which `@causalog/sync` re-exports: the
+ * stores implement these ports, and a device or hub talks through them.
  *
- * @internal
  * @module
  */
 import { Context, Data, Schema as S } from "effect"
@@ -490,7 +489,7 @@ export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncErr
  *
  * **No ancestor closure.** It used to carry one, and the receiver stored it
  * verbatim — which made every local lineage query a restatement of a remote's
- * claim about reachability, and reachability is what scopes are built on. The
+ * claim about reachability, and reachability is what selections are built on. The
  * receiver derives its own closure from parents it already holds, so what
  * crosses the wire is only what the event *is*: its content, and the immediate
  * backlinks that content hashes over.
@@ -520,7 +519,7 @@ export const FetchEventResponseSchema = /*#__PURE__*/ S.Struct({
 export type FetchEventResponse = typeof FetchEventResponseSchema.Type
 
 /**
- * A seed filter, as `FetchByFilter` carries it and a replication scope
+ * A seed filter, as `FetchByFilter` carries it and a replication selection
  * (`ReplicationStream.ts`) stores and hashes it: an event tag, a payload
  * predicate (a JSON Logic rule, or `true`), and tag-keyed lineage
  * reachability. The hub rebuilds the typed filter from it.
@@ -685,17 +684,16 @@ export interface ParkedEvent {
 }
 
 /**
- * One selector in a progress request: a lineage scope, optionally narrowed to a
- * span.
+ * One selector in a progress request: a selection by lineage, optionally narrowed
+ * to a span.
  *
- * Time is here rather than in the scope for the reason the scope grammar
- * requires: a scope must be closed under ancestors, and `occurredAt > T` is
- * not. A selector is the pairing, and it is what a *unit of work* is made of —
- * a survey's observations reach by lineage, its GPS trail only by when it
- * happened.
+ * Time is here rather than in the selection because a selection must be closed
+ * under ancestors, and `occurredAt > T` is not. A selector is the pairing, and it
+ * is what a *unit of work* is made of — a survey's observations reach by lineage,
+ * its GPS trail only by when it happened.
  */
-export interface ScopeSelector {
-	readonly scope: ReadonlyArray<LineageEventFilter<SealedEventRegistry>>
+export interface SelectionSelector {
+	readonly selection: ReadonlyArray<LineageEventFilter<SealedEventRegistry>>
 	/** Epoch millis, inclusive. Omit for no lower bound. */
 	readonly from?: number
 	/** Epoch millis, inclusive. Omit for no upper bound. */
@@ -703,12 +701,13 @@ export interface ScopeSelector {
 }
 
 /** A named group of selectors — one row on a sync surface. */
-export interface ScopeProgressRequest {
+export interface SelectionProgressRequest {
 	readonly key: string
-	readonly selectors: ReadonlyArray<ScopeSelector>
+	readonly selectors: ReadonlyArray<SelectionSelector>
 }
 
-export interface ScopeProgress {
+/** How far a selection's locally authored events have gone to the hub. */
+export interface SelectionProgress {
 	/** Locally authored events in this bucket, sent or not. */
 	readonly total: number
 	readonly sent: number
@@ -726,20 +725,20 @@ export interface ScopeProgress {
 	readonly oldestPendingAt: number | null
 }
 
-export interface ScopeProgressResult {
-	readonly buckets: ReadonlyMap<string, ScopeProgress>
+export interface SelectionProgressResult {
+	readonly buckets: ReadonlyMap<string, SelectionProgress>
 	/**
 	 * Everything locally authored that matched **no** request.
 	 *
 	 * Exact set subtraction, computed in the same pass — never a `NOT` filter,
-	 * which the scope grammar makes inexpressible by construction (Heyting, not
+	 * which the filter grammar makes inexpressible by construction (Heyting, not
 	 * Boolean) and should stay that way.
 	 *
 	 * Its meaning is only as good as the request list: pass every unit and this
 	 * is the true residual; pass a filtered subset and it silently absorbs the
 	 * units you left out. Callers that render it must enumerate exhaustively.
 	 */
-	readonly unmatched: ScopeProgress
+	readonly unmatched: SelectionProgress
 }
 
 /**

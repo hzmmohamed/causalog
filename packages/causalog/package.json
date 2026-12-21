@@ -56,6 +56,16 @@
 				"default": "./dist/memory.cjs"
 			}
 		},
+		"./sync-ports": {
+			"import": {
+				"types": "./dist/sync-ports.d.ts",
+				"default": "./dist/sync-ports.js"
+			},
+			"require": {
+				"types": "./dist/sync-ports.d.cts",
+				"default": "./dist/sync-ports.cjs"
+			}
+		},
 		"./internal": {
 			"import": {
 				"types": "./dist/internal/index.d.ts",

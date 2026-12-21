@@ -24,6 +24,7 @@ export default defineConfig({
 		alias: [
 			{ find: /^causalog$/, replacement: source("../causalog/src/index.ts") },
 			{ find: /^causalog\/internal$/, replacement: source("../causalog/src/internal/index.ts") },
+			{ find: /^causalog\/sync-ports$/, replacement: source("../causalog/src/sync-ports.ts") },
 			{ find: /^causalog\/store$/, replacement: source("../causalog/src/store.ts") },
 			{ find: /^causalog\/memory$/, replacement: source("../causalog/src/memory.ts") },
 			{ find: /^@causalog\/api$/, replacement: source("../api/src/index.ts") },

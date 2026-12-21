@@ -35,13 +35,14 @@ import { DateTime, Effect, Option, Schema as S } from "effect"
 
 import { EventStore } from "causalog"
 import { DraftEventChain, Sequenced, sequencePosition } from "causalog/store"
-import { QuarantineStore, SyncInbox } from "causalog/internal"
+import { QuarantineStore, SyncInbox } from "causalog/sync-ports"
 
 import { CLOCK_AHEAD } from "./Admission.js"
 
 import type { PersistedStorageError } from "causalog"
 import type { Position } from "causalog/store"
-import type { AppendError, QuarantinedEvent, ReplicatedEventRefused } from "causalog/internal"
+import type { AppendError, ReplicatedEventRefused } from "causalog/internal"
+import type { QuarantinedEvent } from "causalog/sync-ports"
 
 /** The tag of the rejection event {@link reject} appends. */
 export const REJECTED_TAG = "QuarantinedEventRejected"

@@ -17,10 +17,10 @@
  */
 import { Effect } from "effect"
 import { Registry } from "causalog"
-import { DeviceLedger } from "causalog/internal"
+import { DeviceLedger } from "causalog/sync-ports"
 
 import type { PersistedStorageError } from "causalog"
-import type { DeviceRecord, DeviceRegistry } from "causalog/internal"
+import type { DeviceRecord, DeviceRegistry } from "causalog/sync-ports"
 import type { SealedEventRegistry } from "causalog/store"
 
 /** The registry builds a hub knows, by fingerprint. */

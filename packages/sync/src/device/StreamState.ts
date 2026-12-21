@@ -1,5 +1,5 @@
 /**
- * StreamState — what a store remembers about a replication scope.
+ * StreamState — what a store remembers about a replication selection.
  *
  * Two kinds of record, deliberately **not** a history table:
  *
@@ -8,10 +8,10 @@
  *   current cardinality to the cardinality recorded here at last convergence;
  *   without it there is nothing sound to compare against, because local counts
  *   drift independently as the device authors its own events. It also buys a
- *   freshness TTL, so a cold start does not fire a probe per scope before
+ *   freshness TTL, so a cold start does not fire a probe per selection before
  *   anything renders, and an honest offline "reference data as of 14:32".
  *
- * - **a record per scope** — `lastProbeAt`, and a capped ring of runs that
+ * - **a record per selection** — `lastProbeAt`, and a capped ring of runs that
  *   actually transferred. Pure observability, and it earns its place because
  *   there are no remote logs on a phone in the field. Runs that moved nothing
  *   are not recorded; `lastProbeAt` already says "we looked and there was
@@ -19,14 +19,14 @@
  *
  * ## Why the watermark is per seed
  *
- * A scope is a union of seeds, and what a watermark certifies — "this seed's
+ * A selection is a union of seeds, and what a watermark certifies — "this seed's
  * remote set, and its closure, were local as of T" — is a fact about one seed.
- * It used to be filed under the scope's key, which is a hash of the scope's
+ * It used to be filed under the selection's key, which is a hash of the selection's
  * whole definition, so every change to that definition discarded what the
  * device knew about the seeds that had not changed. Adding one seed to
  * `myWork` left a device holding every assignment it had ever pulled reporting
- * that the scope had never converged — and failing, offline, where it should
- * have served stale. Parameterized scopes lost it the same way every time
+ * that the selection had never converged — and failing, offline, where it should
+ * have served stale. Parameterized selections lost it the same way every time
  * their parameters moved.
  *
  * Keyed by seed, a definition change leaves exactly the new seeds unconfirmed,
@@ -44,6 +44,13 @@
  * store it describes. A watermark that outlives its database asserts
  * convergence over events that are no longer there.
  *
+ * ## Giving it to the replicator
+ *
+ * The `Replicator` requires a {@link StreamStateStore}: {@link layerMemory} for
+ * a device that keeps no state across restarts (tests, training mode), or
+ * {@link layerKv} over the device's key-value backing, so a restart while
+ * offline can still serve what converged before.
+ *
  * @module
  */
 import {
@@ -52,6 +59,7 @@ import {
 	DateTime,
 	Effect,
 	HashMap,
+	Layer,
 	Option,
 	pipe,
 	Record,
@@ -60,12 +68,12 @@ import {
 
 import { deriveSeedKey } from "./ReplicationStream.js"
 
-import type { StreamStateKV } from "causalog/internal"
+import type { StreamStateKV } from "causalog/sync-ports"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
 import type { RemoteCounts, RunStats } from "./Replicator.js"
 
-/** How many transferring runs to keep per scope. */
+/** How many transferring runs to keep per selection. */
 export const RUN_HISTORY_LIMIT = 20
 
 export const RunRecordSchema = S.Struct({
@@ -87,7 +95,7 @@ export const SeedWatermarkSchema = S.Struct({
 
 export type SeedWatermark = typeof SeedWatermarkSchema.Type
 
-/** The per-scope record: observability only. The watermark lives per seed. */
+/** The per-selection record: observability only. The watermark lives per seed. */
 export const StreamStateSchema = S.Struct({
 	key: S.String,
 	lastProbeAt: S.optional(S.DateTimeUtcFromString),
@@ -103,42 +111,42 @@ export const emptyStreamState = (key: StreamKey): StreamState => ({
 })
 
 /**
- * One scope as the store currently sees it: its own record, plus the
+ * One selection as the store currently sees it: its own record, plus the
  * watermarks of whichever of its seeds have converged at least once.
  */
-export interface ScopeState {
+export interface SelectionState {
 	readonly key: StreamKey
 	readonly lastProbeAt: Option.Option<DateTime.Utc>
 	readonly runs: ReadonlyArray<RunRecord>
-	/** Every seed the scope names, converged or not. */
+	/** Every seed the selection names, converged or not. */
 	readonly seedKeys: ReadonlyArray<string>
 	/** The seeds that have converged at least once. */
 	readonly converged: HashMap.HashMap<string, SeedWatermark>
 }
 
 // ============================================================================
-// Reading a scope's state
+// Reading a selection's state
 // ============================================================================
 
 /**
- * No seed has ever converged — nothing of this scope is known to be local.
+ * No seed has ever converged — nothing of this selection is known to be local.
  *
  * The one state in which an unreachable remote has to be fatal: there is no
  * closure to fall back on. Anything short of it is a device that can work.
  */
-export const isCold = (state: ScopeState): boolean => HashMap.isEmpty(state.converged)
+export const isCold = (state: SelectionState): boolean => HashMap.isEmpty(state.converged)
 
-/** The seeds that have never converged — what a `stale` scope may be missing. */
-export const unconfirmedSeeds = (state: ScopeState): ReadonlyArray<string> =>
+/** The seeds that have never converged — what a `stale` selection may be missing. */
+export const unconfirmedSeeds = (state: SelectionState): ReadonlyArray<string> =>
 	Arr.filter(state.seedKeys, (key) => !HashMap.has(state.converged, key))
 
 /**
  * The oldest convergence among the seeds that have one.
  *
- * The honest "as of" for a scope served stale: nothing it holds is known to be
+ * The honest "as of" for a selection served stale: nothing it holds is known to be
  * newer than this.
  */
-export const oldestSeedConvergedAt = (state: ScopeState): Option.Option<DateTime.Utc> =>
+export const oldestSeedConvergedAt = (state: SelectionState): Option.Option<DateTime.Utc> =>
 	Arr.reduce(HashMap.toValues(state.converged), Option.none<DateTime.Utc>(), (oldest, watermark) =>
 		Option.some(
 			Option.match(oldest, {
@@ -149,20 +157,20 @@ export const oldestSeedConvergedAt = (state: ScopeState): Option.Option<DateTime
 	)
 
 /**
- * When the WHOLE scope last agreed with the remote — only defined once every
- * seed has converged, since a scope with an unconfirmed seed never has.
+ * When the WHOLE selection last agreed with the remote — only defined once every
+ * seed has converged, since a selection with an unconfirmed seed never has.
  */
-export const scopeConvergedAt = (state: ScopeState): Option.Option<DateTime.Utc> =>
+export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> =>
 	Arr.isReadonlyArrayEmpty(unconfirmedSeeds(state)) ? oldestSeedConvergedAt(state) : Option.none()
 
 /**
- * Is a scope's last convergence recent enough to skip the liveness probe?
+ * Is a selection's last convergence recent enough to skip the liveness probe?
  *
  * Correctness never depends on this — a stale answer costs one probe, and an
  * unconfirmed seed reports "not fresh", which is the right fallback.
  */
-export const isFresh = (state: ScopeState, now: DateTime.Utc, ttlMillis: number): boolean =>
-	Option.match(scopeConvergedAt(state), {
+export const isFresh = (state: SelectionState, now: DateTime.Utc, ttlMillis: number): boolean =>
+	Option.match(convergedAt(state), {
 		onNone: () => false,
 		onSome: (at) => DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < ttlMillis,
 	})
@@ -170,9 +178,9 @@ export const isFresh = (state: ScopeState, now: DateTime.Utc, ttlMillis: number)
 /**
  * The counts to probe against. `undefined` when no seed is known, which the
  * probe reads as stale; a seed absent from a partial record reads as grown,
- * so a scope with an unconfirmed seed always runs.
+ * so a selection with an unconfirmed seed always runs.
  */
-export const recordedCounts = (state: ScopeState): RemoteCounts | undefined =>
+export const recordedCounts = (state: SelectionState): RemoteCounts | undefined =>
 	isCold(state)
 		? undefined
 		: Record.fromEntries(
@@ -185,10 +193,10 @@ export const recordedCounts = (state: ScopeState): RemoteCounts | undefined =>
 
 export interface StreamStateStoreService {
 	/**
-	 * The scope's state as this store knows it. Never absent: a scope nothing is
+	 * The selection's state as this store knows it. Never absent: a selection nothing is
 	 * known about reads as {@link isCold}.
 	 */
-	readonly get: (descriptor: ReplicationStreamDescriptor) => Effect.Effect<ScopeState>
+	readonly get: (descriptor: ReplicationStreamDescriptor) => Effect.Effect<SelectionState>
 
 	/** Record a completed run: every seed it counted converged at `convergedAt`. */
 	readonly recordRun: (stats: RunStats) => Effect.Effect<void>
@@ -201,7 +209,7 @@ export interface StreamStateStoreService {
 	 *
 	 * This advances each seed's `convergedAt` even though nothing moved, and it
 	 * must: convergence is a statement about *agreement with the remote*, not
-	 * about bytes. Recording it only on transfer would mean a scope where nothing
+	 * about bytes. Recording it only on transfer would mean a selection where nothing
 	 * ever changes never looks converged, so its freshness TTL would never
 	 * refresh and it would re-probe forever.
 	 *
@@ -223,11 +231,11 @@ export interface StreamStateStoreService {
 	readonly readCursor: (seedKey: string) => Effect.Effect<Option.Option<string>>
 	readonly writeCursor: (seedKey: string, cursor: string) => Effect.Effect<void>
 
-	/** Every scope record the store holds, for diagnostics. */
+	/** Every selection record the store holds, for diagnostics. */
 	readonly all: Effect.Effect<ReadonlyArray<StreamState>>
 
 	/**
-	 * Drop all state — scope records, seed watermarks and cursors.
+	 * Drop all state — selection records, seed watermarks and cursors.
 	 *
 	 * MUST be called whenever the underlying event store is purged or switched
 	 * to a different user — see the namespacing rule above.
@@ -244,29 +252,29 @@ export class StreamStateStore extends Context.Service<StreamStateStore, StreamSt
  * so the durable store cannot drift from the one it is checked against.
  */
 interface Backend {
-	readonly readScope: (key: StreamKey) => Option.Option<StreamState>
-	readonly writeScope: (state: StreamState) => void
+	readonly readSelection: (key: StreamKey) => Option.Option<StreamState>
+	readonly writeSelection: (state: StreamState) => void
 	readonly readSeed: (seedKey: string) => Option.Option<SeedWatermark>
 	readonly writeSeed: (seedKey: string, watermark: SeedWatermark) => void
 	readonly readCursor: (seedKey: string) => Option.Option<string>
 	readonly writeCursor: (seedKey: string, cursor: string) => void
-	readonly scopes: () => ReadonlyArray<StreamState>
+	readonly selections: () => ReadonlyArray<StreamState>
 	readonly clear: () => void
 }
 
 const serviceOver = (backend: Backend): StreamStateStoreService => {
-	const updateScope = (key: StreamKey, f: (s: StreamState) => StreamState) =>
-		backend.writeScope(f(Option.getOrElse(backend.readScope(key), () => emptyStreamState(key))))
+	const updateSelection = (key: StreamKey, f: (s: StreamState) => StreamState) =>
+		backend.writeSelection(f(Option.getOrElse(backend.readSelection(key), () => emptyStreamState(key))))
 
 	return {
 		get: (descriptor) =>
 			Effect.sync(() => {
 				const seedKeys = Arr.map(descriptor.seeds, deriveSeedKey)
-				const scope = backend.readScope(descriptor.key)
+				const selection = backend.readSelection(descriptor.key)
 				return {
 					key: descriptor.key,
-					lastProbeAt: Option.flatMapNullishOr(scope, (s) => s.lastProbeAt),
-					runs: Option.match(scope, {
+					lastProbeAt: Option.flatMapNullishOr(selection, (s) => s.lastProbeAt),
+					runs: Option.match(selection, {
 						onNone: () => [],
 						onSome: (s) => s.runs,
 					}),
@@ -279,7 +287,7 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 							})
 						)
 					),
-				} satisfies ScopeState
+				} satisfies SelectionState
 			}),
 
 		recordRun: (stats) =>
@@ -290,7 +298,7 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 						remoteCount,
 					})
 				)
-				updateScope(stats.streamKey, (s) => ({
+				updateSelection(stats.streamKey, (s) => ({
 					...s,
 					lastProbeAt: stats.convergedAt,
 					// Only runs that moved something are worth keeping; a no-op run is
@@ -313,7 +321,7 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 			}),
 
 		recordProbe: (key, at) =>
-			Effect.sync(() => updateScope(key, (s) => ({ ...s, lastProbeAt: at }))),
+			Effect.sync(() => updateSelection(key, (s) => ({ ...s, lastProbeAt: at }))),
 
 		recordConfirmed: (descriptor, at) =>
 			Effect.sync(() => {
@@ -323,13 +331,13 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 						onSome: (watermark) => backend.writeSeed(seedKey, { ...watermark, convergedAt: at }),
 					})
 				)
-				updateScope(descriptor.key, (s) => ({ ...s, lastProbeAt: at }))
+				updateSelection(descriptor.key, (s) => ({ ...s, lastProbeAt: at }))
 			}),
 
 		readCursor: (seedKey) => Effect.sync(() => backend.readCursor(seedKey)),
 		writeCursor: (seedKey, cursor) => Effect.sync(() => backend.writeCursor(seedKey, cursor)),
 
-		all: Effect.sync(backend.scopes),
+		all: Effect.sync(backend.selections),
 
 		clear: Effect.sync(backend.clear),
 	}
@@ -342,14 +350,14 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
  * what a durable implementation is checked against.
  */
 export const makeMemoryStreamStateStore = Effect.sync(() => {
-	let scopes = HashMap.empty<StreamKey, StreamState>()
+	let selections = HashMap.empty<StreamKey, StreamState>()
 	let seeds = HashMap.empty<string, SeedWatermark>()
 	let cursors = HashMap.empty<string, string>()
 
 	return serviceOver({
-		readScope: (key) => HashMap.get(scopes, key),
-		writeScope: (state) => {
-			scopes = HashMap.set(scopes, state.key as StreamKey, state)
+		readSelection: (key) => HashMap.get(selections, key),
+		writeSelection: (state) => {
+			selections = HashMap.set(selections, state.key as StreamKey, state)
 		},
 		readSeed: (seedKey) => HashMap.get(seeds, seedKey),
 		writeSeed: (seedKey, watermark) => {
@@ -359,9 +367,9 @@ export const makeMemoryStreamStateStore = Effect.sync(() => {
 		writeCursor: (seedKey, cursor) => {
 			cursors = HashMap.set(cursors, seedKey, cursor)
 		},
-		scopes: () => HashMap.toValues(scopes),
+		selections: () => HashMap.toValues(selections),
 		clear: () => {
-			scopes = HashMap.empty()
+			selections = HashMap.empty()
 			seeds = HashMap.empty()
 			cursors = HashMap.empty()
 		},
@@ -375,7 +383,7 @@ export const makeMemoryStreamStateStore = Effect.sync(() => {
 /**
  * Stream-state keys live under the store prefix, alongside the events.
  *
- * `ges:ss:<streamKey>` for scope records, `ges:sw:<seedKey>` for seed
+ * `ges:ss:<streamKey>` for selection records, `ges:sw:<seedKey>` for seed
  * watermarks and `ges:sc:<seedKey>` for seed cursors — deliberately in the *same* key space as `ges:e:` and `ges:m:`,
  * which is what makes the namespacing rule structural instead of a convention
  * someone has to remember. The watermark cannot outlive the database it
@@ -386,7 +394,7 @@ const STREAM_STATE_PREFIX = "ges:ss:"
 const SEED_WATERMARK_PREFIX = "ges:sw:"
 const SEED_CURSOR_PREFIX = "ges:sc:"
 
-const scopeKey = (key: StreamKey) => `${STREAM_STATE_PREFIX}${key}`
+const selectionKey = (key: StreamKey) => `${STREAM_STATE_PREFIX}${key}`
 const seedKey = (key: string) => `${SEED_WATERMARK_PREFIX}${key}`
 const cursorKey = (key: string) => `${SEED_CURSOR_PREFIX}${key}`
 
@@ -400,20 +408,20 @@ const parseAs =
 	(raw: string): Option.Option<A> =>
 		Option.flatMap(Option.liftThrowable(JSON.parse)(raw), S.decodeUnknownOption(schema))
 
-const parseScope = parseAs(StreamStateSchema)
+const parseSelection = parseAs(StreamStateSchema)
 const parseSeed = parseAs(SeedWatermarkSchema)
-const encodeScope = S.encodeSync(StreamStateSchema)
+const encodeSelection = S.encodeSync(StreamStateSchema)
 const encodeSeed = S.encodeSync(SeedWatermarkSchema)
 
 /**
  * A durable {@link StreamStateStore} over a key-value store.
  *
  * What persistence buys is narrower than it looks, and worth stating so nobody
- * later mistakes it for correctness. Losing this costs **one probe per scope** —
+ * later mistakes it for correctness. Losing this costs **one probe per selection** —
  * an unconfirmed seed reports "not fresh", which is the safe direction. What it
- * genuinely buys is the offline case: a scope whose seeds have converged before
+ * genuinely buys is the offline case: a selection whose seeds have converged before
  * can serve its local closure and report `stale` rather than failing, and
- * without persistence an app restart while offline turns every such scope back
+ * without persistence an app restart while offline turns every such selection back
  * into a hard failure. The FR would be blocked because the process died, not
  * because anything changed.
  *
@@ -424,18 +432,18 @@ export const makeKVStreamStateStore = (kv: StreamStateKV) =>
 	Effect.sync(
 		(): StreamStateStoreService =>
 			serviceOver({
-			readScope: (key) => Option.flatMap(kv.getString(scopeKey(key)), parseScope),
-			writeScope: (state) =>
-				kv.set(scopeKey(state.key as StreamKey), JSON.stringify(encodeScope(state))),
+			readSelection: (key) => Option.flatMap(kv.getString(selectionKey(key)), parseSelection),
+			writeSelection: (state) =>
+				kv.set(selectionKey(state.key as StreamKey), JSON.stringify(encodeSelection(state))),
 			readSeed: (key) => Option.flatMap(kv.getString(seedKey(key)), parseSeed),
 			writeSeed: (key, watermark) => kv.set(seedKey(key), JSON.stringify(encodeSeed(watermark))),
 			readCursor: (key) => kv.getString(cursorKey(key)),
 			writeCursor: (key, cursor) => kv.set(cursorKey(key), cursor),
-			scopes: () =>
+			selections: () =>
 				pipe(
 					kv.getAllKeys(),
 					Arr.filter((k: string) => k.startsWith(STREAM_STATE_PREFIX)),
-					Arr.flatMap((k) => Option.toArray(Option.flatMap(kv.getString(k), parseScope)))
+					Arr.flatMap((k) => Option.toArray(Option.flatMap(kv.getString(k), parseSelection)))
 				),
 			clear: () =>
 				Arr.forEach(
@@ -450,3 +458,24 @@ export const makeKVStreamStateStore = (kv: StreamStateKV) =>
 				),
 			})
 	)
+
+// ============================================================================
+// Layers
+// ============================================================================
+
+/**
+ * A {@link StreamStateStore} in memory, for the `Replicator`: what tests and
+ * training mode use, and a device that keeps no replication state across
+ * restarts (each restart then probes every selection once, and a selection
+ * that converged before reads as cold until it runs again).
+ */
+export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
+
+/**
+ * A {@link StreamStateStore} kept in `kv` ({@link makeKVStreamStateStore}), for
+ * the `Replicator`: `@causalog/kv`'s `streamStateBacking(backing)` adapts a
+ * key-value store's backing to it, so the state lives beside the events it
+ * describes.
+ */
+export const layerKv = (kv: StreamStateKV): Layer.Layer<StreamStateStore> =>
+	Layer.effect(StreamStateStore, makeKVStreamStateStore(kv))

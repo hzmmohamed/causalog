@@ -2,7 +2,7 @@
  * Replication state in the key-value store's own backing: the backing as the
  * key-value surface the replicator's stream state is kept in.
  */
-import type { StreamStateKV } from "causalog/internal"
+import type { StreamStateKV } from "causalog/sync-ports"
 import { Option } from "effect"
 
 import type { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"

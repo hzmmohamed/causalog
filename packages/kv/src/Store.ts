@@ -14,54 +14,49 @@
 import { Clock, DateTime, Effect, Filter, Option, PubSub, Random, Result, Schema, Semaphore, Stream } from "effect"
 import type { Context } from "effect"
 import {
+	aboveBackupWatermark,
 	buildEncodedEventNode,
 	buildPendingChains,
 	buildStoredEvent,
 	checkReplicatedChain,
 	closeOverPendingAncestors,
-	deviceLedgerOver,
-	quarantineOver,
 	decodeStoredPayload,
-	followAliases,
-	swapSteps,
 	descendantsFirst,
+	deviceLedgerOver,
+	followAliases,
 	getByIdWithTag,
-	HubCommitTokenSchema,
 	ID_FORMAT_VERSION,
 	isPending,
-	aboveBackupWatermark,
-	hubSequenceOf,
 	makeBacklinkMigrator,
 	parentIdsOf,
 	pinnedFilters,
 	planAppend,
 	positionSequence,
 	presentBacklinks,
+	quarantineOver,
 	queryOf,
 	refusalOf,
 	replicateFromRemote as replicateShared,
-	resolveNegatingTags,
 	reportUndecodable,
+	resolveNegatingTags,
 	seqPositionFor,
 	sequenceBounds,
 	sequenceStart,
+	swapSteps,
 	unregisteredTagCounts,
 } from "causalog/internal"
+import { HubCommitTokenSchema, hubSequenceOf } from "causalog/sync-ports"
 import type {
 	AppendableChain,
-	AuthoredSyncState,
 	AppendError,
 	AppendOptions,
-	EventChain,
-	HubWatermark,
-	LocalTagStats,
 	PathAgreementReader,
-	PersistedEvent,
 	RawEventRecord,
 	ReplicatedEventRefused,
 	ReplicatedParent,
 	StoreInstance,
 } from "causalog/internal"
+import type { AuthoredSyncState, EventChain, HubWatermark, LocalTagStats, PersistedEvent } from "causalog/sync-ports"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store"
 import type { EventStore, StoredEvent } from "causalog"

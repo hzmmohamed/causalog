@@ -25,6 +25,7 @@ export default defineConfig({
 		alias: [
 			{ find: /^causalog$/, replacement: fileURLToPath(new URL("../causalog/src/index.ts", import.meta.url)) },
 			{ find: /^causalog\/internal$/, replacement: fileURLToPath(new URL("../causalog/src/internal/index.ts", import.meta.url)) },
+			{ find: /^causalog\/sync-ports$/, replacement: fileURLToPath(new URL("../causalog/src/sync-ports.ts", import.meta.url)) },
 			{ find: /^causalog\/store$/, replacement: fileURLToPath(new URL("../causalog/src/store.ts", import.meta.url)) },
 			{ find: /^causalog\/memory$/, replacement: fileURLToPath(new URL("../causalog/src/memory.ts", import.meta.url)) },
 			{ find: /^@causalog\/testing$/, replacement: fileURLToPath(new URL("../testing/src/index.ts", import.meta.url)) },

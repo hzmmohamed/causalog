@@ -4,14 +4,7 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { allSyncPorts, coreOf, sequencedOf, storeLayer } from "causalog/internal"
-import type {
-	DeviceLedger,
-	QuarantineStore,
-	SequencedPrunableServices,
-	SyncedStoreServices,
-	SyncInbox,
-	SyncStatus,
-} from "causalog/internal"
+import type { SyncQueue } from "causalog/sync-ports"
 import { Context, Effect, Layer, Scope } from "effect"
 import { EventStore } from "causalog"
 import {
@@ -25,37 +18,36 @@ import {
 	StoreLayoutTooNew,
 	writerOf,
 } from "causalog/store"
-import type { SealedEventRegistry } from "causalog/store"
+import type { SealedEventRegistry, Store } from "causalog/store"
 import type * as SqlError from "effect/sql/SqlError"
 import type { PostgresStoreOptions } from "./Options.js"
 import { make } from "./Store.js"
 
-/** Why the Postgres store's layer fails to build. */
-type LayerError = SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew
+/**
+ * Why the Postgres store's layers fail to build: the database's error, a schema not applied yet
+ * (`EventStoreSchemaPendingError`), or a layout newer than this build knows (`StoreLayoutTooNew`).
+ */
+export type LayerError = SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew
 
 /**
- * The Postgres store's layer: `EventStore`, its reader and writer views,
- * `Sequenced`, `Prunable`, `SyncInbox`, `SyncStatus`, `DeviceLedger` and `QuarantineStore`, all from one
- * instance; with `trackPending: true`, also `SyncQueue`.
+ * The Postgres store's layer: a hub's store ({@link Store.Hub}: `EventStore`, its reader and writer views,
+ * `Sequenced`, `Prunable`, the alias table, `SyncInbox`, `SyncStatus`, `DeviceLedger` and `QuarantineStore`),
+ * all from one instance; with `trackPending: true`, also `SyncQueue`.
  */
 export function layer(
 	registry: SealedEventRegistry,
 	options: PostgresStoreOptions & { readonly trackPending: true }
-): Layer.Layer<SyncedStoreServices, LayerError, PgClient.PgClient>
+): Layer.Layer<Store.Hub | SyncQueue, LayerError, PgClient.PgClient>
 export function layer(
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-): Layer.Layer<
-	SequencedPrunableServices | SyncInbox | SyncStatus | DeviceLedger | QuarantineStore,
-	LayerError,
-	PgClient.PgClient
->
+): Layer.Layer<Store.Hub, LayerError, PgClient.PgClient>
 export function layer(
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-): Layer.Layer<SyncedStoreServices, LayerError, PgClient.PgClient> {
+): Layer.Layer<Store.Hub | SyncQueue, LayerError, PgClient.PgClient> {
 	const trackPending = options?.trackPending ?? false
-	return storeLayer<SyncedStoreServices, LayerError, PgClient.PgClient | Scope.Scope>(
+	return storeLayer<Store.Hub | SyncQueue, LayerError, PgClient.PgClient | Scope.Scope>(
 		make(registry, options),
 		trackPending ? allSyncPorts : { queue: false, inbox: true, status: true }
 	)
@@ -70,11 +62,7 @@ export function layer(
 export const readerLayer = (
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-): Layer.Layer<
-	EventStoreReader | Sequenced,
-	SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew,
-	PgClient.PgClient
-> =>
+): Layer.Layer<EventStoreReader | Sequenced, LayerError, PgClient.PgClient> =>
 	Layer.effectContext(
 		Effect.map(make(registry, options), (instance) =>
 			Context.make(EventStoreReader, readerOf(instance)).pipe(
@@ -96,7 +84,7 @@ export const readerLayer = (
 export const writerLayer = (
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions
-) =>
+): Layer.Layer<EventStoreWriter, LayerError, PgClient.PgClient> =>
 	projectLayer(
 		Layer.effect(EventStore, Effect.map(make(registry, options), coreOf)),
 		EventStore,

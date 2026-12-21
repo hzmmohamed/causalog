@@ -22,7 +22,7 @@ import { Atom } from "effect/reactivity"
 
 import { Commands } from "causalog"
 import type { Actor, CommandDomainError, CommandInfrastructureError, EventStore } from "causalog"
-import type { AnyCommandDefinition } from "causalog/internal"
+import type { AnyCommandDefinition } from "causalog"
 import type { Position } from "causalog/store"
 
 import { keyOf, tokenAtom } from "./Source.js"

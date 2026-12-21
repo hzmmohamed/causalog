@@ -9,7 +9,7 @@ import type { RetentionOptions, SealedEventRegistry } from "causalog/store"
 import type { EventIdBrand } from "causalog"
 import { everyCapability, libraryRegistry, runConformance, runDifferential } from "@causalog/testing/store"
 import type { CapabilitiesOf } from "@causalog/testing/store"
-import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/internal"
+import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/sync-ports"
 
 import { Kv, ListenableKeyValueStore, withStoreCallLabel } from "../index.js"
 import type { KvStoreMetric } from "../index.js"

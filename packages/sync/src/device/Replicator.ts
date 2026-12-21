@@ -1,14 +1,14 @@
 /**
  * Replicator — executes a {@link ReplicationStreamDescriptor} against a remote.
  *
- * The descriptor describes a scope; this interprets it. The split is the point:
+ * The descriptor describes a selection; this interprets it. The split is the point:
  * a descriptor never learns *how* replication happens, so swapping the RPC
  * substrate for a connection-based protocol later replaces only the
- * {@link Hub} implementation and leaves every scope definition untouched.
+ * {@link Hub} implementation and leaves every selection definition untouched.
  *
  * ## What "converged" guarantees
  *
- * > Every backlink of every locally-present event in the scope resolves locally.
+ * > Every backlink of every locally-present event in the selection resolves locally.
  *
  * That is stronger than what the imperative call sites it replaces provided.
  * `replicateFromRemote` fetches exactly one event and does not walk ancestors,
@@ -18,7 +18,7 @@
  *
  * Closure is affordable here because `FetchByFilter` already returns each
  * event's `flatIds` — **the transitive ancestor set is already on the wire**.
- * Filling it costs one extra batched round trip on a cold scope and nothing
+ * Filling it costs one extra batched round trip on a cold selection and nothing
  * afterwards, since membership is a single indexed lookup per id.
  *
  * @module
@@ -34,11 +34,11 @@ import {
 } from "effect"
 
 import { deriveSeedKey, isUnfiltered } from "./ReplicationStream.js"
-import { Hub, SyncInbox } from "causalog/internal"
+import { Hub, SyncInbox } from "causalog/sync-ports"
 import { StreamStateStore } from "./StreamState.js"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
-import type { HubService, StreamSeed } from "causalog/internal"
+import type { HubService, StreamSeed } from "causalog/sync-ports"
 
 // ============================================================================
 // Errors
@@ -78,7 +78,7 @@ export class ReplicationIntegrityError extends S.TaggedError<ReplicationIntegrit
  * The remote refused us — no valid token.
  *
  * Deliberately NOT a flavour of {@link ReplicationUnavailable}, because the two
- * demand opposite responses. Unreachable is a state you wait out, and a scope
+ * demand opposite responses. Unreachable is a state you wait out, and a selection
  * that converged before can keep serving its local closure meanwhile. Denied is
  * a state you *act* on: waiting never fixes it, and a device that degrades to
  * "working offline" here will sit there indefinitely while its session is dead.
@@ -99,9 +99,9 @@ export class ReplicationStorageError extends S.TaggedError<ReplicationStorageErr
 ) {}
 
 /**
- * The scope cannot be executed on this substrate.
+ * The selection cannot be executed on this substrate.
  *
- * Today's only case: a *pull* of an unfiltered scope. "Everything your gate will
+ * Today's only case: a *pull* of an unfiltered selection. "Everything your gate will
  * give me" needs a wildcard the RPC surface does not offer — `FetchByFilter`
  * requires at least one filter. Unfiltered descriptors are still legal; they are
  * how the residual *push* stream is expressed.
@@ -180,7 +180,7 @@ export interface ReplicatorService {
 	 * recorded one, in either direction: a count that grew means new events,
 	 * and one that shrank (a hub restored from a backup, a seed whose
 	 * visibility narrowed) means the recorded watermark no longer describes
-	 * the remote. Either way the scope needs a run.
+	 * the remote. Either way the selection needs a run.
 	 *
 	 * Compares remote to **remote**, never remote to local. The device authors
 	 * its own events matching the same seeds, so local and remote cardinalities
@@ -191,8 +191,7 @@ export interface ReplicatorService {
 	 * No recorded counts (cold start) ⟹ changed ⟹ run, without asking the
 	 * remote. Correct fallback, no special case.
 	 *
-	 * With a {@link StreamStateStore} in context, a probe that asked the remote
-	 * is recorded: unchanged confirms each converged seed's watermark as of now
+	 * A probe that asked the remote is recorded in the {@link StreamStateStore}: unchanged confirms each converged seed's watermark as of now
 	 * (`recordConfirmed`), changed records only that we looked (`recordProbe`).
 	 */
 	readonly probe: (
@@ -201,15 +200,15 @@ export interface ReplicatorService {
 	) => Effect.Effect<boolean, ReplicationError>
 
 	/**
-	 * Converge the scope: seeds plus their full ancestor closure.
+	 * Converge the selection: seeds plus their full ancestor closure.
 	 *
 	 * Page by page: each page's closure and events are inserted before the next
-	 * page is fetched, and — when a {@link StreamStateStore} is in context — the
-	 * seed's cursor is recorded after each one. A run resumes every seed from
+	 * page is fetched, and the seed's cursor is recorded in the
+	 * {@link StreamStateStore} after each one. A run resumes every seed from
 	 * its cursor, so an interrupted run keeps what it moved and a converged
 	 * seed re-reads only its last page plus what is new.
 	 *
-	 * On completion, with a state store, the run is recorded (`recordRun`):
+	 * On completion, the run is recorded (`recordRun`):
 	 * each seed's watermark (its remote count, converged now) and, when it
 	 * moved anything, a run record. An interrupted or failed run records no
 	 * watermark.
@@ -327,11 +326,9 @@ export const makeReplicator = Effect.gen(function* () {
 
 	/**
 	 * Where each seed's pull resumes, and where a run, a probe and a confirmed
-	 * watermark are recorded. Optional: without a state store (tests,
-	 * in-process harnesses) every run pages from the beginning and leaves no
-	 * record.
+	 * watermark are recorded (`StreamState.layerMemory`, `StreamState.layerKv`).
 	 */
-	const state = yield* Effect.serviceOption(StreamStateStore)
+	const state = yield* StreamStateStore
 
 	interface SeedRun {
 		readonly seedsSeen: number
@@ -359,11 +356,7 @@ export const makeReplicator = Effect.gen(function* () {
 	): Effect.Effect<SeedRun, ReplicationError> =>
 		Effect.gen(function* () {
 			const seedKey = deriveSeedKey(seed)
-			const resumeFrom = fromStart
-				? Option.none<string>()
-				: Option.isSome(state)
-					? yield* state.value.readCursor(seedKey)
-					: Option.none<string>()
+			const resumeFrom = fromStart ? Option.none<string>() : yield* state.readCursor(seedKey)
 
 			const replicateNew = (ids: ReadonlyArray<string>) =>
 				Effect.forEach(
@@ -387,8 +380,8 @@ export const makeReplicator = Effect.gen(function* () {
 							const events = yield* replicateNew([...pageIds])
 							// Only a full page moves the cursor: the last page's end is
 							// where the next run picks up what is new.
-							if (page.nextCursor !== undefined && Option.isSome(state)) {
-								yield* state.value.writeCursor(seedKey, page.nextCursor)
+							if (page.nextCursor !== undefined) {
+								yield* state.writeCursor(seedKey, page.nextCursor)
 							}
 							const all = [...ancestors, ...events]
 							const fetched = all.filter((r) => r._tag === "Fetched").length
@@ -475,7 +468,7 @@ export const makeReplicator = Effect.gen(function* () {
 
 			// The watermark per seed and, when it moved something, a run record:
 			// what `probe` compares against next time.
-			if (Option.isSome(state)) yield* state.value.recordRun(stats)
+			yield* state.recordRun(stats)
 
 			yield* Effect.logDebug(
 				`[Replicator] ${descriptor.toString()} converged — ` +
@@ -492,15 +485,13 @@ export const makeReplicator = Effect.gen(function* () {
 			}),
 			// A run cut short — the atom runtime it lives under rebuilt, the app
 			// backgrounded, the live tick's scope tore down — keeps every page it
-			// inserted, and with a state store the next run resumes each seed from
-			// its cursor. The watermark still advances only on a completed run, so
-			// an interrupted scope keeps reporting itself unconverged until then.
+			// inserted, and the next run resumes each seed from its cursor. The
+			// watermark still advances only on a completed run, so an interrupted
+			// selection keeps reporting itself unconverged until then.
 			Effect.onInterrupt(() =>
 				Effect.logWarning(
 					`[Replicator] ${descriptor.toString()} run interrupted before converging — ` +
-						(Option.isSome(state)
-							? "pages inserted so far are kept, and the next run resumes each seed from its cursor"
-							: "no state store in context, so the next run restarts this scope's pagination from the beginning")
+						"pages inserted so far are kept, and the next run resumes each seed from its cursor"
 				)
 			)
 		)
@@ -521,14 +512,10 @@ export const makeReplicator = Effect.gen(function* () {
 							),
 						{ concurrency: 3 }
 					).pipe(Effect.map((seeds) => seeds.includes(true)))
-					if (Option.isSome(state)) {
-						const at = yield* DateTime.now
-						// Unchanged confirms the seeds' watermarks without a transfer;
-						// changed is only "we looked", and the run that follows records.
-						yield* changed
-							? state.value.recordProbe(descriptor.key, at)
-							: state.value.recordConfirmed(descriptor, at)
-					}
+					const at = yield* DateTime.now
+					// Unchanged confirms the seeds' watermarks without a transfer;
+					// changed is only "we looked", and the run that follows records.
+					yield* changed ? state.recordProbe(descriptor.key, at) : state.recordConfirmed(descriptor, at)
 					return changed
 				})
 
@@ -536,8 +523,9 @@ export const makeReplicator = Effect.gen(function* () {
 })
 
 /**
- * The {@link Replicator} over the `Hub` and `SyncInbox` in context. A
- * {@link StreamStateStore} provided with them is where it records its runs,
- * probes and watermarks; without one it records nothing.
+ * The {@link Replicator} over the `Hub`, the `SyncInbox` and the
+ * {@link StreamStateStore} in context: the state store is where it resumes each
+ * seed's pull and records its runs, probes and watermarks
+ * (`StreamState.layerMemory`, `StreamState.layerKv(backing)`).
  */
 export const ReplicatorLive = Layer.effect(Replicator, makeReplicator)

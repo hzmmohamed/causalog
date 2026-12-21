@@ -95,6 +95,10 @@ export const ErrorCatalogue = {
 		"definition",
 		"A store under the differential test (`@causalog/testing/store`) refused a history the memory store took, held other events than the memory store, or read an event before its parent.",
 	),
+	SelectionNotCarried: defect(
+		"definition",
+		"`ReplicationStream.define` refused a selection when its parameters were given: its filter has a part the sync wire cannot carry (a role path, `ids`, an `and` or an `occurredAt` window), so it would fetch more than it names.",
+	),
 	ModelInvalid: defect(
 		"definition",
 		"`Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check.",

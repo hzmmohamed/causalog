@@ -230,26 +230,39 @@ export type StoreInstance = SequencedPrunableInstance &
 		readonly quarantine: QuarantineStore["Service"]
 	}
 
-/** The services the layer of a sequenced, prunable store provides. */
-export type SequencedPrunableServices =
-	| EventStore
-	| EventStoreReader
-	| EventStoreWriter
-	| Sequenced
-	| Prunable
-	| AliasTable
+/**
+ * What a store's layer provides, by what the store can be: a layer's type names one of these
+ * (`Layer.Layer<Store.Device, Sqlite.LayerError, SqlClient>`), so a program that needs a port its store does not
+ * provide is a type error.
+ */
+export declare namespace Store {
+	/**
+	 * Every store's: `EventStore`, its reader and writer views, `Sequenced`, `Prunable` and the alias table
+	 * (`AliasTable`).
+	 */
+	export type Core = EventStore | EventStoreReader | EventStoreWriter | Sequenced | Prunable | AliasTable
+
+	/**
+	 * A hub's store: {@link Core}, and what a hub receives devices' events with (`SyncInbox`, `SyncStatus`, the
+	 * `DeviceLedger` and the `QuarantineStore`).
+	 */
+	export type Hub = Core | SyncInbox | SyncStatus | DeviceLedger | QuarantineStore
+
+	/**
+	 * A device's store: {@link Hub}, and what a device pushes its own events with (`SyncQueue`) and the hub's
+	 * backup-safe watermark (`SyncWatermark`).
+	 */
+	export type Device = Hub | SyncQueue | SyncWatermark
+}
+
+/** The services the layer of a sequenced, prunable store provides ({@link Store.Core}). */
+export type SequencedPrunableServices = Store.Core
 
 /** The services the layer of a sequenced, prunable store with every sync port provides. */
-export type SyncedStoreServices =
-	| SequencedPrunableServices
-	| SyncQueue
-	| SyncInbox
-	| SyncStatus
-	| DeviceLedger
-	| QuarantineStore
+export type SyncedStoreServices = Store.Hub | SyncQueue
 
-/** The services the layer of a device store provides: every sync port and the {@link SyncWatermark}. */
-export type DeviceStoreServices = SyncedStoreServices | SyncWatermark
+/** The services the layer of a device store provides ({@link Store.Device}). */
+export type DeviceStoreServices = Store.Device
 
 /** Which sync ports a store's layer provides. */
 export interface SyncPortsProvided {

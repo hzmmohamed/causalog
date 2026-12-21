@@ -23,13 +23,15 @@ import {
 	deriveStreamKey,
 	isUnfiltered,
 	ReplicationStreamDescriptor,
+	SelectionNotCarried,
 } from "../device/ReplicationStream.js"
 import {
+	convergedAt,
 	isCold,
 	isFresh,
+	layerMemory,
 	makeMemoryStreamStateStore,
 	recordedCounts,
-	scopeConvergedAt,
 	StreamStateStore,
 } from "../device/StreamState.js"
 import { makeReplicator, Replicator, ReplicatorLive } from "../device/Replicator.js"
@@ -204,11 +206,11 @@ describe("stream key derivation", () => {
 	it("gives equal descriptors equal keys across distinct id arrays", () => {
 		// The Data.Class equality footgun this derivation exists to avoid: two
 		// structurally-equal-but-distinct arrays must not produce two keys.
-		const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+		const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 			makeLineageEventFilter(registry, "TerminalDocumented", {
 				lineage: { NetworkCreated: [p.network] },
-			}),
-		])
+			})
+		)
 		const id = "bnm1" as EventIdBrand<"NetworkCreated">
 		expect(scope({ network: id }).key).toBe(scope({ network: id }).key)
 	})
@@ -221,7 +223,7 @@ describe("stream key derivation", () => {
 		const id = "bt1" as EventIdBrand<"TerminalDocumented">
 		expect(() =>
 			constant("byId", [makeLineageEventFilter(registry, "TerminalDocumented", { ids: [id] })])
-		).toThrow(/can't carry ids/)
+		).toThrow(SelectionNotCarried)
 	})
 })
 
@@ -284,11 +286,11 @@ describe("convergence", () => {
 
 			const assignmentScope = define(
 				"myWork",
-				(p: { user: EventIdBrand<"PersonHired"> }) => [
+				(p: { user: EventIdBrand<"PersonHired"> }) =>
 					makeLineageEventFilter(registry, "SurveyAssigned", {
 						lineage: { PersonHired: { ids: [p.user], anyRole: true } },
-					}),
-				]
+					})
+				
 			)
 
 			const run = Effect.gen(function* () {
@@ -314,7 +316,7 @@ describe("convergence", () => {
 				return stats
 			})
 
-			const stats = yield* run.pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer)))
+			const stats = yield* run.pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer, layerMemory)))
 
 			// Guards against a vacuous pass: if the local store had not started
 			// empty, the traversal above would succeed without replicating
@@ -331,11 +333,11 @@ describe("convergence", () => {
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
 
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
-				}),
-			])
+				})
+			)
 			const descriptor = scope({ network: seeded.network })
 
 			const run = Effect.gen(function* () {
@@ -346,7 +348,7 @@ describe("convergence", () => {
 			})
 
 			const { first, second } = yield* run.pipe(
-				Effect.provide(Layer.mergeAll(localLayer, sourceLayer))
+				Effect.provide(Layer.mergeAll(localLayer, sourceLayer, layerMemory))
 			)
 
 			expect(first.fetched).toBeGreaterThan(0)
@@ -411,11 +413,11 @@ describe("convergence", () => {
 
 			const descriptor = define(
 				"terminals",
-				(p: { network: EventIdBrand<"NetworkCreated"> }) => [
+				(p: { network: EventIdBrand<"NetworkCreated"> }) =>
 					makeLineageEventFilter(registry, "TerminalDocumented", {
 						lineage: { NetworkCreated: [p.network] },
-					}),
-				]
+					})
+				
 			)({ network: seeded.network })
 
 			const stateLayer = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
@@ -467,11 +469,11 @@ describe("convergence", () => {
 	it.effect("a completed run leaves a watermark and a run record; a probe that finds nothing confirms it", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const descriptor = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+			const descriptor = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
-				}),
-			])({ network: seeded.network })
+				})
+			)({ network: seeded.network })
 
 			const outcome = yield* Effect.gen(function* () {
 				const replicator = yield* Replicator
@@ -485,14 +487,14 @@ describe("convergence", () => {
 				Effect.provide(
 					ReplicatorLive.pipe(
 						Layer.provideMerge(Layer.effect(StreamStateStore, makeMemoryStreamStateStore)),
-						Layer.provideMerge(Layer.mergeAll(localLayer, sourceLayer))
+						Layer.provideMerge(Layer.mergeAll(localLayer, sourceLayer, layerMemory))
 					)
 				)
 			)
 
 			// The watermark: the seed's remote count, converged when the run did.
 			expect(recordedCounts(outcome.afterRun)).toEqual({ [deriveSeedKey(descriptor.seeds[0]!)]: 2 })
-			expect(Option.getOrThrow(scopeConvergedAt(outcome.afterRun))).toEqual(outcome.stats.convergedAt)
+			expect(Option.getOrThrow(convergedAt(outcome.afterRun))).toEqual(outcome.stats.convergedAt)
 			// The run record, since it moved something.
 			expect(outcome.afterRun.runs).toHaveLength(1)
 			expect(outcome.afterRun.runs[0]?.fetched).toBe(outcome.stats.fetched)
@@ -501,7 +503,7 @@ describe("convergence", () => {
 			expect(Option.isSome(outcome.afterProbe.lastProbeAt)).toBe(true)
 			expect(
 				DateTime.isGreaterThanOrEqualTo(
-					Option.getOrThrow(scopeConvergedAt(outcome.afterProbe)),
+					Option.getOrThrow(convergedAt(outcome.afterProbe)),
 					outcome.stats.convergedAt
 				)
 			).toBe(true)
@@ -515,7 +517,7 @@ describe("convergence", () => {
 			const result = yield* Effect.gen(function* () {
 				const replicator = yield* makeReplicator
 				return yield* replicator.run(constant("allPending", []))
-			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer)), Effect.result)
+			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer, layerMemory)), Effect.result)
 
 			expect(result._tag).toBe("Failure")
 			if (result._tag === "Failure") {
@@ -548,11 +550,11 @@ describe("convergence", () => {
 				fetchAliases: () => Effect.die("unused"),
 			})
 
-			const scope = define("myWork", (p: { user: EventIdBrand<"PersonHired"> }) => [
+			const scope = define("myWork", (p: { user: EventIdBrand<"PersonHired"> }) =>
 				makeLineageEventFilter(registry, "SurveyAssigned", {
 					lineage: { PersonHired: { ids: [p.user], anyRole: true } },
-				}),
-			])
+				})
+			)
 
 			const run = Effect.gen(function* () {
 				const replicator = yield* makeReplicator
@@ -566,7 +568,7 @@ describe("convergence", () => {
 			})
 
 			yield* run.pipe(
-				Effect.provide(Layer.mergeAll(localLayer, blockedSource)),
+				Effect.provide(Layer.mergeAll(localLayer, blockedSource, layerMemory)),
 				Effect.provide(Logger.layer([capturingLogger]))
 			)
 
@@ -664,7 +666,7 @@ describe("stream state", () => {
 			// Without recordConfirmed advancing convergence, a scope nobody ever
 			// changes would re-probe every TTL forever and its "as of" line
 			// would report the last transfer rather than the last check.
-			expect(scopeConvergedAt(yield* store.get(scope))).toStrictEqual(Option.some(t1))
+			expect(convergedAt(yield* store.get(scope))).toStrictEqual(Option.some(t1))
 		})
 	)
 
@@ -726,16 +728,16 @@ describe("probe", () => {
 	it.effect("reports stale with no watermark — the cold-start fallback", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
-				}),
-			])
+				})
+			)
 
 			const stale = yield* Effect.gen(function* () {
 				const replicator = yield* makeReplicator
 				return yield* replicator.probe(scope({ network: seeded.network }), undefined)
-			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer)))
+			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer, layerMemory)))
 
 			expect(stale).toBe(true)
 		}).pipe(Effect.scoped)
@@ -744,18 +746,18 @@ describe("probe", () => {
 	it.effect("reports fresh when the remote has not grown since last convergence", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
-				}),
-			])
+				})
+			)
 			const descriptor = scope({ network: seeded.network })
 
 			const fresh = yield* Effect.gen(function* () {
 				const replicator = yield* makeReplicator
 				const stats = yield* replicator.run(descriptor)
 				return yield* replicator.probe(descriptor, stats.remoteCounts)
-			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer)))
+			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer, layerMemory)))
 
 			expect(fresh).toBe(false)
 		}).pipe(Effect.scoped)
@@ -764,11 +766,11 @@ describe("probe", () => {
 	it.effect("stays fresh after a LOCAL append — local counts must not enter the test", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) => [
+			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
-				}),
-			])
+				})
+			)
 			const descriptor = scope({ network: seeded.network })
 
 			const fresh = yield* Effect.gen(function* () {
@@ -790,7 +792,7 @@ describe("probe", () => {
 				)
 
 				return yield* replicator.probe(descriptor, stats.remoteCounts)
-			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer)))
+			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer, layerMemory)))
 
 			expect(fresh).toBe(false)
 		}).pipe(Effect.scoped)
@@ -865,14 +867,13 @@ const thrownBy = (f: () => unknown): unknown => {
 }
 
 describe("#368: replication selections", () => {
-	it.effect.fails(
+	it.effect(
 		"#368: a replication selection is a kit filter",
 		() =>
 			Effect.gen(function* () {
 				const { ids, hub, query } = yield* libraryHub
 				const loansOf = (p: { member: MemberId }) =>
 					Library.Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
-				// @ts-expect-error #368: not built yet
 				const loans = ReplicationStream.define("loans", loansOf)
 
 				// Member A: exactly A's loans, as the hub's own query of the same filter answers them.
@@ -891,7 +892,6 @@ describe("#368: replication selections", () => {
 						Library.Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" }),
 						Library.Filter.tag("BookReturned").tracesTo(p.member, { anyRole: "MemberRegistered" })
 					)
-				// @ts-expect-error #368: not built yet
 				const loansAndReturns = ReplicationStream.define("loansAndReturns", loansAndReturnsOf)
 				const hubOr = yield* query(loansAndReturnsOf({ member: ids.memberA }))
 				expect(hubOr).toEqual([String(ids.loanA1), String(ids.loanA2), String(ids.returnA1)].sort())
@@ -900,14 +900,13 @@ describe("#368: replication selections", () => {
 		30_000
 	)
 
-	it.effect.fails("#368: a selection the wire cannot carry is refused when it is made", () =>
+	it.effect("#368: a selection the wire cannot carry is refused when it is made", () =>
 		Effect.gen(function* () {
 			const { ids } = yield* libraryHub
 
 			// A leaf with a role path.
 			const returnsByPath = (p: { member: MemberId }) =>
 				Library.Filter.tag("BookReturned").tracesTo(p.member, { via: "loan.member" })
-			// @ts-expect-error #368: not built yet
 			const byPath = ReplicationStream.define("returnsByPath", returnsByPath)
 			const pathRefused = thrownBy(() => byPath({ member: ids.memberA }))
 			expect(pathRefused).toMatchObject({ _tag: "SelectionNotCarried", part: "role path" })
@@ -915,7 +914,6 @@ describe("#368: replication selections", () => {
 
 			// A filter by ids.
 			const loansById = (p: { loan: typeof ids.loanA1 }) => Library.Filter.tag("BookLoaned").only(p.loan)
-			// @ts-expect-error #368: not built yet
 			const byIds = ReplicationStream.define("loansById", loansById)
 			const idsRefused = thrownBy(() => byIds({ loan: ids.loanA1 }))
 			expect(idsRefused).toMatchObject({ _tag: "SelectionNotCarried", part: "ids" })
@@ -924,7 +922,6 @@ describe("#368: replication selections", () => {
 			// The control: a path-free leaf on the same tag is accepted.
 			const returnsOf = (p: { member: MemberId }) =>
 				Library.Filter.tag("BookReturned").tracesTo(p.member, { anyRole: "MemberRegistered" })
-			// @ts-expect-error #368: not built yet
 			const pathFree = ReplicationStream.define("returns", returnsOf)
 			expect(thrownBy(() => pathFree({ member: ids.memberA }))).toBeUndefined()
 		}).pipe(Effect.scoped)

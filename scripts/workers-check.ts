@@ -100,6 +100,7 @@ const ENTRIES: EntryTable = {
 		".": { kind: "clean", budget: "root" },
 		"./store": { kind: "clean", budget: "store" },
 		"./memory": { kind: "clean", budget: "memory" },
+		"./sync-ports": { kind: "clean" },
 		"./internal": { kind: "clean" },
 	},
 	"json-logic-effect": { ".": { kind: "clean" } },

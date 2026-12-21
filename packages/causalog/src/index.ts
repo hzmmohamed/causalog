@@ -22,7 +22,7 @@ export * as Authentication from "./Authentication.js"
 export type { DefinedRegistry } from "./RegistryDefine.js"
 export { type Fold } from "./Fold.js"
 export * as Reducers from "./Reducers.js"
-export { type AnswerOf, type Query } from "./Query.js"
+export { type AnswerOf, type ParamsOf, type Query } from "./Query.js"
 
 // Running it: commands and queries against the store service.
 export * as Commands from "./Commands.js"
@@ -44,7 +44,15 @@ export {
 	RequirementFailed,
 	UndeclaredEventEmitted,
 } from "./CommandBuilder.js"
-export type { CommandName, ErrorsOf, InputOf, ReplyOf } from "./CommandRegistry.js"
+export type {
+	AnyCommandDefinition,
+	CommandName,
+	DefinitionOf,
+	ErrorsOf,
+	InputEncodedOf,
+	InputOf,
+	ReplyOf,
+} from "./CommandRegistry.js"
 
 // The errors a caller handles: a command's refusals, its infrastructure
 // failures, and the handler defects it dies with.
@@ -70,6 +78,6 @@ export * as DomainMap from "./DomainMap.js"
 export * as DomainLint from "./DomainLint.js"
 
 // Sync is the package @causalog/sync (T44b); the ports the stores implement for
-// it are in `causalog/internal`. Not exported by any entry point (DR-15, T43):
+// it are `causalog/sync-ports`. Not exported by any entry point (DR-15, T43):
 // leases and the relational and in-memory projectors stay in the source tree,
 // compiled and tested, until later milestones rebuild them.

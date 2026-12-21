@@ -55,7 +55,8 @@ that still uses it is out of date.
 | **negating event** | An event whose presence turns a check from allow to refuse (a revocation, a return, a resolution). Derived; never pruned while its target is held | — |
 | **conflict key**, **anchor** | `(tag, role path, ancestor id)`; the anchor is the id | — |
 | **family** | All keys of one anchor; placement's unit of ownership | scope |
-| **cone** | The events tracing to an id: a read or sync selection, with no authority | scope, scope root |
+| **cone** | The events tracing to an id: what a read or a selection's leaf names, with no authority | scope, scope root |
+| **selection** | What a device replicates from its hub: a filter (a leaf or an `or` of leaves, path-free) built from parameters by `ReplicationStream.define`, and the state the device records for it (`SelectionState`, `SelectionProgress`, `convergedAt`). A selection may be a filter that is not a cone (amended 2026-12-21, #368, G5-6) | scope, replication scope, "sync selection" for a cone |
 | **unit** | One store instance (a database, a file, an object, a phone) | scope object, scope store |
 | **horizon** | A tag where a copy's ancestor bodies stop; the one placement declaration in the registry | — |
 | **stub**, **known id** | What a copy holds past a horizon. A stub is a direct parent's id, tag, ancestor-closure ids and backlink paths (enough to accept a child under it), and may carry the stored payload so it can be re-hashed; a known id is an ancestor's id and tag (contract rule 1′, amended 2026-12-11) | — |

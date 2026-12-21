@@ -44,10 +44,7 @@ import {
 	PositionAhead,
 	PositionFromAnotherInstance,
 } from "causalog/store"
-import {
-	ErrorCatalogue,
-	describeQuery,
-} from "causalog/internal"
+import { describeQuery, ErrorCatalogue } from "causalog/store"
 
 import type {
 	CommandDefinition,
@@ -61,12 +58,8 @@ import type { RpcSchema } from "effect/rpc"
 import type {
 	EventStoreReader,
 } from "causalog/store"
-import type {
-	AnyCommandDefinition,
-	DefinitionOf,
-	InputEncodedOf,
-	QueryRegistry,
-} from "causalog/internal"
+import type { QueryRegistry } from "causalog/store"
+import type { AnyCommandDefinition, DefinitionOf, InputEncodedOf } from "causalog"
 
 /** Any query of a model. */
 export type AnyQuery = QueryRegistry.AnyQuery

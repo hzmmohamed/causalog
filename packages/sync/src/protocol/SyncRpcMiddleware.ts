@@ -12,7 +12,7 @@ import { RpcMiddleware } from "effect/rpc"
 import { Context, Effect, Layer, Option, Redacted, Schema as S } from "effect"
 
 import { Actor, Authentication, AuthenticationUnavailable } from "causalog"
-import { ProtocolVersionErrorSchema, SyncAuthDenied } from "causalog/internal"
+import { ProtocolVersionErrorSchema, SyncAuthDenied } from "causalog/sync-ports"
 import {
 	checkProtocolVersion,
 	parseProtocolHeader,

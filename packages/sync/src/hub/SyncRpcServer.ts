@@ -23,12 +23,12 @@ import {
 	PROTOCOL_VERSION,
 	SYNC_PROTOCOL_HEADER,
 } from "../protocol/SyncProtocol.js"
-import { MissingParentError, ProtocolTooNew, SyncPersistenceError } from "causalog/internal"
+import { MissingParentError, ProtocolTooNew, SyncPersistenceError } from "causalog/sync-ports"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
 
-import type { ChainError, ChainResult } from "causalog/internal"
+import type { ChainError, ChainResult } from "causalog/sync-ports"
 import type { Caller, ChainOutcome } from "./SyncServer.js"
 import type { Position } from "causalog/store"
 

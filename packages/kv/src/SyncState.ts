@@ -5,8 +5,8 @@
  * and the counts it shows cannot disagree.
  */
 import { DateTime } from "effect"
-import { verdictReasons } from "causalog/internal"
-import type { LocalTagStats } from "causalog/internal"
+import { verdictReasons } from "causalog/sync-ports"
+import type { LocalTagStats } from "causalog/sync-ports"
 
 import type { EventNode } from "./Layout.js"
 

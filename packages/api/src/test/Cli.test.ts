@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from "@effect/vitest"
 import { Console, Effect, Fiber, Layer, Schema, Stream } from "effect"
 import { EventStore, Model, Queries } from "causalog"
-import { Footprint } from "causalog/internal"
+import { Footprint } from "causalog/store"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, EventStoreReader, readerOf } from "causalog/store"
 

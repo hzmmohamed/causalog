@@ -14,7 +14,7 @@
 import { Schema as S } from "effect"
 import { EventIdSchema } from "causalog/store"
 
-import type { EventChain, PersistedEvent } from "causalog/internal"
+import type { EventChain, PersistedEvent } from "causalog/sync-ports"
 
 // ============================================================================
 // Schemas
