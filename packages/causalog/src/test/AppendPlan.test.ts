@@ -409,6 +409,8 @@ describe("planAppend (T18)", () => {
 			const result = yield* Arbitrary.checkEffect(script, agrees, { runs: RUNS, seed: 18 })
 			expect(Arbitrary.formatCheckFailure(result)).toBeUndefined()
 			expect(result).toMatchObject({ _tag: "Passed", runs: RUNS })
-		})
+		}),
+		// 500 runs take about 0.6 s locally and have gone past vitest's 5 s default on CI (#417).
+		30_000
 	)
 })
