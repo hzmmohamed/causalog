@@ -3,7 +3,7 @@
  * reads what a database holds, `applyStoreSchema` brings it to this build's
  * layout. They are the store's own migration (`Migrate.ts`), callable without
  * building a store, so a deploy tool (`@causalog/alchemy`'s
- * `Graph.StoreSchema`) or a CLI owns the DDL and the services run with
+ * `Causalog.StoreSchema`) or a CLI owns the DDL and the services run with
  * `migrate: false` (DR-09: the function first, the resource a thin wrapper).
  */
 import { PgClient } from "@effect/sql-pg"

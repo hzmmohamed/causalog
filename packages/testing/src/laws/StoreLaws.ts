@@ -6,7 +6,7 @@
  * Each law takes a history plan (`History`), the registry and a store
  * Layer, and runs against fresh stores built from that Layer, so the same
  * laws run on memory, SQLite and Postgres today and on a deployed substrate
- * later (the Alchemy amendment: `GraphTest.conformance`). The Layer is built
+ * later (the Alchemy amendment: `CausalogTest.conformance`). The Layer is built
  * once per run of a law's body: it must give an empty store every time it is
  * built (a Postgres test layer empties its table when it builds).
  *

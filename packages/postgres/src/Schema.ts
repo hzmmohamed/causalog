@@ -68,7 +68,7 @@ export interface PostgresStoreSchema {
 /**
  * The objects a Postgres store owns and the hash of its structure, for given
  * options, without a database (the Alchemy amendment: a deployment
- * manifest and `Graph.StoreSchema` can host several stores in one database
+ * manifest and `Causalog.StoreSchema` can host several stores in one database
  * and diff their structure). Every name is derived from the table name.
  */
 export const postgresStoreSchema = (

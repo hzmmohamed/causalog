@@ -3,7 +3,7 @@ name: Alchemy canary
 # Tells within a week when Alchemy breaks @causalog/alchemy (L04; docs/architecture/alchemy-integration.md
 # §4.2). Installs `alchemy` at the requested version (default `latest`) into the package, then type-checks it
 # (src/internal/alchemy.ts re-exports the pinned symbol list, so a renamed or removed symbol fails here), builds it
-# and runs its tests: the dev-mode smoke (src/test/alchemy.test.ts loads every pinned symbol; `GraphTest.stack`
+# and runs its tests: the dev-mode smoke (src/test/alchemy.test.ts loads every pinned symbol; `CausalogTest.stack`
 # joins it with L14). No cloud account. A green run on a new version is a row for COMPATIBILITY.md.
 # Also runs on pull requests that touch the package or this file, against the pinned version.
 on:
