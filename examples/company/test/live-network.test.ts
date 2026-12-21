@@ -3,9 +3,10 @@
 import { Effect, Fiber, Logger, Stream, SubscriptionRef } from "effect"
 import { describe, expect, it } from "vitest"
 
-import { AssignPackage, Company, ScanPackage } from "../src/Company.ts"
+import { AssignPackage, Company, OpenCase, ScanPackage } from "../src/Company.ts"
 import { makeNetwork } from "../src/live/Network.ts"
 import { seed } from "../src/live/Seed.ts"
+import { timeline } from "../src/live/Views.ts"
 
 import type { HubService } from "causalog/internal"
 import type { DeviceId, Network, NetworkState } from "../src/live/Network.ts"
@@ -265,6 +266,43 @@ describe("the live demo's network", () => {
 					expect(tags(s.hub.events, "PackageScanned")).toHaveLength(4)
 				}),
 			{ tickMs: 20, wrap: { amira: dying } }
+		)
+	})
+
+	it("keeps one open case per scan when two online devices race to open it (safe model)", async () => {
+		await withNetwork((network) =>
+			Effect.gen(function* () {
+				yield* seed(network, { caseOpened: false })
+				const s0 = yield* state(network)
+				const scan44 = s0.devices.omar.events.find((e) => e.tag === "PackageScanned" && e.label.includes("Maadi"))!.id
+				const a = yield* network.run("dispatcher", OpenCase, { about: scan44, reason: "LATE" })
+				const b = yield* network.run("omar", OpenCase, { about: scan44, reason: "DAMAGED" })
+				expect(a._tag).toBe("Done")
+				expect(b._tag).toBe("Refused")
+				for (const d of ["dispatcher", "omar", "amira", "dispatcher", "omar", "amira"] as const) yield* network.sync(d)
+				const s = yield* state(network)
+				expect(s.model).toBe("safe")
+				expect(s.breaks).toEqual([])
+			})
+		)
+	})
+
+	it("stamps a visitor's command after the seed's day, whatever the real time", async () => {
+		await withNetwork((network) =>
+			Effect.gen(function* () {
+				yield* seed(network)
+				const k = yield* seeded(network)
+				const result = yield* scan(network, "amira", k.assignment("0042"), k.shift("Amira"), "Nasr City")
+				const id = result._tag === "Done" ? Object.values(result.ids)[0]! : ""
+				const s = yield* state(network)
+				const mine = s.devices.amira.events.find((e) => e.id === id)!
+				const latestSeed = Math.max(...s.devices.dispatcher.events.filter((e) => e.id !== id).map((e) => Date.parse(e.occurredAt)))
+				expect(Date.parse(mine.occurredAt)).toBeGreaterThan(latestSeed)
+				expect(mine.time >= "11:05").toBe(true)
+				expect((s.devices.amira.lastAction?.time ?? "") >= "11:05").toBe(true)
+				const order = timeline(s).map((column) => column.id)
+				expect(order.at(-1)).toBe(id)
+			})
 		)
 	})
 })

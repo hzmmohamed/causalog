@@ -25,6 +25,7 @@ const ev = (
 	parents: Object.entries(parents).map(([role, parent]) => ({ role, id: parent })),
 	position: ++position,
 	time,
+	occurredAt: `2026-12-12T${time}:00.000Z`,
 	synced: extra.synced ?? true,
 	origin: extra.origin ?? "dispatcher",
 	...(extra.verdict === undefined ? {} : { verdict: extra.verdict }),
@@ -273,6 +274,15 @@ describe("timeline", () => {
 		const state: NetworkState = { ...onlineState, hub: { ...onlineState.hub, events: [...onlineState.hub.events, resolved] } }
 		const last = timeline(state).at(-1)!
 		expect(last).toMatchObject({ id: "r1", label: "CaseResolved 0041 · FIXED · 09:50", lanes: ["hub"] })
+	})
+})
+
+describe("timeline order", () => {
+	it("sorts on the full instant, not on the HH:MM text", () => {
+		const late = { ...ev("late", "PackageScanned", "Cairo", "08:12", { assignment: "a41", shift: "shiftA" }), occurredAt: "2026-12-12T11:40:00.000Z" }
+		const state: NetworkState = { ...onlineState, hub: { ...onlineState.hub, events: [...onlineState.hub.events, late] } }
+		const ids = timeline(state).map((column) => column.id)
+		expect(ids.at(-1)).toBe("late")
 	})
 })
 

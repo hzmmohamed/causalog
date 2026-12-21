@@ -37,6 +37,8 @@ export interface DagEvent {
 	readonly position: number
 	/** `HH:MM` (UTC). */
 	readonly time: string
+	/** The full instant, ISO 8601: what events sort on. */
+	readonly occurredAt: string
 }
 
 /** What one call of a step did. */
@@ -196,6 +198,7 @@ export const dagEvent = (event: Stored, position: number, byId: ReadonlyMap<stri
 	),
 	position,
 	time: timeOf(event.occurredAt),
+	occurredAt: event.occurredAt,
 })
 
 const answer = (ids: Ids, byId: ReadonlyMap<string, Stored>) =>

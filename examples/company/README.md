@@ -16,7 +16,7 @@ model's `Causalog.gate` and the store's `Causalog.StoreSchema` applied before it
 | `src/Db.ts` | The Hyperdrive connection: deployed over `GES_DATABASE_URL` (Neon), its `dev` origin `compose.yaml`'s Postgres 16 |
 | `src/Api.ts` | The Worker: `CausalogCloudflare.postgres` binds the connection; `CausalogCloudflare.serve` serves `CompanyApi` on one `fetch`, with the store per request and the courier from a header |
 | `src/live/Gate.ts` | The offline switch of a device in the live demo: its port to the hub, shut while the device is "offline" |
-| `src/live/Link.ts` | The live demo's network: one hub, and devices that each keep their own store and reach it through a switchable link |
+| `src/live/Link.ts` | The live demo's wiring: the hub, and the devices' stores with the RPC link to the hub behind an offline gate |
 | `src/live/Network.ts` | The live demo's network: a dispatcher console and two courier phones, each with its own store, syncing through the hub |
 | `src/live/Seed.ts` | The live demo's start: the Cairo East depot, two couriers, seven packages, a shift, a scan and a case, held by every device |
 | `src/live/Rules.ts` | The rules a merge breaks, checked at each event of a store: the banner the live demo shows |

@@ -11,6 +11,7 @@ import { SyncProtocol } from "@causalog/sync"
 import { Replicator, ReplicationStream, StreamState, SyncClient } from "@causalog/sync/device"
 
 import { company, courier } from "../Company.ts"
+import { timeOf } from "../Day.ts"
 import { dagEvent, readAll } from "../Story.ts"
 import { deviceLayer, hubLayer } from "./Link.ts"
 import { ruleBreaks } from "./Rules.ts"
@@ -100,7 +101,8 @@ const actors = { dispatcher: undefined, amira: "Amira", omar: "Omar" } as const
 
 const timeOfDay = (millis: number) => new Date(millis).toISOString().slice(11, 16)
 
-const now = Clock.clockWith((clock) => Effect.map(clock.currentTimeMillis, timeOfDay))
+/** Where the demo's day goes on after the seed (which ends at 11:02 UTC): visitor commands run from here. */
+const demoStart = timeOf("11:05")
 
 /** `PKG-20261212-0041` → `PKG-0041`. */
 const shortRef = (ref: unknown) => `PKG-${String(ref).split("-").at(-1)}`
@@ -133,6 +135,20 @@ const describeAction = (event: Stored, byId: ReadonlyMap<string, Stored>, comman
 export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effect.Effect<Network, never, Scope.Scope> =>
 	Effect.gen(function* () {
 		const tickMs = options.tickMs ?? 1000
+		// The demo's clock continues the seed's day: 11:05 on the seed's date, plus the real time since the network
+		// was made. A clock someone else provided (the seed stops it at its own times) is left alone.
+		const base = yield* Clock.clockWith((clock) => Effect.succeed(clock))
+		const realStart = base.currentTimeMillisUnsafe()
+		const demoMillis = () => demoStart + (base.currentTimeMillisUnsafe() - realStart)
+		const demoClock: Clock.Clock = Object.assign(Object.create(base) as Clock.Clock, {
+			currentTimeMillisUnsafe: demoMillis,
+			currentTimeMillis: Effect.sync(demoMillis),
+			currentTimeNanosUnsafe: () => BigInt(demoMillis()) * 1_000_000n,
+			currentTimeNanos: Effect.sync(() => BigInt(demoMillis()) * 1_000_000n),
+		})
+		const demoTime = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+			Clock.clockWith((clock) => (clock === base ? Effect.provideService(effect, Clock.Clock, demoClock) : effect))
+		const now = demoTime(Clock.clockWith((clock) => Effect.map(clock.currentTimeMillis, timeOfDay)))
 		const tags = Object.keys(model.registry.events)
 		const hub = yield* Layer.build(Layer.fresh(hubLayer(model))).pipe(Effect.orDie)
 
@@ -222,7 +238,19 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 		})
 
 		const state = yield* SubscriptionRef.make<NetworkState>(yield* Effect.orDie(snapshot))
-		const refresh = Effect.flatMap(Effect.orDie(snapshot), (next) => SubscriptionRef.set(state, next))
+		/** Snapshots are numbered when their read starts; an older one never replaces a newer one. */
+		let started = 0
+		let published = 0
+		const refresh = Effect.suspend(() => {
+			const version = ++started
+			return Effect.flatMap(Effect.orDie(snapshot), (next) =>
+				Effect.suspend(() => {
+					if (version < published) return Effect.void
+					published = version
+					return SubscriptionRef.set(state, next)
+				})
+			)
+		})
 
 		const lock = Semaphore.makeUnsafe(1)
 
@@ -232,9 +260,13 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 					if (!meta[device].online && command.metadata.offline === false) {
 						return { _tag: "NeedsHub", command: command.name } as const
 					}
+					// An online-only command decides on the hub's view: bring the device up to date first, and send its
+					// events straight after, all under the lock, so no other online-only command runs in between.
+					const online = command.metadata.offline === false && meta[device].online
+					if (online) yield* syncOnce(device)
 					const before = new Set((yield* readStore(device)).keys())
 					const outcome = yield* Effect.result(
-						on(device, Commands.run(command, input as never).pipe(Actor.provide(courier(actors[device])))) as Effect.Effect<
+						on(device, demoTime(Commands.run(command, input as never).pipe(Actor.provide(courier(actors[device]))))) as Effect.Effect<
 							{ readonly ids: Record<string, string> },
 							{ readonly message?: string; readonly _tag?: string }
 						>
@@ -250,6 +282,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 					if (last !== undefined) {
 						meta[device].lastAction = { text: describeAction(last, after, command.name, device), time: yield* now }
 					}
+					if (online) yield* syncOnce(device)
 					yield* refresh
 					return { _tag: "Done", ids: { ...outcome.success.ids } } as const
 				})

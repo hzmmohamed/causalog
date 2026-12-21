@@ -198,7 +198,10 @@ export const timeline = (
 	}
 	return [...columns.values()]
 		.filter(({ event }) => timelineTags.has(event.tag))
-		.sort((a, b) => (a.event.time < b.event.time ? -1 : a.event.time > b.event.time ? 1 : a.event.id < b.event.id ? -1 : 1))
+		.sort((a, b) => {
+			const at = Date.parse(a.event.occurredAt) - Date.parse(b.event.occurredAt)
+			return at !== 0 ? at : a.event.id < b.event.id ? -1 : 1
+		})
 		.map(({ event, lanes, pendingOn }) => ({
 			id: event.id,
 			label: label(event),
@@ -234,6 +237,6 @@ export const banner = (state: NetworkState): { rule: string; text: string } | un
 	const text =
 		scan === undefined
 			? `${sentence(broken.rule)}: ${joinNames(origins)} each wrote an event that the rule does not allow together.`
-			: `${sentence(broken.rule)}: ${joinNames(origins)} each opened a case about ${everything.refOf(cases[0])}'s ${scan.time} scan while offline.`
+			: `${sentence(broken.rule)}: ${joinNames(origins)} each opened a case about ${everything.refOf(cases[0])}'s ${scan.time} scan${state.model === "unsafe" ? " while offline" : ""}.`
 	return { rule: broken.rule, text }
 }
