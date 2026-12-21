@@ -217,7 +217,9 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 					expect(compared).toBeGreaterThan(100)
 					expect((yield* outcomes("advanced")) - advancedBefore).toBeGreaterThan(0)
 					expect((yield* outcomes("refold")) - refoldsBefore).toBeGreaterThan(0)
-				})
+				}),
+			// Twelve generated histories per store; past vitest's 5 s default on CI's Worker-on-Postgres run (#417).
+			30_000
 		)
 
 		it.effect("a reduce meeting a late event refolds from scratch; count advances over it", () =>

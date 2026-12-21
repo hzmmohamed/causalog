@@ -1241,6 +1241,19 @@ const vitestPackages = (root: string): string[] =>
 			: [],
 	);
 
+/**
+ * Packages whose suites take longest, slowest first: `results` starts them before the rest, so the longest one
+ * does not begin after the others have finished. `packages/postgres` runs its files serially on one database
+ * (about 5.8 min, docs/research/2026-12-16-ci-time.md §4.4).
+ */
+export const SLOWEST_FIRST = ["packages/postgres"];
+
+/** The order `results` runs `packages` in: those of `SLOWEST_FIRST` in its order, then the rest as given. */
+export const queueOrder = (packages: string[]): string[] => [
+	...SLOWEST_FIRST.filter((pkg) => packages.includes(pkg)),
+	...packages.filter((pkg) => !SLOWEST_FIRST.includes(pkg)),
+];
+
 const runResults = async (args: Args) => {
 	const out = resolve(need(args, "out"));
 	const root = git(["rev-parse", "--show-toplevel"]).trim();
@@ -1248,7 +1261,7 @@ const runResults = async (args: Args) => {
 	const packages = vitestPackages(root);
 	const tests: TestResult[] = [];
 	const crashed: string[] = [];
-	const queue = [...packages];
+	const queue = queueOrder(packages);
 	const worker = async () => {
 		for (let pkg = queue.shift(); pkg !== undefined; pkg = queue.shift()) {
 			const file = join(tmp, `${pkg.replace(/\//g, "_")}.json`);
