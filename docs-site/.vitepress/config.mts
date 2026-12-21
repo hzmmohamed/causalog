@@ -22,12 +22,20 @@ const guide: DefaultTheme.SidebarItem = {
 		{ text: "5. Verify", link: "/guide/verify" },
 		{ text: "6. Serve", link: "/guide/serve" },
 		{ text: "7. Deploying", link: "/guide/deploying" },
+	],
+}
+
+// Topics a reader opens once the seven steps are done; not a sequence.
+const guides: DefaultTheme.SidebarItem = {
+	text: "Guides",
+	items: [
 		{ text: "Stores", link: "/guide/stores" },
 		{ text: "Identity", link: "/guide/identity" },
-		{ text: "Sync", link: "/guide/sync" },
-		{ text: "Reducers and query patterns", link: "/guide/query-language" },
+		{ text: "Sync between devices", link: "/guide/sync" },
 		{ text: "Offline answers", link: "/guide/offline" },
+		{ text: "Reducers and query patterns", link: "/guide/query-language" },
 		{ text: "Command line", link: "/guide/cli" },
+		{ text: "Cost per deploy target", link: "/guide/cost" },
 	],
 }
 
@@ -45,8 +53,6 @@ const inPractice: DefaultTheme.SidebarItem = {
 		{ text: "The same domain in both", link: "/side-by-side" },
 		{ text: "Demo", link: "/demo" },
 		{ text: "Benchmarks", link: "/benchmarks" },
-		{ text: "Cost per deploy target", link: "/guide/cost" },
-		{ text: "Reference", link: "/reference/" },
 	],
 }
 
@@ -58,8 +64,9 @@ const llmsSections = (): ReadonlyArray<LlmsSection> => {
 		items.flatMap((item) => [...(item.link === undefined ? [] : [item.link.replace(/^\//, "")]), ...links(item.items ?? [])])
 	return [
 		{ title: "Getting started", links: links(guide.items ?? []) },
+		{ title: "Guides", links: links(guides.items ?? []) },
 		{ title: "Ideas", links: links(ideas.items ?? []) },
-		{ title: "In practice", links: links(inPractice.items ?? []).filter((link) => link !== "reference/") },
+		{ title: "In practice", links: links(inPractice.items ?? []) },
 		{ title: "Reference", links: ["reference/", ...links(referenceSidebar)] },
 		{ title: "Optional", links: ["contributing"] },
 	]
@@ -86,25 +93,19 @@ export default defineConfig({
 			sections: llmsSections(),
 		}),
 	themeConfig: {
+		// The header names the site's sections; the sidebar lists their pages. Keep pages out of the header, or
+		// it repeats the sidebar and overflows the bar below about 1300px.
 		nav: [
-			{ text: "Home", link: "/" },
-			{ text: "Getting started", link: "/guide/" },
-			{
-				text: "Ideas",
-				items: [
-					{ text: "Event sourcing from first principles", link: "/first-principles" },
-					{ text: "Synchronisation and coordination", link: "/sync" },
-				],
-			},
-			{ text: "The same domain in both", link: "/side-by-side" },
+			{ text: "Guide", link: "/guide/", activeMatch: "^/guide/" },
+			{ text: "Ideas", link: "/first-principles", activeMatch: "^/(first-principles|sync)$" },
 			{ text: "Demo", link: "/demo" },
-			{ text: "Reference", link: "/reference/" },
-			{ text: "Contributing to the docs", link: "/contributing" },
+			{ text: "Reference", link: "/reference/", activeMatch: "^/reference/" },
 		],
 		sidebar: {
 			"/reference/": [{ text: "Reference", link: "/reference/" }, ...referenceSidebar],
 			"/": [
 				guide,
+				guides,
 				ideas,
 				inPractice,
 				{ text: "Contributing to the docs", link: "/contributing" },
