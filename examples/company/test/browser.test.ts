@@ -9,9 +9,10 @@ import { fileURLToPath } from "node:url"
 import { build } from "vite"
 import { expect, it } from "vitest"
 
-const entry = join(dirname(fileURLToPath(import.meta.url)), "browser", "entry.ts")
+const dir = join(dirname(fileURLToPath(import.meta.url)), "browser")
 
-it("the day and Verify run from a browser bundle, without Node", async () => {
+/** Bundles `entry` for the browser, checks what Node built-ins reached it, and runs it in a sandbox of a tab's globals. */
+const runInBrowser = async (entry: string, expectedStubs: number) => {
 	const warnings: Array<string> = []
 	const output = await build({
 		configFile: false,
@@ -26,6 +27,7 @@ it("the day and Verify run from a browser bundle, without Node", async () => {
 	})
 	const chunks = (Array.isArray(output) ? output : [output]).flatMap((o) => ("output" in o ? o.output : []))
 	const code = chunks.flatMap((chunk) => (chunk.type === "chunk" ? [chunk.code] : [])).join("\n")
+	// (The live entry reaches no built-in at all.)
 	// Vite stubs a Node built-in with an empty module. One lazy `import("node:fs/promises")` reaches the bundle, and
 	// it does not run here: Verify's rule lock file (`lock:`, not used). The domain lint's baseline import left the
 	// core when `expectDomainMap` moved to @causalog/testing (C15). Any other use of a built-in, or an eager one, fails.
@@ -34,11 +36,11 @@ it("the day and Verify run from a browser bundle, without Node", async () => {
 		line.includes("// __vite-browser-external") ? [/var (\w+) =/.exec(lines[i + 1] ?? "")?.[1] ?? "?"] : []
 	)
 	const stubbed = lines.filter((line) => stubs.some((stub) => line.includes(`${stub}()`)))
-	expect(stubbed).toHaveLength(1)
+	expect(stubbed).toHaveLength(expectedStubs)
 	for (const line of stubbed) expect(line).toMatch(/const fs = (await|yield\* promise\(\(\) =>) Promise\.resolve\(\)\.then/)
 	expect(warnings.filter((w) => !/externalized for browser compatibility/.test(w) && /node:/.test(w))).toEqual([])
 
-	const result = await new Promise<Record<string, unknown>>((resolve, reject) => {
+	return await new Promise<Record<string, unknown>>((resolve, reject) => {
 		const timer = setTimeout(() => reject(new Error("no report after 60 s")), 60_000)
 		// What a browser tab offers the bundle; nothing Node-only.
 		const browser = {
@@ -69,6 +71,21 @@ it("the day and Verify run from a browser bundle, without Node", async () => {
 		Object.assign(context, { window: context, self: context })
 		runInContext(code, context, { filename: "demo.iife.js" })
 	})
+}
 
+it("the day and Verify run from a browser bundle, without Node", async () => {
+	const result = await runInBrowser(join(dir, "entry.ts"), 1)
 	expect(result).toEqual({ appended: 12, holds: true, brokenUnderMerge: ["OneOpenCasePerScan"] })
+}, 120_000)
+
+it("runs the live network without Node", async () => {
+	const result = await runInBrowser(join(dir, "live-entry.ts"), 0)
+	expect(result).toEqual({
+		start: { dispatcher: 2, amiraWaiting: 0, hub: 2 },
+		scanned: "Done",
+		// Offline: the scan waits on the phone; the hub and the dispatcher do not hold it.
+		offline: { dispatcher: 2, amiraWaiting: 1, hub: 2 },
+		// Reconnected: it reached the hub, and the dispatcher pulled it.
+		reconnected: { dispatcher: 3, amiraWaiting: 0, hub: 3 },
+	})
 }, 120_000)
