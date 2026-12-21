@@ -10,10 +10,11 @@ import { Effect, Option, Schema as S } from "effect"
 import * as Arr from "effect/Array"
 
 import { ProjectorLeaseLostError } from "../ProjectorLease.js"
+import type { Sequenced } from "../StoreCapabilities.js"
+import { warnUnregistered } from "./Undecodable.js"
 
 /** The advisory-lock key of one projector in one schema (the checkpoint row's identity). */
-export const leaseKey = (schema: string, projectorId: string): string =>
-	`projector:${schema}.${projectorId}`
+export { leaseKey } from "./ProjectionLocks.js"
 
 /** The checkpoint table with its fencing column, unqualified (run with `search_path` set). */
 /**
@@ -284,3 +285,33 @@ export const advanceCheckpointStep = (options: {
 		Effect.flatMap(decodeStepAdvance),
 		Effect.map(([row]) => ({ checkpoint: row.checkpoint, committedAtMs: row.committed_at_ms }))
 	)
+
+// ============================================================================
+// The idle advance
+// ============================================================================
+
+/**
+ * The idle advance, the one way a projector moves its checkpoint without
+ * applying an event: over `(checkpoint, to]` when nothing of its tags is
+ * left to apply there, saying first how many events of tags the registry
+ * does not know it passes. `to` is at or below the store's head. A caller
+ * that has not read the range itself gives `pending`, the count of its own
+ * events still to apply in it; the advance waits while there are any.
+ * Whether it advanced.
+ */
+export const idleAdvance = <E, R, EP = never, RP = never>(options: {
+	readonly projector: string
+	readonly sequenced: Sequenced["Service"]
+	readonly checkpoint: number
+	readonly to: number
+	readonly pending?: (after: number, upTo: number) => Effect.Effect<number, EP, RP>
+	readonly advance: (seq: number) => Effect.Effect<void, E, R>
+}): Effect.Effect<boolean, E | EP, R | RP> =>
+	Effect.gen(function* () {
+		const { checkpoint, to } = options
+		if (to <= checkpoint) return false
+		if (options.pending !== undefined && (yield* options.pending(checkpoint, to)) > 0) return false
+		yield* warnUnregistered(options.sequenced, options.projector, checkpoint, to)
+		yield* options.advance(to)
+		return true
+	})

@@ -92,11 +92,10 @@ const withEnv = <A, E, R>(name: string, value: string, body: Effect.Effect<A, E,
 	)
 
 describe("#199: the feed's options from Config", () => {
-	it.live.fails(
+	it.live(
 		"#199: Feed.layerConfig reads the feed's options from Config under feed",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #199: not built yet
 				const layerConfig: FeedLayer = Feed.layerConfig
 
 				// { feed: { windowEvents: 7 } }: at most the last 7 events in the window, older positions from the store.
