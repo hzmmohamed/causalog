@@ -42,6 +42,9 @@ export default defineConfig({
 		// Each file has a database of its own (fileDatabase.setup.ts), so the files run in parallel;
 		// globalSetup tags the run and drops its databases after it.
 		fileParallelism: true,
+		// On CI, two workers: CI's criteria job runs this suite beside other packages' on a four-core runner,
+		// and one worker per core starved their tests past their timeouts.
+		...(process.env["CI"] ? { maxWorkers: 2 } : {}),
 		globalSetup: ["./src/test/globalSetup.ts"],
 		setupFiles: ["./src/test/fileDatabase.setup.ts"],
 		reporters: ["default", skippedFiles],
