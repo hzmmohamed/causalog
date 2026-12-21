@@ -15,10 +15,23 @@ model's `Causalog.gate` and the store's `Causalog.StoreSchema` applied before it
 | `src/Checks.ts` | What `Verify.model` checks the model with, and `OfflineCases`, the model the demo's last step breaks |
 | `src/Db.ts` | The Hyperdrive connection: deployed over `GES_DATABASE_URL` (Neon), its `dev` origin `compose.yaml`'s Postgres 16 |
 | `src/Api.ts` | The Worker: `CausalogCloudflare.postgres` binds the connection; `CausalogCloudflare.serve` serves `CompanyApi` on one `fetch`, with the store per request and the courier from a header |
+| `src/live/Gate.ts` | The offline switch of a device in the live demo: its port to the hub, shut while the device is "offline" |
+| `src/live/Link.ts` | The live demo's network: one hub, and devices that each keep their own store and reach it through a switchable link |
+| `src/live/Network.ts` | The live demo's network: a dispatcher console and two courier phones, each with its own store, syncing through the hub |
+| `src/live/Seed.ts` | The live demo's start: the Cairo East depot, two couriers, seven packages, a shift, a scan and a case, held by every device |
+| `src/live/Rules.ts` | The rules a merge breaks, checked at each event of a store: the banner the live demo shows |
+| `src/live/Views.ts` | What each pane of the live demo shows, as plain data: the tables, the footers, the timeline and the banner |
+| `src/live/Session.ts` | The live demo as the docs page drives it: a seeded network behind plain promises, its state pushed on change |
+| `src/live/Inputs.ts` | What the live demo's buttons send: the ids a command's input names, found among a device's events |
 | `test/day.test.ts` | The day on the memory store: one refusal, and the queries the demo shows |
 | `test/story.test.ts` | The demo's state per step, as the mockups draw it, and the command card's three tabs |
 | `test/verify.test.ts` | `Verify.model`: the model keeps its rules; `OfflineCases` breaks `OneOpenCasePerScan` under merge |
-| `test/browser.test.ts` | The day and `Verify.model`, bundled by Vite for the browser, run without Node (what the demo needs) |
+| `test/browser.test.ts` | The day, the live network and `Verify.model`, bundled by Vite for the browser, run without Node (what the demo needs) |
+| `test/live-link.test.ts` | A device's own store pushes to an in-page hub through the real sync path, and a gate cuts it off mid-push |
+| `test/live-network.test.ts` | The live network: a dispatcher and two courier phones, each with its own store, syncing through an in-page hub |
+| `test/live-rules.test.ts` | The merge break the live demo finds: the safe model keeps cases online, the unsafe one opens two cases about one scan |
+| `test/live-session.test.ts` | The live demo's session behind plain promises: seeded, its state pushed on change, its inputs built from a device's events |
+| `test/live-views.test.ts` | What each live pane shows of the events a device holds, in the words of the design page |
 | `test/dev.test.ts` | Starts `alchemy dev`; the generated HTTP client and an MCP client run the same commands and query on the Worker |
 | `test/smoke.test.ts` | The same against a deployed Worker (`GES_SMOKE_URL`), timing each call: what the deploy workflow runs |
 | `test/round-trips.test.ts` | DR-19's measurement: the store's round trips per command on the wire, against `GES_MEASURE_URL` |
@@ -44,7 +57,7 @@ the event's payload fields and backlinks, appending that one event under the tag
 Queries: `CurrentAssignment`, `Scans` and `PackageTimeline` of a package, `CasesAboutScan`, `CasesByDepot` (the cases
 about scans on its couriers' shifts) and `CaseResolution`. Rules: `OneAssignmentPerPackage`, `OneOpenCasePerScan`
 (both declared `underMerge: "needsCoordination"`: their commands run online) and `AResolvedCaseStaysResolved`. Everything runs in a browser too:
-`test/browser.test.ts` bundles the day and `Verify.model` for one and runs them without Node. Two lazy imports of
+`test/browser.test.ts` bundles the day, the live network and `Verify.model` for one and runs them without Node. Two lazy imports of
 `node:fs/promises` remain in the bundle, behind options the demo does not use: Verify's rule lock file (`lock:`)
 and the domain map's baseline.
 
