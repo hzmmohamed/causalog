@@ -8,6 +8,7 @@ import type { CommandName, Session, startSession } from "../../../../examples/co
 import CourierApp from "./CourierApp.vue"
 import DevicePane from "./DevicePane.vue"
 import DispatcherApp from "./DispatcherApp.vue"
+import Timeline from "./Timeline.vue"
 import * as pick from "../../../../examples/company/src/live/Inputs.ts"
 import "../demo/demo.css"
 import "./live.css"
@@ -20,11 +21,7 @@ const state = shallowRef<NetworkState>()
 const failed = ref<string>()
 const busy = ref(true)
 const unsafe = ref(false)
-/**
- * The shared timeline (decision 3C) is a band under the panes behind a toolbar switch, off by default. It is built
- * separately; until then the switch is not shown.
- */
-const timelineBuilt = false
+/** The shared timeline (decision 3C): a band under the panes behind a toolbar switch, off by default. */
 const timeline = ref(false)
 const view = reactive<Record<DeviceId, "app" | "events">>({ dispatcher: "app", amira: "app", omar: "app" })
 /** What the device's last command came back with, when it did not run. */
@@ -169,7 +166,7 @@ onBeforeUnmount(() => {
 			<button type="button" role="switch" class="switch danger" :class="{ on: unsafe }" :aria-checked="unsafe" :disabled="busy && !state" @click="build(!unsafe)">
 				<i />Unsafe model
 			</button>
-			<button v-if="timelineBuilt" type="button" role="switch" class="switch" :class="{ on: timeline }" :aria-checked="timeline" @click="timeline = !timeline">
+			<button type="button" role="switch" class="switch" :class="{ on: timeline }" :aria-checked="timeline" @click="timeline = !timeline">
 				<i />Timeline
 			</button>
 			<button type="button" class="btn sm" @click="build(unsafe)">Reset</button>
@@ -238,6 +235,8 @@ onBeforeUnmount(() => {
 					/>
 				</DevicePane>
 			</div>
+
+			<Timeline v-if="timeline" :columns="views.timeline(state)" />
 		</template>
 	</div>
 </template>

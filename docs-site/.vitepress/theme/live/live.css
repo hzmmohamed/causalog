@@ -358,3 +358,48 @@
 	cursor: not-allowed;
 	background: var(--vp-button-alt-bg);
 }
+
+/* The shared timeline (kit.css, NEW (live demo)): lanes and events in a band that scrolls sideways. */
+.live .tl {
+	position: relative;
+	margin: 0 24px 24px;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 12px;
+	overflow: hidden;
+}
+.live .tl-scroll {
+	overflow-x: auto;
+}
+.live .tl-body {
+	position: relative;
+	min-width: 100%;
+}
+.live .tl .lane {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 46px;
+	border-bottom: 1px solid var(--vp-c-divider);
+}
+.live .tl .lane > b {
+	position: absolute;
+	left: 14px;
+	top: 13px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--vp-c-text-2);
+}
+.live .tl .ev {
+	position: absolute;
+	width: 126px;
+}
+.live .tl > .legend {
+	padding: 10px 14px;
+	border-top: 1px solid var(--vp-c-divider);
+}
+@media (max-width: 640px) {
+	.live .tl {
+		margin-left: 16px;
+		margin-right: 16px;
+	}
+}
