@@ -9,7 +9,7 @@
  * have been pulled.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Fiber, Layer, Logger, Option, Schema as S } from "effect"
+import { DateTime, Effect, Fiber, Layer, Logger, Option, Schema as S, Stream } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
@@ -40,6 +40,10 @@ import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 import type { StreamKey, StreamSeed } from "../device/ReplicationStream.js"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
+import * as Model from "../../../causalog/src/Model.js"
+import { libraryRegistry, type LibraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
+import type { FilterExpr } from "../../../causalog/src/LineageEventFilter.js"
+import * as ReplicationStream from "../device/ReplicationStream.js"
 
 // ============================================================================
 // Registry — an assignment graph shaped like the real one
@@ -789,6 +793,140 @@ describe("probe", () => {
 			}).pipe(Effect.provide(Layer.mergeAll(localLayer, sourceLayer)))
 
 			expect(fresh).toBe(false)
+		}).pipe(Effect.scoped)
+	)
+})
+
+// ============================================================================
+// #368 (SY-3): a selection is a kit filter
+// ============================================================================
+
+const Library = Model.kit(libraryRegistry)
+const MemberId = Library.Id("MemberRegistered")
+type MemberId = typeof MemberId.Type
+
+/**
+ * The library's hub: members A and B, two books, A's loans of both and B's loan of the first, and a return of
+ * A's first loan and of B's. `query` is the hub's own read of a filter: the ids it matches.
+ */
+const libraryHub = Effect.gen(function* () {
+	const ctx = yield* Layer.build(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+	const ids = yield* Effect.flatMap(EventStore, (store) =>
+		store.append(
+			DraftEventChain.create(libraryRegistry)
+				.add("memberA", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+				.add("memberB", { tag: "MemberRegistered", payload: { name: "Omar" }, backlinks: {} })
+				.add("book1", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
+				.add("book2", { tag: "BookAdded", payload: { title: "The Mushroom at the End of the World", isbn: "978-0691162751" }, backlinks: {} })
+				.add("loanA1", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book1, member: ctx.refs.memberA } }))
+				.add("loanA2", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book2, member: ctx.refs.memberA } }))
+				.add("loanB1", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book1, member: ctx.refs.memberB } }))
+				.add("returnA1", (ctx) => ({ tag: "BookReturned", payload: {}, backlinks: { loan: ctx.refs.loanA1 } }))
+				.add("returnB1", (ctx) => ({ tag: "BookReturned", payload: {}, backlinks: { loan: ctx.refs.loanB1 } }))
+		)
+	).pipe(
+		Effect.map((result) => result.ids),
+		Effect.provide(ctx),
+		Effect.orDie
+	)
+	const hub = yield* Effect.provide(Hub, inProcess().pipe(Layer.provide(Layer.succeedContext(ctx))))
+	const query = (filter: FilterExpr<LibraryRegistry>) => idsMatching(filter).pipe(Effect.provide(ctx))
+	return { ids, hub: Layer.succeed(Hub, hub), query }
+})
+
+/** The ids of the events `filter` matches in the store in context, sorted. */
+const idsMatching = (filter: FilterExpr<LibraryRegistry>) =>
+	Effect.gen(function* () {
+		const store = yield* EventStore
+		const events = yield* Stream.runCollect(yield* store.query(filter))
+		return events.map((event) => String(event.id)).sort()
+	}).pipe(Effect.orDie)
+
+/** Runs `descriptor` on a new device against `hub`, and answers the ids of the loans and returns the device then holds. */
+const pulledBy = (hub: Layer.Layer<Hub>, descriptor: ReplicationStreamDescriptor) =>
+	Effect.gen(function* () {
+		const replicator = yield* makeReplicator
+		yield* replicator.run(descriptor)
+		return yield* idsMatching(Library.Filter.tag(["BookLoaned", "BookReturned"]))
+	}).pipe(
+		Effect.provide(
+			Layer.mergeAll(Memory.layer(libraryRegistry), hub, Layer.effect(StreamStateStore, makeMemoryStreamStateStore))
+		)
+	)
+
+/** What `f` throws, or `undefined`. */
+const thrownBy = (f: () => unknown): unknown => {
+	try {
+		f()
+		return undefined
+	} catch (error) {
+		return error
+	}
+}
+
+describe("#368: replication selections", () => {
+	it.effect.fails(
+		"#368: a replication selection is a kit filter",
+		() =>
+			Effect.gen(function* () {
+				const { ids, hub, query } = yield* libraryHub
+				const loansOf = (p: { member: MemberId }) =>
+					Library.Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
+				// @ts-expect-error #368: not built yet
+				const loans = ReplicationStream.define("loans", loansOf)
+
+				// Member A: exactly A's loans, as the hub's own query of the same filter answers them.
+				const hubA = yield* query(loansOf({ member: ids.memberA }))
+				expect(hubA).toEqual([String(ids.loanA1), String(ids.loanA2)].sort())
+				expect(yield* pulledBy(hub, loans({ member: ids.memberA }))).toEqual(hubA)
+
+				// Member B: exactly B's.
+				const hubB = yield* query(loansOf({ member: ids.memberB }))
+				expect(hubB).toEqual([String(ids.loanB1)])
+				expect(yield* pulledBy(hub, loans({ member: ids.memberB }))).toEqual(hubB)
+
+				// An or of two tags, each tracing to A: both tags' events for A, and no others.
+				const loansAndReturnsOf = (p: { member: MemberId }) =>
+					Library.Filter.or(
+						Library.Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" }),
+						Library.Filter.tag("BookReturned").tracesTo(p.member, { anyRole: "MemberRegistered" })
+					)
+				// @ts-expect-error #368: not built yet
+				const loansAndReturns = ReplicationStream.define("loansAndReturns", loansAndReturnsOf)
+				const hubOr = yield* query(loansAndReturnsOf({ member: ids.memberA }))
+				expect(hubOr).toEqual([String(ids.loanA1), String(ids.loanA2), String(ids.returnA1)].sort())
+				expect(yield* pulledBy(hub, loansAndReturns({ member: ids.memberA }))).toEqual(hubOr)
+			}).pipe(Effect.scoped),
+		30_000
+	)
+
+	it.effect.fails("#368: a selection the wire cannot carry is refused when it is made", () =>
+		Effect.gen(function* () {
+			const { ids } = yield* libraryHub
+
+			// A leaf with a role path.
+			const returnsByPath = (p: { member: MemberId }) =>
+				Library.Filter.tag("BookReturned").tracesTo(p.member, { via: "loan.member" })
+			// @ts-expect-error #368: not built yet
+			const byPath = ReplicationStream.define("returnsByPath", returnsByPath)
+			const pathRefused = thrownBy(() => byPath({ member: ids.memberA }))
+			expect(pathRefused).toMatchObject({ _tag: "SelectionNotCarried", part: "role path" })
+			expect((pathRefused as { readonly message?: unknown }).message).toContain("BookReturned")
+
+			// A filter by ids.
+			const loansById = (p: { loan: typeof ids.loanA1 }) => Library.Filter.tag("BookLoaned").only(p.loan)
+			// @ts-expect-error #368: not built yet
+			const byIds = ReplicationStream.define("loansById", loansById)
+			const idsRefused = thrownBy(() => byIds({ loan: ids.loanA1 }))
+			expect(idsRefused).toMatchObject({ _tag: "SelectionNotCarried", part: "ids" })
+			expect((idsRefused as { readonly message?: unknown }).message).toContain("BookLoaned")
+
+			// The control: a path-free leaf on the same tag is accepted.
+			const returnsOf = (p: { member: MemberId }) =>
+				Library.Filter.tag("BookReturned").tracesTo(p.member, { anyRole: "MemberRegistered" })
+			// @ts-expect-error #368: not built yet
+			const pathFree = ReplicationStream.define("returns", returnsOf)
+			expect(thrownBy(() => pathFree({ member: ids.memberA }))).toBeUndefined()
 		}).pipe(Effect.scoped)
 	)
 })
