@@ -25,7 +25,7 @@
  * `UPDATE_VERIFY_LOCK=1` rewrites the lock from the model on purpose. It is
  * refused when `CI` or `ALCHEMY_PHASE` is set (the Alchemy amendment): a
  * lock is changed by a person and reviewed, never by the pipeline that
- * checks it. {@link hash} is the lock's hash, an input of `Graph.gate`.
+ * checks it. {@link hash} is the lock's hash, an input of `Causalog.gate`.
  *
  * {@link check} reads and writes the file with `node:fs`, imported when it
  * runs; nothing else here is Node-only ({@link hash} uses Web Crypto).
@@ -107,7 +107,7 @@ export const of = (model: Model.Model, merge?: Replicas.MergeReport): Effect.Eff
 /** The lock as the file's text: JSON, two-space indented, keys in schema order, with a final newline. */
 export const render = (lock: LockFile): string => `${JSON.stringify(Schema.encodeSync(LockFile)(lock), null, 2)}\n`
 
-/** The lock's hash, `sha256:` and the hex digest of {@link render}: an input of `Graph.gate`. */
+/** The lock's hash, `sha256:` and the hex digest of {@link render}: an input of `Causalog.gate`. */
 export const hash = (lock: LockFile): Effect.Effect<string> =>
 	Effect.map(
 		Effect.promise(() => globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(render(lock)))),

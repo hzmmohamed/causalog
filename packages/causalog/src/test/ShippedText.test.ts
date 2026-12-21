@@ -127,7 +127,7 @@ const graphAliasUses = (files: ReadonlyArray<{ readonly path: string; readonly t
 	)
 
 describe("#414: the Graph alias", () => {
-	it.fails("#414: no shipped file or workflow uses the Graph alias", () => {
+	it("#414: no shipped file or workflow uses the Graph alias", () => {
 		// The matcher reports the planted lines and spares prose and other names, so an empty result below is
 		// neither a matcher that matches nothing nor one so wide that prose fails it.
 		expect(

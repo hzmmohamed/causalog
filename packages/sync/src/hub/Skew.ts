@@ -102,7 +102,7 @@ export const RECENTLY_SEEN_DAYS = 30
 
 /**
  * The registries the hub recorded for devices seen in the last `days` days
- * (default 30): what `Graph.gate` checks a new hub registry against (rule 1).
+ * (default 30): what `Causalog.gate` checks a new hub registry against (rule 1).
  */
 export const recentRegistries = (
 	options: { readonly days?: number; readonly now?: number } = {}

@@ -58,7 +58,7 @@
  * class or changed source text fails, under *Checked*, with the rule named.
  * `UPDATE_VERIFY_LOCK=1` rewrites the file instead, and is refused when `CI`
  * or `ALCHEMY_PHASE` is set. {@link ModelReport.lock} carries the lock's
- * hash, a `Graph.gate` input. `require: { byConstruction, underMerge }` pins
+ * hash, a `Causalog.gate` input. `require: { byConstruction, underMerge }` pins
  * expectations: each query named must be order-independent by construction,
  * each rule named must hold under merge, or the run fails.
  *
