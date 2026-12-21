@@ -16,6 +16,7 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
+import * as Filter from "../../../causalog/src/Filter.js"
 import {
 	constant,
 	define,
@@ -225,6 +226,37 @@ describe("stream key derivation", () => {
 			constant("byId", [makeLineageEventFilter(registry, "TerminalDocumented", { ids: [id] })])
 		).toThrow(SelectionNotCarried)
 	})
+
+	it("refuses an occurredAt window rather than dropping it — the wire has no time window", () => {
+		const from = DateTime.makeUnsafe(Date.UTC(2026, 0, 1))
+		const refused = thrownBy(() =>
+			constant("recent", [makeLineageEventFilter(registry, "TerminalDocumented", { occurredAt: { from } })])
+		)
+		expect(refused).toBeInstanceOf(SelectionNotCarried)
+		expect(refused).toMatchObject({ part: "occurredAt", eventTag: "TerminalDocumented" })
+	})
+
+	it("refuses an and rather than flattening it into a union of its leaves", () => {
+		const refused = thrownBy(() =>
+			constant("both", [
+				Filter.and(
+					makeLineageEventFilter(registry, "TerminalDocumented"),
+					makeLineageEventFilter(registry, "NetworkCreated")
+				),
+			])
+		)
+		expect(refused).toBeInstanceOf(SelectionNotCarried)
+		expect(refused).toMatchObject({ part: "and" })
+		// Inside an or too: one and anywhere refuses the whole selection.
+		expect(() =>
+			constant("nested", [
+				Filter.or(
+					makeLineageEventFilter(registry, "NetworkCreated"),
+					Filter.and(makeLineageEventFilter(registry, "TerminalDocumented"))
+				),
+			])
+		).toThrow(SelectionNotCarried)
+	})
 })
 
 // ============================================================================
@@ -290,7 +322,6 @@ describe("convergence", () => {
 					makeLineageEventFilter(registry, "SurveyAssigned", {
 						lineage: { PersonHired: { ids: [p.user], anyRole: true } },
 					})
-				
 			)
 
 			const run = Effect.gen(function* () {
@@ -417,7 +448,6 @@ describe("convergence", () => {
 					makeLineageEventFilter(registry, "TerminalDocumented", {
 						lineage: { NetworkCreated: [p.network] },
 					})
-				
 			)({ network: seeded.network })
 
 			const stateLayer = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
@@ -487,7 +517,7 @@ describe("convergence", () => {
 				Effect.provide(
 					ReplicatorLive.pipe(
 						Layer.provideMerge(Layer.effect(StreamStateStore, makeMemoryStreamStateStore)),
-						Layer.provideMerge(Layer.mergeAll(localLayer, sourceLayer, layerMemory))
+						Layer.provideMerge(Layer.mergeAll(localLayer, sourceLayer))
 					)
 				)
 			)

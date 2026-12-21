@@ -286,3 +286,21 @@ describe("#368: the replicator's stream state", () => {
 		30_000
 	)
 })
+
+describe("#368: StreamState.layerKv keeps the state in its key-value store", () => {
+	it.effect(
+		"a store rebuilt over the same key-value store reads what the replicator recorded",
+		() =>
+			Effect.gen(function* () {
+				const kv = makeMemoryKV()
+				expect(yield* threeRuns(StreamState.layerKv(kv))).toEqual(RECORDED_RUNS)
+
+				// What a restart sees: a new store over the same backing, not the layer's own instance.
+				const afterRestart = yield* makeKVStreamStateStore(kv)
+				const record = yield* afterRestart.get(BOOKS)
+				expect(recordedCounts(record)).toEqual({ [deriveSeedKey(seed("BookAdded"))]: 8 })
+				expect(record.runs.map((run) => run.fetched)).toEqual([3, 5])
+			}),
+		30_000
+	)
+})
