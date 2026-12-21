@@ -114,4 +114,33 @@ describe("freshness", () => {
 		})
 		expect(fromRecord(toRecord(Freshness.INTERACTIVE)).waited).toBe(true)
 	})
+
+	it.fails("#199: Freshness.of is the one constructor, and waited is one of its options", () => {
+		const declaration = Declaration.declare([])
+		const hashOf = (freshness: Freshness) =>
+			Effect.runSync(
+				Effect.map(declaration, (d) =>
+					setupHash({
+						schema: "s",
+						projectorId: "p",
+						declaration: d,
+						version: 0,
+						escapes: [],
+						migrations: [],
+						freshness: toRecord(freshness),
+					})
+				)
+			)
+		const keys = Object.keys(Freshness)
+		expect(keys).toEqual(expect.arrayContaining(["of", "INTERACTIVE", "NEAR", "ANALYTIC"]))
+		expect(keys).not.toContain("notWaited")
+
+		// `waited` is read-side only: it changes no setup hash.
+		const interactiveOut = Freshness.of(Freshness.INTERACTIVE.requirement, { waited: false })
+		expect(interactiveOut.waited).toBe(false)
+		expect(hashOf(interactiveOut)).toBe(hashOf(Freshness.INTERACTIVE))
+		const nearIn = Freshness.of(Freshness.NEAR.requirement, { waited: true })
+		expect(nearIn.waited).toBe(true)
+		expect(hashOf(nearIn)).toBe(hashOf(Freshness.NEAR))
+	})
 })

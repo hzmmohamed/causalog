@@ -10,13 +10,14 @@ import { sequenceOf } from "../../../../causalog/src/Position.js"
 import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
 import { describe, expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
-import { DateTime, Duration, Effect, Option, Ref, Schema as S, Stream } from "effect"
+import { Cause, Data, DateTime, Duration, Effect, Exit, Fiber, Option, Ref, Schema as S, Stream, SubscriptionRef } from "effect"
 import * as Arr from "effect/Array"
 
 import { describePg } from "../postgresFixtures.js"
 import { DraftEventChain } from "../../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStore.js"
+import type { EventStoreReaderShape } from "../../../../causalog/src/EventStore.js"
 import { ProjectorLeaseLostError } from "../../../../causalog/src/ProjectorLease.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
@@ -24,7 +25,7 @@ import { del, delta, stamp, undo, upsert } from "../../../../causalog/src/projec
 import { restate } from "../../../../causalog/src/projector/SqlIntent.js"
 import type { Intent } from "../../../../causalog/src/projector/SqlIntent.js"
 import type { AnyEvent } from "../../../../causalog/src/projector/Lookup.js"
-import type { HandlerSpec, RuntimeSpec } from "../../../../causalog/src/projector/Runtime.js"
+import type { HandlerSpec, RuntimeSpec, RuntimeStatus } from "../../../../causalog/src/projector/Runtime.js"
 import { ProjectorPoisonError } from "../../../../causalog/src/projector/Runtime.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
 import * as Undecodable from "../../../../causalog/src/projector/Undecodable.js"
@@ -278,6 +279,61 @@ const TABLES = ["things", "thing_counts", "thing_counts__applied", "audits", "th
 
 const zeroDiff = (diffs: ReadonlyArray<ProjectorTesting.TableDiff>) =>
 	Arr.map(diffs, (d) => [d.table, d.onlyInA, d.onlyInB])
+
+const headOf = Effect.flatMap(Sequenced, (s) => s.head.current)
+
+/** #199: the error a broken subscription fails with (the test's own, not an API). */
+class SubscriptionBroke extends Data.TaggedError("SubscriptionBroke")<{ readonly after: number }> {}
+
+/** The reader whose subscriptions deliver their first `deliver` events, then fail with {@link SubscriptionBroke}. */
+const breakingAfter = (reader: EventStoreReaderShape, deliver: number): EventStoreReaderShape => ({
+	...reader,
+	subscribe: ((filter: Parameters<EventStoreReaderShape["subscribe"]>[0], options?: Parameters<EventStoreReaderShape["subscribe"]>[1]) =>
+		Effect.map(reader.subscribe(filter, options), (stream) =>
+			Stream.concat(Stream.take(stream, deliver), Stream.fail(new SubscriptionBroke({ after: deliver })))
+		)) as EventStoreReaderShape["subscribe"],
+})
+
+/** The reader and `Sequenced` of a store, recording in `reads` how many events each read returns. */
+const countingReads = (reader: EventStoreReaderShape, sequenced: Sequenced["Service"], reads: Array<number>) => {
+	const counted = <A, E>(stream: Stream.Stream<A, E>) => {
+		const read = reads.push(0) - 1
+		return Stream.tap(stream, () => Effect.sync(() => void (reads[read] = reads[read]! + 1)))
+	}
+	const readRange = sequenced.readRange
+	return {
+		reader: {
+			...reader,
+			query: ((...args: Parameters<EventStoreReaderShape["query"]>) =>
+				Effect.map((reader.query as (...a: typeof args) => Effect.Effect<Stream.Stream<unknown, unknown>, unknown>)(...args), counted)) as EventStoreReaderShape["query"],
+		} satisfies EventStoreReaderShape,
+		sequenced: {
+			...sequenced,
+			...(readRange === undefined
+				? {}
+				: {
+						readRange: (options: Parameters<NonNullable<Sequenced["Service"]["readRange"]>>[0]) =>
+							Effect.tap(readRange(options), (r) => Effect.sync(() => void reads.push(r.items.length))),
+					}),
+		} satisfies Sequenced["Service"],
+	}
+}
+
+/** Sets an environment variable while `body` runs, and restores it after. */
+const withEnv = <A, E, R>(name: string, value: string, body: Effect.Effect<A, E, R>) =>
+	Effect.acquireUseRelease(
+		Effect.sync(() => {
+			const before = process.env[name]
+			process.env[name] = value
+			return before
+		}),
+		() => body,
+		(before) =>
+			Effect.sync(() => {
+				if (before === undefined) delete process.env[name]
+				else process.env[name] = before
+			})
+	)
 
 describePg("runtime: Postgres", () => {
 	it.effect("a handler receives the plain event and opts in to its ancestors with withAncestors", () =>
@@ -593,5 +649,170 @@ describePg("runtime: Postgres", () => {
 					})
 				)
 			}).pipe(Effect.provide(ProjectorTesting.layer))
+	)
+
+	it.live.fails(
+		"#199: a subscription that fails ends the projector's run with that error",
+		() =>
+			Effect.gen(function* () {
+				const runs = yield* Ref.make(0)
+				for (const [stored, delivered] of [
+					[5, 2],
+					[9, 4],
+				] as const) {
+					yield* ProjectorTesting.withProjector(toy(`broken_${stored}`, runs), (h) =>
+						Effect.gen(function* () {
+							const ids = yield* h.withStore(append(Arr.map(Arr.range(1, stored), define)))
+							const lastDelivered = yield* h.withStore(seqOf(ids[delivered - 1]!))
+							const reader = yield* h.withStore(Effect.service(EventStoreReader))
+							// @ts-expect-error #199: not built yet
+							const run = h.projector.run as Effect.Effect<unknown, unknown, EventStoreReader | Sequenced | SqlClient.SqlClient>
+							// No EventFeed in context: the projector's own subscription, broken after `delivered` events.
+							const exit = yield* run.pipe(
+								Effect.provideService(EventStoreReader, breakingAfter(reader, delivered)),
+								h.withStore,
+								Effect.timeout(Duration.seconds(10)),
+								Effect.exit
+							)
+							expect(Exit.isFailure(exit)).toBe(true)
+							const errors = Exit.isFailure(exit)
+								? Arr.map(exit.cause.reasons, (r) =>
+										Cause.isFailReason(r) ? r.error : Cause.isDieReason(r) ? r.defect : undefined
+									)
+								: []
+							const broke = Arr.filter(errors, (e): e is SubscriptionBroke => e instanceof SubscriptionBroke)
+							expect(Arr.map(broke, (e) => e.after)).toContain(delivered)
+							expect(yield* h.checkpoint).toBeLessThanOrEqual(lastDelivered)
+						})
+					)
+				}
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
+
+	it.live.fails(
+		"#199: the batch size is the spec's or the default, never the environment's",
+		() =>
+			withEnv(
+				"PROJECTOR_BATCH_SIZE",
+				"2",
+				Effect.gen(function* () {
+					const runs = yield* Ref.make(0)
+					for (const [batchSize, commits] of [
+						[undefined, 1],
+						[3, 3],
+						[5, 2],
+					] as const) {
+						const options = batchSize === undefined ? {} : { batchSize }
+						yield* ProjectorTesting.withProjector(toy(`batch_${batchSize ?? "default"}`, runs, options), (h) =>
+							Effect.gen(function* () {
+								yield* h.withStore(append(Arr.map(Arr.range(1, 7), define)))
+								const head = yield* h.withStore(headOf)
+								// The advances: what the checkpoint stream emits past the tenure's claim (0 on a fresh schema).
+								const advances = yield* Effect.forkChild(
+									h.projector.checkpointStream.pipe(
+										Stream.filter((cp): cp is number => cp !== null && cp > 0),
+										Stream.takeUntil((cp) => cp >= head),
+										Stream.runCollect
+									)
+								)
+								yield* Effect.yieldNow
+								expect(yield* h.run).toBe(head)
+								const seen = yield* Effect.timeout(Fiber.join(advances), Duration.seconds(5))
+								const advanced = Arr.fromIterable(seen)
+								expect({ batchSize, commits: advanced.length, last: advanced.at(-1) }).toEqual({
+									batchSize,
+									commits,
+									last: head,
+								})
+								expect(yield* h.rows("things")).toHaveLength(7)
+							})
+						)
+					}
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
+
+	it.effect.fails(
+		"#199: catching up reads the backlog in batches",
+		() =>
+			Effect.gen(function* () {
+				const runs = yield* Ref.make(0)
+				for (const [batchSize, count] of [
+					[10, 25],
+					[7, 40],
+				] as const) {
+					yield* ProjectorTesting.withProjector(toy(`backlog_${batchSize}`, runs, { batchSize }), (h) =>
+						Effect.gen(function* () {
+							yield* h.withStore(append(Arr.map(Arr.range(1, count), define)))
+							const head = yield* h.withStore(headOf)
+							const reads: Array<number> = []
+							const counting = countingReads(
+								yield* h.withStore(Effect.service(EventStoreReader)),
+								yield* h.withStore(Effect.service(Sequenced)),
+								reads
+							)
+							const checkpoint = yield* h.projector.runUntilCaughtUp.pipe(
+								Effect.provideService(EventStoreReader, counting.reader),
+								Effect.provideService(Sequenced, counting.sequenced),
+								h.withStore
+							)
+							expect(checkpoint).toBe(head)
+							expect(yield* h.rows("things")).toHaveLength(count)
+							expect(reads.length).toBeGreaterThan(0)
+							expect(Math.max(...reads)).toBeLessThanOrEqual(batchSize)
+						})
+					)
+				}
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
+
+	it.live.fails(
+		"#199: a built projector runs, steps and reports its status",
+		() =>
+			Effect.gen(function* () {
+				const runs = yield* Ref.make(0)
+				// step: catchUp.step lifted onto the projector.
+				yield* ProjectorTesting.withProjector(toy("stepped", runs), (h) =>
+					Effect.gen(function* () {
+						const ids = yield* h.withStore(append(Arr.map(Arr.range(1, 8), define)))
+						const head = yield* h.withStore(headOf)
+						yield* h.withStore(h.projector.catchUp.setup)
+						// @ts-expect-error #199: not built yet
+						const step = h.projector.step as typeof h.projector.catchUp.step
+						const first = yield* h.withStore(step({ to: head, maxEvents: 3 }))
+						expect(first).toMatchObject({ _tag: "Advanced", to: yield* h.withStore(seqOf(ids[2]!)), applied: 3 })
+						const second = yield* h.withStore(step({ to: head, maxEvents: 5 }))
+						expect(second).toMatchObject({ _tag: "Advanced", to: head })
+						expect(yield* h.rows("things")).toHaveLength(8)
+					})
+				)
+				// run: in place of execute, raced against the checkpoint reaching the head.
+				yield* ProjectorTesting.withProjector(toy("ran", runs, { idleTick: "50 millis" }), (h) =>
+					Effect.gen(function* () {
+						yield* h.withStore(append(Arr.map(Arr.range(1, 8), define)))
+						const head = yield* h.withStore(headOf)
+						// @ts-expect-error #199: not built yet
+						const run = h.projector.run as Effect.Effect<unknown, unknown, EventStoreReader | Sequenced | SqlClient.SqlClient>
+						const reached = yield* h.projector.checkpointStream.pipe(
+							Stream.filter((cp) => cp !== null && cp >= head),
+							Stream.take(1),
+							Stream.runHead,
+							Effect.timeout(Duration.seconds(15)),
+							Effect.raceFirst(Effect.flatMap(h.withStore(run), () => Effect.never)),
+							h.withStore
+						)
+						expect(Option.getOrNull(reached)).toBe(head)
+						expect(yield* h.checkpoint).toBe(head)
+						expect(SubscriptionRef.isSubscriptionRef(h.projector.status)).toBe(true)
+						const status: RuntimeStatus = yield* SubscriptionRef.get(h.projector.status)
+						expect(["starting", "standby", "setup", "replaying", "live", "stopped", "error"]).toContain(status.phase)
+						expect([Option.isOption(status.setup), Option.isOption(status.replayUntil)]).toEqual([true, true])
+					})
+				)
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
 	)
 })
