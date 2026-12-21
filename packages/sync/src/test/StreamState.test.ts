@@ -232,21 +232,45 @@ const catalogHub = Effect.gen(function* () {
 /** The selection: every book (roots, so a run fetches only the selection's own events). */
 const BOOKS = scope("books", [seed("BookAdded")])
 
-/** Three runs of {@link BOOKS} on one device: 5 books on the hub, none new, then 3 more. Each run's `fetched`. */
+/**
+ * Three runs of {@link BOOKS} on one device whose replicator is given `state`: 5 books on the hub, none new, then
+ * 3 more. For each run: what it fetched, the hub's head for the selection as of that run, and the record the given
+ * state holds after it (its recorded counts, and the time it says the selection converged, against the run's own).
+ */
 const threeRuns = (state: Layer.Layer<StreamState.StreamStateStore>) =>
 	Effect.gen(function* () {
 		const { addBooks, hub } = yield* catalogHub
 		yield* addBooks(0, 5)
-		const device = ReplicatorLive.pipe(Layer.provide(state), Layer.provideMerge(Layer.mergeAll(Memory.layer(libraryRegistry), hub)))
+		const device = ReplicatorLive.pipe(Layer.provideMerge(state), Layer.provideMerge(Layer.mergeAll(Memory.layer(libraryRegistry), hub)))
 		return yield* Effect.gen(function* () {
 			const replicator = yield* Replicator
-			const first = yield* replicator.run(BOOKS)
-			const second = yield* replicator.run(BOOKS)
+			const given = yield* StreamState.StreamStateStore
+			const source = yield* Hub
+			const runOnce = Effect.gen(function* () {
+				const stats = yield* replicator.run(BOOKS)
+				const head = (yield* source.fetchByFilter(BOOKS.seeds, 1)).totalCount
+				const record = yield* given.get(BOOKS)
+				const convergedAt = StreamState.oldestSeedConvergedAt(record)
+				return {
+					fetched: stats.fetched,
+					head,
+					recorded: StreamState.recordedCounts(record),
+					atThisRun: Option.isSome(convergedAt) && DateTime.toEpochMillis(convergedAt.value) === DateTime.toEpochMillis(stats.convergedAt),
+				}
+			})
+			const first = yield* runOnce
+			const second = yield* runOnce
 			yield* addBooks(5, 3)
-			const third = yield* replicator.run(BOOKS)
-			return [first.fetched, second.fetched, third.fetched]
+			const third = yield* runOnce
+			return [first, second, third]
 		}).pipe(Effect.provide(device))
-	}).pipe(Effect.scoped)
+	}).pipe(Effect.scoped, Effect.orDie)
+
+/** What {@link threeRuns} must answer: 5, 0 and 3 fetched, each run recorded at the hub's head (5, 5, 8). */
+const RECORDED_RUNS = [5, 0, 3].map((fetched, i) => {
+	const head = [5, 5, 8][i]!
+	return { fetched, head, recorded: { [deriveSeedKey(seed("BookAdded"))]: head }, atThisRun: true }
+})
 
 describe("#368: the replicator's stream state", () => {
 	it.effect.fails(
@@ -255,11 +279,11 @@ describe("#368: the replicator's stream state", () => {
 			Effect.gen(function* () {
 				// @ts-expect-error #368: not built yet
 				const inMemory: Layer.Layer<StreamState.StreamStateStore> = StreamState.layerMemory
-				expect(yield* threeRuns(inMemory)).toEqual([5, 0, 3])
+				expect(yield* threeRuns(inMemory)).toEqual(RECORDED_RUNS)
 
 				// @ts-expect-error #368: not built yet
 				const overKv: Layer.Layer<StreamState.StreamStateStore> = StreamState.layerKv(makeMemoryKV())
-				expect(yield* threeRuns(overKv)).toEqual([5, 0, 3])
+				expect(yield* threeRuns(overKv)).toEqual(RECORDED_RUNS)
 			}),
 		30_000
 	)
