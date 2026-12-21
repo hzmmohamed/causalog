@@ -77,20 +77,18 @@ export const readRangeOf = (
 				],
 				bySequence
 			)
-			// Cut at `limit` events: the read is complete up to the last of them
-			// only (a marker the stream reported past it is read again next time).
-			const bound = Option.match(Option.filter(Arr.last(events), () => events.length >= limit), {
-				onNone: () => options.upTo,
-				onSome: sequenceOf,
-			})
-			const within = Arr.filter(all, (r) => sequenceOf(r.item) <= bound)
-			const items = Arr.take(within, limit)
+			// At most `limit` rows. The read is cut when the stream stopped at
+			// `limit` events, or when markers among the rows passed `limit`: it is
+			// then complete up to the last row kept, which is at or below the last
+			// event read (a marker reported past it is read again next time).
+			// Otherwise every row of `(after, upTo]` was read.
+			const items = Arr.take(all, limit)
+			const cut = events.length >= limit || items.length < all.length
 			return {
 				items,
-				complete:
-					items.length < within.length
-						? Option.match(Arr.last(items), { onNone: () => options.after, onSome: (r) => sequenceOf(r.item) })
-						: bound,
+				complete: cut
+					? Option.match(Arr.last(items), { onNone: () => options.after, onSome: (r) => sequenceOf(r.item) })
+					: options.upTo,
 			}
 		}))
 

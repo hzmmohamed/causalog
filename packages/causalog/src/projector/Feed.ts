@@ -50,6 +50,7 @@ import * as Arr from "effect/Array"
 import type { Scope } from "effect"
 
 import type { ConfigError } from "effect/Config"
+import { SourceError } from "effect/ConfigProvider"
 import { EventStoreReader } from "../EventStore.js"
 import type { UndecodableEvent } from "../EventStore.js"
 import { PersistedStorageError } from "../StoreErrors.js"
@@ -694,20 +695,40 @@ export const layer = (
 	Layer.effect(EventFeed, make(options))
 
 /**
+ * `catchUpReserved`, three integers (per priority: interactive, near,
+ * analytic), absent when the key is. A value under the key that is not
+ * three integers fails, as a bad value of any other option does: a string
+ * (`"1,0,0"`, `"[1,0,0]"`) or a list of another length.
+ */
+const catchUpReserved: Config.Config<Option.Option<readonly [number, number, number]>> = Config.all({
+	triple: Config.option(Config.schema(S.Tuple([S.Int, S.Int, S.Int]), "catchUpReserved")),
+	text: Config.option(Config.String("catchUpReserved")),
+}).pipe(
+	Config.flatMap(({ triple, text }) =>
+		Option.isNone(triple) && Option.isSome(text)
+			? Config.fail(
+					new SourceError({
+						message: `catchUpReserved: expected three integers (a list, or keys 0, 1 and 2), got the text ${JSON.stringify(text.value)}`,
+					})
+				)
+			: Config.succeed(triple)
+	)
+)
+
+/**
  * The feed's options as Effect `Config` reads them, under `feed`, keyed by
  * their names (`feed.windowEvents`, `feed.fillBatch`, …); an option absent
- * there takes its default. A host maps its own environment onto these keys
- * through its `ConfigProvider`; the feed reads no variable itself.
+ * there takes its default, and a value of the wrong shape fails with a
+ * `ConfigError`. A host maps its own environment onto these keys through its
+ * `ConfigProvider`; the feed reads no variable itself.
  */
-const CatchUpReserved = S.Tuple([S.Int, S.Int, S.Int])
-
 export const config: Config.Config<FeedOptions> = Config.all({
 	windowEvents: Config.option(Config.Int("windowEvents")),
 	windowBytes: Config.option(Config.Int("windowBytes")),
 	bytesFactor: Config.option(Config.Finite("bytesFactor")),
 	eventOverheadBytes: Config.option(Config.Int("eventOverheadBytes")),
 	catchUpConcurrency: Config.option(Config.Int("catchUpConcurrency")),
-	catchUpReserved: Config.option(Config.schema(CatchUpReserved, "catchUpReserved")),
+	catchUpReserved,
 	fillBatch: Config.option(Config.Int("fillBatch")),
 	pollInterval: Config.option(Config.Duration("pollInterval")),
 	stallWarnAfter: Config.option(Config.Duration("stallWarnAfter")),
