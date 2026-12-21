@@ -147,6 +147,19 @@ numbers are compared with the same budgets but are only reported.
 ## Notes
 
 <!-- notes:start -->
+- **`causalog/memory` is 19.7 kB gzipped (23.7 with deps), not PF01's 14 (18); its budget is re-recorded at 23.6 / 28.4
+  (measured × 1.2), not restored to 16.8 / 21.6** (#418, found by #225's workers-check; the table above is PF01's
+  record). The memory store is the sync-capable store (`MemoryLayer.ts` provides every sync port), and it grew by
+  features since PF01. Minified bytes in the entry, by module: `EventStoreMemory` 14.2 k (the store itself, with the
+  ports, the hub's ledger, quarantine and alias table), `DraftEventChain` 5.4 k, `EventHash` 4.6 k,
+  `BacklinkMigration` 4.2 k, `AppendChecks` 3.5 k, `StoreErrors` 3.2 k, `SyncPorts` 2.9 k (5.9 k before #418),
+  `PendingChains` 2.8 k, `Replication` 2.0 k, `AppendPlan` 1.9 k, `ChainResolution` 1.7 k, `DeviceLedger` 1.5 k,
+  `QuarantineRecords` 0.8 k, `AliasTable` 0.6 k. The sync-port code (`SyncPorts`, `Replication`, `PendingChains`,
+  `DeviceLedger`, `QuarantineRecords`, `AliasTable`, and their share of the store) is a part of that, and the rest is
+  append admission, hashing and backlink migration. Marking `SyncPorts.ts`'s wire schemas and error classes `/*#__PURE__*/` lets an entry that does not
+  use them drop them: 20.6 → 19.7 kB (24.6 → 23.7 with deps). The same marks on every module of `src` would take off about 0.3 kB more;
+  no module holds the rest. Getting to 16.8 kB would take splitting the sync ports into their own entry, an API change that the
+  owner did not take.
 - **Memory start-up is quadratic.** `insertReplicatedEvent` in `EventStoreMemory.ts` calls
   `Graph.beginMutation`, which copies the whole graph, once per event: loading 5,000 events took 2 s, 10,000
   took 9 s, 20,000 took 41 s, 100,000 took 21 minutes (one run, marked ¹). §4's "under 1 s at 10,000" is not met. Append is not affected the same way
