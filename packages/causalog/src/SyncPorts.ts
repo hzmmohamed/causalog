@@ -38,7 +38,7 @@ import type { PersistedStorageError } from "./StoreErrors.js"
  * This error indicates the chain itself is structurally invalid,
  * such as having backlinks that reference events appearing later in the chain.
  */
-export class ChainValidationError extends S.TaggedError<ChainValidationError>()(
+export class ChainValidationError extends /*#__PURE__*/ S.TaggedError<ChainValidationError>()(
 	"ChainValidationError",
 	{
 		chainId: S.String.check(S.isUUID()),
@@ -56,7 +56,7 @@ export class ChainValidationError extends S.TaggedError<ChainValidationError>()(
  * pointing to an event that doesn't exist in the server's event store.
  * The client should ensure the dependency is synced first.
  */
-export class MissingParentError extends S.TaggedError<MissingParentError>()("MissingParentError", {
+export class MissingParentError extends /*#__PURE__*/ S.TaggedError<MissingParentError>()("MissingParentError", {
 	chainId: S.String.check(S.isUUID()),
 	eventId: EventIdSchema,
 	backlinkKey: S.String,
@@ -73,7 +73,7 @@ export class MissingParentError extends S.TaggedError<MissingParentError>()("Mis
  * (docs/history/incidents.md). Final, like
  * `ChainValidationError`: the event is malformed, not merely early.
  */
-export class BacklinkTagMismatchError extends S.TaggedError<BacklinkTagMismatchError>()(
+export class BacklinkTagMismatchError extends /*#__PURE__*/ S.TaggedError<BacklinkTagMismatchError>()(
 	"BacklinkTagMismatchError",
 	{
 		chainId: S.String.check(S.isUUID()),
@@ -91,7 +91,7 @@ export class BacklinkTagMismatchError extends S.TaggedError<BacklinkTagMismatchE
  * This error occurs during batch processing when chains have cross-chain
  * dependencies. The client should retry after the dependency is acknowledged.
  */
-export class PendingDependencyError extends S.TaggedError<PendingDependencyError>()(
+export class PendingDependencyError extends /*#__PURE__*/ S.TaggedError<PendingDependencyError>()(
 	"PendingDependencyError",
 	{
 		chainId: S.String.check(S.isUUID()),
@@ -106,7 +106,7 @@ export class PendingDependencyError extends S.TaggedError<PendingDependencyError
  * This error indicates a transient or permanent failure during persistence.
  * Check the `retryable` flag to determine if the client should retry.
  */
-export class SyncPersistenceError extends S.TaggedError<SyncPersistenceError>()(
+export class SyncPersistenceError extends /*#__PURE__*/ S.TaggedError<SyncPersistenceError>()(
 	"SyncPersistenceError",
 	{
 		chainId: S.String.check(S.isUUID()),
@@ -119,7 +119,7 @@ export class SyncPersistenceError extends S.TaggedError<SyncPersistenceError>()(
  * The hub refused a chain for its caller: a backlink outside the caller's
  * standing, or no authenticated caller (`Sync.hub`).
  */
-export class AuthorizationError extends S.TaggedError<AuthorizationError>()("AuthorizationError", {
+export class AuthorizationError extends /*#__PURE__*/ S.TaggedError<AuthorizationError>()("AuthorizationError", {
 	reason: S.String,
 	// JSON values, not Unknown: v4's JSON serializer refuses to encode Unknown
 	// ("Expected JSON value", even for a string), which turned this typed error
@@ -134,7 +134,7 @@ export class AuthorizationError extends S.TaggedError<AuthorizationError>()("Aut
  * authorization's `Forbidden`: the device's events claim another author.
  * Final.
  */
-export class AuthorMismatch extends S.TaggedError<AuthorMismatch>()("AuthorMismatch", {
+export class AuthorMismatch extends /*#__PURE__*/ S.TaggedError<AuthorMismatch>()("AuthorMismatch", {
 	chainId: S.String.check(S.isUUID()),
 	eventId: EventIdSchema,
 	tag: S.String,
@@ -150,7 +150,7 @@ export class AuthorMismatch extends S.TaggedError<AuthorMismatch>()("AuthorMisma
  * gives authoring class `"hub"` (the default): only the hub writes it, so a
  * device's submission holding one is refused. Final.
  */
-export class AuthoringClassRefused extends S.TaggedError<AuthoringClassRefused>()("AuthoringClassRefused", {
+export class AuthoringClassRefused extends /*#__PURE__*/ S.TaggedError<AuthoringClassRefused>()("AuthoringClassRefused", {
 	chainId: S.String.check(S.isUUID()),
 	eventId: EventIdSchema,
 	tag: S.String,
@@ -165,7 +165,7 @@ export class AuthoringClassRefused extends S.TaggedError<AuthoringClassRefused>(
  * is quarantined. Final: the device marks the event refused and stops
  * offering it. A device before version 7 gets it as {@link MissingParentError}.
  */
-export class ParentUnavailable extends S.TaggedError<ParentUnavailable>()("ParentUnavailable", {
+export class ParentUnavailable extends /*#__PURE__*/ S.TaggedError<ParentUnavailable>()("ParentUnavailable", {
 	chainId: S.String.check(S.isUUID()),
 	eventId: EventIdSchema,
 	backlinkKey: S.String,
@@ -177,7 +177,7 @@ export class ParentUnavailable extends S.TaggedError<ParentUnavailable>()("Paren
  * path agreements (`agree`, read from the hub's registry): two backlink paths
  * that must reach the same event reach different ones. Final.
  */
-export class PathAgreementFailed extends S.TaggedError<PathAgreementFailed>()("PathAgreementFailed", {
+export class PathAgreementFailed extends /*#__PURE__*/ S.TaggedError<PathAgreementFailed>()("PathAgreementFailed", {
 	chainId: S.String.check(S.isUUID()),
 	eventId: EventIdSchema,
 	tag: S.String,
@@ -190,7 +190,7 @@ export class PathAgreementFailed extends S.TaggedError<PathAgreementFailed>()("P
 /**
  * Error when requested event doesn't exist in remote store.
  */
-export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRemoteError>()(
+export class EventNotFoundInRemoteError extends /*#__PURE__*/ S.TaggedError<EventNotFoundInRemoteError>()(
 	"EventNotFoundInRemoteError",
 	{
 		eventId: EventIdSchema,
@@ -203,7 +203,7 @@ export class EventNotFoundInRemoteError extends S.TaggedError<EventNotFoundInRem
  * is never split. The client's verdict (never sent by the server), and final:
  * the chain is parked like a refused one instead of being retried forever.
  */
-export class ChainTooLargeError extends S.TaggedError<ChainTooLargeError>()("ChainTooLargeError", {
+export class ChainTooLargeError extends /*#__PURE__*/ S.TaggedError<ChainTooLargeError>()("ChainTooLargeError", {
 	chainId: S.String.check(S.isUUID()),
 	bytes: S.Number,
 	maxBytes: S.Number,
@@ -242,7 +242,7 @@ export type SyncError =
  * The device speaks a protocol version older than the hub still answers:
  * `minimum` is the oldest it does ("update required"). Final for that build.
  */
-export class ProtocolTooOld extends S.TaggedError<ProtocolTooOld>()("ProtocolTooOld", {
+export class ProtocolTooOld extends /*#__PURE__*/ S.TaggedError<ProtocolTooOld>()("ProtocolTooOld", {
 	minimum: S.Number,
 }) {}
 
@@ -250,12 +250,12 @@ export class ProtocolTooOld extends S.TaggedError<ProtocolTooOld>()("ProtocolToo
  * The device speaks a protocol version newer than the hub knows: `maximum` is
  * the newest the hub does. Hubs deploy first, so this is a deployment fault.
  */
-export class ProtocolTooNew extends S.TaggedError<ProtocolTooNew>()("ProtocolTooNew", {
+export class ProtocolTooNew extends /*#__PURE__*/ S.TaggedError<ProtocolTooNew>()("ProtocolTooNew", {
 	maximum: S.Number,
 }) {}
 
 /** Refusal of a protocol version outside the hub's window. */
-export const ProtocolVersionErrorSchema = S.Union([ProtocolTooOld, ProtocolTooNew])
+export const ProtocolVersionErrorSchema = /*#__PURE__*/ S.Union([ProtocolTooOld, ProtocolTooNew])
 
 /**
  * Auth rejection, as a TYPED failure rather than a defect.
@@ -270,14 +270,14 @@ export const ProtocolVersionErrorSchema = S.Union([ProtocolTooOld, ProtocolTooNe
  * valid token learns nothing useful from the distinction between "malformed"
  * and "expired", and an unauthenticated peer should not be told which.
  */
-export class SyncAuthDenied extends S.TaggedError<SyncAuthDenied>()("SyncAuthDenied", {}) {}
+export class SyncAuthDenied extends /*#__PURE__*/ S.TaggedError<SyncAuthDenied>()("SyncAuthDenied", {}) {}
 
 /**
  * What a device opens a session with: the protocol version it speaks, its
  * registry's fingerprint and per-tag payload revisions, the id format version
  * it writes, and optionally its origin (a device or replica name).
  */
-export const HandshakeRequestSchema = S.Struct({
+export const HandshakeRequestSchema = /*#__PURE__*/ S.Struct({
 	protocolVersion: S.Number,
 	registry: S.Struct({
 		fingerprint: S.String,
@@ -298,7 +298,7 @@ export type HandshakeRequest = typeof HandshakeRequestSchema.Type
  * DR-22): the most events in one chain, and the most in-chain ancestors on
  * any path to an event of a chain. A device splits what it sends by them.
  */
-export const ChainBudgetsSchema = S.Struct({
+export const ChainBudgetsSchema = /*#__PURE__*/ S.Struct({
 	chainEvents: S.Number,
 	chainDepth: S.Number,
 }).annotate({
@@ -317,7 +317,7 @@ export type ChainBudgets = typeof ChainBudgetsSchema.Type
  * (`FetchAliases`) and applies them before it continues; (version 5) its
  * backup-safe watermark; and (version 9) its chain budgets (#350).
  */
-export const HandshakeResponseSchema = S.Struct({
+export const HandshakeResponseSchema = /*#__PURE__*/ S.Struct({
 	protocolVersion: S.Number,
 	minimumVersion: S.Number,
 	hubInstance: S.String,
@@ -344,7 +344,7 @@ export const HandshakeResponseSchema = S.Struct({
 export type HandshakeResponse = typeof HandshakeResponseSchema.Type
 
 /** `FetchAliases` (version 4): the hub's rewrites after the first `after` (its alias-map version as the device holds it). */
-export const FetchAliasesRequestSchema = S.Struct({
+export const FetchAliasesRequestSchema = /*#__PURE__*/ S.Struct({
 	after: S.Number.check(S.isInt(), S.isGreaterThanOrEqualTo(0)),
 }).annotate({
 	identifier: "FetchAliasesRequest",
@@ -355,7 +355,7 @@ export const FetchAliasesRequestSchema = S.Struct({
 export type FetchAliasesRequest = typeof FetchAliasesRequestSchema.Type
 
 /** One history rewrite as the hub serves it: its record and its aliases `[old, new]`. */
-export const WireRewriteSchema = S.Struct({
+export const WireRewriteSchema = /*#__PURE__*/ S.Struct({
 	id: S.String,
 	transform: S.String,
 	appliedAt: S.Number,
@@ -365,7 +365,7 @@ export const WireRewriteSchema = S.Struct({
 export type WireRewrite = typeof WireRewriteSchema.Type
 
 /** `FetchAliases`' answer: the hub's alias-map version and its rewrites after `after`, oldest first. */
-export const FetchAliasesResponseSchema = S.Struct({
+export const FetchAliasesResponseSchema = /*#__PURE__*/ S.Struct({
 	version: S.Number,
 	rewrites: S.Array(WireRewriteSchema),
 }).annotate({
@@ -384,7 +384,7 @@ export type FetchAliasesResponse = typeof FetchAliasesResponseSchema.Type
  * claimed time is older than the device's last acknowledged sync
  * (`docs/architecture/threat-model.md` §5).
  */
-export const EventVerdictSchema = S.Struct({
+export const EventVerdictSchema = /*#__PURE__*/ S.Struct({
 	eventId: EventIdSchema,
 	verdict: S.Literals(["admitted", "quarantined", "refused"]),
 	reason: S.optional(S.String),
@@ -402,7 +402,7 @@ export type EventVerdict = typeof EventVerdictSchema.Type
  * admitted events (the `CommitToken` shape of `Queries.ts`). The device keeps
  * it in place of its local one for those events.
  */
-export const HubCommitTokenSchema = S.Struct({
+export const HubCommitTokenSchema = /*#__PURE__*/ S.Struct({
 	position: Position,
 }).annotate({
 	identifier: "HubCommitToken",
@@ -439,7 +439,7 @@ export const hubSequenceOf = (position: Position): number | undefined => {
  * A chain error a hub answers (`docs/spec/sync-protocol.md` §9.2):
  * `ChainTooLargeError` is the device's own verdict, never on the wire.
  */
-export const ChainErrorSchema = S.Union([
+export const ChainErrorSchema = /*#__PURE__*/ S.Union([
 	ChainValidationError,
 	MissingParentError,
 	BacklinkTagMismatchError,
@@ -463,7 +463,7 @@ export type ChainError = typeof ChainErrorSchema.Type
  * not process now (a retryable error) has no verdicts: its events are neither
  * admitted nor refused, and the device sends them again.
  */
-export const ChainResultSchema = S.Struct({
+export const ChainResultSchema = /*#__PURE__*/ S.Struct({
 	chainId: S.String.check(S.isUUID()),
 	verdicts: S.Array(EventVerdictSchema),
 	token: S.optional(HubCommitTokenSchema),
@@ -499,7 +499,7 @@ export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncErr
  * missing before fetching — `FetchByFilter` answers that once for the whole
  * page rather than repeating it per event.
  */
-export const FetchEventResponseSchema = S.Struct({
+export const FetchEventResponseSchema = /*#__PURE__*/ S.Struct({
 	id: EventIdSchema,
 	tag: S.Trimmed.check(S.isNonEmpty()),
 	payload: S.Unknown,
@@ -525,7 +525,7 @@ export type FetchEventResponse = typeof FetchEventResponseSchema.Type
  * predicate (a JSON Logic rule, or `true`), and tag-keyed lineage
  * reachability. The hub rebuilds the typed filter from it.
  */
-export const SeedFilterSchema = S.Struct({
+export const SeedFilterSchema = /*#__PURE__*/ S.Struct({
 	eventTag: S.Trimmed.check(S.isNonEmpty()),
 	payloadPredicate: S.Unknown,
 	tracesTo: S.Record(S.String, S.Array(EventIdSchema)),
@@ -544,7 +544,7 @@ export type StreamSeed = typeof SeedFilterSchema.Encoded
  * A page of `FetchByFilter`: the events, how many match from the cursor on,
  * the next page's cursor, and the page's ancestor closure.
  */
-export const FetchByFilterResponseSchema = S.Struct({
+export const FetchByFilterResponseSchema = /*#__PURE__*/ S.Struct({
 	events: S.Array(FetchEventResponseSchema),
 	totalCount: S.Number,
 	nextCursor: S.optional(S.String),
@@ -589,7 +589,7 @@ export type FetchByFilterResult = typeof FetchByFilterResponseSchema.Type
  * the other is how a server outage used to park a day of fieldwork as if the
  * hub had refused it.
  */
-export class HubUnreachable extends Data.TaggedError("HubUnreachable")<{
+export class HubUnreachable extends /*#__PURE__*/ Data.TaggedError("HubUnreachable")<{
 	readonly message: string
 	readonly cause?: unknown
 }> {}
@@ -659,7 +659,7 @@ export interface SubmitReplies {
 }
 
 /** The hub port ({@link HubService}). */
-export class Hub extends Context.Service<Hub, HubService>()("@causalog/Hub") {}
+export class Hub extends /*#__PURE__*/ Context.Service<Hub, HubService>()("@causalog/Hub") {}
 
 // ============================================================================
 // Store-side sync views
@@ -863,7 +863,7 @@ export type SyncOutcome =
  * provides it when the store keeps such a queue (Postgres only with
  * `trackPending: true`).
  */
-export class SyncQueue extends Context.Service<
+export class SyncQueue extends /*#__PURE__*/ Context.Service<
 	SyncQueue,
 	{
 		/**
@@ -927,7 +927,7 @@ export interface ReplicatedInsertOptions {
 }
 
 /** The inbound side: events received from a remote, checked before they are held. */
-export class SyncInbox extends Context.Service<
+export class SyncInbox extends /*#__PURE__*/ Context.Service<
 	SyncInbox,
 	{
 		/**
@@ -999,7 +999,7 @@ export class SyncInbox extends Context.Service<
  * was acknowledged with (`SyncOutcome`'s `token`), and one watermark: the
  * hub instance and the highest backup-safe sequence it declared.
  */
-export class SyncWatermark extends Context.Service<
+export class SyncWatermark extends /*#__PURE__*/ Context.Service<
 	SyncWatermark,
 	{
 		/**
@@ -1024,7 +1024,7 @@ export class SyncWatermark extends Context.Service<
 >()("SyncWatermark") {}
 
 /** What the store holds by sync state. */
-export class SyncStatus extends Context.Service<
+export class SyncStatus extends /*#__PURE__*/ Context.Service<
 	SyncStatus,
 	{
 		/**
@@ -1087,7 +1087,7 @@ export interface DeviceRecord {
  * stores, its own keys on the key-value store); every store layer that
  * provides {@link SyncInbox} provides it.
  */
-export class DeviceLedger extends Context.Service<
+export class DeviceLedger extends /*#__PURE__*/ Context.Service<
 	DeviceLedger,
 	{
 		/** The device's record; none when the hub never recorded anything of it. */
@@ -1145,7 +1145,7 @@ export interface QuarantinedEvent {
  * both release it from here (`Quarantine` of `@causalog/sync/hub`). Every
  * store layer that provides {@link SyncInbox} provides it.
  */
-export class QuarantineStore extends Context.Service<
+export class QuarantineStore extends /*#__PURE__*/ Context.Service<
 	QuarantineStore,
 	{
 		/** Holds an event back. One already held keeps its first record. */

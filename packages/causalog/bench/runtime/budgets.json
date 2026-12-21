@@ -8,10 +8,10 @@
 	},
 	"budgets": {
 		"bundle.memory.gzip_kB": {
-			"max": 24.7
+			"max": 23.6
 		},
 		"bundle.memory.with_deps_gzip_kB": {
-			"max": 29.5
+			"max": 28.4
 		},
 		"bundle.postgres.gzip_kB": {
 			"max": 31.1
