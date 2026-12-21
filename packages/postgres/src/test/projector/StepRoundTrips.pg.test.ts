@@ -320,7 +320,7 @@ const inPublic = (id: string, lines: number) =>
 // ============================================================================
 
 describePg("projector step: round trips (#227)", () => {
-	it.effect.fails(
+	it.effect(
 		"#227: a batch of 20 statements commits in at most five round trips, and so does a batch of 50",
 		() =>
 			Effect.gen(function* () {
@@ -333,7 +333,7 @@ describePg("projector step: round trips (#227)", () => {
 		30_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#227: a catch-up step's round trips do not grow with its statements",
 		() =>
 			Effect.gen(function* () {
@@ -345,7 +345,7 @@ describePg("projector step: round trips (#227)", () => {
 		30_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#227: an old builder's statement in its own schema is one round trip",
 		() =>
 			Effect.gen(function* () {
