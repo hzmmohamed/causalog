@@ -65,13 +65,14 @@ const offlineState: NetworkState = (() => {
 		model: "safe",
 		devices: {
 			dispatcher: device("dispatcher", shared, { lastReachedHub: "09:40" }),
-			amira: device("amira", [...shared, scan42(false), scan43(false)], {
+			// Amira went offline before Omar's scan and the case reached the hub; Omar has not pulled her scan.
+			amira: device("amira", [...base, scan41, scan42(false), scan43(false)], {
 				online: false,
 				waiting: 2,
 				lastAction: { text: "scanned PKG-0043", time: "09:31" },
 				lastReachedHub: "09:20",
 			}),
-			omar: device("omar", shared, { lastAction: { text: "scanned PKG-0044", time: "09:05" } }),
+			omar: device("omar", [...base, scan44], { lastAction: { text: "scanned PKG-0044", time: "09:05" } }),
 		},
 		hub: { position: 41, events: shared },
 		breaks: [],
@@ -167,7 +168,7 @@ describe("caseRows", () => {
 describe("courierRows", () => {
 	it("tells what Amira's phone keeps for itself while offline", () => {
 		expect(courierRows(offlineState, "amira")).toEqual([
-			{ ref: "PKG-0041", status: "synced", scannedAt: "09:14", openCases: 1 },
+			{ ref: "PKG-0041", status: "synced", scannedAt: "09:14", openCases: 0 },
 			{ ref: "PKG-0042", status: "waiting", scannedAt: "09:22", openCases: 0 },
 			{ ref: "PKG-0043", status: "waiting", scannedAt: "09:31", openCases: 0 },
 		])
@@ -235,23 +236,43 @@ describe("timeline", () => {
 	const columns = timeline(offlineState)
 	const find = (id: string) => columns.find((column) => column.id === id)!
 
-	it("has one column per event, in time order", () => {
-		expect(columns).toHaveLength(new Set(offlineState.devices.amira.events.map((e) => e.id)).size)
-		const times = columns.map((column) => column.time)
-		expect([...times].sort()).toEqual(times)
+	it("has a column for each scan and case, in time order, and none for the rest", () => {
+		expect(columns.map((column) => [column.id, column.time])).toEqual([
+			["s44", "09:05"],
+			["s41", "09:14"],
+			["s42", "09:22"],
+			["s43", "09:31"],
+			["c1", "09:40"],
+		])
 	})
 
-	it("lists the lanes that hold an event, in the order dispatcher, hub, Amira, Omar", () => {
-		expect(find("s44")).toMatchObject({ label: "Scanned 0044", time: "09:05", lanes: ["dispatcher", "hub", "amira", "omar"] })
+	it("labels each column with its tag, the package and the time, as the design draws it", () => {
+		expect(columns.map((column) => column.label)).toEqual([
+			"PackageScanned 0044 · 09:05",
+			"PackageScanned 0041 · 09:14",
+			"PackageScanned 0042 · 09:22",
+			"PackageScanned 0043 · 09:31",
+			"CaseOpened 0041 · Late · 09:40",
+		])
 	})
 
-	it("holds an event only a phone has on that lane, pending", () => {
-		expect(find("s43")).toMatchObject({ label: "Scanned 0043", lanes: ["amira"], pendingOn: "amira" })
+	it("lists the lanes whose own events hold each event, in the order dispatcher, hub, Amira, Omar", () => {
+		expect(find("s44").lanes).toEqual(["dispatcher", "hub", "omar"])
+		expect(find("s41").lanes).toEqual(["dispatcher", "hub", "amira"])
+		expect(find("c1").lanes).toEqual(["dispatcher", "hub"])
+	})
+
+	it("holds a scan only the phone has on that lane, pending there", () => {
+		expect(find("s42")).toMatchObject({ lanes: ["amira"], pendingOn: "amira" })
+		expect(find("s43")).toMatchObject({ lanes: ["amira"], pendingOn: "amira" })
 		expect(find("s41").pendingOn).toBeUndefined()
 	})
 
-	it("names a case by the package and the reason", () => {
-		expect(find("c1").label).toBe("Case 0041 · Late")
+	it("draws a resolved case as a column of its own", () => {
+		const resolved = ev("r1", "CaseResolved", "FIXED", "09:50", { case: "c1" })
+		const state: NetworkState = { ...onlineState, hub: { ...onlineState.hub, events: [...onlineState.hub.events, resolved] } }
+		const last = timeline(state).at(-1)!
+		expect(last).toMatchObject({ id: "r1", label: "CaseResolved 0041 · FIXED · 09:50", lanes: ["hub"] })
 	})
 })
 

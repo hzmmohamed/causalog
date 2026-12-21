@@ -7,6 +7,9 @@ import type { DeviceId, LiveEvent, NetworkState, RuleBreak } from "./Network.ts"
 
 type Lane = DeviceId | "hub"
 
+/** The events the timeline draws. */
+const timelineTags: ReadonlySet<string> = new Set(["PackageScanned", "CaseOpened", "CaseResolved"])
+
 const laneOrder: ReadonlyArray<Lane> = ["dispatcher", "hub", "amira", "omar"]
 
 const firstName: Record<"amira" | "omar", string> = { amira: "Amira", omar: "Omar" }
@@ -29,7 +32,11 @@ const index = (events: ReadonlyArray<LiveEvent>) => {
 	const parent = (event: LiveEvent | undefined, role: string) => byId.get(event?.parents.find((p) => p.role === role)?.id ?? "")
 	/** The package a scan, or a case about a scan, concerns. */
 	const packageOf = (event: LiveEvent | undefined): LiveEvent | undefined =>
-		event?.tag === "CaseOpened" ? packageOf(parent(event, "about")) : parent(parent(event, "assignment"), "package")
+		event?.tag === "CaseResolved"
+			? packageOf(parent(event, "case"))
+			: event?.tag === "CaseOpened"
+				? packageOf(parent(event, "about"))
+				: parent(parent(event, "assignment"), "package")
 	const refOf = (event: LiveEvent | undefined) => {
 		const pkg = packageOf(event)
 		return pkg === undefined ? "" : shortRef(pkg.label)
@@ -182,17 +189,14 @@ export const timeline = (
 			columns.set(event.id, column)
 		}
 	}
+	/** The tag in full, then the package, what the event says and its time: `PackageScanned 0044 · 09:05`. */
 	const label = (event: LiveEvent) => {
-		switch (event.tag) {
-			case "PackageScanned":
-				return `Scanned ${all.refOf(event).replace("PKG-", "")}`
-			case "CaseOpened":
-				return `Case ${all.refOf(event).replace("PKG-", "")} · ${reasons[event.label] ?? event.label}`
-			default:
-				return event.label === "" ? event.shortTag : `${event.shortTag} ${event.label}`
-		}
+		const ref = all.refOf(event).replace("PKG-", "")
+		const detail = event.tag === "PackageScanned" ? [ref] : [ref, reasons[event.label] ?? event.label]
+		return `${event.tag} ${[...detail, event.time].join(" · ")}`
 	}
 	return [...columns.values()]
+		.filter(({ event }) => timelineTags.has(event.tag))
 		.sort((a, b) => (a.event.time < b.event.time ? -1 : a.event.time > b.event.time ? 1 : a.event.id < b.event.id ? -1 : 1))
 		.map(({ event, lanes, pendingOn }) => ({
 			id: event.id,
