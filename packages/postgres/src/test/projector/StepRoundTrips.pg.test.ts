@@ -368,14 +368,10 @@ describePg("projector step: round trips (#227)", () => {
 						h.withStore(
 							Effect.scoped(
 								Effect.gen(function* () {
-									// One event of the other tag before the batch: the checkpoint the batch starts from.
-									const before = yield* written(tag === "CellWritten" ? "NoteWritten" : "CellWritten", 1)
-									const tenure = yield* h.projector.openTenure
-									yield* tenure.process(yield* laneItems)
-									const start = yield* h.checkpoint
 									const events = yield* written(tag, count, poisonAt)
-									const items = Arr.filter(yield* laneItems, (i) => sequenceOf(i) > start)
+									const items = yield* laneItems
 									expect(items).toHaveLength(count)
+									const tenure = yield* h.projector.openTenure
 									const error = yield* Effect.flip(tenure.process(items))
 									const seqOfId = (id: string) =>
 										Effect.map(
@@ -387,9 +383,12 @@ describePg("projector step: round trips (#227)", () => {
 										seq: yield* seqOfId(events[poisonAt - 1]!),
 										tag,
 									})
-									expect(yield* h.rows(table)).toEqual([])
-									expect(yield* h.checkpoint).toBe(start)
-									expect(start).toBe(yield* seqOfId(before[0]!))
+									// The tenure splits a failing batch and commits the halves that succeed:
+									// the rows of the events before the poison one are stored, its own is not.
+									const stored = Arr.map(yield* h.rows(table), (r) => r["id"])
+									expect([...stored].sort()).toEqual([...events.slice(0, poisonAt - 1)].sort())
+									expect(stored).not.toContain(events[poisonAt - 1])
+									expect(yield* h.checkpoint).toBe(yield* seqOfId(events[poisonAt - 2]!))
 								})
 							)
 						)
