@@ -1,7 +1,8 @@
 /**
  * A projector's cursor over the shared feed (shared feed plan §4.1, §4.4),
- * its freshness at runtime (freshness SLA §3), the process-wide batch
- * permits (§3.3), and the old builders' producer on the feed.
+ * the declared lane's, and its freshness at runtime (freshness SLA §3). The
+ * process-wide batch permits (§3.3) are `BatchPermits.ts`; the old builders'
+ * producer on the feed is `QueueProducer.ts`.
  *
  * A consumer holds no events: its cursor is the lane's, a take reads
  * `(cursor, position]` from the window or the database, and the next take
@@ -49,7 +50,7 @@ import { CONSUMER_MODES, EventFeed, isUndecodable, metrics, takeFromWindow } fro
 import type { ConsumerMode, ConsumerSettings, FeedItem, FeedTake } from "./Feed.js"
 import { lower } from "./Freshness.js"
 import type { Freshness, Priority } from "./Freshness.js"
-import * as TieredSemaphore from "./TieredSemaphore.js"
+import { withBatchPermit } from "./BatchPermits.js"
 
 // ============================================================================
 // Apply latency
@@ -310,183 +311,4 @@ export const make = (
 				Ref.set(paused, p).pipe(Effect.andThen(Metric.update(pausedGauge, p ? 1 : 0))),
 			pendingAfter,
 		}
-	})
-
-// ============================================================================
-// Batch permits
-// ============================================================================
-
-const permitHeld = Context.Reference<boolean>("causalog/projector/Consumer/permitHeld", {
-	defaultValue: () => false,
-})
-
-export const batchWaitingGauge = Metric.gauge("projector_batch_waiting", {
-	description:
-		"Lanes waiting on the batch semaphore (BATCH_CONCURRENCY): the target pool's pressure",
-})
-
-export const batchInUseGauge = Metric.gauge("projector_batch_in_use", {
-	description: "Lanes holding a batch permit (a handler transaction in flight)",
-})
-
-/**
- * The process-wide bound on handler transactions in flight
- * (`BATCH_CONCURRENCY`, default 8, freshness SLA D5: `[2, 2, 1]` reserved per
- * priority + 3 shared): the number that sizes the target pool.
- */
-export class BatchPermits extends Context.Service<
-	BatchPermits,
-	{
-		readonly withPermit: <A, E, R>(
-			effect: Effect.Effect<A, E, R>,
-			priority?: Priority
-		) => Effect.Effect<A, E, R>
-		readonly waiting: Effect.Effect<number>
-		readonly inUse: Effect.Effect<number>
-	}
->()("causalog/BatchPermits") {}
-
-/** `permits` in all, of which `reserved[p]` only priorities ≤ p take; the rest shared. */
-export const makeBatchPermits = (
-	permits: number,
-	reserved: readonly [number, number, number] = [2, 2, 1]
-): Effect.Effect<Context.Service.Shape<typeof BatchPermits>> =>
-	Effect.gen(function* () {
-		const reservedTotal = reserved[0] + reserved[1] + reserved[2]
-		const tiered = yield* TieredSemaphore.make(reserved, Math.max(1, permits - reservedTotal))
-		const waiting = yield* Ref.make(0)
-		const inUse = yield* Ref.make(0)
-		const bump = (ref: Ref.Ref<number>, gauge: Metric.Gauge<number>, by: number) =>
-			Effect.flatMap(
-				Ref.updateAndGet(ref, (n) => n + by),
-				(n) => Metric.update(gauge, n)
-			)
-
-		// Re-entrant per fiber: a holder that nests (a free handler's transaction
-		// inside its commit) never waits on itself.
-		const withPermit = <A, E, R>(
-			effect: Effect.Effect<A, E, R>,
-			priority: Priority = 2
-		): Effect.Effect<A, E, R> =>
-			Effect.flatMap(Effect.service(permitHeld), (held) =>
-				held
-					? effect
-					: Effect.gen(function* () {
-							const acquired = yield* Ref.make(false)
-							yield* bump(waiting, batchWaitingGauge, 1)
-							const leaveQueue = Effect.flatMap(Ref.getAndSet(acquired, true), (was) =>
-								was ? Effect.void : bump(waiting, batchWaitingGauge, -1)
-							)
-							return yield* tiered
-								.withPermit(
-									priority,
-									leaveQueue.pipe(
-										Effect.andThen(bump(inUse, batchInUseGauge, 1)),
-										Effect.andThen(Effect.provideService(effect, permitHeld, true)),
-										Effect.ensuring(bump(inUse, batchInUseGauge, -1))
-									)
-								)
-								.pipe(Effect.ensuring(leaveQueue))
-						})
-			)
-
-		return { withPermit, waiting: Ref.get(waiting), inUse: Ref.get(inUse) }
-	})
-
-export const batchPermitsLayer = (
-	permits: number,
-	reserved: readonly [number, number, number] = [2, 2, 1]
-): Layer.Layer<BatchPermits> => Layer.effect(BatchPermits, makeBatchPermits(permits, reserved))
-
-/** Runs `effect` under a batch permit when the process has the semaphore, as is otherwise. */
-export const withBatchPermit = <A, E, R>(
-	effect: Effect.Effect<A, E, R>,
-	priority: Priority = 2
-): Effect.Effect<A, E, R> =>
-	Effect.flatMap(Effect.serviceOption(BatchPermits), (permits) =>
-		Option.match(permits, {
-			onNone: () => effect,
-			onSome: (p) => p.withPermit(effect, priority),
-		})
-	)
-
-// ============================================================================
-// The old builders on the feed
-// ============================================================================
-
-export interface QueueProducerOptions<E, R> {
-	readonly consumer: FeedConsumer
-	/** The cursor to read from (the checkpoint; the free builder re-reads it, as before). */
-	readonly from: number
-	readonly batchSize: number
-	/** Hands one item to the builder's queue, in sequence order. */
-	readonly offer: (item: FeedItem) => Effect.Effect<void>
-	/** Whether the builder's checkpoint reaches this item once it is handled. */
-	readonly awaitsCommit: (item: FeedItem) => boolean
-	/** Resolves when the builder's queue is empty (back-pressure: one batch queued at a time). */
-	readonly awaitDrained: Effect.Effect<void>
-	readonly isDrained: Effect.Effect<boolean>
-	readonly checkpoint: Effect.Effect<number>
-	/** The idle advance: the checkpoint write the gap filler used to make. */
-	readonly advance: (seq: number) => Effect.Effect<void, E, R>
-	/** Runs before an idle advance over `(after, upTo]` (the unknown-tags warning). */
-	readonly beforeAdvance: (after: number, upTo: number) => Effect.Effect<void>
-	/** How often an idle builder checks for an advance. Default 1 s. */
-	readonly idleTick?: Duration.Input
-}
-
-/**
- * The old builders' producer and gap filler, on the feed: pulls a batch of
- * the projector's tags, queues it, waits for the queue to drain, pulls again.
- * The idle advance replaces the gap filler: once the queue is empty and the
- * checkpoint has reached the last queued item that needs a commit, the
- * checkpoint moves to the read cursor (every event of the tags up to it was
- * queued, and it is at or below the safe frontier). Their apply latency is
- * not sampled (their handlers commit per event, out of the producer's
- * sight); the current-latency gauge is.
- */
-export const runQueueProducer = <E, R>(
-	options: QueueProducerOptions<E, R>
-): Effect.Effect<never, E | PersistedStorageError, R> =>
-	Effect.gen(function* () {
-		const { consumer } = options
-		const readCursor = yield* Ref.make(options.from)
-		const lastAwaited = yield* Ref.make(0)
-		const idleTick = options.idleTick ?? "1 second"
-
-		const produce = (cursor: number) =>
-			Effect.gen(function* () {
-				yield* options.awaitDrained
-				yield* consumer.wake(cursor)
-				const position = yield* consumer.position
-				const taken = yield* consumer.take(cursor, position, consumer.limit(options.batchSize))
-				const awaited = Arr.filter(taken.items, options.awaitsCommit)
-				// Before the offers: the idle advance must not pass an item in flight.
-				yield* Option.match(Arr.last(awaited), {
-					onNone: () => Effect.void,
-					onSome: (last) => Ref.set(lastAwaited, sequenceOf(last)),
-				})
-				yield* Effect.forEach(taken.items, options.offer, { discard: true })
-				yield* Ref.set(readCursor, taken.upTo)
-				// Between batches, every other fiber gets a turn (as the declared lanes do).
-				yield* Effect.yieldNow
-				return taken.upTo
-			})
-
-		const idleAdvance = Effect.gen(function* () {
-			const drained = yield* options.isDrained
-			const checkpoint = yield* options.checkpoint
-			const cursor = yield* Ref.get(readCursor)
-			if (!drained || checkpoint < (yield* Ref.get(lastAwaited))) return
-			// Everything queued is committed: nothing of ours is in flight.
-			yield* consumer.committed([], Option.none())
-			if (cursor <= checkpoint) return
-			yield* consumer.idle(cursor)
-			yield* options.beforeAdvance(checkpoint, cursor)
-			yield* options.advance(cursor)
-		}).pipe(Effect.delay(idleTick), Effect.forever)
-
-		const produceForever = (cursor: number): Effect.Effect<never, E | PersistedStorageError, R> =>
-			Effect.flatMap(produce(cursor), produceForever)
-		return yield* Effect.raceFirst(produceForever(options.from), idleAdvance)
 	})
