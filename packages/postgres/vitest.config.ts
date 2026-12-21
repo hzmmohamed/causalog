@@ -39,7 +39,8 @@ export default defineConfig({
 		environment: "node",
 		include: ["./src/test/*.test.ts", "./src/test/projector/*.test.ts"],
 		exclude: ["./src/test/*.test.types.ts", "./src/test/projector/*.test.types.ts"],
-		fileParallelism: false,
+		// Each file has a database of its own (src/test/postgresFixtures.ts), so the files run in parallel.
+		fileParallelism: true,
 		reporters: ["default", skippedFiles],
 	},
 })
