@@ -39,8 +39,11 @@ export default defineConfig({
 		environment: "node",
 		include: ["./src/test/*.test.ts", "./src/test/projector/*.test.ts"],
 		exclude: ["./src/test/*.test.types.ts", "./src/test/projector/*.test.types.ts"],
-		// Each file has a database of its own (src/test/postgresFixtures.ts), so the files run in parallel.
+		// Each file has a database of its own (fileDatabase.setup.ts), so the files run in parallel;
+		// globalSetup tags the run and drops its databases after it.
 		fileParallelism: true,
+		globalSetup: ["./src/test/globalSetup.ts"],
+		setupFiles: ["./src/test/fileDatabase.setup.ts"],
 		reporters: ["default", skippedFiles],
 	},
 })
