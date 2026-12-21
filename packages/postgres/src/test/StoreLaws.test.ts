@@ -22,13 +22,13 @@ import * as fc from "fast-check"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
-import { libraryRegistry } from "@causalog/testing"
-import { History, StoreLaws } from "@causalog/testing/laws"
+import { libraryRegistry } from "@causalog/testing/store"
+import { History, StoreLaws } from "@causalog/testing/internal"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import * as Evolution from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
-import type { Orders } from "@causalog/testing/laws"
-import type { KnownGap } from "@causalog/testing"
+import type { Orders } from "@causalog/testing/internal"
+import type { KnownGap } from "@causalog/testing/store"
 
 /** Histories per law per store (the V03 "Done when"). */
 const HISTORIES = 200

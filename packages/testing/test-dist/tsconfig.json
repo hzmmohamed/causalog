@@ -1,0 +1,12 @@
+{
+	"extends": "../tsconfig.json",
+	"include": ["*.ts"],
+	"compilerOptions": {
+		"noEmit": true,
+		"rootDir": ".",
+		"incremental": false,
+		"noUnusedLocals": false,
+		"plugins": [],
+		"paths": {}
+	}
+}

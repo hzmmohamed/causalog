@@ -207,8 +207,8 @@ rules under merge. A handler reads the actor to record who acted (its actor back
 the application's fields in a payload, but it cannot fail: its error type is `never`.
 
 **There is no authorization stage yet.** The design's access policy (a `Forbidden` refusal before the requirements,
-derived from relations the registry declares) is planned for milestone 0.4; today `Access.allowAll` is the only
-policy, and it is not wired into the pipeline. Until then, what a caller may reach is decided by what the `Api`
+derived from relations the registry declares) is planned for milestone 0.4; today the library exports no policy,
+and nothing in the pipeline reads one. Until then, what a caller may reach is decided by what the `Api`
 exposes and by the provider, which refuses a credential it does not accept; on a hub, admission's write relations
 and standing are functions the application gives `Sync.hub`
 ([sync](./sync#admission)). The design is in

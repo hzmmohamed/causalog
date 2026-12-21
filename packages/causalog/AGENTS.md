@@ -146,7 +146,7 @@ Each rule is a trap the library's own API review found, with the right call.
 10. **`oneFactPer` is required**: a natural key of payload fields and backlinks (`["isbn"]`), or `"content"`,
     `"content-per-run"`, `"occurrence"`. A `description` is a lower-case noun phrase without a full stop
     (`"a book's addition"`): `Command.record` builds its sentence from it.
-11. **An event is public and permanent.** No password, token or key in a payload: store an `Access.Digest`.
+11. **An event is public and permanent.** No password, token or key in a payload: store an `Actor.Digest`.
 12. **Changing a stored event** goes through the registry's evolution methods (`revisePayload`, `addBacklink`,
     `deprecate`, `agree`), never by editing the tag's definition in place.
 

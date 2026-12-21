@@ -15,7 +15,9 @@
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
  *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/internal`, not copies).
  * 5. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
- *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile.
+ *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile; and a schema a
+ *    namespace re-exports (`Actor.Digest`) is a value. `packages/testing/test-dist/` checks the same of
+ *    `@causalog/testing/internal`'s `Report` and `Lock` schemas (`scripts/dts-values.ts`).
  *
  * Plain Node (>= 22.18 strips the types).
  */
@@ -157,6 +159,10 @@ try {
 	console.log("types:");
 	execFileSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(pkgDir, "test-dist", "tsconfig.json")], { stdio: "inherit" });
 	console.log("  no published entry exports a sync or projector symbol");
+	execFileSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(root, "packages", "testing", "test-dist", "tsconfig.json")], {
+		stdio: "inherit",
+	});
+	console.log("  @causalog/testing/internal's Report and Lock schemas are values");
 } catch {
 	console.error("\ndist-smoke: failed");
 	process.exit(1);

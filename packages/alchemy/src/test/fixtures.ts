@@ -8,8 +8,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { DomainLint, DomainMap, Model, Registry, Rule } from "causalog"
-import { libraryRegistry } from "@causalog/testing"
-import { Lock } from "@causalog/testing/laws"
+import { libraryRegistry } from "@causalog/testing/store"
+import { Lock } from "@causalog/testing/internal"
 
 import type { SealedEventRegistry } from "causalog/store"
 

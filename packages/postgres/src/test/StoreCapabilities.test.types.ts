@@ -14,7 +14,7 @@ import { Prunable, Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { SyncInbox, SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
 
 import type { PgClient } from "@effect/sql-pg"
-import type { CapabilitiesOf, Capability } from "@causalog/testing"
+import type { CapabilitiesOf, Capability } from "@causalog/testing/store"
 
 const registry = Registry.define({
 	Test: {

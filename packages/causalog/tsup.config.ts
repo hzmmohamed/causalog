@@ -1,4 +1,12 @@
+import { join } from "node:path"
+
 import { defineConfig, type Options } from "tsup"
+
+import { restoreOnExit } from "../../scripts/dts-values.ts"
+
+// A schema a namespace re-exports (`Actor.Digest`, `Deployment.Manifest`) is a value in the declarations, as at run
+// time: the declaration bundler writes it as a type only (`scripts/dts-values.ts`).
+restoreOnExit(join(import.meta.dirname, "dist"))
 
 export default defineConfig((options: Options) => ({
 	entry: [

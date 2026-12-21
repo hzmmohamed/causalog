@@ -10,12 +10,26 @@
  * entries are gone: the stores are the packages @causalog/postgres and @causalog/sqlite. The `.add` chain is
  * gone from every entry: `Registry.define` is the only way to write a registry (DR-65).
  */
-import { OptimisticLockError, Registry } from "causalog"
+import { Actor, Deployment, OptimisticLockError, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { hashDdl } from "causalog/internal"
 import { DraftEventChain } from "causalog/store"
 
 export const resolved = [Registry.fingerprint, OptimisticLockError, Memory.layer, hashDdl, DraftEventChain.create]
+
+// A schema a namespace re-exports is a value and a type, as at run time: `Actor.Digest` is what an event holds in
+// place of a secret (the declaration bundler wrote these as types only; `tsup.config.ts` restores the values).
+export const schemas = [
+	Actor.Digest,
+	Actor.Strength,
+	Actor.Principals,
+	Actor.Method,
+	Actor.AuthenticationContext,
+	Deployment.Manifest,
+	Deployment.QueryManifest,
+	Deployment.StoreManifest,
+]
+export type Held = { readonly digest: Actor.Digest; readonly strength: Actor.Strength; readonly manifest: Deployment.Manifest }
 
 // @ts-expect-error -- the store contract is causalog/store, not the root (DR-71, AE10)
 import { DraftEventChain as _DraftEventChain_root } from "causalog"
@@ -23,6 +37,8 @@ import { DraftEventChain as _DraftEventChain_root } from "causalog"
 import { EventStoreReader as _EventStoreReader_root } from "causalog"
 // @ts-expect-error -- one home per name: EventStore is the root's (AE10)
 import { EventStore as _EventStore_store } from "causalog/store"
+// @ts-expect-error -- no authorization policy is enforced yet, so the root does not claim Access (AU-7, A05)
+import { Access as _Access_root } from "causalog"
 
 // @ts-expect-error -- entry removed: the Postgres store is @causalog/postgres (T44a)
 import { Postgres as _Postgres } from "causalog/postgres"

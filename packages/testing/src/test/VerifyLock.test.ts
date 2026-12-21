@@ -14,6 +14,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { Rule } from "causalog"
+import * as Lock from "../laws/Lock.js"
 import * as Verify from "../Verify.js"
 import { ABookCanBeLoaned, AReturnedLoanStaysReturned, library, Library, OpenLoans, options } from "./libraryModel.js"
 
@@ -39,7 +40,7 @@ describe("Verify.model with a rule lock", () => {
 			expect(result.summary.lines).toContainEqual(
 				expect.objectContaining({ section: "Checked", subject: "rule lock", mark: "✓", fails: false })
 			)
-			expect(result.lock?.hash).toBe(yield* Verify.Lock.hash(Verify.Lock.parse(readFileSync(lockPath, "utf8"))))
+			expect(result.lock?.hash).toBe(yield* Lock.hash(Lock.parse(readFileSync(lockPath, "utf8"))))
 			expect(result.lock?.hash).toMatch(/^sha256:[0-9a-f]{64}$/)
 			expect(result.lock?.locked).toEqual(result.lock?.current)
 		})

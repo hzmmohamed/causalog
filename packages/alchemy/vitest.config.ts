@@ -29,7 +29,8 @@ export default defineConfig({
 			{ find: /^@causalog\/api$/, replacement: source("../api/src/index.ts") },
 			{ find: /^@causalog\/postgres$/, replacement: source("../postgres/src/index.ts") },
 			{ find: /^@causalog\/testing$/, replacement: source("../testing/src/index.ts") },
-			{ find: /^@causalog\/testing\/laws$/, replacement: source("../testing/src/laws/index.ts") },
+			{ find: /^@causalog\/testing\/store$/, replacement: source("../testing/src/store.ts") },
+			{ find: /^@causalog\/testing\/internal$/, replacement: source("../testing/src/laws/index.ts") },
 		],
 	},
 	test: {

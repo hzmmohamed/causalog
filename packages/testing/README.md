@@ -1,26 +1,30 @@
 # @causalog/testing
 
-What a store needs to prove itself, and what an application's tests can reuse:
+What an application's tests reuse (`@causalog/testing`: `Verify`, `Story`, `expectDomainMap`), and what a store
+needs to prove itself (`@causalog/testing/store`):
 
 ```sh
-npm install -D @causalog/testing vitest @effect/vitest
+npm install -D @causalog/testing
+npm install -D vitest @effect/vitest    # for @causalog/testing/store, which registers vitest suites
 ```
 
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
 mistakes it prevents).
 
-- **The conformance suite**, `runConformance`: every contract case of the store contract, run on one store
+- **The conformance suite**, `runConformance` from `@causalog/testing/store`: every contract case of the store contract, run on one store
   from its layer. A case that needs a capability the store lacks is skipped, visibly; which ones is fixed
   by the layer's type.
 - **The differential test**, `runDifferential` (or `differential`, a promise, or `compare`, one history):
   random histories of a registry, payloads drawn from `Arbitrary.schema` of each event's schema, appended
   to the memory store and to the store under test; the two must hold the same events, each read listing
   every event after its parents.
-- **The library fixture**: `libraryRegistry` (books, members, loans, returns), `seedLibrary`, `MARY`, `BOOK`.
-- **The laws**, from `@causalog/testing/laws`: `History` (generated histories), `Orders`,
-  `OrderIndependence`, `Explore` (the command explorer), `Rules`, `Replicas` (rules under merge) and
-  `StoreLaws`, `Report` (the model report's sections and summary), `Shrink` (a counterexample made
-  smaller: commands dropped with what depends on them, staleness, payloads) and `Lock` (the rule lock).
+- **The library fixture**, from `@causalog/testing/store`: `libraryRegistry` (books, members, loans, returns),
+  `seedLibrary`, `MARY`, `BOOK`.
+- **The laws**, from `@causalog/testing/internal` (not public API: no semver promise, as `causalog/internal`):
+  `History` (generated histories), `Orders`, `OrderIndependence`, `Explore` (the command explorer), `Rules`,
+  `Replicas` (rules under merge) and `StoreLaws`, `Report` (the model report's sections and summary), `Shrink`
+  (a counterexample made smaller: commands dropped with what depends on them, staleness, payloads) and `Lock`
+  (the rule lock).
 - **The laws over sync**, from `@causalog/testing/sync` (needs `@causalog/sync`, an optional peer):
   `SyncLaws.evolutionAcrossReplicas(before, after, { hub, device }, plans)`, a device on registry revision n
   and a hub on n + 1 syncing both ways through `@causalog/sync`, every event kept on both, and the device
@@ -43,15 +47,16 @@ mistakes it prevents).
   store, strict about what is not asserted; the model's rules are checked after the last step. A
   counterexample's story, pasted into a test, fails the same way.
 
-The suite runs under vitest with `@effect/vitest` (peer dependencies) and imports nothing Node-only (the rule lock imports `node:fs` when
-it checks a lock file).
+`@causalog/testing/store` runs under vitest with `@effect/vitest` (optional peer dependencies: the root entry
+imports neither, so `Verify.model` also runs from a plain Node script). The suite imports nothing Node-only (the
+rule lock imports `node:fs` when it checks a lock file).
 
 ## Running the suite against a new store
 
 ```ts example
 // test/conformance.test.ts
 import { describe } from "@effect/vitest"
-import { everyCapability, runConformance, runDifferential } from "@causalog/testing"
+import { everyCapability, runConformance, runDifferential } from "@causalog/testing/store"
 import { Memory } from "causalog/memory"
 import type { SealedEventRegistry } from "causalog/store"
 
@@ -77,8 +82,8 @@ and Postgres stores in theirs.
 ## Status
 
 Published with the other 0.1 packages (T47) and built like them (`dist/`, ESM and CommonJS). Its peers are
-`causalog`, `effect`, `vitest` and `@effect/vitest`: the suite runs on the application's own copy of the
-core. It reaches the core only through the core's entries (`causalog`, the store contract
+`causalog` and `effect`, and, optional, `vitest` and `@effect/vitest` (for `./store`) and `@causalog/sync`
+(for `./sync`): the suite runs on the application's own copy of the core. It reaches the core only through the core's entries (`causalog`, the store contract
 `causalog/store`, `causalog/memory`, and the store kit `causalog/internal`); the sync ports' service keys, which DR-15 keeps out of every published
 entry until 0.2, are declared here with the core's keys (`src/internal/syncPorts.ts`), and the library registry
 is a copy of the core's walkthrough's (`src/library/`). `src/internal/coreSource.ts` lists each. Within this

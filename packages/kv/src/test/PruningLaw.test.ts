@@ -8,7 +8,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Layer, ManagedRuntime } from "effect"
 import * as fc from "fast-check"
 
-import { History, StoreLaws } from "@causalog/testing/laws"
+import { History, StoreLaws } from "@causalog/testing/internal"
 import { accessRegistry, allowedSubjects, NEGATING } from "../../../causalog/src/test/accessFixtures.js"
 
 import { Kv, ListenableKeyValueStore } from "../index.js"

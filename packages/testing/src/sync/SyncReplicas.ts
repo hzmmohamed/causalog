@@ -1,6 +1,6 @@
 /**
  * Replicas over the real sync path: the `"sync"` {@link Transport} of
- * `Replicas` (`@causalog/testing/laws`), each replica a device of one hub.
+ * `Replicas` (`@causalog/testing/internal`), each replica a device of one hub.
  *
  * - **The hub.** One memory store served by `Sync.hub`, admission on
  *   (`Admission.make`: authentication by the in-process port, budgets, write

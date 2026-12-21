@@ -18,7 +18,7 @@ import * as fc from "fast-check"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
-import { History, StoreLaws } from "@causalog/testing/laws"
+import { History, StoreLaws } from "@causalog/testing/internal"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import { accessRegistry, allowedSubjects, NEGATING } from "../../../causalog/src/test/accessFixtures.js"
 

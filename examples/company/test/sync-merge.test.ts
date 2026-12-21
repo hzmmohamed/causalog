@@ -5,7 +5,7 @@
 import { Actor } from "causalog"
 import { Effect, Exit, Logger } from "effect"
 import { Verify } from "@causalog/testing"
-import { Replicas } from "@causalog/testing/laws"
+import { Replicas } from "@causalog/testing/internal"
 import { SyncReplicas } from "@causalog/testing/sync"
 import { describe, expect, it } from "vitest"
 

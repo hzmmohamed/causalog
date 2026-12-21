@@ -15,7 +15,8 @@ export default defineConfig({
 			{ find: /^causalog\/store$/, replacement: fileURLToPath(new URL("../causalog/src/store.ts", import.meta.url)) },
 			{ find: /^causalog\/memory$/, replacement: fileURLToPath(new URL("../causalog/src/memory.ts", import.meta.url)) },
 			{ find: /^@causalog\/testing$/, replacement: fileURLToPath(new URL("../testing/src/index.ts", import.meta.url)) },
-			{ find: /^@causalog\/testing\/laws$/, replacement: fileURLToPath(new URL("../testing/src/laws/index.ts", import.meta.url)) },
+			{ find: /^@causalog\/testing\/store$/, replacement: fileURLToPath(new URL("../testing/src/store.ts", import.meta.url)) },
+			{ find: /^@causalog\/testing\/internal$/, replacement: fileURLToPath(new URL("../testing/src/laws/index.ts", import.meta.url)) },
 		],
 	},
 	test: {

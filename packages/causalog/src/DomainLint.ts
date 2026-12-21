@@ -312,11 +312,11 @@ const SECRET_NAMES: ReadonlySet<string> = new Set(["token", "password", "secret"
 
 /**
  * A payload field named like a secret (`token`, `password`, `secret`, `code`
- * or `otp`) whose schema is not an `Access.Digest`. An event is copied to
+ * or `otp`) whose schema is not an `Actor.Digest`. An event is copied to
  * every replica whose selection covers it and kept, so a live secret in it
  * can be redeemed by any of them, for ever (`docs/architecture/authentication.md`
- * §3.2). `Registry.define` refuses a field typed `Access.Secret` or
- * `Redacted`; this finds the one typed as a plain value.
+ * §3.2). `Registry.define` refuses a field typed `Redacted`; this finds the
+ * one typed as a plain value.
  */
 export interface SecretField {
 	readonly _tag: "SecretField"
@@ -354,7 +354,7 @@ export const secretFields = (
 				message:
 					`${tag}.${path}: a payload field named "${name}" that is not a Digest. An event is copied to every replica ` +
 					`and kept, so a secret in it can be redeemed by any of them (authentication.md §3.2). Keep the secret out ` +
-					`of the event and type the field as Access.Digest, or allow "${tag}.${path}" once reviewed.`,
+					`of the event and type the field as Actor.Digest, or allow "${tag}.${path}" once reviewed.`,
 			})
 		}
 	}

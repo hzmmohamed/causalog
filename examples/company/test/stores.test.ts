@@ -15,7 +15,7 @@ import { Postgres } from "@causalog/postgres"
 import { Sqlite } from "@causalog/sqlite"
 import { ReducerSql } from "causalog/store"
 import type { EventStoreReader } from "causalog/store"
-import { History } from "@causalog/testing/laws"
+import { History } from "@causalog/testing/internal"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { company, queries } from "../src/Company.ts"

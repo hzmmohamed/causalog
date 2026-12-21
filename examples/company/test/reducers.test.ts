@@ -22,7 +22,7 @@ import type { Fold, StoredEvent } from "causalog"
 import { compareCodePoints, foldKit, runBatched, stateOf, tripleOf } from "causalog/internal"
 import type { Triple } from "causalog/internal"
 import { Memory } from "causalog/memory"
-import { History, Orders } from "@causalog/testing/laws"
+import { History, Orders } from "@causalog/testing/internal"
 import { beforeAll, describe, expect, it } from "vitest"
 
 import { CaseResolution, CasesAboutScan, CasesByDepot, company, CurrentAssignment, PackageTimeline } from "../src/Company.ts"

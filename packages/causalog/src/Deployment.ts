@@ -13,7 +13,8 @@
  * projector fields, storage classes, units and access are later additions.
  *
  * A secret never reaches a deployment (the `Secret` guard): `manifest`
- * refuses a query whose parameters hold an `Access.Secret` or a `Redacted`.
+ * refuses a query whose parameters hold a `Redacted` (or another value marked
+ * a secret).
  *
  * Imported as a namespace: `Deployment.manifest(model, { store })`.
  *
@@ -92,7 +93,7 @@ export interface ManifestOptions {
  * §3.2; the Alchemy amendment): a query's parameters are what its callers
  * send and what the fold cache hashes into its key (`FoldCache.keyOf`), and a
  * plain hash of a secret is the secret, so a query that takes one is refused.
- * It takes the secret's digest (`Access.Digest`) instead.
+ * It takes the secret's digest (`Actor.Digest`) instead.
  */
 const refuseSecretParams = (query: AnyQuery): void => {
 	const found = secretsOf(query.params)
@@ -100,13 +101,13 @@ const refuseSecretParams = (query: AnyQuery): void => {
 	const fields = found.map((at) => `"${at.path}" (a ${at.kind})`).join(", ")
 	throw new Error(
 		`Deployment.manifest: query "${query.name}"'s parameters hold a secret at ${fields}; ` +
-			`a query takes the secret's digest (Access.Digest) instead (authentication.md §3.2)`
+			`a query takes the secret's digest (Actor.Digest) instead (authentication.md §3.2)`
 	)
 }
 
 /**
  * The manifest of `model` deployed to `options.store`: pure data, no service.
- * Throws when a query's parameters hold an `Access.Secret` or a `Redacted`.
+ * Throws when a query's parameters hold a `Redacted` (or another value marked a secret).
  */
 export const manifest = (model: Model, options: ManifestOptions): Manifest => {
 	for (const query of model.queries) refuseSecretParams(query)

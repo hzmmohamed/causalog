@@ -9,7 +9,7 @@ lists the commands and queries, runs a command, and runs or watches a query. It 
 `causalog inspect` reads a model module instead, on your machine: see [Inspecting a model](#inspecting-a-model).
 
 ```sh
-npm install @causalog/api          # or run it once: npx -p @causalog/api causalog --help
+npm install @causalog/api          # or run it once: npx @causalog/api --help
 ```
 
 ## Where the Api is

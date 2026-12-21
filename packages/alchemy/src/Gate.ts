@@ -4,7 +4,7 @@
  * anything is applied, on:
  *
  * - **the rule lock**: a locked rule deleted, weakened or downgraded
- *   (`Lock.compare` of `@causalog/testing/laws` against the lock file);
+ *   (`Lock.compare` of `@causalog/testing/internal` against the lock file);
  * - **the domain lint**: a cross-domain link, cycle or rule finding the
  *   baseline file does not accept (`DomainLint.checkDomainMap`);
  * - **registry evolution**: a registry that cannot read what the deployed one
@@ -28,7 +28,7 @@
  */
 import { Data, Effect, Layer } from "effect"
 import { DomainLint, DomainMap, Registry } from "causalog"
-import { Lock } from "@causalog/testing/laws"
+import { Lock } from "@causalog/testing/internal"
 
 import { Provider, Resource } from "./internal/alchemy.js"
 

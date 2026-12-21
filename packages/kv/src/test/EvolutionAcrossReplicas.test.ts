@@ -8,7 +8,7 @@ import { Effect, Logger } from "effect"
 import * as fc from "fast-check"
 
 import { Memory } from "causalog/memory"
-import { History } from "@causalog/testing/laws"
+import { History } from "@causalog/testing/internal"
 import { SyncLaws } from "@causalog/testing/sync"
 import { after, before } from "../../../testing/src/sync/revisions.js"
 import { Kv, ListenableKeyValueStore } from "../index.js"
