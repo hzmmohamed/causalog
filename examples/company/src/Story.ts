@@ -132,7 +132,7 @@ const timeOf = (iso: string) => iso.slice(11, 16)
 const allTags = Object.keys(company.events) as Array<keyof typeof company.events & string>
 const { Filter } = Model.kit(company)
 
-interface Stored {
+export interface Stored {
 	readonly id: string
 	readonly tag: string
 	readonly payload: Record<string, unknown>
@@ -140,7 +140,8 @@ interface Stored {
 	readonly occurredAt: string
 }
 
-const readAll = Effect.gen(function* () {
+/** Every event of the store in context, by id, in store order. */
+export const readAll = Effect.gen(function* () {
 	const store = yield* EventStore
 	const stream = yield* store.query(Filter.tag(allTags))
 	const events = yield* Stream.runCollect(stream)
@@ -183,7 +184,7 @@ const labelOf = (event: Stored, byId: ReadonlyMap<string, Stored>): string => {
 	}
 }
 
-const dagEvent = (event: Stored, position: number, byId: ReadonlyMap<string, Stored>): DagEvent => ({
+export const dagEvent = (event: Stored, position: number, byId: ReadonlyMap<string, Stored>): DagEvent => ({
 	id: event.id,
 	short: shortId(event.id),
 	tag: event.tag,
