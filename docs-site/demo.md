@@ -14,8 +14,9 @@ editLink: false
 
 <div class="demo-further">
 
-Why the model has no aggregates: [event sourcing from first principles](/first-principles). What the last step's
-merge means: [synchronisation and coordination](/sync).
+Three devices syncing through a hub, each able to go offline: the [live demo](/demo/live). Why the model has no
+aggregates: [event sourcing from first principles](/first-principles). What the last step's merge means:
+[synchronisation and coordination](/sync).
 
 </div>
 

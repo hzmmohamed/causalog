@@ -10,6 +10,8 @@ const props = defineProps<{
 	ringed: ReadonlyArray<string>
 	compact: boolean
 	selected: string | undefined
+	/** Events only on this device, not yet at the hub: drawn dashed. */
+	pending?: ReadonlyArray<string>
 }>()
 const emit = defineEmits<{ select: [id: string | undefined] }>()
 
@@ -106,7 +108,7 @@ const lastAppended = computed(() => (props.appended.length === 1 ? props.appende
 			class="ev"
 			:class="[
 				n.e.domain.toLowerCase(),
-				{ new: appended.includes(n.e.id), ringed: ringed.includes(n.e.id), faded: faded(n.e.id), on: selected === n.e.id },
+				{ new: appended.includes(n.e.id), ringed: ringed.includes(n.e.id), pending: pending?.includes(n.e.id), faded: faded(n.e.id), on: selected === n.e.id },
 			]"
 			:style="{ left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: nodeH + 'px' }"
 			:title="`${n.e.tag} ${n.e.short} · ${n.e.label}`"

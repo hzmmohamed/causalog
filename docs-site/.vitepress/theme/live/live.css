@@ -1,0 +1,402 @@
+/* The live demo (/demo/live): a dispatcher console and two couriers' phones side by side. Its root is also a
+   .ges-demo, so buttons, badges, blocks, chips and event nodes are drawn as the scripted demo draws them
+   (../demo/demo.css). The classes below are design/_kit/kit.css's live-demo ones, on VitePress's own variables:
+   every colour follows light and dark. */
+.ges-demo.live {
+	display: block;
+	border-top: 0;
+	padding-bottom: 8px;
+}
+.live .sp {
+	flex: 1;
+}
+.live .loading {
+	margin: 24px;
+	padding: 0;
+}
+
+/* The toolbar: title, the hub, the model switch, Reset. */
+.live .tb {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px 16px;
+	padding: 14px 24px;
+}
+.live .tb h1 {
+	font-size: 18px;
+	font-weight: 600;
+	margin: 0;
+	line-height: 28px;
+}
+.live .tb p {
+	font-size: 13px;
+	color: var(--vp-c-text-2);
+}
+.live .tb .chip {
+	font-size: 12px;
+	line-height: 24px;
+	padding: 0 10px;
+	gap: 6px;
+}
+
+/* The banner of a broken rule. */
+.live .banner {
+	margin: 0 24px 14px;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 14px;
+	align-items: center;
+}
+.live .banner p + p {
+	margin-top: 2px;
+}
+
+/* The panes: side by side from 1200 px, stacked below, dispatcher first. */
+.live .panes {
+	display: grid;
+	gap: 16px;
+	padding: 0 24px 16px;
+	grid-template-columns: minmax(0, 1fr) 380px 380px;
+	align-items: stretch;
+}
+@media (max-width: 1199px) {
+	.live .panes {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+@media (max-width: 640px) {
+	.live .tb,
+	.live .panes {
+		padding-left: 16px;
+		padding-right: 16px;
+	}
+	.live .banner {
+		margin-left: 16px;
+		margin-right: 16px;
+	}
+	.live .tb > .sp {
+		display: none;
+	}
+	.live .pane-head {
+		flex-wrap: wrap;
+		padding-top: 8px;
+		padding-bottom: 8px;
+	}
+}
+
+/* kit.css, NEW (live demo): the online switch, status dots, device panes, the App/Events toggle, the table. */
+.live .switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	font-weight: 500;
+	color: var(--vp-c-text-2);
+	white-space: nowrap;
+}
+.live .switch i {
+	position: relative;
+	flex: none;
+	width: 40px;
+	height: 22px;
+	border-radius: 11px;
+	border: 1px solid var(--vp-input-border-color);
+	background: var(--vp-c-default-soft);
+	transition: background-color 0.25s, border-color 0.25s;
+}
+.live .switch i::after {
+	content: "";
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: var(--vp-c-text-3);
+	transition: left 0.25s;
+}
+.live .switch.on i {
+	background: var(--vp-c-success-soft);
+	border-color: var(--vp-c-success-1);
+}
+.live .switch.on i::after {
+	left: 20px;
+	background: var(--vp-c-success-1);
+}
+.live .switch.danger.on i {
+	background: var(--vp-c-danger-soft);
+	border-color: var(--vp-c-danger-1);
+}
+.live .switch.danger.on i::after {
+	background: var(--vp-c-danger-1);
+}
+.live .switch:focus-visible {
+	outline: 2px solid var(--vp-c-brand-1);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+.live .dot {
+	display: inline-block;
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--vp-c-success-1);
+}
+.live .dot.off {
+	background: transparent;
+	box-shadow: inset 0 0 0 2px var(--vp-c-text-3);
+}
+.live .dot.warn {
+	background: var(--vp-c-warning-1);
+}
+.live .dot.danger {
+	background: var(--vp-c-danger-1);
+}
+.live .pane {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow: hidden;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 12px;
+	background: var(--vp-c-bg);
+}
+.live .pane.offline {
+	border: 1px dashed var(--vp-c-text-3);
+	background: var(--vp-c-bg-alt);
+}
+.live .pane.broken {
+	border-color: var(--vp-c-danger-1);
+	box-shadow: 0 0 0 1px var(--vp-c-danger-1);
+}
+.live .pane-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 48px;
+	padding: 0 14px;
+	border-bottom: 1px solid var(--vp-c-divider);
+	background: var(--vp-c-bg-alt);
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.live .pane-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 14px;
+	padding: 8px 14px;
+	border-top: 1px solid var(--vp-c-divider);
+	background: var(--vp-c-bg-alt);
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--vp-c-text-2);
+}
+.live .pane-foot > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.live .seg {
+	display: inline-flex;
+	overflow: hidden;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 8px;
+	background: var(--vp-c-bg);
+}
+.live .seg > button {
+	padding: 0 10px;
+	line-height: 26px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--vp-c-text-2);
+}
+.live .seg > button.on {
+	background: var(--vp-c-brand-soft);
+	color: var(--vp-c-brand-1);
+}
+.live .tbl {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+	line-height: 20px;
+}
+.live .tbl th {
+	text-align: left;
+	padding: 8px 12px;
+	border-bottom: 1px solid var(--vp-c-divider);
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--vp-c-text-2);
+	white-space: nowrap;
+}
+.live .tbl td {
+	padding: 7px 12px;
+	border-bottom: 1px solid var(--vp-c-divider);
+	white-space: nowrap;
+}
+.live .btn:disabled,
+.live .btn.disabled {
+	opacity: 0.45;
+}
+.live .ev.pending {
+	border-style: dashed;
+	border-left-style: solid;
+	background: var(--vp-c-bg-alt);
+}
+.live .badge.warning {
+	color: var(--vp-badge-warning-text);
+	background: var(--vp-badge-warning-bg);
+}
+/* demo.css's .btn is already the kit's .btn.sm; in a phone's row it narrows, as the mockup draws it. */
+.live .row .btn.sm {
+	padding: 0 10px;
+}
+
+/* A pane's body: the app, or the device's event graph. */
+.live .pbody {
+	flex: 1;
+	min-height: 0;
+	padding: 12px 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.live .pbody > .block {
+	margin-top: 0;
+}
+.live .ph {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.live .scroll {
+	overflow-x: auto;
+}
+/* The action column ends at the pane's padding, so the console's table fits its 600 px pane at 1440. */
+.live .tbl th:last-child,
+.live .tbl td:last-child {
+	padding-right: 0;
+}
+.live .tbl select,
+.live .row select {
+	font: inherit;
+	font-size: 12px;
+	color: var(--vp-c-text-1);
+	background: var(--vp-c-bg);
+	border: 1px solid var(--vp-input-border-color);
+	border-radius: 6px;
+	padding: 2px 4px;
+}
+.live .lst {
+	display: flex;
+	flex-direction: column;
+}
+.live .row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 0;
+	border-bottom: 1px solid var(--vp-c-divider);
+	font-size: 13px;
+	line-height: 18px;
+}
+.live .row .meta,
+.live .meta {
+	font-size: 12px;
+	color: var(--vp-c-text-2);
+}
+.live .row .grow {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+/* A phone's shift line: the mockup's 13px muted line above the list. */
+.live .meta.shift {
+	font-size: 13px;
+}
+.live .hint {
+	margin: 0;
+	font-size: 12px;
+	color: var(--vp-c-text-2);
+}
+.live .legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+	font-size: 12px;
+	color: var(--vp-c-text-2);
+}
+.live .legend .ev {
+	display: inline-flex;
+	padding: 0 8px;
+	font-size: 11px;
+	line-height: 20px;
+}
+.live .graph-scroll {
+	overflow-x: auto;
+}
+.live .graph-scroll > div {
+	min-width: 560px;
+}
+.live .graph {
+	margin-top: 0;
+}
+/* An online-only command while offline: greyed, yet focusable, so its reason shows on hover and focus. */
+.ges-demo.live .btn.disabled {
+	cursor: not-allowed;
+	background: var(--vp-button-alt-bg);
+}
+
+/* The shared timeline (kit.css, NEW (live demo)): lanes and events in a band that scrolls sideways. */
+.live .tl {
+	position: relative;
+	margin: 0 24px 24px;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 12px;
+	overflow: hidden;
+}
+.live .tl-scroll {
+	overflow-x: auto;
+}
+.live .tl-body {
+	position: relative;
+	min-width: 100%;
+}
+.live .tl .lane {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 46px;
+	border-bottom: 1px solid var(--vp-c-divider);
+}
+.live .tl .lane > b {
+	position: absolute;
+	left: 14px;
+	top: 13px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--vp-c-text-2);
+}
+.live .tl .ev {
+	position: absolute;
+	width: 126px;
+}
+.live .tl > .legend {
+	padding: 10px 14px;
+	border-top: 1px solid var(--vp-c-divider);
+}
+@media (max-width: 640px) {
+	.live .tl {
+		margin-left: 16px;
+		margin-right: 16px;
+	}
+}

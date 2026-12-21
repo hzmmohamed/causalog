@@ -52,6 +52,7 @@ const inPractice: DefaultTheme.SidebarItem = {
 	items: [
 		{ text: "The same domain in both", link: "/side-by-side" },
 		{ text: "Demo", link: "/demo" },
+		{ text: "Live demo", link: "/demo/live" },
 		{ text: "Benchmarks", link: "/benchmarks" },
 	],
 }
@@ -98,7 +99,7 @@ export default defineConfig({
 		nav: [
 			{ text: "Guide", link: "/guide/", activeMatch: "^/guide/" },
 			{ text: "Ideas", link: "/first-principles", activeMatch: "^/(first-principles|sync)$" },
-			{ text: "Demo", link: "/demo" },
+			{ text: "Demo", link: "/demo", activeMatch: "^/demo(/live)?$" },
 			{ text: "Reference", link: "/reference/", activeMatch: "^/reference/" },
 		],
 		sidebar: {
