@@ -84,6 +84,8 @@ export interface NetworkOptions {
 	readonly tickMs?: number
 	/** A layer of a device's own on its port to the hub (for a test that answers or cuts calls). */
 	readonly wrap?: Partial<Record<DeviceId, (port: HubService) => HubService>>
+	/** Called each time a device starts a sync, before it reaches for the hub (for a test that counts attempts). */
+	readonly onSync?: (device: DeviceId) => void
 }
 
 const noStates: ReadonlyMap<string, AuthoredSyncState> = new Map()
@@ -252,6 +254,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 		/** One sync; a failure of the link or the store is logged and leaves the device as it was. */
 		const syncOnce = (device: DeviceId): Effect.Effect<void> =>
 			Effect.gen(function* () {
+				options.onSync?.(device)
 				const drained = yield* on(
 					device,
 					SyncClient.drainPending({

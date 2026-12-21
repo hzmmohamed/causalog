@@ -211,13 +211,7 @@ describe("the live demo's network", () => {
 	})
 
 	it("does not sync an offline device in the background", async () => {
-		let calls = 0
-		const counting = (port: HubService): HubService => ({
-			...port,
-			submit: (chains) => Effect.suspend(() => (calls++, port.submit(chains))),
-			fetchEvent: (id) => Effect.suspend(() => (calls++, port.fetchEvent(id))),
-			fetchByFilter: (seeds, limit, cursor) => Effect.suspend(() => (calls++, port.fetchByFilter(seeds, limit, cursor))),
-		})
+		const attempts: Array<DeviceId> = []
 		await withNetwork(
 			(network) =>
 				Effect.gen(function* () {
@@ -225,21 +219,26 @@ describe("the live demo's network", () => {
 					const k = yield* seeded(network)
 					yield* network.setOnline("amira", false)
 					yield* scan(network, "amira", k.assignment("0042"), k.shift("Amira"), "Nasr City")
+					attempts.length = 0
+					yield* Effect.sleep("300 millis")
+					// Other devices went on syncing meanwhile; the offline one made no attempt.
+					expect(attempts).toContain("omar")
+					expect(attempts).not.toContain("amira")
+					expect((yield* state(network)).devices.amira.waiting).toBe(1)
+					// With every device offline no sync starts at all, and the state is not published again.
 					yield* network.setOnline("dispatcher", false)
 					yield* network.setOnline("omar", false)
-					calls = 0
-					// Every sync, even a failed one, publishes the state: a network of offline devices makes none.
+					attempts.length = 0
 					let published = 0
 					const watcher = yield* Effect.forkChild(
 						Stream.runForEach(SubscriptionRef.changes(network.state), () => Effect.sync(() => void published++))
 					)
-					yield* Effect.sleep("300 millis")
+					yield* Effect.sleep("200 millis")
 					yield* Fiber.interrupt(watcher)
-					expect(calls).toBe(0)
+					expect(attempts).toEqual([])
 					expect(published).toBe(1)
-					expect((yield* state(network)).devices.amira.waiting).toBe(1)
 				}),
-			{ tickMs: 20, wrap: { amira: counting } }
+			{ tickMs: 20, onSync: (device) => void attempts.push(device) }
 		)
 	})
 
