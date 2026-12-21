@@ -153,9 +153,9 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 |---|---|---|---|
 | PR150 | merged | [#399](https://github.com/hzmmohamed/causalog/pull/399) (criteria [#397](https://github.com/hzmmohamed/causalog/pull/397)) | factory |
 | PR151 | merged | [#396](https://github.com/hzmmohamed/causalog/pull/396) | factory |
-| PR152 | not started | | |
+| PR152 | merged | [#420](https://github.com/hzmmohamed/causalog/pull/420) | factory |
 | PR153 | not started | | |
-| PR154 | not started | | |
+| PR154 | merged | [#415](https://github.com/hzmmohamed/causalog/pull/415) (criteria [#405](https://github.com/hzmmohamed/causalog/pull/405)) | factory |
 | PR155 | merged | [#407](https://github.com/hzmmohamed/causalog/pull/407) | factory |
 | PR156 | merged | [#408](https://github.com/hzmmohamed/causalog/pull/408) (criteria [#404](https://github.com/hzmmohamed/causalog/pull/404), [#410](https://github.com/hzmmohamed/causalog/pull/410)) | factory |
 | PR157 | merged | [#395](https://github.com/hzmmohamed/causalog/pull/395) | factory |
