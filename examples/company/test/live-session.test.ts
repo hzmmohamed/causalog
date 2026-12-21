@@ -77,7 +77,7 @@ describe("inputs", () => {
 		}
 	})
 
-	it("finds what the dispatcher's buttons name: the next ref, the depot, couriers, packages and open cases", async () => {
+	it("finds what the dispatcher's buttons name: the next ref, the depot, couriers and packages", async () => {
 		let state: NetworkState | undefined
 		const session = await startSession((next) => (state = next), { tickMs: 0 })
 		try {
@@ -86,8 +86,8 @@ describe("inputs", () => {
 			expect(inputs.depotOf(events)).toBe(events.find((e) => e.tag === "DepotOpened")!.id)
 			expect(inputs.couriers(events).map((c) => c.name)).toEqual(["Amira Hassan", "Omar Nabil"])
 			expect(inputs.packageOf(events, "PKG-0045")?.tag).toBe("PackageRegistered")
-			expect(inputs.openCases(events).map((c) => c.tag)).toEqual(["CaseOpened"])
-			expect(inputs.flaggedAt(events, "dispatcher", "PKG-0041")).toBe(inputs.openCases(events)[0]!.time)
+			const opened = events.find((e) => e.tag === "CaseOpened")!
+			expect(inputs.flaggedAt(events, "dispatcher", "PKG-0041")).toBe(opened.time)
 			expect(inputs.flaggedAt(events, "amira", "PKG-0041")).toBeUndefined()
 		} finally {
 			await session.close()

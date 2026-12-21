@@ -45,12 +45,6 @@ export const scanInput = (events: Events, ref: string, courier: string, place: s
 export const shiftStart = (events: Events, courier: string) =>
 	events.findLast((e) => e.tag === "ShiftStarted" && parent(events, e, "courier")?.label === courier)?.time
 
-/** The open cases, in the order the case table lists them. */
-export const openCases = (events: Events) => {
-	const resolved = new Set(events.filter((e) => e.tag === "CaseResolved").flatMap((e) => e.parents.map((p) => p.id)))
-	return events.filter((e) => e.tag === "CaseOpened" && !resolved.has(e.id))
-}
-
 /** When `device` opened a case about the package `ref`, if it did. */
 export const flaggedAt = (events: Events, device: DeviceId, ref: string) => {
 	const pkg = packageOf(events, ref)

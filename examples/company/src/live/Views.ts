@@ -88,14 +88,15 @@ export const packageRows = (
 	)
 }
 
-/** The dispatcher's open cases: the package, the scan, the reason, who opened it and when. */
+/** The dispatcher's open cases: the case's id, the package, the scan, the reason, who opened it and when. */
 export const caseRows = (
 	state: NetworkState,
 	device: DeviceId
-): ReadonlyArray<{ about: string; scan: string; reason: string; openedBy: string; at: string; broken: boolean }> => {
+): ReadonlyArray<{ id: string; about: string; scan: string; reason: string; openedBy: string; at: string; broken: boolean }> => {
 	const { parent, refOf, openCases } = index(state.devices[device].events)
 	const broken = brokenIds(state)
 	return openCases.map((c) => ({
+		id: c.id,
 		about: refOf(c),
 		scan: `scan ${parent(c, "about")?.time ?? ""}`,
 		reason: reasons[c.label] ?? c.label,

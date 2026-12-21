@@ -10,7 +10,7 @@ import { makeNetwork } from "./Network.ts"
 import { seed } from "./Seed.ts"
 
 import type { AnyModel } from "./Link.ts"
-import type { DeviceId, NetworkState, RunResult } from "./Network.ts"
+import type { DeviceId, Network, NetworkState, RunResult } from "./Network.ts"
 
 /** A command of the model, by name. */
 export type CommandName = keyof typeof Company.commands
@@ -44,20 +44,28 @@ export const startSession = async (onState: (state: NetworkState) => void, optio
 	const scope = Scope.makeUnsafe()
 	const inScope = <A>(effect: Effect.Effect<A, never, Scope.Scope>) =>
 		Effect.runPromise(effect.pipe(Scope.provide(scope), Effect.provide(quiet)))
-	const network = await inScope(
-		Effect.gen(function* () {
-			const network = yield* makeNetwork(model, { tickMs: options.tickMs ?? 1000 })
-			yield* seed(network, { caseOpened: !unsafe })
-			return network
-		})
-	)
-	onState(await Effect.runPromise(SubscriptionRef.get(network.state)))
-	await inScope(
-		Effect.forkIn(
-			Stream.runForEach(SubscriptionRef.changes(network.state), (state) => Effect.sync(() => onState(state))),
-			scope
+	const closeScope = () => Effect.runPromise(Scope.close(scope, Exit.void))
+	let network: Network
+	try {
+		network = await inScope(
+			Effect.gen(function* () {
+				const network = yield* makeNetwork(model, { tickMs: options.tickMs ?? 1000 })
+				yield* seed(network, { caseOpened: !unsafe })
+				return network
+			})
 		)
-	)
+		onState(await Effect.runPromise(SubscriptionRef.get(network.state)))
+		await inScope(
+			Effect.forkIn(
+				Stream.runForEach(SubscriptionRef.changes(network.state), (state) => Effect.sync(() => onState(state))),
+				scope
+			)
+		)
+	} catch (error) {
+		// A start that fails part-way leaves nothing running: the hub, the devices and the background sync go.
+		await closeScope()
+		throw error
+	}
 	const run = <A>(effect: Effect.Effect<A>) => Effect.runPromise(effect.pipe(Effect.provide(quiet)))
 	let closed = false
 	return {
@@ -70,8 +78,11 @@ export const startSession = async (onState: (state: NetworkState) => void, optio
 		close: async () => {
 			if (closed) return
 			closed = true
-			await run(network.dispose)
-			await Effect.runPromise(Scope.close(scope, Exit.void))
+			try {
+				await run(network.dispose)
+			} finally {
+				await closeScope()
+			}
 		},
 	}
 }

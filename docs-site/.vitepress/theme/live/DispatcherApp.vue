@@ -5,7 +5,7 @@ import { ref } from "vue"
 
 defineProps<{
 	rows: ReadonlyArray<{ ref: string; courier?: string; lastScan?: string; openCases: number; broken: boolean; canAssign: boolean }>
-	cases: ReadonlyArray<{ about: string; scan: string; reason: string; openedBy: string; at: string; broken: boolean }>
+	cases: ReadonlyArray<{ id: string; about: string; scan: string; reason: string; openedBy: string; at: string; broken: boolean }>
 	couriers: ReadonlyArray<{ id: string; name: string }>
 	online: boolean
 	/** `2 events waiting`, for the offline note. */
@@ -19,10 +19,10 @@ const emit = defineEmits<{
 	onboard: []
 	assign: [ref: string, courier: string]
 	open: [ref: string, reason: string]
-	resolve: [index: number, outcome: string]
+	resolve: [caseId: string, outcome: string]
 }>()
 
-/** The row whose inline picker is open: `assign:PKG-0045`, `open:PKG-0042`, `resolve:0`. */
+/** The row whose inline picker is open: `assign:PKG-0045`, `open:PKG-0042`, `resolve:<case id>`. */
 const picking = ref<string>()
 const pick = (key: string) => (picking.value = picking.value === key ? undefined : key)
 const chose = (event: Event, then: (value: string) => void) => {
@@ -122,7 +122,7 @@ const caseHint = "Opening a case needs the hub"
 				<tr><th>About</th><th>Scan</th><th>Reason</th><th>Opened by</th><th>At</th><th /></tr>
 			</thead>
 			<tbody>
-				<tr v-for="(c, i) in cases" :key="i">
+				<tr v-for="c in cases" :key="c.id">
 					<td class="mono">{{ c.about }}</td>
 					<td>{{ c.scan }}</td>
 					<td>{{ c.reason }}</td>
@@ -131,11 +131,11 @@ const caseHint = "Opening a case needs the hub"
 					<td>
 						<span v-if="c.broken" class="badge danger">rule broken</span>
 						<template v-else>
-							<select v-focus v-if="picking === 'resolve:' + i" aria-label="Outcome" @change="chose($event, (o) => emit('resolve', i, o))" @blur="picking = undefined">
+							<select v-focus v-if="picking === 'resolve:' + c.id" aria-label="Outcome" @change="chose($event, (o) => emit('resolve', c.id, o))" @blur="picking = undefined">
 								<option value="">Outcome…</option>
 								<option v-for="o in outcomes" :key="o" :value="o">{{ o }}</option>
 							</select>
-							<button v-else type="button" class="btn sm" :disabled="busy" @click="pick('resolve:' + i)">Resolve…</button>
+							<button v-else type="button" class="btn sm" :disabled="busy" @click="pick('resolve:' + c.id)">Resolve…</button>
 						</template>
 					</td>
 				</tr>

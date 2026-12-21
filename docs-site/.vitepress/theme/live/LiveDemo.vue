@@ -35,12 +35,16 @@ const session = shallowRef<Session>()
 /** Bumped by each rebuild: a session that finishes starting after a newer one was asked for is closed at once. */
 let generation = 0
 
+/** Closes a session the page has let go of. Its failure changes nothing on screen: the page has moved on. */
+const discard = (old: Session | undefined) => old?.close().catch(() => undefined)
+
 const build = async (nextUnsafe: boolean) => {
 	const mine = ++generation
 	busy.value = true
+	failed.value = undefined
 	const old = session.value
 	session.value = undefined
-	await old?.close()
+	await discard(old)
 	state.value = undefined
 	unsafe.value = nextUnsafe
 	for (const id of devices) {
@@ -49,10 +53,10 @@ const build = async (nextUnsafe: boolean) => {
 	}
 	try {
 		const next = await start!((s) => mine === generation && (state.value = s), { unsafe: nextUnsafe, tickMs: 1000 })
-		if (mine !== generation) return void (await next.close())
+		if (mine !== generation) return void (await discard(next))
 		session.value = next
 	} catch (error) {
-		failed.value = String(error)
+		if (mine === generation) failed.value = String(error)
 	} finally {
 		if (mine === generation) busy.value = false
 	}
@@ -72,20 +76,29 @@ const act = async (device: DeviceId, name: CommandName, input: unknown) => {
 	if (current === undefined || input === undefined) return
 	busy.value = true
 	delete notes[device]
+	// A rebuild while the command runs replaces the session: what the old one answers is no longer shown.
+	const stillCurrent = () => session.value === current
 	try {
 		const result = await current.run(device, name, input)
+		if (!stillCurrent()) return
 		if (result._tag === "NeedsHub") notes[device] = `${commandText[name] ?? name} needs the hub.`
 		if (result._tag === "Refused") notes[device] = `Refused: ${result.message}`
+	} catch (error) {
+		if (stillCurrent()) notes[device] = `${name} did not run: ${String(error)}`
 	} finally {
-		busy.value = false
+		if (stillCurrent()) busy.value = false
 	}
 }
 
 const setOnline = async (device: DeviceId, online: boolean) => {
 	const current = session.value
 	if (current === undefined) return
-	await current.setOnline(device, online)
-	if (online) await current.sync(device)
+	try {
+		await current.setOnline(device, online)
+		if (online && session.value === current) await current.sync(device)
+	} catch (error) {
+		if (session.value === current) notes[device] = `The link did not change: ${String(error)}`
+	}
 }
 
 const dispatcher = {
@@ -99,8 +112,7 @@ const dispatcher = {
 		act("dispatcher", "AssignPackage", { package: pick.packageOf(events("dispatcher"), ref)?.id, courier }),
 	open: (ref: string, reason: string) =>
 		act("dispatcher", "OpenCase", { about: pick.lastScanOf(events("dispatcher"), ref)?.id, reason }),
-	resolve: (index: number, outcome: string) =>
-		act("dispatcher", "ResolveCase", { case: pick.openCases(events("dispatcher"))[index]?.id, outcome }),
+	resolve: (caseId: string, outcome: string) => act("dispatcher", "ResolveCase", { case: caseId, outcome }),
 }
 
 const scan = (device: Courier, ref: string) => {
@@ -141,7 +153,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
 	generation++
-	void session.value?.close()
+	void discard(session.value)
 })
 </script>
 

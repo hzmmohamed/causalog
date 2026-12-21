@@ -153,14 +153,14 @@ describe("packageRows", () => {
 describe("caseRows", () => {
 	it("lists the open cases with the scan they are about, the reason, who opened them and when", () => {
 		expect(caseRows(offlineState, "dispatcher")).toEqual([
-			{ about: "PKG-0041", scan: "scan 09:14", reason: "Late", openedBy: "Dispatcher", at: "09:40", broken: false },
+			{ id: "c1", about: "PKG-0041", scan: "scan 09:14", reason: "Late", openedBy: "Dispatcher", at: "09:40", broken: false },
 		])
 	})
 
 	it("marks both cases of a broken rule", () => {
 		expect(caseRows(brokenState, "dispatcher")).toEqual([
-			{ about: "PKG-0041", scan: "scan 09:14", reason: "Late", openedBy: "Dispatcher", at: "09:40", broken: true },
-			{ about: "PKG-0041", scan: "scan 09:14", reason: "Damaged box", openedBy: "Amira's phone", at: "09:41", broken: true },
+			{ id: "c1", about: "PKG-0041", scan: "scan 09:14", reason: "Late", openedBy: "Dispatcher", at: "09:40", broken: true },
+			{ id: "c2", about: "PKG-0041", scan: "scan 09:14", reason: "Damaged box", openedBy: "Amira's phone", at: "09:41", broken: true },
 		])
 	})
 })
