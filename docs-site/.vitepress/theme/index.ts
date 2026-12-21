@@ -4,11 +4,13 @@ import DefaultTheme from "vitepress/theme"
 import { defineAsyncComponent } from "vue"
 import type { Theme } from "vitepress"
 
+import { installSearchShortcut } from "./searchShortcut.ts"
 import "./diagram.css"
 
 export default {
 	extends: DefaultTheme,
 	enhanceApp({ app }) {
+		installSearchShortcut()
 		app.component(
 			"GraphDemo",
 			defineAsyncComponent(() => import("./demo/Demo.vue"))
