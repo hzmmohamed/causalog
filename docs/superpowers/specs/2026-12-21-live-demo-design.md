@@ -1,6 +1,6 @@
 # Live demo: the shipping company on several devices
 
-Status: draft for the owner's approval (2026-12-21).
+Status: approved by the owner (2026-12-21); screens decided in `design/live-demo/decision.md`.
 
 ## Intent
 
@@ -94,6 +94,9 @@ unsafe switch (over "safe only" and a scripted tour).
 - Real `@causalog/sync` between in-page devices and an in-page hub; per-pane offline switch; per-pane event view;
   peer strip; disabled online-only commands with the reason; page-level unsafe switch.
 - New page beside the scripted demo, in the docs site (Vue, as the existing demo).
+- Screens (mockups round 1, `design/live-demo/decision.md`): panes side by side; switch and peer footer in each
+  pane; an App/Events flip per pane; a banner and marked panes when a rule breaks; and a shared timeline (one lane
+  per device and the hub) behind a toolbar switch, off by default, built last.
 
 ## Calls made after the builder check (the owner may override)
 
