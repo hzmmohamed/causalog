@@ -386,7 +386,9 @@ describePg("runtime: Postgres", () => {
 						)
 					})
 				)
-			}).pipe(Effect.provide(ProjectorTesting.layer))
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		// 0.5 s serially, up to 4.2 s with the files in parallel (#383): past #427's 1 s line, so not under the 5 s default.
+		30_000
 	)
 
 	it.effect(
