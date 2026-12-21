@@ -367,9 +367,6 @@ export type LaneItem = AnyEvent | UndecodableEvent
 
 const isEvent = (item: LaneItem): item is AnyEvent => !(item instanceof UndecodableEvent)
 
-const bySequence = (a: LaneItem, b: LaneItem) =>
-	sequenceOf(a) < sequenceOf(b) ? -1 : sequenceOf(a) > sequenceOf(b) ? 1 : 0
-
 const messageOf = (u: unknown): string =>
 	u instanceof Error
 		? u.message
