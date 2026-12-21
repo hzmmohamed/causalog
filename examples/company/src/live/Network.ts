@@ -106,7 +106,7 @@ const now = Clock.clockWith((clock) => Effect.map(clock.currentTimeMillis, timeO
 const shortRef = (ref: unknown) => `PKG-${String(ref).split("-").at(-1)}`
 
 /** What the device's last action reads as, from the event it appended. */
-const describeAction = (event: Stored, byId: ReadonlyMap<string, Stored>, command: string): string => {
+const describeAction = (event: Stored, byId: ReadonlyMap<string, Stored>, command: string, device: DeviceId): string => {
 	const parent = (e: Stored | undefined, role: string) => byId.get(e?.parents[role] ?? "")
 	switch (event.tag) {
 		case "PackageScanned":
@@ -115,8 +115,10 @@ const describeAction = (event: Stored, byId: ReadonlyMap<string, Stored>, comman
 			return `assigned ${shortRef(parent(event, "package")?.payload["ref"])}`
 		case "PackageRegistered":
 			return `registered ${shortRef(event.payload["ref"])}`
-		case "CaseOpened":
-			return "opened a case"
+		case "CaseOpened": {
+			const about = shortRef(parent(parent(parent(event, "about"), "assignment"), "package")?.payload["ref"])
+			return device === "dispatcher" ? `opened a case about ${about}` : `flagged ${about}`
+		}
 		case "CaseResolved":
 			return "resolved a case"
 		default:
@@ -246,7 +248,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 					for (const event of fresh) authored.set(event.id, device)
 					const last = fresh.at(-1)
 					if (last !== undefined) {
-						meta[device].lastAction = { text: describeAction(last, after, command.name), time: yield* now }
+						meta[device].lastAction = { text: describeAction(last, after, command.name, device), time: yield* now }
 					}
 					yield* refresh
 					return { _tag: "Done", ids: { ...outcome.success.ids } } as const

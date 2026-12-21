@@ -62,6 +62,8 @@ describe("rules the merge breaks", () => {
 				const about = yield* bothOpen(network, ["dispatcher", "amira"])
 				const s = yield* state(network)
 				expect(s.breaks).toHaveLength(1)
+				expect(s.devices.dispatcher.lastAction?.text).toBe("opened a case about PKG-0041")
+				expect(s.devices.amira.lastAction?.text).toBe("flagged PKG-0041")
 				const [broken] = s.breaks
 				expect(broken!.rule).toBe("OneOpenCasePerScan")
 				expect(broken!.about).toBe(about)
