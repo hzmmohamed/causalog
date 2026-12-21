@@ -6,7 +6,7 @@
  *   node --test scripts/criteria-check.test.ts
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, test } from "node:test";
@@ -21,7 +21,9 @@ import {
 	globToRegExp,
 	markersIn,
 	parseYaml,
+	queueOrder,
 	sectionOf,
+	SLOWEST_FIRST,
 	SYNC_PROTOCOL,
 	SYNC_SPEC,
 } from "./criteria-check.ts";
@@ -238,6 +240,27 @@ describe("test calls in a source", () => {
 		assert.ok(first!.args.startsWith("(\"#350: a ) in the title\""));
 		assert.ok(first!.args.endsWith("\t})\n)"));
 	});
+});
+
+test("results queues the slowest packages first", () => {
+	assert.equal(SLOWEST_FIRST[0], "packages/postgres");
+	const packages = ["examples/company", "packages/api", "packages/causalog", "packages/postgres", "packages/sqlite"];
+	assert.deepEqual(queueOrder(packages), [
+		"packages/postgres",
+		"examples/company",
+		"packages/api",
+		"packages/causalog",
+		"packages/sqlite",
+	]);
+	// a slow package absent from the checkout is not queued; the rest keep their order
+	assert.deepEqual(queueOrder(["packages/api", "packages/sqlite"]), ["packages/api", "packages/sqlite"]);
+	// the workspace's own packages: Postgres first, each package once
+	const workspace = ["packages", "examples"].flatMap((dir) => readdirSync(join(root, dir)).map((name) => `${dir}/${name}`));
+	const ordered = queueOrder(workspace);
+	assert.equal(ordered[0], "packages/postgres");
+	assert.deepEqual([...ordered].sort(), [...workspace].sort());
+	// and `results` runs its queue in that order
+	assert.match(readFileSync(script, "utf8"), /const queue = queueOrder\(packages\);/);
 });
 
 test("globs", () => {
