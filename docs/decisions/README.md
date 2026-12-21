@@ -124,6 +124,7 @@ confirmation is missing, and **open** when nothing is assumed.
 | Id | Question | Recorded in | Blocks |
 |---|---|---|---|
 | DR-28 | Confirm the round-2 amendment of rule 1′: three levels (body, stub with closure and paths, known id), re-hashable stubs, body-after-stub checks, `BeyondHorizon` for queries selecting a stubbed tag | `2026-12-contract-rules.md` §1′ amendment | **decided 2026-12-11** (owner accepted) · P18 |
+| DR-81 | The docs site and Effect UI: keep VitePress and use `effect/ui` for interactive islands (the live demo first), search as an Effect service over MiniSearch with one record per API declaration; Stato or a full Effect UI site re-evaluated when `effect/ui` is no longer experimental. Recommended, **open** | [`../architecture/docs-site-effect-ui.md`](../architecture/docs-site-effect-ui.md) §9 | the phases of §9 |
 | DR-64 | `z3-solver` as a dev dependency for the prover spike (R2C-14) | Accept for the spike's branch only; dropped if V10 finds the prover cannot read a fold | todo V10 | V10 |
 | DR-60 | Placement: the decision and vocabulary (`dynamic-placement.md` §12.1, O1, O3, O5, O12, O15; O4 is answered by rule 1′) | todo P01 | P02 onward |
 | DR-61 | The storage-class contract (`storage-classes.md` §4.2 and SC02's list) | todo SC02 | SC03 onward |
