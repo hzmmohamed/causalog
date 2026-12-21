@@ -77,40 +77,93 @@ export const claimCheckpointEpoch = (schema: string, projectorId: string) =>
 		)
 	)
 
-/**
- * Advances the checkpoint only if `epoch` is still current; otherwise fails
- * with {@link ProjectorLeaseLostError}, which rolls back the enclosing
- * transaction: a stale holder cannot commit. Never moves it backwards.
- */
-export const advanceCheckpoint = (options: {
+interface CheckpointAdvance {
 	readonly schema: string
 	readonly projectorId: string
 	readonly leaseKey: string
 	readonly epoch: number
 	readonly sequenceNumber: number
-}) =>
-	Effect.flatMap(
-		SqlClient.SqlClient,
-		(sql) =>
-			sql`
-			INSERT INTO ${sql(options.schema)}.projection_checkpoints (projection_id, last_sequence_number, owner_epoch)
-			VALUES (${options.projectorId}, ${options.sequenceNumber}, ${options.epoch})
-			ON CONFLICT (projection_id) DO UPDATE
-				SET last_sequence_number = GREATEST(projection_checkpoints.last_sequence_number, EXCLUDED.last_sequence_number)
-				WHERE projection_checkpoints.owner_epoch = EXCLUDED.owner_epoch
-			RETURNING projection_id
-		`.withoutTransform
-	).pipe(
-		Effect.filterOrFail(
-			(rows) => rows.length > 0,
-			() =>
-				new ProjectorLeaseLostError({
-					leaseKey: options.leaseKey,
-					reason: `checkpoint fenced: another instance holds a newer epoch than ${options.epoch}`,
-				})
-		),
-		Effect.asVoid
+}
+
+const fenced = (options: CheckpointAdvance) =>
+	new ProjectorLeaseLostError({
+		leaseKey: options.leaseKey,
+		reason: `checkpoint fenced: another instance holds a newer epoch than ${options.epoch}`,
+	})
+
+/**
+ * {@link advanceCheckpoint}'s statement, to send in a batch with others
+ * (`sql.batch`); {@link advanceCheckpointWritten} reads its rows.
+ */
+export const advanceCheckpointStatement = (sql: SqlClient.SqlClient, options: CheckpointAdvance) =>
+	sql.withoutTransforms()`
+		INSERT INTO ${sql(options.schema)}.projection_checkpoints (projection_id, last_sequence_number, owner_epoch)
+		VALUES (${options.projectorId}, ${options.sequenceNumber}, ${options.epoch})
+		ON CONFLICT (projection_id) DO UPDATE
+			SET last_sequence_number = GREATEST(projection_checkpoints.last_sequence_number, EXCLUDED.last_sequence_number)
+			WHERE projection_checkpoints.owner_epoch = EXCLUDED.owner_epoch
+		RETURNING projection_id
+	`
+
+/**
+ * What {@link advanceCheckpointStatement}'s rows say: no row is a newer
+ * epoch's, {@link ProjectorLeaseLostError}, which rolls back the enclosing
+ * transaction.
+ */
+export const advanceCheckpointWritten =
+	(options: CheckpointAdvance) =>
+	(rows: ReadonlyArray<unknown>): Effect.Effect<void, ProjectorLeaseLostError> =>
+		rows.length > 0 ? Effect.void : Effect.fail(fenced(options))
+
+/**
+ * Advances the checkpoint only if `epoch` is still current; otherwise fails
+ * with {@link ProjectorLeaseLostError}, which rolls back the enclosing
+ * transaction: a stale holder cannot commit. Never moves it backwards.
+ */
+export const advanceCheckpoint = (options: CheckpointAdvance) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) => advanceCheckpointStatement(sql, options)).pipe(
+		Effect.flatMap(advanceCheckpointWritten(options))
 	)
+
+interface CheckpointAdvanceMeasured extends CheckpointAdvance {
+	readonly oldestPendingPersistedAtMs: number | null
+}
+
+/**
+ * {@link advanceCheckpointMeasured}'s statement, to send in a batch with
+ * others; {@link advanceCheckpointMeasuredWritten} reads its rows.
+ */
+export const advanceCheckpointMeasuredStatement = (
+	sql: SqlClient.SqlClient,
+	options: CheckpointAdvanceMeasured
+) =>
+	sql.withoutTransforms()`
+		INSERT INTO ${sql(options.schema)}.projection_checkpoints
+			(projection_id, last_sequence_number, owner_epoch, advanced_at, oldest_pending_persisted_at)
+		VALUES (
+			${options.projectorId}, ${options.sequenceNumber}, ${options.epoch}, clock_timestamp(),
+			to_timestamp(${options.oldestPendingPersistedAtMs}::float8 / 1000.0)
+		)
+		ON CONFLICT (projection_id) DO UPDATE
+			SET last_sequence_number = GREATEST(projection_checkpoints.last_sequence_number, EXCLUDED.last_sequence_number),
+			    advanced_at = EXCLUDED.advanced_at,
+			    oldest_pending_persisted_at = EXCLUDED.oldest_pending_persisted_at
+			WHERE projection_checkpoints.owner_epoch = EXCLUDED.owner_epoch
+		RETURNING (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS committed_at_ms
+	`
+
+/**
+ * What {@link advanceCheckpointMeasuredStatement}'s rows say: the commit
+ * time in epoch milliseconds, or {@link ProjectorLeaseLostError} when a
+ * newer epoch holds the row.
+ */
+export const advanceCheckpointMeasuredWritten =
+	(options: CheckpointAdvance) =>
+	(rows: ReadonlyArray<unknown>): Effect.Effect<number, ProjectorLeaseLostError> =>
+		Arr.match(rows as ReadonlyArray<{ committed_at_ms: string | number }>, {
+			onEmpty: () => Effect.fail(fenced(options)),
+			onNonEmpty: (ne) => Effect.succeed(Number(Arr.headNonEmpty(ne).committed_at_ms)),
+		})
 
 /**
  * {@link advanceCheckpoint} with the freshness columns (freshness SLA §1.1,
@@ -119,44 +172,9 @@ export const advanceCheckpoint = (options: {
  * the first event of the projector's tags still to apply (NULL when none).
  * Returns the commit time in epoch milliseconds.
  */
-export const advanceCheckpointMeasured = (options: {
-	readonly schema: string
-	readonly projectorId: string
-	readonly leaseKey: string
-	readonly epoch: number
-	readonly sequenceNumber: number
-	readonly oldestPendingPersistedAtMs: number | null
-}) =>
-	Effect.flatMap(
-		SqlClient.SqlClient,
-		(sql) =>
-			sql<{ committed_at_ms: string | number }>`
-			INSERT INTO ${sql(options.schema)}.projection_checkpoints
-				(projection_id, last_sequence_number, owner_epoch, advanced_at, oldest_pending_persisted_at)
-			VALUES (
-				${options.projectorId}, ${options.sequenceNumber}, ${options.epoch}, clock_timestamp(),
-				to_timestamp(${options.oldestPendingPersistedAtMs}::float8 / 1000.0)
-			)
-			ON CONFLICT (projection_id) DO UPDATE
-				SET last_sequence_number = GREATEST(projection_checkpoints.last_sequence_number, EXCLUDED.last_sequence_number),
-				    advanced_at = EXCLUDED.advanced_at,
-				    oldest_pending_persisted_at = EXCLUDED.oldest_pending_persisted_at
-				WHERE projection_checkpoints.owner_epoch = EXCLUDED.owner_epoch
-			RETURNING (extract(epoch FROM clock_timestamp()) * 1000)::float8 AS committed_at_ms
-		`.withoutTransform
-	).pipe(
-		Effect.flatMap((rows) =>
-			Arr.match(rows, {
-				onEmpty: () =>
-					Effect.fail(
-						new ProjectorLeaseLostError({
-							leaseKey: options.leaseKey,
-							reason: `checkpoint fenced: another instance holds a newer epoch than ${options.epoch}`,
-						})
-					),
-				onNonEmpty: (ne) => Effect.succeed(Number(Arr.headNonEmpty(ne).committed_at_ms)),
-			})
-		)
+export const advanceCheckpointMeasured = (options: CheckpointAdvanceMeasured) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) => advanceCheckpointMeasuredStatement(sql, options)).pipe(
+		Effect.flatMap(advanceCheckpointMeasuredWritten(options))
 	)
 
 /** The declared requirement and the paused flag on the checkpoint row (read APIs and exporters read them). */
@@ -192,15 +210,13 @@ export const setPaused = (schema: string, projectorId: string, paused: boolean) 
 		`.withoutTransform
 	).pipe(Effect.asVoid)
 
+/** {@link notifyAdvanced}'s statement, to send in a batch with others. */
+export const notifyAdvancedStatement = (sql: SqlClient.SqlClient, schema: string, sequence: number) =>
+	sql.withoutTransforms()`SELECT pg_notify('projection_checkpoint_advanced', ${JSON.stringify({ schema, sequence })})`
+
 /** Tells a read-your-writes waiter that `schema` reached `sequence` (delivered on commit). */
 export const notifyAdvanced = (schema: string, sequence: number) =>
-	Effect.flatMap(
-		SqlClient.SqlClient,
-		(sql) =>
-			sql`
-			SELECT pg_notify('projection_checkpoint_advanced', ${JSON.stringify({ schema, sequence })})
-		`.withoutTransform
-	).pipe(Effect.asVoid)
+	Effect.asVoid(Effect.flatMap(SqlClient.SqlClient, (sql) => notifyAdvancedStatement(sql, schema, sequence)))
 
 /** The stored checkpoint, 0 when there is none. */
 export const readCheckpoint = (schema: string, projectorId: string) =>

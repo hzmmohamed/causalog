@@ -187,9 +187,11 @@ export type WithSchemaTransaction = <A, E, R>(
  * Returns the original client unchanged since PostgreSQL defaults to the public schema.
  *
  * **Otherwise:**
- * Returns a Proxy that prepends `SET search_path TO <schema>, public` before every
- * tagged-template SQL call. This ensures non-transactional queries target the correct
- * schema regardless of connection pool state.
+ * Returns a Proxy that sends every tagged-template SQL call after
+ * `set_config('search_path', '<schema>, public', true)` (transaction-local, like
+ * `SET LOCAL`, but with no warning outside a transaction block), the two as one
+ * `sql.batch` (one round trip). This ensures non-transactional queries target the correct schema regardless
+ * of connection pool state.
  *
  * @param sql - The original SqlClient instance
  * @param schema - The PostgreSQL schema name for this projector
@@ -243,17 +245,20 @@ const makeSchemaSql = (sql: SqlClient.SqlClient, schema: string): SchemaSqlClien
 	const handler: ProxyHandler<SqlClient.SqlClient> = {
 		apply: (_target, _thisArg, args) => {
 			const [strings, ...values] = args as [TemplateStringsArray, ...unknown[]]
-			return sql.withTransaction(
-				sql`SET LOCAL search_path TO ${sql.literal(schema)}, public`.pipe(
-					Effect.andThen(
-						pipe(
-							sql(strings, ...values),
-							// TODO: figure out a better way to log here, especially in production
-							Effect.tapErrorTag("SqlError", (e) => Effect.logError("Error in sql statement", e)),
-							Effect.annotateLogs("pg_schema", schema)
-						)
-					)
-				)
+			// One round trip: outside a transaction the batch is one implicit
+			// transaction, so the setting ends with the statement; inside one it
+			// lasts to its end, as a savepoint's did. `set_config(…, true)` is
+			// `SET LOCAL` without its "only in transaction blocks" warning, which
+			// Postgres logs for every batch sent outside one.
+			return pipe(
+				sql.batch([
+					sql`SELECT set_config('search_path', ${`${schema}, public`}, true)`,
+					sql(strings, ...values),
+				]),
+				Effect.map(([, rows]) => rows),
+				// TODO: figure out a better way to log here, especially in production
+				Effect.tapErrorTag("SqlError", (e) => Effect.logError("Error in sql statement", e)),
+				Effect.annotateLogs("pg_schema", schema)
 			)
 		},
 		get: (target, prop) => {

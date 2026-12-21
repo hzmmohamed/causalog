@@ -1,7 +1,7 @@
 /**
  * The emitter: renders a segment's combined data as statements, in order
  * (deletes children first, upserts parents first, then undos and deltas), and
- * runs them. Each statement family renders in its own module under
+ * runs them as one `sql.batch`. Each statement family renders in its own module under
  * `statements/`; how columns travel is `Carriers.ts`; quoting is `SqlText.ts`.
  *
  * Not exported by any published entry point (DR-15): kept compiled and
@@ -15,6 +15,7 @@ import { Effect, Result, HashMap, Metric, Option } from "effect"
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 import type * as SqlError from "effect/sql/SqlError"
+import type * as Statement from "effect/sql/Statement"
 
 import type { Carrier } from "./Carriers.js"
 import { pruneDeleted } from "./Combine.js"
@@ -145,38 +146,82 @@ export const upsertMisses = Metric.counter("projector_upsert_misses", {
 		"Upserts without an insert part whose row did not exist: kept as hidden shadow rows on tombstoned tables, lost on plain ones",
 })
 
+/** What a statement's first row says: the rows it touched, the upserts that found no row. */
+const resultOf = (r: Rendered, rows: ReadonlyArray<unknown> | undefined): StatementResult => {
+	const first = rows?.[0] as { touched?: unknown; missed?: unknown } | undefined
+	return {
+		table: r.table,
+		kind: r.kind,
+		rows: r.rows,
+		touched: Number(first?.touched ?? 0),
+		missed: Number(first?.missed ?? 0),
+	}
+}
+
+/** The rows of each statement sent around the rendered ones (`executeBatch`'s `before` and `after`). */
+export type BatchRows = ReadonlyArray<ReadonlyArray<unknown>>
+
 /**
- * Runs rendered statements in order on the current connection (the batch's
- * transaction, when called inside one), counting upsert misses per table.
+ * Runs rendered statements in order as one `sql.batch`, one round trip, on
+ * the current connection: inside the caller's transaction when there is one
+ * (a failing statement aborts it), otherwise as one implicit transaction
+ * that keeps nothing when a statement fails. `before` and `after` go in the
+ * same batch around them (`SET LOCAL search_path`, the checkpoint write);
+ * their rows are returned as they came. Counts upsert misses per table.
+ */
+export const executeBatch = (
+	rendered: ReadonlyArray<Rendered>,
+	options: {
+		readonly projector: string
+		readonly before?: ReadonlyArray<Statement.Statement<unknown>>
+		readonly after?: ReadonlyArray<Statement.Statement<unknown>>
+	}
+): Effect.Effect<
+	{ readonly results: ReadonlyArray<StatementResult>; readonly before: BatchRows; readonly after: BatchRows },
+	SqlError.SqlError,
+	SqlClient.SqlClient
+> =>
+	Effect.gen(function* () {
+		const sql = yield* SqlClient.SqlClient
+		const before = options.before ?? []
+		const after = options.after ?? []
+		const plain = sql.withoutTransforms()
+		const rows: BatchRows = yield* sql.batch([
+			...before,
+			...Arr.map(rendered, (r) => plain.unsafe(r.text, r.params)),
+			...after,
+		])
+		const results = Arr.map(rendered, (r, i) => resultOf(r, rows[before.length + i]))
+		yield* Effect.forEach(
+			results,
+			(result) =>
+				result.missed > 0
+					? Metric.update(
+							upsertMisses.pipe(
+								Metric.withAttributes({ projector: options.projector }),
+								Metric.withAttributes({ table: result.table })
+							),
+							result.missed
+						)
+					: Effect.void,
+			{ discard: true }
+		)
+		return {
+			results,
+			before: rows.slice(0, before.length),
+			after: rows.slice(before.length + rendered.length),
+		}
+	})
+
+/**
+ * Runs rendered statements in order as one batch (`executeBatch`): in the
+ * caller's transaction when called inside one.
  */
 export const execute = (
 	rendered: ReadonlyArray<Rendered>,
 	options: { readonly projector: string }
 ): Effect.Effect<ReadonlyArray<StatementResult>, SqlError.SqlError, SqlClient.SqlClient> =>
-	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		Effect.forEach(rendered, (r) =>
-			sql.unsafe<{ touched: number; missed: number }>(r.text, r.params).withoutTransform.pipe(
-				Effect.map((rows) => ({
-					table: r.table,
-					kind: r.kind,
-					rows: r.rows,
-					touched: Number(rows[0]?.touched ?? 0),
-					missed: Number(rows[0]?.missed ?? 0),
-				})),
-				Effect.tap((result) =>
-					result.missed > 0
-						? Metric.update(
-								upsertMisses.pipe(
-									Metric.withAttributes({ projector: options.projector }),
-									Metric.withAttributes({ table: r.table })
-								),
-								result.missed
-							)
-						: Effect.void
-				)
-			)
-		)
-	)
+	Effect.map(executeBatch(rendered, options), (sent) => sent.results)
 
 /** Renders and runs a segment's data. */
 export const emit = (

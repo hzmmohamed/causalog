@@ -9,6 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { Sequenced } from "../StoreCapabilities.js"
 import {
 	Cause,
+	Chunk,
 	Clock,
 	Data,
 	DateTime,
@@ -30,6 +31,7 @@ import {
 } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
+import type * as Statement from "effect/sql/Statement"
 import type { Context, Scope } from "effect"
 import { WideEvent, withWideEvent } from "effect-wide-event"
 
@@ -46,12 +48,14 @@ import { isTransientError, retryTransient } from "../TransientError.js"
 import * as CatchUp from "./CatchUp.js"
 import type { CatchUpUnit } from "./CatchUp.js"
 import {
-	advanceCheckpoint,
-	advanceCheckpointMeasured,
+	advanceCheckpointMeasuredStatement,
+	advanceCheckpointMeasuredWritten,
+	advanceCheckpointStatement,
+	advanceCheckpointWritten,
 	claimCheckpointEpoch,
 	idleAdvance,
 	markFreshness,
-	notifyAdvanced,
+	notifyAdvancedStatement,
 	readCheckpoint,
 } from "./Checkpoint.js"
 import { combine } from "./Combine.js"
@@ -61,9 +65,9 @@ import * as Consumer from "./Consumer.js"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem, ProjectorDeclaration, TableModel } from "./Declaration.js"
 import type { DeclarationDriftError } from "./Diff.js"
-import { emit } from "./Emit.js"
+import { executeBatch, render } from "./Emit.js"
 import { quoteIdent } from "./SqlText.js"
-import type { Carrier, StatementResult } from "./Emit.js"
+import type { BatchRows, Carrier, Rendered, StatementResult } from "./Emit.js"
 import type { Batch, Intent, Segment } from "./SqlIntent.js"
 import * as Lint from "./Lint.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
@@ -462,36 +466,62 @@ export const make = <const Id extends string = string>(
 		})
 	)
 
-	/** Runs one combined segment's statements (and its restates, recursively) with `sql`. */
-	const emitSegmentWith = (
-		tables: HashMap.HashMap<string, TableModel>,
-		sql: SqlClient.SqlClient
-	): ((
-		segment: Segment
-	) => Effect.Effect<ReadonlyArray<StatementResult>, unknown, SqlClient.SqlClient>) => {
-		const emitData = (segmentTables: Extract<Segment, { _tag: "Data" }>["tables"]) =>
-			emit(tables, segmentTables, {
-				projector: projectorId,
-				...(spec.carrier === undefined ? {} : { carrier: spec.carrier }),
+	/**
+	 * Runs combined segments' statements with `sql`, in order, in as few round
+	 * trips as they allow: the rendered statements of consecutive segments go
+	 * as one `sql.batch`, with `before` first and `after` last. A segment's
+	 * restates read what its statements wrote, and a raw write runs on its
+	 * own, so the statements before either are sent first; a restate's
+	 * segments are run the same way. The rows of `after` are returned.
+	 */
+	const runSegmentsWith =
+		(tables: HashMap.HashMap<string, TableModel>, sql: SqlClient.SqlClient) =>
+		(
+			segments: ReadonlyArray<Segment>,
+			around: {
+				readonly before?: ReadonlyArray<Statement.Statement<unknown>>
+				readonly after?: ReadonlyArray<Statement.Statement<unknown>>
+			} = {}
+		): Effect.Effect<
+			{ readonly results: ReadonlyArray<StatementResult>; readonly after: BatchRows },
+			unknown,
+			SqlClient.SqlClient
+		> =>
+			Effect.gen(function* () {
+				const options = {
+					projector: projectorId,
+					...(spec.carrier === undefined ? {} : { carrier: spec.carrier }),
+				}
+				const results: Array<StatementResult> = []
+				let queued: Array<Rendered> = []
+				let before = around.before ?? []
+				/** Sends what is queued, `before` if not yet sent, and `after`, as one batch. */
+				const send = (after: ReadonlyArray<Statement.Statement<unknown>>) =>
+					Effect.map(executeBatch(queued, { projector: projectorId, before, after }), (sent) => {
+						queued = []
+						before = []
+						results.push(...sent.results)
+						return sent.after
+					})
+				const run = (segment: Segment): Effect.Effect<void, unknown, SqlClient.SqlClient> =>
+					pipe(
+						Match.value(segment),
+						Match.tagsExhaustive({
+							Data: (data) =>
+								Effect.gen(function* () {
+									queued.push(...(yield* Effect.fromResult(render(tables, data.tables, options))))
+									if (Chunk.isEmpty(data.restates)) return
+									yield* send([])
+									const restated = yield* Effect.forEach(data.restates, (r) => r.run({ sql }))
+									yield* Effect.forEach(combine(Arr.flatten(restated)), run, { discard: true })
+								}),
+							Raw: (raw) => Effect.andThen(send([]), raw.raw.sql),
+						})
+					)
+				yield* Effect.forEach(segments, run, { discard: true })
+				const after = yield* send(around.after ?? [])
+				return { results, after }
 			})
-		const emitSegment = (
-			segment: Segment
-		): Effect.Effect<ReadonlyArray<StatementResult>, unknown, SqlClient.SqlClient> =>
-			pipe(
-				Match.value(segment),
-				Match.tagsExhaustive({
-					Data: (data) =>
-						Effect.gen(function* () {
-							const first = yield* emitData(data.tables)
-							const restated = yield* Effect.forEach(data.restates, (r) => r.run({ sql }))
-							const second = yield* Effect.forEach(combine(Arr.flatten(restated)), emitSegment)
-							return [...first, ...Arr.flatten(second)]
-						}),
-					Raw: (raw) => Effect.as(raw.raw.sql, Arr.empty<StatementResult>()),
-				})
-			)
-		return emitSegment
-	}
 
 	/** The declared tables by name. */
 	const tablesOf = (declared: ProjectorDeclaration) =>
@@ -559,55 +589,71 @@ export const make = <const Id extends string = string>(
 					{ discard: true }
 				)
 
+			const setSearchPath = sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`
+
 			const inTransaction = <A, E, R>(body: Effect.Effect<A, E, R>) =>
-				sql.withTransaction(
-					sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`.pipe(
-						Effect.andThen(body)
-					)
-				)
+				sql.withTransaction(setSearchPath.pipe(Effect.andThen(body)))
 
 			const lastCommitAt = yield* Ref.make(Option.none<number>())
-			const checkpointWrite = (seq: number) =>
-				Effect.andThen(
-					Option.match(measure, {
-						onNone: () =>
-							advanceCheckpoint({
-								schema,
-								projectorId,
-								leaseKey,
-								epoch: claim.epoch,
-								sequenceNumber: seq,
-							}),
-						onSome: (m) =>
-							Effect.flatMap(m.pendingAfter(seq), (oldest) =>
-								advanceCheckpointMeasured({
-									schema,
-									projectorId,
-									leaseKey,
-									epoch: claim.epoch,
-									sequenceNumber: seq,
+			/**
+			 * The checkpoint write and the notify, as statements to send in one
+			 * batch, and what their rows say: a newer epoch's row fails with
+			 * `ProjectorLeaseLostError`, which rolls the transaction back.
+			 */
+			const checkpointStatements = (seq: number) => {
+				const advance = { schema, projectorId, leaseKey, epoch: claim.epoch, sequenceNumber: seq }
+				const notify = notifyAdvancedStatement(sql, schema, seq)
+				return Option.match(measure, {
+					onNone: () =>
+						Effect.succeed({
+							statements: [advanceCheckpointStatement(sql, advance), notify],
+							written: (rows: BatchRows) => advanceCheckpointWritten(advance)(rows[0] ?? []),
+						}),
+					onSome: (m) =>
+						Effect.map(m.pendingAfter(seq), (oldest) => ({
+							statements: [
+								advanceCheckpointMeasuredStatement(sql, {
+									...advance,
 									oldestPendingPersistedAtMs: oldest,
-								})
-							).pipe(Effect.flatMap((at) => Ref.set(lastCommitAt, Option.some(at)))),
-					}),
-					notifyAdvanced(schema, seq)
+								}),
+								notify,
+							],
+							written: (rows: BatchRows) =>
+								Effect.flatMap(advanceCheckpointMeasuredWritten(advance)(rows[0] ?? []), (at) =>
+									Ref.set(lastCommitAt, Option.some(at))
+								),
+						})),
+				})
+			}
+
+			/** The checkpoint write and the notify, one round trip, in the caller's transaction. */
+			const checkpointWrite = (seq: number) =>
+				Effect.flatMap(checkpointStatements(seq), (checkpoint) =>
+					Effect.flatMap(sql.batch(checkpoint.statements), checkpoint.written)
 				)
 
+			// The checkpoint's statements name their schema: no search_path to set.
 			const advanceTo = (seq: number) =>
-				inTransaction(checkpointWrite(seq)).pipe(Effect.andThen(advanced(seq)))
+				sql.withTransaction(checkpointWrite(seq)).pipe(Effect.andThen(advanced(seq)))
 
-			const emitSegment = emitSegmentWith(tables, sql)
+			const runSegments = runSegmentsWith(tables, sql)
 
+			/**
+			 * A batch's commit: `SET LOCAL search_path`, its statements, the
+			 * checkpoint write and the notify as one `sql.batch` in the
+			 * transaction (`BEGIN`, the batch, `COMMIT`), unless a restate or a
+			 * raw write splits it.
+			 */
 			const commit = (batch: Batch, lastSeq: number) =>
-				inTransaction(
+				sql.withTransaction(
 					Effect.gen(function* () {
-						const results = yield* Effect.forEach(batch, emitSegment).pipe(
-							Effect.mapError((cause) => new BatchFailed({ cause }))
-						)
-						yield* checkpointWrite(lastSeq).pipe(
-							Effect.catchTag("SqlError", (cause) => Effect.fail(new BatchFailed({ cause })))
-						)
-						return Arr.flatten(results)
+						const checkpoint = yield* checkpointStatements(lastSeq)
+						const sent = yield* runSegments(batch, {
+							before: [setSearchPath],
+							after: checkpoint.statements,
+						}).pipe(Effect.mapError((cause) => new BatchFailed({ cause })))
+						yield* checkpoint.written(sent.after)
+						return sent.results
 					})
 				).pipe(Effect.catchTag("SqlError", (cause) => Effect.fail(new BatchFailed({ cause }))))
 
@@ -1195,9 +1241,7 @@ export const make = <const Id extends string = string>(
 					if (!HandlerFailure.$is("Skip")(kind)) return yield* Effect.failCause(exit.cause)
 					unreadable.push(unreadableOf(events[i]!, kind.reason, cause))
 				}
-				yield* Effect.forEach(combine(intents), emitSegmentWith(tables, sql), {
-					discard: true,
-				})
+				yield* runSegmentsWith(tables, sql)(combine(intents))
 				return { applied: events.length - unreadable.length, skipped: 0, unreadable }
 			}),
 		onUndecodable: (undecodable) =>
