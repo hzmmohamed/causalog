@@ -163,7 +163,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR159 | not started | | |
 | PR160 | not started | | |
 | PR161 | not started | | |
-| PR162 | not started | | |
+| PR162 | merged | [#446](https://github.com/hzmmohamed/causalog/pull/446) (criteria [#444](https://github.com/hzmmohamed/causalog/pull/444)) | factory |
 | PR163 | not started | | |
 | PR164 | not started | | |
 | PR165 | not started | | |
