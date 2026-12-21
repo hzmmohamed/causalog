@@ -116,3 +116,42 @@ describe("#365: agent-facing files and docs", () => {
 		expect(handBrands(files)).toEqual([])
 	})
 })
+
+/** The `Graph` import alias (and its `GraphTest`, `GraphAws`, `GraphCloudflare` kin): a use of it, or its import. */
+const GRAPH_ALIAS = /\bGraph(?:Test|Aws|Cloudflare)?\.[A-Za-z]|import \* as Graph(?:Test|Aws|Cloudflare)?\b/
+
+/** Each line of `files` that uses the `Graph` alias, as `path:line: text`. */
+const graphAliasUses = (files: ReadonlyArray<{ readonly path: string; readonly text: string }>): Array<string> =>
+	files.flatMap(({ path, text }) =>
+		text.split("\n").flatMap((line, i) => (GRAPH_ALIAS.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : []))
+	)
+
+describe("#414: the Graph alias", () => {
+	it.fails("#414: no shipped file or workflow uses the Graph alias", () => {
+		// The matcher reports the planted lines and spares prose and other names, so an empty result below is
+		// neither a matcher that matches nothing nor one so wide that prose fails it.
+		expect(
+			graphAliasUses([
+				{
+					path: "planted.ts",
+					text: "yield* Graph.gate(Company)\nimport * as GraphTest from x\nGraphQL.parse(q)\na Dependency Graph. Then",
+				},
+			])
+		).toEqual(["planted.ts:1: yield* Graph.gate(Company)", "planted.ts:2: import * as GraphTest from x"])
+
+		const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+			.split("\0")
+			.filter((path) => path !== "" && (shipped(path) || /^\.github\/workflows\/[^/]+\.yml$/.test(path)))
+		// The walk reaches the shipped places and the workflows, so an empty result is not an empty walk.
+		for (const prefix of ["packages/causalog/src/", "packages/testing/src/", "packages/create-causalog/files/", "examples/", "docs-site/", ".github/workflows/"]) {
+			expect(tracked.some((path) => path.startsWith(prefix)), prefix).toBe(true)
+		}
+		expect(tracked).toContain(".github/workflows/alchemy-canary.yml")
+
+		const files = tracked.flatMap((path) => {
+			const text = readFileSync(join(root, path), "utf8")
+			return text.includes("\0") ? [] : [{ path, text }]
+		})
+		expect(graphAliasUses(files)).toEqual([])
+	})
+})
