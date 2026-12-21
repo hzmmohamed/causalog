@@ -13,7 +13,8 @@
  * projector fields, storage classes, units and access are later additions.
  *
  * A secret never reaches a deployment (the `Secret` guard): `manifest`
- * refuses a query whose parameters hold an `Access.Secret` or a `Redacted`.
+ * refuses a query whose parameters hold a `Redacted` (or another value marked
+ * a secret).
  *
  * Imported as a namespace: `Deployment.manifest(model, { store })`.
  *
