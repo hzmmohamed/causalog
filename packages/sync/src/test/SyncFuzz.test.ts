@@ -91,6 +91,7 @@ describe("the sync decoders, fuzzed", () => {
 			}
 		})
 
+		// Generated cases can pass vitest's 5 s default on CI's busy runner; 30 s is explicit (#427, #417).
 		it(`${tag}: a malformed request decodes to a typed error, never a throw`, () => {
 			fc.assert(
 				fc.property(fc.oneof(fc.constantFrom(...samples).chain((x) => mutation(x.request)), fc.anything()), (input) =>
@@ -98,7 +99,7 @@ describe("the sync decoders, fuzzed", () => {
 				),
 				{ numRuns: 300 }
 			)
-		})
+		}, 30_000)
 
 		it(`${tag}: a malformed response decodes to a typed error, never a throw`, () => {
 			fc.assert(
@@ -107,6 +108,6 @@ describe("the sync decoders, fuzzed", () => {
 				),
 				{ numRuns: 300 }
 			)
-		})
+		}, 30_000)
 	}
 })

@@ -137,6 +137,7 @@ const show = (t: Triple<unknown>, s: ReturnType<typeof stateOf>) => JSON.stringi
 describe("reducers: the laws of each triple (§3.1)", () => {
 	for (const [name, fold] of reducers) {
 		const triple = tripleOf(fold as never)!
+		// Generated cases can pass vitest's 5 s default on CI's busy runner; 30 s is explicit (#427, #417).
 		it(`${name}: add commutes, combine is associative and commutative and agrees with add${triple?.semilattice ? ", and is idempotent" : ""}`, () => {
 			expect(triple).toBeDefined()
 			fc.assert(
@@ -175,7 +176,7 @@ describe("reducers: the laws of each triple (§3.1)", () => {
 				}),
 				{ numRuns: 300, seed: 20261213 }
 			)
-		})
+		}, 30_000)
 	}
 })
 
