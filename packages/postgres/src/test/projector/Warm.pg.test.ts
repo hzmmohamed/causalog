@@ -7,7 +7,7 @@
  *   emitted in any arrival order (children before parents, refunds dated
  *   before their sales) and any batching, some events delivered twice, give
  *   tables whose answer equals the reference engine's and `ModelTable`'s.
- * - End to end, on a Postgres event store in a throwaway database: the warm
+ * - End to end, on a Postgres event store in the file's own database: the warm
  *   projector run by the projector runtime (small batches, caught up between
  *   chains), and `Queries.run` answering from the warm tables (`WarmFolds`),
  *   by SQL (`ReducerSql`), by the reference engine and through a fold cache,
@@ -16,8 +16,7 @@
  * - A changed spec is a new table, replayed from the start; a frontier the
  *   warm table is not at falls back.
  */
-import { randomBytes } from "node:crypto"
-import { afterAll, beforeAll, expect, it } from "@effect/vitest"
+import { expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
 import { Effect, HashMap, Layer, Option } from "effect"
 import * as fc from "fast-check"
@@ -128,17 +127,7 @@ describePg("reducers kept warm: the tables, in any arrival order (QL03b)", () =>
 // End to end: a Postgres store, the runtime, and Queries.run
 // ============================================================================
 
-const database = `zz_warm_${randomBytes(4).toString("hex")}`
-
-const admin = (statement: string) =>
-	Effect.runPromise(
-		Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(statement)).pipe(
-			Effect.provide(pgLayer({ maxConnections: 1, applicationName: "warm-it:admin" })),
-			Effect.asVoid
-		)
-	)
-
-const connection = pgLayer({ database, maxConnections: 8, applicationName: "warm-it" })
+const connection = pgLayer({ maxConnections: 8, applicationName: "warm-it" })
 
 /** The parameter values a query is asked at: every event of the parameter's tag (and none). */
 const paramValues = (
@@ -251,8 +240,6 @@ const endToEnd = (
 	}).pipe(Effect.scoped)
 
 describePg("reducers kept warm: end to end on a Postgres store (QL03b)", () => {
-	beforeAll(() => admin(`CREATE DATABASE ${database}`), 120_000)
-	afterAll(() => admin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`), 120_000)
 
 	it.effect(
 		"the fixture's reducer queries: warm, SQL, reference and fold cache answer alike",

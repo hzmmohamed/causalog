@@ -1,9 +1,8 @@
 /** @effect-diagnostics missingEffectContext:skip-file */
 /**
  * The shared feed against Postgres (shared feed plan §4.4, §6, T3/T4/T6).
- * Runs with `GES_PG_URL` set, in a THROWAWAY database (`zz_feed_it_<random>`)
- * created on the dev server for the file and dropped after it, so nothing
- * touches the dev store's events.
+ * Runs with `GES_PG_URL` set, in the file's own throwaway database
+ * (`fileDatabase`, postgresFixtures.ts), so nothing touches the dev store's events.
  *
  * - ordering, and a late join under concurrent appends: a projector starting
  *   at 0 catches up from the database and switches to the window while writers
@@ -18,9 +17,8 @@
  */
 import { sequenceOf } from "../../../../causalog/src/Position.js"
 import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
-import { randomBytes } from "node:crypto"
 import { SqlClient } from "effect/sql"
-import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "@effect/vitest"
 import {
 	DateTime,
 	Deferred,
@@ -40,7 +38,7 @@ import * as Arr from "effect/Array"
 
 import type { Scope } from "effect"
 
-import { describePg, pgLayer } from "../postgresFixtures.js"
+import { describePg, fileDatabase, pgLayer } from "../postgresFixtures.js"
 import { DraftEventChain } from "../../../../causalog/src/DraftEventChain.js"
 import { hashEvent } from "../../../../causalog/src/EventHash.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
@@ -61,18 +59,10 @@ import * as Runtime from "../../../../causalog/src/projector/Runtime.js"
 import type { HandlerSpec } from "../../../../causalog/src/projector/Runtime.js"
 
 
-const database = `zz_feed_it_${randomBytes(4).toString("hex")}`
+const database = fileDatabase
 
 const connection = (db: string | undefined, app: string, maxConnections = 20) =>
 	pgLayer({ database: db, maxConnections, applicationName: app })
-
-const admin = (statement: string) =>
-	Effect.runPromise(
-		Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(statement)).pipe(
-			Effect.provide(connection(undefined, "feed-it:admin", 1)),
-			Effect.asVoid
-		)
-	)
 
 // ============================================================================
 // Registry and writers
@@ -302,8 +292,6 @@ const runForked = <A, E>(
 // ============================================================================
 
 describePg("shared feed: Postgres", () => {
-	beforeAll(() => admin(`CREATE DATABASE ${database}`), 30_000)
-	afterAll(() => admin(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`), 30_000)
 
 	it.live(
 		"late join under concurrent appends: database catch-up, then the window; exactly once, in order",
