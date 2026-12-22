@@ -142,11 +142,18 @@ const recorder = (listed: ReadonlyArray<Recorded>) => {
 	return { given, recorded }
 }
 
-/** A device on the published `fp` writing `X` at revision 2, and one on a fingerprint no build has. */
+/**
+ * A device on the published `fp` writing `X` at revision 2, one on the published `fp-current` writing `X` at the
+ * revision the registry reads, and one on a fingerprint no build has.
+ */
 const stranding: ReadonlyArray<Recorded> = [
 	{ fingerprint: "fp", revisions: { X: 2 } },
+	{ fingerprint: "fp-current", revisions: { X: 1 } },
 	{ fingerprint: "fp-unpublished", revisions: { X: 5 } },
 ]
+
+/** The fingerprints of the published builds. */
+const published = ["fp", "fp-current"]
 
 describe("Deployment's gate (#434)", () => {
 	it.fails("#434: the manifest carries the registry description", () => {
@@ -226,7 +233,7 @@ describe("Deployment's gate (#434)", () => {
 				[undefined, 30],
 			] as const) {
 				const { given, recorded } = recorder(stranding)
-				const devices = { recorded, published: ["fp"], ...(seen === undefined ? {} : { seen }) }
+				const devices = { recorded, published, ...(seen === undefined ? {} : { seen }) }
 
 				// @ts-expect-error #434: not built yet
 				const found = yield* inFiles(files, Deployment.check(model, { devices }))
@@ -310,7 +317,7 @@ describe("Deployment's gate (#434)", () => {
 			const { recorded } = recorder(stranding)
 			const stranded = yield* Effect.flip(
 				// @ts-expect-error #434: not built yet
-				inFiles(files, Deployment.gate(bare("Devices", xAtRevision1), { devices: { recorded, published: ["fp"] } }))
+				inFiles(files, Deployment.gate(bare("Devices", xAtRevision1), { devices: { recorded, published } }))
 			)
 			// @ts-expect-error #434: not built yet
 			expect(stranded).toBeInstanceOf(Deployment.GateFailed)
