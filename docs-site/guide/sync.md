@@ -74,17 +74,17 @@ const deviceWith = (bearer: string) =>
 		state: Sync.stateInBacking(streamStateBacking(backing)),
 	}).pipe(Layer.provideMerge(Kv.layer(registry, { store: backing })))
 
-/** Pushes what the device holds, then pulls its selections: whether every pending event was acknowledged. */
+/** Pushes what the device holds, then pulls its selections: whether both ran to their end. */
 export const drainAll = (): Promise<boolean> =>
 	Effect.runPromise(
 		Sync.drain({ within: "25 seconds" }).pipe(Effect.provide(deviceWith("phone-token")), Effect.provide(hub))
-	).then((report) => report.pushed.stoppedBy === "DONE")
+	).then((report) => report.pushed.stoppedBy === "DONE" && report.pulled.stoppedBy === "DONE")
 
 /** How many scans at "cairo" a drain pulled into the device. */
 export const pullScans = (): Promise<number> =>
 	Effect.runPromise(
 		Sync.drain({ within: "25 seconds" }).pipe(Effect.provide(deviceWith("phone-token")), Effect.provide(hub))
-	).then((report) => report.pulled.reduce((n, run) => n + run.fetched, 0))
+	).then((report) => report.pulled.runs.reduce((n, run) => n + run.fetched, 0))
 
 /** Whether the hub takes the device's token: a refused one is the device's to act on (sign in again), not an outage. */
 export const signedIn = (bearer: string): Promise<boolean> =>
@@ -133,10 +133,14 @@ export const reached = (): Promise<boolean> =>
   `Sync.stateInBacking(streamStateBacking(backing))` beside the device's events (`streamStateBacking` is a root
   export of `@causalog/kv`), so a restart while offline still serves what converged before.
 - **`Sync.drain({ within })`** opens a session (the handshake), pushes what is pending, then pulls each selection,
-  and stops at its window: the window is checked before each push cycle and each selection, so a drain overruns
-  it by at most one call. It fails only with what the device has to act on: `SyncAuthDenied` (sign in again),
-  `ProtocolTooOld` or `ProtocolTooNew` (update). A hub that does not answer and a store that fails end the drain
-  early, and `Sync.health` reports them: `lastContactAt` and `failingSince` are `Option<DateTime.Utc>`, and
+  and stops at its window. The push checks the window before each cycle, so it overruns it by at most one cycle
+  (one submit, in as many calls as the hub's byte cap needs). A selection still running when the window closes is
+  stopped there, between two of its calls; it keeps what it moved, and the next drain resumes it. The report says
+  why each half stopped (`report.pushed.stoppedBy`, `report.pulled.stoppedBy`: `DONE`, `UNREACHABLE`,
+  `STORAGE_FAILED`, `DEADLINE`, …). The drain fails only with what the device has to act on: `SyncAuthDenied`
+  (sign in again), `ProtocolTooOld` or `ProtocolTooNew` (update), and `ReplicationIntegrityError` or
+  `ReplicationUnsupported` (the hub served events that break their own ids, or that the device's store cannot
+  hold). A hub that does not answer and a store that fails end the drain early, and `Sync.health` reports them: `lastContactAt` and `failingSince` are `Option<DateTime.Utc>`, and
   `failureKind` is `"Unreachable"` or `"Storage"`. The parts stay for a device that needs them apart:
   `SyncHub.layerRpc(client, { origin })`, `SyncClient.drainPending`, and `SyncClient.SyncWorkerLive(config)`, the
   same push as a background worker, which backs off while the hub is unreachable and handshakes again after each

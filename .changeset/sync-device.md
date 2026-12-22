@@ -19,7 +19,7 @@ const health = yield* Sync.health
 
 - `Sync.rpc(makeClient, { bearer })` takes the Effect that makes the RPC client (`RpcTest.makeClient(SyncRpc.EventSyncRpcs)` in a test) and makes it with the device's bearer and protocol middlewares, so a hub's layer no longer carries them.
 - `push.holdBack` is `PushSchedulerConfig.deadline`, renamed: events younger than it leave only through a selector.
-- `Sync.drain({ within })` replaces `drainPending({ deadline })` for a device: it opens a session, pushes, then pulls, and stops at its window. It fails with `SyncAuthDenied`, `ProtocolTooOld` or `ProtocolTooNew`; an unreachable hub or a failing store ends it early and shows in `Sync.health`.
+- `Sync.drain({ within })` replaces `drainPending({ deadline })` for a device: it opens a session, pushes, then pulls, and stops at its window (the push after at most one cycle, a selection between two of its calls, resumed by the next drain). Its report says why each half stopped (`pushed.stoppedBy`, `pulled.stoppedBy`). It fails with `SyncAuthDenied`, `ProtocolTooOld`, `ProtocolTooNew`, `ReplicationIntegrityError` or `ReplicationUnsupported`; an unreachable hub or a failing store ends it early and shows in `Sync.health`.
 - **Breaking:** `SyncClient.SyncHealth`, which the worker's `health` ref and `Sync.health` share, gives `lastContactAt` and `failingSince` as `Option<DateTime.Utc>` (was epoch ms or `null`), `lastFailure` as `Option<string>`, and `failureKind` as `"Unreachable" | "Storage" | undefined` (was `null` while healthy).
 
 The parts (`SyncClient`, `PushScheduler`, `Replicator`, `StreamState`, `SyncHub`) keep their names.
