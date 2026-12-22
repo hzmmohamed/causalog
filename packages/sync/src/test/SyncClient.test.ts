@@ -14,7 +14,7 @@
  */
 import { describe, expect, it } from "@effect/vitest"
 import { Actor } from "causalog"
-import { Duration, Effect, Layer, Option, Ref, Schema as S, SubscriptionRef } from "effect"
+import { DateTime, Duration, Effect, Layer, Option, Ref, Schema as S, SubscriptionRef } from "effect"
 import { TestClock } from "effect/testing"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
@@ -345,7 +345,9 @@ describe("SyncWorkerLive", () => {
 			)
 			yield* settle
 			const health = yield* SubscriptionRef.get((yield* Effect.provide(SyncWorker, context)).health)
-			expect(health).toMatchObject({ failureKind: "Storage", lastFailure: "disk I/O error", failingSince: 0 })
+			expect(health.failureKind).toBe("Storage")
+			expect(health.lastFailure).toEqual(Option.some("disk I/O error"))
+			expect(Option.map(health.failingSince, DateTime.toEpochMillis)).toEqual(Option.some(0))
 		}).pipe(Effect.scoped)
 	)
 
@@ -357,8 +359,10 @@ describe("SyncWorkerLive", () => {
 			yield* TestClock.adjust(Duration.seconds(5))
 			yield* settle
 			const health = yield* SubscriptionRef.get((yield* SyncWorker).health)
-			expect(health).toMatchObject({ failureKind: null, failingSince: null, lastFailure: null })
-			expect(health.lastContactAt).not.toBeNull()
+			expect(health.failureKind).toBeUndefined()
+			expect(Option.isNone(health.failingSince)).toBe(true)
+			expect(Option.isNone(health.lastFailure)).toBe(true)
+			expect(Option.isSome(health.lastContactAt)).toBe(true)
 			expect(yield* pendingEvents).toHaveLength(0)
 		}).pipe(Effect.provide(worker(realHub)))
 	)

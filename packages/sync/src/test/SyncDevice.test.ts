@@ -187,19 +187,15 @@ const settle = Effect.gen(function* () {
 const T = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-22T12:00:00Z"))
 
 describe("Sync.device (#432)", () => {
-	it.effect.fails("#432: Sync.device pushes what the device holds, with its origin given once", () =>
+	it.effect("#432: Sync.device pushes what the device holds, with its origin given once", () =>
 		Effect.gen(function* () {
 			const hub = yield* startHub
 
-			// @ts-expect-error #432: not built yet
 			const phoneHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-			// @ts-expect-error #432: not built yet
 			const phoneState = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: phoneHub, push: { selectors: [] }, pull: [], state: phoneState })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
-				// @ts-expect-error #432: not built yet
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
@@ -207,15 +203,11 @@ describe("Sync.device (#432)", () => {
 			// Its pushes were acknowledged to "phone-17": the 3 events, the first the hub held.
 			expect(yield* acknowledgedTo(hub, "phone-17")).toBe(3)
 
-			// @ts-expect-error #432: not built yet
 			const tabletHub = Device.Sync.rpc(clientOf(hub), { bearer: "tablet-token" })
-			// @ts-expect-error #432: not built yet
 			const tabletState = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const tablet = Device.Sync.device(registry, { origin: "tablet-2", hub: tabletHub, push: { selectors: [] }, pull: [], state: tabletState })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
-				// @ts-expect-error #432: not built yet
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
@@ -225,24 +217,19 @@ describe("Sync.device (#432)", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#432: Sync.drain stops at its window", () =>
+	it.effect("#432: Sync.drain stops at its window", () =>
 		Effect.gen(function* () {
 			// C1's device.
 			const hub = yield* startHub
-			// @ts-expect-error #432: not built yet
 			const phoneHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-			// @ts-expect-error #432: not built yet
 			const phoneState = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: phoneHub, push: { selectors: [] }, pull: [], state: phoneState })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
-				// @ts-expect-error #432: not built yet
 				yield* Device.Sync.drain({ within: "0 millis" })
 				expect(yield* pendingIds).toEqual([...ids].sort())
 				expect(yield* hubHolds(hub, ids)).toEqual([false, false, false])
 
-				// @ts-expect-error #432: not built yet
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
@@ -267,11 +254,8 @@ describe("Sync.device (#432)", () => {
 							),
 					}) as typeof client
 			)
-			// @ts-expect-error #432: not built yet
 			const toSlowHub = Device.Sync.rpc(slowClient, { bearer: "phone-token" })
-			// @ts-expect-error #432: not built yet
 			const slowState = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const slow = Device.Sync.device(registry, { origin: "phone-17", hub: toSlowHub, push: { selectors: [] }, pull: [], state: slowState })
 			// 250 events are more than two batches only while a batch is at most 125 chains: the
 			// device's default batch (Sync.device takes no batch option). A larger default fails here.
@@ -281,7 +265,6 @@ describe("Sync.device (#432)", () => {
 			).toBeLessThanOrEqual(125)
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(250)
-				// @ts-expect-error #432: not built yet
 				const drain = yield* Effect.forkChild(Device.Sync.drain({ within: "1 minute" }))
 				yield* settle
 				for (let s = 0; s < 12; s++) {
@@ -309,25 +292,20 @@ describe("Sync.device (#432)", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#432: Sync.health reports its times as Option<DateTime.Utc>", () =>
+	it.effect("#432: Sync.health reports its times as Option<DateTime.Utc>", () =>
 		Effect.gen(function* () {
 			const hub = yield* startHub
 			const http = yield* servedOverHttp(hub)
 			yield* TestClock.setTime(T)
 
-			// @ts-expect-error #432: not built yet
 			const toHub = Device.Sync.rpc(httpClientOf(http.fetch), { bearer: "phone-token" })
-			// @ts-expect-error #432: not built yet
 			const state = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [], state })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
-				// @ts-expect-error #432: not built yet
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
 
-				// @ts-expect-error #432: not built yet
 				const healthy = yield* Device.Sync.health
 				expect(Option.isSome(healthy.lastContactAt)).toBe(true)
 				const contact = Option.getOrThrow<DateTime.DateTime>(healthy.lastContactAt)
@@ -340,10 +318,8 @@ describe("Sync.device (#432)", () => {
 				yield* TestClock.setTime(T2)
 				yield* http.setDown(true)
 				yield* scans(1)
-				// @ts-expect-error #432: not built yet
 				yield* Effect.exit(Device.Sync.drain({ within: "10 seconds" }))
 
-				// @ts-expect-error #432: not built yet
 				const failing = yield* Device.Sync.health
 				expect(Option.isSome(failing.failingSince)).toBe(true)
 				const since = Option.getOrThrow<DateTime.DateTime>(failing.failingSince)
@@ -354,7 +330,7 @@ describe("Sync.device (#432)", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#432: a device pulls its selections into the state it is given", () =>
+	it.effect("#432: a device pulls its selections into the state it is given", () =>
 		Effect.gen(function* () {
 			/** C4's run, on a fresh hub and device, its state in the device's backing or in memory. */
 			const pullsInto = (kept: "inBacking" | "inMemory") =>
@@ -362,21 +338,15 @@ describe("Sync.device (#432)", () => {
 					const hub = yield* startHub
 					yield* onHub(hub, Effect.andThen(scans(4, "cairo"), scans(2, "giza")))
 					const backing = ListenableKeyValueStore.memory()
-					// @ts-expect-error #432: not built yet
 					const toHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-					// @ts-expect-error #432: not built yet
 					const state = kept === "inBacking" ? Device.Sync.stateInBacking(streamStateBacking(backing)) : Device.Sync.stateInMemory
-					// @ts-expect-error #432: not built yet
 					const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [scansAt({ hub: "cairo" })], state })
 					yield* Effect.gen(function* () {
-						// @ts-expect-error #432: not built yet
 						yield* Device.Sync.drain({ within: "10 seconds" })
 						expect(yield* scanCount("cairo")).toBe(4)
-						// @ts-expect-error #432: not built yet
 						yield* Device.Sync.drain({ within: "10 seconds" })
 						expect(yield* scanCount("cairo")).toBe(4)
 						yield* onHub(hub, scans(3, "cairo"))
-						// @ts-expect-error #432: not built yet
 						yield* Device.Sync.drain({ within: "10 seconds" })
 						expect(yield* scanCount("cairo")).toBe(7)
 						// The selection only: nothing scanned at "giza".
@@ -391,20 +361,16 @@ describe("Sync.device (#432)", () => {
 		})
 	)
 
-	it.effect.fails("#432: Sync.http reaches a hub served over HTTP", () =>
+	it.effect("#432: Sync.http reaches a hub served over HTTP", () =>
 		Effect.gen(function* () {
 			const hub = yield* startHub
 			const http = yield* servedOverHttp(hub)
 
-			// @ts-expect-error #432: not built yet
 			const toHub = Device.Sync.http("http://hub.test/rpc", { bearer: "phone-token" })
-			// @ts-expect-error #432: not built yet
 			const state = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [], state })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
-				// @ts-expect-error #432: not built yet
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
@@ -414,16 +380,12 @@ describe("Sync.device (#432)", () => {
 				)
 			)
 
-			// @ts-expect-error #432: not built yet
 			const toHubRefused = Device.Sync.http("http://hub.test/rpc", { bearer: "wrong" })
-			// @ts-expect-error #432: not built yet
 			const refusedState = Device.Sync.stateInMemory
-			// @ts-expect-error #432: not built yet
 			const refused = Device.Sync.device(registry, { origin: "phone-17", hub: toHubRefused, push: { selectors: [] }, pull: [], state: refusedState })
 			const exit = yield* Effect.exit(
 				Effect.gen(function* () {
 					yield* scans(3)
-					// @ts-expect-error #432: not built yet
 					return yield* Device.Sync.drain({ within: "10 seconds" })
 				}).pipe(
 					Effect.provide(
@@ -436,17 +398,14 @@ describe("Sync.device (#432)", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#432: push.holdBack keeps recent events back", () =>
+	it.effect("#432: push.holdBack keeps recent events back", () =>
 		Effect.gen(function* () {
 			/** Two events, 3 hours and 10 minutes before T, then a drain at T holding back `holdBack`. */
 			const pushedAtT = (holdBack: "2 hours" | undefined) =>
 				Effect.gen(function* () {
 					const hub = yield* startHub
-					// @ts-expect-error #432: not built yet
 					const toHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-					// @ts-expect-error #432: not built yet
 					const state = Device.Sync.stateInMemory
-					// @ts-expect-error #432: not built yet
 					const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: holdBack === undefined ? { selectors: [] } : { selectors: [], holdBack }, pull: [], state })
 					return yield* Effect.gen(function* () {
 						yield* TestClock.setTime(T - Duration.toMillis(Duration.hours(3)))
@@ -454,7 +413,6 @@ describe("Sync.device (#432)", () => {
 						yield* TestClock.setTime(T - Duration.toMillis(Duration.minutes(10)))
 						const recent = yield* scan("cairo")
 						yield* TestClock.setTime(T)
-						// @ts-expect-error #432: not built yet
 						yield* Device.Sync.drain({ within: "10 seconds" })
 						return {
 							pending: yield* pendingIds,
@@ -473,5 +431,53 @@ describe("Sync.device (#432)", () => {
 			expect(all.pending).toEqual([])
 			expect(all.onHub).toEqual([true, true])
 		})
+	)
+})
+
+describe("Sync.drain's order (G5b-1)", () => {
+	it.effect("pushes what the device holds before it pulls its selections", () =>
+		Effect.gen(function* () {
+			const hub = yield* startHub
+			yield* onHub(hub, scans(4, "cairo"))
+
+			// The calls the device makes, in order: a push is a SubmitBatch, a pull a FetchByFilter.
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const logged = Effect.map(
+				clientOf(hub),
+				(client) =>
+					({
+						...client,
+						SubmitBatch: (...args: Parameters<typeof client.SubmitBatch>) =>
+							Ref.update(calls, (sent) => [...sent, "SubmitBatch"]).pipe(Effect.andThen(client.SubmitBatch(...args))),
+						FetchByFilter: (...args: Parameters<typeof client.FetchByFilter>) =>
+							Ref.update(calls, (sent) => [...sent, "FetchByFilter"]).pipe(
+								Effect.andThen(client.FetchByFilter(...args))
+							),
+					}) as typeof client
+			)
+			const phone = Device.Sync.device(registry, {
+				origin: "phone-17",
+				hub: Device.Sync.rpc(logged, { bearer: "phone-token" }),
+				push: { selectors: [] },
+				pull: [scansAt({ hub: "cairo" })],
+				state: Device.Sync.stateInMemory,
+			})
+			yield* Effect.gen(function* () {
+				// The device holds 2 pending events its own selection matches.
+				const ids = yield* scans(2, "cairo")
+				const report = yield* Device.Sync.drain({ within: "10 seconds" })
+				expect(report.pushed.acked).toBe(2)
+				expect(report.pulled).toHaveLength(1)
+				expect(yield* pendingIds).toEqual([])
+				expect(yield* hubHolds(hub, ids)).toEqual([true, true])
+				expect(yield* scanCount("cairo")).toBe(6)
+			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+
+			const sent = yield* Ref.get(calls)
+			expect(sent).toContain("SubmitBatch")
+			expect(sent).toContain("FetchByFilter")
+			// Every push reached the hub before the first pull.
+			expect(sent.lastIndexOf("SubmitBatch")).toBeLessThan(sent.indexOf("FetchByFilter"))
+		}).pipe(Effect.scoped)
 	)
 })
