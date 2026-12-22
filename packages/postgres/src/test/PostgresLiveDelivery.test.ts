@@ -234,7 +234,7 @@ describePg("Postgres store: live delivery", () => {
 		return name
 	}).pipe(Effect.provide(TestSqlLayer))
 
-	it.fails(
+	it(
 		"#430: a store on { url, database } listens on the database it queries",
 		() =>
 			Effect.runPromise(

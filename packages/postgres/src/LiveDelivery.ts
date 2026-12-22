@@ -380,6 +380,34 @@ export class ListenConnectionError extends Data.TaggedError("ListenConnectionErr
 	readonly cause?: unknown
 }> {}
 
+/** The URL parameters `pg` reads for TLS, each of which replaces an explicit `ssl`. */
+const urlSslParams = ["ssl", "sslmode", "sslcert", "sslkey", "sslrootcert"] as const
+
+/**
+ * The connection URL for `pg`, with each explicit option written into it.
+ * `pg` lets a connection string's values replace the explicit ones, while the
+ * PgClient lets the explicit ones win; written into the URL, in the places
+ * `pg` reads first, they win here too, so LISTEN reaches the database (and
+ * server, and role) the store queries.
+ */
+const listenUrl = (
+	raw: string,
+	config: PgClient.PgClientConfig,
+	password: string | undefined
+): string => {
+	const url = new URL(raw)
+	// `pg` reads the database from the path only; the PgClient also reads `dbname`.
+	const database = config.database ?? url.searchParams.get("dbname") ?? undefined
+	if (database !== undefined) url.pathname = `/${database}`
+	// For these, `pg` reads a query parameter ahead of the URL's authority.
+	if (config.host !== undefined) url.searchParams.set("host", config.host)
+	if (config.port !== undefined) url.searchParams.set("port", String(config.port))
+	if (config.username !== undefined) url.searchParams.set("user", config.username)
+	if (password !== undefined) url.searchParams.set("password", password)
+	if (config.ssl !== undefined) for (const key of urlSslParams) url.searchParams.delete(key)
+	return url.href
+}
+
 /**
  * A dedicated LISTEN connection, built from the PgClient's own config. It is
  * owned here (not via `PgClient.listen`) so that a broken socket surfaces as
@@ -397,7 +425,9 @@ const clientConfig = (
 				? Redacted.value(config.password)
 				: undefined
 		return {
-			connectionString: config.url ? Redacted.value(config.url) : undefined,
+			connectionString: config.url
+				? listenUrl(Redacted.value(config.url), config, password)
+				: undefined,
 			user: config.username,
 			host: config.host,
 			database: config.database,
