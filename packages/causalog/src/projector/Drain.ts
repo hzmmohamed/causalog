@@ -476,6 +476,10 @@ export const describeUnit = (outcome: UnitDrain): string =>
  * interrupted (a step in flight rolls back: its transaction never commits)
  * and the run fails with {@link UnitIncomplete}. So a failure is the
  * process's at once, not after the other units' hours.
+ *
+ * Its `budget` is required: it never reads {@link Budget} from context, as
+ * {@link run} does without one. The owner's run is a deploy step that sizes
+ * its own time, not an invocation of a host with a timeout.
  */
 export const runAll = (
 	options: Omit<DrainOptions, "owner" | "budget"> & { readonly budget: Duration.Duration }

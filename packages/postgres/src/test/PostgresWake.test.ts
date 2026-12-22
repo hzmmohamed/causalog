@@ -183,4 +183,31 @@ describePg("Postgres store: the Wake port (#207)", () => {
 			}),
 		30_000
 	)
+
+	it.live(
+		"an onAppended that throws when called does not roll the append back",
+		() =>
+			Effect.gen(function* () {
+				const chain = [
+					["Note", 1],
+					["Scan", 2],
+				] as const
+				let calls = 0
+				// Not an Effect that fails: the hook itself throws, before it returns one.
+				const throwing = (_signal: Store.Wake.Signal): Effect.Effect<void> => {
+					calls++
+					throw new Error("the hook throws")
+				}
+				const outcome = yield* Effect.gen(function* () {
+					const exit = yield* Effect.exit(appendChain(chain))
+					return { exit: exit._tag, held: (yield* held("wake_throws_events")).events }
+				}).pipe(
+					Effect.provide(storeLayer("wake_throws_events", { live: false, migrate: true, onAppended: throwing }))
+				)
+				expect(outcome).toEqual({ exit: "Success", held: chain })
+				// It was called, after the commit.
+				expect(calls).toBe(1)
+			}),
+		30_000
+	)
 })

@@ -27,14 +27,21 @@ import { Context, Duration, Effect, Layer, Schema as S, Sink, Stream } from "eff
 
 import { Position } from "./Position.js"
 
-const Signal = S.Struct({
-	/** The append's last position. */
+const SignalSchema = S.Struct({
+	/**
+	 * The append's last position, as `sequencePosition(n)` makes it: it names
+	 * no store instance, so a reader cannot tell two stores' signals apart.
+	 * Give each store its own `Wake` (its own sinks or queues).
+	 */
 	position: Position,
 	/** The tags the append stored. */
 	tags: S.Array(S.String),
 })
 
-const encodeMessage = S.encodeUnknownEffect(S.fromJsonString(Signal))
+// Typed by the published `Wake.Signal`, so the interface and the schema cannot drift apart.
+const encodeMessage: (signal: Wake.Signal) => Effect.Effect<string, S.SchemaError> = S.encodeEffect(
+	S.fromJsonString(SignalSchema)
+)
 
 /** Sends one message to a sink; never fails, a failure or a defect is logged. */
 const send = <E, R>(sink: Sink.Sink<unknown, string, unknown, E, R>, signal: Wake.Signal, to: "near" | "now") =>
@@ -57,7 +64,7 @@ export class Wake extends Context.Service<
 	}
 >()("causalog/Wake") {
 	/** An append's signal: its last position and the tags it stored. A message is its JSON. */
-	static readonly Signal = Signal
+	static readonly Signal = SignalSchema
 
 	/**
 	 * A wake over two sinks of messages: `near` for NEAR signals (a leading
@@ -74,7 +81,11 @@ export class Wake extends Context.Service<
 	}): { readonly notify: (signal: Wake.Signal) => Effect.Effect<void, never, R1 | R2> } {
 		const debounce = Duration.fromInputUnsafe(options.debounce)
 		const interactive = new Set(options.interactiveTags)
-		// This instance's NEAR window: open from a leading send until its end; what came inside it, latest first.
+		// This instance's NEAR window: open from a leading send until its end; the latest signal that came inside it.
+		// The window's end, and its trailing send, run on a detached fiber: they outlive the scope of the notify that
+		// opened it (an append's, a request's), and on a function host frozen between invocations the trailing send
+		// waits for the next thaw, or never comes if the instance is dropped. A drain woken later still reads the
+		// store's head, so a lost trailing send delays work until the next wake or sweep; it loses none.
 		let open = false
 		let pending: Wake.Signal | undefined
 		const closeWindow = Effect.sleep(debounce).pipe(
@@ -106,6 +117,12 @@ export class Wake extends Context.Service<
 }
 
 export declare namespace Wake {
-	/** An append's signal: its last position and the tags it stored. */
-	export type Signal = typeof Signal.Type
+	/**
+	 * An append's signal: its last position (with no store instance in it: one
+	 * `Wake` per store) and the tags it stored. `Wake.Signal`'s schema decodes it.
+	 */
+	export interface Signal {
+		readonly position: Position
+		readonly tags: ReadonlyArray<string>
+	}
 }

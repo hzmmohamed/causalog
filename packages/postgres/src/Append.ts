@@ -267,15 +267,12 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			const durationMs = Duration.toMillis(DateTime.distance(startTime, yield* DateTime.now))
 			const convergedCount = ids.length - insertedIds.length
 
-			// After the outermost commit: the append's last position and the tags it stored (L03-1). Whatever the
-			// hook does, the append has committed: a failure or a defect is logged, never the append's.
+			// After the outermost commit: the append's last position and the tags it stored (L03-1). `afterCommit`
+			// logs a callback that fails or dies and runs the rest; `suspend` keeps a hook that throws when called
+			// from throwing here, inside the transaction, where it would roll the append back.
 			if (onAppended !== undefined && insertedIds.length > 0) {
 				const signal = { position: sequencePosition(lastSequenceNumber), tags: insertedTags }
-				yield* sql.afterCommit(
-					Effect.suspend(() => onAppended(signal)).pipe(
-						Effect.catchCause((cause) => Effect.logWarning("onAppended failed", { cause }))
-					)
-				)
+				yield* sql.afterCommit(Effect.suspend(() => onAppended(signal)))
 			}
 
 			yield* Effect.all([
