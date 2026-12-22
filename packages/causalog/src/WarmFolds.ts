@@ -7,8 +7,8 @@
  *
  * The service is the read side only; the tables are written by a projector
  * (`projector/Warm.ts`), whose checkpoint tells whether a table covers a
- * frontier. Not exported by any published entry point: its policies and
- * surface come later.
+ * frontier. Not exported by any published entry point: a host provides it
+ * with `Materialize.layer` (Q07), which keeps the tables its policies ask for.
  *
  * @internal
  * @module
@@ -17,7 +17,7 @@ import { Context } from "effect"
 
 import type { Effect, Option } from "effect"
 import type { Position } from "./Position.js"
-import type { AnyQuery } from "./QueryRegistry.js"
+import type { Query } from "./Query.js"
 import type { PersistedStorageError } from "./StoreErrors.js"
 
 export class WarmFolds extends Context.Service<
@@ -29,7 +29,8 @@ export class WarmFolds extends Context.Service<
 		 * exactly at `frontier` (behind it, or past it).
 		 */
 		readonly read: (
-			query: AnyQuery,
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query (`AnyQuery`, named here without `QueryRegistry`: the root's declarations reach this module)
+			query: Query<string, any, any, any>,
 			params: unknown,
 			frontier: Position
 		) => Effect.Effect<Option.Option<unknown>, PersistedStorageError>

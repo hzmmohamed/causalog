@@ -114,7 +114,7 @@ export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("Que
 	/** The query's name. */
 	query: S.String,
 	/** Its bound: the most events it may fold. */
-	bound: S.Number,
+	bound: S.Int,
 }) {
 	get message() {
 		return `query "${this.query}" would fold more than its bound of ${this.bound} events; give it a materialisation policy or a narrower source`

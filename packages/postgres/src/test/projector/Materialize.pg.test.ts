@@ -110,7 +110,7 @@ const paramsFor = (query: AnyQuery, stores: ReadonlyArray<string>): ReadonlyArra
 		: stores.map((store) => ({ store }))
 
 describePg("#202 materialisation policies on Postgres", () => {
-	it.live.fails(
+	it.live(
 		"#202: an alwaysWarm query answers from its warm table, as the reference",
 		() =>
 			Effect.gen(function* () {
@@ -118,7 +118,6 @@ describePg("#202 materialisation policies on Postgres", () => {
 				const table = "events_materialize_warm"
 				const schema = "zz_projtest_materialize_warm"
 				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table, migrate: true }))
-				// @ts-expect-error #202: not built yet
 				const warmQueries: ReadonlyArray<AnyQuery> = shopQueries.map((q) => Query.make(q.name, { description: q.description, params: q.params, sources: q.sources as never, fold: () => q.fold as never, bound: q.bound!, materialize: Causalog.Materialize.alwaysWarm() }) as unknown as AnyQuery)
 				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: warmQueries })
 				const histories = fc.sample(History.accepted(shop, { maxEvents: 30, maxRootsPerTag: 2, sharing: 0.7 }).arbitrary, {
@@ -133,7 +132,6 @@ describePg("#202 materialisation policies on Postgres", () => {
 					const counts = new Map<string, number>()
 					yield* Effect.scoped(
 						Effect.gen(function* () {
-							// @ts-expect-error #202: not built yet
 							const materialized = Causalog.Materialize.layer(model, { schema })
 							const warm = yield* Layer.build(Layer.provide(counting(counts), materialized)).pipe(Effect.provide(store))
 							const head = yield* headOf(store)
@@ -160,7 +158,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#202: warmOnActivity starts on the first read and stops when idle",
 		() =>
 			Effect.gen(function* () {
@@ -169,7 +167,6 @@ describePg("#202 materialisation policies on Postgres", () => {
 				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table, migrate: true }))
 				yield* scratch(schema)
 				const items = shopQueries.find((q) => q.name === "AllItems")!
-				// @ts-expect-error #202: not built yet
 				const query: AnyQuery = Query.make("AllItems", { description: items.description, params: {}, sources: items.sources as never, fold: () => items.fold as never, materialize: Causalog.Materialize.warmOnActivity({ idle: "300 millis" }) }) as unknown as AnyQuery
 				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query] })
 				/** A store and two of its items: 3 events, one chain. */
@@ -188,7 +185,6 @@ describePg("#202 materialisation policies on Postgres", () => {
 				yield* append("north")
 
 				const counts = new Map<string, number>()
-				// @ts-expect-error #202: not built yet
 				const materialized = Causalog.Materialize.layer(model, { schema })
 				const warm = yield* Layer.build(Layer.provide(counting(counts), materialized)).pipe(Effect.provide(store))
 				const read = Queries.run(query as never, {} as never).pipe(Effect.provide(warm), Effect.provide(store))

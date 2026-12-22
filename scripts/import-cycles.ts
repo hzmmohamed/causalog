@@ -13,7 +13,13 @@
  *     the reverse; the core keeps only the ports the stores implement, `SyncPorts.ts`);
  *   - `index.ts` (the root entry) reaches, through value imports, a module that imports `@effect/sql-pg`,
  *     `pg`, `pgsql-parser`, `effect-wide-event`, `effect/rpc` or `effect-qb` (T43: `import "causalog"`
- *     loads no SQL driver, parser, RPC or wide-event logging; QL06: nor the optional effect-qb);
+ *     loads no SQL driver, parser, RPC or wide-event logging; QL06: nor the optional effect-qb). One edge is
+ *     exempt, by name (`ROOT_LAZY_EDGES`): `Materialize.layer`'s `import("./projector/Warm.js")`, which loads
+ *     the projector runtime when the layer is built (#202, Q07-3). It is exempt only while it is a dynamic
+ *     `import()`, and the check fails if the edge is gone, so the exemption cannot outlive it;
+ *   - the built root entry (`packages/causalog/dist`, so run after `pnpm build`), imported in a fresh Node
+ *     process, loads `pgsql-parser`, `effect-qb` or `effect-wide-event` (#202: what the lazy edge defers is
+ *     really deferred);
  *   - any published entry of the package (its `package.json` `exports`: `memory.ts`, the store kit
  *     `internal/index.ts`) reaches, through value imports, a SQL driver (`@effect/sql-pg`, `pg`,
  *     `@effect/sql-sqlite-node`): the drivers belong to @causalog/postgres and @causalog/sqlite (T44a); or
@@ -21,6 +27,7 @@
  *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency to parse.
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
@@ -28,7 +35,8 @@ import ts from "typescript";
 const root = resolve(import.meta.dirname, "..");
 const posix = (p: string) => p.split(sep).join("/");
 
-type Edge = { to: string; value: boolean };
+/** `lazy`: only through a dynamic `import()`. */
+type Edge = { to: string; value: boolean; lazy: boolean };
 type Graph = Map<string, Edge[]>;
 /** Per module, the packages it imports by value (bare specifiers, subpaths kept). */
 const externals = new Map<string, Set<string>>();
@@ -50,9 +58,9 @@ const resolveImport = (from: string, spec: string): string | undefined => {
 	return undefined;
 };
 
-const importsOf = (file: string): { spec: string; value: boolean }[] => {
+const importsOf = (file: string): { spec: string; value: boolean; lazy?: boolean }[] => {
 	const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, false);
-	const out: { spec: string; value: boolean }[] = [];
+	const out: { spec: string; value: boolean; lazy?: boolean }[] = [];
 	const visit = (node: ts.Node): void => {
 		if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
 			const clause = node.importClause;
@@ -78,7 +86,7 @@ const importsOf = (file: string): { spec: string; value: boolean }[] => {
 			node.arguments[0] &&
 			ts.isStringLiteral(node.arguments[0])
 		) {
-			out.push({ spec: node.arguments[0].text, value: true });
+			out.push({ spec: node.arguments[0].text, value: true, lazy: true });
 		} else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
 			out.push({ spec: node.argument.literal.text, value: false });
 		}
@@ -91,15 +99,19 @@ const importsOf = (file: string): { spec: string; value: boolean }[] => {
 const buildGraph = (srcDir: string): Graph => {
 	const graph: Graph = new Map();
 	for (const file of listSources(srcDir)) {
-		const edges = new Map<string, boolean>();
+		// Per target: whether any import of it is a value, and whether one is a static value import.
+		const edges = new Map<string, { value: boolean; staticValue: boolean }>();
 		const outside = new Set<string>();
-		for (const { spec, value } of importsOf(file)) {
+		for (const { spec, value, lazy = false } of importsOf(file)) {
 			const to = resolveImport(file, spec);
-			if (to && to !== file) edges.set(to, (edges.get(to) ?? false) || value);
-			else if (!to && value && !spec.startsWith(".")) outside.add(spec);
+			if (to && to !== file) {
+				const was = edges.get(to) ?? { value: false, staticValue: false };
+				edges.set(to, { value: was.value || value, staticValue: was.staticValue || (value && !lazy) });
+			} else if (!to && value && !spec.startsWith(".")) outside.add(spec);
 		}
 		externals.set(file, outside);
-		graph.set(file, [...edges].map(([to, value]) => ({ to, value })));
+		// Lazy: every value import of the target here is a dynamic `import()`.
+		graph.set(file, [...edges].map(([to, { value, staticValue }]) => ({ to, value, lazy: value && !staticValue })));
 	}
 	return graph;
 };
@@ -141,8 +153,16 @@ const cycles = (graph: Graph, valueOnly: boolean): string[][] => {
 	return out;
 };
 
-/** Value-import path from `from` to the first module `to` accepts, if any (breadth-first, so the shortest). */
-const valuePath = (graph: Graph, from: string, to: string | ((v: string) => boolean)): string[] | undefined => {
+/**
+ * Value-import path from `from` to the first module `to` accepts, if any (breadth-first, so the shortest), not
+ * following an edge `skip` names.
+ */
+const valuePath = (
+	graph: Graph,
+	from: string,
+	to: string | ((v: string) => boolean),
+	skip: (from: string, edge: Edge) => boolean = () => false
+): string[] | undefined => {
 	const prev = new Map<string, string>([[from, from]]);
 	const queue = [from];
 	const found = typeof to === "string" ? (v: string) => v === to : to;
@@ -154,14 +174,47 @@ const valuePath = (graph: Graph, from: string, to: string | ((v: string) => bool
 			while (w !== from) path.unshift((w = prev.get(w)!));
 			return path;
 		}
-		for (const { to: next, value } of graph.get(v) ?? []) {
-			if (value && !prev.has(next)) {
+		for (const edge of graph.get(v) ?? []) {
+			const { to: next, value } = edge;
+			if (value && !skip(v, edge) && !prev.has(next)) {
 				prev.set(next, v);
 				queue.push(next);
 			}
 		}
 	}
 	return undefined;
+};
+
+/**
+ * The lazy edges the root entry's check does not follow, each by its two modules (paths in `packages/causalog/src`,
+ * no extension), and only while it is a dynamic `import()`. Nothing else is exempt.
+ */
+const ROOT_LAZY_EDGES: ReadonlyArray<{ readonly from: string; readonly to: string; readonly why: string }> = [
+	{
+		from: "Materialize",
+		to: "projector/Warm",
+		why: "#202 (Q07-3): Materialize.layer loads the warm projector runtime when the layer is built",
+	},
+];
+
+/** The bare packages the root entry must not load at import time, checked on the built entry (#202). */
+const NOT_LOADED_BY_ROOT = ["pgsql-parser", "effect-qb", "effect-wide-event"];
+
+/**
+ * The bare specifiers `import "causalog"` resolves, in a fresh Node process inside the package (its built
+ * `dist`), recorded by a module resolve hook; `undefined` when the package is not built.
+ */
+const loadedByRoot = (pkgDir: string): string[] | undefined => {
+	if (!existsSync(join(pkgDir, "dist"))) return undefined;
+	const probe = [
+		`import { registerHooks } from "node:module";`,
+		`const seen = new Set();`,
+		`registerHooks({ resolve(spec, context, next) { if (!spec.startsWith(".") && !spec.startsWith("node:") && !spec.startsWith("file:") && !spec.startsWith("/")) seen.add(spec); return next(spec, context); } });`,
+		`await import("causalog");`,
+		`console.log(JSON.stringify([...seen]));`,
+	].join("\n");
+	const out = execFileSync(process.execPath, ["--input-type=module", "-e", probe], { cwd: pkgDir, encoding: "utf8" });
+	return JSON.parse(out.trim().split("\n").at(-1)!) as string[];
 };
 
 const packagesDir = join(root, "packages");
@@ -185,9 +238,28 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 		if (module.startsWith(srcDir) && [...specs].some((spec) => spec === "@causalog/sync" || spec.startsWith("@causalog/sync/")))
 			failures.push(`${pkg}: ${name(module)} imports @causalog/sync (the core never depends on sync)`);
 	const index = join(srcDir, "index.ts");
+	const module = (n: string) => join(srcDir, `${n}.ts`);
+	for (const allowed of ROOT_LAZY_EDGES) {
+		const edge = (graph.get(module(allowed.from)) ?? []).find((e) => e.to === module(allowed.to));
+		if (edge === undefined)
+			failures.push(`${pkg}: the exempt lazy edge ${allowed.from} -> ${allowed.to} is gone: remove it from ROOT_LAZY_EDGES`);
+		else if (!edge.lazy)
+			failures.push(`${pkg}: ${allowed.from} imports ${allowed.to} statically; only a dynamic import() is exempt (${allowed.why})`);
+		else console.log(`  exempt lazy edge: ${allowed.from} -> ${allowed.to} (${allowed.why})`);
+	}
+	const exempt = (from: string, edge: Edge) =>
+		edge.lazy && ROOT_LAZY_EDGES.some((a) => module(a.from) === from && module(a.to) === edge.to);
+	const loaded = loadedByRoot(join(packagesDir, pkg));
+	if (loaded === undefined) failures.push(`${pkg}: no dist to import: run \`pnpm build\` first`);
+	else
+		for (const bare of NOT_LOADED_BY_ROOT) {
+			const hit = loaded.filter((spec) => spec === bare || spec.startsWith(`${bare}/`));
+			if (hit.length > 0) failures.push(`${pkg}: import "causalog" (dist) loads ${hit.join(", ")}`);
+			else console.log(`  import "causalog" (dist) loads no ${bare}`);
+		}
 	for (const forbidden of ["@effect/sql-pg", "pg", "pgsql-parser", "effect-wide-event", "effect/rpc", "effect-qb"]) {
 		const matches = (spec: string) => spec === forbidden || spec.startsWith(`${forbidden}/`);
-		const path = valuePath(graph, index, (v) => [...(externals.get(v) ?? [])].some(matches));
+		const path = valuePath(graph, index, (v) => [...(externals.get(v) ?? [])].some(matches), exempt);
 		if (path)
 			failures.push(`${pkg}: index.ts reaches ${forbidden} by value imports: ${path.map(name).join(" -> ")} -> ${forbidden}`);
 		else console.log(`  index.ts reaches no ${forbidden}`);
