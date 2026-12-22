@@ -113,6 +113,22 @@ describe("Registry skew at the hub (EV02)", () => {
 		}).pipe(Effect.provide(hub()))
 	)
 
+	it.effect("recentRegistries({ since }) lists a device seen at or after since, and leaves out one seen before", () =>
+		Effect.gen(function* () {
+			const server = yield* SyncServer
+			yield* server.present("phone-1", presented(deviceRegistry))
+			yield* push(event("BookAdded", BOOK))
+			// When the hub last saw the device, as it recorded it.
+			const seenAt = (yield* recorded).seenAt!
+
+			const listed = yield* recentRegistries({ since: DateTime.makeUnsafe(seenAt - 60_000) })
+			expect(listed.map((r) => [r.origin, r.fingerprint])).toEqual([["phone-1", Registry.fingerprint(deviceRegistry)]])
+			expect(yield* recentRegistries({ since: DateTime.makeUnsafe(seenAt + 60_000) })).toEqual([])
+			// `since` decides alone: a `days` window that would list the device does not.
+			expect(yield* recentRegistries({ since: DateTime.makeUnsafe(seenAt + 60_000), days: 30, now: seenAt })).toEqual([])
+		}).pipe(Effect.provide(hub()))
+	)
+
 	it.effect("accepts a deprecated tag from a device whose recorded registry predates the deprecation", () =>
 		Effect.gen(function* () {
 			const server = yield* SyncServer

@@ -2,7 +2,8 @@
  * `Causalog.StoreSchema`: the store's DDL, owned by the deploy
  * (`docs/architecture/alchemy-integration.md` §3.2). A Resource whose props
  * are the deployment manifest's store fields (`ddlHash`, `layout`, `table`,
- * `syncTable`) and the registry fingerprint, so a deploy with nothing changed
+ * `syncTable`) and the registry fingerprint, read from
+ * `Deployment.manifest(model, { store })`, so a deploy with nothing changed
  * plans nothing. Its reconcile is `applyStoreSchema` from
  * `@causalog/postgres` over the migration connection, from the
  * deploying machine (DR-09: the function first, the resource a thin wrapper);
@@ -23,7 +24,7 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Layer, Redacted } from "effect"
-import { Registry } from "causalog"
+import { Deployment } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
 import { applyStoreSchema, postgresStoreSchema } from "@causalog/postgres"
 
@@ -97,13 +98,13 @@ export interface StoreSchemaOptions {
  */
 export const StoreSchema = (id: string, options: StoreSchemaOptions) => {
 	const store = options.store ?? {}
-	const schema = postgresStoreSchema(store)
+	const manifest = Deployment.manifest(options.model, { store: postgresStoreSchema(store) })
 	return StoreSchemaResource(id, {
-		table: schema.table,
-		ddlHash: schema.ddlHash,
-		layout: schema.layout,
-		syncTable: schema.syncTable,
-		registry: Registry.fingerprint(options.model.registry),
+		table: manifest.store.table,
+		ddlHash: manifest.store.ddlHash,
+		layout: manifest.store.layout,
+		syncTable: manifest.store.syncTable,
+		registry: manifest.registry.fingerprint,
 		options: plainOptions(store),
 		url: options.url,
 		devUrl: options.devUrl,

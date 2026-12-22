@@ -4,19 +4,19 @@
  * recently seen device fails, and a fingerprint no published build has is ignored (EV02).
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Schema as S } from "effect"
 
 import * as Graph from "../index.js"
 import { bare, library, libraryBlocks, revised, Weakened, withGateFiles, withReviews } from "./fixtures.js"
 import { retype, testStack, typesOf } from "./harness.js"
-import type { SeenDeviceRegistry } from "../Gate.js"
 
 import { Deployment, Registry } from "causalog"
 import { libraryRegistry } from "@causalog/testing/store"
 
+/** The findings of the core's `GateFailed`, one line of prose each. */
 const findingsOf = (error: unknown): ReadonlyArray<string> => {
-	expect(error).toBeInstanceOf(Graph.GateFailed)
-	return (error as Graph.GateFailed).findings
+	expect(error).toBeInstanceOf(Deployment.GateFailed)
+	return (error as Deployment.GateFailed).findings.map(Deployment.describeFinding)
 }
 
 describe("Graph.gate", () => {
@@ -86,9 +86,9 @@ describe("Graph.gate", () => {
 				fingerprint: revisedBuild,
 				revisions: Object.fromEntries(Object.entries(Registry.describe(revised)).map(([tag, d]) => [tag, d.revision])),
 			}
-			const asked: Array<number> = []
-			const devices = (seen: ReadonlyArray<SeenDeviceRegistry>, published: ReadonlyArray<string>) => ({
-				seen: (since: number) => Effect.sync(() => (asked.push(since), seen)),
+			const asked: Array<DateTime.Utc> = []
+			const devices = (seen: ReadonlyArray<Deployment.SeenDeviceRegistry>, published: ReadonlyArray<string>) => ({
+				recorded: (since: DateTime.Utc) => Effect.sync(() => (asked.push(since), seen)),
 				published,
 			})
 
@@ -100,7 +100,9 @@ describe("Graph.gate", () => {
 				`registry skew: a recently seen device on ${revisedBuild} writes BookAdded at revision 1; this registry reads up to 0`,
 			])
 			// "Recently" is the last 30 days by default.
-			const days = (Date.now() - asked[0]!) / (24 * 60 * 60 * 1000)
+			// Measured on the clock the gate read (the test's clock).
+			const now = DateTime.toEpochMillis(yield* DateTime.now)
+			const days = (now - DateTime.toEpochMillis(asked[0]!)) / (24 * 60 * 60 * 1000)
 			expect(days).toBeGreaterThan(29.99)
 			expect(days).toBeLessThan(30.01)
 
@@ -125,17 +127,22 @@ describe("Graph.gate", () => {
 				(yield* testStack().deploy(Graph.gate(bare(revised), { devices: devices([onRevised], [revisedBuild]) }))).actions
 			).toEqual({ LibraryGate: "create" })
 
-			// The hub's ledger unreadable: the gate fails rather than pass blind.
-			const unreadable = yield* Effect.flip(
-				testStack().deploy(
+			// The hub's ledger unreadable: the gate fails rather than pass blind, as a defect (a resource's props
+			// carry no typed error), not as a GateFailed, and the stack records no gate.
+			const ledgerDown = testStack()
+			const unreadable = yield* Effect.exit(
+				ledgerDown.deploy(
 					Graph.gate(bare(revised), {
-						devices: { seen: () => Effect.fail("connection refused"), published: [revisedBuild], days: 7 },
+						devices: { recorded: () => Effect.fail("connection refused"), published: [revisedBuild], seen: { within: "7 days" } },
 					})
 				)
 			)
-			expect(findingsOf(unreadable)).toEqual([
-				"registry skew: cannot read the devices the hub recorded: connection refused",
-			])
+			expect(Exit.isFailure(unreadable)).toBe(true)
+			const cause = Exit.isFailure(unreadable) ? unreadable.cause : Cause.empty
+			expect(Cause.hasDies(cause)).toBe(true)
+			expect(Cause.hasFails(cause)).toBe(false)
+			expect(Cause.squash(cause)).toBe("connection refused")
+			expect(typesOf(ledgerDown)).toEqual({})
 		})
 	)
 })
@@ -185,11 +192,10 @@ describe("state written under the old resource types", () => {
 })
 
 describe("#434: the core's gate behind the Resource", () => {
-	it.effect.fails("#434: the Alchemy gate fails a deploy with the core's tagged findings", () =>
+	it.effect("#434: the Alchemy gate fails a deploy with the core's tagged findings", () =>
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const weakened = yield* Effect.flip(testStack().deploy(Graph.gate(library(Weakened), { lock: files.lock })))
-				// @ts-expect-error #434: not built yet
 				expect(weakened).toBeInstanceOf(Deployment.GateFailed)
 				expect(weakened).toHaveProperty(["findings", 0], expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneOpenLoanPerBook" }))
 
@@ -198,7 +204,6 @@ describe("#434: the core's gate behind the Resource", () => {
 				const incompatible = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
 				const expected = Registry.evolution(Registry.describe(revised), Registry.describe(libraryRegistry))[0]
 				expect(expected).toBeDefined()
-				// @ts-expect-error #434: not built yet
 				expect(incompatible).toBeInstanceOf(Deployment.GateFailed)
 				expect(incompatible).toHaveProperty(
 					["findings", 0],

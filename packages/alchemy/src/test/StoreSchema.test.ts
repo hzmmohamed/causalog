@@ -4,15 +4,17 @@
  * layout fails with both versions named, at plan time (the deployed props) and at apply time (the database); a
  * failing gate applies nothing.
  */
-import { expect, it } from "@effect/vitest"
+import { describe, expect, it } from "@effect/vitest"
 import { PgClient } from "@effect/sql-pg"
-import { Effect, Redacted } from "effect"
+import { Effect, Redacted, Schema as S } from "effect"
 
+import { Deployment, Model } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
 import { postgresStoreSchema, readStoreSchema } from "@causalog/postgres"
 
 import * as Graph from "../index.js"
-import { bare, library, withGateFiles, withReviews } from "./fixtures.js"
+import { bare, library, OpenLoans, withGateFiles, withReviews } from "./fixtures.js"
+import { libraryRegistry } from "@causalog/testing/store"
 import { describePg, pgUrl, retype, testStack, typesOf } from "./harness.js"
 
 const table = "alchemy_store_schema_events"
@@ -108,7 +110,7 @@ describePg("Graph.StoreSchema", () => {
 						})
 					)
 				)
-				expect(error).toBeInstanceOf(Graph.GateFailed)
+				expect(error).toBeInstanceOf(Deployment.GateFailed)
 				expect((yield* db(readStoreSchema(store))).layout).toBe(0)
 			})
 		)
@@ -146,4 +148,22 @@ describePg("state written under the old resource types", () => {
 			expect((yield* db(readStoreSchema(store))).layout).toBe(POSTGRES_LAYOUT_VERSION)
 		})
 	)
+})
+
+describe("Graph.StoreSchema and the manifest's Secret guard", () => {
+	it("refuses a model whose query parameters hold a Redacted, naming the query, as Deployment.manifest does", () => {
+		const { Query, Filter } = Model.kit(libraryRegistry)
+		const BooksByKey = Query.make("BooksByKey", {
+			description: "The books, read with an API key.",
+			params: { apiKey: S.Redacted(S.String) },
+			sources: () => Filter.tag("BookAdded"),
+			fold: (f) => f.count(),
+			bound: { events: 1_000 },
+		})
+		const model = Model.make("Library", { events: libraryRegistry, commands: [], queries: [OpenLoans, BooksByKey], rules: [] })
+
+		expect(() => Graph.StoreSchema("Events", { model, url: "postgres://unused" })).toThrow(/BooksByKey.*apiKey/)
+		// The model without that query builds its resource.
+		expect(() => Graph.StoreSchema("Events", { model: library(), url: "postgres://unused" })).not.toThrow()
+	})
 })

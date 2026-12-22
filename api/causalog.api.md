@@ -451,6 +451,7 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `BacklinkMigrationError` | `Schema.TaggedError` | `src/StoreErrors.ts` | `./store` |
 | `BacklinkMissing` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `BacklinkTagMismatchError` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
+| `BaselineUnreadable` | `Data.TaggedError` | `src/DeploymentGate.ts` | `.` |
 | `ChainExecutionError` | `Schema.TaggedError` | `src/DraftEventChain.ts` | `.` |
 | `ChainTooLargeError` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `ChainValidationError` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
@@ -462,8 +463,10 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `EventNotFoundInRemoteError` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `EventStoreSchemaPendingError` | `Data.TaggedError` | `src/StoreErrors.ts` | `./store` |
 | `EventTagMismatchError` | `Data.TaggedError` | `src/StoreErrors.ts` | `./store` |
+| `GateFailed` | `Data.TaggedError` | `src/DeploymentGate.ts` | `.` |
 | `HubUnreachable` | `Data.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `InvalidBacklinkTag` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
+| `LockUnreadable` | `Data.TaggedError` | `src/DeploymentGate.ts` | `.` |
 | `MissingCausalParent` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `MissingParentError` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `ModelInvalid` | `Data.TaggedError` | `src/Model.ts` | `.` |

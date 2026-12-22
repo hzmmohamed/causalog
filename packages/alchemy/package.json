@@ -65,7 +65,6 @@
 		"causalog": "workspace:^",
 		"@causalog/api": "workspace:^",
 		"@causalog/postgres": "workspace:^",
-		"@causalog/testing": "workspace:^",
 		"pg": "^8.16.3"
 	},
 	"peerDependenciesMeta": {

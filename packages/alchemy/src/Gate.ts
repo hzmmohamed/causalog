@@ -1,94 +1,52 @@
 /**
- * `Causalog.gate`: the pre-deploy checks, owned by the deploy
- * (`docs/architecture/alchemy-integration.md` §3.2). It fails the plan, before
- * anything is applied, on:
+ * `Causalog.gate`: the pre-deploy checks in a stack, owned by the deploy
+ * (`docs/architecture/alchemy-integration.md` §3.2). The checks are the
+ * core's `Deployment.check` (DR-09: the function first, the resource a thin
+ * wrapper), and the gate fails the plan, before anything is applied, with the
+ * core's `Deployment.GateFailed` and its tagged findings:
  *
- * - **the rule lock**: a locked rule deleted, weakened or downgraded
- *   (`Lock.compare` of `@causalog/testing/internal` against the lock file);
- * - **the domain lint**: a cross-domain link, cycle or rule finding the
- *   baseline file does not accept (`DomainLint.checkDomainMap`);
- * - **registry evolution**: a registry that cannot read what the deployed one
- *   wrote (`Registry.evolution` against the description the last deploy
- *   recorded): a tag removed, a revision lowered, a backlink key or target
- *   removed;
- * - **registry skew** (`docs/architecture/evolution.md` §2 rule 1),
- *   with `devices`: a device the hub recorded in the last N days (30 by
- *   default) on a published build writes a tag or revision the new registry
- *   cannot read. A recorded fingerprint no published build has is ignored,
- *   so a modified client cannot block deploys.
+ * - **`RuleLockBroken`**: a locked rule deleted, weakened or downgraded
+ *   (`lock`);
+ * - **`DomainLintFinding`**: a cross-domain link, cycle or rule finding the
+ *   baseline file does not accept (`domains`);
+ * - **`RegistryIncompatible`**: a registry that cannot read what the deployed
+ *   one wrote, against the registry description the last deploy recorded;
+ * - **`RegistrySkew`**, with `devices`: a device the hub recorded within the
+ *   window (30 days by default) on a published build writes a tag or revision
+ *   the new registry cannot read.
  *
- * {@link check} is the plain function (a CLI or a test calls it with no
- * Alchemy); {@link gate} is the stack's Resource. A Resource, not an Action:
- * the evolution check reads back the registry the last deploy recorded, which
- * only a resource's state holds. Its props are the registry fingerprint and
- * description, the lock's hash and what the lock and lint found, so a deploy
- * with nothing changed plans nothing.
+ * A Resource, not an Action: the evolution check reads back the registry the
+ * last deploy recorded, which only a resource's state holds. Its props are the
+ * deployment manifest's registry part (fingerprint and description), the
+ * lock's hash and what the lock, the lint and the skew check found, so a
+ * deploy with nothing changed plans nothing.
+ *
+ * The lock and the baseline are read through the stack's `FileSystem`, or with
+ * `node:fs` when the stack has none.
  *
  * @module
  */
-import { Data, Effect, Layer } from "effect"
-import { DomainLint, DomainMap, Registry } from "causalog"
-import { Lock } from "@causalog/testing/internal"
+import { Deployment, Registry } from "causalog"
+import { Effect, FileSystem, Layer, Option, PlatformError } from "effect"
 
 import { Provider, Resource } from "./internal/alchemy.js"
 
 import type { Model } from "causalog"
 
-/** A device's registry as the hub recorded it: what `recentRegistries` of `@causalog/sync/hub` lists. */
-export interface SeenDeviceRegistry {
-	readonly fingerprint: string
-	readonly revisions: Readonly<Record<string, number>>
-}
-
-/** How long a device counts as recently seen by {@link GateOptions}' `devices` check by default: 30 days. */
-export const RECENTLY_SEEN_DAYS = 30
-
-/** What {@link gate} and {@link check} take beside the model. */
-export interface GateOptions {
-	/**
-	 * The registry skew check: the hub registry must read every tag and
-	 * revision of every device the hub recorded in the last `days` days on a
-	 * published build. No skew check without it.
-	 */
-	readonly devices?: {
-		/**
-		 * The registries the hub recorded for devices seen since `since` (epoch
-		 * milliseconds): the hub's `recentRegistries`, run against its store.
-		 * A failure fails the gate.
-		 */
-		readonly seen: (since: number) => Effect.Effect<ReadonlyArray<SeenDeviceRegistry>, unknown>
-		/**
-		 * The fingerprints of the published registry builds (each deploy's
-		 * manifest `registry.fingerprint`); a device on any other is ignored.
-		 */
-		readonly published: ReadonlyArray<string>
-		/** How many days back a device counts as recently seen; {@link RECENTLY_SEEN_DAYS} by default. */
-		readonly days?: number
-	}
-	/** The model's rule lock file (`Verify.model`'s `lock`); no lock check without it. */
-	readonly lock?: string
-	/** The domain lint; no lint without it. */
-	readonly domains?: {
-		/** The baseline file (`DomainLint.baselineOf`). */
-		readonly baseline: string
-		readonly rules?: ReadonlyArray<DomainLint.DomainRule>
-		readonly map?: DomainMap.DomainMapOptions
-	}
-}
+/** What {@link gate} takes beside the model: `Deployment.check`'s options; the previous registry is the stack's. */
+export type GateOptions<E = never, R = never> = Omit<Deployment.CheckOptions<E, R>, "previous">
 
 /** The props of a {@link GateResource}: what the checks found, as data. */
 export interface GateProps {
 	readonly model: string
-	readonly registry: {
-		readonly fingerprint: string
-		readonly description: Registry.RegistryDescription
-	}
-	/** The lock file and the hash of what it holds (`Lock.hash`), when a lock is given and readable. */
+	/** The deployment manifest's registry part: its fingerprint and description. */
+	readonly registry: Deployment.RegistryManifest
+	/** The lock file and the hash of what it holds (`Deployment.Lock.hash`), when a lock is given. */
 	readonly lock: { readonly path: string; readonly hash: string | null } | null
 	/** The domain baseline file, when the lint runs. */
 	readonly baseline: string | null
-	/** What fails the gate from the lock and the lint, one message each; empty when they pass. */
-	readonly findings: ReadonlyArray<string>
+	/** What fails the gate from the lock, the lint and the skew check; empty when they pass. */
+	readonly findings: ReadonlyArray<Deployment.Finding>
 }
 
 /** What a {@link GateResource} reports once passed: the inputs it passed with. */
@@ -102,110 +60,55 @@ export type GateResource = Resource<"Causalog.Gate", GateProps, GateAttributes>
 
 export const GateResource = Resource<GateResource>("Causalog.Gate")
 
-/** The gate refused a deploy: every finding, one per line. */
-export class GateFailed extends Data.TaggedError("GateFailed")<{
-	readonly model: string
-	readonly findings: ReadonlyArray<string>
-}> {
-	get message() {
-		return `The deploy gate of ${this.model} failed:\n${this.findings.map((f) => `- ${f}`).join("\n")}`
-	}
-}
+/** A file system that reads with `node:fs`, for a stack that provides none. */
+const nodeFiles = FileSystem.layerNoop({
+	readFileString: (path) =>
+		Effect.tryPromise({
+			try: async () => (await import("node:fs/promises")).readFile(path, "utf8"),
+			catch: (cause) =>
+				PlatformError.systemError({
+					_tag: (cause as { readonly code?: unknown } | null)?.code === "ENOENT" ? "NotFound" : "Unknown",
+					module: "FileSystem",
+					method: "readFileString",
+					pathOrDescriptor: path,
+					description: cause instanceof Error ? cause.message : String(cause),
+				}),
+		}),
+})
 
-const readText = (path: string): Effect.Effect<string | undefined, unknown> =>
-	Effect.tryPromise(async () => {
-		const fs = await import("node:fs/promises")
-		return fs.readFile(path, "utf8").catch((error: unknown) => {
-			if ((error as { code?: unknown } | null)?.code === "ENOENT") return undefined
-			throw error
-		})
+/** `effect` with the stack's `FileSystem`, or {@link nodeFiles}. */
+const withFiles = <A, E, R>(effect: Effect.Effect<A, E, R | FileSystem.FileSystem>): Effect.Effect<A, E, Exclude<R, FileSystem.FileSystem>> =>
+	Effect.flatMap(Effect.serviceOption(FileSystem.FileSystem), (found) =>
+		Option.isSome(found)
+			? Effect.provideService(effect, FileSystem.FileSystem, found.value)
+			: Effect.provide(effect, nodeFiles)
+	) as Effect.Effect<A, E, Exclude<R, FileSystem.FileSystem>>
+
+/** The hash of the lock file at `path`, as `Deployment.check` read it. */
+const lockHash = (path: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem
+		const text = yield* Effect.orDie(fs.readFileString(path))
+		return yield* Deployment.Lock.hash(Deployment.Lock.parse(text))
 	})
 
-const lockCheck = (model: Model.Model, path: string) =>
-	Effect.gen(function* () {
-		const text = yield* readText(path)
-		if (text === undefined)
-			return { hash: null, findings: [`rule lock: no lock file at ${path}; write it with ${Lock.UPDATE_ENV}=1 outside CI`] }
-		const locked = yield* Effect.try(() => Lock.parse(text))
-		const comparison = Lock.compare(locked, yield* Lock.of(model))
-		return {
-			hash: yield* Lock.hash(locked),
-			findings: comparison.failures.map((f) => `rule lock: ${f.rule}: ${f.detail}`),
-		}
-	}).pipe(Effect.catch((error) => Effect.succeed({ hash: null, findings: [`rule lock: ${path} is not a lock file: ${String(error)}`] })))
-
-const lintCheck = (model: Model.Model, domains: NonNullable<GateOptions["domains"]>) =>
-	Effect.gen(function* () {
-		const text = yield* readText(domains.baseline)
-		if (text === undefined) return [`domain lint: no baseline file at ${domains.baseline}`]
-		const map = DomainMap.domainMap(model.registry, domains.map)
-		return DomainLint.checkDomainMap(map, text, domains.rules).map((f) => `domain lint: ${f.message}`)
-	}).pipe(Effect.catch((error) => Effect.succeed([`domain lint: cannot read ${domains.baseline}: ${String(error)}`])))
-
 /**
- * What strands a device: of the registries recorded recently on a published
- * build, each tag the new registry lacks or reads only at a lower revision.
+ * The gate's props: `Deployment.check`'s findings, with the registry and the lock's hash. A file that cannot be
+ * read, or a failing `devices.recorded`, fails the deploy as a defect: props are computed with no typed error.
  */
-export const skewFindings = (
-	description: Registry.RegistryDescription,
-	seen: ReadonlyArray<SeenDeviceRegistry>,
-	published: ReadonlyArray<string>
-): ReadonlyArray<string> => {
-	const listed = new Set(published)
-	const byFingerprint = new Map(seen.filter((r) => listed.has(r.fingerprint)).map((r) => [r.fingerprint, r]))
-	return [...byFingerprint.values()].flatMap((device) =>
-		Object.entries(device.revisions).flatMap(([tag, revision]) => {
-			const held = description[tag]
-			return held === undefined
-				? [`registry skew: a recently seen device on ${device.fingerprint} writes ${tag}, which this registry does not have`]
-				: held.revision < revision
-					? [
-							`registry skew: a recently seen device on ${device.fingerprint} writes ${tag} at revision ${revision}; this registry reads up to ${held.revision}`,
-						]
-					: []
-		})
+const propsOf = <E, R>(model: Model.Model, options: GateOptions<E, R>) =>
+	withFiles(
+		Effect.gen(function* () {
+			const findings = yield* Deployment.check(model, options)
+			return {
+				model: model.name,
+				registry: { fingerprint: Registry.fingerprint(model.registry), description: Registry.describe(model.registry) },
+				lock: options.lock === undefined ? null : { path: options.lock, hash: yield* lockHash(options.lock) },
+				baseline: options.domains?.baseline ?? null,
+				findings,
+			} satisfies GateProps
+		}).pipe(Effect.orDie)
 	)
-}
-
-const devicesCheck = (model: Model.Model, devices: NonNullable<GateOptions["devices"]>) =>
-	Effect.suspend(() => devices.seen(Date.now() - (devices.days ?? RECENTLY_SEEN_DAYS) * 24 * 60 * 60 * 1000)).pipe(
-		Effect.map((seen) => skewFindings(Registry.describe(model.registry), seen, devices.published)),
-		Effect.catch((error) =>
-			Effect.succeed([`registry skew: cannot read the devices the hub recorded: ${String(error)}`])
-		)
-	)
-
-/**
- * The gate's inputs, checked: the registry's fingerprint and description, the
- * lock's hash, and what the lock, the lint and the skew check found. No Alchemy; the files
- * are read with `node:fs`.
- */
-export const check = (model: Model.Model, options: GateOptions = {}): Effect.Effect<GateProps> =>
-	Effect.gen(function* () {
-		const lock = options.lock === undefined ? undefined : yield* lockCheck(model, options.lock)
-		const lint = options.domains === undefined ? [] : yield* lintCheck(model, options.domains)
-		const skew = options.devices === undefined ? [] : yield* devicesCheck(model, options.devices)
-		return {
-			model: model.name,
-			registry: {
-				fingerprint: Registry.fingerprint(model.registry),
-				description: Registry.describe(model.registry),
-			},
-			lock: options.lock === undefined ? null : { path: options.lock, hash: lock!.hash },
-			baseline: options.domains?.baseline ?? null,
-			findings: [...(lock?.findings ?? []), ...lint, ...skew],
-		}
-	})
-
-/** What fails a deploy from `olds` (deployed, if any) to `news`: the findings, then the registry's evolution. */
-export const failures = (olds: GateProps | undefined, news: GateProps): ReadonlyArray<string> => [
-	...news.findings,
-	...(olds === undefined
-		? []
-		: Registry.evolution(olds.registry.description, news.registry.description).map(
-				(i) => `registry evolution: ${i.message}`
-			)),
-]
 
 /**
  * The model's gate in a stack. Pass it to `StoreSchema` (`gate`) so the
@@ -213,12 +116,21 @@ export const failures = (olds: GateProps | undefined, news: GateProps): Readonly
  *
  *     const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json",
  *                                               domains: { baseline: "./Company.domains.txt" } })
+ *
+ * A lock or baseline that cannot be read fails the deploy with the core's
+ * `Deployment.LockUnreadable` or `Deployment.BaselineUnreadable` as its defect,
+ * and so does a failure of `devices.recorded`.
  */
-export const gate = (model: Model.Model, options: GateOptions = {}) => GateResource(`${model.name}Gate`, check(model, options))
+export const gate = <E = never, R = never>(model: Model.Model, options: GateOptions<E, R> = {}) =>
+	GateResource(`${model.name}Gate`, propsOf(model, options))
 
+/** What fails a deploy from `olds` (deployed, if any) to `news`: the findings, then the registry's evolution. */
 const refuse = (olds: GateProps | undefined, news: GateProps) => {
-	const found = failures(olds, news)
-	return found.length === 0 ? Effect.void : Effect.fail(new GateFailed({ model: news.model, findings: found }))
+	const found = [
+		...news.findings,
+		...(olds === undefined ? [] : Deployment.evolutionOf(olds.registry.description, news.registry.description)),
+	]
+	return found.length === 0 ? Effect.void : Effect.fail(new Deployment.GateFailed({ model: news.model, findings: found }))
 }
 
 /** `Causalog.gate`'s provider: the same in `alchemy deploy` and `alchemy dev` (it touches nothing remote). */
