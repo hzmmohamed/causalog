@@ -4,7 +4,7 @@
  * the sync path (a push to the hub, a pull from it), and only while the device's link is up.
  */
 import { Actor, Commands, Model } from "causalog"
-import { SyncQueue } from "causalog/internal"
+import { SyncQueue } from "causalog/sync-ports"
 import { makeLineageEventFilter } from "causalog/store"
 import { Clock, Context, Effect, Fiber, Layer, Result, Scope, Semaphore, SubscriptionRef } from "effect"
 import { SyncProtocol } from "@causalog/sync"
@@ -18,7 +18,7 @@ import { ruleBreaks } from "./Rules.ts"
 
 import type { DagEvent, Stored } from "../Story.ts"
 import type { AnyModel } from "./Link.ts"
-import type { AuthoredSyncState, HubService } from "causalog/internal"
+import type { AuthoredSyncState, HubService } from "causalog/sync-ports"
 
 /** The three devices: the dispatcher's console and the two couriers' phones. */
 export type DeviceId = "dispatcher" | "amira" | "omar"

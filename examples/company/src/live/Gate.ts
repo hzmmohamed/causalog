@@ -2,9 +2,9 @@
  * The offline switch of a device in the live demo: its port to the hub, held shut while the device is "offline".
  */
 import { Effect } from "effect"
-import { HubUnreachable } from "causalog/internal"
+import { HubUnreachable } from "causalog/sync-ports"
 
-import type { HubService } from "causalog/internal"
+import type { HubService } from "causalog/sync-ports"
 
 /**
  * `port` as a device with a switch sees it: while `isOnline()` is false every call fails as `HubUnreachable`
