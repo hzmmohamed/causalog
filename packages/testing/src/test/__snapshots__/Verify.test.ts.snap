@@ -1,7 +1,9 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Verify.model > the library fixture passes, with the report of §3.5 1`] = `
-"Library: 3 commands, 3 queries, 3 rules; stores memory
+"⚠ LoanStatus: QueryFoldUnanalysed: query "LoanStatus" folds with reduce: it is answered by the reference engine only, with no SQL, no incremental state kept beyond one process and no witness per field
+⚠ OpenLoans: QueryFoldUnanalysed: query "OpenLoans" folds with reduce: it is answered by the reference engine only, with no SQL, no incremental state kept beyond one process and no witness per field
+Library: 3 commands, 3 queries, 3 rules; stores memory
 
 By construction
   ✓ MemberCount          order-independent: a count fold
@@ -10,14 +12,14 @@ By construction
 Checked: every history of up to 3 commands from the setup, each snapshot up to 1 command stale (114 sequences, 14 distinct states)
   ✓ OneOpenLoanPerBook          always: on one store (115 checks, 8 distinct answers)
   ✓ AReturnedLoanStaysReturned  stable: on one store (107 checks, 10 distinct down-set pairs)
-  ✓ OpenLoans                   order-independent at each BookAdded, as OneOpenLoanPerBook reads it: 9 checks (9 exhaustive, 0 sampled): ran 11 orders of 1214 possible, 11 fold runs with batchings
-  ✓ LoanStatus                  order-independent at each BookLoaned, as AReturnedLoanStaysReturned reads it: 4 checks (4 exhaustive, 0 sampled): ran 5 orders of 1116 possible, 5 fold runs with batchings
-  ✓ memory                      idempotence, order, missing parent, filters, convergence, positions on 6 generated histories (22 events)
-      order: exhaustive on 6 histories (119 orders, up to 6 events), sampled on 0 (0 orders, 20 samples + 3 adversarial, seed 0)
-      missing parent: 9 non-extension orders; 3 histories without a backlink
-      filter algebra: 36 identities, 19 with a non-empty read
+  ✓ OpenLoans                   order-independent at each BookAdded, as OneOpenLoanPerBook reads it: 11 checks (11 exhaustive, 0 sampled): ran 11 orders of 6124 possible, 11 fold runs with batchings
+  ✓ LoanStatus                  order-independent at each BookLoaned, as AReturnedLoanStaysReturned reads it: 2 checks (2 exhaustive, 0 sampled): ran 2 orders of 1920 possible, 2 fold runs with batchings
+  ✓ memory                      idempotence, order, missing parent, filters, convergence, positions on 6 generated histories (19 events)
+      order: exhaustive on 5 histories (34 orders, up to 6 events), sampled on 1 (23 orders, 20 samples + 3 adversarial, seed 1)
+      missing parent: 3 non-extension orders; 5 histories without a backlink
+      filter algebra: 36 identities, 24 with a non-empty read
       convergence: 6 pairs of replicas converged
-      positions: 78 subscriptions resumed, 28 of them before the tail arrived
+      positions: 74 subscriptions resumed, 30 of them before the tail arrived
 
 Under merge: 6 pairs of branches of up to 1 command from the setup; 4 sampled schedules of 3 replicas (partition {r0, r1} | {r2}, healed) re-checked after convergence
   ✗ OneOpenLoanPerBook          always (underMerge: needsCoordination): needs coordination
@@ -101,21 +103,21 @@ exports[`Verify.model > the machine-readable summary is a Schema value, round-tr
       "subject": "AReturnedLoanStaysReturned",
     },
     {
-      "detail": "order-independent at each BookAdded, as OneOpenLoanPerBook reads it: 9 checks (9 exhaustive, 0 sampled): ran 11 orders of 1214 possible, 11 fold runs with batchings",
+      "detail": "order-independent at each BookAdded, as OneOpenLoanPerBook reads it: 11 checks (11 exhaustive, 0 sampled): ran 11 orders of 6124 possible, 11 fold runs with batchings",
       "fails": false,
       "mark": "✓",
       "section": "Checked",
       "subject": "OpenLoans",
     },
     {
-      "detail": "order-independent at each BookLoaned, as AReturnedLoanStaysReturned reads it: 4 checks (4 exhaustive, 0 sampled): ran 5 orders of 1116 possible, 5 fold runs with batchings",
+      "detail": "order-independent at each BookLoaned, as AReturnedLoanStaysReturned reads it: 2 checks (2 exhaustive, 0 sampled): ran 2 orders of 1920 possible, 2 fold runs with batchings",
       "fails": false,
       "mark": "✓",
       "section": "Checked",
       "subject": "LoanStatus",
     },
     {
-      "detail": "idempotence, order, missing parent, filters, convergence, positions on 6 generated histories (22 events)",
+      "detail": "idempotence, order, missing parent, filters, convergence, positions on 6 generated histories (19 events)",
       "fails": false,
       "mark": "✓",
       "section": "Checked",
