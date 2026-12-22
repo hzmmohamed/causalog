@@ -51,8 +51,8 @@ export const pgLayer = (
 ): Layer.Layer<SqlClient.SqlClient | PgClient.PgClient, unknown> => {
 	const url = pgUrl
 	if (url === undefined) return Layer.effectDiscard(Effect.die(new Error("GES_PG_URL is not set"))) as never
-	// Another database goes in the URL, not in `database`: the store's LISTEN connection takes the
-	// URL's database over a `database` option, so a store on `{ url, database }` would listen elsewhere.
+	// Another database goes in the URL. A `database` option would do as well: the store's LISTEN
+	// connection takes it over the URL's, as the store's queries do.
 	const { database, ...rest } = options
 	const target = new URL(url)
 	if (database !== undefined) target.pathname = `/${database}`

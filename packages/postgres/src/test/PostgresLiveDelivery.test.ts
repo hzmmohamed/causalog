@@ -1,14 +1,16 @@
 import { randomBytes } from "node:crypto"
+import { createRequire } from "node:module"
 import { SqlClient } from "effect/sql"
 import { PgClient } from "@effect/sql-pg"
-import { expect, it } from "@effect/vitest"
-import { DateTime, Deferred, Effect, Exit, Fiber, Layer, Queue, Redacted, Schema as S, Stream } from "effect"
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest"
+import { DateTime, Deferred, Effect, Exit, Fiber, Layer, Queue, Redacted, Result, Schema as S, Stream } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { hashEvent } from "../../../causalog/src/EventHash.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Postgres } from "../index.js"
+import { listenTarget } from "../LiveDelivery.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { describePg, fileDatabase, pgUrl, TestSqlLayer } from "./postgresFixtures.js"
 import { runDatabasePrefix, runVariable } from "./runDatabases.js"
@@ -234,7 +236,7 @@ describePg("Postgres store: live delivery", () => {
 		return name
 	}).pipe(Effect.provide(TestSqlLayer))
 
-	it.fails(
+	it(
 		"#430: a store on { url, database } listens on the database it queries",
 		() =>
 			Effect.runPromise(
@@ -275,4 +277,141 @@ describePg("Postgres store: live delivery", () => {
 			}),
 		30_000
 	)
+
+	// The LISTEN connection takes each explicit option over the URL's, as the store's queries do:
+	// a URL naming a closed port, a wrong role or another database, with the right one given explicitly.
+	it.live(
+		"a store on a url and explicit port, role or dbname hears its appends by NOTIFY",
+		() =>
+			Effect.gen(function* () {
+				const real = new URL(urlFor(fileDatabase!).pipe(Redacted.value))
+				const wrongPort = new URL(real.href)
+				wrongPort.port = "1"
+				const port = yield* hearsByNotify(
+					PgClient.layer({ url: Redacted.make(wrongPort.href), port: Number(real.port || 5432) }),
+					"explicit-port"
+				)
+				expect(port).toEqual({ database: fileDatabase, delivered: ["explicit-port"] })
+
+				const wrongRole = new URL(real.href)
+				wrongRole.username = "no_such_role"
+				wrongRole.password = "wrong"
+				const role = yield* hearsByNotify(
+					PgClient.layer({
+						url: Redacted.make(wrongRole.href),
+						username: decodeURIComponent(real.username),
+						password: Redacted.make(decodeURIComponent(real.password)),
+					}),
+					"explicit-role"
+				)
+				expect(role).toEqual({ database: fileDatabase, delivered: ["explicit-role"] })
+
+				const dbname = new URL(urlFor("postgres").pipe(Redacted.value))
+				dbname.searchParams.set("dbname", fileDatabase!)
+				const byParam = yield* hearsByNotify(PgClient.layer({ url: Redacted.make(dbname.href) }), "dbname")
+				expect(byParam).toEqual({ database: fileDatabase, delivered: ["dbname"] })
+			}),
+		30_000
+	)
+})
+
+/** What `pg` connects to for a client config: its own reading, environment variables included. */
+const ConnectionParameters = createRequire(import.meta.url)("pg/lib/connection-parameters.js") as new (
+	config: object
+) => { host: string; port: number; user: string; database: string; password?: string; ssl: unknown }
+
+describe("the LISTEN connection's target", () => {
+	// `pg` fills a missing field from these; the PgClient never reads them.
+	const decoys = {
+		PGHOST: "env-host",
+		PGPORT: "6543",
+		PGUSER: "env-user",
+		PGDATABASE: "env-db",
+		PGPASSWORD: "env-password",
+		PGSSLMODE: "require",
+	}
+	const saved: Record<string, string | undefined> = {}
+	beforeAll(() => {
+		for (const [key, value] of Object.entries(decoys)) {
+			saved[key] = process.env[key]
+			process.env[key] = value
+		}
+	})
+	afterAll(() => {
+		for (const [key, value] of Object.entries(saved)) {
+			if (value === undefined) delete process.env[key]
+			else process.env[key] = value
+		}
+	})
+
+	const pgTarget = (config: PgClient.PgClientConfig) => {
+		const password = config.password ? Redacted.value(config.password as Redacted.Redacted) : undefined
+		const target = listenTarget(config, password)
+		if (Result.isFailure(target)) return target.failure
+		const p = new ConnectionParameters(target.success)
+		return { host: p.host, port: p.port, user: p.user, database: p.database, password: p.password, ssl: p.ssl }
+	}
+	const url = (raw: string) => Redacted.make(raw)
+	const base = { host: "h", port: 5432, user: "u", database: "db", password: "p", ssl: false }
+
+	// Each row: a config, and what the PgClient's own connections resolve it to.
+	const cases: ReadonlyArray<readonly [string, PgClient.PgClientConfig, unknown]> = [
+		["url alone", { url: url("postgres://u:p@h:5432/db") }, base],
+		["url and database", { url: url("postgres://u:p@h:5432/db"), database: "other" }, { ...base, database: "other" }],
+		["url and host", { url: url("postgres://u:p@h:5432/db"), host: "elsewhere" }, { ...base, host: "elsewhere" }],
+		["url and port", { url: url("postgres://u:p@h:5432/db"), port: 6000 }, { ...base, port: 6000 }],
+		["url and username", { url: url("postgres://u:p@h:5432/db"), username: "v" }, { ...base, user: "v" }],
+		[
+			"url and password",
+			{ url: url("postgres://u:p@h:5432/db"), password: Redacted.make("secret") },
+			{ ...base, password: "secret" },
+		],
+		["url and ssl", { url: url("postgres://u:p@h:5432/db?sslmode=require"), ssl: false }, base],
+		[
+			"url with sslnegotiation=direct and an ssl object",
+			{ url: url("postgres://u:p@h:5432/db?sslmode=require&sslnegotiation=direct"), ssl: { ca: "ca" } },
+			{ ...base, ssl: { ca: "ca" } },
+		],
+		["url's sslmode", { url: url("postgres://u:p@h:5432/db?sslmode=verify-full") }, { ...base, ssl: true }],
+		// An empty value is the default, and an explicit one beats the URL's.
+		["url and an empty database", { url: url("postgres://u:p@h:5432/db"), database: "" }, { ...base, database: "u" }],
+		["url's empty ?dbname=", { url: url("postgres://u:p@h:5432/db?dbname=") }, { ...base, database: "u" }],
+		["url and an empty host", { url: url("postgres://u:p@h:5432/db"), host: "" }, { ...base, host: "localhost" }],
+		["url's empty ?host=", { url: url("postgres://u:p@h:5432/db?host=") }, { ...base, host: "localhost" }],
+		["url's ?dbname=", { url: url("postgres://u:p@h:5432/db?dbname=other") }, { ...base, database: "other" }],
+		[
+			"url's query parameters over its authority",
+			{ url: url("postgres://u:p@h:5432/db?host=q&port=6001&user=w&password=x") },
+			{ ...base, host: "q", port: 6001, user: "w", password: "x" },
+		],
+		[
+			"a socket url and a host",
+			{ url: url("postgres://u:p@%2Fvar%2Frun%2Fpostgresql/db1"), host: "elsewhere" },
+			{ ...base, host: "elsewhere", database: "db1" },
+		],
+		["a socket url", { url: url("postgres://u:p@%2Fvar%2Frun%2Fpostgresql/db1") }, { ...base, host: "/var/run/postgresql", database: "db1" }],
+		["a url without port or database", { url: url("postgres://u:p@h") }, { ...base, database: "u" }],
+		[
+			"a url without host, port or database",
+			{ url: url("postgres:///?user=u&password=p") },
+			{ ...base, host: "localhost", database: "u" },
+		],
+		[
+			"no url",
+			{ username: "u", password: Redacted.make("p") },
+			{ ...base, host: "localhost", database: "u" },
+		],
+		[
+			"a socket path",
+			{ url: url("postgres://u:p@h/db"), path: "/tmp/.s.PGSQL.5433" },
+			{ ...base, host: "/tmp", port: 5433 },
+		],
+		["a socket path pg cannot reach", { url: url("postgres://u:p@h/db"), path: "/tmp/pg.sock" }, "unsupported socket path: /tmp/pg.sock"],
+	]
+
+	for (const [name, config, expected] of cases) {
+		it(name, () => {
+			expect(pgTarget(config)).toEqual(expected)
+		})
+	}
 })
