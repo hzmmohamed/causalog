@@ -189,6 +189,7 @@ and sources that compute with a parameter's value print as a comment instead.
 a query whose fold would read more with `QueryBoundExceeded`; `Model.make` warns about a query that declares
 neither (`QueryUnbounded`), so that an unbounded fold is a choice someone made.
 
-The policies (`Materialize.lazy()`, `warmOnActivity()`, `alwaysWarm()`) and `Materialize.layer`, which keeps a
-reducer query's warm table in Postgres, are on [Queries](./queries#bounds-and-materialisation-policies). Without a
-warm table, the fold-state cache above is how a host avoids folding the same history twice.
+The policies (`Materialize.lazy()`, `warmOnActivity()`, `alwaysWarm()`) are on
+[Queries](./queries#bounds-and-materialisation-policies). They are declarations for now: the layer that keeps a
+reducer query's warm table in Postgres arrives with T45. Until then, the fold-state cache above is how a host avoids
+folding the same history twice.

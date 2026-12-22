@@ -281,11 +281,10 @@ Built in Q07's first half (PR163, #202):
   warm table; a fold cache in context keeps the state), `warmOnActivity({ idle })` (the warm table kept from the first
   read until `idle`, 15 minutes by default, passes with no read; Q07-4) and `alwaysWarm()`. Any policy lifts the bound
   and stands in for one in `QueryUnbounded`. Its kind, not its idle time, is part of the fingerprint (§10).
-- **Running them** (Q07-3): `Materialize.layer(model, { schema })` runs one warm projector (`reducers.md` §5) for the
-  model's `alwaysWarm` queries and one per `warmOnActivity` query, under the projector runtime's runner, in `schema`,
-  and provides `WarmFolds`. A read never waits: a table not exactly at the frontier answers nothing and the other
-  engines answer. The runtime is loaded by a dynamic import when the layer is built, so `import "causalog"` loads no
-  parser, effect-qb or wide-event logging (T43; `scripts/import-cycles.ts` exempts that one edge by name).
+- **Running them** (Q07-3): not built here. The layer that runs the warm projectors (`reducers.md` §5) the
+  `alwaysWarm` and `warmOnActivity` queries ask for, and provides `WarmFolds`, arrives with T45 (#201), on the store
+  package's side: the root entry never reaches the projector runtime (T43). Until then the policies are declarations
+  and every query is answered by its other engines.
 
 ## 7. Freshness per query (finding C-23)
 
@@ -335,7 +334,7 @@ one process.
 | Later | Todo | Milestone |
 |---|---|---|
 | Fold-state caches at a frontier ("cache fold states, never answers"): built, §11.1 | Q06 | 0.3 |
-| Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`): built, §6; the SQL accelerator, shadow-read tested (#461) | Q07 | 0.3 |
+| Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`): declared and lifting the bound, §6 (their warm layer is T45's, #201); the SQL accelerator, shadow-read tested (#461) | Q07 | 0.3 |
 | Declared projectors as queries kept warm, byte-compatible tables | Q08 | 0.3 |
 | Freshness metrics per query | Q09 | 0.3 |
 | Access paths for storage classes (`Query.requireIndexed`) | SC10 | later |

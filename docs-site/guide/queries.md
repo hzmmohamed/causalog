@@ -41,16 +41,14 @@ A policy, `materialize` in `Query.make`, lifts the bound and says how the answer
 
 - `materialize: Materialize.lazy()` keeps nothing ahead of a read; a fold cache in context
   (`Queries.FoldCache.memory()`) keeps the fold's state between reads.
-- `materialize: Materialize.alwaysWarm()` keeps the query's warm table (a reducer fold's state in Postgres tables)
-  up to date for as long as the host runs.
-- `materialize: Materialize.warmOnActivity({ idle: "15 minutes" })` keeps the warm table from the query's first read
-  until `idle` passes with no read (15 minutes when left out).
+- `materialize: Materialize.alwaysWarm()` asks for the query's warm table (a reducer fold's state in Postgres
+  tables) to be kept up to date for as long as the host runs.
+- `materialize: Materialize.warmOnActivity({ idle: "15 minutes" })` asks for the warm table to be kept from the
+  query's first read until `idle` passes with no read (15 minutes when left out).
 
-A host keeps the warm tables with `Materialize.layer(model, { schema })` on a Postgres store: provided to
-`Queries.run`, it answers a query from its table when the table is exactly at the frontier, and by the query's other
-engines otherwise, so a read never waits for the table to catch up. A fold that is not a reducer (`list` of a
-function, `reduce`) has no warm table. The policy is part of the query's fingerprint, so changing it shows in the
-deployment manifest (`Deployment.diff`).
+The policies are declarations for now: the layer a host runs to keep the warm tables arrives with T45, and until then
+a query with `alwaysWarm` or `warmOnActivity` is answered by its other engines, as a `lazy` one is. The policy is
+part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`).
 
 ## Watching them
 
