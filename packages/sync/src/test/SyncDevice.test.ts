@@ -149,8 +149,15 @@ const servedOverHttp = (hub: HubContext) =>
 		}) as typeof globalThis.fetch
 		return {
 			fetch,
-			/** A `FetchHttpClient` whose `fetch` calls the handler. */
-			httpClient: FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch))),
+			/**
+			 * A `FetchHttpClient` whose `fetch` calls the handler. Fresh, so it is
+			 * built apart from any `FetchHttpClient.layer` a device builds itself:
+			 * memoized, the two would be one instance, and a device that ignored the
+			 * `HttpClient` in context would still reach this `fetch`.
+			 */
+			httpClient: Layer.fresh(
+				FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)))
+			),
 			setDown: (value: boolean) =>
 				Effect.sync(() => {
 					down = value
@@ -266,6 +273,12 @@ describe("Sync.device (#432)", () => {
 			const slowState = Device.Sync.stateInMemory
 			// @ts-expect-error #432: not built yet
 			const slow = Device.Sync.device(registry, { origin: "phone-17", hub: toSlowHub, push: { selectors: [] }, pull: [], state: slowState })
+			// 250 events are more than two batches only while a batch is at most 125 chains: the
+			// device's default batch (Sync.device takes no batch option). A larger default fails here.
+			expect(
+				Device.SyncClient.defaultWorkerConfig.batchSize,
+				"C2's slow half needs more than two batches of its 250 events: the default batch is above 125 chains"
+			).toBeLessThanOrEqual(125)
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(250)
 				// @ts-expect-error #432: not built yet
