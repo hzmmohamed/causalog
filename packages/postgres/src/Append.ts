@@ -6,7 +6,7 @@ import type { AppendableChain, AppendError, AppendOptions } from "causalog/inter
 import { describeSqlError } from "./SqlErrors.js"
 import { ChainExecutionError, OptimisticLockError, PersistedStorageError } from "causalog"
 import type { EventIdBrand } from "causalog"
-import type { AppendResult, SealedEventRegistry } from "causalog/store"
+import { sequencePosition, type AppendResult, type SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
 import type * as SqlError from "effect/sql/SqlError"
 import type * as Statement from "effect/sql/Statement"
@@ -191,6 +191,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 
 			let lastSequenceNumber: SequenceNumber
 			let insertedIds: ReadonlyArray<string> = []
+			let insertedTags: ReadonlyArray<string> = []
 
 			// `sql.insert` requires a statically non-empty array (effect
 			// 4.1.0), so narrow with `Arr.isReadonlyArrayNonEmpty` rather
@@ -259,14 +260,19 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 				locked = true
 
 				insertedIds = results.map((r) => String(r.id))
+				insertedTags = Arr.dedupe(results.map((r) => String(r.tag)))
 				lastSequenceNumber = Number(max_seq) as SequenceNumber
 			}
 
 			const durationMs = Duration.toMillis(DateTime.distance(startTime, yield* DateTime.now))
 			const convergedCount = ids.length - insertedIds.length
 
+			// After the outermost commit: the append's last position and the tags it stored (L03-1). `afterCommit`
+			// logs a callback that fails or dies and runs the rest; `suspend` keeps a hook that throws when called
+			// from throwing here, inside the transaction, where it would roll the append back.
 			if (onAppended !== undefined && insertedIds.length > 0) {
-				yield* sql.afterCommit(onAppended(lastSequenceNumber))
+				const signal = { position: sequencePosition(lastSequenceNumber), tags: insertedTags }
+				yield* sql.afterCommit(Effect.suspend(() => onAppended(signal)))
 			}
 
 			yield* Effect.all([

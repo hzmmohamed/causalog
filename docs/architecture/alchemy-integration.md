@@ -208,7 +208,7 @@ that reads them from `Config`. The Alchemy package provides a third Layer that t
 
 | Module | Resources | Binding | Becomes | Deploy time | Runtime | Without Alchemy |
 |---|---|---|---|---|---|---|
-| **Append notification** (`onAppended`, `PG:458`, run after commit, `:2927-2928`) | one queue per wake class plus a dead-letter queue: `Queues.Queue` · `SQS.Queue` | `Queues.QueueSink` · `SQS.QueueSink` | new core port `Wake`: `Wake.layerSink(sink, { debounce, interactiveTags })` | queues, retention, redrive, the sender's permission | after a commit, one message, debounced per instance; INTERACTIVE tags skip the debounce | `LISTEN/NOTIFY` (`live: true`), or `Wake.layerNone` and a polling drain |
+| **Append notification** (`onAppended`, `PG:458`, run after commit, `:2927-2928`) | one queue per wake class plus a dead-letter queue: `Queues.Queue` · `SQS.Queue` | `Queues.QueueSink` · `SQS.QueueSink` | new core port `Wake`: `Wake.fromSinks({ near, now, debounce, interactiveTags })` | queues, retention, redrive, the sender's permission | after a commit, one message, debounced per instance; INTERACTIVE tags skip the debounce | `LISTEN/NOTIFY` (`live: true`), or `Wake.layerNone` and a polling drain |
 | **Shared feed** (`projector/Feed.ts`, the long-running runner) | a container or server host with a session connection | `RDS.Connect` with `refreshToken` for long pools | the existing runtime | none | one reader, `LISTEN` | the same; not for function hosts |
 | **Feed protocol between units** (P08) | object-to-object calls; a queue for outboxes (C07, P14) | `Namespace.getByName(unit)` stubs; `QueueSink` | `Feed.source` / `Feed.sink` over a `FeedTransport` port | none | frames pushed after commit, retried from the unit's alarm (`Callbacks`) | Effect RPC over HTTP between two Postgres stores |
 
@@ -359,13 +359,16 @@ export const postgres = (db: AWS.RDS.DBCluster | AWS.RDS.DBInstance | AWS.RDS.DB
     }).pipe(Layer.provide(SQL.PostgresLayer({ url: Effect.map(connect, (c) => c.url) })))
   }))
 
-export const wake = (model: Model.Any, options?: { readonly debounce?: Duration.Input }) =>
+export const wake = (model: Model.Any, options: {
+  readonly projectors: ReadonlyArray<Projector.Built>       // the declared projectors: their tiers name the INTERACTIVE tags
+  readonly debounce?: Duration.Input
+}) =>
   Layer.effect(Wake, Effect.gen(function* () {
     const queues = yield* wakeQueues(model)                 // one SQS queue + dead-letter queue per manifest.wakes entry
     const near = yield* AWS.SQS.QueueSink(queues.NEAR)      // Sink<void, string, …>; grants sqs:SendMessage on this queue only
     const now  = yield* AWS.SQS.QueueSink(queues.INTERACTIVE)
-    return Wake.fromSinks({ near, now, debounce: options?.debounce ?? "2 seconds",
-                            interactiveTags: Freshness.interactiveTags(model) })
+    return Wake.fromSinks({ near, now, debounce: options.debounce ?? "2 seconds",
+                            interactiveTags: Freshness.interactiveTags(options.projectors) })
   }))
 ```
 
@@ -817,11 +820,19 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 ### L03. The `Wake` and `Budget` ports
 
 - **Goal:** the append notification and the invocation budget as core ports, replacing RouteLab's two copies.
-- **Files:** new `src/Wake.ts`, `src/Budget.ts`, tests; `GraphEventStoreClientPostgres.ts` (`onAppended`, near
-  458 and 2927) takes `Wake.notify`; `projector/Drain.ts` reads `Budget` when no budget is passed.
+- **Files:** new `src/Wake.ts`, `src/Budget.ts`, tests; the Postgres store's `onAppended`
+  (`packages/postgres/src/{Append,Options}.ts`) is given a `Wake.Signal`, so `onAppended: wake.notify` wires it;
+  `projector/Drain.ts` reads `Budget` when no budget is passed.
 - **In scope:** `Wake.Signal`; `Wake.fromSinks({ near, now, debounce, interactiveTags })` with the per-instance
-  window and the trailing send; `Wake.layerNone`; `Wake.layerListen` (today's `NOTIFY`); "never fails the append"
-  as a tested property; `Freshness.interactiveTags(model)`.
+  window and the trailing send; `Wake.layerNone`; "never fails the append" as a tested property;
+  `Freshness.interactiveTags(projectors)` (the declared projectors: a `Model` holds none). `Wake` and `Budget` are
+  `causalog/store`'s (#207, L03-4).
+- **Decided (#207):** no `Wake.layerListen`: the store's insert trigger already NOTIFYs, so a host with `live: true`
+  needs no wake, and `Wake.layerNone` is that path (L03-2). The window: the first NEAR signal outside a window is
+  sent at once and opens it; the signals inside it are sent once more at its end, as one message with the latest
+  position; a signal with an INTERACTIVE tag is sent at once to `now`, never to `near` (L03-6). A drain run without
+  a budget requires `Budget` in context (`Budget.layerFixed(duration)`, `Budget.layerUntil(deadline)`): there is no
+  default (L03-5).
 - **Out of scope:** any queue client.
 - **Depends on:** T15, T39.
 - **Done when:** RouteLab's `ProjectorWake.test.ts` cases pass against the port with an in-memory sink; a failing

@@ -24,7 +24,7 @@
  *
  * @internal
  */
-import { Duration, Schema as S } from "effect"
+import { Duration, Option, Schema as S } from "effect"
 
 /** The three named requirements. The words are the UI's and the alerts'. */
 export const Tier = S.Literals(["INTERACTIVE", "NEAR", "ANALYTIC"])
@@ -123,7 +123,29 @@ export const Freshness = {
 			waited: overrides.waited ?? base.waited,
 		}
 	},
+
+	/**
+	 * The tags the INTERACTIVE projectors among `projectors` read, sorted, each
+	 * once: a wake sends a signal with one of them at once (`Wake.fromSinks`'s
+	 * `interactiveTags`).
+	 */
+	interactiveTags: (projectors: ReadonlyArray<DeclaresTags>): ReadonlyArray<string> =>
+		[
+			...new Set(
+				projectors.flatMap((p) =>
+					Option.exists(p.catchUp.freshness, (f) => f.tier === "INTERACTIVE") ? p.catchUp.tags : []
+				)
+			),
+		].sort(),
 } as const
+
+/** What {@link Freshness.interactiveTags} reads of a declared projector: its tags and its requirement. */
+export interface DeclaresTags {
+	readonly catchUp: {
+		readonly tags: ReadonlyArray<string>
+		readonly freshness: Option.Option<Freshness>
+	}
+}
 
 /**
  * What a declaration records (setup hash, console, read-API codegen): milliseconds, not Durations.

@@ -1,5 +1,5 @@
 /** The Postgres store's options. */
-import type { RetentionOptions } from "causalog/store"
+import type { RetentionOptions, Wake } from "causalog/store"
 import { Duration, Effect } from "effect"
 
 /** A partial expression index on one payload field of one tag ({@link payloadFieldIndexOf}). */
@@ -84,13 +84,14 @@ export interface PostgresStoreOptions extends RetentionOptions {
 	 */
 	readonly live?: boolean
 	/**
-	 * Runs after the commit of an append that inserted at least one event,
-	 * with its last sequence number (the outermost transaction's commit when
-	 * nested). A host without a listener tells its consumers here: a
-	 * serverless read API wakes the projector drain, say. Never fails
-	 * the append: its errors are the hook's to handle.
+	 * Runs after the commit of an append that inserted at least one event
+	 * (the outermost transaction's commit when nested), with its signal: the
+	 * append's last position and the tags it stored. A host without a
+	 * listener tells its drains here, usually `wake.notify` of a `Wake`
+	 * (`causalog/store`). Never fails the append: a failure or a defect of
+	 * the hook is logged.
 	 */
-	readonly onAppended?: (lastSequenceNumber: number) => Effect.Effect<void>
+	readonly onAppended?: (signal: Wake.Signal) => Effect.Effect<void>
 	/**
 	 * Partial expression indexes on one payload field of one tag, for lookups
 	 * by that field (a command input decoding a wire id into the event it

@@ -9,9 +9,9 @@
 	"@causalog/sync": 36,
 	"@causalog/testing": 41,
 	"causalog": {
-		"total": 263,
+		"total": 265,
 		".": 55,
-		"./store": 55,
+		"./store": 57,
 		"./store/authoring": 77,
 		"./sync-ports": 75
 	},

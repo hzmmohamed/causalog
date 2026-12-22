@@ -1,7 +1,7 @@
 /**
  * `causalog/store`: what a user of a store needs (DR-71, ST-5): the reader and
- * writer services, positions and subscriptions, capabilities, the draft event
- * chain, filters as data, export and import, retention, the layout error,
+ * writer services, positions and subscriptions, capabilities, the host
+ * ports (`Wake`, `Budget`), the draft event chain, filters as data, export and import, retention, the layout error,
  * what a store's layer provides (`Store`), what a surface serves a model by
  * (the query registry, footprints, the error catalogue), and the store errors.
  *
@@ -63,6 +63,11 @@ export type { IdentityMode, SealedEventRegistry } from "./EventRegistry.js"
 // Retention and the store layout.
 export type { RetentionOptions } from "./Retention.js"
 export { StoreLayoutTooNew } from "./Migrations.js"
+
+// The ports a host provides (L03): the append notification for drains (`Wake`), and the invocation's time left
+// (`Budget`, read by a drain run without its own budget).
+export { Wake } from "./Wake.js"
+export { Budget } from "./Budget.js"
 
 // The device clock (TM01): an NTP-corrected `Clock`.
 export * as DeviceClock from "./DeviceClock.js"

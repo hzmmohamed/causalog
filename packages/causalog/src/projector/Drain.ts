@@ -31,6 +31,7 @@
  *
  * @internal
  */
+import { Budget } from "../Budget.js"
 import { Sequenced } from "../StoreCapabilities.js"
 import * as SqlClient from "effect/sql/SqlClient"
 import {
@@ -154,8 +155,12 @@ export interface DrainOptions {
 	readonly units: ReadonlyArray<CatchUpUnit<string>>
 	/** Step up to here; by default the store's head when the run starts. */
 	readonly to?: number
-	/** The whole run's budget: no step starts after it, the one in flight is interrupted. */
-	readonly budget: Duration.Duration
+	/**
+	 * The whole run's budget: no step starts after it, the one in flight is
+	 * interrupted. Without it the run reads `Budget` when it starts (L03-5),
+	 * so the host must provide one: there is no default.
+	 */
+	readonly budget?: Duration.Duration
 	/** Units stepped at a time (each holds one target connection). */
 	readonly concurrency: number
 	/** Rows per step; by default the unit's `freshness.maxBatch`, else {@link DEFAULT_MAX_EVENTS}. */
@@ -333,16 +338,23 @@ const drainUnit = (
 	)
 }
 
+/** What a drain run needs: the target's client and the store. */
+type DrainNeeds = SqlClient.SqlClient | EventStoreReader | Sequenced
+
 /**
  * One drain run: every unit not already at the head is stepped to it,
  * within the budget. Never fails: every problem is an outcome in the report.
+ * Without `budget` it reads the {@link Budget} in context when it starts.
  */
-export const run = (
-	options: DrainOptions
-): Effect.Effect<DrainReport, never, SqlClient.SqlClient | EventStoreReader | Sequenced> =>
-	Effect.gen(function* () {
+export function run(
+	options: DrainOptions & { readonly budget: Duration.Duration }
+): Effect.Effect<DrainReport, never, DrainNeeds>
+export function run(options: DrainOptions): Effect.Effect<DrainReport, never, DrainNeeds | Budget>
+export function run(options: DrainOptions): Effect.Effect<DrainReport, never, DrainNeeds | Budget> {
+	return Effect.gen(function* () {
+		const budget = options.budget ?? (yield* (yield* Budget).remaining)
 		const start = yield* Clock.currentTimeMillis
-		const deadlineAt = start + Duration.toMillis(options.budget)
+		const deadlineAt = start + Duration.toMillis(budget)
 		const head = yield* Option.match(Option.fromNullishOr(options.to), {
 			onSome: Effect.succeed,
 			onNone: () =>
@@ -416,6 +428,7 @@ export const run = (
 			elapsed,
 		}
 	}).pipe(Effect.withSpan("projector.drain"))
+}
 
 /** A unit the owner's run ({@link runAll}) could not bring to the head. */
 export class UnitIncomplete extends Data.TaggedError("UnitIncomplete")<{
@@ -463,9 +476,13 @@ export const describeUnit = (outcome: UnitDrain): string =>
  * interrupted (a step in flight rolls back: its transaction never commits)
  * and the run fails with {@link UnitIncomplete}. So a failure is the
  * process's at once, not after the other units' hours.
+ *
+ * Its `budget` is required: it never reads {@link Budget} from context, as
+ * {@link run} does without one. The owner's run is a deploy step that sizes
+ * its own time, not an invocation of a host with a timeout.
  */
 export const runAll = (
-	options: Omit<DrainOptions, "owner">
+	options: Omit<DrainOptions, "owner" | "budget"> & { readonly budget: Duration.Duration }
 ): Effect.Effect<DrainReport, UnitIncomplete, SqlClient.SqlClient | EventStoreReader | Sequenced> =>
 	Effect.gen(function* () {
 		const start = yield* Clock.currentTimeMillis
