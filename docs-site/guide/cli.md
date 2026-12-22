@@ -103,7 +103,7 @@ Without it, `inspect --verify` exits 1 with `inspect --verify needs @causalog/te
 whole report and exits 1.
 
 `Verify.model` runs with the options the module exports as `verify`, if it exports one; without it, Verify's
-defaults (no setup, default bounds). Export `verify` when the model needs a setup to reach its rules:
+defaults (no setup, the `default` budget, seed 1). Export `verify` when the model needs a setup to reach its rules:
 
 ```ts example
 // src/library.ts
@@ -139,7 +139,9 @@ const seedShelf = Effect.gen(function* () {
 /** What `causalog inspect --verify` runs `Verify.model(library, verify)` with. */
 export const verify = {
   setup: seedShelf,
-  commands: { depth: 3 },
+  budget: "small",
+  search: { depth: 3 },
+  seed: 1,
 }
 ```
 

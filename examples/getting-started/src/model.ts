@@ -38,14 +38,6 @@ export const probeSetup = Effect.gen(function* () {
 	yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
 }).pipe(Effect.orDie)
 
-/** The budget: small enough to run in about a second. */
-export const verifyOptions = {
-	setup,
-	probeSetup,
-	commands: { depth: 2, staleness: 1 },
-	replicas: { count: 2, schedules: 4, steps: 6, seed: 1 },
-	walks: { count: 8, length: 4, seed: 1 },
-	orders: { histories: 4, maxEvents: 6 },
-	storeLaws: { histories: 4, maxEvents: 6 },
-} as const
+/** The small budget runs in about a second; one seed replays every sampled part. */
+export const verifyOptions = { setup, probeSetup, budget: "small", seed: 1 } as const
 // #endregion verify

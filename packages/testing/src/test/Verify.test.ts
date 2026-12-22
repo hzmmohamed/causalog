@@ -6,7 +6,7 @@
  * search cut short at its budget unless `allow: { truncated: true }`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
+import { Cause, Context, Effect, Exit, Layer, Result, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Rule } from "causalog"
 import { Memory } from "causalog/memory"
@@ -91,7 +91,7 @@ describe("Verify.model", () => {
 
 	it.effect("a search cut short at its budget fails, unless allow: { truncated: true }", () =>
 		Effect.gen(function* () {
-			const tight = { ...options, commands: { ...options.commands, budget: 5 } }
+			const tight = { ...options, search: { ...options.search, maxSequences: 5 } }
 			const error = yield* Effect.flip(Verify.model(Library, tight))
 			const notDone = error.report.summary.lines.filter((l) => l.section === "Not done")
 			expect(notDone).toEqual([
@@ -226,20 +226,15 @@ const failed = (effect: Effect.Effect<unknown, Verify.VerifyFailed>): Effect.Eff
 const warningsOf = (model: Model.Model) => model.warnings.map((warning) => [warning.query, warning._tag])
 
 describe("Verify (#372)", () => {
-	it.effect.fails(
+	it.effect(
 		"#372: each check runs on its own, and Verify.model is their sum",
 		() =>
 			Effect.gen(function* () {
 				for (const seed of [1, 7]) {
-					// @ts-expect-error #372: not built yet
 					const same = { ...setups, budget: Verify.budget.small, seed, stores: [Memory.layerTest] }
-					// @ts-expect-error #372: not built yet
 					const rules = yield* run(Verify.rules(Library, same))
-					// @ts-expect-error #372: not built yet
 					const underMerge = yield* run(Verify.underMerge(Library, same))
-					// @ts-expect-error #372: not built yet
 					const orders = yield* run(Verify.orderIndependent(Library, same))
-					// @ts-expect-error #372: not built yet
 					const stores = yield* run(Verify.stores(Library, [Memory.layerTest], same))
 					const sum = yield* Verify.model(Library, same)
 
@@ -286,15 +281,12 @@ describe("Verify (#372)", () => {
 		120_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: a named budget sizes the search, and search replaces commands",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const { small, default: standard, thorough } = Verify.budget
-				// @ts-expect-error #372: not built yet
 				const smallRun = yield* run(Verify.model(Library, { ...setups, budget: small, seed: 1 }))
-				// @ts-expect-error #372: not built yet
 				const defaultRun = yield* run(Verify.model(Library, { ...setups, budget: standard, seed: 1 }))
 				expect(smallRun.summary.passed).toBe(true)
 				expect(defaultRun.summary.passed).toBe(true)
@@ -310,31 +302,26 @@ describe("Verify (#372)", () => {
 					expect({ path, value: value >= defaults[i]![1] }).toEqual({ path, value: true })
 
 				// An override on top of a budget.
-				// @ts-expect-error #372: not built yet
 				const shallow = yield* run(Verify.model(Library, { ...setups, budget: small, search: { depth: 1 }, seed: 1 }))
 				expect(shallow.summary.coverage.sequences).toBeLessThan(smallRun.summary.coverage.sequences)
 			}),
 		120_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: one seed, and a failing report ends with the line that replays it",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const small = Verify.budget.small
-				// @ts-expect-error #372: not built yet
 				const first = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
 				expect(first._tag).toBe("VerifyFailed")
 				expect(first.report.counterexamples.map((example) => example.rule)).toContain("OneOpenLoanPerBook")
 				expect(lastLine(first.report.text)).toBe("replay: seed 3, budget small")
 
-				// @ts-expect-error #372: not built yet
 				const again = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
 				expect(brokenEvents(again).length).toBeGreaterThan(0)
 				expect(brokenEvents(again)).toEqual(brokenEvents(first))
 
-				// @ts-expect-error #372: not built yet
 				const eleven = yield* failed(Verify.model(weakened, { ...setups, budget: Verify.budget.default, seed: 11 }))
 				expect(eleven._tag).toBe("VerifyFailed")
 				expect(lastLine(eleven.report.text)).toBe("replay: seed 11, budget default")
@@ -359,15 +346,13 @@ describe("Verify (#372)", () => {
 		120_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: memory: Verify.stores runs the store laws on Memory.layerTest, and fails a broken store",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const passed = yield* run(Verify.stores(Library, [Memory.layerTest], { histories: 4, maxEvents: 6 }))
 				expect(passed.summary.passed).toBe(true)
 
-				// @ts-expect-error #372: not built yet
 				const memoryTest = Memory.layerTest
 				/** Memory.layerTest, but each query's result loses its last event. */
 				const dropsLast = (events: SealedEventRegistry) =>
@@ -382,18 +367,16 @@ describe("Verify (#372)", () => {
 							return Context.add(context, EventStore, { ...store, query })
 						})
 					)
-				// @ts-expect-error #372: not built yet
 				const broken = yield* failed(Verify.stores(Library, [dropsLast], { histories: 4, maxEvents: 6 }))
 				expect(broken.message).toMatch(STORE_LAW_VIOLATED)
 			}),
 		60_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: the report starts with the model's warnings",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const reportOf = (model: Model.Model) => Effect.map(Verify.model(model, { ...setups, budget: Verify.budget.small, seed: 1 }), (result) => result.text.split("\n"))
 				const expectWarning = (line: string | undefined, query: string, tag: string) => {
 					expect(line).toContain(query)
@@ -433,5 +416,100 @@ describe("Verify (#372)", () => {
 				expect(two[4]).not.toMatch(WARNING_TAG)
 			}),
 		120_000
+	)
+})
+
+// ============================================================================
+// The one seed reaches every sampled part, and the replay line names what it needs
+// ============================================================================
+
+/** LoanBook unchecked, so loans pile up; AtMostTwoOpenLoans then breaks only in a schedule longer than two branches of one command. */
+const loanAny = Command.make("LoanBook", {
+	description: "Loans a book to a member, unchecked.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
+
+const AtMostTwoOpenLoans = Rule.always("AtMostTwoOpenLoans", {
+	over: OpenLoans,
+	forEach: "BookAdded",
+	holds: (open) => open <= 2,
+	underMerge: "needsCoordination",
+})
+
+/** A model the two-branch search cannot break, so only the sampled schedules, drawn from the seed, can. */
+const piling = Model.make("Library", {
+	events: registry,
+	commands: [loanAny, returnBook, registerMember],
+	queries: [OpenLoans, LoanStatus, MemberCount],
+	rules: [AtMostTwoOpenLoans],
+})
+
+/** A check's report, whether it passed or failed. */
+const reportOf = <A extends Verify.CheckReport>(effect: Effect.Effect<A, Verify.VerifyFailed<A>>) =>
+	Effect.map(Effect.result(effect), (result) => (Result.isSuccess(result) ? result.success : result.failure.report))
+
+const small = (seed: number) => ({ ...setups, budget: Verify.budget.small, seed })
+
+describe("Verify's one seed", () => {
+	it.effect("drives the walks: two seeds walk differently, and Sampled prints the seed walked with", () =>
+		Effect.gen(function* () {
+			const walked = (report: Verify.RulesReport) => report.walks.exploration.sequences.map((steps) => steps.map(Explore.formatStep).join(" → "))
+			const one = yield* Verify.rules(Library, small(1))
+			const two = yield* Verify.rules(Library, small(2))
+			expect(walked(two)).not.toEqual(walked(one))
+			for (const [seed, report] of [[1, one], [2, two]] as const) {
+				expect(report.walks.exploration.seed).toBe(seed)
+				expect(report.text).toContain(`stale (seed ${seed}; `)
+			}
+		})
+	)
+
+	it.effect("drives the replica schedules: a rule only a sampled schedule breaks is found under one seed and not another", () =>
+		Effect.gen(function* () {
+			const counterexample = (seed: number) =>
+				Effect.map(reportOf(Verify.underMerge(piling, { ...small(seed), search: { depth: 1 } })), (report) => report.merge?.results[0]?.counterexample)
+			expect(yield* counterexample(1)).toBeUndefined()
+			const found = yield* counterexample(4)
+			expect(found?._tag).toBe("Schedule")
+			// The schedule's own seed is drawn from the one seed: one per schedule, from it on.
+			const seed = found?._tag === "Schedule" ? found.seed : -1
+			expect(seed).toBeGreaterThanOrEqual(4)
+			expect(seed).toBeLessThan(4 + Verify.budget.small.replicas.schedules)
+		})
+	)
+
+	it.effect("drives the orders: two seeds generate different histories to check the queries over", () =>
+		Effect.gen(function* () {
+			const checked = (report: Verify.CheckReport) => subjectsIn(report.summary, "Checked").map((subject, i) => [subject, report.summary.lines.filter((line) => line.section === "Checked")[i]!.detail])
+			const one = yield* Verify.orderIndependent(Library, small(1))
+			const three = yield* Verify.orderIndependent(Library, small(3))
+			expect(checked(three)).not.toEqual(checked(one))
+		})
+	)
+
+	it.effect("drives the store laws: two seeds generate different histories, and the report prints the seed used", () =>
+		Effect.gen(function* () {
+			const one = yield* Verify.stores(Library, [Memory.layerTest], { budget: Verify.budget.small, seed: 1 })
+			const two = yield* Verify.stores(Library, [Memory.layerTest], { budget: Verify.budget.small, seed: 2 })
+			expect(two.text).not.toEqual(one.text.replace("seed 1)", "seed 2)"))
+			expect(one.text).toContain("adversarial, seed 1)")
+			expect(two.text).toContain("adversarial, seed 2)")
+		})
+	)
+})
+
+describe("Verify's replay line", () => {
+	it.effect("names the budget groups an option overrode, since the seed and the budget alone do not replay the run", () =>
+		Effect.gen(function* () {
+			const overridden = yield* failed(Verify.model(weakened, { ...small(3), search: { depth: 2 }, walks: { count: 4 } }))
+			expect(lastLine(overridden.report.text)).toBe("replay: seed 3, budget small, with search, walks overridden")
+			// A key no group has (an old seed) overrides nothing, and is not named.
+			const seeded = yield* failed(Verify.model(weakened, { ...small(3), walks: { seed: 9 } } as unknown as Verify.ModelOptions))
+			expect(lastLine(seeded.report.text)).toBe("replay: seed 3, budget small")
+		})
 	)
 })

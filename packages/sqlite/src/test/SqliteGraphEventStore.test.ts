@@ -335,11 +335,10 @@ describe("#229: export and import between the memory store and SQLite", () => {
 const runStores = (effect: Effect.Effect<{ readonly summary: Report.Summary }, unknown>) => effect
 
 describe("Verify.stores (#372)", () => {
-	it.effect.fails(
+	it.effect(
 		"#372: SQLite: Verify.stores runs the store laws on Sqlite.layerTest",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const passed = yield* runStores(Verify.stores(Library, [Sqlite.layerTest], { histories: 4, maxEvents: 6 }))
 				expect(passed.summary.passed).toBe(true)
 				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)

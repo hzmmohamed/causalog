@@ -29,16 +29,8 @@ export const probeSetup = Effect.gen(function* () {
 	yield* Commands.run(OpenCase, { about: scan, reason: "LATE" })
 }).pipe(Effect.orDie)
 
-/** The budget the model is checked with: small enough to run in a browser tab in about a second. */
-export const verifyOptions = {
-	setup,
-	probeSetup,
-	commands: { depth: 2, staleness: 1 },
-	replicas: { count: 2, schedules: 4, steps: 6, seed: 1 },
-	walks: { count: 8, length: 4, seed: 1 },
-	orders: { histories: 4, maxEvents: 6 },
-	storeLaws: { histories: 4, maxEvents: 6 },
-} as const
+/** The budget the model is checked with, small enough to run in a browser tab in about a second, and its one seed. */
+export const verifyOptions = { setup, probeSetup, budget: Verify.budget.small, seed: 1 } as const
 
 /**
  * The company with one mistake, made on purpose for the demo's last step: `OpenCase` decided offline, while

@@ -12,12 +12,13 @@ import { describe, expect, it } from "vitest"
 import { OfflineCases, setup, verifyOptions } from "../src/Checks.ts"
 import { Company, courier } from "../src/Company.ts"
 
+const { replicas } = verifyOptions.budget
 const options = {
 	setup,
-	replicas: verifyOptions.replicas.count,
-	schedules: verifyOptions.replicas.schedules,
-	steps: verifyOptions.replicas.steps,
-	seed: verifyOptions.replicas.seed,
+	replicas: replicas.count,
+	schedules: replicas.schedules,
+	steps: replicas.steps,
+	seed: verifyOptions.seed,
 } as const
 
 /** As Amira, with the hub's per-fetch INFO lines left out. */
@@ -52,7 +53,7 @@ describe("the company's rules under merge, in memory and through the hub", () =>
 
 	it("Verify.model passes with the sync transport", async () => {
 		const exit = await run(
-			Verify.model(Company, { ...verifyOptions, replicas: { ...verifyOptions.replicas, transport: SyncReplicas.transport() } })
+			Verify.model(Company, { ...verifyOptions, replicas: { transport: SyncReplicas.transport() } })
 		)
 		if (Exit.isFailure(exit)) throw new Error(String(exit.cause))
 		expect(exit.value.report.passed).toBe(true)

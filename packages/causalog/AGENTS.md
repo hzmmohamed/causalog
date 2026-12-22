@@ -115,9 +115,15 @@ export const program = Effect.gen(function* () {
 }).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 ```
 
-`Verify.model(Library, { setup })` (from `@causalog/testing`) checks `OneLoanPerBook` after every sequence of
-commands from `setup`, and fails with a report naming the rule and the counterexample when it breaks. A test
-awaits it and needs no assertion after it: it fails when anything fails.
+`Verify.model(Library, { setup, budget: Verify.budget.small, seed: 1 })` (from `@causalog/testing`) checks
+`OneLoanPerBook` after every sequence of commands from `setup`, and fails with a report naming the rule and the
+counterexample when it breaks. A test awaits it and needs no assertion after it: it fails when anything fails. The
+budget is `Verify.budget.small`, `.default` or `.thorough`, with a group overridden as `search: { depth: 4 }`
+(the search is `search`, not `commands`); `seed` is the only seed. A failing report ends with
+`replay: seed 1, budget small`: rerun with those two to get the same counterexample. Each part runs alone too:
+`Verify.rules`, `Verify.underMerge`, `Verify.orderIndependent`, and `Verify.stores(Library, [Memory.layerTest])`
+for the store laws on a store package's `layerTest` (`Sqlite.layerTest`, `Kv.layerTest`,
+`Postgres.layerTest({ tableName })`).
 
 ## Rules of the API, and the mistakes they prevent
 

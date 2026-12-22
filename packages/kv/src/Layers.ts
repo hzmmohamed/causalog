@@ -2,7 +2,9 @@
 import type { PersistedStorageError } from "causalog"
 import type { SealedEventRegistry, Store, StoreLayoutTooNew } from "causalog/store"
 import { allSyncPorts, storeLayer } from "causalog/internal"
-import type { Layer, Scope } from "effect"
+import { Layer } from "effect"
+import type { Scope } from "effect"
+import { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"
 import type { KvStoreOptions } from "./Options.js"
 import { make } from "./Store.js"
 
@@ -20,3 +22,14 @@ export type LayerError = PersistedStorageError | StoreLayoutTooNew
  */
 export const layer = (registry: SealedEventRegistry, options: KvStoreOptions): Layer.Layer<Store.Device, LayerError> =>
 	storeLayer<Store.Device, LayerError, Scope.Scope>(make(registry, options), allSyncPorts)
+
+/**
+ * The key-value store for tests: a function from a registry to a layer that builds a new, empty store over a
+ * fresh in-memory backing (`ListenableKeyValueStore.memory()`) every time it is built. `Verify.stores` and
+ * `Verify.model`'s `stores` take it (`stores: [Kv.layerTest]`), and its `storeName` names it in their report.
+ */
+export const layerTest: ((registry: SealedEventRegistry) => Layer.Layer<Store.Device, LayerError>) & { readonly storeName: "key-value" } =
+	Object.assign(
+		(registry: SealedEventRegistry) => Layer.suspend(() => layer(registry, { store: ListenableKeyValueStore.memory() })),
+		{ storeName: "key-value" as const }
+	)
