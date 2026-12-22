@@ -7,11 +7,11 @@ Alchemy resources and Layers for causalog. It is the only package of the reposit
 
 Entries (0.1): `.` (deploy-time constructs, L07) and `./Cloudflare` (the Worker's Postgres Layer, L05a, and
 `serve`, L13). Peers: `causalog`, `@causalog/postgres`,
-`@causalog/testing`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
+`@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
 `@alchemy.run/cloudflare`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md) lists as tested.
 
 ```sh
-npm install causalog @causalog/alchemy @causalog/postgres @causalog/api @causalog/testing effect @effect/sql-pg pg alchemy
+npm install causalog @causalog/alchemy @causalog/postgres @causalog/api effect @effect/sql-pg pg alchemy
 npm install @alchemy.run/cloudflare        # for ./Cloudflare
 ```
 
@@ -48,11 +48,13 @@ export default Alchemy.Stack(
 )
 ```
 
-- **`Causalog.gate(model, { lock?, domains? })`** fails the plan, before anything is applied, on a locked rule
-  deleted, weakened or downgraded; a domain-lint finding the baseline does not accept; or a registry that cannot read
-  what the last deploy's registry wrote (`Registry.evolution`: a tag removed, a revision lowered, a backlink key or
-  target removed). It is a Resource because it reads back the deployed registry. `Causalog.check(model, options)` runs
-  the same checks without Alchemy.
+- **`Causalog.gate(model, { lock?, domains?, devices? })`** fails the plan, before anything is applied, with the
+  core's `Deployment.GateFailed` and its tagged findings: a locked rule deleted, weakened or downgraded
+  (`RuleLockBroken`); a domain-lint finding the baseline does not accept (`DomainLintFinding`); a registry that cannot
+  read what the last deploy's registry wrote (`RegistryIncompatible`: a tag removed, a revision lowered, a backlink key
+  or target removed); or, with `devices`, a recently seen device the new registry would strand (`RegistrySkew`). It is
+  a Resource because it reads back the deployed registry. The checks are the core's `Deployment.check(model, options)`,
+  which runs them without Alchemy (`docs-site/guide/deploying.md`, "The gate without Alchemy").
 - **`Causalog.StoreSchema(id, { model, url, devUrl?, store?, gate? })`** applies the Postgres store's layout
   (`applyStoreSchema` from `@causalog/postgres`) over the migration connection, from the deploying machine;
   the services then run with `migrate: false`. Its props are the deployment manifest's store fields and the registry

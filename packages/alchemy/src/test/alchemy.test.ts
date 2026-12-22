@@ -63,7 +63,7 @@ const importsOf = (text: string, specifier: string): Array<string> => {
 }
 
 describe("#434: what the package depends on", () => {
-	it.fails("#434: @causalog/alchemy needs no @causalog/testing", () => {
+	it("#434: @causalog/alchemy needs no @causalog/testing", () => {
 		const pkg = join(import.meta.dirname, "..", "..")
 		const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")) as {
 			readonly peerDependencies?: Record<string, string>

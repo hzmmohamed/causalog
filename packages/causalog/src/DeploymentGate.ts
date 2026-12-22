@@ -228,9 +228,9 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 		return skewOf(describeRegistry(model.registry), recorded, devices.published)
 	})
 
-/** Each incompatibility between the previous deploy's registry and `model`'s, as a finding. */
-export const evolutionOf = (previous: RegistryDescription, model: Model): ReadonlyArray<RegistryIncompatible> =>
-	evolution(previous, describeRegistry(model.registry)).map(
+/** Each way the registry described by `current` cannot read what `previous` wrote (`Registry.evolution`), as a finding. */
+export const evolutionOf = (previous: RegistryDescription, current: RegistryDescription): ReadonlyArray<RegistryIncompatible> =>
+	evolution(previous, current).map(
 		(incompatibility): RegistryIncompatible => ({ _tag: "RegistryIncompatible", incompatibility })
 	)
 
@@ -248,7 +248,7 @@ export const check = <E = never, R = never>(
 	Effect.gen(function* () {
 		const lock = options.lock === undefined ? [] : yield* lockFindings(model, options.lock)
 		const lint = options.domains === undefined ? [] : yield* lintFindings(model, options.domains)
-		const evolved = options.previous === undefined ? [] : evolutionOf(options.previous.registry.description, model)
+		const evolved = options.previous === undefined ? [] : evolutionOf(options.previous.registry.description, describeRegistry(model.registry))
 		const skew = options.devices === undefined ? [] : yield* skewFindings(model, options.devices)
 		return [...lock, ...lint, ...evolved, ...skew]
 	})

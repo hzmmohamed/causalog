@@ -7,9 +7,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { DomainLint, DomainMap, Model, Registry, Rule } from "causalog"
+import { Deployment, DomainLint, DomainMap, Model, Registry, Rule } from "causalog"
 import { libraryRegistry } from "@causalog/testing/store"
-import { Lock } from "@causalog/testing/internal"
 
 import type { SealedEventRegistry } from "causalog/store"
 
@@ -87,7 +86,7 @@ export const withGateFiles = <A, E, R>(use: (files: { readonly lock: string; rea
 			const dir = mkdtempSync(join(tmpdir(), "ges-gate-"))
 			const lock = join(dir, "Library.lock.json")
 			const baseline = join(dir, "Library.domains.txt")
-			writeFileSync(lock, Lock.render(yield* Lock.of(library())))
+			writeFileSync(lock, Deployment.Lock.render(yield* Deployment.Lock.of(library())))
 			writeFileSync(baseline, DomainLint.baselineOf(DomainMap.domainMap(libraryRegistry)))
 			return { dir, lock, baseline }
 		}),

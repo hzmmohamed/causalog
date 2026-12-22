@@ -8,6 +8,7 @@ import { expect, it } from "@effect/vitest"
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Redacted } from "effect"
 
+import { Deployment } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
 import { postgresStoreSchema, readStoreSchema } from "@causalog/postgres"
 
@@ -108,7 +109,7 @@ describePg("Graph.StoreSchema", () => {
 						})
 					)
 				)
-				expect(error).toBeInstanceOf(Graph.GateFailed)
+				expect(error).toBeInstanceOf(Deployment.GateFailed)
 				expect((yield* db(readStoreSchema(store))).layout).toBe(0)
 			})
 		)
