@@ -17,14 +17,14 @@ middlewares, and the host serves them with `effect/rpc`'s server and client, as 
 ## A hub and a device
 
 ```ts example
-import { Effect, Layer, Schema as S } from "effect"
+import { Effect, Layer, Option, Schema as S } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Authentication, Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { Kv, ListenableKeyValueStore, streamStateBacking } from "@causalog/kv"
-import { SyncAuthDenied, SyncHub, SyncProtocol, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
-import { PushScheduler, ReplicationStream, Replicator, StreamState, SyncClient } from "@causalog/sync/device"
-import { Admission, BackupSafe, Quarantine, Receive, Sync } from "@causalog/sync/hub"
+import { SyncAuthDenied, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
+import { ReplicationStream, Sync } from "@causalog/sync/device"
+import { Admission, BackupSafe, Quarantine, Receive, Sync as HubSync } from "@causalog/sync/hub"
 
 const registry = Registry.define({
 	Shipping: {
@@ -37,7 +37,7 @@ const registry = Registry.define({
 const origin = "courier-phone-17"
 
 /** The hub: admission's functions, what a device may receive, and the backup-safe watermark. */
-const hub = Sync.hub({
+const hub = HubSync.hub({
 	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
 	receive: Receive.everything,
 	backupSafe: BackupSafe.behind({ events: 10_000 }),
@@ -48,54 +48,8 @@ const hub = Sync.hub({
 		SyncRpcMiddleware.syncAuthentication().pipe(
 			Layer.provide(Authentication.layer(Authentication.test({ "phone-token": { subject: origin } })))
 		)
-	),
-	// The device's side of the middlewares: its bearer token and its protocol version.
-	Layer.provideMerge(SyncRpcMiddleware.syncBearerClient("phone-token")),
-	Layer.provideMerge(SyncRpcMiddleware.SyncProtocolClient)
-)
-
-/** The device's key-value backing: its events, and the state of what it replicates. */
-const backing = ListenableKeyValueStore.memory()
-
-/**
- * The device: its store, its push scheduler, its hub, and a replicator keeping its state in the same backing.
- * In process, for a test; a device in production builds an `RpcClient` over HTTP instead.
- */
-const device = Effect.map(RpcTest.makeClient(SyncRpc.EventSyncRpcs), (client) =>
-	Replicator.ReplicatorLive.pipe(
-		Layer.provideMerge(StreamState.layerKv(streamStateBacking(backing))),
-		Layer.provideMerge(Layer.mergeAll(PushScheduler.PushSchedulerLive(origin), SyncHub.layerRpc(client, { origin }))),
-		Layer.provideMerge(Kv.layer(registry, { store: backing }))
 	)
 )
-
-/** Pushes everything the device holds and the hub has not acknowledged, after a handshake. */
-const drain = SyncClient.drainPending({
-	...SyncClient.defaultWorkerConfig,
-	deadline: Number.POSITIVE_INFINITY,
-	handshake: SyncProtocol.handshakeRequest(registry, origin),
-})
-
-/** Whether every pending event was acknowledged. */
-export const drainAll = (): Promise<boolean> =>
-	Effect.runPromise(
-		Effect.flatMap(device, (layer) => Effect.provide(drain, layer)).pipe(Effect.scoped, Effect.provide(hub))
-	).then((result) => result.stoppedBy === "DONE")
-
-/** Whether the hub takes the device's token: a refused one is the device's to act on (sign in again), not an outage. */
-export const signedIn = (): Promise<boolean> =>
-	Effect.runPromise(
-		Effect.flatMap(device, (layer) =>
-			SyncClient.handshake(SyncProtocol.handshakeRequest(registry, origin)).pipe(
-				Effect.as(true),
-				Effect.catchIf(
-					(error) => error instanceof SyncAuthDenied,
-					() => Effect.succeed(false)
-				),
-				Effect.provide(layer)
-			)
-		).pipe(Effect.scoped, Effect.provide(hub))
-	)
 
 /** What the phone pulls: the packages scanned at one hub, a selection built from the kit's filters. */
 const { Filter } = Model.kit(registry)
@@ -103,15 +57,57 @@ const scansAt = ReplicationStream.define("scansAt", (p: { readonly hub: string }
 	Filter.tag("PackageScanned").where({ hub: p.hub })
 )
 
-/** Pulls the scans at `hub` into the device: how many events it fetched. */
-export const pullScans = (at: string): Promise<number> =>
+/** The device's key-value backing: its events, and the state of what it pulls. */
+const backing = ListenableKeyValueStore.memory()
+
+/**
+ * The device, in one call: its origin, its hub, what it pushes and pulls, and where it keeps the state of
+ * what it pulls, over its store. The hub is in process here, for a test; a device in production reaches it
+ * with `Sync.http("https://events.example.com/rpc", { bearer })` and a `FetchHttpClient.layer`.
+ */
+const deviceWith = (bearer: string) =>
+	Sync.device(registry, {
+		origin,
+		hub: Sync.rpc(RpcTest.makeClient(SyncRpc.EventSyncRpcs), { bearer }),
+		push: { selectors: [] },
+		pull: [scansAt({ hub: "cairo" })],
+		state: Sync.stateInBacking(streamStateBacking(backing)),
+	}).pipe(Layer.provideMerge(Kv.layer(registry, { store: backing })))
+
+/** Pushes what the device holds, then pulls its selections: whether every pending event was acknowledged. */
+export const drainAll = (): Promise<boolean> =>
 	Effect.runPromise(
-		Effect.flatMap(device, (layer) =>
-			Effect.flatMap(Replicator.Replicator, (replicator) => replicator.run(scansAt({ hub: at }))).pipe(
-				Effect.provide(layer)
-			)
-		).pipe(Effect.scoped, Effect.provide(hub))
-	).then((stats) => stats.fetched)
+		Sync.drain({ within: "25 seconds" }).pipe(Effect.provide(deviceWith("phone-token")), Effect.provide(hub))
+	).then((report) => report.pushed.stoppedBy === "DONE")
+
+/** How many scans at "cairo" a drain pulled into the device. */
+export const pullScans = (): Promise<number> =>
+	Effect.runPromise(
+		Sync.drain({ within: "25 seconds" }).pipe(Effect.provide(deviceWith("phone-token")), Effect.provide(hub))
+	).then((report) => report.pulled.reduce((n, run) => n + run.fetched, 0))
+
+/** Whether the hub takes the device's token: a refused one is the device's to act on (sign in again), not an outage. */
+export const signedIn = (bearer: string): Promise<boolean> =>
+	Effect.runPromise(
+		Sync.drain({ within: "25 seconds" }).pipe(
+			Effect.as(true),
+			Effect.catchIf(
+				(error) => error instanceof SyncAuthDenied,
+				() => Effect.succeed(false)
+			),
+			Effect.provide(deviceWith(bearer)),
+			Effect.provide(hub)
+		)
+	)
+
+/** Whether the device has reached its hub: the drain's health, its times as `Option<DateTime.Utc>`. */
+export const reached = (): Promise<boolean> =>
+	Effect.runPromise(
+		Effect.andThen(Sync.drain({ within: "25 seconds" }), Sync.health).pipe(
+			Effect.provide(deviceWith("phone-token")),
+			Effect.provide(hub)
+		)
+	).then((health) => Option.isSome(health.lastContactAt) && Option.isNone(health.failingSince))
 ```
 
 - **The hub** is `Sync.hub({ admit, receive, backupSafe, clockAhead? })` over any store layer: every store
@@ -127,18 +123,30 @@ export const pullScans = (at: string): Promise<number> =>
   (`SyncAuthDenied`, `ProtocolTooOld`, `ProtocolTooNew`, `HubUnreachable`, …) and the ports a store implements for
   sync are `causalog/sync-ports`, which `@causalog/sync` re-exports: a device catches them by the class it imports
   from there.
-- **The device** reaches the hub through `SyncHub.layerRpc(client, { origin })`, sends its token with
-  `syncBearerClient(token)` and its version with `SyncProtocolClient`. `SyncClient.drainPending` pushes until
-  nothing is pending or the deadline passes; `SyncClient.SyncWorkerLive(config)` is the same loop as a background
-  worker, which backs off while the hub is unreachable and handshakes again after each outage.
+- **The device** is `Sync.device(registry, { origin, hub, push, pull, state })`, a layer over the device's store
+  (`Layer<Sync.Device, never, Store.Device>`), with the origin and the registry given once. `hub` is
+  `Sync.http(url, { bearer })`, over the `HttpClient` in context, or `Sync.rpc(makeClient, { bearer })`, the
+  Effect that makes an RPC client (`RpcTest.makeClient(SyncRpc.EventSyncRpcs)` in a test): the device sends its
+  token and its protocol version itself, so the hub's layer carries neither. `push` takes the push selectors and
+  `holdBack`, which keeps events younger than it back (they leave only through a selector). `pull` lists the
+  selections, and `state` keeps their cursors and watermarks: `Sync.stateInMemory`, or
+  `Sync.stateInBacking(streamStateBacking(backing))` beside the device's events (`streamStateBacking` is a root
+  export of `@causalog/kv`), so a restart while offline still serves what converged before.
+- **`Sync.drain({ within })`** opens a session (the handshake), pushes what is pending, then pulls each selection,
+  and stops at its window: the window is checked before each push cycle and each selection, so a drain overruns
+  it by at most one call. It fails only with what the device has to act on: `SyncAuthDenied` (sign in again),
+  `ProtocolTooOld` or `ProtocolTooNew` (update). A hub that does not answer and a store that fails end the drain
+  early, and `Sync.health` reports them: `lastContactAt` and `failingSince` are `Option<DateTime.Utc>`, and
+  `failureKind` is `"Unreachable"` or `"Storage"`. The parts stay for a device that needs them apart:
+  `SyncHub.layerRpc(client, { origin })`, `SyncClient.drainPending`, and `SyncClient.SyncWorkerLive(config)`, the
+  same push as a background worker, which backs off while the hub is unreachable and handshakes again after each
+  outage.
 - **A selection** is what a device pulls: `ReplicationStream.define(name, (params) => filter)`, the filter built
   with the kit's `Filter` (a leaf, or an `or` of leaves). The wire carries each leaf's tag, its payload predicate
   and the ids it traces to by any path, so a filter with a role path (`tracesTo(id, { via })`), with `ids`, with
   an `and` or with an `occurredAt` window is refused when the selection is made (`SelectionNotCarried`, naming
-  the part), never widened. `Replicator` pulls each selection's events and their ancestors into the device, and
-  requires a `StreamStateStore` for its cursors and watermarks: `StreamState.layerMemory`, or, in the key-value
-  store's own backing, `StreamState.layerKv(streamStateBacking(backing))` (`streamStateBacking` is a root export
-  of `@causalog/kv`), so a restart while offline still serves what converged before.
+  the part), never widened. The device pulls each selection's events and their ancestors (`Replicator`, which
+  `Sync.device` builds over its `state`).
 
 `@causalog/testing/sync` runs the same pieces inside `Verify.model`: `SyncReplicas.transport()` replaces
 `Verify`'s in-memory merges with this hub and device, so rules under merge are checked through the real sync
