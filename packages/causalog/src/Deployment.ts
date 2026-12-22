@@ -8,9 +8,16 @@
  *     const manifest = Deployment.manifest(Company, { store: postgresStoreSchema(options) })
  *     Deployment.diff(deployed, manifest) // [{ _tag: "QueryChanged", query: "OpenLoans", … }]
  *
- * In 0.1 the manifest carries the registry fingerprint, the store's DDL hash
- * and layout version, and one fingerprint per query. Wake classes, schedules,
- * projector fields, storage classes, units and access are later additions.
+ * The manifest carries the registry's fingerprint and description, the
+ * store's DDL hash and layout version, and one fingerprint per query. Wake
+ * classes, schedules, projector fields, storage classes, units and access are
+ * later additions.
+ *
+ * The deploy gate is here too: {@link check} reports what fails a deploy (a
+ * broken rule lock, a domain-lint finding, a registry that cannot read the
+ * previous manifest's, a recently seen device it would strand) as tagged
+ * findings, and {@link gate} fails with {@link GateFailed} on any. {@link Lock}
+ * is the rule lock they read.
  *
  * A secret never reaches a deployment (the `Secret` guard): `manifest`
  * refuses a query whose parameters hold a `Redacted` (or another value marked
@@ -25,12 +32,32 @@ import { DateTime, Option, Schema, SchemaRepresentation } from "effect"
 import { hashCanonical } from "./EventHash.js"
 import { probeSources } from "./QueryProbe.js"
 import { secretsOf } from "./access/Secret.js"
-import { fingerprint as registryFingerprint } from "./Registry.js"
+import { describe as describeRegistry, fingerprint as registryFingerprint } from "./Registry.js"
 
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { Model } from "./Model.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
+
+export * as Lock from "./DeploymentLock.js"
+export {
+	BaselineUnreadable,
+	check,
+	describeFinding,
+	evolutionOf,
+	gate,
+	GateFailed,
+	LockUnreadable,
+	RECENTLY_SEEN,
+	skewOf,
+	type CheckOptions,
+	type DomainLintFinding,
+	type Finding,
+	type RegistryIncompatible,
+	type RegistrySkew,
+	type RuleLockBroken,
+	type SeenDeviceRegistry,
+} from "./DeploymentGate.js"
 
 // ============================================================================
 // The manifest
@@ -57,16 +84,40 @@ export const QueryManifest = Schema.Struct({
 })
 export type QueryManifest = typeof QueryManifest.Type
 
+/** One backlink of a tag, as `Registry.describe` gives it. */
+const BacklinkDescription = Schema.Struct({
+	targets: Schema.Array(Schema.String),
+	union: Schema.Boolean,
+	required: Schema.Boolean,
+	requiredFrom: Schema.optionalKey(Schema.Number),
+})
+
+/** One tag of a registry, as `Registry.describe` gives it. */
+const TagDescription = Schema.Struct({
+	revision: Schema.Number,
+	backlinks: Schema.Record(Schema.String, BacklinkDescription),
+	deprecation: Schema.NullOr(Schema.Struct({ supersededBy: Schema.Array(Schema.String) })),
+	authoring: Schema.optionalKey(Schema.Literal("device")),
+})
+
+/** The manifest's registry: its fingerprint, and its description, which the next deploy's registry must read. */
+export const RegistryManifest = Schema.Struct({
+	/** `Registry.fingerprint` of the model's registry: independent of registration order. */
+	fingerprint: Schema.String,
+	/** `Registry.describe` of the model's registry: what `Registry.evolution` compares. */
+	description: Schema.Record(Schema.String, TagDescription),
+})
+export type RegistryManifest = typeof RegistryManifest.Type
+
 /**
  * What a model needs deployed. `version` is the version of this shape; a
- * field added by a later todo bumps it.
+ * field added later bumps it.
  */
 export const Manifest = Schema.Struct({
-	version: Schema.Literal(1),
+	version: Schema.Literal(2),
 	/** The model's name. */
 	model: Schema.String,
-	/** `Registry.fingerprint` of the model's registry: independent of registration order. */
-	registry: Schema.Struct({ fingerprint: Schema.String }),
+	registry: RegistryManifest,
 	store: StoreManifest,
 	/** Every query of the model, sorted by name (exposed or not: which ones a client reaches is the `Api`'s). */
 	queries: Schema.Array(QueryManifest),
@@ -115,9 +166,9 @@ export const manifest = (model: Model, options: ManifestOptions): Manifest => {
 }
 
 const manifestOf = (model: Model, options: ManifestOptions): Manifest => ({
-	version: 1,
+	version: 2,
 	model: model.name,
-	registry: { fingerprint: registryFingerprint(model.registry) },
+	registry: { fingerprint: registryFingerprint(model.registry), description: describeRegistry(model.registry) },
 	store: {
 		table: options.store.table,
 		ddlHash: options.store.ddlHash,

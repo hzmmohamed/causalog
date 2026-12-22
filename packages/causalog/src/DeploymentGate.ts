@@ -1,0 +1,266 @@
+/**
+ * The deploy gate (`Deployment.check`, `Deployment.gate`): what must hold
+ * before a model is deployed, with no deploy tool. It reports, as tagged
+ * findings:
+ *
+ * - **`RuleLockBroken`**, with `lock`: a locked rule deleted, weakened or
+ *   downgraded (`Deployment.Lock.compare` of the lock file against the model);
+ * - **`DomainLintFinding`**, with `domains`: a cross-domain link, cycle or
+ *   rule finding the baseline file does not accept (`DomainLint.checkDomainMap`);
+ * - **`RegistryIncompatible`**, with `previous`: the registry cannot read what
+ *   the previous deploy's registry wrote (`Registry.evolution` against the
+ *   manifest's `registry.description`): a tag removed, a revision lowered, a
+ *   backlink key or target removed;
+ * - **`RegistrySkew`**, with `devices`: a device the hub recorded within the
+ *   window (30 days by default) on a published build writes a tag, or a
+ *   revision of one, this registry cannot read
+ *   (`docs/architecture/evolution.md` §2 rule 1). A recorded fingerprint no
+ *   published build has is ignored, so a modified client cannot block deploys.
+ *
+ * The lock and the baseline are read by path through Effect's `FileSystem`
+ * (`NodeFileSystem.layer` on Node). A file that is absent or does not parse is
+ * an error, `LockUnreadable` or `BaselineUnreadable`, never a finding: the gate
+ * cannot pass on what it could not read.
+ *
+ *     const findings = yield* Deployment.check(Company, { lock: "./Company.lock.json", previous })
+ *     yield* Deployment.gate(Company, { lock: "./Company.lock.json", previous }) // fails with GateFailed
+ *
+ * @module
+ */
+import { Data, DateTime, Effect, FileSystem } from "effect"
+
+import { checkDomainMap } from "./DomainLint.js"
+import { domainMap } from "./DomainMap.js"
+import * as Lock from "./DeploymentLock.js"
+import { describe as describeRegistry, evolution } from "./Registry.js"
+
+import type { Duration } from "effect"
+import type { DomainFinding, DomainRule } from "./DomainLint.js"
+import type { DomainMapOptions } from "./DomainMap.js"
+import type { Model } from "./Model.js"
+import type { Incompatibility, RegistryDescription } from "./Registry.js"
+
+// ============================================================================
+// Findings
+// ============================================================================
+
+/** A locked rule deleted, weakened or downgraded: one of `Deployment.Lock.compare`'s failures. */
+export interface RuleLockBroken {
+	readonly _tag: "RuleLockBroken"
+	readonly rule: string
+	readonly problem: Lock.Problem
+	readonly detail: string
+}
+
+/** The registry cannot read what the previous deploy's registry wrote. */
+export interface RegistryIncompatible {
+	readonly _tag: "RegistryIncompatible"
+	readonly incompatibility: Incompatibility
+}
+
+/** A domain-lint finding the baseline does not accept. */
+export interface DomainLintFinding {
+	readonly _tag: "DomainLintFinding"
+	readonly finding: DomainFinding
+}
+
+/**
+ * A device seen within the window, on a published build, writes `tag` at
+ * `revision`, and this registry reads `tag` only up to `reads` (`null`: it has
+ * no such tag).
+ */
+export interface RegistrySkew {
+	readonly _tag: "RegistrySkew"
+	readonly fingerprint: string
+	readonly tag: string
+	readonly revision: number
+	readonly reads: number | null
+}
+
+/** What fails the gate. */
+export type Finding = RuleLockBroken | RegistryIncompatible | DomainLintFinding | RegistrySkew
+
+/** One line of prose for a finding. */
+export const describeFinding = (finding: Finding): string => {
+	switch (finding._tag) {
+		case "RuleLockBroken":
+			return `rule lock: ${finding.rule}: ${finding.detail}`
+		case "RegistryIncompatible":
+			return `registry evolution: ${finding.incompatibility.message}`
+		case "DomainLintFinding":
+			return `domain lint: ${finding.finding.message}`
+		case "RegistrySkew":
+			return finding.reads === null
+				? `registry skew: a recently seen device on ${finding.fingerprint} writes ${finding.tag}, which this registry does not have`
+				: `registry skew: a recently seen device on ${finding.fingerprint} writes ${finding.tag} at revision ${finding.revision}; this registry reads up to ${finding.reads}`
+	}
+}
+
+// ============================================================================
+// Errors
+// ============================================================================
+
+/** The rule lock file at `path` is absent or is not a lock file: the gate cannot check the rules. */
+export class LockUnreadable extends Data.TaggedError("LockUnreadable")<{
+	readonly path: string
+	readonly reason: string
+}> {
+	override get message() {
+		return `The rule lock ${this.path} cannot be read: ${this.reason}`
+	}
+}
+
+/** The domain baseline file at `path` is absent or cannot be read: the gate cannot run the domain lint. */
+export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
+	readonly path: string
+	readonly reason: string
+}> {
+	override get message() {
+		return `The domain baseline ${this.path} cannot be read: ${this.reason}`
+	}
+}
+
+/** The gate refused a deploy of `model`: every finding, as {@link check} reported it. */
+export class GateFailed extends Data.TaggedError("GateFailed")<{
+	readonly model: string
+	readonly findings: ReadonlyArray<Finding>
+}> {
+	override get message() {
+		return `The deploy gate of ${this.model} failed:\n${this.findings.map((f) => `- ${describeFinding(f)}`).join("\n")}`
+	}
+}
+
+// ============================================================================
+// The checks
+// ============================================================================
+
+/** A device's registry as the hub recorded it: what `Sync.recentRegistries` of `@causalog/sync/hub` lists. */
+export interface SeenDeviceRegistry {
+	readonly fingerprint: string
+	/** The payload revision it writes of each tag. */
+	readonly revisions: Readonly<Record<string, number>>
+}
+
+/** How long ago a device counts as recently seen by default. */
+export const RECENTLY_SEEN: Duration.Input = "30 days"
+
+/** What {@link check} and {@link gate} take beside the model; each check runs only when its key is given. */
+export interface CheckOptions<E = never, R = never> {
+	/** The model's rule lock file (`Deployment.Lock.render` of `Deployment.Lock.of`). */
+	readonly lock?: string
+	/** The manifest of the deploy before this one, whose registry this one must read. */
+	readonly previous?: { readonly registry: { readonly description: RegistryDescription } }
+	/** The domain lint. */
+	readonly domains?: {
+		/** The baseline file (`DomainLint.baselineOf`). */
+		readonly baseline: string
+		readonly rules?: ReadonlyArray<DomainRule>
+		readonly map?: DomainMapOptions
+	}
+	/** The registry skew check: this registry must read what every recently seen device writes. */
+	readonly devices?: {
+		/**
+		 * The registries the hub recorded for devices seen since `since`: the
+		 * hub's `Sync.recentRegistries({ since })`, run against its store. Its
+		 * failure is the check's.
+		 */
+		readonly recorded: (since: DateTime.Utc) => Effect.Effect<ReadonlyArray<SeenDeviceRegistry>, E, R>
+		/** The fingerprints of the published builds (each deploy's manifest `registry.fingerprint`); a device on any other is ignored. */
+		readonly published: ReadonlyArray<string>
+		/** How long ago a device counts as recently seen; {@link RECENTLY_SEEN} (30 days) by default. */
+		readonly seen?: { readonly within: Duration.Input }
+	}
+}
+
+const reasonOf = (error: unknown): string =>
+	(error as { readonly _tag?: unknown } | null)?._tag === "PlatformError" || error instanceof Error
+		? (error as Error).message
+		: String(error)
+
+const readText = <X>(path: string, unreadable: (reason: string) => X): Effect.Effect<string, X, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem
+		return yield* Effect.mapError(fs.readFileString(path), (error) => unreadable(reasonOf(error)))
+	})
+
+const lockFindings = (model: Model, path: string) =>
+	Effect.gen(function* () {
+		const unreadable = (reason: string) => new LockUnreadable({ path, reason })
+		const text = yield* readText(path, unreadable)
+		const locked = yield* Effect.try({ try: () => Lock.parse(text), catch: (error) => unreadable(reasonOf(error)) })
+		const { failures } = Lock.compare(locked, yield* Lock.of(model))
+		return failures.map(
+			(f): RuleLockBroken => ({ _tag: "RuleLockBroken", rule: f.rule, problem: f.problem, detail: f.detail })
+		)
+	})
+
+const lintFindings = (model: Model, domains: NonNullable<CheckOptions["domains"]>) =>
+	Effect.map(
+		readText(domains.baseline, (reason) => new BaselineUnreadable({ path: domains.baseline, reason })),
+		(text) =>
+			checkDomainMap(domainMap(model.registry, domains.map), text, domains.rules).map(
+				(finding): DomainLintFinding => ({ _tag: "DomainLintFinding", finding })
+			)
+	)
+
+/** What strands a device: of the registries recorded on a published build, each tag `description` lacks or reads only at a lower revision. */
+export const skewOf = (
+	description: RegistryDescription,
+	recorded: ReadonlyArray<SeenDeviceRegistry>,
+	published: ReadonlyArray<string>
+): ReadonlyArray<RegistrySkew> => {
+	const listed = new Set(published)
+	const byFingerprint = new Map(recorded.filter((r) => listed.has(r.fingerprint)).map((r) => [r.fingerprint, r]))
+	return [...byFingerprint.values()].flatMap((device) =>
+		Object.entries(device.revisions).flatMap(([tag, revision]): ReadonlyArray<RegistrySkew> => {
+			const held = description[tag]
+			return held === undefined || held.revision < revision
+				? [{ _tag: "RegistrySkew", fingerprint: device.fingerprint, tag, revision, reads: held?.revision ?? null }]
+				: []
+		})
+	)
+}
+
+const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R>["devices"]>) =>
+	Effect.gen(function* () {
+		const since = DateTime.subtractDuration(yield* DateTime.now, devices.seen?.within ?? RECENTLY_SEEN)
+		const recorded = yield* devices.recorded(since)
+		return skewOf(describeRegistry(model.registry), recorded, devices.published)
+	})
+
+/** Each incompatibility between the previous deploy's registry and `model`'s, as a finding. */
+export const evolutionOf = (previous: RegistryDescription, model: Model): ReadonlyArray<RegistryIncompatible> =>
+	evolution(previous, describeRegistry(model.registry)).map(
+		(incompatibility): RegistryIncompatible => ({ _tag: "RegistryIncompatible", incompatibility })
+	)
+
+/**
+ * What fails a deploy of `model`: the lock's findings, then the domain lint's,
+ * the registry's evolution from `previous`, and the registry skew, each only
+ * when its option is given. Empty when the deploy may go ahead. Fails with
+ * {@link LockUnreadable} or {@link BaselineUnreadable} when a file cannot be
+ * read, and with what `devices.recorded` fails with.
+ */
+export const check = <E = never, R = never>(
+	model: Model,
+	options: CheckOptions<E, R> = {}
+): Effect.Effect<ReadonlyArray<Finding>, LockUnreadable | BaselineUnreadable | E, FileSystem.FileSystem | R> =>
+	Effect.gen(function* () {
+		const lock = options.lock === undefined ? [] : yield* lockFindings(model, options.lock)
+		const lint = options.domains === undefined ? [] : yield* lintFindings(model, options.domains)
+		const evolved = options.previous === undefined ? [] : evolutionOf(options.previous.registry.description, model)
+		const skew = options.devices === undefined ? [] : yield* skewFindings(model, options.devices)
+		return [...lock, ...lint, ...evolved, ...skew]
+	})
+
+/**
+ * {@link check}, failing with {@link GateFailed} when it finds anything: run
+ * it before the schema is applied.
+ */
+export const gate = <E = never, R = never>(
+	model: Model,
+	options: CheckOptions<E, R> = {}
+): Effect.Effect<void, GateFailed | LockUnreadable | BaselineUnreadable | E, FileSystem.FileSystem | R> =>
+	Effect.flatMap(check(model, options), (findings) =>
+		findings.length === 0 ? Effect.void : Effect.fail(new GateFailed({ model: model.name, findings }))
+	)

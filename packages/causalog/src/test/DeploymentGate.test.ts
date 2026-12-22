@@ -156,7 +156,7 @@ const stranding: ReadonlyArray<Recorded> = [
 const published = ["fp", "fp-current"]
 
 describe("Deployment's gate (#434)", () => {
-	it.fails("#434: the manifest carries the registry description", () => {
+	it("#434: the manifest carries the registry description", () => {
 		const companyModel = Model.make("Company", { events: company, commands: [], queries: [], rules: [] })
 		const assetsRegistry = Registry.define({ Assets: companyDomains.Assets })
 		const assetsModel = bare("Assets", assetsRegistry)
@@ -167,7 +167,6 @@ describe("Deployment's gate (#434)", () => {
 		] as const) {
 			const manifest = Deployment.manifest(model, { store })
 			expect(manifest.version).toBe(2)
-			// @ts-expect-error #434: not built yet
 			expect(manifest.registry.description).toEqual(Registry.describe(registry))
 			expect(manifest.registry.fingerprint).toBe(Registry.fingerprint(registry))
 			const encoded = S.encodeSync(Deployment.Manifest)(manifest)
@@ -177,28 +176,24 @@ describe("Deployment's gate (#434)", () => {
 		expect(Registry.describe(assetsRegistry)).not.toEqual(Registry.describe(company))
 	})
 
-	it.effect.fails("#434: check reports a broken rule lock as RuleLockBroken", () =>
+	it.effect("#434: check reports a broken rule lock as RuleLockBroken", () =>
 		Effect.gen(function* () {
 			const model = ruled([OneIssuePerDevice, SomeDeviceIssued])
-			// @ts-expect-error #434: not built yet
 			const lock: string = Deployment.Lock.render(yield* serviceFree(Deployment.Lock.of(model)))
 			const files = memoryFileSystem({ [LOCK]: lock })
 
-			// @ts-expect-error #434: not built yet
 			const kept = yield* inFiles(files, Deployment.check(model, { lock: LOCK }))
 			expect(kept).toEqual([])
 
-			// @ts-expect-error #434: not built yet
 			const changed = yield* inFiles(files, Deployment.check(ruled([OneIssuePerDeviceWeakened, SomeDeviceIssued]), { lock: LOCK }))
 			expect(changed).toEqual([expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneIssuePerDevice", problem: "text" })])
 
-			// @ts-expect-error #434: not built yet
 			const removed = yield* inFiles(files, Deployment.check(ruled([SomeDeviceIssued]), { lock: LOCK }))
 			expect(removed).toEqual([expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneIssuePerDevice", problem: "missing" })])
 		})
 	)
 
-	it.effect.fails("#434: check reports registry evolution against the previous manifest", () =>
+	it.effect("#434: check reports registry evolution against the previous manifest", () =>
 		Effect.gen(function* () {
 			const files = memoryFileSystem({})
 			for (const [before, after] of [
@@ -211,18 +206,16 @@ describe("Deployment's gate (#434)", () => {
 				const expected = Registry.evolution(Registry.describe(before), Registry.describe(after))[0]
 				expect(expected).toBeDefined()
 
-				// @ts-expect-error #434: not built yet
 				const found = yield* inFiles(files, Deployment.check(model2, { previous }))
 				expect(found).toContainEqual(expect.objectContaining({ _tag: "RegistryIncompatible", incompatibility: expected }))
 
-				// @ts-expect-error #434: not built yet
 				const unchanged = yield* inFiles(files, Deployment.check(model1, { previous }))
 				expect(unchanged).toEqual([])
 			}
 		})
 	)
 
-	it.effect.fails("#434: check reports a device the registry would strand, seen within the window", () =>
+	it.effect("#434: check reports a device the registry would strand, seen within the window", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(T)
 			const model = bare("Devices", xAtRevision1)
@@ -235,7 +228,6 @@ describe("Deployment's gate (#434)", () => {
 				const { given, recorded } = recorder(stranding)
 				const devices = { recorded, published, ...(seen === undefined ? {} : { seen }) }
 
-				// @ts-expect-error #434: not built yet
 				const found = yield* inFiles(files, Deployment.check(model, { devices }))
 				expect(found).toEqual([expect.objectContaining({ _tag: "RegistrySkew", fingerprint: "fp", tag: "X", revision: 2 })])
 
@@ -247,27 +239,24 @@ describe("Deployment's gate (#434)", () => {
 		})
 	)
 
-	it.effect.fails("#434: an unreadable lock or baseline is an error, not a finding", () =>
+	it.effect("#434: an unreadable lock or baseline is an error, not a finding", () =>
 		Effect.gen(function* () {
 			const model = ruled([OneIssuePerDevice, SomeDeviceIssued])
 			const files = memoryFileSystem({ "/locks/bad.lock.json": "not json" })
 
-			// @ts-expect-error #434: not built yet
 			const absent = yield* Effect.flip(inFiles(files, Deployment.check(model, { lock: "/locks/absent.lock.json" })))
 			expect(absent).toMatchObject({ _tag: "LockUnreadable", path: "/locks/absent.lock.json" })
 
-			// @ts-expect-error #434: not built yet
 			const notJson = yield* Effect.flip(inFiles(files, Deployment.check(model, { lock: "/locks/bad.lock.json" })))
 			expect(notJson).toMatchObject({ _tag: "LockUnreadable", path: "/locks/bad.lock.json" })
 
-			// @ts-expect-error #434: not built yet
 			const noBaselineCheck = inFiles(files, Deployment.check(model, { domains: { baseline: "/domains/absent.txt" } }))
 			const noBaseline = yield* Effect.flip(noBaselineCheck)
 			expect(noBaseline).toMatchObject({ _tag: "BaselineUnreadable", path: "/domains/absent.txt" })
 		})
 	)
 
-	it.effect.fails("#434: check reports a domain lint finding", () =>
+	it.effect("#434: check reports a domain lint finding", () =>
 		Effect.gen(function* () {
 			const model = Model.make("Company", { events: company, commands: [], queries: [], rules: [] })
 			const map = DomainMap.domainMap(company)
@@ -282,42 +271,33 @@ describe("Deployment's gate (#434)", () => {
 			expect(expected).toEqual([expect.objectContaining({ _tag: "NewLink", line: link })])
 
 			const files = memoryFileSystem({ "/domains/full.txt": baseline, "/domains/without.txt": without })
-			// @ts-expect-error #434: not built yet
 			const kept = yield* inFiles(files, Deployment.check(model, { domains: { baseline: "/domains/full.txt" } }))
 			expect(kept).toEqual([])
 
-			// @ts-expect-error #434: not built yet
 			const found = yield* inFiles(files, Deployment.check(model, { domains: { baseline: "/domains/without.txt" } }))
 			expect(found).toEqual([expect.objectContaining({ _tag: "DomainLintFinding", finding: expected[0] })])
 		})
 	)
 
-	it.effect.fails("#434: gate fails with GateFailed holding the findings", () =>
+	it.effect("#434: gate fails with GateFailed holding the findings", () =>
 		Effect.gen(function* () {
 			const locked = ruled([OneIssuePerDevice, SomeDeviceIssued])
 			const weakened = ruled([OneIssuePerDeviceWeakened, SomeDeviceIssued])
-			// @ts-expect-error #434: not built yet
 			const lock: string = Deployment.Lock.render(yield* serviceFree(Deployment.Lock.of(locked)))
 			const files = memoryFileSystem({ [LOCK]: lock })
 
-			// @ts-expect-error #434: not built yet
 			const findings = yield* inFiles(files, Deployment.check(weakened, { lock: LOCK }))
 			expect(findings).toHaveLength(1)
-			// @ts-expect-error #434: not built yet
 			const failed = yield* Effect.flip(inFiles(files, Deployment.gate(weakened, { lock: LOCK })))
-			// @ts-expect-error #434: not built yet
 			expect(failed).toBeInstanceOf(Deployment.GateFailed)
 			expect(failed).toMatchObject({ findings, message: expect.stringContaining("OneIssuePerDevice") })
 
-			// @ts-expect-error #434: not built yet
 			yield* inFiles(files, Deployment.gate(locked, { lock: LOCK }))
 
 			yield* TestClock.setTime(T)
 			const { recorded } = recorder(stranding)
-			// @ts-expect-error #434: not built yet
 			const strandedGate = inFiles(files, Deployment.gate(bare("Devices", xAtRevision1), { devices: { recorded, published } }))
 			const stranded = yield* Effect.flip(strandedGate)
-			// @ts-expect-error #434: not built yet
 			expect(stranded).toBeInstanceOf(Deployment.GateFailed)
 			expect(stranded).toMatchObject({
 				findings: [expect.objectContaining({ _tag: "RegistrySkew", fingerprint: "fp", tag: "X", revision: 2 })],
