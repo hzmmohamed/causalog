@@ -57,7 +57,7 @@ history it broke on:
 
 `options` takes the `budget` and the `seed`, as every check does (see [Verify](./verify#budgets-and-the-seed)),
 and the number of histories and their size at its top level: `{ histories: 4, maxEvents: 6 }`. A store that needs
-something from outside (Postgres needs a `PgClient`) passes that need on: provide it to the check.
+something from outside (Postgres needs a `PgClient`) passes that need on: provide it to the check, `Verify.stores` or `Verify.model` alike.
 
 `Verify.model` runs the same laws as one of its four parts, on the stores of its `stores` option (the memory store
 by default): `stores: [Memory.layerTest, Sqlite.layerTest]` checks the model's rules and the store laws on both.

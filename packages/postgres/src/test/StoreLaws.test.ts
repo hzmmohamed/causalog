@@ -26,7 +26,7 @@ import { libraryRegistry } from "@causalog/testing/store"
 import { History, StoreLaws } from "@causalog/testing/internal"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import { Verify } from "@causalog/testing"
-import { Library } from "../../../testing/src/test/libraryModel.js"
+import { Library, probeSetup, setup } from "../../../testing/src/test/libraryModel.js"
 import * as Evolution from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
 import type { Orders, Report } from "@causalog/testing/internal"
@@ -230,5 +230,25 @@ describePg("Verify.stores (#372)", () => {
 				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)
 			}),
 		60_000
+	)
+})
+
+describePg("Verify.model's stores (#372)", () => {
+	it.effect(
+		"Verify.model takes Postgres.layerTest in stores, and needs what it needs",
+		() =>
+			Effect.gen(function* () {
+				// The stores' requirement (a PgClient) is the check's: it compiles, and runs once provided.
+				const result = yield* Verify.model(Library, {
+					setup,
+					probeSetup,
+					budget: Verify.budget.small,
+					seed: 1,
+					stores: [Postgres.layerTest({ tableName: "verify_model_events" })],
+				}).pipe(Effect.provide(TestSqlLayer))
+				expect(result.report.header).toContain("stores Postgres (verify_model_events)")
+				expect(result.summary.passed).toBe(true)
+			}),
+		120_000
 	)
 })

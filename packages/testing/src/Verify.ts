@@ -203,8 +203,11 @@ export interface QueryOptions {
 	readonly footprint?: (event: OrderIndependence.QueryEvent, index: number) => ReadonlyArray<string>
 }
 
-/** The options every check takes (each reads what it needs); {@link model} takes them all. */
-export interface ModelOptions {
+/**
+ * The options every check takes (each reads what it needs); {@link model} takes them all. `R` is what the
+ * `stores` need from outside (`PgClient` for `Postgres.layerTest`), which {@link model} then needs too.
+ */
+export interface ModelOptions<R = never> {
 	/** Runs on the empty store before every sequence, on every replica (seed events, say), as {@link actor}. */
 	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
 	/** The store command footprints are probed over (default `setup`'s): one holding what every event-id input names. */
@@ -240,7 +243,7 @@ export interface ModelOptions {
 	/** Per query name: its parameters and footprint for order-independence. */
 	readonly queries?: Readonly<Record<string, QueryOptions>>
 	/** The stores the store laws run on (default `[Memory.layerTest]`). */
-	readonly stores?: ReadonlyArray<StoreLayer | Store>
+	readonly stores?: ReadonlyArray<StoreLayer<R> | Store<R>>
 	/** What may be left unfinished and still pass: `truncated`, a search the budget cut short. */
 	readonly allow?: { readonly truncated?: boolean }
 	/** The model's rule lock file (`Lock.check`): its path, or its path and the environment to read. */
@@ -479,7 +482,7 @@ const budgetOf = (given: Budget | BudgetName | undefined): Budget =>
 	given === undefined ? budget.default : typeof given === "string" ? budget[given] : given
 
 const settingsOf = (
-	options: ModelOptions,
+	options: ModelOptions<unknown>,
 	setups: Pick<Settings, "setup" | "probeSetup">,
 	storeLawsOverride: object | undefined = options.storeLaws
 ): Settings => {
@@ -511,7 +514,7 @@ const settingsOf = (
 
 /** Runs `run` with the options' setups bound to the actor, and the actor provided. */
 const asActor = <A, E, R>(
-	options: ModelOptions,
+	options: ModelOptions<unknown>,
 	run: (setups: Pick<Settings, "setup" | "probeSetup">) => Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, Exclude<R, Actor.Identifier>> =>
 	Effect.flatMap(Effect.serviceOption(Actor.Any), (provided) => {
@@ -887,13 +890,12 @@ const mergePart = (model: Model.Model, settings: Settings) =>
 // The report of one or more parts
 // ============================================================================
 
-const lineKey = (line: Report.Line): string => JSON.stringify([line.mark, line.subject, line.detail, line.fails, line.more])
 
 /** The model's `Model.make` warnings, one line each, in `Model.make`'s order. */
 const warningLines = (model: Model.Model): ReadonlyArray<string> =>
 	model.warnings.map((warning) => `⚠ ${warning.query}: ${warning._tag}: ${warning.message.replaceAll("\n", " ")}`)
 
-/** The parts' sections merged (a line two parts share is printed once), the report rendered, and the run failed when a line fails. */
+/** The parts' sections joined in order (no two parts write the same line), the report rendered, and the run failed when a line fails. */
 const finish = <A extends CheckReport>(
 	model: Model.Model,
 	check: string | undefined,
@@ -903,13 +905,7 @@ const finish = <A extends CheckReport>(
 	extra: Omit<A, keyof CheckReport>
 ): Effect.Effect<A, VerifyFailed<A>> => {
 	const sections = Report.SECTIONS.map((name): Report.Section => {
-		const seen = new Set<string>()
-		const lines = parts.flatMap((part) => part.sections[name]).filter((line) => {
-			const key = lineKey(line)
-			if (seen.has(key)) return false
-			seen.add(key)
-			return true
-		})
+		const lines = parts.flatMap((part) => part.sections[name])
 		const scope = parts.map((part) => part.scopes[name]).find((s) => s !== undefined)
 		return { name, scope, lines }
 	})
@@ -960,7 +956,7 @@ const defaultStores: ReadonlyArray<StoreLayer> = [Memory.layerTest]
  * The rules on one store, then the seeded walks: *Checked* (always and stable rules, the unpinned-filter
  * lint), *Reached* (sometimes rules, each command's declared outcomes), *Sampled* (the walks).
  */
-export const rules = (model: Model.Model, options: ModelOptions = {}): Effect.Effect<RulesReport, VerifyFailed<RulesReport>> =>
+export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): Effect.Effect<RulesReport, VerifyFailed<RulesReport>> =>
 	asActor(options, (setups) =>
 		Effect.gen(function* () {
 			const settings = settingsOf(options, setups)
@@ -972,7 +968,7 @@ export const rules = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 /** Each always and stable rule after replicas merge (*Under merge*), and the rule lock (with `lock`). */
 export const underMerge = (
 	model: Model.Model,
-	options: ModelOptions = {}
+	options: ModelOptions<unknown> = {}
 ): Effect.Effect<UnderMergeReport, VerifyFailed<UnderMergeReport>> =>
 	asActor(options, (setups) =>
 		Effect.gen(function* () {
@@ -988,7 +984,7 @@ export const underMerge = (
  */
 export const orderIndependent = (
 	model: Model.Model,
-	options: ModelOptions = {}
+	options: ModelOptions<unknown> = {}
 ): Effect.Effect<OrderIndependentReport, VerifyFailed<OrderIndependentReport>> =>
 	Effect.gen(function* () {
 		const settings = settingsOf(options, { setup: undefined, probeSetup: undefined })
@@ -1022,13 +1018,19 @@ export const stores = <R = never>(
  * the memory store by default) and {@link underMerge}, in one report. Succeeds with the report when every
  * line passes; fails with {@link VerifyFailed}, carrying the same report, otherwise.
  */
-export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Effect<ModelReport, VerifyFailed<ModelReport>> =>
-	asActor(options, (setups) =>
+export function model<R = never>(
+	model: Model.Model,
+	options: ModelOptions<R>
+): Effect.Effect<ModelReport, VerifyFailed<ModelReport>, R>
+// Last, so `Parameters<typeof Verify.model>` reads the options of stores that need nothing.
+export function model(model: Model.Model, options?: ModelOptions): Effect.Effect<ModelReport, VerifyFailed<ModelReport>>
+export function model<R>(model: Model.Model, options: ModelOptions<R> = {}): Effect.Effect<ModelReport, VerifyFailed<ModelReport>, R> {
+	return asActor(options, (setups) =>
 		Effect.gen(function* () {
 			const settings = settingsOf(options, setups)
 			const ruled = yield* rulesPart(model, settings)
 			const ordered = yield* ordersPart(model, settings)
-			const stored = yield* storesPart(model, options.stores ?? defaultStores, settings)
+			const stored = yield* storesPart<R>(model, options.stores ?? defaultStores, settings)
 			const merged = yield* mergePart(model, settings)
 			return yield* finish<ModelReport>(model, undefined, [ruled.part, ordered.part, stored.part, merged.part], settings, stored.names, {
 				rules: ruled.rules,
@@ -1039,3 +1041,4 @@ export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Ef
 			})
 		})
 	).pipe(Effect.withSpan("Verify.model", { attributes: { "model.name": model.name } }))
+}

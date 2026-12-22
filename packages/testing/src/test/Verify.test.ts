@@ -6,7 +6,7 @@
  * search cut short at its budget unless `allow: { truncated: true }`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
+import { Cause, Context, Effect, Exit, Layer, Result, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Rule } from "causalog"
 import { Memory } from "causalog/memory"
@@ -416,5 +416,100 @@ describe("Verify (#372)", () => {
 				expect(two[4]).not.toMatch(WARNING_TAG)
 			}),
 		120_000
+	)
+})
+
+// ============================================================================
+// The one seed reaches every sampled part, and the replay line names what it needs
+// ============================================================================
+
+/** LoanBook unchecked, so loans pile up; AtMostTwoOpenLoans then breaks only in a schedule longer than two branches of one command. */
+const loanAny = Command.make("LoanBook", {
+	description: "Loans a book to a member, unchecked.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
+
+const AtMostTwoOpenLoans = Rule.always("AtMostTwoOpenLoans", {
+	over: OpenLoans,
+	forEach: "BookAdded",
+	holds: (open) => open <= 2,
+	underMerge: "needsCoordination",
+})
+
+/** A model the two-branch search cannot break, so only the sampled schedules, drawn from the seed, can. */
+const piling = Model.make("Library", {
+	events: registry,
+	commands: [loanAny, returnBook, registerMember],
+	queries: [OpenLoans, LoanStatus, MemberCount],
+	rules: [AtMostTwoOpenLoans],
+})
+
+/** A check's report, whether it passed or failed. */
+const reportOf = <A extends Verify.CheckReport>(effect: Effect.Effect<A, Verify.VerifyFailed<A>>) =>
+	Effect.map(Effect.result(effect), (result) => (Result.isSuccess(result) ? result.success : result.failure.report))
+
+const small = (seed: number) => ({ ...setups, budget: Verify.budget.small, seed })
+
+describe("Verify's one seed", () => {
+	it.effect("drives the walks: two seeds walk differently, and Sampled prints the seed walked with", () =>
+		Effect.gen(function* () {
+			const walked = (report: Verify.RulesReport) => report.walks.exploration.sequences.map((steps) => steps.map(Explore.formatStep).join(" → "))
+			const one = yield* Verify.rules(Library, small(1))
+			const two = yield* Verify.rules(Library, small(2))
+			expect(walked(two)).not.toEqual(walked(one))
+			for (const [seed, report] of [[1, one], [2, two]] as const) {
+				expect(report.walks.exploration.seed).toBe(seed)
+				expect(report.text).toContain(`stale (seed ${seed}; `)
+			}
+		})
+	)
+
+	it.effect("drives the replica schedules: a rule only a sampled schedule breaks is found under one seed and not another", () =>
+		Effect.gen(function* () {
+			const counterexample = (seed: number) =>
+				Effect.map(reportOf(Verify.underMerge(piling, { ...small(seed), search: { depth: 1 } })), (report) => report.merge?.results[0]?.counterexample)
+			expect(yield* counterexample(1)).toBeUndefined()
+			const found = yield* counterexample(4)
+			expect(found?._tag).toBe("Schedule")
+			// The schedule's own seed is drawn from the one seed: one per schedule, from it on.
+			const seed = found?._tag === "Schedule" ? found.seed : -1
+			expect(seed).toBeGreaterThanOrEqual(4)
+			expect(seed).toBeLessThan(4 + Verify.budget.small.replicas.schedules)
+		})
+	)
+
+	it.effect("drives the orders: two seeds generate different histories to check the queries over", () =>
+		Effect.gen(function* () {
+			const checked = (report: Verify.CheckReport) => subjectsIn(report.summary, "Checked").map((subject, i) => [subject, report.summary.lines.filter((line) => line.section === "Checked")[i]!.detail])
+			const one = yield* Verify.orderIndependent(Library, small(1))
+			const three = yield* Verify.orderIndependent(Library, small(3))
+			expect(checked(three)).not.toEqual(checked(one))
+		})
+	)
+
+	it.effect("drives the store laws: two seeds generate different histories, and the report prints the seed used", () =>
+		Effect.gen(function* () {
+			const one = yield* Verify.stores(Library, [Memory.layerTest], { budget: Verify.budget.small, seed: 1 })
+			const two = yield* Verify.stores(Library, [Memory.layerTest], { budget: Verify.budget.small, seed: 2 })
+			expect(two.text).not.toEqual(one.text.replace("seed 1)", "seed 2)"))
+			expect(one.text).toContain("adversarial, seed 1)")
+			expect(two.text).toContain("adversarial, seed 2)")
+		})
+	)
+})
+
+describe("Verify's replay line", () => {
+	it.effect("names the budget groups an option overrode, since the seed and the budget alone do not replay the run", () =>
+		Effect.gen(function* () {
+			const overridden = yield* failed(Verify.model(weakened, { ...small(3), search: { depth: 2 }, walks: { count: 4 } }))
+			expect(lastLine(overridden.report.text)).toBe("replay: seed 3, budget small, with search, walks overridden")
+			// A key no group has (an old seed) overrides nothing, and is not named.
+			const seeded = yield* failed(Verify.model(weakened, { ...small(3), walks: { seed: 9 } } as unknown as Verify.ModelOptions))
+			expect(lastLine(seeded.report.text)).toBe("replay: seed 3, budget small")
+		})
 	)
 })

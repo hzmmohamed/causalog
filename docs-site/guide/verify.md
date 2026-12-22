@@ -59,7 +59,14 @@ histories. No other option takes a seed. A failing report ends with the line tha
 replay: seed 1, budget small
 ```
 
-Run again with that seed and that budget to get the same counterexample.
+Run again with that seed and that budget to get the same counterexample. When an option overrode a budget group,
+the line names the groups, since the seed and the budget alone would not replay the run:
+
+```text
+replay: seed 1, budget small, with search, walks overridden
+```
+
+Pass the same overrides again (here `search` and `walks`, with the same values) along with the seed and the budget.
 
 ## Each part alone
 
