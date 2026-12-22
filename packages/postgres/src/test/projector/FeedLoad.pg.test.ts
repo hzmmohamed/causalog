@@ -47,7 +47,7 @@ import { hashEvent } from "../../../../causalog/src/EventHash.js"
 import type { SealedEventRegistry } from "../../../../causalog/src/EventRegistry.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { Postgres } from "../../index.js"
-import * as LeaseSession from "../../../../causalog/src/LeaseSession.js"
+import * as Lease from "../../../../causalog/src/projector/Lease.js"
 import { readCheckpoint } from "../../../../causalog/src/projector/Checkpoint.js"
 import * as BatchPermits from "../../../../causalog/src/projector/BatchPermits.js"
 import * as Consumer from "../../../../causalog/src/projector/Consumer.js"
@@ -297,7 +297,7 @@ const runtimeLayer =
 		? Layer.mergeAll(
 				Feed.layer({}),
 				BatchPermits.layer(8, batchReserved),
-				LeaseSession.layer().pipe(Layer.provide(targetLayer))
+				Lease.sessionLayer().pipe(Layer.provide(targetLayer))
 			).pipe(Layer.provideMerge(Layer.merge(storeLayer, targetLayer)))
 		: Layer.merge(storeLayer, targetLayer)
 

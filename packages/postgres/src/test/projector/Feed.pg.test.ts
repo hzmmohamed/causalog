@@ -44,7 +44,7 @@ import { hashEvent } from "../../../../causalog/src/EventHash.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStore.js"
 import { Postgres } from "../../index.js"
-import * as LeaseSession from "../../../../causalog/src/LeaseSession.js"
+import * as Lease from "../../../../causalog/src/projector/Lease.js"
 import { FreeRelationalProjector, RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { readCheckpoint } from "../../../../causalog/src/projector/Checkpoint.js"
 import * as BatchPermits from "../../../../causalog/src/projector/BatchPermits.js"
@@ -453,7 +453,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(
-					LeaseSession.layer({ heartbeatInterval: "200 millis" }).pipe(
+					Lease.sessionLayer({ heartbeatInterval: "200 millis" }).pipe(
 						Layer.provide(connection(database, "feed-it:lease", 2))
 					)
 				),
@@ -466,7 +466,7 @@ describePg("shared feed: Postgres", () => {
 		"the lease session: two keys on one connection; a killed backend loses both; the next acquire reconnects",
 		() =>
 			Effect.gen(function* () {
-				const session = yield* LeaseSession.LeaseSession
+				const session = yield* Lease.LeaseSession
 				const a = yield* session.tryAcquire("projector:it.a")
 				const b = yield* session.tryAcquire("projector:it.b")
 				expect([Option.isSome(a), Option.isSome(b)]).toEqual([true, true])
@@ -492,7 +492,7 @@ describePg("shared feed: Postgres", () => {
 				expect(Option.isSome(yield* session.tryAcquire("projector:it.a"))).toBe(true)
 			}).pipe(
 				Effect.provide(
-					LeaseSession.layer({
+					Lease.sessionLayer({
 						heartbeatInterval: "200 millis",
 						heartbeatTimeout: "1 second",
 					}).pipe(Layer.provide(connection(database, "feed-it:lease2", 2)))

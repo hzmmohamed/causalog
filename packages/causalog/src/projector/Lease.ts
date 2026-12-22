@@ -2,6 +2,28 @@
  * Not exported by any published entry point (DR-15): kept compiled and
  * tested until a later milestone rebuilds or removes it.
  *
+ * The lease: at most one process runs a given projector at a time, by a
+ * Postgres session advisory lock on its lease key, held on a lease session
+ * (one reserved connection that holds every key a process is granted, with
+ * one heartbeat for them all). There is one election path: a lease is taken
+ * on the process's shared {@link LeaseSession} when one is provided, and on a
+ * session of its own, opened for the tenure, when not.
+ *
+ * Not for a function host (a Lambda, a Worker, a Durable Object's alarm, any
+ * host that runs an invocation and then freezes or ends it): a function host
+ * must not use the lease ({@link withProjectorLease}, {@link runWhileLeased}),
+ * the lease session ({@link LeaseSession}, {@link sessionLayer}) or the
+ * long-running runner built on them (`BuiltRuntimeProjector.run`). A session
+ * lock lives as long as its connection, and a frozen invocation keeps the
+ * connection open while it holds no work, so a lease there either blocks
+ * every other instance or is lost between invocations. A function host
+ * steps a projector instead (`step`, `runUntilCaughtUp`): each step takes the
+ * unit's transaction lock and gives it back when it commits.
+ *
+ * The lock is taken against the database the projector writes to, directly
+ * or through PgBouncer in SESSION mode only; transaction mode hands the
+ * session to other clients and the lock means nothing.
+ *
  * @internal
  * @module
  */
@@ -25,7 +47,24 @@ import {
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 
-import { lockIdOf, SESSION_UNLOCK, TRY_SESSION_LOCK } from "./projector/ProjectionLocks.js"
+import { isLeaseLost, ProjectorLeaseLostError } from "./LeaseLost.js"
+import { lockIdOf, SESSION_UNLOCK, TRY_SESSION_LOCK } from "./ProjectionLocks.js"
+
+export { ProjectorLeaseLostError } from "./LeaseLost.js"
+
+/**
+ * Run once on a lease session's connection. The server only notices a
+ * vanished client (node loss, partition) through TCP keepalives, and the
+ * default is about 2 hours: shortened, a dead holder's locks free in about a
+ * minute.
+ */
+const KEEPALIVE = `SELECT set_config('tcp_keepalives_idle', '30', false),
+        set_config('tcp_keepalives_interval', '10', false),
+        set_config('tcp_keepalives_count', '3', false)`
+
+// ============================================================================
+// The lease session
+// ============================================================================
 
 export interface LeaseSessionOptions {
 	/** How often the session proves its keys are still granted. Default 10s. */
@@ -77,7 +116,7 @@ interface Generation {
 	readonly ended: Deferred.Deferred<string>
 }
 
-export const make = (
+export const makeSession = (
 	options?: LeaseSessionOptions
 ): Effect.Effect<
 	Context.Service.Shape<typeof LeaseSession>,
@@ -192,14 +231,7 @@ export const make = (
 					ReadonlyArray<Record<string, unknown>>,
 					SqlError.SqlError
 				>
-			// The server only notices a vanished client through TCP keepalives
-			// (default ~2h): shorten them so a dead holder's locks free in about a
-			// minute.
-			yield* query(
-				`SELECT set_config('tcp_keepalives_idle', '30', false),
-				        set_config('tcp_keepalives_interval', '10', false),
-				        set_config('tcp_keepalives_count', '3', false)`
-			).pipe(Effect.tapError(() => Scope.close(scope, Exit.void)))
+			yield* query(KEEPALIVE).pipe(Effect.tapError(() => Scope.close(scope, Exit.void)))
 			const gen: Generation = {
 				id,
 				query,
@@ -281,7 +313,145 @@ export const make = (
 	})
 
 /** The shared session for the process; built once, closed with the layer's scope. */
-export const layer = (
+export const sessionLayer = (
 	options?: LeaseSessionOptions
 ): Layer.Layer<LeaseSession, never, SqlClient.SqlClient> =>
-	Layer.effect(LeaseSession, make(options))
+	Layer.effect(LeaseSession, makeSession(options))
+
+// ============================================================================
+// The lease
+// ============================================================================
+
+export interface ProjectorLeaseOptions {
+	/** How often a standby instance retries the lock. Default 5s. */
+	readonly pollInterval?: Duration.Input
+	/**
+	 * How often the lease's own session proves its keys alive. Default 10s.
+	 * A shared {@link LeaseSession} keeps the heartbeat it was built with.
+	 */
+	readonly heartbeatInterval?: Duration.Input
+	/** A heartbeat slower than this counts as a lost lease. Default 5s (own session only, as above). */
+	readonly heartbeatTimeout?: Duration.Input
+	/** Runs when another instance holds the lease and this one stands by (the runner's page shows it). */
+	readonly onStandby?: Effect.Effect<void>
+}
+
+/**
+ * Runs `body` only while this process holds the Postgres session advisory
+ * lock for `leaseKey`, so at most one instance runs a given projector at a
+ * time (e.g. during a rolling restart, when old and new pods overlap).
+ *
+ * Election: `pg_try_advisory_lock` on the lease session's connection, retried
+ * every `pollInterval` while another instance holds it. The lock belongs to
+ * that session, so a crashed or killed holder releases it without cleanup:
+ * there is no lock row that can outlive its owner.
+ *
+ * Liveness: the session's heartbeat checks that the lock is still granted.
+ * If it is not, or the heartbeat fails or stalls, `body` is interrupted and
+ * this fails with {@link ProjectorLeaseLostError}.
+ *
+ * The lock alone is not a safety guarantee: if the holder's lock session
+ * dies while the process lives, Postgres frees the lock and a new holder may
+ * start before the old one notices. Callers must also fence their writes
+ * (the relational projectors do it with an epoch on their checkpoint row).
+ */
+export const withProjectorLease = <A, E, R>(
+	leaseKey: string,
+	body: Effect.Effect<A, E, R>,
+	options?: ProjectorLeaseOptions
+): Effect.Effect<A, E | ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
+	Effect.flatMap(Effect.serviceOption(LeaseSession), (shared) =>
+		Option.isSome(shared)
+			? leaseOn(shared.value, leaseKey, body, options)
+			: // A session of its own for this tenure, closed with it.
+				Effect.acquireUseRelease(
+					Scope.make(),
+					(scope) =>
+						Effect.flatMap(
+							Scope.provide(
+								makeSession({
+									...(options?.heartbeatInterval === undefined
+										? {}
+										: { heartbeatInterval: options.heartbeatInterval }),
+									...(options?.heartbeatTimeout === undefined
+										? {}
+										: { heartbeatTimeout: options.heartbeatTimeout }),
+								}),
+								scope
+							),
+							(own) => leaseOn(own, leaseKey, body, options)
+						),
+					(scope, exit) => Scope.close(scope, exit)
+				)
+	)
+
+/** The election, standby and loss of one lease on `session`. */
+const leaseOn = <A, E, R>(
+	session: Context.Service.Shape<typeof LeaseSession>,
+	leaseKey: string,
+	body: Effect.Effect<A, E, R>,
+	options?: ProjectorLeaseOptions
+): Effect.Effect<A, E | ProjectorLeaseLostError | SqlError.SqlError, R> =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const pollInterval = options?.pollInterval ?? "5 seconds"
+			// One attempt; a granted lock's release is registered in the same
+			// uninterruptible region, so it is never orphaned. The sleep between
+			// attempts stays interruptible, so a standby shuts down promptly.
+			const tryAcquire = Effect.uninterruptible(
+				session.tryAcquire(leaseKey).pipe(
+					Effect.tap(
+						Option.match({
+							onNone: () => Effect.void,
+							onSome: (handle) => Effect.addFinalizer(() => handle.release),
+						})
+					)
+				)
+			)
+			const first = yield* tryAcquire
+			const handle = Option.isSome(first)
+				? first.value
+				: yield* Effect.gen(function* () {
+						yield* Effect.logInfo(`Lease ${leaseKey} is held by another instance; standing by`)
+						if (options?.onStandby !== undefined) yield* options.onStandby
+						return yield* tryAcquire.pipe(
+							Effect.delay(pollInterval),
+							Effect.repeat({ until: Option.isSome }),
+							Effect.flatMap(
+								Option.match({
+									onNone: () =>
+										Effect.die(new Error(`lease ${leaseKey}: repeat ended without the lock`)),
+									onSome: Effect.succeed,
+								})
+							)
+						)
+					})
+			yield* Effect.logInfo(`Lease ${leaseKey} acquired`)
+			const lost = Effect.flatMap(handle.lost, (reason) =>
+				Effect.fail(new ProjectorLeaseLostError({ leaseKey, reason }))
+			)
+			return yield* Effect.raceFirst(body, lost)
+		})
+	).pipe(Effect.annotateLogs("lease.key", leaseKey))
+
+/**
+ * {@link withProjectorLease}, looping: whenever the lease is lost (lock
+ * session gone, heartbeat failed, or a fenced write), wait and stand by for
+ * it again. Any other failure of `body` propagates.
+ */
+export const runWhileLeased = <A, E, R>(
+	leaseKey: string,
+	body: Effect.Effect<A, E, R>,
+	options?: ProjectorLeaseOptions
+): Effect.Effect<A, E | ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
+	withProjectorLease(leaseKey, body, options).pipe(
+		Effect.tapError((e) =>
+			isLeaseLost(e)
+				? Effect.logWarning(`Lease ${e.leaseKey} lost (${e.reason}); returning to standby`)
+				: Effect.void
+		),
+		Effect.retry({
+			while: isLeaseLost,
+			schedule: Schedule.spaced(options?.pollInterval ?? "5 seconds"),
+		})
+	)
