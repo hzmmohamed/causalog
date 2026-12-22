@@ -3,7 +3,8 @@
 The 0.1 example of [`docs/architecture/alchemy-integration.md`](../../docs/architecture/alchemy-integration.md) §3.4,
 as DEP01 deploys it: one Cloudflare Worker serving the model's generated API (HTTP with OpenAPI, RPC and MCP, through
 `CausalogCloudflare.serve`) over the Postgres store on Neon, reached through Hyperdrive and wired by Alchemy, with the
-model's `Causalog.gate` and the store's `Causalog.StoreSchema` applied before it.
+model's `Causalog.gate` (the core's `Deployment.check` as a Resource) and the store's `Causalog.StoreSchema`
+applied before it.
 
 | File | What |
 |---|---|

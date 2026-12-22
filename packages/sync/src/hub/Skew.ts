@@ -15,7 +15,7 @@
  * @internal
  * @module
  */
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
 import { Registry } from "causalog"
 import { DeviceLedger } from "causalog/sync-ports"
 
@@ -101,16 +101,22 @@ export interface SeenRegistry extends DeviceRegistry {
 export const RECENTLY_SEEN_DAYS = 30
 
 /**
- * The registries the hub recorded for devices seen in the last `days` days
- * (default 30): what `Causalog.gate` checks a new hub registry against (rule 1).
+ * The registries the hub recorded for devices seen since `since`, or else
+ * in the last `days` days (default 30): what `Deployment.check`'s `devices`
+ * check reads as `recorded` (rule 1), as
+ * `recorded: (since) => Sync.recentRegistries({ since })`.
  */
 export const recentRegistries = (
-	options: { readonly days?: number; readonly now?: number } = {}
+	options: { readonly since?: DateTime.Utc; readonly days?: number; readonly now?: number } = {}
 ): Effect.Effect<ReadonlyArray<SeenRegistry>, PersistedStorageError, DeviceLedger> =>
 	Effect.gen(function* () {
 		const ledger = yield* DeviceLedger
 		const days = options.days ?? RECENTLY_SEEN_DAYS
-		const records = yield* ledger.seenSince((options.now ?? Date.now()) - days * 24 * 60 * 60 * 1000)
+		const since =
+			options.since === undefined
+				? (options.now ?? Date.now()) - days * 24 * 60 * 60 * 1000
+				: DateTime.toEpochMillis(options.since)
+		const records = yield* ledger.seenSince(since)
 		return records.flatMap((record): ReadonlyArray<SeenRegistry> =>
 			record.fingerprint === undefined || record.seenAt === undefined
 				? []

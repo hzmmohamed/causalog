@@ -29,8 +29,8 @@ package that imports it. Nothing needs `wrangler`.
 
 ### The stack
 
-`examples/company/alchemy.run.ts`: the gate (domain lint, registry evolution against what the last deploy
-recorded) passes before the schema is applied over the migration connection, from the deploying machine; then the
+`examples/company/alchemy.run.ts`: the gate (the core's `Deployment.check`, with the registry's evolution against
+what the last deploy recorded) passes before the schema is applied over the migration connection, from the deploying machine; then the
 Worker.
 
 <<< @/../examples/company/alchemy.run.ts
@@ -93,12 +93,14 @@ In the guide's code, `src/database.ts`:
 |---|---|---|
 | `DATABASE_URL` | `Config.Redacted`, in `src/database.ts` (`migrate.ts` and `server.ts`) | the Postgres connection string; kept redacted in logs |
 | `PORT` | `Config.Port`, in `src/server.ts` | the HTTP port; default 3000 |
+| `DEPLOYED_MANIFEST` | `Config.String`, in `src/migrate.ts` | optional: where the last deploy's manifest is kept, for the gate's registry check (below) |
 
 `deploying.test.ts` checks that this table names every variable the code reads.
 
-**1. Apply the schema**, once per deploy, from the deploying machine (or a release step): the store's table, its
-side tables and indexes. Running it again applies nothing; a database whose layout is newer than the build is
-refused before anything is written.
+**1. Gate the deploy and apply the schema**, once per deploy, from the deploying machine (or a release step):
+`Deployment.gate` first ("The gate without Alchemy", below), then the store's table, its side tables and indexes.
+Running it again applies nothing; a database whose layout is newer than the build is refused before anything is
+written.
 
 <<< @/../examples/getting-started/src/migrate.ts
 
@@ -116,6 +118,58 @@ On a host that takes a web `fetch` (Deno, Bun, a Worker), `Http.toWebHandler(Lib
 server. With `GES_PG_URL` set, `deploying.test.ts` runs both commands against that database and calls the server
 over HTTP.
 
-What 0.1 does not have yet: a command line for this path. The pre-deploy gate is `Causalog.check(model)` in
-`@causalog/alchemy`, a plain function, but that package needs Alchemy installed; the `causalog`
-CLI (todo L16, release 0.3) will run the gate, the schema and the rest as four commands against any Postgres.
+## The gate without Alchemy
+
+The pre-deploy gate is the core's: `Deployment.check(model, options)` reports what fails a deploy, and
+`Deployment.gate(model, options)` fails with `Deployment.GateFailed`, which holds the same findings, when it reports
+anything. `Causalog.gate` in `@causalog/alchemy` is a Resource over the same function. `migrate.ts` above runs
+`Deployment.gate` before it applies the schema, so a deploy the gate refuses writes nothing.
+
+Each check runs only when its option is given:
+
+| Option | Finding | Fails on |
+|---|---|---|
+| `lock` | `RuleLockBroken` (`rule`, `problem`, `detail`) | a locked rule deleted, weakened or downgraded, against the lock file (`Deployment.Lock.render` of `Deployment.Lock.of(model)`, which `Verify.model`'s `lock` writes) |
+| `domains: { baseline }` | `DomainLintFinding` (`finding`) | a cross-domain link, cycle or rule finding the baseline file (`DomainLint.baselineOf`) does not accept |
+| `previous` | `RegistryIncompatible` (`incompatibility`) | a registry that cannot read what the previous manifest's registry wrote (`Registry.evolution`) |
+| `devices` | `RegistrySkew` (`fingerprint`, `tag`, `revision`, `reads`) | a device the hub recorded within `seen.within` (30 days by default), on a published build, that writes a tag or revision this registry cannot read |
+
+```ts example
+import { Deployment, Model, Registry } from "causalog"
+import { Schema as S } from "effect"
+
+import type { DateTime, Effect } from "effect"
+
+const library = Registry.define({
+  Catalog: { BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] } },
+})
+const Library = Model.make("Library", { events: library, commands: [], queries: [], rules: [] })
+
+/** The manifest the last deploy kept (`Deployment.manifest`, decoded with `Deployment.Manifest`). */
+declare const previous: Deployment.Manifest
+/** The registries the hub recorded for devices seen since `since`: the hub's `Sync.recentRegistries({ since })`. */
+declare const recorded: (since: DateTime.Utc) => Effect.Effect<ReadonlyArray<Deployment.SeenDeviceRegistry>>
+
+// Needs a `FileSystem` (`NodeFileSystem.layer` on Node) for the lock and the baseline.
+export const findings = Deployment.check(Library, {
+  lock: "./Library.lock.json",
+  domains: { baseline: "./Library.domains.txt" },
+  previous,
+  devices: { recorded, published: [previous.registry.fingerprint], seen: { within: "30 days" } },
+})
+```
+
+The lock and the baseline are read by path through Effect's `FileSystem`. A file that is absent or does not parse
+fails the check with `LockUnreadable` or `BaselineUnreadable`, naming its `path`, rather than passing: the gate
+never passes on what it could not read. A failure of `devices.recorded` fails it too.
+
+The manifest is the boundary between a deploy and the next (`version: 2`): its `registry` holds the fingerprint and
+the description `Registry.evolution` compares. With `DEPLOYED_MANIFEST` set, `migrate.ts` reads the manifest kept at
+that path as `previous`, and writes the new one there once the schema is applied:
+
+```sh
+DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts
+```
+
+What 0.1 does not have yet: a command line for this path. The `causalog` CLI (todo L16, release 0.3) will run the
+gate, the schema and the rest as four commands against any Postgres.

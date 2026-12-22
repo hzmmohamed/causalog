@@ -17,8 +17,9 @@ export default Alchemy.Stack(
 	"Company",
 	{ providers: Layer.mergeAll(Cloudflare.providers(), Causalog.providers()), state: Alchemy.localState() },
 	Effect.gen(function* () {
-		// The gate (domain lint, registry evolution) passes before the schema is applied over the migration
-		// connection, from the deploying machine; the Worker's store then runs with `migrate: false`.
+		// The gate (the core's `Deployment.check`: here the registry's evolution against the last deploy's) passes
+		// before the schema is applied over the migration connection, from the deploying machine; a refused deploy
+		// fails with `Deployment.GateFailed`. The Worker's store then runs with `migrate: false`.
 		const gate = yield* Causalog.gate(Company)
 		yield* Causalog.StoreSchema("events", {
 			model: Company,

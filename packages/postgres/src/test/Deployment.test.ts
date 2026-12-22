@@ -69,6 +69,64 @@ describe("Deployment.manifest (L02)", () => {
 			    },
 			  ],
 			  "registry": {
+			    "description": {
+			      "DeviceIssued": {
+			        "backlinks": {
+			          "device": {
+			            "required": true,
+			            "targets": [
+			              "DeviceRegistered",
+			            ],
+			            "union": false,
+			          },
+			        },
+			        "deprecation": null,
+			        "revision": 0,
+			      },
+			      "DeviceRegistered": {
+			        "backlinks": {},
+			        "deprecation": null,
+			        "revision": 0,
+			      },
+			      "DeviceReturned": {
+			        "backlinks": {
+			          "issue": {
+			            "required": true,
+			            "targets": [
+			              "DeviceIssued",
+			            ],
+			            "union": false,
+			          },
+			        },
+			        "deprecation": null,
+			        "revision": 0,
+			      },
+			      "PackageRegistered": {
+			        "backlinks": {},
+			        "deprecation": null,
+			        "revision": 0,
+			      },
+			      "PackageScanned": {
+			        "backlinks": {
+			          "deviceIssue": {
+			            "required": true,
+			            "targets": [
+			              "DeviceIssued",
+			            ],
+			            "union": false,
+			          },
+			          "pkg": {
+			            "required": true,
+			            "targets": [
+			              "PackageRegistered",
+			            ],
+			            "union": false,
+			          },
+			        },
+			        "deprecation": null,
+			        "revision": 0,
+			      },
+			    },
 			    "fingerprint": "bciqboyhdwr3fkyd2csmq5wylzfe5fau35mddqqfw6mqeeomxqrj5ifa",
 			  },
 			  "store": {
@@ -77,7 +135,7 @@ describe("Deployment.manifest (L02)", () => {
 			    "syncTable": false,
 			    "table": "company_events",
 			  },
-			  "version": 1,
+			  "version": 2,
 			}
 		`)
 	})
