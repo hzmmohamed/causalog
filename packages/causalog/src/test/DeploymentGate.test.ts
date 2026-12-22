@@ -260,10 +260,9 @@ describe("Deployment's gate (#434)", () => {
 			const notJson = yield* Effect.flip(inFiles(files, Deployment.check(model, { lock: "/locks/bad.lock.json" })))
 			expect(notJson).toMatchObject({ _tag: "LockUnreadable", path: "/locks/bad.lock.json" })
 
-			const noBaseline = yield* Effect.flip(
-				// @ts-expect-error #434: not built yet
-				inFiles(files, Deployment.check(model, { domains: { baseline: "/domains/absent.txt" } }))
-			)
+			// @ts-expect-error #434: not built yet
+			const noBaselineCheck = inFiles(files, Deployment.check(model, { domains: { baseline: "/domains/absent.txt" } }))
+			const noBaseline = yield* Effect.flip(noBaselineCheck)
 			expect(noBaseline).toMatchObject({ _tag: "BaselineUnreadable", path: "/domains/absent.txt" })
 		})
 	)
@@ -315,10 +314,9 @@ describe("Deployment's gate (#434)", () => {
 
 			yield* TestClock.setTime(T)
 			const { recorded } = recorder(stranding)
-			const stranded = yield* Effect.flip(
-				// @ts-expect-error #434: not built yet
-				inFiles(files, Deployment.gate(bare("Devices", xAtRevision1), { devices: { recorded, published } }))
-			)
+			// @ts-expect-error #434: not built yet
+			const strandedGate = inFiles(files, Deployment.gate(bare("Devices", xAtRevision1), { devices: { recorded, published } }))
+			const stranded = yield* Effect.flip(strandedGate)
 			// @ts-expect-error #434: not built yet
 			expect(stranded).toBeInstanceOf(Deployment.GateFailed)
 			expect(stranded).toMatchObject({
