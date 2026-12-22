@@ -10,17 +10,19 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-84 tags.
+86 tags.
 
 ## definition
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
+| `BaselineUnreadable` | defect | no | yes | 500 | internal-error | — | `Deployment.check` could not read the domain baseline file at `path`. The gate never passes on a baseline it could not read; write it with `DomainLint.baselineOf`. | `src/DeploymentGate.ts` (`.`) |
 | `DifferentialMismatch` | defect | no | yes | 500 | internal-error | — | A store under the differential test (`@causalog/testing/store`) refused a history the memory store took, held other events than the memory store, or read an event before its parent. | `src/differential.ts` (`./store`) |
 | `Diverged` | defect | no | yes | 500 | internal-error | — | The replica law (`@causalog/testing/internal`): after a schedule, healed and quiesced, the replicas differ. | `src/laws/Replicas.ts` (`./internal`) |
 | `EventStoreSchemaPendingError` | expected | yes | yes | 503 | tool-error | — | A store opened with `migrate: false` found its layout missing or older than its code's, and no owner migrated it in time. | `src/StoreErrors.ts` (`./store`) |
-| `GateFailed` | defect | no | yes | 500 | internal-error | — | The deploy gate (`@causalog/alchemy`'s `Causalog.gate`) refused a deploy: a locked rule deleted, weakened or downgraded, a domain-lint finding the baseline does not accept, or a registry that cannot read what the deployed one wrote. | `src/Gate.ts` (`.`) |
+| `GateFailed` | defect | no | yes | 500 | internal-error | — | The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintFinding`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`RegistrySkew`). | `src/DeploymentGate.ts` (`.`) |
 | `JsonLogicError` | expected | no | yes | 400 | tool-error | — | A payload predicate uses an operator or a shape outside the SQL compilers' set, or a field its payload schema does not declare (`json-logic-effect`; raised when the filter is built or compiled). | `src/errors.ts` (`.`) |
+| `LockUnreadable` | defect | no | yes | 500 | internal-error | — | `Deployment.check` could not read the rule lock file at `path`: it is absent or is not a lock file. The gate never passes on a lock it could not read; write it with `Deployment.Lock.render` (or `Verify.model`'s `lock`). | `src/DeploymentGate.ts` (`.`) |
 | `MergeContradiction` | defect | no | yes | 500 | internal-error | — | The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations. | `src/laws/Replicas.ts` (`./internal`) |
 | `ModelInvalid` | defect | no | yes | 500 | internal-error | — | `Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check. | `src/Model.ts` (`.`) |
 | `OrderDependence` | defect | no | yes | 500 | internal-error | — | The order law: a query fold's answer depends on the order events arrive in; the report names the swap. | `src/laws/OrderIndependence.ts` (`./internal`) |

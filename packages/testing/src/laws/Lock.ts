@@ -50,11 +50,11 @@ import type * as Replicas from "./Replicas.js"
 // ============================================================================
 
 /** One rule, as locked (`Deployment.Lock.Entry`). */
-export const Entry = Deployment.Lock.Entry
+export const Entry: typeof Deployment.Lock.Entry = Deployment.Lock.Entry
 export type Entry = Deployment.Lock.Entry
 
 /** A model's lock (`Deployment.Lock.LockFile`). */
-export const LockFile = Deployment.Lock.LockFile
+export const LockFile: typeof Deployment.Lock.LockFile = Deployment.Lock.LockFile
 export type LockFile = Deployment.Lock.LockFile
 
 export type Problem = Deployment.Lock.Problem
@@ -62,22 +62,22 @@ export type Finding = Deployment.Lock.Finding
 export type Comparison = Deployment.Lock.Comparison
 
 /** One rule's entry (`Deployment.Lock.entryOf`). */
-export const entryOf = Deployment.Lock.entryOf
+export const entryOf: typeof Deployment.Lock.entryOf = Deployment.Lock.entryOf
 
 /** The model's lock as it stands, with each rule's classification from `merge` (`Deployment.Lock.of`). */
 export const of: (model: Model.Model, merge?: Replicas.MergeReport) => Effect.Effect<LockFile> = Deployment.Lock.of
 
 /** The lock as the file's text (`Deployment.Lock.render`). */
-export const render = Deployment.Lock.render
+export const render: (lock: LockFile) => string = Deployment.Lock.render
 
 /** The lock's hash (`Deployment.Lock.hash`). */
-export const hash = Deployment.Lock.hash
+export const hash: (lock: LockFile) => Effect.Effect<string> = Deployment.Lock.hash
 
 /** Decodes a lock file's text; throws on JSON or schema errors (`Deployment.Lock.parse`). */
-export const parse = Deployment.Lock.parse
+export const parse: (text: string) => LockFile = Deployment.Lock.parse
 
 /** Compares the locked rules with the rules now (`Deployment.Lock.compare`). */
-export const compare = Deployment.Lock.compare
+export const compare: (locked: LockFile, current: LockFile) => Comparison = Deployment.Lock.compare
 
 /** The environment variable that rewrites the lock instead of checking it. */
 export const UPDATE_ENV = "UPDATE_VERIFY_LOCK"
