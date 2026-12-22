@@ -13,7 +13,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { Context as Ctx, DateTime, Effect, Layer, Option, Schema as S, Stream } from "effect"
 
 import { EventStore, Filter, Registry } from "causalog"
-import { DraftEventChain, Export, hashEvent, Import, Prunable, sequencePosition } from "causalog/store"
+import { DraftEventChain, Export, Import, Prunable, sequencePosition } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, SyncQueue, SyncStatus, SyncWatermark, toWireEventId } from "../internal/coreSource.js"
 
 import type { Context } from "effect"

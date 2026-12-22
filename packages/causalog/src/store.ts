@@ -1,12 +1,15 @@
 /**
- * `causalog/store`: the store contract (DR-71), for the store
- * packages and for code that appends or reads directly. The reader and writer
- * services and their shape, positions and capabilities, the draft event chain,
- * filters as data and their reference matcher, hashing and event ids on the
- * wire, the registry's shape as a store reads it, read-time backlink
- * migrations, pending chains, layouts, export and import, what a store's layer
- * provides (`Store`), what a surface serves a model by (the query registry,
- * footprints, the error catalogue), and the store errors.
+ * `causalog/store`: what a user of a store needs (DR-71, ST-5): the reader and
+ * writer services, positions and subscriptions, capabilities, the draft event
+ * chain, filters as data, export and import, retention, the layout error,
+ * what a store's layer provides (`Store`), what a surface serves a model by
+ * (the query registry, footprints, the error catalogue), and the store errors.
+ *
+ * What only a store or sync author calls (the store implementation kit,
+ * hashing and ids on the wire, the reference matcher, the registry's shape
+ * helpers, backlink migrations, path agreement, pending chains, local-only
+ * tags, the alias table, `ReducerSql` and the ancestor walk) is
+ * `causalog/store/authoring`'s.
  *
  * It re-exports nothing from the root entry (one home per name): `EventStore`,
  * `EventId`, `StoredEvent` and the errors a command caller handles are the
@@ -15,20 +18,9 @@
  * @module
  */
 
-// The reader and writer services, and what a store implements.
-export { EventStoreReader, EventStoreWriter, UndecodableEvent, projectLayer, readerOf, writerOf } from "./EventStore.js"
-export type {
-	AppendResult,
-	EncodedEventNode,
-	EncodedQueryOptions,
-	EventStoreShape,
-	GetById,
-	Resolved,
-	OnUndecodable,
-	QueryOptions,
-	UndecodableReason,
-} from "./EventStore.js"
-export type { AdvisoryRead, CaptureOptions, ReadContext } from "./ReadContext.js"
+// The reader and writer services.
+export { EventStoreReader, EventStoreWriter, UndecodableEvent } from "./EventStore.js"
+export type { AppendResult, OnUndecodable, QueryOptions, UndecodableReason } from "./EventStore.js"
 
 // Positions and subscriptions.
 export {
@@ -45,96 +37,32 @@ export {
 // Capabilities a store may provide, and what a store's layer provides (`Store.Core`, `Store.Hub`, `Store.Device`).
 export { Prunable, Sequenced } from "./StoreCapabilities.js"
 export type { Store } from "./StoreCapabilities.js"
-export { ReducerSql, type ReducerStatement } from "./ReducerSql.js"
-// The alias table every store keeps (RW02, PR141).
-export { AliasTable } from "./AliasTable.js"
-export type { RewriteRecord, SwapRequest, SwapResult } from "./AliasTable.js"
-export type {
-	RangeItem,
-	RangeRead,
-	RangeReadOptions,
-	SequenceNumber,
-	UnregisteredTagCount,
-} from "./StoreCapabilities.js"
 
 // Appending: the draft event chain (`ChainExecutionError` is the root's).
-export { DraftEventChain, isInputSlot, isNodeRef, type ChainBacklinks, type ChainTypeError } from "./DraftEventChain.js"
-export { ensureEmittable } from "./AppendChecks.js"
+export { DraftEventChain, type ChainBacklinks, type ChainTypeError } from "./DraftEventChain.js"
 
-// Stored events, and the opt-in walk over their ancestors.
+// Stored events.
 export type { Parents, StoredAt, StoredEventSingle } from "./Event.js"
-export type { DistributedEventIdBrand } from "./GraphNode.js"
-export { liveEventNodeSchema } from "./StoreSchemas.js"
-export {
-	withAncestors,
-	type AncestorError,
-	type Ancestors,
-	type GhostNode,
-	type WithAncestors,
-} from "./Ancestors.js"
 
-// Filters as data, and the reference semantics every store matches.
-export * from "./LineageEventFilter.js"
-export * from "./FilterMatch.js"
+// Filters as data.
+export {
+	makeLineageEventFilter,
+	type FilterAnd,
+	type FilterExpr,
+	type FilterOr,
+	type LineageEventFilter,
+	type OccurredAtWindow,
+	type TagsOfFilter,
+} from "./LineageEventFilter.js"
+export { PredicateEvaluationError } from "./FilterMatch.js"
+export { PayloadNotCanonical } from "./EventHash.js"
 
-// Hashing and event ids on the wire.
-export {
-	EventIdSchema,
-	EventIdString,
-	CanonicalRefusal,
-	PayloadNotCanonical,
-	canonicalStringify,
-	hashCanonical,
-	hashEvent,
-} from "./EventHash.js"
+// The registry, as a store is given it.
+export type { IdentityMode, SealedEventRegistry } from "./EventRegistry.js"
 
-// The registry as a store reads it.
-export {
-	backlinkTagMismatch,
-	backlinkTargets,
-	EventTagSchema,
-	ghostTagOf,
-	isOptionalBacklink,
-	isRequiredFromNow,
-	isUnionBacklink,
-	type EmittableTag,
-	type IdentityMode,
-	type OptionalBacklink,
-	type ReadOptionalBacklinkKeys,
-	type ReadRequiredBacklinkKeys,
-	type RequiredFromNow,
-	type SchemaNoContext,
-	type SealedEventRegistry,
-	type UnwrapBacklinkTarget,
-	type WritePayloadEncoded,
-} from "./EventRegistry.js"
-export {
-	type AnyTypedPathAgreement,
-	type PathAgreement,
-	type PathBuilder,
-	type PathStep,
-	type TypedPathAgreement,
-} from "./PathAgreement.js"
-export {
-	backlinkMigrationsOf,
-	type BacklinkMigrationSpec,
-	type ClosureBacklinks,
-	type ClosureNode,
-	type ClosureNodeSingle,
-} from "./BacklinkMigration.js"
-
-// Pending chains, local-only tags and the store layout.
-// `buildPendingChains` and `isPending` are the stores' own (T19), in `./internal`.
-export {
-	chainBounds,
-	selectPendingChains,
-	takeWithinBudget,
-	type ChainBounds,
-	type PendingChainsOptions,
-} from "./PendingChains.js"
-export { resolveLocalOnlyTags, type LocalOnlyOptions } from "./LocalOnly.js"
+// Retention and the store layout.
 export type { RetentionOptions } from "./Retention.js"
-export { StoreLayoutTooNew, type StoreLayout } from "./Migrations.js"
+export { StoreLayoutTooNew } from "./Migrations.js"
 
 // The device clock (TM01): an NTP-corrected `Clock`.
 export * as DeviceClock from "./DeviceClock.js"

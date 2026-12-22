@@ -44,10 +44,11 @@
  */
 import { Data, Schema as S } from "effect"
 
-import { hashCanonical } from "causalog/store"
+import { hashCanonical } from "causalog/store/authoring"
 import { lineageConditions, lineageIds } from "causalog/internal"
 
-import type { FilterExpr, LineageEventFilter, LineageIds, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
+import type { LineageIds } from "causalog/store/authoring"
 import type { StreamSeed } from "causalog/sync-ports"
 
 // ============================================================================

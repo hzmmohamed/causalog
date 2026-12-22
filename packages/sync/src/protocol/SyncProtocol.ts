@@ -9,7 +9,8 @@
 import { Schema as S, SchemaGetter } from "effect"
 
 import { WireChainSchema } from "./WireChain.js"
-import { EventIdSchema, Position } from "causalog/store"
+import { Position } from "causalog/store"
+import { EventIdSchema } from "causalog/store/authoring"
 import { ID_FORMAT_VERSION } from "causalog/internal"
 import { Registry } from "causalog"
 import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/sync-ports"

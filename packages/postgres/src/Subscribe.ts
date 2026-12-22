@@ -3,14 +3,9 @@
  * its LISTEN session (`live`), `subscribe`, and the safe head.
  */
 import { PersistedStorageError } from "causalog"
-import { filterMatcher } from "causalog/store"
-import type {
-	EventStoreShape,
-	FilterExpr,
-	Position,
-	SealedEventRegistry,
-	SubscribeOptions,
-} from "causalog/store"
+import { filterMatcher } from "causalog/store/authoring"
+import type { FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "causalog/store"
+import type { EventStoreShape } from "causalog/store/authoring"
 import {
 	Filter,
 	DateTime,

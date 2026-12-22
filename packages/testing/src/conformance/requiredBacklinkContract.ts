@@ -9,10 +9,12 @@
  * keeps one of a newer `rev` encoded until the registry learns the key.
  */
 import { EventStore, Filter, Registry } from "causalog"
-import { DraftEventChain, EventStoreReader, hashEvent } from "causalog/store"
+import { DraftEventChain, EventStoreReader } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId, EventIdBrand } from "causalog"
-import type { EncodedEventNode, SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, Stream } from "effect"

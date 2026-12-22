@@ -1,5 +1,6 @@
 import { EventStore, Filter, Registry } from "causalog"
-import { DraftEventChain, hashEvent, makeLineageEventFilter, Prunable } from "causalog/store"
+import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { SyncQueue } from "../internal/coreSource.js"
 import type { Position } from "causalog/store"
 import { describe, expect, it } from "@effect/vitest"

@@ -1,7 +1,7 @@
 /** A stored SQLite row as a node: the row schemas, JSON columns, and the decoders every read shares. */
 import { Effect, Metric, Result } from "effect"
 import * as Schema from "effect/Schema"
-import { EventIdSchema, EventTagSchema } from "causalog/store"
+import { EventIdSchema, EventTagSchema } from "causalog/store/authoring"
 import type { StoredEvent } from "causalog"
 import type { Position, SealedEventRegistry, UndecodableEvent } from "causalog/store"
 import { buildStoredEvent, decodeStoredPayload } from "causalog/internal"

@@ -4,7 +4,7 @@
  */
 import * as SqlClient from "effect/sql/SqlClient"
 import { resolveNegatingTags } from "causalog/internal"
-import { resolveLocalOnlyTags } from "causalog/store"
+import { resolveLocalOnlyTags } from "causalog/store/authoring"
 import type { SealedEventRegistry } from "causalog/store"
 import { Effect, Metric, PubSub, Ref } from "effect"
 import { placeholders } from "./FilterSql.js"

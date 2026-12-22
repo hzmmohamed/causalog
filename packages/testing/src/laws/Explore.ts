@@ -43,18 +43,14 @@
  * @module
  */
 import { EventStore } from "causalog"
-import { filterMatcher, makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
+import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
+import { filterMatcher } from "causalog/store/authoring"
 import { ownPositions, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
 import type { RequirementViolation } from "causalog"
-import type {
-	CaptureOptions,
-	FilterExpr,
-	MatchableEvent,
-	ReadContext,
-	SealedEventRegistry,
-} from "causalog/store"
+import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { CaptureOptions, MatchableEvent, ReadContext } from "causalog/store/authoring"
 import type { AnyCommandDefinition } from "causalog"
 import { Arbitrary, Clock, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 

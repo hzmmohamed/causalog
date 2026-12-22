@@ -246,7 +246,7 @@ const MOVED: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 const LEAVES_STORE: ReadonlyArray<string> = [...MOVED.map(([name]) => name), "ghostTagOf", "liveEventNodeSchema"]
 
 describe("#435: the store entries", () => {
-	it.fails("#435: causalog/store keeps what a user of a store needs", async () => {
+	it("#435: causalog/store keeps what a user of a store needs", async () => {
 		// The table is the list's 31 values, each defined where it is named.
 		expect(new Set(LEAVES_STORE).size).toBe(31)
 		for (const [name, home] of MOVED) expect(home[name], name).toBeDefined()
@@ -258,10 +258,9 @@ describe("#435: the store entries", () => {
 		expect(LEAVES_STORE.filter((name) => store.includes(name))).toEqual([])
 	})
 
-	it.fails("#435: causalog/store/authoring holds the store author's kit", async () => {
+	it("#435: causalog/store/authoring holds the store author's kit", async () => {
 		// A variable, so vite does not resolve the entry when it transforms this file (batch 2's N5).
 		const specifier = "../store-authoring.js"
-		// @ts-expect-error #435: not built yet
 		const authoring = (await import(/* @vite-ignore */ specifier)) as typeof import("../store-authoring.js")
 		const values = authoring as unknown as Record<string, unknown>
 

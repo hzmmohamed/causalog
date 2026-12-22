@@ -12,7 +12,7 @@
  * @module
  */
 import { Schema as S } from "effect"
-import { EventIdSchema } from "causalog/store"
+import { EventIdSchema } from "causalog/store/authoring"
 
 import type { EventChain, PersistedEvent } from "causalog/sync-ports"
 

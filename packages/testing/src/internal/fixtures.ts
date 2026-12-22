@@ -4,10 +4,11 @@
  * `registryEvolutionFixtures.ts`), written against the core's entries.
  */
 import { DateTime, Effect, Option, Stream } from "effect"
-import { EventStoreReader, hashEvent, makeLineageEventFilter } from "causalog/store"
+import { EventStoreReader, makeLineageEventFilter } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { toWireEventId } from "causalog/internal"
 import type { EventId } from "causalog"
-import type { EncodedEventNode } from "causalog/store"
+import type { EncodedEventNode } from "causalog/store/authoring"
 
 import { SyncQueue } from "./syncPorts.js"
 

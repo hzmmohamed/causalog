@@ -6,7 +6,7 @@
  * @module
  */
 import { Actor } from "causalog"
-import { EventIdSchema } from "causalog/store"
+import { EventIdSchema } from "causalog/store/authoring"
 import { SyncProtocol } from "@causalog/sync"
 import { SyncRpcServer } from "@causalog/sync/hub"
 import { DateTime, Effect } from "effect"

@@ -6,19 +6,14 @@ import { Filter, Effect, Exit, Result, identity, Metric, Option, Stream } from "
 import * as Arr from "effect/Array"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, sequenceBounds } from "causalog/internal"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
+import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
 import type {
-	FilterExpr,
-	Position,
-	QueryBounds,
-	QueryOptions,
 	RangeItem,
 	RangeRead,
 	RangeReadOptions,
 	ReadContext,
-	SealedEventRegistry,
-	TagsOfFilter,
 	UnregisteredTagCount,
-} from "causalog/store"
+} from "causalog/store/authoring"
 import { describeSqlError } from "./SqlErrors.js"
 import type * as SqlError from "effect/sql/SqlError"
 import type * as Statement from "effect/sql/Statement"

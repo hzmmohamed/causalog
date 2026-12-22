@@ -13,7 +13,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Option, Schema as S } from "effect"
 
 import { EventStore, Queries, Registry } from "causalog"
-import { DraftEventChain, ReducerSql } from "causalog/store"
+import { DraftEventChain } from "causalog/store"
+import { ReducerSql } from "causalog/store/authoring"
 import { planReducers, queryKit } from "causalog/internal"
 import type { EventIdBrand } from "causalog"
 

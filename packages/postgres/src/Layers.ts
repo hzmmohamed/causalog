@@ -11,13 +11,10 @@ import {
 	EventStoreReader,
 	EventStoreSchemaPendingError,
 	EventStoreWriter,
-	projectLayer,
-	readerOf,
-	ReducerSql,
 	Sequenced,
 	StoreLayoutTooNew,
-	writerOf,
 } from "causalog/store"
+import { projectLayer, readerOf, ReducerSql, writerOf } from "causalog/store/authoring"
 import type { SealedEventRegistry, Store } from "causalog/store"
 import type * as SqlError from "effect/sql/SqlError"
 import type { PostgresStoreOptions } from "./Options.js"

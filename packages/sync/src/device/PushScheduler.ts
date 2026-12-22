@@ -42,7 +42,8 @@ import { SyncQueue } from "causalog/sync-ports"
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
 import type { ChainBudgets, EventChain } from "causalog/sync-ports"
-import type { ChainBounds, FilterExpr, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { ChainBounds, PendingChainsOptions } from "causalog/store/authoring"
 import type { PersistedStorageError } from "causalog"
 
 // ============================================================================
