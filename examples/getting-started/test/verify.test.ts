@@ -1,7 +1,9 @@
 // docs-site/guide/verify.md: `Verify.model` over the library keeps its rule; with `LoanBook` decided offline, it
-// finds the merge that breaks `OneOpenLoanPerBook`.
+// finds the merge that breaks `OneOpenLoanPerBook`. docs-site/guide/store-authors.md: the store laws alone, on a
+// store's `layerTest`.
 import { Effect, Result, Schema as S } from "effect"
 import { Model } from "causalog"
+import { Memory } from "causalog/memory"
 import { Verify } from "@causalog/testing"
 import { describe, expect, it } from "vitest"
 
@@ -16,6 +18,13 @@ describe("verify", () => {
 		// `Verify.model` fails when a rule breaks, a law fails or a search is cut short: nothing to assert after it.
 		await Effect.runPromise(Verify.model(Library, verifyOptions))
 		// #endregion verify
+	}, 120_000)
+
+	it("checks one part alone: the store laws on the memory store", async () => {
+		// #region stores
+		// One check of the four `Verify.model` sums: the store laws, on each store's `layerTest`.
+		await Effect.runPromise(Verify.stores(Library, [Memory.layerTest], { budget: "small", seed: 1 }))
+		// #endregion stores
 	}, 120_000)
 
 	it("finds the merge that breaks the rule when loans are decided offline", async () => {

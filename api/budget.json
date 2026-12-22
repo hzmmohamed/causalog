@@ -4,7 +4,7 @@
 	"@causalog/atom": 3,
 	"@causalog/auth-oidc": 1,
 	"@causalog/kv": 10,
-	"@causalog/postgres": 13,
+	"@causalog/postgres": 11,
 	"@causalog/sqlite": 2,
 	"@causalog/sync": 36,
 	"@causalog/testing": 41,
