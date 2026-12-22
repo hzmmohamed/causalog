@@ -11,7 +11,7 @@ import { bare, library, libraryBlocks, revised, Weakened, withGateFiles, withRev
 import { retype, testStack, typesOf } from "./harness.js"
 import type { SeenDeviceRegistry } from "../Gate.js"
 
-import { Registry } from "causalog"
+import { Deployment, Registry } from "causalog"
 import { libraryRegistry } from "@causalog/testing/store"
 
 const findingsOf = (error: unknown): ReadonlyArray<string> => {
@@ -181,5 +181,30 @@ describe("state written under the old resource types", () => {
 			const again = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
 			expect(findingsOf(again)).toEqual(findingsOf(error))
 		})
+	)
+})
+
+describe("#434: the core's gate behind the Resource", () => {
+	it.effect.fails("#434: the Alchemy gate fails a deploy with the core's tagged findings", () =>
+		withGateFiles((files) =>
+			Effect.gen(function* () {
+				const weakened = yield* Effect.flip(testStack().deploy(Graph.gate(library(Weakened), { lock: files.lock })))
+				// @ts-expect-error #434: not built yet
+				expect(weakened).toBeInstanceOf(Deployment.GateFailed)
+				expect(weakened).toHaveProperty(["findings", 0], expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneOpenLoanPerBook" }))
+
+				const stack = testStack()
+				yield* stack.deploy(Graph.gate(bare(revised)))
+				const incompatible = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+				const expected = Registry.evolution(Registry.describe(revised), Registry.describe(libraryRegistry))[0]
+				expect(expected).toBeDefined()
+				// @ts-expect-error #434: not built yet
+				expect(incompatible).toBeInstanceOf(Deployment.GateFailed)
+				expect(incompatible).toHaveProperty(
+					["findings", 0],
+					expect.objectContaining({ _tag: "RegistryIncompatible", incompatibility: expected })
+				)
+			})
+		)
 	)
 })
