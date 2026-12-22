@@ -10,7 +10,7 @@ import { Effect } from "effect"
 import { Rule } from "causalog"
 import * as Story from "../Story.js"
 import * as Verify from "../Verify.js"
-import { library, Library, OpenLoans, options } from "./libraryModel.js"
+import { library, Library, loanBook, OpenLoans, options, registerMember, returnBook } from "./libraryModel.js"
 
 const book = { title: "Seeing Like a State", isbn: "978-0300078152" }
 
@@ -127,6 +127,94 @@ describe("Story", () => {
 			expect(failed.broken.map(({ rule, failure }) => [rule, failure._tag, (failure as { answer: unknown }).answer])).toEqual([
 				["NoLoanEver", "Always", 1],
 			])
+		})
+	)
+
+	it.effect.fails("#436: when takes the command, and then the tags it emits", () =>
+		Effect.gen(function* () {
+			const input = { book: Story.ref("book"), member: Story.ref("mary") }
+			// @ts-expect-error #436: not built yet
+			const loaned = given.when(loanBook, input).then({ loan: "BookLoaned" })
+			const played = yield* loaned.run()
+			expect(played.steps.map((step) => step.outcome._tag)).toEqual(["Accepted"])
+			expect(played.refs.get("loan")).toBe(played.events.find((event) => event.tag === "BookLoaned")!.id)
+			expect(played.broken).toEqual([])
+
+			// @ts-expect-error #436: not built yet
+			const returned = yield* loaned.when(returnBook, { loan: Story.ref("loan") }).then({ back: "BookReturned" }).run()
+			expect(returned.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Accepted"])
+			const back = returned.events.find((event) => event.tag === "BookReturned")!
+			expect(returned.refs.get("back")).toBe(back.id)
+			expect(back.parents).toEqual({ loan: returned.refs.get("loan") })
+
+			// @ts-expect-error #436: not built yet
+			const twice = yield* Effect.flip(given.when(loanBook, input).then({ a: "BookLoaned", b: "BookLoaned" }).run())
+			expect(twice).toBeInstanceOf(Story.StoryFailed)
+			expect(twice.step).toBe(0)
+			expect(twice.reason).toMatch(/it appended BookLoaned$/)
+		})
+	)
+
+	it.effect.fails("#436: given runs a command with its input under a name", () =>
+		Effect.gen(function* () {
+			const withBook = Story.make(Library).given((chain) => chain.add("book", { tag: "BookAdded", payload: book, backlinks: {} }))
+			// @ts-expect-error #436: not built yet
+			const withMary = withBook.given(registerMember, { name: "Mary" }, { as: "mary" })
+			// @ts-expect-error #436: not built yet
+			const withAli = withMary.given(registerMember, { name: "Ali" }, { as: "ali" })
+
+			// @ts-expect-error #436: not built yet
+			const played = yield* withAli.when(loanBook, { book: Story.ref("book"), member: Story.ref("ali") }).then({ loan: "BookLoaned" }).run()
+			const ali = played.refs.get("ali")
+			const mary = played.refs.get("mary")
+			expect(ali).toBeDefined()
+			expect(mary).toBeDefined()
+			expect(ali).not.toBe(mary)
+			expect(played.events.find((event) => event.id === ali)).toMatchObject({ tag: "MemberRegistered", payload: { name: "Ali" } })
+			expect(played.events.find((event) => event.id === mary)).toMatchObject({ tag: "MemberRegistered", payload: { name: "Mary" } })
+			const loan = played.events.find((event) => event.tag === "BookLoaned")!
+			expect(played.refs.get("loan")).toBe(loan.id)
+			expect(loan.parents).toEqual({ book: played.refs.get("book"), member: ali })
+
+			// @ts-expect-error #436: not built yet
+			const bob = yield* Effect.flip(withAli.when(loanBook, { book: Story.ref("book"), member: Story.ref("bob") }).then({ loan: "BookLoaned" }).run())
+			expect(bob).toBeInstanceOf(Story.StoryFailed)
+			expect(bob.reason).toBe('no event named "bob"')
+		})
+	)
+
+	it.effect.fails("#436: refused names one of the command's refusals", () =>
+		Effect.gen(function* () {
+			const input = { book: Story.ref("book"), member: Story.ref("mary") }
+			// @ts-expect-error #436: not built yet
+			const onLoan = given.when(loanBook, input).then({ loan: "BookLoaned" })
+			// @ts-expect-error #436: not built yet
+			const refused = yield* onLoan.when(loanBook, input).refused("BookAlreadyLoaned").run()
+			expect(refused.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Refused"])
+			const second = refused.steps[1]!.outcome
+			expect(second._tag === "Refused" ? second.violations.map((v) => v.errorTypeName) : []).toEqual(["BookAlreadyLoaned"])
+
+			// @ts-expect-error #436: not built yet
+			const notOnLoan = yield* Effect.flip(given.when(loanBook, input).refused("BookAlreadyLoaned").run())
+			expect(notOnLoan).toBeInstanceOf(Story.StoryFailed)
+			expect(notOnLoan.step).toBe(0)
+			expect(notOnLoan.reason).toMatch(/but it appended BookLoaned$/)
+		})
+	)
+
+	it.effect.fails("#436: a counterexample prints as a story by value", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(Verify.model(Broken, { ...options, replicas: { ...options.replicas, schedules: 0 } }))
+			const [first] = error.report.counterexamples
+			expect(first?.rule).toBe("NoLoanEver")
+			expect(first!.story).toContain(".when(Library.commands.LoanBook, ")
+			expect(first!.story).not.toContain('.when("')
+			// What a reader pastes, as the test of pasted stories above does.
+			const pasted = new Function("Story", "Library", `return ${first!.story}`)(Story, Broken) as Story.Story
+			const failed = yield* Effect.flip(Story.run(pasted))
+			expect(failed.step).toBeUndefined()
+			const { history: _, ...failure } = first!.counterexample
+			expect(failed.broken).toEqual([{ rule: "NoLoanEver", failure }])
 		})
 	)
 })
