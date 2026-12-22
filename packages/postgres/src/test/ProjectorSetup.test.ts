@@ -133,4 +133,38 @@ describePg("the setup gate, for an old builder", () => {
 			})
 		)
 	)
+
+	it.effect("resolves a schema name with capitals as the old builders' handlers do", () => {
+		// As written, unquoted: Postgres folds it to lower case, in the setup and in the handlers alike.
+		const mixed = `Test_Projector_Setup_Mixed_${process.pid}`
+		const folded = mixed.toLowerCase()
+		const drop = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+			Effect.andThen(sql`DROP SCHEMA IF EXISTS ${sql(mixed)} CASCADE`, sql`DROP SCHEMA IF EXISTS ${sql(folded)} CASCADE`)
+		)
+		return Effect.gen(function* () {
+			const sql = yield* SqlClient.SqlClient
+			yield* drop
+			yield* sql`CREATE SCHEMA ${sql(folded)}`
+			const outcome = yield* runBuilderSetup({
+				schema: mixed,
+				projectorId: "p",
+				hashes: builderSetupHashes({ schema: mixed, projectorId: "p", setupSource: "mixed", builderDdl: "" }),
+				apply: Effect.asVoid(sql`CREATE TABLE IF NOT EXISTS things (id TEXT PRIMARY KEY)`),
+			})
+			expect(outcome.ran).toBe(true)
+			// A handler's statement, as the old builders' schemaSql sends it (RelationalProjector.ts, makeSchemaSql).
+			yield* sql.withTransaction(
+				Effect.andThen(
+					sql`SELECT set_config('search_path', ${`${mixed}, public`}, true)`,
+					sql`INSERT INTO things (id) VALUES ('a')`
+				)
+			)
+			const [where] = yield* sql<{ schema: string; n: number }>`
+				SELECT n.nspname AS schema, (SELECT count(*)::int FROM ${sql(folded)}.things) AS n
+				FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+				WHERE c.relname = 'things' AND n.nspname IN (${mixed}, ${folded})
+			`.withoutTransform
+			expect(where).toEqual({ schema: folded, n: 1 })
+		}).pipe(Effect.ensuring(Effect.orDie(drop)), Effect.provide(TestSqlLayer))
+	})
 })

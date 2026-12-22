@@ -218,9 +218,16 @@ const restamp = (schema: string, projectorId: string, hashes: SetupHashes, recor
 				)
 			)
 
-const setSearchPath = (schema: string) =>
+/**
+ * `SET LOCAL search_path` to `schema`, quoted (the declared projectors), or
+ * as written (`asWritten`: the old builders, whose handlers set it the same
+ * way, unquoted, so a name with capitals folds alike in both).
+ */
+const setSearchPath = (schema: string, options: { readonly asWritten?: boolean } = {}) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`.pipe(Effect.asVoid)
+		sql`SET LOCAL search_path TO ${sql.literal(options.asWritten === true ? schema : quoteIdent(schema))}, public`.pipe(
+			Effect.asVoid
+		)
 	)
 
 /** What a setup that ran gives the gate: its result, and what to record. */
@@ -261,6 +268,8 @@ const gate = <A, E, R>(options: {
 	readonly hashes: SetupHashes
 	readonly lockTimeout?: Duration.Input | undefined
 	readonly postgraphile?: boolean
+	/** `search_path` set to the schema as written, unquoted (the old builders, as their handlers set it). */
+	readonly searchPathAsWritten?: boolean
 	/** Runs in the gate's transaction, given the record it found (none on a first run). */
 	readonly apply: (record: Option.Option<SetupRecord>) => Effect.Effect<Applied<A>, E, R>
 }): Effect.Effect<Option.Option<A>, E | SqlError.SqlError, R | SqlClient.SqlClient> =>
@@ -288,7 +297,7 @@ const gate = <A, E, R>(options: {
 				return Option.none<A>()
 			}
 			if (schema !== "public") yield* sql`CREATE SCHEMA IF NOT EXISTS ${sql(schema)}`
-			yield* setSearchPath(schema)
+			yield* setSearchPath(schema, { asWritten: options.searchPathAsWritten === true })
 			const done = yield* options.apply(record)
 			yield* recordSetup(
 				schema,
@@ -741,6 +750,7 @@ export const runBuilderSetup = <E, R>(
 			projectorId: options.projectorId,
 			hashes: options.hashes,
 			lockTimeout: options.lockTimeout,
+			searchPathAsWritten: true,
 			apply: (record) =>
 				Effect.gen(function* () {
 					const sql = yield* SqlClient.SqlClient
