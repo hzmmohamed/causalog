@@ -138,7 +138,7 @@ Each check runs only when its option is given:
 import { Deployment, Model, Registry } from "causalog"
 import { Schema as S } from "effect"
 
-import type { DateTime, Effect } from "effect"
+import type { DateTime, Effect, FileSystem } from "effect"
 
 const library = Registry.define({
   Catalog: { BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] } },
@@ -151,7 +151,11 @@ declare const previous: Deployment.Manifest
 declare const recorded: (since: DateTime.Utc) => Effect.Effect<ReadonlyArray<Deployment.SeenDeviceRegistry>>
 
 // Needs a `FileSystem` (`NodeFileSystem.layer` on Node) for the lock and the baseline.
-export const findings = Deployment.check(Library, {
+export const findings: Effect.Effect<
+  ReadonlyArray<Deployment.Finding>,
+  Deployment.LockUnreadable | Deployment.BaselineUnreadable,
+  FileSystem.FileSystem
+> = Deployment.check(Library, {
   lock: "./Library.lock.json",
   domains: { baseline: "./Library.domains.txt" },
   previous,
