@@ -80,6 +80,8 @@ describe("Verify.model with a rule lock", () => {
 		})
 	)
 
+	// Five Verify.model calls: 3.3-3.7 s on CI's check jobs and 7.7-8.1 s on its postgres jobs, which share the
+	// runner with the store suites; under that contention it has passed 15 s (#448). The large property tests use 30 s too.
 	it.effect("UPDATE_VERIFY_LOCK=1 writes the lock outside CI, and is refused with CI=1 or ALCHEMY_PHASE set", () =>
 		withTempDir((dir) =>
 			Effect.gen(function* () {
@@ -105,7 +107,8 @@ describe("Verify.model with a rule lock", () => {
 				const checked = yield* Verify.model(Library, { ...options, lock: { path, env: {} } })
 				expect(checked.lock?.hash).toBe(written.lock?.hash)
 			})
-		)
+		),
+		30_000
 	)
 })
 
