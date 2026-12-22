@@ -10,6 +10,19 @@ import { join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
+import * as AliasTableModule from "../AliasTable.js"
+import * as Ancestors from "../Ancestors.js"
+import * as AppendChecks from "../AppendChecks.js"
+import * as BacklinkMigration from "../BacklinkMigration.js"
+import * as DraftEventChain from "../DraftEventChain.js"
+import * as EventHash from "../EventHash.js"
+import * as EventRegistry from "../EventRegistry.js"
+import * as EventStore from "../EventStore.js"
+import * as FilterMatch from "../FilterMatch.js"
+import * as LocalOnly from "../LocalOnly.js"
+import * as PendingChains from "../PendingChains.js"
+import * as ReducerSqlModule from "../ReducerSql.js"
+
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: import.meta.dirname, encoding: "utf8" }).trim()
 
 /** The git-tracked files under `prefixes`, as repository paths. */
@@ -186,5 +199,76 @@ describe("#368: the vocabulary", () => {
 			selectionRetiresScope: selection !== undefined && /\bscope\b/.test(selection[selection.length - 1]!),
 			coneSaysSyncSelection: cone!.join(" | ").includes("sync selection"),
 		}).toEqual({ selectionRow: true, selectionRetiresScope: true, coneSaysSyncSelection: false })
+	})
+})
+
+// ============================================================================
+// #435 (API G7c): causalog/store split by reader, with causalog/store/authoring
+// ============================================================================
+
+/**
+ * The values the approved list (G7c-1) moves to `causalog/store/authoring`, each with the module that defines it.
+ * `ghostTagOf` and `liveEventNodeSchema` are not here: they stop being exported (G7c-2).
+ */
+const MOVED: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+	["projectLayer", EventStore],
+	["readerOf", EventStore],
+	["writerOf", EventStore],
+	["ReducerSql", ReducerSqlModule],
+	["AliasTable", AliasTableModule],
+	["ensureEmittable", AppendChecks],
+	["isInputSlot", DraftEventChain],
+	["isNodeRef", DraftEventChain],
+	["filterMatcher", FilterMatch],
+	["matchesPayload", FilterMatch],
+	["windowContains", FilterMatch],
+	["hashEvent", EventHash],
+	["hashCanonical", EventHash],
+	["canonicalStringify", EventHash],
+	["CanonicalRefusal", EventHash],
+	["EventIdSchema", EventHash],
+	["EventIdString", EventHash],
+	["EventTagSchema", EventRegistry],
+	["backlinkTagMismatch", EventRegistry],
+	["backlinkTargets", EventRegistry],
+	["isOptionalBacklink", EventRegistry],
+	["isRequiredFromNow", EventRegistry],
+	["isUnionBacklink", EventRegistry],
+	["backlinkMigrationsOf", BacklinkMigration],
+	["selectPendingChains", PendingChains],
+	["takeWithinBudget", PendingChains],
+	["chainBounds", PendingChains],
+	["resolveLocalOnlyTags", LocalOnly],
+	["withAncestors", Ancestors],
+]
+
+/** The values `causalog/store` stops exporting: the moved ones, and the two no longer exported (G7c-2). */
+const LEAVES_STORE: ReadonlyArray<string> = [...MOVED.map(([name]) => name), "ghostTagOf", "liveEventNodeSchema"]
+
+describe("#435: the store entries", () => {
+	it.fails("#435: causalog/store keeps what a user of a store needs", async () => {
+		// The table is the list's 31 values, each defined where it is named.
+		expect(new Set(LEAVES_STORE).size).toBe(31)
+		for (const [name, home] of MOVED) expect(home[name], name).toBeDefined()
+
+		const store = Object.keys(await import("../store.js"))
+		// Controls: what a user of a store needs is still there, so the check below is not "the entry is empty".
+		const kept = ["EventStoreReader", "Position", "DraftEventChain", "Export", "Import", "Sequenced", "makeLineageEventFilter", "ErrorCatalogue", "QueryRegistry"]
+		expect(kept.filter((name) => !store.includes(name))).toEqual([])
+		expect(LEAVES_STORE.filter((name) => store.includes(name))).toEqual([])
+	})
+
+	it.fails("#435: causalog/store/authoring holds the store author's kit", async () => {
+		// A variable, so vite does not resolve the entry when it transforms this file (batch 2's N5).
+		const specifier = "../store-authoring.js"
+		// @ts-expect-error #435: not built yet
+		const authoring = (await import(/* @vite-ignore */ specifier)) as typeof import("../store-authoring.js")
+		const values = authoring as unknown as Record<string, unknown>
+
+		// Each moved value is there, and is the defining module's own object.
+		for (const [name, home] of MOVED) expect(values[name], name).toBe(home[name])
+		// G7c-2: the two are exported nowhere; and one home per name: the reader service stays in causalog/store.
+		const keys = Object.keys(authoring)
+		expect(["ghostTagOf", "liveEventNodeSchema", "EventStoreReader"].filter((name) => keys.includes(name))).toEqual([])
 	})
 })
