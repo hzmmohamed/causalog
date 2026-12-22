@@ -13,7 +13,7 @@
  * how many orders exhaustively and how many sampled, how many non-extension
  * orders, how many filter expressions and identities, how many replica pairs.
  */
-import { describe, it } from "@effect/vitest"
+import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Effect, Layer, ManagedRuntime } from "effect"
 import { SqlClient } from "effect/sql"
@@ -25,9 +25,11 @@ import { Sqlite } from "@causalog/sqlite"
 import { libraryRegistry } from "@causalog/testing/store"
 import { History, StoreLaws } from "@causalog/testing/internal"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
+import { Verify } from "@causalog/testing"
+import { Library } from "../../../testing/src/test/libraryModel.js"
 import * as Evolution from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
-import type { Orders } from "@causalog/testing/internal"
+import type { Orders, Report } from "@causalog/testing/internal"
 import type { KnownGap } from "@causalog/testing/store"
 
 /** Histories per law per store (the V03 "Done when"). */
@@ -209,4 +211,25 @@ describePg("store laws: Postgres (V03)", () => {
 		knownBugs: { missingParentInChain: "B42" },
 		timeout: 300_000,
 	})
+})
+
+// ============================================================================
+// #372 (API G9a): Verify.stores on this store's layerTest, inside the Postgres test client (GES_PG_URL)
+// ============================================================================
+
+/** Until #372 builds Verify.stores, the call is `any`: typed here, so the test's requirements stay `never`. */
+const runStores = (effect: Effect.Effect<{ readonly summary: Report.Summary }, unknown>) => effect
+
+describePg("Verify.stores (#372)", () => {
+	it.effect.fails(
+		"#372: Postgres: Verify.stores runs the store laws on Postgres.layerTest",
+		() =>
+			Effect.gen(function* () {
+				// @ts-expect-error #372: not built yet
+				const passed = yield* runStores(Verify.stores(Library, [Postgres.layerTest({ tableName: "verify_stores_events" })], { histories: 4, maxEvents: 6 }).pipe(Effect.provide(TestSqlLayer)))
+				expect(passed.summary.passed).toBe(true)
+				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)
+			}),
+		60_000
+	)
 })
