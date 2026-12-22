@@ -52,7 +52,11 @@ describe("classify, with the repository's rules", () => {
 		["package.json", "high", "package.json"],
 		["packages/sync/vitest.config.ts", "high", "**/vitest.config.*"],
 		["docs/factory/review.md", "high", "docs/factory/**"],
-		["packages/causalog/src/AGENTS.md", "high", "**/AGENTS.md"],
+		["AGENTS.md", "high", "AGENTS.md"],
+		["CLAUDE.md", "high", "CLAUDE.md"],
+		// A package's AGENTS.md is documentation the package ships, not the factory's rules.
+		["packages/causalog/AGENTS.md", "medium", "packages/**"],
+		["packages/create-causalog/files/CLAUDE.md", "medium", "packages/**"],
 		["docs/decisions/README.md", "high", "docs/decisions/**"],
 		["docs/spec/event-id.md", "high", "docs/spec/event-id.md"],
 		["packages/causalog/src/EventHash.ts", "high", "packages/causalog/src/EventHash.ts"],
@@ -338,15 +342,17 @@ describe("the verdict schema", () => {
 		(w.checklist as Record<string, unknown>).scope = { result: "fail", note: "x" };
 		invalid(w, /checklist\.scope\.result: not in enum/);
 	});
-	test("a CHANGES needs a blocking finding; a round-1 nit may be it", () => {
+	test("a CHANGES needs a blocking finding, and a nit cannot be it", () => {
 		const v = example();
 		v.verdict = "CHANGES";
 		invalid(v, /contains nothing matching/);
 		v.round = 1;
 		(v.findings as Finding[])[0]!.blocking = true;
+		invalid(v, /blocking: not false/);
+		(v.findings as Finding[])[0]!.severity = "minor";
 		valid(v);
 	});
-	test("a round-2 nit never blocks; anything above a nit always does", () => {
+	test("a nit never blocks, in either round; anything above a nit always does", () => {
 		const v = example();
 		v.verdict = "CHANGES";
 		(v.findings as Finding[])[0]!.blocking = true;

@@ -34,3 +34,20 @@ what must be green at the end. This file says how to get there without waiting.
    when the template or a guide example changed, `pnpm create-smoke`.
 7. **Then the brief's "Commands"**, each once, and push. The report pastes the full run's summary lines, not the
    fast profile's.
+
+## Before the first edit
+
+8. **Compare the change with `scope`.** List the files the change will touch: the code, its tests, snapshots, api
+   reports, READMEs and guides, tsconfigs. If any is outside the block's `scope`, stop now with
+   `Needs you: scope lacks …`, naming every missing path at once. Do not stop halfway through the work, and do not
+   stop once per path.
+9. **Postgres from the compose file.** `docker compose up -d --wait` at the root starts Postgres 16 and 17 with
+   PostGIS (README.md, "Running the Postgres suite"). Never `docker run` a Postgres of your own: the alpine images
+   lack PostGIS, so eight tests fail for no reason, and the containers outlive the thread.
+
+## After pushing
+
+10. **Do not wait for CI.** Once the local checks pass, push, open or update the pull request, and end with
+    `Done.` and its link. Do not poll `gh pr checks` or watch a run. CI's result is the orchestrator's: it pastes the
+    `criteria-check` table into the PR and resumes the thread only when a check goes red. In the first batches,
+    eight resumes existed only to wait for CI.

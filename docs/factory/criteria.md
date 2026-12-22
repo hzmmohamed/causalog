@@ -41,6 +41,46 @@ paths it may touch. A thread's own "ready" is a report. The criteria are the ver
 If a criterion contradicts the plan, the spec, a decision or another criterion, the thread stops and reports
 `Needs you: criterion Cn conflicts with …`. It never adapts the test. The owner fixes the block or the test.
 
+### Before the criteria PR is pushed
+
+The writer of the criteria tests checks two things that CI cannot see on a criteria PR:
+
+- **The marked tests type-check once the API exists.** Add a throwaway stub of the missing API on a scratch
+  branch, remove the markers, and run `pnpm typecheck`. A marker hides every type error in the statement under it,
+  so #241's casts failed only when its implementation removed them (#419).
+- **The new tests fit CI's time under load.** Run them once with `CI=1` beside the package's whole suite. A test
+  that takes more than a few seconds gets an explicit timeout sized for CI's parallel run. Five timeouts that only
+  CI hit needed follow-up pull requests: #410, #426, #431, #458 and #468.
+
+## Drafting a block
+
+A block's mistakes cost the most later. Each one stops a thread halfway, waits on the owner and restarts a
+delegate. The first three batches had about 22 amendments, and 8 of 16 implementation threads stopped at least
+once. Drafting a block took about 18 minutes. These checks add a few minutes per block and remove most of those
+stops.
+
+1. **Check every `asserts` line and guard against `main`.** Read the code path each one describes, and run each
+   guard against `main` (a quick version of the test is enough). Eight criteria got `main` wrong: #198 G1, #227 G1,
+   #368 C2 and C7, #372 C8, #225's budget, #418's budget, #444 C1.
+2. **Take `scope` from a spike, not from a guess.** In a throwaway worktree, make the change roughly, enough to
+   compile. Run `pnpm typecheck`, `pnpm api-report`, `pnpm dist-smoke` and the touched packages' tests. `scope` is
+   every path that changed, plus its fallout:
+   - snapshots;
+   - tsconfig `paths`;
+   - READMEs and guides that name a moved export;
+   - `api/` and `api/errors.md`;
+   - the law tests of the moved code;
+   - the progress table.
+   Write directory globs as narrow as the spike allows, never `packages/causalog/src/**` (it lets only one thread
+   run at a time). About ten blocks had to widen their scope mid-work: #368 by 15 paths, #370, #202 and #225
+   twice each, #372, #435, #199.
+3. **Ask only what has no recommendation.** Write the recommended answer into the block, marked "recommended,
+   assumed", and list it as a question only when the options differ in reach or cost. The owner took all 29 and
+   all 45 recommendations of batches 2 and 3. A batch with fewer questions is read more closely, and the drafting
+   thread is not held for hours.
+4. **Split a bundle.** An issue of more than about ten separate items becomes several issues. #365's 20 items took
+   407 turns in one thread.
+
 ## The block
 
 The #350 block, as the first instance:
