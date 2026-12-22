@@ -145,4 +145,25 @@ describe("freshness", () => {
 		expect(nearIn.waited).toBe(true)
 		expect(hashOf(nearIn)).toBe(hashOf(Freshness.NEAR))
 	})
+
+	it.fails("#207: interactiveTags lists the tags INTERACTIVE projectors read", () => {
+		const tagged = Registry.define({
+			T: {
+				A: { payload: {}, oneFactPer: [] },
+				B: { payload: {}, oneFactPer: [] },
+				C: { payload: {}, oneFactPer: [] },
+				D: { payload: {}, oneFactPer: [] },
+			},
+		})
+		const declared = (id: string, freshness: Freshness, tags: ReadonlyArray<"A" | "B" | "C" | "D">) =>
+			Projector.for(tagged).withId(id).withName(id).withSchema(id).freshness(freshness).events(tags).build()
+		// Each declared out of order, so the answer's order is the function's.
+		const first = declared("first", Freshness.INTERACTIVE, ["B", "A"])
+		const near = declared("near", Freshness.NEAR, ["C"])
+		const second = declared("second", Freshness.INTERACTIVE, ["D", "B"])
+		// @ts-expect-error #207: not built yet
+		expect(Freshness.interactiveTags([first, near, second])).toEqual(["A", "B", "D"])
+		// @ts-expect-error #207: not built yet
+		expect(Freshness.interactiveTags([near])).toEqual([])
+	})
 })
