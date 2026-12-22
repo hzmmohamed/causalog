@@ -21,8 +21,11 @@ import { Sqlite } from "@causalog/sqlite"
 import { History, StoreLaws } from "@causalog/testing/internal"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import { accessRegistry, allowedSubjects, NEGATING } from "../../../causalog/src/test/accessFixtures.js"
+import { testRuns } from "../../../../vitest.shared.js"
 
-const HISTORIES = 200
+const HISTORIES = testRuns(200)
+/** The broken store's check keeps the full budget whatever the profile: fewer histories may miss the bug. */
+const CATCH_HISTORIES = 200
 
 const histories = History.accepted(accessRegistry, { maxEvents: 10 }).arbitrary
 
@@ -65,7 +68,7 @@ describe("pruning law: memory (T50)", () => {
 	it("catches a store without the rule", async () => {
 		// The same store, its negating tags dropped: a revocation goes alone.
 		const broken: StoreLaws.PruningStoreLayer = (registry, { negatingTags: _, ...rest }) => Memory.layer(registry, rest)
-		await expect(runPruning("memory without the rule", broken, Layer.empty, HISTORIES)).rejects.toThrow(/Property failed/)
+		await expect(runPruning("memory without the rule", broken, Layer.empty, CATCH_HISTORIES)).rejects.toThrow(/Property failed/)
 		// The smallest case, a grant and its revocation: some seed deletes the revocation alone.
 		const plan: History.HistoryPlan = {
 			events: [

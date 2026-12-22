@@ -26,8 +26,9 @@ import { appliedLogName } from "../../../../causalog/src/projector/statements/De
 import * as Tombstone from "../../../../causalog/src/projector/Tombstone.js"
 import * as QbIntentTable from "../../../../causalog/src/test/projector/QbIntentTable.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
+import { testRuns } from "../../../../../vitest.shared.js"
 
-const RUNS = 100
+const RUNS = testRuns(100)
 
 const options: Declaration.TableOptions = {
 	lww: [
