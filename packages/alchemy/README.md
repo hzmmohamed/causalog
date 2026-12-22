@@ -54,7 +54,9 @@ export default Alchemy.Stack(
   read what the last deploy's registry wrote (`RegistryIncompatible`: a tag removed, a revision lowered, a backlink key
   or target removed); or, with `devices`, a recently seen device the new registry would strand (`RegistrySkew`). It is
   a Resource because it reads back the deployed registry. The checks are the core's `Deployment.check(model, options)`,
-  which runs them without Alchemy (`docs-site/guide/deploying.md`, "The gate without Alchemy").
+  which runs them without Alchemy (`docs-site/guide/deploying.md`, "The gate without Alchemy"). Inside a stack, a
+  lock or baseline file that cannot be read, or a failing `devices.recorded`, fails the deploy as a defect (its
+  `LockUnreadable`, `BaselineUnreadable` or the hub's error), not as a `GateFailed`, and nothing is recorded.
 - **`Causalog.StoreSchema(id, { model, url, devUrl?, store?, gate? })`** applies the Postgres store's layout
   (`applyStoreSchema` from `@causalog/postgres`) over the migration connection, from the deploying machine;
   the services then run with `migrate: false`. Its props are the deployment manifest's store fields and the registry

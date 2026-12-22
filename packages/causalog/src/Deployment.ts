@@ -38,6 +38,7 @@ import type { FilterExpr } from "./LineageEventFilter.js"
 import type { Model } from "./Model.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { RegistryDescription } from "./Registry.js"
 
 export * as Lock from "./DeploymentLock.js"
 export {
@@ -48,8 +49,6 @@ export {
 	gate,
 	GateFailed,
 	LockUnreadable,
-	RECENTLY_SEEN,
-	skewOf,
 	type CheckOptions,
 	type DomainLintFinding,
 	type Finding,
@@ -108,6 +107,11 @@ export const RegistryManifest = Schema.Struct({
 	description: Schema.Record(Schema.String, TagDescription),
 })
 export type RegistryManifest = typeof RegistryManifest.Type
+
+/** Each registry description decodes as itself: the schema above must change with `Registry.TagDescription`. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
+const descriptionMatches: Same<RegistryManifest["description"], RegistryDescription> = true
+void descriptionMatches
 
 /**
  * What a model needs deployed. `version` is the version of this shape; a

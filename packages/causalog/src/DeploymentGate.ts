@@ -106,7 +106,7 @@ export class LockUnreadable extends Data.TaggedError("LockUnreadable")<{
 	readonly reason: string
 }> {
 	override get message() {
-		return `The rule lock ${this.path} cannot be read: ${this.reason}`
+		return `The rule lock ${this.path} cannot be read: ${this.reason}. Write it with Deployment.Lock.render(yield* Deployment.Lock.of(model)), or with Verify.model's lock and UPDATE_VERIFY_LOCK=1 outside CI.`
 	}
 }
 
@@ -116,7 +116,7 @@ export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
 	readonly reason: string
 }> {
 	override get message() {
-		return `The domain baseline ${this.path} cannot be read: ${this.reason}`
+		return `The domain baseline ${this.path} cannot be read: ${this.reason}. Write it with DomainLint.baselineOf(DomainMap.domainMap(registry)).`
 	}
 }
 
@@ -142,7 +142,7 @@ export interface SeenDeviceRegistry {
 }
 
 /** How long ago a device counts as recently seen by default. */
-export const RECENTLY_SEEN: Duration.Input = "30 days"
+const RECENTLY_SEEN: Duration.Input = "30 days"
 
 /** What {@link check} and {@link gate} take beside the model; each check runs only when its key is given. */
 export interface CheckOptions<E = never, R = never> {
@@ -167,7 +167,7 @@ export interface CheckOptions<E = never, R = never> {
 		readonly recorded: (since: DateTime.Utc) => Effect.Effect<ReadonlyArray<SeenDeviceRegistry>, E, R>
 		/** The fingerprints of the published builds (each deploy's manifest `registry.fingerprint`); a device on any other is ignored. */
 		readonly published: ReadonlyArray<string>
-		/** How long ago a device counts as recently seen; {@link RECENTLY_SEEN} (30 days) by default. */
+		/** How long ago a device counts as recently seen; 30 days by default. */
 		readonly seen?: { readonly within: Duration.Input }
 	}
 }
@@ -204,7 +204,7 @@ const lintFindings = (model: Model, domains: NonNullable<CheckOptions["domains"]
 	)
 
 /** What strands a device: of the registries recorded on a published build, each tag `description` lacks or reads only at a lower revision. */
-export const skewOf = (
+const skewOf = (
 	description: RegistryDescription,
 	recorded: ReadonlyArray<SeenDeviceRegistry>,
 	published: ReadonlyArray<string>

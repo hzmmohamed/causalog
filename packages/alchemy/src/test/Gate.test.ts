@@ -4,7 +4,7 @@
  * recently seen device fails, and a fingerprint no published build has is ignored (EV02).
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Exit, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Schema as S } from "effect"
 
 import * as Graph from "../index.js"
 import { bare, library, libraryBlocks, revised, Weakened, withGateFiles, withReviews } from "./fixtures.js"
@@ -127,16 +127,22 @@ describe("Graph.gate", () => {
 				(yield* testStack().deploy(Graph.gate(bare(revised), { devices: devices([onRevised], [revisedBuild]) }))).actions
 			).toEqual({ LibraryGate: "create" })
 
-			// The hub's ledger unreadable: the gate fails rather than pass blind.
+			// The hub's ledger unreadable: the gate fails rather than pass blind, as a defect (a resource's props
+			// carry no typed error), not as a GateFailed, and the stack records no gate.
+			const ledgerDown = testStack()
 			const unreadable = yield* Effect.exit(
-				testStack().deploy(
+				ledgerDown.deploy(
 					Graph.gate(bare(revised), {
 						devices: { recorded: () => Effect.fail("connection refused"), published: [revisedBuild], seen: { within: "7 days" } },
 					})
 				)
 			)
 			expect(Exit.isFailure(unreadable)).toBe(true)
-			expect(String(Exit.isFailure(unreadable) ? unreadable.cause : "")).toContain("connection refused")
+			const cause = Exit.isFailure(unreadable) ? unreadable.cause : Cause.empty
+			expect(Cause.hasDies(cause)).toBe(true)
+			expect(Cause.hasFails(cause)).toBe(false)
+			expect(Cause.squash(cause)).toBe("connection refused")
+			expect(typesOf(ledgerDown)).toEqual({})
 		})
 	)
 })

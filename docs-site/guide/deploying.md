@@ -165,7 +165,9 @@ export const findings: Effect.Effect<
 
 The lock and the baseline are read by path through Effect's `FileSystem`. A file that is absent or does not parse
 fails the check with `LockUnreadable` or `BaselineUnreadable`, naming its `path`, rather than passing: the gate
-never passes on what it could not read. A failure of `devices.recorded` fails it too.
+never passes on what it could not read. A failure of `devices.recorded` fails it too. Inside an Alchemy stack,
+`Causalog.gate` cannot fail with a typed error while it computes its inputs, so each of these fails the deploy as a
+defect, not as a `GateFailed`, and the stack records nothing.
 
 The manifest is the boundary between a deploy and the next (`version: 2`): its `registry` holds the fingerprint and
 the description `Registry.evolution` compares. With `DEPLOYED_MANIFEST` set, `migrate.ts` reads the manifest kept at
