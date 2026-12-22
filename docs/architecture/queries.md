@@ -271,6 +271,22 @@ A query may declare `bound: { events }`. Beyond it `run` fails with `QueryBoundE
 materialisation policy (0.3), and `Model.make` warns about an exposed query with neither a bound nor a policy.
 This is how "never wait on catch-up" stays honest: a cold fold over a million events is refused, not slow.
 
+Built in Q07's first half (PR163, #202):
+
+- **What counts** (Q07-2): the events the reference fold reads, so a source that matches few events of a large store
+  is not refused. A warm answer, a fold-cache answer and a reducer answered by one SQL statement read none into the
+  process and are never refused; `{ explain: true }` folds with the reference engine and is. `watch` is not refused.
+  The error carries the query's name and its bound, and is 422 on the wire (`operations.md` §3).
+- **The policies** (`Materialize`, on the root, Q07-5, Q07-6), given as `materialize` to `Query.make`: `lazy()` (no
+  warm table; a fold cache in context keeps the state), `warmOnActivity({ idle })` (the warm table kept from the first
+  read until `idle`, 15 minutes by default, passes with no read; Q07-4) and `alwaysWarm()`. Any policy lifts the bound
+  and stands in for one in `QueryUnbounded`. Its kind, not its idle time, is part of the fingerprint (§10).
+- **Running them** (Q07-3): `Materialize.layer(model, { schema })` runs one warm projector (`reducers.md` §5) for the
+  model's `alwaysWarm` queries and one per `warmOnActivity` query, under the projector runtime's runner, in `schema`,
+  and provides `WarmFolds`. A read never waits: a table not exactly at the frontier answers nothing and the other
+  engines answer. The runtime is loaded by a dynamic import when the layer is built, so `import "causalog"` loads no
+  parser, effect-qb or wide-event logging (T43; `scripts/import-cycles.ts` exempts that one edge by name).
+
 ## 7. Freshness per query (finding C-23)
 
 `freshness` moves from projectors to queries. Each query with a materialisation policy reports one metric,
@@ -319,7 +335,7 @@ one process.
 | Later | Todo | Milestone |
 |---|---|---|
 | Fold-state caches at a frontier ("cache fold states, never answers"): built, §11.1 | Q06 | 0.3 |
-| Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`) and the SQL accelerator, shadow-read tested | Q07 | 0.3 |
+| Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`): built, §6; the SQL accelerator, shadow-read tested (#461) | Q07 | 0.3 |
 | Declared projectors as queries kept warm, byte-compatible tables | Q08 | 0.3 |
 | Freshness metrics per query | Q09 | 0.3 |
 | Access paths for storage classes (`Query.requireIndexed`) | SC10 | later |
