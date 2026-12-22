@@ -46,7 +46,9 @@ depot, run in your browser on the memory store, ending with Verify breaking a ru
 Node 22.18 or later (`.nvmrc`) and pnpm 12.16.0 (`corepack enable` picks it up from
 `packageManager`). At the root: `pnpm install`, `pnpm build`, `pnpm typecheck`, `pnpm lint`,
 `pnpm test`, and `pnpm plan-graph` (checks the dependency graph of
-`docs/plans/2026-12-11-rebuild-plan.md`).
+`docs/plans/2026-12-11-rebuild-plan.md`). The tests read every workspace package from its source,
+so `pnpm test`, or one file (`pnpm exec vitest run src/test/Foo.test.ts` in a package), needs no build
+first; `pnpm typecheck` and the dist checks do. `AGENTS.md`, "The test loop", has the rest.
 
 ### Running the Postgres suite
 
@@ -67,6 +69,12 @@ Point `GES_PG_URL` at one of them:
 - Postgres 17: `GES_PG_URL=postgres://postgres:password@localhost:5417/ges`
 
 For example `GES_PG_URL=postgres://postgres:password@localhost:5416/ges pnpm test`, or only the
-Postgres store's package: `GES_PG_URL=... pnpm --filter @causalog/postgres test` (each
-package builds and tests alone; its tests load the core from source). The feed
-load benchmark (`FeedLoad.pg.test.ts`) also needs `FEED_LOAD=1`.
+Postgres store's package: `GES_PG_URL=... pnpm --filter @causalog/postgres test` (its tests
+load every package from source). The feed load benchmark (`FeedLoad.pg.test.ts`) also needs
+`FEED_LOAD=1`.
+
+The compose servers run without fsync (`compose.yaml`): they are thrown away, and a run's end then
+takes a fraction of a second instead of syncing every file the run wrote. Each run's test files clone a
+template database that has the server's extensions (PostGIS) installed once
+(`packages/postgres/src/test/globalSetup.ts`). `CAUSALOG_TEST_BUDGET=fast` cuts the property tests'
+runs to a tenth while iterating; the full budgets are the default, and what CI runs.

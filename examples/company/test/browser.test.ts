@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url"
 import { build } from "vite"
 import { expect, it } from "vitest"
 
+import { sourceCondition } from "../../../vitest.shared.js"
+
 import type { Plugin } from "vite"
 
 const dir = join(dirname(fileURLToPath(import.meta.url)), "browser")
@@ -36,7 +38,8 @@ const runInBrowser = async (entry: string, expectedModules: ReadonlyArray<string
 			lib: { entry, formats: ["iife"], name: "demo", fileName: "demo" },
 			rollupOptions: { onwarn: (warning) => void warnings.push(warning.message) },
 		},
-		resolve: { conditions: ["browser", "module", "import", "default"] },
+		// The workspace packages from source, as the rest of the suite reads them (`vitest.shared.ts`).
+		resolve: { conditions: [sourceCondition, "browser", "module", "import", "default"] },
 	})
 	const chunks = (Array.isArray(output) ? output : [output]).flatMap((o) => ("output" in o ? o.output : []))
 	const code = chunks.flatMap((chunk) => (chunk.type === "chunk" ? [chunk.code] : [])).join("\n")

@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config"
 import type { Reporter } from "vitest/node"
 
+import { fromSource } from "../../vitest.shared.ts"
+
 // The Postgres suites live in @causalog/postgres (T44a); this reporter lists
 // any file that skipped, after the summary.
 const skippedFiles: Reporter = {
@@ -14,6 +16,7 @@ const skippedFiles: Reporter = {
 }
 
 export default defineConfig({
+	...fromSource,
 	test: {
 		globals: true,
 		environment: "node",

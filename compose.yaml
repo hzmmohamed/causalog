@@ -1,11 +1,16 @@
 # Postgres for the test suite: `docker compose up -d`, then point GES_PG_URL at one of them
 # (see "Running the Postgres suite" in README.md). PostGIS images: the projector emit
-# tests declare geometry/geography columns.
+# tests declare geometry/geography columns. Throwaway servers, so they skip durability:
+# without fsync, the checkpoint each DROP DATABASE forces at the end of a run takes a
+# fraction of a second instead of syncing every file the run wrote (about 18 s). On a
+# server already running: ALTER SYSTEM SET fsync = off (and the other two), then
+# SELECT pg_reload_conf().
 name: causalog
 
 services:
   postgres16:
     image: postgis/postgis:16-3.5-alpine
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
     ports:
       - "5416:5432"
     environment:
@@ -20,6 +25,7 @@ services:
 
   postgres17:
     image: postgis/postgis:17-3.5-alpine
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
     ports:
       - "5417:5432"
     environment:

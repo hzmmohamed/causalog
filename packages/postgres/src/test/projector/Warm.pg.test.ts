@@ -57,8 +57,9 @@ import {
 } from "../../../../causalog/src/test/projector/WarmFixture.js"
 import { History } from "../../../../testing/src/laws/index.js"
 import { company, queries as companyQueries } from "../../../../../examples/company/src/Company.js"
+import { testRuns } from "../../../../../vitest.shared.js"
 
-const RUNS = 100
+const RUNS = testRuns(100)
 const SEED = 20261213
 
 // ============================================================================

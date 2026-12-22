@@ -42,6 +42,9 @@ the results.
 ### Before the review starts
 
 - Every required check is green at the head. A red check is the implementer's to fix and is not a review round.
+- **Running tests yourself** (item 2's "run it on the base", a doubt about a case): run the one file, by name, with
+  no build (`pnpm exec vitest run <file> -t "<name>"`; the tests read the packages' source), as
+  [implement.md](implement.md) says. CI's results at the head stand for the full suite: do not re-run it.
 - `criteria-check` passed, or noted that no block applies.
 - No verdict exists for this head SHA.
 

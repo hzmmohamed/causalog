@@ -22,16 +22,36 @@ Node 22.18 or later and pnpm (`corepack enable`). At the root:
 
 ```sh
 pnpm install
-pnpm build                  # every package's dist; the docs examples and the template read it
+pnpm build                  # every package's dist: typecheck, the docs examples, the template and the dist checks read it
 pnpm typecheck && pnpm lint && pnpm test
 pnpm api-report:check       # the public API did not change by accident; `pnpm api-report` rewrites api/*.api.md
 pnpm error-catalogue:check  # api/errors.md matches the error definitions
 pnpm docs:examples          # every `ts example` block of the docs site and the package READMEs type-checks
 pnpm docs:build             # the site, with its reference pages, llms.txt and .md pages
 pnpm plan-graph             # after editing docs/plans/2026-12-11-rebuild-plan.md
+pnpm dist-smoke && pnpm create-smoke  # the built packages, once at the end of the work
 ```
 
 `pnpm test` needs no database; with `GES_PG_URL` set, the Postgres suites run too (`README.md`, "Development").
+
+## The test loop
+
+The tests and examples read every workspace package from its source, never `dist/`: each package's `exports`
+has an `@causalog/source` condition naming its `src/*.ts`, and the vitest configs turn it on (`vitest.shared.ts`).
+So a test run needs no build, before or after an edit.
+
+- **While fixing, run only what the change touches**, in the package's directory, with no build:
+  `pnpm exec vitest run src/test/Foo.test.ts -t "<test name>"`. A Postgres file takes a few seconds.
+- **The fast profile** cuts the property tests' runs to a tenth: `CAUSALOG_TEST_BUDGET=fast` on a run, or
+  `pnpm test:fast` for every package. For iterating only; CI and the full run keep the full budgets.
+- **The full suite once**, before pushing: `pnpm test` (with `GES_PG_URL` for a store or SQL change), started in the
+  background with a timeout sized to it (the Postgres suite takes about 3 minutes on a warm local server, CI longer).
+  End the turn and let its exit wake you; never poll it, sleep or re-run it unchanged. Run it again only if code
+  changed since.
+- **Build only for what reads `dist/`:** `pnpm typecheck` (other packages' types come from their `.d.ts`), the docs
+  examples, `api-report`, and the dist checks at the end.
+- **Postgres:** the compose servers (`compose.yaml`) run without fsync. Each run's files clone a template database
+  that has PostGIS installed once per server (`packages/postgres/src/test/globalSetup.ts`).
 
 ## Rules of the repository
 
@@ -52,6 +72,6 @@ pnpm plan-graph             # after editing docs/plans/2026-12-11-rebuild-plan.m
 - **No RouteLab domain** in code, tests or docs (DR-17): examples use the library or the shipping company.
 - **The old name** (`graph-eventstore`) appears only in history (`docs/`, `packages/*/docs/history/`); a test
   fails on it in shipped text.
-- **Factory work** follows `docs/factory/criteria.md`: an issue's completion criteria are the verdict, and an
+- **Factory work** follows `docs/factory/criteria.md` and tests the way `docs/factory/implement.md` says: an issue's completion criteria are the verdict, and an
   implementation may only remove `.fails` and the `// @ts-expect-error #n: not built yet` markers from its
   criteria tests (every marker goes with `.fails`).

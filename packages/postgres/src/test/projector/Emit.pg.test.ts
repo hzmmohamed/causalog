@@ -27,8 +27,9 @@ import * as ModelTable from "../../../../causalog/src/projector/internal/ModelTa
 import * as QbTable from "../../../../causalog/src/projector/qb/QbTable.js"
 import * as QbIntentTable from "../../../../causalog/src/test/projector/QbIntentTable.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
+import { testRuns } from "../../../../../vitest.shared.js"
 
-const RUNS = 100
+const RUNS = testRuns(100)
 
 // ============================================================================
 // Intents: any multiset, in any arrival order (T36b)
