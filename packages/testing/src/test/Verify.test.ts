@@ -6,12 +6,32 @@
  * search cut short at its budget unless `allow: { truncated: true }`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S } from "effect"
+import { Context, Effect, Layer, Schema as S, Stream } from "effect"
 
-import { Rule } from "causalog"
+import { EventStore, Model, Rule } from "causalog"
+import { Memory } from "causalog/memory"
+import * as Explore from "../laws/Explore.js"
 import * as Report from "../laws/Report.js"
 import * as Verify from "../Verify.js"
-import { library, Library, OneOpenLoanPerBook, OpenLoans, options } from "./libraryModel.js"
+import {
+	ABookCanBeLoaned,
+	AReturnedLoanStaysReturned,
+	commands,
+	library,
+	Library,
+	LoanStatus,
+	MemberCount,
+	OneOpenLoanPerBook,
+	OpenLoans,
+	options,
+	probeSetup,
+	registerMember,
+	registry,
+	returnBook,
+	setup,
+} from "./libraryModel.js"
+
+import type { SealedEventRegistry } from "causalog/store"
 
 // ============================================================================
 // Tests
@@ -85,5 +105,322 @@ describe("Verify.model", () => {
 				expect.objectContaining({ subject: "exhaustive search", mark: "⚠", fails: false }),
 			])
 		})
+	)
+})
+
+// ============================================================================
+// #372 (API G9a): each check on its own, named budgets, one seed, layerTest, the warnings first
+// ============================================================================
+
+/** Library fails without its setups (a loan needs a book and a member), so every #372 run passes them. */
+const setups = { setup, probeSetup }
+
+/** The report's eight sections: the header, the warnings and the verdict are not in them. */
+const SECTION_NAMES: ReadonlyArray<string> = [
+	"By construction",
+	"Checked",
+	"Under merge",
+	"Reached",
+	"Sampled",
+	"Left out",
+	"Assumed",
+	"Not done",
+]
+
+/** A summary's section lines, each as one comparable string, without duplicates, sorted. */
+const sectionLines = (summary: Report.Summary): ReadonlyArray<string> =>
+	[
+		...new Set(
+			summary.lines
+				.filter((line) => SECTION_NAMES.includes(line.section))
+				.map((line) => JSON.stringify([line.section, line.mark, line.subject, line.detail, line.fails]))
+		),
+	].sort()
+
+const sectionsOf = (summary: Report.Summary): ReadonlyArray<string> => [...new Set(summary.lines.map((line) => line.section))]
+
+const subjectsIn = (summary: Report.Summary, section: string): ReadonlyArray<string> =>
+	summary.lines.filter((line) => line.section === section).map((line) => line.subject)
+
+const { Command, Filter, Id, Query } = Model.kit(registry)
+
+/** LoanBook with its requirement removed: a second loan of a lent book is no longer refused. */
+const weakLoanBook = Command.make("LoanBook", {
+	description: "Loans a book to a member, whether or not it is on loan.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
+})
+
+/** Library with the weakened LoanBook: OneOpenLoanPerBook breaks. */
+const weakened = Model.make("Library", {
+	events: registry,
+	commands: [weakLoanBook, returnBook, registerMember],
+	queries: [OpenLoans, LoanStatus, MemberCount],
+	rules: [OneOpenLoanPerBook, AReturnedLoanStaysReturned, ABookCanBeLoaned],
+})
+
+const lastLine = (text: string): string | undefined => text.trimEnd().split("\n").at(-1)
+
+/** OneOpenLoanPerBook's counterexamples in a failed run: their sections, their commands and their stories. */
+const brokenEvents = (failed: Verify.VerifyFailed) =>
+	failed.report.counterexamples
+		.filter((example) => example.rule === "OneOpenLoanPerBook")
+		.map((example) => ({
+			section: example.section,
+			history: example.counterexample.history.map(Explore.formatStep),
+			story: example.story,
+		}))
+
+/** Every numeric leaf of a budget, by its path. */
+const numbersOf = (value: unknown, path = ""): ReadonlyArray<readonly [string, number]> =>
+	typeof value === "number"
+		? [[path, value]]
+		: typeof value === "object" && value !== null
+			? Object.entries(value)
+					.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+					.flatMap(([key, inner]) => numbersOf(inner, path === "" ? key : `${path}.${key}`))
+			: []
+
+/** The law names a store-law violation carries (`StoreLaws.StoreLawViolation`). */
+const STORE_LAW_VIOLATED =
+	/store law (idempotence|order|missingParent|filterAlgebra|filterAgreement|conformance|convergence|positions) violated/
+
+/** The tags of `Model.make`'s warnings (`Model.ModelWarning`). */
+const WARNING_TAG = /QueryFoldUnanalysed|QueryUnbounded|QuerySourcesUnprobed|RuleSourcesUnprobed|BeyondHorizon/
+
+/** A query Library does not have, with neither a bound nor a materialisation policy: `Model.make` warns QueryUnbounded. */
+const unbounded = (name: string) =>
+	Query.make(name, {
+		description: "Every member, unbounded.",
+		params: {},
+		sources: () => Filter.tag("MemberRegistered"),
+		fold: (f) => f.count(),
+	})
+
+const withQueries = (extra: ReadonlyArray<ReturnType<typeof unbounded>>) =>
+	Model.make("Library", {
+		events: registry,
+		commands,
+		queries: [OpenLoans, LoanStatus, MemberCount, ...extra],
+		rules: [OneOpenLoanPerBook, AReturnedLoanStaysReturned, ABookCanBeLoaned],
+	})
+
+/** What a check's run is read for: its report, as text and as a summary. */
+interface Ran {
+	readonly text: string
+	readonly summary: Report.Summary
+}
+
+/**
+ * A check's run, typed. Until #372 builds the API, the call is `any`, and an `any` yielded in `Effect.gen` would type
+ * the result and the test's requirements as `unknown`.
+ */
+const run = (effect: Effect.Effect<Ran, Verify.VerifyFailed>): Effect.Effect<Ran, Verify.VerifyFailed> => effect
+
+/** A check's run that must fail: its VerifyFailed. */
+const failed = (effect: Effect.Effect<unknown, Verify.VerifyFailed>): Effect.Effect<Verify.VerifyFailed, unknown> => Effect.flip(effect)
+
+const warningsOf = (model: Model.Model) => model.warnings.map((warning) => [warning.query, warning._tag])
+
+describe("Verify (#372)", () => {
+	it.effect.fails(
+		"#372: each check runs on its own, and Verify.model is their sum",
+		() =>
+			Effect.gen(function* () {
+				for (const seed of [1, 7]) {
+					// @ts-expect-error #372: not built yet
+					const same = { ...setups, budget: Verify.budget.small, seed, stores: [Memory.layerTest] }
+					// @ts-expect-error #372: not built yet
+					const rules = yield* run(Verify.rules(Library, same))
+					// @ts-expect-error #372: not built yet
+					const underMerge = yield* run(Verify.underMerge(Library, same))
+					// @ts-expect-error #372: not built yet
+					const orders = yield* run(Verify.orderIndependent(Library, same))
+					// @ts-expect-error #372: not built yet
+					const stores = yield* run(Verify.stores(Library, [Memory.layerTest], same))
+					const sum = yield* Verify.model(Library, same)
+
+					for (const part of [rules, underMerge, orders, stores]) expect(part.summary.passed).toBe(true)
+
+					// Each check's own section.
+					expect(subjectsIn(rules.summary, "Checked")).toEqual(
+						expect.arrayContaining(["OneOpenLoanPerBook", "AReturnedLoanStaysReturned"])
+					)
+					expect(subjectsIn(rules.summary, "Reached")).toContain("ABookCanBeLoaned")
+					expect(sectionsOf(rules.summary)).toContain("Sampled")
+					expect(sectionsOf(rules.summary)).not.toContain("Under merge")
+					expect(sectionsOf(rules.summary)).not.toContain("By construction")
+
+					expect(subjectsIn(underMerge.summary, "Under merge")).toEqual(
+						expect.arrayContaining(["OneOpenLoanPerBook", "AReturnedLoanStaysReturned"])
+					)
+					for (const other of ["Reached", "Sampled", "By construction"]) expect(sectionsOf(underMerge.summary)).not.toContain(other)
+
+					expect(subjectsIn(orders.summary, "By construction")).toContain("MemberCount")
+					expect(subjectsIn(orders.summary, "Checked")).toEqual(expect.arrayContaining(["OpenLoans", "LoanStatus"]))
+					for (const other of ["Under merge", "Reached", "Sampled"]) expect(sectionsOf(orders.summary)).not.toContain(other)
+
+					expect(
+						stores.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))
+					).toHaveLength(1)
+					for (const other of ["Under merge", "Reached", "Sampled"]) expect(sectionsOf(stores.summary)).not.toContain(other)
+
+					// Verify.model holds exactly those sections, with the same lines.
+					expect(sectionLines(sum.summary)).toEqual(
+						[...new Set([rules, underMerge, orders, stores].flatMap((part) => sectionLines(part.summary)))].sort()
+					)
+				}
+			}),
+		120_000
+	)
+
+	it.effect.fails(
+		"#372: a named budget sizes the search, and search replaces commands",
+		() =>
+			Effect.gen(function* () {
+				// @ts-expect-error #372: not built yet
+				const { small, default: standard, thorough } = Verify.budget
+				// @ts-expect-error #372: not built yet
+				const smallRun = yield* run(Verify.model(Library, { ...setups, budget: small, seed: 1 }))
+				// @ts-expect-error #372: not built yet
+				const defaultRun = yield* run(Verify.model(Library, { ...setups, budget: standard, seed: 1 }))
+				expect(smallRun.summary.passed).toBe(true)
+				expect(defaultRun.summary.passed).toBe(true)
+				expect(smallRun.summary.coverage.sequences).toBeLessThan(defaultRun.summary.coverage.sequences)
+				expect(smallRun.summary.coverage.schedules).toBeLessThan(defaultRun.summary.coverage.schedules)
+
+				// thorough, read and not run: each of its numbers at least default's.
+				const defaults = numbersOf(standard)
+				const thorougher = numbersOf(thorough)
+				expect(defaults.length).toBeGreaterThan(0)
+				expect(thorougher.map(([path]) => path)).toEqual(defaults.map(([path]) => path))
+				for (const [i, [path, value]] of thorougher.entries())
+					expect({ path, value: value >= defaults[i]![1] }).toEqual({ path, value: true })
+
+				// An override on top of a budget.
+				// @ts-expect-error #372: not built yet
+				const shallow = yield* run(Verify.model(Library, { ...setups, budget: small, search: { depth: 1 }, seed: 1 }))
+				expect(shallow.summary.coverage.sequences).toBeLessThan(smallRun.summary.coverage.sequences)
+			}),
+		120_000
+	)
+
+	it.effect.fails(
+		"#372: one seed, and a failing report ends with the line that replays it",
+		() =>
+			Effect.gen(function* () {
+				// @ts-expect-error #372: not built yet
+				const small = Verify.budget.small
+				// @ts-expect-error #372: not built yet
+				const first = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
+				expect(first._tag).toBe("VerifyFailed")
+				expect(first.report.counterexamples.map((example) => example.rule)).toContain("OneOpenLoanPerBook")
+				expect(lastLine(first.report.text)).toBe("replay: seed 3, budget small")
+
+				// @ts-expect-error #372: not built yet
+				const again = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
+				expect(brokenEvents(again).length).toBeGreaterThan(0)
+				expect(brokenEvents(again)).toEqual(brokenEvents(first))
+
+				// @ts-expect-error #372: not built yet
+				const eleven = yield* failed(Verify.model(weakened, { ...setups, budget: Verify.budget.default, seed: 11 }))
+				expect(eleven._tag).toBe("VerifyFailed")
+				expect(lastLine(eleven.report.text)).toBe("replay: seed 11, budget default")
+
+				// No other option accepts a seed: one planted in each group changes nothing.
+				const planted = {
+					...setups,
+					budget: small,
+					seed: 3,
+					search: { seed: 99 },
+					commands: { seed: 99 },
+					replicas: { seed: 99 },
+					walks: { seed: 99 },
+					orders: { seed: 99 },
+					storeLaws: { seed: 99 },
+				} as unknown as Verify.ModelOptions
+				const seeded = yield* failed(Verify.model(weakened, planted))
+				expect(seeded.report.text).toBe(first.report.text)
+			}),
+		120_000
+	)
+
+	it.effect.fails(
+		"#372: memory: Verify.stores runs the store laws on Memory.layerTest, and fails a broken store",
+		() =>
+			Effect.gen(function* () {
+				// @ts-expect-error #372: not built yet
+				const passed = yield* run(Verify.stores(Library, [Memory.layerTest], { histories: 4, maxEvents: 6 }))
+				expect(passed.summary.passed).toBe(true)
+
+				// @ts-expect-error #372: not built yet
+				const memoryTest = Memory.layerTest
+				/** Memory.layerTest, but each query's result loses its last event. */
+				const dropsLast = (events: SealedEventRegistry) =>
+					Layer.effectContext(
+						Effect.gen(function* () {
+							const context = yield* Layer.build(memoryTest(events))
+							const store = Context.get(context, EventStore)
+							const query = ((filter: never, queryOptions: never) =>
+								Effect.map(store.query(filter, queryOptions), (stream) =>
+									Stream.unwrap(Effect.map(Stream.runCollect(stream), (all) => Stream.fromIterable(all.slice(0, -1))))
+								)) as unknown as typeof store.query
+							return Context.add(context, EventStore, { ...store, query })
+						})
+					)
+				// @ts-expect-error #372: not built yet
+				const broken = yield* failed(Verify.stores(Library, [dropsLast], { histories: 4, maxEvents: 6 }))
+				expect(broken.message).toMatch(STORE_LAW_VIOLATED)
+			}),
+		60_000
+	)
+
+	it.effect.fails(
+		"#372: the report starts with the model's warnings",
+		() =>
+			Effect.gen(function* () {
+				// @ts-expect-error #372: not built yet
+				const reportOf = (model: Model.Model) => Effect.map(Verify.model(model, { ...setups, budget: Verify.budget.small, seed: 1 }), (result) => result.text.split("\n"))
+				const expectWarning = (line: string | undefined, query: string, tag: string) => {
+					expect(line).toContain(query)
+					expect(line).toContain(tag)
+				}
+
+				// Library as it is: two warnings, by query name.
+				expect(warningsOf(Library)).toEqual([
+					["LoanStatus", "QueryFoldUnanalysed"],
+					["OpenLoans", "QueryFoldUnanalysed"],
+				])
+				const asIs = yield* reportOf(Library)
+				expectWarning(asIs[0], "LoanStatus", "QueryFoldUnanalysed")
+				expectWarning(asIs[1], "OpenLoans", "QueryFoldUnanalysed")
+				expect(asIs[2]).not.toMatch(WARNING_TAG)
+
+				// One more exposed query, unbounded: its line sits where its name sorts.
+				const withOne = withQueries([unbounded("MemberList")])
+				expect(warningsOf(withOne)).toEqual([
+					["LoanStatus", "QueryFoldUnanalysed"],
+					["MemberList", "QueryUnbounded"],
+					["OpenLoans", "QueryFoldUnanalysed"],
+				])
+				const one = yield* reportOf(withOne)
+				expectWarning(one[0], "LoanStatus", "QueryFoldUnanalysed")
+				expectWarning(one[1], "MemberList", "QueryUnbounded")
+				expectWarning(one[2], "OpenLoans", "QueryFoldUnanalysed")
+				expect(one[3]).not.toMatch(WARNING_TAG)
+
+				// Two: both lines, in name order.
+				const withTwo = withQueries([unbounded("MemberList"), unbounded("AllMembers")])
+				const two = yield* reportOf(withTwo)
+				expectWarning(two[0], "AllMembers", "QueryUnbounded")
+				expectWarning(two[1], "LoanStatus", "QueryFoldUnanalysed")
+				expectWarning(two[2], "MemberList", "QueryUnbounded")
+				expectWarning(two[3], "OpenLoans", "QueryFoldUnanalysed")
+				expect(two[4]).not.toMatch(WARNING_TAG)
+			}),
+		120_000
 	)
 })
