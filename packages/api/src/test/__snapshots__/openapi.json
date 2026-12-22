@@ -495,6 +495,16 @@
 							}
 						}
 					},
+					"422": {
+						"description": "QueryBoundExceeded",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/QueryBoundExceededEncoded"
+								}
+							}
+						}
+					},
 					"503": {
 						"description": "PersistedStorageError | AuthenticationUnavailable",
 						"content": {
@@ -910,6 +920,16 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/UnauthenticatedEncoded"
+								}
+							}
+						}
+					},
+					"422": {
+						"description": "QueryBoundExceeded",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/QueryBoundExceededEncoded"
 								}
 							}
 						}
@@ -1406,6 +1426,31 @@
 					"_tag",
 					"position",
 					"head"
+				],
+				"additionalProperties": false
+			},
+			"QueryBoundExceededEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"QueryBoundExceeded"
+						]
+					},
+					"query": {
+						"type": "string"
+					},
+					"bound": {
+						"type": "integer",
+						"minimum": -9007199254740991,
+						"maximum": 9007199254740991
+					}
+				},
+				"required": [
+					"_tag",
+					"query",
+					"bound"
 				],
 				"additionalProperties": false
 			},

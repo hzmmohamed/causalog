@@ -139,7 +139,9 @@ describe("Http (U02)", () => {
 			"Every book's title, in the order they were added.\n\n```cypher\n" +
 				"MATCH (e:BookAdded)\nRETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript\n```"
 		)
-		expect(Object.keys(document.paths["/queries/LoansOf"].post.responses).sort()).toEqual(["200", "400", "401", "503"])
+		// A query refused beyond its bound answers 422 (#202); its watch is not refused.
+		expect(Object.keys(document.paths["/queries/LoansOf"].post.responses).sort()).toEqual(["200", "400", "401", "422", "503"])
+		expect(Object.keys(document.paths["/queries/LoansOf/watch"].get.responses).sort()).toEqual(["200", "400", "401", "503"])
 		// The same value every time: a stack can publish it as an Output.
 		expect(Http.openApi(LibraryApi)).toEqual(document)
 		expect(Http.toHttpApi(LibraryApi)).toBe(Http.toHttpApi(LibraryApi))

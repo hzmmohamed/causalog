@@ -29,8 +29,8 @@
  *
  * A failure answers with the error catalogue's status (DR-10) and the
  * error as tagged JSON (`{ "_tag": "RequirementFailed", ... }`): a refusal
- * 409, an input or body that does not decode `InvalidInput` 400, a storage
- * failure 503. A defect answers 500 with no detail; its cause is logged on
+ * 409, an input or body that does not decode `InvalidInput` 400, a query
+ * refused beyond its bound `QueryBoundExceeded` 422, a storage failure 503. A defect answers 500 with no detail; its cause is logged on
  * the server.
  *
  * A query's or a command's `description` (`Query.make(name, { description, … })`,
@@ -54,6 +54,7 @@ import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
 	PersistedStorageError,
+	QueryBoundExceeded,
 	RequirementFailed,
 	Unauthenticated,
 } from "causalog"
@@ -106,12 +107,16 @@ const commandErrors = [
 	withCatalogueStatus("AuthenticationUnavailable", AuthenticationUnavailable),
 ] as const
 
-const queryErrors = [
+/** A watch's failures before its stream starts. */
+const watchErrors = [
 	withCatalogueStatus("InvalidInput", InvalidInput),
 	withCatalogueStatus("PersistedStorageError", PersistedStorageError),
 	withCatalogueStatus("Unauthenticated", Unauthenticated),
 	withCatalogueStatus("AuthenticationUnavailable", AuthenticationUnavailable),
 ] as const
+
+/** A query's failures: a watch's, and its bound (`run` refuses beyond it, #202; a watch does not). */
+const queryErrors = [...watchErrors, withCatalogueStatus("QueryBoundExceeded", QueryBoundExceeded)] as const
 
 /** A watch's failures, as the stream's last event. */
 const watchStreamErrors = S.Union([
@@ -171,7 +176,7 @@ const watchEndpoint = (query: AnyQuery): HttpApiEndpoint.Top =>
 		HttpApiEndpoint.get(watchName(query.name), `/queries/${query.name}/watch`, {
 			query: watchUrlParams,
 			success: HttpApiSchema.StreamSse({ events: answerEvent(query), error: watchStreamErrors }),
-			error: queryErrors,
+			error: watchErrors,
 		}) as unknown as HttpApiEndpoint.Top,
 		`Watch ${query.name}: its answers as Server-Sent Events, one each time they change.` +
 			(query.description === undefined ? "" : ` ${query.description}`)
