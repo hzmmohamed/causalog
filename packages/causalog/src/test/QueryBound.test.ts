@@ -61,7 +61,7 @@ const unbounded = (query: AnyQuery) =>
 		.map((w) => w.query)
 
 describe("#202: query bounds and materialisation policies", () => {
-	it.effect.fails("#202: a query with a bound and no policy is refused beyond it", () =>
+	it.effect("#202: a query with a bound and no policy is refused beyond it", () =>
 		Effect.gen(function* () {
 			for (const bound of [5, 3]) {
 				const query = booksCounted(bound)
@@ -82,7 +82,6 @@ describe("#202: query bounds and materialisation policies", () => {
 					expect((yield* Queries.run(query, {})).value).toBe(bound)
 					yield* addBooks(bound, 1)
 					const refused = yield* Effect.flip(Queries.run(query, {}))
-					// @ts-expect-error #202: not built yet
 					expect(refused).toBeInstanceOf(Causalog.QueryBoundExceeded)
 					expect(refused).toMatchObject({ _tag: "QueryBoundExceeded", query: "BooksCounted", bound })
 				}).pipe(Effect.provide(memory()))
@@ -90,11 +89,9 @@ describe("#202: query bounds and materialisation policies", () => {
 		})
 	)
 
-	it.effect.fails("#202: a materialisation policy lifts the bound", () =>
+	it.effect("#202: a materialisation policy lifts the bound", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #202: not built yet
 			const lazy = Query.make("BooksLazy", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events: 3 }, materialize: Causalog.Materialize.lazy() })
-			// @ts-expect-error #202: not built yet
 			const onActivity = Query.make("BooksOnActivity", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events: 3 }, materialize: Causalog.Materialize.warmOnActivity() })
 			yield* addBooks(0, 4)
 			expect((yield* Queries.run(lazy, {})).value).toBe(4)
@@ -105,19 +102,13 @@ describe("#202: query bounds and materialisation policies", () => {
 		}).pipe(Effect.provide(memory()))
 	)
 
-	it.fails("#202: the policy is part of the query's fingerprint", () => {
+	it("#202: the policy is part of the query's fingerprint", () => {
 		const none = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count() })
-		// @ts-expect-error #202: not built yet
 		const lazy = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.lazy() })
-		// @ts-expect-error #202: not built yet
 		const lazyAgain = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.lazy() })
-		// @ts-expect-error #202: not built yet
 		const onActivity = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.warmOnActivity() })
-		// @ts-expect-error #202: not built yet
 		const onActivityAgain = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.warmOnActivity() })
-		// @ts-expect-error #202: not built yet
 		const warm = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.alwaysWarm() })
-		// @ts-expect-error #202: not built yet
 		const warmAgain = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.alwaysWarm() })
 
 		const fingerprints = [none, lazy, onActivity, warm].map((q) => Deployment.queryFingerprint(q as AnyQuery))
@@ -136,8 +127,7 @@ describe("#202: query bounds and materialisation policies", () => {
 		}
 	})
 
-	it.fails("#202: Model.make does not warn about a query with a policy and no bound", () => {
-		// @ts-expect-error #202: not built yet
+	it("#202: Model.make does not warn about a query with a policy and no bound", () => {
 		const warmOnly = Query.make("WarmBooks", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.alwaysWarm() })
 		const neither = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count() })
 		const boundOnly = Query.make("BoundBooks", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events: 100 } })

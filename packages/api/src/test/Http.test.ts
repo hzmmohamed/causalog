@@ -9,7 +9,7 @@ import { Memory } from "causalog/memory"
 import { Api, Http } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import { Actor } from "causalog"
+import { Actor, Model } from "causalog"
 
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
 	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
@@ -276,6 +276,46 @@ describe("Http (U02)", () => {
 			const joined = yield* post("/commands/JoinLibrary", {}, { "x-member": "Ada" })
 			expect(joined.status).toBe(200)
 			expect(joined.body.reply).toEqual({ name: "Ada" })
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("answers a query refused beyond its bound with 422 and its tagged JSON (#202)", () =>
+		Effect.gen(function* () {
+			const { Query, Filter } = Model.kit(libraryRegistry)
+			const CountedTitles = Query.make("CountedTitles", {
+				description: "How many books were added, refused beyond two.",
+				params: {},
+				sources: () => Filter.tag("BookAdded"),
+				fold: (f) => f.count(),
+				bound: { events: 2 },
+			})
+			const bounded = Model.make("Library", { events: libraryRegistry, commands: [AddBook], queries: [CountedTitles] })
+			const web = Http.toWebHandler(
+				Api.make(bounded, { expose: { commands: [AddBook], queries: [CountedTitles] } }),
+				Memory.layer(libraryRegistry)
+			)
+			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+			const post = (path: string, body: unknown) =>
+				Effect.promise(async () => {
+					const response = await web.fetch(
+						new Request(`http://library.test${path}`, {
+							method: "POST",
+							headers: { "content-type": "application/json" },
+							body: JSON.stringify(body),
+						})
+					)
+					const text = await response.text()
+					return { status: response.status, body: text === "" ? undefined : (JSON.parse(text) as any) }
+				})
+			for (const title of ["One", "Two"])
+				expect((yield* post("/commands/AddBook", { title, member: "Mary" })).status).toBe(200)
+			const answered = yield* post("/queries/CountedTitles", {})
+			expect(answered.status).toBe(200)
+			expect(answered.body.value).toBe(2)
+			expect((yield* post("/commands/AddBook", { title: "Three", member: "Mary" })).status).toBe(200)
+			const refused = yield* post("/queries/CountedTitles", {})
+			expect(refused.status).toBe(422)
+			expect(refused.body).toMatchObject({ _tag: "QueryBoundExceeded", query: "CountedTitles", bound: 2 })
 		}).pipe(Effect.scoped)
 	)
 

@@ -22,7 +22,9 @@ export * as Authentication from "./Authentication.js"
 export type { DefinedRegistry } from "./RegistryDefine.js"
 export { type Fold } from "./Fold.js"
 export * as Reducers from "./Reducers.js"
-export { type AnswerOf, type ParamsOf, type Query } from "./Query.js"
+export { type AnswerOf, type ParamsOf, type Query, QueryBoundExceeded } from "./Query.js"
+// How a query's answer is kept: its materialisation policy (Q07).
+export * as Materialize from "./Materialize.js"
 
 // Running it: commands and queries against the store service.
 export * as Commands from "./Commands.js"

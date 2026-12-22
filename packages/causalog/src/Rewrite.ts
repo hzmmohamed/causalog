@@ -73,6 +73,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import { EventStoreReader } from "./EventStore.js"
 import { tag as tagFilter } from "./Filter.js"
 import type { PositionFromAnotherInstance } from "./Position.js"
+import type { QueryBoundExceeded } from "./Query.js"
 import { run as runQuery } from "./Queries.js"
 import type { Query } from "./Query.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
@@ -568,6 +569,10 @@ export const comparable = (value: unknown, rename: (id: string) => string = (id)
  *    {@link comparable} gives ({@link RewriteQueryDiffers} names the first that
  *    differs).
  *
+ * A query with a `bound` and no materialisation policy whose fold reads more
+ * events than its bound fails the check with `QueryBoundExceeded`, as
+ * `Queries.run` does.
+ *
  * The law holds for queries that do not read what the transform changed. A
  * query whose answer depends on ids themselves (their order, as a fold over
  * events with equal `occurredAt` does) is such a reader.
@@ -579,7 +584,11 @@ export const verify = (
 	options: VerifyOptions
 ): Effect.Effect<
 	VerifyReport,
-	PersistedStorageError | PositionFromAnotherInstance | RewriteEventMismatch | RewriteQueryDiffers
+	| PersistedStorageError
+	| PositionFromAnotherInstance
+	| QueryBoundExceeded
+	| RewriteEventMismatch
+	| RewriteQueryDiffers
 > =>
 	Effect.gen(function* () {
 		const nodes = yield* readAll(Context.get(rewritten, EventStoreReader))

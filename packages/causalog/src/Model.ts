@@ -24,8 +24,8 @@
  *
  * `make` refuses (throws {@link ModelInvalid}) a command that emits, or a
  * query that selects, a tag not in the model's registry. It warns (on
- * `model.warnings`, never thrown) about a query with no bound (`queries.md`
- * §6; materialisation policies are 0.3) and about a query selecting a tag the
+ * `model.warnings`, never thrown) about a query with neither a bound nor a
+ * materialisation policy (`queries.md` §6, `Materialize`) and about a query selecting a tag the
  * model marks as held only as stubs on a copy (`BeyondHorizon`, rule 1′).
  * Each rule is checked statically too: its query's sources (probed as a
  * query's are) and its `forEach` tag are in the registry, the parameter its
@@ -404,7 +404,7 @@ export const make = <
 			})
 		problems.push(...groupProblems(query, Option.getOrElse(probed, () => [] as ReadonlyArray<string>)))
 
-		if (query.bound === undefined)
+		if (query.bound === undefined && query.materialize === undefined)
 			warnings.push({
 				_tag: "QueryUnbounded",
 				query: query.name,

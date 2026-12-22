@@ -28,10 +28,17 @@
  *
  * With a warm table in context (`WarmFolds`), `run` reads the answer
  * from it when the table is exactly at the frontier, before any other engine.
+ *
+ * Bounds (`queries.md` §6): a query with a `bound` and no materialisation
+ * policy (`Materialize`) is refused by `run` with `QueryBoundExceeded` when
+ * its reference fold reads more events than the bound (Q07-2: the events
+ * read, not those the sources match; a warm, cached or SQL answer reads
+ * none into the process). `watch` does not refuse.
  */
 import { Effect, Equal, Metric, Option, Stream } from "effect"
 
 import { FoldCache, keyOf } from "./FoldCache.js"
+import { QueryBoundExceeded } from "./Query.js"
 
 export {
 	FoldCache,
@@ -54,7 +61,7 @@ import type { FoldCacheShape } from "./FoldCache.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 import type { DateTime } from "effect"
 import type { Position, PositionAhead, PositionFromAnotherInstance, QueryBounds } from "./Position.js"
-import type { AnswerOf, ParamsOf, Query } from "./Query.js"
+import type { AnswerOf, ParamsOf, Query, QueryBound } from "./Query.js"
 
 /** A query's answer and what it includes. */
 export interface Answer<A> {
@@ -117,14 +124,18 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	query: Q,
 	params: ParamsOf<Q>,
 	options?: RunUpTo
-): Effect.Effect<Answer<AnswerOf<Q>>, PersistedStorageError | PositionFromAnotherInstance, EventStoreReader>
+): Effect.Effect<
+	Answer<AnswerOf<Q>>,
+	PersistedStorageError | PositionFromAnotherInstance | QueryBoundExceeded,
+	EventStoreReader
+>
 export function run<Q extends Query<string, never, unknown, any>>(
 	query: Q,
 	params: ParamsOf<Q>,
 	options: RunAfter
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	PersistedStorageError | PositionFromAnotherInstance | PositionAhead,
+	PersistedStorageError | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -133,7 +144,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunOptions
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	PersistedStorageError | PositionFromAnotherInstance | PositionAhead,
+	PersistedStorageError | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
 	EventStoreReader
 > {
 	return Effect.gen(function* () {
@@ -145,8 +156,11 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const readFrom = (from: Position | undefined) =>
 			read(store, query, params, from === undefined ? { upTo: frontier } : { from, upTo: frontier })
+		// The bound guards the reference fold of a query with no policy (`queries.md` §6).
+		const bound = query.materialize === undefined ? query.bound : undefined
 		if (options?.explain === true) {
 			const events = inOrder(yield* readFrom(undefined))
+			yield* withinBound(query, bound, events.length)
 			const context = yield* contextFor(store, fold, events)
 			const value = fold.run(events as never, context)
 			return { value, frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
@@ -173,7 +187,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 				})
 				return { value: planned.value.decode(rows) as AnswerOf<Q>, frontier }
 			}
-			return yield* foldAt(store, query, params, frontier)
+			return yield* foldAt(store, query, params, frontier, (read) => withinBound(query, bound, read))
 		}
 		const value = yield* cachedFold(cache.value, key.value, incremental, frontier, (from) =>
 			Effect.flatMap(readFrom(from), (events) =>
@@ -197,16 +211,31 @@ const read = <Q extends Query<string, never, unknown, any>>(
 	bounds: QueryBounds
 ) => Effect.flatMap(store.query(sourcesOf(store, query, params), bounds), Stream.runCollect)
 
-/** The answer as of `frontier`: the sources up to it, folded in `(occurredAt, id)` order. */
-const foldAt = <Q extends Query<string, never, unknown, any>>(
+/** Fails with `QueryBoundExceeded` when the reference fold read more than `bound` events. */
+const withinBound = (
+	query: { readonly name: string },
+	bound: QueryBound | undefined,
+	read: number
+): Effect.Effect<void, QueryBoundExceeded> =>
+	bound === undefined || read <= bound.events
+		? Effect.void
+		: Effect.fail(new QueryBoundExceeded({ query: query.name, bound: bound.events }))
+
+/**
+ * The answer as of `frontier`: the sources up to it, folded in `(occurredAt, id)` order. `check` sees how many
+ * events were read before the fold runs (`run`'s bound).
+ */
+const foldAt = <Q extends Query<string, never, unknown, any>, E = never>(
 	store: Reader,
 	query: Q,
 	params: ParamsOf<Q>,
-	frontier: Position
-): Effect.Effect<Answer<AnswerOf<Q>>, PersistedStorageError | PositionFromAnotherInstance> =>
+	frontier: Position,
+	check: (read: number) => Effect.Effect<void, E> = () => Effect.void
+): Effect.Effect<Answer<AnswerOf<Q>>, PersistedStorageError | PositionFromAnotherInstance | E> =>
 	Effect.gen(function* () {
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const events = inOrder(yield* read(store, query, params, { upTo: frontier }))
+		yield* check(events.length)
 		const context = yield* contextFor(store, fold, events)
 		return { value: fold.run(events as never, context), frontier }
 	})

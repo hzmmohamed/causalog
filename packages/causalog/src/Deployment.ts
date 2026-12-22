@@ -214,9 +214,14 @@ const paramsDescription = (query: AnyQuery): unknown => {
  *   `exists()` and `count()` add neither, so 0.1's fingerprints are unchanged;
  *   a function fold is never kept beyond one process instead.
  *
+ * - **Materialisation policy** (Q07): its kind (`Lazy`, `WarmOnActivity`,
+ *   `AlwaysWarm`) as `materialize`, when the query has one, so a changed
+ *   policy is a visible change; `warmOnActivity`'s idle time is not part of
+ *   it. A query with no policy adds nothing, so its fingerprint is unchanged.
+ *
  * The value is `hashCanonical` of `{ fingerprint: 2, name, params, sources }`
- * (and `fold`, `revisions` when described), where `2` is the version of this
- * description (1 also described each leaf's advisory flag).
+ * (and `fold`, `revisions`, `materialize` when described), where `2` is the
+ * version of this description (1 also described each leaf's advisory flag).
  */
 export const queryFingerprint = (query: AnyQuery): string => {
 	const sources = Option.match(probeSources(query), {
@@ -232,7 +237,9 @@ export const queryFingerprint = (query: AnyQuery): string => {
 	})
 	const base = { fingerprint: 2, name: query.name, params: paramsDescription(query), sources }
 	const fold = foldDescription(query)
-	return hashCanonical(fold === undefined ? base : { ...base, ...fold })
+	const described = fold === undefined ? base : { ...base, ...fold }
+	// The policy's kind, not its tuning (`warmOnActivity`'s idle time keeps the same table).
+	return hashCanonical(query.materialize === undefined ? described : { ...described, materialize: query.materialize._tag })
 }
 
 /** The fold's part of the description: its spec and the read tags' revisions, for a fold whose logic is data. */

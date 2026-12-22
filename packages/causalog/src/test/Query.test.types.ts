@@ -14,7 +14,7 @@ import type { PersistedStorageError } from "../StoreErrors.js"
 import type { EventIdBrand } from "../GraphNode.js"
 import type { Position, PositionAhead, PositionFromAnotherInstance } from "../Position.js"
 import type { Answer } from "../Queries.js"
-import type { AnswerOf, ParamsOf } from "../Query.js"
+import type { AnswerOf, ParamsOf, QueryBoundExceeded } from "../Query.js"
 
 const { Query, Filter, Id } = queryKit(libraryRegistry)
 
@@ -97,7 +97,7 @@ void p
 declare const book: EventIdBrand<"BookAdded">
 const run: Effect.Effect<
 	Answer<number>,
-	PersistedStorageError | PositionFromAnotherInstance,
+	PersistedStorageError | PositionFromAnotherInstance | QueryBoundExceeded,
 	EventStoreReader
 > = Queries.run(
 	OpenCount,
@@ -112,7 +112,7 @@ void run
 declare const token: { readonly position: Position; readonly ids: ReadonlyArray<string> }
 const afterRun: Effect.Effect<
 	Answer<number>,
-	PersistedStorageError | PositionFromAnotherInstance | PositionAhead,
+	PersistedStorageError | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
 	EventStoreReader
 > = Queries.run(OpenCount, { book }, { after: token })
 void afterRun

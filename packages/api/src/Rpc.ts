@@ -13,7 +13,9 @@
  *
  * A query's procedure takes the query's parameters through their own schema
  * (the client encodes them, the server decodes them) and answers with the
- * value and its frontier. A query whose fold is data (a reducer, a `list` of
+ * value and its frontier, or fails with `QueryBoundExceeded` (422) when the
+ * query has a `bound`, no materialisation policy, and its fold would read more
+ * events than the bound. A query whose fold is data (a reducer, a `list` of
  * selectors) carries its answer's schema (`Query.answer`, DR-77), which
  * encodes the value (an `Option` as `null`); any other answer travels as it
  * is: over HTTP it must be a JSON value.
@@ -36,6 +38,7 @@ import {
 	ChainExecutionError,
 	PersistedStorageError,
 	Queries,
+	QueryBoundExceeded,
 	RequirementFailed,
 	Unauthenticated,
 } from "causalog"
@@ -179,8 +182,8 @@ export type QueryRpc<Q extends AnyQuery> = Rpc.Rpc<
 	S.Codec<QueryError, unknown>
 >
 
-/** How a query fails: its store, or the request refused (see {@link RequestError}). */
-export type QueryError = PersistedStorageError | RequestError
+/** How a query fails: its store, its bound, or the request refused (see {@link RequestError}). */
+export type QueryError = PersistedStorageError | QueryBoundExceeded | RequestError
 
 /** The name of query `N`'s watch procedure. */
 export type WatchName<N extends string> = `${N}.watch`
@@ -233,11 +236,13 @@ export const commandFailure: S.Union<
 export const queryFailure: S.Union<
 	readonly [
 		typeof PersistedStorageError,
+		typeof QueryBoundExceeded,
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 	]
 > = S.Union([
 	PersistedStorageError,
+	QueryBoundExceeded,
 	Unauthenticated,
 	AuthenticationUnavailable,
 ])
@@ -414,10 +419,13 @@ export const planRunHandler =
 		) as Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore>
 	}
 
-/** Answers a query for its procedure. */
+/**
+ * Answers a query for its procedure. A query refused beyond its bound fails
+ * with `QueryBoundExceeded` as it is (422 in the error catalogue).
+ */
 export const queryHandler =
 	(query: AnyQuery) =>
-	(params: unknown): Effect.Effect<unknown, PersistedStorageError, EventStoreReader> =>
+	(params: unknown): Effect.Effect<unknown, PersistedStorageError | QueryBoundExceeded, EventStoreReader> =>
 		Queries.run(query as never, params as never).pipe(
 			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
 			// The frontier is the store's own head: never another instance's.

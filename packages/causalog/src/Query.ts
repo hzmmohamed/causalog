@@ -42,6 +42,7 @@ import { answerSchema } from "./ReducerSql.js"
 import { fill, slots } from "./SourceTemplate.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { Policy } from "./Materialize.js"
 import type { Fold, FoldKit } from "./Fold.js"
 import type { EventIdBrand } from "./GraphNode.js"
 import type { StoredEvent } from "./Event.js"
@@ -95,10 +96,29 @@ export interface Query<
 	readonly answer?: S.Top
 	/**
 	 * The most events the query may fold (`queries.md` §6), if it declares one.
-	 * Declared only in 0.1: `Model.make` warns about a query without one;
-	 * `run` does not yet refuse beyond it.
+	 * Without a materialisation policy, `run` refuses with
+	 * {@link QueryBoundExceeded} when its reference fold reads more; `Model.make`
+	 * warns about a query with neither.
 	 */
 	readonly bound?: QueryBound
+	/** Its materialisation policy (`Materialize`), if it declares one: it lifts the bound. */
+	readonly materialize?: Policy
+}
+
+/**
+ * `Queries.run` refused a query whose reference fold read more events than
+ * its `bound` (`queries.md` §6): the query has no materialisation policy, so
+ * a cold fold that large is refused rather than waited on.
+ */
+export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("QueryBoundExceeded", {
+	/** The query's name. */
+	query: S.String,
+	/** Its bound: the most events it may fold. */
+	bound: S.Number,
+}) {
+	get message() {
+		return `query "${this.query}" would fold more than its bound of ${this.bound} events; give it a materialisation policy or a narrower source`
+	}
 }
 
 /** A query's bound (`queries.md` §6): the most source events it folds. */
@@ -216,8 +236,13 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 					| { readonly template: (params: ParamsType<P>) => F }
 				/** Required: how they become the answer. */
 				readonly fold: (f: FoldKit<SourceEvent<Reg, F>, Reg["events"]>) => Fold<A, SourceEvent<Reg, F>>
-				/** The most events it may fold (`queries.md` §6); `Model.make` warns without one. */
+				/**
+				 * The most events it may fold (`queries.md` §6): without a policy, `run`
+				 * refuses beyond it; `Model.make` warns about a query with neither.
+				 */
 				readonly bound?: QueryBound
+				/** Its materialisation policy (`Materialize.lazy()`, `warmOnActivity()`, `alwaysWarm()`): lifts the bound. */
+				readonly materialize?: Policy
 			}
 		) => Query<Name, ParamsType<P>, A, Reg>
 		/**
@@ -263,6 +288,7 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 				fold,
 				...(fold.spec === undefined ? {} : { answer: answerSchema(fold.spec, registry) }),
 				...(definition.bound === undefined ? {} : { bound: definition.bound }),
+				...(definition.materialize === undefined ? {} : { materialize: definition.materialize }),
 			}
 		},
 		describe,
