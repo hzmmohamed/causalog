@@ -683,7 +683,7 @@ One line each: what the todo should also say so the Alchemy package can be built
 | T28 | Capabilities appear as Layer requirements, so "this host cannot provide `Sequenced`" is a type error at the Worker, as an unsatisfied binding Layer is in Alchemy |
 | T33 | The request context is built by host middleware: name the two adapters (Lambda function URL, Worker `fetch`) as the Alchemy package's |
 | T39 | "Options instead of environment names" is the precondition for all of this: every option must be passable as a value, with `layerConfig` as a separate, optional reader; pool gauges become alarms in the manifest |
-| T40 | State which pieces a function host must not use (leases, the lease session) so `GraphAws.postgres` can refuse them in types |
+| T40 | State which pieces a function host must not use (leases, the lease session) so `GraphAws.postgres` can refuse them in types. **Stated** (#200): `projector/Lease.ts`'s header names them: the lease (`withProjectorLease`, `runWhileLeased`), the lease session (`LeaseSession`, `sessionLayer`) and the long-running runner built on them (`BuiltRuntimeProjector.run`); a function host steps instead (`step`, `runUntilCaughtUp`, each step under the unit's transaction lock). The type that refuses them is L05b's, with `GraphAws.postgres` (PR170) |
 | T44, T45 | Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it |
 | T46 | The testing package exports the conformance suite as a function of a store Layer, callable inside a Worker (C12) and from `GraphTest.conformance` |
 | T47 | Publish `@causalog/alchemy` with a tested peer range; set the core's `effect` range to `^4.2.1` (Alchemy beta.88 needs `~4.2.0`) |
