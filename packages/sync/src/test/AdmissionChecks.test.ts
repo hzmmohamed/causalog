@@ -34,8 +34,10 @@ import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { syncAuthentication, syncBearerClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 import { beforeAdmission, EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
 import type { SubmitBatchRequest } from "../protocol/SyncProtocol.js"
@@ -95,7 +97,7 @@ const makeHub = (
 	asked: Array<string>,
 	budgets?: Partial<Admission.Budgets>
 ) => {
-	const admit = Admission.make<Actor.Value, "self" | "assignedCourier" | "ownShift">(registry, {
+	const admit = Admission.make(registry, {
 		relations: {
 			self: (actor, anchor) => Effect.sync(() => couriers.get(accountOf(actor)) === anchor),
 			assignedCourier: (actor, anchor, asOf) =>
@@ -113,7 +115,7 @@ const makeHub = (
 		standing: () => Effect.succeed(Admission.standing((node) => !hidden.has(node.id))),
 		...(budgets === undefined ? {} : { budgets }),
 	})
-	return Layer.fresh(hubServer({ admit, receive: Admission.receiveAll, backupSafe: backupSafeAtHead })).pipe(
+	return Layer.fresh(hubServer({ admit, receive: Receive.everything, backupSafe: BackupSafe.atHead })).pipe(
 		Layer.provideMerge(Memory.layer(registry))
 	)
 }

@@ -24,7 +24,7 @@ import { Memory } from "causalog/memory"
 import { Kv, ListenableKeyValueStore, streamStateBacking } from "@causalog/kv"
 import { SyncAuthDenied, SyncHub, SyncProtocol, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
 import { PushScheduler, ReplicationStream, Replicator, StreamState, SyncClient } from "@causalog/sync/device"
-import { Admission, Quarantine, Sync, SyncServer } from "@causalog/sync/hub"
+import { Admission, BackupSafe, Quarantine, Receive, Sync } from "@causalog/sync/hub"
 
 const registry = Registry.define({
 	Shipping: {
@@ -39,8 +39,8 @@ const origin = "courier-phone-17"
 /** The hub: admission's functions, what a device may receive, and the backup-safe watermark. */
 const hub = Sync.hub({
 	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
-	receive: Admission.receiveAll,
-	backupSafe: SyncServer.backupSafeBehind(10_000),
+	receive: Receive.everything,
+	backupSafe: BackupSafe.behind({ events: 10_000 }),
 }).pipe(
 	Layer.provideMerge(Memory.layer(registry)),
 	// Every sync RPC is authenticated through the core's Authentication port.
@@ -231,8 +231,8 @@ checks that its map agrees with the hub's; without it, it takes the hub's events
 A device may delete synced events to save space, but only those every backup of the hub holds, or a restore from
 backup would lose events that now exist nowhere. The hub declares a **backup-safe watermark**, a position at or
 below its head that every backup holds, and sends it with every handshake and push:
-`SyncServer.backupSafeBehind(window)` is the head minus a window of positions (at least the database's
-point-in-time recovery window), and `SyncServer.backupSafeAtHead` is the head itself, for a hub with no backups to
+`BackupSafe.behind({ events })` is the head minus that many positions (at least the database's point-in-time
+recovery window), and `BackupSafe.atHead` is the head itself, for a hub with no backups to
 restore, as in tests. `Sync.hub` requires one, so no production hub gets a silent default.
 
 A device deletes only below the watermark: `Prunable.deleteEvents` refuses with `ABOVE_BACKUP_WATERMARK` above it.

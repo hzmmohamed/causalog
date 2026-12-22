@@ -37,7 +37,9 @@ import { DeviceLedger, QuarantineStore } from "../../../causalog/src/SyncPorts.j
 import { libraryRegistry, BOOK } from "../../../causalog/src/test/libraryFixture.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
-import { SyncServer, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
+import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
 import type { EventIdBrand } from "causalog"
@@ -58,7 +60,7 @@ const seqOf = (position: Position): number =>
 
 /** A hub over a fresh memory store, judging by `grants`; every `asOf` it is asked at is logged. */
 const makeHub = (grants: Array<Grant>, asked: Array<{ readonly actor: string; readonly asOf: number }>) => {
-	const admit = Admission.make<Actor.Value>(libraryRegistry, {
+	const admit = Admission.make(libraryRegistry, {
 		standing: (actor, asOf) =>
 			Effect.sync(() => {
 				const at = seqOf(asOf)
@@ -74,7 +76,7 @@ const makeHub = (grants: Array<Grant>, asked: Array<{ readonly actor: string; re
 				)
 			}),
 	})
-	return Layer.fresh(hubServer({ admit, receive: Admission.receiveAll, backupSafe: backupSafeAtHead })).pipe(
+	return Layer.fresh(hubServer({ admit, receive: Receive.everything, backupSafe: BackupSafe.atHead })).pipe(
 		Layer.provideMerge(Memory.layer(libraryRegistry))
 	)
 }

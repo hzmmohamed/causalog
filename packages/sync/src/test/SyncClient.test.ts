@@ -23,6 +23,8 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { PersistedStorageError } from "../../../causalog/src/StoreErrors.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { backoffFor, drainPending, pushOnce, SyncWorker, SyncWorkerLive } from "../device/SyncClient.js"
 import {
@@ -35,7 +37,7 @@ import {
 	SyncStatus,
 } from "../../../causalog/src/SyncPorts.js"
 import { ADMISSION_BUDGETS, handshakeRequest } from "../protocol/SyncProtocol.js"
-import { SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess, stubHub } from "./hubInProcess.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
@@ -466,12 +468,12 @@ const hubOf = (options: {
 		Layer.provide(
 			Layer.fresh(
 				hubServer({
-					admit: Admission.make<Actor.Value>(runs, {
+					admit: Admission.make(runs, {
 						standing: () => Effect.succeed(Admission.everything),
 						...(options.budgets === undefined ? {} : { budgets: options.budgets }),
 					}),
-					receive: Admission.receiveAll,
-					backupSafe: backupSafeAtHead,
+					receive: Receive.everything,
+					backupSafe: BackupSafe.atHead,
 				})
 			).pipe(Layer.provide(Layer.fresh(Memory.layer(runs))))
 		)

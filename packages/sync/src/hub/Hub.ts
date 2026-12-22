@@ -8,8 +8,8 @@
  *     relations: { assignedCourier: (actor, assignment, asOf) => … },
  *     standing: (actor, asOf) => …,
  *   }),
- *   receive: (actor, selection) => …,
- *   backupSafe: backupSafeAtHead, // or `backupSafeBehind(window)` for a store with backups
+ *   receive: Receive.where((actor, node) => …), // or `Receive.everything`
+ *   backupSafe: BackupSafe.behind({ events: 10_000 }), // or `BackupSafe.atHead` for a store with no backups
  * })
  * ```
  *

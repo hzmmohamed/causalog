@@ -402,8 +402,8 @@ const hub = Sync.hub({
     relations: { assignedCourier: (actor, assignment, asOf) => …, isTheCourier: (actor, courier, asOf) => … },
     standing: (actor, asOf) => …,                                   // what the actor could read at `asOf`
   }),                                                               // class, author, agreements, budgets built in
-  receive: (actor, selection) => …,
-  backupSafe: SyncServer.backupSafeBehind(10_000),                  // T51: devices delete only below it
+  receive: Receive.where((actor, node) => …),                       // or Receive.everything
+  backupSafe: BackupSafe.behind({ events: 10_000 }),                // T51: devices delete only below it
 })
 
 // 0.4: the same three derived from the policy (A06).
