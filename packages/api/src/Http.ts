@@ -73,7 +73,7 @@ import type { Any, Requirements } from "./Api.js"
 import type { Request as RequestInfo } from "./Middleware.js"
 import type { AnyQuery } from "./Rpc.js"
 import type { HttpServerRequest } from "effect/http"
-import type { AnyCommandDefinition } from "causalog/internal"
+import type { AnyCommandDefinition } from "causalog"
 
 /** Options of the `HttpApi` and its OpenAPI document. */
 export interface Options {

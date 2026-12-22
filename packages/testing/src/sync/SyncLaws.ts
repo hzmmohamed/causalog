@@ -25,7 +25,7 @@ import { Actor, EventStore, Filter, Registry } from "causalog"
 import { DeviceClock, DraftEventChain, EventIdSchema, makeLineageEventFilter } from "causalog/store"
 import { SyncProtocol } from "@causalog/sync"
 import { Admission, Quarantine, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
-import { PushScheduler, ReplicationStream, Replicator, SyncClient } from "@causalog/sync/device"
+import { PushScheduler, ReplicationStream, Replicator, StreamState, SyncClient } from "@causalog/sync/device"
 import { Context, DateTime, Duration, Effect, Layer, Schema as S, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -272,7 +272,7 @@ export const evolutionAcrossReplicas = <R>(
 			if (drained.stoppedBy !== "DONE") {
 				return yield* violation(`${where}: the push stopped by ${drained.stoppedBy}: ${drained.failure ?? ""}`)
 			}
-			const replicator = yield* Replicator.makeReplicator
+			const replicator = yield* Replicator.makeReplicator.pipe(Effect.provide(StreamState.layerMemory))
 			yield* replicator.run(pullAll).pipe(Effect.mapError((e) => violation(`${where}: the pull failed: ${describeFailure(e)}`)))
 		})
 

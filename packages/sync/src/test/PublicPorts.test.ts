@@ -68,29 +68,25 @@ const device = (hub: Layer.Layer<Hub>) =>
 	Layer.mergeAll(PushSchedulerLive("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry))))
 
 describe("#368: the sync ports' entry", () => {
-	it.fails("#368: the sync ports, their errors and their signature types come from causalog/sync-ports", async () => {
+	it("#368: the sync ports, their errors and their signature types come from causalog/sync-ports", async () => {
 		const root = (await import(/* @vite-ignore */ "../index.js")) as typeof import("../index.js")
-		// @ts-expect-error #368: not built yet
 		const typedRoot: Pick<typeof import("causalog/sync-ports"), ValueName> = root
 		expect.soft(VALUES.filter((name) => valueOf(typedRoot, name) === undefined), "missing from @causalog/sync").toEqual([])
 
 		const specifier = "causalog/sync-ports"
-		// @ts-expect-error #368: not built yet
 		const entry = (await import(/* @vite-ignore */ specifier)) as typeof import("causalog/sync-ports")
 		expect(VALUES.filter((name) => valueOf(entry, name) === undefined), "missing from causalog/sync-ports").toEqual([])
 		for (const name of VALUES) expect(valueOf(root, name), name).toBe(valueOf(entry, name))
 
 		// The types a port's signature names, from the entry: they type-check once the marker goes.
-		// @ts-expect-error #368: not built yet
 		type Signatures = [import("causalog/sync-ports").HandshakeRequest, import("causalog/sync-ports").EventChain, import("causalog/sync-ports").StreamSeed, import("causalog/sync-ports").HubService, import("causalog/sync-ports").QuarantinedEvent, import("causalog/sync-ports").LocalTagStats]
 		const signatures: ReadonlyArray<Signatures> = []
 		expect(signatures).toEqual([])
 	})
 
-	it.effect.fails("#368: a device catches a hub's refusal by the class @causalog/sync exports", () =>
+	it.effect("#368: a device catches a hub's refusal by the class @causalog/sync exports", () =>
 		Effect.gen(function* () {
 			const root = (yield* Effect.promise(() => import(/* @vite-ignore */ "../index.js"))) as typeof import("../index.js")
-			// @ts-expect-error #368: not built yet
 			const { SyncAuthDenied, ProtocolTooOld } = root
 
 			// A hub that refuses the device's token: the handshake fails with the class the package exports.
@@ -124,7 +120,7 @@ describe("#368: the sync ports' entry", () => {
 		})
 	)
 
-	it.fails("#368: causalog/internal no longer exports the sync ports", async () => {
+	it("#368: causalog/internal no longer exports the sync ports", async () => {
 		const internal = Object.keys(await import("causalog/internal"))
 		expect({
 			ports: VALUES.filter((name) => internal.includes(name)),

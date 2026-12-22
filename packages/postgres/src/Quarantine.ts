@@ -6,7 +6,7 @@
  */
 import { PersistedStorageError } from "causalog"
 import { decodeQuarantinedEvent, encodeQuarantinedEvent } from "causalog/internal"
-import type { QuarantinedEvent, QuarantineStore } from "causalog/internal"
+import type { QuarantinedEvent, QuarantineStore } from "causalog/sync-ports"
 import { DateTime, Effect, Option } from "effect"
 import type * as SqlClient from "effect/sql/SqlClient"
 import { describeSqlError } from "./SqlErrors.js"

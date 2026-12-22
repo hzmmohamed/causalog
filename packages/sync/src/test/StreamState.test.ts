@@ -15,13 +15,13 @@ import {
 	ReplicationStreamDescriptor,
 } from "../device/ReplicationStream.js"
 import {
+	convergedAt,
 	isCold,
 	isFresh,
 	makeKVStreamStateStore,
 	oldestSeedConvergedAt,
 	recordedCounts,
 	RUN_HISTORY_LIMIT,
-	scopeConvergedAt,
 	unconfirmedSeeds,
 } from "../device/StreamState.js"
 
@@ -123,7 +123,7 @@ describe("makeKVStreamStateStore", () => {
 			expect(unconfirmedSeeds(state)).toEqual([deriveSeedKey(C)])
 			// But the scope as a whole has not converged, so it must not skip the
 			// probe on the strength of A and B alone.
-			expect(Option.isNone(scopeConvergedAt(state))).toBe(true)
+			expect(Option.isNone(convergedAt(state))).toBe(true)
 			expect(isFresh(state, AT, 60_000)).toBe(false)
 			expect(oldestSeedConvergedAt(state)).toStrictEqual(Option.some(AT))
 		})
@@ -183,7 +183,7 @@ describe("makeKVStreamStateStore", () => {
 			// full of no-ops would bury the runs that actually moved data, which is
 			// the only reason the ring exists on a phone with no remote logs.
 			expect(state.runs).toEqual([])
-			expect(Option.isSome(scopeConvergedAt(state))).toBe(true)
+			expect(Option.isSome(convergedAt(state))).toBe(true)
 		})
 	)
 
@@ -273,17 +273,33 @@ const RECORDED_RUNS = [5, 0, 3].map((fetched, i) => {
 })
 
 describe("#368: the replicator's stream state", () => {
-	it.effect.fails(
+	it.effect(
 		"#368: the replicator records its runs in the stream state it is given",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #368: not built yet
 				const inMemory: Layer.Layer<StreamState.StreamStateStore> = StreamState.layerMemory
 				expect(yield* threeRuns(inMemory)).toEqual(RECORDED_RUNS)
 
-				// @ts-expect-error #368: not built yet
 				const overKv: Layer.Layer<StreamState.StreamStateStore> = StreamState.layerKv(makeMemoryKV())
 				expect(yield* threeRuns(overKv)).toEqual(RECORDED_RUNS)
+			}),
+		30_000
+	)
+})
+
+describe("#368: StreamState.layerKv keeps the state in its key-value store", () => {
+	it.effect(
+		"a store rebuilt over the same key-value store reads what the replicator recorded",
+		() =>
+			Effect.gen(function* () {
+				const kv = makeMemoryKV()
+				expect(yield* threeRuns(StreamState.layerKv(kv))).toEqual(RECORDED_RUNS)
+
+				// What a restart sees: a new store over the same backing, not the layer's own instance.
+				const afterRestart = yield* makeKVStreamStateStore(kv)
+				const record = yield* afterRestart.get(BOOKS)
+				expect(recordedCounts(record)).toEqual({ [deriveSeedKey(seed("BookAdded"))]: 8 })
+				expect(record.runs.map((run) => run.fetched)).toEqual([3, 5])
 			}),
 		30_000
 	)

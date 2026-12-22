@@ -4,7 +4,9 @@
  * services and their shape, positions and capabilities, the draft event chain,
  * filters as data and their reference matcher, hashing and event ids on the
  * wire, the registry's shape as a store reads it, read-time backlink
- * migrations, pending chains, layouts, export and import, and the store errors.
+ * migrations, pending chains, layouts, export and import, what a store's layer
+ * provides (`Store`), what a surface serves a model by (the query registry,
+ * footprints, the error catalogue), and the store errors.
  *
  * It re-exports nothing from the root entry (one home per name): `EventStore`,
  * `EventId`, `StoredEvent` and the errors a command caller handles are the
@@ -40,8 +42,9 @@ export {
 	type SubscribeOptions,
 } from "./Position.js"
 
-// Capabilities a store may provide.
+// Capabilities a store may provide, and what a store's layer provides (`Store.Core`, `Store.Hub`, `Store.Device`).
 export { Prunable, Sequenced } from "./StoreCapabilities.js"
+export type { Store } from "./StoreCapabilities.js"
 export { ReducerSql, type ReducerStatement } from "./ReducerSql.js"
 // The alias table every store keeps (RW02, PR141).
 export { AliasTable } from "./AliasTable.js"
@@ -139,6 +142,13 @@ export * as DeviceClock from "./DeviceClock.js"
 // Backup and restore (BK01): the log as NDJSON segments, out of any store and into any store.
 export * as Export from "./Export.js"
 export * as Import from "./Import.js"
+
+// What a surface serves a model by: its queries by name, what a query reads (`describeQuery`), what each command
+// pins, reads and emits (`Footprint`), and how each error maps to HTTP and MCP (`ErrorCatalogue`).
+export * as QueryRegistry from "./QueryRegistry.js"
+export { describe as describeQuery } from "./Pattern.js"
+export * as Footprint from "./Footprint.js"
+export { ErrorCatalogue, type ErrorCatalogueEntry, type ErrorLayer } from "./ErrorCatalogue.js"
 
 // Store errors (those a command caller handles are the root's).
 export {

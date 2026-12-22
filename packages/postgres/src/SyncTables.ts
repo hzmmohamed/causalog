@@ -2,8 +2,29 @@
  * The Postgres store's sync ports: replicated inserts, the sync-status side
  * table (`trackPending`), pending chains, sync progress and event deletion.
  */
-import { backlinkIdsOf, buildPendingChains, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, lacksMigratedKey, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { AuthoredSyncState, EventChain, FetchEventResponse, HubCommitToken, LocalTagStats, PendingMeta, PersistedEvent, ReplicatedEventRefused, ReplicatedInsertOptions, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import {
+	backlinkIdsOf,
+	buildPendingChains,
+	checkReplicatedChain,
+	closeOverPendingAncestors,
+	isPending,
+	lacksMigratedKey,
+	parentIdsOf,
+	refusalOf,
+	replicateFromRemote as replicateShared,
+} from "causalog/internal"
+import { HubCommitTokenSchema, verdictReasons } from "causalog/sync-ports"
+import type { PendingMeta, ReplicatedEventRefused, ReplicatedParent } from "causalog/internal"
+import type {
+	AuthoredSyncState,
+	EventChain,
+	FetchEventResponse,
+	HubCommitToken,
+	LocalTagStats,
+	PersistedEvent,
+	ReplicatedInsertOptions,
+	SyncOutcome,
+} from "causalog/sync-ports"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Result, Option } from "effect"

@@ -64,35 +64,36 @@ import type {
 } from "./Admission.js"
 
 import type { EventIdBrand } from "causalog"
-import type { EventChain as EventChainType, PathAgreementNode } from "causalog/internal"
+import type { PathAgreementNode } from "causalog/internal"
+import type { EventChain as EventChainType } from "causalog/sync-ports"
 import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import { clampFetchLimit } from "../protocol/SyncProtocol.js"
 import {
-	AuthorizationError,
 	AuthoringClassRefused,
+	AuthorizationError,
 	AuthorMismatch,
-	type ChainError,
-	type FetchByFilterResult,
-	type FetchAliasesResponse,
 	BacklinkTagMismatchError,
+	type ChainBudgets,
+	type ChainError,
 	ChainValidationError,
+	DeviceLedger,
+	type DeviceRecord,
+	type DeviceRegistry,
 	EventNotFoundInRemoteError,
+	type EventVerdict,
+	type FetchAliasesResponse,
+	type FetchByFilterResult,
 	type FetchEventResponse,
+	type FetchEventResponse as StoredEventResponse,
 	ParentUnavailable,
 	PathAgreementFailed,
 	PendingDependencyError,
-	type ChainBudgets,
-	type EventVerdict,
-	type FetchEventResponse as StoredEventResponse,
-	type SyncError,
-	type DeviceRecord,
-	type DeviceRegistry,
-	DeviceLedger,
 	QuarantineStore,
+	type SyncError,
 	SyncInbox,
 	SyncPersistenceError,
-} from "causalog/internal"
+} from "causalog/sync-ports"
 
 // ============================================================================
 // The hub's options (SEC04)

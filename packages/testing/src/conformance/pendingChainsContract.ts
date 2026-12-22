@@ -21,7 +21,7 @@ import { EventStore, Filter, Registry } from "causalog"
 import { DraftEventChain, hashEvent, makeLineageEventFilter, Position } from "causalog/store"
 import { SyncInbox, SyncQueue, SyncStatus, toWireEventId } from "../internal/coreSource.js"
 import type { EventId, EventIdBrand } from "causalog"
-import type { EventChain } from "causalog/internal"
+import type { EventChain } from "causalog/sync-ports"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 
 import type { ConformanceStore } from "./store.js"

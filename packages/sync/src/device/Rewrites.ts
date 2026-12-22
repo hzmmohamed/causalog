@@ -33,13 +33,9 @@ import { Rewrite } from "causalog"
 import type { RewriteTransformInvalid } from "causalog"
 import { AliasTable, EventStoreReader } from "causalog/store"
 import type { RewriteRecord, SealedEventRegistry } from "causalog/store"
-import { Hub } from "causalog/internal"
-import type {
-	EventNotFoundInRemoteError,
-	HubCallError,
-	ReplicatedEventRefused,
-	WireRewrite,
-} from "causalog/internal"
+import { Hub } from "causalog/sync-ports"
+import type { ReplicatedEventRefused } from "causalog/internal"
+import type { EventNotFoundInRemoteError, HubCallError, WireRewrite } from "causalog/sync-ports"
 import type { PersistedStorageError } from "causalog"
 
 import { handshakeRequest } from "../protocol/SyncProtocol.js"

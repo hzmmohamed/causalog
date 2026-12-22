@@ -5,7 +5,7 @@
 import { PersistedStorageError } from "causalog"
 import { Position } from "causalog/store"
 import { LEDGER_ORIGIN_POSITION } from "causalog/internal"
-import type { DeviceLedger, DeviceRecord, DeviceRegistry } from "causalog/internal"
+import type { DeviceLedger, DeviceRecord, DeviceRegistry } from "causalog/sync-ports"
 import { Clock, Effect, Option } from "effect"
 import type * as SqlClient from "effect/sql/SqlClient"
 import { describeSqlError } from "./SqlErrors.js"

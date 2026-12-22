@@ -32,7 +32,7 @@ import { Console, Data, Effect, FileSystem, Layer, Option, Path, Schema as S, Si
 import { Argument, CliConfig, Command, Flag, GlobalFlag } from "effect/cli"
 import { ChildProcessSpawner } from "effect/process"
 import { EventStore, Model, Queries } from "causalog"
-import { Footprint } from "causalog/internal"
+import { Footprint } from "causalog/store"
 import { EventStoreReader, readerOf } from "causalog/store"
 
 /** What the tool reaches outside itself: the network, the environment, files. */

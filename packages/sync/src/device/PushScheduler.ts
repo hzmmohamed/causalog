@@ -37,11 +37,11 @@
  */
 import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream } from "effect"
 
-import { SyncQueue } from "causalog/internal"
+import { SyncQueue } from "causalog/sync-ports"
 
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
-import type { ChainBudgets, EventChain } from "causalog/internal"
+import type { ChainBudgets, EventChain } from "causalog/sync-ports"
 import type { ChainBounds, FilterExpr, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
 import type { PersistedStorageError } from "causalog"
 
@@ -52,7 +52,7 @@ import type { PersistedStorageError } from "causalog"
 /**
  * The time window a tier applies on top of its lineage selector.
  *
- * Time is a push *selector*, never part of a scope: a scope must be closed
+ * Time is a push *selector*, never part of a selection: a selection must be closed
  * under ancestors, and `occurredAt > T` is not (an event at T+1 routinely
  * backlinks one at T−5h). It is safe here only because the unsynced-ancestor
  * closure in `getPendingChains` repairs whatever the selector cuts.

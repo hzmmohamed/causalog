@@ -2,8 +2,30 @@
  * The SQLite store's sync ports: replicated inserts, the `is_synced` and
  * `is_replicated` columns, pending chains, sync progress and event deletion.
  */
-import { aboveBackupWatermark, backlinkIdsOf, buildPendingChains, hubSequenceOf, checkReplicatedChain, closeOverPendingAncestors, HubCommitTokenSchema, isPending, parentIdsOf, refusalOf, replicateFromRemote as replicateShared, verdictReasons } from "causalog/internal"
-import type { AuthoredSyncState, EventChain, FetchEventResponse, HubCommitToken, HubWatermark, LocalTagStats, PersistedEvent, ReplicatedEventRefused, ReplicatedInsertOptions, ReplicatedParent, SyncOutcome } from "causalog/internal"
+import {
+	aboveBackupWatermark,
+	backlinkIdsOf,
+	buildPendingChains,
+	checkReplicatedChain,
+	closeOverPendingAncestors,
+	isPending,
+	parentIdsOf,
+	refusalOf,
+	replicateFromRemote as replicateShared,
+} from "causalog/internal"
+import { HubCommitTokenSchema, hubSequenceOf, verdictReasons } from "causalog/sync-ports"
+import type { ReplicatedEventRefused, ReplicatedParent } from "causalog/internal"
+import type {
+	AuthoredSyncState,
+	EventChain,
+	FetchEventResponse,
+	HubCommitToken,
+	HubWatermark,
+	LocalTagStats,
+	PersistedEvent,
+	ReplicatedInsertOptions,
+	SyncOutcome,
+} from "causalog/sync-ports"
 import { PersistedStorageError } from "causalog"
 import type { EventDeletionRefused, PendingChainsOptions, Position, SealedEventRegistry } from "causalog/store"
 import { Cache, DateTime, Effect, Option, Result } from "effect"

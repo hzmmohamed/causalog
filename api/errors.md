@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-82 tags.
+83 tags.
 
 ## definition
 
@@ -29,6 +29,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `RewriteTargetNotEmpty` | expected | no | yes | 409 | tool-error | — | `Rewrite.apply` was given a store that already holds events; a rewrite is applied to an empty copy. | `src/Rewrite.ts` (`.`) |
 | `RewriteTransformInvalid` | expected | no | yes | 400 | tool-error | — | A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form. | `src/Rewrite.ts` (`.`) |
 | `RuleBroken` | defect | no | yes | 500 | internal-error | — | The rule law: a rule broken, or a sometimes rule never reached; the report names the shortest history. | `src/laws/Rules.ts` (`./internal`) |
+| `SelectionNotCarried` | defect | no | yes | 500 | internal-error | — | `ReplicationStream.define` refused a selection when its parameters were given: its filter has a part the sync wire cannot carry (a role path, `ids`, an `and` or an `occurredAt` window), so it would fetch more than it names. | `src/device/ReplicationStream.ts` (`./device`) |
 | `StoreLawViolation` | defect | no | yes | 500 | internal-error | — | A store under the store laws (`@causalog/testing/internal`) broke one: which law, the arrival order, and what differed. | `src/laws/StoreLaws.ts` (`./internal`) |
 | `StoreLayoutTooNew` | defect | no | yes | 500 | internal-error | — | The store's recorded layout is newer than this build knows: a newer build migrated it. | `src/Migrations.ts` (`./store`) |
 | `StoryFailed` | defect | no | yes | 500 | internal-error | — | A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end. | `src/Story.ts` (`.`) |
@@ -86,30 +87,30 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `AuthorMismatch` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's actor backlink is not the authenticated caller's principal of its kind (I05; an authentication check, not authorization's `Forbidden`). | `src/SyncPorts.ts` (`./internal`) |
-| `AuthoringClassRefused` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's tag has authoring class `"hub"` (the default) in the hub's registry; only the hub writes it (I05, DR-E). | `src/SyncPorts.ts` (`./internal`) |
-| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows. | `src/SyncPorts.ts` (`./internal`) |
-| `BacklinkTagMismatchError` | expected | no | yes | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | `src/SyncPorts.ts` (`./internal`) |
+| `AuthorMismatch` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's actor backlink is not the authenticated caller's principal of its kind (I05; an authentication check, not authorization's `Forbidden`). | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
+| `AuthoringClassRefused` | expected | no | yes | 403 | tool-error | refused | Admission: a submitted event's tag has authoring class `"hub"` (the default) in the hub's registry; only the hub writes it (I05, DR-E). | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
+| `AuthorizationError` | expected | no | yes | 403 | tool-error | refused | The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows. | `src/SyncPorts.ts` (`./sync-ports`) |
+| `BacklinkTagMismatchError` | expected | no | yes | 400 | tool-error | refused | A submitted chain's backlink names an event of the wrong tag. | `src/SyncPorts.ts` (`./sync-ports`) |
 | `BatchTooLargeError` | expected | yes | yes | 413 | tool-error | retry | A submitted batch is over one of admission's budgets (bytes, events a chain, depth inside a chain, events waiting on a missing parent); nothing was persisted (split and resend). | `src/protocol/SyncProtocol.ts` (`.`) |
-| `ChainTooLargeError` | expected | no | yes | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | `src/SyncPorts.ts` (`./internal`) |
-| `ChainValidationError` | expected | no | yes | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | `src/SyncPorts.ts` (`./internal`) |
-| `EventNotFoundInRemoteError` | expected | no | yes | 404 | tool-error | — | The requested event does not exist in the remote store. | `src/SyncPorts.ts` (`./internal`) |
-| `HubUnreachable` | expected | yes | yes | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | `src/SyncPorts.ts` (`./internal`) |
-| `MissingParentError` | expected | yes | yes | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | `src/SyncPorts.ts` (`./internal`) |
+| `ChainTooLargeError` | expected | no | yes | 413 | tool-error | refused | One chain is larger than any batch may be; the client parks it. | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
+| `ChainValidationError` | expected | no | yes | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | `src/SyncPorts.ts` (`./sync-ports`) |
+| `EventNotFoundInRemoteError` | expected | no | yes | 404 | tool-error | — | The requested event does not exist in the remote store. | `src/SyncPorts.ts` (`./sync-ports`) |
+| `HubUnreachable` | expected | yes | yes | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
+| `MissingParentError` | expected | yes | yes | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | `src/SyncPorts.ts` (`./sync-ports`) |
 | `ParentStillQuarantined` | expected | no | yes | 409 | tool-error | — | A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first. | `src/hub/Quarantine.ts` (`./hub`) |
-| `ParentUnavailable` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19). | `src/SyncPorts.ts` (`./internal`) |
-| `PathAgreementFailed` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event breaks one of its tag's path agreements (`agree`, from the hub's registry): two backlink paths reach different events. | `src/SyncPorts.ts` (`./internal`) |
-| `PendingDependencyError` | expected | yes | yes | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | `src/SyncPorts.ts` (`./internal`) |
-| `ProtocolTooNew` | expected | no | yes | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | `src/SyncPorts.ts` (`./internal`) |
-| `ProtocolTooOld` | expected | no | yes | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | `src/SyncPorts.ts` (`./internal`) |
+| `ParentUnavailable` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19). | `src/SyncPorts.ts` (`./sync-ports`) |
+| `PathAgreementFailed` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event breaks one of its tag's path agreements (`agree`, from the hub's registry): two backlink paths reach different events. | `src/SyncPorts.ts` (`./sync-ports`) |
+| `PendingDependencyError` | expected | yes | yes | 409 | tool-error | retry | A chain depends on another chain of the batch that is not acknowledged yet. | `src/SyncPorts.ts` (`./sync-ports`) |
+| `ProtocolTooNew` | expected | no | yes | 400 | tool-error | refused | The device speaks a sync protocol version newer than the hub knows; `maximum` is the newest it does (hubs deploy first). | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
+| `ProtocolTooOld` | expected | no | yes | 426 | tool-error | refused | The device speaks a sync protocol version older than the hub answers; `minimum` is the oldest it does (update required). | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
 | `QuarantinedEventNotFound` | expected | no | yes | 404 | tool-error | — | A hub command named an event the quarantine does not hold (never quarantined, or already accepted or rejected). | `src/hub/Quarantine.ts` (`./hub`) |
 | `ReplicationDenied` | expected | no | yes | 403 | tool-error | — | The remote refused replication of a stream (a session to act on, never "offline"). | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationIntegrityError` | expected | no | yes | 502 | tool-error | — | The remote served events that fail verification against their addresses. | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationStorageError` | expected | yes | yes | 503 | tool-error | — | The local store rejected a replicated write. | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationUnavailable` | expected | yes | yes | 503 | tool-error | — | The remote could not be reached ("offline"). | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationUnsupported` | expected | no | yes | 422 | tool-error | — | The stream descriptor needs something the RPC surface does not offer. | `src/device/Replicator.ts` (`./device`) |
-| `SyncAuthDenied` | expected | no | yes | 401 | tool-error | refused | The sync RPC caller presented no valid token (deliberately without detail). | `src/SyncPorts.ts` (`./internal`) |
-| `SyncPersistenceError` | expected | yes | yes | 503 | tool-error | retry | Persisting a submitted chain failed; its own `retryable` flag says whether to retry. | `src/SyncPorts.ts` (`./internal`) |
+| `SyncAuthDenied` | expected | no | yes | 401 | tool-error | refused | The sync RPC caller presented no valid token (deliberately without detail). | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
+| `SyncPersistenceError` | expected | yes | yes | 503 | tool-error | retry | Persisting a submitted chain failed; its own `retryable` flag says whether to retry. | `src/SyncPorts.ts` (`./sync-ports`) |
 
 ## projection
 

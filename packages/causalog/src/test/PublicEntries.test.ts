@@ -39,7 +39,7 @@ const linesMatching = (files: ReadonlyArray<SourceFile>, pattern: RegExp): Array
 const FROM_INTERNAL = /from "causalog\/internal"/
 
 describe("#368: the surfaces' imports", () => {
-	it.fails("#368: the Api and atom packages import nothing from causalog/internal", async () => {
+	it("#368: the Api and atom packages import nothing from causalog/internal", async () => {
 		// The matcher reports a planted line.
 		expect(
 			linesMatching([{ path: "planted.ts", text: 'import { Effect } from "effect"\nimport { Footprint } from "causalog/internal"' }], FROM_INTERNAL)
@@ -119,7 +119,7 @@ const exportsName = (files: ReadonlyArray<SourceFile>, name: string): boolean =>
 }
 
 describe("#368: the device's words", () => {
-	it.fails("#368: no public name of the sync device says scope", () => {
+	it("#368: no public name of the sync device says scope", () => {
 		// The matcher reports the planted names, and neither Effect's scoped nor a comment.
 		expect(
 			scopeNames([
@@ -174,7 +174,7 @@ const vocabularyRows = (text: string): Array<ReadonlyArray<string>> =>
 		)
 
 describe("#368: the vocabulary", () => {
-	it.fails("#368: the vocabulary names selection", () => {
+	it("#368: the vocabulary names selection", () => {
 		const rows = vocabularyRows(readFileSync(join(root, "docs/decisions/2026-12-domains-and-vocabulary.md"), "utf8"))
 		const termIs = (term: string) => (row: ReadonlyArray<string>) => row[0]!.split(",").some((t) => t.trim() === `**${term}**`)
 

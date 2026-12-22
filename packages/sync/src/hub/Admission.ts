@@ -46,7 +46,7 @@ import { authoringOf, writeRelationOf } from "causalog/internal"
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
 import type { Actor as LibraryActor, PersistedStorageError, Registry } from "causalog"
-import type { ChainError } from "causalog/internal"
+import type { ChainError } from "causalog/sync-ports"
 import type { AdmissionBudget } from "../protocol/SyncProtocol.js"
 import type { DateTime } from "effect"
 import type { Position, SealedEventRegistry } from "causalog/store"

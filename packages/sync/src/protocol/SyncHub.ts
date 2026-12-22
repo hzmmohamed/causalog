@@ -6,7 +6,7 @@
  */
 import { Effect, Layer, Schema } from "effect"
 
-import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError } from "causalog/internal"
+import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError } from "causalog/sync-ports"
 
 import {
 	BatchTooLargeError,
@@ -20,7 +20,7 @@ import type { RpcClient, RpcClientError } from "effect/rpc"
 import type { AuthenticationUnavailable } from "causalog"
 
 import type { EventSyncRpcs } from "./SyncRpc.js"
-import type { ChainReply, ChainResult, EventChain, HubService, HubWatermark, SubmitReplies, SyncError } from "causalog/internal"
+import type { ChainReply, ChainResult, EventChain, HubService, HubWatermark, SubmitReplies, SyncError } from "causalog/sync-ports"
 
 /** A chain the device answers for itself (not sent, or too large): no verdicts. */
 const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, verdicts: [], error })

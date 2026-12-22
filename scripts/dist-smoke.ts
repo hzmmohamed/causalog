@@ -13,7 +13,7 @@
  *    core's classes, not copies.
  * 4. The built @causalog/sync (T44b), loaded the same two ways from its own directory: its three entries load,
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
- *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/internal`, not copies).
+ *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/sync-ports`, not copies).
  * 5. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile; and a schema a
  *    namespace re-exports (`Actor.Digest`) is a value. `packages/testing/test-dist/` checks the same of
@@ -117,7 +117,8 @@ for (const [name, m] of [["@causalog/sync", sync], ["@causalog/sync/device", dev
 const { Registry } = ${load}("causalog")
 const { hashEvent } = ${load}("causalog/store")
 const { Memory } = ${load}("causalog/memory")
-const { EventNotFoundInRemoteError, toWireEventId } = ${load}("causalog/internal")
+const { EventNotFoundInRemoteError } = ${load}("causalog/sync-ports")
+const { toWireEventId } = ${load}("causalog/internal")
 const { DateTime, Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
 const eventId = toWireEventId(hashEvent({ tag: "Note", payload: { text: "absent" }, backlinks: {}, occurredAt: DateTime.makeUnsafe(0) }))

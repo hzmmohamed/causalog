@@ -6,12 +6,13 @@
 	"@causalog/kv": 10,
 	"@causalog/postgres": 13,
 	"@causalog/sqlite": 2,
-	"@causalog/sync": 16,
+	"@causalog/sync": 36,
 	"@causalog/testing": 41,
 	"causalog": {
-		"total": 179,
-		".": 51,
-		"./store": 127
+		"total": 265,
+		".": 55,
+		"./store": 134,
+		"./sync-ports": 75
 	},
 	"json-logic-effect": 16
 }

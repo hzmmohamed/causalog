@@ -55,7 +55,7 @@ import type {
 	ReadContext,
 	SealedEventRegistry,
 } from "causalog/store"
-import type { AnyCommandDefinition } from "causalog/internal"
+import type { AnyCommandDefinition } from "causalog"
 import { Arbitrary, Clock, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 
 

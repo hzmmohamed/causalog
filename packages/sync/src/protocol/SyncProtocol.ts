@@ -12,10 +12,10 @@ import { WireChainSchema } from "./WireChain.js"
 import { EventIdSchema, Position } from "causalog/store"
 import { ID_FORMAT_VERSION } from "causalog/internal"
 import { Registry } from "causalog"
-import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/internal"
+import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/sync-ports"
 
 import type { SealedEventRegistry } from "causalog/store"
-import type { HandshakeRequest, SyncError } from "causalog/internal"
+import type { HandshakeRequest, SyncError } from "causalog/sync-ports"
 
 // ============================================================================
 // Protocol version (`docs/spec/sync-protocol.md`, DR-21)

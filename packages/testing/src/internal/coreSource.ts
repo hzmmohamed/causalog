@@ -1,10 +1,11 @@
 /**
  * What the suite and the laws take from the core beyond its root entry, in one place.
- * Every line is either an export of a core entry (`causalog`, or the store kit
- * `causalog/internal`, which is not public API) or a copy owned here:
+ * Every line is either an export of a core entry (`causalog`, `causalog/store`,
+ * `causalog/sync-ports`, or the store kit `causalog/internal`, which is not public API)
+ * or a copy owned here:
  *
- * - the sync ports' service keys and `EventNotFoundInRemoteError` (`syncPorts.ts`): DR-15 keeps the core's sync
- *   values outside every published entry point through 0.1, so this package declares the same keys;
+ * - the sync ports' service keys and `EventNotFoundInRemoteError`, re-exported from `causalog/sync-ports`
+ *   (`syncPorts.ts`), not copied;
  * - the core's test fixtures the suite shares (`fixtures.ts`) and the library registry (`../library/`).
  *
  * The in-memory projector the local-only case used is gone from the suite: the case reads the events instead.
@@ -18,14 +19,16 @@ export {
 	deprecationOf,
 	encodePosition,
 	eventIdFields,
-	Footprint,
 	isCanonicalValue,
 	paramsFor,
 	resolveChain,
 	sequenceRange,
 	toWireEventId,
 } from "causalog/internal"
-export type { FetchEventResponse, FoldKind, ParamsOf, ResolvedEvent } from "causalog/internal"
+export { Footprint } from "causalog/store"
+export type { FoldKind, ResolvedEvent } from "causalog/internal"
+export type { FetchEventResponse } from "causalog/sync-ports"
+export type { ParamsOf } from "causalog"
 
 export type AnyRule = Rule.AnyRule
 export type Kind = Rule.Kind
