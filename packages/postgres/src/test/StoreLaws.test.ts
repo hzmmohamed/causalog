@@ -221,11 +221,10 @@ describePg("store laws: Postgres (V03)", () => {
 const runStores = (effect: Effect.Effect<{ readonly summary: Report.Summary }, unknown>) => effect
 
 describePg("Verify.stores (#372)", () => {
-	it.effect.fails(
+	it.effect(
 		"#372: Postgres: Verify.stores runs the store laws on Postgres.layerTest",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const passed = yield* runStores(Verify.stores(Library, [Postgres.layerTest({ tableName: "verify_stores_events" })], { histories: 4, maxEvents: 6 }).pipe(Effect.provide(TestSqlLayer)))
 				expect(passed.summary.passed).toBe(true)
 				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)

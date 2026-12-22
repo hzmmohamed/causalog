@@ -91,7 +91,7 @@ describe("Verify.model", () => {
 
 	it.effect("a search cut short at its budget fails, unless allow: { truncated: true }", () =>
 		Effect.gen(function* () {
-			const tight = { ...options, commands: { ...options.commands, budget: 5 } }
+			const tight = { ...options, search: { ...options.search, maxSequences: 5 } }
 			const error = yield* Effect.flip(Verify.model(Library, tight))
 			const notDone = error.report.summary.lines.filter((l) => l.section === "Not done")
 			expect(notDone).toEqual([
@@ -226,20 +226,15 @@ const failed = (effect: Effect.Effect<unknown, Verify.VerifyFailed>): Effect.Eff
 const warningsOf = (model: Model.Model) => model.warnings.map((warning) => [warning.query, warning._tag])
 
 describe("Verify (#372)", () => {
-	it.effect.fails(
+	it.effect(
 		"#372: each check runs on its own, and Verify.model is their sum",
 		() =>
 			Effect.gen(function* () {
 				for (const seed of [1, 7]) {
-					// @ts-expect-error #372: not built yet
 					const same = { ...setups, budget: Verify.budget.small, seed, stores: [Memory.layerTest] }
-					// @ts-expect-error #372: not built yet
 					const rules = yield* run(Verify.rules(Library, same))
-					// @ts-expect-error #372: not built yet
 					const underMerge = yield* run(Verify.underMerge(Library, same))
-					// @ts-expect-error #372: not built yet
 					const orders = yield* run(Verify.orderIndependent(Library, same))
-					// @ts-expect-error #372: not built yet
 					const stores = yield* run(Verify.stores(Library, [Memory.layerTest], same))
 					const sum = yield* Verify.model(Library, same)
 
@@ -286,15 +281,12 @@ describe("Verify (#372)", () => {
 		120_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: a named budget sizes the search, and search replaces commands",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const { small, default: standard, thorough } = Verify.budget
-				// @ts-expect-error #372: not built yet
 				const smallRun = yield* run(Verify.model(Library, { ...setups, budget: small, seed: 1 }))
-				// @ts-expect-error #372: not built yet
 				const defaultRun = yield* run(Verify.model(Library, { ...setups, budget: standard, seed: 1 }))
 				expect(smallRun.summary.passed).toBe(true)
 				expect(defaultRun.summary.passed).toBe(true)
@@ -310,31 +302,26 @@ describe("Verify (#372)", () => {
 					expect({ path, value: value >= defaults[i]![1] }).toEqual({ path, value: true })
 
 				// An override on top of a budget.
-				// @ts-expect-error #372: not built yet
 				const shallow = yield* run(Verify.model(Library, { ...setups, budget: small, search: { depth: 1 }, seed: 1 }))
 				expect(shallow.summary.coverage.sequences).toBeLessThan(smallRun.summary.coverage.sequences)
 			}),
 		120_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: one seed, and a failing report ends with the line that replays it",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const small = Verify.budget.small
-				// @ts-expect-error #372: not built yet
 				const first = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
 				expect(first._tag).toBe("VerifyFailed")
 				expect(first.report.counterexamples.map((example) => example.rule)).toContain("OneOpenLoanPerBook")
 				expect(lastLine(first.report.text)).toBe("replay: seed 3, budget small")
 
-				// @ts-expect-error #372: not built yet
 				const again = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
 				expect(brokenEvents(again).length).toBeGreaterThan(0)
 				expect(brokenEvents(again)).toEqual(brokenEvents(first))
 
-				// @ts-expect-error #372: not built yet
 				const eleven = yield* failed(Verify.model(weakened, { ...setups, budget: Verify.budget.default, seed: 11 }))
 				expect(eleven._tag).toBe("VerifyFailed")
 				expect(lastLine(eleven.report.text)).toBe("replay: seed 11, budget default")
@@ -359,15 +346,13 @@ describe("Verify (#372)", () => {
 		120_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: memory: Verify.stores runs the store laws on Memory.layerTest, and fails a broken store",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const passed = yield* run(Verify.stores(Library, [Memory.layerTest], { histories: 4, maxEvents: 6 }))
 				expect(passed.summary.passed).toBe(true)
 
-				// @ts-expect-error #372: not built yet
 				const memoryTest = Memory.layerTest
 				/** Memory.layerTest, but each query's result loses its last event. */
 				const dropsLast = (events: SealedEventRegistry) =>
@@ -382,18 +367,16 @@ describe("Verify (#372)", () => {
 							return Context.add(context, EventStore, { ...store, query })
 						})
 					)
-				// @ts-expect-error #372: not built yet
 				const broken = yield* failed(Verify.stores(Library, [dropsLast], { histories: 4, maxEvents: 6 }))
 				expect(broken.message).toMatch(STORE_LAW_VIOLATED)
 			}),
 		60_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#372: the report starts with the model's warnings",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const reportOf = (model: Model.Model) => Effect.map(Verify.model(model, { ...setups, budget: Verify.budget.small, seed: 1 }), (result) => result.text.split("\n"))
 				const expectWarning = (line: string | undefined, query: string, tag: string) => {
 					expect(line).toContain(query)

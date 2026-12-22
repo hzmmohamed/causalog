@@ -68,12 +68,16 @@ export interface Section {
 /** A report: the model, its sections in {@link SECTIONS} order, and whether the run passed. */
 export interface Report {
 	readonly model: string
+	/** `Model.make`'s warnings, one line each, printed above the header in `Model.make`'s order. */
+	readonly warnings?: ReadonlyArray<string>
 	/** The first line: the model's commands, queries, rules and stores. */
 	readonly header: string
 	readonly sections: ReadonlyArray<Section>
 	readonly coverage: Coverage
 	/** No line fails. */
 	readonly passed: boolean
+	/** On a failing run, the line that replays it (`replay: seed 3, budget small`), printed last. */
+	readonly replay?: string | undefined
 }
 
 /** A line, with defaults: no detail, failing only when marked `✗`, nothing under it. */
@@ -158,12 +162,13 @@ export const summarise = (report: Report): Summary => {
 // ============================================================================
 
 /**
- * The report as text: the header, then each section that has lines (its name
+ * The report as text: the model's warnings, the header, then each section that has lines (its name
  * and scope, then one line per entry: mark, subject padded to the section's
- * widest, detail, and the indented lines under it), and the verdict last.
+ * widest, detail, and the indented lines under it), the verdict, and on a failing run the line that
+ * replays it, last.
  */
 export const render = (report: Report): string => {
-	const out = [report.header]
+	const out = [...(report.warnings ?? []), report.header]
 	for (const section of report.sections) {
 		if (section.lines.length === 0) continue
 		out.push("")
@@ -181,5 +186,6 @@ export const render = (report: Report): string => {
 			? "Passed: every check was done and held."
 			: `Failed: ${failing.length} line${failing.length === 1 ? "" : "s"} (${[...new Set(failing)].join(", ")}).`
 	)
+	if (report.replay !== undefined) out.push(report.replay)
 	return out.join("\n")
 }

@@ -1,6 +1,7 @@
 /** The SQLite store's layer, as `@causalog/sqlite` exports it (`Sqlite.layer`). */
+import { SqliteClient } from "@effect/sql-sqlite-node"
 import type * as SqlClient from "effect/sql/SqlClient"
-import type { Layer } from "effect"
+import { Layer } from "effect"
 import type { SealedEventRegistry, Store, StoreLayoutTooNew } from "causalog/store"
 import { allSyncPorts, storeLayer } from "causalog/internal"
 import type * as SqlError from "effect/sql/SqlError"
@@ -20,3 +21,16 @@ export const layer = (
 	options?: SqliteStoreOptions
 ): Layer.Layer<Store.Device, LayerError, SqlClient.SqlClient> =>
 	storeLayer<Store.Device, LayerError, SqlClient.SqlClient>(make(registry, options), allSyncPorts)
+
+/**
+ * The SQLite store for tests: a function from a registry to a layer that builds a new, empty store on an
+ * in-memory database (`:memory:`) every time it is built, and needs nothing. `Verify.stores` and
+ * `Verify.model`'s `stores` take it (`stores: [Sqlite.layerTest]`), and its `storeName` names it in their
+ * report.
+ */
+export const layerTest: ((registry: SealedEventRegistry) => Layer.Layer<Store.Device, unknown>) & { readonly storeName: "SQLite" } =
+	Object.assign(
+		(registry: SealedEventRegistry) =>
+			Layer.suspend(() => layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))),
+		{ storeName: "SQLite" as const }
+	)

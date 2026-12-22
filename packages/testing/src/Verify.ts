@@ -1,67 +1,57 @@
 /**
- * `Verify.model(model, options)`: the single test of a model
- * (`docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.7), composing
- * the laws and printing the report of §3.5 (`laws/Report.ts`).
+ * `Verify`: the checks of a model (`docs/evaluation/2026-12-10-alchemy-domain-comparison.md` §3.7), each on its
+ * own or all at once, printing the report of §3.5 (`laws/Report.ts`).
  *
  *     it.effect("the library keeps its rules", () =>
- *       Verify.model(Library, {
- *         setup,
- *         commands: { depth: 3, staleness: 1 },
- *         replicas: { count: 3, branch: 1, schedules: 20 },
- *         walks: { count: 50, length: 8, seed: 1 },
- *         stores: [{ name: "memory", layer: Memory.layer }],
- *       }))
+ *       Verify.model(Library, { setup, budget: Verify.budget.small, seed: 1 }))
  *
- * One run does, in order:
+ * `Verify.model` is the sum of four checks, each callable on its own with the same options (AE14):
  *
- * 1. **Rules on one store** (`Rules.evaluate`): every sequence of up to
- *    `depth` commands from the setup, each decided against a snapshot up to
- *    `staleness` commands back, with the commands no rule can see skipped
- *    (the cone of influence) and the unpinned-filter lint. Always and stable
- *    rules go to *Checked*, sometimes rules and the outcomes table to
- *    *Reached*.
- * 2. **Order-independence** (`OrderIndependence.orderIndependent`) of every
- *    query of the model and every rule's query: an `exists`, `count` or
- *    `list` fold is *By construction*; any other runs over generated
- *    histories, at the parameters `queries[name].params` gives, or, for a
- *    rule's query with `forEach`, at each event of that tag. A query with
- *    parameters and neither is *Not done*.
- * 3. **The store laws** (`StoreLaws`) on each store of `stores` (the memory
- *    store by default), over generated histories: idempotence, order, missing
- *    parent, filter algebra, agreement and conformance, convergence,
- *    positions. Evolution needs two registry revisions and is *Left out*.
- * 4. **Under merge** (`Replicas.classify`): each always and stable rule after
- *    replicas merge, with its counterexample; a contradiction with an `underMerge`
- *    or `offline` declaration fails.
- * 5. **Walks** (`Explore.walk`, then `Rules.evaluate` over them): seeded
- *    sequences beyond the exhaustive depth, *Sampled*.
+ * 1. **{@link rules}, the rules on one store** (`Rules.evaluate`): every sequence of up to
+ *    `search.depth` commands from the setup, each decided against a snapshot up to `search.staleness`
+ *    commands back, with the commands no rule can see skipped (the cone of influence) and the
+ *    unpinned-filter lint. Always and stable rules go to *Checked*, sometimes rules and the outcomes table
+ *    to *Reached*. Then the **walks** (`Explore.walk`, then `Rules.evaluate` over them): seeded sequences
+ *    beyond the exhaustive depth, *Sampled*.
+ * 2. **{@link orderIndependent}, the queries' order-independence**
+ *    (`OrderIndependence.orderIndependent`) of every query of the model and every rule's query: an
+ *    `exists`, `count` or `list` fold is *By construction*; any other runs over generated histories, at the
+ *    parameters `queries[name].params` gives, or, for a rule's query with `forEach`, at each event of that
+ *    tag. A query with parameters and neither is *Not done*.
+ * 3. **{@link stores}, the store laws** (`StoreLaws`) on each store, over generated histories:
+ *    idempotence, order, missing parent, filter algebra, agreement and conformance, convergence, positions.
+ *    A store is a store package's `layerTest` (`Memory.layerTest`, `Sqlite.layerTest`, …), the memory store
+ *    by default. Evolution needs two registry revisions and is *Left out*.
+ * 4. **{@link underMerge}, the rules under merge** (`Replicas.classify`): each always and stable rule after
+ *    replicas merge, with its counterexample; a contradiction with an `underMerge` or `offline` declaration
+ *    fails. The rule lock is checked here, since it records each rule's merge class.
  *
- * **A pass means the whole check was done.** The run fails with
- * {@link VerifyFailed} when any line fails: a rule broken or not reached, a
- * query order-dependent, a store law violated, a declaration contradicted
- * under merge, replicas that do not converge, or anything *Not done*: a
- * search the budget cut short (unless `allow: { truncated: true }`), a lint
- * that could not probe a command, a query with no parameters to check at.
- * The report is on the success and on the failure, as text and as a
- * `Report.Summary` (a `Schema` value, the gate's input; {@link encodeSummary}
- * encodes it, and `Report` is `@causalog/testing/internal`'s).
+ * **The budget and the seed.** How far each check searches is one value of {@link budget} (`small`,
+ * `default`, `thorough`), with any group overridden (`search`, `replicas`, `walks`, `orders`,
+ * `storeLaws`). One `seed` drives every sampled part; no other option takes a seed. A failing report
+ * ends with the line that replays it: `replay: seed 3, budget small`.
  *
- * Every broken rule's counterexample (in *Checked* and in *Sampled*) is
- * shrunk (`laws/Shrink.ts`) and printed under its line as a story
- * (`Story.ts`) to paste into a test; {@link ModelReport.counterexamples}
- * also holds its DAG in Mermaid. An under-merge counterexample is not a
- * story: it holds on one store, and its line says what one store does
- * instead.
+ * **A pass means the whole check was done.** A check fails with {@link VerifyFailed} when any of its lines
+ * fails: a rule broken or not reached, a query order-dependent, a store law violated, a declaration
+ * contradicted under merge, replicas that do not converge, or anything *Not done*: a search the budget cut
+ * short (unless `allow: { truncated: true }`), a lint that could not probe a command, a query with no
+ * parameters to check at. The report is on the success and on the failure, as text and as a
+ * `Report.Summary` (a `Schema` value, the gate's input; {@link encodeSummary} encodes it, and `Report` is
+ * `@causalog/testing/internal`'s). The text starts with one line per `Model.make` warning, in
+ * `Model.make`'s order.
  *
- * **The rule lock and `require`** (`laws/Lock.ts`). With `lock: path`,
- * after the run under merge, every rule is compared with the model's lock
- * file: a rule deleted, a kind changed, a narrower footprint, a changed merge
- * class or changed source text fails, under *Checked*, with the rule named.
- * `UPDATE_VERIFY_LOCK=1` rewrites the file instead, and is refused when `CI`
- * or `ALCHEMY_PHASE` is set. {@link ModelReport.lock} carries the lock's
- * hash, a `Causalog.gate` input. `require: { byConstruction, underMerge }` pins
- * expectations: each query named must be order-independent by construction,
- * each rule named must hold under merge, or the run fails.
+ * Every broken rule's counterexample (in *Checked* and in *Sampled*) is shrunk (`laws/Shrink.ts`) and
+ * printed under its line as a story (`Story.ts`) to paste into a test; {@link CheckReport.counterexamples}
+ * also holds its DAG in Mermaid. An under-merge counterexample is not a story: it holds on one store, and
+ * its line says what one store does instead.
+ *
+ * **The rule lock and `require`** (`laws/Lock.ts`). With `lock: path`, after the run under merge, every
+ * rule is compared with the model's lock file: a rule deleted, a kind changed, a narrower footprint, a
+ * changed merge class or changed source text fails, under *Checked*, with the rule named.
+ * `UPDATE_VERIFY_LOCK=1` rewrites the file instead, and is refused when `CI` or `ALCHEMY_PHASE` is set.
+ * {@link ModelReport.lock} carries the lock's hash, a `Causalog.gate` input. `require: { byConstruction,
+ * underMerge }` pins expectations: each query named must be order-independent by construction, each rule
+ * named must hold under merge, or the run fails.
  *
  * @module
  */
@@ -70,7 +60,7 @@ import { Actor } from "causalog"
 import * as fc from "fast-check"
 import { Memory } from "causalog/memory"
 
-import { paramsFor } from "./internal/coreSource.js"
+import { Footprint, paramsFor } from "./internal/coreSource.js"
 import * as Explore from "./laws/Explore.js"
 import * as History from "./laws/History.js"
 import * as Lock from "./laws/Lock.js"
@@ -87,13 +77,118 @@ import type { AnyRule, FoldKind } from "./internal/coreSource.js"
 import type * as Orders from "./laws/Orders.js"
 
 // ============================================================================
+// Budgets
+// ============================================================================
+
+/** The exhaustive search of {@link rules}. */
+export interface SearchBudget {
+	/** The longest sequence of commands from the setup. */
+	readonly depth: number
+	/** How many commands back a command's snapshot may be. */
+	readonly staleness: number
+	/** The most sequences explored; past it the search is cut short (*Not done*). */
+	readonly maxSequences: number
+	/** The most down-sets per history for a stable rule. */
+	readonly downSets: number
+	/** Generated inputs per command when probing footprints. */
+	readonly probes: number
+}
+
+/** The replicas of {@link underMerge}. */
+export interface ReplicasBudget {
+	/** Replicas in a sampled schedule. */
+	readonly count: number
+	/** The longest branch of the two-branch search, in commands. */
+	readonly branch: number
+	/** The most branches the two-branch search explores. */
+	readonly maxBranches: number
+	/** Sampled schedules re-checked after convergence. */
+	readonly schedules: number
+	/** Steps per sampled schedule. */
+	readonly steps: number
+}
+
+/** The seeded walks of {@link rules}, beyond the exhaustive depth. */
+export interface WalksBudget {
+	readonly count: number
+	/** The longest walk, in commands. */
+	readonly length: number
+}
+
+/** The generated histories and arrival orders of {@link orderIndependent}. */
+export interface OrdersBudget {
+	readonly histories: number
+	readonly maxEvents: number
+	/** Every arrival order of a history up to this many events. */
+	readonly exhaustiveUpTo: number
+	/** Arrival orders sampled beyond it. */
+	readonly samples: number
+}
+
+/** The generated histories of {@link stores}. */
+export interface StoreLawsBudget {
+	readonly histories: number
+	readonly maxEvents: number
+}
+
+/** How far every check searches: a name for the replay line, and one group per check. */
+export interface Budget {
+	readonly name: string
+	readonly search: SearchBudget
+	readonly replicas: ReplicasBudget
+	readonly walks: WalksBudget
+	readonly orders: OrdersBudget
+	readonly storeLaws: StoreLawsBudget
+}
+
+export type BudgetName = "small" | "default" | "thorough"
+
+/**
+ * The named budgets. `small` is for a test run on every change (seconds); `default` is what a check runs
+ * without one; `thorough` is at least `default` in every number, for a nightly run.
+ */
+export const budget: { readonly [K in BudgetName]: Budget & { readonly name: K } } = {
+	small: {
+		name: "small",
+		search: { depth: 2, staleness: 1, maxSequences: 1_000, downSets: 10_000, probes: Footprint.DEFAULT_PROBES },
+		replicas: { count: 2, branch: 1, maxBranches: 1_000, schedules: 4, steps: 6 },
+		walks: { count: 8, length: 4 },
+		orders: { histories: 4, maxEvents: 6, exhaustiveUpTo: 6, samples: 20 },
+		storeLaws: { histories: 4, maxEvents: 6 },
+	},
+	default: {
+		name: "default",
+		search: { depth: 3, staleness: 1, maxSequences: 10_000, downSets: 10_000, probes: Footprint.DEFAULT_PROBES },
+		replicas: { count: 3, branch: 1, maxBranches: 10_000, schedules: 20, steps: 10 },
+		walks: { count: 50, length: 8 },
+		orders: { histories: 20, maxEvents: 10, exhaustiveUpTo: 8, samples: 200 },
+		storeLaws: { histories: 10, maxEvents: 8 },
+	},
+	thorough: {
+		name: "thorough",
+		search: { depth: 4, staleness: 2, maxSequences: 100_000, downSets: 100_000, probes: 2 * Footprint.DEFAULT_PROBES },
+		replicas: { count: 4, branch: 2, maxBranches: 100_000, schedules: 100, steps: 20 },
+		walks: { count: 200, length: 12 },
+		orders: { histories: 50, maxEvents: 12, exhaustiveUpTo: 8, samples: 500 },
+		storeLaws: { histories: 30, maxEvents: 10 },
+	},
+}
+
+// ============================================================================
 // Options
 // ============================================================================
 
-/** A store the store laws run on: a name for the report and a layer per registry. */
-export interface Store {
+/**
+ * A store the store laws run on: a store package's `layerTest` (`Memory.layerTest`, `Sqlite.layerTest`,
+ * `Kv.layerTest`, `Postgres.layerTest(options)`), a function from a registry to a layer that builds an empty
+ * store every time it is built. Its `storeName`, if it has one, names it in the report.
+ */
+export type StoreLayer<R = never> = StoreLaws.StoreLayer<R> & { readonly storeName?: string }
+
+/** A store with a name of your choosing for the report. */
+export interface Store<R = never> {
 	readonly name: string
-	readonly layer: StoreLaws.StoreLayer
+	readonly layer: StoreLaws.StoreLayer<R>
 }
 
 /** How one query's order-independence is checked. */
@@ -108,6 +203,7 @@ export interface QueryOptions {
 	readonly footprint?: (event: OrderIndependence.QueryEvent, index: number) => ReadonlyArray<string>
 }
 
+/** The options every check takes (each reads what it needs); {@link model} takes them all. */
 export interface ModelOptions {
 	/** Runs on the empty store before every sequence, on every replica (seed events, say), as {@link actor}. */
 	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
@@ -120,24 +216,14 @@ export interface ModelOptions {
 	readonly actor?: Actor.Value<any>
 	/** Per command name: how its inputs are formed (`Explore.CommandInputs`). */
 	readonly inputs?: Readonly<Record<string, Explore.CommandInputs>>
-	/** The exhaustive search (default depth 3, staleness 1, budget 10 000). */
-	readonly commands?: {
-		readonly depth?: number
-		readonly staleness?: number
-		readonly budget?: number
-		/** The most down-sets per history for a stable rule (default 10 000). */
-		readonly downSets?: number
-		/** Generated inputs per command when probing footprints. */
-		readonly probes?: number
-	}
-	/** Replicas under merge (default 3 replicas, branches of 1 command, 20 schedules, seed 0). */
-	readonly replicas?: {
-		readonly count?: number
-		readonly branch?: number
-		readonly budget?: number
-		readonly schedules?: number
-		readonly steps?: number
-		readonly seed?: number
+	/** How far every check searches: a named budget or one of your own (default {@link budget}`.default`). */
+	readonly budget?: Budget | BudgetName
+	/** The one seed of every sampled part: the walks, the replica schedules, the orders, the store laws' histories (default 1). */
+	readonly seed?: number
+	/** Overrides of the budget's exhaustive search. */
+	readonly search?: Partial<SearchBudget>
+	/** Overrides of the budget's replicas, and how they reach each other. */
+	readonly replicas?: Partial<ReplicasBudget> & {
 		/**
 		 * How the replicas reach each other (`Replicas.ReplicasOptions.transport`):
 		 * `"merge"` (the default) or a transport such as `SyncReplicas.transport()`
@@ -145,20 +231,16 @@ export interface ModelOptions {
 		 */
 		readonly transport?: "merge" | Replicas.Transport
 	}
-	/** Seeded walks beyond the exhaustive depth (default 50 walks of up to 8 commands, seed 1). */
-	readonly walks?: {
-		readonly count?: number
-		readonly length?: number
-		readonly seed?: number
-	}
-	/** Arrival orders for order-independence (`Orders.ChooseOptions`) and the histories they run on (default 20 of up to 10 events). */
-	readonly orders?: Orders.ChooseOptions & { readonly histories?: number; readonly maxEvents?: number }
+	/** Overrides of the budget's walks. */
+	readonly walks?: Partial<WalksBudget>
+	/** Overrides of the budget's histories and orders for order-independence. */
+	readonly orders?: Partial<OrdersBudget>
+	/** Overrides of the budget's store-law histories. */
+	readonly storeLaws?: Partial<StoreLawsBudget>
 	/** Per query name: its parameters and footprint for order-independence. */
 	readonly queries?: Readonly<Record<string, QueryOptions>>
-	/** The stores the store laws run on (default the memory store). */
-	readonly stores?: ReadonlyArray<Store>
-	/** The store laws' histories (default 10 of up to 8 events, seed 0). */
-	readonly storeLaws?: { readonly histories?: number; readonly maxEvents?: number; readonly seed?: number }
+	/** The stores the store laws run on (default `[Memory.layerTest]`). */
+	readonly stores?: ReadonlyArray<StoreLayer | Store>
 	/** What may be left unfinished and still pass: `truncated`, a search the budget cut short. */
 	readonly allow?: { readonly truncated?: boolean }
 	/** The model's rule lock file (`Lock.check`): its path, or its path and the environment to read. */
@@ -172,6 +254,12 @@ export interface ModelOptions {
 		readonly byConstruction?: ReadonlyArray<string>
 		readonly underMerge?: ReadonlyArray<string>
 	}
+}
+
+/** The options of {@link stores}: the budget and seed, and the store-law histories overridden at the top level. */
+export interface StoresOptions extends Partial<StoreLawsBudget> {
+	readonly budget?: Budget | BudgetName
+	readonly seed?: number
 }
 
 // ============================================================================
@@ -192,25 +280,40 @@ export interface Counterexample {
 	readonly mermaid: string
 }
 
-/** What `Verify.model` returns: the report as data, text and summary, and what each law returned. */
-export interface ModelReport {
+/** What every check returns: the report as data, text and summary, and its broken rules' counterexamples. */
+export interface CheckReport {
 	readonly report: Report.Report
 	readonly text: string
 	readonly summary: Report.Summary
-	readonly rules: Rules.RulesReport
-	readonly merge: Replicas.MergeReport | undefined
-	readonly walks: Rules.RulesReport
-	readonly queries: ReadonlyArray<OrderIndependence.QueryLawReport>
 	/** Every broken rule's counterexample, shrunk, with its story, in report order. */
 	readonly counterexamples: ReadonlyArray<Counterexample>
+}
+
+/** What {@link rules} returns: the report, and the rules' results over the search and over the walks. */
+export interface RulesReport extends CheckReport {
+	readonly rules: Rules.RulesReport
+	readonly walks: Rules.RulesReport
+}
+
+/** What {@link underMerge} returns: the report, the replicas' report and the rule lock's check. */
+export interface UnderMergeReport extends CheckReport {
+	readonly merge: Replicas.MergeReport | undefined
 	/** The rule lock's check (with `lock`): the lock now, the lock checked against and its hash, the gate's input. */
 	readonly lock: Lock.Outcome | undefined
 }
 
-/** `Verify.model` found a line that fails: the report says which. */
-export class VerifyFailed extends Data.TaggedError("VerifyFailed")<{
+/** What {@link orderIndependent} returns: the report, and each query checked over generated histories. */
+export interface OrderIndependentReport extends CheckReport {
+	readonly queries: ReadonlyArray<OrderIndependence.QueryLawReport>
+}
+
+/** What {@link model} returns: the report, and what each check returned. */
+export interface ModelReport extends RulesReport, UnderMergeReport, OrderIndependentReport {}
+
+/** A check found a line that fails: the report says which. */
+export class VerifyFailed<R extends CheckReport = CheckReport> extends Data.TaggedError("VerifyFailed")<{
 	readonly model: string
-	readonly report: ModelReport
+	readonly report: R
 }> {
 	override get message(): string {
 		return this.report.text
@@ -221,7 +324,7 @@ export class VerifyFailed extends Data.TaggedError("VerifyFailed")<{
 export const encodeSummary = Schema.encodeSync(Report.Summary)
 
 // ============================================================================
-// Verify.model
+// Helpers
 // ============================================================================
 
 const show = (value: unknown): string => JSON.stringify(value) ?? String(value)
@@ -249,19 +352,19 @@ const counterexamplesOf = (
 	model: Model.Model,
 	report: Rules.RulesReport,
 	section: Counterexample["section"],
-	options: ModelOptionsAs
+	settings: Settings
 ): Effect.Effect<ReadonlyArray<Counterexample>> =>
 	Effect.forEach(
 		report.results.flatMap((result) => (result.verdict._tag === "Broken" ? [{ rule: result.rule, example: result.verdict.counterexample }] : [])),
 		({ rule, example }) =>
 			Effect.gen(function* () {
 				const common = {
-					...(options.setup === undefined ? {} : { setup: options.setup }),
-					...(options.commands?.downSets === undefined ? {} : { downSets: options.commands.downSets }),
+					...(settings.setup === undefined ? {} : { setup: settings.setup }),
+					downSets: settings.search.downSets,
 				}
 				const shrunk = yield* Shrink.counterexample(model, rule, example, {
 					...common,
-					...(options.inputs === undefined ? {} : { inputs: options.inputs }),
+					...(settings.inputs === undefined ? {} : { inputs: settings.inputs }),
 				})
 				const story = yield* Story.fromCounterexample(model, shrunk.counterexample.history, common)
 				return {
@@ -333,92 +436,143 @@ const paramsOf = (
 	}
 }
 
-/** The store laws on one store over generated histories: the first violation, or the tally. */
-const storeLaws = (registry: Model.Model["registry"], store: Store, options: ModelOptions) =>
-	Effect.gen(function* () {
-		const histories = options.storeLaws?.histories ?? 10
-		const seed = options.storeLaws?.seed ?? 0
-		const plans = fc.sample(History.accepted(registry, { maxEvents: options.storeLaws?.maxEvents ?? 8 }).arbitrary, {
-			numRuns: histories,
-			seed,
-		})
-		const tally = StoreLaws.emptyTally()
-		const choose: Orders.ChooseOptions = { exhaustiveUpTo: 6, samples: 20, seed }
-		for (const [h, plan] of plans.entries()) {
-			yield* StoreLaws.idempotence(registry, store.layer, plan)
-			const coverage = yield* StoreLaws.order(registry, store.layer, plan, choose)
-			const tried = yield* StoreLaws.missingParent(registry, store.layer, plan, { seed: seed + h })
-			const filters = yield* StoreLaws.filters(registry, store.layer, plan, "algebra", { seed: seed + h })
-			yield* StoreLaws.filters(registry, store.layer, plan, "agreement", { seed: seed + h })
-			yield* StoreLaws.filters(registry, store.layer, plan, "conformance", { seed: seed + h })
-			yield* StoreLaws.convergence(registry, store.layer, plan, { seed: seed + h })
-			const positions = yield* StoreLaws.positions(registry, store.layer, plan, { seed: seed + h })
-			StoreLaws.record(tally, plan, coverage, tried, { filters, converged: true, positions })
-		}
-		return { tally, choose }
-	})
+// ============================================================================
+// Settings: the options with the budget, its overrides and the seed resolved
+// ============================================================================
 
-/**
- * Verifies `model`: the rules on one store, the queries' order-independence,
- * the store laws, the rules under merge and the walks (see the module
- * comment). Succeeds with the report when every line passes; fails with
- * {@link VerifyFailed}, carrying the same report, otherwise.
- */
-export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Effect<ModelReport, VerifyFailed> =>
-	Effect.flatMap(Effect.serviceOption(Actor.Any), (provided) => {
-		const { actor, setup, probeSetup, ...rest } = options
-		const asActor = Actor.provide(actor ?? Option.getOrElse(provided, () => Actor.system("causalog/verify")))
-		return modelAs(model, {
-			...rest,
-			...(setup === undefined ? {} : { setup: asActor(setup) }),
-			...(probeSetup === undefined ? {} : { probeSetup: asActor(probeSetup) }),
-		}).pipe(asActor)
-	})
-
-type ModelOptionsAs = Omit<ModelOptions, "setup" | "probeSetup" | "actor"> & {
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
-	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore>
+interface Settings {
+	readonly budgetName: string
+	readonly seed: number
+	/** The budget groups an option overrode, for the replay line. */
+	readonly overridden: ReadonlyArray<string>
+	readonly search: SearchBudget
+	readonly replicas: ReplicasBudget
+	readonly walks: WalksBudget
+	readonly orders: OrdersBudget
+	readonly storeLaws: StoreLawsBudget
+	readonly transport: "merge" | Replicas.Transport | undefined
+	readonly setup: Effect.Effect<unknown, unknown, EventStore> | undefined
+	readonly probeSetup: Effect.Effect<unknown, unknown, EventStore> | undefined
+	readonly inputs: ModelOptions["inputs"]
+	readonly queries: ModelOptions["queries"]
+	readonly allowTruncated: boolean
+	readonly lock: ModelOptions["lock"]
+	readonly require: ModelOptions["require"]
 }
 
-const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<ModelReport, VerifyFailed> =>
-	Effect.gen(function* () {
-		const depth = options.commands?.depth ?? 3
-		const staleness = options.commands?.staleness ?? 1
-		const allowTruncated = options.allow?.truncated === true
-		const common = {
-			...(options.setup === undefined ? {} : { setup: options.setup }),
-			...(options.inputs === undefined ? {} : { inputs: options.inputs }),
+/** `base`, with each of its keys that `override` sets (other keys of `override`, such as a seed, are ignored). */
+const overlay = <A extends object>(base: A, override: object | undefined): { readonly value: A; readonly changed: boolean } => {
+	let changed = false
+	const value = { ...base } as Record<string, unknown>
+	if (override !== undefined)
+		for (const key of Object.keys(base)) {
+			const given = (override as Record<string, unknown>)[key]
+			if (given !== undefined) {
+				value[key] = given
+				changed = true
+			}
 		}
-		const ruleModel: Rules.RuleModel = { registry: model.registry, commands: model.commands, rules: model.rules }
-		const sections: Record<Report.SectionName, Array<Report.Line>> = {
-			"By construction": [],
-			Checked: [],
-			"Under merge": [],
-			Reached: [],
-			Sampled: [],
-			"Left out": [],
-			Assumed: [],
-			"Not done": [],
-		}
-		const scopes: Partial<Record<Report.SectionName, string>> = {}
-		let truncated = false
+	return { value: value as A, changed }
+}
 
-		// 1. Rules on one store.
+const budgetOf = (given: Budget | BudgetName | undefined): Budget =>
+	given === undefined ? budget.default : typeof given === "string" ? budget[given] : given
+
+const settingsOf = (
+	options: ModelOptions,
+	setups: Pick<Settings, "setup" | "probeSetup">,
+	storeLawsOverride: object | undefined = options.storeLaws
+): Settings => {
+	const base = budgetOf(options.budget)
+	const search = overlay(base.search, options.search)
+	const replicas = overlay(base.replicas, options.replicas)
+	const walks = overlay(base.walks, options.walks)
+	const orders = overlay(base.orders, options.orders)
+	const storeLaws = overlay(base.storeLaws, storeLawsOverride)
+	const groups = { search, replicas, walks, orders, storeLaws }
+	return {
+		budgetName: base.name,
+		seed: options.seed ?? 1,
+		overridden: Object.entries(groups).flatMap(([name, group]) => (group.changed ? [name] : [])),
+		search: search.value,
+		replicas: replicas.value,
+		walks: walks.value,
+		orders: orders.value,
+		storeLaws: storeLaws.value,
+		transport: options.replicas?.transport,
+		...setups,
+		inputs: options.inputs,
+		queries: options.queries,
+		allowTruncated: options.allow?.truncated === true,
+		lock: options.lock,
+		require: options.require,
+	}
+}
+
+/** Runs `run` with the options' setups bound to the actor, and the actor provided. */
+const asActor = <A, E, R>(
+	options: ModelOptions,
+	run: (setups: Pick<Settings, "setup" | "probeSetup">) => Effect.Effect<A, E, R>
+): Effect.Effect<A, E, Exclude<R, Actor.Identifier>> =>
+	Effect.flatMap(Effect.serviceOption(Actor.Any), (provided) => {
+		const provide = Actor.provide(options.actor ?? Option.getOrElse(provided, () => Actor.system("causalog/verify")))
+		return run({
+			setup: options.setup === undefined ? undefined : provide(options.setup),
+			probeSetup: options.probeSetup === undefined ? undefined : provide(options.probeSetup),
+		}).pipe(provide)
+	}) as never
+
+// ============================================================================
+// The checks' parts of the report
+// ============================================================================
+
+type Sections = Record<Report.SectionName, Array<Report.Line>>
+
+const emptySections = (): Sections => ({
+	"By construction": [],
+	Checked: [],
+	"Under merge": [],
+	Reached: [],
+	Sampled: [],
+	"Left out": [],
+	Assumed: [],
+	"Not done": [],
+})
+
+/** What one check adds to the report. */
+interface Part {
+	readonly sections: Sections
+	readonly scopes: Partial<Record<Report.SectionName, string>>
+	readonly coverage: Partial<Report.Coverage>
+	readonly counterexamples: ReadonlyArray<Counterexample>
+}
+
+const rulesPart = (model: Model.Model, settings: Settings) =>
+	Effect.gen(function* () {
+		const { depth, staleness } = settings.search
+		const setup = settings.setup === undefined ? {} : { setup: settings.setup }
+		const common = { ...setup, ...(settings.inputs === undefined ? {} : { inputs: settings.inputs }) }
+		const probeSetup = settings.probeSetup === undefined ? {} : { probeSetup: settings.probeSetup }
+		const ruleModel: Rules.RuleModel = { registry: model.registry, commands: model.commands, rules: model.rules }
+		const sections = emptySections()
+		const scopes: Partial<Record<Report.SectionName, string>> = {}
+
+		// The rules over every explored history.
 		const rules = yield* Rules.evaluate(ruleModel, {
 			...common,
 			depth,
 			staleness,
-			...(options.commands?.budget === undefined ? {} : { budget: options.commands.budget }),
-			...(options.commands?.downSets === undefined ? {} : { downSets: options.commands.downSets }),
-			...(options.commands?.probes === undefined ? {} : { probes: options.commands.probes }),
-			...(options.probeSetup === undefined ? {} : { probeSetup: options.probeSetup }),
+			budget: settings.search.maxSequences,
+			downSets: settings.search.downSets,
+			probes: settings.search.probes,
+			...probeSetup,
 			lint: "warn",
 		})
 		const exploration = rules.exploration
 		scopes.Checked =
 			`every history of up to ${plural(depth, "command")} from the setup, each snapshot up to ${plural(staleness, "command")} stale ` +
 			`(${plural(exploration.sequences.length, "sequence")}, ${plural(exploration.states, "distinct state")})`
-		const checkedExamples = yield* counterexamplesOf(model, rules, "Checked", options)
+		const checkedExamples = yield* counterexamplesOf(model, rules, "Checked", settings)
 		sections.Checked.push(...ruleLines(rules, "on one store", checkedExamples))
 		for (const finding of rules.lint) {
 			if (finding.probed)
@@ -433,13 +587,12 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 				)
 		}
 		if (exploration.truncated) {
-			truncated = true
 			sections["Not done"].push(
 				Report.line(
-					allowTruncated ? "⚠" : "✗",
+					settings.allowTruncated ? "⚠" : "✗",
 					"exhaustive search",
-					`stopped at the budget after ${plural(exploration.sequences.length, "sequence")}${allowTruncated ? " (allowed: truncated)" : ""}`,
-					{ fails: !allowTruncated }
+					`stopped at the budget after ${plural(exploration.sequences.length, "sequence")}${settings.allowTruncated ? " (allowed: truncated)" : ""}`,
+					{ fails: !settings.allowTruncated }
 				)
 			)
 		}
@@ -475,16 +628,65 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 			)
 		}
 
-		// 2. Order-independence of the queries.
-		const queryReports: Array<OrderIndependence.QueryLawReport> = []
+		// The walks.
+		const { count, length } = settings.walks
+		const walked = yield* Explore.walk(model, {
+			...common,
+			seed: settings.seed,
+			walks: count,
+			depth: length,
+			staleness,
+			commands: Object.keys(model.commands).filter((name) => !rules.skipped.includes(name)),
+		})
+		const walks = yield* Rules.evaluate(ruleModel, {
+			...common,
+			exploration: walked,
+			downSets: settings.search.downSets,
+			probes: settings.search.probes,
+			...probeSetup,
+			lint: "warn",
+		})
+		scopes.Sampled =
+			`${plural(count, "walk")} of up to ${plural(length, "command")}, each snapshot up to ` +
+			`${plural(staleness, "command")} stale (seed ${settings.seed}; ${plural(walked.sequences.length, "sequence")})`
+		const sampledExamples = yield* counterexamplesOf(model, walks, "Sampled", settings)
+		sections.Sampled.push(...ruleLines(walks, "in every walk", sampledExamples))
+
+		sections.Assumed.push(
+			Report.line("-", "payload values are sampled from their schemas, not solved for: a boundary no sample hits is not tried"),
+			Report.line("-", "an event-id input ranges over the ids its snapshot holds; other fields over the given values and seeds"),
+			Report.line("-", "a command's time is fixed per command; clock skew between replicas is not explored"),
+			Report.line("-", "skipping and the unpinned-filter lint read tag-level footprints, probed over the setup")
+		)
+
+		const part: Part = {
+			sections,
+			scopes,
+			coverage: {
+				sequences: exploration.sequences.length,
+				states: exploration.states,
+				truncated: exploration.truncated,
+				walked: walked.sequences.length,
+			},
+			counterexamples: [...checkedExamples, ...sampledExamples],
+		}
+		return { part, rules, walks }
+	})
+
+const ordersPart = (model: Model.Model, settings: Settings) =>
+	Effect.gen(function* () {
+		const sections = emptySections()
+		const queries: Array<OrderIndependence.QueryLawReport> = []
 		const readByRule = new Set(model.rules.map((rule) => rule.over.name))
+		const { histories, maxEvents, exhaustiveUpTo, samples } = settings.orders
 		let orderChecks = 0
+		let truncated = false
 		for (const query of queriesOf(model)) {
 			const kind = query.fold.kind as FoldKind
 			if (OrderIndependence.byConstruction.has(kind)) {
 				sections["By construction"].push(Report.line("✓", query.name, `order-independent: a ${kind} fold`))
 			} else {
-				const given = options.queries?.[query.name]
+				const given = settings.queries?.[query.name]
 				const params = paramsOf(query, model.rules, given)
 				if (params === undefined) {
 					sections["Not done"].push(
@@ -495,55 +697,44 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 						OrderIndependence.orderIndependent(query as never, {
 							registry: model.registry,
 							params: params.params as never,
-							histories: options.orders?.histories ?? 20,
-							history: { maxEvents: options.orders?.maxEvents ?? 10 },
-							...(options.orders?.exhaustiveUpTo === undefined ? {} : { exhaustiveUpTo: options.orders.exhaustiveUpTo }),
-							...(options.orders?.samples === undefined ? {} : { samples: options.orders.samples }),
-							...(options.orders?.seed === undefined ? {} : { seed: options.orders.seed }),
+							histories,
+							history: { maxEvents },
+							exhaustiveUpTo,
+							samples,
+							seed: settings.seed,
 							...(given?.footprint === undefined ? {} : { footprint: given.footprint as never }),
 						})
 					)
 					if (outcome._tag === "Failure")
-						sections.Checked.push(
-							Report.line("✗", query.name, "order-dependent", { more: outcome.failure.message.split("\n") })
-						)
+						sections.Checked.push(Report.line("✗", query.name, "order-dependent", { more: outcome.failure.message.split("\n") }))
 					else {
 						const report = outcome.success
-						queryReports.push(report)
+						queries.push(report)
 						orderChecks += report.checks.length
 						const cut = report.checks.filter((stats) => stats.truncated).length
 						sections.Checked.push(
-							Report.line(
-								"✓",
-								query.name,
-								`order-independent at ${params.from}: ${OrderIndependence.summarise(report.checks)}`
-							)
+							Report.line("✓", query.name, `order-independent at ${params.from}: ${OrderIndependence.summarise(report.checks)}`)
 						)
 						if (cut > 0) {
 							truncated = true
 							sections["Not done"].push(
 								Report.line(
-									allowTruncated ? "⚠" : "✗",
+									settings.allowTruncated ? "⚠" : "✗",
 									`query ${query.name}`,
-									`order-independence: ${plural(cut, "check")} cut short at maxRuns${allowTruncated ? " (allowed: truncated)" : ""}`,
-									{ fails: !allowTruncated }
+									`order-independence: ${plural(cut, "check")} cut short at maxRuns${settings.allowTruncated ? " (allowed: truncated)" : ""}`,
+									{ fails: !settings.allowTruncated }
 								)
 							)
 						}
 						if (given?.footprint !== undefined)
-							sections.Assumed.push(
-								Report.line("-", `${query.name}'s footprint`, "events with disjoint footprints reorder freely in its fold")
-							)
+							sections.Assumed.push(Report.line("-", `${query.name}'s footprint`, "events with disjoint footprints reorder freely in its fold"))
 					}
 				}
 			}
 			if (!readByRule.has(query.name))
 				sections["Left out"].push(Report.line("-", `query ${query.name}`, "no rule reads it (its order-independence is checked)"))
 		}
-		sections["By construction"].push(
-			Report.line("✓", "event sets converge", "ids are content hashes; append is idempotent (checked on each store below)")
-		)
-		for (const name of options.require?.byConstruction ?? []) {
+		for (const name of settings.require?.byConstruction ?? []) {
 			const query = queriesOf(model).find((q) => q.name === name)
 			if (query === undefined) sections["By construction"].push(Report.line("✗", name, "required by construction: no such query in the model"))
 			else if (!OrderIndependence.byConstruction.has(query.fold.kind as FoldKind))
@@ -551,54 +742,96 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 					Report.line("✗", name, `required by construction: a ${query.fold.kind} fold is only checked, not order-independent by construction`)
 				)
 		}
+		const part: Part = { sections, scopes: {}, coverage: { orderChecks, truncated }, counterexamples: [] }
+		return { part, queries }
+	})
 
-		// 3. The store laws on each store.
-		const stores = options.stores ?? [{ name: "memory", layer: Memory.layer }]
+const storeNameOf = (store: StoreLayer<any> | Store<any>, index: number): string =>
+	typeof store === "function" ? (store.storeName ?? `store ${index + 1}`) : store.name
+
+const layerOf = <R>(store: StoreLayer<R> | Store<R>): StoreLaws.StoreLayer<R> => (typeof store === "function" ? store : store.layer)
+
+/** The store laws on one store over generated histories: the first violation, or the tally. */
+const storeLaws = <R>(registry: Model.Model["registry"], layer: StoreLaws.StoreLayer<R>, settings: Settings) =>
+	Effect.gen(function* () {
+		const seed = settings.seed
+		const plans = fc.sample(History.accepted(registry, { maxEvents: settings.storeLaws.maxEvents }).arbitrary, {
+			numRuns: settings.storeLaws.histories,
+			seed,
+		})
+		const tally = StoreLaws.emptyTally()
+		const choose: Orders.ChooseOptions = { exhaustiveUpTo: 6, samples: 20, seed }
+		for (const [h, plan] of plans.entries()) {
+			yield* StoreLaws.idempotence(registry, layer, plan)
+			const coverage = yield* StoreLaws.order(registry, layer, plan, choose)
+			const tried = yield* StoreLaws.missingParent(registry, layer, plan, { seed: seed + h })
+			const filters = yield* StoreLaws.filters(registry, layer, plan, "algebra", { seed: seed + h })
+			yield* StoreLaws.filters(registry, layer, plan, "agreement", { seed: seed + h })
+			yield* StoreLaws.filters(registry, layer, plan, "conformance", { seed: seed + h })
+			yield* StoreLaws.convergence(registry, layer, plan, { seed: seed + h })
+			const positions = yield* StoreLaws.positions(registry, layer, plan, { seed: seed + h })
+			StoreLaws.record(tally, plan, coverage, tried, { filters, converged: true, positions })
+		}
+		return { tally, choose }
+	})
+
+const storesPart = <R>(model: Model.Model, stores: ReadonlyArray<StoreLayer<R> | Store<R>>, settings: Settings) =>
+	Effect.gen(function* () {
+		const sections = emptySections()
 		let storeHistories = 0
-		for (const store of stores) {
-			const outcome = yield* Effect.result(storeLaws(model.registry, store, options))
+		for (const [i, store] of stores.entries()) {
+			const name = storeNameOf(store, i)
+			const outcome = yield* Effect.result(storeLaws(model.registry, layerOf(store), settings))
 			if (outcome._tag === "Failure") {
 				const violation = outcome.failure
-				sections.Checked.push(
-					Report.line("✗", store.name, `store law ${violation.law} violated`, { more: violation.message.split("\n") })
-				)
+				sections.Checked.push(Report.line("✗", name, `store law ${violation.law} violated`, { more: violation.message.split("\n") }))
 			} else {
 				const { tally, choose } = outcome.success
 				storeHistories += tally.histories
-				const lines = StoreLaws.describeTally(store.name, tally, choose).split("\n")
+				const lines = StoreLaws.describeTally(name, tally, choose).split("\n")
 				sections.Checked.push(
 					Report.line(
 						"✓",
-						store.name,
+						name,
 						`idempotence, order, missing parent, filters, convergence, positions on ${plural(tally.histories, "generated history", "generated histories")} (${plural(tally.events, "event")})`,
 						{ more: lines.slice(1).map((l) => l.trim()) }
 					)
 				)
 			}
 		}
+		sections["By construction"].push(
+			Report.line("✓", "event sets converge", "ids are content hashes; append is idempotent (checked on each store below)")
+		)
 		sections["Left out"].push(Report.line("-", "registry evolution", "needs two registry revisions (StoreLaws.evolution)"))
+		sections.Assumed.push(Report.line("-", "the store laws run on generated histories of the registry, not only those the commands reach"))
+		const part: Part = { sections, scopes: {}, coverage: { storeHistories }, counterexamples: [] }
+		return { part, names: stores.map(storeNameOf) }
+	})
 
-		// 4. Under merge.
+const mergePart = (model: Model.Model, settings: Settings) =>
+	Effect.gen(function* () {
+		const sections = emptySections()
+		const scopes: Partial<Record<Report.SectionName, string>> = {}
+		const ruleModel: Rules.RuleModel = { registry: model.registry, commands: model.commands, rules: model.rules }
 		let merge: Replicas.MergeReport | undefined
 		if (model.rules.some((rule) => rule.kind !== "sometimes")) {
-			const replicas = options.replicas ?? {}
+			const replicas = settings.replicas
 			const outcome = yield* Effect.result(
 				Replicas.classify(ruleModel, {
-					...common,
-					replicas: replicas.count ?? 3,
-					...(replicas.branch === undefined ? {} : { branch: replicas.branch }),
-					...(replicas.budget === undefined ? {} : { budget: replicas.budget }),
-					...(replicas.schedules === undefined ? {} : { schedules: replicas.schedules }),
-					...(replicas.steps === undefined ? {} : { steps: replicas.steps }),
-					...(replicas.seed === undefined ? {} : { seed: replicas.seed }),
-					...(replicas.transport === undefined ? {} : { transport: replicas.transport }),
-					...(options.commands?.downSets === undefined ? {} : { downSets: options.commands.downSets }),
+					...(settings.setup === undefined ? {} : { setup: settings.setup }),
+					...(settings.inputs === undefined ? {} : { inputs: settings.inputs }),
+					replicas: replicas.count,
+					branch: replicas.branch,
+					budget: replicas.maxBranches,
+					schedules: replicas.schedules,
+					steps: replicas.steps,
+					seed: settings.seed,
+					...(settings.transport === undefined ? {} : { transport: settings.transport }),
+					downSets: settings.search.downSets,
 				})
 			)
 			if (outcome._tag === "Failure")
-				sections["Under merge"].push(
-					Report.line("✗", "replicas", "did not converge", { more: outcome.failure.message.split("\n") })
-				)
+				sections["Under merge"].push(Report.line("✗", "replicas", "did not converge", { more: outcome.failure.message.split("\n") }))
 			else {
 				merge = outcome.success
 				const [header, ...rest] = merge.text.split("\n")
@@ -613,18 +846,16 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 					const declared = result.declared === undefined ? "" : ` (underMerge: ${result.declared})`
 					const holds = result.classification === "holds"
 					sections["Under merge"].push(
-						Report.line(
-							holds ? "✓" : "✗",
-							result.rule,
-							`${result.kind}${declared}: ${holds ? "holds under merge" : "needs coordination"}`,
-							{ fails: result.contradiction !== undefined, more: groups[i] ?? [] }
-						)
+						Report.line(holds ? "✓" : "✗", result.rule, `${result.kind}${declared}: ${holds ? "holds under merge" : "needs coordination"}`, {
+							fails: result.contradiction !== undefined,
+							more: groups[i] ?? [],
+						})
 					)
 				}
 			}
 		}
 
-		for (const name of options.require?.underMerge ?? []) {
+		for (const name of settings.require?.underMerge ?? []) {
 			const rule = model.rules.find((r) => r.name === name)
 			const result = merge?.results.find((r) => r.rule === name)
 			if (rule === undefined) sections["Under merge"].push(Report.line("✗", name, "required under merge: no such rule in the model"))
@@ -636,78 +867,175 @@ const modelAs = (model: Model.Model, options: ModelOptionsAs): Effect.Effect<Mod
 				sections["Under merge"].push(Report.line("✗", name, "required under merge, but needs coordination"))
 		}
 
-		// The rule lock.
+		// The rule lock: it records each rule's merge class, so it is checked after the run under merge.
 		let lock: Lock.Outcome | undefined
-		if (options.lock !== undefined) {
-			lock = yield* Lock.check(model, merge, typeof options.lock === "string" ? { path: options.lock } : options.lock)
+		if (settings.lock !== undefined) {
+			lock = yield* Lock.check(model, merge, typeof settings.lock === "string" ? { path: settings.lock } : settings.lock)
 			sections.Checked.push(...lock.lines)
 		}
 
-		// 5. Walks.
-		const walkOptions = options.walks ?? {}
-		const walked = yield* Explore.walk(model, {
-			...common,
-			seed: walkOptions.seed ?? 1,
-			walks: walkOptions.count ?? 50,
-			depth: walkOptions.length ?? 8,
-			staleness,
-			commands: Object.keys(model.commands).filter((name) => !rules.skipped.includes(name)),
-		})
-		const walks = yield* Rules.evaluate(ruleModel, {
-			...common,
-			exploration: walked,
-			...(options.commands?.downSets === undefined ? {} : { downSets: options.commands.downSets }),
-			...(options.probeSetup === undefined ? {} : { probeSetup: options.probeSetup }),
-			lint: "warn",
-		})
-		scopes.Sampled =
-			`${plural(walkOptions.count ?? 50, "walk")} of up to ${plural(walkOptions.length ?? 8, "command")}, each snapshot up to ` +
-			`${plural(staleness, "command")} stale (seed ${walkOptions.seed ?? 1}; ${plural(walked.sequences.length, "sequence")})`
-		const sampledExamples = yield* counterexamplesOf(model, walks, "Sampled", options)
-		sections.Sampled.push(...ruleLines(walks, "in every walk", sampledExamples))
+		const part: Part = {
+			sections,
+			scopes,
+			coverage: { mergedPairs: merge?.pairs ?? 0, schedules: merge?.schedules ?? 0 },
+			counterexamples: [],
+		}
+		return { part, merge, lock }
+	})
 
-		// What the run takes for granted.
-		sections.Assumed.unshift(
-			Report.line("-", "payload values are sampled from their schemas, not solved for: a boundary no sample hits is not tried"),
-			Report.line("-", "an event-id input ranges over the ids its snapshot holds; other fields over the given values and seeds"),
-			Report.line("-", "a command's time is fixed per command; clock skew between replicas is not explored"),
-			Report.line("-", "skipping and the unpinned-filter lint read tag-level footprints, probed over the setup"),
-			Report.line("-", "the store laws run on generated histories of the registry, not only those the commands reach")
-		)
+// ============================================================================
+// The report of one or more parts
+// ============================================================================
 
-		const ordered = Report.SECTIONS.map(
-			(name): Report.Section => ({ name, scope: scopes[name], lines: sections[name] })
+const lineKey = (line: Report.Line): string => JSON.stringify([line.mark, line.subject, line.detail, line.fails, line.more])
+
+/** The model's `Model.make` warnings, one line each, in `Model.make`'s order. */
+const warningLines = (model: Model.Model): ReadonlyArray<string> =>
+	model.warnings.map((warning) => `⚠ ${warning.query}: ${warning._tag}: ${warning.message.replaceAll("\n", " ")}`)
+
+/** The parts' sections merged (a line two parts share is printed once), the report rendered, and the run failed when a line fails. */
+const finish = <A extends CheckReport>(
+	model: Model.Model,
+	check: string | undefined,
+	parts: ReadonlyArray<Part>,
+	settings: Settings,
+	storeNames: ReadonlyArray<string> | undefined,
+	extra: Omit<A, keyof CheckReport>
+): Effect.Effect<A, VerifyFailed<A>> => {
+	const sections = Report.SECTIONS.map((name): Report.Section => {
+		const seen = new Set<string>()
+		const lines = parts.flatMap((part) => part.sections[name]).filter((line) => {
+			const key = lineKey(line)
+			if (seen.has(key)) return false
+			seen.add(key)
+			return true
+		})
+		const scope = parts.map((part) => part.scopes[name]).find((s) => s !== undefined)
+		return { name, scope, lines }
+	})
+	const sum = (key: Exclude<keyof Report.Coverage, "truncated">): number =>
+		parts.reduce((total, part) => total + (part.coverage[key] ?? 0), 0)
+	const coverage: Report.Coverage = {
+		sequences: sum("sequences"),
+		states: sum("states"),
+		truncated: parts.some((part) => part.coverage.truncated === true),
+		walked: sum("walked"),
+		mergedPairs: sum("mergedPairs"),
+		schedules: sum("schedules"),
+		orderChecks: sum("orderChecks"),
+		storeHistories: sum("storeHistories"),
+	}
+	const passed = sections.every((section) => section.lines.every((l) => !l.fails))
+	const overridden = settings.overridden.length === 0 ? "" : `, with ${settings.overridden.join(", ")} overridden`
+	const report: Report.Report = {
+		model: model.name,
+		warnings: warningLines(model),
+		header:
+			`${model.name}: ${plural(Object.keys(model.commands).length, "command")}, ` +
+			`${plural(model.queries.length, "query", "queries")}, ${plural(model.rules.length, "rule")}` +
+			(storeNames === undefined ? "" : `; stores ${storeNames.join(", ")}`) +
+			(check === undefined ? "" : ` (Verify.${check})`),
+		sections,
+		coverage,
+		passed,
+		replay: passed ? undefined : `replay: seed ${settings.seed}, budget ${settings.budgetName}${overridden}`,
+	}
+	const result = {
+		...extra,
+		report,
+		text: Report.render(report),
+		summary: Report.summarise(report),
+		counterexamples: parts.flatMap((part) => part.counterexamples),
+	} as unknown as A
+	return passed ? Effect.succeed(result) : Effect.fail(new VerifyFailed<A>({ model: model.name, report: result }))
+}
+
+const defaultStores: ReadonlyArray<StoreLayer> = [Memory.layerTest]
+
+// ============================================================================
+// The checks
+// ============================================================================
+
+/**
+ * The rules on one store, then the seeded walks: *Checked* (always and stable rules, the unpinned-filter
+ * lint), *Reached* (sometimes rules, each command's declared outcomes), *Sampled* (the walks).
+ */
+export const rules = (model: Model.Model, options: ModelOptions = {}): Effect.Effect<RulesReport, VerifyFailed<RulesReport>> =>
+	asActor(options, (setups) =>
+		Effect.gen(function* () {
+			const settings = settingsOf(options, setups)
+			const { part, rules, walks } = yield* rulesPart(model, settings)
+			return yield* finish<RulesReport>(model, "rules", [part], settings, undefined, { rules, walks })
+		})
+	).pipe(Effect.withSpan("Verify.rules", { attributes: { "model.name": model.name } }))
+
+/** Each always and stable rule after replicas merge (*Under merge*), and the rule lock (with `lock`). */
+export const underMerge = (
+	model: Model.Model,
+	options: ModelOptions = {}
+): Effect.Effect<UnderMergeReport, VerifyFailed<UnderMergeReport>> =>
+	asActor(options, (setups) =>
+		Effect.gen(function* () {
+			const settings = settingsOf(options, setups)
+			const { part, merge, lock } = yield* mergePart(model, settings)
+			return yield* finish<UnderMergeReport>(model, "underMerge", [part], settings, undefined, { merge, lock })
+		})
+	).pipe(Effect.withSpan("Verify.underMerge", { attributes: { "model.name": model.name } }))
+
+/**
+ * The order-independence of every query of the model and every rule's query: *By construction* for an
+ * `exists`, `count` or `list` fold, *Checked* over generated histories for any other.
+ */
+export const orderIndependent = (
+	model: Model.Model,
+	options: ModelOptions = {}
+): Effect.Effect<OrderIndependentReport, VerifyFailed<OrderIndependentReport>> =>
+	Effect.gen(function* () {
+		const settings = settingsOf(options, { setup: undefined, probeSetup: undefined })
+		const { part, queries } = yield* ordersPart(model, settings)
+		return yield* finish<OrderIndependentReport>(model, "orderIndependent", [part], settings, undefined, { queries })
+	}).pipe(Effect.withSpan("Verify.orderIndependent", { attributes: { "model.name": model.name } }))
+
+/**
+ * The store laws on each of `stores` (a store package's `layerTest`, or `{ name, layer }`), over generated
+ * histories of the model's registry: one *Checked* line per store. `options` takes the budget and seed, and
+ * the store-law histories at its top level (`{ histories: 4, maxEvents: 6 }`).
+ */
+export const stores = <R = never>(
+	model: Model.Model,
+	stores: ReadonlyArray<StoreLayer<R> | Store<R>>,
+	options: StoresOptions = {}
+): Effect.Effect<CheckReport, VerifyFailed, R> =>
+	Effect.gen(function* () {
+		const { histories, maxEvents } = options
+		const settings = settingsOf(
+			{ ...(options.budget === undefined ? {} : { budget: options.budget }), ...(options.seed === undefined ? {} : { seed: options.seed }) },
+			{ setup: undefined, probeSetup: undefined },
+			{ histories, maxEvents }
 		)
-		const coverage: Report.Coverage = {
-			sequences: exploration.sequences.length,
-			states: exploration.states,
-			truncated,
-			walked: walked.sequences.length,
-			mergedPairs: merge?.pairs ?? 0,
-			schedules: merge?.schedules ?? 0,
-			orderChecks,
-			storeHistories,
-		}
-		const report: Report.Report = {
-			model: model.name,
-			header:
-				`${model.name}: ${plural(Object.keys(model.commands).length, "command")}, ` +
-				`${plural(model.queries.length, "query", "queries")}, ${plural(model.rules.length, "rule")}; ` +
-				`stores ${stores.map((store) => store.name).join(", ")}`,
-			sections: ordered,
-			coverage,
-			passed: ordered.every((section) => section.lines.every((l) => !l.fails)),
-		}
-		const result: ModelReport = {
-			report,
-			text: Report.render(report),
-			summary: Report.summarise(report),
-			rules,
-			merge,
-			walks,
-			queries: queryReports,
-			counterexamples: [...checkedExamples, ...sampledExamples],
-			lock,
-		}
-		return report.passed ? result : yield* new VerifyFailed({ model: model.name, report: result })
-	}).pipe(Effect.withSpan("Verify.model", { attributes: { "model.name": model.name } }))
+		const { part, names } = yield* storesPart(model, stores, settings)
+		return yield* finish<CheckReport>(model, "stores", [part], settings, names, {})
+	}).pipe(Effect.withSpan("Verify.stores", { attributes: { "model.name": model.name } }))
+
+/**
+ * Verifies `model`: the sum of {@link rules}, {@link orderIndependent}, {@link stores} (on `options.stores`,
+ * the memory store by default) and {@link underMerge}, in one report. Succeeds with the report when every
+ * line passes; fails with {@link VerifyFailed}, carrying the same report, otherwise.
+ */
+export const model = (model: Model.Model, options: ModelOptions = {}): Effect.Effect<ModelReport, VerifyFailed<ModelReport>> =>
+	asActor(options, (setups) =>
+		Effect.gen(function* () {
+			const settings = settingsOf(options, setups)
+			const ruled = yield* rulesPart(model, settings)
+			const ordered = yield* ordersPart(model, settings)
+			const stored = yield* storesPart(model, options.stores ?? defaultStores, settings)
+			const merged = yield* mergePart(model, settings)
+			return yield* finish<ModelReport>(model, undefined, [ruled.part, ordered.part, stored.part, merged.part], settings, stored.names, {
+				rules: ruled.rules,
+				walks: ruled.walks,
+				queries: ordered.queries,
+				merge: merged.merge,
+				lock: merged.lock,
+			})
+		})
+	).pipe(Effect.withSpan("Verify.model", { attributes: { "model.name": model.name } }))

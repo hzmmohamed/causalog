@@ -91,3 +91,26 @@ export const writerLayer = (
 		EventStoreWriter,
 		writerOf
 	)
+
+/**
+ * The Postgres store for tests, on the table `options.tableName`: a function from a registry to a layer that
+ * builds the store and then **deletes every row of that table**, so each build starts empty. Use a table of
+ * its own for it. `Verify.stores` and `Verify.model`'s `stores` take it
+ * (`stores: [Postgres.layerTest({ tableName: "verify_events" })]`), and its `storeName` names it in their
+ * report. Needs a `PgClient`.
+ */
+export const layerTest = (
+	options: PostgresStoreOptions & { readonly tableName: string }
+): ((registry: SealedEventRegistry) => Layer.Layer<Store.Hub, LayerError, PgClient.PgClient>) & { readonly storeName: string } =>
+	Object.assign(
+		(registry: SealedEventRegistry) =>
+			layer(registry, options).pipe(
+				Layer.tap(() =>
+					Effect.gen(function* () {
+						const sql = yield* PgClient.PgClient
+						yield* sql`DELETE FROM ${sql(options.tableName)}`
+					}).pipe(Effect.orDie)
+				)
+			),
+		{ storeName: `Postgres (${options.tableName})` }
+	)

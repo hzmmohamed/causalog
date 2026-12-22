@@ -583,11 +583,10 @@ describe("#241: the traces-to-any leaf on the key-value store", () => {
 const runStores = (effect: Effect.Effect<{ readonly summary: Report.Summary }, unknown>) => effect
 
 describe("Verify.stores (#372)", () => {
-	it.effect.fails(
+	it.effect(
 		"#372: KV: Verify.stores runs the store laws on Kv.layerTest",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #372: not built yet
 				const passed = yield* runStores(Verify.stores(Library, [Kv.layerTest], { histories: 4, maxEvents: 6 }))
 				expect(passed.summary.passed).toBe(true)
 				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)
