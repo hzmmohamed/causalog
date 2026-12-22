@@ -279,9 +279,11 @@ export const device = <E = never, R = never>(
 
 			/**
 			 * Pulls each selection in turn while the window is open. A selection
-			 * still running when the window closes is stopped there, between
-			 * two of its calls: what it moved is kept (its cursor advances page
-			 * by page), and the next drain resumes it.
+			 * still running when the window closes is interrupted there, which
+			 * may be in the middle of a call or of a page. Nothing is lost or
+			 * duplicated: the cursor moves only after a page's events are
+			 * stored, so the next drain resumes from there, and an event it
+			 * fetches again is already local.
 			 */
 			const pullAll = (deadline: number) =>
 				Effect.gen(function* () {
@@ -375,8 +377,10 @@ export const device = <E = never, R = never>(
  * Pushes what the device holds, then pulls each of its selections, within
  * `within`. The push checks the window before each cycle, so it overruns it
  * by at most one cycle (one submit, sent in as many calls as the hub's byte
- * cap needs); a selection is stopped when the window closes, between two of
- * its calls, and the next drain resumes it. A window of 0 does nothing.
+ * cap needs); a selection still running when the window closes is
+ * interrupted there, which may be mid-call or mid-page, and the next drain
+ * resumes it from its last stored page, losing and duplicating nothing. A
+ * window of 0 does nothing.
  */
 export const drain = (options: { readonly within: Duration.Input }): Effect.Effect<DrainReport, DrainError, Device> =>
 	Effect.gen(function* () {

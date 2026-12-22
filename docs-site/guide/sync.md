@@ -135,7 +135,8 @@ export const reached = (): Promise<boolean> =>
 - **`Sync.drain({ within })`** opens a session (the handshake), pushes what is pending, then pulls each selection,
   and stops at its window. The push checks the window before each cycle, so it overruns it by at most one cycle
   (one submit, in as many calls as the hub's byte cap needs). A selection still running when the window closes is
-  stopped there, between two of its calls; it keeps what it moved, and the next drain resumes it. The report says
+  interrupted there, which may be in the middle of a call or of a page. Nothing is lost or duplicated: its cursor
+  moves only after a page's events are stored, so the next drain resumes from there. The report says
   why each half stopped (`report.pushed.stoppedBy`, `report.pulled.stoppedBy`: `DONE`, `UNREACHABLE`,
   `STORAGE_FAILED`, `DEADLINE`, …). The drain fails only with what the device has to act on: `SyncAuthDenied`
   (sign in again), `ProtocolTooOld` or `ProtocolTooNew` (update), and `ReplicationIntegrityError` or

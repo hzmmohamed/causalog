@@ -693,6 +693,61 @@ describe("Sync.drain's failures and window", () => {
 		}).pipe(Effect.scoped)
 	)
 
+	it.effect("a window the push uses up leaves the pull not begun, for the window", () =>
+		Effect.gen(function* () {
+			const hub = yield* startHub
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			// Each submit is answered, then 40 seconds pass: past the window of 30.
+			const client = clientWith(hub, calls, (c) => ({
+				SubmitBatch: ((...args: Parameters<typeof c.SubmitBatch>) =>
+					c.SubmitBatch(...args).pipe(Effect.tap(() => Effect.sleep(Duration.seconds(40))))) as never,
+			}))
+			yield* Effect.gen(function* () {
+				// More than one batch: the push has more to send when the window closes.
+				yield* scans(150)
+				const drain = yield* Effect.forkChild(Device.Sync.drain({ within: "30 seconds" }))
+				yield* settle
+				for (let s = 0; s < 4; s++) {
+					yield* TestClock.adjust(Duration.seconds(10))
+					yield* settle
+				}
+				const report = yield* Fiber.join(drain)
+				expect(report.pushed).toMatchObject({ stoppedBy: "DEADLINE", cycles: 1 })
+				expect(report.pulled).toEqual({ runs: [], stoppedBy: "DEADLINE" })
+				expect(yield* pendingIds).toHaveLength(50)
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+				)
+			)
+			expect(yield* Ref.get(calls)).toEqual(["SubmitBatch"])
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a window of 0 neither pushes nor pulls, and says so", () =>
+		Effect.gen(function* () {
+			const hub = yield* startHub
+			yield* onHub(hub, scans(2, "cairo"))
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const client = clientWith(hub, calls, () => ({}))
+			yield* Effect.gen(function* () {
+				yield* scans(2)
+				const report = yield* Device.Sync.drain({ within: 0 })
+				expect(report).toEqual({
+					pushed: { cycles: 0, acked: 0, stoppedBy: "DEADLINE" },
+					pulled: { runs: [], stoppedBy: "DEADLINE" },
+				})
+				expect(yield* pendingIds).toHaveLength(2)
+				expect(yield* scanCount("cairo")).toBe(2)
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+				)
+			)
+			expect(yield* Ref.get(calls)).toEqual([])
+		}).pipe(Effect.scoped)
+	)
+
 	it.effect("a large first pull stops at the window and the next drain resumes it", () =>
 		Effect.gen(function* () {
 			const hub = yield* startHub
