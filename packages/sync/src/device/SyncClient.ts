@@ -19,7 +19,7 @@
  *
  * @module
  */
-import { Cause, Clock, Context, Duration, Effect, Fiber, Layer, Option, Ref, SubscriptionRef } from "effect"
+import { Cause, Clock, Context, DateTime, Duration, Effect, Fiber, Layer, Option, Ref, SubscriptionRef } from "effect"
 
 import { PushScheduler } from "./PushScheduler.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
@@ -89,35 +89,58 @@ export const defaultWorkerConfig: WorkerConfig = {
 }
 
 /**
- * Whether the outbound link is working, as the worker last saw it.
+ * Whether the outbound link is working, as the worker or the device's drain
+ * last saw it (`Sync.health`).
  *
  * The only honest source for "is sync working": the worker is the thing
  * actually reading the queue and talking to the hub, so a second probe would
- * be free to disagree with it. Times are epoch ms from the Effect clock; this
+ * be free to disagree with it. Times are instants of the Effect clock; this
  * is device-local bookkeeping about attempts, never compared with event
  * `occurredAt`.
  */
 export interface SyncHealth {
-	/** Last time a submit got any answer from the hub, ack or rejection. */
-	readonly lastContactAt: number | null
-	/** First failure of the current unbroken run; `null` once a cycle succeeds. */
-	readonly failingSince: number | null
+	/** Last time the hub gave any answer, ack or rejection. */
+	readonly lastContactAt: Option.Option<DateTime.Utc>
+	/** First failure of the current unbroken run; none once a cycle succeeds. */
+	readonly failingSince: Option.Option<DateTime.Utc>
 	/** The most recent failure's message. */
-	readonly lastFailure: string | null
+	readonly lastFailure: Option.Option<string>
 	/**
 	 * What failed: `Unreachable` (no answer from the hub) or `Storage` (the
 	 * device's own store could not be read or written, so nothing is known
-	 * about what is pending: never reported as idle). `null` while healthy.
+	 * about what is pending: never reported as idle). `undefined` while healthy:
+	 * a plain union, so a check reads `health.failureKind === "Unreachable"`;
+	 * the times and the message are `Option`s, like every value the record
+	 * may not have yet.
 	 */
-	readonly failureKind: "Unreachable" | "Storage" | null
+	readonly failureKind: SyncFailureKind | undefined
 }
 
+/** What {@link SyncHealth.failureKind} names. */
+export type SyncFailureKind = "Unreachable" | "Storage"
+
 export const initialSyncHealth: SyncHealth = {
-	lastContactAt: null,
-	failingSince: null,
-	lastFailure: null,
-	failureKind: null,
+	lastContactAt: Option.none(),
+	failingSince: Option.none(),
+	lastFailure: Option.none(),
+	failureKind: undefined,
 }
+
+/** `health` after a failure of `kind` at `now`: the run's start is kept. */
+const healthFailed = (health: SyncHealth, kind: SyncFailureKind, message: string, now: DateTime.Utc): SyncHealth => ({
+	...health,
+	failingSince: Option.isSome(health.failingSince) ? health.failingSince : Option.some(now),
+	lastFailure: Option.some(message),
+	failureKind: kind,
+})
+
+/** `health` after the hub answered at `now`: the failure, if any, is over. */
+const healthContacted = (now: DateTime.Utc): SyncHealth => ({
+	lastContactAt: Option.some(now),
+	failingSince: Option.none(),
+	lastFailure: Option.none(),
+	failureKind: undefined,
+})
 
 /**
  * Sync worker service interface.
@@ -541,16 +564,11 @@ export const SyncWorkerLive = (
 			const failures = yield* Ref.make(0)
 
 			/** A failure: remember when the run began, and back off. */
-			const failed = (kind: "Unreachable" | "Storage", message: string) =>
+			const failed = (kind: SyncFailureKind, message: string) =>
 				Effect.gen(function* () {
-					const now = yield* Clock.currentTimeMillis
+					const now = yield* DateTime.now
 					const n = yield* Ref.updateAndGet(failures, (k) => k + 1)
-					yield* SubscriptionRef.update(health, (h) => ({
-						...h,
-						failingSince: h.failingSince ?? now,
-						lastFailure: message,
-						failureKind: kind,
-					}))
+					yield* SubscriptionRef.update(health, (h) => healthFailed(h, kind, message, now))
 					yield* Effect.logWarning(`[SyncWorker] ${kind === "Storage" ? "storage" : "submission"} failed (${n} in a row): ${message}`)
 					yield* Effect.sleep(backoffFor(n))
 				})
@@ -560,20 +578,18 @@ export const SyncWorkerLive = (
 				// Published on a transition, or when the contact stamp is stale,
 				// not on every ack: each publish re-renders every sync token on
 				// screen, and during a drain that was once per batch.
-				const contactAt = yield* Clock.currentTimeMillis
+				const contactAt = yield* DateTime.now
 				const previous = yield* SubscriptionRef.get(health)
 				if (
-					previous.failingSince !== null ||
-					previous.lastFailure !== null ||
-					previous.lastContactAt === null ||
-					contactAt - previous.lastContactAt >= CONTACT_RESOLUTION_MS
-				) {
-					yield* SubscriptionRef.set(health, {
-						lastContactAt: contactAt,
-						failingSince: null,
-						lastFailure: null,
-						failureKind: null,
+					previous.failureKind !== undefined ||
+					Option.isSome(previous.failingSince) ||
+					Option.isSome(previous.lastFailure) ||
+					Option.match(previous.lastContactAt, {
+						onNone: () => true,
+						onSome: (last) => Duration.toMillis(DateTime.distance(last, contactAt)) >= CONTACT_RESOLUTION_MS,
 					})
+				) {
+					yield* SubscriptionRef.set(health, healthContacted(contactAt))
 				}
 			})
 

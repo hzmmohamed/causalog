@@ -13,7 +13,7 @@ Three entry points, each a set of namespaces:
 |---|---|
 | `@causalog/sync` | The protocol: `SyncProtocol` (versions, request and response schemas, byte limits), `SyncRpc` (the RPC group `EventSyncRpcs`), `SyncRpcMiddleware` (the version and authentication middlewares: `syncAuthentication()` on the hub, `syncBearerClient(token)` on a device; `SyncCaller`), `WireChain` (a chain on the wire), and `SyncHub`, the `Hub` client a device talks to its hub through. It re-exports the sync ports and the errors a hub answers with from `causalog/sync-ports` (`Hub`, `SyncQueue`, `SyncInbox`, `SyncStatus`, `SyncWatermark`, `DeviceLedger`, `QuarantineStore`, `SyncAuthDenied`, `ProtocolTooOld`, `ProtocolTooNew`, `HubUnreachable`, …) |
 | `@causalog/sync/hub` | The hub: `Sync.hub({ admit, receive, backupSafe })` (the hub configured in one place, judging each device by the application's functions: `Admission.make(registry, { relations, standing })`, as of the device's last acknowledged position, and what a device may `receive`; `Receive.where((actor, node, via) => …)` or `Receive.everything`; `backupSafe` declares the hub's backup-safe watermark, below which devices may delete synced events: `BackupSafe.behind({ events })` or `BackupSafe.atHead`, T51), `SyncServer` (admits pushed chains into the hub's store, answers fetches; `SyncServerLive` judges no caller; the actor is the one the authentication middleware provides) and `SyncRpcServer` (the RPC handlers, `EventSyncHandlers`) |
-| `@causalog/sync/device` | The device: `SyncClient` (`pushOnce`, `handshake`, which records the hub's backup-safe watermark and re-offers after a restore, the `SyncWorker`), `PushScheduler`, `Replicator` (it requires a `StreamStateStore`: `StreamState.layerMemory` or `StreamState.layerKv(kv)`), `ReplicationStream` (a selection: `define(name, (params) => filter)`, a kit filter) and `StreamState` |
+| `@causalog/sync/device` | The device: `Sync.device(registry, { origin, hub, push, pull, state })` assembles it in one call, a layer over the device's store (`hub`: `Sync.http(url, { bearer })` over the `HttpClient` in context, or `Sync.rpc(makeClient, { bearer })`; `state`: `Sync.stateInMemory` or `Sync.stateInBacking(kv)`), `Sync.drain({ within })` pushes, then pulls, within its window, and `Sync.health` reports the link (`Option<DateTime.Utc>` times). The parts: `SyncClient` (`pushOnce`, `handshake`, which records the hub's backup-safe watermark and re-offers after a restore, the `SyncWorker`), `PushScheduler`, `Replicator` (it requires a `StreamStateStore`: `StreamState.layerMemory` or `StreamState.layerKv(kv)`), `ReplicationStream` (a selection: `define(name, (params) => filter)`, a kit filter) and `StreamState` |
 
 The ports a store implements for sync (`Hub`, `SyncQueue`, `SyncInbox`, `SyncStatus`) are the core's
 (`causalog/sync-ports`): every store layer provides them, and this package uses and re-exports them. A `SubmitBatch` span carries its attributes under
@@ -67,6 +67,30 @@ export const hub = Sync.hub<Courier>({
 )
 ```
 
+A device is one call, over its store:
+
+```ts example
+import { Effect, Layer } from "effect"
+import { FetchHttpClient } from "effect/http"
+import { Memory } from "causalog/memory"
+import { Sync } from "@causalog/sync/device"
+import type { SealedEventRegistry } from "causalog/store"
+
+declare const registry: SealedEventRegistry
+declare const token: string
+
+const device = Sync.device(registry, {
+	origin: "courier-phone-17",
+	hub: Sync.http("https://events.example.com/rpc", { bearer: token }),
+	push: { selectors: [], holdBack: "2 hours" }, // events younger than 2 hours leave only through a selector
+	pull: [],
+	state: Sync.stateInMemory,
+}).pipe(Layer.provideMerge(Memory.layer(registry)), Layer.provide(FetchHttpClient.layer))
+
+/** Pushes what the device holds, then pulls its selections, within 25 seconds. */
+export const syncNow = Sync.drain({ within: "25 seconds" }).pipe(Effect.provide(device))
+```
+
 A device and a hub together, over RPC in one process, are on the guide's
 [sync page](https://hzmmohamed.github.io/causalog/guide/sync).
 
@@ -88,8 +112,9 @@ Before I03 the host wrote its own middleware that provided `SyncCaller` as its o
 - **The hub's functions.** `admit`'s standing and relations and `receive` take the caller's `Actor`: the account
   is `actor.principals.account` (the subject's id unless `actor` maps it), how it signed in is
   `actor.authentication`, and the application's own attributes are `actor.app` (`Sync.hub<App>`).
-- **Devices.** Send the credentials with `syncBearerClient(token)` (or `syncCredentialsClient(headers)`) as the
-  client half of `SyncAuthMiddleware`. A device handles `SyncAuthDenied` as before (sign in again); the new
+- **Devices.** `Sync.device`'s hub (`Sync.http(url, { bearer })`, `Sync.rpc(makeClient, { bearer })`) sends the
+  bearer token itself; a device assembled from the parts sends the credentials with `syncBearerClient(token)` (or
+  `syncCredentialsClient(headers)`) as the client half of `SyncAuthMiddleware`. A device handles `SyncAuthDenied` as before (sign in again); the new
   `AuthenticationUnavailable` arrives as `HubUnreachable` (wait), as any other answer it does not know.
 - **Telemetry.** The span's `enduser.id` is the actor's account, no longer the caller's `sub`.
 
