@@ -166,10 +166,13 @@ which tags negate.
   `DisplayAlias` (DR-15). They stay in the source
   tree, compiled and tested, but no entry point exports them: the root
   (`causalog`) exports what a model is written and run with,
-  `./store` the store contract (readers, writers, positions, capabilities,
-  what a store's layer provides, the draft event chain, filters as data,
-  hashing, store errors) for store packages and code that appends or reads
-  directly, `./memory` the memory store, and `./sync-ports` the ports a
+  `./store` what a user of a store needs (readers, writers, positions,
+  capabilities, what a store's layer provides, the draft event chain,
+  filters as data, export and import, store errors) for code that appends
+  or reads directly, `./store/authoring` the store author's kit (the store
+  implementation kit, hashing, the reference matcher, the alias table,
+  pending chains, the ancestor walk) for store and sync packages,
+  `./memory` the memory store, and `./sync-ports` the ports a
   store implements for sync and their errors; the sync protocol, client and
   hub are `@causalog/sync`, and
   `@causalog/sqlite` and `@causalog/postgres` are the SQL

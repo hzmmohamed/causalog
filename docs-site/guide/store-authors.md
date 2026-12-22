@@ -62,6 +62,24 @@ something from outside (Postgres needs a `PgClient`) passes that need on: provid
 `Verify.model` runs the same laws as one of its four parts, on the stores of its `stores` option (the memory store
 by default): `stores: [Memory.layerTest, Sqlite.layerTest]` checks the model's rules and the store laws on both.
 
+## The store author's kit
+
+A store's own code imports from two entries of the core. `causalog/store` is what a user of a store needs too:
+the reader and writer services, positions, filters as data, `DraftEventChain`, `Export` and `Import`, and the
+store errors. `causalog/store/authoring` is what only a store or sync author calls:
+
+| Group | Names |
+|---|---|
+| implementing a store | `projectLayer`, `readerOf`, `writerOf`, `EventStoreShape`, `ReadContext`, `RangeRead`, `ReducerSql`, `AliasTable` |
+| appending, as a store checks it | `ensureEmittable`, `isInputSlot`, `isNodeRef` |
+| the reference matcher every store matches | `filterMatcher`, `matchesPayload`, `windowContains` |
+| hashing and ids on the wire | `hashEvent`, `hashCanonical`, `canonicalStringify`, `EventIdSchema`, `EventTagSchema` |
+| the registry's shape, as a store reads it | `backlinkTargets`, `isOptionalBacklink`, `isRequiredFromNow`, `isUnionBacklink`, `backlinkMigrationsOf` |
+| pending chains, local-only tags | `selectPendingChains`, `takeWithinBudget`, `chainBounds`, `resolveLocalOnlyTags` |
+| the ancestor walk | `withAncestors`, `AncestorNode` |
+
+The [API report](https://github.com/hzmmohamed/causalog/blob/main/api/causalog.api.md) lists every name of both.
+
 ## What is not checked here
 
 - **Registry evolution** needs two revisions of a registry, so `Verify.stores` leaves it out (*Left out* in the
