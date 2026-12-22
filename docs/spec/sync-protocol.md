@@ -315,7 +315,7 @@ them, and only the devices that wrote them still hold them (`architecture/operat
 - **The hub** declares, in every version 5 `Handshake` and `SubmitBatch` answer, its instance (`hubInstance`) and
   its watermark (`backupSafe`): a position at or below the hub store's head that every backup holds (at least the
   point-in-time-recovery window behind the head). It is the host's to say (`Sync.hub`'s required `backupSafe`
-  option; `backupSafeBehind(window)` is the head minus a window of sequence numbers). A restore gives the hub a
+  option; `BackupSafe.behind({ events })` is the head minus that many sequence numbers). A restore gives the hub a
   new `hubInstance` (the store's instance id changes).
 - **A device** records, per synced event, the hub commit token's position it was acknowledged with, and the
   latest watermark of the instance it talks to (a lower watermark of the same instance never moves it back). It

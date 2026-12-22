@@ -12,7 +12,7 @@ Three entry points, each a set of namespaces:
 | Entry | What it holds |
 |---|---|
 | `@causalog/sync` | The protocol: `SyncProtocol` (versions, request and response schemas, byte limits), `SyncRpc` (the RPC group `EventSyncRpcs`), `SyncRpcMiddleware` (the version and authentication middlewares: `syncAuthentication()` on the hub, `syncBearerClient(token)` on a device; `SyncCaller`), `WireChain` (a chain on the wire), and `SyncHub`, the `Hub` client a device talks to its hub through. It re-exports the sync ports and the errors a hub answers with from `causalog/sync-ports` (`Hub`, `SyncQueue`, `SyncInbox`, `SyncStatus`, `SyncWatermark`, `DeviceLedger`, `QuarantineStore`, `SyncAuthDenied`, `ProtocolTooOld`, `ProtocolTooNew`, `HubUnreachable`, …) |
-| `@causalog/sync/hub` | The hub: `Sync.hub({ admit, receive, backupSafe })` (the hub configured in one place, judging each device by the application's functions: `Admission.make(registry, { relations, standing })`, as of the device's last acknowledged position, and what a device may `receive`; `backupSafe` declares the hub's backup-safe watermark, below which devices may delete synced events: `SyncServer.backupSafeBehind(window)`, T51), `SyncServer` (admits pushed chains into the hub's store, answers fetches; `SyncServerLive` judges no caller; the actor is the one the authentication middleware provides) and `SyncRpcServer` (the RPC handlers, `EventSyncHandlers`) |
+| `@causalog/sync/hub` | The hub: `Sync.hub({ admit, receive, backupSafe })` (the hub configured in one place, judging each device by the application's functions: `Admission.make(registry, { relations, standing })`, as of the device's last acknowledged position, and what a device may `receive`; `Receive.where((actor, node, via) => …)` or `Receive.everything`; `backupSafe` declares the hub's backup-safe watermark, below which devices may delete synced events: `BackupSafe.behind({ events })` or `BackupSafe.atHead`, T51), `SyncServer` (admits pushed chains into the hub's store, answers fetches; `SyncServerLive` judges no caller; the actor is the one the authentication middleware provides) and `SyncRpcServer` (the RPC handlers, `EventSyncHandlers`) |
 | `@causalog/sync/device` | The device: `SyncClient` (`pushOnce`, `handshake`, which records the hub's backup-safe watermark and re-offers after a restore, the `SyncWorker`), `PushScheduler`, `Replicator` (it requires a `StreamStateStore`: `StreamState.layerMemory` or `StreamState.layerKv(kv)`), `ReplicationStream` (a selection: `define(name, (params) => filter)`, a kit filter) and `StreamState` |
 
 The ports a store implements for sync (`Hub`, `SyncQueue`, `SyncInbox`, `SyncStatus`) are the core's
@@ -33,7 +33,7 @@ import { Effect, Layer, Schema as S } from "effect"
 import { Authentication, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { SyncRpcMiddleware } from "@causalog/sync"
-import { Admission, Quarantine, Sync, SyncServer } from "@causalog/sync/hub"
+import { Admission, BackupSafe, Quarantine, Receive, Sync } from "@causalog/sync/hub"
 
 const registry = Registry.define({
 	Shipping: {
@@ -52,11 +52,11 @@ const provider = Authentication.test({ "phone-token": { subject: "courier-17" } 
 export const hub = Sync.hub<Courier>({
 	// An open hub, for a test: it admits every device's events and sends every event to every device. A real hub
 	// decides per actor: `standing: (actor, asOf) => …` answers what the actor could read as of its last
-	// acknowledged sync (an `Admission.standing((node) => …)`), and `receive: (actor, { nodes }) => …` answers, per
-	// event about to be served, whether this actor may see it.
+	// acknowledged sync (an `Admission.standing((node) => …)`), and `receive: Receive.where((actor, node) => …)`
+	// answers, per event about to be served, whether this actor may see it.
 	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }), // admits everything
-	receive: Admission.receiveAll, // sends everything
-	backupSafe: SyncServer.backupSafeBehind(10_000), // required: devices delete synced events only below it
+	receive: Receive.everything, // sends everything
+	backupSafe: BackupSafe.behind({ events: 10_000 }), // required: devices delete synced events only below it
 }).pipe(
 	Layer.provideMerge(Memory.layer(registry)),
 	Layer.provideMerge(
