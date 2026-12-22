@@ -34,6 +34,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { EventStore, Model, Queries } from "causalog"
 import { Footprint } from "causalog/store"
 import { EventStoreReader, readerOf } from "causalog/store"
+import type { Verify } from "@causalog/testing"
 
 /** What the tool reaches outside itself: the network, the environment, files. */
 export interface MainOptions {
@@ -448,6 +449,87 @@ const inspectQuery = (
 		yield* Console.log(lines.join("\n"))
 	})
 
+/** A group of `Verify.ModelOptions` whose keys are checked: each key it takes, keyed for exhaustiveness. */
+type GroupKeys<T> = { readonly [K in keyof Required<NonNullable<T>>]: true }
+
+/**
+ * The keys `Verify.model` takes, and the keys of each group checked one level
+ * down. `satisfies` keeps the lists in step with `Verify.ModelOptions`: a key
+ * added there (or removed) fails the build here.
+ */
+const verifyKeys = {
+	setup: true,
+	probeSetup: true,
+	actor: true,
+	inputs: true,
+	budget: true,
+	seed: true,
+	search: true,
+	replicas: true,
+	walks: true,
+	orders: true,
+	storeLaws: true,
+	queries: true,
+	stores: true,
+	allow: true,
+	lock: true,
+	require: true,
+} as const satisfies GroupKeys<Verify.ModelOptions>
+
+const verifyGroupKeys = {
+	search: { depth: true, staleness: true, maxSequences: true, downSets: true, probes: true } satisfies GroupKeys<
+		Verify.ModelOptions["search"]
+	>,
+	replicas: {
+		count: true,
+		branch: true,
+		maxBranches: true,
+		schedules: true,
+		steps: true,
+		transport: true,
+	} satisfies GroupKeys<Verify.ModelOptions["replicas"]>,
+	walks: { count: true, length: true } satisfies GroupKeys<Verify.ModelOptions["walks"]>,
+	orders: { histories: true, maxEvents: true, exhaustiveUpTo: true, samples: true } satisfies GroupKeys<
+		Verify.ModelOptions["orders"]
+	>,
+	storeLaws: { histories: true, maxEvents: true } satisfies GroupKeys<Verify.ModelOptions["storeLaws"]>,
+	allow: { truncated: true } satisfies GroupKeys<Verify.ModelOptions["allow"]>,
+	require: { byConstruction: true, underMerge: true } satisfies GroupKeys<Verify.ModelOptions["require"]>,
+} as const
+
+/** What replaces a key `Verify.model` took before #372, by its path. */
+const verifyRenamed = (path: string): string | undefined => {
+	if (path === "commands") return "use `search`; its `budget` is now `maxSequences`"
+	if (path === "search.budget") return "use `search.maxSequences`"
+	if (path === "replicas.budget") return "use `replicas.maxBranches`"
+	if (path.endsWith(".seed")) return "use the top-level `seed`"
+	return undefined
+}
+
+/**
+ * The keys of a `verify` export that `Verify.model` does not take, each with
+ * its replacement if it is one of the old keys: `Verify.model` would ignore
+ * them, so the CLI refuses them rather than run a check the author did not mean.
+ */
+const unknownVerifyKeys = (verify: object): ReadonlyArray<string> => {
+	const unknown: Array<string> = []
+	for (const [key, value] of Object.entries(verify)) {
+		if (!Object.hasOwn(verifyKeys, key)) {
+			unknown.push(key)
+			continue
+		}
+		const group = (verifyGroupKeys as Record<string, Record<string, true>>)[key]
+		if (group === undefined || typeof value !== "object" || value === null) continue
+		for (const inner of Object.keys(value)) {
+			if (!Object.hasOwn(group, inner)) unknown.push(`${key}.${inner}`)
+		}
+	}
+	return unknown.map((path) => {
+		const renamed = verifyRenamed(path)
+		return renamed === undefined ? path : `${path} (${renamed})`
+	})
+}
+
 /**
  * `Verify.model` on the module's model, with its `verify` export as the
  * options (Verify's defaults without one): each broken rule's shrunk
@@ -456,6 +538,12 @@ const inspectQuery = (
  */
 const inspectVerify = ({ model, verify }: ModelModule) =>
 	Effect.gen(function* () {
+		const unknown = verify === undefined ? [] : unknownVerifyKeys(verify)
+		if (unknown.length > 0) {
+			return yield* fail(
+				`inspect --verify: the module's \`verify\` export has ${unknown.length === 1 ? "a key" : "keys"} Verify.model does not take: ${unknown.join(", ")}.`
+			)
+		}
 		const Testing = yield* Effect.tryPromise({
 			try: () => import("@causalog/testing"),
 			catch: (cause) =>

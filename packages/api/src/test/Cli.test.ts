@@ -389,6 +389,26 @@ describe("causalog CLI", () => {
 		30_000
 	)
 
+	it.effect("#456: inspect --verify refuses a `verify` export with keys Verify.model does not take, naming each", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			const refused = yield* cli(["inspect", modulePath("./fixture-rules-old-keys.ts"), "--verify"])
+			expect(refused).toEqual({
+				code: 1,
+				out: "",
+				err:
+					"inspect --verify: the module's `verify` export has keys Verify.model does not take: " +
+					"commands (use `search`; its `budget` is now `maxSequences`), " +
+					"replicas.budget (use `replicas.maxBranches`), replicas.seed (use the top-level `seed`), " +
+					"walks.seed (use the top-level `seed`), search.budget (use `search.maxSequences`), " +
+					"storeLaws.seed (use the top-level `seed`), shrink.",
+			})
+			// The other views do not read `verify`: the module still inspects.
+			const footprints = yield* cli(["inspect", modulePath("./fixture-rules-old-keys.ts"), "--footprints"])
+			expect(footprints.code).toBe(0)
+		}).pipe(Effect.scoped)
+	)
+
 	it.effect("inspect --verify without @causalog/testing in the project exits 1 and says it needs it", () =>
 		Effect.gen(function* () {
 			const { cli } = yield* serve
