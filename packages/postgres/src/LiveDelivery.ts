@@ -46,6 +46,7 @@ import {
 } from "effect"
 import * as Arr from "effect/Array"
 import * as Clock from "effect/Clock"
+import * as Result from "effect/Result"
 import * as Pg from "pg"
 import type * as SqlError from "effect/sql/SqlError"
 import type { PgClient } from "@effect/sql-pg"
@@ -380,32 +381,85 @@ export class ListenConnectionError extends Data.TaggedError("ListenConnectionErr
 	readonly cause?: unknown
 }> {}
 
-/** The URL parameters `pg` reads for TLS, each of which replaces an explicit `ssl`. */
-const urlSslParams = ["ssl", "sslmode", "sslcert", "sslkey", "sslrootcert"] as const
+/** What a connection URL says, read the way the PgClient reads it (libpq's names). */
+interface UrlTarget {
+	host?: string
+	port?: number
+	username?: string
+	password?: string
+	database?: string
+	ssl?: boolean
+}
+
+const urlTarget = (raw: string): UrlTarget => {
+	const url = new URL(raw)
+	const target: UrlTarget = {}
+	if (url.hostname !== "") {
+		target.host =
+			url.hostname.startsWith("[") && url.hostname.endsWith("]")
+				? url.hostname.slice(1, -1)
+				: decodeURIComponent(url.hostname)
+	}
+	if (url.port !== "") target.port = Number(url.port)
+	if (url.username !== "") target.username = decodeURIComponent(url.username)
+	if (url.password !== "") target.password = decodeURIComponent(url.password)
+	const path = decodeURIComponent(url.pathname.replace(/^\//, ""))
+	if (path !== "") target.database = path
+	for (const [key, value] of url.searchParams) {
+		if (key === "host") target.host = value
+		else if (key === "port") target.port = Number(value)
+		else if (key === "user") target.username = value
+		else if (key === "password") target.password = value
+		else if (key === "dbname") target.database = value
+		// "prefer" and "allow" try TLS first; `pg` cannot fall back to plain text.
+		else if (key === "sslmode") target.ssl = value !== "disable"
+	}
+	return target
+}
+
+/** A Unix socket given as its file (`<dir>/.s.PGSQL.<port>`), which `pg` takes as a directory and a port. */
+const socketFile = /^(.+)\/\.s\.PGSQL\.(\d+)$/
 
 /**
- * The connection URL for `pg`, with each explicit option written into it.
- * `pg` lets a connection string's values replace the explicit ones, while the
- * PgClient lets the explicit ones win; written into the URL, in the places
- * `pg` reads first, they win here too, so LISTEN reaches the database (and
- * server, and role) the store queries.
+ * The server, role and database the LISTEN connection uses: the ones the
+ * PgClient's own connections use. Each field is resolved here the way the
+ * PgClient resolves it (an explicit option over the URL's value, then its
+ * defaults) and handed to `pg` without a connection string, since `pg` would
+ * let a connection string's values replace the explicit ones and fill a
+ * missing one from the `PG*` environment variables.
  */
-const listenUrl = (
-	raw: string,
+export const listenTarget = (
 	config: PgClient.PgClientConfig,
 	password: string | undefined
-): string => {
-	const url = new URL(raw)
-	// `pg` reads the database from the path only; the PgClient also reads `dbname`.
-	const database = config.database ?? url.searchParams.get("dbname") ?? undefined
-	if (database !== undefined) url.pathname = `/${database}`
-	// For these, `pg` reads a query parameter ahead of the URL's authority.
-	if (config.host !== undefined) url.searchParams.set("host", config.host)
-	if (config.port !== undefined) url.searchParams.set("port", String(config.port))
-	if (config.username !== undefined) url.searchParams.set("user", config.username)
-	if (password !== undefined) url.searchParams.set("password", password)
-	if (config.ssl !== undefined) for (const key of urlSslParams) url.searchParams.delete(key)
-	return url.href
+): Result.Result<
+	Pick<Pg.ClientConfig, "host" | "port" | "user" | "password" | "database" | "ssl">,
+	string
+> => {
+	let url: UrlTarget
+	try {
+		url = config.url === undefined ? {} : urlTarget(Redacted.value(config.url))
+	} catch (cause) {
+		return Result.fail(`invalid connection URL: ${String(cause)}`)
+	}
+	let host = config.host ?? url.host ?? "localhost"
+	let port = config.port ?? url.port ?? 5432
+	if (config.path !== undefined) {
+		const socket = socketFile.exec(config.path)
+		if (socket === null) return Result.fail(`unsupported socket path: ${config.path}`)
+		host = socket[1]!
+		port = Number(socket[2])
+	}
+	const user = config.username ?? url.username ?? process.env.USER ?? process.env.USERNAME
+	if (user === undefined) return Result.fail("no username configured")
+	return Result.succeed({
+		host,
+		port,
+		user,
+		// Postgres connects to the database named after the user when none is given.
+		database: config.database ?? url.database ?? user,
+		password: password ?? url.password,
+		ssl: config.ssl ?? url.ssl ?? false,
+	})
 }
 
 /**
@@ -419,31 +473,27 @@ const clientConfig = (
 ): Effect.Effect<Pg.ClientConfig, ListenConnectionError> =>
 	Effect.gen(function* () {
 		// v4 may hand the password as an effect (rotating credentials).
-		const password = Effect.isEffect(config.password)
-			? Redacted.value(yield* config.password)
-			: config.password
-				? Redacted.value(config.password)
-				: undefined
+		const password = yield* (
+			Effect.isEffect(config.password)
+				? Effect.map(config.password, Redacted.value)
+				: Effect.succeed(config.password ? Redacted.value(config.password) : undefined)
+		).pipe(
+			Effect.catchCause((cause) =>
+				Effect.fail(new ListenConnectionError({ reason: "password lookup failed", cause }))
+			)
+		)
+		const target = listenTarget(config, password)
+		if (Result.isFailure(target)) {
+			return yield* Effect.fail(new ListenConnectionError({ reason: target.failure }))
+		}
 		return {
-			connectionString: config.url
-				? listenUrl(Redacted.value(config.url), config, password)
-				: undefined,
-			user: config.username,
-			host: config.host,
-			database: config.database,
-			password,
-			ssl: config.ssl,
-			port: config.port,
+			...target.success,
 			...(config.stream ? { stream: config.stream as Pg.ClientConfig["stream"] } : {}),
 			connectionTimeoutMillis: Duration.toMillis(config.connectTimeout ?? "10 seconds"),
 			application_name: `${config.applicationName ?? "@effect/sql-pg"}:listen`,
 			keepAlive: true,
 		}
-	}).pipe(
-		Effect.catchCause((cause) =>
-			Effect.fail(new ListenConnectionError({ reason: "password lookup failed", cause }))
-		)
-	)
+	})
 
 const destroySocket = (client: Pg.Client) =>
 	Effect.sync(() => {

@@ -2,4 +2,10 @@
 "@causalog/postgres": patch
 ---
 
-Live delivery listens on the database the store queries. A client configured with both a `url` and a `database` (or a `host`, `port`, `username`, `password` or `ssl` that differs from the URL's) opened its LISTEN connection with the URL's values, while the store queried with the explicit ones; its subscribers then missed every NOTIFY and waited for the poll. The LISTEN connection now takes the explicit options over the URL's, as the store's queries do.
+Live delivery listens on the database the store queries. Some client configs gave the LISTEN connection different values from the store's queries:
+
+- both a `url` and an explicit `database`, `host`, `port`, `username`, `password` or `ssl`, where the LISTEN connection took the URL's values;
+- a URL with `?dbname=`;
+- a field set by neither the URL nor an option, where the LISTEN connection took the `PG*` environment variables.
+
+The store's subscribers then missed every NOTIFY and waited for the poll. The LISTEN connection now resolves its server, role, database and TLS the same way the store's queries do.
