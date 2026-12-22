@@ -5,7 +5,7 @@
  */
 import { Authentication } from "causalog"
 import { Memory } from "causalog/memory"
-import { Hub } from "causalog/internal"
+import { Hub } from "causalog/sync-ports"
 import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
@@ -15,7 +15,7 @@ import { SyncRpcServer, SyncServer } from "@causalog/sync/hub"
 
 import { gated } from "./Gate.ts"
 
-import type { HubService } from "causalog/internal"
+import type { HubService } from "causalog/sync-ports"
 import type { OfflineCases } from "../Checks.ts"
 import type { Company } from "../Company.ts"
 

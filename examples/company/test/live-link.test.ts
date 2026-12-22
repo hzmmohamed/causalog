@@ -1,7 +1,7 @@
 // The live demo's link: a device of its own store pushes to an in-page hub through the real sync path, and a gate
 // can cut it off, even in the middle of a push.
 import { Actor, Commands } from "causalog"
-import { SyncQueue } from "causalog/internal"
+import { SyncQueue } from "causalog/sync-ports"
 import { Context, Effect, Layer, Logger } from "effect"
 import { SyncProtocol } from "@causalog/sync"
 import { SyncClient } from "@causalog/sync/device"
@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest"
 import { Company, PackageRegistered, courier } from "../src/Company.ts"
 import { deviceLayer, hubLayer } from "../src/live/Link.ts"
 
-import type { HubService } from "causalog/internal"
+import type { HubService } from "causalog/sync-ports"
 
 const origin = "phone-amira"
 

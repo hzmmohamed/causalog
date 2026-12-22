@@ -8,7 +8,7 @@ import { makeNetwork } from "../src/live/Network.ts"
 import { seed } from "../src/live/Seed.ts"
 import { timeline } from "../src/live/Views.ts"
 
-import type { HubService } from "causalog/internal"
+import type { HubService } from "causalog/sync-ports"
 import type { DeviceId, Network, NetworkState } from "../src/live/Network.ts"
 
 type Options = Parameters<typeof makeNetwork>[1]
