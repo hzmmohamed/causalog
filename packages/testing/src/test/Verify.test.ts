@@ -6,7 +6,7 @@
  * search cut short at its budget unless `allow: { truncated: true }`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Context, Effect, Layer, Schema as S, Stream } from "effect"
+import { Cause, Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Rule } from "causalog"
 import { Memory } from "causalog/memory"
@@ -127,15 +127,15 @@ const SECTION_NAMES: ReadonlyArray<string> = [
 	"Not done",
 ]
 
-/** A summary's section lines, each as one comparable string, without duplicates, sorted. */
-const sectionLines = (summary: Report.Summary): ReadonlyArray<string> =>
-	[
-		...new Set(
-			summary.lines
-				.filter((line) => SECTION_NAMES.includes(line.section))
-				.map((line) => JSON.stringify([line.section, line.mark, line.subject, line.detail, line.fails]))
-		),
-	].sort()
+/** A summary's section lines, each as one comparable string, sorted, duplicates kept. */
+const allSectionLines = (summary: Report.Summary, sections: ReadonlyArray<string> = SECTION_NAMES): ReadonlyArray<string> =>
+	summary.lines
+		.filter((line) => sections.includes(line.section))
+		.map((line) => JSON.stringify([line.section, line.mark, line.subject, line.detail, line.fails]))
+		.sort()
+
+/** A summary's section lines, without duplicates, sorted. */
+const sectionLines = (summary: Report.Summary): ReadonlyArray<string> => [...new Set(allSectionLines(summary))].sort()
 
 const sectionsOf = (summary: Report.Summary): ReadonlyArray<string> => [...new Set(summary.lines.map((line) => line.section))]
 
@@ -268,7 +268,16 @@ describe("Verify (#372)", () => {
 					).toHaveLength(1)
 					for (const other of ["Under merge", "Reached", "Sampled"]) expect(sectionsOf(stores.summary)).not.toContain(other)
 
-					// Verify.model holds exactly those sections, with the same lines.
+					// Each check's Checked lines are its own: no check also runs another's checks.
+					const parts = [rules, underMerge, orders, stores]
+					for (const [i, part] of parts.entries())
+						for (const other of parts.slice(i + 1)) {
+							const theirs = new Set(allSectionLines(other.summary, ["Checked"]))
+							expect(allSectionLines(part.summary, ["Checked"]).filter((line) => theirs.has(line))).toEqual([])
+						}
+
+					// Verify.model prints no line twice, and holds exactly those sections, with the same lines.
+					expect(allSectionLines(sum.summary)).toEqual(sectionLines(sum.summary))
 					expect(sectionLines(sum.summary)).toEqual(
 						[...new Set([rules, underMerge, orders, stores].flatMap((part) => sectionLines(part.summary)))].sort()
 					)
@@ -330,7 +339,7 @@ describe("Verify (#372)", () => {
 				expect(eleven._tag).toBe("VerifyFailed")
 				expect(lastLine(eleven.report.text)).toBe("replay: seed 11, budget default")
 
-				// No other option accepts a seed: one planted in each group changes nothing.
+				// No other option accepts a seed: one planted in each group is refused, or changes nothing.
 				const planted = {
 					...setups,
 					budget: small,
@@ -342,8 +351,10 @@ describe("Verify (#372)", () => {
 					orders: { seed: 99 },
 					storeLaws: { seed: 99 },
 				} as unknown as Verify.ModelOptions
-				const seeded = yield* failed(Verify.model(weakened, planted))
-				expect(seeded.report.text).toBe(first.report.text)
+				const seeded = yield* Effect.exit(Verify.model(weakened, planted))
+				expect(Exit.isFailure(seeded)).toBe(true)
+				const refusal = Exit.isFailure(seeded) ? Cause.squash(seeded.cause) : undefined
+				if (refusal instanceof Verify.VerifyFailed) expect(refusal.report.text).toBe(first.report.text)
 			}),
 		120_000
 	)
