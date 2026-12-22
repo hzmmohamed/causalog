@@ -379,3 +379,165 @@ describePg("#200 setup gate: rows recorded under the old version strings", () =>
 		30_000
 	)
 })
+
+// ============================================================================
+// A declared projector with an escape, recorded under projector-declared-setup/v2
+// ============================================================================
+
+const V2E_SCHEMA = "zz_projtest_setup_v2e"
+
+/**
+ * The row `main` (82753594, this PR's merge base) recorded for `escaped` with
+ * `markerEscape`, read back with `to_jsonb` after one run in
+ * `zz_projtest_setup_v2e` with nothing set up. `main` hashed the escape by
+ * its run function's source text, `(sql) => sql\`CREATE TABLE IF NOT EXISTS
+ * escape_marker (x INTEGER)\`` as vitest's transform prints it.
+ */
+const RECORDED_ESCAPED = {
+	setup_hash: "089bc835c69a37b6d18b034dcd0d1736010cbdb41493b5a3466f56e7b692f247",
+	version: 0,
+	model_hash: "cd96f4e97128b04223274e0b978ddcb018fe8098711ebc702c87c15fdc23314c",
+	details: {
+		plan: [
+			"create table applied_e__rows",
+			"create column applied_e__rows.__created_at",
+			"create column applied_e__rows.__created_event",
+			"create column applied_e__rows.__deleted",
+			"create column applied_e__rows.__deleted_event",
+			"create view applied_e",
+			"comment table applied_e__rows",
+			"comment view applied_e",
+			"comment column applied_e.event_id",
+			"comment column applied_e.n",
+		],
+		layout: { changed: [], version: 2 },
+		replay: false,
+		toVersion: 0,
+		undeclared: ["escape_marker"],
+		fromVersion: null,
+	},
+} as const
+
+/** The escape, with the source text `main` recorded (keep it byte for byte). */
+const markerEscape = (sql: SqlClient.SqlClient) => sql`CREATE TABLE IF NOT EXISTS escape_marker (x INTEGER)`
+/** The same escape as another bundle prints it: the source text differs. */
+const markerEscapeRewritten = (sql: SqlClient.SqlClient) =>
+	sql`CREATE TABLE IF NOT EXISTS escape_marker (x INTEGER) -- rebundled`
+
+const escaped = (run: typeof markerEscape) =>
+	Projector.for(registry)
+		.withId("setup_v2_escape")
+		.withName("Setup gate setup_v2_escape")
+		.withSchema(V2E_SCHEMA)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied_e", ddl`CREATE TABLE applied_e (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+		.escape("escape_marker", run)
+		.events(["Counted"])
+		.on("Counted", (e, ctx) =>
+			Effect.succeed([
+				raw(ctx.sql`INSERT INTO ${ctx.sql("applied_e")} (event_id, n) VALUES (${e.id}, ${e.payload.n})`, {
+					writes: ["applied_e"],
+				}),
+			])
+		)
+		.build()
+
+/** What `main`'s setup of `escaped` left (read from the catalog in the recording run), with the recorded row. */
+const v2eTables = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+	Effect.gen(function* () {
+		yield* sql.unsafe(`CREATE SCHEMA ${V2E_SCHEMA}`)
+		yield* sql.unsafe(`CREATE TABLE ${V2E_SCHEMA}.applied_e__rows (
+			event_id TEXT PRIMARY KEY,
+			n INTEGER,
+			__created_at TIMESTAMPTZ DEFAULT '-infinity'::timestamptz,
+			__created_event TEXT DEFAULT '',
+			__deleted TIMESTAMPTZ,
+			__deleted_event TEXT
+		)`)
+		yield* sql.unsafe(`CREATE VIEW ${V2E_SCHEMA}.applied_e AS
+			SELECT event_id, n FROM ${V2E_SCHEMA}.applied_e__rows r
+			WHERE __created_event IS NOT NULL
+			  AND (__deleted IS NULL OR ROW(__created_at, __created_event COLLATE "C") > ROW(__deleted, __deleted_event COLLATE "C"))`)
+		yield* sql.unsafe(`CREATE TABLE ${V2E_SCHEMA}.escape_marker (x INTEGER)`)
+		yield* bookkeepingTables(V2E_SCHEMA)
+		yield* sql`
+			INSERT INTO ${sql(V2E_SCHEMA)}.projection_setup (projection_id, setup_hash, applied_at, version, model_hash, details)
+			VALUES ('setup_v2_escape', ${RECORDED_ESCAPED.setup_hash}, ${APPLIED_AT}::timestamptz, ${RECORDED_ESCAPED.version},
+			        ${RECORDED_ESCAPED.model_hash}, ${JSON.stringify(RECORDED_ESCAPED.details)}::jsonb)
+		`
+	})
+)
+
+/** The row of `setup_v2_escape`, `applied_at` in UTC (to the microsecond). */
+const escapedRow = Effect.flatMap(SqlClient.SqlClient, (sql) =>
+	sql<{ setup_hash: string; applied_at: string; version: number; model_hash: string | null; details: unknown }>`
+		SELECT setup_hash, to_char(applied_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"+00:00"') AS applied_at,
+		       version, model_hash, details
+		FROM ${sql(V2E_SCHEMA)}.projection_setup WHERE projection_id = 'setup_v2_escape'
+	`.withoutTransform.pipe(Effect.map((rows) => rows[0]))
+)
+
+/** Starts `projector` once through the harness and catches it up over `ns`. */
+const catchUpEscaped = (projector: ReturnType<typeof escaped>, ns: ReadonlyArray<number>) =>
+	ProjectorTesting.withProjector(projector.spec, (h) =>
+		Effect.gen(function* () {
+			const store = yield* h.withStore(Effect.context<ProjectorTesting.StoreContext>())
+			yield* append(store, ns)
+			expect(yield* h.withStore(projector.runUntilCaughtUp)).toBe(yield* head(store))
+		})
+	)
+
+describePg("#200 setup gate: a declared projector with an escape, recorded under projector-declared-setup/v2", () => {
+	it.live(
+		"its recorded setup does not run again, and only its hash is restamped",
+		() =>
+			inFixedSchema(
+				V2E_SCHEMA,
+				Effect.gen(function* () {
+					yield* v2eTables
+					yield* catchUpEscaped(escaped(markerEscape), [1, 2, 3, 4, 5])
+					expect(yield* rowCount(V2E_SCHEMA, "applied_e")).toBe(5)
+					const row = yield* escapedRow
+					expect(row?.applied_at).toBe("2026-01-02T03:04:05.000000+00:00")
+					expect(row?.version).toBe(RECORDED_ESCAPED.version)
+					expect(row?.model_hash).toBe(RECORDED_ESCAPED.model_hash)
+					expect(row?.details).toEqual(RECORDED_ESCAPED.details)
+					// Restamped under the gate's version string (hashed by the escape's name).
+					expect(row?.setup_hash).not.toBe(RECORDED_ESCAPED.setup_hash)
+					expect(row?.setup_hash).toMatch(/^[0-9a-f]{64}$/)
+				})
+			),
+		30_000
+	)
+
+	it.live(
+		"with the escape's source text changed since it was recorded, the setup runs once",
+		() =>
+			inFixedSchema(
+				V2E_SCHEMA,
+				Effect.gen(function* () {
+					yield* v2eTables
+					const first = escaped(markerEscapeRewritten)
+					yield* ProjectorTesting.withProjector(first.spec, (h) =>
+						Effect.gen(function* () {
+							const store = yield* h.withStore(Effect.context<ProjectorTesting.StoreContext>())
+							yield* append(store, [1, 2, 3])
+							expect(yield* h.withStore(first.runUntilCaughtUp)).toBe(yield* head(store))
+							const ran = yield* escapedRow
+							expect(ran?.applied_at).not.toBe("2026-01-02T03:04:05.000000+00:00")
+							expect(ran?.setup_hash).not.toBe(RECORDED_ESCAPED.setup_hash)
+							expect(ran?.setup_hash).toMatch(/^[0-9a-f]{64}$/)
+
+							// Once: the next start (a new build of the same code) finds its own record current.
+							const next = escaped(markerEscapeRewritten)
+							yield* append(store, [4, 5])
+							expect(yield* h.withStore(next.runUntilCaughtUp)).toBe(yield* head(store))
+							expect(yield* escapedRow).toEqual(ran)
+						})
+					)
+					expect(yield* rowCount(V2E_SCHEMA, "applied_e")).toBe(5)
+				})
+			),
+		30_000
+	)
+})
