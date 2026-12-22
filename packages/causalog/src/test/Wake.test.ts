@@ -56,9 +56,8 @@ const to = (start: number, ms: number) =>
 	)
 
 describe("Wake (L03)", () => {
-	it.effect.fails("#207: a NEAR wake is sent at once, then once more at the end of its window", () =>
+	it.effect("#207: a NEAR wake is sent at once, then once more at the end of its window", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #207: not built yet
 			const decode: Decode = S.decodeUnknownSync(S.fromJsonString(Store.Wake.Signal))
 			const cases: ReadonlyArray<{
 				readonly debounce: Duration.Input
@@ -73,7 +72,6 @@ describe("Wake (L03)", () => {
 				const near = recorder()
 				const now = recorder()
 				const start = yield* Clock.currentTimeMillis
-				// @ts-expect-error #207: not built yet
 				const wake: Notifies = Store.Wake.fromSinks({
 					near: near.sink,
 					now: now.sink,
@@ -94,14 +92,12 @@ describe("Wake (L03)", () => {
 		})
 	)
 
-	it.effect.fails("#207: an interactive tag wakes at once, inside a window too", () =>
+	it.effect("#207: an interactive tag wakes at once, inside a window too", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #207: not built yet
 			const decode: Decode = S.decodeUnknownSync(S.fromJsonString(Store.Wake.Signal))
 			const near = recorder()
 			const now = recorder()
 			const start = yield* Clock.currentTimeMillis
-			// @ts-expect-error #207: not built yet
 			const wake: Notifies = Store.Wake.fromSinks({
 				near: near.sink,
 				now: now.sink,
@@ -139,7 +135,7 @@ describe("Wake (L03)", () => {
 		})
 	)
 
-	it.fails(
+	it(
 		"#207: a failing sink never fails a notify",
 		async () => {
 			type Act = "ok" | "fail" | "die"
@@ -185,7 +181,6 @@ describe("Wake (L03)", () => {
 									const near = acting(nearPattern)
 									const now = acting(nowPattern)
 									const start = yield* Clock.currentTimeMillis
-									// @ts-expect-error #207: not built yet
 									const wake: Notifies = Store.Wake.fromSinks({
 										near: near.sink,
 										now: now.sink,

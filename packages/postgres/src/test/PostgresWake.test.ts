@@ -75,7 +75,7 @@ const eventually = (ready: () => boolean) =>
 	)
 
 describePg("Postgres store: the Wake port (#207)", () => {
-	it.live.fails(
+	it.live(
 		"#207: an append succeeds when its wake fails",
 		() =>
 			Effect.gen(function* () {
@@ -93,14 +93,12 @@ describePg("Postgres store: the Wake port (#207)", () => {
 						return Effect.fail(new Error("the queue refuses"))
 					})
 				)
-				// @ts-expect-error #207: not built yet
 				const wake: Notifies = Store.Wake.fromSinks({
 					near: failing,
 					now: Sink.drain,
 					debounce: "2 seconds",
 					interactiveTags: ["Scan"],
 				})
-				// @ts-expect-error #207: not built yet
 				const failsLayer = storeLayer("wake_fails_events", { live: false, migrate: true, onAppended: wake.notify })
 				const fails = yield* Effect.gen(function* () {
 					const exit = yield* Effect.exit(appendChain(chain))
@@ -131,7 +129,6 @@ describePg("Postgres store: the Wake port (#207)", () => {
 				// A recording onAppended: one signal per append, after its commit, with the chain's tags and the
 				// append's last position.
 				const signals: Array<{ readonly position: string; readonly tags: ReadonlyArray<string> }> = []
-				// @ts-expect-error #207: not built yet
 				const record = (signal: Store.Wake.Signal) => Effect.sync(() => void signals.push(signal))
 				const recorded = yield* Effect.gen(function* () {
 					const sql = yield* SqlClient.SqlClient

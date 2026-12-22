@@ -98,15 +98,12 @@ const outcomeOf = (report: Drain.DrainReport, unit: CatchUpUnit<string>) =>
 	Option.getOrUndefined(HashMap.get(report.byUnit, unit.id))
 
 describePg("#207: the drain's budget from context", () => {
-	it.live.fails(
+	it.live(
 		"#207: a drain without a budget reads the Budget in context",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #207: not built yet
 				const zero = Store.Budget.layerFixed(Duration.zero)
-				// @ts-expect-error #207: not built yet
 				const thirty = Store.Budget.layerFixed("30 seconds")
-				// @ts-expect-error #207: not built yet
 				const past = Store.Budget.layerUntil(DateTime.makeUnsafe(Date.now() - 60_000))
 
 				// Under a zero budget: out of time, nothing applied. Under 30 seconds: to the head.
@@ -118,13 +115,11 @@ describePg("#207: the drain's budget from context", () => {
 							// @ts-expect-error -- a drain without a budget and without Budget in context
 							drained(Drain.run({ units: [unit], concurrency: 1 }).pipe(Effect.provide(Layer.succeedContext(store))))
 						)
-						// @ts-expect-error #207: not built yet
 						const late = yield* drained(Drain.run({ units: [unit], concurrency: 1 }).pipe(
 							Effect.provide(Layer.merge(zero, Layer.succeedContext(store)))
 						))
 						expect(outcomeOf(late, unit)).toMatchObject({ _tag: "OutOfTime", applied: 0 })
 						expect(yield* appliedCount(schema)).toBe(0)
-						// @ts-expect-error #207: not built yet
 						const full = yield* drained(Drain.run({ units: [unit], concurrency: 1 }).pipe(
 							Effect.provide(Layer.merge(thirty, Layer.succeedContext(store)))
 						))
@@ -136,7 +131,6 @@ describePg("#207: the drain's budget from context", () => {
 				// A budget passed to the run wins over the context's.
 				yield* withPending((unit, store, schema, head) =>
 					Effect.gen(function* () {
-						// @ts-expect-error #207: not built yet
 						const report = yield* drained(Drain.run({ units: [unit], concurrency: 1, budget: Duration.seconds(30) }).pipe(
 							Effect.provide(Layer.merge(zero, Layer.succeedContext(store)))
 						))
@@ -148,7 +142,6 @@ describePg("#207: the drain's budget from context", () => {
 				// A deadline already past behaves as zero.
 				yield* withPending((unit, store, schema) =>
 					Effect.gen(function* () {
-						// @ts-expect-error #207: not built yet
 						const report = yield* drained(Drain.run({ units: [unit], concurrency: 1 }).pipe(
 							Effect.provide(Layer.merge(past, Layer.succeedContext(store)))
 						))
