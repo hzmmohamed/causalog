@@ -93,14 +93,25 @@ In the guide's code, `src/database.ts`:
 |---|---|---|
 | `DATABASE_URL` | `Config.Redacted`, in `src/database.ts` (`migrate.ts` and `server.ts`) | the Postgres connection string; kept redacted in logs |
 | `PORT` | `Config.Port`, in `src/server.ts` | the HTTP port; default 3000 |
-| `DEPLOYED_MANIFEST` | `Config.String`, in `src/migrate.ts` | optional: where the last deploy's manifest is kept, for the gate's registry check (below) |
+| `DEPLOYED_MANIFEST` | `Config.String`, in `src/migrate.ts` | required: the path where the deploys keep their manifest, which the gate checks the registry against (below) |
 
 `deploying.test.ts` checks that this table names every variable the code reads.
 
-**1. Gate the deploy and apply the schema**, once per deploy, from the deploying machine (or a release step):
-`Deployment.gate` first ("The gate without Alchemy", below), then the store's table, its side tables and indexes.
-Running it again applies nothing; a database whose layout is newer than the build is refused before anything is
-written.
+**1. Gate the deploy and apply the schema**, once per deploy, from the deploying machine (or a release step).
+`migrate.ts` refuses to run without `DEPLOYED_MANIFEST`, the path where the deploys keep their manifest: keep that
+file with the deploy (a release artefact, a bucket, the repository), not on the machine that happens to run it.
+
+- **The first deploy** finds no file at that path: the gate has no registry to compare with, so it passes, and the
+  new manifest is written there once the schema is applied.
+- **Every later deploy** reads that file as `previous`: `Deployment.gate` fails with `GateFailed`, naming each
+  finding, when this build's registry cannot read what the last deploy's registry wrote. Nothing is written then:
+  the gate runs before the schema, and the kept manifest stays as it was.
+- **A file that is not a version 2 manifest** (a version 1 one, from before the manifest recorded the registry's
+  description) is refused with a message naming it, before anything is written. Remove it to deploy as a first
+  deploy.
+
+Then the store's table, its side tables and indexes are applied. Running it again applies nothing; a database whose
+layout is newer than the build is refused before anything is written.
 
 <<< @/../examples/getting-started/src/migrate.ts
 
@@ -109,7 +120,7 @@ written.
 <<< @/../examples/getting-started/src/server.ts
 
 ```sh
-DATABASE_URL=postgres://… node src/migrate.ts     # store schema applied to library_events
+DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts   # store schema applied to library_events
 DATABASE_URL=postgres://… PORT=3000 node src/server.ts
 curl -X POST localhost:3000/commands/BookAdded -d '{"title":"Seeing Like a State","isbn":"978-0300078152"}'
 ```
@@ -170,12 +181,8 @@ never passes on what it could not read. A failure of `devices.recorded` fails it
 defect, not as a `GateFailed`, and the stack records nothing.
 
 The manifest is the boundary between a deploy and the next (`version: 2`): its `registry` holds the fingerprint and
-the description `Registry.evolution` compares. With `DEPLOYED_MANIFEST` set, `migrate.ts` reads the manifest kept at
-that path as `previous`, and writes the new one there once the schema is applied:
-
-```sh
-DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts
-```
+the description `Registry.evolution` compares. `migrate.ts` reads the manifest kept at `DEPLOYED_MANIFEST` as
+`previous` (step 1 above), and writes the new one there once the schema is applied.
 
 What 0.1 does not have yet: a command line for this path. The `causalog` CLI (todo L16, release 0.3) will run the
 gate, the schema and the rest as four commands against any Postgres.

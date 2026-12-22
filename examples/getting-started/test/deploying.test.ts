@@ -4,8 +4,9 @@
 // HTTP.
 import { spawn, spawnSync } from "node:child_process"
 import type { ChildProcess } from "node:child_process"
-import { readdirSync, readFileSync } from "node:fs"
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 
@@ -48,8 +49,70 @@ describe("deploying", () => {
 			server?.kill()
 		})
 
+		/** Runs `node src/migrate.ts` with `env` over the test's environment. */
+		const migrate = (env: Record<string, string | undefined>) => {
+			const run = spawnSync(process.execPath, ["src/migrate.ts"], { cwd: here, env: { ...process.env, ...env }, encoding: "utf8" })
+			return { status: run.status, stdout: run.stdout, stderr: run.stderr }
+		}
+		/** A path in a fresh directory, where no manifest is kept yet. */
+		const freshPath = () => join(mkdtempSync(join(tmpdir(), "getting-started-deploy-")), "manifest.json")
+		const readManifest = (path: string) => JSON.parse(readFileSync(path, "utf8")) as { version: number; registry: { description: Record<string, { revision: number }> } }
+		/** A database no deploy reaches: a gate that refuses first never opens it. */
+		const unreachable = "postgres://nobody:none@127.0.0.1:1/none"
+
+		it("refuses to deploy without DEPLOYED_MANIFEST", () => {
+			const { DEPLOYED_MANIFEST: _, ...rest } = process.env
+			const run = spawnSync(process.execPath, ["src/migrate.ts"], { cwd: here, env: { ...rest, DATABASE_URL: url! }, encoding: "utf8" })
+			expect(run.status).not.toBe(0)
+			expect(run.stderr).toContain("DEPLOYED_MANIFEST is not set")
+			expect(run.stdout).not.toContain("store schema applied")
+		})
+
+		it("writes a version 2 manifest on a first deploy, then passes a second against it", () => {
+			const path = freshPath()
+			const first = migrate({ DATABASE_URL: url!, DEPLOYED_MANIFEST: path })
+			expect(first.stderr).toBe("")
+			expect(first.stdout).toContain("store schema applied to library_events")
+			const written = readManifest(path)
+			expect(written.version).toBe(2)
+			expect(written.registry.description["BookAdded"]).toBeDefined()
+
+			const second = migrate({ DATABASE_URL: url!, DEPLOYED_MANIFEST: path })
+			expect(second.stderr).toBe("")
+			expect(second.stdout).toContain("store schema applied to library_events")
+			expect(readManifest(path)).toEqual(written)
+		})
+
+		it("fails with GateFailed before the schema is applied when the kept manifest's registry is ahead", () => {
+			const path = freshPath()
+			expect(migrate({ DATABASE_URL: url!, DEPLOYED_MANIFEST: path }).status).toBe(0)
+			const ahead = readManifest(path)
+			ahead.registry.description["BookAdded"]!.revision = 5
+			const text = `${JSON.stringify(ahead)}\n`
+			writeFileSync(path, text)
+
+			// Over a database no deploy reaches: the gate refuses before anything opens it.
+			const refused = migrate({ DATABASE_URL: unreachable, DEPLOYED_MANIFEST: path })
+			expect(refused.status).not.toBe(0)
+			expect(refused.stderr).toContain("GateFailed")
+			expect(refused.stderr).toContain("BookAdded")
+			expect(refused.stdout).not.toContain("store schema applied")
+			expect(readFileSync(path, "utf8")).toBe(text)
+		})
+
+		it("refuses a version 1 manifest with a readable message", () => {
+			const path = freshPath()
+			const v1 = { version: 1, model: "Library", registry: { fingerprint: "bciq-old" }, store: { table: "library_events", ddlHash: "x", layout: 8, syncTable: false }, queries: [] }
+			writeFileSync(path, JSON.stringify(v1))
+			const refused = migrate({ DATABASE_URL: unreachable, DEPLOYED_MANIFEST: path })
+			expect(refused.status).not.toBe(0)
+			expect(refused.stderr).toContain("holds a version 1 manifest, and this build reads version 2")
+			expect(refused.stderr).not.toContain("SchemaError")
+			expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(v1)
+		})
+
 		it("migrates, serves, and answers over HTTP", async () => {
-			const env = { ...process.env, DATABASE_URL: url! }
+			const env = { ...process.env, DATABASE_URL: url!, DEPLOYED_MANIFEST: freshPath() }
 			const migrated = spawnSync(process.execPath, ["src/migrate.ts"], { cwd: here, env, encoding: "utf8" })
 			expect(migrated.stderr).toBe("")
 			expect(migrated.stdout).toContain("store schema applied to library_events")
