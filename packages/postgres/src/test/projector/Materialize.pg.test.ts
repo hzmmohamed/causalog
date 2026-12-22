@@ -132,7 +132,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 					const counts = new Map<string, number>()
 					yield* Effect.scoped(
 						Effect.gen(function* () {
-							// @ts-expect-error #201: not built yet
+							// @ts-expect-error Materialize.layer arrives with the warm layer's public entry (T45)
 							const materialized = Causalog.Materialize.layer(model, { schema })
 							const warm = yield* Layer.build(Layer.provide(counting(counts), materialized)).pipe(Effect.provide(store))
 							const head = yield* headOf(store)
@@ -186,7 +186,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 				yield* append("north")
 
 				const counts = new Map<string, number>()
-				// @ts-expect-error #201: not built yet
+				// @ts-expect-error Materialize.layer arrives with the warm layer's public entry (T45)
 				const materialized = Causalog.Materialize.layer(model, { schema })
 				const warm = yield* Layer.build(Layer.provide(counting(counts), materialized)).pipe(Effect.provide(store))
 				const read = Queries.run(query as never, {} as never).pipe(Effect.provide(warm), Effect.provide(store))

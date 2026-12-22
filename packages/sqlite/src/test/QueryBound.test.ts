@@ -119,4 +119,41 @@ describe("#202: the bound on SQL answers (SQLite)", () => {
 			}
 		})
 	)
+
+	it.effect("the count runs at the frontier asked for, not the head", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			const book = (i: number) =>
+				store.append(
+					DraftEventChain.create(libraryRegistry).add("book", {
+						tag: "BookAdded",
+						payload: { title: `Book ${i}`, isbn: `isbn-${i}` },
+						backlinks: {},
+					})
+				)
+			const bound = 2
+			for (let i = 0; i < bound; i++) yield* book(i)
+			const mid = (yield* store.captureContext({})).at
+			for (let i = bound; i < bound + 3; i++) yield* book(i)
+			const calls = { n: 0 }
+			const sqlOfStore = countingSql(calls) as unknown as Layer.Layer<ReducerSql>
+			const [counted] = boundedReducerQueries(bound)
+			const run = (options?: { readonly upTo: typeof mid }) =>
+				Queries.run(counted as never, {} as never, options as never).pipe(
+					Effect.provide(sqlOfStore),
+					Effect.match({
+						onFailure: (e) => ({ refused: e instanceof QueryBoundExceeded ? e.bound : e }),
+						onSuccess: (answer) => ({ value: answer.value }),
+					})
+				)
+			// At the mid frontier the sources select `bound` events, though the head holds more.
+			expect(yield* run({ upTo: mid })).toEqual({ value: bound })
+			expect(calls.n).toBe(2)
+			expect(yield* run()).toEqual({ refused: bound })
+		}).pipe(
+			Effect.provide(
+				Sqlite.layer(libraryRegistry).pipe(Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" })), Layer.fresh)
+			)
+		)
+	)
 })

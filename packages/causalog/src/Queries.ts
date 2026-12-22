@@ -228,7 +228,10 @@ const read = <Q extends Query<string, never, unknown, any>>(
 	bounds: QueryBounds
 ) => Effect.flatMap(store.query(sourcesOf(store, query, params), bounds), Stream.runCollect)
 
-/** Fails with `QueryBoundExceeded` when the reference fold read more than `bound` events. */
+/**
+ * Fails with `QueryBoundExceeded` when an answer read more than `bound` events: the events explain or the reference
+ * fold read, the count SQL took of the sources up to the frontier, or a fold cache's read from scratch.
+ */
 const withinBound = (
 	query: { readonly name: string },
 	bound: QueryBound | undefined,
