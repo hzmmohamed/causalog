@@ -366,7 +366,7 @@ describePg("#200 setup gate: rows recorded under the old version strings", () =>
 						const projector = declared[id]()
 						yield* ProjectorTesting.withProjector(projector.spec, (h) =>
 							Effect.gen(function* () {
-								const store = yield* h.withStore(Effect.context<StoreContext>())
+								const store = yield* h.withStore(Effect.context<ProjectorTesting.StoreContext>())
 								yield* append(store, [1, 2, 3, 4, 5])
 								expect(yield* h.withStore(projector.runUntilCaughtUp)).toBe(yield* head(store))
 							})
