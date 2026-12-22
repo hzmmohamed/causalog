@@ -157,9 +157,9 @@ describe("freshness", () => {
 		})
 		const declared = (id: string, freshness: Freshness, tags: ReadonlyArray<"A" | "B" | "C" | "D">) =>
 			Projector.for(tagged).withId(id).withName(id).withSchema(id).freshness(freshness).events(tags).build()
-		const first = declared("first", Freshness.INTERACTIVE, ["A", "B"])
+		// Each declared out of order, so the answer's order is the function's.
+		const first = declared("first", Freshness.INTERACTIVE, ["B", "A"])
 		const near = declared("near", Freshness.NEAR, ["C"])
-		// Out of order, so the answer's order is the function's.
 		const second = declared("second", Freshness.INTERACTIVE, ["D", "B"])
 		// @ts-expect-error #207: not built yet
 		expect(Freshness.interactiveTags([first, near, second])).toEqual(["A", "B", "D"])
