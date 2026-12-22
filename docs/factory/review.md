@@ -1,6 +1,6 @@
 # The review standard
 
-**Status:** version 1, 2026-12-16, before the first reviewed factory PR · **Verdict schema:**
+**Status:** version 2, 2026-12-22 (version 1, 2026-12-16, before the first reviewed factory PR) · **Verdict schema:**
 [`verdict.schema.json`](verdict.schema.json) · **Risk floor:** [`risk.md`](risk.md) · **Why:**
 [`docs/research/2026-12-15-software-factory.md`](../research/2026-12-15-software-factory.md) §4.2 steps 5 and 6,
 §3.2, §4.3, and Fractal's [`docs/review.md`](https://github.com/compoundingtech/fractal/blob/main/docs/review.md)
@@ -41,11 +41,14 @@ the results.
 
 ### Before the review starts
 
-- Every required check is green at the head. A red check is the implementer's to fix and is not a review round.
+- **The review does not wait for CI.** Start reading when the pull request opens, while its checks run. Do not poll
+  `gh pr checks` or `gh run`, and do not re-run what CI runs: about 40% of the reviewers' tool time in the first
+  three batches went to both. A red or pending check is never a finding: a red one is the implementer's to fix and
+  is not a review round. Read the `criteria-check` table if it is there. The merge step, not the reviewer, waits
+  for green checks.
 - **Running tests yourself** (item 2's "run it on the base", a doubt about a case): run the one file, by name, with
   no build (`pnpm exec vitest run <file> -t "<name>"`; the tests read the packages' source), as
   [implement.md](implement.md) says. CI's results at the head stand for the full suite: do not re-run it.
-- `criteria-check` passed, or noted that no block applies.
 - No verdict exists for this head SHA.
 
 ## The GO checklist
@@ -65,6 +68,14 @@ Each item becomes an entry of `checklist` in the verdict, `pass`, `fail` or `n/a
    One exception: a test marked `// @ts-expect-error #n: not built yet` fails on the base at the missing API, by
    design ([criteria.md](criteria.md), the flow's step 2). There, "fails at the marker" is the expected reason. Read
    its assertions against the `asserts` line instead, and in the implementation PR check them as above.
+   **On a criteria PR, simulate both implementations** (the reviews that did found the most valuable defects of
+   the first three batches, #453, #464 and #471, which reading alone missed). On a scratch branch, remove `.fails`
+   and the markers, and add the smallest stub of the missing API that type-checks. Then:
+   - a stub that does nothing fails each test for its `asserts` reason;
+   - a plausible wrong implementation fails at least one test, preferably the bug the issue names;
+   - the tests type-check with the markers gone. #411 got a GO, and its tests failed typecheck once #241's
+     implementation removed the markers (#419).
+   Name the wrong implementation in the note.
 3. **`guards_untouched`: nothing that guards the change was weakened.** No guard or `laws` file edited. No test of
    the base deleted, skipped, made `.fails` or `todo`, or loosened: a weaker assertion, a wider tolerance, a longer
    timeout, a snapshot rewritten to match, `expect.soft`, a retry. No check weakened either: lint rules turned off,
@@ -106,7 +117,7 @@ blocks, and text that says what is wrong and what would make it right.
 | `critical` | wrong behaviour; data, ids, stored structure or the wire at risk; a weakened guard | always |
 | `major` | a checklist item fails; a test does not prove what it claims; a bug of real reach | always |
 | `minor` | a real defect of small reach: a false line in a doc, a missing changeset, an unclear error | always |
-| `nit` | naming, wording, a simpler form, style the linter does not catch | in round 1 only |
+| `nit` | naming, wording, a simpler form, style the linter does not catch | never |
 
 A finding is a defect or a missing thing, never a preference stated as a defect. "Consider" is a nit at most.
 Suggesting a way to lower the risk (split the change, put it behind a flag, make it additive, make it reversible,
@@ -115,19 +126,25 @@ floor.
 
 ## Rounds
 
-- **Round 1** reviews the first head with green checks. `GO` ends the review. `CHANGES` lists every blocking
-  finding the reviewer can find, nits included, so round 2 holds no surprises.
+- **Round 1** reviews the first head. `GO` ends the review. `CHANGES` lists every blocking finding the reviewer
+  can find, so round 2 holds no surprises. Nits are recorded with `blocking: false` in either verdict and never
+  cause a round: the implementer may take them in the next push it makes anyway.
 - The implementer fixes every blocking finding and pushes. It answers each finding in the PR (fixed, or why not).
-- **Round 2** reviews the new head: each round-1 finding is fixed, and the new diff (`git range-diff`) meets the
-  checklist. Nits no longer block: round 2 records them with `blocking: false`. A new defect above a nit still
-  blocks.
+- **Round 2 reviews the fix, not the pull request again.** Its inputs are the round-1 verdict, the
+  `git range-diff` from the round-1 head, and the files the fix touched. It checks that each round-1 finding is
+  fixed and that the fix's own diff meets the checklist. Files the fix did not touch were read in round 1, so they
+  need no `not_read` entry. A defect in the fix's diff blocks. In the first three batches, 7 of round 2's 8
+  blocking findings were in the fix's diff, and a full re-review took as long as round 1. A smaller model (Sonnet)
+  may run round 2.
 - **No round 3.** At most two review rounds. If round 2 is `CHANGES`, the implementer may push one more fix, but
   that head goes to the owner instead of the reviewer: the third `CHANGES` would be the owner's to give. The owner
   reads both verdicts and decides: merge, more changes, or close.
 - **Once per head SHA.** A verdict binds to `head_sha` and is void when the head moves. A merge needs a `GO` on the
   head being merged. A push that only rebases a reviewed head (`git range-diff` shows no change of content) gets a
   new verdict in the same round, with `rebase_of` set to the reviewed head; the reviewer checks the range-diff and
-  the checks, not the whole diff again.
+  the checks, not the whole diff again. The same holds for a push that changes only prose to answer a `minor`
+  finding (a doc line, a comment, a changeset's text): the range-diff is the review, and the orchestrator may give
+  that verdict, since it did not write the change.
 
 ## Risk
 
@@ -141,17 +158,23 @@ makes the class `high`.
 
 The merge is routed by `risk.class`, after green checks and a `GO` on the head being merged.
 
-**Trial lane, now.** For the first ~20 factory pull requests (from 2026-12-16; the owner ends the trial, not the
-count), the owner acks **every** merge with one line in the PR, whatever the risk. The thread merges low and
-medium after the ack; the owner merges high.
-
-**Target lane, after the trial:**
+**Trial lane, ended.** For the first 20 factory pull requests (2026-12-16 to 2026-12-20), the owner acked every
+merge. The owner ended the trial with no escapes found. The lanes now are:
 
 | Risk | Who merges |
 |---|---|
 | **low** | the thread, after green checks and a `GO` |
 | **medium** | the thread, after green checks, a `GO` and the owner's one-line ack (acks may be batched) |
 | **high** | the owner, after a `GO`, with the recommendation first |
+
+**Current with `main` before the merge.** When `main` gained commits after the head's checks ran, update the
+branch (merge `main` into it) and wait for green before merging. An update with no conflict carries the `GO`
+over, as a rebase does. #447 merged with checks five hours older than `main`, which had gained #449 meanwhile, and
+`main` stayed red for eleven hours until #454.
+
+**A fix for a red `main`** is a pull request whose only purpose is to make `main`'s checks green again. With green
+checks and a `GO`, the thread merges it at low or medium risk without an ack, and tells the owner afterwards. Every
+other pull request waits on a red `main` anyway.
 
 A `CHANGES` in round 2 goes to the owner at any risk. The owner may move a lane back to the trial rule at any time;
 more autonomy per lane is granted only on the weekly numbers (§4.3).

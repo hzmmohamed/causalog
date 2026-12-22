@@ -117,15 +117,12 @@
 			"then": { "properties": { "findings": { "contains": { "properties": { "blocking": { "const": true } } } } } }
 		},
 		{
-			"description": "Nits block only in round one.",
-			"if": { "properties": { "round": { "const": 2 } } },
-			"then": {
-				"properties": {
-					"findings": {
-						"items": {
-							"if": { "properties": { "severity": { "const": "nit" } } },
-							"then": { "properties": { "blocking": { "const": false } } }
-						}
+			"description": "A nit never blocks, in either round.",
+			"properties": {
+				"findings": {
+					"items": {
+						"if": { "properties": { "severity": { "const": "nit" } } },
+						"then": { "properties": { "blocking": { "const": false } } }
 					}
 				}
 			}

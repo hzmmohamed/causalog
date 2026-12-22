@@ -25,8 +25,8 @@
 		},
 		{
 			"risk": "high",
-			"paths": ["docs/factory/**", "**/AGENTS.md", "**/CLAUDE.md"],
-			"why": "the factory's rules: review standard, criteria, agent instructions"
+			"paths": ["docs/factory/**", "AGENTS.md", "CLAUDE.md", ".claude/**"],
+			"why": "the factory's rules: review standard, criteria, and the repository's own agent instructions. A package's AGENTS.md or CLAUDE.md is documentation it ships, judged with its package"
 		},
 		{
 			"risk": "high",
