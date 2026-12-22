@@ -66,7 +66,19 @@ describe("#202: query bounds and materialisation policies", () => {
 			for (const bound of [5, 3]) {
 				const query = booksCounted(bound)
 				yield* Effect.gen(function* () {
-					yield* addBooks(0, bound)
+					// Events the sources do not match, before the books and between them: the store holds more than
+					// `bound` events while the fold reads only the BookAdded ones (Q07-2).
+					const store = yield* EventStore
+					const member = (name: string) =>
+						store.append(
+							DraftEventChain.create(libraryRegistry).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} })
+						)
+					yield* member("first")
+					yield* member("second")
+					for (let i = 0; i < bound; i++) {
+						yield* addBooks(i, 1)
+						yield* member(`after ${i}`)
+					}
 					expect((yield* Queries.run(query, {})).value).toBe(bound)
 					yield* addBooks(bound, 1)
 					const refused = yield* Effect.flip(Queries.run(query, {}))
