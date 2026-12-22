@@ -199,6 +199,11 @@ export const ErrorCatalogue = {
 		409,
 		"A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on.",
 	),
+	QueryBoundExceeded: expected(
+		"query",
+		422,
+		"`Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources.",
+	),
 	PredicateEvaluationError: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
 	StoredPayloadUndecodable: defect("read", "A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed)."),
 	StoreRegistryMismatch: defect("read", "`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types)."),

@@ -6,12 +6,13 @@
  * The Postgres half, a warm table answering, is `@causalog/postgres`'s `Materialize.pg.test.ts`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Stream } from "effect"
 
 import * as Causalog from "../index.js"
 import * as Deployment from "../Deployment.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
+import { FoldCache } from "../FoldCache.js"
 import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
@@ -61,7 +62,7 @@ const unbounded = (query: AnyQuery) =>
 		.map((w) => w.query)
 
 describe("#202: query bounds and materialisation policies", () => {
-	it.effect.fails("#202: a query with a bound and no policy is refused beyond it", () =>
+	it.effect("#202: a query with a bound and no policy is refused beyond it", () =>
 		Effect.gen(function* () {
 			for (const bound of [5, 3]) {
 				const query = booksCounted(bound)
@@ -82,7 +83,6 @@ describe("#202: query bounds and materialisation policies", () => {
 					expect((yield* Queries.run(query, {})).value).toBe(bound)
 					yield* addBooks(bound, 1)
 					const refused = yield* Effect.flip(Queries.run(query, {}))
-					// @ts-expect-error #202: not built yet
 					expect(refused).toBeInstanceOf(Causalog.QueryBoundExceeded)
 					expect(refused).toMatchObject({ _tag: "QueryBoundExceeded", query: "BooksCounted", bound })
 				}).pipe(Effect.provide(memory()))
@@ -90,11 +90,9 @@ describe("#202: query bounds and materialisation policies", () => {
 		})
 	)
 
-	it.effect.fails("#202: a materialisation policy lifts the bound", () =>
+	it.effect("#202: a materialisation policy lifts the bound", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #202: not built yet
 			const lazy = Query.make("BooksLazy", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events: 3 }, materialize: Causalog.Materialize.lazy() })
-			// @ts-expect-error #202: not built yet
 			const onActivity = Query.make("BooksOnActivity", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events: 3 }, materialize: Causalog.Materialize.warmOnActivity() })
 			yield* addBooks(0, 4)
 			expect((yield* Queries.run(lazy, {})).value).toBe(4)
@@ -105,19 +103,13 @@ describe("#202: query bounds and materialisation policies", () => {
 		}).pipe(Effect.provide(memory()))
 	)
 
-	it.fails("#202: the policy is part of the query's fingerprint", () => {
+	it("#202: the policy is part of the query's fingerprint", () => {
 		const none = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count() })
-		// @ts-expect-error #202: not built yet
 		const lazy = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.lazy() })
-		// @ts-expect-error #202: not built yet
 		const lazyAgain = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.lazy() })
-		// @ts-expect-error #202: not built yet
 		const onActivity = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.warmOnActivity() })
-		// @ts-expect-error #202: not built yet
 		const onActivityAgain = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.warmOnActivity() })
-		// @ts-expect-error #202: not built yet
 		const warm = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.alwaysWarm() })
-		// @ts-expect-error #202: not built yet
 		const warmAgain = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.alwaysWarm() })
 
 		const fingerprints = [none, lazy, onActivity, warm].map((q) => Deployment.queryFingerprint(q as AnyQuery))
@@ -136,13 +128,73 @@ describe("#202: query bounds and materialisation policies", () => {
 		}
 	})
 
-	it.fails("#202: Model.make does not warn about a query with a policy and no bound", () => {
-		// @ts-expect-error #202: not built yet
+	it("#202: Model.make does not warn about a query with a policy and no bound", () => {
 		const warmOnly = Query.make("WarmBooks", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize: Causalog.Materialize.alwaysWarm() })
 		const neither = Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count() })
 		const boundOnly = Query.make("BoundBooks", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events: 100 } })
 		expect(unbounded(warmOnly as AnyQuery)).toEqual([])
 		expect(unbounded(neither as AnyQuery)).toEqual(["Books"])
 		expect(unbounded(boundOnly as AnyQuery)).toEqual([])
+	})
+})
+
+/** `run`'s refusal as a value: the error's tag, query and bound, or the answer's value. */
+const outcome = <A, R>(self: Effect.Effect<{ readonly value: A }, unknown, R>) =>
+	Effect.match(self, {
+		onFailure: (e) => ({ refused: e instanceof Causalog.QueryBoundExceeded ? { query: e.query, bound: e.bound } : e }),
+		onSuccess: (answer) => ({ value: answer.value }),
+	})
+
+describe("#202: the bound on every in-process read (round 1)", () => {
+	it.effect("refuses { explain: true } beyond the bound, as the reference engine reads", () =>
+		Effect.gen(function* () {
+			const query = booksCounted(2)
+			yield* addBooks(0, 2)
+			expect(yield* outcome(Queries.run(query, {}, { explain: true }))).toEqual({ value: 2 })
+			yield* addBooks(2, 1)
+			expect(yield* outcome(Queries.run(query, {}, { explain: true }))).toEqual({ refused: { query: "BooksCounted", bound: 2 } })
+		}).pipe(Effect.provide(memory()))
+	)
+
+	it.effect("does not refuse watch beyond the bound", () =>
+		Effect.gen(function* () {
+			const query = booksCounted(2)
+			yield* addBooks(0, 3)
+			const [first] = yield* Queries.watch(query, {}).pipe(Stream.take(1), Stream.runCollect)
+			expect(first!.value).toBe(3)
+		}).pipe(Effect.provide(memory()))
+	)
+
+	it.effect("with a fold cache, refuses a read from scratch beyond the bound; an advance of a stored entry is not refused", () =>
+		Effect.gen(function* () {
+			// A miss over 4 events reads them all: refused, and nothing is stored.
+			const query = booksCounted(3)
+			yield* addBooks(0, 4)
+			expect(yield* outcome(Queries.run(query, {}))).toEqual({ refused: { query: "BooksCounted", bound: 3 } })
+			expect(yield* outcome(Queries.run(query, {}))).toEqual({ refused: { query: "BooksCounted", bound: 3 } })
+		}).pipe(Effect.provide(Layer.merge(memory(), Layer.fresh(Queries.FoldCache.memory()))))
+	)
+
+	it.effect("with a fold cache, answers within the bound, then advances its entry past it (Q07-2: a cached advance is exempt)", () =>
+		Effect.gen(function* () {
+			const query = booksCounted(3)
+			yield* addBooks(0, 3)
+			expect(yield* outcome(Queries.run(query, {}))).toEqual({ value: 3 })
+			yield* addBooks(3, 1)
+			expect(yield* outcome(Queries.run(query, {}))).toEqual({ value: 4 })
+			// Cleared, the next read is a miss again: it reads from scratch, and is counted.
+			const cache = yield* FoldCache
+			yield* cache.clear
+			expect(yield* outcome(Queries.run(query, {}))).toEqual({ refused: { query: "BooksCounted", bound: 3 } })
+		}).pipe(Effect.provide(Layer.merge(memory(), Layer.fresh(Queries.FoldCache.memory()))))
+	)
+
+	it("refuses a bound that is not a whole number of events where the query is made", () => {
+		const make = (events: number) => () =>
+			Query.make("Odd", { description: "d", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), bound: { events } })
+		expect(make(2.5)).toThrow(/bound\.events must be a whole number/)
+		expect(make(-1)).toThrow(/bound\.events must be a whole number/)
+		expect(make(Number.NaN)).toThrow(/bound\.events must be a whole number/)
+		expect(make(0)).not.toThrow()
 	})
 })

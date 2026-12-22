@@ -18,7 +18,7 @@ conflicts with a later loan of one of those books, not of another.
 
 The fold says what the answer is: `list` maps each event, `exists` answers whether any event matched. Both are
 order-independent by construction, so two replicas that hold the same events give the same answer whatever order
-the events arrived in. `bound` declares the most events the query is expected to fold; `Model.make` warns about a query
+the events arrived in. `bound` declares the most events the query may fold; `Model.make` warns about a query
 that has neither a bound nor a materialisation policy (`QueryUnbounded`). The rest of the fold kit (`count`, `sum`,
 `min` and `max`, `latest` and `first`, `set`, `exclude`, `groupBy`), sources written as templates, and
 `Query.describe` are on [Reducers and query patterns](./query-language).
@@ -29,6 +29,29 @@ that has neither a bound nor a materialisation policy (`QueryUnbounded`). The re
 `{ after: token }` it answers only once the store holds a command's events; a command's result is such a token:
 
 <<< @/../examples/getting-started/test/queries.test.ts#run
+
+### Bounds and materialisation policies
+
+A query with `bound: { events: n }` and no materialisation policy is refused beyond its bound: when its sources
+select more than `n` events up to the frontier, `Queries.run` fails with `QueryBoundExceeded` (its `query` and
+`bound`; HTTP 422 from an `Api`) instead of answering. The count is the events the sources select, not every event in
+the store, and it holds whichever engine answers: the fold in process, the store's SQL for a reducer (Postgres,
+SQLite), and a fold cache reading from scratch. Only an answer that reads no history is exempt: a cache entry
+advanced with the events after its frontier, and (once the warm layer lands) a warm table. `Queries.watch` is not
+refused. `n` is a whole number of events; `Query.make` throws on any other.
+
+A policy, `materialize` in `Query.make`, lifts the bound and says how the answer is kept:
+
+- `materialize: Materialize.lazy()` keeps nothing ahead of a read; a fold cache in context
+  (`Queries.FoldCache.memory()`) keeps the fold's state between reads.
+- `materialize: Materialize.alwaysWarm()` asks for the query's warm table (a reducer fold's state in Postgres
+  tables) to be kept up to date for as long as the host runs.
+- `materialize: Materialize.warmOnActivity({ idle: "15 minutes" })` asks for the warm table to be kept from the
+  query's first read until `idle` passes with no read (15 minutes when left out).
+
+The policies are declarations for now: the layer a host runs to keep the warm tables arrives with T45, and until then
+a query with `alwaysWarm` or `warmOnActivity` is answered by its other engines, as a `lazy` one is. The policy is
+part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`).
 
 ## Watching them
 

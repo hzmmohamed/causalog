@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-83 tags.
+84 tags.
 
 ## definition
 
@@ -82,6 +82,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
 | `PositionAhead` | expected | no | yes | 409 | tool-error | — | A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on. | `src/Position.ts` (`./store`) |
+| `QueryBoundExceeded` | expected | no | yes | 422 | tool-error | — | `Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources. | `src/Query.ts` (`.`) |
 
 ## sync
 

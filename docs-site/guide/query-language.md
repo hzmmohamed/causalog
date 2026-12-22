@@ -185,12 +185,11 @@ and sources that compute with a parameter's value print as a comment instead.
 
 ## Bounds and materialisation
 
-`bound: { events: n }` declares the most events a query is expected to fold. It is a declaration only: `run` does
-not refuse beyond it yet. `Model.make` warns about a query that declares none (`QueryUnbounded`), so that an
-unbounded fold is a choice someone made.
+`bound: { events: n }` declares the most events a query may fold. Without a materialisation policy, `run` refuses
+a query whose fold would read more with `QueryBoundExceeded`; `Model.make` warns about a query that declares
+neither (`QueryUnbounded`), so that an unbounded fold is a choice someone made.
 
-Materialisation policies, which would say when a query's answer is kept warm (on activity, always, never), are not
-built; they are planned for milestone 0.3. Until then, the fold-state cache above is how a host avoids folding the
-same history twice. Inside the library, the projector runtime can already keep reducers warm in Postgres tables
-(with deletes kept as stored tombstones, and tables declared with effect-qb, `causalog`'s optional peer), but it has
-no published entry point yet.
+The policies (`Materialize.lazy()`, `warmOnActivity()`, `alwaysWarm()`) are on
+[Queries](./queries#bounds-and-materialisation-policies). They are declarations for now: the layer that keeps a
+reducer query's warm table in Postgres arrives with T45. Until then, the fold-state cache above is how a host avoids
+folding the same history twice.
