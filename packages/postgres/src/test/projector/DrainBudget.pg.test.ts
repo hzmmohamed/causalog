@@ -112,6 +112,12 @@ describePg("#207: the drain's budget from context", () => {
 				// Under a zero budget: out of time, nothing applied. Under 30 seconds: to the head.
 				yield* withPending((unit, store, schema, head) =>
 					Effect.gen(function* () {
+						// L03-5: a run without a budget requires `Budget`, so with only the store provided it does not
+						// type-check. Never run. This line stays when the markers go (on main the missing budget is the error).
+						void (() =>
+							// @ts-expect-error -- a drain without a budget and without Budget in context
+							drained(Drain.run({ units: [unit], concurrency: 1 }).pipe(Effect.provide(Layer.succeedContext(store))))
+						)
 						// @ts-expect-error #207: not built yet
 						const late = yield* drained(Drain.run({ units: [unit], concurrency: 1 }).pipe(
 							Effect.provide(Layer.merge(zero, Layer.succeedContext(store)))

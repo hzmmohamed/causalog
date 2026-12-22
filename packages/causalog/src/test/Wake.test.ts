@@ -113,8 +113,8 @@ describe("Wake (L03)", () => {
 				[50, ["Note"]], // opens the NEAR window: [50 ms, 2.05 s)
 				[100, ["Scan"]],
 				[200, ["Scan"]],
-				[500, ["Note", "Scan"]],
 				[1_000, ["Note"]], // inside the window: the trailing send carries it
+				[1_500, ["Note", "Scan"]], // after it: a wake that counted it toward the window would send it at 2.05 s
 			]
 			for (const [i, [ms, tags]] of signals.entries()) {
 				yield* to(start, ms)
@@ -129,12 +129,12 @@ describe("Wake (L03)", () => {
 				[0, Store.sequencePosition(1)],
 				[100, Store.sequencePosition(3)],
 				[200, Store.sequencePosition(4)],
-				[500, Store.sequencePosition(5)],
+				[1_500, Store.sequencePosition(6)],
 			])
 			// The window's leading send, and exactly one trailing send with the 1 s signal's position.
 			expect(timeline(near.sent)).toEqual([
 				[50, Store.sequencePosition(2)],
-				[2_050, Store.sequencePosition(6)],
+				[2_050, Store.sequencePosition(5)],
 			])
 		})
 	)
