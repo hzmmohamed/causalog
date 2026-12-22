@@ -43,7 +43,7 @@ import { Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { writeRelationOf } from "causalog/internal"
 import { SyncProtocol } from "@causalog/sync"
-import { Admission, Sync, SyncServer } from "@causalog/sync/hub"
+import { Admission, BackupSafe, Receive, Sync, SyncServer } from "@causalog/sync/hub"
 import { PushScheduler, SyncClient } from "@causalog/sync/device"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -127,15 +127,15 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 			const hubContext = yield* Layer.build(
 				Layer.fresh(
 					Sync.hub({
-						admit: Admission.make<Actor.Value, string>(hubRegistry, {
+						admit: Admission.make(hubRegistry, {
 							relations,
 							standing: () => Effect.succeed(Admission.everything),
 							published: [Registry.describe(registry)],
 							...(options.budgets === undefined ? {} : { budgets: options.budgets }),
 						}),
-						receive: Admission.receiveAll,
+						receive: Receive.everything,
 						// A hub in process is never restored from a backup: its watermark is its head.
-						backupSafe: SyncServer.backupSafeAtHead,
+						backupSafe: BackupSafe.atHead,
 					})
 				).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(Memory.layer(hubRegistry)))))
 			)

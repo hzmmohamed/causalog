@@ -25,7 +25,7 @@ import { Actor, EventStore, Filter, Registry } from "causalog"
 import { DeviceClock, DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { EventIdSchema } from "causalog/store/authoring"
 import { SyncProtocol } from "@causalog/sync"
-import { Admission, Quarantine, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
+import { Admission, BackupSafe, Quarantine, Receive, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
 import { PushScheduler, ReplicationStream, Replicator, StreamState, SyncClient } from "@causalog/sync/device"
 import { Context, DateTime, Duration, Effect, Layer, Schema as S, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -287,9 +287,9 @@ export const evolutionAcrossReplicas = <R>(
 							standing: () => Effect.succeed(Admission.everything),
 							published: [Registry.describe(before)],
 						}),
-						receive: Admission.receiveAll,
+						receive: Receive.everything,
 						// A hub in process is never restored from a backup: its watermark is its head.
-						backupSafe: SyncServer.backupSafeAtHead,
+						backupSafe: BackupSafe.atHead,
 					})
 				).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(sides.hub(after)))))
 			)
@@ -478,8 +478,8 @@ export const skewedClocks = <R>(
 				Layer.fresh(
 					Sync.hub({
 						admit: Admission.make<Actor.Value>(registry, { standing: () => Effect.succeed(Admission.everything) }),
-						receive: Admission.receiveAll,
-						backupSafe: SyncServer.backupSafeAtHead,
+						receive: Receive.everything,
+						backupSafe: BackupSafe.atHead,
 						clockAhead: options.clockAhead ?? WINDOW,
 					})
 				).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(sides.hub(registry)))))

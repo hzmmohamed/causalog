@@ -21,8 +21,10 @@ import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { BOOK, libraryDomains } from "../../../causalog/src/test/libraryFixture.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 import * as Quarantine from "../hub/Quarantine.js"
-import { SyncServer, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { HubStore } from "../hub/SyncServer.js"
 
@@ -163,12 +165,12 @@ export const quarantineHubContract = (name: string, options: QuarantineHubContra
 	const hub = () =>
 		Layer.fresh(
 			hubServer({
-				admit: Admission.make<Actor.Value>(quarantineRegistry, {
+				admit: Admission.make(quarantineRegistry, {
 					standing: () => Effect.succeed(Admission.everything),
 					checks: [suspectMembers],
 				}),
-				receive: Admission.receiveAll,
-				backupSafe: backupSafeAtHead,
+				receive: Receive.everything,
+				backupSafe: BackupSafe.atHead,
 				// The test clock starts at 1970: every event here is claimed decades ahead (ClockAhead has its own tests).
 				clockAhead: false,
 			})

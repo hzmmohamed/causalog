@@ -14,8 +14,9 @@ import { syncCredentialsClient, SyncProtocolClient, syncProtocolClient } from ".
 import type { Actor } from "../../../causalog/src/index.js"
 import { TestAuth, TestAuthClient, testAuthClient } from "./testAuthentication.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive, backupSafeAtHead } from "../hub/SyncServer.js"
+import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { QuarantineStore } from "../../../causalog/src/SyncPorts.js"
@@ -267,7 +268,7 @@ const testHub = Sync.hub({
 			judgedActors.push(accountOf(actor))
 			return nodes.map((node) => node.tag !== "BookLoaned")
 		}),
-	backupSafe: backupSafeAtHead,
+	backupSafe: BackupSafe.atHead,
 })
 
 const makeGatedRpcTestLayer = () =>

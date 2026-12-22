@@ -163,6 +163,16 @@ type Backlinks<B> = {
 
 type AllEvents<D> = UnionToIntersection<D[keyof D]>
 
+/**
+ * The write relation a definition's `authoring: { device: { relation, at } }` declares, with its literals (type
+ * only: `define` builds it at run time from the same option); `never` for any other authoring.
+ */
+type WriteRelationOf<Def> = Def extends {
+	readonly authoring: { readonly device: { readonly relation: infer R extends string; readonly at: infer K extends string } }
+}
+	? { readonly relation: R; readonly at: K }
+	: never
+
 /** The domains flattened to the registry type: one mapped type, not an intersection per `.add`. */
 export type EventsOf<D extends DomainsDefinition> = {
 	[Tag in keyof AllEvents<D> & string]: AllEvents<D>[Tag] extends infer Def extends EventDefinition
@@ -178,6 +188,7 @@ export type EventsOf<D extends DomainsDefinition> = {
 				actorBacklinks: ReadonlyArray<ActorKeysOf<Def>>
 				actorPrincipals: Readonly<Record<string, PrincipalKind>>
 				authoring: Authoring
+				writeRelation?: WriteRelationOf<Def>
 			}
 		: never
 }

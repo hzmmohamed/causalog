@@ -10,9 +10,14 @@
  *     relations: { assignedCourier: (actor, assignment, asOf) => … },
  *     standing: (actor, asOf) => …,   // what the actor could read at `asOf`
  *   }),
- *   receive: (actor, selection) => …,
+ *   receive: Receive.where((actor, node) => …),
+ *   backupSafe: BackupSafe.behind({ events: 10_000 }),
  * })
  * ```
+ *
+ * `relations` is typed from the registry: it names exactly the write
+ * relations its `"device"` tags declare, and each relation's `anchor` is the
+ * id of the tag the declaring tag's `at` backlink names.
  *
  * `asOf` is the hub position the device last acknowledged, from the hub's
  * ledger of devices (`DeviceLedger`): a position the hub issued, which the
@@ -45,7 +50,7 @@ import { authoringOf, writeRelationOf } from "causalog/internal"
 
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
-import type { Actor as LibraryActor, PersistedStorageError, Registry } from "causalog"
+import type { EventIdBrand, Actor as LibraryActor, PersistedStorageError, Registry } from "causalog"
 import type { ChainError } from "causalog/sync-ports"
 import type { AdmissionBudget } from "../protocol/SyncProtocol.js"
 import type { DateTime } from "effect"
@@ -76,11 +81,13 @@ export const everything: Standing = standing(() => true)
 
 /**
  * A write relation: whether it holds for `actor` at the event `anchor` (its
- * id), as of the position `asOf`.
+ * id), as of the position `asOf`. `Anchor` is the anchor's id type: in
+ * {@link make}'s `relations`, the id of the tag the declaring tag's `at`
+ * backlink names.
  */
-export type Relation<Actor> = (
+export type Relation<Actor, Anchor extends string = string> = (
 	actor: Actor,
-	anchor: string,
+	anchor: Anchor,
 	asOf: Position
 ) => Effect.Effect<boolean, PersistedStorageError>
 
@@ -332,7 +339,7 @@ export const chainOverBudget = (
 }
 
 /** The application's functions admission judges by, with the registry they are for. */
-export interface Admission<Actor, Relations extends string = string> {
+export interface Admission<Actor> {
 	readonly registry: SealedEventRegistry
 	/**
 	 * The descriptions of the published registry builds (`Registry.describe`
@@ -343,12 +350,60 @@ export interface Admission<Actor, Relations extends string = string> {
 	 * deprecation.
 	 */
 	readonly published: ReadonlyArray<Registry.RegistryDescription>
-	readonly relations: { readonly [Name in Relations]: Relation<Actor> }
+	/** The write relations by name, each judging an anchor's id. */
+	readonly relations: { readonly [name: string]: Relation<Actor> }
 	readonly standing: StandingOf<Actor>
 	/** The application's own checks, run after the hub's (see the module's comment). */
 	readonly checks: ReadonlyArray<Check<Actor>>
 	/** The submission's budgets ({@link defaultBudgets} where not given). */
 	readonly budgets: Budgets
+}
+
+/** The tag a backlink names: one tag, a union's tags, or an optional backlink's. */
+type TargetOf<Backlink> = Backlink extends { readonly target: infer Target }
+	? Target extends ReadonlyArray<infer Tag> ? Tag : Target
+	: Backlink extends ReadonlyArray<infer Tag>
+		? Tag
+		: Backlink
+
+/** An event id of each tag of `Tag`. */
+type IdOf<Tag> = Tag extends string ? EventIdBrand<Tag> : never
+
+/** The write relations the `"device"` tags of `Events` declare: each name, with the tag its anchor is. */
+type DeclaredRelations<Events> = {
+	[Tag in keyof Events]: NonNullable<Events[Tag] extends { readonly writeRelation?: infer W } ? W : never> extends infer W
+		? W extends { readonly relation: infer Name extends string; readonly at: infer At extends string }
+			? {
+					readonly name: Name
+					readonly anchor: TargetOf<Events[Tag] extends { readonly backlinks: infer B } ? B[At & keyof B] : never>
+				}
+			: never
+		: never
+}[keyof Events]
+
+/**
+ * The `relations` {@link make} takes for a registry whose events are `Events`:
+ * each write relation its `"device"` tags declare, by name, judging the id of
+ * the tag its `at` backlink names. A registry typed without its literal (a
+ * `SealedEventRegistry`) takes any names.
+ */
+export type RelationsOf<Events, Actor> = string extends keyof Events
+	? { readonly [name: string]: Relation<Actor> }
+	: { readonly [D in DeclaredRelations<Events> as D["name"]]: Relation<Actor, IdOf<D["anchor"]>> }
+
+/** {@link make}'s `relations` option: required when the registry declares a write relation, and none otherwise. */
+type RelationsOption<Events, Actor> = string extends keyof Events
+	? { readonly relations?: RelationsOf<Events, Actor> }
+	: [DeclaredRelations<Events>] extends [never]
+		? { readonly relations?: { readonly [name: string]: never } }
+		: { readonly relations: RelationsOf<Events, Actor> }
+
+/** The options of {@link make} for a registry whose events are `Events`. */
+export type MakeOptions<Actor, Events> = RelationsOption<Events, Actor> & {
+	readonly standing: StandingOf<Actor>
+	readonly checks?: ReadonlyArray<Check<Actor>>
+	readonly published?: ReadonlyArray<Registry.RegistryDescription>
+	readonly budgets?: Partial<Budgets>
 }
 
 /**
@@ -358,32 +413,37 @@ export interface Admission<Actor, Relations extends string = string> {
  * middleware provides it), and the submission's budgets (DR-22's defaults
  * where not given).
  *
- * Every write relation a `"device"` tag of the registry declares
- * (`authoring: { device: { relation, at } }`) must be among `relations`: a
- * missing one throws here, at the hub's composition, not at the first event.
+ * `relations` names exactly the write relations the registry's `"device"`
+ * tags declare (`authoring: { device: { relation, at } }`), typed from the
+ * registry's literal ({@link RelationsOf}). At run time too, a missing one or
+ * one the registry does not declare throws here, naming it, at the hub's
+ * composition, not at the first event.
  */
-export const make = <Actor = LibraryActor.Value, const Relations extends string = never>(
-	registry: SealedEventRegistry,
-	options: {
-		readonly relations?: { readonly [Name in Relations]: Relation<Actor> }
-		readonly standing: StandingOf<Actor>
-		readonly checks?: ReadonlyArray<Check<Actor>>
-		readonly published?: ReadonlyArray<Registry.RegistryDescription>
-		readonly budgets?: Partial<Budgets>
-	}
-): Admission<Actor, Relations> => {
-	const relations = options.relations ?? ({} as { readonly [Name in Relations]: Relation<Actor> })
+export const make = <Actor = LibraryActor.Value, R extends SealedEventRegistry = SealedEventRegistry>(
+	registry: R,
+	options: MakeOptions<Actor, R["events"]>
+): Admission<Actor> => {
+	const relations = (options.relations ?? {}) as { readonly [name: string]: Relation<Actor> }
+	const declared = new Set<string>()
 	const missing = Object.keys(registry.events)
 		.sort()
 		.flatMap((tag) => {
-			const declared = authoringOf(registry, tag) === "device" ? writeRelationOf(registry, tag) : undefined
-			return declared === undefined || Object.hasOwn(relations, declared.relation)
-				? []
-				: [`${tag} (relation "${declared.relation}")`]
+			const relation = authoringOf(registry, tag) === "device" ? writeRelationOf(registry, tag) : undefined
+			if (relation === undefined) return []
+			declared.add(relation.relation)
+			return Object.hasOwn(relations, relation.relation) ? [] : [`${tag} (relation "${relation.relation}")`]
 		})
 	if (missing.length > 0) {
 		throw new Error(
 			`Admission.make: the registry's device tags declare write relations not among \`relations\`: ${missing.join(", ")}`
+		)
+	}
+	const extra = Object.keys(relations)
+		.filter((name) => !declared.has(name))
+		.sort()
+	if (extra.length > 0) {
+		throw new Error(
+			`Admission.make: \`relations\` names write relations no device tag of the registry declares: ${extra.map((name) => `"${name}"`).join(", ")}`
 		)
 	}
 	return {
@@ -395,29 +455,3 @@ export const make = <Actor = LibraryActor.Value, const Relations extends string 
 		budgets: { ...defaultBudgets, ...options.budgets },
 	}
 }
-
-/**
- * Which RPC is serving: one event by id, a page of a selection, or the aliases
- * of the hub's history rewrites (ids only: whether the event an alias stands
- * for exists).
- */
-export type ReceiveVia = "FetchEvent" | "FetchByFilter" | "FetchAliases"
-
-/** The events the hub is about to serve to a device, and through which RPC. */
-export interface ReceiveSelection {
-	readonly via: ReceiveVia
-	readonly nodes: ReadonlyArray<ReadableNode>
-}
-
-/**
- * What a device may receive: of the events about to be served, which the
- * actor may see, in order. An event it may not is answered as not found
- * (FetchEvent) or left out of the page (FetchByFilter).
- */
-export type Receive<Actor> = (
-	actor: Actor,
-	selection: ReceiveSelection
-) => Effect.Effect<ReadonlyArray<boolean>, PersistedStorageError>
-
-/** The receive gate that serves every event. */
-export const receiveAll: Receive<unknown> = (_actor, { nodes }) => Effect.succeed(nodes.map(() => true))

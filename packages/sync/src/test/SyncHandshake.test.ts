@@ -23,8 +23,10 @@ import {
 	SyncProtocolMiddleware,
 } from "../protocol/SyncRpcMiddleware.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
-import { SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
@@ -48,12 +50,12 @@ const hub = (
 /** A sync server whose admission is configured with `budgets` (none: DR-22's defaults). */
 const admitting = (budgets?: Partial<Admission.Budgets>) =>
 	hubServer({
-		admit: Admission.make<Actor.Value>(libraryRegistry, {
+		admit: Admission.make(libraryRegistry, {
 			standing: () => Effect.succeed(Admission.everything),
 			...(budgets === undefined ? {} : { budgets }),
 		}),
-		receive: Admission.receiveAll,
-		backupSafe: backupSafeAtHead,
+		receive: Receive.everything,
+		backupSafe: BackupSafe.atHead,
 	})
 
 const handshakeAt = (protocolVersion: number) =>

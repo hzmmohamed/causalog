@@ -22,9 +22,11 @@ import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { pushOnce } from "../device/SyncClient.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 import * as Quarantine from "../hub/Quarantine.js"
 import { beforeClockFlag, chainResult } from "../hub/SyncRpcServer.js"
-import { OLDER_THAN_LAST_SYNC, SyncServer, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import { OLDER_THAN_LAST_SYNC, SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 import { quarantineRegistry } from "./quarantineHubContract.js"
 
@@ -111,12 +113,12 @@ const suspectLoans: Admission.Check<Actor.Value> = (event) =>
 
 const hubWith = (options: { readonly clockAhead?: ClockAheadOption; readonly suspectLoans?: boolean } = {}) =>
 	hubServer({
-		admit: Admission.make<Actor.Value>(quarantineRegistry, {
+		admit: Admission.make(quarantineRegistry, {
 			standing: () => Effect.succeed(Admission.everything),
 			...(options.suspectLoans === true ? { checks: [suspectLoans] } : {}),
 		}),
-		receive: Admission.receiveAll,
-		backupSafe: backupSafeAtHead,
+		receive: Receive.everything,
+		backupSafe: BackupSafe.atHead,
 		...(options.clockAhead === undefined ? {} : { clockAhead: options.clockAhead }),
 	}).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(quarantineRegistry))))
 

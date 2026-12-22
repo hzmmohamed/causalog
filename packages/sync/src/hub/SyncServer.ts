@@ -44,6 +44,7 @@ import {
 	quarantined,
 	refused,
 } from "./Admission.js"
+import { atHead as backupSafeAtHead } from "./BackupSafe.js"
 import { releaseDue } from "./Quarantine.js"
 import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
 import type {
@@ -54,12 +55,12 @@ import type {
 	OverBudget,
 	ReadableNode,
 	Refusal,
-	Receive,
-	ReceiveVia,
 	Standing,
 	SubmittedEvent,
 	Verdict,
 } from "./Admission.js"
+import type { BackupSafe } from "./BackupSafe.js"
+import type { Receive, ReceiveVia } from "./Receive.js"
 
 import type { EventIdBrand } from "causalog"
 import type { PathAgreementNode } from "causalog/internal"
@@ -113,8 +114,8 @@ export interface HubOptions<App = unknown> {
 	 * §1): given the hub store's head, a position at or below it that every
 	 * backup of the store holds (at least the point-in-time-recovery window
 	 * behind the head). Devices delete synced events only below it. Required:
-	 * no production hub gets a silent default; {@link backupSafeBehind} is the
-	 * head minus a window of sequence numbers, {@link backupSafeAtHead} the
+	 * no production hub gets a silent default; `BackupSafe.behind({ events })`
+	 * is the head minus a window of sequence numbers, `BackupSafe.atHead` the
 	 * head itself (a hub with no backups to restore, as in tests).
 	 */
 	readonly backupSafe: BackupSafe
@@ -149,29 +150,6 @@ export const DEFAULT_CLOCK_AHEAD: Duration.Duration = Duration.minutes(5)
  * device's `syncProgress`.
  */
 export const OLDER_THAN_LAST_SYNC = "older than last sync"
-
-/**
- * How a hub declares its backup-safe watermark: from the store's head (an
- * instance-less store position, as hub commit tokens are) to a position at or
- * below it. A position past the head is read as the head.
- */
-export type BackupSafe = (head: Position) => Effect.Effect<Position, PersistedStorageError>
-
-/**
- * The head itself: every acknowledged event is in every backup. For a hub
- * whose store is never restored (memory, tests); `SyncServerLive`'s.
- */
-export const backupSafeAtHead: BackupSafe = (head) => Effect.succeed(head)
-
-/**
- * The head minus `window` sequence numbers (never below 0): for a store whose
- * backups lag its head by at most that many events (the point-in-time-recovery
- * window, sized by the host).
- */
-export const backupSafeBehind =
-	(window: number): BackupSafe =>
-	(head) =>
-		Effect.succeed(sequencePosition(Math.max(0, sequenceOfPosition(head) - Math.max(0, Math.floor(window)))))
 
 /** The sequence a hub position names (0 when it does not decode). */
 const sequenceOfPosition = (position: Position): number => {
@@ -1890,6 +1868,6 @@ export const layerTrusted = (options: TrustedHubOptions): Layer.Layer<SyncServer
  * The {@link SyncServer} of a hub that admits by structure only and serves
  * every event to every caller: a trusted hub, or a test's. It still records
  * each device's acknowledged position. Its backup-safe watermark is the head
- * ({@link backupSafeAtHead}).
+ * (`BackupSafe.atHead`).
  */
 export const SyncServerLive: Layer.Layer<SyncServer, never, HubStore> = Layer.effect(SyncServer, make())

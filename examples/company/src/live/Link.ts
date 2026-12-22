@@ -11,7 +11,7 @@ import { RpcTest } from "effect/rpc"
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
 import { SyncHub, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
 import { PushScheduler } from "@causalog/sync/device"
-import { SyncRpcServer, SyncServer } from "@causalog/sync/hub"
+import { BackupSafe, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
 
 import { gated } from "./Gate.ts"
 
@@ -47,7 +47,7 @@ const token = "demo-device"
  */
 export const hubLayer = (model: AnyModel) =>
 	SyncRpcServer.EventSyncHandlers.pipe(
-		Layer.provideMerge(SyncServer.layerTrusted({ backupSafe: SyncServer.backupSafeAtHead })),
+		Layer.provideMerge(SyncServer.layerTrusted({ backupSafe: BackupSafe.atHead })),
 		Layer.provideMerge(Memory.layer(deviceAuthored(model.registry))),
 		// Every sync RPC is authenticated through the core's Authentication port.
 		Layer.provideMerge(

@@ -19,9 +19,11 @@ import { BOOK, libraryRegistry, MARY } from "../../../causalog/src/test/libraryF
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 import { recentRegistries } from "../hub/Skew.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive, backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 
@@ -79,9 +81,9 @@ const caller = { actor: Actor.test(undefined, { principals: { account: "phone-ow
 const hub = (published: ReadonlyArray<Registry.RegistryDescription> = [Registry.describe(deviceRegistry)]) =>
 	Layer.fresh(
 		hubServer({
-			admit: Admission.make<Actor.Value>(hubRegistry, { standing: () => Effect.succeed(Admission.everything), published }),
-			receive: Admission.receiveAll,
-			backupSafe: backupSafeAtHead,
+			admit: Admission.make(hubRegistry, { standing: () => Effect.succeed(Admission.everything), published }),
+			receive: Receive.everything,
+			backupSafe: BackupSafe.atHead,
 			// The test clock starts at 1970: every event here is claimed decades ahead (ClockAhead has its own tests).
 			clockAhead: false,
 		})

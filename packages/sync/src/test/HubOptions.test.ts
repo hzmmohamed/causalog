@@ -88,15 +88,11 @@ const seqOf = (position: Position): number =>
 	Option.match(decodePosition(position), { onNone: () => -1, onSome: (envelope) => envelope.seq })
 
 describe("the hub's options (SY-8)", () => {
-	it.effect.fails("#433: Receive.where serves only the events its predicate admits", () =>
+	it.effect("#433: Receive.where serves only the events its predicate admits", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #433: not built yet
 			const atHead = Hub.BackupSafe.atHead
-			// @ts-expect-error #433: not built yet
 			const bookOnly = Hub.Receive.where((_actor: Actor.Value, node: { readonly tag: string }) => node.tag === "BookAdded")
-			// @ts-expect-error #433: not built yet
 			const everything = Hub.Receive.everything
-			// @ts-expect-error #433: not built yet
 			const adaOnly = Hub.Receive.where((actor: Actor.Value) => actor.principals.account === "ada")
 
 			const books = yield* served.pipe(
@@ -120,17 +116,12 @@ describe("the hub's options (SY-8)", () => {
 		})
 	)
 
-	it.effect.fails("#433: BackupSafe.behind counts events behind the head", () =>
+	it.effect("#433: BackupSafe.behind counts events behind the head", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #433: not built yet
 			const ten: Watermark = Hub.BackupSafe.behind({ events: 10 })
-			// @ts-expect-error #433: not built yet
 			const none: Watermark = Hub.BackupSafe.behind({ events: 0 })
-			// @ts-expect-error #433: not built yet
 			const atHead: Watermark = Hub.BackupSafe.atHead
-			// @ts-expect-error #433: not built yet
 			const two: Watermark = Hub.BackupSafe.behind({ events: 2 })
-			// @ts-expect-error #433: not built yet
 			const everything = Hub.Receive.everything
 
 			expect(yield* ten(sequencePosition(25))).toBe(sequencePosition(15))
@@ -165,7 +156,7 @@ describe("the hub's options (SY-8)", () => {
 		})
 	)
 
-	it.fails("#433: the hub's entry has Receive and BackupSafe, and not the old names", async () => {
+	it("#433: the hub's entry has Receive and BackupSafe, and not the old names", async () => {
 		const hub = await import("../hub.js")
 		expect(Object.keys(hub)).toEqual(expect.arrayContaining(["Receive", "BackupSafe"]))
 		const server = Object.keys(hub.SyncServer)
@@ -197,7 +188,7 @@ describe("the hub's options (SY-8)", () => {
 	/** The name, quoted (`"x"`, `'x'` or `` `x` ``), as an error names a relation. */
 	const naming = (name: string) => new RegExp(`["'\`]${name}["'\`]`)
 
-	it.fails("#433: Admission.make refuses a relation the registry does not declare", () => {
+	it("#433: Admission.make refuses a relation the registry does not declare", () => {
 		expect(admitWith({ isTheCourier: holds, nope: holds })).toThrow(naming("nope"))
 		expect(admitWith({ isTheCourier: holds })).not.toThrow()
 		expect(admitWith(undefined)).toThrow(naming("isTheCourier"))

@@ -15,7 +15,9 @@ import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { pushOnce } from "../device/SyncClient.js"
 import * as Admission from "../hub/Admission.js"
-import { backupSafeAtHead, layer as hubServer } from "../hub/SyncServer.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
+import { layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 import { quarantineHubContract, quarantineRegistry } from "./quarantineHubContract.js"
 
@@ -29,7 +31,7 @@ const quarantiningHub: Layer.Layer<Hub> = inProcess("phone-d", {
 }).pipe(
 	Layer.provide(
 		hubServer({
-			admit: Admission.make<Actor.Value>(quarantineRegistry, {
+			admit: Admission.make(quarantineRegistry, {
 				standing: () => Effect.succeed(Admission.everything),
 				checks: [
 					(event) =>
@@ -41,8 +43,8 @@ const quarantiningHub: Layer.Layer<Hub> = inProcess("phone-d", {
 						),
 				],
 			}),
-			receive: Admission.receiveAll,
-				backupSafe: backupSafeAtHead,
+			receive: Receive.everything,
+				backupSafe: BackupSafe.atHead,
 				// The test clock starts at 1970: every event here is claimed decades ahead (ClockAhead has its own tests).
 				clockAhead: false,
 		})
