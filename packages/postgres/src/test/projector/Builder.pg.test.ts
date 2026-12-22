@@ -115,7 +115,7 @@ const toy = (
 			comment: "Big things.",
 		})
 		.view("big_names", ddl`CREATE VIEW big_names AS SELECT name FROM big_things ORDER BY name`)
-		.escape((sql) => sql`CREATE TABLE IF NOT EXISTS escape_marker (x INTEGER)`)
+		.escape("escape_marker", (sql) => sql`CREATE TABLE IF NOT EXISTS escape_marker (x INTEGER)`)
 		.events(["ThingDefined", "ThingRenamed"])
 		.on("ThingDefined", (e) =>
 			Effect.succeed<ReadonlyArray<Intent>>([

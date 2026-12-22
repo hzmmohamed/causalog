@@ -130,7 +130,7 @@ export interface RuntimeSpec {
 	readonly carrier?: Carrier
 	/** `.version(n)`: a bump truncates the declared tables and replays from 0. Default 0. */
 	readonly version?: number
-	/** `.escape(…)`: setup steps outside the declaration, run before the diff, hashed by text. */
+	/** `.escape(name, run)`: setup steps outside the declaration, run before the diff, hashed by name. */
 	readonly escapes?: ReadonlyArray<Escape>
 	/** `.migration(from, sql)`: run inside the setup when upgrading from `from`. */
 	readonly migrations?: ReadonlyArray<Migration>

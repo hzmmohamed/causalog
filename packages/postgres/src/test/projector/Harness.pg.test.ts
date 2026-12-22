@@ -30,7 +30,7 @@ const outsideLayer = (text: string): string => {
 }
 
 describePg("#200 the SQL harness's connection", () => {
-	it.effect.fails(
+	it.effect(
 		"#200: the SQL harness connects where its caller says",
 		() =>
 			Effect.gen(function* () {
@@ -43,10 +43,8 @@ describePg("#200 the SQL harness's connection", () => {
 				server.pathname = "/postgres"
 
 				expect(yield* currentDatabase(ProjectorTesting.layer)).toBe(fileDatabase)
-				// @ts-expect-error #200: not built yet
 				const own = ProjectorTesting.layerFor(url)
 				expect(yield* currentDatabase(own)).toBe(fileDatabase)
-				// @ts-expect-error #200: not built yet
 				const postgres = ProjectorTesting.layerFor(server.href)
 				expect(yield* currentDatabase(postgres)).toBe("postgres")
 			}),

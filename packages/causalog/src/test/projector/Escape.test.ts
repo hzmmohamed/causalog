@@ -34,16 +34,14 @@ const hashWith = (escapes: ReadonlyArray<Setup.Escape>): string =>
 const base = Projector.for(registry).withId("p").withName("P").withSchema("s").events(["A"]).freshness(Freshness.NEAR)
 
 describe("#200: escapes by name", () => {
-	it.fails("#200: an escape is identified by its declared name, not its source text", () => {
+	it("#200: an escape is identified by its declared name, not its source text", () => {
 		/** The escapes of a projector built with one escape, `name` running `run`. */
 		const escapesOf = (name: string, run: Run): ReadonlyArray<Setup.Escape> => {
-			// @ts-expect-error #200: not built yet
 			const built = base.escape(name, run).build()
 			return built.spec.escapes ?? []
 		}
 		/** The names the built escapes carry: an escape is given as `{ name, run }`. */
 		const namesOf = (escapes: ReadonlyArray<Setup.Escape>): ReadonlyArray<unknown> => {
-			// @ts-expect-error #200: not built yet
 			return escapes.map((e) => e.name)
 		}
 

@@ -34,7 +34,7 @@ import { ownPositions, sequencePosition, sequenceRange, sequenceOf } from "./Pos
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import { runWhileLeased } from "./projector/Lease.js"
 import { ProjectorLeaseLostError } from "./projector/LeaseLost.js"
-import { projectorSetupHash, runGatedSetup } from "./ProjectorSetup.js"
+import { builderSetupHashes, runBuilderSetup } from "./projector/Setup.js"
 import { retryTransient } from "./TransientError.js"
 import {
 	advanceCheckpoint,
@@ -391,7 +391,7 @@ const setupHashOf = (
 	identity: SetupIdentity | undefined,
 	setupFn: { toString(): string } | undefined
 ) =>
-	projectorSetupHash({
+	builderSetupHashes({
 		schema,
 		projectorId,
 		setupSource: setupSourceOf(identity, setupFn),
@@ -400,7 +400,7 @@ const setupHashOf = (
 
 /**
  * Runs a projector's setup, and the checkpoint table DDL, through
- * {@link runGatedSetup}: skipped (no DDL, no exclusive locks) when the setup's
+ * the setup gate (`runBuilderSetup`): skipped (no DDL, no exclusive locks) when the setup's
  * source text is unchanged since it last ran against this schema.
  *
  * The hash covers the setup function's own source text, so a setup must keep
@@ -426,10 +426,10 @@ const runProjectorSetup = (
 	/** The unit's lease key, for a replay to wait on; none when the caller holds the lease (the runner). */
 	leaseKey: Option.Option<string> = Option.none()
 ) =>
-	runGatedSetup({
+	runBuilderSetup({
 		schema,
 		projectorId,
-		setupHash: setupHashOf(schema, projectorId, identity, setupFn),
+		hashes: setupHashOf(schema, projectorId, identity, setupFn),
 		...(identity?.replay === undefined
 			? {}
 			: {
@@ -832,7 +832,7 @@ export class RelationalProjectorBuilder<
 				const withSchemaTransaction = makeWithSchemaTransaction(sql, projectorSchema)
 
 				// 1-3. Schema, setup and checkpoint table — only when the setup
-				// changed since it last ran (see runGatedSetup)
+				// changed since it last ran (see runBuilderSetup)
 				yield* runProjectorSetup(
 					sql,
 					schemaSql,
@@ -1300,7 +1300,7 @@ export class RelationalProjectorBuilder<
 				config.setupIdentity === undefined
 					? CatchUp.SetupExpectation.Recorded()
 					: CatchUp.SetupExpectation.Hash({
-							hash: setupHashOf(projectorSchema, projectorId, config.setupIdentity, config.setupFn),
+							hashes: setupHashOf(projectorSchema, projectorId, config.setupIdentity, config.setupFn),
 						})
 			),
 			install: Effect.gen(function* () {
@@ -2324,7 +2324,7 @@ export class FreeRelationalProjectorBuilder<
 							config.setupIdentity === undefined
 								? CatchUp.SetupExpectation.Recorded()
 								: CatchUp.SetupExpectation.Hash({
-										hash: setupHashOf(
+										hashes: setupHashOf(
 											projectorSchema,
 											projectorId,
 											config.setupIdentity,

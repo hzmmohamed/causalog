@@ -7,7 +7,7 @@ import { sha256 } from "@noble/hashes/sha2.js"
  * over a layout record (`Migrations.ts`). Their baseline step (layout 1)
  * uses it once, to recognise a table a hash-gated build left at the baseline
  * DDL's hash, which then needs no statement. The projector setup tables still
- * gate their idempotent DDL on it (`ProjectorSetup.ts`, `projector/Setup.ts`).
+ * gate their idempotent DDL on it (the setup gate, `projector/Setup.ts`).
  */
 export const hashDdl = (statements: ReadonlyArray<string>): string =>
 	Array.from(sha256(new TextEncoder().encode(statements.join("\n"))))

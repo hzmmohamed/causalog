@@ -245,14 +245,24 @@ export class ProjectorBuilder<
 		})
 	}
 
-	/** Setup outside the declaration, before the diff (so a type it creates can be used by declared tables), in the setup's transaction. */
+	/**
+	 * Setup outside the declaration, before the diff (so a type it creates can
+	 * be used by declared tables), in the setup's transaction. The setup hash
+	 * covers `name`, not `run`'s source text (which a bundler rewrites): rename
+	 * the escape when what it runs changes, so the setup runs again.
+	 */
 	escape(
+		name: string,
 		run: (sql: SqlClient.SqlClient) => Effect.Effect<unknown, SqlError.SqlError>
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		return this.with({
 			escapes: [
 				...this.config.escapes,
-				{ text: run.toString(), run: Effect.asVoid(Effect.flatMap(SqlClient.SqlClient, run)) },
+				{
+					name,
+					run: Effect.asVoid(Effect.flatMap(SqlClient.SqlClient, run)),
+					source: run.toString(),
+				},
 			],
 		})
 	}
