@@ -30,11 +30,9 @@ const failingFor = (attempts: Ref.Ref<number>, failures: number) =>
 const schedule = Schedule.spaced("1 millis")
 
 describe("#200: transient retries", () => {
-	it.live.fails("#200: retryTransient gives up after the retries it is allowed", () =>
+	it.live("#200: retryTransient gives up after the retries it is allowed", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #200: not built yet
 			const twice = TransientError.retryTransient({ label: "twice", schedule, times: 2 })
-			// @ts-expect-error #200: not built yet
 			const never = TransientError.retryTransient({ label: "never", schedule, times: 0 })
 			const unbounded = TransientError.retryTransient({ label: "unbounded", schedule })
 
@@ -57,7 +55,7 @@ describe("#200: transient retries", () => {
 		})
 	)
 
-	it.fails("#200: a conflict inside an AggregateError is a conflict", () => {
+	it("#200: a conflict inside an AggregateError is a conflict", () => {
 		expect(TransientError.isConflictError(new AggregateError([{ code: "40P01" }]))).toBe(true)
 		expect(TransientError.isConflictError(new AggregateError([new Error("x"), { cause: { code: "40001" } }]))).toBe(
 			true
@@ -69,7 +67,7 @@ describe("#200: transient retries", () => {
 		expect(TransientError.isConflictError(new AggregateError([]))).toBe(false)
 	})
 
-	it.fails("#200: TransientError exports what its callers use, and still retries lock timeouts on request", () => {
+	it("#200: TransientError exports what its callers use, and still retries lock timeouts on request", () => {
 		const keys = Object.keys(TransientError)
 		expect(keys).not.toContain("isLockTimeoutError")
 		expect(keys).not.toContain("transientRetrySchedule")

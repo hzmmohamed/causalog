@@ -54,11 +54,20 @@ const TRANSIENT_MESSAGES: ReadonlyArray<RegExp> = [
 const MAX_CAUSE_DEPTH = 8
 
 /**
- * `effect/sql`'s classified reasons (`SqlError.reason._tag`) that the driver
- * itself marks retryable: a lost or retired connection (for example one
- * retired after an unconfirmed cancellation), whatever its message.
+ * `effect/sql`'s classified reasons (`SqlError.reason._tag`) that say "try
+ * again", the first thing read of an error: a lost or retired connection
+ * (for example one retired after an unconfirmed cancellation), whatever its
+ * message; a deadlock's victim; a serialization failure; a lock timeout.
+ * The SQLSTATE and message tables above stay for what the classification
+ * does not cover (a server shutting down, too many connections) and for a
+ * driver's error that reaches here without a `SqlError` around it.
  */
-const TRANSIENT_REASONS: ReadonlySet<string> = new Set(["ConnectionError"])
+const TRANSIENT_REASONS: ReadonlySet<string> = new Set([
+	"ConnectionError",
+	"DeadlockError",
+	"SerializationError",
+	"LockTimeoutError",
+])
 
 /** The `_tag` of an error's `reason` (a SqlError's classification), if any. */
 const reasonTag = (u: object): Option.Option<string> =>
@@ -160,7 +169,7 @@ export const transientCode = (cause: Cause.Cause<unknown>): Option.Option<string
  * jittered; forgets past failures after 10 minutes without one, so a
  * deadlock days later starts again at 1s.
  */
-export const transientRetrySchedule: Schedule.Schedule<unknown, unknown> = Schedule.min([
+const transientRetrySchedule: Schedule.Schedule<unknown, unknown> = Schedule.min([
 	Schedule.exponential("1 second"),
 	Schedule.spaced("60 seconds"),
 ]).pipe(Schedule.jittered, resetAfter(Duration.minutes(10)))
@@ -197,13 +206,23 @@ function resetAfter(duration: Duration.Input) {
 export interface RetryTransientOptions {
 	/** Names the work in log lines, e.g. "Projector Network Model Projector". */
 	readonly label: string
-	/** Backoff between attempts. Default {@link transientRetrySchedule}. */
+	/**
+	 * Backoff between attempts. Default: exponential from 1 s, capped at 60 s,
+	 * jittered, starting over after 10 minutes without a failure.
+	 */
 	readonly schedule?: Schedule.Schedule<unknown, unknown>
+	/**
+	 * How many retries after the first attempt; the last transient failure
+	 * then propagates. Left out, the retries go on for as long as the
+	 * failures are transient (a database restart, however long it takes).
+	 */
+	readonly times?: number
 }
 
 /**
  * Retries `effect` for as long as it fails transiently (failure or defect,
- * see {@link isTransientCause}), with backoff, logging each retry. Any other
+ * see {@link isTransientCause}), with backoff, logging each retry; with
+ * `times`, at most that many times. Any other
  * failure propagates unchanged on the first occurrence, logged as
  * terminating: retrying a deterministic error (a constraint violation, a
  * handler bug) would only repeat it.
@@ -230,7 +249,10 @@ export const retryTransient =
 							)
 			),
 			Effect.retry({
-				schedule: options.schedule ?? transientRetrySchedule,
+				schedule:
+					options.times === undefined
+						? (options.schedule ?? transientRetrySchedule)
+						: Schedule.upTo(options.schedule ?? transientRetrySchedule, { times: options.times }),
 				while: isTransientCause,
 			}),
 			Effect.catch((cause) => Effect.failCause(cause))
@@ -266,13 +288,20 @@ const ownMatches =
 		) ||
 		Option.exists(reasonTag(u), (tag) => reasons.has(tag))
 
+/** `own` holds of `u`, or of an error along its `cause` chain or among an `AggregateError`'s `errors`. */
 const alongChain =
 	(own: (u: object) => boolean) =>
 	(u: unknown): boolean => {
 		const go = (link: unknown, depth: number): boolean =>
 			depth <= MAX_CAUSE_DEPTH &&
 			Predicate.isObject(link) &&
-			(own(link) || go((link as { cause?: unknown }).cause, depth + 1))
+			(own(link) ||
+				go((link as { cause?: unknown }).cause, depth + 1) ||
+				pipe(
+					Option.fromNullishOr((link as { errors?: unknown }).errors),
+					Option.filter(Array.isArray),
+					Option.exists((errors) => errors.some((e) => go(e, depth + 1)))
+				))
 		return go(u, 0)
 	}
 
@@ -280,7 +309,7 @@ const alongChain =
  * Whether an error is a lost race between transactions (a deadlock or a
  * serialization failure: {@link CONFLICT_SQLSTATES}), anywhere along its
  * `cause` chain (a `StepFailed` > `ApplyFailed` > `SqlError` > `DeadlockError`
- * > the driver's error). Narrower than {@link isTransientError}: a lost
+ * > the driver's error) or inside an `AggregateError`. Narrower than {@link isTransientError}: a lost
  * connection or a lock timeout is not a conflict.
  */
 export const isConflictError: (u: unknown) => boolean = alongChain(
@@ -288,7 +317,7 @@ export const isConflictError: (u: unknown) => boolean = alongChain(
 )
 
 /** Whether an error is a `lock_timeout` giving up (55P03), anywhere along its `cause` chain. */
-export const isLockTimeoutError: (u: unknown) => boolean = alongChain(
+const isLockTimeoutError: (u: unknown) => boolean = alongChain(
 	ownMatches(LOCK_TIMEOUT_SQLSTATES, LOCK_TIMEOUT_REASONS)
 )
 
@@ -297,14 +326,14 @@ export const isLockTimeoutError: (u: unknown) => boolean = alongChain(
  * 4 retries (5 attempts, about 4 s of waiting in all). A deadlock that
  * recurs that often is not a race any more; the failure is the caller's.
  */
-export const conflictRetrySchedule: Schedule.Schedule<unknown, unknown> = Schedule.exponential(
+const conflictRetrySchedule: Schedule.Schedule<unknown, unknown> = Schedule.exponential(
 	"250 millis"
 ).pipe(Schedule.jittered, Schedule.upTo({ times: 4 }))
 
 export interface RetryConflictsOptions {
 	/** Names the work in the retry's log line, e.g. "projector step". */
 	readonly label: string
-	/** Backoff between attempts. Default {@link conflictRetrySchedule}. */
+	/** Backoff between attempts. Default: 250 ms doubling, jittered, at most 4 retries. */
 	readonly schedule?: Schedule.Schedule<unknown, unknown>
 	/**
 	 * Also rerun on a `lock_timeout` (55P03): for DDL run under one, which
@@ -322,8 +351,8 @@ export const isRetriedConflict =
 /**
  * Reruns `effect` (one whole transaction, or an idempotent statement: the
  * retry must be at its boundary, never inside a transaction) when it fails
- * as a lost race ({@link isConflictError}; with `lockTimeouts`, also
- * {@link isLockTimeoutError}), a bounded number of times with backoff,
+ * as a lost race ({@link isConflictError}; with `lockTimeouts`, also a
+ * lock timeout, 55P03), a bounded number of times with backoff,
  * logging each retry at WARN with the SQLSTATE. Any other failure, and the
  * last conflict, propagate unchanged. Defects and interruptions are never
  * retried.

@@ -35,7 +35,6 @@ import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import { ProjectorLeaseLostError, runWhileLeased } from "./ProjectorLease.js"
 import { projectorSetupHash, runGatedSetup } from "./ProjectorSetup.js"
 import { retryTransient } from "./TransientError.js"
-import { trace } from "./ProjectorTrace.js"
 import {
 	advanceCheckpoint,
 	CHECKPOINT_TABLE_DDL,
@@ -888,11 +887,6 @@ export class RelationalProjectorBuilder<
 						Stream.tap((event) =>
 							Effect.logTrace(
 								`Projector ${projectorName}: Subscription received ${event.tag} seq=${sequenceOf(event)}`
-							).pipe(
-								trace(projectorName, "EventStore", "Producer", "deliver", {
-									tag: event.tag,
-									seq: sequenceOf(event),
-								})
 							)
 						),
 						Stream.runForEach((event) =>
@@ -907,11 +901,6 @@ export class RelationalProjectorBuilder<
 								const size = yield* TxQueue.size(queue)
 								yield* Effect.logTrace(
 									`Projector ${projectorName}: Producer enqueued ${event.tag} seq=${sequenceOf(event)}, queueSize=${size}`
-								).pipe(
-									trace(projectorName, "Producer", "Queue", "offer", {
-										tag: event.tag,
-										seq: sequenceOf(event),
-									})
 								)
 							})
 						),
@@ -959,10 +948,6 @@ export class RelationalProjectorBuilder<
 						const gapFillerStartSequenceNumber = currentCheckpoint + 1
 						yield* Effect.logTrace(
 							`Projector ${projectorName}: Starting gap filler from checkpoint ${gapFillerStartSequenceNumber}`
-						).pipe(
-							trace(projectorName, "Handler", "EventStore", "gap-subscribe", {
-								seq: gapFillerStartSequenceNumber,
-							})
 						)
 
 						const ignoredEventsStream = (yield* store.subscribe(
@@ -986,11 +971,6 @@ export class RelationalProjectorBuilder<
 										yield* updateCheckpoint(sequenceOf(last.value))
 										yield* Effect.logTrace(
 											`Projector ${projectorName}: Gap filler advanced checkpoint to ${sequenceOf(last.value)} (${chunk.length} events skipped)`
-										).pipe(
-											trace(projectorName, "Handler", "Checkpoint", "gap-advance", {
-												seq: sequenceOf(last.value),
-												count: chunk.length,
-											})
 										)
 									}
 								})
@@ -1110,11 +1090,6 @@ export class RelationalProjectorBuilder<
 											yield* updateCheckpoint(sequenceOf(event))
 											yield* Effect.logTrace(
 												`Projector ${projectorName}: Skipped ${event.tag} seq=${sequenceOf(event)} (no handler)`
-											).pipe(
-												trace(projectorName, "Handler", "Checkpoint", "skip", {
-													tag: event.tag,
-													seq: sequenceOf(event),
-												})
 											)
 										}),
 									onSome: ([handler]) =>
@@ -1235,11 +1210,6 @@ export class RelationalProjectorBuilder<
 														eventTag: event.tag,
 														sequenceNumber: sequenceOf(event),
 													}
-												).pipe(
-													trace(projectorName, "Producer", "Handler", "gap-interrupt", {
-														tag: event.tag,
-														seq: sequenceOf(event),
-													})
 												)
 											})
 										),
@@ -1272,9 +1242,7 @@ export class RelationalProjectorBuilder<
 			Effect.tapCause((cause) =>
 				Effect.all([
 					Queue.failCause(cpMailbox, cause),
-					Effect.logError(`Projector ${projectorName}: stopped`).pipe(
-						trace(projectorName, "Handler", "Handler", "error")
-					),
+					Effect.logError(`Projector ${projectorName}: stopped`),
 				])
 			)
 		)
@@ -2035,11 +2003,6 @@ export class FreeRelationalProjectorBuilder<
 						Stream.tap((event) =>
 							Effect.logTrace(
 								`Projector ${projectorName}: Subscription delivered event seq=${sequenceOf(event)} tag=${event.tag} id=${event.id}`
-							).pipe(
-								trace(projectorName, "EventStore", "Producer", "deliver", {
-									tag: event.tag,
-									seq: sequenceOf(event),
-								})
 							)
 						),
 						Stream.runForEach((event) =>
@@ -2047,11 +2010,6 @@ export class FreeRelationalProjectorBuilder<
 								yield* Effect.logTrace(
 									`Projector ${projectorName}: Producer received filtered event`,
 									{ eventTag: event.tag, sequenceNumber: sequenceOf(event) }
-								).pipe(
-									trace(projectorName, "Producer", "Queue", "offer", {
-										tag: event.tag,
-										seq: sequenceOf(event),
-									})
 								)
 								yield* latch.close // Signal: we have events to process
 								// TS limitation, same as the relational builder's subscribe loop
@@ -2061,7 +2019,7 @@ export class FreeRelationalProjectorBuilder<
 								yield* PubSub.publish(eventArrivalSignal, void 0) // Signal for gap-filler race
 								yield* Effect.logTrace(
 									`Projector ${projectorName}: Event ${sequenceOf(event)} queued, latch closed`
-								).pipe(trace(projectorName, "Producer", "Handler", "latch-close"))
+								)
 							})
 						),
 						// Scoped, not daemon, so losing the lease stops it
@@ -2097,10 +2055,6 @@ export class FreeRelationalProjectorBuilder<
 						const gapFillerFromSequenceNumber = currentCheckpoint + 1
 						yield* Effect.logTrace(
 							`Projector ${projectorName}: Gap-filler subscribing from checkpoint ${gapFillerFromSequenceNumber}`
-						).pipe(
-							trace(projectorName, "Handler", "EventStore", "gap-subscribe", {
-								seq: gapFillerFromSequenceNumber,
-							})
 						)
 						// Subscribe only to ignored events (filters out interesting tags);
 						// rows of them that do not decode are not ours: pass them (the
@@ -2124,11 +2078,6 @@ export class FreeRelationalProjectorBuilder<
 										yield* updateCheckpoint(sequenceOf(last.value))
 										yield* Effect.logTrace(
 											`Projector ${projectorName}: Gap-filler advanced checkpoint to ${sequenceOf(last.value)} (${chunk.length} events skipped)`
-										).pipe(
-											trace(projectorName, "Handler", "Checkpoint", "gap-advance", {
-												seq: sequenceOf(last.value),
-												count: chunk.length,
-											})
 										)
 									}
 								})
@@ -2169,7 +2118,7 @@ export class FreeRelationalProjectorBuilder<
 						yield* updateCheckpoint(seq)
 						yield* Effect.logTrace(
 							`Projector ${projectorName}: commitCheckpoint advanced checkpoint to ${seq}`
-						).pipe(trace(projectorName, "Handler", "Checkpoint", "advance", { seq }))
+						)
 
 						// Check if queue is empty by reading the size ref
 						const queueSize = yield* SubscriptionRef.get(queueSizeRef)
@@ -2179,7 +2128,7 @@ export class FreeRelationalProjectorBuilder<
 							// No pending events, open latch to allow gap-filler
 							yield* Effect.logTrace(
 								`Projector ${projectorName}: After commit, queue empty, opening latch for gap-filler`
-							).pipe(trace(projectorName, "Handler", "Handler", "latch-open"))
+							)
 							yield* latch.open
 						} else {
 							yield* Effect.logTrace(
@@ -2197,11 +2146,6 @@ export class FreeRelationalProjectorBuilder<
 							yield* Effect.logTrace(
 								`Projector ${projectorName}: Handler consuming event from queue`,
 								{ eventTag: event.tag, sequenceNumber: sequenceOf(event) }
-							).pipe(
-								trace(projectorName, "Queue", "Handler", "take", {
-									tag: event.tag,
-									seq: sequenceOf(event),
-								})
 							)
 							yield* latch.close
 						})
@@ -2293,7 +2237,7 @@ export class FreeRelationalProjectorBuilder<
 								Effect.tap(() =>
 									Effect.logTrace(
 										`Projector ${projectorName}: New event signal received, interrupting gap-filler`
-									).pipe(trace(projectorName, "Producer", "Handler", "gap-interrupt"))
+									)
 								),
 								Effect.as("event-arrived")
 							)
@@ -2332,9 +2276,7 @@ export class FreeRelationalProjectorBuilder<
 			Effect.tapCause((cause) =>
 				Effect.all([
 					Queue.failCause(cpMailbox, cause),
-					Effect.logError(`Projector ${projectorName}: stopped`).pipe(
-						trace(projectorName, "Handler", "Handler", "error")
-					),
+					Effect.logError(`Projector ${projectorName}: stopped`),
 				])
 			)
 		)
