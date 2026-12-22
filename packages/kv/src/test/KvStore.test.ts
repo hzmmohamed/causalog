@@ -13,6 +13,9 @@ import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/sync-ports"
 
 import { Kv, ListenableKeyValueStore, withStoreCallLabel } from "../index.js"
 import type { KvStoreMetric } from "../index.js"
+import { Verify } from "@causalog/testing"
+import type { Report } from "@causalog/testing/internal"
+import { Library } from "../../../testing/src/test/libraryModel.js"
 
 /** A fresh memory backing per layer build. */
 const kvTestLayer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
@@ -569,5 +572,26 @@ describe("#241: the traces-to-any leaf on the key-value store", () => {
 				}).pipe(Effect.provide(kvTestLayer(depotRegistry)))
 			}
 		})
+	)
+})
+
+// ============================================================================
+// #372 (API G9a): Verify.stores on this store's layerTest
+// ============================================================================
+
+/** Until #372 builds Verify.stores, the call is `any`: typed here, so the test's requirements stay `never`. */
+const runStores = (effect: Effect.Effect<{ readonly summary: Report.Summary }, unknown>) => effect
+
+describe("Verify.stores (#372)", () => {
+	it.effect.fails(
+		"#372: KV: Verify.stores runs the store laws on Kv.layerTest",
+		() =>
+			Effect.gen(function* () {
+				// @ts-expect-error #372: not built yet
+				const passed = yield* runStores(Verify.stores(Library, [Kv.layerTest], { histories: 4, maxEvents: 6 }))
+				expect(passed.summary.passed).toBe(true)
+				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)
+			}),
+		60_000
 	)
 })
