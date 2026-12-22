@@ -31,9 +31,13 @@
  *
  * Bounds (`queries.md` §6): a query with a `bound` and no materialisation
  * policy (`Materialize`) is refused by `run` with `QueryBoundExceeded` when
- * its reference fold reads more events than the bound (Q07-2: the events
- * read, not those the sources match; a warm, cached or SQL answer reads
- * none into the process). `watch` does not refuse.
+ * the events its answer covers, counted as the reference engine reads them
+ * (the events its sources select up to the frontier), exceed the bound
+ * (Q07-2). The reference fold counts what it read; a reducer answered by SQL
+ * counts the same events with a `count` statement at the same frontier; a
+ * fold cache counts the events it re-reads from scratch (a miss, a drop, a
+ * read behind its entry, a refold). Only a warm answer and a cached advance
+ * are exempt. `watch` does not refuse.
  */
 import { Effect, Equal, Metric, Option, Stream } from "effect"
 
@@ -156,7 +160,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const readFrom = (from: Position | undefined) =>
 			read(store, query, params, from === undefined ? { upTo: frontier } : { from, upTo: frontier })
-		// The bound guards the reference fold of a query with no policy (`queries.md` §6).
+		// The bound of a query with no policy, checked by every engine that reads history (`queries.md` §6).
 		const bound = query.materialize === undefined ? query.bound : undefined
 		if (options?.explain === true) {
 			const events = inOrder(yield* readFrom(undefined))
@@ -182,17 +186,30 @@ export function run<Q extends Query<string, never, unknown, any>>(
 			const planned = Option.isSome(sql) ? planOf(query as unknown as AnyQuery) : Option.none()
 			if (Option.isSome(sql) && Option.isSome(planned)) {
 				yield* Effect.annotateCurrentSpan("query.engine", "sql")
-				const rows = yield* sql.value.answer(planned.value.statement, sourcesOf(store, query, params) as never, {
+				const sources = sourcesOf(store, query, params) as never
+				// The events the reference engine would read, counted in SQL at the same frontier (Q07-2).
+				if (bound !== undefined) {
+					const counting = countPlanOf(query.registry)
+					const covered = counting.decode(yield* sql.value.answer(counting.statement, sources, { upTo: frontier }))
+					yield* withinBound(query, bound, covered as number)
+				}
+				const rows = yield* sql.value.answer(planned.value.statement, sources, {
 					upTo: frontier,
 				})
 				return { value: planned.value.decode(rows) as AnswerOf<Q>, frontier }
 			}
 			return yield* foldAt(store, query, params, frontier, (read) => withinBound(query, bound, read))
 		}
-		const value = yield* cachedFold(cache.value, key.value, incremental, frontier, (from) =>
-			Effect.flatMap(readFrom(from), (events) =>
-				Effect.map(contextFor(store, fold, events), (context) => ({ events, context }))
-			)
+		const value = yield* cachedFold(
+			cache.value,
+			key.value,
+			incremental,
+			frontier,
+			(from) =>
+				Effect.flatMap(readFrom(from), (events) =>
+					Effect.map(contextFor(store, fold, events), (context) => ({ events, context }))
+				),
+			(read) => withinBound(query, bound, read)
 		)
 		return { value, frontier }
 	}).pipe(Effect.withSpan("Queries.run", { attributes: { "query.name": query.name } }))
@@ -344,22 +361,29 @@ interface Ordered {
 	readonly id: string
 }
 
-/** The fold's answer at `frontier` through the cache: advanced from its entry, or folded afresh. */
-const cachedFold = <A, E>(
+/**
+ * The fold's answer at `frontier` through the cache: advanced from its entry, or folded afresh. `check` sees how
+ * many events a fold from scratch read (`run`'s bound); an advance is not checked.
+ */
+const cachedFold = <A, E, E2 = never>(
 	cache: FoldCacheShape,
 	key: string,
 	incremental: Incremental<A, never>,
 	frontier: Position,
 	read: (
 		from: Position | undefined
-	) => Effect.Effect<{ readonly events: Iterable<Ordered>; readonly context: FoldContext }, E>
-): Effect.Effect<A, E> =>
+	) => Effect.Effect<{ readonly events: Iterable<Ordered>; readonly context: FoldContext }, E>,
+	check: (read: number) => Effect.Effect<void, E2> = () => Effect.void
+): Effect.Effect<A, E | E2> =>
 	Effect.gen(function* () {
 		const advance = (state: unknown, { events, context }: { readonly events: Iterable<Ordered>; readonly context: FoldContext }) =>
 			incremental.advance(state, inOrder(events as Iterable<never>), context)
-		const fresh = Effect.map(read(undefined), (read) =>
-			// From the empty state every fold advances.
-			Option.getOrThrow(advance(incremental.empty(), read))
+		const fresh = Effect.flatMap(read(undefined), (read) =>
+			Effect.andThen(
+				check([...read.events].length),
+				// From the empty state every fold advances.
+				Effect.sync(() => Option.getOrThrow(advance(incremental.empty(), read)))
+			)
 		)
 		const settle = (outcome: FoldCacheOutcome, state: unknown, store: boolean) =>
 			Effect.gen(function* () {
@@ -392,6 +416,17 @@ const cachedFold = <A, E>(
 // ============================================================================
 
 const plans = new WeakMap<AnyQuery, Option.Option<ReducerPlan>>()
+const countPlans = new WeakMap<object, ReducerPlan>()
+
+/** The SQL plan that counts every source event (`count()`), once per registry: what a SQL answer's bound counts. */
+const countPlanOf = (registry: AnyQuery["registry"]): ReducerPlan => {
+	let planned = countPlans.get(registry)
+	if (planned === undefined) {
+		planned = Option.getOrThrow(planReducers({ _tag: "Count" }, registry))
+		countPlans.set(registry, planned)
+	}
+	return planned
+}
 
 /** The SQL plan of a query whose fold is a reducer, once per query value; `None` for other folds. */
 const planOf = (query: AnyQuery): Option.Option<ReducerPlan> => {

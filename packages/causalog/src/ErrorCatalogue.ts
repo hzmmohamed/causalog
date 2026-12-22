@@ -202,7 +202,7 @@ export const ErrorCatalogue = {
 	QueryBoundExceeded: expected(
 		"query",
 		422,
-		"`Queries.run` refused a query with a `bound` and no materialisation policy whose reference fold read more events than the bound (`queries.md` §6): a cold fold that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources.",
+		"`Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources.",
 	),
 	PredicateEvaluationError: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
 	StoredPayloadUndecodable: defect("read", "A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed)."),

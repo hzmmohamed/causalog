@@ -9,7 +9,7 @@ import { Memory } from "causalog/memory"
 import { Api, Http } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import { Actor, Model } from "causalog"
+import { Actor, Model, QueryBoundExceeded } from "causalog"
 
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
 	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
@@ -318,6 +318,35 @@ describe("Http (U02)", () => {
 			const refused = yield* post("/queries/CountedTitles", {})
 			expect(refused.status).toBe(422)
 			expect(refused.body).toMatchObject({ _tag: "QueryBoundExceeded", query: "CountedTitles", bound: 2 })
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("fails a query's RPC procedure beyond its bound with QueryBoundExceeded, decoded by the client (#202)", () =>
+		Effect.gen(function* () {
+			const { Query, Filter } = Model.kit(libraryRegistry)
+			const CountedTitles = Query.make("CountedTitles", {
+				description: "How many books were added, refused beyond one.",
+				params: {},
+				sources: () => Filter.tag("BookAdded"),
+				fold: (f) => f.count(),
+				bound: { events: 1 },
+			})
+			const bounded = Api.make(
+				Model.make("Library", { events: libraryRegistry, commands: [AddBook], queries: [CountedTitles] }),
+				{ expose: { commands: [AddBook], queries: [CountedTitles] } }
+			)
+			const web = Api.toWebHandler(bounded, Memory.layer(libraryRegistry))
+			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+			const client = yield* Api.clientHttp(bounded, {
+				baseUrl: "http://library.test/",
+				fetch: ((input: RequestInfo | URL, init?: RequestInit) => web.fetch(new Request(input, init))) as typeof fetch,
+			})
+			yield* client.AddBook({ title: "One", member: "Mary" })
+			expect((yield* client.CountedTitles({})).value).toBe(1)
+			yield* client.AddBook({ title: "Two", member: "Mary" })
+			const refused = yield* Effect.flip(client.CountedTitles({}))
+			expect(refused).toBeInstanceOf(QueryBoundExceeded)
+			expect(refused).toMatchObject({ _tag: "QueryBoundExceeded", query: "CountedTitles", bound: 1 })
 		}).pipe(Effect.scoped)
 	)
 

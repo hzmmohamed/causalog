@@ -21,7 +21,7 @@
  * Until then every query is answered by its other engines.
  *
  * A policy lifts the query's `bound`: without one, `run` refuses a query
- * whose reference fold reads more events than its bound with
+ * whose sources select more events than its bound up to the frontier with
  * `QueryBoundExceeded`. The policy is part of the query's fingerprint
  * (`Deployment.queryFingerprint`, DR-76), so changing it is a visible change
  * in the deployment manifest. A query whose fold is not a reducer (a `list`

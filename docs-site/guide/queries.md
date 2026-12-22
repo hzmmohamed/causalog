@@ -32,10 +32,13 @@ that has neither a bound nor a materialisation policy (`QueryUnbounded`). The re
 
 ### Bounds and materialisation policies
 
-A query with `bound: { events: n }` and no materialisation policy is refused beyond its bound: when the fold would
-read more than `n` events, `Queries.run` fails with `QueryBoundExceeded` (its `query` and `bound`; HTTP 422 from an
-`Api`) instead of folding them. The count is the events the fold reads, not every event in the store. A
-`Queries.watch` is not refused.
+A query with `bound: { events: n }` and no materialisation policy is refused beyond its bound: when its sources
+select more than `n` events up to the frontier, `Queries.run` fails with `QueryBoundExceeded` (its `query` and
+`bound`; HTTP 422 from an `Api`) instead of answering. The count is the events the sources select, not every event in
+the store, and it holds whichever engine answers: the fold in process, the store's SQL for a reducer (Postgres,
+SQLite), and a fold cache reading from scratch. Only an answer that reads no history is exempt: a cache entry
+advanced with the events after its frontier, and (once the warm layer lands) a warm table. `Queries.watch` is not
+refused. `n` is a whole number of events; `Query.make` throws on any other.
 
 A policy, `materialize` in `Query.make`, lifts the bound and says how the answer is kept:
 

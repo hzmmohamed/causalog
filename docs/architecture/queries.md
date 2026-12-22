@@ -273,10 +273,14 @@ This is how "never wait on catch-up" stays honest: a cold fold over a million ev
 
 Built in Q07's first half (PR163, #202):
 
-- **What counts** (Q07-2): the events the reference fold reads, so a source that matches few events of a large store
-  is not refused. A warm answer, a fold-cache answer and a reducer answered by one SQL statement read none into the
-  process and are never refused; `{ explain: true }` folds with the reference engine and is. `watch` is not refused.
-  The error carries the query's name and its bound, and is 422 on the wire (`operations.md` §3).
+- **What counts** (Q07-2, the owner's answer and its round-1 ruling): the events the answer covers, counted as the
+  reference engine reads them (the events the sources select up to the frontier), so a source that matches few events
+  of a large store is not refused. Every engine counts: the reference fold and `{ explain: true }` count what they
+  read; a reducer answered by SQL counts the same events with a `count()` statement at the same frontier, before its
+  answer; a fold cache counts a read from scratch (a miss, a dropped or behind entry, a refold). Only a warm answer
+  and a cached advance (the events after the entry's frontier) are exempt. `watch` is not refused. The error carries
+  the query's name and its bound, and is 422 on the wire (`operations.md` §3). A bound is a whole number of events,
+  0 or more; `Query.make` throws on any other.
 - **The policies** (`Materialize`, on the root, Q07-5, Q07-6), given as `materialize` to `Query.make`: `lazy()` (no
   warm table; a fold cache in context keeps the state), `warmOnActivity({ idle })` (the warm table kept from the first
   read until `idle`, 15 minutes by default, passes with no read; Q07-4) and `alwaysWarm()`. Any policy lifts the bound

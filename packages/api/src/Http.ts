@@ -30,8 +30,8 @@
  * A failure answers with the error catalogue's status (DR-10) and the
  * error as tagged JSON (`{ "_tag": "RequirementFailed", ... }`): a refusal
  * 409, an input or body that does not decode `InvalidInput` 400, a query
- * refused beyond its bound `QueryBoundExceeded` 422, a storage failure 503. A defect answers 500 with no detail; its cause is logged on
- * the server.
+ * refused beyond its bound `QueryBoundExceeded` 422, a storage failure 503.
+ * A defect answers 500 with no detail; its cause is logged on the server.
  *
  * A query's or a command's `description` (`Query.make(name, { description, … })`,
  * `Command.make(name, { description, … })`, which sets it as the input
