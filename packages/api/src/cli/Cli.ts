@@ -34,6 +34,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { EventStore, Model, Queries } from "causalog"
 import { Footprint } from "causalog/store"
 import { EventStoreReader, readerOf } from "causalog/store"
+import type { Verify } from "@causalog/testing"
 
 /** What the tool reaches outside itself: the network, the environment, files. */
 export interface MainOptions {
@@ -448,6 +449,94 @@ const inspectQuery = (
 		yield* Console.log(lines.join("\n"))
 	})
 
+/** The keys an options group takes, each listed once: a missing or an extra key fails the build. */
+type GroupKeys<T> = { readonly [K in keyof Required<NonNullable<T>>]: true }
+
+/** A key whose value is an object the CLI does not look into, and why: an explicit opt-out. */
+interface Opaque {
+	readonly opaque: string
+}
+
+/**
+ * How `unknownVerifyKeys` checks the value of a `Verify.ModelOptions` key, by its type. A key that cannot hold
+ * an object (a number, a string, an array, a function) is a `"value"`. A key that can is a group, and must say
+ * how: `keys`, the keys it takes; `each`, for a record by name (`queries`, `inputs`), the keys each entry
+ * takes; or `opaque`, not looked into, with the reason. So a group Verify adds fails the build here until
+ * it gets one of these.
+ */
+type Shape<T> = [Exclude<NonNullable<T>, string | number | boolean | ReadonlyArray<unknown> | ((...args: never) => unknown)>] extends [
+	infer O,
+]
+	? [O] extends [never]
+		? "value"
+		: string extends keyof O
+			? { readonly each: GroupKeys<O[string & keyof O]> } | Opaque
+			: { readonly keys: GroupKeys<O> } | Opaque
+	: never
+
+/**
+ * Every key `Verify.model` takes, and how its value is checked. `satisfies` keeps the table in step with
+ * `Verify.ModelOptions`: a key added there or removed, a key added to a group, or a new group without its
+ * keys, fails the api typecheck.
+ */
+const verifyShape = {
+	setup: { opaque: "an Effect" },
+	probeSetup: { opaque: "an Effect" },
+	actor: { opaque: "an actor value, from Actor" },
+	inputs: { each: { ids: true, values: true, seeds: true } },
+	budget: { opaque: "a whole budget (`Verify.budget.small` or one of your own), each group overridden by its own key" },
+	seed: "value",
+	search: { keys: { depth: true, staleness: true, maxSequences: true, downSets: true, probes: true } },
+	replicas: { keys: { count: true, branch: true, maxBranches: true, schedules: true, steps: true, transport: true } },
+	walks: { keys: { count: true, length: true } },
+	orders: { keys: { histories: true, maxEvents: true, exhaustiveUpTo: true, samples: true } },
+	storeLaws: { keys: { histories: true, maxEvents: true } },
+	queries: { each: { params: true, footprint: true } },
+	stores: "value",
+	allow: { keys: { truncated: true } },
+	lock: { keys: { path: true, env: true } },
+	require: { keys: { byConstruction: true, underMerge: true } },
+} as const satisfies { readonly [K in keyof Required<Verify.ModelOptions>]: Shape<Verify.ModelOptions[K]> }
+
+/** What replaces a key `Verify.model` took before #372, by its path. */
+const verifyRenamed = (path: string): string | undefined => {
+	if (path === "commands") return "use `search`; its `budget` is now `maxSequences`"
+	if (path === "search.budget") return "use `search.maxSequences`"
+	if (path === "replicas.budget") return "use `replicas.maxBranches`"
+	if (/^[^.]+\.seed$/.test(path)) return "use the top-level `seed`"
+	return undefined
+}
+
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null && !Array.isArray(value)
+
+/**
+ * The keys of a `verify` export that `Verify.model` does not take, each with
+ * its replacement if it is one of the old keys: `Verify.model` would ignore
+ * them, so the CLI refuses them rather than run a check the author did not mean.
+ */
+const unknownVerifyKeys = (verify: object): ReadonlyArray<string> => {
+	const unknown: Array<string> = []
+	const checkKeys = (path: string, value: unknown, keys: Readonly<Record<string, true>>) => {
+		if (!isObject(value)) return
+		for (const key of Object.keys(value)) if (!Object.hasOwn(keys, key)) unknown.push(`${path}.${key}`)
+	}
+	for (const [key, value] of Object.entries(verify)) {
+		if (!Object.hasOwn(verifyShape, key)) {
+			unknown.push(key)
+			continue
+		}
+		const shape: "value" | Opaque | { readonly keys: Readonly<Record<string, true>> } | { readonly each: Readonly<Record<string, true>> } =
+			verifyShape[key as keyof typeof verifyShape]
+		if (shape === "value" || "opaque" in shape) continue
+		if ("keys" in shape) checkKeys(key, value, shape.keys)
+		else if (isObject(value)) for (const [name, entry] of Object.entries(value)) checkKeys(`${key}.${name}`, entry, shape.each)
+	}
+	return unknown.map((path) => {
+		const renamed = verifyRenamed(path)
+		return renamed === undefined ? path : `${path} (${renamed})`
+	})
+}
+
 /**
  * `Verify.model` on the module's model, with its `verify` export as the
  * options (Verify's defaults without one): each broken rule's shrunk
@@ -456,6 +545,12 @@ const inspectQuery = (
  */
 const inspectVerify = ({ model, verify }: ModelModule) =>
 	Effect.gen(function* () {
+		const unknown = verify === undefined ? [] : unknownVerifyKeys(verify)
+		if (unknown.length > 0) {
+			return yield* fail(
+				`inspect --verify: the module's \`verify\` export has ${unknown.length === 1 ? "a key" : "keys"} Verify.model does not take: ${unknown.join(", ")}.`
+			)
+		}
 		const Testing = yield* Effect.tryPromise({
 			try: () => import("@causalog/testing"),
 			catch: (cause) =>
