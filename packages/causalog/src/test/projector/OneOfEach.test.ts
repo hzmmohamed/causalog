@@ -64,7 +64,7 @@ const offences = (files: ReadonlyArray<Source>): Array<string> => {
 const read = (path: string): Source => ({ path, text: readFileSync(join(root, path), "utf8") })
 
 describe("#200: one of each", () => {
-	it.fails("#200: one lease module, one setup gate, and no trace module", () => {
+	it("#200: one lease module, one setup gate, and no trace module", () => {
 		// The matcher reports a planted second file, so an empty result below is not a matcher that matches nothing.
 		const planted: ReadonlyArray<Source> = [
 			{ path: SETUP, text: 'const V = "projector-setup/v3"\nconst A = "projector-setup/v1"\nconst B = "projector-declared-setup/v2"' },

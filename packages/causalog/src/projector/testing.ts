@@ -8,7 +8,7 @@
 import * as SqlClient from "effect/sql/SqlClient"
 import { sequenceOf } from "../Position.js"
 import { PgClient } from "@effect/sql-pg"
-import { Config, Duration, Effect, Fiber, Layer, Option, Random, Schedule, Stream } from "effect"
+import { Config, Duration, Effect, Fiber, Layer, Option, Random, Redacted, Schedule, Stream } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type { Context, Scope } from "effect"
@@ -30,11 +30,21 @@ export const enabled = (): boolean => (globalThis.process?.env?.["GES_PG_URL"] ?
 /** The prefix of every schema the harness creates, and the only kind it drops. */
 export const SCHEMA_PREFIX = "zz_projtest_"
 
-/** The Postgres the integration tests use: `GES_PG_URL` (fails to build without it). */
-export const layer: Layer.Layer<SqlClient.SqlClient | PgClient.PgClient, unknown> = PgClient.layerConfig({
-	url: Config.Redacted("GES_PG_URL"),
-	maxConnections: Config.succeed(8),
-})
+/**
+ * The Postgres at `url`, for the harness: a host that has its own database
+ * (the Alchemy test, a server's `postgres` database) passes its URL.
+ */
+export const layerFor = (
+	url: string | Redacted.Redacted<string>
+): Layer.Layer<SqlClient.SqlClient | PgClient.PgClient, unknown> =>
+	PgClient.layer({ url: Redacted.isRedacted(url) ? url : Redacted.make(url), maxConnections: 8 })
+
+/** The Postgres the integration tests use: {@link layerFor} of `GES_PG_URL`, read when built (fails to build without it). */
+export const layer: Layer.Layer<SqlClient.SqlClient | PgClient.PgClient, unknown> = Layer.unwrap(
+	Effect.gen(function* () {
+		return layerFor(yield* Config.Redacted("GES_PG_URL"))
+	})
+)
 
 const assertScratch = (schema: string) =>
 	schema.startsWith(SCHEMA_PREFIX) && /^[a-z0-9_]+$/.test(schema)

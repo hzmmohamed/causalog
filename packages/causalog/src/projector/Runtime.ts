@@ -41,8 +41,8 @@ import { EventStoreReader, UndecodableEvent } from "../EventStore.js"
 import type { PersistedStorageError } from "../StoreErrors.js"
 import type { SealedEventRegistry } from "../EventRegistry.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import { runWhileLeased } from "../ProjectorLease.js"
-import type { ProjectorLeaseLostError } from "../ProjectorLease.js"
+import { runWhileLeased } from "./Lease.js"
+import type { ProjectorLeaseLostError } from "./LeaseLost.js"
 import type { BuiltRelationalProjector, ProjectorLastError } from "../RelationalProjector.js"
 import { isTransientError, retryTransient } from "../TransientError.js"
 import * as CatchUp from "./CatchUp.js"
@@ -130,7 +130,7 @@ export interface RuntimeSpec {
 	readonly carrier?: Carrier
 	/** `.version(n)`: a bump truncates the declared tables and replays from 0. Default 0. */
 	readonly version?: number
-	/** `.escape(…)`: setup steps outside the declaration, run before the diff, hashed by text. */
+	/** `.escape(name, run)`: setup steps outside the declaration, run before the diff, hashed by name. */
 	readonly escapes?: ReadonlyArray<Escape>
 	/** `.migration(from, sql)`: run inside the setup when upgrading from `from`. */
 	readonly migrations?: ReadonlyArray<Migration>

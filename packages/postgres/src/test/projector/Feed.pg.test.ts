@@ -44,9 +44,10 @@ import { hashEvent } from "../../../../causalog/src/EventHash.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStore.js"
 import { Postgres } from "../../index.js"
-import * as LeaseSession from "../../../../causalog/src/LeaseSession.js"
+import * as Lease from "../../../../causalog/src/projector/Lease.js"
 import { FreeRelationalProjector, RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { readCheckpoint } from "../../../../causalog/src/projector/Checkpoint.js"
+import { ProjectorLeaseLostError } from "../../../../causalog/src/projector/LeaseLost.js"
 import * as BatchPermits from "../../../../causalog/src/projector/BatchPermits.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
@@ -453,7 +454,7 @@ describePg("shared feed: Postgres", () => {
 			}).pipe(
 				Effect.scoped,
 				Effect.provide(
-					LeaseSession.layer({ heartbeatInterval: "200 millis" }).pipe(
+					Lease.sessionLayer({ heartbeatInterval: "200 millis" }).pipe(
 						Layer.provide(connection(database, "feed-it:lease", 2))
 					)
 				),
@@ -466,7 +467,7 @@ describePg("shared feed: Postgres", () => {
 		"the lease session: two keys on one connection; a killed backend loses both; the next acquire reconnects",
 		() =>
 			Effect.gen(function* () {
-				const session = yield* LeaseSession.LeaseSession
+				const session = yield* Lease.LeaseSession
 				const a = yield* session.tryAcquire("projector:it.a")
 				const b = yield* session.tryAcquire("projector:it.b")
 				expect([Option.isSome(a), Option.isSome(b)]).toEqual([true, true])
@@ -492,7 +493,7 @@ describePg("shared feed: Postgres", () => {
 				expect(Option.isSome(yield* session.tryAcquire("projector:it.a"))).toBe(true)
 			}).pipe(
 				Effect.provide(
-					LeaseSession.layer({
+					Lease.sessionLayer({
 						heartbeatInterval: "200 millis",
 						heartbeatTimeout: "1 second",
 					}).pipe(Layer.provide(connection(database, "feed-it:lease2", 2)))
@@ -793,5 +794,147 @@ describePg("shared feed: Postgres", () => {
 				Effect.provide(BatchPermits.layer(8))
 			),
 		180_000
+	)
+})
+
+// ============================================================================
+// A lease on its own session (no shared LeaseSession in context)
+// ============================================================================
+
+/** Fast timings, so a standby, a heartbeat and a takeover take well under a second. */
+const ownLease = {
+	pollInterval: "100 millis",
+	heartbeatInterval: "200 millis",
+	heartbeatTimeout: "1 second",
+} as const
+
+/** The backends (by application name) granted the session lock of `key`. */
+const holdersOf = (key: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql<{ app: string; pid: number }>`
+			SELECT s.application_name AS app, l.pid FROM pg_locks l JOIN pg_stat_activity s ON s.pid = l.pid
+			WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+			  AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended(${key}, 0)
+		`.withoutTransform
+	)
+
+/** Repeats `check` every 50 ms until it holds, for at most 5 s. */
+const eventually = <E, R>(label: string, check: Effect.Effect<boolean, E, R>) =>
+	check.pipe(
+		Effect.repeat({ schedule: Schedule.spaced("50 millis"), until: (ok) => ok }),
+		Effect.timeoutOrElse({
+			duration: "5 seconds",
+			orElse: () => Effect.die(new Error(`timed out waiting for ${label}`)),
+		})
+	)
+
+describePg("a lease on its own session", () => {
+	it.live(
+		"election, standby, loss on a killed backend (the body interrupted), takeover, release",
+		() =>
+			Effect.gen(function* () {
+				const key = `projector:own_lease_${process.pid}.a`
+				const sql = yield* SqlClient.SqlClient
+				const aIn = yield* Deferred.make<void>()
+				const bIn = yield* Deferred.make<void>()
+				const aInterrupted = yield* Ref.make(false)
+				const standby = yield* Ref.make(0)
+				const upBefore = yield* Metric.value(Lease.sessionUpGauge)
+				const keysBefore = yield* Metric.value(Lease.sessionKeysGauge)
+
+				const a = yield* Effect.forkChild(
+					Effect.flip(
+						Lease.withProjectorLease(
+							key,
+							Effect.andThen(
+								Deferred.succeed(aIn, undefined),
+								Effect.onInterrupt(Effect.never, () => Ref.set(aInterrupted, true))
+							),
+							ownLease
+						).pipe(Effect.provide(connection(database, "lease-own:a", 2)))
+					)
+				)
+				yield* Deferred.await(aIn).pipe(Effect.timeout("5 seconds"))
+				const [holderA] = yield* holdersOf(key)
+				expect(holderA?.app).toBe("lease-own:a")
+				// The own session leaves the shared session's gauges alone.
+				expect(yield* Metric.value(Lease.sessionUpGauge)).toEqual(upBefore)
+				expect(yield* Metric.value(Lease.sessionKeysGauge)).toEqual(keysBefore)
+
+				const b = yield* Effect.forkChild(
+					Lease.withProjectorLease(key, Effect.andThen(Deferred.succeed(bIn, undefined), Effect.never), {
+						...ownLease,
+						onStandby: Ref.update(standby, (n) => n + 1),
+					}).pipe(Effect.provide(connection(database, "lease-own:b", 2)))
+				)
+				yield* eventually("b standing by", Effect.map(Ref.get(standby), (n) => n === 1))
+				yield* Effect.sleep("400 millis")
+				expect(yield* Deferred.isDone(bIn)).toBe(false)
+				expect(Arr.map(yield* holdersOf(key), (h) => h.app)).toEqual(["lease-own:a"])
+
+				// A's lock session dies: its heartbeat notices, A's body is interrupted and A fails as lost.
+				yield* sql`SELECT pg_terminate_backend(${holderA!.pid})`
+				const lost = yield* Fiber.join(a).pipe(Effect.timeout("5 seconds"))
+				expect(lost).toBeInstanceOf(ProjectorLeaseLostError)
+				expect((lost as ProjectorLeaseLostError).leaseKey).toBe(key)
+				expect(yield* Ref.get(aInterrupted)).toBe(true)
+
+				// B, standing by, takes it over.
+				yield* Deferred.await(bIn).pipe(Effect.timeout("5 seconds"))
+				expect(Arr.map(yield* holdersOf(key), (h) => h.app)).toEqual(["lease-own:b"])
+				expect(yield* Ref.get(standby)).toBe(1)
+
+				// Ending B's tenure releases the lock (and its session).
+				yield* Fiber.interrupt(b)
+				yield* eventually("the lock released", Effect.map(holdersOf(key), (h) => h.length === 0))
+			}).pipe(Effect.provide(connection(database, "lease-own:admin", 2))),
+		30_000
+	)
+
+	it.live(
+		"an old process's session lock and a new process's lease exclude each other, on the same key",
+		() =>
+			Effect.gen(function* () {
+				const key = `projector:own_lease_${process.pid}.b`
+				const sql = yield* SqlClient.SqlClient
+				// The old process: main's statements, byte for byte, on a session of its own.
+				const old = yield* sql.reserve
+				const oldTry = old
+					.execute(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired`, [key], undefined)
+					.pipe(Effect.map((rows) => (rows as ReadonlyArray<{ acquired: boolean }>)[0]?.acquired))
+				const oldUnlock = old.execute(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key], undefined)
+				expect(yield* oldTry).toBe(true)
+
+				const ran = yield* Ref.make(0)
+				const inside = yield* Deferred.make<void>()
+				const standby = yield* Deferred.make<void>()
+				const fresh = yield* Effect.forkChild(
+					Lease.runWhileLeased(
+						key,
+						Effect.andThen(
+							Effect.andThen(Ref.update(ran, (n) => n + 1), Deferred.succeed(inside, undefined)),
+							Effect.never
+						),
+						{ ...ownLease, onStandby: Effect.asVoid(Deferred.succeed(standby, undefined)) }
+					).pipe(Effect.provide(connection(database, "lease-own:new", 2)))
+				)
+				// While the old process holds it, the new one stands by and does not run.
+				yield* Deferred.await(standby).pipe(Effect.timeout("5 seconds"))
+				yield* Effect.sleep("400 millis")
+				expect(yield* Ref.get(ran)).toBe(0)
+
+				// The old process lets go: the new one takes the lease, and the old cannot take it back.
+				yield* oldUnlock
+				yield* Deferred.await(inside).pipe(Effect.timeout("5 seconds"))
+				expect(yield* oldTry).toBe(false)
+				expect(Arr.map(yield* holdersOf(key), (h) => h.app)).toEqual(["lease-own:new"])
+
+				yield* Fiber.interrupt(fresh)
+				yield* eventually("the lock released", Effect.map(holdersOf(key), (h) => h.length === 0))
+				expect(yield* oldTry).toBe(true)
+				yield* oldUnlock
+				expect(yield* Ref.get(ran)).toBe(1)
+			}).pipe(Effect.scoped, Effect.provide(connection(database, "lease-own:old", 2))),
+		30_000
 	)
 })

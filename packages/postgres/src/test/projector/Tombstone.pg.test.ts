@@ -12,7 +12,6 @@ import { DateTime, Effect, HashMap, Option } from "effect"
 import * as Arr from "effect/Array"
 
 import { describePg } from "../postgresFixtures.js"
-import { readSetupRecord } from "../../../../causalog/src/ProjectorSetup.js"
 import { combine } from "../../../../causalog/src/projector/Combine.js"
 import type { BatchItem } from "../../../../causalog/src/projector/Combine.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
@@ -111,7 +110,7 @@ describePg("tombstones: the migration", () => {
 					const first = yield* Setup.runSetup(spec)
 					expect(first.ran).toBe(true)
 					expect(first.replay).toBe(false)
-					const record = Option.getOrThrow(yield* readSetupRecord(schema, "things"))
+					const record = Option.getOrThrow(yield* Setup.readSetupRecord(schema, "things"))
 					expect((record.details as { layout: unknown }).layout).toEqual({
 						version: 2,
 						changed: [{ id: 2, name: "tombstones", changed: ["things → things__rows"] }],

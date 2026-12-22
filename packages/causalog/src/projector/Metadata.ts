@@ -10,13 +10,12 @@ import { Effect, Option, SubscriptionRef } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 
-import { readSetupRecord } from "../ProjectorSetup.js"
-import type { SetupRecord } from "../ProjectorSetup.js"
 import type { ProjectorDeclaration } from "./Declaration.js"
 import * as Diff from "./Diff.js"
 import { lockId } from "./ProjectionLocks.js"
 import type { BuiltRuntimeProjector, RuntimePhase } from "./Runtime.js"
-import { dryRun } from "./Setup.js"
+import { dryRun, readSetupRecord } from "./Setup.js"
+import type { SetupRecord } from "./Setup.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
 
 export interface DeclarationView {

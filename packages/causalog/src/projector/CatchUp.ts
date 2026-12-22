@@ -59,8 +59,8 @@ import * as Arr from "effect/Array"
 import type { SealedEventRegistry } from "../EventRegistry.js"
 import { EventStoreReader, UndecodableEvent } from "../EventStore.js"
 import { sequenceOf } from "../Position.js"
-import { readSetupRecord } from "../ProjectorSetup.js"
-import type { SetupRecord } from "../ProjectorSetup.js"
+import { isCurrentHash, readSetupRecord } from "./Setup.js"
+import type { SetupHashes, SetupRecord } from "./Setup.js"
 import { retryConflicts } from "../TransientError.js"
 import { advanceCheckpointStep, notifyAdvanced, readCheckpointState } from "./Checkpoint.js"
 import * as Consumer from "./Consumer.js"
@@ -172,7 +172,8 @@ export class ApplyFailed extends Data.TaggedError("ApplyFailed")<{
  */
 export type SetupExpectation = Data.TaggedEnum<{
 	Model: { readonly modelHash: string; readonly version: number }
-	Hash: { readonly hash: string }
+	/** The setup's hash, and the hashes of the same setup under the gate's old version strings. */
+	Hash: { readonly hashes: SetupHashes }
 	Recorded: {}
 }>
 export const SetupExpectation = Data.taggedEnum<SetupExpectation>()
@@ -345,9 +346,9 @@ const mismatchOf = (
 				: SetupExpectation.$match(expected, {
 						Recorded: () => Option.none(),
 						Hash: (h) =>
-							r.hash === h.hash
+							isCurrentHash(h.hashes, r.hash)
 								? Option.none()
-								: Option.some(`recorded setup ${r.hash}, this code declares ${h.hash}`),
+								: Option.some(`recorded setup ${r.hash}, this code declares ${h.hashes.hash}`),
 						Model: (m) =>
 							r.modelHash === m.modelHash && r.version === m.version
 								? Option.none()

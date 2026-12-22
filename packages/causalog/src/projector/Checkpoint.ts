@@ -9,7 +9,7 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Option, Schema as S } from "effect"
 import * as Arr from "effect/Array"
 
-import { ProjectorLeaseLostError } from "../ProjectorLease.js"
+import { ProjectorLeaseLostError } from "./LeaseLost.js"
 import type { Sequenced } from "../StoreCapabilities.js"
 import { warnUnregistered } from "./Undecodable.js"
 
