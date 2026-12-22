@@ -117,7 +117,13 @@ interface Generation {
 }
 
 export const makeSession = (
-	options?: LeaseSessionOptions
+	options?: LeaseSessionOptions,
+	/**
+	 * `own`: a lease's own session, opened for one tenure when no shared
+	 * session is provided. It leaves the shared session's gauges alone, and
+	 * its opening and normal close are logged at debug level.
+	 */
+	kind: { readonly own?: boolean } = {}
 ): Effect.Effect<
 	Context.Service.Shape<typeof LeaseSession>,
 	never,
@@ -131,19 +137,22 @@ export const makeSession = (
 		const opening = yield* Semaphore.make(1)
 		const counter = yield* Ref.make(0)
 
-		const publishKeys = Effect.flatMap(Ref.get(current), (gen) =>
-			Option.match(gen, {
-				onNone: () =>
-					Effect.all([Metric.update(sessionKeysGauge, 0), Metric.update(sessionUpGauge, 0)]),
-				onSome: (g) =>
-					Effect.flatMap(Ref.get(g.holders), (holders) =>
-						Effect.all([
-							Metric.update(sessionKeysGauge, HashMap.size(holders)),
-							Metric.update(sessionUpGauge, 1),
-						])
-					),
-			})
-		).pipe(Effect.asVoid)
+		const own = kind.own === true
+		const publishKeys = own
+			? Effect.void
+			: Effect.flatMap(Ref.get(current), (gen) =>
+				Option.match(gen, {
+					onNone: () =>
+						Effect.all([Metric.update(sessionKeysGauge, 0), Metric.update(sessionUpGauge, 0)]),
+					onSome: (g) =>
+						Effect.flatMap(Ref.get(g.holders), (holders) =>
+							Effect.all([
+								Metric.update(sessionKeysGauge, HashMap.size(holders)),
+								Metric.update(sessionUpGauge, 1),
+							])
+						),
+				})
+			).pipe(Effect.asVoid)
 
 		/** Ends a generation once: every holder loses, the locks are dropped, the connection goes back. */
 		const end = (gen: Generation, reason: string) =>
@@ -157,9 +166,13 @@ export const makeSession = (
 				yield* Effect.forEach(HashMap.values(holders), (d) => Deferred.succeed(d, reason), {
 					discard: true,
 				})
-				yield* Effect.logWarning(
-					`Lease session ${gen.id} ended (${reason}); ${HashMap.size(holders)} lease(s) lost`
-				)
+				// A close with no lease held loses nothing: not a warning.
+				const message = `Lease session ${gen.id} ended (${reason}); ${HashMap.size(holders)} lease(s) lost`
+				yield* HashMap.size(holders) > 0
+					? Effect.logWarning(message)
+					: own
+						? Effect.logDebug(message)
+						: Effect.logInfo(message)
 				// The query interruptible inside this masked region, so the timeout can end it.
 				yield* Effect.interruptible(gen.query(`SELECT pg_advisory_unlock_all()`)).pipe(
 					Effect.timeout("5 seconds"),
@@ -243,9 +256,9 @@ export const makeSession = (
 			// and its scope's close would wait on it for ever.
 			yield* Effect.forkIn(Effect.interruptible(heartbeatOf(gen)), scope)
 			yield* Ref.set(current, Option.some(gen))
-			yield* Effect.logInfo(
-				`Lease session ${id} opened (one connection for every projector's lease)`
-			)
+			yield* own
+				? Effect.logDebug(`Lease session ${id} opened (one lease's own connection, for its tenure)`)
+				: Effect.logInfo(`Lease session ${id} opened (one connection for every projector's lease)`)
 			yield* publishKeys
 			return gen
 		})
@@ -376,7 +389,7 @@ export const withProjectorLease = <A, E, R>(
 									...(options?.heartbeatTimeout === undefined
 										? {}
 										: { heartbeatTimeout: options.heartbeatTimeout }),
-								}),
+								}, { own: true }),
 								scope
 							),
 							(own) => leaseOn(own, leaseKey, body, options)
