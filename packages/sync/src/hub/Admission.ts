@@ -418,8 +418,14 @@ export type MakeOptions<Actor, Events> = RelationsOption<Events, Actor> & {
  * registry's literal ({@link RelationsOf}). At run time too, a missing one or
  * one the registry does not declare throws here, naming it, at the hub's
  * composition, not at the first event.
+ *
+ * The registry's type parameter comes first, so the typing cannot be lost to
+ * a default: an application's actor is inferred from `standing`'s annotation
+ * (`standing: (actor: Actor.Value<App>, asOf) => …`), or given after the
+ * registry's type (`make<typeof registry, Actor.Value<App>>(registry, …)`);
+ * `make<Actor.Value<App>>(…)` does not compile.
  */
-export const make = <Actor = LibraryActor.Value, R extends SealedEventRegistry = SealedEventRegistry>(
+export const make = <R extends SealedEventRegistry, Actor = LibraryActor.Value>(
 	registry: R,
 	options: MakeOptions<Actor, R["events"]>
 ): Admission<Actor> => {

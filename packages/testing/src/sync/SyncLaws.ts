@@ -283,7 +283,7 @@ export const evolutionAcrossReplicas = <R>(
 			const hubContext = yield* Layer.build(
 				Layer.fresh(
 					Sync.hub({
-						admit: Admission.make<Actor.Value>(after, {
+						admit: Admission.make(after, {
 							standing: () => Effect.succeed(Admission.everything),
 							published: [Registry.describe(before)],
 						}),
@@ -477,7 +477,7 @@ export const skewedClocks = <R>(
 			const hubContext = yield* Layer.build(
 				Layer.fresh(
 					Sync.hub({
-						admit: Admission.make<Actor.Value>(registry, { standing: () => Effect.succeed(Admission.everything) }),
+						admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
 						receive: Receive.everything,
 						backupSafe: BackupSafe.atHead,
 						clockAhead: options.clockAhead ?? WINDOW,

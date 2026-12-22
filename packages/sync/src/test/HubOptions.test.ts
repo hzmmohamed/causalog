@@ -44,7 +44,7 @@ const hubFor = (options: Parameters<typeof Hub.Sync.hub>[0], token = "token-ada"
 
 /** Admission that admits every event: the library registry declares no write relations. */
 const admitAll = () =>
-	Hub.Admission.make<Actor.Value>(libraryRegistry, { standing: () => Effect.succeed(Hub.Admission.everything) })
+	Hub.Admission.make(libraryRegistry, { standing: () => Effect.succeed(Hub.Admission.everything) })
 
 /** 3 BookAdded and 2 MemberRegistered events on the hub's store, as wire ids. */
 const seedFive = Effect.gen(function* () {
@@ -167,6 +167,26 @@ describe("the hub's options (SY-8)", () => {
 		expect(admission).not.toContain("receiveAll")
 		expect(admission).toEqual(expect.arrayContaining(["make", "everything"]))
 	})
+
+	it.effect("#433: Receive.where's predicate sees the RPC serving the event (via)", () =>
+		Effect.gen(function* () {
+			// Admits through FetchByFilter only: the page holds every event, and FetchEvent answers not found.
+			const pagesOnly = Hub.Receive.where((_actor: Actor.Value, _node, via) => via === "FetchByFilter")
+			const pages = yield* served.pipe(
+				Effect.provide(hubFor({ admit: admitAll(), receive: pagesOnly, backupSafe: Hub.BackupSafe.atHead }))
+			)
+			expect(pages.page).toEqual([...pages.books, ...pages.members].sort())
+			expect(pages.member).toBe("EventNotFoundInRemoteError")
+
+			// The other way round: FetchEvent serves the event, and the page is empty.
+			const byIdOnly = Hub.Receive.where((_actor: Actor.Value, _node, via) => via === "FetchEvent")
+			const byId = yield* served.pipe(
+				Effect.provide(hubFor({ admit: admitAll(), receive: byIdOnly, backupSafe: Hub.BackupSafe.atHead }))
+			)
+			expect(byId.page).toEqual([])
+			expect(byId.member).toBe(byId.members[0])
+		})
+	)
 
 	/** A registry whose device tag Scan declares the relation `isTheCourier` at its `shift`, a ShiftStarted. */
 	const couriers = Registry.define({

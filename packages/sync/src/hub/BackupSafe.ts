@@ -40,8 +40,8 @@ export const behind =
 	(head) =>
 		Effect.succeed(sequencePosition(Math.max(0, sequenceOf(head) - Math.max(0, Math.floor(options.events)))))
 
-/** The sequence a hub position names (0 when it does not decode). */
-const sequenceOf = (position: Position): number => {
+/** The sequence a hub position names (0 when it does not decode); the hub's `SyncServer` reads the head's by it. */
+export const sequenceOf = (position: Position): number => {
 	const envelope = decodePosition(position)
 	return Option.isSome(envelope) ? envelope.value.seq : 0
 }

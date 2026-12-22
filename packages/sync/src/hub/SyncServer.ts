@@ -44,7 +44,7 @@ import {
 	quarantined,
 	refused,
 } from "./Admission.js"
-import { atHead as backupSafeAtHead } from "./BackupSafe.js"
+import { atHead as backupSafeAtHead, sequenceOf as sequenceOfPosition } from "./BackupSafe.js"
 import { releaseDue } from "./Quarantine.js"
 import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
 import type {
@@ -150,12 +150,6 @@ export const DEFAULT_CLOCK_AHEAD: Duration.Duration = Duration.minutes(5)
  * device's `syncProgress`.
  */
 export const OLDER_THAN_LAST_SYNC = "older than last sync"
-
-/** The sequence a hub position names (0 when it does not decode). */
-const sequenceOfPosition = (position: Position): number => {
-	const envelope = decodePosition(position)
-	return Option.isSome(envelope) ? envelope.value.seq : 0
-}
 
 /**
  * A trusted hub's options ({@link layerTrusted}): it judges no caller, and

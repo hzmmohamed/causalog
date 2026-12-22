@@ -8,6 +8,7 @@ import { Effect, Schema as S } from "effect"
 import * as Registry from "../../../causalog/src/Registry.js"
 import * as Admission from "../hub/Admission.js"
 
+import type * as Actor from "../../../causalog/src/Actor.js"
 import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 
@@ -87,6 +88,35 @@ Admission.make(couriers, {
 	standing,
 })
 
+// An application's actor, given explicitly. Alone, it is not a registry type, so the form that would lose the
+// registry's typing (the registry's type parameter falling back to its default) does not compile.
+// @ts-expect-error Actor.Value is not a SealedEventRegistry: the registry's type parameter comes first
+Admission.make<Actor.Value>(couriers, { relations: { isTheCourier: holds, ownsDevice: holds }, standing })
+
+// After the registry's type, the actor keeps the registry's typing: an undeclared relation is still refused.
+Admission.make<typeof couriers, Actor.Value>(couriers, {
+	relations: { isTheCourier: holds, ownsDevice: holds },
+	standing,
+})
+Admission.make<typeof couriers, Actor.Value>(couriers, {
+	// @ts-expect-error nope is not a write relation the registry declares, with the actor given
+	relations: { isTheCourier: holds, ownsDevice: holds, nope: holds },
+	standing,
+})
+
+// Inferred from `standing`'s annotation, the actor keeps it too.
+type Courier = Actor.Value<{ readonly courierId: string }>
+const courierStanding = (_actor: Courier) => Effect.succeed(Admission.everything)
+const courierAdmission: Admission.Admission<Courier> = Admission.make(couriers, {
+	relations: { isTheCourier: holds, ownsDevice: holds },
+	standing: courierStanding,
+})
+Admission.make(couriers, {
+	// @ts-expect-error nope is not a write relation the registry declares, with the actor inferred from standing
+	relations: { isTheCourier: holds, ownsDevice: holds, nope: holds },
+	standing: courierStanding,
+})
+
 // A registry that declares no write relation takes none.
 const plain = Registry.define({ Notes: { NoteAdded: { payload: { text: S.String }, oneFactPer: "occurrence" } } })
 Admission.make(plain, { standing })
@@ -95,4 +125,5 @@ Admission.make(plain, { relations: { nope: holds }, standing })
 
 // A registry typed without its literal takes any names: only the run-time check knows them.
 declare const sealed: SealedEventRegistry
+void courierAdmission
 Admission.make(sealed, { relations: { anything: holds }, standing })
