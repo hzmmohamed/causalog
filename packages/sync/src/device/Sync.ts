@@ -163,13 +163,35 @@ export interface DeviceOptions<E, R> {
 	readonly state: Layer.Layer<StreamStateStore>
 }
 
+/**
+ * Why a drain's pull stopped: every selection ran (`DONE`), no answer from
+ * the hub, the device's store failed, the window closed, or the push ended
+ * the drain before the pull began (`NOT_RUN`).
+ */
+export type PullStop = "DONE" | "UNREACHABLE" | "STORAGE_FAILED" | "DEADLINE" | "NOT_RUN"
+
+/** What a drain's pull did. */
+export interface PullResult {
+	/** Each selection that ran to its end, in order; one cut by the window or a failure is not listed. */
+	readonly runs: ReadonlyArray<RunStats>
+	readonly stoppedBy: PullStop
+	/** The failure's message, for `UNREACHABLE` and `STORAGE_FAILED`. */
+	readonly failure?: string
+}
+
 /** What one {@link drain} did. */
 export interface DrainReport {
 	/** The push: its cycles, the events acknowledged, and why it stopped. */
 	readonly pushed: DrainResult
-	/** Each selection pulled, in order; a drain that stopped early pulled fewer than `pull` holds. */
-	readonly pulled: ReadonlyArray<RunStats>
+	/** The pull: the selections run, and why it stopped. */
+	readonly pulled: PullResult
 }
+
+/** A pull that did not begin. */
+const notPulled: PullResult = { runs: [], stoppedBy: "NOT_RUN" }
+
+/** A pull the window closed on before it began. */
+const windowClosed: PullResult = { runs: [], stoppedBy: "DEADLINE" }
 
 /** What {@link drain} fails with: what the device has to act on (the module's comment). */
 export type DrainError =
@@ -255,15 +277,28 @@ export const device = <E = never, R = never>(
 					}))
 				)
 
-			/** Pulls each selection in turn while the window is open; stops at the first that cannot run. */
+			/**
+			 * Pulls each selection in turn while the window is open. A selection
+			 * still running when the window closes is stopped there, between
+			 * two of its calls: what it moved is kept (its cursor advances page
+			 * by page), and the next drain resumes it.
+			 */
 			const pullAll = (deadline: number) =>
 				Effect.gen(function* () {
-					const pulled: Array<RunStats> = []
+					const runs: Array<RunStats> = []
+					// Whether the window cut a selection short.
+					let cut = false
 					for (const selection of options.pull) {
-						if ((yield* Clock.currentTimeMillis) >= deadline) break
-						const run = yield* replicator.run(selection).pipe(Effect.result)
+						const left = deadline - (yield* Clock.currentTimeMillis)
+						if (left <= 0) return { runs, stoppedBy: "DEADLINE" } satisfies PullResult
+						const run = yield* replicator.run(selection).pipe(Effect.timeoutOption(Duration.millis(left)), Effect.result)
 						if (run._tag === "Success") {
-							pulled.push(run.success)
+							// Cut by the window: the check above ends the pull.
+							if (Option.isNone(run.success)) {
+								cut = true
+								continue
+							}
+							runs.push(run.success.value)
 							yield* contacted
 							continue
 						}
@@ -273,22 +308,22 @@ export const device = <E = never, R = never>(
 								return yield* new SyncAuthDenied()
 							case "ReplicationUnavailable":
 								yield* failed("Unreachable", error.message)
-								return pulled
+								return { runs, stoppedBy: "UNREACHABLE", failure: error.message } satisfies PullResult
 							case "ReplicationStorageError":
 								yield* failed("Storage", error.message)
-								return pulled
+								return { runs, stoppedBy: "STORAGE_FAILED", failure: error.message } satisfies PullResult
 							default:
 								return yield* Effect.fail(error)
 						}
 					}
-					return pulled
+					return { runs, stoppedBy: cut ? "DEADLINE" : "DONE" } satisfies PullResult
 				})
 
 			const drain = (drainOptions: { readonly within: Duration.Input }) =>
 				Effect.gen(function* () {
 					const start = yield* Clock.currentTimeMillis
 					const deadline = start + Duration.toMillis(Duration.fromInputUnsafe(drainOptions.within))
-					if (deadline <= start) return { pushed: noPush("DEADLINE"), pulled: [] } satisfies DrainReport
+					if (deadline <= start) return { pushed: noPush("DEADLINE"), pulled: windowClosed } satisfies DrainReport
 
 					// A session first: the hub's watermark, and the chain budgets it splits by.
 					const opened = yield* handshake(request).pipe(Effect.result)
@@ -297,10 +332,10 @@ export const device = <E = never, R = never>(
 						switch (error._tag) {
 							case "HubUnreachable":
 								yield* failed("Unreachable", errorMessage(error))
-								return { pushed: noPush("UNREACHABLE", errorMessage(error)), pulled: [] } satisfies DrainReport
+								return { pushed: noPush("UNREACHABLE", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							case "PersistedStorageError":
 								yield* failed("Storage", errorMessage(error))
-								return { pushed: noPush("STORAGE_FAILED", errorMessage(error)), pulled: [] } satisfies DrainReport
+								return { pushed: noPush("STORAGE_FAILED", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							default:
 								return yield* Effect.fail(error)
 						}
@@ -317,13 +352,13 @@ export const device = <E = never, R = never>(
 					switch (pushed.stoppedBy) {
 						case "UNREACHABLE":
 							yield* failed("Unreachable", pushed.failure ?? "no answer from the hub")
-							return { pushed, pulled: [] } satisfies DrainReport
+							return { pushed, pulled: notPulled } satisfies DrainReport
 						case "STORAGE_FAILED":
 							yield* failed("Storage", pushed.failure ?? "the device's store failed")
-							return { pushed, pulled: [] } satisfies DrainReport
+							return { pushed, pulled: notPulled } satisfies DrainReport
 						case "DEADLINE":
 							yield* contacted
-							return { pushed, pulled: [] } satisfies DrainReport
+							return { pushed, pulled: windowClosed } satisfies DrainReport
 						default:
 							yield* contacted
 					}
@@ -338,9 +373,10 @@ export const device = <E = never, R = never>(
 
 /**
  * Pushes what the device holds, then pulls each of its selections, within
- * `within`: the window is checked before each push cycle and each
- * selection, so a drain overruns it by at most one call. A window of 0 does
- * nothing.
+ * `within`. The push checks the window before each cycle, so it overruns it
+ * by at most one cycle (one submit, sent in as many calls as the hub's byte
+ * cap needs); a selection is stopped when the window closes, between two of
+ * its calls, and the next drain resumes it. A window of 0 does nothing.
  */
 export const drain = (options: { readonly within: Duration.Input }): Effect.Effect<DrainReport, DrainError, Device> =>
 	Effect.gen(function* () {

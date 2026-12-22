@@ -108,7 +108,10 @@ export interface SyncHealth {
 	/**
 	 * What failed: `Unreachable` (no answer from the hub) or `Storage` (the
 	 * device's own store could not be read or written, so nothing is known
-	 * about what is pending: never reported as idle). `undefined` while healthy.
+	 * about what is pending: never reported as idle). `undefined` while healthy:
+	 * a plain union, so a check reads `health.failureKind === "Unreachable"`;
+	 * the times and the message are `Option`s, like every value the record
+	 * may not have yet.
 	 */
 	readonly failureKind: SyncFailureKind | undefined
 }

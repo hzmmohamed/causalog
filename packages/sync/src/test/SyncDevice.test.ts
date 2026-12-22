@@ -26,7 +26,8 @@ import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 import { Kv, ListenableKeyValueStore, streamStateBacking } from "../../../kv/src/index.js"
 import * as Device from "../device.js"
 import { Admission, BackupSafe, Quarantine, Receive, Sync as HubSync } from "../hub.js"
-import { SyncAuthDenied, SyncRpc, SyncRpcMiddleware } from "../index.js"
+import { HubUnreachable, SyncAuthDenied, SyncInbox, SyncQueue, SyncRpc, SyncRpcMiddleware } from "../index.js"
+import { PersistedStorageError } from "../../../causalog/src/StoreErrors.js"
 
 /** The guide's registry. */
 const registry = Registry.define({
@@ -467,7 +468,8 @@ describe("Sync.drain's order (G5b-1)", () => {
 				const ids = yield* scans(2, "cairo")
 				const report = yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(report.pushed.acked).toBe(2)
-				expect(report.pulled).toHaveLength(1)
+				expect(report.pulled.stoppedBy).toBe("DONE")
+				expect(report.pulled.runs).toHaveLength(1)
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true])
 				expect(yield* scanCount("cairo")).toBe(6)
@@ -478,6 +480,259 @@ describe("Sync.drain's order (G5b-1)", () => {
 			expect(sent).toContain("FetchByFilter")
 			// Every push reached the hub before the first pull.
 			expect(sent.lastIndexOf("SubmitBatch")).toBeLessThan(sent.indexOf("FetchByFilter"))
+		}).pipe(Effect.scoped)
+	)
+})
+
+/** The in-process client of `hub`, with some calls replaced; `calls` logs each call's name, in order. */
+const clientWith = (
+	hub: HubContext,
+	calls: Ref.Ref<ReadonlyArray<string>>,
+	replace: (client: Effect.Success<ReturnType<typeof clientOf>>) => Partial<Effect.Success<ReturnType<typeof clientOf>>>
+) =>
+	Effect.map(clientOf(hub), (client) => {
+		const replaced = { ...client, ...replace(client) }
+		const logged = (name: "SubmitBatch" | "FetchByFilter") =>
+			((...args: ReadonlyArray<unknown>) =>
+				Ref.update(calls, (sent) => [...sent, name]).pipe(
+					Effect.andThen((replaced[name] as (...a: ReadonlyArray<unknown>) => Effect.Effect<unknown, unknown>)(...args))
+				)) as never
+		return { ...replaced, SubmitBatch: logged("SubmitBatch"), FetchByFilter: logged("FetchByFilter") } as typeof client
+	})
+
+/** A device of `hub` through `client`, pulling `pull`, with its state in memory. */
+const deviceThrough = (
+	client: Effect.Effect<Effect.Success<ReturnType<typeof clientOf>>, never, Effect.Services<ReturnType<typeof clientOf>>>,
+	pull: ReadonlyArray<ReturnType<typeof scansAt>>
+) =>
+	Device.Sync.device(registry, {
+		origin: "phone-17",
+		hub: Device.Sync.rpc(client, { bearer: "phone-token" }),
+		push: { selectors: [] },
+		pull,
+		state: Device.Sync.stateInMemory,
+	})
+
+/** The device store's `SyncQueue`, whose pending chains cannot be read. */
+const brokenQueue = Layer.effect(
+	SyncQueue,
+	Effect.map(SyncQueue, (queue) => ({
+		...queue,
+		getPendingChains: () => Effect.fail(new PersistedStorageError({ message: "disk I/O error" })),
+	}))
+)
+
+/** The device store's `SyncInbox`, which cannot store what it pulls. */
+const brokenInbox = Layer.effect(
+	SyncInbox,
+	Effect.map(SyncInbox, (inbox) => ({
+		...inbox,
+		replicateFromRemote: () => Effect.fail(new PersistedStorageError({ message: "disk full" })),
+	}))
+)
+
+/** `Sync.health`'s failure, its start as epoch ms. */
+const failure = Effect.map(Device.Sync.health, (h) => ({
+	failureKind: h.failureKind,
+	failingSince: Option.map(h.failingSince, DateTime.toEpochMillis),
+	lastFailure: h.lastFailure,
+}))
+
+describe("Sync.drain's failures and window", () => {
+	it.effect("a push the hub does not answer is recorded in health, and nothing is pulled", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(T)
+			const hub = yield* startHub
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const client = clientWith(hub, calls, () => ({
+				SubmitBatch: (() => Effect.fail(new HubUnreachable({ message: "link down" }))) as never,
+			}))
+			yield* Effect.gen(function* () {
+				yield* scans(2)
+				const report = yield* Device.Sync.drain({ within: "10 seconds" })
+				expect(report.pushed.stoppedBy).toBe("UNREACHABLE")
+				expect(report.pulled).toEqual({ runs: [], stoppedBy: "NOT_RUN" })
+				const health = yield* failure
+				expect(health.failureKind).toBe("Unreachable")
+				expect(health.failingSince).toEqual(Option.some(T))
+				expect(yield* pendingIds).toHaveLength(2)
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+				)
+			)
+			expect(yield* Ref.get(calls)).toEqual(["SubmitBatch"])
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a push whose store fails is recorded in health as Storage", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(T)
+			const hub = yield* startHub
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const client = clientWith(hub, calls, () => ({}))
+			yield* Effect.gen(function* () {
+				const report = yield* Device.Sync.drain({ within: "10 seconds" })
+				expect(report.pushed.stoppedBy).toBe("STORAGE_FAILED")
+				expect(report.pulled.stoppedBy).toBe("NOT_RUN")
+				expect(yield* failure).toEqual({
+					failureKind: "Storage",
+					failingSince: Option.some(T),
+					lastFailure: Option.some("disk I/O error"),
+				})
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(
+						Layer.provide(brokenQueue),
+						Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+					)
+				)
+			)
+			expect(yield* Ref.get(calls)).toEqual([])
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a pull the hub does not answer, after a good push, is recorded in health", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(T)
+			const hub = yield* startHub
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const client = clientWith(hub, calls, () => ({
+				FetchByFilter: (() => Effect.fail(new HubUnreachable({ message: "link down" }))) as never,
+			}))
+			yield* Effect.gen(function* () {
+				yield* scans(2)
+				const report = yield* Device.Sync.drain({ within: "10 seconds" })
+				expect(report.pushed).toMatchObject({ stoppedBy: "DONE", acked: 2 })
+				expect(report.pulled).toMatchObject({ runs: [], stoppedBy: "UNREACHABLE" })
+				const health = yield* failure
+				expect(health.failureKind).toBe("Unreachable")
+				expect(health.failingSince).toEqual(Option.some(T))
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+				)
+			)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a pull whose store fails is recorded in health as Storage", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(T)
+			const hub = yield* startHub
+			yield* onHub(hub, scans(2, "cairo"))
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const client = clientWith(hub, calls, () => ({}))
+			yield* Effect.gen(function* () {
+				const report = yield* Device.Sync.drain({ within: "10 seconds" })
+				expect(report.pushed.stoppedBy).toBe("DONE")
+				expect(report.pulled).toMatchObject({ runs: [], stoppedBy: "STORAGE_FAILED" })
+				const health = yield* failure
+				expect(health.failureKind).toBe("Storage")
+				expect(health.failingSince).toEqual(Option.some(T))
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(
+						Layer.provide(brokenInbox),
+						Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+					)
+				)
+			)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a pull the hub refuses the device's token for fails the drain with SyncAuthDenied", () =>
+		Effect.gen(function* () {
+			const hub = yield* startHub
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			const client = clientWith(hub, calls, () => ({
+				FetchByFilter: (() => Effect.fail(new SyncAuthDenied())) as never,
+			}))
+			const exit = yield* Effect.exit(
+				Device.Sync.drain({ within: "10 seconds" }).pipe(
+					Effect.provide(
+						deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(
+							Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+						)
+					)
+				)
+			)
+			expect(Exit.isFailure(exit)).toBe(true)
+			if (Exit.isFailure(exit)) expect(Cause.squash(exit.cause)).toBeInstanceOf(SyncAuthDenied)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a window that closes during the first selection runs no other", () =>
+		Effect.gen(function* () {
+			const hub = yield* startHub
+			yield* onHub(hub, Effect.andThen(scans(2, "cairo"), scans(2, "giza")))
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			// Each page is answered, then 20 seconds pass before the device has it.
+			const client = clientWith(hub, calls, (c) => ({
+				FetchByFilter: ((...args: Parameters<typeof c.FetchByFilter>) =>
+					c.FetchByFilter(...args).pipe(Effect.tap(() => Effect.sleep(Duration.seconds(20))))) as never,
+			}))
+			yield* Effect.gen(function* () {
+				const drain = yield* Effect.forkChild(Device.Sync.drain({ within: "10 seconds" }))
+				yield* settle
+				yield* TestClock.adjust(Duration.seconds(10))
+				yield* settle
+				expect(drain.pollUnsafe()).toBeDefined()
+				const report = yield* Fiber.join(drain)
+				expect(report.pulled).toEqual({ runs: [], stoppedBy: "DEADLINE" })
+				expect(yield* scanCount("giza")).toBe(0)
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" }), scansAt({ hub: "giza" })]).pipe(
+						Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+					)
+				)
+			)
+			// One FetchByFilter, the first selection's: the second never ran.
+			expect(yield* Ref.get(calls)).toEqual(["FetchByFilter"])
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a large first pull stops at the window and the next drain resumes it", () =>
+		Effect.gen(function* () {
+			const hub = yield* startHub
+			yield* onHub(hub, scans(250, "cairo"))
+			const calls = yield* Ref.make<ReadonlyArray<string>>([])
+			// Each page (100 events) is answered, then 10 seconds pass before the device has it.
+			const client = clientWith(hub, calls, (c) => ({
+				FetchByFilter: ((...args: Parameters<typeof c.FetchByFilter>) =>
+					c.FetchByFilter(...args).pipe(Effect.tap(() => Effect.sleep(Duration.seconds(10))))) as never,
+			}))
+			yield* Effect.gen(function* () {
+				// 15 seconds: the first page lands at 10, the second is cut at 15.
+				const first = yield* Effect.forkChild(Device.Sync.drain({ within: "15 seconds" }))
+				yield* settle
+				for (let s = 0; s < 3; s++) {
+					yield* TestClock.adjust(Duration.seconds(5))
+					yield* settle
+				}
+				expect(first.pollUnsafe(), "the drain ends at its window").toBeDefined()
+				expect((yield* Fiber.join(first)).pulled).toEqual({ runs: [], stoppedBy: "DEADLINE" })
+				expect(yield* scanCount("cairo")).toBe(100)
+
+				// The next drain resumes from the first page's cursor: 2 more pages and a count.
+				const before = (yield* Ref.get(calls)).length
+				const second = yield* Effect.forkChild(Device.Sync.drain({ within: "1 minute" }))
+				yield* settle
+				for (let s = 0; s < 6; s++) {
+					yield* TestClock.adjust(Duration.seconds(10))
+					yield* settle
+				}
+				const report = yield* Fiber.join(second)
+				expect(report.pulled.stoppedBy).toBe("DONE")
+				expect(report.pulled.runs[0]?.fetched).toBe(150)
+				expect(yield* scanCount("cairo")).toBe(250)
+				expect((yield* Ref.get(calls)).length - before).toBe(3)
+			}).pipe(
+				Effect.provide(
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+				)
+			)
 		}).pipe(Effect.scoped)
 	)
 })
