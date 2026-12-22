@@ -83,12 +83,12 @@ const checkpoints = (schema: string) =>
 	})
 
 /** The store's head, as a sequence number. */
-const headOf = (store: Context.Context<never>) =>
+const headOf = (store: Context.Context<EventStore>) =>
 	Effect.provide(
 		Effect.flatMap(EventStore, (s) => s.captureContext({})).pipe(
 			Effect.map(({ at }) => Option.getOrThrow(decodePosition(at)).seq)
 		),
-		store as never
+		store
 	)
 
 /** Waits until every checkpoint row of `schema` (at least one) is `seq`; fails after `within`. */
