@@ -6,7 +6,8 @@
  *
  * What it takes from the example: every source file (`src/first.ts` is the install check of step 1), the tests of
  * the steps that run on the memory store (`install.test.ts` and `deploying.test.ts` read the docs site and the
- * deploy workflow, which a new project does not have), `tsconfig.json` and `vitest.config.ts`. It rewrites the
+ * deploy workflow, which a new project does not have), `tsconfig.json` and `vitest.config.ts` (without the
+ * repository's source resolution). It rewrites the
  * guide's `docs-site/guide/<page>.md` references to the published pages, drops the `#region` markers the pages
  * include by, and writes a `package.json` whose `workspace:` ranges are the packages' versions.
  *
@@ -93,6 +94,17 @@ export const manifest = (): Record<string, unknown> => {
 	}
 }
 
+/**
+ * The example's vitest config without the repository's source resolution (`vitest.shared.ts`): a project installs the
+ * packages built, and has no such file.
+ */
+export const standaloneConfig = (config: string): string => {
+	const out = config.replace(/\nimport \{ fromSource \} from "[^"]*vitest\.shared\.ts"\n/, "").replace(/\t\.\.\.fromSource,\n/, "")
+	if (out.includes("vitest.shared") || out.includes("fromSource"))
+		throw new Error("template: examples/getting-started/vitest.config.ts uses vitest.shared.ts in a way template.ts does not remove")
+	return out
+}
+
 /** Writes the template to `out`, replacing what is there. */
 export const writeTemplate = (out: string): void => {
 	rmSync(out, { recursive: true, force: true })
@@ -104,7 +116,8 @@ export const writeTemplate = (out: string): void => {
 			writeFileSync(join(out, dir, file), rewrite(readFileSync(join(example, dir, file), "utf8")))
 		}
 	}
-	for (const file of ["tsconfig.json", "vitest.config.ts"]) cpSync(join(example, file), join(out, file))
+	cpSync(join(example, "tsconfig.json"), join(out, "tsconfig.json"))
+	writeFileSync(join(out, "vitest.config.ts"), standaloneConfig(readFileSync(join(example, "vitest.config.ts"), "utf8")))
 	writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest(), null, "\t")}\n`)
 	cpSync(agentsGuide, join(out, "AGENTS.md"))
 	cpSync(join(here, "files"), out, { recursive: true })

@@ -8,6 +8,8 @@
  *    `workspace:` ranges to versions) and runs `npm publish --dry-run` on each tarball, printing the file list.
  * 2. Checks each packed manifest: no `workspace:` range left, not private, a LICENSE, every `exports`
  *    target (both formats' code and types) present in the tarball, and every `bin` present with a Node shebang.
+ *    Each entry's `@causalog/source` condition (the repository's tests read the source through it) names a file
+ *    of the package, and is the one target the tarball leaves out.
  * 3. Installs the core and json-logic-effect tarballs, with `effect`, into a scratch project outside the
  *    workspace, copies the walkthrough (`packages/causalog/examples/library-loans.ts` and
  *    `examples/library/`) with its `../src/*.js` imports rewritten to the package's entries
@@ -45,8 +47,14 @@ const packageDirs = (): string[] => {
 
 type Manifest = { name: string; version: string; private?: boolean; exports?: Record<string, unknown> } & Record<string, unknown>;
 
+// The `@causalog/source` condition names the source for the repository's own tests (`vitest.shared.ts`); no
+// consumer sets it, and the tarball does not ship `src/`.
 const targetsOf = (value: unknown): string[] =>
-	typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(targetsOf) : [];
+	typeof value === "string"
+		? [value]
+		: value && typeof value === "object"
+			? Object.entries(value).flatMap(([key, target]) => (key === "@causalog/source" ? [] : targetsOf(target)))
+			: [];
 
 // 1–2. Pack, dry-run publish, check each tarball.
 const packed = new Map<string, string>();
@@ -54,6 +62,14 @@ for (const dir of packageDirs()) {
 	const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as Manifest;
 	if (pkg.private) continue;
 	console.log(`\n== ${pkg.name}@${pkg.version}`);
+	// Every entry names its source under `@causalog/source`, and the file is there: without it the repository's
+	// tests would read that entry from `dist/` and need a build first.
+	for (const [subpath, target] of Object.entries(pkg.exports ?? {})) {
+		if (subpath === "./package.json" || typeof target !== "object" || target === null) continue;
+		const source = (target as Record<string, unknown>)["@causalog/source"];
+		if (typeof source !== "string") failures.push(`${pkg.name}: exports["${subpath}"] has no "@causalog/source" condition`);
+		else if (!existsSync(join(dir, source))) failures.push(`${pkg.name}: exports["${subpath}"]["@causalog/source"] names ${source}, which is not there`);
+	}
 	run("pnpm", ["pack", "--pack-destination", tarballs], dir, true);
 	// A scoped name packs as `<scope>-<name>-<version>.tgz` (`@causalog/postgres` → `causalog-postgres-0.1.0.tgz`).
 	const tgz = readdirSync(tarballs).find((f) => f === `${pkg.name.replace(/^@/, "").replace("/", "-")}-${pkg.version}.tgz`);

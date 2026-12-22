@@ -18,6 +18,7 @@
 	"types": "./dist/index.d.cts",
 	"exports": {
 		".": {
+			"@causalog/source": "./src/index.ts",
 			"import": {
 				"types": "./dist/index.d.ts",
 				"default": "./dist/index.js"
@@ -28,6 +29,7 @@
 			}
 		},
 		"./store": {
+			"@causalog/source": "./src/store.ts",
 			"import": {
 				"types": "./dist/store.d.ts",
 				"default": "./dist/store.js"
@@ -38,6 +40,7 @@
 			}
 		},
 		"./internal": {
+			"@causalog/source": "./src/laws/index.ts",
 			"import": {
 				"types": "./dist/laws/index.d.ts",
 				"default": "./dist/laws/index.js"
@@ -48,6 +51,7 @@
 			}
 		},
 		"./sync": {
+			"@causalog/source": "./src/sync/index.ts",
 			"import": {
 				"types": "./dist/sync/index.d.ts",
 				"default": "./dist/sync/index.js"

@@ -18,6 +18,7 @@
 	"types": "./dist/index.d.cts",
 	"exports": {
 		".": {
+			"@causalog/source": "./src/index.ts",
 			"import": {
 				"types": "./dist/index.d.ts",
 				"default": "./dist/index.js"
@@ -28,6 +29,7 @@
 			}
 		},
 		"./hub": {
+			"@causalog/source": "./src/hub.ts",
 			"import": {
 				"types": "./dist/hub.d.ts",
 				"default": "./dist/hub.js"
@@ -38,6 +40,7 @@
 			}
 		},
 		"./device": {
+			"@causalog/source": "./src/device.ts",
 			"import": {
 				"types": "./dist/device.d.ts",
 				"default": "./dist/device.js"

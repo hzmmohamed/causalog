@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config"
 
+import { fromSource } from "../../vitest.shared.ts"
+
 export default defineConfig({
+	...fromSource,
 	test: {
 		globals: true,
 		environment: "node",

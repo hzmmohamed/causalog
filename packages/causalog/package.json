@@ -27,6 +27,7 @@
 	"types": "./dist/index.d.cts",
 	"exports": {
 		".": {
+			"@causalog/source": "./src/index.ts",
 			"import": {
 				"types": "./dist/index.d.ts",
 				"default": "./dist/index.js"
@@ -37,6 +38,7 @@
 			}
 		},
 		"./store": {
+			"@causalog/source": "./src/store.ts",
 			"import": {
 				"types": "./dist/store.d.ts",
 				"default": "./dist/store.js"
@@ -47,6 +49,7 @@
 			}
 		},
 		"./memory": {
+			"@causalog/source": "./src/memory.ts",
 			"import": {
 				"types": "./dist/memory.d.ts",
 				"default": "./dist/memory.js"
@@ -57,6 +60,7 @@
 			}
 		},
 		"./sync-ports": {
+			"@causalog/source": "./src/sync-ports.ts",
 			"import": {
 				"types": "./dist/sync-ports.d.ts",
 				"default": "./dist/sync-ports.js"
@@ -67,6 +71,7 @@
 			}
 		},
 		"./internal": {
+			"@causalog/source": "./src/internal/index.ts",
 			"import": {
 				"types": "./dist/internal/index.d.ts",
 				"default": "./dist/internal/index.js"
@@ -90,7 +95,7 @@
 		"build": "tsup",
 		"clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist",
 		"dev": "tsup --watch",
-		"example": "tsx examples/library-loans.ts",
+		"example": "tsx --conditions=@causalog/source examples/library-loans.ts",
 		"lint": "oxlint .",
 		"lint:fix": "oxlint --fix .",
 		"prepack": "pnpm run build",

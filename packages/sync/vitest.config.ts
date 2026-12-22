@@ -1,21 +1,16 @@
-import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
+
+import { fromSource } from "../../vitest.shared.ts"
 
 // The tests load the core from its source, like the core's test fixtures they import by relative path
 // (`../causalog/src/test/`): one copy of every core module, so a class or a service tag is the same object
 // in sync and in the test.
 export default defineConfig({
+	...fromSource,
 	resolve: {
 		// The core's test files import these from its own node_modules, where pnpm may link another peer
 		// variant (one vitest runner per run, one effect).
 		dedupe: ["vitest", "@effect/vitest", "effect"],
-		alias: [
-			{ find: /^causalog$/, replacement: fileURLToPath(new URL("../causalog/src/index.ts", import.meta.url)) },
-			{ find: /^causalog\/internal$/, replacement: fileURLToPath(new URL("../causalog/src/internal/index.ts", import.meta.url)) },
-			{ find: /^causalog\/sync-ports$/, replacement: fileURLToPath(new URL("../causalog/src/sync-ports.ts", import.meta.url)) },
-			{ find: /^causalog\/store$/, replacement: fileURLToPath(new URL("../causalog/src/store.ts", import.meta.url)) },
-			{ find: /^causalog\/memory$/, replacement: fileURLToPath(new URL("../causalog/src/memory.ts", import.meta.url)) },
-		],
 	},
 	test: {
 		globals: true,
