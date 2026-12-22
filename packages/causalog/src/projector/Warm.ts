@@ -40,7 +40,7 @@
  * @internal
  * @module
  */
-import { DateTime, Effect, Layer, Option, Schema as S } from "effect"
+import { Clock, DateTime, Duration, Effect, Fiber, Layer, Option, Ref, Schema as S, Semaphore } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
 
@@ -56,9 +56,12 @@ import { DdlText } from "./Ddl.js"
 import * as Declaration from "./Declaration.js"
 import { delta, insert, stamp, upsert } from "./Intent.js"
 import * as ModelTable from "./internal/ModelTable.js"
+import * as Runtime from "./Runtime.js"
 import { quoteIdent } from "./SqlText.js"
 
+import type { EventStoreReader } from "../EventStore.js"
 import type { SealedEventRegistry } from "../EventRegistry.js"
+import type { Sequenced } from "../StoreCapabilities.js"
 import type { Fold } from "../Fold.js"
 import type { FilterExpr, LineageEventFilter, LineageIds } from "../LineageEventFilter.js"
 import type { Position } from "../Position.js"
@@ -66,6 +69,7 @@ import type { AnyQuery } from "../QueryRegistry.js"
 import type { Exclusion, ReducerEvent, ReducerSpec } from "../Reducer.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { AddVector, DataIntent, Key, Values } from "./Intent.js"
+import type { Context } from "effect"
 import type { AnyEvent } from "./Lookup.js"
 import type { HandlerSpec, RuntimeSpec } from "./Runtime.js"
 
@@ -819,13 +823,24 @@ export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 		return { main, sets, kept } satisfies WarmRows
 	})
 
-/** The projector's checkpoint (the last sequence its tables include), if it has one. */
+/**
+ * The projector's checkpoint (the last sequence its tables include), if it has one: none before its first setup has
+ * made the checkpoints table (a `warmOnActivity` projector its first read started).
+ */
 const checkpointOf = (schema: string, projectorId: string) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql.unsafe<{ readonly n: string | number }>(
-			`SELECT last_sequence_number AS n FROM ${quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
-			[projectorId]
-		).withoutTransform
+		Effect.flatMap(
+			sql.unsafe<{ readonly present: boolean }>(`SELECT to_regclass($1) IS NOT NULL AS present`, [
+				`${quoteIdent(schema)}.projection_checkpoints`,
+			]).withoutTransform,
+			([table]) =>
+				table?.present !== true
+					? Effect.succeed([])
+					: sql.unsafe<{ readonly n: string | number }>(
+							`SELECT last_sequence_number AS n FROM ${quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
+							[projectorId]
+						).withoutTransform
+		)
 	).pipe(Effect.map((rows) => (rows[0] === undefined ? Option.none() : Option.some(Number(rows[0].n)))))
 
 /**
@@ -837,25 +852,145 @@ const checkpointOf = (schema: string, projectorId: string) =>
 export const reads = (warm: WarmProjector): Layer.Layer<WarmFolds, never, SqlClient.SqlClient> =>
 	Layer.effect(
 		WarmFolds,
-		Effect.map(SqlClient.SqlClient, (sql) => {
-			const byQuery = new Map(warm.plans.map((p) => [p.query.name, p]))
-			const schema = warm.spec.schema
+		Effect.map(SqlClient.SqlClient, (sql) => ({ read: readerOf(warm, sql) }))
+	)
+
+/** `WarmFolds.read` over one warm projector's stored tables (see {@link reads}). */
+const readerOf = (warm: WarmProjector, sql: SqlClient.SqlClient): WarmFolds["Service"]["read"] => {
+	const byQuery = new Map(warm.plans.map((p) => [p.query.name, p]))
+	const schema = warm.spec.schema
+	return (query, params, frontier) => {
+		const plan = byQuery.get(query.name)
+		const seq = Option.map(decodePosition(frontier), (p) => p.seq)
+		if (plan === undefined || plan.query !== query || Option.isNone(seq)) return Effect.succeed(Option.none())
+		return Effect.gen(function* () {
+			const before = yield* checkpointOf(schema, warm.spec.id)
+			if (!Option.contains(before, seq.value)) return Option.none()
+			const rows = yield* storedRows(plan, schema, params)
+			const after = yield* checkpointOf(schema, warm.spec.id)
+			if (!Option.contains(after, seq.value)) return Option.none()
+			return Option.some(answerFrom(plan, rows))
+		}).pipe(Effect.mapError(storageError("WarmFolds.read")), Effect.provideService(SqlClient.SqlClient, sql))
+	}
+}
+
+// ============================================================================
+// Policies (Q07): the warm projectors a model's policies ask for
+// ============================================================================
+
+/** Options of {@link keep}. */
+export interface KeepOptions {
+	/** The schema the warm tables and their checkpoints live in. */
+	readonly schema: string
+	readonly registry: SealedEventRegistry
+	/** The model's queries; those with `alwaysWarm` or `warmOnActivity` are kept warm, the others are not read here. */
+	readonly queries: ReadonlyArray<AnyQuery>
+	readonly batchSize?: number
+}
+
+/** The services a warm projector runs with. */
+type RunsWith = SqlClient.SqlClient | EventStoreReader | Sequenced
+
+/**
+ * How often an idle warm projector advances to the head. A warm table answers only when it is exactly at the
+ * frontier asked for, so an append its queries do not read leaves it behind until the next tick: shorter than
+ * the runtime's default second.
+ */
+const WARM_IDLE_TICK = "250 millis"
+
+/** The projector id of the `alwaysWarm` queries, and of one `warmOnActivity` query. */
+const ALWAYS_ID = "causalog_warm"
+const activityId = (query: AnyQuery) => `causalog_warm_activity_${query.name}`
+
+/**
+ * Runs `warm` under the projector runtime's long-running runner (its lease,
+ * its subscription, the idle advance to the head) until interrupted. A
+ * failure is logged and ends it: the warm table then falls behind, and the
+ * other engines answer.
+ */
+const running = (warm: WarmProjector, services: Context.Context<RunsWith>): Effect.Effect<void> =>
+	Runtime.make({ ...warm.spec, idleTick: WARM_IDLE_TICK }).run.pipe(
+		Effect.provide(services),
+		Effect.catchCause((cause) => Effect.logError(`Materialize: the warm projector ${warm.spec.id} stopped`, cause))
+	)
+
+/**
+ * `WarmFolds` for a model's materialisation policies (`Materialize.layer`,
+ * Q07-3): one warm projector for the `alwaysWarm` queries, run for as long
+ * as the layer's scope; one per `warmOnActivity` query, started by the
+ * query's first read and stopped once `idle` passes with no read (Q07-4).
+ * A read never waits for a projector: until its table is exactly at the
+ * frontier it answers `None`, and `Queries.run`'s other engines answer. A
+ * query whose fold is not a reducer is not warmable and is never read here.
+ */
+export const keep = (options: KeepOptions): Layer.Layer<WarmFolds, never, RunsWith> =>
+	Layer.effect(
+		WarmFolds,
+		Effect.gen(function* () {
+			const sql = yield* SqlClient.SqlClient
+			const services = yield* Effect.context<RunsWith>()
+			const scope = yield* Effect.scope
+			const make = (id: string, queries: ReadonlyArray<AnyQuery>) =>
+				projector({
+					id,
+					schema: options.schema,
+					registry: options.registry,
+					queries,
+					...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
+				})
+			/** Per kept query: the read of its projector, after `touch` (a read's activity). */
+			const kept = new Map<string, { readonly read: WarmFolds["Service"]["read"]; readonly touch: Effect.Effect<void> }>()
+
+			const always = make(
+				ALWAYS_ID,
+				options.queries.filter((q) => q.materialize?._tag === "AlwaysWarm")
+			)
+			if (always.plans.length > 0) {
+				yield* Effect.forkIn(running(always, services), scope)
+				const read = readerOf(always, sql)
+				for (const plan of always.plans) kept.set(plan.query.name, { read, touch: Effect.void })
+			}
+
+			for (const query of options.queries) {
+				const policy = query.materialize
+				if (policy?._tag !== "WarmOnActivity") continue
+				const warm = make(activityId(query), [query])
+				if (warm.plans.length === 0) continue
+				const idle = Duration.toMillis(policy.idle)
+				const lastRead = yield* Ref.make(0)
+				const current = yield* Ref.make(Option.none<Fiber.Fiber<void>>())
+				const lock = yield* Semaphore.make(1)
+				// Ends once `idle` has passed since the last read.
+				const idleWatch: Effect.Effect<void> = Effect.gen(function* () {
+					const now = yield* Clock.currentTimeMillis
+					const left = idle - (now - (yield* Ref.get(lastRead)))
+					if (left <= 0) return
+					yield* Effect.sleep(Duration.millis(left))
+					return yield* idleWatch
+				})
+				const start = lock.withPermits(1)(
+					Effect.gen(function* () {
+						if (Option.isSome(yield* Ref.get(current))) return
+						const fiber = yield* Effect.forkIn(
+							Effect.raceFirst(running(warm, services), idleWatch).pipe(
+								Effect.ensuring(lock.withPermits(1)(Ref.set(current, Option.none())))
+							),
+							scope
+						)
+						yield* Ref.set(current, Option.some(fiber))
+					})
+				)
+				const touch = Effect.andThen(
+					Effect.flatMap(Clock.currentTimeMillis, (now) => Ref.set(lastRead, now)),
+					start
+				)
+				kept.set(query.name, { read: readerOf(warm, sql), touch })
+			}
+
 			return {
 				read: (query: AnyQuery, params: unknown, frontier: Position) => {
-					const plan = byQuery.get(query.name)
-					const seq = Option.map(decodePosition(frontier), (p) => p.seq)
-					if (plan === undefined || plan.query !== query || Option.isNone(seq)) return Effect.succeed(Option.none())
-					return Effect.gen(function* () {
-						const before = yield* checkpointOf(schema, warm.spec.id)
-						if (!Option.contains(before, seq.value)) return Option.none()
-						const rows = yield* storedRows(plan, schema, params)
-						const after = yield* checkpointOf(schema, warm.spec.id)
-						if (!Option.contains(after, seq.value)) return Option.none()
-						return Option.some(answerFrom(plan, rows))
-					}).pipe(
-						Effect.mapError(storageError("WarmFolds.read")),
-						Effect.provideService(SqlClient.SqlClient, sql)
-					)
+					const entry = kept.get(query.name)
+					return entry === undefined ? Effect.succeed(Option.none()) : Effect.andThen(entry.touch, entry.read(query, params, frontier))
 				},
 			}
 		})
