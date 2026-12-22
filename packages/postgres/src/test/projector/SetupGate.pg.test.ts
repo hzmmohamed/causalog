@@ -35,7 +35,9 @@ import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
 import { Projector } from "../../../../causalog/src/projector/Builder.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import type { DdlText } from "../../../../causalog/src/projector/Ddl.js"
-import { Freshness } from "../../../../causalog/src/projector/Freshness.js"
+import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
+import { Freshness, toRecord } from "../../../../causalog/src/projector/Freshness.js"
+import * as Setup from "../../../../causalog/src/projector/Setup.js"
 import { raw } from "../../../../causalog/src/projector/SqlIntent.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
 
@@ -468,6 +470,21 @@ const v2eTables = Effect.flatMap(SqlClient.SqlClient, (sql) =>
 	})
 )
 
+/** The gate's hash of `projector`'s setup: `Setup.setupHash` of the spec the runtime builds from it. */
+const gateHashOf = (projector: ReturnType<typeof escaped>) =>
+	Effect.map(Declaration.declare(projector.spec.declaration), (declaration) =>
+		Setup.setupHash({
+			schema: V2E_SCHEMA,
+			projectorId: "setup_v2_escape",
+			declaration,
+			version: projector.spec.version ?? 0,
+			escapes: projector.spec.escapes ?? [],
+			migrations: projector.spec.migrations ?? [],
+			...(projector.spec.smartTags === undefined ? {} : { smartTags: projector.spec.smartTags }),
+			...(projector.spec.freshness === undefined ? {} : { freshness: toRecord(projector.spec.freshness) }),
+		})
+	)
+
 /** The row of `setup_v2_escape`, `applied_at` in UTC (to the microsecond). */
 const escapedRow = Effect.flatMap(SqlClient.SqlClient, (sql) =>
 	sql<{ setup_hash: string; applied_at: string; version: number; model_hash: string | null; details: unknown }>`
@@ -495,16 +512,17 @@ describePg("#200 setup gate: a declared projector with an escape, recorded under
 				V2E_SCHEMA,
 				Effect.gen(function* () {
 					yield* v2eTables
-					yield* catchUpEscaped(escaped(markerEscape), [1, 2, 3, 4, 5])
+					const projector = escaped(markerEscape)
+					yield* catchUpEscaped(projector, [1, 2, 3, 4, 5])
 					expect(yield* rowCount(V2E_SCHEMA, "applied_e")).toBe(5)
 					const row = yield* escapedRow
 					expect(row?.applied_at).toBe("2026-01-02T03:04:05.000000+00:00")
 					expect(row?.version).toBe(RECORDED_ESCAPED.version)
 					expect(row?.model_hash).toBe(RECORDED_ESCAPED.model_hash)
 					expect(row?.details).toEqual(RECORDED_ESCAPED.details)
-					// Restamped under the gate's version string (hashed by the escape's name).
+					// Restamped with the gate's hash of this setup (under its version string, the escape by its name).
 					expect(row?.setup_hash).not.toBe(RECORDED_ESCAPED.setup_hash)
-					expect(row?.setup_hash).toMatch(/^[0-9a-f]{64}$/)
+					expect(row?.setup_hash).toBe(yield* gateHashOf(projector))
 				})
 			),
 		30_000

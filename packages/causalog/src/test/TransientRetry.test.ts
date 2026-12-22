@@ -103,7 +103,7 @@ describe("#200: a SQLite busy error", () => {
 			yield* holder.unsafe("CREATE TABLE t (x INTEGER)")
 			yield* holder.unsafe("BEGIN IMMEDIATE")
 			yield* holder.unsafe("INSERT INTO t VALUES (1)")
-			const writer = yield* SqliteClient.make({ filename, busyTimeout: 0 } as Parameters<typeof SqliteClient.make>[0])
+			const writer = yield* SqliteClient.make({ filename, busyTimeout: 0 })
 			const busy = yield* Effect.flip(writer.unsafe("INSERT INTO t VALUES (2)"))
 			yield* holder.unsafe("ROLLBACK")
 
