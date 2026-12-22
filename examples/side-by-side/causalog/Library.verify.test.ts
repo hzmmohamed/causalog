@@ -18,9 +18,10 @@ it.effect(
 			const result = yield* Verify.model(Library, {
 				setup,
 				probeSetup,
-				commands: { depth: 3, staleness: 1 },
-				replicas: { count: 3, schedules: 4, steps: 8, seed: 5 },
-				walks: { count: 8, length: 5, seed: 1 },
+				seed: 1,
+				search: { depth: 3, staleness: 1 },
+				replicas: { count: 3, schedules: 4, steps: 8 },
+				walks: { count: 8, length: 5 },
 				orders: { histories: 6, maxEvents: 7 },
 				storeLaws: { histories: 6, maxEvents: 8 },
 			})
