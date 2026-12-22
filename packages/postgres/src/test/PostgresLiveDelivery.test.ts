@@ -373,6 +373,11 @@ describe("the LISTEN connection's target", () => {
 			{ ...base, ssl: { ca: "ca" } },
 		],
 		["url's sslmode", { url: url("postgres://u:p@h:5432/db?sslmode=verify-full") }, { ...base, ssl: true }],
+		// An empty value is the default, and an explicit one beats the URL's.
+		["url and an empty database", { url: url("postgres://u:p@h:5432/db"), database: "" }, { ...base, database: "u" }],
+		["url's empty ?dbname=", { url: url("postgres://u:p@h:5432/db?dbname=") }, { ...base, database: "u" }],
+		["url and an empty host", { url: url("postgres://u:p@h:5432/db"), host: "" }, { ...base, host: "localhost" }],
+		["url's empty ?host=", { url: url("postgres://u:p@h:5432/db?host=") }, { ...base, host: "localhost" }],
 		["url's ?dbname=", { url: url("postgres://u:p@h:5432/db?dbname=other") }, { ...base, database: "other" }],
 		[
 			"url's query parameters over its authority",

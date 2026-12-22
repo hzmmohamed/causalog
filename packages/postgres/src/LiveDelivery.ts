@@ -441,7 +441,9 @@ export const listenTarget = (
 	} catch (cause) {
 		return Result.fail(`invalid connection URL: ${String(cause)}`)
 	}
-	let host = config.host ?? url.host ?? "localhost"
+	// An empty host or database is the default, as in the PgClient (where an explicit one still beats
+	// the URL's), and must reach `pg` as a value: it fills an empty field from the `PG*` variables.
+	let host = (config.host ?? url.host) || "localhost"
 	let port = config.port ?? url.port ?? 5432
 	if (config.path !== undefined) {
 		const socket = socketFile.exec(config.path)
@@ -456,7 +458,7 @@ export const listenTarget = (
 		port,
 		user,
 		// Postgres connects to the database named after the user when none is given.
-		database: config.database ?? url.database ?? user,
+		database: (config.database ?? url.database) || user,
 		password: password ?? url.password,
 		ssl: config.ssl ?? url.ssl ?? false,
 	})
