@@ -1,6 +1,8 @@
+import { randomBytes } from "node:crypto"
 import { SqlClient } from "effect/sql"
+import { PgClient } from "@effect/sql-pg"
 import { expect, it } from "@effect/vitest"
-import { DateTime, Deferred, Effect, Exit, Fiber, Layer, Queue, Schema as S, Stream } from "effect"
+import { DateTime, Deferred, Effect, Exit, Fiber, Layer, Queue, Redacted, Schema as S, Stream } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { hashEvent } from "../../../causalog/src/EventHash.js"
@@ -8,7 +10,8 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Postgres } from "../index.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { describePg, TestSqlLayer } from "./postgresFixtures.js"
+import { describePg, fileDatabase, pgUrl, TestSqlLayer } from "./postgresFixtures.js"
+import { runDatabasePrefix, runVariable } from "./runDatabases.js"
 
 import type { Duration, Scope } from "effect"
 
@@ -26,12 +29,15 @@ const logins = makeLineageEventFilter(subscribeRegistry, "Login", {
 	lineage: {},
 })
 
-const storeLayer = (options: {
-	readonly livePollInterval: Duration.Input
-	readonly gapTimeout: Duration.Input
-}) =>
+const storeLayer = (
+	options: {
+		readonly livePollInterval: Duration.Input
+		readonly gapTimeout: Duration.Input
+	},
+	client: Layer.Layer<SqlClient.SqlClient | PgClient.PgClient, unknown> = TestSqlLayer
+) =>
 	Postgres.layer(subscribeRegistry, { tableName: table, ...options }).pipe(
-		Layer.provideMerge(TestSqlLayer),
+		Layer.provideMerge(client),
 		Layer.tap((context) =>
 			Effect.gen(function* () {
 				const sql = yield* SqlClient.SqlClient
@@ -197,5 +203,76 @@ describePg("Postgres store: live delivery", () => {
 				yield* finish(false)
 			})
 		)
+	)
+
+	// #430: the store's client given as PgClient.layer({ url, database }), not through pgLayer
+	// (which moves another database into the URL). The poll is a minute, so an append that arrives
+	// within takeN's 3 seconds came by NOTIFY.
+
+	/** `GES_PG_URL` with its database replaced by `database`. */
+	const urlFor = (database: string) => {
+		const url = new URL(pgUrl!)
+		url.pathname = `/${database}`
+		return Redacted.make(url.href)
+	}
+
+	/** A store on `client`, polling once a minute: what its pool queries, and whether an append reaches a subscriber. */
+	const hearsByNotify = (client: Layer.Layer<SqlClient.SqlClient | PgClient.PgClient, unknown>, device: string) =>
+		Effect.gen(function* () {
+			const sql = yield* SqlClient.SqlClient
+			const [row] = yield* sql<{ db: string }>`SELECT current_database() AS db`
+			const seen = yield* watchLogins
+			yield* appendLogin(device)
+			return { database: row!.db, delivered: yield* takeN(seen, 1) }
+		}).pipe(Effect.provide(storeLayer({ livePollInterval: "1 minute", gapTimeout: "30 seconds" }, client)))
+
+	/** A second database on the server, named for this run, so globalSetup drops it. */
+	const createSecondDatabase = Effect.gen(function* () {
+		const sql = yield* SqlClient.SqlClient
+		const name = `${runDatabasePrefix(process.env[runVariable] ?? "adhoc")}${randomBytes(6).toString("hex")}`
+		yield* sql.unsafe(`CREATE DATABASE ${name}`)
+		return name
+	}).pipe(Effect.provide(TestSqlLayer))
+
+	it.fails(
+		"#430: a store on { url, database } listens on the database it queries",
+		() =>
+			Effect.runPromise(
+				Effect.scoped(
+					Effect.gen(function* () {
+						// url names the server's "postgres" database, database this file's.
+						const first = yield* hearsByNotify(
+							PgClient.layer({ url: urlFor("postgres"), database: fileDatabase! }),
+							"url-postgres"
+						)
+						expect(first).toEqual({ database: fileDatabase, delivered: ["url-postgres"] })
+
+						// url names this file's database, database a second one.
+						const second = yield* createSecondDatabase
+						const other = yield* hearsByNotify(
+							PgClient.layer({ url: urlFor(fileDatabase!), database: second }),
+							"url-file"
+						)
+						expect(other).toEqual({ database: second, delivered: ["url-file"] })
+					})
+				)
+			),
+		30_000
+	)
+
+	it.live(
+		"#430: a store on a url alone hears its appends by NOTIFY",
+		() =>
+			Effect.gen(function* () {
+				const alone = yield* hearsByNotify(PgClient.layer({ url: urlFor(fileDatabase!) }), "url-alone")
+				expect(alone).toEqual({ database: fileDatabase, delivered: ["url-alone"] })
+
+				const twice = yield* hearsByNotify(
+					PgClient.layer({ url: urlFor(fileDatabase!), database: fileDatabase! }),
+					"same-twice"
+				)
+				expect(twice).toEqual({ database: fileDatabase, delivered: ["same-twice"] })
+			}),
+		30_000
 	)
 })
