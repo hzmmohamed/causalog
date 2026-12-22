@@ -43,7 +43,8 @@ describe("deploying", () => {
 	})
 
 	const url = process.env["GES_PG_URL"]
-	describe.skipIf(url === undefined)("without Alchemy, on Postgres", () => {
+	// Each case runs `migrate.ts` as a child process (twice in one), which takes seconds on a CI runner.
+	describe.skipIf(url === undefined)("without Alchemy, on Postgres", { timeout: 30_000 }, () => {
 		let server: ChildProcess | undefined
 		afterAll(() => {
 			server?.kill()
