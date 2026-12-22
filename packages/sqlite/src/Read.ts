@@ -3,15 +3,8 @@ import { Cache, Effect, Filter, identity, Metric, Stream } from "effect"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, reportUndecodable, sequenceBounds } from "causalog/internal"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
 import type { StoredEvent } from "causalog"
-import type {
-	FilterExpr,
-	Position,
-	QueryBounds,
-	QueryOptions,
-	ReadContext,
-	SealedEventRegistry,
-	TagsOfFilter,
-} from "causalog/store"
+import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
+import type { ReadContext } from "causalog/store/authoring"
 import { allOf, placeholders } from "./FilterSql.js"
 import type { SqlWithParams } from "./FilterSql.js"
 import { SEQUENCE_KEY } from "./Schema.js"

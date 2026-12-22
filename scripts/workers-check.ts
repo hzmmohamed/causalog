@@ -99,6 +99,7 @@ const ENTRIES: EntryTable = {
 	causalog: {
 		".": { kind: "clean", budget: "root" },
 		"./store": { kind: "clean", budget: "store" },
+		"./store/authoring": { kind: "clean" },
 		"./memory": { kind: "clean", budget: "memory" },
 		"./sync-ports": { kind: "clean" },
 		"./internal": { kind: "clean" },

@@ -224,11 +224,17 @@ else {
 			`for (const [format, m] of [["ESM", esm], ["CJS", cjs]])`,
 			`  if (typeof m.DraftEventChain?.create !== "function" || typeof m.EventStoreReader !== "function") throw new Error(format + ": causalog/store lacks the store contract")`,
 			`if ("EventStore" in esm || "EventStore" in cjs) throw new Error("causalog/store re-exports the root's EventStore")`,
-			`console.log(Object.keys(esm).length + " ESM and " + Object.keys(cjs).length + " CJS exports")`,
+			`if ("hashEvent" in esm || "hashEvent" in cjs) throw new Error("causalog/store exports the store author's kit")`,
+			// The store author's kit (ST-5, #435): its own entry, in both formats.
+			`const kitEsm = await import("causalog/store/authoring")`,
+			`const kitCjs = require("causalog/store/authoring")`,
+			`for (const [format, m] of [["ESM", kitEsm], ["CJS", kitCjs]])`,
+			`  if (typeof m.hashEvent !== "function" || typeof m.readerOf !== "function") throw new Error(format + ": causalog/store/authoring lacks the store author's kit")`,
+			`console.log(Object.keys(esm).length + " ESM and " + Object.keys(cjs).length + " CJS exports; the kit " + Object.keys(kitEsm).length + " and " + Object.keys(kitCjs).length)`,
 		].join("\n");
 		writeFileSync(join(app, "store-check.mjs"), storeCheck);
 		const storeOutput = run(process.execPath, [join(app, "store-check.mjs")], app);
-		console.log(`  causalog/store imports in ESM and CJS: ${storeOutput.trim()}`);
+		console.log(`  causalog/store and causalog/store/authoring import in ESM and CJS: ${storeOutput.trim()}`);
 	} catch (e) {
 		failures.push(`scratch project: ${(e as { stderr?: string; stdout?: string }).stdout ?? ""}${(e as { stderr?: string }).stderr ?? String(e)}`);
 	}

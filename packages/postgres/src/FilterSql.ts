@@ -10,7 +10,7 @@
 import { DateTime } from "effect"
 import { introspectSchema, jsonLogicToPostgresWhere } from "json-logic-effect"
 
-import { backlinkTargets, isUnionBacklink } from "causalog/store"
+import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"
 import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
 import { lineageConditions } from "causalog/internal"
 import type { LineageCondition } from "causalog/internal"

@@ -15,7 +15,8 @@ import {
 } from "causalog/internal"
 import type { ReplicatedEventRefused } from "causalog/internal"
 import type { FetchEventResponse } from "causalog/sync-ports"
-import type { AliasTable, RewriteRecord, SealedEventRegistry, SwapRequest, SwapResult } from "causalog/store"
+import type { SealedEventRegistry } from "causalog/store"
+import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import { Cache, Effect, Option } from "effect"
 import type { SqlError } from "effect/sql"
 

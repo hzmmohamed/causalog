@@ -47,17 +47,17 @@ type TargetTag<Target> = Target extends readonly string[] ? Target[number] & str
 
 /**
  * The parents of an event of `Tag`, as ghosts: each required key a
- * {@link GhostNode}, each optional key an effect of an optional ghost (the
+ * {@link AncestorNode}, each optional key an effect of an optional ghost (the
  * walk knows whether it is set only once it has read the child).
  */
 export type Ancestors<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
-	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: GhostNode<
+	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: AncestorNode<
 		Reg,
 		TargetTag<Reg["events"][Tag]["backlinks"][K]>
 	>
 } & {
 	readonly [K in ReadOptionalBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: Effect.Effect<
-		Option.Option<GhostNode<Reg, UnwrapBacklinkTarget<Reg["events"][Tag]["backlinks"][K]> & string>>,
+		Option.Option<AncestorNode<Reg, UnwrapBacklinkTarget<Reg["events"][Tag]["backlinks"][K]> & string>>,
 		AncestorError,
 		EventStoreReader
 	>
@@ -66,7 +66,7 @@ export type Ancestors<Reg extends SealedEventRegistry, Tag extends keyof Reg["ev
 /** IsUnion<"A" | "B"> = true, IsUnion<"A"> = false. */
 type IsUnion<T, U = T> = T extends U ? ([U] extends [T] ? false : true) : never
 
-interface BaseGhostNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
+interface BaseAncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
 	/** The ancestor's id; reads the store only when an earlier step has to be read to know it. */
 	readonly id: Effect.Effect<DistributedEventIdBrand<Tag>, AncestorError, EventStoreReader>
 	/** The ancestor's own parents, one level further up. */
@@ -80,7 +80,7 @@ interface PolymorphicGhostMethods<Reg extends SealedEventRegistry, Tag extends k
 	 * This ancestor as a ghost of one member tag: reads it and fails
 	 * `EventTagMismatchError` when it carries another tag.
 	 */
-	readonly narrow: <T extends Tag>(tag: T) => Effect.Effect<GhostNode<Reg, T>, AncestorError, EventStoreReader>
+	readonly narrow: <T extends Tag>(tag: T) => Effect.Effect<AncestorNode<Reg, T>, AncestorError, EventStoreReader>
 	/** Reads this ancestor and runs the case for its tag, with the event narrowed to that tag. */
 	readonly match: <R extends Effect.Effect<unknown, unknown, unknown>>(cases: {
 		[K in Tag]: (event: StoredEventSingle<Reg, K>) => R
@@ -91,7 +91,7 @@ interface PolymorphicGhostMethods<Reg extends SealedEventRegistry, Tag extends k
  * One ancestor in the walk, not yet read. On a union of tags (a polymorphic
  * backlink) it also has `narrow` and `match`.
  */
-export type GhostNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = BaseGhostNode<
+export type AncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = BaseAncestorNode<
 	Reg,
 	Tag
 > &

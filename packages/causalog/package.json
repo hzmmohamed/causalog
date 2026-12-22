@@ -48,6 +48,17 @@
 				"default": "./dist/store.cjs"
 			}
 		},
+		"./store/authoring": {
+			"@causalog/source": "./src/store-authoring.ts",
+			"import": {
+				"types": "./dist/store-authoring.d.ts",
+				"default": "./dist/store-authoring.js"
+			},
+			"require": {
+				"types": "./dist/store-authoring.d.cts",
+				"default": "./dist/store-authoring.cjs"
+			}
+		},
 		"./memory": {
 			"@causalog/source": "./src/memory.ts",
 			"import": {

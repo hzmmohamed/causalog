@@ -9,7 +9,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Result, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
-import { DraftEventChain, EventStoreReader, hashEvent, makeLineageEventFilter } from "causalog/store"
+import { DraftEventChain, EventStoreReader, makeLineageEventFilter } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { Hub, hubFetching, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 

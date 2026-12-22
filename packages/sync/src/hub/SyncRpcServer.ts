@@ -7,7 +7,7 @@
 import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
 
 import { Actor } from "causalog"
-import { EventIdSchema } from "causalog/store"
+import { EventIdSchema } from "causalog/store/authoring"
 import {
 	BatchTooLargeError,
 	checkProtocolVersion,

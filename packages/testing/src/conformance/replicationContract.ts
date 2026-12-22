@@ -8,7 +8,8 @@
  * locally.
  */
 import { EventStore, Registry } from "causalog"
-import { EventStoreReader, hashEvent } from "causalog/store"
+import { EventStoreReader } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { sequenceOf } from "causalog/internal"
 import { EventNotFoundInRemoteError, Hub, hubFetching, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "causalog"

@@ -8,10 +8,12 @@
  * Rule 3: a payload member its schema does not declare makes it undecodable.
  */
 import { EventStore, Filter, Registry } from "causalog"
-import { EventStoreReader, hashEvent, makeLineageEventFilter, StoredPayloadUndecodable } from "causalog/store"
+import { EventStoreReader, makeLineageEventFilter, StoredPayloadUndecodable } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "causalog"
-import type { EncodedEventNode, LineageEventFilter, SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { LineageEventFilter, SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"

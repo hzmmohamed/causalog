@@ -34,11 +34,13 @@ import { Arbitrary, DateTime, Effect, Option, Schema } from "effect"
 import * as fc from "fast-check"
 
 import { EventStore } from "causalog"
-import { backlinkTargets, DraftEventChain, isOptionalBacklink, isRequiredFromNow } from "causalog/store"
+import { DraftEventChain } from "causalog/store"
+import { backlinkTargets, isOptionalBacklink, isRequiredFromNow } from "causalog/store/authoring"
 import { Memory } from "causalog/memory"
 import { deprecationOf, isCanonicalValue } from "../internal/coreSource.js"
 import type { PathAgreementViolated } from "causalog"
-import type { PathAgreement, PathStep, SealedEventRegistry } from "causalog/store"
+import type { SealedEventRegistry } from "causalog/store"
+import type { PathAgreement, PathStep } from "causalog/store/authoring"
 
 
 // ============================================================================

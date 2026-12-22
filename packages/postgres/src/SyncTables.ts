@@ -26,7 +26,8 @@ import type {
 	SyncOutcome,
 } from "causalog/sync-ports"
 import { PersistedStorageError } from "causalog"
-import type { EventDeletionRefused, PendingChainsOptions, SealedEventRegistry } from "causalog/store"
+import type { EventDeletionRefused, SealedEventRegistry } from "causalog/store"
+import type { PendingChainsOptions } from "causalog/store/authoring"
 import { Cache, DateTime, Effect, Result, Option } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"

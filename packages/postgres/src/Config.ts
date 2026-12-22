@@ -4,7 +4,7 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { resolveNegatingTags } from "causalog/internal"
-import { resolveLocalOnlyTags } from "causalog/store"
+import { resolveLocalOnlyTags } from "causalog/store/authoring"
 import type { SealedEventRegistry } from "causalog/store"
 import { Duration, Effect, Metric } from "effect"
 import type { PostgresStoreOptions } from "./Options.js"

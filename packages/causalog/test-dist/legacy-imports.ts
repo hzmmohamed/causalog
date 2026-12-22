@@ -9,7 +9,8 @@
  * entry (the kit of the store packages, the testing package and @causalog/sync) no longer does, and no entry
  * exports the sync client, the hub or the protocol. The `./postgres` and `./sqlite`
  * entries are gone: the stores are the packages @causalog/postgres and @causalog/sqlite. The `.add` chain is
- * gone from every entry: `Registry.define` is the only way to write a registry (DR-65).
+ * gone from every entry: `Registry.define` is the only way to write a registry (DR-65). The `./store/authoring`
+ * entry holds what only a store or sync author calls (ST-5, #435); `causalog/store` no longer exports it.
  */
 import { Actor, Deployment, OptimisticLockError, Registry } from "causalog"
 import { Memory } from "causalog/memory"
@@ -17,9 +18,15 @@ import { hashDdl } from "causalog/internal"
 import { DraftEventChain, ErrorCatalogue, Footprint, QueryRegistry, describeQuery } from "causalog/store"
 import { Hub, HubUnreachable, ProtocolTooOld, SyncAuthDenied, SyncQueue } from "causalog/sync-ports"
 import type { Store } from "causalog/store"
+import { AliasTable, hashEvent, readerOf, withAncestors } from "causalog/store/authoring"
+import type { AncestorNode, EncodedEventNode } from "causalog/store/authoring"
 import type { HandshakeRequest } from "causalog/sync-ports"
 
 export const resolved = [Registry.fingerprint, OptimisticLockError, Memory.layer, hashDdl, DraftEventChain.create]
+
+// The store author's kit (ST-5, #435).
+export const authoring = [AliasTable, hashEvent, readerOf, withAncestors]
+export type AuthoringTypes = [EncodedEventNode, AncestorNode<never, never>]
 
 // The sync ports' entry publishes its service keys and errors as values (a class is a value and a type), and a
 // surface's helpers in `causalog/store` are values too.
@@ -49,6 +56,20 @@ import { DraftEventChain as _DraftEventChain_root } from "causalog"
 import { EventStoreReader as _EventStoreReader_root } from "causalog"
 // @ts-expect-error -- one home per name: EventStore is the root's (AE10)
 import { EventStore as _EventStore_store } from "causalog/store"
+// @ts-expect-error -- the store author's kit is causalog/store/authoring, not causalog/store (ST-5, #435)
+import { hashEvent as _hashEvent_store } from "causalog/store"
+// @ts-expect-error -- the store author's kit is causalog/store/authoring, not causalog/store (ST-5, #435)
+import { readerOf as _readerOf_store } from "causalog/store"
+// @ts-expect-error -- the store author's kit is causalog/store/authoring, not causalog/store (ST-5, #435)
+import type { EncodedEventNode as _EncodedEventNode_store } from "causalog/store"
+// @ts-expect-error -- renamed AncestorNode, in causalog/store/authoring (G7c-2, #435)
+import type { GhostNode as _GhostNode_store } from "causalog/store"
+// @ts-expect-error -- no longer exported (G7c-2, #435)
+import { liveEventNodeSchema as _liveEventNodeSchema_store } from "causalog/store"
+// @ts-expect-error -- no longer exported (G7c-2, #435)
+import { ghostTagOf as _ghostTagOf_authoring } from "causalog/store/authoring"
+// @ts-expect-error -- one home per name: the reader service is causalog/store's (#435)
+import { EventStoreReader as _EventStoreReader_authoring } from "causalog/store/authoring"
 // @ts-expect-error -- no authorization policy is enforced yet, so the root does not claim Access (AU-7, A05)
 import { Access as _Access_root } from "causalog"
 

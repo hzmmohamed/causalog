@@ -13,7 +13,8 @@
 import { Effect } from "effect"
 import { sequenceBounds } from "causalog/internal"
 import { PersistedStorageError } from "causalog"
-import type { FilterExpr, ReducerSql, ReducerStatement, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { ReducerSql, ReducerStatement } from "causalog/store/authoring"
 
 type ReducerColumn = ReducerStatement["columns"][number]
 type ReducerSelect = NonNullable<ReducerColumn["select"]>

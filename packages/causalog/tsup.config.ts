@@ -13,6 +13,8 @@ export default defineConfig((options: Options) => ({
 		"./src/index.ts",
 		// The store contract (AE10): store packages and code that appends or reads directly.
 		"./src/store.ts",
+		// The store author's kit (ST-5): what only a store or sync author calls.
+		"./src/store-authoring.ts",
 		"./src/memory.ts",
 		// The sync ports (SY-1): what a store implements for sync, and what a device or hub talks through.
 		"./src/sync-ports.ts",

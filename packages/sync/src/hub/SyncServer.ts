@@ -22,15 +22,13 @@ import {
 	toWireEventIds,
 } from "causalog/internal"
 import {
-	AliasTable,
-	EventIdSchema,
 	PayloadNotCanonical,
 	Sequenced,
 	StoredPayloadUndecodable,
-	hashEvent,
 	makeLineageEventFilter,
 	sequencePosition,
 } from "causalog/store"
+import { AliasTable, EventIdSchema, hashEvent } from "causalog/store/authoring"
 import { Context, DateTime, Duration, Effect, Option, Result, Layer, Stream } from "effect"
 
 import { internalIds, validateInternal } from "../protocol/WireChain.js"
@@ -66,7 +64,8 @@ import type {
 import type { EventIdBrand } from "causalog"
 import type { PathAgreementNode } from "causalog/internal"
 import type { EventChain as EventChainType } from "causalog/sync-ports"
-import type { EncodedEventNode, LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
+import type { LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
+import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import { clampFetchLimit } from "../protocol/SyncProtocol.js"
 import {

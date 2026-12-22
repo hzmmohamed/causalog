@@ -1,7 +1,8 @@
 /** A stored Postgres row as a node: the row schemas and the decoders every read shares. */
 import { Effect, Result, Metric, Option, SchemaTransformation } from "effect"
 import * as Schema from "effect/Schema"
-import { EventIdSchema, EventTagSchema, UndecodableEvent } from "causalog/store"
+import { UndecodableEvent } from "causalog/store"
+import { EventIdSchema, EventTagSchema } from "causalog/store/authoring"
 import type { StoredEvent } from "causalog"
 import type { OnUndecodable, Position, SealedEventRegistry } from "causalog/store"
 import { buildStoredEvent, decodeStoredPayload, reportUndecodable } from "causalog/internal"

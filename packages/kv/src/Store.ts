@@ -58,28 +58,30 @@ import type {
 } from "causalog/internal"
 import type { AuthoredSyncState, EventChain, HubWatermark, LocalTagStats, PersistedEvent } from "causalog/sync-ports"
 import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
-import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store"
+import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import type { EventStore, StoredEvent } from "causalog"
-import { filterMatcher, resolveLocalOnlyTags } from "causalog/store"
+import { filterMatcher, resolveLocalOnlyTags } from "causalog/store/authoring"
 import type {
 	AppendResult,
-	CaptureOptions,
-	DistributedEventIdBrand,
-	EncodedEventNode,
 	EventDeletionRefused,
 	FilterExpr,
 	OnUndecodable,
-	PendingChainsOptions,
 	Position,
 	PositionFromAnotherInstance,
 	QueryBounds,
 	QueryOptions,
-	ReadContext,
 	SealedEventRegistry,
 	SubscribeOptions,
 	TagsOfFilter,
 	UndecodableEvent,
 } from "causalog/store"
+import type {
+	CaptureOptions,
+	DistributedEventIdBrand,
+	EncodedEventNode,
+	PendingChainsOptions,
+	ReadContext,
+} from "causalog/store/authoring"
 
 import { decodeNode, decodeStoredRewrite, decodeSyncedMark, encodeNode, encodeStoredRewrite, encodeSyncedMark, EventIndex, keysFor, KV_LAYOUT_VERSION } from "./Layout.js"
 import type { StoredRewrite } from "./Layout.js"

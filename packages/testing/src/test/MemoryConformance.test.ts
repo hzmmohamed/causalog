@@ -10,12 +10,14 @@ import * as Store from "causalog/store"
 import { EventStore, Filter } from "causalog"
 import { toWireEventId } from "causalog/internal"
 import { Memory } from "causalog/memory"
-import { DraftEventChain, hashEvent } from "causalog/store"
+import { DraftEventChain } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 
 import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../store.js"
 import * as History from "../laws/History.js"
 
-import type { EncodedEventNode, SealedEventRegistry } from "causalog/store"
+import type { SealedEventRegistry } from "causalog/store"
+import type { EncodedEventNode } from "causalog/store/authoring"
 
 runConformance("in-memory store", Memory.layer, everyCapability, [], (registry) => Memory.layer(registry))
 

@@ -33,7 +33,8 @@ import { Argument, CliConfig, Command, Flag, GlobalFlag } from "effect/cli"
 import { ChildProcessSpawner } from "effect/process"
 import { EventStore, Model, Queries } from "causalog"
 import { Footprint } from "causalog/store"
-import { EventStoreReader, readerOf } from "causalog/store"
+import { EventStoreReader } from "causalog/store"
+import { readerOf } from "causalog/store/authoring"
 import type { Verify } from "@causalog/testing"
 
 /** What the tool reaches outside itself: the network, the environment, files. */

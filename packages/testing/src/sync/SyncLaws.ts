@@ -22,7 +22,8 @@
  * @module
  */
 import { Actor, EventStore, Filter, Registry } from "causalog"
-import { DeviceClock, DraftEventChain, EventIdSchema, makeLineageEventFilter } from "causalog/store"
+import { DeviceClock, DraftEventChain, makeLineageEventFilter } from "causalog/store"
+import { EventIdSchema } from "causalog/store/authoring"
 import { SyncProtocol } from "@causalog/sync"
 import { Admission, Quarantine, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
 import { PushScheduler, ReplicationStream, Replicator, StreamState, SyncClient } from "@causalog/sync/device"

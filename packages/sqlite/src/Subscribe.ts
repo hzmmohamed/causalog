@@ -1,13 +1,8 @@
 /** The SQLite store's subscriptions and safe head, fed by its in-process notifications. */
 import { PersistedStorageError } from "causalog"
-import { filterMatcher } from "causalog/store"
-import type {
-	EventStoreShape,
-	FilterExpr,
-	Position,
-	SealedEventRegistry,
-	SubscribeOptions,
-} from "causalog/store"
+import { filterMatcher } from "causalog/store/authoring"
+import type { FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "causalog/store"
+import type { EventStoreShape } from "causalog/store/authoring"
 import { Duration, Effect, Exit, Filter, identity, PubSub, Ref, Scope, Stream } from "effect"
 import { leavesOf, reportUndecodable, seqPositionFor, sequenceOf, sequenceStart } from "causalog/internal"
 import { placeholders } from "./FilterSql.js"

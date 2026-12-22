@@ -19,7 +19,8 @@ is most of what a model has seen: read `node_modules/effect/AGENTS.md` before wr
 |---|---|
 | `causalog` | the model (`Registry`, `Model`, `Rule`), running it (`Commands`, `Queries`), the `Actor`, the `EventStore` service |
 | `causalog/memory` | the memory store, `Memory.layer(registry)`: tests, and a program on one machine |
-| `causalog/store` | the store contract, for code that implements a store; an application rarely needs it |
+| `causalog/store` | what a user of a store needs: the reader and writer services, positions, filters as data, `DraftEventChain`, `Export` and `Import`, the store errors; an application rarely needs it |
+| `causalog/store/authoring` | the store author's kit: what only a store or sync author calls (`projectLayer`, `readerOf`, hashing, the reference matcher, the alias table, pending chains, `withAncestors`) |
 | `@causalog/testing` | `Verify.model`, the store laws, `Story` |
 | `@causalog/api` | `Api.make`: the exposed commands and queries over HTTP (OpenAPI), RPC and MCP |
 | `@causalog/postgres`, `@causalog/sqlite`, `@causalog/kv` | the other stores, each `….layer(registry, options)` |

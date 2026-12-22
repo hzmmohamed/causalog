@@ -84,7 +84,7 @@ and Postgres stores in theirs.
 Published with the other 0.1 packages (T47) and built like them (`dist/`, ESM and CommonJS). Its peers are
 `causalog` and `effect`, and, optional, `vitest` and `@effect/vitest` (for `./store`) and `@causalog/sync`
 (for `./sync`): the suite runs on the application's own copy of the core. It reaches the core only through the core's entries (`causalog`, the store contract
-`causalog/store`, `causalog/memory`, `causalog/sync-ports` for the sync ports' service keys (`src/internal/syncPorts.ts`), and the store kit
+`causalog/store`, the store author's kit `causalog/store/authoring`, `causalog/memory`, `causalog/sync-ports` for the sync ports' service keys (`src/internal/syncPorts.ts`), and the store kit
 `causalog/internal`), and the library registry
 is a copy of the core's walkthrough's (`src/library/`). `src/internal/coreSource.ts` lists each. Within this
 repository the store packages' tests still load the package from its source, through vitest aliases and

@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, Stream } from "effect"
 
 import { EventStore, Filter, Registry } from "causalog"
-import { DraftEventChain, hashEvent, makeLineageEventFilter } from "causalog/store"
+import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
+import { hashEvent } from "causalog/store/authoring"
 import type { EventIdBrand } from "causalog"
 import type { LineageEventFilter } from "causalog/store"
 
