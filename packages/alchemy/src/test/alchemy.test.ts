@@ -1,6 +1,7 @@
 // The canary's smoke (L04): loads Alchemy through the one importing file and checks every pinned symbol is a
 // value, and that the three entries load. Fails when Alchemy renames, moves or removes a pinned symbol (the
 // type-check fails first; this catches a symbol that is still typed but gone at runtime).
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -51,5 +52,38 @@ describe("#370: what the package claims", () => {
 			reportCloudflare: sections.includes("./Cloudflare"),
 			reportTesting: sections.includes("./Testing"),
 		}).toEqual({ root: true, cloudflare: true, testing: false, reportCloudflare: true, reportTesting: false })
+	})
+})
+
+/** Each line of `text` that imports from `specifier` or one of its subpaths, with its line number. */
+const importsOf = (text: string, specifier: string): Array<string> => {
+	const quoted = specifier.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
+	const pattern = new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*\\(?\\s*)["']${quoted}(?:/[^"']*)?["']`)
+	return text.split("\n").flatMap((line, index) => (pattern.test(line) ? [`${index + 1}: ${line.trim()}`] : []))
+}
+
+describe("#434: what the package depends on", () => {
+	it.fails("#434: @causalog/alchemy needs no @causalog/testing", () => {
+		const pkg = join(import.meta.dirname, "..", "..")
+		const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")) as {
+			readonly peerDependencies?: Record<string, string>
+			readonly dependencies?: Record<string, string>
+		}
+		const sources = execFileSync("git", ["ls-files", "-z", "--", "src"], { cwd: pkg, encoding: "utf8" })
+			.split("\0")
+			.filter((file) => file.endsWith(".ts") && !file.startsWith("src/test/"))
+		const read = (file: string) => readFileSync(join(pkg, file), "utf8")
+
+		// The control: the reader finds the gate's import of the core, so finding no import below is not a reader
+		// that finds nothing.
+		expect(sources).toContain("src/Gate.ts")
+		expect(importsOf(read("src/Gate.ts"), "causalog")).not.toEqual([])
+		expect(importsOf('import { x } from "@causalog/testing/internal"', "@causalog/testing")).toHaveLength(1)
+
+		expect({
+			peerDependencies: Object.hasOwn(manifest.peerDependencies ?? {}, "@causalog/testing"),
+			dependencies: Object.hasOwn(manifest.dependencies ?? {}, "@causalog/testing"),
+			imports: sources.flatMap((file) => importsOf(read(file), "@causalog/testing").map((line) => `${file}:${line}`)),
+		}).toEqual({ peerDependencies: false, dependencies: false, imports: [] })
 	})
 })
