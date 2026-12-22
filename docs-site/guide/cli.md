@@ -102,11 +102,12 @@ Without it, `inspect --verify` exits 1 with `inspect --verify needs @causalog/te
 `Verify.model` fails with no counterexample (a failing line that is not a broken rule), `inspect --verify` prints the
 whole report and exits 1.
 
-`inspect --verify` refuses a `verify` export with a key `Verify.model` does not take, at the top level or in one of
-its groups (`search`, `replicas`, `walks`, `orders`, `storeLaws`, `allow`, `require`): `Verify.model` would ignore it,
+`inspect --verify` refuses a `verify` export with a key `Verify.model` does not take, at the top level, in one of
+its groups (`search`, `replicas`, `walks`, `orders`, `storeLaws`, `allow`, `require`, `lock`) or in an entry of
+`queries` or `inputs`: `Verify.model` would ignore it,
 so it exits 1 and names each such key, before it runs anything. The keys `Verify.model` took before its budgets also
 name their replacement: `commands` (use `search`; its `budget` is now `maxSequences`), `replicas.budget` (use
-`replicas.maxBranches`) and a `seed` in any group (use the top-level `seed`). For example:
+`replicas.maxBranches`) and a `seed` in a group (use the top-level `seed`). For example:
 
 ```text
 inspect --verify: the module's `verify` export has keys Verify.model does not take: commands (use `search`; its `budget` is now `maxSequences`), walks.seed (use the top-level `seed`).

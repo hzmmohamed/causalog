@@ -401,7 +401,7 @@ describe("causalog CLI", () => {
 					"commands (use `search`; its `budget` is now `maxSequences`), " +
 					"replicas.budget (use `replicas.maxBranches`), replicas.seed (use the top-level `seed`), " +
 					"walks.seed (use the top-level `seed`), search.budget (use `search.maxSequences`), " +
-					"storeLaws.seed (use the top-level `seed`), shrink.",
+					"storeLaws.seed (use the top-level `seed`), queries.OpenLoans.footprints, lock.paht, shrink.",
 			})
 			// The other views do not read `verify`: the module still inspects.
 			const footprints = yield* cli(["inspect", modulePath("./fixture-rules-old-keys.ts"), "--footprints"])

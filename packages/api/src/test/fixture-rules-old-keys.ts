@@ -1,6 +1,6 @@
 /**
  * The sound library of `fixture-rules.ts`, whose `verify` export still has the
- * keys `Verify.model` took before #372, and one it never took (#456):
+ * keys `Verify.model` took before #372, and some it never took, at the top level, in a query's options and in the lock's (#456):
  * `Verify.model` would ignore them, so `causalog inspect --verify` refuses the
  * module and names each key.
  */
@@ -15,5 +15,7 @@ export const verify = {
 	walks: { count: 8, seed: 1 },
 	search: { budget: 100 },
 	storeLaws: { histories: 6, seed: 2 },
+	queries: { OpenLoans: { footprints: () => [] } },
+	lock: { paht: "verify.lock" },
 	shrink: true,
 }
