@@ -4,8 +4,14 @@
  * exporting what its callers use: the lock-timeout matcher and the two schedules become private, and the conflict
  * retry still reruns a lock timeout when asked to.
  */
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { SqliteClient } from "@effect/sql-sqlite-node"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Ref, Schedule } from "effect"
+import * as Reactivity from "effect/reactivity/Reactivity"
 
 import * as TransientError from "../TransientError.js"
 
@@ -85,5 +91,40 @@ describe("#200: transient retries", () => {
 		)
 		expect(TransientError.isRetriedConflict({ lockTimeouts: true })({ code: "55P03" })).toBe(true)
 		expect(TransientError.isRetriedConflict({})({ code: "55P03" })).toBe(false)
+	})
+})
+
+describe("#200: a SQLite busy error", () => {
+	it.live("is not transient, as before T40: SQLite's LockTimeoutError reason is not retried", () => {
+		const dir = mkdtempSync(join(tmpdir(), "causalog-busy-"))
+		const filename = join(dir, "busy.db")
+		return Effect.gen(function* () {
+			const holder = yield* SqliteClient.make({ filename })
+			yield* holder.unsafe("CREATE TABLE t (x INTEGER)")
+			yield* holder.unsafe("BEGIN IMMEDIATE")
+			yield* holder.unsafe("INSERT INTO t VALUES (1)")
+			const writer = yield* SqliteClient.make({ filename, busyTimeout: 0 } as Parameters<typeof SqliteClient.make>[0])
+			const busy = yield* Effect.flip(writer.unsafe("INSERT INTO t VALUES (2)"))
+			yield* holder.unsafe("ROLLBACK")
+
+			// A real SQLITE_BUSY, which effect/sql classifies as a lock timeout.
+			expect((busy as { reason?: { _tag?: string } }).reason?._tag).toBe("LockTimeoutError")
+			expect(TransientError.isTransientError(busy)).toBe(false)
+			expect(TransientError.isConflictError(busy)).toBe(false)
+
+			// So an unbounded retryTransient gives up on it at once.
+			const attempts = yield* Ref.make(0)
+			const failed = yield* Effect.flip(
+				TransientError.retryTransient({ label: "busy", schedule })(
+					Effect.andThen(Ref.update(attempts, (n) => n + 1), Effect.fail(busy))
+				)
+			)
+			expect(failed).toBe(busy)
+			expect(yield* Ref.get(attempts)).toBe(1)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Reactivity.layer),
+			Effect.ensuring(Effect.sync(() => rmSync(dir, { recursive: true, force: true })))
+		)
 	})
 })

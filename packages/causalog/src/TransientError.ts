@@ -57,16 +57,21 @@ const MAX_CAUSE_DEPTH = 8
  * `effect/sql`'s classified reasons (`SqlError.reason._tag`) that say "try
  * again", the first thing read of an error: a lost or retired connection
  * (for example one retired after an unconfirmed cancellation), whatever its
- * message; a deadlock's victim; a serialization failure; a lock timeout.
- * The SQLSTATE and message tables above stay for what the classification
- * does not cover (a server shutting down, too many connections) and for a
- * driver's error that reaches here without a `SqlError` around it.
+ * message; a deadlock's victim; a serialization failure. The SQLSTATE and
+ * message tables above stay for what the classification does not cover (a
+ * server shutting down, too many connections) and for a driver's error that
+ * reaches here without a `SqlError` around it.
+ *
+ * `LockTimeoutError` is not here: SQLite's driver gives it to `SQLITE_BUSY`
+ * and `SQLITE_LOCKED` too, and a locked SQLite database (a statement of the
+ * same connection still open) does not clear by waiting, so an unbounded
+ * retry would never end. A Postgres lock timeout is transient by its
+ * SQLSTATE (55P03), which the driver's error carries.
  */
 const TRANSIENT_REASONS: ReadonlySet<string> = new Set([
 	"ConnectionError",
 	"DeadlockError",
 	"SerializationError",
-	"LockTimeoutError",
 ])
 
 /** The `_tag` of an error's `reason` (a SqlError's classification), if any. */
