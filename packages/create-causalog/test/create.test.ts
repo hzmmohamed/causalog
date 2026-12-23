@@ -159,6 +159,17 @@ describe("#460: templates", () => {
 		// postgres is today's template (the default, the guide's end state), file for file and byte for byte.
 		expect(files(dirs.postgres).sort()).toEqual(files(template).sort())
 		for (const file of files(template)) expect(read(dirs.postgres, file), file).toBe(read(template, file))
+		// Today's template is the guide's example, its region markers dropped and its page links published.
+		const example = resolve(import.meta.dirname, "..", "..", "..", "examples", "getting-started")
+		for (const file of files(dirs.postgres).filter((file) => file.startsWith("src/") || file.startsWith("test/")))
+			expect(read(dirs.postgres, file), file).toBe(
+				read(example, file)
+					.split("\n")
+					.filter((line) => !/^\s*\/\/ #(end)?region\b/.test(line))
+					.join("\n")
+					.replace(/docs-site\/guide\/([\w-]+)\.md/g, (_, page: string) => `https://hzmmohamed.github.io/causalog/guide/${page}`)
+			)
+		expect([...dependsOn(dirs.postgres)].sort()).toEqual([...dependsOn(example)].sort())
 
 		const stores = ["@causalog/postgres", "@effect/sql-pg", "pg"]
 		expect(dependsOn(dirs.sqlite)).toContain("@causalog/sqlite")
