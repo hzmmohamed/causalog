@@ -1,7 +1,7 @@
 /** @effect-diagnostics floatingEffect:skip-file */
 // Type tests for `Story` by value (#436, TE-6): a story names a command of its model by value, and the command
 // types its input, the tags `then` may name (its `emits`), the errors `refused` may name (its requirements'
-// refusals) and the names `given`'s `as` record may use. Each `@ts-expect-error` fails for the reason above it.
+// refusals) and the names `given`'s `as` record may use. Each expected error fails for the reason above it.
 // Checked by `pnpm typecheck`.
 
 import * as Story from "../Story.js"
