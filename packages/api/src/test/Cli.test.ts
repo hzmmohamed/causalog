@@ -524,4 +524,53 @@ describe("causalog CLI", () => {
 			expect(unreadable).toMatchObject({ code: 1, out: "", err: "inspect: the store failed: the read broke off" })
 		}).pipe(Effect.scoped)
 	)
+
+	it.effect.fails("#460: run takes a flag per input field", () =>
+		Effect.gen(function* () {
+			const { cli, requests } = yield* serve
+			/** The body of each command request sent since `from`, to the command `name`. */
+			const sent = (name: string, from: number) =>
+				Effect.promise(() =>
+					Promise.all(
+						requests
+							.slice(from)
+							.filter((request) => request.method === "POST" && new URL(request.url).pathname === `/commands/${name}`)
+							.map((request) => request.text())
+					)
+				)
+			/** Runs the tool and answers its result with the bodies it sent to `name`. */
+			const runCommand = (name: string, args: ReadonlyArray<string>) =>
+				Effect.gen(function* () {
+					const from = requests.length
+					const result = yield* cli(["run", name, ...args, "--url", url])
+					return { ...result, bodies: yield* sent(name, from) }
+				})
+
+			const byFlags = yield* runCommand("AddBook", ["--title", "Dune", "--member", "Ada"])
+			expect(byFlags.code).toBe(0)
+			const byInput = yield* runCommand("AddBook", ["--input", '{"title":"Dune","member":"Ada"}'])
+			expect(byInput.code).toBe(0)
+			expect(byFlags.bodies).toHaveLength(1)
+			expect(byInput.bodies).toHaveLength(1)
+			expect(JSON.parse(byFlags.bodies[0]!)).toEqual(JSON.parse(byInput.bodies[0]!))
+
+			const { ids } = JSON.parse(byFlags.out) as { ids: { book: string; member: string } }
+			const loanByFlags = yield* runCommand("LoanBook", ["--book", ids.book, "--member", ids.member])
+			expect(loanByFlags.code).toBe(0)
+			const loanByInput = yield* runCommand("LoanBook", ["--input", JSON.stringify({ book: ids.book, member: ids.member })])
+			expect(loanByFlags.bodies).toHaveLength(1)
+			expect(loanByInput.bodies).toHaveLength(1)
+			expect(JSON.parse(loanByFlags.bodies[0]!)).toEqual(JSON.parse(loanByInput.bodies[0]!))
+
+			const misspelt = yield* runCommand("AddBook", ["--tittle", "Dune"])
+			expect(misspelt.code).toBe(1)
+			expect(misspelt.err).toMatch(/\btitle\b/)
+			expect(misspelt.err).toMatch(/\bmember\b/)
+			expect(misspelt.bodies).toEqual([])
+
+			const both = yield* runCommand("AddBook", ["--input", '{"title":"Dune","member":"Ada"}', "--title", "Dune"])
+			expect(both.code).toBe(1)
+			expect(both.bodies).toEqual([])
+		}).pipe(Effect.scoped)
+	)
 })
