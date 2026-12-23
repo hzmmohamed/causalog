@@ -9,11 +9,11 @@
 	"@causalog/sync": 39,
 	"@causalog/testing": 41,
 	"causalog": {
-		"total": 273,
+		"total": 272,
 		".": 61,
 		"./store": 57,
-		"./store/authoring": 80,
-		"./sync-ports": 75
+		"./store/authoring": 79,
+		"./sync-ports": 74
 	},
 	"json-logic-effect": 16
 }

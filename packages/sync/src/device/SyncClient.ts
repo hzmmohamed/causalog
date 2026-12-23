@@ -24,7 +24,7 @@ import { Cause, Clock, Context, DateTime, Duration, Effect, Fiber, Layer, Option
 import { PushScheduler } from "./PushScheduler.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
 import { Hub, SyncQueue, SyncWatermark } from "causalog/sync-ports"
-import { isStorageFailure } from "causalog/store/authoring"
+import { isStorageFailure } from "causalog/internal"
 import type {
 	ChainBudgets,
 	ChainReply,

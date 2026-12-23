@@ -15,6 +15,7 @@ import {
 	pathAgreementViolations,
 	writeRelationOf,
 	decodePosition,
+	isStorageFailure,
 	LEDGER_ORIGIN_POSITION,
 	sequenceOf,
 	toWireBacklinks,
@@ -28,7 +29,7 @@ import {
 	makeLineageEventFilter,
 	sequencePosition,
 } from "causalog/store"
-import { AliasTable, EventIdSchema, hashEvent, isStorageFailure, storageFailureOf } from "causalog/store/authoring"
+import { AliasTable, EventIdSchema, hashEvent, storageFailureOf } from "causalog/store/authoring"
 import { Context, DateTime, Duration, Effect, Option, Result, Layer, Stream } from "effect"
 
 import { internalIds, validateInternal } from "../protocol/WireChain.js"
