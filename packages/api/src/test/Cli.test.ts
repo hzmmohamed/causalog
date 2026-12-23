@@ -3,7 +3,7 @@
 // `watch`, the URL from a flag, `CAUSALOG_URL` or a stack's outputs, and the exit
 // codes (0, 2 for a refusal, 1 otherwise).
 import { describe, expect, it, vi } from "@effect/vitest"
-import { Console, Effect, Fiber, Layer, Schema, Stream } from "effect"
+import { Console, Effect, Fiber, Layer, Schema, Schema as S, Stream } from "effect"
 import { EventStore, Model, Queries } from "causalog"
 import { Footprint } from "causalog/store"
 import { Memory } from "causalog/memory"
@@ -24,41 +24,74 @@ const LibraryApi = Api.make(library, {
 	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
 })
 
+/**
+ * A command with a field of each shape Effect writes in OpenAPI: `S.Number` (an `anyOf` with the strings
+ * `Infinity`, `-Infinity` and `NaN`), `S.Int` (an integer), optional and nullable numbers (an `anyOf` with null),
+ * a boolean, arrays and a string. Its reply is its input, as the Api decoded it.
+ */
+const probeFields = {
+	count: S.Number,
+	size: S.Int,
+	ratio: S.optional(S.Number),
+	limit: S.NullOr(S.Number),
+	open: S.Boolean,
+	tags: S.Array(S.String),
+	scores: S.Array(S.Number),
+	label: S.String,
+}
+const Probe = Model.kit(libraryRegistry).Command.make("Probe", {
+	description: "Answers its input.",
+	offline: true,
+	input: probeFields,
+	emits: ["BookAdded"],
+	reply: S.Struct(probeFields),
+	handle: (input, chain) => ({
+		chain: chain.add("book", { tag: "BookAdded", payload: { title: input.label }, backlinks: {} }),
+		reply: input,
+	}),
+})
+const ProbeApi = Api.make(Model.make("Probe", { events: libraryRegistry, commands: [Probe], queries: [] }), {
+	expose: { commands: [Probe], queries: [] },
+})
+
 const url = "http://library.test"
 
 /** A model module by path, as `causalog inspect` is given one. */
 const modulePath = (file: string) => new URL(file, import.meta.url).pathname
 const fixtureModule = modulePath("./fixture.ts")
 
-/** The tool against `LibraryApi` on a fresh store: each call's exit code, and what it printed. */
-const serve = Effect.gen(function* () {
-	const web = Http.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
-	yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
-	const requests: Array<Request> = []
-	const fetch: typeof globalThis.fetch = (input, init) => {
-		const request = new Request(input, init)
-		requests.push(request.clone())
-		return web.fetch(request)
-	}
-	const out: Array<string> = []
-	const err: Array<string> = []
-	const console: Console.Console = {
-		...globalThis.console,
-		log: (...args: ReadonlyArray<unknown>) => void out.push(args.join(" ")),
-		error: (...args: ReadonlyArray<unknown>) => void err.push(args.join(" ")),
-	}
-	const cli = (args: ReadonlyArray<string>, options: MainOptions = {}) =>
-		Effect.gen(function* () {
-			out.length = 0
-			err.length = 0
-			const code = yield* main(args, { fetch, env: {}, ...options }).pipe(
-				Effect.provide(layerNode),
-				Effect.provideService(Console.Console, console)
-			)
-			return { code, out: out.join("\n"), err: err.join("\n") }
-		})
-	return { cli, out, requests, console, fetch }
-})
+/** The tool against `api` (of the library's events) on a fresh store: each call's exit code, and what it printed. */
+const serveApi = (api: typeof LibraryApi | typeof ProbeApi) =>
+	Effect.gen(function* () {
+		const web = Http.toWebHandler(api as typeof LibraryApi, Memory.layer(libraryRegistry))
+		yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+		const requests: Array<Request> = []
+		const fetch: typeof globalThis.fetch = (input, init) => {
+			const request = new Request(input, init)
+			requests.push(request.clone())
+			return web.fetch(request)
+		}
+		const out: Array<string> = []
+		const err: Array<string> = []
+		const console: Console.Console = {
+			...globalThis.console,
+			log: (...args: ReadonlyArray<unknown>) => void out.push(args.join(" ")),
+			error: (...args: ReadonlyArray<unknown>) => void err.push(args.join(" ")),
+		}
+		const cli = (args: ReadonlyArray<string>, options: MainOptions = {}) =>
+			Effect.gen(function* () {
+				out.length = 0
+				err.length = 0
+				const code = yield* main(args, { fetch, env: {}, ...options }).pipe(
+					Effect.provide(layerNode),
+					Effect.provideService(Console.Console, console)
+				)
+				return { code, out: out.join("\n"), err: err.join("\n") }
+			})
+		return { cli, out, requests, console, fetch }
+	})
+
+const serve = serveApi(LibraryApi)
 
 describe("causalog CLI", () => {
 	it.effect("describe lists the exposed commands and queries with their input fields", () =>
@@ -571,6 +604,121 @@ describe("causalog CLI", () => {
 			const both = yield* runCommand("AddBook", ["--input", '{"title":"Dune","member":"Ada"}', "--title", "Dune"])
 			expect(both.code).toBe(1)
 			expect(both.bodies).toEqual([])
+		}).pipe(Effect.scoped)
+	)
+
+	/** Runs the tool against `served` and answers its result with the bodies it sent to `/commands/<name>`. */
+	const runOn =
+		(served: Effect.Success<typeof serve>) =>
+		(name: string, args: ReadonlyArray<string>, options?: MainOptions) =>
+			Effect.gen(function* () {
+				const from = served.requests.length
+				const result = yield* served.cli(["run", name, ...args], options)
+				const bodies = yield* Effect.promise(() =>
+					Promise.all(
+						served.requests
+							.slice(from)
+							.filter((request) => request.method === "POST" && new URL(request.url).pathname === `/commands/${name}`)
+							.map((request) => request.text())
+					)
+				)
+				return { ...result, bodies: bodies.map((body) => JSON.parse(body) as unknown) }
+			})
+
+	it.effect("#488: a field flag is sent as its OpenAPI schema types it", () =>
+		Effect.gen(function* () {
+			const run = runOn(yield* serveApi(ProbeApi))
+			const given = ["--size", "4", "--open", "true", "--tags", '["a","b"]', "--scores", "[1,2.5]"]
+			const typed = ["--count", "3", "--ratio", "0.5", "--limit", "10", "--label", "7"]
+			const answered = yield* run("Probe", [...given, ...typed, "--url", url])
+			expect(answered.err).toBe("")
+			expect(answered.code).toBe(0)
+			const sent = { count: 3, size: 4, ratio: 0.5, limit: 10, open: true, tags: ["a", "b"], scores: [1, 2.5], label: "7" }
+			expect(answered.bodies).toEqual([sent])
+			// The Api decoded each field as its type: the reply is the input.
+			expect((JSON.parse(answered.out) as { reply: unknown }).reply).toEqual(sent)
+
+			// A nullable number takes null; an optional one may be left out; a number takes an exponent and a sign.
+			const nulled = yield* run("Probe", [...given, "--count", "-1e3", "--limit", "null", "--label", "x", "--url", url])
+			expect(nulled.err).toBe("")
+			const { ratio: _, ...withoutRatio } = sent
+			expect(nulled.bodies).toEqual([{ ...withoutRatio, count: -1000, limit: null, label: "x" }])
+			expect((JSON.parse(nulled.out) as { reply: Record<string, unknown> }).reply).not.toHaveProperty("ratio")
+
+			// A value its type cannot read is refused before a request is sent.
+			const refusals: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
+				[["--count", "three"], "--count is not a number: three"],
+				[["--count", "0x10"], "--count is not a number: 0x10"],
+				[["--ratio", "abc"], "--ratio is not a number: abc"],
+				[["--size", "1.5"], "--size is not an integer: 1.5"],
+				[["--open", "yes"], "--open is not true or false: yes"],
+				[["--tags", "a,b"], "--tags is not JSON: a,b"],
+			]
+			for (const [args, message] of refusals) {
+				const refused = yield* run("Probe", [...args, "--url", url])
+				expect(refused, message).toMatchObject({ code: 1, err: message, bodies: [] })
+			}
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("#488: the tool's own flags are never field flags: url, outputs, token, input, help and version", () =>
+		Effect.gen(function* () {
+			const served = yield* serve
+			const run = runOn(served)
+			const book = ["--title", "Dune", "--member", "Ada"]
+
+			const tokened = yield* run("AddBook", [...book, "--token", "secret", "--url", url])
+			expect(tokened).toMatchObject({ code: 0, bodies: [{ title: "Dune", member: "Ada" }] })
+			expect(served.requests.at(-1)?.headers.get("authorization")).toBe("Bearer secret")
+
+			const outputs = yield* run("AddBook", [...book, "--outputs", "outputs.json"], {
+				readFile: (path) => (path === "outputs.json" ? Promise.resolve(JSON.stringify({ url })) : Promise.reject(new Error(path))),
+			})
+			expect(outputs).toMatchObject({ code: 0, bodies: [{ title: "Dune", member: "Ada" }] })
+
+			// --url is the tool's: without it there is no URL, whatever the fields.
+			expect(yield* run("AddBook", book)).toMatchObject({ code: 1, bodies: [] })
+			expect((yield* run("AddBook", book)).err).toMatch(/No URL/)
+
+			const both = yield* run("AddBook", [...book, "--input", "{}", "--url", url])
+			expect(both).toMatchObject({ code: 1, bodies: [] })
+			expect(both.err).toMatch(/not both/)
+
+			for (const flag of ["--help", "--version"]) {
+				const shown = yield* run("AddBook", [...book, flag, "--url", url])
+				expect(shown, flag).toMatchObject({ code: 0, err: "", bodies: [] })
+				expect(shown.out, flag).not.toBe("")
+			}
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("#488: --x=y, a field given twice, a field with no value, and a command the Api does not have", () =>
+		Effect.gen(function* () {
+			const run = runOn(yield* serve)
+
+			const inline = yield* run("AddBook", ["--title=Dune", "--member=Ada=Lovelace", "--url", url])
+			expect(inline).toMatchObject({ code: 0, bodies: [{ title: "Dune", member: "Ada=Lovelace" }] })
+			// Inline, a value may start with --.
+			const dashed = yield* run("AddBook", ["--title=--Dune", "--member", "Ada", "--url", url])
+			expect(dashed).toMatchObject({ code: 0, bodies: [{ title: "--Dune", member: "Ada" }] })
+
+			const twice = yield* run("AddBook", ["--title", "Dune", "--title=Emma", "--member", "Ada", "--url", url])
+			expect(twice).toMatchObject({ code: 1, err: "--title is given twice.", bodies: [] })
+
+			// A field flag with no value: at the end, or before another flag, which it does not take as its value.
+			for (const args of [
+				["--url", url, "--member", "Ada", "--title"],
+				["--member", "Ada", "--title", "--url", url],
+				["--member", "Ada", "--title", "--other", "x", "--url", url],
+			]) {
+				const empty = yield* run("AddBook", args)
+				expect(empty, args.join(" ")).toMatchObject({ code: 1, out: "", bodies: [] })
+				expect(empty.err, args.join(" ")).toMatch(/^--title needs a value/)
+			}
+
+			const missing = yield* run("Shelve", ["--title", "Dune", "--url", url])
+			expect(missing).toMatchObject({ code: 1, bodies: [] })
+			expect(missing.err).toBe("The Api has no command Shelve: `causalog describe` lists its commands.")
 		}).pipe(Effect.scoped)
 	)
 })

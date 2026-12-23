@@ -249,20 +249,47 @@ const fieldsOf = (document: Json, operation: Json): string => {
 const inputSchemaOf = (document: Json, operation: Json): Json | undefined =>
 	resolveRef(document, operation["requestBody"]?.content?.["application/json"]?.schema)
 
+/** The shapes a field's schema allows: its `anyOf`/`oneOf` branches (their `$ref`s followed), or itself. */
+const branchesOf = (document: Json, schema: Json | undefined): ReadonlyArray<Json> => {
+	const resolved = resolveRef(document, schema)
+	if (resolved === undefined) return []
+	const union = resolved["anyOf"] ?? resolved["oneOf"]
+	if (Array.isArray(union)) return union.flatMap((branch: Json) => branchesOf(document, branch))
+	// OpenAPI 3.1 may write a nullable type as `type: ["number", "null"]`.
+	if (Array.isArray(resolved["type"])) return resolved["type"].map((type: string) => ({ ...resolved, type }))
+	return [resolved]
+}
+
+/** A number as a person writes one: decimal, a sign, a fraction, an exponent (not `0x10`, not empty). */
+const decimal = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/
+
 /**
- * A field flag's value as its schema types it: a number, an integer or a boolean is parsed from its text, an
- * object or an array from JSON; anything else (a string, an id) is sent as written.
+ * A field flag's value as its schema types it, through every shape Effect writes in OpenAPI: a number (`S.Number`
+ * is an `anyOf` of a number and the strings `Infinity`, `-Infinity`, `NaN`), an integer or a boolean is parsed from
+ * its text, an object or an array from JSON, `null` is null where the field is nullable (an `anyOf` with a null
+ * branch); anything else (a string, an id) is sent as written.
  */
-const fieldValue = (name: string, text: string, schema: Json | undefined): Effect.Effect<unknown, Failure> => {
-	const type = schema?.["type"]
-	if (type === "number" || type === "integer") {
+const fieldValue = (name: string, text: string, branches: ReadonlyArray<Json>): Effect.Effect<unknown, Failure> => {
+	const types = new Set(branches.map((branch) => branch["type"]))
+	const enums = branches.flatMap((branch) => (Array.isArray(branch["enum"]) ? branch["enum"] : []))
+	// A string the schema takes as written: a plain string branch, or one of a branch's enum values.
+	const asText =
+		branches.some((branch) => branch["type"] === "string" && !Array.isArray(branch["enum"])) || enums.includes(text)
+	if (types.has("null") && text === "null") return Effect.succeed(null)
+	if (types.has("number") || types.has("integer")) {
 		const value = Number(text)
-		return text.trim() !== "" && Number.isFinite(value) ? Effect.succeed(value) : fail(`--${name} is not a number: ${text}`)
+		if (decimal.test(text.trim()) && Number.isFinite(value) && (types.has("number") || Number.isInteger(value)))
+			return Effect.succeed(value)
+		if (asText) return Effect.succeed(text)
+		return fail(`--${name} is not ${types.has("number") ? "a number" : "an integer"}: ${text}`)
 	}
-	if (type === "boolean") {
-		return text === "true" || text === "false" ? Effect.succeed(text === "true") : fail(`--${name} is not true or false: ${text}`)
+	if (types.has("boolean")) {
+		if (text === "true" || text === "false") return Effect.succeed(text === "true")
+		if (asText) return Effect.succeed(text)
+		return fail(`--${name} is not true or false: ${text}`)
 	}
-	if (type === "object" || type === "array") {
+	if (types.has("object") || types.has("array")) {
+		if (asText) return Effect.succeed(text)
 		return Effect.try({
 			try: () => JSON.parse(text) as unknown,
 			catch: () => new Failure({ message: `--${name} is not JSON: ${text}`, exitCode: 1 }),
@@ -294,7 +321,7 @@ const inputFromFields = (connection: Connection, name: string, fields: ReadonlyA
 				)
 			}
 			if (Object.hasOwn(input, field)) return yield* fail(`--${field} is given twice.`)
-			input[field] = yield* fieldValue(field, text, resolveRef(document as Json, properties[field] as Json))
+			input[field] = yield* fieldValue(field, text, branchesOf(document as Json, properties[field] as Json))
 		}
 		return input
 	})
@@ -761,8 +788,8 @@ const runSwitches = new Set(["help", "version"])
 
 /**
  * `run`'s arguments split into the ones `effect/cli` parses and the field flags (`--title Dune`,
- * `--title=Dune`), in the order given; a message when a field flag has no value. Other subcommands' arguments
- * are left as they are.
+ * `--title=Dune`), in the order given; a message when a field flag has no value (it ends the arguments, or another
+ * flag follows it). Other subcommands' arguments are left as they are.
  */
 const splitFieldFlags = (
 	args: ReadonlyArray<string>
@@ -793,9 +820,11 @@ const splitFieldFlags = (
 			if (inline === undefined && i + 1 < args.length) kept.push(args[++i]!)
 			continue
 		}
-		const value = inline ?? args[++i]
-		if (value === undefined) return `--${name} needs a value.`
-		fields.push([name, value])
+		// A field flag's value is the next argument, unless that is another flag: `--title=--x` sends `--x`.
+		const next = args[i + 1]
+		if (inline === undefined && (next === undefined || next.startsWith("--")))
+			return `--${name} needs a value (write --${name}=<value> for one that starts with --).`
+		fields.push([name, inline ?? args[++i]!])
 	}
 	return { args: kept, fields }
 }
