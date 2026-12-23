@@ -28,7 +28,7 @@ const awsNamespaceOf = (source: string): string | undefined =>
 	/import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+["']@causalog\/alchemy\/Aws["']/.exec(source)?.[1]
 
 describe("the AWS example (#208)", () => {
-	it.fails("#208: the AWS example wires the store and the wake with no environment variable", () => {
+	it("#208: the AWS example wires the store and the wake with no environment variable", () => {
 		// Controls: the scans read what they claim to.
 		expect(readsEnvironment.test('const url = process.env["DATABASE_URL"]')).toBe(true)
 		expect(readsEnvironment.test('yield* Config.redacted("DATABASE_URL")')).toBe(true)

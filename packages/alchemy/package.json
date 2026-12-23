@@ -39,6 +39,17 @@
 				"default": "./dist/Cloudflare.cjs"
 			}
 		},
+		"./Aws": {
+			"@causalog/source": "./src/Aws.ts",
+			"import": {
+				"types": "./dist/Aws.d.ts",
+				"default": "./dist/Aws.js"
+			},
+			"require": {
+				"types": "./dist/Aws.d.cts",
+				"default": "./dist/Aws.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -58,6 +69,7 @@
 		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
 	},
 	"peerDependencies": {
+		"@alchemy.run/aws": ">=2.0.0-beta.88 <2.0.0-beta.89",
 		"@alchemy.run/cloudflare": ">=2.0.0-beta.88 <2.0.0-beta.89",
 		"@effect/sql-pg": "4.2.1",
 		"alchemy": ">=2.0.0-beta.88 <2.0.0-beta.89",
@@ -68,11 +80,15 @@
 		"pg": "^8.16.3"
 	},
 	"peerDependenciesMeta": {
+		"@alchemy.run/aws": {
+			"optional": true
+		},
 		"@alchemy.run/cloudflare": {
 			"optional": true
 		}
 	},
 	"devDependencies": {
+		"@alchemy.run/aws": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
 		"@cloudflare/workers-types": "^5.20261209.1",
 		"@effect/language-service": "0.87.5",

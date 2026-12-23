@@ -28,7 +28,7 @@ describe("internal/alchemy.ts", () => {
 })
 
 describe("entries", () => {
-	it.each(["../index.js", "../Cloudflare.js"])("%s loads", async (entry) => {
+	it.each(["../index.js", "../Aws.js", "../Cloudflare.js"])("%s loads", async (entry) => {
 		await expect(import(entry)).resolves.toBeDefined()
 	})
 })

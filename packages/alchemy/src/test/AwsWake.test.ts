@@ -96,9 +96,8 @@ const sqsRecord = (messageId: string, body: string) => ({
 })
 
 describePg("CausalogAws.wake (#208)", () => {
-	it.live.fails("#208: the wake sends each append to its class's queue", () =>
+	it.live("#208: the wake sends each append to its class's queue", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #208: not built yet
 			const CausalogAws = (yield* Effect.promise(() => import(/* @vite-ignore */ awsEntry))) as typeof import("../Aws.js")
 
 			const cases = [
@@ -108,7 +107,6 @@ describePg("CausalogAws.wake (#208)", () => {
 			] as const
 			for (const [n, c] of cases.entries()) {
 				const sinks = recordingSinks()
-				// @ts-expect-error #208: not built yet
 				const binding = Layer.succeed(Internal.SQS.QueueSink, sinks.service)
 				const tableName = `aws_wake_events_${n}`
 				// One stack for the case: the wake and the test declare the same queues in it.
@@ -171,9 +169,8 @@ describePg("CausalogAws.wake (#208)", () => {
 })
 
 describe("CausalogAws.fromSqs (#208)", () => {
-	it.effect.fails("#208: an SQS batch becomes wake signals", () =>
+	it.effect("#208: an SQS batch becomes wake signals", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #208: not built yet
 			const CausalogAws = (yield* Effect.promise(() => import(/* @vite-ignore */ awsEntry))) as typeof import("../Aws.js")
 			const first = { position: sequencePosition(7), tags: ["LoanOpened"] }
 			const second = { position: sequencePosition(12), tags: ["BookAdded", "LoanOpened"] }
@@ -200,6 +197,33 @@ describe("CausalogAws.fromSqs (#208)", () => {
 			const none = yield* typed<FromSqs>()(CausalogAws.fromSqs({ Records: [] }))
 			expect(none.signals).toEqual([])
 			expect(none.failed).toEqual([])
+		})
+	)
+})
+
+// Not a criteria test (#516's review): what wakeQueues declares, read from the stand-in stack.
+describe("CausalogAws.wakeQueues (#516)", () => {
+	it.effect("each class's queue moves a message to its dead-letter queue after 5 receives", () =>
+		Effect.gen(function* () {
+			const CausalogAws = yield* Effect.promise(() => import("../Aws.js"))
+			const queues = yield* CausalogAws.wakeQueues(model).pipe(Effect.provide(stackLayer()))
+			for (const wakeClass of ["INTERACTIVE", "NEAR"] as const) {
+				const queue = queues[wakeClass] as unknown as {
+					readonly LogicalId: string
+					readonly Props: { readonly redrivePolicy?: { readonly maxReceiveCount: number } }
+				}
+				const deadLetter = queues.deadLetters[wakeClass] as unknown as {
+					readonly LogicalId: string
+					readonly Props: { readonly messageRetentionPeriod?: unknown }
+				}
+				expect(queue.LogicalId).toBe(`LendingWake${wakeClass}`)
+				expect(queue.Props.redrivePolicy?.maxReceiveCount).toBe(5)
+				expect(deadLetter.LogicalId).toBe(`LendingWake${wakeClass}DeadLetter`)
+				expect(deadLetter.Props.messageRetentionPeriod).toBe("14 days")
+			}
+			// The logical ids are stable: another stack declares the same names.
+			const again = yield* CausalogAws.wakeQueues(model).pipe(Effect.provide(stackLayer()))
+			expect(again.NEAR.FQN).toBe(queues.NEAR.FQN)
 		})
 	)
 })

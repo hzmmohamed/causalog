@@ -6,6 +6,9 @@
 //
 // `@causalog/alchemy/Aws` is loaded as `import(/* @vite-ignore */ specifier)` (batch 2's N5): vite resolves a literal
 // import when it transforms the file, so an entry that does not exist yet would fail the whole file.
+import { createServer, connect as connectTcp } from "node:net"
+import type { AddressInfo, Server, Socket } from "node:net"
+import { TLSSocket } from "node:tls"
 import { expect, expectTypeOf, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Redacted } from "effect"
 import type { Scope } from "effect"
@@ -147,9 +150,8 @@ const tableExists = (tableName: string) =>
 	)
 
 describePg("CausalogAws.postgres (#208)", () => {
-	it.effect.fails("#208: a function appends and reads through the AWS store Layer", () =>
+	it.effect("#208: a function appends and reads through the AWS store Layer", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #208: not built yet
 			const CausalogAws = (yield* Effect.promise(() => import(/* @vite-ignore */ awsEntry))) as typeof import("../Aws.js")
 			yield* ensureIamRole
 
@@ -159,7 +161,6 @@ describePg("CausalogAws.postgres (#208)", () => {
 			] as const
 			for (const c of cases) {
 				yield* migrated(c.tableName)
-				// @ts-expect-error #208: not built yet
 				const binding = Layer.succeed(Internal.RDS.Connect, c.connect.service)
 
 				// The construction phase: bind the cluster once and keep the store's Layer.
@@ -206,12 +207,10 @@ describePg("CausalogAws.postgres (#208)", () => {
 		})
 	)
 
-	it.effect.fails("#208: the AWS store Layer neither listens nor migrates", () =>
+	it.effect("#208: the AWS store Layer neither listens nor migrates", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #208: not built yet
 			const CausalogAws = (yield* Effect.promise(() => import(/* @vite-ignore */ awsEntry))) as typeof import("../Aws.js")
 			const connect = bySecret()
-			// @ts-expect-error #208: not built yet
 			const binding = Layer.succeed(Internal.RDS.Connect, connect.service)
 			const layerFor = (tableName: string) =>
 				typed<StoreLayer>()(
@@ -293,3 +292,146 @@ describePg("CausalogAws.postgres (#208)", () => {
 	)
 })
 
+
+// Not a criteria test (#516's review): the binding's `ConnectionInfo` as `RDS.Connect` really resolves it, a `url`
+// ending in `?sslmode=no-verify` (which `@effect/sql-pg` refuses to parse) and `ssl: true`. The local Postgres has no
+// TLS, so a proxy in front of it ends TLS with a self-signed certificate for 127.0.0.1 and refuses a client that
+// does not ask for TLS.
+
+/** A self-signed certificate for 127.0.0.1 (and its key), the proxy's; a test fixture, never trusted elsewhere. */
+const proxyCert = `-----BEGIN CERTIFICATE-----
+MIIBsTCCAVegAwIBAgIUFfbqwR4l99MKsEpKt7aQhlopyA8wCgYIKoZIzj0EAwIw
+HzEdMBsGA1UEAwwUY2F1c2Fsb2ctdGVzdC1zZXJ2ZXIwIBcNMjYxMjIzMTIyNDI0
+WhgPMjEyNjExMjkxMjI0MjRaMB8xHTAbBgNVBAMMFGNhdXNhbG9nLXRlc3Qtc2Vy
+dmVyMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAECfpTtw3ZjwLQQ5uN4GAKRkR2
+uq8xXohe3/H7HImqrd3IhV1u5tUux3O1AkPlYKQtgug/TfFI+bZAdzTJYB/HcqNv
+MG0wHQYDVR0OBBYEFL8RvscPJaKrE8rtYG+qNuz5HzyxMB8GA1UdIwQYMBaAFL8R
+vscPJaKrE8rtYG+qNuz5HzyxMA8GA1UdEwEB/wQFMAMBAf8wGgYDVR0RBBMwEYIJ
+bG9jYWxob3N0hwR/AAABMAoGCCqGSM49BAMCA0gAMEUCIHwS6PYImXL07/WmOh3w
+Gt44HPwi94sIvm9vrs2DNTkvAiEAh5EtKJQ3dSknxx4h1BJpZ0wSj1+VjtNve0Kr
+89DSnMc=
+-----END CERTIFICATE-----`
+const proxyKey = `-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgEYUSFcv/xwsGixEc
+J3CmvjbduSBz8ooOnBsGGgtDoYWhRANCAAQJ+lO3DdmPAtBDm43gYApGRHa6rzFe
+iF7f8fsciaqt3ciFXW7m1S7Hc7UCQ+VgpC2C6D9N8Uj5tkB3NMlgH8dy
+-----END PRIVATE KEY-----`
+/** Another self-signed certificate: a CA bundle that does not vouch for the proxy. */
+const otherCert = `-----BEGIN CERTIFICATE-----
+MIIBrjCCAVWgAwIBAgIUOf9V/zwi6h1pfr25bKFMGuvQMicwCgYIKoZIzj0EAwIw
+HjEcMBoGA1UEAwwTY2F1c2Fsb2ctdGVzdC1vdGhlcjAgFw0yNjEyMjMxMjI0MjRa
+GA8yMTI2MTEyOTEyMjQyNFowHjEcMBoGA1UEAwwTY2F1c2Fsb2ctdGVzdC1vdGhl
+cjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABDA2fjPtLzBvfh5QcdqUAidYh7lY
+jiuyBoiRu1Nt/adAglApqRfzvk6Tz/XtNEgWxN83+RiC0kodtj/NBq/LieOjbzBt
+MB0GA1UdDgQWBBTzouDbej7wEKfUTzw4kJeHoFfmpjAfBgNVHSMEGDAWgBTzouDb
+ej7wEKfUTzw4kJeHoFfmpjAPBgNVHRMBAf8EBTADAQH/MBoGA1UdEQQTMBGCCWxv
+Y2FsaG9zdIcEfwAAATAKBggqhkjOPQQDAgNHADBEAiB1xHbrfK9l/D8bpQZ8z+C1
+xH3j3OcBpJk3dvW8OaXmQAIgLIG6x0cKQpVlKlmiX78pWsT3dMBWiA7hTGn30i6d
+EcU=
+-----END CERTIFICATE-----`
+
+/** Postgres's SSLRequest: length 8, code 80877103. */
+const isSslRequest = (chunk: Buffer) => chunk.length >= 8 && chunk.readInt32BE(0) === 8 && chunk.readInt32BE(4) === 80877103
+
+/** A TLS-ending proxy to the local Postgres: `secured` counts the sessions that completed a TLS handshake. */
+const tlsProxy = Effect.acquireRelease(
+	Effect.callback<{ readonly port: number; readonly state: { secured: number }; readonly server: Server }>((resume) => {
+		const target = new URL(pgUrl ?? "postgres://unset")
+		const state = { secured: 0 }
+		const sockets = new Set<Socket>()
+		const server = createServer((client) => {
+			sockets.add(client)
+			client.once("data", (first) => {
+				if (!isSslRequest(first)) return client.destroy()
+				client.write("S")
+				const secure = new TLSSocket(client, { isServer: true, cert: proxyCert, key: proxyKey })
+				secure.on("error", () => client.destroy())
+				secure.once("secure", () => {
+					state.secured += 1
+					const upstream = connectTcp(Number(target.port || 5432), target.hostname)
+					sockets.add(upstream)
+					upstream.on("error", () => secure.destroy())
+					secure.pipe(upstream).pipe(secure)
+				})
+			})
+			client.on("error", () => client.destroy())
+		})
+		server.listen(0, "127.0.0.1", () =>
+			resume(Effect.succeed({ port: (server.address() as AddressInfo).port, state, server }))
+		)
+		server.on("close", () => sockets.forEach((socket) => socket.destroy()))
+	}),
+	({ server }) => Effect.callback<void>((resume) => {
+		server.close(() => resume(Effect.void))
+		server.emit("close")
+	})
+)
+
+/** What `RDS.Connect` resolves by secret: the parts, `ssl: true`, and a url with Alchemy's `sslmode=no-verify`. */
+const asAlchemyResolves = (port: number): StandInConnectionInfo => {
+	const url = new URL(pgUrl ?? "postgres://unset")
+	const user = decodeURIComponent(url.username)
+	const password = decodeURIComponent(url.password)
+	const database = decodeURIComponent(url.pathname.slice(1))
+	return {
+		host: "127.0.0.1",
+		port,
+		database,
+		username: user,
+		password,
+		ssl: true,
+		url: Redacted.make(
+			`postgresql://${encodeURIComponent(user)}:${encodeURIComponent(password)}@127.0.0.1:${port}/${database}?sslmode=no-verify`
+		),
+	}
+}
+
+describePg("CausalogAws.postgres over RDS.Connect's ConnectionInfo (#516)", () => {
+	it.live(
+		"the store connects over TLS from the binding's ConnectionInfo: unverified by default, verified with tls.ca",
+		() =>
+			Effect.gen(function* () {
+				const CausalogAws = yield* Effect.promise(() => import("../Aws.js"))
+				const tableName = "aws_tls_events"
+				yield* migrated(tableName)
+				const proxy = yield* tlsProxy
+				const connect = standInConnect(() => Effect.succeed(asAlchemyResolves(proxy.port)))
+				const binding = Layer.succeed(Internal.RDS.Connect, connect.service as never)
+				const run = (tls: { readonly ca: string } | undefined) =>
+					Effect.gen(function* () {
+						const store = yield* CausalogAws.postgres({} as never, {
+							registry: libraryRegistry,
+							tableName,
+							...(tls !== undefined ? { tls } : {}),
+						}).pipe(Effect.provide(Layer.mergeAll(binding, Wake.layerNone)))
+						return yield* Effect.exit(
+							Effect.gen(function* () {
+								const sequenced = yield* Sequenced
+								return yield* sequenced.head.current
+							}).pipe(
+								Effect.provide(store),
+								Effect.provide(Layer.mergeAll(Wake.layerNone, RuntimeContext.phantom)),
+								Effect.scoped,
+								Effect.timeout("10 seconds")
+							)
+						)
+					})
+
+				// By default: encrypted, and the self-signed certificate is not checked.
+				const unverified = yield* run(undefined)
+				expect(Exit.isSuccess(unverified), `default: ${String(Exit.isFailure(unverified) ? Cause.squash(unverified.cause) : "")}`).toBe(true)
+				expect(proxy.state.secured, "the default session completed a TLS handshake").toBeGreaterThan(0)
+
+				// With the proxy's certificate as the CA bundle: verified, and it connects.
+				const trusted = yield* run({ ca: proxyCert })
+				expect(Exit.isSuccess(trusted), `tls.ca of the proxy: ${String(Exit.isFailure(trusted) ? Cause.squash(trusted.cause) : "")}`).toBe(true)
+
+				// With a bundle that does not vouch for the server: refused.
+				const secured = proxy.state.secured
+				const refused = yield* run({ ca: otherCert })
+				expect(Exit.isFailure(refused), "tls.ca of another CA refuses the server").toBe(true)
+				expect(proxy.state.secured, "no session completed with the other CA").toBe(secured)
+			}).pipe(Effect.scoped),
+		30_000
+	)
+})

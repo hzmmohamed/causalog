@@ -123,6 +123,7 @@ const ENTRIES: EntryTable = {
 	},
 	alchemy: {
 		".": { kind: "node-only", why: "deploy-time constructs, run by the Alchemy CLI" },
+		"./Aws": { kind: "node-only", why: "runs on AWS Lambda (Node), not in a Worker" },
 		"./Cloudflare": { kind: "node-compat", alchemyRuntime: true },
 	},
 };
