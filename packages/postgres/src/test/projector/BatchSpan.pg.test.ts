@@ -3,15 +3,18 @@
  * `GES_PG_URL` set.
  *
  * The projector writes two tables, a row in each per event. It runs live (`run`) on a shared feed whose take
- * (`maxBatch`) and the projector's batch size are larger than any append, so the events of one append are one batch. Two appends, of 3 events and then
- * of 5, are two committed batches.
+ * (`maxBatch`) and the projector's batch size are larger than any append, so the events of one append are one
+ * batch. Two appends, of 3 events and then of 5, are two committed batches.
  *
  * C3: under a tracer that records every span and a logger that records every line (the minimum level lowered to
  * `All`), each committed batch is one span named `projector.batch` carrying the six `batch.*` attributes, and one
- * log line carrying `batch.events`; no span is named `withWideEvent`. A line is about a batch when it is logged
- * under the batch's span, or carries the batch's `batch.last_seq` (in its annotations or as a field of an object
- * logged with it). G1: without a tracer or a logger, the same appends leave the same rows as `runUntilCaughtUp`
- * over the same events in a second scratch schema, so the batch's effect does not depend on its logging.
+ * log line carrying `batch.events`; no span is named `withWideEvent`. A line is about a batch when it carries a
+ * `batch.*` field (in its annotations or as a field of an object logged with it), and is logged under the batch's
+ * span or carries the batch's `batch.last_seq` or `batch.events`. Exactly one line per committed batch carries
+ * `batch.*` fields, so a second line, inside the span or after it, fails; a line without them (an unrelated
+ * warning) does not count. G1: without a tracer or a logger, the same appends leave the same rows as
+ * `runUntilCaughtUp` over the same events in a second scratch schema, so the batch's effect does not depend on its
+ * logging.
  */
 import { sequenceOf } from "../../../../causalog/src/Position.js"
 import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
@@ -216,6 +219,14 @@ const fieldOf = (line: Line, key: string): unknown =>
 				(part): part is Record<string, unknown> => typeof part === "object" && part !== null && key in part
 			)?.[key]
 
+/** Whether a line carries a `batch.*` field, in its annotations or in an object logged with it. */
+const carriesBatchFields = (line: Line): boolean =>
+	Object.keys(line.annotations).some((key) => key.startsWith("batch.")) ||
+	line.message.some(
+		(part) =>
+			typeof part === "object" && part !== null && Object.keys(part).some((key) => key.startsWith("batch."))
+	)
+
 const attributesOf = (span: Tracer.NativeSpan) => Object.fromEntries(span.attributes)
 
 // ============================================================================
@@ -238,6 +249,9 @@ describePg("#201 a committed batch's span and log line", () => {
 							.filter((s) => s.name === "projector.batch")
 							.sort((a, b) => Number(a.status.startTime - b.status.startTime))
 						expect(batches.map((s) => attributesOf(s)["batch.events"])).toEqual([...APPENDS])
+						// One line with batch fields per committed batch: a second one, wherever it is logged, fails.
+						const batchLines = lines.filter(carriesBatchFields)
+						expect(batchLines.map((line) => fieldOf(line, "batch.events"))).toEqual([...APPENDS])
 
 						for (const [span, batch] of Arr.zip(batches, appended)) {
 							const attributes = attributesOf(span)
@@ -251,8 +265,11 @@ describePg("#201 a committed batch's span and log line", () => {
 							})
 							expect(attributes["batch.rows_touched"] as number).toBeGreaterThanOrEqual(batch.events)
 
-							const about = lines.filter(
-								(line) => line.spans.includes(span.spanId) || fieldOf(line, "batch.last_seq") === batch.lastSeq
+							const about = batchLines.filter(
+								(line) =>
+									line.spans.includes(span.spanId) ||
+									fieldOf(line, "batch.last_seq") === batch.lastSeq ||
+									fieldOf(line, "batch.events") === batch.events
 							)
 							expect(about.map((line) => fieldOf(line, "batch.events"))).toEqual([batch.events])
 						}
