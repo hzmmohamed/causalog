@@ -8,13 +8,12 @@
  *
  * C3: under a tracer that records every span and a logger that records every line (the minimum level lowered to
  * `All`), each committed batch is one span named `projector.batch` carrying the six `batch.*` attributes, and one
- * log line carrying `batch.events`; no span is named `withWideEvent`. A line is about a batch when it carries a
- * `batch.*` field (in its annotations or as a field of an object logged with it), and is logged under the batch's
- * span or carries the batch's `batch.last_seq` or `batch.events`. Exactly one line per committed batch carries
- * `batch.*` fields, so a second line, inside the span or after it, fails; a line without them (an unrelated
- * warning) does not count. G1: without a tracer or a logger, the same appends leave the same rows as
- * `runUntilCaughtUp` over the same events in a second scratch schema, so the batch's effect does not depend on its
- * logging.
+ * log line carrying `batch.events`; no span is named `withWideEvent`. A line is about a batch when it is logged
+ * under the batch's span, or carries the batch's `batch.last_seq` or `batch.events` (in its annotations or as a
+ * field of an object logged with it): every line under the span counts, with fields or without. Besides, exactly
+ * one line per committed batch carries `batch.*` fields, so a second line, inside the span or after it, fails. G1:
+ * without a tracer or a logger, the same appends leave the same rows as `runUntilCaughtUp` over the same events in
+ * a second scratch schema, so the batch's effect does not depend on its logging.
  */
 import { sequenceOf } from "../../../../causalog/src/Position.js"
 import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
@@ -265,7 +264,7 @@ describePg("#201 a committed batch's span and log line", () => {
 							})
 							expect(attributes["batch.rows_touched"] as number).toBeGreaterThanOrEqual(batch.events)
 
-							const about = batchLines.filter(
+							const about = lines.filter(
 								(line) =>
 									line.spans.includes(span.spanId) ||
 									fieldOf(line, "batch.last_seq") === batch.lastSeq ||
