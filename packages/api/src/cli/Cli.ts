@@ -289,11 +289,17 @@ const fieldValue = (name: string, text: string, branches: ReadonlyArray<Json>): 
 		return fail(`--${name} is not true or false: ${text}`)
 	}
 	if (types.has("object") || types.has("array")) {
-		if (asText) return Effect.succeed(text)
-		return Effect.try({
+		const parsed = Effect.try({
 			try: () => JSON.parse(text) as unknown,
 			catch: () => new Failure({ message: `--${name} is not JSON: ${text}`, exitCode: 1 }),
 		})
+		// A union with a string (`S.Union([S.Array(S.Number), S.String])`): JSON when it reads as an object or an
+		// array, else the text as written.
+		if (!asText) return parsed
+		return parsed.pipe(
+			Effect.map((value) => (typeof value === "object" && value !== null ? value : text)),
+			Effect.orElseSucceed(() => text)
+		)
 	}
 	return Effect.succeed(text)
 }

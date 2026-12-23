@@ -38,6 +38,8 @@ const probeFields = {
 	tags: S.Array(S.String),
 	scores: S.Array(S.Number),
 	label: S.String,
+	either: S.optional(S.Union([S.Boolean, S.String])),
+	shape: S.optional(S.Union([S.Array(S.Number), S.String])),
 }
 const Probe = Model.kit(libraryRegistry).Command.make("Probe", {
 	description: "Answers its input.",
@@ -646,6 +648,25 @@ describe("causalog CLI", () => {
 			expect((JSON.parse(nulled.out) as { reply: Record<string, unknown> }).reply).not.toHaveProperty("ratio")
 
 			// A value its type cannot read is refused before a request is sent.
+			// A value a union branch takes as text. S.Number's document names the strings Infinity, -Infinity and NaN:
+			// the tool sends them as written (what the Api then does with them is the Api's).
+			const asText = yield* run("Probe", [...given, "--count", "Infinity", "--limit", "-Infinity", "--label", "x", "--url", url])
+			expect(asText.err).not.toMatch(/is not a number/)
+			expect(asText.bodies).toEqual([{ ...withoutRatio, count: "Infinity", limit: "-Infinity", label: "x" }])
+			// A string beside a boolean or an array: the boolean or the JSON when the text reads as one, else the text.
+			const unions = [
+				[["--either", "true", "--shape", "[1,2]"], { either: true, shape: [1, 2] }],
+				[["--either", "maybe", "--shape", "round"], { either: "maybe", shape: "round" }],
+				[["--either", "false", "--shape", "7"], { either: false, shape: "7" }],
+			] as const
+			for (const [args, fields] of unions) {
+				const answered = yield* run("Probe", [...given, "--count", "1", "--limit", "null", "--label", "x", ...args, "--url", url])
+				const sent = { ...withoutRatio, count: 1, limit: null, label: "x", ...fields }
+				expect(answered.err, args.join(" ")).toBe("")
+				expect(answered.bodies, args.join(" ")).toEqual([sent])
+				expect((JSON.parse(answered.out) as { reply: unknown }).reply, args.join(" ")).toEqual(sent)
+			}
+
 			const refusals: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
 				[["--count", "three"], "--count is not a number: three"],
 				[["--count", "0x10"], "--count is not a number: 0x10"],
