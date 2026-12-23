@@ -7,9 +7,10 @@
 `Story.ref(name)` wherever it takes a string (an id, encoded), so a misspelt field does not compile; `then` names tags of its `emits`;
 `refused` names errors its requirements refuse with. `given(command, input, { as })` runs a command of the model at
 logical time 0: `as` names the one event it appends, or is a record from the names its chain gives its events to
-refs (`{ as: { member: "mary" } }`); a refused given stops the story. Every given runs at logical time 0, so two
-givens of the same event append it once, and an `as` that would name it a second time, under another name, stops
-the story and says why. A counterexample's story prints its commands
+refs (`{ as: { member: "mary" } }`); a refused given stops the story. Every given runs at logical time 0, so givens
+that append the same event, whatever their commands, append it once: a given (by command or chain) that would name
+it a second time, under another name, stops the story and says why, as does a name given twice to different
+events. A `when` with a given's command and input appends nothing new, and its failure names the given. A counterexample's story prints its commands
 as `.when(Library.commands.LoanBook, …)`. The guide has a page for `Story` (`guide/stories`). New types:
 `Story.InputOf`, `Story.EmitsOf`, `Story.RefusalsOf`, `Story.NodesOf`, `Story.GivenAs`, `Story.WithRefs`.
 

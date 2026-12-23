@@ -80,9 +80,10 @@ A story starts from what is given, at logical time 0, as `Verify.model`'s setup 
 - **a command**: `given(Library.commands.RegisterMember, { name: "Mary" }, { as: "mary" })` runs a command of the
   model, and `as` names the event it appends. A command that appends several events takes a record from the names
   its chain gives them to refs: `{ as: { book: "shelved", member: "reader" } }`. A given that is refused stops the
-  story. Every given runs at logical time 0, so two givens of the same command with the same input append one
-  event, not two: the second appends nothing new. A story whose `as` would name that event a second time, under
-  another name, stops and says so; give the second given a different input;
+  story. Every given runs at logical time 0, so any two givens that append the same event, whatever their
+  commands (or chains), append it once: the second appends nothing new. A given that would name that event a
+  second time, under another name, stops the story and says so: change its input, or give it the earlier name. A
+  name given twice, to different events, stops it too;
 - **an effect**: `given(setup)` runs one on the store (a model's setup, say), and names nothing.
 
 ## When
@@ -91,6 +92,10 @@ A story starts from what is given, at logical time 0, as `Verify.model`'s setup 
 input: a misspelt field does not compile, and wherever the input takes an id, `Story.ref(name)` stands for the id
 of a named event. `{ stale: n }` decides the command against the store as it was `n` commands back, as a replica
 that has not caught up would.
+
+A command's logical time is how many earlier `when`s ran it with the same input, so its first `when` runs at 0, as
+the givens do. A `when` with the same command and input as a given therefore appends nothing new: its event is the
+given's, held once. The failure says so and names the given; change the `when`'s input, or the given's.
 
 ## Then, refused, conflict
 

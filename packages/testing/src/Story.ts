@@ -19,14 +19,18 @@
  *   chain is a ref. `given(command, input, { as })` runs a command of the
  *   model instead: `as` names the one event it appends, or is a record from
  *   the names its chain gives its events to refs (`{ member: "mary" }`).
- *   Two givens of the same event append it once, so an `as` naming it again
- *   under another name fails the run. `given(setup)` takes an effect (names
- *   nothing).
+ *   Givens that append the same event, whatever their commands, append it
+ *   once, so a given naming it again under another name fails the run, as
+ *   does a name given twice to different events. `given(setup)` takes an
+ *   effect (names nothing).
  * - **When** runs the command as the explorer does (`Explore.runDecision`):
  *   its logical time is how many earlier accepted commands had the same name
  *   and input, and `{ stale: n }` decides it against the store as it was `n`
  *   commands back (the given counts as the first position). An input value
- *   `Story.ref(name)` is the id of a named event, anywhere in the input.
+ *   `Story.ref(name)` is the id of a named event, anywhere in the input. The
+ *   first `when` of a command and input runs at logical time 0, as the givens
+ *   do, so a `when` with a given's command and input appends nothing new; the
+ *   failure says which given holds its events.
  * - **Then** is strict. Every `when` is followed by exactly one of `then`
  *   (the events it appended, in chain order, by a tag of the command's
  *   `emits`: a record names them as refs for later inputs, a list does not),
@@ -183,10 +187,10 @@ export class Story<
 	 * names the one event it appends (`{ as: "mary" }`), or maps the names its
 	 * chain gives its events to refs (`{ as: { member: "mary" } }`). A given
 	 * that is refused, or whose `as` does not fit what it appended, fails the
-	 * story's run. Every given runs at logical time 0, so two givens of the
-	 * same command with the same input append one event: an `as` that would
-	 * name an event an earlier given named, under another name, fails the run
-	 * too.
+	 * story's run. Every given runs at logical time 0, so givens that append
+	 * the same event append it once: an `as` that would name an event an
+	 * earlier given named, under another name, fails the run too, as does a
+	 * name an earlier given gave another event.
 	 */
 	given<C extends Commands>(command: C, input: InputOf<C>, options?: { readonly as?: GivenAs<C> }): Story<Reg, Commands, Last>
 	given(
@@ -421,10 +425,19 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 		const refs = new Map<string, string>()
 		const atTimeZero = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provideService(Clock.Clock, Explore.fixedClock(0)))
 
-		for (const given of story.givens) {
+		// Which given appended each event, to name it when a later given or a `when` appends it again.
+		const owners = new Map<string, string>()
+		const own = (label: string, ids: ReadonlyArray<string>) => {
+			for (const id of ids) if (!owners.has(id)) owners.set(id, label)
+		}
+		for (const [g, given] of story.givens.entries()) {
 			if (given._tag === "Setup") yield* Effect.orDie(atTimeZero(given.setup))
-			else if (given._tag === "Command") for (const [name, id] of yield* runGiven(given, commands, refs, atTimeZero)) refs.set(name, id)
-			else {
+			else if (given._tag === "Command") {
+				const label = `given ${g + 1} (${given.command})`
+				const { named, all } = yield* runGiven(given, commands, refs, atTimeZero)
+				yield* bindGiven(label, named, refs, owners)
+				own(label, all)
+			} else {
 				const chain =
 					given._tag === "Chain"
 						? given.build(DraftEventChain.create(registry))
@@ -443,9 +456,12 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 								DraftEventChain.create(registry) as unknown
 							)
 				const result = yield* Effect.orDie(atTimeZero(store.append(chain as never)))
-				for (const [name, id] of Object.entries(result.ids as Record<string, string>)) refs.set(name, id)
+				const label = `given ${g + 1} (a chain)`
+				yield* bindGiven(label, Object.entries(result.ids as Record<string, string>), refs, owners)
+				own(label, result.all as ReadonlyArray<string>)
 			}
 		}
+		const givenIds = new Set((yield* storedEvents(registry)).map((event) => event.id))
 
 		const positions = [yield* position]
 		const steps: Array<Explore.Step> = []
@@ -501,7 +517,13 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 			}
 			if (problem === undefined && !(when.expected === undefined && when.bind !== undefined)) {
 				const reason = mismatch(when.expected, outcome)
-				if (reason !== undefined) problem = { step: i, reason: `${Explore.formatStep(steps[i]!)}: ${reason}` }
+				if (reason !== undefined) {
+					const cause =
+						outcome._tag === "Accepted" && outcome.events.length === 0 && when.stale === 0
+							? yield* heldByGiven(command, input, time, givenIds, owners)
+							: ""
+					problem = { step: i, reason: `${Explore.formatStep(steps[i]!)}: ${reason}${cause}` }
+				}
 			}
 		}
 
@@ -525,7 +547,7 @@ const runGiven = (
 	commands: StoryModel["commands"],
 	refs: ReadonlyMap<string, string>,
 	atTimeZero: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
-): Effect.Effect<ReadonlyArray<readonly [string, string]>, never, EventStore> =>
+): Effect.Effect<{ readonly named: ReadonlyArray<readonly [string, string]>; readonly all: ReadonlyArray<string> }, never, EventStore> =>
 	Effect.gen(function* () {
 		const fail = (reason: string) => Effect.die(new Error(`Story: given ${given.command}: ${reason}`))
 		const command = commands[given.command]
@@ -549,7 +571,7 @@ const runGiven = (
 		}
 		const { ids, all } = result.success
 		const as = given.as
-		if (as === undefined) return []
+		if (as === undefined) return { named: [], all }
 		const named: Array<readonly [string, string]> = []
 		if (typeof as === "string") {
 			if (all.length !== 1) return yield* fail(`as "${as}" names one event, but it appended ${all.length}; name them with a record`)
@@ -560,16 +582,64 @@ const runGiven = (
 				if (id === undefined) return yield* fail(`its chain names no event "${node}" (it names ${Object.keys(ids).join(", ") || "none"})`)
 				named.push([name, id])
 			}
-		// Every given runs at logical time 0, so the same command with the same input appends the same event: say so
-		// rather than bind a second name to it silently.
+		return { named, all }
+	})
+
+/**
+ * Why a `when` that appended nothing did so, when the events it would append
+ * are a given's: both ran at logical time 0, so the store holds them once.
+ * Runs the command again as it ran (it appended nothing, so the store is the
+ * same) to read the ids of its chain; empty when none is a given's.
+ */
+const heldByGiven = (
+	command: AnyCommandDefinition,
+	input: unknown,
+	time: number,
+	given: ReadonlySet<string>,
+	owners: ReadonlyMap<string, string>
+): Effect.Effect<string, never, EventStore> =>
+	Effect.gen(function* () {
+		const result = yield* Effect.orDie(
+			(command.execute(input) as Effect.Effect<Result.Result<{ readonly all: ReadonlyArray<string> }, unknown>, unknown, EventStore>).pipe(
+				Effect.provideService(Clock.Clock, Explore.fixedClock(time))
+			)
+		)
+		if (Result.isFailure(result)) return ""
+		const held = result.success.all.filter((id) => given.has(id))
+		if (held.length === 0) return ""
+		const by = [...new Set(held.map((id) => owners.get(id) ?? "a given"))].join(", ")
+		return ` (its events are the ones ${by} appended: this when ran at logical time ${time}, as every given does, so the same command with the same input appends the same events, which the store holds once; change this input, or the given's)`
+	})
+
+/**
+ * Binds the names a given gives its events, refusing (as a defect) a second
+ * name for an event an earlier given named, and a name already bound to
+ * another event. Every given runs at logical time 0, so givens that append
+ * the same event, whatever their commands, append it once: without this the
+ * second name would silently share the first's event.
+ */
+const bindGiven = (
+	label: string,
+	named: ReadonlyArray<readonly [string, string]>,
+	refs: Map<string, string>,
+	owners: ReadonlyMap<string, string>
+): Effect.Effect<void> =>
+	Effect.gen(function* () {
 		for (const [name, id] of named) {
 			const earlier = [...refs].find(([other, held]) => held === id && other !== name)?.[0]
 			if (earlier !== undefined)
-				return yield* fail(
-					`as "${name}" would name the event "${earlier}" already names: every given runs at logical time 0, so a given with the same event appends it once, not again; give this given a different input, or use Story.ref("${earlier}")`
+				return yield* Effect.die(
+					new Error(
+						`Story: ${label}: "${name}" would name the event "${earlier}" already names (${owners.get(id) ?? "an earlier given"}): every given runs at logical time 0, so givens that append the same event append it once, whatever their commands; change this given's input, or name it "${earlier}" here`
+					)
 				)
+			const held = refs.get(name)
+			if (held !== undefined && held !== id)
+				return yield* Effect.die(
+					new Error(`Story: ${label}: "${name}" already names another event (${owners.get(held) ?? "an earlier given"}); give this one another name`)
+				)
+			refs.set(name, id)
 		}
-		return named
 	})
 
 /** Plays `story` (see {@link play}); fails with {@link StoryFailed} on the first step that differed, or a rule broken at the end. */

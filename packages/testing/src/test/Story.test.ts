@@ -329,14 +329,71 @@ describe("Story", () => {
 				.given(registerMember, { name: "Mary" }, { as: "m1" })
 				.given(registerMember, { name: "Mary" }, { as: "m2" })
 			expect(yield* dies(Story.play(twice))).toBe(
-				'Story: given RegisterMember: as "m2" would name the event "m1" already names: every given runs at logical time 0, so a given with the same event appends it once, not again; give this given a different input, or use Story.ref("m1")'
+				'Story: given 2 (RegisterMember): "m2" would name the event "m1" already names (given 1 (RegisterMember)): every given runs at logical time 0, so givens that append the same event append it once, whatever their commands; change this given\'s input, or name it "m1" here'
 			)
-			// After a chain given of the same event, too.
+			// After a chain given of the same event, too, and with another command appending it.
 			const afterChain = given.given(registerMember, { name: "Mary" }, { as: "mary2" })
-			expect(yield* dies(Story.play(afterChain))).toMatch(/^Story: given RegisterMember: as "mary2" would name the event "mary" already names: /)
-			// The same name again, or no name, binds nothing new: the store holds one Mary either way.
+			expect(yield* dies(Story.play(afterChain))).toMatch(/^Story: given 2 \(RegisterMember\): "mary2" would name the event "mary" already names \(given 1 \(a chain\)\): /)
+			const otherCommand = Story.make(Enrolling)
+				.given(registerMember, { name: "Mary" }, { as: "mary" })
+				.given(enrol, { title: book.title, isbn: book.isbn, name: "Mary" }, { as: { book: "b", member: "reader" } })
+			expect(yield* dies(Story.play(otherCommand))).toMatch(/^Story: given 2 \(Enrol\): "reader" would name the event "mary" already names /)
+			// Naming it with the earlier name, or not at all, binds nothing new: the store holds one Mary either way.
 			const same = yield* Story.play(given.given(registerMember, { name: "Mary" }, { as: "mary" }).given(registerMember, { name: "Mary" }))
 			expect(same.events.filter((event) => event.tag === "MemberRegistered")).toHaveLength(1)
+		})
+	)
+
+	it.effect("a chain given is held to the same names: no second name for an event, no name for two", () =>
+		Effect.gen(function* () {
+			const mary = { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} } as const
+			const ali = { tag: "MemberRegistered", payload: { name: "Ali" }, backlinks: {} } as const
+			const renamed = Story.make(Library)
+				.given(registerMember, { name: "Mary" }, { as: "m1" })
+				.given((chain) => chain.add("m2", mary))
+			expect(yield* dies(Story.play(renamed))).toMatch(
+				/^Story: given 2 \(a chain\): "m2" would name the event "m1" already names \(given 1 \(RegisterMember\)\): /
+			)
+			const chainTwice = Story.make(Library)
+				.given((chain) => chain.add("m1", mary))
+				.given((chain) => chain.add("m2", mary))
+			expect(yield* dies(Story.play(chainTwice))).toMatch(/^Story: given 2 \(a chain\): "m2" would name the event "m1" already names \(given 1 \(a chain\)\): /)
+			const reused = Story.make(Library).given((chain) => chain.add("m", mary)).given((chain) => chain.add("m", ali))
+			expect(yield* dies(Story.play(reused))).toBe(
+				'Story: given 2 (a chain): "m" already names another event (given 1 (a chain)); give this one another name'
+			)
+		})
+	)
+
+	it.effect("a name given twice by command, to different events, stops the story", () =>
+		Effect.gen(function* () {
+			const reused = Story.make(Library)
+				.given(registerMember, { name: "Mary" }, { as: "m" })
+				.given(registerMember, { name: "Ali" }, { as: "m" })
+			expect(yield* dies(Story.play(reused))).toBe(
+				'Story: given 2 (RegisterMember): "m" already names another event (given 1 (RegisterMember)); give this one another name'
+			)
+		})
+	)
+
+	it.effect("a when with a given's command and input appends nothing new, and the failure names the given", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				Story.make(Library)
+					.given(registerMember, { name: "Mary" }, { as: "m1" })
+					.when(registerMember, { name: "Mary" })
+					.then(["MemberRegistered"])
+					.run()
+			)
+			expect(error.step).toBe(0)
+			expect(error.reason).toBe(
+				'RegisterMember {name: "Mary"}: expected MemberRegistered, but it appended no events (its events are the ones given 1 (RegisterMember) appended: this when ran at logical time 0, as every given does, so the same command with the same input appends the same events, which the store holds once; change this input, or the given\'s)'
+			)
+			// Another input appends its own event, and no cause is added to a mismatch that is not this one.
+			const other = yield* Effect.flip(
+				Story.make(Library).given(registerMember, { name: "Mary" }, { as: "m1" }).when(registerMember, { name: "Ali" }).then([]).run()
+			)
+			expect(other.reason).toBe('RegisterMember {name: "Ali"}: expected no events, but it appended MemberRegistered')
 		})
 	)
 })
