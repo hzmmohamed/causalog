@@ -234,7 +234,7 @@ const attributesOf = (span: Tracer.NativeSpan) => Object.fromEntries(span.attrib
 
 describePg("#201 a committed batch's span and log line", () => {
 	describe("a declared projector run live", () => {
-		it.live.fails(
+		it.live(
 			"#201: a committed batch is on its span and in one log line (DR-31)",
 			() =>
 				ProjectorTesting.withProjector(spec("batch_span"), (h) =>

@@ -14,7 +14,6 @@ import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore, EventStoreReader } from "../EventStore.js"
 import { Memory } from "../memory.js"
-import { InMemoryProjector } from "../InMemoryProjector.js"
 import { EventNotFoundError, EventTagMismatchError } from "../StoreErrors.js"
 
 import type { StoredEvent } from "../Event.js"
@@ -144,33 +143,6 @@ describe("withAncestors", () => {
 				Effect.Effect<Effect.Success<typeof grandparent>, AncestorError, EventStoreReader>
 			>()
 			expect(yield* Effect.flip(grandparent)).toEqual(new EventNotFoundError({ id: "missing" }))
-		}).pipe(Effect.provide(layer()))
-	)
-})
-
-describe("projector handlers receive plain events", () => {
-	it.live("an InMemoryProjector handler gets the plain event and opts in to the walk", () =>
-		Effect.gen(function* () {
-			const { ids } = yield* seed
-			const seen: Array<StoredEvent<Reg, "Comment">> = []
-			const orgsByComment = yield* InMemoryProjector.for(registry)
-				.events(["Comment"])
-				.withInitialState((): ReadonlyArray<string> => [])
-				.handle("Comment", (state, event) =>
-					Effect.gen(function* () {
-						seen.push(event)
-						const org = yield* withAncestors(registry, event).backlinks.parent.backlinks.org.fetch
-						return [...state, org.payload.name]
-					}).pipe(Effect.orDie)
-				)
-				.build().execute
-			expect(orgsByComment).toEqual(["Acme", "Acme"])
-			for (const event of seen) {
-				// Plain data: own fields only, no ghost `backlinks`, a plain object.
-				expect(Object.getPrototypeOf(event)).toBe(Object.prototype)
-				expect(Object.keys(event).sort()).toEqual(["ancestors", "id", "occurredAt", "parents", "payload", "stored", "tag"])
-			}
-			expect(seen.map((event) => event.parents.parent)).toEqual([ids.post, ids.post])
 		}).pipe(Effect.provide(layer()))
 	)
 })

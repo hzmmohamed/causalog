@@ -14,8 +14,6 @@
  *   its registry does not know.
  * - The declared runtime skips the row, records it, and continues, caught up
  *   (`runUntilCaughtUp`) and live (`execute`).
- * - The old runtime skips it too, and its gap filler advances past the event of
- *   the unknown tag at the head.
  */
 import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
 import { describe, expect, it } from "@effect/vitest"
@@ -27,14 +25,12 @@ import {
 	Duration,
 	Effect,
 	Exit,
-	Fiber,
 	HashMap,
 	Layer,
 	Option,
 	Predicate,
 	Random,
 	Ref,
-	Schedule,
 	Schema as S,
 	Stream,
 } from "effect"
@@ -48,7 +44,6 @@ import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStor
 import type { UndecodableEvent } from "../../../../causalog/src/EventStore.js"
 import { Postgres } from "../../index.js"
 import { makeLineageEventFilter } from "../../../../causalog/src/LineageEventFilter.js"
-import { RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { ddl } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
 import * as Drain from "../../../../causalog/src/projector/Drain.js"
@@ -336,64 +331,6 @@ describePg("unreadable stored rows", () => {
 							expect(yield* h.rows("notes")).toHaveLength(2)
 							expect(yield* recorded(h.schema, "undecodable_live")).toEqual([badReport(w)])
 						})
-				)
-			).pipe(Effect.provide(ProjectorTesting.layer)),
-		60_000
-	)
-
-	it.live(
-		"the old runtime skips and records the row, and its gap filler advances past the unknown tag at the head",
-		() =>
-			withHistory((w) =>
-				ProjectorTesting.withScratchSchema("old_undecodable", (schema) =>
-					Effect.gen(function* () {
-						const projector = RelationalProjector.for(reader)
-							.withId("old_undecodable")
-							.withName("Notes (old)")
-							.withSchema(schema)
-							.events(["Note"])
-							.setup((_sql, schemaSql) =>
-								Effect.asVoid(
-									schemaSql`CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, org_id TEXT NOT NULL)`
-								)
-							)
-							.handle(
-								"Note",
-								(e, _sql, schemaSql) => schemaSql`
-									INSERT INTO notes (id, org_id) VALUES (${e.id}, ${e.parents.org})
-									ON CONFLICT (id) DO NOTHING
-								`
-							)
-							.build()
-						const checkpoint = Effect.flatMap(SqlClient.SqlClient, (sql) =>
-							sql<{ present: boolean }>`
-								SELECT to_regclass(format('%I.projection_checkpoints', ${schema}::text)) IS NOT NULL AS present
-							`.withoutTransform.pipe(
-								Effect.flatMap((rows) =>
-									rows[0]?.present === true ? projector.getCheckpoint : Effect.succeed(0)
-								)
-							)
-						)
-						yield* Effect.scoped(
-							Effect.gen(function* () {
-								const fiber = yield* Effect.forkScoped(Effect.provide(projector.execute, w.store))
-								// The head is `Gone`, which no read delivers: only the frontier step passes it.
-								yield* checkpoint.pipe(
-									Effect.filterOrFail((cp) => cp >= w.head),
-									Effect.retry(Schedule.spaced("100 millis")),
-									Effect.timeout("20 seconds")
-								)
-								yield* Fiber.interrupt(fiber)
-							})
-						)
-						expect(yield* checkpoint).toBe(w.head)
-						expect(
-							Arr.map(yield* ProjectorTesting.rows(schema, "notes"), (r) => r["id"]).sort()
-						).toEqual([w.ids.ok1, w.ids.ok2].sort())
-						expect(yield* recorded(schema, "old_undecodable")).toEqual([badReport(w)])
-						const summary = yield* Undecodable.summaryOf(projector)
-						expect([summary.total, summary.byTag]).toEqual([1, { Note: 1 }])
-					})
 				)
 			).pipe(Effect.provide(ProjectorTesting.layer)),
 		60_000

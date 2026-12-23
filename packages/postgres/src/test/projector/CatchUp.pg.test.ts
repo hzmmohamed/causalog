@@ -1,6 +1,6 @@
 /**
  * The projector step (inline projections design §5.2, `projector/CatchUp.ts`)
- * against Postgres, for both builders. Runs with `GES_PG_URL` set.
+ * against Postgres, for the declared runtime. Runs with `GES_PG_URL` set.
  *
  * - a step applies the events of its tags past the checkpoint and advances it;
  * - an empty step (no events of its tags) only advances: the idle advance, on demand;
@@ -23,7 +23,6 @@ import {
 	Deferred,
 	Duration,
 	Effect,
-	Exit,
 	Fiber,
 	HashMap,
 	Option,
@@ -36,7 +35,6 @@ import { describePg, pgLayer } from "../postgresFixtures.js"
 import { DraftEventChain } from "../../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStore.js"
-import { RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { Projector } from "../../../../causalog/src/projector/Builder.js"
 import * as CatchUp from "../../../../causalog/src/projector/CatchUp.js"
 import type { CatchUpUnit } from "../../../../causalog/src/projector/CatchUp.js"
@@ -92,62 +90,29 @@ const counted = (from: number, count: number) =>
 const others = (from: number, count: number) =>
 	Arr.map(Arr.range(from, from + count - 1), (n) => ({ tag: "Other" as const, n }))
 
-/** The old builder: one row per applied event, under a primary key; each handler sleeps a little. */
-const buildOld = (schema: string) =>
-	RelationalProjector.for(registry)
-		.withId("counted_old")
-		.withName("Counted (old)")
-		.withSchema(schema)
+/** The declared runtime under `id`: a raw insert per event under a primary key (an upsert would hide a double). */
+const declaredAs = <Id extends string>(id: Id, name: string) =>
+	Projector.for(registry)
+		.withId(id)
+		.withName(name)
+		.withSchema(id)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
 		.events(["Counted"])
-		.setup((_sql, schemaSql) =>
-			Effect.asVoid(
-				schemaSql`CREATE TABLE IF NOT EXISTS applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`
-			)
-		)
-		.handle("Counted", (e, _sql, schemaSql) =>
-			Effect.asVoid(
-				Effect.andThen(
-					schemaSql`SELECT pg_sleep(0.01)`,
-					schemaSql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`
-				)
-			)
+		.on("Counted", (e, ctx) =>
+			Effect.succeed([
+				raw(
+					ctx.sql`INSERT INTO applied (event_id, n) SELECT ${e.id}, ${e.payload.n} FROM pg_sleep(0.01)`,
+					{ writes: ["applied"] }
+				),
+			])
 		)
 		.build()
+
+const declared = declaredAs("counted_new", "Counted (declared)")
 
 /** The same, under another id (two units of one drain). */
-const buildOldB = (schema: string) =>
-	RelationalProjector.for(registry)
-		.withId("counted_old_b")
-		.withName("Counted (old, b)")
-		.withSchema(schema)
-		.events(["Counted"])
-		.setup((_sql, schemaSql) =>
-			Effect.asVoid(
-				schemaSql`CREATE TABLE IF NOT EXISTS applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`
-			)
-		)
-		.handle("Counted", (e, _sql, schemaSql) =>
-			Effect.asVoid(schemaSql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`)
-		)
-		.build()
-
-/** The declared runtime: a raw insert per event under a primary key (an upsert would hide a double). */
-const declared = Projector.for(registry)
-	.withId("counted_new")
-	.withName("Counted (declared)")
-	.withSchema("counted_new")
-	.freshness(Freshness.INTERACTIVE)
-	.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
-	.events(["Counted"])
-	.on("Counted", (e, ctx) =>
-		Effect.succeed([
-			raw(
-				ctx.sql`INSERT INTO applied (event_id, n) SELECT ${e.id}, ${e.payload.n} FROM pg_sleep(0.01)`,
-				{ writes: ["applied"] }
-			),
-		])
-	)
-	.build()
+const declaredB = declaredAs("counted_new_b", "Counted (declared, b)")
 
 /**
  * The harness's database with RDS's guard, shortened: a session idle in a
@@ -297,26 +262,6 @@ const behaviours = (unit: CatchUpUnit<string>, schema: string, store: StoreConte
 	})
 
 describePg("the projector step", () => {
-	it.live(
-		"old builder: applies, advances, bounds, Busy, GREATEST, no double application, Paused",
-		() =>
-			Effect.scoped(
-				Effect.gen(function* () {
-					const store = yield* ProjectorTesting.memoryStore(registry)
-					yield* append(store, counted(1, 2))
-					yield* ProjectorTesting.withOldProjector("counted", buildOld, store, (o) =>
-						Effect.gen(function* () {
-							// The runner's tenure ran the setup and claimed epoch 1.
-							expect(yield* o.run).toBe(2)
-							const row = yield* behaviours(buildOld(o.schema).catchUp, o.schema, store)
-							// The step never touches the epoch.
-							expect(row?.owner_epoch).toBe(1)
-						})
-					)
-				})
-			).pipe(Effect.provide(ProjectorTesting.layer)),
-		60_000
-	)
 
 	it.live(
 		"declared runtime: applies, advances, bounds, Busy, GREATEST, no double application, Paused",
@@ -344,10 +289,10 @@ describePg("the projector step", () => {
 				Effect.gen(function* () {
 					const store = yield* ProjectorTesting.memoryStore(registry)
 					yield* append(store, counted(1, 2))
-					yield* ProjectorTesting.withOldProjector("counted_lease", buildOld, store, (o) =>
+					yield* ProjectorTesting.withBuilt(declared, store, (o) =>
 						Effect.gen(function* () {
 							expect(yield* o.run).toBe(2)
-							const unit = buildOld(o.schema).catchUp
+							const unit = o.projector.catchUp
 							yield* append(store, counted(10, 1))
 							// The runner: its tenure holds the session lease for as long as it runs.
 							const runner = yield* Effect.forkChild(Effect.provide(o.projector.execute, store))
@@ -402,186 +347,11 @@ describePg("the projector step", () => {
 						})
 					)
 					// A schema with no setup recorded: refused, nothing created.
-					yield* ProjectorTesting.withScratchSchema("counted_none", (schema) =>
+					yield* ProjectorTesting.withBuilt(declared, store, (fresh) =>
 						Effect.gen(function* () {
-							const unit = buildOld(schema).catchUp
+							const unit = fresh.projector.catchUp
 							const none = yield* stepOf(unit, store)(yield* head(store))
 							expect(none._tag).toBe("SetupMismatch")
-						})
-					)
-				})
-			).pipe(Effect.provide(ProjectorTesting.layer)),
-		60_000
-	)
-
-	it.live(
-		"old builder with a setup identity: setup through the unit, the step compares the hash in every bundle",
-		() =>
-			Effect.scoped(
-				Effect.gen(function* () {
-					const store = yield* ProjectorTesting.memoryStore(registry)
-					yield* append(store, counted(1, 2))
-					yield* ProjectorTesting.withScratchSchema("counted_identity", (schema) =>
-						Effect.gen(function* () {
-							const identified = (revision: number, padding: string) =>
-								RelationalProjector.for(registry)
-									.withId("counted_identity")
-									.withName("Counted (identity)")
-									.withSchema(schema)
-									.events(["Counted"])
-									.withSetupIdentity({ revision, tables: ["applied"] })
-									// A different source text per "bundle" (esbuild renames identifiers).
-									.setup((_sql, schemaSql) =>
-										Effect.asVoid(
-											schemaSql.unsafe(
-												`CREATE TABLE IF NOT EXISTS applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)${padding}`
-											)
-										)
-									)
-									.handle("Counted", (e, _sql, schemaSql) =>
-										Effect.asVoid(
-											schemaSql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`
-										)
-									)
-									.build().catchUp
-							const runnerBundle = identified(1, "")
-							const otherBundle = identified(1, " ")
-							// Not set up yet: refused.
-							expect((yield* stepOf(otherBundle, store)(yield* head(store)))._tag).toBe(
-								"SetupMismatch"
-							)
-							// The DDL owner sets it up through the unit; the other bundle's step agrees.
-							expect(yield* Effect.provide(runnerBundle.setup, store)).toEqual({
-								ran: true,
-								replay: false,
-							})
-							expect(yield* Effect.provide(otherBundle.setup, store)).toEqual({
-								ran: false,
-								replay: false,
-							})
-							expect(yield* stepOf(otherBundle, store)(yield* head(store))).toMatchObject({
-								_tag: "Advanced",
-								applied: 2,
-							})
-							// A new revision is a setup change: refused until its setup ran.
-							const next = identified(2, "")
-							yield* append(store, counted(3, 1))
-							expect((yield* stepOf(next, store)(yield* head(store)))._tag).toBe("SetupMismatch")
-							expect((yield* Effect.provide(next.setup, store)).ran).toBe(true)
-							expect(yield* stepOf(next, store)(yield* head(store))).toMatchObject({
-								_tag: "Advanced",
-								applied: 1,
-							})
-						})
-					)
-				})
-			).pipe(Effect.provide(ProjectorTesting.layer)),
-		60_000
-	)
-
-	it.live(
-		"old builder with a replay generation: raised over a recorded setup, the setup truncates and resets the checkpoint and reports a replay; a fresh schema does not replay",
-		() =>
-			Effect.scoped(
-				Effect.gen(function* () {
-					const store = yield* ProjectorTesting.memoryStore(registry)
-					yield* append(store, counted(1, 2))
-					const identified = (schema: string, replay: number | undefined) =>
-						RelationalProjector.for(registry)
-							.withId("counted_replay")
-							.withName("Counted (replay)")
-							.withSchema(schema)
-							.events(["Counted"])
-							.withSetupIdentity({
-								revision: 1,
-								tables: ["applied"],
-								...(replay === undefined ? {} : { replay }),
-							})
-							.setup((_sql, schemaSql) =>
-								Effect.asVoid(
-									schemaSql`CREATE TABLE IF NOT EXISTS applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`
-								)
-							)
-							// No ON CONFLICT: a replay over rows still there would fail.
-							.handle("Counted", (e, _sql, schemaSql) =>
-								Effect.asVoid(
-									schemaSql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`
-								)
-							)
-							.build().catchUp
-					yield* ProjectorTesting.withScratchSchema("counted_replay", (schema) =>
-						Effect.gen(function* () {
-							const before = identified(schema, undefined)
-							expect(yield* Effect.provide(before.setup, store)).toEqual({
-								ran: true,
-								replay: false,
-							})
-							expect(yield* stepOf(before, store)(yield* head(store))).toMatchObject({
-								_tag: "Advanced",
-								applied: 2,
-							})
-							// The generation raised: a setup change that truncates and resets.
-							const raised = identified(schema, 1)
-							expect((yield* stepOf(raised, store)(yield* head(store)))._tag).toBe("SetupMismatch")
-							// A step (or a runner's lease) holding the unit's lock: the replay
-							// waits for it, gives up under lock_timeout, and changes nothing.
-							const held = yield* Effect.scoped(
-								Effect.gen(function* () {
-									const sql = yield* SqlClient.SqlClient
-									const other = yield* sql.reserve
-									yield* other.executeRaw("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-										leaseKey(schema, raised.id),
-									])
-									yield* Effect.addFinalizer(() =>
-										Effect.ignore(
-											other.executeRaw("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [
-												leaseKey(schema, raised.id),
-											])
-										)
-									)
-									return yield* Effect.exit(Effect.provide(raised.setup, store))
-								})
-							)
-							expect(Exit.isFailure(held)).toBe(true)
-							expect(yield* appliedCount(schema)).toBe(2)
-							expect(yield* Effect.provide(raised.setup, store)).toEqual({
-								ran: true,
-								replay: true,
-							})
-							expect(yield* appliedCount(schema)).toBe(0)
-							const [recorded] = yield* Effect.flatMap(
-								SqlClient.SqlClient,
-								(sql) =>
-									sql<{
-										version: number
-									}>`SELECT version FROM ${sql(schema)}.projection_setup WHERE projection_id = ${raised.id}`
-							)
-							expect(recorded?.version).toBe(1)
-							expect((yield* checkpointRow(schema, raised.id))?.checkpoint).toBe(0)
-							expect(yield* stepOf(raised, store)(yield* head(store))).toMatchObject({
-								_tag: "Advanced",
-								applied: 2,
-							})
-							expect(yield* appliedCount(schema)).toBe(2)
-							// Recorded: the next setup (every later backfill) replays nothing.
-							expect(yield* Effect.provide(raised.setup, store)).toEqual({
-								ran: false,
-								replay: false,
-							})
-						})
-					)
-					// A fresh schema has nothing to redo: set up at the generation, no replay.
-					yield* ProjectorTesting.withScratchSchema("counted_replay_fresh", (schema) =>
-						Effect.gen(function* () {
-							const fresh = identified(schema, 1)
-							expect(yield* Effect.provide(fresh.setup, store)).toEqual({
-								ran: true,
-								replay: false,
-							})
-							expect(yield* stepOf(fresh, store)(yield* head(store))).toMatchObject({
-								_tag: "Advanced",
-								applied: 2,
-							})
 						})
 					)
 				})
@@ -596,10 +366,12 @@ describePg("the projector step", () => {
 				Effect.gen(function* () {
 					const store = yield* ProjectorTesting.memoryStore(registry)
 					yield* append(store, [...counted(1, 5), ...others(1, 5)])
-					yield* ProjectorTesting.withScratchSchema("drain_a", (a) =>
-						ProjectorTesting.withScratchSchema("drain_b", (b) =>
+					yield* ProjectorTesting.withBuilt(declared, store, (ha) =>
+						ProjectorTesting.withBuilt(declaredB, store, (hb) =>
 							Effect.gen(function* () {
-								const units = [buildOld(a).catchUp, buildOldB(b).catchUp]
+								const a = ha.schema
+								const b = hb.schema
+								const units = [ha.projector.catchUp, hb.projector.catchUp]
 								yield* Effect.forEach(units, (u) => Effect.provide(u.setup, store), {
 									discard: true,
 								})
@@ -628,23 +400,23 @@ describePg("the projector step", () => {
 								// Another holder (the runner, a read): Busy, nothing applied twice.
 								yield* append(store, counted(10, 1))
 								const busy = yield* whileLockedInTransaction(
-									leaseKey(a, "counted_old"),
+									leaseKey(a, units[0].id),
 									Effect.provide(
 										Drain.run({ units: [units[0]], budget: Duration.seconds(30), concurrency: 1 }),
 										store
 									)
 								)
-								expect(HashMap.get(busy.byUnit, "counted_old")).toEqual(
+								expect(HashMap.get(busy.byUnit, units[0].id)).toEqual(
 									Option.some(Drain.UnitDrain.Busy({ steps: 0, applied: 0, skipped: 0 }))
 								)
 								// Paused: the drain leaves it; the DDL owner's run applies it.
-								yield* Checkpoint.setPaused(a, "counted_old", true)
+								yield* Checkpoint.setPaused(a, units[0].id, true)
 								const paused = yield* Effect.provide(
 									Drain.run({ units: [units[0]], budget: Duration.seconds(30), concurrency: 1 }),
 									store
 								)
 								expect(
-									Option.map(HashMap.get(paused.byUnit, "counted_old"), (o) => o._tag)
+									Option.map(HashMap.get(paused.byUnit, units[0].id), (o) => o._tag)
 								).toEqual(Option.some("Paused"))
 								const owned = yield* drain({ owner: true })
 								expect(Drain.appliedOf(owned)).toBe(2)
@@ -656,7 +428,7 @@ describePg("the projector step", () => {
 									store
 								)
 								expect(
-									Option.map(HashMap.get(late.byUnit, "counted_old_b"), (o) => o._tag)
+									Option.map(HashMap.get(late.byUnit, units[1].id), (o) => o._tag)
 								).toEqual(Option.some("OutOfTime"))
 							})
 						)
@@ -700,9 +472,10 @@ describePg("the projector step", () => {
 			Effect.gen(function* () {
 				const store = yield* ProjectorTesting.memoryStore(registry)
 				yield* append(store, counted(1, 3))
-				yield* ProjectorTesting.withScratchSchema("drain_dies", (schema) =>
+				yield* ProjectorTesting.withBuilt(declared, store, (h) =>
 					Effect.gen(function* () {
-						const unit = buildOld(schema).catchUp
+						const schema = h.schema
+						const unit: CatchUpUnit<string> = h.projector.catchUp
 						yield* Effect.provide(unit.setup, store)
 						const dies: CatchUpUnit<string> = {
 							...unit,
@@ -731,9 +504,10 @@ describePg("the projector step", () => {
 			Effect.gen(function* () {
 				const store = yield* ProjectorTesting.memoryStore(registry)
 				yield* append(store, counted(1, 3))
-				yield* ProjectorTesting.withScratchSchema("drain_slice", (schema) =>
+				yield* ProjectorTesting.withBuilt(declared, store, (h) =>
 					Effect.gen(function* () {
-						const unit = buildOld(schema).catchUp
+						const schema = h.schema
+						const unit: CatchUpUnit<string> = h.projector.catchUp
 						yield* Effect.provide(unit.setup, store)
 						// A range whose steps of more than one row never end (production's
 						// dispatch over a run of terminal events, 2026-11-06).
@@ -886,9 +660,9 @@ describePg("#198: what the drain reports", () => {
 					const store = yield* ProjectorTesting.memoryStore(registry)
 					yield* append(store, counted(1, 3))
 					const to = yield* head(store)
-					yield* ProjectorTesting.withScratchSchema("drain_settle", (schema) =>
+					yield* ProjectorTesting.withBuilt(declared, store, (h) =>
 						Effect.gen(function* () {
-							const base = buildOld(schema).catchUp
+							const base: CatchUpUnit<string> = h.projector.catchUp
 							const units = [
 								settling(base, "settle_busy", to, 3, CatchUp.SettleOutcome.Busy()),
 								settling(base, "settle_paused", to, 4, CatchUp.SettleOutcome.Paused()),
@@ -1033,5 +807,4 @@ describePg("the drain and a handler that throws", () => {
 
 // Typed placement (inline projections design §7): the builders keep literal ids, checked at compile time.
 export const _ids: readonly ["counted_new"] = [declared.catchUp.id]
-export type _OldId = ReturnType<typeof buildOld>["catchUp"]["id"]
-export const _oldId: _OldId = "counted_old"
+export const _idB: "counted_new_b" = declaredB.catchUp.id

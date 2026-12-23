@@ -1,7 +1,7 @@
 /**
  * #199 (T39): the projector takes its options as values, never from the environment. The git-tracked modules of
  * `src/projector/` (outside `testing.ts`, the SQL harness) read no `process.env` and name none of the environment
- * variables they used to read, and neither they nor `RelationalProjector.ts` declare the `projector_lag` gauge. The
+ * variables they used to read, and none declares the `projector_lag` gauge. The
  * failure lists each file and line. The same matcher, run on planted lines, must report them, so the walk cannot
  * pass vacuously.
  */
@@ -71,7 +71,7 @@ describe("#199: the projector reads no environment", () => {
 
 		expect([
 			...environmentOffences(modules),
-			...lagGauges([...modules, read("packages/causalog/src/RelationalProjector.ts")]),
+			...lagGauges(modules),
 		]).toEqual([])
 	})
 })

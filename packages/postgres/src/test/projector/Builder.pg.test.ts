@@ -29,7 +29,6 @@ import type { Intent } from "../../../../causalog/src/projector/SqlIntent.js"
 import type { AnyEvent } from "../../../../causalog/src/projector/Lookup.js"
 import * as Runtime from "../../../../causalog/src/projector/Runtime.js"
 import * as Setup from "../../../../causalog/src/projector/Setup.js"
-import { RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import * as ProjectorTesting from "../../../../causalog/src/projector/testing.js"
 
 const registry = Registry.define({
@@ -309,59 +308,6 @@ describePg("builder, catalog diff, .version", () => {
 				)
 			).pipe(Effect.provide(ProjectorTesting.layer)),
 		60_000
-	)
-
-	it.live(
-		"old vs new: an old RelationalProjector and a declared one give the same rows (withOldProjector, diffSchemas)",
-		() =>
-			Effect.scoped(
-				Effect.gen(function* () {
-					const store = yield* ProjectorTesting.memoryStore(registry)
-					yield* Effect.provide(history, store)
-					const old = (schema: string) =>
-						RelationalProjector.for(registry)
-							.withId("toy_old")
-							.withName("Toy (old)")
-							.withSchema(schema)
-							.events(["ThingDefined", "ThingRenamed"])
-							.setup((_sql, schemaSql) =>
-								Effect.asVoid(
-									schemaSql`CREATE TABLE IF NOT EXISTS renames (
-										thing_id TEXT PRIMARY KEY, latest TEXT NOT NULL,
-										renamed_at TIMESTAMPTZ NOT NULL, rename_event TEXT NOT NULL
-									)`
-								)
-							)
-							.handle("ThingDefined", () => Effect.void)
-							.handle(
-								"ThingRenamed",
-								(e, _sql, schemaSql) => schemaSql`
-									INSERT INTO renames (thing_id, latest, renamed_at, rename_event)
-									VALUES (${backlink(e, "thing")}, ${e.payload.name}, ${e.occurredAt}, ${e.id})
-									ON CONFLICT (thing_id) DO UPDATE SET latest = EXCLUDED.latest,
-										renamed_at = EXCLUDED.renamed_at, rename_event = EXCLUDED.rename_event
-									WHERE (renames.renamed_at, renames.rename_event COLLATE "C")
-										< (EXCLUDED.renamed_at, EXCLUDED.rename_event COLLATE "C")
-								`
-							)
-							.build()
-					const diff = yield* ProjectorTesting.withOldProjector("toy", old, store, (o) =>
-						Effect.gen(function* () {
-							const checkpoint = yield* o.run
-							const head = yield* Effect.provide(
-								Effect.flatMap(Sequenced, (s) => s.head.current),
-								store
-							)
-							expect(checkpoint).toBe(head)
-							return yield* ProjectorTesting.withBuilt(toy(), store, (h) =>
-								Effect.andThen(h.run, ProjectorTesting.diffSchemas(o.schema, h.schema, ["renames"]))
-							)
-						})
-					)
-					expect(Arr.map(diff, (d) => [d.table, d.onlyInA, d.onlyInB])).toEqual([["renames", 0, 0]])
-				})
-			).pipe(Effect.provide(ProjectorTesting.layer)),
-		120_000
 	)
 
 	it.effect(

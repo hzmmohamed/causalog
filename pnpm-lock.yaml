@@ -557,9 +557,6 @@ importers:
       effect-qb:
         specifier: 0.26.1
         version: 0.26.1(effect@4.2.1)
-      effect-wide-event:
-        specifier: ^0.3.0
-        version: 0.3.0(effect@4.2.1)
       fast-check:
         specifier: ^4.3.0
         version: 4.10.2
@@ -2947,11 +2944,6 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       effect: '>=4.0.0 <5.0.0'
-
-  effect-wide-event@0.3.0:
-    resolution: {integrity: sha512-C6GZKU+Nz1Cf4k7Qwfg47CH+8POLZy+jue/0eILiagjXDOWgSGzzUmtGepjWaeu2zsBJd7wNc1xVxUwE9YcaDA==}
-    peerDependencies:
-      effect: '>=4.0.0-beta.66'
 
   effect@4.2.1:
     resolution: {integrity: sha512-8iAVVp7ERkoZ/UnvdLryTMv84qJZTdcBHDJgKuPWsfZNrIvcE+otuWtFeEXvobvCmJqoJ++V18Va7ZjNbF2+xw==}
@@ -5456,10 +5448,6 @@ snapshots:
     dependencies:
       effect: 4.2.1
       pgsql-ast-parser: 12.0.2
-
-  effect-wide-event@0.3.0(effect@4.2.1):
-    dependencies:
-      effect: 4.2.1
 
   effect@4.2.1: {}
 

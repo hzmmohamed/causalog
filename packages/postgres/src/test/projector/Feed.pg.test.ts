@@ -12,7 +12,6 @@
  * - lease loss mid-batch on the shared lease session: the fenced batch rolls
  *   back and the next tenure handles it once;
  * - the lease session: two keys on one connection, a killed backend loses both;
- * - the old builders on the feed, without a gap filler;
  * - the window's byte estimate against the heap (`FEED_BYTES_FACTOR`).
  */
 import { sequenceOf } from "../../../../causalog/src/Position.js"
@@ -32,7 +31,6 @@ import {
 	Ref,
 	Schedule,
 	Schema as S,
-	Stream,
 } from "effect"
 import * as Arr from "effect/Array"
 
@@ -45,7 +43,6 @@ import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStore.js"
 import { Postgres } from "../../index.js"
 import * as Lease from "../../../../causalog/src/projector/Lease.js"
-import { FreeRelationalProjector, RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { readCheckpoint } from "../../../../causalog/src/projector/Checkpoint.js"
 import { ProjectorLeaseLostError } from "../../../../causalog/src/projector/LeaseLost.js"
 import * as BatchPermits from "../../../../causalog/src/projector/BatchPermits.js"
@@ -504,112 +501,6 @@ describePg("shared feed: Postgres", () => {
 	)
 
 	it.live(
-		"old builders on the feed: no gap filler; ignored tags advance the checkpoint",
-		() =>
-			Effect.gen(function* () {
-				const user = yield* createUser
-				const invocations = yield* Ref.make(0)
-				const old = RelationalProjector.for(registry)
-					.withId("old_on_feed")
-					.withName("old on feed")
-					.withSchema("zz_feed_old")
-					.description("")
-					.events(["Ping"])
-					.setup((_sql, schemaSql) =>
-						Effect.asVoid(
-							schemaSql`CREATE TABLE IF NOT EXISTS pings (id TEXT PRIMARY KEY, seq BIGINT NOT NULL)`
-						)
-					)
-					.handle("Ping", (event, _sql, schemaSql) =>
-						Ref.update(invocations, (n) => n + 1).pipe(
-							Effect.andThen(
-								schemaSql`INSERT INTO pings (id, seq) VALUES (${event.id}, ${sequenceOf(event)}) ON CONFLICT (id) DO NOTHING`
-							),
-							Effect.asVoid
-						)
-					)
-					.build()
-				const free = FreeRelationalProjector.for(registry)
-					.withId("free_on_feed")
-					.withName("free on feed")
-					.withSchema("zz_feed_free")
-					.description("")
-					.events(["Note"])
-					.setup((_sql, schemaSql) =>
-						Effect.asVoid(
-							schemaSql`CREATE TABLE IF NOT EXISTS notes (id TEXT PRIMARY KEY, seq BIGINT NOT NULL)`
-						)
-					)
-					.withHandler(({ stream, commitCheckpoint, schemaSql, withSchemaTransaction }) =>
-						stream.pipe(
-							Stream.groupedWithin(50, "100 millis"),
-							Stream.mapEffect((chunk) =>
-								withSchemaTransaction(
-									Effect.forEach(
-										chunk,
-										(event) =>
-											schemaSql`INSERT INTO notes (id, seq) VALUES (${event.id}, ${sequenceOf(event)}) ON CONFLICT (id) DO NOTHING`,
-										{ discard: true }
-									)
-								).pipe(
-									Effect.andThen(
-										Option.match(Arr.last([...chunk]), {
-											onNone: () => Effect.void,
-											onSome: commitCheckpoint,
-										})
-									)
-								)
-							),
-							Stream.runDrain
-						)
-					)
-					.build()
-				const oldFiber = yield* runForked(old.execute)
-				const freeFiber = yield* runForked(free.execute)
-				yield* Effect.forEach(Arr.range(1, 10), () => appendThroughStore(50, user), {
-					discard: true,
-				})
-				// The newest events are not Pings, nor Notes: only the idle advance reaches them.
-				yield* Effect.flatMap(EventStore, (store) =>
-					store.append(
-						DraftEventChain.create(registry).add({
-							tag: "Other",
-							payload: { n: next() },
-							backlinks: {},
-							occurredAt: at(counter.n),
-						})
-					)
-				)
-				const end = yield* head
-				yield* waitFor(
-					"the old builder at the head",
-					checkpointReaches("zz_feed_old", "old_on_feed", end)
-				)
-				yield* waitFor(
-					"the free builder at the head",
-					checkpointReaches("zz_feed_free", "free_on_feed", end)
-				)
-				const sql = yield* SqlClient.SqlClient
-				const pings = yield* sql.unsafe<{ n: number }>(
-					`SELECT count(*)::int AS n FROM zz_feed_old.pings`
-				)
-				const notes = yield* sql.unsafe<{ n: number }>(
-					`SELECT count(*)::int AS n FROM zz_feed_free.notes`
-				)
-				expect(pings[0]?.n).toBe((yield* idsOf(["Ping"])).length)
-				expect(notes[0]?.n).toBe((yield* idsOf(["Note"])).length)
-				expect(yield* Ref.get(invocations)).toBe((yield* idsOf(["Ping"])).length)
-				yield* Fiber.interrupt(oldFiber)
-				yield* Fiber.interrupt(freeFiber)
-			}).pipe(
-				Effect.scoped,
-				Effect.provide(feedLayer({ windowEvents: 300 })),
-				Effect.provide(BatchPermits.layer(2))
-			),
-		120_000
-	)
-
-	it.live(
 		"the window's byte estimate against the heap: decoded size per stored byte",
 		() =>
 			Effect.gen(function* () {
@@ -888,53 +779,6 @@ describePg("a lease on its own session", () => {
 				yield* Fiber.interrupt(b)
 				yield* eventually("the lock released", Effect.map(holdersOf(key), (h) => h.length === 0))
 			}).pipe(Effect.provide(connection(database, "lease-own:admin", 2))),
-		30_000
-	)
-
-	it.live(
-		"an old process's session lock and a new process's lease exclude each other, on the same key",
-		() =>
-			Effect.gen(function* () {
-				const key = `projector:own_lease_${process.pid}.b`
-				const sql = yield* SqlClient.SqlClient
-				// The old process: main's statements, byte for byte, on a session of its own.
-				const old = yield* sql.reserve
-				const oldTry = old
-					.execute(`SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired`, [key], undefined)
-					.pipe(Effect.map((rows) => (rows as ReadonlyArray<{ acquired: boolean }>)[0]?.acquired))
-				const oldUnlock = old.execute(`SELECT pg_advisory_unlock(hashtextextended($1, 0))`, [key], undefined)
-				expect(yield* oldTry).toBe(true)
-
-				const ran = yield* Ref.make(0)
-				const inside = yield* Deferred.make<void>()
-				const standby = yield* Deferred.make<void>()
-				const fresh = yield* Effect.forkChild(
-					Lease.runWhileLeased(
-						key,
-						Effect.andThen(
-							Effect.andThen(Ref.update(ran, (n) => n + 1), Deferred.succeed(inside, undefined)),
-							Effect.never
-						),
-						{ ...ownLease, onStandby: Effect.asVoid(Deferred.succeed(standby, undefined)) }
-					).pipe(Effect.provide(connection(database, "lease-own:new", 2)))
-				)
-				// While the old process holds it, the new one stands by and does not run.
-				yield* Deferred.await(standby).pipe(Effect.timeout("5 seconds"))
-				yield* Effect.sleep("400 millis")
-				expect(yield* Ref.get(ran)).toBe(0)
-
-				// The old process lets go: the new one takes the lease, and the old cannot take it back.
-				yield* oldUnlock
-				yield* Deferred.await(inside).pipe(Effect.timeout("5 seconds"))
-				expect(yield* oldTry).toBe(false)
-				expect(Arr.map(yield* holdersOf(key), (h) => h.app)).toEqual(["lease-own:new"])
-
-				yield* Fiber.interrupt(fresh)
-				yield* eventually("the lock released", Effect.map(holdersOf(key), (h) => h.length === 0))
-				expect(yield* oldTry).toBe(true)
-				yield* oldUnlock
-				expect(yield* Ref.get(ran)).toBe(1)
-			}).pipe(Effect.scoped, Effect.provide(connection(database, "lease-own:old", 2))),
 		30_000
 	)
 })

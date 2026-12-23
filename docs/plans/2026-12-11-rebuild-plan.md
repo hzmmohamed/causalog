@@ -1525,6 +1525,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 - **Also (Alchemy amendment):** Add `@causalog/alchemy` to the workspace layout with no dependency from any other package on it
 - **Review round 2:** Deletes the legacy projector code (relational and in-memory projectors, leases) its packages replace (DR-15); there is no private `legacy-projectors` package.
 - **Also (#354, planning 2026-12-16):** public entry points for #167's stored tombstones (`Tombstone`), effect-qb tables (`QbTable`) and warm tables (`Warm`) from the projection packages (PR168).
+- **First part done in** #201 (T45a): `RelationalProjector.ts`, `InMemoryProjector.ts` and `projector/QueueProducer.ts` deleted with their tests, the old-builder tests retired and the rest moved onto the declared runtime; `BuiltRuntimeProjector` declares the members it took from the old builder's type. DR-31: `effect-wide-event` is no dependency of the core; a committed batch is one span `projector.batch` with the six `batch.*` attributes and one log line. T45 is done when its three parts (T45a, T45b, #354) are (S-1).
 
 #### Q06. Fold-state caches at a frontier
 

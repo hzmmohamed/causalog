@@ -736,8 +736,8 @@ Target names refer to section 6. "core" = `causalog`.
 | `SyncServer.ts`, `SyncRpcServer.ts` | Move; fixes `B13`, `B15` | sync `hub/` |
 | `SyncClient.ts`, `PushScheduler.ts` | Move; fixes `B14`, `B16`; tiers generalised; tests | sync `device/` |
 | `ReplicationStream.ts`, `Replicator.ts`, `StreamState.ts` | Move; record runs; delete `resolve`, `drainSeed`, the legacy migration | sync `device/` |
-| `RelationalProjector.ts` | Leave the public surface | private `legacy-projectors`, then deleted |
-| `InMemoryProjector.ts` | Keep `execute` and `changes` mode; delete the other modes | core, until the query module replaces it |
+| `RelationalProjector.ts` | Leave the public surface | private `legacy-projectors`, then deleted (**deleted in #201**, no `legacy-projectors`: DR-15) |
+| `InMemoryProjector.ts` | Keep `execute` and `changes` mode; delete the other modes | core, until the query module replaces it (**deleted in #201**: DR-15) |
 | `ProjectorLease.ts`, `LeaseSession.ts` | Merge into one lease module | `projection-postgres` |
 | `ProjectorSetup.ts` | Merge with `projector/Setup.ts` | `projection-postgres` |
 | `ProjectorTrace.ts` | Delete the logger and the diagram; make `trace` lazy or delete | `projection-postgres` or deleted |
@@ -753,7 +753,7 @@ Target names refer to section 6. "core" = `causalog`.
 | `projector/Catalog.ts`, `Diff.ts`, `Setup.ts`, `Metadata.ts`, `Lookup.ts` | Keep; one setup gate | `projection-postgres` |
 | `projector/Builder.ts` | Keep | `projection-postgres` |
 | `projector/Feed.ts`, `TieredSemaphore.ts`, `Freshness.ts` | Keep; options instead of environment names; one `readRangeOf` | `delivery` (store-neutral) |
-| `projector/Consumer.ts` | Split in three | `delivery`; `runQueueProducer` → `legacy-projectors` |
+| `projector/Consumer.ts` | Split in three | `delivery`; `runQueueProducer` → `legacy-projectors` (`projector/QueueProducer.ts` **deleted in #201**) |
 | `projector/Runtime.ts`, `CatchUp.ts`, `Checkpoint.ts`, `Undecodable.ts` | Keep; fixes `B30`, `B33`, `B34`; one lock-key module | `projection-postgres` |
 | `projector/Drain.ts`, `ReadFreshness.ts` | Keep; fix `B31`; hosting package | `projection-hosting` |
 | `projector/Process.ts` | Delete (no caller) | none |

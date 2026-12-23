@@ -20,7 +20,7 @@ One file per pull request of milestone 0.3, materialisation and serverless (the 
 | Q07 | not started; **rescoped by #167**: the SQL accelerator is the reducers' SQL per store (QL03a), hand-written accelerators remain for `reduce` and `list`; the policies and the `Materialize` surface were left to it by QL03b | two rows: [PR163](PR163-materialisation-policies.md) (policies, `Materialize`, `QueryBoundExceeded`), [PR169](PR169-sql-accelerator.md) (the accelerator, shadow-read) |
 | Q08 | not started; **narrowed by DR-75**: handler-written tables only (derived tables are QL03b's) | [PR175](PR175-declared-as-queries.md) |
 | DX01 | unchanged dependencies; `Query.describe` (QL07) and `Footprint.of` over templates (QL05) are what it shows | [PR156](PR156-inspect.md) |
-| T45 | not started; the projection packages must now also carry #167's `Tombstone`, `qb/` and `Warm` modules | [PR168](PR168-projection-packages.md) |
+| T45 | first part (T45a, the legacy projectors deleted, DR-31) done in #201; the projection packages must now also carry #167's `Tombstone`, `qb/` and `Warm` modules | [PR168](PR168-projection-packages.md) |
 | C10a | not started; #167's `qb/QbSqlite.ts` renders SQLite DDL and an LWW upsert, and leaves the target to C10a | [PR179](PR179-sqlite-projection-target.md) |
 
 What #167 left open, and where it went:

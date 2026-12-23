@@ -1,8 +1,7 @@
 /**
  * A projector's cursor over the shared feed (shared feed plan §4.1, §4.4),
  * the declared lane's, and its freshness at runtime (freshness SLA §3). The
- * process-wide batch permits (§3.3) are `BatchPermits.ts`; the old builders'
- * producer on the feed is `QueueProducer.ts`.
+ * process-wide batch permits (§3.3) are `BatchPermits.ts`.
  *
  * A consumer holds no events: its cursor is the lane's, a take reads
  * `(cursor, position]` from the window or the database, and the next take
