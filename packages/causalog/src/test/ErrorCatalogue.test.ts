@@ -6,7 +6,7 @@
 import { describe, expect, it } from "@effect/vitest"
 
 import { RequirementFailed } from "../CommandBuilder.js"
-import { ErrorCatalogue } from "../ErrorCatalogue.js"
+import { ErrorCatalogue, type ErrorCatalogueEntry } from "../ErrorCatalogue.js"
 import { EventNotFoundError, OptimisticLockError } from "../StoreErrors.js"
 
 describe("ErrorCatalogue", () => {
@@ -31,5 +31,27 @@ describe("ErrorCatalogue", () => {
 	it("maps every defect to 500 and an MCP internal error", () => {
 		for (const entry of Object.values(ErrorCatalogue))
 			if (entry.kind === "defect") expect([entry.http, entry.mcp]).toEqual([500, "internal-error"])
+	})
+})
+
+describe("ErrorCatalogue: storage failures (#366)", () => {
+	it.fails("#366: storage failures are three tags and a row that does not decode", async () => {
+		const root = Object.keys(await import("../index.js"))
+		expect(root).toEqual(
+			expect.arrayContaining(["StorageUnreachable", "StorageBusy", "StorageRejected", "StoredRowUndecodable"])
+		)
+		expect(root).not.toContain("PersistedStorageError")
+
+		const byTag = ErrorCatalogue as Readonly<Record<string, ErrorCatalogueEntry | undefined>>
+		for (const tag of ["StorageUnreachable", "StorageBusy"])
+			expect(byTag[tag], tag).toMatchObject({ kind: "expected", retryable: true, http: 503 })
+		expect(byTag["StorageRejected"]).toMatchObject({
+			kind: "defect",
+			http: 500,
+			mcp: "internal-error",
+			retryable: false,
+		})
+		expect(byTag["StoredRowUndecodable"]).toMatchObject({ kind: "defect", http: 500 })
+		expect(byTag["PersistedStorageError"]).toBeUndefined()
 	})
 })
