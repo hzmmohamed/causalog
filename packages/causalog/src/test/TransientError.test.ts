@@ -1,4 +1,11 @@
-import { AuthenticationError, ConnectionError, SqlError, UnknownError } from "effect/sql/SqlError"
+import {
+	AuthenticationError,
+	ConnectionError,
+	DeadlockError,
+	LockTimeoutError,
+	SqlError,
+	UnknownError,
+} from "effect/sql/SqlError"
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Fiber, Option, Ref, Schedule } from "effect"
 import { TestClock } from "effect/testing"
@@ -207,4 +214,30 @@ describe("#228: connection errors", () => {
 			expect(yield* Ref.get(attempts)).toBe(1)
 		})
 	)
+})
+
+describe("#366: the projector's retry", () => {
+	it("#366: the projector's retry still tells transient from final", () => {
+		const transient: ReadonlyArray<unknown> = [
+			new SqlError({ reason: new ConnectionError({ cause: new Error("socket closed") }) }),
+			new SqlError({ reason: new DeadlockError({ cause: new Error("deadlock") }) }),
+			{ code: "40001" },
+			{ code: "08006" },
+			pgError("ECONNRESET"),
+		]
+		const final: ReadonlyArray<unknown> = [
+			{ code: "23505" },
+			new Error("syntax error"),
+			// SQLite's lock is not waited out: a LockTimeoutError with no code is final.
+			new SqlError({ reason: new LockTimeoutError({ cause: new Error("database is locked") }) }),
+		]
+		for (const value of transient) {
+			expect(isTransientError(value)).toBe(true)
+			expect(isTransientError(new Error("wrapped", { cause: value }))).toBe(true)
+		}
+		for (const value of final) {
+			expect(isTransientError(value)).toBe(false)
+			expect(isTransientError(new Error("wrapped", { cause: value }))).toBe(false)
+		}
+	})
 })

@@ -189,3 +189,30 @@ describe("The version header on every other RPC", () => {
 		})
 	)
 })
+
+describe("The protocol window (#366)", () => {
+	const submitAt = (version: number) =>
+		Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(EventSyncRpcs)
+			return yield* client.SubmitBatch({ chains: [], origin: "phone-1" })
+		}).pipe(Effect.scoped, Effect.provide(hub(syncProtocolClient(version))))
+
+	it.effect.fails("#366: the window is version 10 alone", () =>
+		Effect.gen(function* () {
+			expect([PROTOCOL_VERSION, MINIMUM_PROTOCOL_VERSION]).toEqual([10, 10])
+
+			const response = yield* handshakeAt(10)
+			expect(response).toMatchObject({ protocolVersion: 10, minimumVersion: 10 })
+
+			const tooOld = yield* handshakeAt(9).pipe(Effect.flip)
+			expect(tooOld).toBeInstanceOf(ProtocolTooOld)
+			expect(tooOld).toMatchObject({ _tag: "ProtocolTooOld", minimum: 10 })
+
+			const tooNew = yield* handshakeAt(11).pipe(Effect.flip)
+			expect(tooNew).toBeInstanceOf(ProtocolTooNew)
+			expect(tooNew).toMatchObject({ _tag: "ProtocolTooNew", maximum: 10 })
+
+			expect(yield* submitAt(9).pipe(Effect.flip)).toMatchObject({ _tag: "ProtocolTooOld", minimum: 10 })
+		}).pipe(Effect.provide(hub(syncProtocolClient())))
+	)
+})

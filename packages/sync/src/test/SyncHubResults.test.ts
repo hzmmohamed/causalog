@@ -5,7 +5,8 @@
  * never a defect.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Layer, Ref, Result, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Layer, Ref, Result, Schema as S } from "effect"
+import * as Causalog from "causalog"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
@@ -22,6 +23,7 @@ import { chainResult } from "../hub/SyncRpcServer.js"
 import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
+import { inProcess } from "./hubInProcess.js"
 
 import type { EventChain } from "../../../causalog/src/EventChain.js"
 import type { ChainOutcome } from "../hub/SyncServer.js"
@@ -289,5 +291,56 @@ describe("a device pushing to the hub", () => {
 				)
 			)
 		)
+	)
+})
+
+describe("a hub whose store fails (#366)", () => {
+	/** The hub's store, whose reads fail with `failure`. */
+	const failingReads = (failure: unknown) =>
+		Layer.effect(
+			EventStore,
+			Effect.map(EventStore, (store) => ({
+				...store,
+				getById: (() => Effect.fail(failure as never)) as never,
+				query: (() => Effect.fail(failure as never)) as never,
+			}))
+		)
+
+	/** A device's `FetchEvent` of `id`, through a hub in process whose store's reads fail with `failure`: its exit. */
+	const fetchThrough = (failure: unknown, id: string) =>
+		Effect.flatMap(Hub, (hub) => Effect.exit(hub.fetchEvent(id))).pipe(
+			Effect.provide(inProcess().pipe(Layer.provide(hubLayer(failingReads(failure)))))
+		)
+
+	it.effect.fails("#366: a hub whose store is unreachable answers so, and the device waits", () =>
+		Effect.gen(function* () {
+			// @ts-expect-error #366: not built yet
+			const unreachable = new Causalog.StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" })
+			// @ts-expect-error #366: not built yet
+			const rejected = new Causalog.StorageRejected({ message: 'relation "events" does not exist' })
+
+			const waits = yield* fetchThrough(unreachable, loan.id)
+			expect(Exit.isFailure(waits)).toBe(true)
+			if (Exit.isFailure(waits)) {
+				expect(Cause.hasDies(waits.cause)).toBe(false)
+				const error = Cause.squash(waits.cause)
+				expect(error).toMatchObject({ _tag: "StorageUnreachable" })
+				expect(error).not.toBeInstanceOf(HubUnreachable)
+			}
+
+			const refused = yield* fetchThrough(rejected, member.id)
+			expect(Exit.isFailure(refused)).toBe(true)
+			if (Exit.isFailure(refused)) {
+				expect(Cause.squash(refused.cause)).not.toMatchObject({ _tag: "StorageRejected" })
+				expect(Cause.pretty(refused.cause)).not.toContain("relation")
+			}
+
+			expect(Object.keys(yield* Effect.promise(() => import("../index.js")))).not.toContain(
+				"MissingParentError"
+			)
+			expect(
+				Object.keys(yield* Effect.promise(() => import("../../../causalog/src/sync-ports.js")))
+			).not.toContain("MissingParentError")
+		})
 	)
 })
