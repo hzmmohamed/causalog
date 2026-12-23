@@ -8,7 +8,7 @@
  * removed, and ReviewBook, whose reviews no rule reads, is not explored.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Exit, Schema as S, Stream } from "effect"
+import { Effect, Exit } from "effect"
 
 import { EventStore, Model, Registry, Rule } from "causalog"
 import { DraftEventChain } from "causalog/store"
@@ -27,8 +27,6 @@ const registry = Registry.define({
 })
 const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
 
-const isEmpty = <A>(stream: Stream.Stream<A>) => Effect.map(Stream.runCollect(stream), (rows) => rows.length === 0)
-
 // ============================================================================
 // The fixture: one book, two members; loans, returns and reviews
 // ============================================================================
@@ -36,27 +34,36 @@ const isEmpty = <A>(stream: Stream.Stream<A>) => Effect.map(Stream.runCollect(st
 /** How many times a LoanBook handler ran: only exploring runs one (a probe stops at the capture). */
 let loanHandlerRuns = 0
 
+/** A book's loans, counted. */
+const bookLoans = Query.make("BookLoans", {
+	description: "How many times a book was loaned.",
+	params: { book: Id("BookAdded") },
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
+/** A loan's returns, counted. */
+const loanReturns = Query.make("LoanReturns", {
+	description: "How many times a loan was returned.",
+	params: { loan: Id("BookLoaned") },
+	sources: ({ loan }) => Filter.tag("BookReturned").tracesTo(loan, { via: "loan" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
 /** "The book has no open loan". */
-const bookIsAvailable =
-	Requirement.make("Book is available", {
-		otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
-		description: "The book has no loan.",
-	})
-		.input(S.Struct({ book: S.String }))
-		.filters(({ book }) => ({
-			loans: Filter.tag("BookLoaned").tracesTo(book as never, { via: "book" }),
-		}))
-		.validate((_input, context) => isEmpty(context.loans))
+const bookIsAvailable = Requirement.make("Book is available", {
+	over: bookLoans,
+	holds: (loans) => loans === 0,
+	otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
+	description: "The book has no loan.",
+})
 
 const loanIsOpen = Requirement.make("Loan is open", {
+	over: loanReturns,
+	holds: (returns) => returns === 0,
 	otherwise: refuse("LoanAlreadyReturned", "This loan was already returned."),
 	description: "The loan has not been returned.",
 })
-	.input(S.Struct({ loan: S.String }))
-	.filters(({ loan }) => ({
-		returns: Filter.tag("BookReturned").tracesTo(loan as never, { via: "loan" }),
-	}))
-	.validate((_input, context) => isEmpty(context.returns))
 
 const loanBook = (advisory: boolean) =>
 	Command.make("LoanBook", {

@@ -13,8 +13,8 @@
  * is appended and no handler runs.
  *
  * Probing can miss a branch: an input that never takes it, an input that fails
- * to decode (an `Id.existing` field names no stored event), a
- * `.resolvedFilters` step whose facts are absent. The record says how many
+ * to decode (an `Id.existing` field names no stored event), a requirement
+ * whose filters read facts that are absent. The record says how many
  * probes reached `captureContext`, and {@link recorder} is the backstop: a
  * layer over a real store that logs the shapes every captured context pins.
  * A `setup` ({@link ProbeOptions}) seeds each probe's store first, and an
@@ -29,8 +29,8 @@
  * **Templates.** A query whose sources are a template
  * (`sources: { template: (p) => … }`) has its shape as data, so it is read,
  * not probed: {@link of} given a query reads its template; given a command
- * whose reads are all requirements over such queries (no `reads` of its own,
- * no builder requirement), it reads their templates and runs nothing
+ * whose reads are all requirements over such queries (no `reads` of its own),
+ * it reads their templates and runs nothing
  * (`from: "templates"`, zero probes). Anything else is probed as above.
  *
  * Out of scope here (later todos): role paths and refinements of a shape
@@ -337,8 +337,8 @@ const queryFootprint = (query: AnyQuery): QueryFootprint => {
 
 /**
  * A command's footprint read from its requirements' query templates, when
- * every read it makes is one (no `reads`, no requirement made with the
- * builder): the probe-free path of a template. `undefined` otherwise.
+ * every read it makes is one (no `reads`, no requirement over a query
+ * without a template): the probe-free path of a template. `undefined` otherwise.
  */
 const templateFootprint = (command: AnyCommandDefinition): CommandFootprint | undefined => {
 	const declared = declaredReads(command)

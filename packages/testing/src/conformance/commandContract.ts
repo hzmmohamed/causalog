@@ -23,7 +23,15 @@ const commandRegistry = Registry.define({
 	},
 })
 
-const { Command } = Model.kit(commandRegistry)
+const { Command, Filter, Id, Query } = Model.kit(commandRegistry)
+
+/** An account's reports: what the always-refusing requirement is over. */
+const AccountReports = Query.make("AccountReports", {
+	description: "An account's reports.",
+	params: { account: Id("Account") },
+	sources: ({ account }) => Filter.tag("Report").tracesTo(account, { via: "account" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
 
 /** Unique names: a store that keeps one backing across cases sees distinct events. */
 let counter = 0
@@ -178,16 +186,16 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 					const store = yield* EventStore
 					const account = yield* seed
 					const closed = Requirement.make(commandRegistry, "Closed", {
+						over: AccountReports,
+						holds: () => false,
 						otherwise: Requirement.refuse("ClosedError", "Closed refused."),
 						description: "Always refuses.",
 					})
-						.input(S.Struct({}))
-						.validate(() => Effect.succeed(false))
 					const cmd = Command.make("AssignWhenOpen", {
 						description: "Assigns a work once the requirement holds.",
 						offline: true,
 						input: { account: S.String },
-						requires: () => [closed.for({})],
+						requires: (input) => [closed.for({ account: input.account as EventIdBrand<"Account"> })],
 						emits: ["Work"],
 						handle: (input, chain) =>
 							chain.add({

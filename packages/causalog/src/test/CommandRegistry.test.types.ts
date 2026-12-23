@@ -6,7 +6,7 @@
 // requirement from another domain's kit, typed by that domain's registry, and
 // its refusals are in the command's type. Checked by `pnpm typecheck`.
 
-import { Effect, Schema as S, Stream } from "effect"
+import { Schema as S, Stream } from "effect"
 
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
@@ -32,15 +32,22 @@ type Equals<A, B> =
 
 // --- A model that records its commands ----------------------------------------
 
-const { Command } = Model.kit(stressRegistry)
+const { Command, Query } = Model.kit(stressRegistry)
+
+const PostsTitled = Query.make("PostsTitled", {
+	description: "How many posts have this title.",
+	params: { title: S.String },
+	sources: ({ title }) => makeLineageEventFilter(stressRegistry, "Post", { payload: { "==": [{ var: "title" }, title] } }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
 
 const NotOnLoan = Requirement.make(stressRegistry, "Not on loan", {
+	over: PostsTitled,
+	holds: () => true,
 	otherwise: Requirement.refuse("BookOnLoan", "This copy is on loan."),
 	description: "The copy is on the shelf.",
 	alsoRefusesWith: [Requirement.refuse("MemberSuspended", "Suspended.")],
 })
-	.input(S.Struct({ title: S.String }))
-	.validate(() => Effect.succeed(true))
 
 const loanBook = Command.make("LoanBook", {
 	description: "Loans a copy; replies with when it is due.",
@@ -147,19 +154,21 @@ makeLineageEventFilter(shipping, "DeviceReturned", {})
 // own registry.
 const Assets = Model.kit(assets)
 const Shipping = Model.kit(shipping)
+const IssueReturns = Assets.Query.make("IssueReturns", {
+	description: "How many times an issue was returned.",
+	params: { issue: S.String },
+	sources: ({ issue }) =>
+		makeLineageEventFilter(assets, "DeviceReturned", {
+			lineage: { DeviceIssued: [issue as EventIdBrand<"DeviceIssued">] },
+		}),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
 const DeviceStillHeld = Assets.Requirement.make("Device still held", {
+	over: IssueReturns,
+	holds: (returns) => returns === 0,
 	otherwise: Requirement.refuse("DeviceReturned", "This device was returned."),
 	description: "The issue has no return.",
 })
-	.input(S.Struct({ issue: S.String }))
-	.filters(({ issue }) => ({
-		returns: makeLineageEventFilter(assets, "DeviceReturned", {
-			lineage: { DeviceIssued: [issue as EventIdBrand<"DeviceIssued">] },
-		}),
-	}))
-	.validate((_input, context) =>
-		Effect.map(Stream.runCollect(context.returns), (rows) => rows.length === 0)
-	)
 
 // Shipping's command lists it in `requires`: Shipping's kit takes a
 // requirement of another registry.
@@ -182,13 +191,16 @@ const scan = Shipping.Command.make("ScanPackage", {
 
 // The requirement is typed by Assets' registry, not Shipping's: its reads are
 // Assets' events.
+type RegistryOf<D> = D extends Requirement.Definition<any, infer PReg, any, any, any> ? PReg : never
+const readsAssets: Equals<RegistryOf<typeof DeviceStillHeld>, typeof assets> = true
+const readsShipping: Equals<RegistryOf<typeof DeviceStillHeld>, typeof shipping> = false
+void readsAssets
+void readsShipping
 type ReadsOf<D> =
 	D extends Requirement.Definition<any, infer PReg, infer F, any, any> ? MaterializedContext<PReg, F> : never
-const returns: Stream.Stream<StoredEvent<typeof assets, "DeviceReturned">> =
-	null as unknown as ReadsOf<typeof DeviceStillHeld>["returns"]
-// @ts-expect-error -- the stream holds DeviceReturned events, not DeviceIssued
-const issued: Stream.Stream<StoredEvent<typeof assets, "DeviceIssued">> = returns
-void issued
+const returns: Stream.Stream<StoredEvent<typeof assets, keyof typeof assets.events & string>> =
+	null as unknown as ReadsOf<typeof DeviceStillHeld>["IssueReturns"]
+void returns
 
 const scanErrors: Equals<
 	ErrorsOf<{ readonly ScanPackage: typeof scan }, "ScanPackage">,

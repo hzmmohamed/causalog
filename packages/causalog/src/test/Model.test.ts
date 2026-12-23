@@ -61,12 +61,13 @@ describe("Model.kit (MD01)", () => {
 		expect(PackageTimeline.bound).toBeUndefined()
 		expect(RegisterDevice.emits).toEqual(["DeviceRegistered"])
 		const requirement = assetsKit.Requirement.make("Always", {
+			over: DeviceHolder,
+			holds: () => true,
 			otherwise: assetsKit.refuse("Never", "Never refused."),
 			description: "Passes.",
 		})
-			.input(S.Struct({}))
-			.validate(() => Effect.succeed(true))
 		expect(requirement.metadata.name).toBe("Always")
+		expect(requirement.over).toBe(DeviceHolder)
 	})
 
 	it.effect("a command and a query made from a kit run on a store of the model's registry", () =>

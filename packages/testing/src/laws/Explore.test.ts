@@ -7,11 +7,10 @@
  * seed.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S, Stream } from "effect"
+import { Effect, Schema as S } from "effect"
 
 import { EventStore, Model, Requirement } from "causalog"
-import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import { DraftEventChain } from "causalog/store"
 import type { AnyCommandDefinition } from "causalog"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Explore from "./Explore.js"
@@ -21,47 +20,53 @@ const registry = libraryRegistry
 /** A model of the library's registry with `commands`: what the explorer reads. */
 const commands = (...list: ReadonlyArray<AnyCommandDefinition>) => Model.make("Library", { events: registry, commands: list, queries: [] })
 
-const isEmpty = <A>(stream: Stream.Stream<A>) => Effect.map(Stream.runCollect(stream), (rows) => rows.length === 0)
+const { Command, Filter, Id, Query } = Model.kit(registry)
+
+/** A book's loans, counted. */
+const BookLoans = Query.make("BookLoans", {
+	description: "How many times a book was loaned.",
+	params: { book: Id("BookAdded") },
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { anyRole: "BookAdded" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
+/** A member's loans, counted. */
+const MemberLoans = Query.make("MemberLoans", {
+	description: "How many books a member was loaned.",
+	params: { member: Id("MemberRegistered") },
+	sources: ({ member }) => Filter.tag("BookLoaned").tracesTo(member, { anyRole: "MemberRegistered" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
+/** A loan's returns, counted. */
+const LoanReturns = Query.make("LoanReturns", {
+	description: "How many times a loan was returned.",
+	params: { loan: Id("BookLoaned") },
+	sources: ({ loan }) => Filter.tag("BookReturned").tracesTo(loan, { anyRole: "BookLoaned" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
 
 /** "The book has no loan". */
-const bookIsAvailable =
-	Requirement.make(registry, "Book is available", {
-		otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
-		description: "The book has no loan.",
-	})
-		.input(S.Struct({ book: S.String }))
-		.filters(({ book }) => ({
-			loans: makeLineageEventFilter(registry, "BookLoaned", {
-				lineage: { BookAdded: [book as EventIdBrand<"BookAdded">] },
-			}),
-		}))
-		.validate((_input, context) => isEmpty(context.loans))
+const bookIsAvailable = Requirement.make(registry, "Book is available", {
+	over: BookLoans,
+	holds: (loans) => loans === 0,
+	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
+	description: "The book has no loan.",
+})
 
 const MemberHasNoLoan = Requirement.make(registry, "Member has no loan", {
+	over: MemberLoans,
+	holds: (loans) => loans === 0,
 	otherwise: Requirement.refuse("MemberHasALoan", "This member already has a book."),
 	description: "A member borrows one book at a time.",
 })
-	.input(S.Struct({ member: S.String }))
-	.filters(({ member }) => ({
-		loans: makeLineageEventFilter(registry, "BookLoaned", {
-			lineage: { MemberRegistered: [member as EventIdBrand<"MemberRegistered">] },
-		}),
-	}))
-	.validate((_input, context) => isEmpty(context.loans))
 
 const LoanIsOpen = Requirement.make(registry, "Loan is open", {
+	over: LoanReturns,
+	holds: (returns) => returns === 0,
 	otherwise: Requirement.refuse("LoanAlreadyReturned", "This loan was already returned."),
 	description: "The loan has not been returned.",
 })
-	.input(S.Struct({ loan: S.String }))
-	.filters(({ loan }) => ({
-		returns: makeLineageEventFilter(registry, "BookReturned", {
-			lineage: { BookLoaned: [loan as EventIdBrand<"BookLoaned">] },
-		}),
-	}))
-	.validate((_input, context) => isEmpty(context.returns))
-
-const { Command, Id } = Model.kit(registry)
 
 const loanBookCommand = (advisory: boolean) =>
 	Command.make("LoanBook", {

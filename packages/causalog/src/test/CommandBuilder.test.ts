@@ -34,6 +34,46 @@ import type { EventIdBrand } from "../GraphNode.js"
 // Use the stressRegistry from fixtures which has proper versioned events
 const { Command, Filter, Id } = Model.kit(stressRegistry)
 
+/**
+ * A requirement written as the description the pipeline runs: it reads
+ * nothing, and its check is an effect, so these tests can drive the
+ * pipeline's scheduling and environment. `Requirement.make` makes a
+ * requirement over a query only; this reaches under it, for these tests.
+ */
+const described = <const Name extends string, const E extends string, const Also extends string = never>(
+	name: Name,
+	refuses: Requirement.Refuses<E, Also>,
+	check: () => Effect.Effect<Requirement.Outcome>
+) => {
+	const metadata = {
+		name,
+		description: refuses.description ?? name,
+		errorTypeName: refuses.otherwise.error,
+		defaultMessage: refuses.otherwise.message,
+		...(refuses.alsoRefusesWith === undefined
+			? {}
+			: {
+					alsoRefusesWith: refuses.alsoRefusesWith.map((refusal) => ({
+						errorTypeName: refusal.error,
+						defaultMessage: refusal.message,
+					})),
+				}),
+	} as unknown as Requirement.MetadataOf<Name, E, Also>
+	const definition = {
+		_tag: "Requirement" as const,
+		name,
+		metadata,
+		inputSchema: S.Struct({}),
+		definition: () =>
+			Effect.succeed({
+				filters: {},
+				validate: () => Effect.map(check(), (outcome): Requirement.Checked => ({ outcome, answer: undefined })),
+			}),
+		for: (params: {}) => ({ _tag: "BoundRequirement" as const, requirement: definition, params }),
+	}
+	return definition as unknown as Requirement.Definition<{}, typeof stressRegistry, {}, typeof metadata, undefined>
+}
+
 describe("The command pipeline - services and the Actor (T33)", () => {
 	const AppActor = Actor.Service<{ readonly userId: string }>()
 
@@ -61,19 +101,20 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 		it.effect("the handler reads the Actor with yield*; a requirement does not see it", () =>
 			Effect.gen(function* () {
 				const seenByRequirement: Array<boolean> = []
-				const noActorRule = Requirement.make(stressRegistry, "Actor-free", {
-					otherwise: Requirement.refuse("ActorSeenError", "A requirement saw the Actor."),
-					description: "Records whether the Actor is in its context.",
-				})
-					.input(S.Struct({}))
-					.validate(() =>
+				const noActorRule = described(
+					"Actor-free",
+					{
+						otherwise: Requirement.refuse("ActorSeenError", "A requirement saw the Actor."),
+						description: "Records whether the Actor is in its context.",
+					},
+					() =>
 						// `serviceOption` needs nothing in the environment, so its type
 						// lets a requirement ask; the pipeline removes the slot.
 						Effect.map(Effect.serviceOption(Actor.Any), (actor) => {
 							seenByRequirement.push(Option.isSome(actor))
 							return Option.isNone(actor)
 						})
-					)
+				)
 
 				const cmd = Command.make("OpenOrgAsActor", {
 					description: "Opens an organization; replies with who ran it.",
@@ -235,7 +276,6 @@ describe("The command pipeline - what execute returns (T32)", () => {
 })
 
 describe("The command pipeline - execution (T34)", () => {
-	const registry = stressRegistry
 	type Reg = typeof stressRegistry
 
 	const seedOrg = Effect.gen(function* () {
@@ -265,21 +305,22 @@ describe("The command pipeline - execution (T34)", () => {
 			readonly alsoRefusesWith?: ReadonlyArray<Requirement.Refusal>
 		}
 	) =>
-		Requirement.make(registry, name, {
+		described(
+			name,
+			{
 				otherwise: Requirement.refuse(`${name}Error`, `${name} refused.`),
 				description: `Returns ${String(outcome)}.`,
 				...(options?.alsoRefusesWith === undefined
 					? {}
 					: { alsoRefusesWith: options.alsoRefusesWith }),
-			})
-			.input(S.Struct({}))
-			.validate(() =>
+			},
+			() =>
 				Effect.gen(function* () {
 					for (let i = 0; i < (options?.yields ?? 0); i++) yield* Effect.yieldNow
 					options?.seen?.push(name)
 					return outcome
 				})
-			)
+		)
 
 	const openOrg = (_input: unknown, chain: DraftEventChain<Reg, {}, {}>) =>
 		chain.add("org", { tag: "Organization", payload: {}, backlinks: {} })
@@ -407,12 +448,13 @@ describe("The command pipeline - execution (T34)", () => {
 						let max = 0
 						// Twelve requirements: a command lists each at most once.
 						const counted = Array.from({ length: 12 }, (_, i) =>
-							Requirement.make(registry, `Counted${i}`, {
-								otherwise: Requirement.refuse("CountedError", "never"),
-								description: "Counts the requirements in flight.",
-							})
-								.input(S.Struct({}))
-								.validate(() =>
+							described(
+								`Counted${i}`,
+								{
+									otherwise: Requirement.refuse("CountedError", "never"),
+									description: "Counts the requirements in flight.",
+								},
+								() =>
 									Effect.gen(function* () {
 										running += 1
 										max = Math.max(max, running)
@@ -420,7 +462,7 @@ describe("The command pipeline - execution (T34)", () => {
 										running -= 1
 										return true
 									})
-								)
+							)
 						)
 						const cmd = Command.make("ManyRequirements", {
 							description: "Lists twelve requirements.",
@@ -681,51 +723,4 @@ describe("The command pipeline - execution (T34)", () => {
 			})
 		)
 	})
-
-	it.layer(MemoryTestLayer())("test layer", (it) =>
-		it.effect("a requirement's resolve reads facts by id and backlink", () =>
-			Effect.gen(function* () {
-				const store = yield* EventStore
-				const org = yield* seedOrg
-				const { ids: byName } = yield* store.append(
-					DraftEventChain.create(stressRegistry)
-						.add("project", { tag: "Project", payload: {}, backlinks: { org } })
-						.add("post", { tag: "Post", payload: { title: "p" }, backlinks: { org } })
-				)
-				const resolvedOrgs: Array<string> = []
-				const OrgHasPosts = Requirement.make(registry, "OrgHasPosts", {
-					otherwise: Requirement.refuse("NoPostsError", "No posts."),
-					description: "The project's organization has a post.",
-				})
-					.input(S.Struct({ project: S.String }))
-					.resolvedFilters(
-						({ project }, facts) =>
-							Effect.orDie(
-								Effect.gen(function* () {
-									const node = yield* facts.getById(project, "Project")
-									const parent = yield* facts.follow(node, "org")
-									resolvedOrgs.push(parent.id)
-									return parent.id
-								})
-							),
-						(_input, orgId) => ({ posts: postsOf(orgId) })
-					)
-					.validate((_input, context) =>
-						Effect.map(Stream.runCollect(context.posts), (posts) => posts.length > 0)
-					)
-				const cmd = Command.make("NeedsPosts", {
-					description: "Opens an organization if the project's has a post.",
-					offline: true,
-					input: { project: S.String },
-					requires: (input) => [OrgHasPosts.for({ project: input.project })],
-					emits: ["Organization"],
-					handle: openOrg,
-				})
-
-				const result = yield* cmd.execute({ project: byName.project })
-				expect(result._tag).toBe("Success")
-				expect(resolvedOrgs).toEqual([org])
-			})
-		)
-	)
 })

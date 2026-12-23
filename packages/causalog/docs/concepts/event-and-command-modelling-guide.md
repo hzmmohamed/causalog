@@ -510,84 +510,58 @@ handle: (input, chain) =>
 
 ### Requirement Definition
 
-Requirements are reusable validators for payload-based business rules.
+A requirement is a named condition on a query's answer, with the refusal a command gives when it does not hold. Every requirement is made over a query (`over`): `Requirement.make` without one throws. A check of the input alone belongs in the command's input schema.
 
 #### Defining a Requirement
 
 ```typescript
-export const TerminalNameIsUnique = Requirement.make(registry, "TerminalNameIsUnique", {
-    otherwise: Requirement.refuse("TerminalNameTaken", "A terminal with this name already exists in the network model."),
-    description: "Terminal name must be unique within a network model.",
-  })
-  .input(
-    S.Struct({
-      nameEn: S.NonEmptyTrimmedString,
-      networkModelId: Id.existing("NetworkModelCreated"),
-    })
-  )
-  .filters(({ nameEn, networkModelId }) => ({
-    conflicting: Filter.tag(registry, "TerminalDocumented")
-      .where({ nameEn })
-      .tracesTo(networkModelId, { anyRole: "NetworkModelCreated" }),
-    archivals: Filter.tag(registry, "TerminalDisproved")
-      .tracesTo(networkModelId, { anyRole: "NetworkModelCreated" }),
-  }))
-  .validate((input, context) =>
-    Effect.gen(function* () {
-      // Get archived terminal IDs
-      const archivals = yield* context.archivals.pipe(
-        Stream.runCollect,
-        Effect.map(Chunk.toReadonlyArray)
-      )
-      const archivedIds = new Set(
-        archivals.map((a) => a.immediateBacklinkIds.terminal)
-      )
+/** A network model's terminals with this English name, less those disproved. */
+export const TerminalsNamed = Query.make("TerminalsNamed", {
+  description: "The terminals of a network model with this English name that are not disproved.",
+  params: { nameEn: S.NonEmptyTrimmedString, networkModelId: Id("NetworkModelCreated") },
+  sources: ({ nameEn, networkModelId }) =>
+    Filter.or(
+      Filter.tag("TerminalDocumented").where({ nameEn }).tracesTo(networkModelId, { anyRole: "NetworkModelCreated" }),
+      Filter.tag("TerminalDisproved").tracesTo(networkModelId, { anyRole: "NetworkModelCreated" })
+    ),
+  fold: (f) =>
+    f.reduce<ReadonlyArray<string>>([], (live, event) =>
+      event.tag === "TerminalDocumented" ? [...live, event.id] : live.filter((id) => id !== event.parents.terminal)
+    ),
+})
 
-      // Count non-archived conflicts
-      const conflicts = yield* context.conflicting.pipe(
-        Stream.filter((t) => !archivedIds.has(t.id)),
-        Stream.runCount
-      )
-
-      return conflicts === 0
-    })
-  )
+export const TerminalNameIsUnique = Requirement.make("TerminalNameIsUnique", {
+  over: TerminalsNamed,
+  holds: (terminals) => terminals.length === 0,
+  otherwise: refuse("TerminalNameTaken", "A terminal with this name already exists in the network model."),
+  description: "Terminal name must be unique within a network model.",
+})
 ```
+
+The query's parameters are the requirement's input, and its sources are what the command pins: a command answers the query from the context it captured, and the same query runs on its own with `Queries.run`.
 
 #### Requirement Patterns
 
-**Uniqueness with archival awareness:**
+Each is a `holds` over a query's answer.
+
+**Uniqueness with archival awareness:** the query folds the entities and drops the archived ones, as `TerminalsNamed` does.
 ```typescript
-// Check for conflicts, but exclude archived entities
-const conflicts = yield* context.conflicting.pipe(
-  Stream.filter((t) => !archivedIds.has(t.id)),
-  Stream.runCount
-)
-return conflicts === 0
+holds: (terminals) => terminals.length === 0
 ```
 
-**Singleton module constraint:**
+**Singleton module constraint:** module can only be enabled once per project; the query counts its enablements.
 ```typescript
-// Module can only be enabled once per project
-const count = yield* context.existing.pipe(Stream.runCount)
-return count === 0
+holds: (enabled) => enabled === 0
 ```
 
-**Prerequisite check:**
+**Prerequisite check:** module must be enabled before creating targets.
 ```typescript
-// Module must be enabled before creating targets
-const count = yield* context.moduleEnabled.pipe(Stream.runCount)
-return count > 0
+holds: (enabled) => enabled > 0
 ```
 
-**No active dependents:**
+**No active dependents:** can't archive a terminal if active trips reference it; the query folds the terminal's trips less the archived ones.
 ```typescript
-// Can't archive terminal if active trips reference it
-const activeTrips = yield* context.relatedTrips.pipe(
-  Stream.filter((trip) => !archivedTripIds.has(trip.id)),
-  Stream.runCount
-)
-return activeTrips === 0
+holds: (activeTrips) => activeTrips.length === 0
 ```
 
 ### Using Requirements in Commands

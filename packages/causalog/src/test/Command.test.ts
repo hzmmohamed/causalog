@@ -267,29 +267,10 @@ describe("handle(input, chain, { answers }) (AE12)", () => {
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
-	it.effect("a builder requirement's answer is undefined, and a record command runs with answers too", () =>
+	it.effect("a record command's requirements are checked as a written command's", () =>
 		Effect.gen(function* () {
-			const { book } = yield* seed
-			const seen: Array<unknown> = []
-			const Always = Requirements.make("Always", { otherwise: Requirement.refuse("Never", "Never refused.") })
-				.input(S.Struct({}))
-				.validate(() => Effect.succeed(true))
-			const Checked = Command.make("Checked", {
-				description: "Adds a book, if its requirements hold.",
-				offline: true,
-				input: { book: Id.existing("BookAdded"), isbn: S.String },
-				requires: (input) => [Always.for({}), NotOnLoan.for({ book: input.book })],
-				emits: ["BookAdded"],
-				handle: (input, chain, { answers }) => {
-					seen.push(answers)
-					return chain.add("book", { tag: "BookAdded", payload: { title: "T", isbn: input.isbn }, backlinks: {} })
-				},
-			})
-			const result = yield* Checked.execute({ book, isbn: "1" })
-			expect(result._tag).toBe("Success")
-			expect(seen).toEqual([{ Always: undefined, NotOnLoan: 0 }])
-			// A record's requirements are checked as a written command's; their answers reach its derived handler.
-			const { mary } = yield* seed
+			const { book, mary } = yield* seed
+			// Not on loan: the first loan goes ahead, and the second is refused.
 			const Loaned = Command.record("BookLoaned", {
 				offline: false,
 				requires: (input) => [NotOnLoan.for({ book: input.book })],

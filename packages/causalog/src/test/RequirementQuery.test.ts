@@ -5,7 +5,7 @@
  * and the same query runs on its own with `Queries.run`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S } from "effect"
+import { Effect } from "effect"
 import { TestClock } from "effect/testing"
 
 import { DraftEventChain } from "../DraftEventChain.js"
@@ -154,20 +154,6 @@ describe("Requirements are queries (Q04)", () => {
 			})
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
-
-	it.effect("a payload-only requirement is still the builder form", () =>
-		Effect.gen(function* () {
-			const NonEmptyTitle = Requirements.make("NonEmptyTitle", {
-				otherwise: Requirement.refuse("TitleMissing", "A book needs a title."),
-				description: "A book has a title.",
-			})
-				.input(S.Struct({ title: S.String }))
-				.validate(({ title }) => Effect.succeed(title.length > 0))
-			expect(NonEmptyTitle.over).toBeUndefined()
-			const rule = yield* NonEmptyTitle.definition({ title: "" }, undefined as never)
-			expect(rule.filters).toEqual({})
-		})
-	)
 })
 
 describe("#369: the requirement builder is removed (CM-5)", () => {
@@ -182,7 +168,7 @@ describe("#369: the requirement builder is removed (CM-5)", () => {
 	const hasInput = (made: unknown): boolean =>
 		typeof made === "object" && made !== null && typeof (made as { input?: unknown }).input === "function"
 
-	it.fails("#369: a requirement is made over a query, or not at all", () => {
+	it("#369: a requirement is made over a query, or not at all", () => {
 		// Control: a requirement made over a query is still a definition over it.
 		expect(BookNotOnLoan.over).toBe(OpenLoans)
 		expect(typeof BookNotOnLoan.definition).toBe("function")
@@ -208,7 +194,7 @@ describe("#369: the requirement builder is removed (CM-5)", () => {
 		expect(hasInput(fromRoot)).toBe(false)
 	})
 
-	it.fails("#369: the requirement module holds no builder", () => {
+	it("#369: the requirement module holds no builder", () => {
 		const keys = Object.keys(Requirement)
 		// Controls: the module still makes requirements and refusals.
 		expect(keys).toContain("make")

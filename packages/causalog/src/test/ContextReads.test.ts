@@ -343,25 +343,28 @@ describe("readContext", () => {
 	})
 })
 
-// The builder: a `.query()` and two requirements declaring the same filter
-// read it once, and the handler and both validations see the same rows.
-const { Command } = Model.kit(stressRegistry)
+// A command's `reads` and two requirements over the same query read their
+// equal filter once, and the handler and both requirements see the same rows.
+const { Command, Query } = Model.kit(stressRegistry)
+
+/** An organization's posts, counted. */
+const OrgPosts = Query.make("OrgPosts", {
+	description: "How many posts an organization has.",
+	params: { org: S.String },
+	sources: ({ org }) => posts(org as EventIdBrand<"Organization">),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
 
 const PostsCounted = (label: string, seen: Array<string>) =>
 	Requirement.make(stressRegistry, `Posts counted ${label}`, {
+		over: OrgPosts,
+		holds: (count) => {
+			seen.push(`${label}:${count}`)
+			return count > 0
+		},
 		otherwise: Requirement.refuse("NoPostsError", "No posts."),
-		description: "Reads the organization's posts twice.",
+		description: "Counts the organization's posts.",
 	})
-		.input(S.Struct({ org: S.String }))
-		.filters(({ org }) => ({ posts: posts(org as EventIdBrand<"Organization">) }))
-		.validate((_input, context) =>
-			Effect.gen(function* () {
-				const first = yield* Stream.runCollect(context.posts)
-				const again = yield* Stream.runCollect(context.posts)
-				seen.push(`${label}:${first.length}:${again.length}`)
-				return first.length > 0
-			})
-		)
 
 describe("A command's context reads", () => {
 	it.layer(MemoryTestLayer())("dedupe across requirements and queries", (it) => {
@@ -394,7 +397,7 @@ describe("A command's context reads", () => {
 				const counted = yield* countingStore(captured)
 				yield* command.execute({ org }).pipe(Effect.provideService(EventStore, counted))
 
-				expect([...seen].sort()).toEqual(["first:2:2", "handler:2", "second:2:2"])
+				expect([...seen].sort()).toEqual(["first:2", "handler:2", "second:2"])
 				expect(captured).toEqual({ filters: 1, runs: 1 })
 			})
 		)

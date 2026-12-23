@@ -4,7 +4,7 @@
 // another domain's kit and runs it over the one store. The types are in
 // CommandRegistry.test.types.ts.
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Result, Schema as S, Stream } from "effect"
+import { Effect, Result, Schema as S } from "effect"
 
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
@@ -80,19 +80,21 @@ describe("A requirement of another registry (R04)", () => {
 	// Each domain's kit: Assets' requirement is typed by Assets' registry.
 	const Assets = Model.kit(assets)
 	const Shipping = Model.kit(shipping)
+	const IssueReturns = Assets.Query.make("IssueReturns", {
+		description: "How many times an issue was returned.",
+		params: { issue: S.String },
+		sources: ({ issue }) =>
+			makeLineageEventFilter(assets, "DeviceReturned", {
+				lineage: { DeviceIssued: [issue as EventIdBrand<"DeviceIssued">] },
+			}),
+		fold: (f) => f.reduce(0, (count) => count + 1),
+	})
 	const DeviceStillHeld = Assets.Requirement.make("Device still held", {
+		over: IssueReturns,
+		holds: (returns) => returns === 0,
 		otherwise: Requirement.refuse("DeviceReturned", "This device was returned."),
 		description: "The issue has no return.",
 	})
-		.input(S.Struct({ issue: S.String }))
-		.filters(({ issue }) => ({
-			returns: makeLineageEventFilter(assets, "DeviceReturned", {
-				lineage: { DeviceIssued: [issue as EventIdBrand<"DeviceIssued">] },
-			}),
-		}))
-		.validate((_input, context) =>
-			Effect.map(Stream.runCollect(context.returns), (rows) => rows.length === 0)
-		)
 
 	const issue = Assets.Command.make("IssueDevice", {
 		description: "Registers a device and issues it.",
