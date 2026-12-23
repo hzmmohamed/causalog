@@ -144,7 +144,9 @@ console.log(await Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Ef
 	/**
 	 * The SQLite server's deploy gate: a first deploy (no manifest kept) opens the file and keeps the manifest, a second
 	 * passes against it, and a registry the kept manifest is ahead of (a raised revision) is refused with `GateFailed`
-	 * before the store opens the file, which is never created. With no `DEPLOYED_MANIFEST`, nothing opens either.
+	 * before the store opens the file, which is never created. With no `DEPLOYED_MANIFEST`, nothing opens either. The
+	 * manifest is kept in a folder that does not exist yet (`deploy/`, as the README's command has it), and only once
+	 * the store has opened the file: a file the store cannot open keeps no manifest.
 	 */
 	const gated = (dir: string) => {
 		writeFileSync(
@@ -161,7 +163,7 @@ else {
 }
 `
 		);
-		const manifest = join(dir, "gate-manifest.json");
+		const manifest = join(dir, "deploy", "manifest.json");
 		const open = (file: string, env: NodeJS.ProcessEnv = { DEPLOYED_MANIFEST: manifest }) => {
 			const { DEPLOYED_MANIFEST: _, ...rest } = process.env;
 			const exit = spawnSync("node", ["smoke-gate.ts"], { cwd: dir, env: { ...rest, ...env, DATABASE_FILE: join(dir, file) }, encoding: "utf8", timeout: childTimeout });
@@ -171,6 +173,7 @@ else {
 		if (first.status !== 0 || !first.stdout.includes("store opened")) throw new Error(`a first deploy did not open the store:\n${first.stderr}`);
 		const kept = JSON.parse(readFileSync(manifest, "utf8")) as { version: number; registry: { description: Record<string, { revision: number }> } };
 		if (kept.version !== 2 || kept.registry.description["BookAdded"] === undefined) throw new Error("a first deploy kept no version 2 manifest describing BookAdded");
+		const firstKept = readFileSync(manifest, "utf8");
 		const second = open("gate.db");
 		if (second.status !== 0) throw new Error(`a second deploy, against the kept manifest, was refused:\n${second.stderr}`);
 
@@ -182,6 +185,20 @@ else {
 		if (!refused.stderr.includes("GateFailed") || !refused.stderr.includes("BookAdded")) throw new Error(`the raised revision was not refused by the gate:\n${refused.stderr}`);
 		if (existsSync(join(dir, "gate-ahead.db"))) throw new Error("the gate refused the deploy after the store opened the file: the schema was applied");
 		if (readFileSync(manifest, "utf8") !== ahead) throw new Error("a refused deploy replaced the kept manifest");
+
+		// A database file the store cannot open (its folder does not exist): the gate passes, the open fails, and no
+		// manifest is kept, a first one or a replacement.
+		const unopened = join(dir, "deploy-unopened", "manifest.json");
+		const failed = open(join("no-such-folder", "gate.db"), { DEPLOYED_MANIFEST: unopened });
+		if (failed.status === 0) throw new Error("the store opened a database file in a folder that does not exist");
+		if (existsSync(unopened)) throw new Error("a manifest was kept for a start whose store did not open the file");
+		// The first deploy's manifest kept again, so the gate passes and the open is what fails; written indented, so a
+		// manifest kept by this start, the same one written compact, would show.
+		writeFileSync(manifest, `${JSON.stringify(JSON.parse(firstKept), null, 2)}\n`);
+		const before = readFileSync(manifest, "utf8");
+		const failedAgain = open(join("no-such-folder", "gate.db"));
+		if (failedAgain.status === 0) throw new Error("the store opened a database file in a folder that does not exist");
+		if (readFileSync(manifest, "utf8") !== before) throw new Error("a start whose store did not open the file replaced the kept manifest");
 
 		const unset = open("gate-unset.db", {});
 		if (unset.status === 0 || !unset.stderr.includes("DEPLOYED_MANIFEST is not set")) throw new Error(`a deploy with no DEPLOYED_MANIFEST was not refused:\n${unset.stderr}`);

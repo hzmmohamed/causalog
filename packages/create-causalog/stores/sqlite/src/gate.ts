@@ -5,6 +5,7 @@
 // https://hzmmohamed.github.io/causalog/guide/deploying
 //
 //   DATABASE_FILE=library.db DEPLOYED_MANIFEST=deploy/manifest.json node src/server.ts
+import { dirname } from "node:path"
 import { Config, Data, Effect, FileSystem, Option, Schema } from "effect"
 import { Deployment } from "causalog"
 
@@ -41,7 +42,8 @@ const kept = (fs: FileSystem.FileSystem, path: string) =>
 /**
  * Checks the deploy with `Deployment.gate`, before anything opens the database file, and answers the path the
  * manifest is kept at. `DEPLOYED_MANIFEST` is required; with no file there, this is a first deploy and the gate has
- * no registry to compare with.
+ * no registry to compare with. The manifest's folder is made here, so a path that cannot be written fails before
+ * the store opens the file.
  */
 export const gate = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem
@@ -54,6 +56,7 @@ export const gate = Effect.gen(function* () {
 	const previous = yield* kept(fs, path)
 	// Fails with `GateFailed`, naming each finding, before the store opens the file.
 	yield* Deployment.gate(Library, previous === undefined ? {} : { previous })
+	yield* fs.makeDirectory(dirname(path), { recursive: true })
 	return path
 })
 
@@ -61,11 +64,14 @@ export const gate = Effect.gen(function* () {
  * Keeps this build's manifest at `path`, once the store has brought the file to its layout. The SQLite store
  * applies its layout itself when it opens the file, and has no schema description to record (Postgres's is
  * `postgresStoreSchema`): the manifest names the table, and its layout and hash are left empty. The gate reads only
- * the registry.
+ * the registry. It is written beside the kept one and renamed over it, so a start that stops midway leaves the last
+ * manifest whole.
  */
 export const keep = (path: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem
 		const manifest = Deployment.manifest(Library, { store: { table: tableName, ddlHash: "", layout: 0, syncTable: false } })
-		yield* fs.writeFileString(path, `${yield* Schema.encodeEffect(ManifestJson)(manifest)}\n`)
+		const next = `${path}.next`
+		yield* fs.writeFileString(next, `${yield* Schema.encodeEffect(ManifestJson)(manifest)}\n`)
+		yield* fs.rename(next, path)
 	})
