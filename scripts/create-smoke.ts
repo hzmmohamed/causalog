@@ -11,6 +11,9 @@
  *    same files.
  * 3. Installs the scaffolded project with every causalog package taken from its tarball (pnpm overrides:
  *    the registry does not have them yet), and runs its `test` and `typecheck` scripts.
+ * 4. Does the same for every other template: `--template memory`, `--template sqlite` and `--empty`, each
+ *    scaffolded with `npm exec`. A template on a store other than Postgres must hold no Postgres-only file
+ *    (`src/migrate.ts`), name no Postgres package and read no `DATABASE_URL` or `DEPLOYED_MANIFEST`.
  *
  * The scratch install takes everything else from the registry (pnpm, `--prefer-offline`). Plain Node (>= 22.18).
  */
@@ -25,8 +28,11 @@ const work = mkdtempSync(join(tmpdir(), "ges-create-smoke-"));
 const tarballs = join(work, "tarballs");
 mkdirSync(tarballs);
 
+/** Every child process gets this long: an install, a test run or a type-check takes well under it. */
+const childTimeout = 300_000;
+
 const run = (cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string =>
-	execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+	execFileSync(cmd, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: childTimeout });
 
 const failures: string[] = [];
 const step = (title: string, body: () => void) => {
@@ -87,18 +93,74 @@ else {
 	});
 
 	// 3. Install from the tarballs, test, type-check.
-	step("install the scaffolded project from the tarballs, test and type-check it", () => {
-		const overrides = [...packed].filter(([name]) => name !== "create-causalog").map(([name, file]) => `  "${name}": "file:${file}"`);
+	const overrides = [...packed].filter(([name]) => name !== "create-causalog").map(([name, file]) => `  "${name}": "file:${file}"`);
+	/** Installs the project in `dir` with the causalog packages from their tarballs, and runs its tests and type-check. */
+	const installAndCheck = (dir: string) => {
 		writeFileSync(
-			join(viaNpm, "pnpm-workspace.yaml"),
+			join(dir, "pnpm-workspace.yaml"),
 			`# create-smoke: the causalog packages from their tarballs, until they are on the registry.\noverrides:\n${overrides.join("\n")}\nallowBuilds:\n  esbuild: true\n`
 		);
-		run("pnpm", ["install", "--prefer-offline", "--config.confirmModulesPurge=false"], viaNpm);
-		const test = run("pnpm", ["test"], viaNpm);
+		run("pnpm", ["install", "--prefer-offline", "--config.confirmModulesPurge=false"], dir);
+		const test = run("pnpm", ["test"], dir);
 		console.log(test.trimEnd().split("\n").filter((l) => /Test Files|Tests /.test(l)).map((l) => `  | ${l.trim()}`).join("\n"));
-		run("pnpm", ["run", "typecheck"], viaNpm);
+		run("pnpm", ["run", "typecheck"], dir);
 		console.log("  pnpm test and pnpm run typecheck pass");
-	});
+	};
+	step("install the scaffolded project from the tarballs, test and type-check it", () => installAndCheck(viaNpm));
+
+	/**
+	 * The SQLite server's store keeps what it appends in its file: one process records a book through the server's
+	 * `Store`, a second one, on the same `DATABASE_FILE`, reads it back.
+	 */
+	const keptInTheFile = (dir: string) => {
+		writeFileSync(
+			join(dir, "smoke-store.ts"),
+			`import { Effect } from "effect"
+import { Actor, Commands, EventStore } from "causalog"
+import { BookAdded } from "./src/commands.ts"
+import { library } from "./src/events.ts"
+import { Store } from "./src/server.ts"
+
+const [mode, id] = process.argv.slice(2)
+const program = mode === "write"
+	? Effect.map(Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" }), (r) => r.ids.bookAdded)
+	: Effect.flatMap(EventStore.for(library), (store) => Effect.map(store.getById(id as never, "BookAdded"), (e) => e.payload.title))
+console.log(await Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Store)) as Effect.Effect<string>))
+`
+		);
+		const env = { ...process.env, DATABASE_FILE: join(dir, "smoke.db") };
+		// The store logs its schema steps on standard output when it opens the file: the answer is the last line.
+		const last = (out: string) => out.trimEnd().split("\n").at(-1) ?? "";
+		const id = last(run("node", ["smoke-store.ts", "write"], dir, env));
+		const title = last(run("node", ["smoke-store.ts", "read", id], dir, env));
+		if (title !== "Seeing Like a State") throw new Error(`a second process read ${JSON.stringify(title)} for ${id}, not the book the first appended`);
+		console.log(`  the server's store kept ${id} in DATABASE_FILE across two processes`);
+	};
+
+	// 4. The other templates: scaffold each, check it holds nothing of Postgres, install, test, type-check.
+	const postgresOnly = ["@causalog/postgres", "@effect/sql-pg", "\"pg\"", "DATABASE_URL", "DEPLOYED_MANIFEST"];
+	for (const [folder, flags] of [
+		["app-memory", ["--template", "memory"]],
+		["app-sqlite", ["--template", "sqlite"]],
+		["app-empty", ["--empty"]],
+	] as const) {
+		const dir = join(work, folder);
+		step(`create ${flags.join(" ")}: scaffold, install from the tarballs, test and type-check it`, () => {
+			run("npm", ["exec", "--yes", `--package=${creator}`, "--", "create-causalog", folder, ...flags], work);
+			const written = files(dir).sort();
+			if (written.includes("src/migrate.ts")) throw new Error(`${folder} has src/migrate.ts, a Postgres-only file`);
+			for (const f of written.filter((f) => f === "package.json" || /^(src|test)\/.*\.ts$/.test(f))) {
+				const text = readFileSync(join(dir, f), "utf8");
+				const named = postgresOnly.filter((word) => text.includes(word));
+				if (named.length > 0) throw new Error(`${folder}/${f} names ${named.join(", ")}: it is not on Postgres`);
+			}
+			if (flags[1] === "sqlite" && !readFileSync(join(dir, "package.json"), "utf8").includes('"@causalog/sqlite"'))
+				throw new Error(`${folder} does not depend on @causalog/sqlite`);
+			console.log(`  ${written.length} files, none of them Postgres's`);
+			installAndCheck(dir);
+			if (flags[1] === "sqlite") keptInTheFile(dir);
+		});
+	}
 }
 
 if (keep) console.log(`\nkept ${work}`);
