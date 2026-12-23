@@ -17,6 +17,7 @@ import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
 import { Wake } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
+import { storageFailureOf } from "causalog/store/authoring"
 import type { Model } from "causalog"
 import { RDS, SQS, Stack } from "./internal/alchemy.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
@@ -64,7 +65,10 @@ export interface AwsPostgresOptions<Reg extends SealedEventRegistry = SealedEven
 /** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
 export type AwsPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
-/** Why {@link postgres}'s Layer fails to build: the login, a database error, the schema not applied yet, or a newer layout. */
+/**
+ * Why {@link postgres}'s Layer fails to build: the login, a storage failure (`StorageUnreachable` when the database
+ * cannot be reached), the schema not applied yet, or a newer layout.
+ */
 export type AwsPostgresError =
 	| Layer.Error<ReturnType<typeof storeLayerOf>>
 	| Effect.Error<Effect.Success<ReturnType<RDS.Connect["Service"]>>>
@@ -124,7 +128,12 @@ export const postgres = <Reg extends SealedEventRegistry>(
 				const wake = yield* Wake
 				// Once per execution: by IAM token, a new token each time.
 				const info = yield* connect
-				const client = PgClient.layer(clientConfig(info, tls))
+				// The client's own failure is a storage failure too, named by the driver's error.
+				const client = Layer.effectContext(
+					Layer.build(PgClient.layer(clientConfig(info, tls))).pipe(
+						Effect.mapError((error) => storageFailureOf(error, "connecting to the store"))
+					)
+				)
 				return storeLayerOf(storeOptions, wake.notify).pipe(Layer.provide(client))
 			})
 		)
