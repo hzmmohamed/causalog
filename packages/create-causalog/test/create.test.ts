@@ -143,17 +143,14 @@ const keys = (node: ts.Node | undefined): ReadonlyArray<string> => {
 }
 
 describe("#460: templates", () => {
-	it.fails("#460: a template per store: postgres, memory and sqlite", () => {
+	it("#460: a template per store: postgres, memory and sqlite", () => {
 		const dirs = {
 			postgres: join(work, "store-postgres"),
 			memory: join(work, "store-memory"),
 			sqlite: join(work, "store-sqlite"),
 		}
-		// @ts-expect-error #460: not built yet
 		writeTemplate(dirs.postgres, { store: "postgres" })
-		// @ts-expect-error #460: not built yet
 		writeTemplate(dirs.memory, { store: "memory" })
-		// @ts-expect-error #460: not built yet
 		writeTemplate(dirs.sqlite, { store: "sqlite" })
 
 		// postgres is today's template (the default, the guide's end state), file for file and byte for byte.
@@ -191,16 +188,14 @@ describe("#460: templates", () => {
 			for (const file of [...shared, ...tests]) expect(read(dir, file), `${dir}: ${file}`).toBe(read(dirs.postgres, file))
 		}
 
-		// @ts-expect-error #460: not built yet
 		const unknown = () => writeTemplate(join(work, "store-mongo"), { store: "mongo" as never })
 		expect(unknown).toThrow(/postgres/)
 		expect(unknown).toThrow(/memory/)
 		expect(unknown).toThrow(/sqlite/)
 	})
 
-	it.fails("#460: --empty starts from one event, one command, one query and one test", () => {
+	it("#460: --empty starts from one event, one command, one query and one test", () => {
 		const empty = join(work, "empty")
-		// @ts-expect-error #460: not built yet
 		writeTemplate(empty, { empty: true })
 
 		const events = read(empty, "src/events.ts")
@@ -225,7 +220,6 @@ describe("#460: templates", () => {
 
 		// Without empty, the template is the guide's end state.
 		const full = join(work, "not-empty")
-		// @ts-expect-error #460: not built yet
 		writeTemplate(full, { empty: false })
 		expect(files(full).sort()).toEqual(files(template).sort())
 		for (const file of files(template)) expect(read(full, file), file).toBe(read(template, file))

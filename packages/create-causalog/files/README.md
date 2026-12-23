@@ -34,9 +34,10 @@ list:
 
 `src/database.ts`, `src/migrate.ts` and `src/server.ts` name no event: they keep working with your model.
 
-`npm create causalog` has no flags yet besides `--help`: no `--template`, `--yes`, `--pm` or `--no-git`. It
-always writes this project, into a folder that must be new or empty, and leaves installing and `git init` to
-you.
+This project serves on Postgres (`npm create causalog -- --template postgres`, the default). `--template memory`
+and `--template sqlite` write the same project on another store, and `--empty` a model with one event to start
+from. `npm create causalog` writes into a folder that must be new or empty, and leaves installing and `git init`
+to you (no `--yes`, `--pm` or `--no-git` yet).
 
 ## Commands
 
