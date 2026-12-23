@@ -11,7 +11,8 @@ npm test                                      # the commands, the queries, the A
 
 The project is the end state of the [getting-started guide](https://hzmmohamed.github.io/causalog/guide/):
 a domain (a library that lends books), commands with a requirement, queries, a rule that `Verify.model` checks,
-the `Api` served over HTTP, and a Node server over Postgres, with one test per page. The template is generated
+the `Api` served over HTTP, and a Node server over Postgres (or the memory or SQLite store, below), with one test
+per page. The template is generated
 from the guide's tested code (`examples/getting-started`) when this package is built, so it is always the code CI
 runs; CI scaffolds it from the packed packages, installs it and runs its tests and type-check
 (`scripts/create-smoke.ts`).
@@ -20,7 +21,20 @@ The project also holds an `AGENTS.md` for coding agents (and a `CLAUDE.md` that 
 `AGENTS.md` the `causalog` package ships, so an agent in the project reads the same rules as one reading
 `node_modules/causalog/AGENTS.md`.
 
-The folder must be new or empty; the package is named after it. There are no other flags yet (no `--template`,
-`--yes`, `--pm` or `--no-git`).
+The folder must be new or empty; the package is named after it. The flags follow `--` after `npm create`:
+
+```sh
+npm create causalog@latest my-app -- --template sqlite
+```
+
+- `--template postgres` (the default): the guide's end state, its server over Postgres, with the migrate step.
+- `--template memory`: the same project, its server over the memory store; no database, nothing kept.
+- `--template sqlite`: the same project, its server over the SQLite store in one file; the server applies the
+  schema when it starts.
+- `--empty`: one domain with one event, one `Command.record`, one query, the model, its `Api`, a server over the
+  memory store and one test, each with a `// Next:` comment saying what to add.
+
+The variants are the files that differ from the guide's, in `stores/<store>/` (and `stores/empty/`), and CI
+installs, tests and type-checks each (`scripts/create-smoke.ts`). There is no `--yes`, `--pm` or `--no-git` yet.
 
 MIT licence.

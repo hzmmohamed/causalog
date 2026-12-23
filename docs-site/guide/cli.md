@@ -29,7 +29,7 @@ context reads it.
 
 ```sh
 causalog describe
-#   Commands (causalog run <Command> --input '<json>')
+#   Commands (causalog run <Command> --<field> <value> …, or --input '<json>')
 #     LoanBook(book, member, day)
 #         Lends a book to a member; refused while the book is on loan.
 #   …
@@ -38,8 +38,10 @@ causalog describe
 #         The loans a member took, with the book of each.
 #   …
 
-causalog run LoanBook --input '{"book":"bciq…","member":"bciq…","day":"2026-12-14"}'
+causalog run LoanBook --book bciq… --member bciq… --day 2026-12-14
 #   { "ids": { "loan": "bciq…" }, "appended": ["bciq…"], "position": "…", … }
+causalog run LoanBook --input '{"book":"bciq…","member":"bciq…","day":"2026-12-14"}'
+#   the same request
 
 causalog query LoansOfMember --params '{"member":"bciq…"}'
 #   { "value": [{ "loan": "bciq…", "book": "bciq…" }], "frontier": "…" }
@@ -51,7 +53,12 @@ causalog watch LoansOfMember --params '{"member":"bciq…"}'
 
 - `describe` reads `GET /openapi.json`: each exposed command and query, its input fields (`?` marks an optional
   one) and its `description`.
-- `run` posts `--input` (default `{}`) to `/commands/<Command>` and prints the answer as JSON.
+- `run` posts the command's input to `/commands/<Command>` and prints the answer as JSON. The input is a flag per
+  input field, named as the field is written (`--book`, `--member`), or the whole input as JSON in `--input`
+  (default `{}`), not both. The field flags are read from `GET /openapi.json`: a flag that names no field of the
+  command fails (exit 1) and lists its fields; a number or a boolean field is parsed from its text, an object or
+  an array field from JSON, any other field is sent as written. A field named `url`, `outputs`, `token` or `input`
+  is the tool's own flag: give that command's input as `--input`.
 - `query` posts `--params` (default `{}`) to `/queries/<Query>` and prints `{ value, frontier }`.
 - `watch` reads `GET /queries/<Query>/watch` (Server-Sent Events) and prints each answer as it changes, one JSON
   value per line, until the server closes the stream or you stop it: pipe it into `jq` or a script.
