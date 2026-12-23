@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import ts from "typescript"
 import { afterAll, describe, expect, it } from "vitest"
 
 import { writeTemplate } from "../template.ts"
-import { create, packageManager, packageName, TargetNotEmpty } from "../src/create.ts"
+import { create, packageManager, packageName, parseArgs, TargetNotEmpty } from "../src/create.ts"
 
 const work = mkdtempSync(join(tmpdir(), "create-causalog-"))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -223,5 +224,64 @@ describe("#460: templates", () => {
 		writeTemplate(full, { empty: false })
 		expect(files(full).sort()).toEqual(files(template).sort())
 		for (const file of files(template)) expect(read(full, file), file).toBe(read(template, file))
+	})
+})
+
+describe("#488: the creator's arguments", () => {
+	it("#488: reads a folder, --template and --empty in any order, and skips a bare --", () => {
+		expect(parseArgs(["app"])).toEqual({ _tag: "Create", folder: "app", template: "postgres" })
+		expect(parseArgs(["app", "--template", "sqlite"])).toEqual({ _tag: "Create", folder: "app", template: "sqlite" })
+		expect(parseArgs(["--template=memory", "app"])).toEqual({ _tag: "Create", folder: "app", template: "memory" })
+		expect(parseArgs(["app", "--empty"])).toEqual({ _tag: "Create", folder: "app", template: "empty" })
+		expect(parseArgs(["app", "--empty", "--template", "memory"])).toEqual({ _tag: "Create", folder: "app", template: "empty" })
+		// `pnpm dlx create-causalog app -- --template memory` and `npm exec` pass the `--` through.
+		expect(parseArgs(["app", "--", "--template", "memory"])).toEqual({ _tag: "Create", folder: "app", template: "memory" })
+		expect(parseArgs(["--", "app", "--empty"])).toEqual({ _tag: "Create", folder: "app", template: "empty" })
+		expect(parseArgs(["app", "--help"])).toEqual({ _tag: "Help" })
+		expect(parseArgs(["-h"])).toEqual({ _tag: "Help" })
+	})
+
+	it("#488: refuses an unknown option, a second folder, --template with no store, and --empty with a store", () => {
+		const refusals: ReadonlyArray<readonly [ReadonlyArray<string>, RegExp]> = [
+			[["app", "--yes"], /^unknown option --yes$/],
+			[["app", "-y"], /^unknown option -y$/],
+			[["app", "other"], /^one folder, not app and other$/],
+			[["app", "--", "other"], /^one folder, not app and other$/],
+			[["app", "--template"], /^--template needs a store$/],
+			[["app", "--template", "--empty"], /^--template needs a store$/],
+			[["app", "--template", "mongo"], /^no store mongo: the stores are postgres, memory, sqlite$/],
+			[["app", "--empty", "--template", "sqlite"], /^--empty runs on the memory store, not on sqlite/],
+			[["app", "--empty", "--template=postgres"], /^--empty runs on the memory store, not on postgres/],
+			[[], /^no folder given$/],
+			[["--empty"], /^no folder given$/],
+		]
+		for (const [args, message] of refusals) {
+			const parsed = parseArgs(args)
+			expect(parsed._tag, args.join(" ")).toBe("Refused")
+			expect(parsed._tag === "Refused" ? parsed.message : "", args.join(" ")).toMatch(message)
+		}
+	})
+
+	// Each case starts a Node process.
+	it("#488: the creator exits 1 on a refusal, with the message and the usage, and writes nothing", { timeout: 60_000 }, () => {
+		const cli = join(import.meta.dirname, "..", "src", "cli.ts")
+		const run = (args: ReadonlyArray<string>) =>
+			spawnSync(process.execPath, [cli, ...args], { cwd: work, encoding: "utf8", timeout: 20_000 })
+		for (const [args, message] of [
+			[["refused-a", "--yes"], "unknown option --yes"],
+			[["refused-b", "refused-c"], "one folder, not refused-b and refused-c"],
+			[["refused-d", "--template"], "--template needs a store"],
+			[["refused-e", "--empty", "--template", "sqlite"], "--empty runs on the memory store, not on sqlite"],
+		] as const) {
+			const exit = run(args)
+			expect(exit.status, args.join(" ")).toBe(1)
+			expect(exit.stderr, args.join(" ")).toContain(message)
+			expect(exit.stderr, args.join(" ")).toContain("usage: npm create causalog@latest <folder>")
+			expect(exit.stdout, args.join(" ")).toBe("")
+			for (const arg of args) expect(existsSync(join(work, arg)), arg).toBe(false)
+		}
+		const help = run(["--help"])
+		expect(help.status).toBe(0)
+		expect(help.stdout).toContain("usage: npm create causalog@latest <folder>")
 	})
 })

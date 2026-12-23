@@ -4,7 +4,7 @@
 import { relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { create, packageManager, stores, TargetNotEmpty, templateDir, templateName, type Store } from "./create.ts"
+import { create, packageManager, parseArgs, stores, TargetNotEmpty, templateDir, type Parsed } from "./create.ts"
 
 const usage = `usage: npm create causalog@latest <folder> [-- --template ${stores.join("|")}] [--empty]
 
@@ -16,36 +16,15 @@ const fail = (message: string): never => {
 	process.exit(1)
 }
 
-const args = process.argv.slice(2)
-if (args.includes("-h") || args.includes("--help")) {
+const parsed = parseArgs(process.argv.slice(2))
+if (parsed._tag === "Help") {
 	console.log(usage)
 	process.exit(0)
 }
+if (parsed._tag === "Refused") fail(parsed.message)
+const { folder, template: name } = parsed as Extract<Parsed, { _tag: "Create" }>
 
-let folder: string | undefined
-let store: string | undefined
-let empty = false
-for (let i = 0; i < args.length; i++) {
-	const arg = args[i]!
-	if (arg === "--empty") empty = true
-	else if (arg === "--template") {
-		store = args[++i]
-		if (store === undefined || store.startsWith("-")) fail("--template needs a store")
-	} else if (arg.startsWith("--template=")) store = arg.slice("--template=".length)
-	else if (arg.startsWith("-")) fail(`unknown option ${arg}`)
-	else if (folder === undefined) folder = arg
-	else fail(`one folder, not ${folder} and ${arg}`)
-}
-if (folder === undefined) fail("no folder given")
-
-let name: ReturnType<typeof templateName> = "postgres"
-try {
-	name = templateName({ ...(store === undefined ? {} : { store: store as Store }), empty })
-} catch (error) {
-	fail(error instanceof Error ? error.message : String(error))
-}
-
-const target = resolve(folder!)
+const target = resolve(folder)
 const template = fileURLToPath(new URL(`./${templateDir(name)}`, import.meta.url))
 try {
 	const created = create({ template, target })

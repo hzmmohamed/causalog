@@ -29,6 +29,44 @@ export const templateName = (options: TemplateOptions): Store | "empty" => {
 	return store
 }
 
+/** What the creator's arguments ask for: help, or a folder and its template; or why they cannot be read. */
+export type Parsed =
+	| { readonly _tag: "Help" }
+	| { readonly _tag: "Create"; readonly folder: string; readonly template: Store | "empty" }
+	| { readonly _tag: "Refused"; readonly message: string }
+
+/**
+ * Reads the creator's arguments (after the program's name): one folder, `--template <store>` (or
+ * `--template=<store>`) and `--empty`, in any order. A bare `--` is skipped, as `pnpm dlx` and `npm exec` pass it
+ * through from `create-causalog app -- --template memory`. An unknown option, a second folder, `--template` with no
+ * store, and `--empty` with a store other than memory are refused.
+ */
+export const parseArgs = (args: ReadonlyArray<string>): Parsed => {
+	if (args.includes("-h") || args.includes("--help")) return { _tag: "Help" }
+	const refused = (message: string): Parsed => ({ _tag: "Refused", message })
+	let folder: string | undefined
+	let store: string | undefined
+	let empty = false
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i]!
+		if (arg === "--") continue
+		if (arg === "--empty") empty = true
+		else if (arg === "--template") {
+			store = args[++i]
+			if (store === undefined || store.startsWith("-")) return refused("--template needs a store")
+		} else if (arg.startsWith("--template=")) store = arg.slice("--template=".length)
+		else if (arg.startsWith("-")) return refused(`unknown option ${arg}`)
+		else if (folder === undefined) folder = arg
+		else return refused(`one folder, not ${folder} and ${arg}`)
+	}
+	if (folder === undefined) return refused("no folder given")
+	try {
+		return { _tag: "Create", folder, template: templateName({ ...(store === undefined ? {} : { store: store as Store }), empty }) }
+	} catch (error) {
+		return refused(error instanceof Error ? error.message : String(error))
+	}
+}
+
 /** The folder, beside the creator's `cli.js`, that holds a template: `template` for the default, `template-<name>` for the others. */
 export const templateDir = (name: Store | "empty"): string => (name === "postgres" ? "template" : `template-${name}`)
 
