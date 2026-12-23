@@ -1560,7 +1560,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 
 	/**
 	 * A storage failure as the hub answers a device's read: `StorageUnreachable`
-	 * and `StorageBusy` keep their tag and message, without the driver's error;
+	 * and `StorageBusy` keep their tag, without the store's message or the
+	 * driver's error (logged here);
 	 * a `StorageRejected` is logged here and answered as a defect with no
 	 * detail, so no statement's text leaves the hub.
 	 */
@@ -1573,8 +1574,15 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				return Effect.logError("[SyncServer] the store refused a statement", { failure: e }).pipe(
 					Effect.andThen(Effect.die("the hub's store failed"))
 				)
-			const message = e.message === "" ? {} : { message: e.message }
-			return Effect.fail(e._tag === "StorageUnreachable" ? new StorageUnreachable(message) : new StorageBusy(message))
+			return Effect.logWarning("[SyncServer] the store could not answer a read now", { failure: e }).pipe(
+				Effect.andThen(
+					Effect.fail(
+						e._tag === "StorageUnreachable"
+							? new StorageUnreachable({ message: "The hub's store is unreachable." })
+							: new StorageBusy({ message: "The hub's store is busy." })
+					)
+				)
+			)
 		})
 
 	/**

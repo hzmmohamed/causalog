@@ -1,6 +1,6 @@
 import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Option, Result, Layer, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Option, Result, Layer, Schema as S } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
@@ -20,6 +20,7 @@ import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { QuarantineStore } from "../../../causalog/src/SyncPorts.js"
+import { StorageBusy, StorageRejected, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 
 // ============================================================================
 // Layer Factories
@@ -223,6 +224,86 @@ describe("EventSyncRpcs — a version 9 device (left the window at version 10)",
 			}).pipe(Effect.scoped)
 		)
 	})
+})
+
+// ============================================================================
+// A hub whose store fails: the wire carries what the device can do about it
+// ============================================================================
+
+/**
+ * A hub over RPC whose store's reads fail with `failure`, and a device client
+ * speaking this code's version.
+ */
+const makeFailingStoreRpcLayer = (failure: unknown) => {
+	const failingReads = Layer.effect(
+		EventStore,
+		Effect.map(EventStore, (store) => ({
+			...store,
+			getById: (() => Effect.fail(failure as never)) as never,
+			query: (() => Effect.fail(failure as never)) as never,
+		}))
+	)
+	return EventSyncHandlers.pipe(
+		Layer.provideMerge(
+			Layer.fresh(SyncServerLive).pipe(
+				Layer.provide(failingReads),
+				Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+			)
+		),
+		Layer.provideMerge(TestAuth),
+		Layer.provideMerge(TestAuthClient),
+		Layer.provideMerge(SyncProtocolClient)
+	)
+}
+
+/** A validly shaped content address that was never appended. */
+const neverAppended = toWireEventId(
+	hashEvent({
+		tag: "MemberRegistered",
+		payload: { name: "Nobody" },
+		occurredAt: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
+		backlinks: {},
+	})
+)
+
+describe("EventSyncRpcs — a hub whose store fails", () => {
+	for (const failure of [
+		new StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" }),
+		new StorageBusy({ message: "deadlock detected", code: "40P01" }),
+	]) {
+		it.effect(`answers FetchEvent and FetchByFilter with ${failure._tag}, without the store's message`, () =>
+			Effect.gen(function* () {
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				const fetched = yield* client.FetchEvent({ eventId: neverAppended }).pipe(Effect.flip)
+				expect(fetched._tag).toBe(failure._tag)
+				expect(fetched.message).not.toBe(failure.message)
+				const paged = yield* client
+					.FetchByFilter({
+						filters: [{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }],
+						limit: 10,
+					})
+					.pipe(Effect.flip)
+				expect(paged._tag).toBe(failure._tag)
+			}).pipe(Effect.scoped, Effect.provide(makeFailingStoreRpcLayer(failure)))
+		)
+	}
+
+	it.effect("answers a statement its store rejected as a defect, with none of the statement's text", () =>
+		Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(EventSyncRpcs)
+			const exit = yield* Effect.exit(client.FetchEvent({ eventId: neverAppended }))
+			expect(Exit.isFailure(exit)).toBe(true)
+			if (Exit.isFailure(exit)) {
+				expect(Cause.hasFails(exit.cause)).toBe(false)
+				expect(Cause.pretty(exit.cause)).not.toContain("relation")
+			}
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				makeFailingStoreRpcLayer(new StorageRejected({ message: 'relation "events" does not exist' }))
+			)
+		)
+	)
 })
 
 // ============================================================================

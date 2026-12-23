@@ -363,9 +363,8 @@ export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 
 /**
  * Version 1's `IsProcessed` request: was this chain acknowledged? Version 1 has
- * left the window; the RPC stays declared while version 5 is in it (its
- * recorded traffic calls it), and devices are told it ended at version 1
- * (`ProtocolTooNew { maximum: 1 }`).
+ * left the window; the RPC stays declared, and devices are told it ended at
+ * version 1 (`ProtocolTooNew { maximum: 1 }`).
  */
 export const IsProcessedRequestSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
