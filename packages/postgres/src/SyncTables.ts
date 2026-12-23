@@ -2,6 +2,7 @@
  * The Postgres store's sync ports: replicated inserts, the sync-status side
  * table (`trackPending`), pending chains, sync progress and event deletion.
  */
+import { storageFailureOf } from "causalog/store/authoring"
 import {
 	backlinkIdsOf,
 	buildPendingChains,
@@ -25,7 +26,7 @@ import type {
 	ReplicatedInsertOptions,
 	SyncOutcome,
 } from "causalog/sync-ports"
-import { PersistedStorageError } from "causalog"
+import { type StorageFailure } from "causalog"
 import type { EventDeletionRefused, SealedEventRegistry } from "causalog/store"
 import type { PendingChainsOptions } from "causalog/store/authoring"
 import { Cache, DateTime, Effect, Result, Option } from "effect"
@@ -76,7 +77,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	const insertReplicatedEvents = (
 		events: ReadonlyArray<FetchEventResponse>,
 		options?: ReplicatedInsertOptions
-	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+	): Effect.Effect<void, StorageFailure | ReplicatedEventRefused> =>
 		events.length === 0
 			? Effect.void
 			: Effect.gen(function* () {
@@ -85,10 +86,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 					yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`causalog.append:${table}`}))`.withoutTransform.pipe(
 						Effect.mapError(
 							(e) =>
-								new PersistedStorageError({
-									message: describeSqlError(e),
-									cause: e,
-								})
+								storageFailureOf(e, describeSqlError(e))
 						)
 					)
 
@@ -112,10 +110,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 								`.pipe(
 									Effect.mapError(
 										(e) =>
-											new PersistedStorageError({
-												message: describeSqlError(e),
-												cause: e,
-											})
+											storageFailureOf(e, describeSqlError(e))
 									)
 								)
 
@@ -160,7 +155,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						ON CONFLICT (id) DO NOTHING
 						RETURNING id, tag
 					`.withoutTransform.pipe(
-						Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+						Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 					)
 					// Authored here, in its sync state, when an import says so (BK01): its sidecar row, as
 					// `append` and `recordSyncOutcome` write it (pending: no verdict; refused, quarantined:
@@ -191,16 +186,13 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 							INSERT INTO ${sql(syncStatusTable)} ${sql.insert(queued as unknown as Arr.NonEmptyReadonlyArray<Record<string, unknown>>)}
 							ON CONFLICT (event_id) DO NOTHING
 						`.withoutTransform.pipe(
-							Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+							Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 						)
 				}).pipe(
 					sql.withTransaction,
 					Effect.catchTag("SqlError", (e) =>
 						Effect.fail(
-							new PersistedStorageError({
-								message: describeSqlError(e),
-								cause: e,
-							})
+							storageFailureOf(e, describeSqlError(e))
 						)
 					),
 					Effect.tap(() => {
@@ -221,7 +213,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	 * BK01): pending, refused, quarantined, or uploaded with the hub's flag. An uploaded event without a flag
 	 * has no row, so it is absent. Nothing without `trackPending`.
 	 */
-	const authoredStates = (): Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, PersistedStorageError> =>
+	const authoredStates = (): Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, StorageFailure> =>
 		trackPending
 			? sql<{ event_id: string; verdict: string | null; reason: string | null }>`
 					SELECT event_id, verdict, reason FROM ${sql(syncStatusTable)}
@@ -241,14 +233,14 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 								])
 							)
 					),
-					Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+					Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 				)
 			: Effect.succeed(new Map())
 
 	/** {@link insertReplicatedEvents} with one event. */
 	const insertReplicatedEvent = (
 		event: FetchEventResponse
-	): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+	): Effect.Effect<void, StorageFailure | ReplicatedEventRefused> =>
 		insertReplicatedEvents([event]).pipe(
 			Effect.withSpan("postgres_eventstore.insert_replicated_event", {
 				attributes: { "event.id": event.id },
@@ -279,7 +271,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	const recordSyncOutcome = (
 		eventIds: ReadonlyArray<string>,
 		outcome: SyncOutcome
-	): Effect.Effect<void, PersistedStorageError> => {
+	): Effect.Effect<void, StorageFailure> => {
 		const ids = Arr.dedupe(eventIds).filter(() => trackPending)
 		return Effect.gen(function* () {
 			if (ids.length > 0) {
@@ -317,7 +309,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 			}
 		}).pipe(
 			sql.withTransaction,
-			Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })),
+			Effect.mapError((e) => storageFailureOf(e, describeSqlError(e))),
 			Effect.withSpan("postgres_eventstore.record_sync_outcome", {
 				attributes: { "event.count": eventIds.length, "sync.outcome": outcome._tag },
 			})
@@ -325,14 +317,14 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	}
 
 	/** The last hub token recorded (`SyncStatus.hubToken`). */
-	const hubToken = (): Effect.Effect<Option.Option<HubCommitToken>, PersistedStorageError> =>
+	const hubToken = (): Effect.Effect<Option.Option<HubCommitToken>, StorageFailure> =>
 		sql<{ value: string }>`SELECT value FROM ${sql(schemaMetaTable)} WHERE key = ${HUB_TOKEN_KEY}`.withoutTransform.pipe(
 			Effect.map((rows) =>
 				Option.map(Arr.head(rows), (row) =>
 					Schema.decodeUnknownSync(HubCommitTokenSchema)(JSON.parse(row.value))
 				)
 			),
-			Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+			Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 		)
 
 	/**
@@ -343,7 +335,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	const getPendingChains = (
 		origin: string,
 		options?: PendingChainsOptions
-	): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
+	): Effect.Effect<ReadonlyArray<EventChain>, StorageFailure> =>
 		!trackPending
 				? Effect.succeed([])
 				: Effect.gen(function* () {
@@ -353,7 +345,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 						JOIN ${sql(syncStatusTable)} s ON s.event_id = e.id
 						WHERE s.verdict IS NULL
 						ORDER BY e.sequence_number ASC
-					`.pipe(Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })))
+					`.pipe(Effect.mapError((e) => storageFailureOf(e, describeSqlError(e))))
 
 					// EntrySql already decodes id/backlinks/flat_ids as branded EventIds.
 					const entries = rows
@@ -372,7 +364,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 									  AND ${compileFilter(filter)}
 								`.pipe(
 									Effect.map((matched) => new Set(matched.map((row) => String(row.id)))),
-									Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+									Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 								)
 					const selected =
 						seeds === undefined
@@ -423,7 +415,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	 */
 	const deleteEvents = (
 		eventIds: ReadonlyArray<string>
-	): Effect.Effect<number, EventDeletionRefused | PersistedStorageError> => {
+	): Effect.Effect<number, EventDeletionRefused | StorageFailure> => {
 		const ids = Arr.dedupe(eventIds)
 		if (ids.length === 0) return Effect.succeed(0)
 		const quoted = quoteIdentifier(table)
@@ -486,7 +478,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 		}).pipe(
 			sql.withTransaction,
 			Effect.catchTag("SqlError", (e) =>
-				Effect.fail(new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+				Effect.fail(storageFailureOf(e, describeSqlError(e)))
 			),
 			Effect.tap(() =>
 				Effect.forEach(
@@ -511,7 +503,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 								FROM ${sql(table)} WHERE id = ${id} LIMIT 1
 							`.withoutTransform.pipe(
 						Effect.mapError(
-							(e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })
+							(e) => storageFailureOf(e, describeSqlError(e))
 						),
 						Effect.map((rows) =>
 							Option.map(Arr.head(rows), (row): FetchEventResponse => {
@@ -618,7 +610,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 								}
 				)
 			}),
-			Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+			Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 		)
 
 	return {

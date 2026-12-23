@@ -41,7 +41,7 @@ const store = Sqlite.layer(stressRegistry).pipe(
 	Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" }))
 )
 
-it.effect.fails("#366: a SQLite store keeps the driver's error as the cause", () =>
+it.effect("#366: a SQLite store keeps the driver's error as the cause", () =>
 	Effect.gen(function* () {
 		const events = yield* EventStore
 		const queue = yield* SyncQueue

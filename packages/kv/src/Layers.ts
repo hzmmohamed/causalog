@@ -1,5 +1,5 @@
 /** The key-value store's layer, as `@causalog/kv` exports it (`Kv.layer`). */
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure, StoredRowUndecodable } from "causalog"
 import type { SealedEventRegistry, Store, StoreLayoutTooNew } from "causalog/store"
 import { allSyncPorts, storeLayer } from "causalog/internal"
 import { Layer } from "effect"
@@ -9,10 +9,12 @@ import type { KvStoreOptions } from "./Options.js"
 import { make } from "./Store.js"
 
 /**
- * Why the key-value store's layer fails to build: the backing holds a newer layout (`StoreLayoutTooNew`) or
- * cannot be read (`PersistedStorageError`).
+ * Why the key-value store's layer fails to build: the backing holds a newer layout (`StoreLayoutTooNew`), a
+ * record it holds does not decode (`StoredRowUndecodable`, naming its key), or a call to it failed (a
+ * `StorageFailure`: the backing's own `StorageUnreachable` or `StorageBusy`, or `StorageRejected` for anything
+ * else it threw).
  */
-export type LayerError = PersistedStorageError | StoreLayoutTooNew
+export type LayerError = StorageFailure | StoredRowUndecodable | StoreLayoutTooNew
 
 /**
  * The key-value store's layer over `options.store`: a device's store ({@link Store.Device}: `EventStore`, its

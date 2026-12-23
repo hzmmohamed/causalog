@@ -7,11 +7,11 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { Effect } from "effect"
 import { ensureMetaTable, getByIdWithTag, ID_FORMAT_VERSION, queryOf, runMigrations, seqPositionFor } from "causalog/internal"
 import type { StoreInstance } from "causalog/internal"
-import { EventStore } from "causalog"
+import { storageFailureOf } from "causalog/store/authoring"
+import { EventStore, type StorageFailure } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { makeSqliteFilterCompiler } from "./FilterSql.js"
-import type * as SqlError from "effect/sql/SqlError"
 import type { Context } from "effect"
 import type { SqliteStoreOptions } from "./Options.js"
 import { makeConfig } from "./Config.js"
@@ -32,7 +32,7 @@ export const make = <Reg extends SealedEventRegistry>(
 	options?: SqliteStoreOptions
 ): Effect.Effect<
 	StoreInstance,
-	SqlError.SqlError | StoreLayoutTooNew,
+	StorageFailure | StoreLayoutTooNew,
 	SqlClient.SqlClient
 > =>
 	Effect.withSpan("causalog.sqlite.client.make", { root: true })(
@@ -127,5 +127,9 @@ export const make = <Reg extends SealedEventRegistry>(
 				aliasTable,
 				quarantine: makeQuarantine(sql, table),
 			}
-		})
+		}).pipe(
+			// The store's own statements at build (its schema, its migrations, its
+			// instance id) fail with the driver's error: named by its cause here.
+			Effect.catchTag("SqlError", (e) => Effect.fail(storageFailureOf(e, "building the SQLite store failed")))
+		)
 	)

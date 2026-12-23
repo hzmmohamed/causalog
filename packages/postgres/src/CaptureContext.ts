@@ -2,9 +2,10 @@
  * The Postgres store's `captureContext`: every filter read at one sequence
  * number, filters that differ only in their ids read in one statement.
  */
+import { storageFailureOf } from "causalog/store/authoring"
 import { DateTime, Duration, Effect, Option, Stream } from "effect"
 import * as Arr from "effect/Array"
-import { PersistedStorageError } from "causalog"
+import { type StorageFailure } from "causalog"
 import { sequencePosition } from "causalog/store"
 import type { StoredEvent } from "causalog"
 import type { FilterExpr, Position, SealedEventRegistry } from "causalog/store"
@@ -35,7 +36,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 		captureContext<const F extends Record<string, FilterExpr<Reg>>>(
 			filters: F,
 			options?: CaptureOptions<F>
-		): Effect.Effect<ReadContext<Reg, F>, PersistedStorageError, never> {
+		): Effect.Effect<ReadContext<Reg, F>, StorageFailure, never> {
 			return Effect.gen({ self: this }, function* () {
 				const startTime = yield* DateTime.now
 				const filterKeys = Object.keys(filters)
@@ -109,7 +110,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 					rows: ReadonlyArray<unknown>
 				): Effect.Effect<
 					ReadonlyArray<StoredEvent<Reg, keyof Reg["events"] & string>>,
-					PersistedStorageError
+					StorageFailure
 				> =>
 					Effect.forEach(rows, (row) =>
 						decodeEntry(row).pipe(
@@ -130,7 +131,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 					).pipe(Effect.map(Arr.getSomes))
 
 				const streamEntries: Array<
-					readonly [string, Stream.Stream<unknown, PersistedStorageError>]
+					readonly [string, Stream.Stream<unknown, StorageFailure>]
 				> = []
 				for (const members of groups.values()) {
 					if (members.length === 1) {
@@ -215,11 +216,8 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 						}),
 					])
 				),
-				Effect.mapError((e: unknown) =>
-					e instanceof PersistedStorageError
-						? e
-						: new PersistedStorageError({ message: `captureContext failed: ${String(e)}`, cause: e })
-				)
+				// A storage failure passes through as it is; anything else is classified by its cause.
+				Effect.mapError((e: unknown) => storageFailureOf(e, `captureContext failed: ${String(e)}`))
 			)
 		},
 	}

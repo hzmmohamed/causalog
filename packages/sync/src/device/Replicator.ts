@@ -39,6 +39,7 @@ import { StreamStateStore } from "./StreamState.js"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
 import type { HubService, StreamSeed } from "causalog/sync-ports"
+import type { StorageFailure } from "causalog"
 
 // ============================================================================
 // Errors
@@ -89,15 +90,6 @@ export class ReplicationDenied extends S.TaggedError<ReplicationDenied>()("Repli
 	phase: S.Literals(["resolve", "probe", "fetch"]),
 }) {}
 
-/** The local store rejected a write. */
-export class ReplicationStorageError extends S.TaggedError<ReplicationStorageError>()(
-	"ReplicationStorageError",
-	{
-		streamKey: S.String,
-		message: S.String,
-	}
-) {}
-
 /**
  * The selection cannot be executed on this substrate.
  *
@@ -118,7 +110,7 @@ export type ReplicationError =
 	| ReplicationUnavailable
 	| ReplicationDenied
 	| ReplicationIntegrityError
-	| ReplicationStorageError
+	| StorageFailure
 	| ReplicationUnsupported
 
 // ============================================================================
@@ -243,7 +235,7 @@ export const makeReplicator = Effect.gen(function* () {
 	 *
 	 * This used to type the port's failure as `never`. A transport failure then
 	 * surfaced as whatever `replicateFromRemote` made of it: its remote-error
-	 * wrapper turns fetch failures into `PersistedStorageError`, so a network
+	 * wrapper turns fetch failures into a storage failure, so a network
 	 * drop between the lookup and the fetch read as a local STORAGE fault — a
 	 * defect, not "the server went away", and never retried.
 	 *
@@ -312,13 +304,6 @@ export const makeReplicator = Effect.gen(function* () {
 							streamKey,
 							eventId,
 							message: e.message,
-						})
-					),
-				PersistedStorageError: (e) =>
-					Effect.fail(
-						new ReplicationStorageError({
-							streamKey,
-							message: e.message ?? String(e),
 						})
 					),
 			})

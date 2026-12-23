@@ -13,7 +13,7 @@ import { Memory } from "causalog/memory"
 import { Ai, Api } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import { Actor, EventStore, Model, PersistedStorageError, Registry } from "causalog"
+import { Actor, EventStore, Model, Registry, StorageUnreachable } from "causalog"
 
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
 	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
@@ -339,7 +339,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 						Effect.flatMap(store.append(chain, options), (appended) => {
 							if (failed) return Effect.succeed(appended)
 							failed = true
-							return Effect.fail(new PersistedStorageError({ message: "the acknowledgement was lost" }))
+							return Effect.fail(new StorageUnreachable({ message: "the acknowledgement was lost" }))
 						}),
 				})
 			})
@@ -353,7 +353,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 			const { proposal } = (yield* client.callTool({ name: "TakeNote", arguments: { text: "milk" } }))
 				.structuredContent as Proposed
 			const failed = yield* Effect.flip(Ai.confirm(NotesApi, proposal.id))
-			expect(failed).toMatchObject({ _tag: "PersistedStorageError" })
+			expect(failed).toMatchObject({ _tag: "StorageUnreachable" })
 			expect(yield* stored).toBe(1)
 			// Used up: the append may have committed (it did), so no second confirm runs it.
 			expect(yield* Effect.flip(Ai.confirm(NotesApi, proposal.id))).toMatchObject({ _tag: "ProposalNotFound" })
@@ -373,7 +373,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 					captureContext: ((filters: Parameters<typeof store.captureContext>[0], options?: Parameters<typeof store.captureContext>[1]) => {
 						if (failed) return store.captureContext(filters, options)
 						failed = true
-						return Effect.fail(new PersistedStorageError({ message: "the store is out of reach" }))
+						return Effect.fail(new StorageUnreachable({ message: "the store is out of reach" }))
 					}) as typeof store.captureContext,
 				})
 			})
@@ -385,7 +385,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				const { ids } = added.structuredContent as { ids: { book: string; member: string } }
 				const { proposal } = (yield* client.callTool({ name: "LoanBook", arguments: ids })).structuredContent as Proposed
 				const failed = yield* Effect.flip(Ai.confirm(LibraryApi, proposal.id).pipe(Effect.provide(readFailsOnce)))
-				expect(failed).toMatchObject({ _tag: "PersistedStorageError" })
+				expect(failed).toMatchObject({ _tag: "StorageUnreachable" })
 				expect(yield* count("BookLoaned")).toBe(0)
 				// Nothing was appended, so it is kept: confirmed again, it appends.
 				yield* Ai.confirm(LibraryApi, proposal.id)

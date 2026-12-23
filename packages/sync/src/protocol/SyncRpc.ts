@@ -6,7 +6,8 @@
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Schema } from "effect"
 
-import { PersistedStorageError } from "causalog"
+import { StorageBusy, StorageUnreachable } from "causalog"
+import { PositionFromAnotherInstance } from "causalog/store"
 import {
 	AuthorizationError,
 	EventNotFoundInRemoteError,
@@ -71,26 +72,25 @@ export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("FetchEvent", {
 		payload: FetchEventRequestSchema,
 		success: FetchEventResponseSchema,
-		error: Schema.Union([EventNotFoundInRemoteError, PersistedStorageError]),
+		error: Schema.Union([EventNotFoundInRemoteError, StorageUnreachable, StorageBusy]),
 	}),
 
 	Rpc.make("FetchByFilter", {
 		payload: FetchByFilterRequestSchema,
 		success: FetchByFilterResponseSchema,
-		error: PersistedStorageError,
+		error: Schema.Union([StorageUnreachable, StorageBusy, PositionFromAnotherInstance]),
 	}),
 
 	/** Version 4: the hub's history rewrites after the device's alias-map version (`docs/spec/sync-protocol.md` §15). */
 	Rpc.make("FetchAliases", {
 		payload: FetchAliasesRequestSchema,
 		success: FetchAliasesResponseSchema,
-		error: PersistedStorageError,
+		error: Schema.Union([StorageUnreachable, StorageBusy]),
 	}),
 
 	/**
 	 * Version 1 only (`docs/spec/sync-protocol.md` §8): removed in version 2.
-	 * Declared while version 7 is in the window (its recorded traffic calls
-	 * it); devices are told it ended at version 1.
+	 * Still declared, so a device that calls it is told it ended at version 1.
 	 */
 	Rpc.make("IsProcessed", {
 		payload: IsProcessedRequestSchema,

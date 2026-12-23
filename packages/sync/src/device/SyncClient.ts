@@ -24,6 +24,7 @@ import { Cause, Clock, Context, DateTime, Duration, Effect, Fiber, Layer, Option
 import { PushScheduler } from "./PushScheduler.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
 import { Hub, SyncQueue, SyncWatermark } from "causalog/sync-ports"
+import { isStorageFailure } from "causalog/internal"
 import type {
 	ChainBudgets,
 	ChainReply,
@@ -35,7 +36,7 @@ import type {
 	SyncError,
 	SyncOutcome,
 } from "causalog/sync-ports"
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 
 import type { PushBatch } from "./PushScheduler.js"
 
@@ -234,7 +235,7 @@ export type PushCycle =
 const idle: PushCycle = { _tag: "Idle" }
 
 /** A handshake failure's message: the error's own, or its tag. */
-const failureMessage = (error: HubCallError | PersistedStorageError): string =>
+const failureMessage = (error: HubCallError | StorageFailure): string =>
 	"message" in error && typeof error.message === "string" && error.message.length > 0 ? error.message : error._tag
 
 /**
@@ -421,7 +422,7 @@ export const pushOnce = (
  * records watermarks (`SyncWatermark`: memory, key-value, SQLite); else
  * nothing. Returns how many events are pending again (a restore).
  */
-const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, PersistedStorageError> =>
+const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, StorageFailure> =>
 	Effect.flatMap(Effect.serviceOption(SyncWatermark), (store) =>
 		Option.isSome(store) ? store.value.recordWatermark(watermark) : Effect.succeed(0)
 	)
@@ -443,7 +444,7 @@ export interface HandshakeResult {
  */
 export const handshake = (
 	request: HandshakeRequest
-): Effect.Effect<HandshakeResult, HubCallError | PersistedStorageError, Hub> =>
+): Effect.Effect<HandshakeResult, HubCallError | StorageFailure, Hub> =>
 	Effect.gen(function* () {
 		const hub = yield* Hub
 		const response = yield* hub.handshake(request)
@@ -505,7 +506,7 @@ export const drainPending = (
 				return {
 					cycles,
 					acked,
-					stoppedBy: failure._tag === "PersistedStorageError" ? "STORAGE_FAILED" : "UNREACHABLE",
+					stoppedBy: isStorageFailure(failure) ? "STORAGE_FAILED" : "UNREACHABLE",
 					failure: failureMessage(failure),
 				} satisfies DrainResult
 			}
@@ -610,7 +611,7 @@ export const SyncWorkerLive = (
 							if (opened._tag === "Failure") {
 								const failure = opened.failure
 								return yield* failed(
-									failure._tag === "PersistedStorageError" ? "Storage" : "Unreachable",
+									isStorageFailure(failure) ? "Storage" : "Unreachable",
 									failureMessage(failure)
 								)
 							}

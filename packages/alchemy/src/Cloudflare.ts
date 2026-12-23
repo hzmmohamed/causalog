@@ -6,12 +6,13 @@
  * (`docs/architecture/alchemy-integration.md` §3.2).
  */
 import { PgClient } from "@effect/sql-pg"
-import { Context, Effect, Layer, Option, Ref, Scope } from "effect"
+import { Cause, Context, Effect, Layer, Option, Predicate, Ref, Scope } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Ai, Api, Http, httpStatusOf } from "@causalog/api"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
 import type { Position, SealedEventRegistry } from "causalog/store"
+import { storageFailureOf } from "causalog/store/authoring"
 import type { HttpServerError } from "effect/http"
 import { Hyperdrive } from "./internal/alchemy.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
@@ -45,7 +46,10 @@ export interface WorkerPostgresOptions<Reg extends SealedEventRegistry = SealedE
 /** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
 export type WorkerPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
-/** Why {@link postgres}'s Layer fails to build: a database error, the schema not applied yet, or a newer layout. */
+/**
+ * Why {@link postgres}'s Layer fails to build: a storage failure (`StorageUnreachable` when the database cannot be
+ * reached), the schema not applied yet, or a newer layout.
+ */
 export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
 const storeLayerOf = (options: WorkerPostgresOptions) => {
@@ -94,13 +98,41 @@ export const postgres = <Reg extends SealedEventRegistry>(
 			Layer.provide(
 				Layer.unwrap(
 					// The pool opens its connections on first use; Hyperdrive pools the ones to the origin.
-					Effect.map(hyperdrive.connectionString, (url) => PgClient.layer({ url }))
+					// The client's own failure is a storage failure too, named by the driver's error.
+					Effect.map(hyperdrive.connectionString, (url) =>
+						Layer.effectContext(
+							Layer.build(PgClient.layer({ url })).pipe(
+								Effect.mapError((error) => storageFailureOf(error, "connecting to the store"))
+							)
+						)
+					)
 				)
 			)
 		)
 	)
 
 // --- serve ---
+
+/**
+ * The answer to a request whose store could not be built, by its cause: a storage that cannot be reached, or is
+ * busy, answers its tag (503, retryable) with no detail of the store's; anything else (a statement the store
+ * rejected, a schema not applied yet, a defect) answers 500 with no body.
+ */
+const storeBuildResponse = (cause: Cause.Cause<unknown>): HttpServerResponse.HttpServerResponse => {
+	const failure = Cause.squash(cause)
+	const tag = Predicate.hasProperty(failure, "_tag") ? failure._tag : undefined
+	if (tag === "StorageUnreachable")
+		return HttpServerResponse.jsonUnsafe(
+			{ _tag: tag, message: "The store is unreachable." },
+			{ status: httpStatusOf({ _tag: tag }) }
+		)
+	if (tag === "StorageBusy")
+		return HttpServerResponse.jsonUnsafe(
+			{ _tag: tag, message: "The store is busy." },
+			{ status: httpStatusOf({ _tag: tag }) }
+		)
+	return HttpServerResponse.empty({ status: 500 })
+}
 
 /**
  * The response header that carries a command's commit token: the position its append left the store at, as the
@@ -140,8 +172,9 @@ export interface ServeOptions<P = never, R = never, S = never, SE = never, SR = 
 	/** The request context built from each Worker request; none unless given. */
 	readonly context?: WorkerRequestContext<P, R>
 	/**
-	 * The store's Layer ({@link postgres}'s), built per request. If it fails to build, the request answers 503
-	 * (the error catalogue's status for an unavailable store) and the cause is logged. Without it, `fetch` needs
+	 * The store's Layer ({@link postgres}'s), built per request. If it fails to build, the cause is logged and the
+	 * request answers by it: `StorageUnreachable` or `StorageBusy` answer 503 with their tag (retryable); anything
+	 * else answers 500 with no body. Without it, `fetch` needs
 	 * the store's services from the Worker.
 	 */
 	readonly store?: Layer.Layer<S, SE, SR>
@@ -270,10 +303,7 @@ export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = n
 				const services = yield* Effect.exit(Layer.build(store))
 				if (services._tag === "Failure") {
 					yield* Effect.logError("@causalog/alchemy: the store could not be built", services.cause)
-					return HttpServerResponse.jsonUnsafe(
-						{ _tag: "PersistedStorageError", message: "The store is unavailable." },
-						{ status: httpStatusOf({ _tag: "PersistedStorageError" }) }
-					)
+					return storeBuildResponse(services.cause)
 				}
 				request = Effect.provideContext(request, services.value as Context.Context<never>)
 			}

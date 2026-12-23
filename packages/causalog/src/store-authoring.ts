@@ -32,6 +32,9 @@ export { AliasTable } from "./AliasTable.js"
 export type { RewriteRecord, SwapRequest, SwapResult } from "./AliasTable.js"
 export type { DistributedEventIdBrand } from "./GraphNode.js"
 
+// A driver's failure named by its cause, and what a key-value backing threw.
+export { backingFailureOf, storageFailureOf } from "./StorageFailure.js"
+
 // Appending, as a store checks it.
 export { isInputSlot, isNodeRef } from "./DraftEventChain.js"
 export { ensureEmittable } from "./AppendChecks.js"

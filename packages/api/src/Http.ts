@@ -53,7 +53,8 @@ import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, 
 import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
-	PersistedStorageError,
+	StorageUnreachable,
+	StorageBusy,
 	QueryBoundExceeded,
 	RequirementFailed,
 	Unauthenticated,
@@ -102,7 +103,8 @@ const commandErrors = [
 	withCatalogueStatus("InvalidInput", InvalidInput),
 	withCatalogueStatus("ConflictRetryExhausted", ConflictRetryExhausted),
 	withCatalogueStatus("ChainExecutionError", ChainExecutionError),
-	withCatalogueStatus("PersistedStorageError", PersistedStorageError),
+	withCatalogueStatus("StorageUnreachable", StorageUnreachable),
+	withCatalogueStatus("StorageBusy", StorageBusy),
 	withCatalogueStatus("Unauthenticated", Unauthenticated),
 	withCatalogueStatus("AuthenticationUnavailable", AuthenticationUnavailable),
 ] as const
@@ -110,7 +112,8 @@ const commandErrors = [
 /** A watch's failures before its stream starts. */
 const watchErrors = [
 	withCatalogueStatus("InvalidInput", InvalidInput),
-	withCatalogueStatus("PersistedStorageError", PersistedStorageError),
+	withCatalogueStatus("StorageUnreachable", StorageUnreachable),
+	withCatalogueStatus("StorageBusy", StorageBusy),
 	withCatalogueStatus("Unauthenticated", Unauthenticated),
 	withCatalogueStatus("AuthenticationUnavailable", AuthenticationUnavailable),
 ] as const
@@ -120,7 +123,8 @@ const queryErrors = [...watchErrors, withCatalogueStatus("QueryBoundExceeded", Q
 
 /** A watch's failures, as the stream's last event. */
 const watchStreamErrors = S.Union([
-	PersistedStorageError,
+	StorageUnreachable,
+	StorageBusy,
 	PositionAhead,
 	PositionFromAnotherInstance,
 	Unauthenticated,

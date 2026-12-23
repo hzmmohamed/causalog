@@ -50,7 +50,7 @@ import { authoringOf, writeRelationOf } from "causalog/internal"
 
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
-import type { EventIdBrand, Actor as LibraryActor, PersistedStorageError, Registry } from "causalog"
+import type { EventIdBrand, Actor as LibraryActor, StorageFailure, Registry } from "causalog"
 import type { ChainError } from "causalog/sync-ports"
 import type { AdmissionBudget } from "../protocol/SyncProtocol.js"
 import type { DateTime } from "effect"
@@ -68,7 +68,7 @@ export interface ReadableNode {
  * `includes` answers for one held event.
  */
 export interface Standing {
-	readonly includes: (node: ReadableNode) => Effect.Effect<boolean, PersistedStorageError>
+	readonly includes: (node: ReadableNode) => Effect.Effect<boolean, StorageFailure>
 }
 
 /** A {@link Standing} from a predicate over the event. */
@@ -89,10 +89,10 @@ export type Relation<Actor, Anchor extends string = string> = (
 	actor: Actor,
 	anchor: Anchor,
 	asOf: Position
-) => Effect.Effect<boolean, PersistedStorageError>
+) => Effect.Effect<boolean, StorageFailure>
 
 /** What the actor could read as of the position `asOf`. */
-export type StandingOf<Actor> = (actor: Actor, asOf: Position) => Effect.Effect<Standing, PersistedStorageError>
+export type StandingOf<Actor> = (actor: Actor, asOf: Position) => Effect.Effect<Standing, StorageFailure>
 
 // ============================================================================
 // Verdicts (SEC02)
@@ -176,7 +176,7 @@ export interface CheckContext<Actor> {
 export type Check<Actor> = (
 	event: SubmittedEvent,
 	context: CheckContext<Actor>
-) => Effect.Effect<Verdict | undefined, PersistedStorageError>
+) => Effect.Effect<Verdict | undefined, StorageFailure>
 
 /**
  * The verdicts of a chain's events, in order, by `checks` (see the module's
@@ -201,7 +201,7 @@ export const judge = <Actor>(
 	context: CheckContext<Actor>,
 	earlier: ReadonlyMap<string, Verdict> = new Map(),
 	hold?: Check<Actor>
-): Effect.Effect<ReadonlyArray<Verdict>, PersistedStorageError> =>
+): Effect.Effect<ReadonlyArray<Verdict>, StorageFailure> =>
 	Effect.gen(function* () {
 		const byId = new Map<string, Verdict>()
 		const verdicts: Array<Verdict> = []

@@ -14,7 +14,7 @@ import { Effect, Option } from "effect"
 import { decodePosition } from "causalog/internal"
 import { sequencePosition } from "causalog/store"
 
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 import type { Position } from "causalog/store"
 
 /**
@@ -22,7 +22,7 @@ import type { Position } from "causalog/store"
  * instance-less store position, as hub commit tokens are) to a position at or
  * below it. A position past the head is read as the head.
  */
-export type BackupSafe = (head: Position) => Effect.Effect<Position, PersistedStorageError>
+export type BackupSafe = (head: Position) => Effect.Effect<Position, StorageFailure>
 
 /**
  * The head itself: every acknowledged event is in every backup. For a hub

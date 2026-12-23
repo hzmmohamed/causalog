@@ -77,7 +77,7 @@ import type { QueryBoundExceeded } from "./Query.js"
 import { run as runQuery } from "./Queries.js"
 import type { Query } from "./Query.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import { SyncInbox } from "./SyncPorts.js"
 import { makeUuid7 } from "./Uuid7.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
@@ -247,7 +247,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 	original: Context.Context<EventStoreReader>,
 	rewrite: Transform<Reg, Tag>,
 	options: PlanOptions = {}
-): Effect.Effect<RewritePlan, PersistedStorageError | RewriteTransformInvalid> =>
+): Effect.Effect<RewritePlan, StorageFailure | RewriteTransformInvalid> =>
 	Effect.gen(function* () {
 		const store = Context.get(original, EventStoreReader)
 		const registry = store.registry
@@ -343,7 +343,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 export const apply = (
 	rewrite: RewritePlan,
 	target: Context.Context<EventStoreReader | SyncInbox>
-): Effect.Effect<number, PersistedStorageError | ReplicatedEventRefused | RewriteTargetNotEmpty> =>
+): Effect.Effect<number, StorageFailure | ReplicatedEventRefused | RewriteTargetNotEmpty> =>
 	Effect.gen(function* () {
 		const store = Context.get(target, EventStoreReader)
 		const inbox = Context.get(target, SyncInbox)
@@ -382,7 +382,7 @@ export const swap = (
 	store: Context.Context<AliasTable>,
 	rewrite: RewritePlan,
 	options: SwapOptions = {}
-): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+): Effect.Effect<SwapResult, StorageFailure | ReplicatedEventRefused> =>
 	Effect.gen(function* () {
 		const id = options.id ?? (yield* makeUuid7)
 		const appliedAt = options.appliedAt ?? (yield* Clock.currentTimeMillis)
@@ -420,7 +420,7 @@ export const follow = <E>(
 	store: Context.Context<EventStoreReader>,
 	rewrite: ForeignRewrite,
 	fetch: (id: string) => Effect.Effect<FetchEventResponse, E>
-): Effect.Effect<RewritePlan, PersistedStorageError | E> =>
+): Effect.Effect<RewritePlan, StorageFailure | E> =>
 	Effect.gen(function* () {
 		const nodes = yield* readAll(Context.get(store, EventStoreReader))
 		const held = new Set(nodes.map((node) => node.id as string))
@@ -584,7 +584,7 @@ export const verify = (
 	options: VerifyOptions
 ): Effect.Effect<
 	VerifyReport,
-	| PersistedStorageError
+	| StorageFailure
 	| PositionFromAnotherInstance
 	| QueryBoundExceeded
 	| RewriteEventMismatch

@@ -53,7 +53,7 @@ import type { ConfigError } from "effect/Config"
 import { SourceError } from "effect/ConfigProvider"
 import { EventStoreReader } from "../EventStore.js"
 import type { UndecodableEvent } from "../EventStore.js"
-import { PersistedStorageError } from "../StoreErrors.js"
+import { type StorageFailure } from "../StoreErrors.js"
 import type { RangeItem } from "../StoreCapabilities.js"
 import { sequenceOf } from "../Position.js"
 import { toRecord } from "./Freshness.js"
@@ -411,7 +411,7 @@ export class EventFeed extends Context.Service<
 			upTo: number,
 			limit: number,
 			priority?: Priority
-		) => Effect.Effect<FeedTake, PersistedStorageError>
+		) => Effect.Effect<FeedTake, StorageFailure>
 		/**
 		 * A consumer's settings: the runner's override for it (`FeedOptions.settingsFor`)
 		 * over its projector's declared requirement, over the defaults.
@@ -438,7 +438,7 @@ export const make = (
 	options: FeedOptions = {}
 ): Effect.Effect<
 	Context.Service.Shape<typeof EventFeed>,
-	PersistedStorageError,
+	StorageFailure,
 	EventStoreReader | Sequenced | Scope.Scope
 > =>
 	Effect.gen(function* () {
@@ -619,7 +619,7 @@ export const make = (
 			requested: number,
 			limit: number,
 			priority: Priority = 2
-		): Effect.Effect<FeedTake, PersistedStorageError> =>
+		): Effect.Effect<FeedTake, StorageFailure> =>
 			Effect.gen(function* () {
 				const w = yield* Ref.get(windowRef)
 				const upTo = Math.min(requested, w.hi)
@@ -691,7 +691,7 @@ export const make = (
 /** The process's feed, over the `EventStoreReader` in context. */
 export const layer = (
 	options: FeedOptions = {}
-): Layer.Layer<EventFeed, PersistedStorageError, EventStoreReader | Sequenced> =>
+): Layer.Layer<EventFeed, StorageFailure, EventStoreReader | Sequenced> =>
 	Layer.effect(EventFeed, make(options))
 
 /**
@@ -746,7 +746,7 @@ export const config: Config.Config<FeedOptions> = Config.all({
 /** The process's feed, its options read from `Config` ({@link config}): the optional reader beside {@link layer}. */
 export const layerConfig: Layer.Layer<
 	EventFeed,
-	ConfigError | PersistedStorageError,
+	ConfigError | StorageFailure,
 	EventStoreReader | Sequenced
 > = Layer.effect(
 	EventFeed,

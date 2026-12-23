@@ -19,7 +19,7 @@ import { DateTime, Effect } from "effect"
 import { Registry } from "causalog"
 import { DeviceLedger } from "causalog/sync-ports"
 
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 import type { DeviceRecord, DeviceRegistry } from "causalog/sync-ports"
 import type { SealedEventRegistry } from "causalog/store"
 
@@ -108,7 +108,7 @@ export const RECENTLY_SEEN_DAYS = 30
  */
 export const recentRegistries = (
 	options: { readonly since?: DateTime.Utc; readonly days?: number; readonly now?: number } = {}
-): Effect.Effect<ReadonlyArray<SeenRegistry>, PersistedStorageError, DeviceLedger> =>
+): Effect.Effect<ReadonlyArray<SeenRegistry>, StorageFailure, DeviceLedger> =>
 	Effect.gen(function* () {
 		const ledger = yield* DeviceLedger
 		const days = options.days ?? RECENTLY_SEEN_DAYS

@@ -3,7 +3,8 @@
  * side table (layout 9), one row per id a rewrite changed, and one
  * `rewrite:<n>` row per rewrite in the layout record (`<table>_schema_meta`).
  */
-import { PersistedStorageError } from "causalog"
+import { storageFailureOf } from "causalog/store/authoring"
+import { type StorageFailure } from "causalog"
 import {
 	aliasesTableOf,
 	decodeRewriteRecord,
@@ -39,14 +40,14 @@ export const makeAliases = <Reg extends SealedEventRegistry>(
 		readonly schemaMetaTable: string
 		readonly insertReplicatedRows: (
 			events: ReadonlyArray<FetchEventResponse>
-		) => Effect.Effect<ReadonlyArray<NotifyRow>, PersistedStorageError | ReplicatedEventRefused | SqlError.SqlError>
+		) => Effect.Effect<ReadonlyArray<NotifyRow>, StorageFailure | ReplicatedEventRefused | SqlError.SqlError>
 	}
 ): AliasTable["Service"] => {
 	const { sql, table, maxBound } = config
 	const { cache, schemaMetaTable, insertReplicatedRows } = deps
 	const { byIdChunks, publishInserted } = deps.writes
 	const aliases = aliasesTableOf(table)
-	const storageError = (e: unknown) => new PersistedStorageError({ message: String(e), cause: e })
+	const storageError = (e: unknown) => storageFailureOf(e, String(e))
 
 	const records = sql<{ readonly key: string; readonly value: string }>`
 		SELECT key, value FROM ${sql(schemaMetaTable)} WHERE key LIKE ${`${REWRITE_META_PREFIX}%`} ORDER BY key
@@ -66,10 +67,10 @@ export const makeAliases = <Reg extends SealedEventRegistry>(
 	 * aliases and the rewrite's record written. Subscribers hear the new
 	 * events after the commit.
 	 */
-	const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+	const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, StorageFailure | ReplicatedEventRefused> =>
 		Effect.gen(function* (): Effect.fn.Return<
 			{ readonly result: SwapResult; readonly inserted: ReadonlyArray<NotifyRow>; readonly removed: ReadonlyArray<string> },
-			PersistedStorageError | ReplicatedEventRefused | SqlError.SqlError
+			StorageFailure | ReplicatedEventRefused | SqlError.SqlError
 		> {
 			const held = yield* records
 			const recorded = held.find((record) => record.id === rewrite.id)

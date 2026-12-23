@@ -7,7 +7,9 @@ import { PgClient } from "@effect/sql-pg"
 import { Context, Effect, Scope } from "effect"
 import { getByIdWithTag, ID_FORMAT_VERSION, queryOf, seqPositionFor } from "causalog/internal"
 import type { StoreInstance } from "causalog/internal"
-import { EventStore } from "causalog"
+import { storageFailureOf } from "causalog/store/authoring"
+import { describeSqlError } from "./SqlErrors.js"
+import { EventStore, type StorageFailure } from "causalog"
 import { EventStoreSchemaPendingError, StoreLayoutTooNew } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { makePostgresFilterCompiler } from "./FilterSql.js"
@@ -32,7 +34,7 @@ export const make = <Reg extends SealedEventRegistry>(
 	options?: PostgresStoreOptions
 ): Effect.Effect<
 	StoreInstance,
-	SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew,
+	StorageFailure | EventStoreSchemaPendingError | StoreLayoutTooNew,
 	// The scope of the layer that builds the store: its background loops live in it.
 	PgClient.PgClient | Scope.Scope
 > =>
@@ -148,5 +150,9 @@ export const make = <Reg extends SealedEventRegistry>(
 				aliasTable,
 				quarantine: makeQuarantine(sql, table),
 			}
-		})
+		}).pipe(
+			// The store's own statements at build (its schema, its migrations, its
+			// instance id) fail with the driver's error: named by its cause here.
+			Effect.catchTag("SqlError", (e) => Effect.fail(storageFailureOf(e, describeSqlError(e))))
+		)
 	)

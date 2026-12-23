@@ -7,49 +7,20 @@
  */
 import { Array as Arr, Cause, Duration, Effect, Option, pipe, Predicate, Schedule } from "effect"
 
-/**
- * Postgres SQLSTATEs that say "try again": nothing is wrong with the work
- * itself, it lost a race or the connection went away.
- *
- * - 40P01 deadlock_detected, 40001 serialization_failure: the transaction was
- *   chosen as the victim; rerunning it is the documented remedy.
- * - 55P03 lock_not_available: a `lock_timeout` (or NOWAIT) gave up waiting.
- * - 57P01/57P02/57P03: the server is shutting down, crashed or still starting.
- * - 53300 too_many_connections.
- * - Class 08 (connection exception) is matched by prefix, see below.
- */
-const TRANSIENT_SQLSTATES: ReadonlySet<string> = new Set([
-	"40P01",
-	"40001",
-	"55P03",
-	"57P01",
-	"57P02",
-	"57P03",
-	"53300",
-])
+import {
+	BUSY_REASONS,
+	BUSY_SQLSTATES,
+	codeIsUnreachable,
+	UNREACHABLE_MESSAGES,
+	UNREACHABLE_REASONS,
+} from "./StorageFailure.js"
 
-/** Node socket errors: the connection to the database was lost or refused. */
-const TRANSIENT_NODE_CODES: ReadonlySet<string> = new Set([
-	"ECONNRESET",
-	"ECONNREFUSED",
-	"ECONNABORTED",
-	"ETIMEDOUT",
-	"EPIPE",
-	"EHOSTUNREACH",
-	"ENETUNREACH",
-	"EAI_AGAIN",
-])
-
-/**
- * node-postgres reports a dropped or never-established connection as a plain
- * Error without a code; these are its messages (and the pool's).
+/*
+ * What is transient is what the storage classifier calls unreachable or busy
+ * (`StorageFailure.ts`), read along the cause chain, with one exception kept
+ * from before: SQLite's `SQLITE_BUSY` is not waited out here (below, on
+ * `TRANSIENT_REASONS`), though a caller may retry a `StorageBusy`.
  */
-const TRANSIENT_MESSAGES: ReadonlyArray<RegExp> = [
-	/Connection terminated/i,
-	/timeout exceeded when trying to connect/i,
-	/Client has encountered a connection error/i,
-	/Connection ended unexpectedly/i,
-]
 
 const MAX_CAUSE_DEPTH = 8
 
@@ -58,9 +29,9 @@ const MAX_CAUSE_DEPTH = 8
  * again", the first thing read of an error: a lost or retired connection
  * (for example one retired after an unconfirmed cancellation), whatever its
  * message; a deadlock's victim; a serialization failure. The SQLSTATE and
- * message tables above stay for what the classification does not cover (a
- * server shutting down, too many connections) and for a driver's error that
- * reaches here without a `SqlError` around it.
+ * message tables (`StorageFailure.ts`) stay for what the classification does
+ * not cover (a server shutting down, too many connections) and for a driver's
+ * error that reaches here without a `SqlError` around it.
  *
  * `LockTimeoutError` is not here: SQLite's driver gives it to `SQLITE_BUSY`
  * and `SQLITE_LOCKED` too, and a locked SQLite database (a statement of the
@@ -68,11 +39,7 @@ const MAX_CAUSE_DEPTH = 8
  * retry would never end. A Postgres lock timeout is transient by its
  * SQLSTATE (55P03), which the driver's error carries.
  */
-const TRANSIENT_REASONS: ReadonlySet<string> = new Set([
-	"ConnectionError",
-	"DeadlockError",
-	"SerializationError",
-])
+const TRANSIENT_REASONS: ReadonlySet<string> = new Set([...UNREACHABLE_REASONS, ...BUSY_REASONS])
 
 /** The `_tag` of an error's `reason` (a SqlError's classification), if any. */
 const reasonTag = (u: object): Option.Option<string> =>
@@ -86,11 +53,7 @@ const reasonTag = (u: object): Option.Option<string> =>
 const transientReason = (u: object): Option.Option<string> =>
 	Option.filter(reasonTag(u), (tag) => TRANSIENT_REASONS.has(tag))
 
-const codeIsTransient = (code: string): boolean =>
-	TRANSIENT_SQLSTATES.has(code) ||
-	TRANSIENT_NODE_CODES.has(code) ||
-	// Class 08: connection_exception and its subclasses (08000, 08003, 08006, …)
-	(code.length === 5 && code.startsWith("08"))
+const codeIsTransient = (code: string): boolean => codeIsUnreachable(code) || BUSY_SQLSTATES.has(code)
 
 const ownIsTransient = (u: object): boolean =>
 	pipe(
@@ -102,12 +65,12 @@ const ownIsTransient = (u: object): boolean =>
 	pipe(
 		Option.fromNullishOr((u as { message?: unknown }).message),
 		Option.filter(Predicate.isString),
-		Option.exists((message) => TRANSIENT_MESSAGES.some((re) => re.test(message)))
+		Option.exists((message) => UNREACHABLE_MESSAGES.some((re) => re.test(message)))
 	)
 
 /**
  * Whether an error (a SqlError, a driver error, or anything wrapping one
- * through `cause` chains, such as a PersistedStorageError) is transient: a
+ * through `cause` chains, such as a `StorageBusy`) is transient: a
  * deadlock, serialization failure, lock timeout or lost connection. Running
  * the same work again later is expected to succeed.
  */

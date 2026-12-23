@@ -1,12 +1,12 @@
 {
-	"protocolVersion": 9,
+	"protocolVersion": 10,
 	"description": "Handshake at the current version, one below the window and one above it",
 	"exchanges": [
 		{
 			"rpc": "Handshake",
 			"headers": {},
 			"request": {
-				"protocolVersion": 9,
+				"protocolVersion": 10,
 				"registry": {
 					"fingerprint": "bciqat7qasqpzijvl64bpaex7v75ehthdcia7ufkvqzdcfmyn3mqicaq",
 					"revisions": {
@@ -22,8 +22,8 @@
 			"response": {
 				"_tag": "Success",
 				"value": {
-					"protocolVersion": 9,
-					"minimumVersion": 8,
+					"protocolVersion": 10,
+					"minimumVersion": 10,
 					"hubInstance": "recorded-hub",
 					"serverTime": "1970-01-01T00:00:00.000Z",
 					"aliasVersion": 0,
@@ -39,7 +39,7 @@
 			"rpc": "Handshake",
 			"headers": {},
 			"request": {
-				"protocolVersion": 7,
+				"protocolVersion": 9,
 				"registry": {
 					"fingerprint": "bciqat7qasqpzijvl64bpaex7v75ehthdcia7ufkvqzdcfmyn3mqicaq",
 					"revisions": {
@@ -58,7 +58,7 @@
 						"_tag": "Fail",
 						"error": {
 							"_tag": "ProtocolTooOld",
-							"minimum": 8
+							"minimum": 10
 						}
 					}
 				]
@@ -68,7 +68,7 @@
 			"rpc": "Handshake",
 			"headers": {},
 			"request": {
-				"protocolVersion": 10,
+				"protocolVersion": 11,
 				"registry": {
 					"fingerprint": "bciqat7qasqpzijvl64bpaex7v75ehthdcia7ufkvqzdcfmyn3mqicaq",
 					"revisions": {
@@ -87,7 +87,7 @@
 						"_tag": "Fail",
 						"error": {
 							"_tag": "ProtocolTooNew",
-							"maximum": 9
+							"maximum": 10
 						}
 					}
 				]

@@ -27,7 +27,7 @@ import { Kv, ListenableKeyValueStore, streamStateBacking } from "../../../kv/src
 import * as Device from "../device.js"
 import { Admission, BackupSafe, Quarantine, Receive, Sync as HubSync } from "../hub.js"
 import { HubUnreachable, SyncAuthDenied, SyncInbox, SyncQueue, SyncRpc, SyncRpcMiddleware } from "../index.js"
-import { PersistedStorageError } from "../../../causalog/src/StoreErrors.js"
+import { StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 
 /** The guide's registry. */
 const registry = Registry.define({
@@ -518,7 +518,7 @@ const brokenQueue = Layer.effect(
 	SyncQueue,
 	Effect.map(SyncQueue, (queue) => ({
 		...queue,
-		getPendingChains: () => Effect.fail(new PersistedStorageError({ message: "disk I/O error" })),
+		getPendingChains: () => Effect.fail(new StorageUnreachable({ message: "disk I/O error" })),
 	}))
 )
 
@@ -527,7 +527,7 @@ const brokenInbox = Layer.effect(
 	SyncInbox,
 	Effect.map(SyncInbox, (inbox) => ({
 		...inbox,
-		replicateFromRemote: () => Effect.fail(new PersistedStorageError({ message: "disk full" })),
+		replicateFromRemote: () => Effect.fail(new StorageUnreachable({ message: "disk full" })),
 	}))
 )
 

@@ -25,7 +25,8 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { LineageEventFilter } from "./LineageEventFilter.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { PositionFromAnotherInstance } from "./Position.js"
+import type { StorageFailure } from "./StoreErrors.js"
 
 // ============================================================================
 // Sync errors
@@ -49,25 +50,11 @@ export class ChainValidationError extends /*#__PURE__*/ S.TaggedError<ChainValid
 ) {}
 
 /**
- * External backlink references a non-existent event in the target store.
- *
- * This error indicates that one of the chain's root events has a backlink
- * pointing to an event that doesn't exist in the server's event store.
- * The client should ensure the dependency is synced first.
- */
-export class MissingParentError extends /*#__PURE__*/ S.TaggedError<MissingParentError>()("MissingParentError", {
-	chainId: S.String.check(S.isUUID()),
-	eventId: EventIdSchema,
-	backlinkKey: S.String,
-	missingParentId: EventIdSchema,
-}) {}
-
-/**
  * A backlink names an event that exists, but of the wrong tag.
  *
- * Distinct from {@link MissingParentError}: that is "no such event here
- * yet"; this is "the event is here, and it is not the kind of event this
- * backlink key may point at." Unchecked, such an event reaches every
+ * Distinct from {@link ParentUnavailable}: that is "no such event here
+ * for this author"; this is "the event is here, and it is not the kind of
+ * event this backlink key may point at." Unchecked, such an event reaches every
  * projector that follows the backlink and fails it on every run
  * (docs/history/incidents.md). Final, like
  * `ChainValidationError`: the event is malformed, not merely early.
@@ -162,7 +149,7 @@ export class AuthoringClassRefused extends /*#__PURE__*/ S.TaggedError<Authoring
  * device's last acknowledged sync. The two are answered alike, so admission
  * is no existence oracle; on the hub the first is not stored and the second
  * is quarantined. Final: the device marks the event refused and stops
- * offering it. A device before version 7 gets it as {@link MissingParentError}.
+ * offering it.
  */
 export class ParentUnavailable extends /*#__PURE__*/ S.TaggedError<ParentUnavailable>()("ParentUnavailable", {
 	chainId: S.String.check(S.isUUID()),
@@ -214,7 +201,6 @@ export class ChainTooLargeError extends /*#__PURE__*/ S.TaggedError<ChainTooLarg
  */
 export type SyncError =
 	| ChainValidationError
-	| MissingParentError
 	| BacklinkTagMismatchError
 	| PendingDependencyError
 	| SyncPersistenceError
@@ -440,7 +426,6 @@ export const hubSequenceOf = (position: Position): number | undefined => {
  */
 export const ChainErrorSchema = /*#__PURE__*/ S.Union([
 	ChainValidationError,
-	MissingParentError,
 	BacklinkTagMismatchError,
 	PendingDependencyError,
 	SyncPersistenceError,
@@ -628,7 +613,7 @@ export interface HubService {
 	/** Reads one event (`FetchEvent`), as the hub stored it. */
 	readonly fetchEvent: (
 		eventId: string
-	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError | HubCallError>
+	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | StorageFailure | HubCallError>
 
 	/**
 	 * Reads a page of the events matching any of `seeds` (`FetchByFilter`),
@@ -638,13 +623,13 @@ export interface HubService {
 		seeds: ReadonlyArray<StreamSeed>,
 		limit: number,
 		cursor?: string
-	) => Effect.Effect<FetchByFilterResult, PersistedStorageError | HubCallError>
+	) => Effect.Effect<FetchByFilterResult, StorageFailure | PositionFromAnotherInstance | HubCallError>
 
 	/**
 	 * The hub's history rewrites after the first `after` (`FetchAliases`,
 	 * version 4), oldest first, each with its aliases.
 	 */
-	readonly fetchAliases: (after: number) => Effect.Effect<FetchAliasesResponse, PersistedStorageError | HubCallError>
+	readonly fetchAliases: (after: number) => Effect.Effect<FetchAliasesResponse, StorageFailure | HubCallError>
 }
 
 /**
@@ -668,7 +653,7 @@ export class Hub extends /*#__PURE__*/ Context.Service<Hub, HubService>()("@caus
  * An event this device has stopped trying to send, and why.
  *
  * Parking **propagates but does not spread**. If `P` is parked and `C` is an
- * unsynced descendant, submitting `C` earns a `MissingParentError` forever, so
+ * unsynced descendant, submitting `C` earns a `ParentUnavailable` forever, so
  * discovery must skip it — but `C` is not parked: it is not at fault, it has
  * its own attempt count of zero, and it unblocks the instant `P` resolves.
  * Recording the block on `C` would make an unrelated server hiccup look like a
@@ -877,7 +862,7 @@ export class SyncQueue extends /*#__PURE__*/ Context.Service<
 		readonly getPendingChains: (
 			origin: string,
 			options?: PendingChainsOptions
-		) => Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError>
+		) => Effect.Effect<ReadonlyArray<EventChain>, StorageFailure>
 
 		/**
 		 * Records the outcome of sending these events ({@link SyncOutcome}),
@@ -891,7 +876,7 @@ export class SyncQueue extends /*#__PURE__*/ Context.Service<
 		readonly recordSyncOutcome: (
 			eventIds: ReadonlyArray<string>,
 			outcome: SyncOutcome
-		) => Effect.Effect<void, PersistedStorageError>
+		) => Effect.Effect<void, StorageFailure>
 
 		/**
 		 * The sync state of every event authored here that the store keeps one
@@ -901,7 +886,7 @@ export class SyncQueue extends /*#__PURE__*/ Context.Service<
 		 * the hub flagged it). Without it, an export knows only the pending
 		 * events (`getPendingChains`).
 		 */
-		readonly authoredStates?: () => Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, PersistedStorageError>
+		readonly authoredStates?: () => Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, StorageFailure>
 	}
 >()("SyncQueue") {}
 
@@ -937,7 +922,7 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 		 */
 		readonly replicateFromRemote: (
 			eventId: string
-		) => Effect.Effect<ReplicationResult, PersistedStorageError | ReplicatedEventRefused, Hub>
+		) => Effect.Effect<ReplicationResult, StorageFailure | ReplicatedEventRefused, Hub>
 
 		/**
 		 * Stores an event received from a remote, which is untrusted. Fails,
@@ -956,7 +941,7 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 		 */
 		readonly insertReplicatedEvent: (
 			event: FetchEventResponse
-		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
+		) => Effect.Effect<void, StorageFailure | ReplicatedEventRefused>
 
 		/**
 		 * Stores a chain of events received from a remote, in one transaction:
@@ -984,7 +969,7 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 		readonly insertReplicatedEvents: (
 			events: ReadonlyArray<FetchEventResponse>,
 			options?: ReplicatedInsertOptions
-		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
+		) => Effect.Effect<void, StorageFailure | ReplicatedEventRefused>
 	}
 >()("SyncInbox") {}
 
@@ -1015,10 +1000,10 @@ export class SyncWatermark extends /*#__PURE__*/ Context.Service<
 		 *
 		 * Returns how many events are pending again (0 but on a restore).
 		 */
-		readonly recordWatermark: (watermark: HubWatermark) => Effect.Effect<number, PersistedStorageError>
+		readonly recordWatermark: (watermark: HubWatermark) => Effect.Effect<number, StorageFailure>
 
 		/** The watermark last recorded, or none before the first. */
-		readonly watermark: () => Effect.Effect<Option.Option<HubWatermark>, PersistedStorageError>
+		readonly watermark: () => Effect.Effect<Option.Option<HubWatermark>, StorageFailure>
 	}
 >()("SyncWatermark") {}
 
@@ -1030,14 +1015,14 @@ export class SyncStatus extends /*#__PURE__*/ Context.Service<
 		 * What the store holds, per event tag, by sync state
 		 * ({@link LocalTagStats}), counted without reading any payload.
 		 */
-		readonly syncProgress: () => Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError>
+		readonly syncProgress: () => Effect.Effect<ReadonlyArray<LocalTagStats>, StorageFailure>
 
 		/**
 		 * The hub commit token last recorded with a `Synced` outcome
 		 * ({@link SyncOutcome}), or none before the first: read the hub
 		 * `{ after: token }` to see everything this device has had admitted.
 		 */
-		readonly hubToken: () => Effect.Effect<Option.Option<HubCommitToken>, PersistedStorageError>
+		readonly hubToken: () => Effect.Effect<Option.Option<HubCommitToken>, StorageFailure>
 	}
 >()("SyncStatus") {}
 
@@ -1090,7 +1075,7 @@ export class DeviceLedger extends /*#__PURE__*/ Context.Service<
 	DeviceLedger,
 	{
 		/** The device's record; none when the hub never recorded anything of it. */
-		readonly device: (origin: string) => Effect.Effect<Option.Option<DeviceRecord>, PersistedStorageError>
+		readonly device: (origin: string) => Effect.Effect<Option.Option<DeviceRecord>, StorageFailure>
 		/**
 		 * Records that the hub acknowledged `position` (numbered `sequence`) to
 		 * the device. Never moves a recorded position backwards: an older one
@@ -1099,13 +1084,13 @@ export class DeviceLedger extends /*#__PURE__*/ Context.Service<
 		readonly acknowledge: (
 			origin: string,
 			acknowledged: { readonly sequence: number; readonly position: Position }
-		) => Effect.Effect<void, PersistedStorageError>
+		) => Effect.Effect<void, StorageFailure>
 		/**
 		 * Keeps the registry the device presented in a handshake (replacing the
 		 * one it presented before); creates the record at position 0 when the
 		 * device has none. Nothing judges a device by it until the hub records it.
 		 */
-		readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, PersistedStorageError>
+		readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, StorageFailure>
 		/**
 		 * Records the device's registry, seen at `seenAt` (epoch milliseconds);
 		 * creates the record at position 0 when the device has none. The hub
@@ -1115,9 +1100,9 @@ export class DeviceLedger extends /*#__PURE__*/ Context.Service<
 			origin: string,
 			registry: DeviceRegistry,
 			seenAt: number
-		) => Effect.Effect<void, PersistedStorageError>
+		) => Effect.Effect<void, StorageFailure>
 		/** Every device whose recorded registry was seen at or after `since` (epoch milliseconds). */
-		readonly seenSince: (since: number) => Effect.Effect<ReadonlyArray<DeviceRecord>, PersistedStorageError>
+		readonly seenSince: (since: number) => Effect.Effect<ReadonlyArray<DeviceRecord>, StorageFailure>
 	}
 >()("DeviceLedger") {}
 
@@ -1148,13 +1133,13 @@ export class QuarantineStore extends /*#__PURE__*/ Context.Service<
 	QuarantineStore,
 	{
 		/** Holds an event back. One already held keeps its first record. */
-		readonly hold: (entry: QuarantinedEvent) => Effect.Effect<void, PersistedStorageError>
+		readonly hold: (entry: QuarantinedEvent) => Effect.Effect<void, StorageFailure>
 		/** The held event of this id; none when it is not held. */
-		readonly get: (eventId: string) => Effect.Effect<Option.Option<QuarantinedEvent>, PersistedStorageError>
+		readonly get: (eventId: string) => Effect.Effect<Option.Option<QuarantinedEvent>, StorageFailure>
 		/** Every held event, oldest received first (then by id). */
-		readonly list: () => Effect.Effect<ReadonlyArray<QuarantinedEvent>, PersistedStorageError>
+		readonly list: () => Effect.Effect<ReadonlyArray<QuarantinedEvent>, StorageFailure>
 		/** Releases the held event of this id; nothing when it is not held. */
-		readonly release: (eventId: string) => Effect.Effect<void, PersistedStorageError>
+		readonly release: (eventId: string) => Effect.Effect<void, StorageFailure>
 	}
 >()("QuarantineStore") {}
 

@@ -4,7 +4,7 @@ import { DateTime, Effect, Option, Schema as S, Stream } from "effect"
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
-import type { EventIdBrand, PersistedStorageError } from "causalog"
+import type { EventIdBrand, StorageFailure } from "causalog"
 import type { Position } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
@@ -65,7 +65,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 			makeLineageEventFilter(positionRegistry, "Entry", { lineage: { Ledger: [ledgerId] } })
 
 		const amounts = (
-			stream: Stream.Stream<{ readonly payload: unknown }, PersistedStorageError>
+			stream: Stream.Stream<{ readonly payload: unknown }, StorageFailure>
 		) =>
 			Stream.runCollect(stream).pipe(
 				Effect.map((all) => Array.from(all).map((e) => (e.payload as { amount: number }).amount))

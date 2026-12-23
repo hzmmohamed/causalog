@@ -81,7 +81,6 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `QuarantinedEventNotFound` | `S.TaggedError` | `src/hub/Quarantine.ts` | `./hub` |
 | `ReplicationDenied` | `S.TaggedError` | `src/device/Replicator.ts` | `./device` |
 | `ReplicationIntegrityError` | `S.TaggedError` | `src/device/Replicator.ts` | `./device` |
-| `ReplicationStorageError` | `S.TaggedError` | `src/device/Replicator.ts` | `./device` |
 | `ReplicationUnavailable` | `S.TaggedError` | `src/device/Replicator.ts` | `./device` |
 | `ReplicationUnsupported` | `S.TaggedError` | `src/device/Replicator.ts` | `./device` |
 | `SelectionNotCarried` | `S.TaggedError` | `src/device/ReplicationStream.ts` | `./device` |

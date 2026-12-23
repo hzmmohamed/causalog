@@ -23,9 +23,10 @@
  *
  * See docs/history/2026-10-09-registry-evolution-migrate-deprecate.md.
  */
+import { storageFailureOf } from "./StorageFailure.js"
 import { Cache, Effect, HashMap, HashSet, Option, SchemaIssue, Predicate, Schema } from "effect"
 
-import { BacklinkMigrationError, PersistedStorageError } from "./StoreErrors.js"
+import { BacklinkMigrationError, type StorageFailure } from "./StoreErrors.js"
 import type { EventNotFoundError } from "./StoreErrors.js"
 import { isOptionalBacklink } from "./EventRegistry.js"
 import type {
@@ -158,12 +159,12 @@ export type MigratedBacklinks = HashMap.HashMap<string, Option.Option<string>>
  * table). Optional — the in-memory cache is always used.
  */
 export interface MigrationMaterialisation {
-	readonly load: (eventId: string) => Effect.Effect<MigratedBacklinks, PersistedStorageError>
+	readonly load: (eventId: string) => Effect.Effect<MigratedBacklinks, StorageFailure>
 	readonly save: (
 		eventId: string,
 		tag: string,
 		migrated: MigratedBacklinks
-	) => Effect.Effect<void, PersistedStorageError>
+	) => Effect.Effect<void, StorageFailure>
 }
 
 export interface BacklinkMigrator {
@@ -174,7 +175,7 @@ export interface BacklinkMigrator {
 	 */
 	readonly apply: <N extends StoredEvent<SealedEventRegistry, string>>(
 		node: N
-	) => Effect.Effect<N, PersistedStorageError>
+	) => Effect.Effect<N, StorageFailure>
 	/**
 	 * The backlinks of events about to be appended as reads will present them:
 	 * as written, plus every added backlink a writer omitted, derived the same
@@ -185,7 +186,7 @@ export interface BacklinkMigrator {
 	 */
 	readonly derivePending: (
 		pending: ReadonlyArray<SourceEvent>
-	) => Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, PersistedStorageError>
+	) => Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, StorageFailure>
 }
 
 /** A stored event, as the migrator needs to read it. */
@@ -210,13 +211,13 @@ export type SourceEvent =
 
 type FetchSource = (
 	id: string
-) => Effect.Effect<SourceEvent, EventNotFoundError | PersistedStorageError>
+) => Effect.Effect<SourceEvent, EventNotFoundError | StorageFailure>
 
 const asRecord = (value: unknown): Readonly<Record<string, string>> =>
 	Predicate.isObject(value) ? (value as Record<string, string>) : {}
 
-const toStorageError = (error: BacklinkMigrationError): PersistedStorageError =>
-	new PersistedStorageError({ message: error.message, cause: error })
+const toStorageError = (error: BacklinkMigrationError): StorageFailure =>
+	storageFailureOf(error, error.message)
 
 /** Events whose migrated keys a migrator keeps in memory, unless told otherwise. */
 export const DEFAULT_MIGRATION_CACHE_CAPACITY = 10_000
@@ -230,7 +231,7 @@ export const makeBacklinkMigrator = (
 		 */
 		readonly fetchRaw: (
 			id: string
-		) => Effect.Effect<RawNode, EventNotFoundError | PersistedStorageError>
+		) => Effect.Effect<RawNode, EventNotFoundError | StorageFailure>
 		readonly materialisation?: MigrationMaterialisation
 		/**
 		 * Events whose migrated keys are kept in memory; the least recently
@@ -486,7 +487,7 @@ export const makeBacklinkMigrator = (
 
 		const resolveStored = resolverFor(options.fetchRaw, HashSet.empty())
 
-		const apply = <N extends RawNode>(node: N): Effect.Effect<N, PersistedStorageError> =>
+		const apply = <N extends RawNode>(node: N): Effect.Effect<N, StorageFailure> =>
 			!lacksMigratedKey(registry, node.tag, asRecord(node.parents))
 				? Effect.succeed(node)
 				: resolveStored(node).pipe(
@@ -502,7 +503,7 @@ export const makeBacklinkMigrator = (
 
 		const derivePending = (
 			pending: ReadonlyArray<SourceEvent>
-		): Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, PersistedStorageError> => {
+		): Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, StorageFailure> => {
 			const byId = HashMap.fromIterable(pending.map((event) => [event.id, event] as const))
 			const resolve = resolverFor(
 				(id) =>

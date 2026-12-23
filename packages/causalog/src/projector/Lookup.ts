@@ -13,7 +13,7 @@ import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 
 import { EventStoreReader } from "../EventStore.js"
-import type { EventNotFoundError, PersistedStorageError } from "../StoreErrors.js"
+import type { EventNotFoundError, StorageFailure } from "../StoreErrors.js"
 import type { SealedEventRegistry } from "../EventRegistry.js"
 import type { StoredEvent } from "../Event.js"
 import type { TableModel } from "./Declaration.js"
@@ -39,12 +39,12 @@ export interface Lookup {
 	/** An event by id (the store's `getById`). */
 	readonly event: (
 		id: string
-	) => Effect.Effect<AnyEvent, EventNotFoundError | PersistedStorageError>
+	) => Effect.Effect<AnyEvent, EventNotFoundError | StorageFailure>
 	/** The first event of `tag` in the ancestor closure of `event`. */
 	readonly ancestor: (
 		event: AnyEvent,
 		tag: string
-	) => Effect.Effect<Option.Option<AnyEvent>, EventNotFoundError | PersistedStorageError>
+	) => Effect.Effect<Option.Option<AnyEvent>, EventNotFoundError | StorageFailure>
 }
 
 // ============================================================================
@@ -59,7 +59,7 @@ interface GetRow extends Request.Request<Option.Option<Row>, SqlError.SqlError |
 
 const GetRow = Request.tagged<GetRow>("GetRow")
 
-interface GetEvent extends Request.Request<AnyEvent, EventNotFoundError | PersistedStorageError> {
+interface GetEvent extends Request.Request<AnyEvent, EventNotFoundError | StorageFailure> {
 	readonly _tag: "GetEvent"
 	readonly id: string
 }

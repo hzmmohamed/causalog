@@ -44,7 +44,7 @@ import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 import type { ChainBudgets, EventChain } from "causalog/sync-ports"
 import type { FilterExpr, SealedEventRegistry } from "causalog/store"
 import type { ChainBounds, PendingChainsOptions } from "causalog/store/authoring"
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 
 // ============================================================================
 // Windows
@@ -186,7 +186,7 @@ export interface PushSchedulerService {
 		 * DR-22's defaults (`ADMISSION_BUDGETS`) when the device learned none.
 		 */
 		chainBudgets?: ChainBudgets
-	) => Effect.Effect<Option.Option<PushBatch>, PersistedStorageError>
+	) => Effect.Effect<Option.Option<PushBatch>, StorageFailure>
 
 	/**
 	 * The pending chains a filter selects (every pending chain without one):
@@ -195,7 +195,7 @@ export interface PushSchedulerService {
 	 */
 	readonly pendingChains: (
 		filter?: FilterExpr<SealedEventRegistry, string>
-	) => Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError>
+	) => Effect.Effect<ReadonlyArray<EventChain>, StorageFailure>
 }
 
 export class PushScheduler extends Context.Service<PushScheduler, PushSchedulerService>()(

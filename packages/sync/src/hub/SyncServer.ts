@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { EventStore, Filter, InvalidBacklinkTag, PersistedStorageError } from "causalog"
+import { EventStore, Filter, InvalidBacklinkTag, StorageBusy, StorageRejected, StorageUnreachable, type StorageFailure } from "causalog"
 import type { Actor } from "causalog"
 import {
 	actorPrincipalsOf,
@@ -15,6 +15,7 @@ import {
 	pathAgreementViolations,
 	writeRelationOf,
 	decodePosition,
+	isStorageFailure,
 	LEDGER_ORIGIN_POSITION,
 	sequenceOf,
 	toWireBacklinks,
@@ -28,7 +29,7 @@ import {
 	makeLineageEventFilter,
 	sequencePosition,
 } from "causalog/store"
-import { AliasTable, EventIdSchema, hashEvent } from "causalog/store/authoring"
+import { AliasTable, EventIdSchema, hashEvent, storageFailureOf } from "causalog/store/authoring"
 import { Context, DateTime, Duration, Effect, Option, Result, Layer, Stream } from "effect"
 
 import { internalIds, validateInternal } from "../protocol/WireChain.js"
@@ -65,7 +66,7 @@ import type { Receive, ReceiveVia } from "./Receive.js"
 import type { EventIdBrand } from "causalog"
 import type { PathAgreementNode } from "causalog/internal"
 import type { EventChain as EventChainType } from "causalog/sync-ports"
-import type { LineageEventFilter, Position, QueryBounds, SealedEventRegistry } from "causalog/store"
+import type { LineageEventFilter, Position, PositionFromAnotherInstance, QueryBounds, SealedEventRegistry } from "causalog/store"
 import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import { clampFetchLimit } from "../protocol/SyncProtocol.js"
@@ -282,14 +283,14 @@ export interface SyncServerService {
 	 * judges the device by it until its next acknowledged sync records it,
 	 * and only if it moves forward (`docs/architecture/evolution.md` §2).
 	 */
-	readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, PersistedStorageError>
+	readonly present: (origin: string, registry: DeviceRegistry) => Effect.Effect<void, StorageFailure>
 
 	/**
 	 * The hub store's instance id and its backup-safe watermark now, as
 	 * the handshake and every `SubmitBatch` answer declare them (protocol
 	 * version 4).
 	 */
-	readonly watermark: () => Effect.Effect<HubWatermarkNow, PersistedStorageError>
+	readonly watermark: () => Effect.Effect<HubWatermarkNow, StorageFailure>
 
 	/**
 	 * Fetch a single event by ID from this store.
@@ -298,7 +299,7 @@ export interface SyncServerService {
 	readonly fetchEvent: (
 		request: FetchEventRequest,
 		caller?: Caller
-	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError>
+	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | StorageUnreachable | StorageBusy>
 
 	/**
 	 * Fetch events matching filters with pagination.
@@ -309,10 +310,10 @@ export interface SyncServerService {
 	readonly fetchByFilter: (
 		request: FetchByFilterRequest,
 		caller?: Caller
-	) => Effect.Effect<FetchByFilterResult, PersistedStorageError>
+	) => Effect.Effect<FetchByFilterResult, StorageUnreachable | StorageBusy | PositionFromAnotherInstance>
 
 	/** The hub's alias-map version: how many history rewrites its store holds (`AliasTable`). */
-	readonly aliasVersion: Effect.Effect<number, PersistedStorageError>
+	readonly aliasVersion: Effect.Effect<number, StorageFailure>
 
 	/**
 	 * The hub's history rewrites after the first `after`, oldest first, each
@@ -324,7 +325,7 @@ export interface SyncServerService {
 	readonly fetchAliases: (
 		request: { readonly after: number },
 		caller?: Caller
-	) => Effect.Effect<FetchAliasesResponse, PersistedStorageError>
+	) => Effect.Effect<FetchAliasesResponse, StorageUnreachable | StorageBusy>
 }
 
 /**
@@ -543,7 +544,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		caller: Caller | undefined,
 		via: ReceiveVia,
 		nodes: ReadonlyArray<ReadableNode>
-	): Effect.Effect<ReadonlyArray<boolean>, PersistedStorageError> =>
+	): Effect.Effect<ReadonlyArray<boolean>, StorageFailure> =>
 		judged === undefined
 			? Effect.succeed(nodes.map(() => true))
 			: caller === undefined
@@ -557,7 +558,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const readableIds = (
 		caller: Caller | undefined,
 		ids: ReadonlyArray<string>
-	): Effect.Effect<ReadonlySet<string>, PersistedStorageError> =>
+	): Effect.Effect<ReadonlySet<string>, StorageFailure> =>
 		Effect.gen(function* () {
 			const held = (yield* Effect.forEach(ids, readableNode, { concurrency: 10 })).flatMap(Option.toArray)
 			const readable = yield* receivable(caller, "FetchByFilter", held)
@@ -569,7 +570,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * acknowledged to it, or, for a device it never acknowledged anything
 	 * to, the hub's head now.
 	 */
-	const asOfFor = (record: DeviceRecord | undefined): Effect.Effect<Position, PersistedStorageError> =>
+	const asOfFor = (record: DeviceRecord | undefined): Effect.Effect<Position, StorageFailure> =>
 		// Sequence 0 is a record the hub acknowledged nothing to (a presented registry only).
 		record !== undefined && record.sequence > 0
 			? Effect.succeed(record.position)
@@ -583,7 +584,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * from a device whose recorded registry predates it.
 	 */
 	const admitDeprecated = (
-		record: Result.Result<DeviceRecord | undefined, PersistedStorageError>,
+		record: Result.Result<DeviceRecord | undefined, StorageFailure>,
 		chain: EventChainType
 	): Effect.Effect<void, AuthorizationError | SyncPersistenceError> => {
 		const deprecated = chain.events.filter((event) => eventStore.registry.events[event.tag]?.deprecation !== undefined)
@@ -609,7 +610,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	}
 
 	/** A held event as stored (its parents and causal past included); none when not held. */
-	const storedNode = (id: string): Effect.Effect<Option.Option<EncodedEventNode>, PersistedStorageError> =>
+	const storedNode = (id: string): Effect.Effect<Option.Option<EncodedEventNode>, StorageFailure> =>
 		heldTag(id).pipe(
 			Effect.flatMap(
 				Option.match({
@@ -624,7 +625,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 								Effect.flatMap(Stream.runHead),
 								Effect.map(Option.map((node): EncodedEventNode => node)),
 								Effect.mapError(
-									(e) => new PersistedStorageError({ message: `reading ${id}: ${String(e)}`, cause: e })
+									(e) => storageFailureOf(e, `reading ${id}: ${String(e)}`)
 								)
 							),
 				})
@@ -632,7 +633,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		)
 
 	/** A held event as a hub function sees it (id, tag, causal past); none when not held. */
-	const readableNode = (id: string): Effect.Effect<Option.Option<ReadableNode>, PersistedStorageError> =>
+	const readableNode = (id: string): Effect.Effect<Option.Option<ReadableNode>, StorageFailure> =>
 		Effect.map(
 			storedNode(id),
 			Option.map((node): ReadableNode => ({ id: node.id, tag: node.tag, ancestors: node.ancestors }))
@@ -643,7 +644,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * an event of an unknown tag or a newer `rev` is held all the same, encoded
 	 * (`docs/architecture/evolution.md` §2 rule 2), and sync passes it on.
 	 */
-	const heldTag = (id: string): Effect.Effect<Option.Option<string>, PersistedStorageError> =>
+	const heldTag = (id: string): Effect.Effect<Option.Option<string>, StorageFailure> =>
 		eventStore.getById(id).pipe(
 			Effect.map((event): Option.Option<string> => Option.some(event.tag)),
 			Effect.catchTag("EventNotFoundError", () => Effect.succeed(Option.none<string>())),
@@ -653,7 +654,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		)
 
 	/** Where the hub holds the event `id`: in its log, in its quarantine, or not at all. */
-	const whereHeld = (id: string): Effect.Effect<"log" | "quarantine" | "none", PersistedStorageError> =>
+	const whereHeld = (id: string): Effect.Effect<"log" | "quarantine" | "none", StorageFailure> =>
 		heldTag(id).pipe(
 			Effect.flatMap((tag) =>
 				Option.isSome(tag)
@@ -796,7 +797,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				const registry = eventStore.registry
 				if (registry.events[event.tag] === undefined) return undefined
 				const nodes = new Map<string, AgreementNode>()
-				const nodeOf = (id: string): Effect.Effect<AgreementNode, PersistedStorageError> =>
+				const nodeOf = (id: string): Effect.Effect<AgreementNode, StorageFailure> =>
 					Effect.gen(function* () {
 						const known = nodes.get(id)
 						if (known !== undefined) return known
@@ -813,7 +814,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 						} else {
 							const stored = yield* storedNode(id)
 							if (Option.isNone(stored)) {
-								return yield* Effect.fail(new PersistedStorageError({ message: `no event ${id}` }))
+								return yield* Effect.fail(new StorageRejected({ message: `no event ${id}` }))
 							}
 							node = {
 								id,
@@ -866,7 +867,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * (`ParentUnavailable`, row 19).
 	 */
 	const insideStanding =
-		(standingOf: Effect.Effect<Standing, PersistedStorageError>): Check<unknown> =>
+		(standingOf: Effect.Effect<Standing, StorageFailure>): Check<unknown> =>
 		(event, context) =>
 			Effect.gen(function* () {
 				for (const [backlinkKey, targetId] of Object.entries(event.backlinks)) {
@@ -1074,9 +1075,26 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 							Effect.fail(
 								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: true })
 							),
-						PersistedStorageError: (e) =>
+						StorageUnreachable: (e) =>
 							Effect.fail(
 								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: true })
+							),
+						StorageBusy: (e) =>
+							Effect.fail(
+								new SyncPersistenceError({ chainId: chain.chainId, message: String(e), retryable: true })
+							),
+						// A statement the store refused repeats if sent again; its text stays here.
+						StorageRejected: (e) =>
+							Effect.logError("[SyncServer] the store refused a chain's statement", { error: e }).pipe(
+								Effect.andThen(
+									Effect.fail(
+										new SyncPersistenceError({
+											chainId: chain.chainId,
+											message: "the hub's store refused the chain",
+											retryable: false,
+										})
+									)
+								)
 							),
 					})
 				)
@@ -1542,6 +1560,33 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		).pipe(Effect.map((held) => held.every(Boolean)))
 
 	/**
+	 * A storage failure as the hub answers a device's read: `StorageUnreachable`
+	 * and `StorageBusy` keep their tag, without the store's message or the
+	 * driver's error (logged here);
+	 * a `StorageRejected` is logged here and answered as a defect with no
+	 * detail, so no statement's text leaves the hub.
+	 */
+	const answeredToDevice = <A, E, R>(
+		effect: Effect.Effect<A, E, R>
+	): Effect.Effect<A, Exclude<E, StorageFailure> | StorageUnreachable | StorageBusy, R> =>
+		Effect.catch(effect, (e): Effect.Effect<never, Exclude<E, StorageFailure> | StorageUnreachable | StorageBusy> => {
+			if (!isStorageFailure(e)) return Effect.fail(e as Exclude<E, StorageFailure>)
+			if (e._tag === "StorageRejected")
+				return Effect.logError("[SyncServer] the store refused a statement", { failure: e }).pipe(
+					Effect.andThen(Effect.die("the hub's store failed"))
+				)
+			return Effect.logWarning("[SyncServer] the store could not answer a read now", { failure: e }).pipe(
+				Effect.andThen(
+					Effect.fail(
+						e._tag === "StorageUnreachable"
+							? new StorageUnreachable({ message: "The hub's store is unreachable." })
+							: new StorageBusy({ message: "The hub's store is busy." })
+					)
+				)
+			)
+		})
+
+	/**
 	 * Fetch a single event by ID from this store.
 	 * Used by other stores to replicate events.
 	 *
@@ -1554,7 +1599,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const fetchEvent = (
 		request: FetchEventRequest,
 		caller?: Caller
-	): Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | PersistedStorageError> =>
+	): Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | StorageUnreachable | StorageBusy> =>
 		Effect.gen(function* () {
 			// Of any tag it holds, decodable here or not (evolution rule 2).
 			const tag = yield* heldTag(request.eventId).pipe(
@@ -1607,6 +1652,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				...(node.rev === undefined ? {} : { rev: node.rev }),
 			} satisfies FetchEventResponse
 		}).pipe(
+			answeredToDevice,
 			Effect.withSpan("sync_server.fetch_event", {
 				attributes: {
 					"event.id": request.eventId,
@@ -1620,25 +1666,17 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const fetchByFilter = (
 		request: FetchByFilterRequest,
 		caller?: Caller
-	): Effect.Effect<FetchByFilterResult, PersistedStorageError> =>
+	): Effect.Effect<FetchByFilterResult, StorageUnreachable | StorageBusy | PositionFromAnotherInstance> =>
 		Effect.gen(function* () {
-			// 1. Parse cursor: an encoded store position (the one `nextCursor`
-			// returned). One that does not decode is refused here; one another
-			// store instance issued is refused by the read.
-			const from =
-				request.cursor === undefined || request.cursor === ""
-					? undefined
-					: Option.map(decodePosition(request.cursor as Position), () => request.cursor as Position)
-			if (from !== undefined && Option.isNone(from)) {
-				return yield* new PersistedStorageError({
-					message: `Invalid cursor: "${request.cursor}" is not a store position`,
-				})
-			}
-			const bounds: QueryBounds = from === undefined ? {} : { from: from.value }
+			// 1. The cursor: an encoded store position (the one `nextCursor`
+			// returned). The read refuses one that does not decode, or that
+			// another store instance issued, as `PositionFromAnotherInstance`.
+			const bounds: QueryBounds =
+				request.cursor === undefined || request.cursor === "" ? {} : { from: request.cursor as Position }
 
 			// 2. Validate filters
 			if (request.filters.length === 0) {
-				return yield* new PersistedStorageError({
+				return yield* new StorageRejected({
 					message: "FetchByFilter requires at least one filter",
 				})
 			}
@@ -1673,12 +1711,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			const totalCount = yield* eventStore
 				.count(Filter.or(...(filters as unknown as AnyLineageFilters)), bounds)
 				.pipe(
-					Effect.catch(
-						(e) =>
-							new PersistedStorageError({
-								message: `count failed for tags=[${filterTags.join(", ")}]: ${String(e)}`,
-								cause: e,
-							})
+					Effect.catch((e) =>
+						Effect.fail(
+							e._tag === "PositionFromAnotherInstance"
+								? e
+								: storageFailureOf(e, `count failed for tags=[${filterTags.join(", ")}]: ${String(e)}`)
+						)
 					)
 				)
 
@@ -1686,12 +1724,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			const stream = yield* eventStore
 				.query(Filter.or(...(filters as unknown as AnyLineageFilters)), { ...bounds, decode: false })
 				.pipe(
-					Effect.catch(
-						(e) =>
-							new PersistedStorageError({
-								message: `query failed for tags=[${filterTags.join(", ")}]: ${String(e)}`,
-								cause: e,
-							})
+					Effect.catch((e) =>
+						Effect.fail(
+							e._tag === "PositionFromAnotherInstance"
+								? e
+								: storageFailureOf(e, `query failed for tags=[${filterTags.join(", ")}]: ${String(e)}`)
+						)
 					)
 				)
 
@@ -1701,10 +1739,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				Effect.map((chunk) => Array.from(chunk)),
 				Effect.catch((e) =>
 					Effect.fail(
-						new PersistedStorageError({
-							message: `Stream collection failed for tags=[${filterTags.join(", ")}]: ${String(e)}`,
-							cause: e,
-						})
+						storageFailureOf(e, `Stream collection failed for tags=[${filterTags.join(", ")}]: ${String(e)}`)
 					)
 				)
 			)
@@ -1762,15 +1797,9 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				ancestorIds: toWireEventIds(ancestorIds as Iterable<EventIdBrand>),
 			}
 		}).pipe(
-			Effect.catchCause((cause) =>
-				Effect.gen(function* () {
-					yield* Effect.logError(`[SyncServer] fetchByFilter failed`, { cause })
-					return yield* new PersistedStorageError({
-						message: `fetchByFilter internal error: ${cause}`,
-						cause,
-					})
-				})
-			),
+			// A storage failure keeps its tag, and a defect stays a defect.
+			Effect.tapCause((cause) => Effect.logError(`[SyncServer] fetchByFilter failed`, { cause })),
+			answeredToDevice,
 			Effect.withSpan("sync_server.fetch_by_filter", {
 				attributes: {
 					"filter.count": request.filters.length,
@@ -1783,7 +1812,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const fetchAliases = (
 		request: { readonly after: number },
 		caller?: Caller
-	): Effect.Effect<FetchAliasesResponse, PersistedStorageError> =>
+	): Effect.Effect<FetchAliasesResponse, StorageUnreachable | StorageBusy> =>
 		Effect.gen(function* () {
 			const records = yield* aliasTable.rewrites()
 			const rewrites: Array<FetchAliasesResponse["rewrites"][number]> = []
@@ -1812,12 +1841,12 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 				})
 			}
 			return { version: records.length, rewrites }
-		}).pipe(Effect.withSpan("sync_server.fetch_aliases", { attributes: { "request.after": request.after } }))
+		}).pipe(answeredToDevice, Effect.withSpan("sync_server.fetch_aliases", { attributes: { "request.after": request.after } }))
 
 	const declareBackupSafe = backupSafeOption ?? backupSafeAtHead
 
 	/** The store's instance (from a context's position) and the watermark, clamped to the head. */
-	const watermark = (): Effect.Effect<HubWatermarkNow, PersistedStorageError> =>
+	const watermark = (): Effect.Effect<HubWatermarkNow, StorageFailure> =>
 		Effect.gen(function* () {
 			const context = yield* eventStore.captureContext({})
 			const storeInstance = Option.getOrUndefined(decodePosition(context.at))?.instance ?? ""

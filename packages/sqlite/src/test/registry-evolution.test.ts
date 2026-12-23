@@ -201,7 +201,7 @@ describe("addBacklink: read-time migration", () => {
 		return Effect.gen(function* () {
 			const store = yield* seed
 			const result = yield* store.getById(oldTrip.id).pipe(Effect.flip)
-			expect(result._tag).toBe("PersistedStorageError")
+			expect(result._tag).toBe("StorageRejected")
 			expect(String(result.message)).toContain("not in the event's causal past")
 		}).pipe(Effect.provide(memoryLayer(sideways)))
 	})

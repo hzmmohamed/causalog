@@ -122,7 +122,8 @@ describe("Api.make (U01)", () => {
 
 	it("maps each wire error to its catalogue status", () => {
 		expect(httpStatusOf(new ConflictRetryExhausted({ message: "" }))).toBe(409)
-		expect(httpStatusOf({ _tag: "PersistedStorageError" })).toBe(503)
+		expect(httpStatusOf({ _tag: "StorageUnreachable" })).toBe(503)
+		expect(httpStatusOf({ _tag: "StorageBusy" })).toBe(503)
 		expect(httpStatusOf({ _tag: "NoSuchTag" })).toBe(500)
 	})
 

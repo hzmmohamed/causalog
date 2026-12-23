@@ -147,7 +147,9 @@ const HUB_ERRORS = new Set([
 	"ProtocolTooNew",
 	"SyncAuthDenied",
 	"EventNotFoundInRemoteError",
-	"PersistedStorageError",
+	"StorageUnreachable",
+	"StorageBusy",
+	"PositionFromAnotherInstance",
 	"BatchTooLargeError",
 	"AuthorizationError",
 ])

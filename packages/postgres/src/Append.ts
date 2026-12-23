@@ -1,10 +1,11 @@
 /** The Postgres store's append: one transaction under the table's advisory lock. */
+import { storageFailureOf } from "causalog/store/authoring"
 import { Cache, DateTime, Duration, Effect, Metric, Option } from "effect"
 import * as Arr from "effect/Array"
 import { lacksMigratedKey, planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
 import { describeSqlError } from "./SqlErrors.js"
-import { ChainExecutionError, OptimisticLockError, PersistedStorageError } from "causalog"
+import { ChainExecutionError, OptimisticLockError, type StorageFailure } from "causalog"
 import type { EventIdBrand } from "causalog"
 import { sequencePosition, type AppendResult, type SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
@@ -354,10 +355,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			),
 			Effect.catchTag("SqlError", (e) =>
 				Effect.fail(
-					new PersistedStorageError({
-						message: describeSqlError(e),
-						cause: e,
-					})
+					storageFailureOf(e, describeSqlError(e))
 				)
 			)
 			// Payloads are encoded by planAppend, before any insert, and an

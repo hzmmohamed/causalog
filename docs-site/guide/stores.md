@@ -69,8 +69,9 @@ const backing: ListenableKeyValueStore = ListenableKeyValueStore.memory()
 export const Store = Kv.layer(registry, { store: backing, prefix: "shipping:" })
 ```
 
-- **`get`, `set`, `delete`, `keys(prefix)` and `listen(listener)`** are required. Each may throw; the store reports
-  a throw as `PersistedStorageError`. `listen` must report writes made by any handle over the same storage, so two
+- **`get`, `set`, `delete`, `keys(prefix)` and `listen(listener)`** are required. Each may throw. To say the storage
+  cannot be reached, or is busy and the call is worth retrying, throw `StorageUnreachable` or `StorageBusy` (from
+  `causalog`); the store reports any other throw as `StorageRejected`, with what was thrown as its cause. `listen` must report writes made by any handle over the same storage, so two
   stores opened over one backing see each other's events.
 - **`setMany(entries)`** is optional and writes all of its entries or none. With it, a chain of events is written
   in one call, so a failed write leaves nothing; without it, the events are written parents first, so a failure

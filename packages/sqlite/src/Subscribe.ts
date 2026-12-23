@@ -1,6 +1,6 @@
 /** The SQLite store's subscriptions and safe head, fed by its in-process notifications. */
-import { PersistedStorageError } from "causalog"
-import { filterMatcher } from "causalog/store/authoring"
+import { type StorageFailure } from "causalog"
+import { filterMatcher , storageFailureOf} from "causalog/store/authoring"
 import type { FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "causalog/store"
 import type { EventStoreShape } from "causalog/store/authoring"
 import { Duration, Effect, Exit, Filter, identity, PubSub, Ref, Scope, Stream } from "effect"
@@ -17,7 +17,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 		readonly instanceId: string
 		readonly migrator: Caches<Reg>["migrator"]
 		readonly eventPosition: (seq: number) => Position
-		readonly latestSequenceNumber: Effect.Effect<number, PersistedStorageError>
+		readonly latestSequenceNumber: Effect.Effect<number, StorageFailure>
 	}
 ) => {
 	const { eventRegistry, sql, table, notificationPubSub, activeSubscriptionsRef } = config
@@ -46,7 +46,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 				until !== undefined &&
 				(yield* sql`SELECT 1 FROM ${sql(table)} WHERE id = ${until} LIMIT 1`.pipe(
 					Effect.map((rows) => rows.length > 0),
-					Effect.mapError((e) => new PersistedStorageError({ cause: e }))
+					Effect.mapError((e) => storageFailureOf(e))
 				))
 
 			// Register this subscription for debug logging
@@ -82,7 +82,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 									ancestors: (row.flat_ids ?? []) as ReadonlyArray<string>,
 									backlinkPaths: parsePaths(row.backlink_paths),
 								}),
-							catch: (cause) => new PersistedStorageError({ message: String(cause), cause }),
+							catch: (cause) => storageFailureOf(cause, String(cause)),
 						})
 					),
 					Stream.mapEffect((row) => decodeEntry(row)),
@@ -153,10 +153,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 			return Stream.concat(history, live).pipe(
 				Stream.mapError(
 					(e) =>
-						new PersistedStorageError({
-							cause: e,
-							message: "error in sqlite subscribe",
-						})
+						storageFailureOf(e, "error in sqlite subscribe")
 				),
 				Stream.map((event) => ({
 					event,

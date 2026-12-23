@@ -11,15 +11,15 @@ import { Clock, Effect, Option } from "effect"
 
 import { Position, sequencePosition } from "./Position.js"
 
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import type { DeviceLedger, DeviceRecord, DeviceRegistry } from "./SyncPorts.js"
 
 /** Where a {@link deviceLedgerOver} ledger keeps its records: one string per origin. */
 export interface DeviceRecords {
-	readonly read: (origin: string) => Effect.Effect<string | undefined, PersistedStorageError>
-	readonly write: (origin: string, record: string) => Effect.Effect<void, PersistedStorageError>
+	readonly read: (origin: string) => Effect.Effect<string | undefined, StorageFailure>
+	readonly write: (origin: string, record: string) => Effect.Effect<void, StorageFailure>
 	/** Every record, with its origin. */
-	readonly list: () => Effect.Effect<ReadonlyArray<readonly [origin: string, record: string]>, PersistedStorageError>
+	readonly list: () => Effect.Effect<ReadonlyArray<readonly [origin: string, record: string]>, StorageFailure>
 }
 
 interface StoredRecord {

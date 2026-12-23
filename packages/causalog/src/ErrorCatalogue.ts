@@ -173,9 +173,14 @@ export const ErrorCatalogue = {
 		"The events read by a context changed before the append (internal; a command surfaces a conflict that outlived its retries as `ConflictRetryExhausted`).",
 		{ retryable: true, public: false },
 	),
-	PersistedStorageError: expected("append", 503, "The underlying storage failed (connection, SQL, or a stored row that cannot be read).", {
+	StorageUnreachable: expected("append", 503, "The store could not reach its storage (a connection refused, lost or not to spare, a server shutting down or starting): retry later.", {
 		retryable: true,
 	}),
+	StorageBusy: expected("append", 503, "The storage could not do the work now (a lost deadlock or serialization race, a lock that gave up waiting, `SQLITE_BUSY`): retry.", {
+		retryable: true,
+	}),
+	StorageRejected: defect("append", "The storage refused a statement (a constraint, a missing table, a syntax error, a permission, `SQLITE_LOCKED`): a bug or a layout problem, answered with no detail."),
+	StoredRowUndecodable: defect("read", "A row the store holds does not decode as a record of its layout (`row` names it): the storage was written by something else, or damaged."),
 	ContentAddressMismatch: expected("append", 400, "An event's content does not hash to the id it claims.", { sync: "refused" }),
 	PayloadNotCanonical: expected(
 		"append",
@@ -220,7 +225,7 @@ export const ErrorCatalogue = {
 		409,
 		"`Export.run` (BK01): the store holds events of tags its registry does not declare, which no read delivers, so the export would leave them out: export with a registry that declares them.",
 	),
-	BacklinkMigrationError: defect("read", "A backlink migration failed on a stored event (surfaces as the cause of a `PersistedStorageError`)."),
+	BacklinkMigrationError: defect("read", "A backlink migration failed on a stored event (surfaces as the cause of a `StorageRejected`)."),
 
 	// command
 	RequirementFailed: expected("command", 409, "The command's requirements refused it; `violations` lists each failed requirement."),
@@ -297,10 +302,6 @@ export const ErrorCatalogue = {
 		sync: "refused",
 	}),
 	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store."),
-	MissingParentError: expected("sync", 409, "A root event's backlink names an event the server does not hold yet; sync the dependency first.", {
-		retryable: true,
-		sync: "retry",
-	}),
 	PendingDependencyError: expected("sync", 409, "A chain depends on another chain of the batch that is not acknowledged yet.", {
 		retryable: true,
 		sync: "retry",
@@ -323,7 +324,6 @@ export const ErrorCatalogue = {
 	ParentStillQuarantined: expected("sync", 409, "A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first."),
 	ReplicationDenied: expected("sync", 403, "The remote refused replication of a stream (a session to act on, never \"offline\")."),
 	ReplicationIntegrityError: expected("sync", 502, "The remote served events that fail verification against their addresses."),
-	ReplicationStorageError: expected("sync", 503, "The local store rejected a replicated write.", { retryable: true }),
 	ReplicationUnavailable: expected("sync", 503, "The remote could not be reached (\"offline\").", { retryable: true }),
 	ReplicationUnsupported: expected("sync", 422, "The stream descriptor needs something the RPC surface does not offer."),
 

@@ -311,9 +311,11 @@ export const device = <E = never, R = never>(
 							case "ReplicationUnavailable":
 								yield* failed("Unreachable", error.message)
 								return { runs, stoppedBy: "UNREACHABLE", failure: error.message } satisfies PullResult
-							case "ReplicationStorageError":
-								yield* failed("Storage", error.message)
-								return { runs, stoppedBy: "STORAGE_FAILED", failure: error.message } satisfies PullResult
+							case "StorageUnreachable":
+							case "StorageBusy":
+							case "StorageRejected":
+								yield* failed("Storage", errorMessage(error))
+								return { runs, stoppedBy: "STORAGE_FAILED", failure: errorMessage(error) } satisfies PullResult
 							default:
 								return yield* Effect.fail(error)
 						}
@@ -335,7 +337,9 @@ export const device = <E = never, R = never>(
 							case "HubUnreachable":
 								yield* failed("Unreachable", errorMessage(error))
 								return { pushed: noPush("UNREACHABLE", errorMessage(error)), pulled: notPulled } satisfies DrainReport
-							case "PersistedStorageError":
+							case "StorageUnreachable":
+							case "StorageBusy":
+							case "StorageRejected":
 								yield* failed("Storage", errorMessage(error))
 								return { pushed: noPush("STORAGE_FAILED", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							default:

@@ -1,6 +1,6 @@
 import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Option, Result, Layer, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Option, Result, Layer, Schema as S } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
@@ -20,6 +20,7 @@ import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { QuarantineStore } from "../../../causalog/src/SyncPorts.js"
+import { StorageBusy, StorageRejected, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 
 // ============================================================================
 // Layer Factories
@@ -202,7 +203,7 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 	})
 
-	it.layer(makeRpcTestLayer(8))("IsProcessed at version 8", (it) => {
+	it.layer(makeRpcTestLayer(10))("IsProcessed at version 10", (it) => {
 		it.effect("is refused: the RPC ends at version 1", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -213,35 +214,96 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 	})
 })
 
-describe("EventSyncRpcs — a version 8 device (the window's previous version)", () => {
-	it.layer(makeRpcTestLayer(8))("SubmitBatch", (it) => {
-		it.effect("is answered as version 9 answers it", () =>
+describe("EventSyncRpcs — a version 9 device (left the window at version 10)", () => {
+	it.layer(makeRpcTestLayer(9))("SubmitBatch", (it) => {
+		it.effect("is refused: ProtocolTooOld with the window's minimum, 10", () =>
 			Effect.gen(function* () {
-				const ids = yield* seedLibrary
-				const chain = returnChain(ids, yield* DateTime.now)
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-
-				const response = yield* client.SubmitBatch({ chains: [chain], origin: chain.origin })
-				expect(response.results[0]).toMatchObject({
-					chainId: chain.chainId,
-					verdicts: [{ verdict: "admitted" }],
-				})
-				expect(response.backupSafe).toBeDefined()
+				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
+				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 10 })
 			}).pipe(Effect.scoped)
 		)
 	})
 })
 
-describe("EventSyncRpcs — a version 7 device (left the window at version 9)", () => {
-	it.layer(makeRpcTestLayer(7))("SubmitBatch", (it) => {
-		it.effect("is refused: ProtocolTooOld with the window's minimum, 8", () =>
+// ============================================================================
+// A hub whose store fails: the wire carries what the device can do about it
+// ============================================================================
+
+/**
+ * A hub over RPC whose store's reads fail with `failure`, and a device client
+ * speaking this code's version.
+ */
+const makeFailingStoreRpcLayer = (failure: unknown) => {
+	const failingReads = Layer.effect(
+		EventStore,
+		Effect.map(EventStore, (store) => ({
+			...store,
+			getById: (() => Effect.fail(failure as never)) as never,
+			query: (() => Effect.fail(failure as never)) as never,
+		}))
+	)
+	return EventSyncHandlers.pipe(
+		Layer.provideMerge(
+			Layer.fresh(SyncServerLive).pipe(
+				Layer.provide(failingReads),
+				Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+			)
+		),
+		Layer.provideMerge(TestAuth),
+		Layer.provideMerge(TestAuthClient),
+		Layer.provideMerge(SyncProtocolClient)
+	)
+}
+
+/** A validly shaped content address that was never appended. */
+const neverAppended = toWireEventId(
+	hashEvent({
+		tag: "MemberRegistered",
+		payload: { name: "Nobody" },
+		occurredAt: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
+		backlinks: {},
+	})
+)
+
+describe("EventSyncRpcs — a hub whose store fails", () => {
+	for (const failure of [
+		new StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" }),
+		new StorageBusy({ message: "deadlock detected", code: "40P01" }),
+	]) {
+		it.effect(`answers FetchEvent and FetchByFilter with ${failure._tag}, without the store's message`, () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
-				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 8 })
-			}).pipe(Effect.scoped)
+				const fetched = yield* client.FetchEvent({ eventId: neverAppended }).pipe(Effect.flip)
+				expect(fetched._tag).toBe(failure._tag)
+				expect(fetched.message).not.toBe(failure.message)
+				const paged = yield* client
+					.FetchByFilter({
+						filters: [{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }],
+						limit: 10,
+					})
+					.pipe(Effect.flip)
+				expect(paged._tag).toBe(failure._tag)
+			}).pipe(Effect.scoped, Effect.provide(makeFailingStoreRpcLayer(failure)))
 		)
-	})
+	}
+
+	it.effect("answers a statement its store rejected as a defect, with none of the statement's text", () =>
+		Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(EventSyncRpcs)
+			const exit = yield* Effect.exit(client.FetchEvent({ eventId: neverAppended }))
+			expect(Exit.isFailure(exit)).toBe(true)
+			if (Exit.isFailure(exit)) {
+				expect(Cause.hasFails(exit.cause)).toBe(false)
+				expect(Cause.pretty(exit.cause)).not.toContain("relation")
+			}
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(
+				makeFailingStoreRpcLayer(new StorageRejected({ message: 'relation "events" does not exist' }))
+			)
+		)
+	)
 })
 
 // ============================================================================
@@ -330,7 +392,7 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 
 				// A bare sequence number (the old cursor) is not a position.
 				const old = yield* server.fetchByFilter({ filters, limit: 1, cursor: "2" }).pipe(Effect.flip)
-				expect(old._tag).toBe("PersistedStorageError")
+				expect(old._tag).toBe("PositionFromAnotherInstance")
 			})
 		)
 

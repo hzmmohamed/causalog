@@ -61,13 +61,78 @@ export class BacklinkMissing extends Schema.TaggedError<BacklinkMissing>()(
 	}
 }
 
-export class PersistedStorageError extends Schema.TaggedError<PersistedStorageError>()(
-	"PersistedStorageError",
-	{
-		message: Schema.String.pipe(Schema.optional),
-		cause: Schema.Unknown.pipe(Schema.optional),
-	}
+/**
+ * The fields of a storage failure: what the store was doing (`message`), the
+ * driver's own code when one was found along the cause chain (a SQLSTATE such
+ * as `42P01`, a SQLite code such as `SQLITE_BUSY`, a Node code such as
+ * `ECONNREFUSED`), and the driver's error itself (`cause`). Over a wire only
+ * the tag and the message travel.
+ */
+const storageFailureFields = {
+	message: Schema.optional(Schema.String),
+	code: Schema.optional(Schema.String),
+	cause: Schema.optional(Schema.Unknown),
+}
+
+/**
+ * The store could not reach its storage: the connection was refused, lost or
+ * never established, the server is shutting down or starting, or it has no
+ * connection to spare. Nothing is wrong with the request: retry it later.
+ * A key-value backing says so by throwing this class.
+ */
+export class StorageUnreachable extends Schema.TaggedError<StorageUnreachable>()(
+	"StorageUnreachable",
+	storageFailureFields
 ) {}
+
+/**
+ * The storage was reached but could not do the work now: the statement lost a
+ * deadlock or a serialization race, gave up waiting for a lock (Postgres
+ * `55P03`), or SQLite answered `SQLITE_BUSY` (another connection holds the
+ * lock). Running the same request again is expected to succeed: retry it.
+ * A key-value backing says so by throwing this class.
+ */
+export class StorageBusy extends Schema.TaggedError<StorageBusy>()("StorageBusy", storageFailureFields) {}
+
+/**
+ * The storage refused the statement: a constraint, a missing table, a syntax
+ * error, a permission, a SQLite database locked by its own connection
+ * (`SQLITE_LOCKED`), or anything a key-value backing threw that is not one of
+ * the two retryable tags. Retrying repeats it: it is a bug or a layout
+ * problem for an operator. A surface answers it as an internal error and
+ * never sends its text.
+ */
+export class StorageRejected extends Schema.TaggedError<StorageRejected>()(
+	"StorageRejected",
+	storageFailureFields
+) {}
+
+/**
+ * Any failure of a store's storage, named by its cause: `StorageUnreachable`
+ * and `StorageBusy` are worth retrying, `StorageRejected` is not. Catch them
+ * all with `Effect.catchTags`, or one by its tag.
+ */
+export type StorageFailure = StorageUnreachable | StorageBusy | StorageRejected
+
+/**
+ * A row the store holds does not decode as a record of the store's layout (a
+ * value that is not JSON, a record that is not an event). `row` names it: the
+ * key of a key-value store's record, or the event's id. Never a caller's
+ * mistake: the storage was written by something other than this store, or
+ * damaged. Like `StoredPayloadUndecodable`, an internal error.
+ */
+export class StoredRowUndecodable extends Schema.TaggedError<StoredRowUndecodable>()(
+	"StoredRowUndecodable",
+	{
+		row: Schema.String,
+		detail: Schema.String,
+		cause: Schema.optional(Schema.Unknown),
+	}
+) {
+	get message() {
+		return `Stored row ${this.row} does not decode: ${this.detail}`
+	}
+}
 
 /**
  * Why a store would not delete an event (`Prunable.deleteEvents`).
@@ -270,7 +335,7 @@ export class DeprecatedEventEmitted extends Schema.TaggedError<DeprecatedEventEm
  * A backlink added by `EventRegistry.addBacklink` could not be derived for a
  * stored event that predates it: its `migrate` failed, returned an id outside
  * the event's causal past, or returned an event of the wrong tag. Raised at
- * read time; reads surface it as the `cause` of a `PersistedStorageError`.
+ * read time; reads surface it as the `cause` of a `StorageRejected`.
  */
 export class BacklinkMigrationError extends Schema.TaggedError<BacklinkMigrationError>()(
 	"BacklinkMigrationError",
@@ -290,7 +355,7 @@ export type StoreError =
 	| MissingCausalParent
 	| InvalidBacklinkTag
 	| BacklinkMissing
-	| PersistedStorageError
+	| StorageFailure
 	| EventNotFoundError
 	| PathAgreementViolated
 	| DeprecatedEventEmitted

@@ -44,7 +44,7 @@ const stringsOf = (error: object): ReadonlyArray<string> =>
 		(v): v is string => typeof v === "string"
 	)
 
-it.effect.fails("#366: a KV store tells a row it cannot read from a backing it cannot reach", () =>
+it.effect("#366: a KV store tells a row it cannot read from a backing it cannot reach", () =>
 	Effect.gen(function* () {
 		// A row that does not decode.
 		const backing = ListenableKeyValueStore.memory()
@@ -59,7 +59,6 @@ it.effect.fails("#366: a KV store tells a row it cannot read from a backing it c
 		expect(stringsOf(undecodable).some((s) => s.includes(key))).toBe(true)
 
 		// A backing that says it cannot be reached, with the core's own tag (P-3).
-		// @ts-expect-error #366: not built yet
 		const offline = new Causalog.StorageUnreachable({ message: "offline" })
 		const unreachable = yield* failureOfGetById(throwingOnGet(offline), ids.org)
 		expect(unreachable).toBe(offline)

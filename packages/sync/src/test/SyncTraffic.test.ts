@@ -171,9 +171,9 @@ if (process.env["CAUSALOG_RECORD_SYNC_TRAFFIC"] === "1") {
 describe("recorded sync traffic", () => {
 	const window = recordedVersions().filter((n) => n >= MINIMUM_PROTOCOL_VERSION && n <= PROTOCOL_VERSION)
 
-	it("is recorded for the current version and the previous one the hub answers", () => {
-		expect(window).toContain(PROTOCOL_VERSION)
-		if (PROTOCOL_VERSION - 1 >= MINIMUM_PROTOCOL_VERSION) expect(window).toContain(PROTOCOL_VERSION - 1)
+	it("is recorded for every version the hub answers", () => {
+		for (let version = MINIMUM_PROTOCOL_VERSION; version <= PROTOCOL_VERSION; version++)
+			expect(window).toContain(version)
 	})
 
 	it(`covers every RPC at v${PROTOCOL_VERSION}`, () => {

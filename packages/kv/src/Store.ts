@@ -57,10 +57,10 @@ import type {
 	StoreInstance,
 } from "causalog/internal"
 import type { AuthoredSyncState, EventChain, HubWatermark, LocalTagStats, PersistedEvent } from "causalog/sync-ports"
-import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
+import { EventNotFoundError, OptimisticLockError, StoredRowUndecodable, type StorageFailure } from "causalog"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import type { EventStore, StoredEvent } from "causalog"
-import { filterMatcher, resolveLocalOnlyTags } from "causalog/store/authoring"
+import { backingFailureOf, filterMatcher, resolveLocalOnlyTags, storageFailureOf } from "causalog/store/authoring"
 import type {
 	AppendResult,
 	EventDeletionRefused,
@@ -102,8 +102,8 @@ interface Arrival {
 	readonly sequence: number
 }
 
-const storageError = (cause: unknown, message?: string) =>
-	new PersistedStorageError({ ...(message === undefined ? {} : { message }), cause })
+/** What a backing call or a stored record's check threw, as a storage failure (P-3: a backing's own tag passes through). */
+const storageError = (cause: unknown, message?: string) => backingFailureOf(cause, message)
 
 // ============================================================================
 // Reading the index (the memory store's semantics)
@@ -203,8 +203,12 @@ export const make = <Reg extends SealedEventRegistry>(
 		/** Never deleted while what they negate stays: see `RetentionOptions`. */
 		const negating = yield* resolveNegatingTags(eventRegistry, options)
 
-		/** One call to the backing; a throw is a `PersistedStorageError`. */
-		const backing = <A>(what: string, f: () => A): Effect.Effect<A, PersistedStorageError> =>
+		/**
+		 * One call to the backing. A backing says it cannot be reached, or is
+		 * busy, by throwing `StorageUnreachable` or `StorageBusy`, which pass
+		 * through; anything else it throws is `StorageRejected`.
+		 */
+		const backing = <A>(what: string, f: () => A): Effect.Effect<A, StorageFailure> =>
 			Effect.try({ try: f, catch: (cause) => storageError(cause, `key-value store: ${what} failed`) })
 
 		/** Reports one metric of `op`, when `onMetric` is set. */
@@ -263,7 +267,8 @@ export const make = <Reg extends SealedEventRegistry>(
 			const id = key.slice(keys.eventPrefix.length)
 			const node = yield* Effect.try({
 				try: () => decodeNode(id, raw, syncedMarks.get(id)),
-				catch: (cause) => storageError(cause, `key-value store: the record of ${id} is not an event`),
+				catch: (cause) =>
+					new StoredRowUndecodable({ row: key, detail: `the record of ${id} is not an event: ${String(cause)}`, cause }),
 			})
 			index.admit(node)
 		}
@@ -339,7 +344,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			nodes: ReadonlyArray<EventNode>,
 			/** Sync marks written with the events (an import's authored states, BK01), after them without `setMany`. */
 			marks: ReadonlyArray<KeyValueEntry> = []
-		): Effect.Effect<void, PersistedStorageError> =>
+		): Effect.Effect<void, StorageFailure> =>
 			Effect.suspend(() => {
 				if (nodes.length === 0) return Effect.void
 				const next = String(Math.max(...nodes.map((node) => node.sequenceNumber)) + 1)
@@ -381,7 +386,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			filter: FilterExpr<R>,
 			maxSequenceNumber?: number,
 			fromSequenceNumber?: number
-		): Effect.Effect<{ readonly nodes: ReadonlyArray<EventNode>; readonly scanned: number }, PersistedStorageError> =>
+		): Effect.Effect<{ readonly nodes: ReadonlyArray<EventNode>; readonly scanned: number }, StorageFailure> =>
 			Effect.try({
 				try: () => {
 					const matcher = filterMatcher(filter)
@@ -394,7 +399,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					)
 					return { nodes, scanned: pool.length }
 				},
-				catch: (cause) => storageError(cause, String(cause)),
+				catch: (cause) => storageFailureOf(cause, String(cause)),
 			})
 
 		const toStoredEvent = <R extends Reg, T extends keyof R["events"] & string>(
@@ -411,7 +416,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		/** The stored event as is: added backlinks not yet derived. */
 		const getByIdRaw = <R extends Reg, T extends keyof R["events"] & string>(
 			id: string
-		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | PersistedStorageError> =>
+		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | StorageFailure> =>
 			Effect.suspend(() => {
 				const node = index.byId.get(id)
 				return node === undefined ? Effect.fail(new EventNotFoundError({ id })) : toStoredEvent<R, T>(node)
@@ -423,11 +428,11 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		const getById = <R extends Reg, T extends keyof R["events"] & string>(
 			id: string
-		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | PersistedStorageError> =>
+		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | StorageFailure> =>
 			getByIdRaw<R, T>(id).pipe(Effect.flatMap((node) => migrator.apply(node)))
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
+		const agreementReader: PathAgreementReader<EventNotFoundError | StorageFailure> = {
 			node: (id) =>
 				getById(id).pipe(
 					Effect.map((node) => ({
@@ -448,7 +453,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			fromSequenceNumber?: number,
 			readOptions?: QueryOptions,
 			op: KvStoreOp = "QUERY_STREAM"
-		): Effect.Effect<Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, PersistedStorageError>, PersistedStorageError> =>
+		): Effect.Effect<Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, StorageFailure>, StorageFailure> =>
 			Effect.gen(function* () {
 				const start = yield* startClock
 				const { nodes, scanned } = yield* matching(filter, maxSequenceNumber, fromSequenceNumber)
@@ -460,7 +465,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					Stream.mapEffect((node) => decodeOrReport<TagsOfFilter<F>>(node, readOptions?.onUndecodable)),
 					Stream.filterMap(Filter.fromPredicateOption((node) => node)),
 					Stream.mapEffect(migrator.apply)
-				) as Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, PersistedStorageError>
+				) as Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, StorageFailure>
 			})
 
 		// One implementation of the unbounded and the bounded read; only the
@@ -476,8 +481,8 @@ export const make = <Reg extends SealedEventRegistry>(
 			filter: F,
 			bounds?: QueryBounds
 		): Effect.Effect<
-			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, PersistedStorageError>,
-			PersistedStorageError | PositionFromAnotherInstance
+			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure>,
+			StorageFailure | PositionFromAnotherInstance
 		> =>
 			Effect.gen(function* () {
 				const { to, from } = yield* boundsOf(bounds)
@@ -492,7 +497,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const countMatching = (<R extends Reg, T extends keyof R["events"] & string, F extends FilterExpr<R, T>>(
 			filter: F,
 			bounds?: QueryBounds
-		): Effect.Effect<number, PersistedStorageError | PositionFromAnotherInstance> =>
+		): Effect.Effect<number, StorageFailure | PositionFromAnotherInstance> =>
 			Effect.gen(function* () {
 				const { to, from } = yield* boundsOf(bounds)
 				const start = yield* startClock
@@ -502,7 +507,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			})) as EventStoreService["count"]
 
 		/** The head: its value when first pulled, then each new value. */
-		const headChanges: Stream.Stream<number, PersistedStorageError> = Stream.unwrap(
+		const headChanges: Stream.Stream<number, StorageFailure> = Stream.unwrap(
 			Effect.gen(function* () {
 				// Attach, then read: a write in between repeats a value, never loses one.
 				const subscription = yield* PubSub.subscribe(pubsub)
@@ -542,7 +547,7 @@ export const make = <Reg extends SealedEventRegistry>(
 							Stream.map((arrival) => Option.fromNullishOr(index.byId.get(arrival.id))),
 							Stream.filterMap(Filter.fromPredicateOption((node) => node)),
 							Stream.filterEffect((node) =>
-								Effect.try({ try: () => matcher(matchable(node)), catch: (cause) => storageError(cause, String(cause)) })
+								Effect.try({ try: () => matcher(matchable(node)), catch: (cause) => storageFailureOf(cause, String(cause)) })
 							),
 							Stream.mapEffect((node) => decodeOrReport<TagsOfFilter<Filters>>(node, options?.onUndecodable)),
 							Stream.filterMap(Filter.fromPredicateOption((node) => node)),
@@ -557,7 +562,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const captureContext = function <const F extends Record<string, FilterExpr<Reg>>>(
 			filters: F,
 			options?: CaptureOptions<F>
-		): Effect.Effect<ReadContext<Reg, F>, PersistedStorageError, never> {
+		): Effect.Effect<ReadContext<Reg, F>, StorageFailure, never> {
 			return Effect.gen(function* () {
 				const maxSeq = yield* latestSequenceNumber
 				// TS limitation: `Object.entries`/`Object.fromEntries` drop the
@@ -701,7 +706,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const insertReplicatedEvents = (
 			events: ReadonlyArray<Parameters<StoreInstance["insertReplicatedEvent"]>[0]>,
 			options?: Parameters<StoreInstance["insertReplicatedEvents"]>[1]
-		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> =>
+		): Effect.Effect<void, StorageFailure | ReplicatedEventRefused> =>
 			events.length === 0
 				? Effect.void
 				: writePermit.withPermits(1)(
@@ -761,7 +766,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		/** {@link insertReplicatedEvents} with one event. */
 		const insertReplicatedEvent = (
 			event: Parameters<StoreInstance["insertReplicatedEvent"]>[0]
-		): Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused> => insertReplicatedEvents([event])
+		): Effect.Effect<void, StorageFailure | ReplicatedEventRefused> => insertReplicatedEvents([event])
 
 		const replicateFromRemote = (eventId: string) =>
 			replicateShared(
@@ -797,7 +802,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * is gone; the events deleted by then leave the index before the call
 		 * fails.
 		 */
-		const deleteEvents = (eventIds: ReadonlyArray<string>): Effect.Effect<number, EventDeletionRefused | PersistedStorageError> =>
+		const deleteEvents = (eventIds: ReadonlyArray<string>): Effect.Effect<number, EventDeletionRefused | StorageFailure> =>
 			writePermit.withPermits(1)(
 				Effect.gen(function* () {
 					const start = yield* startClock
@@ -866,7 +871,8 @@ export const make = <Reg extends SealedEventRegistry>(
 			admitRewrite(
 				yield* Effect.try({
 					try: () => decodeStoredRewrite(raw),
-					catch: (cause) => storageError(cause, `key-value store: ${key} is not a rewrite record`),
+					catch: (cause) =>
+						new StoredRowUndecodable({ row: key, detail: `not a rewrite record: ${String(cause)}`, cause }),
 				})
 			)
 		}
@@ -878,7 +884,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * rewrite's record. Until the record is written the rewrite is not
 		 * recorded, so `swap` with the same id runs again and finishes it.
 		 */
-		const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+		const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, StorageFailure | ReplicatedEventRefused> =>
 			writePermit.withPermits(1)(
 				Effect.gen(function* () {
 					const recorded = rewriteLog.find((held) => held.record.id === rewrite.id)
@@ -987,7 +993,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const getPendingChains = (
 			origin: string,
 			options?: PendingChainsOptions
-		): Effect.Effect<ReadonlyArray<EventChain>, PersistedStorageError> =>
+		): Effect.Effect<ReadonlyArray<EventChain>, StorageFailure> =>
 			Effect.gen(function* () {
 				const all = pendingNodes(index.inSequence, syncContext)
 				const filter = options?.filter
@@ -1005,7 +1011,7 @@ export const make = <Reg extends SealedEventRegistry>(
 										(node) => matcher(matchable(node))
 									)
 								},
-								catch: (cause) => storageError(cause, String(cause)),
+								catch: (cause) => storageFailureOf(cause, String(cause)),
 							})
 				return yield* buildPendingChains(
 					pending.map(
@@ -1106,8 +1112,9 @@ export const make = <Reg extends SealedEventRegistry>(
 						? Effect.succeed(Option.none())
 						: Effect.try({
 								try: () => Option.some(Schema.decodeUnknownSync(HubCommitTokenSchema)(JSON.parse(raw))),
-								catch: (cause) => storageError(cause, "key-value store: the hub token does not decode"),
-							})
+								catch: (cause) =>
+									new StoredRowUndecodable({ row: keys.hubToken, detail: "the hub token does not decode", cause }),
+							}).pipe(Effect.orDie)
 				)
 			)
 
@@ -1119,7 +1126,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		}
 
 		/** The watermark last recorded, or `undefined`. */
-		const readWatermark: Effect.Effect<RecordedWatermark | undefined, PersistedStorageError> = backing(
+		const readWatermark: Effect.Effect<RecordedWatermark | undefined, StorageFailure> = backing(
 			"reading the backup watermark",
 			() => {
 				const raw = kv.get(keys.backupWatermark)
@@ -1134,7 +1141,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		 * watermark: a failure midway leaves the old watermark, and a retry
 		 * redoes what is left.
 		 */
-		const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, PersistedStorageError> =>
+		const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, StorageFailure> =>
 			writePermit.withPermits(1)(
 				Effect.gen(function* () {
 					const seq = hubSequenceOf(watermark.backupSafe) ?? 0
@@ -1186,7 +1193,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			)
 
 		/** Counted from the index alone: no payload is read. */
-		const syncProgress = (): Effect.Effect<ReadonlyArray<LocalTagStats>, PersistedStorageError> =>
+		const syncProgress = (): Effect.Effect<ReadonlyArray<LocalTagStats>, StorageFailure> =>
 			Effect.sync(() => syncProgressOf(index.inSequence, syncContext))
 
 		const instance: StoreInstance = {

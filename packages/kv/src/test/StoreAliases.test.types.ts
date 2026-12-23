@@ -8,7 +8,7 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import { Kv, ListenableKeyValueStore } from "../index.js"
 
 import type { Layer } from "effect"
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure, StoredRowUndecodable } from "causalog"
 import type { Store, StoreLayoutTooNew } from "causalog/store"
 
 /** `true` only when `A` and `B` are the same type. */
@@ -21,4 +21,4 @@ const registry = Registry.define({ Test: { Thing: { payload: { name: S.String },
 
 export const device: Layer.Layer<Store.Device, Kv.LayerError> = Kv.layer(registry, { store: ListenableKeyValueStore.memory() })
 holds<Equals<ReturnType<typeof Kv.layer>, Layer.Layer<Store.Device, Kv.LayerError>>>()
-holds<Equals<Kv.LayerError, PersistedStorageError | StoreLayoutTooNew>>()
+holds<Equals<Kv.LayerError, StorageFailure | StoredRowUndecodable | StoreLayoutTooNew>>()

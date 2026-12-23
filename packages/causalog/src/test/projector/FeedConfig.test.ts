@@ -28,7 +28,7 @@ import type { EventStoreReaderShape } from "../../EventStore.js"
 import { Memory } from "../../memory.js"
 import { Sequenced } from "../../StoreCapabilities.js"
 import type { RangeReadOptions } from "../../StoreCapabilities.js"
-import type { PersistedStorageError } from "../../StoreErrors.js"
+import type { StorageFailure } from "../../StoreErrors.js"
 import * as Feed from "../../projector/Feed.js"
 import { readRangeOf } from "../../projector/ReadRange.js"
 
@@ -253,9 +253,9 @@ const ranges = (
 	count: number,
 	hidden: ReadonlySet<number>,
 	reads: (
-		read: (options: RangeReadOptions) => Effect.Effect<Seen, PersistedStorageError>,
+		read: (options: RangeReadOptions) => Effect.Effect<Seen, StorageFailure>,
 		queries: { readonly count: number }
-	) => Effect.Effect<void, PersistedStorageError>
+	) => Effect.Effect<void, StorageFailure>
 ) =>
 	Effect.gen(function* () {
 		yield* appendMany(1, count)

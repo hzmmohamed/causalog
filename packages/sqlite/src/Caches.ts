@@ -1,8 +1,9 @@
 /** The SQLite store's event cache, and the backlink migrators that read through it. */
+import { storageFailureOf } from "causalog/store/authoring"
 import * as SqlClient from "effect/sql/SqlClient"
 import { Cache, DateTime, Duration, Effect, Exit, Metric } from "effect"
 import * as Schema from "effect/Schema"
-import { EventNotFoundError, PersistedStorageError } from "causalog"
+import { EventNotFoundError, type StorageFailure } from "causalog"
 import type { Position, SealedEventRegistry } from "causalog/store"
 import { makeBacklinkMigrator, presentBacklinks } from "causalog/internal"
 import type { PathAgreementReader } from "causalog/internal"
@@ -105,7 +106,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 			fetchRaw: (id) =>
 				Cache.get(cache, id).pipe(
 					Effect.mapError((e) =>
-						e._tag === "EventNotFoundError" ? e : new PersistedStorageError({ cause: e })
+						e._tag === "EventNotFoundError" ? e : storageFailureOf(e)
 					)
 				),
 		})
@@ -115,7 +116,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 		const readUncached = (id: string) =>
 			fetchStored(id).pipe(
 				Effect.mapError((e) =>
-					e._tag === "EventNotFoundError" ? e : new PersistedStorageError({ cause: e })
+					e._tag === "EventNotFoundError" ? e : storageFailureOf(e)
 				)
 			)
 		const transactionMigrator = yield* makeBacklinkMigrator(eventRegistry, {
@@ -123,7 +124,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 		})
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
+		const agreementReader: PathAgreementReader<EventNotFoundError | StorageFailure> = {
 			node: (id) =>
 				readUncached(id).pipe(
 					Effect.flatMap(transactionMigrator.apply),
@@ -142,7 +143,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 								SELECT id FROM ${sql(table)} WHERE tag = ${tag} AND id IN ${sql.in(ids)}
 							`.pipe(
 							Effect.map((rows) => rows.map((row) => String(row.id))),
-							Effect.mapError((e) => new PersistedStorageError({ cause: e }))
+							Effect.mapError((e) => storageFailureOf(e))
 						),
 		}
 

@@ -9,7 +9,7 @@ import { Sqlite } from "../index.js"
 
 import type { Layer } from "effect"
 import type { SqlClient } from "effect/sql/SqlClient"
-import type { SqlError } from "effect/sql/SqlError"
+import type { StorageFailure } from "causalog"
 import type { Store, StoreLayoutTooNew } from "causalog/store"
 
 /** `true` only when `A` and `B` are the same type. */
@@ -22,4 +22,4 @@ const registry = Registry.define({ Test: { Thing: { payload: { name: S.String },
 
 export const device: Layer.Layer<Store.Device, Sqlite.LayerError, SqlClient> = Sqlite.layer(registry)
 holds<Equals<ReturnType<typeof Sqlite.layer>, Layer.Layer<Store.Device, Sqlite.LayerError, SqlClient>>>()
-holds<Equals<Sqlite.LayerError, SqlError | StoreLayoutTooNew>>()
+holds<Equals<Sqlite.LayerError, StorageFailure | StoreLayoutTooNew>>()

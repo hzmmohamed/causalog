@@ -20,7 +20,7 @@ import type { Brand, Scope, Stream } from "effect"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { UndecodableEvent } from "./EventStore.js"
 import type { StoredEvent } from "./Event.js"
-import type { EventDeletionRefused, PersistedStorageError } from "./StoreErrors.js"
+import type { EventDeletionRefused, StorageFailure } from "./StoreErrors.js"
 
 /** A store's number for an event's place in its order (a `Sequenced` store's). */
 export type SequenceNumber = number & Brand.Brand<"SequenceNumber">
@@ -94,13 +94,13 @@ export const unregisteredTagCounts = (
 /** A store's head ({@link Sequenced}): as it is now, and as it advances. */
 export interface Head {
 	/** The head now. */
-	readonly current: Effect.Effect<number, PersistedStorageError>
+	readonly current: Effect.Effect<number, StorageFailure>
 	/**
 	 * The head as it advances: its value when the stream is first pulled,
 	 * then each new value. A store that hears no appends (a host without its
 	 * background machinery) emits the value once.
 	 */
-	readonly changes: Stream.Stream<number, PersistedStorageError>
+	readonly changes: Stream.Stream<number, StorageFailure>
 }
 
 /**
@@ -130,7 +130,7 @@ export class Sequenced extends Context.Service<
 		readonly unregisteredTagsBetween?: (
 			after: number,
 			upTo: number
-		) => Effect.Effect<ReadonlyArray<UnregisteredTagCount>, PersistedStorageError>
+		) => Effect.Effect<ReadonlyArray<UnregisteredTagCount>, StorageFailure>
 
 		/**
 		 * The events numbered in `(after, upTo]`, ascending, at most `limit`,
@@ -141,7 +141,7 @@ export class Sequenced extends Context.Service<
 		 */
 		readonly readRange?: (
 			options: RangeReadOptions
-		) => Effect.Effect<RangeRead, PersistedStorageError>
+		) => Effect.Effect<RangeRead, StorageFailure>
 	}
 >()("Sequenced") {}
 
@@ -165,7 +165,7 @@ export class Prunable extends Context.Service<
 		 */
 		readonly deleteEvents: (
 			eventIds: ReadonlyArray<string>
-		) => Effect.Effect<number, EventDeletionRefused | PersistedStorageError>
+		) => Effect.Effect<number, EventDeletionRefused | StorageFailure>
 	}
 >()("Prunable") {}
 

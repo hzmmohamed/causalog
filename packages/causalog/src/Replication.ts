@@ -20,6 +20,7 @@
  *
  * @module
  */
+import { storageFailureOf } from "./StorageFailure.js"
 import { Effect, Option, Result } from "effect"
 
 import { PayloadNotCanonical, checkCanonical, hashEvent } from "./EventHash.js"
@@ -29,7 +30,8 @@ import {
 	ContentAddressMismatch,
 	InvalidBacklinkTag,
 	MissingCausalParent,
-	PersistedStorageError,
+	StorageUnreachable,
+	type StorageFailure,
 } from "./StoreErrors.js"
 import { Hub } from "./SyncPorts.js"
 
@@ -197,11 +199,11 @@ export interface ReplicationInbox {
 	/** The event as held, or none. */
 	readonly has: (
 		eventId: string
-	) => Effect.Effect<Option.Option<FetchEventResponse>, PersistedStorageError>
+	) => Effect.Effect<Option.Option<FetchEventResponse>, StorageFailure>
 	/** The store's `insertReplicatedEvent`: {@link checkReplicated}, then the write. */
 	readonly insertReplicated: (
 		event: FetchEventResponse
-	) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
+	) => Effect.Effect<void, StorageFailure | ReplicatedEventRefused>
 }
 
 /**
@@ -210,13 +212,15 @@ export interface ReplicationInbox {
  * content hashes to the requested id (the remote is untrusted, so a tampered
  * event is refused before any of its parents is fetched), replicate its
  * parents depth-first, one at a time, and insert it (`Fetched`). A failure of
- * the fetch itself is a `PersistedStorageError` whose cause is the remote's
- * error.
+ * the fetch itself is a storage failure whose cause is the remote's error: a
+ * hub out of reach is `StorageUnreachable`, the hub's own `StorageUnreachable`
+ * or `StorageBusy` passes through, and anything else (an event the hub does
+ * not hold for this device) is `StorageRejected`.
  */
 export const replicateFromRemote = (
 	inbox: ReplicationInbox,
 	eventId: string
-): Effect.Effect<ReplicationResult, PersistedStorageError | ReplicatedEventRefused, Hub> =>
+): Effect.Effect<ReplicationResult, StorageFailure | ReplicatedEventRefused, Hub> =>
 	Effect.gen(function* () {
 		const held = yield* inbox.has(eventId)
 		if (Option.isSome(held)) {
@@ -225,8 +229,10 @@ export const replicateFromRemote = (
 
 		const hub = yield* Hub
 		const fetched = yield* hub.fetchEvent(eventId).pipe(
-			Effect.mapError(
-				(e) => new PersistedStorageError({ message: `Remote fetch failed: ${String(e)}`, cause: e })
+			Effect.mapError((e) =>
+				e._tag === "HubUnreachable"
+					? new StorageUnreachable({ message: `Remote fetch failed: ${String(e)}`, cause: e })
+					: storageFailureOf(e, `Remote fetch failed: ${String(e)}`)
 			)
 		)
 

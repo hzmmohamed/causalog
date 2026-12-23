@@ -87,7 +87,8 @@ export default class Api extends Cloudflare.Worker<Api>()(
 `serve(api, { store, context })` (L13): the generated surfaces of a `@causalog/api` `Api` on one Worker
 `fetch`: the HTTP endpoints and `/openapi.json`, the RPC group at `/rpc` (what `Api.clientHttp` calls) and the MCP
 tools at `/mcp`; `http`, `rpc` and `mcp` move or turn off each one. The router is built once per isolate; `store`
-(the Layer `postgres` returns) is built per request, and a store that cannot be built answers 503. `context` is the
+(the Layer `postgres` returns) is built per request, and a store that cannot be built answers by its cause: 503 with
+`StorageUnreachable` or `StorageBusy` (retryable), 500 with no body otherwise. `context` is the
 Worker's request-context adapter: per call, it builds the services the commands' handlers read (the `Actor`) from the
 Worker request. A command's response carries its commit token in the `causalog-commit-token` header.
 

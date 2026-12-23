@@ -101,3 +101,4 @@ export type {
 } from "../CommandRegistry.js"
 export { queryKit, type QueryKit } from "../Query.js"
 export { foldKit, type FoldKit } from "../Fold.js"
+export { isStorageFailure } from "../StorageFailure.js"

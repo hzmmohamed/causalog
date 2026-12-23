@@ -3,12 +3,15 @@ import type * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Layer } from "effect"
 import type { SealedEventRegistry, Store, StoreLayoutTooNew } from "causalog/store"
 import { allSyncPorts, storeLayer } from "causalog/internal"
-import type * as SqlError from "effect/sql/SqlError"
+import type { StorageFailure } from "causalog"
 import type { SqliteStoreOptions } from "./Options.js"
 import { make } from "./Store.js"
 
-/** Why the SQLite store's layer fails to build: the database's error, or a layout newer than this build knows. */
-export type LayerError = SqlError.SqlError | StoreLayoutTooNew
+/**
+ * Why the SQLite store's layer fails to build: a statement of its own failed (a `StorageFailure`, named by the
+ * driver's error), or the database holds a layout newer than this build knows.
+ */
+export type LayerError = StorageFailure | StoreLayoutTooNew
 
 /**
  * The SQLite store's layer: a device's store ({@link Store.Device}: `EventStore`, its reader and writer views,

@@ -40,7 +40,7 @@ import type {
 	InvalidBacklinkTag,
 	MissingCausalParent,
 	OptimisticLockError,
-	PersistedStorageError,
+	StorageFailure,
 } from "./StoreErrors.js"
 import type { StoredEvent } from "./Event.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
@@ -66,7 +66,7 @@ export type CommandDomainError =
  * Infrastructure errors — external system failures.
  * These remain in the Effect error channel so OTEL spans get status ERROR.
  */
-export type CommandInfrastructureError = PersistedStorageError | ChainExecutionError
+export type CommandInfrastructureError = StorageFailure | ChainExecutionError
 
 /**
  * Developer bugs — defects in command handler or event definitions.

@@ -37,7 +37,7 @@ import type { Context, Scope } from "effect"
 import { ownPositions, sequencePosition, sequenceRange, sequenceOf } from "../Position.js"
 import { or } from "../Filter.js"
 import { EventStoreReader, UndecodableEvent } from "../EventStore.js"
-import type { PersistedStorageError } from "../StoreErrors.js"
+import type { StorageFailure } from "../StoreErrors.js"
 import type { SealedEventRegistry } from "../EventRegistry.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { runWhileLeased } from "./Lease.js"
@@ -250,7 +250,7 @@ export type SetupError =
 	| DeclarationError
 	| DeclarationDriftError
 	| DdlParseError
-	| PersistedStorageError
+	| StorageFailure
 
 /** The last handler error of a projector. */
 export interface ProjectorLastError {
@@ -277,7 +277,7 @@ export interface BuiltRuntimeProjector<
 	/** Execute the projector (subscribes to events and projects them) */
 	readonly execute: Effect.Effect<
 		void,
-		SqlError.SqlError | PersistedStorageError | EventNotFoundError | ProjectorLeaseLostError,
+		SqlError.SqlError | StorageFailure | EventNotFoundError | ProjectorLeaseLostError,
 		EventStoreReader | Sequenced | SqlClient.SqlClient
 	>
 
@@ -301,7 +301,7 @@ export interface BuiltRuntimeProjector<
 	/** Get the current lag (difference between latest event and checkpoint) */
 	readonly getLag: Effect.Effect<
 		number,
-		SqlError.SqlError | PersistedStorageError | EventNotFoundError,
+		SqlError.SqlError | StorageFailure | EventNotFoundError,
 		EventStoreReader | Sequenced | SqlClient.SqlClient
 	>
 
@@ -353,7 +353,7 @@ export interface BuiltRuntimeProjector<
 		| ProjectorLeaseLostError
 		| ProjectorPoisonError
 		| SqlError.SqlError
-		| PersistedStorageError,
+		| StorageFailure,
 		SqlClient.SqlClient | EventStoreReader | Sequenced
 	>
 	/**

@@ -12,15 +12,15 @@ import { DateTime, Effect, Option, Schema as S } from "effect"
 
 import { FetchEventResponseSchema } from "./SyncPorts.js"
 
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import type { FetchEventResponse, QuarantinedEvent, QuarantineStore } from "./SyncPorts.js"
 
 /** Where a {@link quarantineOver} quarantine keeps its records: one string per event id. */
 export interface QuarantineRecords {
-	readonly read: (eventId: string) => Effect.Effect<string | undefined, PersistedStorageError>
-	readonly write: (eventId: string, record: string) => Effect.Effect<void, PersistedStorageError>
-	readonly remove: (eventId: string) => Effect.Effect<void, PersistedStorageError>
-	readonly all: () => Effect.Effect<ReadonlyArray<string>, PersistedStorageError>
+	readonly read: (eventId: string) => Effect.Effect<string | undefined, StorageFailure>
+	readonly write: (eventId: string, record: string) => Effect.Effect<void, StorageFailure>
+	readonly remove: (eventId: string) => Effect.Effect<void, StorageFailure>
+	readonly all: () => Effect.Effect<ReadonlyArray<string>, StorageFailure>
 }
 
 const encodeEvent = S.encodeSync(FetchEventResponseSchema)

@@ -50,7 +50,7 @@ const oneOrg = (minute: number) =>
 
 const ANY_ID = "0000000000000000000000000000000000000000000000000000000000000000"
 
-it.effect.fails(
+it.effect(
 	"#366: a Postgres store with no server to reach fails as unreachable",
 	() =>
 		Effect.gen(function* () {
@@ -74,7 +74,7 @@ it.effect.fails(
 )
 
 describePg("Postgres storage failures (#366)", () => {
-	it.effect.fails(
+	it.effect(
 		"#366: a statement the database refuses is rejected, not retried",
 		() =>
 			Effect.gen(function* () {

@@ -1,7 +1,8 @@
 /** The SQLite store's reads: queries, counts, the conflict check, `getById` and the latest sequence number. */
+import { storageFailureOf } from "causalog/store/authoring"
 import { Cache, Effect, Filter, identity, Metric, Stream } from "effect"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, reportUndecodable, sequenceBounds } from "causalog/internal"
-import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
+import { EventNotFoundError, OptimisticLockError, type StorageFailure } from "causalog"
 import type { StoredEvent } from "causalog"
 import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
 import type { ReadContext } from "causalog/store/authoring"
@@ -90,7 +91,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 					`,
 				condition.params
 			)
-			.pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
+			.pipe(Effect.mapError((e) => storageFailureOf(e)))
 
 		const row = rows[0] as { count: number; max_seq: number | null } | undefined
 		const count = Number(row?.count ?? 0)
@@ -125,7 +126,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 				`,
 				where.params
 			)
-			.pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
+			.pipe(Effect.mapError((e) => storageFailureOf(e)))
 	})
 
 	const queryDecoded = Effect.fn("causalog.sqlite.queryDecoded")(function* <
@@ -184,7 +185,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 			),
 			Stream.filterMap(Filter.fromPredicateOption(identity)),
 			Stream.mapEffect(migrator.apply),
-			Stream.mapError((e) => new PersistedStorageError({ cause: e }))
+			Stream.mapError((e) => storageFailureOf(e))
 		)
 	})
 
@@ -219,7 +220,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 					row.payload
 				)
 			),
-			Stream.mapError((e) => new PersistedStorageError({ cause: e }))
+			Stream.mapError((e) => storageFailureOf(e))
 		)
 	})
 
@@ -258,7 +259,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 					`,
 				where.params
 			)
-			.pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
+			.pipe(Effect.mapError((e) => storageFailureOf(e)))
 
 		const row = result[0] as { count: number } | undefined
 		yield* Effect.logDebug("QueryCount completed", {
@@ -281,10 +282,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 	}).pipe(
 		Effect.mapError(
 			(e) =>
-				new PersistedStorageError({
-					cause: e,
-					message: "error getting latest sequence number",
-				})
+				storageFailureOf(e, "error getting latest sequence number")
 		)
 	)
 
@@ -305,7 +303,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 			Effect.map((rows) =>
 				rows.map((row) => ({ tag: row.tag, count: Number(row.count), lastSequenceNumber: Number(row.last) }))
 			),
-			Effect.mapError((e) => new PersistedStorageError({ cause: e, message: "error counting events of unknown tags" }))
+			Effect.mapError((e) => storageFailureOf(e, "error counting events of unknown tags"))
 		)
 	}
 
@@ -318,11 +316,14 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 				"cache.key": id,
 			})
 
-			const result = yield* Cache.get(cache, id) as Effect.Effect<
-				StoredEvent<SealedEventRegistry, string>,
-				PersistedStorageError | EventNotFoundError,
-				never
-			>
+			// The cache's lookup fails with the driver's `SqlError` too: classified here.
+			const result = yield* (
+				Cache.get(cache, id) as Effect.Effect<StoredEvent<SealedEventRegistry, string>, unknown, never>
+			).pipe(
+				Effect.mapError((e): StorageFailure | EventNotFoundError =>
+					e instanceof EventNotFoundError ? e : storageFailureOf(e)
+				)
+			)
 
 			// Track cache hit
 			yield* Metric.update(cacheHitsTotal, 1)

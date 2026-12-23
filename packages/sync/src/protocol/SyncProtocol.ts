@@ -26,7 +26,7 @@ import type { HandshakeRequest, SyncError } from "causalog/sync-ports"
  * The sync protocol version this code speaks (`docs/spec/sync-protocol.md`).
  * Every change to the wire edits the spec and bumps it in the same pull request.
  */
-export const PROTOCOL_VERSION = 9
+export const PROTOCOL_VERSION = 10
 
 /**
  * The protocol version that added the alias map: the hub
@@ -43,24 +43,19 @@ export const WATERMARK_PROTOCOL_VERSION = 5
 
 /**
  * The protocol version that added admission's authorship refusals:
- * `AuthorMismatch` and `AuthoringClassRefused` among the chain errors. An
- * older device gets them as a final `SyncPersistenceError` naming them.
+ * `AuthorMismatch` and `AuthoringClassRefused` among the chain errors.
  */
 export const AUTHORSHIP_PROTOCOL_VERSION = 6
 
 /**
  * The protocol version that added admission's checks and budgets: `ParentUnavailable` and `PathAgreementFailed` among the chain
  * errors, and `BatchTooLargeError` naming the budget a submission is over
- * (`budget`, `limit`, `count`). A version 6 device gets `ParentUnavailable` as
- * `MissingParentError`, `PathAgreementFailed` as a final
- * `SyncPersistenceError` naming it, and `BatchTooLargeError` without the new
- * fields.
+ * (`budget`, `limit`, `count`).
  */
 export const ADMISSION_PROTOCOL_VERSION = 7
 
 /**
  * The protocol version that added the hub's flag on an admitted event: `SubmitBatch`'s verdicts may carry `flag: "older than last sync"`.
- * An older device gets the verdicts without it.
  */
 export const CLOCK_PROTOCOL_VERSION = 8
 
@@ -72,10 +67,20 @@ export const CLOCK_PROTOCOL_VERSION = 8
 export const BUDGETS_PROTOCOL_VERSION = 9
 
 /**
- * The oldest protocol version a hub of this code still answers: the current and
- * the previous version (DR-21), never below 1.
+ * The protocol version that named storage failures by their cause:
+ * `StorageUnreachable` and `StorageBusy` among the read RPCs' errors, in place
+ * of one storage error, and a statement the hub's store refused answered as a
+ * defect with no detail. Version 10's tags are fixed when the error rule's
+ * last part lands (`docs/spec/sync-protocol.md` §12).
  */
-export const MINIMUM_PROTOCOL_VERSION = 8
+export const STORAGE_FAILURES_PROTOCOL_VERSION = 10
+
+/**
+ * The oldest protocol version a hub of this code still answers. DR-21 keeps
+ * the current and the previous version; version 10 is its one exception
+ * before the first publish, and is answered alone.
+ */
+export const MINIMUM_PROTOCOL_VERSION = 10
 
 /**
  * The request header that carries the protocol version on every RPC but
@@ -358,9 +363,8 @@ export type FetchByFilterRequest = typeof FetchByFilterRequestSchema.Encoded
 
 /**
  * Version 1's `IsProcessed` request: was this chain acknowledged? Version 1 has
- * left the window; the RPC stays declared while version 5 is in it (its
- * recorded traffic calls it), and devices are told it ended at version 1
- * (`ProtocolTooNew { maximum: 1 }`).
+ * left the window; the RPC stays declared, and devices are told it ended at
+ * version 1 (`ProtocolTooNew { maximum: 1 }`).
  */
 export const IsProcessedRequestSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
@@ -386,7 +390,6 @@ export const isRetryable = (error: SyncError): boolean => {
 		case "PendingDependencyError":
 			return true
 		case "ChainValidationError":
-		case "MissingParentError":
 		case "BacklinkTagMismatchError":
 		case "AuthorizationError":
 		case "AuthorMismatch":

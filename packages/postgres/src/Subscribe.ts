@@ -2,8 +2,8 @@
  * The Postgres store's live delivery and subscriptions: the safe frontier and
  * its LISTEN session (`live`), `subscribe`, and the safe head.
  */
-import { PersistedStorageError } from "causalog"
-import { filterMatcher } from "causalog/store/authoring"
+import { type StorageFailure } from "causalog"
+import { filterMatcher, storageFailureOf } from "causalog/store/authoring"
 import type { FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "causalog/store"
 import type { EventStoreShape } from "causalog/store/authoring"
 import {
@@ -162,7 +162,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 		readonly eventPosition: (seq: number) => Position
 		readonly delivery: LiveDeliveryOf
 		readonly migrator: Backlinks<Reg>["migrator"]
-		readonly latestSequenceNumber: Effect.Effect<number, PersistedStorageError>
+		readonly latestSequenceNumber: Effect.Effect<number, StorageFailure>
 	}
 ) => {
 	const { eventRegistry, sql, table, stallWarnAfter } = config
@@ -188,10 +188,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 			const cutoff = yield* liveFrontier.refresh.pipe(
 				Effect.mapError(
 					(e) =>
-						new PersistedStorageError({
-							message: describeSqlError(e),
-							cause: e,
-						})
+						storageFailureOf(e, describeSqlError(e))
 				)
 			)
 			const start = sequenceStart(options?.from, instanceId, cutoff)
@@ -230,7 +227,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 										((row as { backlink_paths?: Record<string, unknown> | null })
 											.backlink_paths ?? {}),
 								}),
-							catch: (cause) => new PersistedStorageError({ message: String(cause), cause }),
+							catch: (cause) => storageFailureOf(cause, String(cause)),
 						}).pipe(
 							Effect.flatMap((selected) =>
 								selected
@@ -348,10 +345,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 			return Stream.concat(history, live).pipe(
 				Stream.mapError(
 					(e) =>
-						new PersistedStorageError({
-							message: describeSqlError(e),
-							cause: e,
-						})
+						storageFailureOf(e, describeSqlError(e))
 				),
 				Stream.map((event) => ({
 					event,
@@ -370,7 +364,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 		onSome: (f) => ({
 			current: f.refresh.pipe(
 				Effect.mapError(
-					(e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })
+					(e) => storageFailureOf(e, describeSqlError(e))
 				)
 			),
 			changes: SubscriptionRef.changes(f.frontier),
