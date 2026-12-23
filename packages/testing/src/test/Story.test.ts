@@ -396,4 +396,26 @@ describe("Story", () => {
 			expect(other.reason).toBe('RegisterMember {name: "Ali"}: expected no events, but it appended MemberRegistered')
 		})
 	)
+
+	it.effect.fails("#367: a played story's events carry their backlinks", () =>
+		Effect.gen(function* () {
+			const played = yield* given
+				.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
+				.then({ loan: "BookLoaned" })
+				.when(returnBook, { loan: Story.ref("loan") })
+				.then(["BookReturned"])
+				.run()
+			const byTag = (tag: string) => played.events.find((event) => event.tag === tag)!
+			const book = played.refs.get("book")
+			const mary = played.refs.get("mary")
+			const loan = played.refs.get("loan")
+			// @ts-expect-error #367: not built yet
+			expect(byTag("BookLoaned").backlinks).toEqual({ book, member: mary })
+			// @ts-expect-error #367: not built yet
+			expect(byTag("BookReturned").backlinks).toEqual({ loan })
+			// @ts-expect-error #367: not built yet
+			expect(byTag("BookAdded").backlinks).toEqual({})
+			expect(played.events.filter((event) => Object.hasOwn(event, "parents")).map((event) => event.tag)).toEqual([])
+		})
+	)
 })
