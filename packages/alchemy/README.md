@@ -5,14 +5,16 @@ Alchemy resources and Layers for causalog. It is the only package of the reposit
 [`docs/decisions/2026-12-deployment-boundary.md`](../../docs/decisions/2026-12-deployment-boundary.md));
 `pnpm alchemy-imports` enforces both.
 
-Entries (0.1): `.` (deploy-time constructs, L07) and `./Cloudflare` (the Worker's Postgres Layer, L05a, and
-`serve`, L13). Peers: `causalog`, `@causalog/postgres`,
-`@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
-`@alchemy.run/cloudflare`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md) lists as tested.
+Entries: `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, and `serve`, L13)
+and `./Aws` (the Postgres store on a Lambda function and the wake's queues, L05b). Peers: `causalog`,
+`@causalog/postgres`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
+`@alchemy.run/cloudflare`, for `./Aws`, `@alchemy.run/aws`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md)
+lists as tested. Each of the two is needed only by its entry.
 
 ```sh
 npm install causalog @causalog/alchemy @causalog/postgres @causalog/api effect @effect/sql-pg pg alchemy
 npm install @alchemy.run/cloudflare        # for ./Cloudflare
+npm install @alchemy.run/aws               # for ./Aws
 ```
 
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
@@ -102,3 +104,35 @@ export default class Api extends Cloudflare.Worker<Api>()(
 ```
 
 [`examples/company`](../../examples/company) runs both under `alchemy dev`.
+
+## `./Aws`
+
+`postgres(cluster, { registry, connect?, ... })`: the Postgres store on a Lambda function, over `RDS.Connect`. Run it
+in the function's construction phase: it binds the cluster (an Aurora cluster, an RDS instance or a proxy; by its
+secret unless `connect` says `{ auth: "iam", username }`) and returns the store's Layer; provide that Layer to each
+handler. Each execution resolves the login once (an IAM token is minted per execution), opens its pool with it and
+closes it at the end. The store runs with `live: false` and `migrate: false`, and the options offer neither: no
+LISTEN, no poll, no DDL; the schema is the deploy step's. Each append's signal goes to the `Wake` it is provided.
+
+`wake(model, { interactiveTags, debounce? })`: the `Wake` over the model's queues, `Wake.fromSinks` with an
+`SQS.QueueSink` on each. A signal with an `interactiveTags` tag goes to the INTERACTIVE queue at once; every other
+goes to NEAR, debounced per instance (2 seconds unless given). Build it once per instance, in the construction
+phase. `wakeQueues(model)` declares the queues: one per class, each with a dead-letter queue, under logical ids from
+the model's name, so the writer's wake and a drain's event source name the same queues. `fromSqs(event)` reads an
+SQS batch back as `{ signals: [{ messageId, signal }], failed: [{ messageId }] }`; a body that is not a signal is a
+failed item, not a failure.
+
+```ts
+export default class Writer extends AWS.Lambda.Function<Writer>()(
+	"Writer",
+	{ main: import.meta.url, functionUrl: true },
+	Effect.gen(function* () {
+		const { events } = yield* Database
+		const store = yield* CausalogAws.postgres(events.cluster, { registry: shipping, connect: { secret: events.secret } })
+		const wake = yield* Layer.buildWithScope(CausalogAws.wake(Shipping, { interactiveTags }), yield* Scope.make())
+		return { fetch: record.pipe(Effect.provide(store), Effect.provideContext(wake)) }
+	}).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.SQS.QueueSinkHttp.pipe(Layer.provideMerge(AWS.SQS.SendMessageBatchHttp)))))
+) {}
+```
+
+[`examples/aws`](../../examples/aws) is the whole stack: the network, the Aurora cluster, the queues and the writer.

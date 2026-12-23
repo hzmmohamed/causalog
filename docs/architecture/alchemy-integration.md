@@ -375,6 +375,16 @@ export const wake = (model: Model.Any, options: {
 `wakeQueues(model)` yields `AWS.SQS.Queue` resources with stable logical ids, so the writer's Layer and the drain's
 event source name the same queue without either exporting a URL (`layers.mdx:144-167`).
 
+As built in L05b (#208), three things differ from the sketch. `SQL.PostgresLayer` is not in Alchemy 2.0.0-beta.88,
+so `CausalogAws.postgres(cluster, { registry, connect?, ... })` builds `@effect/sql-pg`'s client per execution from
+the `ConnectionInfo` that `RDS.Connect` resolves, as `CausalogCloudflare.postgres` does from Hyperdrive; `connect` is
+`RDS.Connect`'s options (by secret unless `{ auth: "iam", username }`, the VPC attachment). The options type has no
+`live`, `migrate` or `onAppended` key: the store reads the `Wake` it is provided. `wake(model, { interactiveTags,
+debounce? })` takes the INTERACTIVE tags as given, since the projectors' `Freshness` is published by T45b. The
+queues' logical ids are `<Model>WakeINTERACTIVE` and `<Model>WakeNEAR`, each with a `…DeadLetter` queue after 5
+receives. `fromSqs(event)` is in the AWS entry (`{ signals, failed }`, a bad body a failed item); `toBatchResponse` is
+L06's. `examples/aws` is the writer's stack.
+
 **Deploy-time steps are Resources when they have state to read back, Actions when they do not.**
 
 | Construct | Kind | Props (from the manifest) | Reconcile | Delete |

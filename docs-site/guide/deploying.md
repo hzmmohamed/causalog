@@ -79,8 +79,11 @@ curl "$URL/openapi.json"
 The workflow's smoke test, `examples/company/test/smoke.test.ts`, does the same through the generated RPC client
 and an MCP client.
 
-**AWS** (RDS and a Lambda function, the second stack of `docs/architecture/alchemy-integration.md` §3.3) is a later
-target (todos L05b and L06); 0.1 ships the Cloudflare one.
+**AWS** (RDS and a Lambda function, the second stack of `docs/architecture/alchemy-integration.md` §3.3) has its
+writer side: `@causalog/alchemy/Aws` gives the Postgres store on a function over `RDS.Connect`
+(`CausalogAws.postgres`) and the wake as one SQS queue per class (`CausalogAws.wake`, `CausalogAws.wakeQueues`), and
+`examples/aws` deploys a writer over an Aurora cluster with them, reading no environment variable. The drain that
+consumes the queues is still to come (todo L06), and so is applying the store's schema inside the VPC (L07).
 
 ## Without Alchemy
 

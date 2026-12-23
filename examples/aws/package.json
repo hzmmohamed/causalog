@@ -1,0 +1,27 @@
+{
+	"name": "causalog-example-aws",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"description": "The shipping company's writer on AWS (docs/architecture/alchemy-integration.md \u00a73.3): a Lambda function over the Postgres store on Aurora through RDS.Connect, and the wake as one SQS queue per class, wired by Alchemy.",
+	"license": "MIT",
+	"scripts": {
+		"deploy": "alchemy deploy",
+		"lint": "oxlint .",
+		"typecheck": "tsgo --noEmit --checkers 2"
+	},
+	"dependencies": {
+		"@effect/sql-pg": "4.2.1",
+		"effect": "4.2.1",
+		"causalog": "workspace:*",
+		"@causalog/alchemy": "workspace:*",
+		"@causalog/postgres": "workspace:*",
+		"pg": "^8.16.3"
+	},
+	"devDependencies": {
+		"@alchemy.run/aws": "2.0.0-beta.88",
+		"@types/node": "^24.0.0",
+		"alchemy": "2.0.0-beta.88",
+		"typescript": "^5.9.3"
+	}
+}

@@ -147,9 +147,8 @@ const tableExists = (tableName: string) =>
 	)
 
 describePg("CausalogAws.postgres (#208)", () => {
-	it.effect.fails("#208: a function appends and reads through the AWS store Layer", () =>
+	it.effect("#208: a function appends and reads through the AWS store Layer", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #208: not built yet
 			const CausalogAws = (yield* Effect.promise(() => import(/* @vite-ignore */ awsEntry))) as typeof import("../Aws.js")
 			yield* ensureIamRole
 
@@ -159,7 +158,6 @@ describePg("CausalogAws.postgres (#208)", () => {
 			] as const
 			for (const c of cases) {
 				yield* migrated(c.tableName)
-				// @ts-expect-error #208: not built yet
 				const binding = Layer.succeed(Internal.RDS.Connect, c.connect.service)
 
 				// The construction phase: bind the cluster once and keep the store's Layer.
@@ -206,12 +204,10 @@ describePg("CausalogAws.postgres (#208)", () => {
 		})
 	)
 
-	it.effect.fails("#208: the AWS store Layer neither listens nor migrates", () =>
+	it.effect("#208: the AWS store Layer neither listens nor migrates", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #208: not built yet
 			const CausalogAws = (yield* Effect.promise(() => import(/* @vite-ignore */ awsEntry))) as typeof import("../Aws.js")
 			const connect = bySecret()
-			// @ts-expect-error #208: not built yet
 			const binding = Layer.succeed(Internal.RDS.Connect, connect.service)
 			const layerFor = (tableName: string) =>
 				typed<StoreLayer>()(

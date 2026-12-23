@@ -1,0 +1,248 @@
+/**
+ * @causalog/alchemy/Aws: the AWS Layers, imported as `CausalogAws`:
+ *
+ *     import * as CausalogAws from "@causalog/alchemy/Aws"
+ *
+ * This entry holds the Postgres store on a function ({@link postgres}, over `RDS.Connect`), the wake as one SQS
+ * queue per class ({@link wake}, {@link wakeQueues}), and {@link fromSqs}, which reads an SQS batch back as wake
+ * signals. Drains, schedules, archive, blobs and identity come later
+ * (`docs/architecture/alchemy-integration.md` §3.2). No environment variable is read: the deploy writes the
+ * bindings, and the function reaches the database and the queues through them.
+ *
+ * @module
+ */
+import { PgClient } from "@effect/sql-pg"
+import { Duration, Effect, Layer, Schema as S, Sink } from "effect"
+import { Postgres } from "@causalog/postgres"
+import type { PostgresStoreOptions } from "@causalog/postgres"
+import { Wake } from "causalog/store"
+import type { SealedEventRegistry } from "causalog/store"
+import type { Model } from "causalog"
+import { RDS, SQS, Stack } from "./internal/alchemy.js"
+import type { RuntimeContext } from "./internal/alchemy.js"
+
+// --- postgres ---
+
+/**
+ * The options of {@link postgres}: the Postgres store's, without the live machinery. A function is a short-lived
+ * host: it neither listens, polls, migrates nor backfills, so `live` and `migrate` are not offered (the store runs
+ * with both `false`), and neither are the options that tune the live machinery or the backfill. The store's schema
+ * is the deploy step's. `onAppended` is not offered either: the store hands each append to the {@link Wake} it is
+ * provided ({@link wake}'s, or `Wake.layerNone`).
+ */
+export interface AwsPostgresOptions<Reg extends SealedEventRegistry = SealedEventRegistry>
+	extends Omit<
+		PostgresStoreOptions,
+		| "live"
+		| "migrate"
+		| "onAppended"
+		| "listenCycleInterval"
+		| "livePollInterval"
+		| "gapTimeout"
+		| "stallWarnAfter"
+		| "backfillBacklinkMigrations"
+		| "trackPending"
+	> {
+	/** The model's sealed registry. */
+	readonly registry: Reg
+	/**
+	 * How the function logs in: `RDS.Connect`'s options. By secret unless given (the database's managed master user
+	 * secret, or `secret`); `{ auth: "iam", username }` logs in by an IAM token, minted per execution. The VPC
+	 * attachment (`subnetIds`, `securityGroupIds`) and the `database` go here too.
+	 */
+	readonly connect?: RDS.ConnectOptions
+}
+
+/** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
+export type AwsPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
+
+/** Why {@link postgres}'s Layer fails to build: the login, a database error, the schema not applied yet, or a newer layout. */
+export type AwsPostgresError =
+	| Layer.Error<ReturnType<typeof storeLayerOf>>
+	| Effect.Error<Effect.Success<ReturnType<RDS.Connect["Service"]>>>
+
+const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect">, onAppended: Wake["Service"]["notify"]) => {
+	const { registry, ...rest } = options
+	return Postgres.layer(registry, {
+		...rest,
+		live: false,
+		migrate: false,
+		backfillBacklinkMigrations: false,
+		trackPending: false,
+		onAppended,
+	})
+}
+
+/**
+ * The Postgres store on an AWS function (Lambda), over `RDS.Connect`: `@effect/sql-pg`'s client, opened per
+ * execution from the `ConnectionInfo` the binding resolves.
+ *
+ * Run it in the function's construction phase: it binds `cluster` (an Aurora cluster, an RDS instance, a proxy or a
+ * proxy endpoint) to the function, so the deploy grants the login's permission (`secretsmanager:GetSecretValue`
+ * on the secret, or `rds-db:connect` for an IAM user) and writes the address; no environment variable is written by
+ * hand. It returns the store's Layer. Provide that Layer to each handler, not to the construction phase: each
+ * execution resolves the login once (an IAM token is minted per execution, and lives 15 minutes), opens its pool
+ * with it, builds the store (one round trip, the store's instance id), and closes the pool when the execution ends.
+ *
+ * ```ts
+ * Effect.gen(function* () {
+ *   const store = yield* CausalogAws.postgres(Events.cluster, { registry: company })
+ *   const wake = yield* Layer.build(CausalogAws.wake(Company, { interactiveTags: ["PackageScanned"] }))
+ *   return { fetch: handler.pipe(Effect.provide(store), Effect.provideContext(wake)) }
+ * }).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.SQS.QueueSinkHttp.pipe(Layer.provideMerge(AWS.SQS.SendMessageBatchHttp)))))
+ * ```
+ *
+ * The store is built with `live: false` and `migrate: false`: no LISTEN, no frontier poll, no DDL, no backfill;
+ * `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its build fails with
+ * `EventStoreSchemaPendingError` until the deploy step has applied the schema. Each append's signal goes to the
+ * {@link Wake} the Layer is provided.
+ */
+export const postgres = <Reg extends SealedEventRegistry>(
+	cluster: RDS.ConnectResource,
+	options: AwsPostgresOptions<Reg>
+): Effect.Effect<
+	Layer.Layer<AwsPostgresServices, AwsPostgresError, RuntimeContext | Wake>,
+	never,
+	RDS.Connect
+> => {
+	const { connect: connectOptions, ...storeOptions } = options
+	return Effect.map(RDS.Connect(cluster, connectOptions ?? {}), (connect) =>
+		Layer.unwrap(
+			Effect.gen(function* () {
+				const wake = yield* Wake
+				// Once per execution: by IAM token, a new token each time.
+				const info = yield* connect
+				const client = PgClient.layer({ url: info.url, ssl: info.ssl })
+				return storeLayerOf(storeOptions, wake.notify).pipe(Layer.provide(client))
+			})
+		)
+	)
+}
+
+// --- wake ---
+
+/** The wake's queues, one per class, as {@link wakeQueues} declares them, each with its dead-letter queue. */
+export interface WakeQueues {
+	/** Signals with an INTERACTIVE tag, each sent at once. */
+	readonly INTERACTIVE: SQS.Queue
+	/** Every other signal, debounced per instance. */
+	readonly NEAR: SQS.Queue
+	/** Where a message goes after it was received 5 times without being deleted. */
+	readonly deadLetters: {
+		readonly INTERACTIVE: SQS.Queue
+		readonly NEAR: SQS.Queue
+	}
+}
+
+/** How many receives a wake message gets before it moves to its dead-letter queue. */
+const deadLetterAfter = 5
+
+/** One class's queue and its dead-letter queue, with logical ids from the model's name. */
+const classQueue = (model: string, wakeClass: string) =>
+	Effect.gen(function* () {
+		const declare = yield* SQS.Queue
+		const deadLetter = yield* declare(`${model}Wake${wakeClass}DeadLetter`, {
+			messageRetentionPeriod: "14 days",
+		})
+		const queue = yield* declare(`${model}Wake${wakeClass}`, {
+			redrivePolicy: { deadLetterTargetArn: deadLetter.queueArn, maxReceiveCount: deadLetterAfter },
+		})
+		return { queue, deadLetter }
+	})
+
+/**
+ * The wake's queues in the stack: one SQS queue per wake class (`INTERACTIVE`, `NEAR`), each with a dead-letter
+ * queue, under logical ids made from the model's name (`<Model>WakeINTERACTIVE`, `<Model>WakeNEAR`, and
+ * `…DeadLetter`). The ids are stable, so every call in one stack names the same queues: the writer's
+ * {@link wake} and the drain's event source agree without either passing a URL.
+ *
+ * Call it in the stack, or in a function's construction phase; it needs only the stack.
+ */
+export const wakeQueues = (model: Model.Model): Effect.Effect<WakeQueues, never, Stack> =>
+	Effect.gen(function* () {
+		// Read so the type says what declaring a resource needs: the stack it registers in.
+		yield* Stack
+		const interactive = yield* classQueue(model.name, "INTERACTIVE")
+		const near = yield* classQueue(model.name, "NEAR")
+		return {
+			INTERACTIVE: interactive.queue,
+			NEAR: near.queue,
+			deadLetters: { INTERACTIVE: interactive.deadLetter, NEAR: near.deadLetter },
+		}
+	})
+
+/** The options of {@link wake}. */
+export interface AwsWakeOptions {
+	/**
+	 * The tags whose appends are INTERACTIVE: a signal with one of them is sent at once to the INTERACTIVE queue, and
+	 * only there. Every other signal goes to NEAR.
+	 */
+	readonly interactiveTags: ReadonlyArray<string>
+	/** NEAR's debounce window, per instance: a leading send, then one trailing send per window. 2 seconds unless given. */
+	readonly debounce?: Duration.Input
+}
+
+/** A message sink of `SQS.QueueSink`'s, taking the message's body. */
+const bodies = <E, R>(sink: Sink.Sink<void, SQS.QueueSinkEntry, ReadonlyArray<SQS.QueueSinkEntry>, E, R>) =>
+	Sink.mapInput(sink, (body: string): SQS.QueueSinkEntry => ({ MessageBody: body }))
+
+/**
+ * The {@link Wake} of a function, over the model's {@link wakeQueues}: `Wake.fromSinks` with an `SQS.QueueSink` on
+ * each queue. A signal with an `interactiveTags` tag goes to INTERACTIVE at once; any other goes to NEAR, debounced
+ * per instance (`debounce`, 2 seconds unless given). Each message is the JSON of a `Wake.Signal`. `notify` never
+ * fails: a send that fails is logged, and the append it follows has committed.
+ *
+ * Build it in the function's construction phase, so its window outlives one execution, and provide it under
+ * {@link postgres}'s Layer. It binds a sender to each queue: the deploy grants `sqs:SendMessage` on those two only.
+ */
+export const wake = (
+	model: Model.Model,
+	options: AwsWakeOptions
+): Layer.Layer<Wake, never, SQS.QueueSink | Stack> =>
+	Layer.effect(
+		Wake,
+		Effect.gen(function* () {
+			const queues = yield* wakeQueues(model)
+			const now = yield* SQS.QueueSink(queues.INTERACTIVE)
+			const near = yield* SQS.QueueSink(queues.NEAR)
+			return Wake.fromSinks({
+				now: bodies(now),
+				near: bodies(near),
+				debounce: options.debounce ?? "2 seconds",
+				interactiveTags: options.interactiveTags,
+			})
+		})
+	)
+
+// --- fromSqs ---
+
+/** The part of a Lambda SQS event {@link fromSqs} reads: each record's id and body. */
+export interface SqsEvent {
+	readonly Records: ReadonlyArray<{ readonly messageId: string; readonly body: string }>
+}
+
+/** What {@link fromSqs} reads from an SQS event. */
+export interface SqsWakes {
+	/** The records whose bodies are wake signals, in record order, each with its message id. */
+	readonly signals: ReadonlyArray<{ readonly messageId: string; readonly signal: Wake.Signal }>
+	/** The records whose bodies are not a wake signal: report them as the batch's failures, or drop them. */
+	readonly failed: ReadonlyArray<{ readonly messageId: string }>
+}
+
+const decodeSignal = S.decodeUnknownEffect(S.fromJsonString(Wake.Signal))
+
+/**
+ * The wake signals in an SQS event (the queue consumer's batch), in record order, each with its message id. A
+ * record whose body is not a signal's JSON is a `failed` item naming its message id; it fails nothing else.
+ */
+export const fromSqs = (event: SqsEvent): Effect.Effect<SqsWakes> =>
+	Effect.gen(function* () {
+		const signals: Array<{ readonly messageId: string; readonly signal: Wake.Signal }> = []
+		const failed: Array<{ readonly messageId: string }> = []
+		for (const record of event.Records) {
+			const decoded = yield* Effect.exit(decodeSignal(record.body))
+			if (decoded._tag === "Success") signals.push({ messageId: record.messageId, signal: decoded.value })
+			else failed.push({ messageId: record.messageId })
+		}
+		return { signals, failed }
+	})
