@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-86 tags.
+87 tags.
 
 ## definition
 
@@ -52,20 +52,23 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `OptimisticLockError` | expected | yes | no | 409 | tool-error | — | The events read by a context changed before the append (internal; a command surfaces a conflict that outlived its retries as `ConflictRetryExhausted`). | `src/StoreErrors.ts` (`.`) |
 | `PathAgreementViolated` | defect | no | yes | 500 | internal-error | — | An event's path agreement resolved two paths to different events. | `src/StoreErrors.ts` (`.`) |
 | `PayloadNotCanonical` | expected | no | yes | 400 | tool-error | refused | A payload has no canonical form (U+0000, a lone surrogate, a non-finite number), or a replicated event breaks the canonical-form rules (`docs/spec/event-id.md` §3, §6). | `src/EventHash.ts` (`./store`) |
-| `PersistedStorageError` | expected | yes | yes | 503 | tool-error | — | The underlying storage failed (connection, SQL, or a stored row that cannot be read). | `src/StoreErrors.ts` (`.`) |
 | `SegmentRefused` | expected | no | yes | 400 | tool-error | — | `Import.run` (BK01): a segment's key names no position range or overlaps another's, its footer is missing or disagrees with its lines, a line is malformed, not canonical or does not hash to its id, a segment next to it is missing (the footers' chain is broken), or the replicated insert refused one of its events. Nothing is stored when the import's own checks refuse; a refusal by the store's insert leaves the batches before it stored, and a re-run goes on where it stopped. | `src/Import.ts` (`./store`) |
+| `StorageBusy` | expected | yes | yes | 503 | tool-error | — | The storage could not do the work now (a lost deadlock or serialization race, a lock that gave up waiting, `SQLITE_BUSY`): retry. | `src/StoreErrors.ts` (`.`) |
+| `StorageRejected` | defect | no | yes | 500 | internal-error | — | The storage refused a statement (a constraint, a missing table, a syntax error, a permission, `SQLITE_LOCKED`): a bug or a layout problem, answered with no detail. | `src/StoreErrors.ts` (`.`) |
+| `StorageUnreachable` | expected | yes | yes | 503 | tool-error | — | The store could not reach its storage (a connection refused, lost or not to spare, a server shutting down or starting): retry later. | `src/StoreErrors.ts` (`.`) |
 
 ## read
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `BacklinkMigrationError` | defect | no | yes | 500 | internal-error | — | A backlink migration failed on a stored event (surfaces as the cause of a `PersistedStorageError`). | `src/StoreErrors.ts` (`./store`) |
+| `BacklinkMigrationError` | defect | no | yes | 500 | internal-error | — | A backlink migration failed on a stored event (surfaces as the cause of a `StorageRejected`). | `src/StoreErrors.ts` (`./store`) |
 | `EventNotFoundError` | expected | no | yes | 404 | tool-error | — | No event with the requested id (or the target is masked). | `src/StoreErrors.ts` (`.`) |
 | `EventTagMismatchError` | expected | no | yes | 404 | tool-error | — | The event with the requested id has a different tag than the caller expected. | `src/StoreErrors.ts` (`./store`) |
 | `PositionFromAnotherInstance` | expected | no | yes | 409 | tool-error | — | A read or a context's append named a position another store instance issued (or one no store issued); positions compare only within the instance that issued them, and a restore from backup is another instance. | `src/Position.ts` (`./store`) |
 | `PredicateEvaluationError` | defect | no | yes | 500 | internal-error | — | A payload predicate threw while it was evaluated: a failure of the read, never "no match". | `src/FilterMatch.ts` (`./store`) |
 | `StoreRegistryMismatch` | defect | no | yes | 500 | internal-error | — | `EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types). | `src/StoreErrors.ts` (`./store`) |
 | `StoredPayloadUndecodable` | defect | no | yes | 500 | internal-error | — | A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed). | `src/StoreErrors.ts` (`./store`) |
+| `StoredRowUndecodable` | defect | no | yes | 500 | internal-error | — | A row the store holds does not decode as a record of its layout (`row` names it): the storage was written by something else, or damaged. | `src/StoreErrors.ts` (`.`) |
 | `UnknownTagsHeld` | expected | no | yes | 409 | tool-error | — | `Export.run` (BK01): the store holds events of tags its registry does not declare, which no read delivers, so the export would leave them out: export with a registry that declares them. | `src/Export.ts` (`./store`) |
 
 ## command
@@ -99,7 +102,6 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `ChainValidationError` | expected | no | yes | 400 | tool-error | refused | A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain). | `src/SyncPorts.ts` (`./sync-ports`) |
 | `EventNotFoundInRemoteError` | expected | no | yes | 404 | tool-error | — | The requested event does not exist in the remote store. | `src/SyncPorts.ts` (`./sync-ports`) |
 | `HubUnreachable` | expected | yes | yes | 503 | tool-error | retry | No verdict: a call to the hub did not reach it, or its answer was lost or did not decode. | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |
-| `MissingParentError` | expected | yes | yes | 409 | tool-error | retry | A root event's backlink names an event the server does not hold yet; sync the dependency first. | `src/SyncPorts.ts` (`./sync-ports`) |
 | `ParentStillQuarantined` | expected | no | yes | 409 | tool-error | — | A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first. | `src/hub/Quarantine.ts` (`./hub`) |
 | `ParentUnavailable` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19). | `src/SyncPorts.ts` (`./sync-ports`) |
 | `PathAgreementFailed` | expected | no | yes | 409 | tool-error | refused | Admission: a submitted event breaks one of its tag's path agreements (`agree`, from the hub's registry): two backlink paths reach different events. | `src/SyncPorts.ts` (`./sync-ports`) |
@@ -109,7 +111,6 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `QuarantinedEventNotFound` | expected | no | yes | 404 | tool-error | — | A hub command named an event the quarantine does not hold (never quarantined, or already accepted or rejected). | `src/hub/Quarantine.ts` (`./hub`) |
 | `ReplicationDenied` | expected | no | yes | 403 | tool-error | — | The remote refused replication of a stream (a session to act on, never "offline"). | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationIntegrityError` | expected | no | yes | 502 | tool-error | — | The remote served events that fail verification against their addresses. | `src/device/Replicator.ts` (`./device`) |
-| `ReplicationStorageError` | expected | yes | yes | 503 | tool-error | — | The local store rejected a replicated write. | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationUnavailable` | expected | yes | yes | 503 | tool-error | — | The remote could not be reached ("offline"). | `src/device/Replicator.ts` (`./device`) |
 | `ReplicationUnsupported` | expected | no | yes | 422 | tool-error | — | The stream descriptor needs something the RPC surface does not offer. | `src/device/Replicator.ts` (`./device`) |
 | `SyncAuthDenied` | expected | no | yes | 401 | tool-error | refused | The sync RPC caller presented no valid token (deliberately without detail). | `../causalog/src/SyncPorts.ts` (`.`), `src/SyncPorts.ts` (`./sync-ports`) |

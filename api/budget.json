@@ -4,15 +4,15 @@
 	"@causalog/atom": 3,
 	"@causalog/auth-oidc": 1,
 	"@causalog/kv": 10,
-	"@causalog/postgres": 11,
+	"@causalog/postgres": 9,
 	"@causalog/sqlite": 2,
 	"@causalog/sync": 39,
 	"@causalog/testing": 41,
 	"causalog": {
-		"total": 267,
-		".": 57,
+		"total": 273,
+		".": 61,
 		"./store": 57,
-		"./store/authoring": 77,
+		"./store/authoring": 80,
 		"./sync-ports": 75
 	},
 	"json-logic-effect": 16
