@@ -50,6 +50,7 @@
 		"@causalog/api": "workspace:*",
 		"@causalog/atom": "workspace:*",
 		"@causalog/auth-oidc": "workspace:*",
+		"@causalog/testing": "workspace:*",
 		"esbuild": "0.28.2"
 	}
 }
