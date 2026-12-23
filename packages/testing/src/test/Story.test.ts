@@ -5,12 +5,13 @@
  * way.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Cause, Effect } from "effect"
 
-import { Rule } from "causalog"
+import { Model, Rule } from "causalog"
+import { Schema as S } from "effect"
 import * as Story from "../Story.js"
 import * as Verify from "../Verify.js"
-import { library, Library, loanBook, OpenLoans, options, registerMember, returnBook } from "./libraryModel.js"
+import { commands, library, Library, loanBook, OpenLoans, options, registerMember, registry, returnBook } from "./libraryModel.js"
 
 const book = { title: "Seeing Like a State", isbn: "978-0300078152" }
 
@@ -21,6 +22,26 @@ const given = Story.make(Library).given((chain) =>
 		.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 )
 
+/**
+ * A command that appends two events, a book and a member, which no command of the library does: `given`'s `as`
+ * names them with a record.
+ */
+const enrol = Model.kit(registry).Command.make("Enrol", {
+	description: "Adds a book and registers its first reader.",
+	offline: true,
+	input: { title: S.String, isbn: S.String, name: S.String },
+	emits: ["BookAdded", "MemberRegistered"],
+	handle: (input, chain) =>
+		chain
+			.add("book", { tag: "BookAdded", payload: { title: input.title, isbn: input.isbn }, backlinks: {} })
+			.add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} }),
+})
+const Enrolling = Model.make("Library", { events: registry, commands: [...commands, enrol], queries: [OpenLoans], rules: [] })
+
+/** The message of the defect `effect` dies with. */
+const dies = <A, E>(effect: Effect.Effect<A, E>) =>
+	Effect.map(Effect.flip(Effect.sandbox(effect)), (cause) => (Cause.squash(cause) as Error).message)
+
 const NoLoanEver = Rule.always("NoLoanEver", { over: OpenLoans, forEach: "BookAdded", holds: (open) => open === 0 })
 const Broken = library([NoLoanEver], [OpenLoans])
 
@@ -28,11 +49,11 @@ describe("Story", () => {
 	it.effect("given a chain, when commands, then their events or refusals; the model's rules hold at the end", () =>
 		Effect.gen(function* () {
 			const played = yield* given
-				.when("LoanBook", { book: Story.ref("book"), member: Story.ref("mary") })
+				.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
 				.then({ loan: "BookLoaned" })
-				.when("LoanBook", { book: Story.ref("book"), member: Story.ref("mary") })
+				.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
 				.refused("BookAlreadyLoaned")
-				.when("ReturnBook", { loan: Story.ref("loan") })
+				.when(returnBook, { loan: Story.ref("loan") })
 				.then(["BookReturned"])
 				.run()
 			expect(played.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Refused", "Accepted"])
@@ -49,7 +70,7 @@ describe("Story", () => {
 
 	it.effect("a when with nothing asserted fails: the story is strict about unasserted events", () =>
 		Effect.gen(function* () {
-			const error = yield* Effect.flip(given.when("LoanBook", { book: Story.ref("book"), member: Story.ref("mary") }).run())
+			const error = yield* Effect.flip(given.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") }).run())
 			expect(error.step).toBe(0)
 			expect(error.message).toBe(
 				"Library: step 1: LoanBook {book: #0, member: #0}: nothing asserted, and it appended BookLoaned"
@@ -59,14 +80,14 @@ describe("Story", () => {
 
 	it.effect("an outcome that differs from the one asserted fails at its step", () =>
 		Effect.gen(function* () {
-			const loan = given.when("LoanBook", { book: Story.ref("book"), member: Story.ref("mary") })
-			const wrongEvents = yield* Effect.flip(loan.then(["BookReturned"]).run())
-			expect(wrongEvents.reason).toBe("LoanBook {book: #0, member: #0}: expected BookReturned, but it appended BookLoaned")
+			const loan = given.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
+			const wrongEvents = yield* Effect.flip(loan.then(["BookLoaned", "BookLoaned"]).run())
+			expect(wrongEvents.reason).toBe("LoanBook {book: #0, member: #0}: expected BookLoaned, BookLoaned, but it appended BookLoaned")
 			const notRefused = yield* Effect.flip(loan.refused("BookAlreadyLoaned").run())
 			expect(notRefused.reason).toBe("LoanBook {book: #0, member: #0}: expected refused BookAlreadyLoaned, but it appended BookLoaned")
 			const tooFew = yield* Effect.flip(loan.then([]).run())
 			expect(tooFew.reason).toBe("LoanBook {book: #0, member: #0}: expected no events, but it appended BookLoaned")
-			const unknown = yield* Effect.flip(given.when("ReturnBook", { loan: Story.ref("loan") }).then(["BookReturned"]).run())
+			const unknown = yield* Effect.flip(given.when(returnBook, { loan: Story.ref("loan") }).then(["BookReturned"]).run())
 			expect(unknown.reason).toBe('no event named "loan"')
 		})
 	)
@@ -76,7 +97,7 @@ describe("Story", () => {
 			const error = yield* Effect.flip(
 				Story.make(Broken)
 					.given((chain) => chain.add("book", { tag: "BookAdded", payload: book, backlinks: {} }).add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} }))
-					.when("LoanBook", { book: Story.ref("book"), member: Story.ref("mary") })
+					.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
 					.then({ loan: "BookLoaned" })
 					.run()
 			)
@@ -121,7 +142,7 @@ describe("Story", () => {
 					.add("mr1", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 					.add("mr2", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
 				)
-				.when("LoanBook", { book: Story.ref("ba1"), member: Story.ref("mr1") })
+				.when(Library.commands.LoanBook, { book: Story.ref("ba1"), member: Story.ref("mr1") })
 				.then({ bl1: "BookLoaned" })
 			const failed = yield* Effect.flip(pasted.run())
 			expect(failed.broken.map(({ rule, failure }) => [rule, failure._tag, (failure as { answer: unknown }).answer])).toEqual([
@@ -130,24 +151,21 @@ describe("Story", () => {
 		})
 	)
 
-	it.effect.fails("#436: when takes the command, and then the tags it emits", () =>
+	it.effect("#436: when takes the command, and then the tags it emits", () =>
 		Effect.gen(function* () {
 			const input = { book: Story.ref("book"), member: Story.ref("mary") }
-			// @ts-expect-error #436: not built yet
 			const loaned = given.when(loanBook, input).then({ loan: "BookLoaned" })
 			const played = yield* loaned.run()
 			expect(played.steps.map((step) => step.outcome._tag)).toEqual(["Accepted"])
 			expect(played.refs.get("loan")).toBe(played.events.find((event) => event.tag === "BookLoaned")!.id)
 			expect(played.broken).toEqual([])
 
-			// @ts-expect-error #436: not built yet
 			const returned = yield* loaned.when(returnBook, { loan: Story.ref("loan") }).then({ back: "BookReturned" }).run()
 			expect(returned.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Accepted"])
 			const back = returned.events.find((event) => event.tag === "BookReturned")!
 			expect(returned.refs.get("back")).toBe(back.id)
 			expect(back.parents).toEqual({ loan: returned.refs.get("loan") })
 
-			// @ts-expect-error #436: not built yet
 			const twice = yield* Effect.flip(given.when(loanBook, input).then({ a: "BookLoaned", b: "BookLoaned" }).run())
 			expect(twice).toBeInstanceOf(Story.StoryFailed)
 			expect(twice.step).toBe(0)
@@ -155,15 +173,12 @@ describe("Story", () => {
 		})
 	)
 
-	it.effect.fails("#436: given runs a command with its input under a name", () =>
+	it.effect("#436: given runs a command with its input under a name", () =>
 		Effect.gen(function* () {
 			const withBook = Story.make(Library).given((chain) => chain.add("book", { tag: "BookAdded", payload: book, backlinks: {} }))
-			// @ts-expect-error #436: not built yet
 			const withMary = withBook.given(registerMember, { name: "Mary" }, { as: "mary" })
-			// @ts-expect-error #436: not built yet
 			const withAli = withMary.given(registerMember, { name: "Ali" }, { as: "ali" })
 
-			// @ts-expect-error #436: not built yet
 			const played = yield* withAli.when(loanBook, { book: Story.ref("book"), member: Story.ref("ali") }).then({ loan: "BookLoaned" }).run()
 			const ali = played.refs.get("ali")
 			const mary = played.refs.get("mary")
@@ -176,25 +191,21 @@ describe("Story", () => {
 			expect(played.refs.get("loan")).toBe(loan.id)
 			expect(loan.parents).toEqual({ book: played.refs.get("book"), member: ali })
 
-			// @ts-expect-error #436: not built yet
 			const bob = yield* Effect.flip(withAli.when(loanBook, { book: Story.ref("book"), member: Story.ref("bob") }).then({ loan: "BookLoaned" }).run())
 			expect(bob).toBeInstanceOf(Story.StoryFailed)
 			expect(bob.reason).toBe('no event named "bob"')
 		})
 	)
 
-	it.effect.fails("#436: refused names one of the command's refusals", () =>
+	it.effect("#436: refused names one of the command's refusals", () =>
 		Effect.gen(function* () {
 			const input = { book: Story.ref("book"), member: Story.ref("mary") }
-			// @ts-expect-error #436: not built yet
 			const onLoan = given.when(loanBook, input).then({ loan: "BookLoaned" })
-			// @ts-expect-error #436: not built yet
 			const refused = yield* onLoan.when(loanBook, input).refused("BookAlreadyLoaned").run()
 			expect(refused.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Refused"])
 			const second = refused.steps[1]!.outcome
 			expect(second._tag === "Refused" ? second.violations.map((v) => v.errorTypeName) : []).toEqual(["BookAlreadyLoaned"])
 
-			// @ts-expect-error #436: not built yet
 			const notOnLoan = yield* Effect.flip(given.when(loanBook, input).refused("BookAlreadyLoaned").run())
 			expect(notOnLoan).toBeInstanceOf(Story.StoryFailed)
 			expect(notOnLoan.step).toBe(0)
@@ -202,7 +213,7 @@ describe("Story", () => {
 		})
 	)
 
-	it.effect.fails("#436: a counterexample prints as a story by value", () =>
+	it.effect("#436: a counterexample prints as a story by value", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(Verify.model(Broken, { ...options, replicas: { ...options.replicas, schedules: 0 } }))
 			const [first] = error.report.counterexamples
@@ -217,4 +228,80 @@ describe("Story", () => {
 			expect(failed.broken).toEqual([{ rule: "NoLoanEver", failure }])
 		})
 	)
+	it("when and given take a command of the model, not its name", () => {
+		const input = { book: Story.ref("book"), member: Story.ref("mary") }
+		expect(() => given.when("LoanBook" as never, input as never)).toThrow(
+			'Story.when: takes a command of the model (Library.commands.LoanBook), not "LoanBook"'
+		)
+		expect(() => given.given("RegisterMember" as never, { name: "Ali" } as never, { as: "ali" })).toThrow(
+			'Story.given: takes a command of the model (Library.commands.RegisterMember), not "RegisterMember"'
+		)
+		// A definition the model does not hold, though it has the name of one of its commands.
+		expect(() => given.when(Enrolling.commands.Enrol as never, input as never)).toThrow(
+			"Story.when: Enrol is not a command of Library; pass Library.commands.Enrol"
+		)
+	})
+
+	it.effect("refused holds the names it is given: none, or another, fails a refused step", () =>
+		Effect.gen(function* () {
+			const input = { book: Story.ref("book"), member: Story.ref("mary") }
+			const again = given.when(loanBook, input).then({ loan: "BookLoaned" }).when(loanBook, input)
+			const none = yield* Effect.flip(again.refused().run())
+			expect(none.step).toBe(1)
+			expect(none.reason).toBe("LoanBook {book: #0, member: #0}: expected refused (no requirement named), but it refused BookAlreadyLoaned")
+			// A name outside the command's refusals, as untyped code could pass it.
+			const other = yield* Effect.flip(again.refused("LoanAlreadyReturned" as never).run())
+			expect(other.reason).toBe(
+				"LoanBook {book: #0, member: #0}: expected refused LoanAlreadyReturned, but it refused BookAlreadyLoaned"
+			)
+		})
+	)
+
+	it.effect("given's as takes a record from the command's names of its events to refs", () =>
+		Effect.gen(function* () {
+			const enrolled = Story.make(Enrolling).given(
+				enrol,
+				{ title: book.title, isbn: book.isbn, name: "Mary" },
+				{ as: { book: "shelved", member: "reader" } }
+			)
+			const played = yield* enrolled
+				.when(loanBook, { book: Story.ref("shelved"), member: Story.ref("reader") })
+				.then({ loan: "BookLoaned" })
+				.run()
+			const shelved = played.events.find((event) => event.tag === "BookAdded")!
+			const reader = played.events.find((event) => event.tag === "MemberRegistered")!
+			expect(played.refs.get("shelved")).toBe(shelved.id)
+			expect(played.refs.get("reader")).toBe(reader.id)
+			expect(played.events.find((event) => event.tag === "BookLoaned")!.parents).toEqual({ book: shelved.id, member: reader.id })
+
+			// One name for two events, or a name the chain does not give, stops the story.
+			const one = Story.make(Enrolling).given(enrol, { title: book.title, isbn: book.isbn, name: "Mary" }, { as: "both" })
+			expect(yield* dies(Story.play(one))).toBe('Story: given Enrol: as "both" names one event, but it appended 2; name them with a record')
+			const stray = Story.make(Enrolling).given(enrol, { title: book.title, isbn: book.isbn, name: "Mary" }, { as: { shelf: "x" } as never })
+			expect(yield* dies(Story.play(stray))).toBe('Story: given Enrol: its chain names no event "shelf" (it names book, member)')
+		})
+	)
+
+	it.effect("a given by command that is refused stops the story", () =>
+		Effect.gen(function* () {
+			const input = { book: Story.ref("book"), member: Story.ref("mary") }
+			const twice = given.given(loanBook, input).given(loanBook, input)
+			expect(yield* dies(Story.play(twice))).toBe("Story: given LoanBook: refused BookAlreadyLoaned")
+		})
+	)
+
+	it("a story with a given by command prints it by value", () => {
+		const story = Story.make(Library)
+			.given(registerMember, { name: "Mary" }, { as: "mary" })
+			.when(registerMember, { name: "Ali" })
+			.then(["MemberRegistered"])
+		expect(Story.render(story)).toBe(
+			[
+				"Story.make(Library)",
+				'\t.given(Library.commands.RegisterMember, { name: "Mary" }, { as: "mary" })',
+				'\t.when(Library.commands.RegisterMember, { name: "Ali" })',
+				'\t.then(["MemberRegistered"])',
+			].join("\n")
+		)
+	})
 })

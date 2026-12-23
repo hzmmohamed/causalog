@@ -1,31 +1,36 @@
 /**
- * A minimal story: **given** a chain, **when** a command,
+ * A minimal story: **given** a chain or a command, **when** a command,
  * **then** the events it appends or its refusal, on a fresh memory store,
- * strict about what is not asserted. A counterexample of `Verify.model` is
- * printed as one ({@link fromCounterexample}), to paste into a test.
+ * strict about what is not asserted. Commands are named by value (the
+ * model's `commands`, or the definitions themselves), so a story's input,
+ * `then` and `refused` are typed by the command. A counterexample of
+ * `Verify.model` is printed as one ({@link fromCounterexample}), to paste
+ * into a test.
  *
  *     yield* Story.make(Library)
- *       .given((chain) => chain
- *         .add("ba1", { tag: "BookAdded", payload: { title: "…", isbn: "…" }, backlinks: {} })
- *         .add("mr1", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} }))
- *       .when("LoanBook", { book: Story.ref("ba1"), member: Story.ref("mr1") })
- *       .then({ bl1: "BookLoaned" })
+ *       .given((chain) => chain.add("book", { tag: "BookAdded", payload: { title: "…", isbn: "…" }, backlinks: {} }))
+ *       .given(Library.commands.RegisterMember, { name: "Mary" }, { as: "mary" })
+ *       .when(Library.commands.LoanBook, { book: Story.ref("book"), member: Story.ref("mary") })
+ *       .then({ loan: "BookLoaned" })
  *       .run()
  *
  * - **Given** runs at logical time 0 (`Explore.EPOCH`), as `Verify.model`'s
  *   setup does, so the same chain gets the same ids. Each named node of the
- *   chain is a ref; `given(setup)` takes an effect instead (names nothing).
+ *   chain is a ref. `given(command, input, { as })` runs a command of the
+ *   model instead: `as` names the one event it appends, or is a record from
+ *   the names its chain gives its events to refs (`{ member: "mary" }`).
+ *   `given(setup)` takes an effect (names nothing).
  * - **When** runs the command as the explorer does (`Explore.runDecision`):
  *   its logical time is how many earlier accepted commands had the same name
  *   and input, and `{ stale: n }` decides it against the store as it was `n`
  *   commands back (the given counts as the first position). An input value
  *   `Story.ref(name)` is the id of a named event, anywhere in the input.
  * - **Then** is strict. Every `when` is followed by exactly one of `then`
- *   (the events it appended, in chain order, by tag: a record names them as
- *   refs for later inputs, a list does not), `refused` (the violated
- *   requirements' `errorTypeName`s, in declaration order) or `conflict` (the
- *   optimistic lock). An outcome that differs, or a `when` with nothing
- *   asserted, fails the story.
+ *   (the events it appended, in chain order, by a tag of the command's
+ *   `emits`: a record names them as refs for later inputs, a list does not),
+ *   `refused` (the violated requirements' errors, among the command's
+ *   refusals, in declaration order) or `conflict` (the optimistic lock). An
+ *   outcome that differs, or a `when` with nothing asserted, fails the story.
  * - **Rules.** After the last step every always and stable rule of the model
  *   is checked on the store (`Rules.failuresHere`); a broken one fails the
  *   story with its instance and answer. A counterexample's story therefore
@@ -36,7 +41,7 @@
  *
  * @module
  */
-import { Clock, Data, Effect, Stream } from "effect"
+import { Clock, Data, Effect, Result, Stream } from "effect"
 import { EventStore } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Sequenced } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
@@ -45,7 +50,9 @@ import { Memory } from "causalog/memory"
 import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
 
+import type { AnyCommandDefinition, CommandDefinition } from "causalog"
 import type { SealedEventRegistry } from "causalog/store"
+import type { Schema } from "effect"
 import type { AnyRule } from "./internal/coreSource.js"
 
 // ============================================================================
@@ -98,6 +105,43 @@ export type Given =
 	| { readonly _tag: "Chain"; readonly build: (chain: DraftEventChain<SealedEventRegistry, {}, {}, never>) => unknown }
 	| { readonly _tag: "Setup"; readonly setup: Effect.Effect<unknown, unknown, EventStore> }
 	| { readonly _tag: "Events"; readonly events: ReadonlyArray<GivenEvent> }
+	| {
+			readonly _tag: "Command"
+			/** The command's name in the model. */
+			readonly command: string
+			readonly input: unknown
+			/** The name of its one event, or the chain's names of its events → refs. */
+			readonly as: string | Readonly<Record<string, string>> | undefined
+	  }
+
+// ============================================================================
+// What a command types
+// ============================================================================
+
+/** `T` with a {@link Ref} allowed wherever it holds a string (an id, encoded). */
+export type WithRefs<T> = T extends string
+	? T | Ref
+	: T extends ReadonlyArray<infer U>
+		? ReadonlyArray<WithRefs<U>>
+		: T extends object
+			? { readonly [K in keyof T]: WithRefs<T[K]> }
+			: T
+
+/** A story's input for `command`: its encoded input, with a ref wherever it takes an id. */
+export type InputOf<C extends AnyCommandDefinition> = WithRefs<Schema.Codec.Encoded<C["inputSchema"]>>
+
+/** The tags `command` may append (its `emits`). */
+export type EmitsOf<C extends AnyCommandDefinition> = C["emits"][number]
+
+/** The errors `command`'s requirements refuse with. */
+export type RefusalsOf<C extends AnyCommandDefinition> = C["requirementErrors"][number]["errorTypeName"]
+
+/** The names `command`'s chain gives the events it appends. */
+export type NodesOf<C extends AnyCommandDefinition> =
+	C extends CommandDefinition<any, any, infer Named, any, any, any, any, any> ? keyof Named & string : string
+
+/** What a `given` by command names: its one event, or its chain's names of its events → refs. */
+export type GivenAs<C extends AnyCommandDefinition> = string | { readonly [K in NodesOf<C>]?: string }
 
 export interface When {
 	readonly command: string
@@ -112,8 +156,16 @@ export interface When {
 	readonly bind?: string
 }
 
-/** A story: a model, what is given, and the steps. Immutable; each method returns a new story. */
-export class Story<Reg extends SealedEventRegistry = SealedEventRegistry, Commands extends string = string> {
+/**
+ * A story: a model, what is given, and the steps. Immutable; each method
+ * returns a new story. `Commands` are the model's command definitions, and
+ * `Last` the one the last `when` ran, which types `then` and `refused`.
+ */
+export class Story<
+	Reg extends SealedEventRegistry = SealedEventRegistry,
+	Commands extends AnyCommandDefinition = AnyCommandDefinition,
+	Last extends AnyCommandDefinition = never,
+> {
 	constructor(
 		readonly model: StoryModel,
 		readonly givens: ReadonlyArray<Given> = [],
@@ -121,45 +173,64 @@ export class Story<Reg extends SealedEventRegistry = SealedEventRegistry, Comman
 	) {}
 
 	/** Appends a chain built from an empty one, at logical time 0; its named nodes become refs. */
-	given(build: (chain: DraftEventChain<Reg, {}, {}, never>) => unknown): Story<Reg, Commands>
+	given(build: (chain: DraftEventChain<Reg, {}, {}, never>) => unknown): Story<Reg, Commands, Last>
 	/** Runs an effect on the store at logical time 0 (a model's setup, say); it names nothing. */
-	given(setup: Effect.Effect<unknown, unknown, EventStore>): Story<Reg, Commands>
+	given(setup: Effect.Effect<unknown, unknown, EventStore>): Story<Reg, Commands, Last>
+	/**
+	 * Runs `command` with `input` (refs resolved) at logical time 0; `as`
+	 * names the one event it appends (`{ as: "mary" }`), or maps the names its
+	 * chain gives its events to refs (`{ as: { member: "mary" } }`). A given
+	 * that is refused, or whose `as` does not fit what it appended, fails the
+	 * story's run.
+	 */
+	given<C extends Commands>(command: C, input: InputOf<C>, options?: { readonly as?: GivenAs<C> }): Story<Reg, Commands, Last>
 	given(
-		buildOrSetup: ((chain: DraftEventChain<Reg, {}, {}, never>) => unknown) | Effect.Effect<unknown, unknown, EventStore>
-	): Story<Reg, Commands> {
+		first: ((chain: DraftEventChain<Reg, {}, {}, never>) => unknown) | Effect.Effect<unknown, unknown, EventStore> | Commands,
+		input?: unknown,
+		options: { readonly as?: string | Readonly<Record<string, string>> } = {}
+	): Story<Reg, Commands, Last> {
 		const given: Given =
-			typeof buildOrSetup === "function"
-				? { _tag: "Chain", build: buildOrSetup as never }
-				: { _tag: "Setup", setup: buildOrSetup }
+			typeof first === "function"
+				? { _tag: "Chain", build: first as never }
+				: Effect.isEffect(first)
+					? { _tag: "Setup", setup: first as Effect.Effect<unknown, unknown, EventStore> }
+					: { _tag: "Command", command: this.nameOf(first as AnyCommandDefinition, "given"), input, as: options.as }
 		return new Story(this.model, [...this.givens, given], this.steps)
 	}
 
-	/** Runs `command` with `input` (refs resolved), against the store `stale` commands back. */
-	when(command: Commands, input: unknown, options: { readonly stale?: number } = {}): Story<Reg, Commands> {
-		return new Story(this.model, this.givens, [...this.steps, { command, input, stale: options.stale ?? 0, expected: undefined }])
+	/**
+	 * Runs `command`, a command of the model (`Library.commands.LoanBook`),
+	 * with `input` (refs resolved), against the store `stale` commands back.
+	 */
+	when<C extends Commands>(command: C, input: InputOf<C>, options: { readonly stale?: number } = {}): Story<Reg, Commands, C> {
+		return new Story(this.model, this.givens, [
+			...this.steps,
+			{ command: this.nameOf(command, "when"), input, stale: options.stale ?? 0, expected: undefined },
+		])
 	}
 
 	/**
-	 * The last `when` appended exactly these events, in chain order: a record
-	 * (`{ bl1: "BookLoaned" }`) names each as a ref, a list only gives tags.
+	 * The last `when` appended exactly these events, in chain order, by tags
+	 * of its command's `emits`: a record (`{ loan: "BookLoaned" }`) names each
+	 * as a ref, a list only gives tags.
 	 */
 	// The step is named after given/when/then; a story is not a promise, and `await story` fails here rather than hanging.
 	// oxlint-disable-next-line unicorn/no-thenable
-	then(events: Readonly<Record<string, string>> | ReadonlyArray<string>): Story<Reg, Commands> {
+	then(events: Readonly<Record<string, EmitsOf<Last>>> | ReadonlyArray<EmitsOf<Last>>): Story<Reg, Commands, Last> {
 		if (typeof events === "function") throw new Error("Story: a story is not a promise; run it with `.run()` or `Story.run`")
 		const list: ReadonlyArray<readonly [string | undefined, string]> = Array.isArray(events)
 			? (events as ReadonlyArray<string>).map((tag) => [undefined, tag] as const)
-			: Object.entries(events)
+			: Object.entries(events as Readonly<Record<string, string>>)
 		return this.expect({ _tag: "Events", events: list })
 	}
 
-	/** The last `when` was refused, violating exactly these requirements (`errorTypeName`s, in declaration order). */
-	refused(...errorTypeNames: ReadonlyArray<string>): Story<Reg, Commands> {
+	/** The last `when` was refused, violating exactly these requirements (their errors, among its command's refusals, in declaration order). */
+	refused(...errorTypeNames: ReadonlyArray<RefusalsOf<Last>>): Story<Reg, Commands, Last> {
 		return this.expect({ _tag: "Refused", errorTypeNames })
 	}
 
 	/** The last `when` met the optimistic lock: its stale snapshot no longer held. */
-	conflict(): Story<Reg, Commands> {
+	conflict(): Story<Reg, Commands, Last> {
 		return this.expect({ _tag: "Conflict" })
 	}
 
@@ -168,16 +239,28 @@ export class Story<Reg extends SealedEventRegistry = SealedEventRegistry, Comman
 		return run(this, options)
 	}
 
-	private expect(expected: Expected): Story<Reg, Commands> {
+	private expect(expected: Expected): Story<Reg, Commands, Last> {
 		const last = this.steps.at(-1)
 		if (last === undefined) throw new Error("Story: an outcome needs a `when` before it")
 		if (last.expected !== undefined) throw new Error(`Story: the outcome of ${last.command} is already asserted`)
 		return new Story(this.model, this.givens, [...this.steps.slice(0, -1), { ...last, expected }])
 	}
+
+	/** The name of `command`, a command of the model; it throws on anything else (a name among them). */
+	private nameOf(command: AnyCommandDefinition, step: "given" | "when"): string {
+		const model = this.model.name ?? "model"
+		if (typeof command !== "object" || command === null || typeof command.name !== "string")
+			throw new Error(
+				`Story.${step}: takes a command of the model (${model}.commands.${typeof command === "string" ? command : "Name"}), not ${show(command)}`
+			)
+		if (this.model.commands[command.name] !== command)
+			throw new Error(`Story.${step}: ${command.name} is not a command of ${model}; pass ${model}.commands.${command.name}`)
+		return command.name
+	}
 }
 
 type ModelRegistry<M extends StoryModel> = M["registry"]
-type ModelCommands<M extends StoryModel> = keyof M["commands"] & string
+type ModelCommands<M extends StoryModel> = M["commands"][keyof M["commands"]]
 
 /** A story of `model`, with nothing given yet. */
 export const make = <M extends StoryModel>(model: M): Story<ModelRegistry<M>, ModelCommands<M>> => new Story(model)
@@ -290,7 +373,7 @@ const describeExpected = (expected: Expected): string => {
 		case "Events":
 			return expected.events.length === 0 ? "no events" : expected.events.map(([, tag]) => tag).join(", ")
 		case "Refused":
-			return `refused ${expected.errorTypeNames.join(", ")}`
+			return expected.errorTypeNames.length === 0 ? "refused (no requirement named)" : `refused ${expected.errorTypeNames.join(", ")}`
 		case "Conflict":
 			return "a conflict"
 	}
@@ -319,8 +402,8 @@ const mismatch = (expected: Expected | undefined, outcome: Explore.Outcome): str
  * rules broken at the end. It stops at the first step that cannot run (an
  * unknown command or ref, a snapshot further back than the story goes).
  */
-export const play = <Reg extends SealedEventRegistry, Commands extends string>(
-	story: Story<Reg, Commands>,
+export const play = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
+	story: Story<Reg, Commands, any>,
 	options: PlayOptions = {}
 ): Effect.Effect<Played> =>
 	Effect.gen(function* () {
@@ -333,6 +416,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 
 		for (const given of story.givens) {
 			if (given._tag === "Setup") yield* Effect.orDie(atTimeZero(given.setup))
+			else if (given._tag === "Command") for (const [name, id] of yield* runGiven(given, commands, refs, atTimeZero)) refs.set(name, id)
 			else {
 				const chain =
 					given._tag === "Chain"
@@ -424,9 +508,57 @@ export const play = <Reg extends SealedEventRegistry, Commands extends string>(
 		return { steps, events, refs, problem, broken } satisfies Played
 	}).pipe(Effect.provide(Memory.layer(story.model.registry)))
 
+/**
+ * Runs a given by command at logical time 0: the names its `as` binds, to
+ * ids. It dies when the story cannot go on (an unknown ref, a refusal, an
+ * `as` that does not fit what the command appended).
+ */
+const runGiven = (
+	given: Extract<Given, { readonly _tag: "Command" }>,
+	commands: StoryModel["commands"],
+	refs: ReadonlyMap<string, string>,
+	atTimeZero: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
+): Effect.Effect<ReadonlyArray<readonly [string, string]>, never, EventStore> =>
+	Effect.gen(function* () {
+		const fail = (reason: string) => Effect.die(new Error(`Story: given ${given.command}: ${reason}`))
+		const command = commands[given.command]
+		if (command === undefined) return yield* fail("no such command in the model")
+		const resolved = resolve(given.input, refs)
+		if ("unknown" in resolved) return yield* fail(`no event named "${resolved.unknown}"`)
+		const result = yield* Effect.orDie(
+			atTimeZero(
+				command.execute(resolved.value) as Effect.Effect<
+					Result.Result<{ readonly ids: Readonly<Record<string, string>>; readonly all: ReadonlyArray<string> }, { readonly _tag: string }>,
+					unknown,
+					EventStore
+				>
+			)
+		)
+		if (Result.isFailure(result)) {
+			const failure = result.failure as { readonly _tag: string; readonly violations?: ReadonlyArray<{ readonly errorTypeName: string }> }
+			return yield* fail(
+				failure.violations === undefined ? failure._tag : `refused ${failure.violations.map((v) => v.errorTypeName).join(", ")}`
+			)
+		}
+		const { ids, all } = result.success
+		const as = given.as
+		if (as === undefined) return []
+		if (typeof as === "string") {
+			if (all.length !== 1) return yield* fail(`as "${as}" names one event, but it appended ${all.length}; name them with a record`)
+			return [[as, all[0]!]]
+		}
+		const named: Array<readonly [string, string]> = []
+		for (const [node, name] of Object.entries(as)) {
+			const id = ids[node]
+			if (id === undefined) return yield* fail(`its chain names no event "${node}" (it names ${Object.keys(ids).join(", ") || "none"})`)
+			named.push([name, id])
+		}
+		return named
+	})
+
 /** Plays `story` (see {@link play}); fails with {@link StoryFailed} on the first step that differed, or a rule broken at the end. */
-export const run = <Reg extends SealedEventRegistry, Commands extends string>(
-	story: Story<Reg, Commands>,
+export const run = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
+	story: Story<Reg, Commands, any>,
 	options: PlayOptions = {}
 ): Effect.Effect<Played, StoryFailed> =>
 	Effect.flatMap(play(story, options), (played) => {
@@ -495,9 +627,18 @@ const source = (value: unknown): string => {
  * then each step. A given must be data (`Events`, as {@link fromCounterexample}
  * writes it); a chain or an effect cannot be printed back.
  */
-export const render = <Reg extends SealedEventRegistry, Commands extends string>(story: Story<Reg, Commands>): string => {
-	const lines = [`Story.make(${story.model.name ?? "model"})`]
+export const render = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
+	story: Story<Reg, Commands, any>
+): string => {
+	const model = story.model.name ?? "model"
+	const commandOf = (name: string) => `${model}.commands${/^[A-Za-z_$][\w$]*$/.test(name) ? `.${name}` : `[${JSON.stringify(name)}]`}`
+	const lines = [`Story.make(${model})`]
 	for (const given of story.givens) {
+		if (given._tag === "Command") {
+			const as = given.as === undefined ? "" : `, { as: ${typeof given.as === "string" ? JSON.stringify(given.as) : source(given.as)} }`
+			lines.push(`\t.given(${commandOf(given.command)}, ${source(given.input)}${as})`)
+			continue
+		}
 		if (given._tag !== "Events") throw new Error(`Story.render: a given ${given._tag === "Chain" ? "chain" : "effect"} cannot be printed`)
 		lines.push("\t.given((chain) => chain")
 		for (const event of given.events) {
@@ -516,7 +657,7 @@ export const render = <Reg extends SealedEventRegistry, Commands extends string>
 		lines.push("\t)")
 	}
 	for (const when of story.steps) {
-		lines.push(`\t.when(${JSON.stringify(when.command)}, ${source(when.input)}${when.stale > 0 ? `, { stale: ${when.stale} }` : ""})`)
+		lines.push(`\t.when(${commandOf(when.command)}, ${source(when.input)}${when.stale > 0 ? `, { stale: ${when.stale} }` : ""})`)
 		const expected = when.expected
 		if (expected === undefined) continue
 		if (expected._tag === "Events")

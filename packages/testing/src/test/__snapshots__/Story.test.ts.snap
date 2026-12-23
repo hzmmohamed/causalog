@@ -7,7 +7,7 @@ exports[`Story > each counterexample of Verify.model is printed as a story that,
 		.add("mr1", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 		.add("mr2", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
 	)
-	.when("LoanBook", { book: Story.ref("ba1"), member: Story.ref("mr1") })
+	.when(Library.commands.LoanBook, { book: Story.ref("ba1"), member: Story.ref("mr1") })
 	.then({ bl1: "BookLoaned" })"
 `;
 
