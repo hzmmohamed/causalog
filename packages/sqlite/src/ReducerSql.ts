@@ -9,8 +9,9 @@
  * 3.54. Text compares by byte (`BINARY`), which for UTF-8 is code-point order (§3.3). Selected values come back as
  * their stored JSON, as text (`->` keeps a JSON `true` a boolean); the core decodes them.
  */
+import { storageFailureOf } from "causalog/store/authoring"
 import { Effect } from "effect"
-import { PersistedStorageError } from "causalog"
+import { type StorageFailure } from "causalog"
 import { sequenceBounds } from "causalog/internal"
 import type { FilterExpr, SealedEventRegistry } from "causalog/store"
 import type { ReducerSql, ReducerStatement } from "causalog/store/authoring"
@@ -180,7 +181,7 @@ export const makeSqliteReducerSql = (
 				}
 				return yield* sql
 					.unsafe<Record<string, unknown>>(query.sql, query.params)
-					.pipe(Effect.mapError((e) => new PersistedStorageError({ cause: e })))
+					.pipe(Effect.mapError((e) => storageFailureOf(e)))
 			}).pipe(Effect.withSpan("causalog.sqlite.reducers")),
 	}
 }

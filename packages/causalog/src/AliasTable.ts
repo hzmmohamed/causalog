@@ -26,7 +26,7 @@
 import { Context, Effect, Option } from "effect"
 
 import type { ReplicatedEventRefused } from "./Replication.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
 
 /** One rewrite applied to a store, as its layout record names it. */
@@ -72,17 +72,17 @@ export class AliasTable extends Context.Service<
 		 * The id an aliased id stands for now, following every rewrite that
 		 * changed it; none when no rewrite changed `id`.
 		 */
-		readonly resolve: (id: string) => Effect.Effect<Option.Option<string>, PersistedStorageError>
+		readonly resolve: (id: string) => Effect.Effect<Option.Option<string>, StorageFailure>
 		/** The rewrites applied to this store, oldest first; their count is its alias-map version. */
-		readonly rewrites: () => Effect.Effect<ReadonlyArray<RewriteRecord>, PersistedStorageError>
+		readonly rewrites: () => Effect.Effect<ReadonlyArray<RewriteRecord>, StorageFailure>
 		/** The aliases one rewrite recorded here (`[old, new]`); none for a rewrite the store does not hold. */
 		readonly aliasesOf: (
 			rewriteId: string
-		) => Effect.Effect<ReadonlyArray<readonly [string, string]>, PersistedStorageError>
+		) => Effect.Effect<ReadonlyArray<readonly [string, string]>, StorageFailure>
 		/** Replaces the store's history with the rewrite's (see the module's comment). */
 		readonly swap: (
 			rewrite: SwapRequest
-		) => Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused>
+		) => Effect.Effect<SwapResult, StorageFailure | ReplicatedEventRefused>
 	}
 >()("AliasTable") {}
 

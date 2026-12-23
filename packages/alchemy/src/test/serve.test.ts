@@ -242,8 +242,8 @@ describe("serve: the store's Layer", () => {
 			)
 			expect(response.status).toBe(503)
 			expect(yield* Effect.promise(() => response.json())).toEqual({
-				_tag: "PersistedStorageError",
-				message: "The store is unavailable.",
+				_tag: "StorageUnreachable",
+				message: "The store is unreachable.",
 			})
 		})
 	)

@@ -18,7 +18,7 @@ import { Context } from "effect"
 import type { Effect, Option } from "effect"
 import type { Position } from "./Position.js"
 import type { AnyQuery } from "./QueryRegistry.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 
 export class WarmFolds extends Context.Service<
 	WarmFolds,
@@ -32,6 +32,6 @@ export class WarmFolds extends Context.Service<
 			query: AnyQuery,
 			params: unknown,
 			frontier: Position
-		) => Effect.Effect<Option.Option<unknown>, PersistedStorageError>
+		) => Effect.Effect<Option.Option<unknown>, StorageFailure>
 	}
 >()("causalog/WarmFolds") {}

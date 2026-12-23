@@ -27,7 +27,7 @@ import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { ownPositions, sequenceOf, sequenceRange } from "../Position.js"
 import { Sequenced } from "../StoreCapabilities.js"
 import type { RangeItem, RangeRead, RangeReadOptions } from "../StoreCapabilities.js"
-import type { PersistedStorageError } from "../StoreErrors.js"
+import type { StorageFailure } from "../StoreErrors.js"
 
 /** The size a fallback read estimates for a row's JSON columns beyond its payload, in bytes. */
 const ROW_OVERHEAD_BYTES = 128
@@ -36,7 +36,7 @@ const bySequence = (a: RangeItem, b: RangeItem) =>
 	sequenceOf(a.item) < sequenceOf(b.item) ? -1 : sequenceOf(a.item) > sequenceOf(b.item) ? 1 : 0
 
 /** A range read is a function of its options. */
-export type ReadRange = (options: RangeReadOptions) => Effect.Effect<RangeRead, PersistedStorageError>
+export type ReadRange = (options: RangeReadOptions) => Effect.Effect<RangeRead, StorageFailure>
 
 /**
  * The range read of a store: its own `readRange` when it has one, else the
@@ -95,7 +95,7 @@ export const readRangeOf = (
 /** {@link readRangeOf} of the store in context. */
 export const readRange = (
 	options: RangeReadOptions
-): Effect.Effect<RangeRead, PersistedStorageError, EventStoreReader | Sequenced> =>
+): Effect.Effect<RangeRead, StorageFailure, EventStoreReader | Sequenced> =>
 	Effect.flatMap(Effect.all([EventStoreReader, Sequenced]), ([store, sequenced]) =>
 		readRangeOf(store, sequenced)(options)
 	)

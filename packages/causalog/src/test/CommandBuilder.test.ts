@@ -24,7 +24,7 @@ import {
 	EventNotFoundError,
 	InvalidBacklinkTag,
 	MissingCausalParent,
-	PersistedStorageError,
+	StorageUnreachable,
 } from "../StoreErrors.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { MemoryTestLayer, stressRegistry } from "./fixtures.js"
@@ -714,7 +714,7 @@ describe("The command pipeline - execution (T34)", () => {
 
 		it.effect("a storage failure stays in the error channel", () =>
 			Effect.gen(function* () {
-				const error = new PersistedStorageError({ message: "down" })
+				const error = new StorageUnreachable({ message: "down" })
 				const exit = yield* Effect.exit(
 					cmd.execute({}).pipe(Effect.provideService(EventStore, yield* failingAppend(error)))
 				)

@@ -277,7 +277,7 @@ export const idempotence = <R>(
 				const diff = differ(yield* snapshot(registry), want)
 				if (diff !== undefined) return yield* violation(`after the ${round} append: ${diff}`)
 			}
-		}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+		}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 	)
 }
 
@@ -315,7 +315,7 @@ export const order = <R>(
 					}
 					const diff = differ(yield* snapshot(registry), want)
 					if (diff !== undefined) return yield* violation(diff)
-				}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+				}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 			)
 		},
 		{ discard: true }
@@ -456,7 +456,7 @@ export const missingParent = <R>(
 				registry,
 				layer,
 				(delivery === "chain" ? asChain : oneByOne).pipe(
-					Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e))))
+					Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e))))
 				)
 			)
 		},
@@ -750,7 +750,7 @@ export const filters = <R>(
 					}
 				}
 				return yield* Effect.forEach(exprs, ({ sides }) => Effect.forEach(sides, (expr) => answer(expr, full, until)))
-			}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+			}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 		)
 
 	const same = (x: Answer, y: Answer) => canonical(x) === canonical(y)
@@ -865,7 +865,7 @@ export const convergence = <R>(
 				const diff = differ(stored, want)
 				if (diff !== undefined) return yield* violation(diff)
 				return stored
-			}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+			}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 		)
 	}
 
@@ -1046,7 +1046,7 @@ export const positions = <R>(
 					)
 					return { resumes: resumes.length, live: cut < arrival.length ? resumes.length : 0 }
 				})
-			).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+			).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 		)
 	}
 
@@ -1201,7 +1201,7 @@ export const evolution = <R>(
 				yield* check("subscribe", Array.from(delivered) as unknown as ReadonlyArray<Node>)
 			}
 			return { events: read.length, migrated }
-		}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+		}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 	).pipe(Effect.flatMap((covered) => Effect.map(unknownTagKept(), (unknownKept) => ({ ...covered, unknownKept }))))
 
 	/** Rule 2: the history on a store whose registry lacks one of its tags. */
@@ -1259,7 +1259,7 @@ export const evolution = <R>(
 					)
 				}
 				return want.length - wantKnown.length
-			}).pipe(Effect.catchTag("PersistedStorageError", (e) => Effect.fail(violation(describeFailure(e)))))
+			}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
 		)
 	}
 }

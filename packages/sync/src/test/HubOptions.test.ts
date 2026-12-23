@@ -22,7 +22,7 @@ import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { syncAuthentication, syncBearerClient, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import * as Hub from "../hub.js"
 
-import type { Actor, PersistedStorageError } from "../../../causalog/src/index.js"
+import type { Actor, StorageFailure } from "../../../causalog/src/index.js"
 import type { Position } from "../../../causalog/src/Position.js"
 
 /** The devices' tokens: one authenticated as "ada", one as "bob". */
@@ -82,7 +82,7 @@ const served = Effect.gen(function* () {
 }).pipe(Effect.scoped)
 
 /** A backup-safe watermark as the hub declares it: from the head to a position at or below it. */
-type Watermark = (head: Position) => Effect.Effect<Position, PersistedStorageError>
+type Watermark = (head: Position) => Effect.Effect<Position, StorageFailure>
 
 const seqOf = (position: Position): number =>
 	Option.match(decodePosition(position), { onNone: () => -1, onSome: (envelope) => envelope.seq })

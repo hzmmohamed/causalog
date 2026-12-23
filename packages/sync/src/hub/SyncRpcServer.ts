@@ -17,13 +17,12 @@ import {
 	ADMISSION_PROTOCOL_VERSION,
 	ALIASES_PROTOCOL_VERSION,
 	BUDGETS_PROTOCOL_VERSION,
-	CLOCK_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
 	SYNC_PROTOCOL_HEADER,
 } from "../protocol/SyncProtocol.js"
-import { MissingParentError, ProtocolTooNew, SyncPersistenceError } from "causalog/sync-ports"
+import { ProtocolTooNew } from "causalog/sync-ports"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
@@ -103,48 +102,6 @@ export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 		error,
 	}
 }
-
-/**
- * A result as a version 6 device reads it (`docs/spec/sync-protocol.md` §13):
- * admission's `ParentUnavailable`, new in version 7, is the
- * `MissingParentError` it was, and `PathAgreementFailed` a final
- * `SyncPersistenceError` naming it; the verdicts, whose reason is a free
- * string, are the same.
- */
-export const beforeAdmission = (result: ChainResult): ChainResult => {
-	const error = result.error
-	if (error?._tag === "ParentUnavailable") {
-		return {
-			...result,
-			error: new MissingParentError({
-				chainId: error.chainId,
-				eventId: error.eventId,
-				backlinkKey: error.backlinkKey,
-				missingParentId: error.parentId,
-			}),
-		}
-	}
-	if (error?._tag === "PathAgreementFailed") {
-		return {
-			...result,
-			error: new SyncPersistenceError({
-				chainId: result.chainId,
-				message: `PathAgreementFailed: ${error.tag} ${error.eventId} (${error.pathA} and ${error.pathB} reach different events)`,
-				retryable: false,
-			}),
-		}
-	}
-	return result
-}
-
-/**
- * A result as a device before version 8 reads it (`docs/spec/sync-protocol.md`):
- * the verdicts without the hub's `flag`, new in version 8.
- */
-export const beforeClockFlag = (result: ChainResult): ChainResult =>
-	result.verdicts.some((v) => v.flag !== undefined)
-		? { ...result, verdicts: result.verdicts.map(({ flag: _flag, ...verdict }) => verdict) }
-		: result
 
 /** The caller's id for the span's `enduser.id`: its actor's account, when it has one. */
 const callerId = (actor: Actor.Value): string | undefined => actor.principals.account
@@ -277,9 +234,7 @@ const handlers = EventSyncRpcs.toLayer(
 						[`${prefix}.failed`]: failed,
 						[`${prefix}.protocol`]: version,
 					})
-					const answered = outcomes.map(chainResult)
-					const flagless = version < CLOCK_PROTOCOL_VERSION ? answered.map(beforeClockFlag) : answered
-					const results = version < ADMISSION_PROTOCOL_VERSION ? flagless.map(beforeAdmission) : flagless
+					const results = outcomes.map(chainResult)
 					// Read after the batch is stored, so the watermark covers what it can.
 					const { hubInstance, backupSafe } = yield* watermark
 					return {

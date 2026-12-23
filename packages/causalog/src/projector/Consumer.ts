@@ -44,7 +44,7 @@ import * as Arr from "effect/Array"
 
 import type { Scope } from "effect"
 
-import type { PersistedStorageError } from "../StoreErrors.js"
+import type { StorageFailure } from "../StoreErrors.js"
 import { CONSUMER_MODES, EventFeed, isUndecodable, metrics, takeFromWindow } from "./Feed.js"
 import type { ConsumerMode, ConsumerSettings, FeedItem, FeedTake } from "./Feed.js"
 import { lower } from "./Freshness.js"
@@ -99,7 +99,7 @@ export interface FeedConsumer {
 		cursor: number,
 		upTo: number,
 		limit: number
-	) => Effect.Effect<FeedTake, PersistedStorageError>
+	) => Effect.Effect<FeedTake, StorageFailure>
 	/** The lane is at the position (the console's `idle`; ends the tenure's catch-up for the SLI). */
 	readonly idle: (cursor: number) => Effect.Effect<void>
 	/** The batch's permit priority: the projector's, one lower when bulk tags are most of it. */

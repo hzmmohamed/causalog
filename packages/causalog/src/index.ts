@@ -67,7 +67,11 @@ export {
 	MissingCausalParent,
 	OptimisticLockError,
 	PathAgreementViolated,
-	PersistedStorageError,
+	StorageBusy,
+	StorageRejected,
+	StorageUnreachable,
+	StoredRowUndecodable,
+	type StorageFailure,
 } from "./StoreErrors.js"
 // A history rewrite's failures (RW02).
 export { RewriteEventMismatch, RewriteQueryDiffers, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"

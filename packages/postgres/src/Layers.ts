@@ -16,15 +16,16 @@ import {
 } from "causalog/store"
 import { projectLayer, readerOf, ReducerSql, writerOf } from "causalog/store/authoring"
 import type { SealedEventRegistry, Store } from "causalog/store"
-import type * as SqlError from "effect/sql/SqlError"
+import type { StorageFailure } from "causalog"
 import type { PostgresStoreOptions } from "./Options.js"
 import { make } from "./Store.js"
 
 /**
- * Why the Postgres store's layers fail to build: the database's error, a schema not applied yet
+ * Why the Postgres store's layers fail to build: a statement of its own failed (a `StorageFailure`, named by the
+ * driver's error: `StorageUnreachable` when the server cannot be reached), a schema not applied yet
  * (`EventStoreSchemaPendingError`), or a layout newer than this build knows (`StoreLayoutTooNew`).
  */
-export type LayerError = SqlError.SqlError | EventStoreSchemaPendingError | StoreLayoutTooNew
+export type LayerError = StorageFailure | EventStoreSchemaPendingError | StoreLayoutTooNew
 
 /**
  * The Postgres store's layer: a hub's store ({@link Store.Hub}: `EventStore`, its reader and writer views,

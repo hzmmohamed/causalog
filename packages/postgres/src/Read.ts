@@ -2,10 +2,11 @@
  * The Postgres store's reads: queries, counts, the conflict check, `getById`,
  * the shared feed's range read and the latest sequence number.
  */
+import { storageFailureOf } from "causalog/store/authoring"
 import { Filter, Effect, Exit, Result, identity, Metric, Option, Stream } from "effect"
 import * as Arr from "effect/Array"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, sequenceBounds } from "causalog/internal"
-import { EventNotFoundError, OptimisticLockError, PersistedStorageError } from "causalog"
+import { EventNotFoundError, OptimisticLockError, type StorageFailure } from "causalog"
 import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
 import type {
 	RangeItem,
@@ -98,7 +99,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 					${chainIds.length > 0 ? raw`AND id NOT IN ${raw.in([...chainIds])}` : raw``}
 				`).pipe(
 			Effect.mapError(
-				(e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })
+				(e) => storageFailureOf(e, describeSqlError(e))
 			)
 		)
 
@@ -141,10 +142,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const result = yield* query.pipe(
 			Effect.mapError(
 				(e) =>
-					new PersistedStorageError({
-						message: describeSqlError(e),
-						cause: e,
-					})
+					storageFailureOf(e, describeSqlError(e))
 			)
 		)
 
@@ -281,10 +279,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 					// `message` as well as `cause`: callers log the error's own
 					// message — the write API's wide-event does — and without it
 					// every storage failure reads as an empty string.
-					return new PersistedStorageError({
-						message: description,
-						cause: e,
-					})
+					return storageFailureOf(e, description)
 				}).pipe(Effect.runSync)
 			})
 		)
@@ -313,7 +308,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 			),
 			Stream.onEnd(Metric.update(queriesTotal, 1)),
 			Stream.mapError(
-				(e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })
+				(e) => storageFailureOf(e, describeSqlError(e))
 			)
 		)
 	})
@@ -325,10 +320,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 	}).pipe(
 		Effect.mapError(
 			(e) =>
-				new PersistedStorageError({
-					message: `could not read the latest sequence number of ${table}: ${describeSqlError(e)}`,
-					cause: e,
-				})
+				storageFailureOf(e, `could not read the latest sequence number of ${table}: ${describeSqlError(e)}`)
 		)
 	)
 
@@ -354,7 +346,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 				)
 			),
 			Effect.mapError(
-				(e) => new PersistedStorageError({ message: describeSqlError(e), cause: e })
+				(e) => storageFailureOf(e, describeSqlError(e))
 			)
 		)
 
@@ -371,7 +363,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 			// The cache holds registry-erased nodes; narrowed to the caller's StoredEvent<R, T>
 			const [node, hit] = yield* getCached(id).pipe(
 				Effect.mapError(
-					(e): PersistedStorageError | EventNotFoundError =>
+					(e): StorageFailure | EventNotFoundError =>
 						e._tag === "SqlError" ? storageError(e) : e
 				)
 			)

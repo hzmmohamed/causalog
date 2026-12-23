@@ -51,8 +51,9 @@ import { Headers, HttpServerRequest } from "effect/http"
 import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
-	PersistedStorageError,
 	RequirementFailed,
+	StorageBusy,
+	StorageUnreachable,
 	Unauthenticated,
 } from "causalog"
 
@@ -221,7 +222,7 @@ const toolsOf = (api: Any, options?: ToolkitOptions): ReadonlyArray<Tool.Any> =>
 			// The handler takes the decoded parameters, unless they are empty.
 			parameters: parametersOf(query.params) === Tool.EmptyParams ? Tool.EmptyParams : query.params,
 			success: querySuccess(query),
-			failure: PersistedStorageError,
+			failure: S.Union([StorageUnreachable, StorageBusy]),
 			failureMode: "return",
 		})
 			.annotate(Tool.Readonly, true)
@@ -400,7 +401,8 @@ export const runOperationFailure: S.Union<
 		typeof InvalidInput,
 		typeof ConflictRetryExhausted,
 		typeof ChainExecutionError,
-		typeof PersistedStorageError,
+		typeof StorageUnreachable,
+		typeof StorageBusy,
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 		typeof UnknownOperation,
@@ -410,7 +412,8 @@ export const runOperationFailure: S.Union<
 	InvalidInput,
 	ConflictRetryExhausted,
 	ChainExecutionError,
-	PersistedStorageError,
+	StorageUnreachable,
+	StorageBusy,
 	Unauthenticated,
 	AuthenticationUnavailable,
 	UnknownOperation,

@@ -10,9 +10,10 @@
  * revoker in the sources names (`NOT EXISTS` over the same WHERE). Strings order by code point (`COLLATE "C"`).
  * Selected values come back as their stored JSON, as text; the core decodes them.
  */
+import { storageFailureOf } from "causalog/store/authoring"
 import { Effect } from "effect"
 import { sequenceBounds } from "causalog/internal"
-import { PersistedStorageError } from "causalog"
+import { type StorageFailure } from "causalog"
 import type { FilterExpr, SealedEventRegistry } from "causalog/store"
 import type { ReducerSql, ReducerStatement } from "causalog/store/authoring"
 
@@ -144,7 +145,7 @@ export const makePostgresReducerSql = (
 					query = sql`SELECT ${key} AS k, ${list} FROM ${sql(table)} e WHERE ${where()} AND ${key} IS NOT NULL GROUP BY 1`
 				}
 				return yield* query.pipe(
-					Effect.mapError((e) => new PersistedStorageError({ message: describeSqlError(e), cause: e }))
+					Effect.mapError((e) => storageFailureOf(e, describeSqlError(e)))
 				)
 			}).pipe(Effect.withSpan("causalog.postgres.reducers")),
 	}

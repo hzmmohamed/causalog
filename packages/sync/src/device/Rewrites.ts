@@ -38,7 +38,7 @@ import type { RewriteRecord } from "causalog/store/authoring"
 import { Hub } from "causalog/sync-ports"
 import type { ReplicatedEventRefused } from "causalog/internal"
 import type { EventNotFoundInRemoteError, HubCallError, WireRewrite } from "causalog/sync-ports"
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 
@@ -77,7 +77,7 @@ export interface FollowResult {
 /** What {@link follow} can fail with. */
 export type FollowError =
 	| HubCallError
-	| PersistedStorageError
+	| StorageFailure
 	| EventNotFoundInRemoteError
 	| ReplicatedEventRefused
 	| RewriteTransformInvalid

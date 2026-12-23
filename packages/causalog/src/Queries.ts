@@ -55,7 +55,7 @@ import { EventStoreReader } from "./EventStore.js"
 import { groupPaths, tripleOf, witnessOf } from "./Reducer.js"
 import { planReducers, ReducerSql } from "./ReducerSql.js"
 import { WarmFolds } from "./WarmFolds.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import { decodePosition, positionAtOrBefore } from "./Position.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
 import type { ReducerEvent, Witness } from "./Reducer.js"
@@ -130,7 +130,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunUpTo
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	PersistedStorageError | PositionFromAnotherInstance | QueryBoundExceeded,
+	StorageFailure | PositionFromAnotherInstance | QueryBoundExceeded,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -139,7 +139,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options: RunAfter
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	PersistedStorageError | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
+	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -148,7 +148,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunOptions
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	PersistedStorageError | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
+	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
 	EventStoreReader
 > {
 	return Effect.gen(function* () {
@@ -251,7 +251,7 @@ const foldAt = <Q extends Query<string, never, unknown, any>, E = never>(
 	params: ParamsOf<Q>,
 	frontier: Position,
 	check: (read: number) => Effect.Effect<void, E> = () => Effect.void
-): Effect.Effect<Answer<AnswerOf<Q>>, PersistedStorageError | PositionFromAnotherInstance | E> =>
+): Effect.Effect<Answer<AnswerOf<Q>>, StorageFailure | PositionFromAnotherInstance | E> =>
 	Effect.gen(function* () {
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const events = inOrder(yield* read(store, query, params, { upTo: frontier }))
@@ -294,7 +294,7 @@ export const watch = <Q extends Query<string, never, unknown, any>>(
 	options?: WatchOptions
 ): Stream.Stream<
 	Answer<AnswerOf<Q>>,
-	PersistedStorageError | PositionFromAnotherInstance | PositionAhead,
+	StorageFailure | PositionFromAnotherInstance | PositionAhead,
 	EventStoreReader
 > =>
 	Stream.unwrap(
@@ -453,11 +453,11 @@ const contextFor = (
 	store: EventStoreReaderShape,
 	fold: Fold<unknown, never>,
 	events: Iterable<Ordered>
-): Effect.Effect<FoldContext, PersistedStorageError> => {
+): Effect.Effect<FoldContext, StorageFailure> => {
 	const paths = groupPaths(fold.spec).filter(({ path }) => path.includes("."))
 	if (paths.length === 0) return Effect.succeed({})
 	const known = new Map<string, ReducerEvent | undefined>()
-	const fetch = (id: string): Effect.Effect<ReducerEvent | undefined, PersistedStorageError> =>
+	const fetch = (id: string): Effect.Effect<ReducerEvent | undefined, StorageFailure> =>
 		known.has(id)
 			? Effect.succeed(known.get(id))
 			: store.getById(id).pipe(
@@ -467,7 +467,7 @@ const contextFor = (
 				)
 	const byTag = new Map<string, Array<ReadonlyArray<string>>>()
 	for (const { tag, path } of paths) byTag.set(tag, [...(byTag.get(tag) ?? []), path.split(".")])
-	const walk = (event: ReducerEvent, steps: ReadonlyArray<string>): Effect.Effect<void, PersistedStorageError> => {
+	const walk = (event: ReducerEvent, steps: ReadonlyArray<string>): Effect.Effect<void, StorageFailure> => {
 		if (steps.length <= 1) return Effect.void
 		const id = (event.parents as Record<string, unknown>)[steps[0]!]
 		if (typeof id !== "string") return Effect.void

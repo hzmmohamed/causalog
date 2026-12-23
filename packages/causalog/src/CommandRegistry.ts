@@ -9,7 +9,7 @@ import type {
 import type {
 	EventNotFoundError,
 	EventTagMismatchError,
-	PersistedStorageError,
+	StorageFailure,
 } from "./StoreErrors.js"
 import type { EventStoreReader } from "./EventStore.js"
 import type { ParentTag, StoredEvent, StoredEventSingle } from "./Event.js"
@@ -51,7 +51,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 		tag: T
 	) => Effect.Effect<
 		StoredEventSingle<EReg, T>,
-		EventNotFoundError | EventTagMismatchError | PersistedStorageError
+		EventNotFoundError | EventTagMismatchError | StorageFailure
 	>
 	/** Follows a required backlink: the event `event.parents[key]` names. */
 	readonly follow: <
@@ -62,7 +62,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 		key: K
 	) => Effect.Effect<
 		StoredEvent<EReg, ParentTag<EReg["events"][T]["backlinks"][K]> & keyof EReg["events"] & string>,
-		EventNotFoundError | PersistedStorageError
+		EventNotFoundError | StorageFailure
 	>
 	/** Follows an optional backlink: the event it names, if it is set. */
 	readonly followOptional: <
@@ -75,7 +75,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 		Option.Option<
 			StoredEvent<EReg, ParentTag<EReg["events"][T]["backlinks"][K]> & keyof EReg["events"] & string>
 		>,
-		EventNotFoundError | PersistedStorageError
+		EventNotFoundError | StorageFailure
 	>
 }
 

@@ -35,7 +35,7 @@ describe("ErrorCatalogue", () => {
 })
 
 describe("ErrorCatalogue: storage failures (#366)", () => {
-	it.fails("#366: storage failures are three tags and a row that does not decode", async () => {
+	it("#366: storage failures are three tags and a row that does not decode", async () => {
 		const root = Object.keys(await import("../index.js"))
 		expect(root).toEqual(
 			expect.arrayContaining(["StorageUnreachable", "StorageBusy", "StorageRejected", "StoredRowUndecodable"])

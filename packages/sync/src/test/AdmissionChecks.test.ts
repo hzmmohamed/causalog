@@ -36,7 +36,7 @@ import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
-import { beforeAdmission, EventSyncHandlers } from "../hub/SyncRpcServer.js"
+import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
 import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
@@ -433,8 +433,7 @@ describe("admission's budgets (DR-22)", () => {
 })
 
 // ============================================================================
-// On the wire: the current version names the budget (version 6, which read what it always did, left the window
-// with version 8; its adapter, `beforeAdmission`, is checked below)
+// On the wire: the current version names the budget
 // ============================================================================
 
 const rpcHub = (version?: number) =>
@@ -484,25 +483,5 @@ describe("budget refusals and admission errors on the wire", () => {
 				expect(results[0]?.verdicts.map((v) => [v.verdict, v.reason])).toEqual([["refused", "ParentUnavailable"]])
 			}).pipe(Effect.scoped)
 		)
-	})
-
-	it("gives a version 6 device PathAgreementFailed as a final SyncPersistenceError naming it", () => {
-		const chainId = crypto.randomUUID()
-		const eventId = toWireEventId(hashEvent({ tag: "ParcelScanned", payload: {}, occurredAt: DateTime.makeUnsafe(0), backlinks: {} } as never))
-		const adapted = beforeAdmission({
-			chainId,
-			verdicts: [{ eventId, verdict: "refused", reason: "PathAgreementFailed" }],
-			error: new PathAgreementFailed({
-				chainId,
-				eventId,
-				tag: "ParcelScanned",
-				pathA: "assignment.courier",
-				pathB: "shift.courier",
-				resolvedA: "a",
-				resolvedB: "b",
-			}),
-		} as never)
-		expect(adapted.error).toMatchObject({ _tag: "SyncPersistenceError", retryable: false })
-		expect(adapted.error?._tag === "SyncPersistenceError" && adapted.error.message).toMatch(/^PathAgreementFailed: ParcelScanned/)
 	})
 })

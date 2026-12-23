@@ -31,10 +31,11 @@ import { Context, Effect, FileSystem, Path, Result, Schema as S } from "effect"
 
 import { checkCanonical, hashEvent, PayloadNotCanonical } from "./EventHash.js"
 import { isSegmentKey, segmentDigest, segmentFormat, segmentRange } from "./Segments.js"
+import { isStorageFailure } from "./StorageFailure.js"
 import { FetchEventResponseSchema, SyncInbox } from "./SyncPorts.js"
 
 import type { PlatformError } from "effect/PlatformError"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import type { AuthoredSyncState, FetchEventResponse } from "./SyncPorts.js"
 
 /** Where an import reads segments from: their keys, and each one's text. */
@@ -194,7 +195,7 @@ const missing = (after: number, before: number) =>
 export const run = <E>(
 	store: Context.Context<SyncInbox>,
 	options: ImportOptions<E>
-): Effect.Effect<Imported, E | SegmentRefused | PersistedStorageError> =>
+): Effect.Effect<Imported, E | SegmentRefused | StorageFailure> =>
 	Effect.gen(function* () {
 		const inbox = Context.get(store, SyncInbox)
 		const ranged: Array<{ readonly key: string; readonly range: readonly [number, number] }> = []
@@ -248,7 +249,7 @@ export const run = <E>(
 			for (let at = 0; at < segment.events.length; at += insertBatch) {
 				yield* inbox.insertReplicatedEvents(segment.events.slice(at, at + insertBatch), { authored: segment.authored }).pipe(
 					Effect.catchIf(
-						(e): e is Exclude<typeof e, PersistedStorageError> => e._tag !== "PersistedStorageError",
+						(e): e is Exclude<typeof e, StorageFailure> => !isStorageFailure(e),
 						(cause) =>
 							Effect.fail(
 								new SegmentRefused({

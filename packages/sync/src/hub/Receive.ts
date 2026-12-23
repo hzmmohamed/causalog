@@ -18,7 +18,7 @@
  */
 import { Effect } from "effect"
 
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 import type { ReadableNode } from "./Admission.js"
 
 /**
@@ -42,7 +42,7 @@ export interface ReceiveSelection {
 export type Receive<Actor> = (
 	actor: Actor,
 	selection: ReceiveSelection
-) => Effect.Effect<ReadonlyArray<boolean>, PersistedStorageError>
+) => Effect.Effect<ReadonlyArray<boolean>, StorageFailure>
 
 /**
  * The receive gate that serves an event when `predicate` holds for the actor,

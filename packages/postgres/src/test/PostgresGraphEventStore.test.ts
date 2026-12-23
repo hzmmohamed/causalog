@@ -818,7 +818,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				yield* sql.unsafe(`ALTER TABLE "${table}_sync_status" RENAME TO "${table}_sync_status_gone"`)
 				const pending = yield* Effect.flip(Option.getOrThrow(store.queue).getPendingChains("device"))
 				yield* sql.unsafe(`ALTER TABLE "${table}_sync_status_gone" RENAME TO "${table}_sync_status"`)
-				expect(pending._tag).toBe("PersistedStorageError")
+				expect(pending._tag).toBe("StorageRejected")
 				expect(pending.message).toContain(`${table}_sync_status`)
 				expect((pending.cause as { _tag?: string })._tag).toBe("SqlError")
 
@@ -830,7 +830,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				)
 				const head = yield* Effect.flip(store.head.current)
 				yield* sql.unsafe(`ALTER TABLE "${table}_gone" RENAME TO "${table}"`)
-				expect(capture._tag).toBe("PersistedStorageError")
+				expect(capture._tag).toBe("StorageRejected")
 				expect(capture.message).toContain(table)
 				expect((capture.cause as { _tag?: string })._tag).toBe("SqlError")
 				expect(head.message).not.toContain("subscribe.live")

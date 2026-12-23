@@ -254,15 +254,15 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 				)
 			)
 
-			it.effect("reports a failed fetch as PersistedStorageError with the remote's error as cause", () =>
+			it.effect("reports a failed fetch as StorageFailure with the remote's error as cause", () =>
 				run(
 					Effect.gen(function* () {
 						const { fetcher } = yield* remote([])
 						const error = yield* (yield* SyncInbox)
 							.replicateFromRemote(root.id)
 							.pipe(Effect.provideService(Hub, fetcher), Effect.flip)
-						expect(error._tag).toBe("PersistedStorageError")
-						if (error._tag === "PersistedStorageError") {
+						expect(error._tag).toBe("StorageRejected")
+						if (error._tag === "StorageRejected") {
 							expect(error.cause).toBeInstanceOf(EventNotFoundInRemoteError)
 						}
 					})

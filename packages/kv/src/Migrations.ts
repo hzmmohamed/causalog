@@ -28,7 +28,8 @@
  * opening one backing at once is the caller's to prevent, as appending from
  * two is.
  */
-import { PersistedStorageError } from "causalog"
+import { backingFailureOf } from "causalog/store/authoring"
+import { StoredRowUndecodable, type StorageFailure } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
 import { DateTime, Effect } from "effect"
 
@@ -66,8 +67,9 @@ interface StepRecord {
 	readonly at: string
 }
 
+/** What a backing call threw, as a storage failure (the backing's own tag passes through). */
 const storageError = (cause: unknown, what: string) =>
-	new PersistedStorageError({ message: `key-value store: ${what} failed`, cause })
+	backingFailureOf(cause, `key-value store: ${what} failed`)
 
 /**
  * Layout 1 → 2: the sync flag leaves the event record for a `synced:<id>`
@@ -144,7 +146,7 @@ export const runKvMigrations = (
 	kv: ListenableKeyValueStore,
 	prefix: string,
 	steps: ReadonlyArray<KvMigrationStep> = kvMigrationSteps
-): Effect.Effect<KvMigrationRun, PersistedStorageError | StoreLayoutTooNew> =>
+): Effect.Effect<KvMigrationRun, StorageFailure | StoredRowUndecodable | StoreLayoutTooNew> =>
 	Effect.gen(function* () {
 		steps.forEach((step, i) => {
 			if (step.id !== i + 1)
@@ -160,7 +162,8 @@ export const runKvMigrations = (
 			return { applied: [], version: known }
 		}
 		let recorded = Number(raw)
-		if (!Number.isInteger(recorded)) return yield* storageError(raw, `reading the layout ("${raw}")`)
+		if (!Number.isInteger(recorded))
+			return yield* new StoredRowUndecodable({ row: keys.layout, detail: `the layout "${raw}" is not a number` })
 		if (recorded > known) return yield* new StoreLayoutTooNew({ table: prefix, recorded, known })
 
 		const phaseOf = (step: KvMigrationStep) =>

@@ -16,7 +16,7 @@ import type {
 	InvalidBacklinkTag,
 	MissingCausalParent,
 	OptimisticLockError,
-	PersistedStorageError,
+	StorageFailure,
 } from "./StoreErrors.js"
 import type { DateTime, Scope, Stream } from "effect"
 
@@ -197,7 +197,7 @@ export type Resolved<E> = E & { readonly aliasOf?: string | undefined }
  */
 export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> {
 	/** The stored event with this id, of any tag; fails {@link EventNotFoundError} when the store holds none. */
-	(id: string): Effect.Effect<Resolved<StoredEvent<Reg>>, EventNotFoundError | PersistedStorageError>
+	(id: string): Effect.Effect<Resolved<StoredEvent<Reg>>, EventNotFoundError | StorageFailure>
 	/**
 	 * The stored event with this id, of tag `tag`; fails
 	 * {@link EventNotFoundError} when the store holds none and
@@ -208,7 +208,7 @@ export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> 
 		tag: T
 	): Effect.Effect<
 		Resolved<StoredEventSingle<Reg, T>>,
-		EventNotFoundError | EventTagMismatchError | PersistedStorageError
+		EventNotFoundError | EventTagMismatchError | StorageFailure
 	>
 }
 
@@ -307,8 +307,8 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 		filter: F,
 		options?: SubscribeOptions
 	) => Effect.Effect<
-		Stream.Stream<Delivered<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>>, PersistedStorageError>,
-		PersistedStorageError,
+		Stream.Stream<Delivered<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>>, StorageFailure>,
+		StorageFailure,
 		Scope.Scope
 	>
 
@@ -329,7 +329,7 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 	readonly captureContext: <const F extends Record<string, FilterExpr<Reg>>>(
 		filters: F,
 		options?: CaptureOptions<F>
-	) => Effect.Effect<ReadContext<Reg, F>, PersistedStorageError, never>
+	) => Effect.Effect<ReadContext<Reg, F>, StorageFailure, never>
 
 	/**
 	 * The stored events a filter expression matches, in the store's order,
@@ -350,32 +350,32 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 			filter: F,
 			options: EncodedQueryOptions & Unbounded
 		): Effect.Effect<
-			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, PersistedStorageError>,
-			PersistedStorageError
+			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure>,
+			StorageFailure
 		>
 		/** The matching events within the bounds, as stored. */
 		<F extends FilterExpr<Reg>>(
 			filter: F,
 			options: EncodedQueryOptions
 		): Effect.Effect<
-			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, PersistedStorageError>,
-			PersistedStorageError | PositionFromAnotherInstance
+			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure>,
+			StorageFailure | PositionFromAnotherInstance
 		>
 		/** Every matching event, decoded. */
 		<F extends FilterExpr<Reg>>(
 			filter: F,
 			options?: QueryOptions & Unbounded
 		): Effect.Effect<
-			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, PersistedStorageError>,
-			PersistedStorageError
+			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, StorageFailure>,
+			StorageFailure
 		>
 		/** The matching events within the bounds, decoded. */
 		<F extends FilterExpr<Reg>>(
 			filter: F,
 			options: QueryOptions
 		): Effect.Effect<
-			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, PersistedStorageError>,
-			PersistedStorageError | PositionFromAnotherInstance
+			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, StorageFailure>,
+			StorageFailure | PositionFromAnotherInstance
 		>
 	}
 
@@ -385,11 +385,11 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 	 */
 	readonly count: {
 		/** Every matching event. */
-		<F extends FilterExpr<Reg>>(filter: F, options?: Unbounded): Effect.Effect<number, PersistedStorageError>
+		<F extends FilterExpr<Reg>>(filter: F, options?: Unbounded): Effect.Effect<number, StorageFailure>
 		<F extends FilterExpr<Reg>>(
 			filter: F,
 			options: QueryBounds
-		): Effect.Effect<number, PersistedStorageError | PositionFromAnotherInstance>
+		): Effect.Effect<number, StorageFailure | PositionFromAnotherInstance>
 	}
 }
 
@@ -558,14 +558,14 @@ export const getByIdWithTag = (
 		id: string
 	) => Effect.Effect<
 		StoredEvent<SealedEventRegistry, string>,
-		EventNotFoundError | PersistedStorageError
+		EventNotFoundError | StorageFailure
 	>,
-	resolve?: (id: string) => Effect.Effect<Option.Option<string>, PersistedStorageError>
+	resolve?: (id: string) => Effect.Effect<Option.Option<string>, StorageFailure>
 ): GetById => {
 	const read =
 		resolve === undefined
 			? lookup
-			: (id: string): Effect.Effect<Resolved<StoredEvent<SealedEventRegistry, string>>, EventNotFoundError | PersistedStorageError> =>
+			: (id: string): Effect.Effect<Resolved<StoredEvent<SealedEventRegistry, string>>, EventNotFoundError | StorageFailure> =>
 					Effect.catchTag(lookup(id), "EventNotFoundError", (notFound) =>
 						Effect.flatMap(resolve(id), (target) =>
 							Option.isNone(target)

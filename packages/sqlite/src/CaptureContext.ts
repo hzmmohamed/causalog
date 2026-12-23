@@ -1,9 +1,10 @@
 /** The SQLite store's `captureContext`: every filter read at one sequence number. */
 import { DateTime, Duration, Effect } from "effect"
-import { PersistedStorageError } from "causalog"
+import { type StorageFailure } from "causalog"
 import { sequencePosition } from "causalog/store"
 import type { FilterExpr, SealedEventRegistry } from "causalog/store"
 import type { CaptureOptions, ReadContext } from "causalog/store/authoring"
+import { storageFailureOf } from "causalog/store/authoring"
 import { ownPositions, seqPositionFor } from "causalog/internal"
 import type { SqliteStoreConfig } from "./Config.js"
 import type { Reads } from "./Read.js"
@@ -12,7 +13,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
-		readonly latestSequenceNumber: Effect.Effect<number, PersistedStorageError>
+		readonly latestSequenceNumber: Effect.Effect<number, StorageFailure>
 		readonly queryDecoded: Reads<Reg>["queryDecoded"]
 	}
 ) => {
@@ -23,7 +24,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 		captureContext<const F extends Record<string, FilterExpr<Reg>>>(
 			filters: F,
 			options?: CaptureOptions<F>
-		): Effect.Effect<ReadContext<Reg, F>, PersistedStorageError, never> {
+		): Effect.Effect<ReadContext<Reg, F>, StorageFailure, never> {
 			return Effect.gen({ self: this }, function* () {
 				const startTime = yield* DateTime.now
 				const filterKeys = Object.keys(filters)
@@ -85,18 +86,17 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 						"eventstore.table": table,
 					},
 				}),
-				Effect.mapError((e) => {
-					return Effect.gen(function* () {
-						yield* Effect.logError("Failed to capture context", {
-							error: String(e),
-						})
-						yield* Effect.annotateCurrentSpan({
+				Effect.tapError((e) =>
+					Effect.all([
+						Effect.logError("Failed to capture context", { error: String(e) }),
+						Effect.annotateCurrentSpan({
 							"context.error": String(e),
 							"context.success": false,
-						})
-						return new PersistedStorageError()
-					}).pipe(Effect.runSync)
-				})
+						}),
+					])
+				),
+				// A storage failure passes through as it is; anything else is classified by its cause.
+				Effect.mapError((e: unknown) => storageFailureOf(e, `captureContext failed: ${String(e)}`))
 			)
 		},
 	}

@@ -2,7 +2,8 @@
  * The Postgres store's ledger of devices (`DeviceLedger`): the
  * `<table>_devices` side table, one row per `origin`, created by layout 5, with the registry columns of layout 6.
  */
-import { PersistedStorageError } from "causalog"
+import { storageFailureOf } from "causalog/store/authoring"
+import { type StorageFailure } from "causalog"
 import { Position } from "causalog/store"
 import { LEDGER_ORIGIN_POSITION } from "causalog/internal"
 import type { DeviceLedger, DeviceRecord, DeviceRegistry } from "causalog/sync-ports"
@@ -51,7 +52,7 @@ const fromRow = (row: DeviceRow): DeviceRecord => ({
 export const makeDeviceLedger = (sql: SqlClient.SqlClient, table: string): DeviceLedger["Service"] => {
 	const devices = devicesTableOf(table)
 	const storageError = (what: string) => (e: unknown) =>
-		new PersistedStorageError({ message: `${what}: ${describeSqlError(e)}`, cause: e })
+		storageFailureOf(e, `${what}: ${describeSqlError(e)}`)
 	return {
 		device: (origin) =>
 			sql<DeviceRow>`

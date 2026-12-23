@@ -3,7 +3,8 @@
  * side table (layout 7), one row per id a rewrite changed, and one
  * `rewrite:<n>` row per rewrite in the layout record (`<table>_schema_meta`).
  */
-import { PersistedStorageError } from "causalog"
+import { storageFailureOf } from "causalog/store/authoring"
+import { type StorageFailure } from "causalog"
 import {
 	aliasesTableOf,
 	decodeRewriteRecord,
@@ -33,14 +34,14 @@ export const makeAliases = <Reg extends SealedEventRegistry>(
 		readonly schemaMetaTable: string
 		readonly insertReplicatedEvents: (
 			events: ReadonlyArray<FetchEventResponse>
-		) => Effect.Effect<void, PersistedStorageError | ReplicatedEventRefused>
+		) => Effect.Effect<void, StorageFailure | ReplicatedEventRefused>
 	}
 ): AliasTable["Service"] => {
 	const { sql, table, syncStatusTable, trackPending, migrationsTable } = config
 	const { cache, parentMetaCache, schemaMetaTable, insertReplicatedEvents } = deps
 	const aliases = aliasesTableOf(table)
 	const storageError = (e: unknown) =>
-		new PersistedStorageError({ message: describeSqlError(e as SqlError.SqlError), cause: e })
+		storageFailureOf(e, describeSqlError(e as SqlError.SqlError))
 
 	const records = sql<{ readonly key: string; readonly value: string }>`
 		SELECT key, value FROM ${sql(schemaMetaTable)} WHERE key LIKE ${`${REWRITE_META_PREFIX}%`} ORDER BY key
@@ -61,10 +62,10 @@ export const makeAliases = <Reg extends SealedEventRegistry>(
 	 * events deleted (their sync-status rows cascade, their migrated
 	 * backlinks go); the aliases and the rewrite's record written.
 	 */
-	const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, PersistedStorageError | ReplicatedEventRefused> =>
+	const swap = (rewrite: SwapRequest): Effect.Effect<SwapResult, StorageFailure | ReplicatedEventRefused> =>
 		Effect.gen(function* (): Effect.fn.Return<
 			{ readonly result: SwapResult; readonly removed: ReadonlyArray<string> },
-			PersistedStorageError | ReplicatedEventRefused | SqlError.SqlError
+			StorageFailure | ReplicatedEventRefused | SqlError.SqlError
 		> {
 			yield* sql`SELECT pg_advisory_xact_lock(hashtext(${`causalog.append:${table}`}))`.withoutTransform
 			const held = yield* records

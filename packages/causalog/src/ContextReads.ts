@@ -23,7 +23,7 @@ import { lineageConditions } from "./FilterLeaves.js"
 
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { AdvisoryRead, CaptureOptions, ReadContext } from "./ReadContext.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import type { FilterExpr, LineageIds, OccurredAtWindow } from "./LineageEventFilter.js"
 
 /**
@@ -242,11 +242,11 @@ export const readContext = <Reg extends SealedEventRegistry>(
 		options: CaptureOptions<Record<string, FilterExpr<Reg>>>
 	) => Effect.Effect<
 		ReadContext<Reg, Record<string, FilterExpr<Reg>>>,
-		PersistedStorageError
+		StorageFailure
 	>,
 	filters: Readonly<Record<string, FilterExpr<Reg>>>,
 	options?: ReadContextOptions
-): Effect.Effect<ContextReads<Reg>, PersistedStorageError> =>
+): Effect.Effect<ContextReads<Reg>, StorageFailure> =>
 	Effect.gen(function* () {
 		const { distinct, readOf, advisory } = dedupeContextFilters(filters, options?.advisory)
 		const context = yield* capture(

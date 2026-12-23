@@ -7,9 +7,10 @@
  * reaches the caller as `InvalidInput` (400 in the error catalogue). Its
  * failures are the catalogue's tags: `RequirementFailed` (its `errorTypeName`
  * typed by the refusals the command declares), `InvalidInput`,
- * `ConflictRetryExhausted`, `ChainExecutionError` and `PersistedStorageError`.
- * A defect reaches the caller as a defect with no detail (500); its cause is
- * logged on the server.
+ * `ConflictRetryExhausted`, `ChainExecutionError`, and `StorageUnreachable` or
+ * `StorageBusy` (503, retryable) when the store cannot do the work now. A
+ * statement the store rejected (`StorageRejected`) and any defect reach the
+ * caller as a defect with no detail (500); its cause is logged on the server.
  *
  * A query's procedure takes the query's parameters through their own schema
  * (the client encodes them, the server decodes them) and answers with the
@@ -25,7 +26,7 @@
  * each time an append changes what the query reads. It takes the query's
  * parameters as `params`, with `after` (a commit token's position:
  * read-your-writes) and `from` (the frontier of the last answer the caller
- * holds: resume). Its stream fails with `PersistedStorageError`, or
+ * holds: resume). Its stream fails with `StorageUnreachable` or `StorageBusy`, or
  * `PositionAhead` / `PositionFromAnotherInstance` (409) for a position the
  * store refuses.
  *
@@ -36,10 +37,11 @@ import { Rpc } from "effect/rpc"
 import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
-	PersistedStorageError,
 	Queries,
 	QueryBoundExceeded,
 	RequirementFailed,
+	StorageBusy,
+	StorageUnreachable,
 	Unauthenticated,
 } from "causalog"
 import {
@@ -50,6 +52,7 @@ import {
 import { describeQuery, ErrorCatalogue } from "causalog/store"
 
 import type {
+	StorageFailure,
 	CommandDefinition,
 	CommandName,
 	Commands,
@@ -119,7 +122,8 @@ export type WireError =
 	| InvalidInput
 	| ConflictRetryExhausted
 	| ChainExecutionError
-	| PersistedStorageError
+	| StorageUnreachable
+	| StorageBusy
 	| RequestError
 
 /**
@@ -154,7 +158,8 @@ export type CommandFailure<CR, N extends CommandName<CR>> =
 	| InvalidInput
 	| ConflictRetryExhausted
 	| ChainExecutionError
-	| PersistedStorageError
+	| StorageUnreachable
+	| StorageBusy
 	| RequestError
 
 /** The services command `N`'s `handle` reads. */
@@ -183,7 +188,7 @@ export type QueryRpc<Q extends AnyQuery> = Rpc.Rpc<
 >
 
 /** How a query fails: its store, its bound, or the request refused (see {@link RequestError}). */
-export type QueryError = PersistedStorageError | QueryBoundExceeded | RequestError
+export type QueryError = StorageUnreachable | StorageBusy | QueryBoundExceeded | RequestError
 
 /** The name of query `N`'s watch procedure. */
 export type WatchName<N extends string> = `${N}.watch`
@@ -199,7 +204,7 @@ export interface WatchPayload<P> {
 }
 
 /** How a watch's stream fails. */
-export type WatchError = PersistedStorageError | PositionAhead | PositionFromAnotherInstance | RequestError
+export type WatchError = StorageUnreachable | StorageBusy | PositionAhead | PositionFromAnotherInstance | RequestError
 
 /** The watch procedure of query `Q`: its parameters in, a stream of its answers out. */
 export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
@@ -218,7 +223,8 @@ export const commandFailure: S.Union<
 		typeof InvalidInput,
 		typeof ConflictRetryExhausted,
 		typeof ChainExecutionError,
-		typeof PersistedStorageError,
+		typeof StorageUnreachable,
+		typeof StorageBusy,
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 	]
@@ -227,7 +233,8 @@ export const commandFailure: S.Union<
 	InvalidInput,
 	ConflictRetryExhausted,
 	ChainExecutionError,
-	PersistedStorageError,
+	StorageUnreachable,
+	StorageBusy,
 	Unauthenticated,
 	AuthenticationUnavailable,
 ])
@@ -235,13 +242,15 @@ export const commandFailure: S.Union<
 /** How a query fails on the wire. */
 export const queryFailure: S.Union<
 	readonly [
-		typeof PersistedStorageError,
+		typeof StorageUnreachable,
+		typeof StorageBusy,
 		typeof QueryBoundExceeded,
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 	]
 > = S.Union([
-	PersistedStorageError,
+	StorageUnreachable,
+	StorageBusy,
 	QueryBoundExceeded,
 	Unauthenticated,
 	AuthenticationUnavailable,
@@ -290,14 +299,16 @@ export const watchName = <N extends string>(name: N): WatchName<N> => `${name}.w
 /** How a watch's stream fails on the wire. */
 export const watchFailure: S.Union<
 	readonly [
-		typeof PersistedStorageError,
+		typeof StorageUnreachable,
+		typeof StorageBusy,
 		typeof PositionAhead,
 		typeof PositionFromAnotherInstance,
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 	]
 > = S.Union([
-	PersistedStorageError,
+	StorageUnreachable,
+	StorageBusy,
 	PositionAhead,
 	PositionFromAnotherInstance,
 	Unauthenticated,
@@ -319,8 +330,25 @@ export const queryWatchRpc = (query: AnyQuery): Rpc.Any =>
 
 // --- Handlers ---
 
-/** A storage failure as the caller sees it: the tag, without the store's detail. */
-const storageUnavailable = () => new PersistedStorageError({ message: "The store is unavailable." })
+/** The storage failures' tags, as `catchTag` takes them. */
+const storageTags = ["StorageUnreachable", "StorageBusy", "StorageRejected"] as const
+
+/**
+ * A storage failure as the caller sees it: `StorageUnreachable` and
+ * `StorageBusy` keep their tag (503, retryable), without the store's detail; a
+ * `StorageRejected` is logged on the server and answered as a defect with no
+ * detail, so no statement's text leaves it.
+ */
+const storageForCaller = (failure: StorageFailure): Effect.Effect<never, StorageUnreachable | StorageBusy> =>
+	failure._tag === "StorageRejected"
+		? Effect.logError("@causalog/api: the store rejected a statement", failure).pipe(
+				Effect.andThen(Effect.die("Internal error"))
+			)
+		: Effect.fail(
+				failure._tag === "StorageUnreachable"
+					? new StorageUnreachable({ message: "The store is unreachable." })
+					: new StorageBusy({ message: "The store is busy." })
+			)
 
 /** Logs a defect's cause on the server and answers with a defect of no detail. */
 export const withoutDefectDetail = <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
@@ -335,7 +363,7 @@ export const commandHandler =
 	(definition: AnyCommandDefinition) =>
 	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
 		definition.execute(input).pipe(
-			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.catchTag(storageTags, storageForCaller),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
@@ -363,7 +391,7 @@ export const planHandler =
 	(definition: AnyCommandDefinition) =>
 	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
 		definition.plan(input).pipe(
-			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.catchTag(storageTags, storageForCaller),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (plan) => Effect.succeed(plan),
@@ -398,7 +426,7 @@ export const planRunHandler =
 			readonly onAppend?: Effect.Effect<void>
 		}
 		return definition.runPlan(input, plan, onAppend === undefined ? {} : { onAppend }).pipe(
-			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.catchTag(storageTags, storageForCaller),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
@@ -425,9 +453,9 @@ export const planRunHandler =
  */
 export const queryHandler =
 	(query: AnyQuery) =>
-	(params: unknown): Effect.Effect<unknown, PersistedStorageError | QueryBoundExceeded, EventStoreReader> =>
+	(params: unknown): Effect.Effect<unknown, StorageUnreachable | StorageBusy | QueryBoundExceeded, EventStoreReader> =>
 		Queries.run(query as never, params as never).pipe(
-			Effect.catchTag("PersistedStorageError", () => Effect.fail(storageUnavailable())),
+			Effect.catchTag(storageTags, storageForCaller),
 			// The frontier is the store's own head: never another instance's.
 			Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)),
 			withoutDefectDetail
@@ -450,7 +478,7 @@ export const watchHandler =
 			...(after === undefined ? {} : { after: { position: after } }),
 			...(from === undefined ? {} : { from }),
 		}).pipe(
-			Stream.catchTag("PersistedStorageError", () => Stream.fail(storageUnavailable())),
+			Stream.catchTag(storageTags, (failure) => Stream.fromEffect(storageForCaller(failure))),
 			streamWithoutDefectDetail
 		)
 	}

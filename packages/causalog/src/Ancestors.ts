@@ -24,7 +24,7 @@ import type {
 	SealedEventRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
-import type { EventNotFoundError, PersistedStorageError } from "./StoreErrors.js"
+import type { EventNotFoundError, StorageFailure } from "./StoreErrors.js"
 import type { StoredEvent, StoredEventSingle } from "./Event.js"
 import type { DistributedEventIdBrand } from "./GraphNode.js"
 
@@ -40,7 +40,7 @@ const ghostFetchLatency = Metric.histogram("causalog_ghost_node_fetch_latency_ms
  * read carries a tag the backlink does not declare (`EventTagMismatchError`,
  * whose `expectedTag` lists the declared tags joined by `" | "`).
  */
-export type AncestorError = PersistedStorageError | EventNotFoundError | EventTagMismatchError
+export type AncestorError = StorageFailure | EventNotFoundError | EventTagMismatchError
 
 /** The tag(s) one backlink declaration names. */
 type TargetTag<Target> = Target extends readonly string[] ? Target[number] & string : Target & string

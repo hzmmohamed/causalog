@@ -40,6 +40,7 @@
  * @internal
  * @module
  */
+import { storageFailureOf } from "../StorageFailure.js"
 import { DateTime, Effect, Layer, Option, Schema as S } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
@@ -50,7 +51,7 @@ import { filterMatcher } from "../FilterMatch.js"
 import { decodePosition } from "../Position.js"
 import { compareCodePoints, compareValues, reducerKit, ReducerValueNotInteger, select, tripleOf } from "../Reducer.js"
 import { payloadFields, plainKind } from "../ReducerSql.js"
-import { PersistedStorageError } from "../StoreErrors.js"
+import { type StorageFailure } from "../StoreErrors.js"
 import { WarmFolds } from "../WarmFolds.js"
 import { DdlText } from "./Ddl.js"
 import * as Declaration from "./Declaration.js"
@@ -786,7 +787,7 @@ export const projector = (options: WarmOptions): WarmProjector => {
 }
 
 const storageError = (operation: string) => (cause: SqlError.SqlError) =>
-	new PersistedStorageError({ message: `${operation}: ${cause.message}`, cause })
+	storageFailureOf(cause, `${operation}: ${cause.message}`)
 
 /** The rows of one parameter key, read from the stored tables in `schema`. */
 export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>

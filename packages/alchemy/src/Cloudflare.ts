@@ -12,6 +12,7 @@ import { Ai, Api, Http, httpStatusOf } from "@causalog/api"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
 import type { Position, SealedEventRegistry } from "causalog/store"
+import { storageFailureOf } from "causalog/store/authoring"
 import type { HttpServerError } from "effect/http"
 import { Hyperdrive } from "./internal/alchemy.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
@@ -45,7 +46,10 @@ export interface WorkerPostgresOptions<Reg extends SealedEventRegistry = SealedE
 /** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
 export type WorkerPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
-/** Why {@link postgres}'s Layer fails to build: a database error, the schema not applied yet, or a newer layout. */
+/**
+ * Why {@link postgres}'s Layer fails to build: a storage failure (`StorageUnreachable` when the database cannot be
+ * reached), the schema not applied yet, or a newer layout.
+ */
 export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
 const storeLayerOf = (options: WorkerPostgresOptions) => {
@@ -94,7 +98,14 @@ export const postgres = <Reg extends SealedEventRegistry>(
 			Layer.provide(
 				Layer.unwrap(
 					// The pool opens its connections on first use; Hyperdrive pools the ones to the origin.
-					Effect.map(hyperdrive.connectionString, (url) => PgClient.layer({ url }))
+					// The client's own failure is a storage failure too, named by the driver's error.
+					Effect.map(hyperdrive.connectionString, (url) =>
+						Layer.effectContext(
+							Layer.build(PgClient.layer({ url })).pipe(
+								Effect.mapError((error) => storageFailureOf(error, "connecting to the store"))
+							)
+						)
+					)
 				)
 			)
 		)
@@ -271,8 +282,8 @@ export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = n
 				if (services._tag === "Failure") {
 					yield* Effect.logError("@causalog/alchemy: the store could not be built", services.cause)
 					return HttpServerResponse.jsonUnsafe(
-						{ _tag: "PersistedStorageError", message: "The store is unavailable." },
-						{ status: httpStatusOf({ _tag: "PersistedStorageError" }) }
+						{ _tag: "StorageUnreachable", message: "The store is unreachable." },
+						{ status: httpStatusOf({ _tag: "StorageUnreachable" }) }
 					)
 				}
 				request = Effect.provideContext(request, services.value as Context.Context<never>)

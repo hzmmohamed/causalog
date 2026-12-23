@@ -43,19 +43,16 @@ const cases: ReadonlyArray<readonly [cause: unknown, tag: string]> = [
 ]
 
 describe("storageFailureOf (#366)", () => {
-	it.fails("#366: a driver failure is classified by its cause", () => {
+	it("#366: a driver failure is classified by its cause", () => {
 		for (const [cause, tag] of cases) {
-			// @ts-expect-error #366: not built yet
 			const failure = Authoring.storageFailureOf(cause)
 			expect(failure._tag, String((cause as { code?: unknown }).code ?? cause)).toBe(tag)
 			expect(failure.cause).toBe(cause)
 		}
 
-		// @ts-expect-error #366: not built yet
 		const unreachable = Authoring.storageFailureOf({ code: "08006" }, "reading the events")
 		expect(unreachable._tag).toBe("StorageUnreachable")
 		expect(unreachable.message).toBe("reading the events")
-		// @ts-expect-error #366: not built yet
 		const rejected = Authoring.storageFailureOf({ code: "23505" }, "writing a chain")
 		expect(rejected._tag).toBe("StorageRejected")
 		expect(rejected.message).toBe("writing a chain")

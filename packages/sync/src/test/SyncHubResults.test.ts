@@ -15,7 +15,7 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
-import { PersistedStorageError } from "../../../causalog/src/StoreErrors.js"
+import { StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 import { pushOnce } from "../device/SyncClient.js"
 import { Hub, HubUnreachable } from "../../../causalog/src/SyncPorts.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
@@ -78,7 +78,7 @@ const flakyHead = (times: number) =>
 			const left = yield* Ref.make(times)
 			const current = Ref.modify(left, (n) => [n, Math.max(0, n - 1)] as const).pipe(
 				Effect.flatMap((n) =>
-					n > 0 ? Effect.fail(new PersistedStorageError({ message: "head read failed" })) : real.head.current
+					n > 0 ? Effect.fail(new StorageUnreachable({ message: "head read failed" })) : real.head.current
 				)
 			)
 			return { ...real, head: { ...real.head, current } }
@@ -93,7 +93,7 @@ const failingReads = Layer.effect(
 		return {
 			...real,
 			getById: (() =>
-				Effect.fail(new PersistedStorageError({ message: "read failed" }))) as unknown as typeof real.getById,
+				Effect.fail(new StorageUnreachable({ message: "read failed" }))) as unknown as typeof real.getById,
 		}
 	})
 )
@@ -312,11 +312,9 @@ describe("a hub whose store fails (#366)", () => {
 			Effect.provide(inProcess().pipe(Layer.provide(hubLayer(failingReads(failure)))))
 		)
 
-	it.effect.fails("#366: a hub whose store is unreachable answers so, and the device waits", () =>
+	it.effect("#366: a hub whose store is unreachable answers so, and the device waits", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #366: not built yet
 			const unreachable = new Causalog.StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" })
-			// @ts-expect-error #366: not built yet
 			const rejected = new Causalog.StorageRejected({ message: 'relation "events" does not exist' })
 
 			const waits = yield* fetchThrough(unreachable, loan.id)

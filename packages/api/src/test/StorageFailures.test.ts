@@ -55,15 +55,12 @@ const overHttp = (failure: unknown) =>
 		}
 	})
 
-it.effect.fails(
+it.effect(
 	"#366: a client sees an unreachable store as retryable and a rejected statement as an internal error",
 	() =>
 		Effect.gen(function* () {
-			// @ts-expect-error #366: not built yet
 			const unreachable = new Causalog.StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" })
-			// @ts-expect-error #366: not built yet
 			const busy = new Causalog.StorageBusy({ message: "deadlock detected" })
-			// @ts-expect-error #366: not built yet
 			const rejected = new Causalog.StorageRejected({ message: 'relation "events" does not exist' })
 
 			// Over RPC.

@@ -4,7 +4,8 @@
  * layout 11. A held event is not in the events table, so no read of the log
  * can see it.
  */
-import { PersistedStorageError } from "causalog"
+import { storageFailureOf } from "causalog/store/authoring"
+import { type StorageFailure } from "causalog"
 import { decodeQuarantinedEvent, encodeQuarantinedEvent } from "causalog/internal"
 import type { QuarantinedEvent, QuarantineStore } from "causalog/sync-ports"
 import { DateTime, Effect, Option } from "effect"
@@ -40,7 +41,7 @@ const fromRow = (row: Row): QuarantinedEvent => ({
 export const makeQuarantine = (sql: SqlClient.SqlClient, table: string): QuarantineStore["Service"] => {
 	const quarantine = quarantineTableOf(table)
 	const storageError = (what: string) => (e: unknown) =>
-		new PersistedStorageError({ message: `${what}: ${String(e)}`, cause: e })
+		storageFailureOf(e, `${what}: ${String(e)}`)
 	return {
 		// One already held keeps its first record.
 		hold: (entry) =>

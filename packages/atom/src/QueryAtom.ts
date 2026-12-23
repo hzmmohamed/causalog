@@ -27,7 +27,7 @@ import { Atom } from "effect/reactivity"
 import type { AsyncResult } from "effect/reactivity"
 
 import { Queries } from "causalog"
-import type { AnswerOf, PersistedStorageError, Query } from "causalog"
+import type { AnswerOf, StorageFailure, Query } from "causalog"
 import type { EventStoreReader, Position, PositionAhead, PositionFromAnotherInstance } from "causalog/store"
 import type { LocalTagStats, SyncStatus } from "causalog/sync-ports"
 import type { ParamsOf } from "causalog"
@@ -62,7 +62,7 @@ export type AnyQuery = Query<string, never, unknown, any>
 
 /** The errors of a local query atom: `Queries.watch`'s and the stream's end without an answer. */
 export type LocalError =
-	| PersistedStorageError
+	| StorageFailure
 	| PositionFromAnotherInstance
 	| PositionAhead
 	| Cause.NoSuchElementError
@@ -90,7 +90,7 @@ const SyncStatusPort = Context.Service<SyncStatus, SyncStatus["Service"]>("SyncS
 const withSync = <A>(
 	answer: Queries.Answer<A>,
 	sync: Option.Option<SyncStatus["Service"]>
-): Effect.Effect<Value<A>, PersistedStorageError> =>
+): Effect.Effect<Value<A>, StorageFailure> =>
 	Option.match(sync, {
 		onNone: () => Effect.succeed(valueOf(answer, 0)),
 		onSome: (status) =>

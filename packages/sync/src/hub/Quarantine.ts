@@ -39,7 +39,7 @@ import { QuarantineStore, SyncInbox } from "causalog/sync-ports"
 
 import { CLOCK_AHEAD } from "./Admission.js"
 
-import type { PersistedStorageError } from "causalog"
+import type { StorageFailure } from "causalog"
 import type { Position } from "causalog/store"
 import type { AppendError, ReplicatedEventRefused } from "causalog/internal"
 import type { QuarantinedEvent } from "causalog/sync-ports"
@@ -80,7 +80,7 @@ export class ParentStillQuarantined extends S.TaggedError<ParentStillQuarantined
  */
 export const list = (options?: {
 	readonly origin?: string
-}): Effect.Effect<ReadonlyArray<QuarantinedEvent>, PersistedStorageError, QuarantineStore> =>
+}): Effect.Effect<ReadonlyArray<QuarantinedEvent>, StorageFailure, QuarantineStore> =>
 	Effect.flatMap(QuarantineStore, (quarantine) => quarantine.list()).pipe(
 		Effect.map((held) =>
 			options?.origin === undefined ? held : held.filter((entry) => entry.origin === options.origin)
@@ -115,7 +115,7 @@ export const accept = (
 	eventId: string
 ): Effect.Effect<
 	Accepted,
-	QuarantinedEventNotFound | ParentStillQuarantined | PersistedStorageError | ReplicatedEventRefused,
+	QuarantinedEventNotFound | ParentStillQuarantined | StorageFailure | ReplicatedEventRefused,
 	QuarantineStore | SyncInbox | Sequenced
 > =>
 	Effect.gen(function* () {
@@ -148,7 +148,7 @@ export interface Rejected {
 export const reject = (
 	eventId: string,
 	reason: string
-): Effect.Effect<Rejected, QuarantinedEventNotFound | PersistedStorageError | AppendError, QuarantineStore | EventStore> =>
+): Effect.Effect<Rejected, QuarantinedEventNotFound | StorageFailure | AppendError, QuarantineStore | EventStore> =>
 	Effect.gen(function* () {
 		const quarantine = yield* QuarantineStore
 		const entry = yield* held(eventId)
@@ -174,7 +174,7 @@ export const reject = (
  */
 export const releaseDue = (): Effect.Effect<
 	ReadonlyArray<string>,
-	PersistedStorageError | ReplicatedEventRefused,
+	StorageFailure | ReplicatedEventRefused,
 	QuarantineStore | SyncInbox | Sequenced
 > =>
 	Effect.gen(function* () {

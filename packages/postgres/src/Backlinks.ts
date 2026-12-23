@@ -5,7 +5,7 @@
 import { Effect, HashMap, Option, RequestResolver } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
-import { EventNotFoundError, PersistedStorageError } from "causalog"
+import { EventNotFoundError, type StorageFailure } from "causalog"
 import { backlinkMigrationsOf } from "causalog/store/authoring"
 import type { SealedEventRegistry } from "causalog/store"
 import { makeBacklinkMigrator, presentBacklinks } from "causalog/internal"
@@ -123,7 +123,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 			)
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const agreementReader: PathAgreementReader<EventNotFoundError | PersistedStorageError> = {
+		const agreementReader: PathAgreementReader<EventNotFoundError | StorageFailure> = {
 			node: (id) =>
 				Effect.all([
 					getByIdMigrated(id),
@@ -214,7 +214,7 @@ export const runBacklinkBackfill = <Reg extends SealedEventRegistry>(
 				after: number
 			): Effect.Effect<
 				number,
-				SqlError.SqlError | PersistedStorageError | EventNotFoundError
+				SqlError.SqlError | StorageFailure | EventNotFoundError
 			> =>
 				Effect.gen(function* () {
 					const rows = yield* sql<{

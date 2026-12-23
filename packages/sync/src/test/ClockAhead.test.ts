@@ -25,7 +25,7 @@ import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
 import * as Quarantine from "../hub/Quarantine.js"
-import { beforeClockFlag, chainResult } from "../hub/SyncRpcServer.js"
+import { chainResult } from "../hub/SyncRpcServer.js"
 import { OLDER_THAN_LAST_SYNC, SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 import { quarantineRegistry } from "./quarantineHubContract.js"
@@ -252,22 +252,6 @@ describe("events older than the device's last sync (TM02)", () => {
 					["admitted"],
 				])
 				expect(Option.isSome(yield* recorded(slow))).toBe(true)
-			})
-		)
-	)
-
-	it.effect("a version 7 device gets the verdicts without the flag", () =>
-		onHub(
-			Effect.gen(function* () {
-				yield* push(chainOf(member("Old Olga", ago("2 days"))))
-				yield* TestClock.adjust("1 hour")
-				const chain = chainOf(member("Slow Sam", ago("1 day")))
-				const server = yield* SyncServer
-				const [outcome] = yield* server.processBatch({ chains: [chain], origin: "phone-c" }, courier)
-				const v8 = chainResult(outcome!)
-				expect(v8.verdicts[0]).toMatchObject({ verdict: "admitted", flag: OLDER_THAN_LAST_SYNC })
-				const v7 = beforeClockFlag(v8)
-				expect(v7.verdicts[0]).toEqual({ eventId: v8.verdicts[0]!.eventId, verdict: "admitted" })
 			})
 		)
 	)

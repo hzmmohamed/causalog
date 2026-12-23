@@ -59,8 +59,8 @@ describe("SyncHub.rpc", () => {
 			const hub = yield* Hub
 			const response = yield* hub.handshake(handshakeRequest(libraryRegistry, "phone-1"))
 			expect(response).toMatchObject({
-				protocolVersion: 9,
-				minimumVersion: 8,
+				protocolVersion: 10,
+				minimumVersion: 10,
 				aliasVersion: 0,
 				budgets: { chainEvents: 2_000, chainDepth: 64 },
 			})

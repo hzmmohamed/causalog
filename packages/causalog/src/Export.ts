@@ -34,7 +34,7 @@ import { SyncQueue } from "./SyncPorts.js"
 import type { PlatformError } from "effect/PlatformError"
 import type { EncodedEventNode } from "./EventStore.js"
 import type { SegmentLine, SegmentPlace } from "./Segments.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 import type { AuthoredSyncState } from "./SyncPorts.js"
 
 export { defaultSegmentSize }
@@ -97,7 +97,7 @@ export class DestinationNotEmpty extends S.TaggedError<DestinationNotEmpty>()("D
 export const run = <E>(
 	store: Context.Context<EventStore>,
 	options: ExportOptions<E>
-): Effect.Effect<Exported, E | PersistedStorageError | UnknownTagsHeld> =>
+): Effect.Effect<Exported, E | StorageFailure | UnknownTagsHeld> =>
 	Effect.gen(function* () {
 		const size = options.segmentSize ?? defaultSegmentSize
 		if (!Number.isSafeInteger(size) || size < 1)

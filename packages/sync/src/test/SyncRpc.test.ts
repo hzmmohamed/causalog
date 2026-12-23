@@ -202,7 +202,7 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 		)
 	})
 
-	it.layer(makeRpcTestLayer(8))("IsProcessed at version 8", (it) => {
+	it.layer(makeRpcTestLayer(10))("IsProcessed at version 10", (it) => {
 		it.effect("is refused: the RPC ends at version 1", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
@@ -213,32 +213,13 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 	})
 })
 
-describe("EventSyncRpcs — a version 8 device (the window's previous version)", () => {
-	it.layer(makeRpcTestLayer(8))("SubmitBatch", (it) => {
-		it.effect("is answered as version 9 answers it", () =>
-			Effect.gen(function* () {
-				const ids = yield* seedLibrary
-				const chain = returnChain(ids, yield* DateTime.now)
-				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-
-				const response = yield* client.SubmitBatch({ chains: [chain], origin: chain.origin })
-				expect(response.results[0]).toMatchObject({
-					chainId: chain.chainId,
-					verdicts: [{ verdict: "admitted" }],
-				})
-				expect(response.backupSafe).toBeDefined()
-			}).pipe(Effect.scoped)
-		)
-	})
-})
-
-describe("EventSyncRpcs — a version 7 device (left the window at version 9)", () => {
-	it.layer(makeRpcTestLayer(7))("SubmitBatch", (it) => {
-		it.effect("is refused: ProtocolTooOld with the window's minimum, 8", () =>
+describe("EventSyncRpcs — a version 9 device (left the window at version 10)", () => {
+	it.layer(makeRpcTestLayer(9))("SubmitBatch", (it) => {
+		it.effect("is refused: ProtocolTooOld with the window's minimum, 10", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				const error = yield* client.SubmitBatch({ chains: [], origin: "test-device" }).pipe(Effect.flip)
-				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 8 })
+				expect(error).toMatchObject({ _tag: "ProtocolTooOld", minimum: 10 })
 			}).pipe(Effect.scoped)
 		)
 	})
@@ -330,7 +311,7 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 
 				// A bare sequence number (the old cursor) is not a position.
 				const old = yield* server.fetchByFilter({ filters, limit: 1, cursor: "2" }).pipe(Effect.flip)
-				expect(old._tag).toBe("PersistedStorageError")
+				expect(old._tag).toBe("PositionFromAnotherInstance")
 			})
 		)
 

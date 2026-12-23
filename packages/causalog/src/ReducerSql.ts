@@ -23,7 +23,7 @@ import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { PositionFromAnotherInstance, QueryBounds } from "./Position.js"
 import type { Exclusion, FoldSpec, ReducerSpec } from "./Reducer.js"
-import type { PersistedStorageError } from "./StoreErrors.js"
+import type { StorageFailure } from "./StoreErrors.js"
 
 // ============================================================================
 // The statement
@@ -94,7 +94,7 @@ export class ReducerSql extends Context.Service<
 			statement: ReducerStatement,
 			sources: FilterExpr<SealedEventRegistry, string>,
 			bounds: QueryBounds
-		) => Effect.Effect<ReadonlyArray<ReducerRow>, PersistedStorageError | PositionFromAnotherInstance>
+		) => Effect.Effect<ReadonlyArray<ReducerRow>, StorageFailure | PositionFromAnotherInstance>
 	}
 >()("causalog/ReducerSql") {}
 

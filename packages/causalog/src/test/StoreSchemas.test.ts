@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Schema as S } from "effect"
 
 import { EventStoreReader } from "../EventStore.js"
-import { PersistedStorageError } from "../StoreErrors.js"
+import { StorageUnreachable } from "../StoreErrors.js"
 import { Memory } from "../memory.js"
 import { existingId, liveEventNodeSchema } from "../StoreSchemas.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
@@ -10,7 +10,7 @@ import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 const memory = Memory.layer(libraryRegistry)
 
 /** A reader whose every lookup fails with a storage error. */
-const storageError = new PersistedStorageError({ message: "disk on fire" })
+const storageError = new StorageUnreachable({ message: "disk on fire" })
 const failingReader = Layer.effect(
 	EventStoreReader,
 	Effect.map(EventStoreReader, (reader) => ({

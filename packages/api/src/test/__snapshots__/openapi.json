@@ -109,13 +109,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -257,13 +260,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -408,13 +414,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -506,13 +515,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -645,10 +657,63 @@
 																		"_tag": {
 																			"type": "string",
 																			"enum": [
-																				"PersistedStorageError"
+																				"StorageUnreachable"
 																			]
 																		},
 																		"message": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"code": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"cause": {
+																			"anyOf": [
+																				{},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"StorageBusy"
+																			]
+																		},
+																		"message": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"code": {
 																			"anyOf": [
 																				{
 																					"type": "string"
@@ -812,7 +877,10 @@
 									"errorSchema": {
 										"anyOf": [
 											{
-												"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+												"$ref": "#/components/schemas/StorageUnreachableEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/StorageBusyEncoded"
 											},
 											{
 												"$ref": "#/components/schemas/PositionAheadEncoded"
@@ -854,13 +922,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -935,13 +1006,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -1063,10 +1137,63 @@
 																		"_tag": {
 																			"type": "string",
 																			"enum": [
-																				"PersistedStorageError"
+																				"StorageUnreachable"
 																			]
 																		},
 																		"message": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"code": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"cause": {
+																			"anyOf": [
+																				{},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		}
+																	},
+																	"required": [
+																		"_tag"
+																	],
+																	"additionalProperties": false
+																},
+																{
+																	"type": "object",
+																	"properties": {
+																		"_tag": {
+																			"type": "string",
+																			"enum": [
+																				"StorageBusy"
+																			]
+																		},
+																		"message": {
+																			"anyOf": [
+																				{
+																					"type": "string"
+																				},
+																				{
+																					"type": "null"
+																				}
+																			]
+																		},
+																		"code": {
 																			"anyOf": [
 																				{
 																					"type": "string"
@@ -1230,7 +1357,10 @@
 									"errorSchema": {
 										"anyOf": [
 											{
-												"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+												"$ref": "#/components/schemas/StorageUnreachableEncoded"
+											},
+											{
+												"$ref": "#/components/schemas/StorageBusyEncoded"
 											},
 											{
 												"$ref": "#/components/schemas/PositionAheadEncoded"
@@ -1272,13 +1402,16 @@
 						}
 					},
 					"503": {
-						"description": "PersistedStorageError | AuthenticationUnavailable",
+						"description": "StorageUnreachable | StorageBusy | AuthenticationUnavailable",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/PersistedStorageErrorEncoded"
+											"$ref": "#/components/schemas/StorageUnreachableEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/StorageBusyEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/AuthenticationUnavailableEncoded"
@@ -1325,16 +1458,69 @@
 				],
 				"additionalProperties": false
 			},
-			"PersistedStorageErrorEncoded": {
+			"StorageBusyEncoded": {
 				"type": "object",
 				"properties": {
 					"_tag": {
 						"type": "string",
 						"enum": [
-							"PersistedStorageError"
+							"StorageBusy"
 						]
 					},
 					"message": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"code": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"cause": {
+						"anyOf": [
+							{},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"_tag"
+				],
+				"additionalProperties": false
+			},
+			"StorageUnreachableEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"StorageUnreachable"
+						]
+					},
+					"message": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"code": {
 						"anyOf": [
 							{
 								"type": "string"

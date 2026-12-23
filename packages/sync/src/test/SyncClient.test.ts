@@ -21,7 +21,7 @@ import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { PersistedStorageError } from "../../../causalog/src/StoreErrors.js"
+import { StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
@@ -94,7 +94,7 @@ const progressOf = Effect.flatMap(SyncStatus, (status) => status.syncProgress())
 
 /** A queue whose reads fail: the device's own storage is broken. */
 const brokenQueue = Layer.succeed(SyncQueue, {
-	getPendingChains: () => Effect.fail(new PersistedStorageError({ message: "disk I/O error" })),
+	getPendingChains: () => Effect.fail(new StorageUnreachable({ message: "disk I/O error" })),
 	recordSyncOutcome: () => Effect.void,
 })
 
@@ -565,17 +565,8 @@ describe("#350: the hub's admission budgets", () => {
 		Effect.gen(function* () {
 			const defaults = { chainEvents: ADMISSION_BUDGETS.chainEvents, chainDepth: ADMISSION_BUDGETS.chainDepth }
 			expect(defaults).toEqual({ chainEvents: 2_000, chainDepth: 64 })
-			// No handshake at all.
+			// No handshake at all (every version the hub answers announces its budgets).
 			yield* splitsWithin({ budgets: defaults, configured: false, events: 100, depth: 70, withHandshake: false })
-			// A handshake answered as version 8 answers it: no budgets in it.
-			yield* splitsWithin({
-				budgets: defaults,
-				configured: false,
-				events: 100,
-				depth: 70,
-				withHandshake: true,
-				answerAs: 8,
-			})
 		})
 	)
 })

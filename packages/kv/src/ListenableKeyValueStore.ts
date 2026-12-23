@@ -12,8 +12,11 @@ export type StopListening = () => void
 
 /**
  * A synchronous key-value store that tells its listeners which key changed.
- * Each member may throw; the event store reports a throw as a
- * `PersistedStorageError`.
+ * Each member may throw. To say the storage cannot be reached now, or is busy,
+ * a member throws the core's `StorageUnreachable` or `StorageBusy` (from
+ * `causalog`), and the event store fails with that same error, which a caller
+ * may retry; anything else a member throws, the event store reports as
+ * `StorageRejected`, with the thrown value as its `cause`.
  */
 export interface ListenableKeyValueStore {
 	/** The value of `key`, or `undefined` when it has none. */

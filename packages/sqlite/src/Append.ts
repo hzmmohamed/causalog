@@ -2,10 +2,11 @@
  * The SQLite store's writes: sequence numbers from the counter, chunked
  * inserts, notifications after commit, and `append`.
  */
+import { storageFailureOf } from "causalog/store/authoring"
 import { DateTime, Duration, Effect, Metric, PubSub, Ref } from "effect"
 import { planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
-import { ChainExecutionError, OptimisticLockError, PersistedStorageError } from "causalog"
+import { ChainExecutionError, OptimisticLockError, type StorageFailure } from "causalog"
 import type { EventIdBrand } from "causalog"
 import type { AppendResult, SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
@@ -20,7 +21,7 @@ export const makeWrites = <Reg extends SealedEventRegistry>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly schemaMetaTable: string
-		readonly latestSequenceNumber: Effect.Effect<number, PersistedStorageError>
+		readonly latestSequenceNumber: Effect.Effect<number, StorageFailure>
 	}
 ) => {
 	const { sql, table, maxBound, notificationPubSub } = config
@@ -83,7 +84,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 		readonly checkConflicts: Reads<Reg>["checkConflicts"]
 		readonly agreementReader: Caches<Reg>["agreementReader"]
 		readonly transactionMigrator: Caches<Reg>["transactionMigrator"]
-		readonly latestSequenceNumber: Effect.Effect<number, PersistedStorageError>
+		readonly latestSequenceNumber: Effect.Effect<number, StorageFailure>
 	}
 ) => {
 	const {
@@ -371,7 +372,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 					}),
 				])
 			),
-			Effect.catchTag("SqlError", (e) => Effect.fail(new PersistedStorageError({ cause: e })))
+			Effect.catchTag("SqlError", (e) => Effect.fail(storageFailureOf(e)))
 			// Note: payload encoding now happens BEFORE the transaction and
 			// maps failures to ChainExecutionError, so no ParseError reaches
 			// this pipe.
