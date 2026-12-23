@@ -1,13 +1,14 @@
 # API decisions: the five naming questions (RG-1, X-4, CM-3, AP-1, CM-5)
 
-**Status:** drafted for the owner's approval in one pass, as #423 did for batch 2 · **Base:** `main` at
+**Status:** four of five approved by the owner on 2026-12-23 (#487), with the recommended answers. X-4 is redrafted
+for approval (§2) · **Base:** `main` at
 `d1ec91a2` (2026-12-23, after #485) · **Issues:** #359 RG-1, #360 X-4, #361 CM-3, #362 AP-1, #363 CM-5 · **Source:**
 the [public-API critique](../../evaluation/2026-12-15-public-api-critique.md) §4 and §5 and its module files ·
 **Carried out by:** API clean-up groups G3 #366, G4 #367 and G6 #369 (G8 #371 is touched, not changed)
 
 The critique names these five as the decisions the owner must take before groups 3 and 4 (§5, "Decisions the owner
-would need"). Each is a choice between two consistent options. All five are open, with no comments, as of
-2026-12-23. Each answer lands in `docs/decisions/README.md` as a DR- entry, in the PR that starts its group, as the
+would need"). Each is a choice between two consistent options. All five were open, with no comments, when this was
+drafted on 2026-12-23. Each answer lands in `docs/decisions/README.md` as a DR- entry, in the PR that starts its group, as the
 issues say. Nothing has been posted on the issues and nothing labelled.
 
 **Why now.** `RELEASING.md`: "Before 0.1 there are no compatibility shims." After 0.1, every rename here costs a
@@ -25,10 +26,26 @@ because the link was metered. Breakage is therefore judged by reading the call s
 | # | Issue | Question | Recommended | Group | Scope change |
 |---|---|---|---|---|---|
 | 1 | #359 RG-1 | `backlinks` or `parents` on the read side | **`backlinks`** on the decoded event and in selectors. `parents` stays on the encoded node and the wire, and "parent" stays the word for the event at the other end | G4 | small: Story's `parents` (#485) joins |
-| 2 | #360 X-4 | error names with or without a suffix | **No suffix.** A name says what is wrong. `…Failed` only for a run that reports findings | G3 | none. The note must find real names for 10 of the 19 suffixed tags |
+| 2 | #360 X-4 | how an error is named (redrafted) | **Named like an event**: the subject, then what happened (`EventNotFound`, `StorageUnreachable`), with no suffix and no `…Failed`. The 19 `…Error` tags are split where the code tells their conditions apart | G3 | grows: the storage classifier, typed KV failures, protocol 10 |
 | 3 | #361 CM-3 | decoded or encoded input for `Commands.run` | **Decoded** (`Schema.Type`), still checked at run time. No public `runEncoded` | G3 | grows: `plan`, `runPlan`, `CommandAtom`, Story's `InputOf`, `AGENTS.md` rule 6 |
 | 4 | #362 AP-1 | the surfaces in one namespace | **One `Api` namespace**: `layerHttp`, `layerRpc`, `layerMcp`, `layer`, one `toWebHandler`. `Http` and `Ai` go | G4 | grows: `Ai`'s proposal flow (newer than the critique) needs a home |
 | 5 | #363 CM-5 | does the requirement builder survive | **No**: remove it. `Requirement.make` takes `over` only | G6 | none. It may land before G3 |
+
+## Owner's answers (2026-12-23)
+
+The owner answered on #487. Each answer below is the owner's, and each lands in `docs/decisions/README.md` as a DR-
+entry in the PR that starts its group.
+
+- **RG-1 (#359): approved as recommended.** `backlinks` on the decoded event and in selectors, and `parents` on the
+  encoded node and the wire. G4.
+- **CM-3 (#361): approved as recommended (A).** Decoded input for `Commands.run`, `plan` and `runPlan`, and for
+  `CommandAtom` and Story's `InputOf`. The owner asked where decoding happens; §3 now says ("Where decoding
+  happens"). G3.
+- **AP-1 (#362): approved as recommended.** One `Api` namespace. G4.
+- **CM-5 (#363): approved as recommended.** Remove the requirement builder, as G6's first PR, ahead of G3.
+- **X-4 (#360): not approved.** The first draft (strip the suffix, keep `…Failed`) is replaced by the proposal in
+  §2, which follows the owner's points: no bare nouns, no `…Failed` as a stand-in suffix, specific errors where the
+  code can tell them apart, and errors named the way events are.
 
 ## 1. RG-1 (#359): `backlinks` or `parents` on the read side
 
@@ -78,50 +95,225 @@ it grows a little. Story's `parents` field (#485, newer than G4) and the company
 (`examples/company/src/live/*.ts`), come along. G4's PR should add a guard test: no `"parents.` selector in
 `docs-site/` or `examples/`.
 
-## 2. X-4 (#360): error names with or without a suffix
+## 2. X-4 (#360): how an error is named (revised 2026-12-23)
 
-**What is decided.** One naming rule for every error class and wire tag. The G3 design note starts from it, and so
-do the renames in ST-3, CM-1, CM-2, SY-2 and AP-3.
+The first draft (strip the suffix, keep `…Failed`) was **not approved**. The owner's points:
+- Dropping `Error` leaves bare nouns (`PersistedStorage`, `JsonLogic`) that cannot be error names.
+- `…Failed` everywhere is just another suffix.
+- Errors should be more specific where they can be.
+- An error could be named the way an event is named.
+
+This section is the proposal that follows from those points.
+
+**What is decided.** One naming rule for every error class and wire tag. The G3 design note, and the renames in
+ST-3, CM-1, CM-2, SY-2 and AP-3, start from it.
 
 **Why before 0.1.** Tags are API and wire. `api/errors.md` says it: "renaming or removing a public tag is a breaking
-change". Every one of them travels as `_tag` over HTTP, RPC, MCP and sync.
+change". Every tag travels as `_tag` over HTTP, RPC, MCP and sync.
 
-**On main today** (`api/errors.md`, 86 tags, 77 of them public):
-- 58 public tags have no suffix (`InvalidInput`, `ConflictRetryExhausted`, `ModelInvalid`, `PathAgreementViolated`,
-  `Unauthenticated`, …).
-- 19 end in `Error`: `PersistedStorageError`, `EventNotFoundError`, `JsonLogicError`, `ChainExecutionError`,
-  `EventNotFoundInRemoteError`, `SyncPersistenceError`, `ChainValidationError`, `AuthorizationError`,
-  `BatchTooLargeError`, `EventTagMismatchError`, `MissingParentError`, `EventStoreSchemaPendingError`,
-  `ChainTooLargeError`, `BacklinkMigrationError`, `ReplicationIntegrityError`, `PendingDependencyError`,
-  `BacklinkTagMismatchError`, `PredicateEvaluationError`, `ReplicationStorageError`.
-- 5 end in `Failed`: `VerifyFailed`, `StoryFailed`, `GateFailed`, `RequirementFailed`, `PathAgreementFailed`.
-- The base classes are mixed: `Schema.TaggedError`, `Data.TaggedError` and plain `Error` (`JsonLogicError`,
-  `ReducerValueNotInteger`, `TargetNotEmpty`). ST-3 and JL-1 already take this on in G3.
-- Authors' refusal names have no suffix in the guide and the template (`BookAlreadyLoaned`, `BookOnLoan`). One
-  conformance fixture writes `refuse("ClosedError", …)` (`packages/testing/src/conformance/commandContract.ts:181`).
+### The rule
 
-**Options.**
+**An error is named like an event: the thing it is about, then what happened to it.** The library's events already
+read this way (`BookAdded`, `MemberRegistered`, `PackageAssigned`), and so does a refusal in the guide
+(`BookAlreadyLoaned`). An error is a fact about a run.
 
-| | Option | Renames | Call-site lines (files) | User-facing lines | Docs and template |
-|---|---|---|---|---|---|
-| A | **No suffix.** A name says what is wrong, in the domain's words (critique X-4 point 2). `…Failed` only for a run that reports findings (`VerifyFailed`, `StoryFailed`, `GateFailed`; TE-15) | 19 classes and tags | 978 (157); 512 of them are `PersistedStorageError` | 3 (docs-site) | the template is untouched. 3 guide lines change |
-| B | **`…Error` on every class** (Effect's majority) | 58, plus the `…Failed` five | 1,490 (222) | 87 | `InvalidInput`, `ConflictRetryExhausted` and `ModelInvalid` change in the guide. Authors must be told to write `BookOnLoanError`, or their refusals read unlike the library's |
-| C | **By kind** (checkable from the catalogue's `Kind` column): expected errors take no suffix, defects take `…Error` | 17 expected lose it, 21 defects gain it | 957 (156) + 394 (94) | 3 + 20 | two rules to learn, and an error that changes kind changes name |
+1. **Subject first, then the predicate, and the name ends in the predicate.** The subject is a noun in the
+   vocabulary (`Event`, `Backlink`, `Chain`, `Batch`, `Storage`, `StoreLayout`, `Input`, `Position`, `Hub`, `Model`).
+   It may carry its own adjective (`UndeclaredEvent…`, `UnknownTags…`). The predicate is either:
+   - a past participle: `Refused`, `Rejected`, `Exhausted`, `Changed`, `Broken`, `Violated`, `Mismatched`,
+     `Emitted`, `Exceeded`, `Denied`, `Threw`;
+   - or a state: `NotFound`, `TooLarge`, `TooNew`, `Unreachable`, `Unavailable`, `Undecodable`, `Unreadable`,
+     `Invalid`, `Missing`, `NotEmpty`, `NotCanonical`, `Unsupported`.
 
-**Recommended: A.** It is the majority already (58 of 77) and the critique's proposal. It is the cheapest for user
-code (3 lines on the site, none in the template), and it is what refusals look like. After CM-1 a command's
-failure union mixes the author's refusal names with the library's `InvalidInput` and `Conflict`. Under A they all
-read alike, and under B the author's names are the odd ones out.
+   So `InputInvalid`, not `InvalidInput`; `CausalParentMissing`, not `MissingCausalParent`. Sorted, the catalogue
+   then groups by subject (`Backlink…`, `Chain…`, `Storage…`).
+2. **No suffix and no noun of outcome.** Not `…Error`, `…Exception`, `…Failure`, and not `…Failed`, which says
+   nothing the tag does not. Not a noun that names the outcome (`…Mismatch`, `…Violation`, `…Contradiction`,
+   `…Dependence`): use its participle (`…Mismatched`, `…Violated`). The name must say *what* failed about the
+   subject.
+3. **One tag per condition the caller would act on differently.** Split a tag when its raise sites report
+   conditions with different recovery: retry or not, the caller's bug or the operator's, which tag to read again.
+   Keep one tag with a field when the conditions differ only in a quantity and share the recovery (`BatchTooLarge`'s
+   `budget`). Merge two tags that name one condition (SY-2). Reuse an existing specific tag before adding one.
+4. **Unions of errors are not errors.** A type that unions several tags is named for what it groups, plural or
+   with `…Failure`, as `CommandFailure` already is: `StorageFailure`, `Api.ConfirmFailure`. Rule 2 is about tags.
+5. **Authors' refusals follow the same rule.** The guide and the template already do. The rule is advice for
+   authors, since a refusal's name is theirs to choose.
 
-One finding the note must act on: stripping the suffix is not enough for 10 of the 19. `JsonLogic`,
-`PersistedStorage`, `BacklinkMigration`, `ChainExecution`, `ChainValidation`, `PredicateEvaluation`,
-`Authorization`, `ReplicationStorage`, `ReplicationIntegrity` and `SyncPersistence` would each name a thing, not
-what is wrong with it. The note gives each a real name: for example `StorageFailed { reason, retryable }` (ST-3),
-`Forbidden` (SY-2), `ChainInvalid`, `PredicateUnsupported`. The other 9 strip cleanly (`EventNotFound`,
-`EventTagMismatch`, `MissingParent`, `BatchTooLarge`, …). SY-2's "one name per condition" also settles
-`PathAgreementFailed` (sync admission) against `PathAgreementViolated` (the store).
+Rule 2 is checkable: a test over `api/errors.md` refuses a tag ending in `Error`, `Exception`, `Failure`,
+`Failed`, `Mismatch`, `Violation`, `Contradiction` or `Dependence`. Rule 1 (a name that is an adjective and a noun,
+with no predicate, such as `InvalidInput`) is checked when the catalogue's diff is reviewed. A word list could not
+tell `UnknownOperation` from `UnknownTagsHeld`.
 
-**Group: G3 #366.** **Scope:** unchanged. The 10 real names are G3's note, approved there as the issue says.
+### The 58 tags without `Error`, checked
+
+Of the 58, 53 do not end in `Failed`. Of those 53, **37 fit as they are**, 1 fits but should be renamed, and 15 do
+not fit.
+
+**Fit as they are (37):** `BaselineUnreadable`, `LockUnreadable`, `ModelInvalid`, `RewriteTargetNotEmpty`,
+`RewriteTransformInvalid`, `RuleBroken`, `SelectionNotCarried`, `StoreLayoutTooNew`, `BacklinkMissing`,
+`DeprecatedEventEmitted`, `DestinationNotEmpty`, `EventDeletionRefused`, `PathAgreementViolated`,
+`PayloadNotCanonical`, `SegmentRefused`, `PositionFromAnotherInstance`, `StoredPayloadUndecodable`,
+`UnknownTagsHeld`, `PlanChanged`, `UndeclaredEventEmitted`, `PositionAhead`, `QueryBoundExceeded`,
+`AuthoringClassRefused`, `HubUnreachable`, `ParentStillQuarantined`, `ParentUnavailable`, `ProtocolTooNew`,
+`ProtocolTooOld`, `QuarantinedEventNotFound`, `ReplicationDenied`, `ReplicationUnavailable`,
+`ReplicationUnsupported`, `SyncAuthDenied`, `AuthenticationUnavailable`, `ProposalNotFound`, `Unauthenticated`
+and `Diverged`.
+
+Two of these are worth a note:
+- `Unauthenticated` and `Diverged` are a state with no subject. They read well on their own, so they stay. A
+  subject could be added to `Diverged` (`ReplicasDiverged`), as an option the note may take.
+- `ModelInvalid` fits. It is a verdict that holds tagged `problems`, and it pairs with `ModelUnverified` below.
+
+**Fits, but renamed for its subject (1):** `ConflictRetryExhausted`. Its subject, "conflict retry", is not a thing
+in the domain. What happened is that the command's append conflicted, more often than its retries allow. So it
+becomes **`AppendConflicted { attempts }`**. CM-2's `Conflict` would be a bare noun under rule 2. 25 lines in 8
+files, 1 user-facing.
+
+**Do not fit (15): 305 lines in 65 files, 12 user-facing, none in the template.**
+
+| Today | Why it does not fit | Under the rule | Lines (user-facing) |
+|---|---|---|---|
+| `InvalidInput` | adjective first | `InputInvalid` | 58 (2) |
+| `MissingCausalParent` | adjective first | `CausalParentMissing` | 57 (2) |
+| `InvalidBacklinkTag` | adjective first | `BacklinkTagInvalid` (also takes sync's `BacklinkTagMismatchError`, the same condition) | 36 (0) |
+| `UnknownOperation` | adjective first | `OperationUnknown` | 10 (1) |
+| `UnpinnedFilter` | adjective first | `FilterUnpinned` | 9 (0) |
+| `ContentAddressMismatch` | noun of outcome | `ContentAddressMismatched` | 19 (0) |
+| `StoreRegistryMismatch` | noun of outcome | `StoreRegistryMismatched` | 11 (0) |
+| `ActorBacklinkMismatch` | noun of outcome | `ActorBacklinkMismatched` | 14 (2) |
+| `AuthorMismatch` | noun of outcome | `AuthorMismatched` | 21 (5) |
+| `RewriteEventMismatch` | noun of outcome | `RewriteEventsMismatched` | 10 (1) |
+| `DifferentialMismatch` | noun of outcome, subject unclear | `StoreDifferedFromMemory` | 6 (0) |
+| `StoreLawViolation` | noun of outcome | `StoreLawViolated` | 31 (0) |
+| `MergeContradiction` | noun of outcome | `UnderMergeContradicted` | 7 (0) |
+| `OrderDependence` | noun of outcome | `FoldOrderDependent` | 8 (0) |
+| `RewriteQueryDiffers` | a present-tense verb | `RewriteAnswerChanged` | 11 (1) |
+
+### The five `…Failed` tags
+
+Each is a verdict that holds findings, except `PathAgreementFailed`. Under rule 2 each says what happened instead.
+
+| Today | Fields | Under the rule | Lines (user-facing, template) |
+|---|---|---|---|
+| `GateFailed` | `model`, `findings` (each tagged) | **`DeployRefused { findings }`**: the catalogue already says "refused a deploy" | 30 (9, 3) |
+| `VerifyFailed` | `model`, `report` | **`ModelUnverified { report }`**: the report holds lint, lock and law lines, not only counterexamples, so `VerificationFoundCounterexamples` would be too narrow. It pairs with `ModelInvalid` | 24 (1, 0) |
+| `StoryFailed` | `story`, `step` (or none), `reason`, `broken` | **`StoryDeviated`**: "did not go as written". `step` already says whether a step deviated or a rule broke at the end. A test does not catch it, so splitting it buys nothing | 12 (1, 0) |
+| `RequirementFailed` | `requirementName`, `errorTypeName`, `violations` | **goes with CM-1**: the command fails with the refusal's own name (`BookAlreadyLoaned`). If a wrapper survives CM-1, it is `CommandRefused` | 86 (10, 2), counted with CM-1 |
+| `PathAgreementFailed` | `chainId`, `eventId`, paths | **merged into `PathAgreementViolated`**: one condition (SY-2). It becomes an `expected` tag that is also a sync verdict, as `BacklinkMissing` is | 23 (0, 0) |
+
+The gate's finding tags follow the rule too. `RuleLockBroken` and `RegistryIncompatible` fit. `DomainLintFinding`
+becomes `DomainLintUnaccepted`, and `RegistrySkew` becomes `DevicesStranded`.
+
+### The 19 `…Error` tags: what raises them, and what each becomes
+
+Raise sites are in shipped `packages/*/src`, tests excluded. Where a helper builds the error, each call of the helper
+is one site. "Wire" means the tag is in the sync protocol's `ChainErrorSchema` or an RPC error union, or on the
+`@causalog/api` surfaces.
+
+**`PersistedStorageError` (130 raise sites: 77 direct, 53 through helpers; 512 lines). Split.** It has only
+`message?` and `cause?`, so its conditions are told apart by the raise site or by walking `cause`:
+
+| What the sites report | Sites | Becomes |
+|---|---|---|
+| a SQL or driver call failed | 89 (Postgres 24 direct, SQLite 26 direct, 37 through `storageError` and its kin, 2 KV `backing` helpers wrapping 39 calls) | classified by cause, in one place: **`StorageUnreachable`** (connection lost or refused: `SqlError.reason` `ConnectionError`, SQLSTATE 08xxx, 57P01–03, 53300, `ECONNRESET`…; retryable), **`StorageBusy`** (deadlock, serialization, lock timeout, `SQLITE_BUSY`; retryable), **`StorageRejected`** (any other statement the store refused: constraint, syntax, permission; not retryable, a bug or a layout problem). `causalog/src/TransientError.ts` already makes exactly this split through `cause` for the projector's retries, so the classifier exists |
+| a stored row could not be decoded | 7 (`postgres/src/Subscribe.ts:233`, `sqlite/src/Subscribe.ts:85`, KV `Store.ts:266/869/1109`, KV `Migrations.ts:163`, `EventStoreMemory.ts:535`) | **`StoredRowUndecodable`**, beside the existing `StoredPayloadUndecodable` |
+| a backlink migration failed, with `BacklinkMigrationError` as its `cause` | 2 (`BacklinkMigration.ts:494`, `:519`) | the migration's own tags (below), surfaced directly instead of as a `cause` |
+| a payload predicate threw | 6 (`EventStoreMemory.ts:381/391/738`, KV `Store.ts:397/545/1008`) | **`PredicateThrew`** (below), surfaced directly |
+| a caller's mistake | 2 (`sync/src/hub/SyncServer.ts:1633` "Invalid cursor", `:1641` "requires at least one filter") | **`PositionFromAnotherInstance`** (it exists: "or one no store issued") and **`FetchFilterMissing`** |
+| not found | 1 (`SyncServer.ts:816`, "no event ${id}") | **`EventNotFound`** |
+| the hub could not be reached | 1 (`causalog/src/Replication.ts:229`, any `hub.fetchEvent` failure) | **`HubUnreachable`** (it exists), or the hub's own tag passed through |
+| the wire mapping | 5 (`api/src/Rpc.ts:338/366/401/430/453`) and 1 (`alchemy/src/Cloudflare.ts:274`) | the split tags travel as they are. `StorageUnreachable` and `StorageBusy` answer 503 and are retryable. `StorageRejected` is sent as a defect (500, no detail), so no SQL text leaks |
+| memory-store wrappers that cannot fail, there for the type | 10 (`EventStoreMemory.ts`) | deleted. The memory store's error channel narrows |
+| catch-all re-wraps | 7 (`postgres` and `sqlite` `CaptureContext`, `SyncServer.ts:627/1678/1691/1704/1768`) | each passes its cause's tag through. `PositionFromAnotherInstance` stays itself, and a defect stays a defect (`:1768` is a `catchCause`) |
+
+For code that wants "any storage failure", `StorageFailure = StorageUnreachable | StorageBusy | StorageRejected`
+is a type (rule 4), caught with `Effect.catchTags`. Three places cannot classify today, and G3 fixes them:
+- KV backings throw raw, so the `Kv.Backing` port gets a typed failure.
+- `sqlite/src/SyncColumns.ts:371/393/606` keep only `String(e)`.
+- `sqlite/src/CaptureContext.ts:97` raises the error with neither message nor cause.
+
+**The other 18:**
+
+| Today | Sites | Conditions in the code | Becomes | Wire |
+|---|---|---|---|---|
+| `EventStoreSchemaPendingError` | 3 | one: the layout is missing or older, and no owner migrated it in time | **`StoreLayoutNotMigrated`** (beside `StoreLayoutTooNew`) | no |
+| `EventNotFoundError` | 5 | one | **`EventNotFound`** | no |
+| `EventNotFoundInRemoteError` | 4 | not held, or not readable by the caller, answered alike on purpose (no existence oracle) | **merged into `EventNotFound`**, kept indistinguishable | yes |
+| `EventTagMismatchError` | 3 | one | **`EventTagMismatched`** | no |
+| `PredicateEvaluationError` | 1 (+6 wrapped above) | one. It is a plain `Error` with no `_tag` | **`PredicateThrew`** (a defect, `Schema.TaggedError`) | no |
+| `BacklinkMigrationError` | 8 calls of one helper, told apart only by `detail` | the author's `migrate` failed (`:370`); `migrate` answered a non-id, an id outside the causal past, or an event of the wrong tag (`:395/398/408`); the stored payload does not decode (`:313`); a required backlink is absent (`:338`); the stored tag is unknown (`:305`); loading failed (`:444`) | **split**: **`BacklinkMigrationThrew`** (1), **`BacklinkMigrationAnswerRejected { reason }`** (3, `reason`: `"notAnId" \| "outsideCausalPast" \| "wrongTag"`, one recovery: fix `migrate`), and the existing **`StoredPayloadUndecodable`** (1) and **`BacklinkMissing`** (1), plus **`StoredTagUndeclared`** (1) and the storage split (1). Surfaced directly, not as a `cause` | no |
+| `ChainExecutionError` | 6 | payload decode (1) or schema encode (1) failed; canonical form refused (1); a ref to an undefined node, an unsatisfied input slot, or a backlink resolved to null (3) | **split**: **`DraftPayloadInvalid`** (2), the existing **`PayloadNotCanonical`** (1), **`ChainRefUnresolved { ref, reason }`** (3, all the author's chain bug) | api only |
+| `JsonLogicError` | about 40 | unsupported operator (~4); bad shape: operand count, side, not a var, needle type (~25); bad or undeclared field path (~5); a literal with NUL or a non-finite number (2); catch-alls (2); internal (1) | **split**: **`JsonLogicOperatorUnsupported`**, **`JsonLogicRuleMalformed`** (shape and literals), **`JsonLogicFieldUndeclared`**, and the internal one a defect. The prefix stays because the package stands alone (DR-12) | no |
+| `AuthorizationError` | 2 | no authenticated actor (`SyncServer.ts:1352`); a deprecated tag the device's recorded registry knows (`:604`, flagged by `metadata.refusal`) | **split**: **`Unauthenticated`** (it exists; AU-4 gives it one home) and **`DeprecatedEventSubmitted`** (beside `DeprecatedEventEmitted`) | yes |
+| `BacklinkTagMismatchError` | 1 | one, the store's `InvalidBacklinkTag` condition | **merged into `BacklinkTagInvalid`** | yes |
+| `BatchTooLargeError` | 2 | over one of 4 budgets, named by `budget` | **`BatchTooLarge { budget }`**: one recovery (split and resend), so not split (rule 3) | yes |
+| `ChainTooLargeError` | 1 | one | **`ChainTooLarge`** | no (device-local) |
+| `ChainValidationError` | 6 | the hub's check refused the chain or its parent (`:490`); canonical form breached (`:682`); content address mismatched (`:705`); a backlink before its definition (`:1186`); a dependency cycle in the batch (`:1411`); a duplicate chain id (`:1519`) | **split**: **`ChainRefused`** (1), the existing **`PayloadNotCanonical`** (1) and **`ContentAddressMismatched`** (1), and **`ChainMalformed { reason }`** (3: `"backlinkBeforeDefinition" \| "dependencyCycle" \| "duplicateId"`, all the device's bug) | yes |
+| `MissingParentError` | 1 | only `beforeAdmission`'s downgrade for a device below protocol 7, which the hub's `MINIMUM_PROTOCOL_VERSION` of 8 refuses first (`checkProtocolVersion`), so it is unreachable | **deleted**, with the downgrade (`SyncRpcServer.ts:114`) | yes (old) |
+| `PendingDependencyError` | 2 | the chain it depends on was refused (`retryAfterMs: 0`, final); or it is not processed yet (`retryAfterMs: 1000`, retry) | **split**: **`DependencyRefused`** (final) and **`DependencyPending`** (retry): different recovery | yes |
+| `SyncPersistenceError` | 12 | storage failed (6, retryable); the store refused the append as `MissingCausalParent` (1, retryable) or `BacklinkMissing`, `PayloadNotCanonical` or `ContentAddressMismatch` (3, final); the dead v6 downgrade (1); the client's own "not sent" (`SyncHub.ts:134`) | **dissolved** into what it wraps: the storage split (6), **`CausalParentMissing`**, **`BacklinkMissing`**, **`PayloadNotCanonical`**, **`ContentAddressMismatched`** (4), deleted (1), **`HubUnreachable`** (1). The chain result already carries `chainId` | yes |
+| `ReplicationIntegrityError` | 5 | one each for the store's `ContentAddressMismatch`, `PayloadNotCanonical`, `MissingCausalParent`, `InvalidBacklinkTag`, `BacklinkMissing` | **`ReplicatedEventRejected { streamKey, eventId, reason }`**, with `reason` the store's tag. One recovery: the remote is wrong, so stop the stream | no |
+| `ReplicationStorageError` | 1 | one, mapping `PersistedStorageError` | **dissolved**: the storage split passes through | no |
+
+### The cost
+
+| | Option A: the whole rule | Option B: no word-order clause |
+|---|---|---|
+| The 19 `…Error` tags | 7 renamed, 7 split, 2 dissolved, 2 merged, 1 deleted. 978 lines in 157 files, 3 user-facing, none in the template. 130 storage raise sites move through one classifier | the same |
+| The 5 `…Failed` tags | 4 renamed or merged (`RequirementFailed` is CM-1's): 89 lines in 25 files, 11 user-facing, 3 in the template (`GateFailed` in getting-started's `migrate.ts` and `deploying.test.ts`) | the same |
+| `ConflictRetryExhausted` | → `AppendConflicted`: 25 lines in 8 files, 1 user-facing | the same |
+| The 15 that do not fit | 305 lines in 65 files, 12 user-facing, none in the template | only the 10 nouns of outcome: 136 lines in 40 files, 8 user-facing. `InvalidInput`, `MissingCausalParent`, `InvalidBacklinkTag`, `UnknownOperation` and `UnpinnedFilter` keep their order |
+| Public tags | 77 become 82: 25 new, and 20 gone (the 19, plus `PathAgreementFailed`). Five fold into tags that already name their condition (`BacklinkTagMismatchError`, `EventNotFoundInRemoteError`, `PathAgreementFailed`, `SyncPersistenceError`, `ReplicationStorageError`) | the same |
+| Total | about 1,400 lines; 27 user-facing, 3 in the template | about 1,230 lines; 23 user-facing, 3 in the template |
+
+**Wire.**
+- Tags that change on the sync protocol: `ChainValidationError`, `PendingDependencyError`, `SyncPersistenceError`,
+  `AuthorizationError`, `BatchTooLargeError`, `EventNotFoundInRemoteError`, `BacklinkTagMismatchError`,
+  `PathAgreementFailed`, `MissingCausalParent`, `AuthorMismatch` and `ContentAddressMismatch`, plus the storage
+  tags inside `HUB_ERRORS`.
+- Tags that change on the `@causalog/api` surfaces: `InvalidInput`, `ConflictRetryExhausted`, `ChainExecutionError`,
+  `PersistedStorageError`, `UnknownOperation` and `RequirementFailed` (CM-1).
+- DR-21 says the hub supports the current and the previous protocol version. Renamed tags are a protocol change, so
+  keeping DR-21 to the letter would need a downgrade map for version 9: a shim, which `RELEASING.md` rules out
+  before 0.1. No device outside this repository speaks any version. **Recommended:** protocol 10 with the new tags,
+  and `MINIMUM_PROTOCOL_VERSION` raised to 10, once, recorded in the DR as an exception to DR-21 before 0.1. The
+  version-6 downgrade code goes with it.
+
+### Options
+
+- **A. The rule as written, everywhere (Recommended).** Every public tag, the `…Failed` five and the gate's finding
+  tags follow rules 1–5. The 19 are split, merged or dissolved as tabled. Protocol 10, with no previous-version
+  shim.
+- **B. The rule without its word-order clause.** As A, but a name may be an adjective and a noun with no predicate
+  (`InvalidInput` and `MissingCausalParent` stay). It saves about 170 lines, 4 of them user-facing. The cost is a rule with an
+  exception, and a catalogue that does not group by subject.
+- **C. Names only, no splits.** Rename the 19 under the rule one for one (`PersistedStorageError` →
+  `StorageFailed`?), and do not split. This is cheapest. It is not offered as a recommendation: the owner asked for
+  specific errors, and it leaves the 130-site storage error, the 12-site `SyncPersistenceError` and the 6-site
+  `ChainValidationError` as catch-alls.
+
+**Recommended: A.** It answers each of the owner's points:
+- No name is a bare noun.
+- No suffix comes back in another form.
+- Every split is one the code already makes at distinct raise sites, or through a field it already reads
+  (`TransientError`'s classification, `metadata.refusal`, `retryAfterMs`). Rule 3 stops splits that change nothing
+  for the caller (`BatchTooLarge`, `StoryDeviated`).
+- Names read like the events beside them.
+
+The word-order clause costs only about 170 lines, and the guide's own refusals already follow it.
+
+**The alternative, if the owner wants fewer user-facing changes: B.** It keeps `InvalidInput` and
+`MissingCausalParent`, the two most familiar names, and the rest of A.
+
+**Group: G3 #366.** **Scope:** it grows. G3 now also carries:
+- the storage classifier, moved from `TransientError` to where the stores raise;
+- typed `Kv.Backing` failures;
+- the SQLite sites that drop their cause;
+- protocol 10;
+- deleting the version-6 downgrade.
+
+The G3 note lists the final names and the merged catalogue rows. The names above are the proposal it starts from.
 
 ## 3. CM-3 (#361): decoded or encoded input for `Commands.run`
 
@@ -157,6 +349,13 @@ already, so today the two sibling calls follow opposite rules (`02-commands-requ
 public function no caller needs. C is A with an extra rule to explain, and for every input schema in the
 repository it gives the same type as A. If a transformed input schema shows up later (a `DateTime` field, say),
 A's caller passes a `DateTime`, which is what a program holds anyway.
+
+**Where decoding happens** (the owner's question). Input that comes over a wire is decoded at the server boundary
+by `@causalog/api`, as today. Each surface hands the request's JSON to the command definition's internal `execute`
+(`packages/api/src/Rpc.ts:334-337`), which decodes it with the command's input schema. The wire's type stays the
+encoded one (`CommandRpc`'s `InputEncodedOf`). A local `Commands.run` takes the typed value. It encodes it with the
+same schema and runs the same decode, so `Id.existing` still checks each id's tag and existence at run time. A
+string cast to an id is refused there as `InputInvalid` (X-4's name for `InvalidInput`), the same as over the wire.
 
 **Group: G3 #366.** **Scope:** it grows. The issue names only `Commands.run`. A also covers `plan`, `runPlan`,
 `CommandAtom`'s input and Story's `InputOf` (newer than G3). Otherwise the five entry points disagree again.
@@ -251,29 +450,33 @@ rewriting 29 calls that are then deleted. So CM-5 may go as G6's first PR, ahead
 
 ## Interactions between the five
 
-- **X-4 and CM-3, through CM-1.** Under X-4 A, the failure `run` returns for a decoded input that fails its run-time
-  check is `InvalidInput`, the same name as over a client (CM-2, AP-3). Author refusals (`BookOnLoan`) and library
-  failures (`InvalidInput`, `Conflict`) read alike in one union. A suffix rule (X-4 B) would split them, or would
-  change every refusal name in the guide and template.
-- **X-4 and RG-1.** With RG-1 A, "backlink" is the edge and "parent" is the event at the other end. So X-4's renames
-  keep `MissingParent` and `BacklinkTagMismatch`, and `BacklinkMigrationError` needs a name for what failed (for
-  example `BacklinkUnresolved`), not "Migration". The note should use RG-1's split when it names these.
-- **X-4 and AP-1.** `Ai.ConfirmError` is a union type, not a class. When it becomes `Api.ConfirmError` (or a renamed
-  union), the note's rule should cover union type names too. The precedent is `CommandFailure`, which suggests
-  `…Failure` for a union of failures (`Api.ConfirmFailure`), leaving the class names suffix-free.
+- **X-4 and CM-3, through CM-1.** The failure `run` returns for an input that fails its run-time check is
+  `InputInvalid`, the same name as over a client (CM-2, AP-3). A conflict that outlives its retries is
+  `AppendConflicted`. Author refusals (`BookAlreadyLoaned`) and library failures then follow one grammar in one union.
+- **X-4 and RG-1.** With RG-1, "backlink" is the edge and "parent" is the event at the other end. X-4's names keep
+  that split: `CausalParentMissing`, `ParentUnavailable`, `BacklinkTagInvalid`, `BacklinkMissing`, and the
+  migration's `BacklinkMigrationThrew` and `BacklinkMigrationAnswerRejected`.
+- **X-4 and AP-1.** `Ai.ConfirmError` is a union type, not a tag, so rule 4 names it: `Api.ConfirmFailure`, beside
+  `CommandFailure`. AP-1 also moves `ProposalNotFound` and `UnknownOperation` (becoming `OperationUnknown`) into
+  `Api`.
+- **X-4 and CM-5.** The builder goes first (CM-5, ahead of G3), so its conformance fixture's
+  `refuse("ClosedError", …)` is never renamed.
 - **CM-3 and AP-1.** Neither needs a public encoded runner. The surfaces in AP-1's `Api` decode wire input and run
   the definition internally. So CM-3 B's `runEncoded` would have no in-repo caller.
-- **CM-5 and X-4, CM-1.** The conformance fixture's `refuse("ClosedError", …)` goes with the builder under CM-5 A,
-  so X-4 does not rename it.
 - **RG-1 and AP-1** do not interact. Both land in G4, and RG-1 should go first in G4's PRs because it touches the
   core's folds, which AP-1 does not.
 
-## The questions, as the PR asks them
+## The questions, as the PR asked them (1 and 3–5 approved on 2026-12-23; 2 open)
 
 1. **RG-1 (#359):** `backlinks` on the read side (`event.backlinks.x`, `"backlinks.x"`), with `parents` kept on the
    encoded node and the wire, and "parent" for the event? **Recommended:** yes (A). G4.
-2. **X-4 (#360):** no suffix on error names, and `…Failed` only for a run that reports findings, with G3's note
-   giving real names to the 10 tags that strip to a bare noun? **Recommended:** yes (A). G3.
+2. **X-4 (#360), redrafted:** errors named like events: the subject, then what happened, ending in a participle
+   or a state, with no `…Error` and no `…Failed`. One tag per condition the caller would act on differently. The
+   19 `…Error` tags are renamed, split, merged or dissolved as §2 tables them (for example `PersistedStorageError` →
+   `StorageUnreachable`, `StorageBusy`, `StorageRejected`). The `…Failed` verdicts become `DeployRefused`,
+   `ModelUnverified` and `StoryDeviated`. The 15 names that do not fit are renamed (`InvalidInput` →
+   `InputInvalid`). Protocol 10, with no previous-version shim. **Recommended:** A. **Alternative:** B (as A, but
+   `InvalidInput` and `MissingCausalParent` keep their order). G3, whose scope grows.
 3. **CM-3 (#361):** `Commands.run`, `plan` and `runPlan` (and `CommandAtom` and Story's `InputOf`) take the decoded
    input, still checked at run time, with no public `runEncoded`? **Recommended:** yes (A). G3, whose scope grows
    by those four.
