@@ -169,3 +169,51 @@ describe("Requirements are queries (Q04)", () => {
 		})
 	)
 })
+
+describe("#369: the requirement builder is removed (CM-5)", () => {
+	/** Calls `make`, expecting a throw; returns what it returned, if anything. */
+	const madeWithoutOver = (make: () => unknown): unknown => {
+		let made: unknown
+		expect(() => {
+			made = make()
+		}).toThrow(/over/)
+		return made
+	}
+	const hasInput = (made: unknown): boolean =>
+		typeof made === "object" && made !== null && typeof (made as { input?: unknown }).input === "function"
+
+	it.fails("#369: a requirement is made over a query, or not at all", () => {
+		// Control: a requirement made over a query is still a definition over it.
+		expect(BookNotOnLoan.over).toBe(OpenLoans)
+		expect(typeof BookNotOnLoan.definition).toBe("function")
+
+		// The kit's `make` without `over`: the cast hides the overload that is gone.
+		const fromKit = madeWithoutOver(() =>
+			Requirements.make(
+				"NonEmptyTitle",
+				{
+					otherwise: Requirement.refuse("TitleMissing", "A book needs a title."),
+					description: "A book has a title.",
+				} as never
+			)
+		)
+		expect(hasInput(fromKit)).toBe(false)
+
+		// The root's `Requirement.make(registry, …)` without `over`.
+		const fromRoot = madeWithoutOver(() =>
+			Requirement.make(libraryRegistry, "Closed", {
+				otherwise: Requirement.refuse("ClosedRefused", "Closed refused."),
+			} as never)
+		)
+		expect(hasInput(fromRoot)).toBe(false)
+	})
+
+	it.fails("#369: the requirement module holds no builder", () => {
+		const keys = Object.keys(Requirement)
+		// Controls: the module still makes requirements and refusals.
+		expect(keys).toContain("make")
+		expect(keys).toContain("refuse")
+		expect(keys).not.toContain("Builder")
+		expect(keys.filter((key) => key.startsWith("Builder"))).toEqual([])
+	})
+})
