@@ -215,6 +215,9 @@ importers:
       '@causalog/sync':
         specifier: workspace:*
         version: link:packages/sync
+      '@causalog/testing':
+        specifier: workspace:*
+        version: link:packages/testing
       '@changesets/cli':
         specifier: ^3.1.0
         version: 3.1.0
