@@ -38,7 +38,8 @@ export interface RequirementMetadata {
 }
 
 /**
- * What a requirement's `resolve` step may read (B-14, `queries.md` §5): events
+ * What a requirement's `definition` may read before the context is captured
+ * (B-14, `queries.md` §5): events
  * by id and the backlinks they hold. Both are immutable facts, so the filters
  * built from them need no pin; a read of a mutable answer must be one of the
  * requirement's own (pinned) filters instead.
@@ -81,8 +82,8 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 /**
  * A requirement, as written: a condition a command's input must meet against
  * the store before the command appends. Defined once, against the registry whose tags its filters name: from a
- * query and a condition on its answer (`Requirement.make(…, { over, holds })`),
- * or from filters and a validation (the builder). A command
+ * query and a condition on its answer (`Requirement.make(…, { over, holds })`).
+ * A command
  * of another registry may list it in `requires`: at run time it is filters and
  * a function evaluated by the one store.
  */
@@ -98,14 +99,14 @@ export interface RequirementDescription<
 	/**
 	 * The query the requirement is a condition on (`queries.md` §5): its
 	 * input is the query's parameters and its one read is the query's sources.
-	 * Absent for a requirement built with `.filters()` or none (a payload check).
+	 * `Requirement.make` always sets it; a description written by hand may omit it.
 	 */
 	readonly over?: AnyQuery
 	/**
 	 * A factory that produces the filters and the validation logic: what the
-	 * requirement reads and the condition it checks on what it read. It reads only when the
-	 * filters are scoped by facts it resolves first (`.resolvedFilters`),
-	 * before the context is captured, and then only through `facts`.
+	 * requirement reads and the condition it checks on what it read. Any read it
+	 * makes to scope its filters runs before the context is captured, so it
+	 * goes only through `facts`, which reads facts no later event can change.
 	 */
 	readonly definition: (
 		input: I,

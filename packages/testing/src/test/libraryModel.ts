@@ -2,7 +2,7 @@
  * The library model the tests of `Verify`, `Story` and `Shrink` share: one
  * book and two members; loans and returns; three rules.
  */
-import { Effect, Schema as S, Stream } from "effect"
+import { Effect, Schema as S } from "effect"
 
 import { EventStore, Model, Rule } from "causalog"
 import { DraftEventChain } from "causalog/store"
@@ -13,25 +13,37 @@ import type * as Verify from "../Verify.js"
 export const registry = libraryRegistry
 const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
 
-const isEmpty = <A>(stream: Stream.Stream<A>) => Effect.map(Stream.runCollect(stream), (rows) => rows.length === 0)
-
 // ============================================================================
 // The fixture: one book, two members; loans and returns
 // ============================================================================
 
+/** A book's loans, counted. */
+const bookLoans = Query.make("BookLoans", {
+	description: "How many times a book was loaned.",
+	params: { book: Id("BookAdded") },
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
+/** A loan's returns, counted. */
+const loanReturns = Query.make("LoanReturns", {
+	description: "How many times a loan was returned.",
+	params: { loan: Id("BookLoaned") },
+	sources: ({ loan }) => Filter.tag("BookReturned").tracesTo(loan, { via: "loan" }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
 const bookIsAvailable = Requirement.make("BookIsAvailable", {
+	over: bookLoans,
+	holds: (loans) => loans === 0,
 	otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
 })
-	.input(S.Struct({ book: S.String }))
-	.filters(({ book }) => ({ loans: Filter.tag("BookLoaned").tracesTo(book as never, { via: "book" }) }))
-	.validate((_input, context) => isEmpty(context.loans))
 
 const loanIsOpen = Requirement.make("LoanIsOpen", {
+	over: loanReturns,
+	holds: (returns) => returns === 0,
 	otherwise: refuse("LoanAlreadyReturned", "This loan was already returned."),
 })
-	.input(S.Struct({ loan: S.String }))
-	.filters(({ loan }) => ({ returns: Filter.tag("BookReturned").tracesTo(loan as never, { via: "loan" }) }))
-	.validate((_input, context) => isEmpty(context.returns))
 
 /** LoanBook, online only: it reads the book's loans, so two replicas cannot both decide it safely. */
 export const loanBook = Command.make("LoanBook", {

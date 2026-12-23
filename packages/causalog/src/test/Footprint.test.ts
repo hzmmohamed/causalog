@@ -2,7 +2,7 @@
 // shapes are listed (snapshot) and stable across runs; a command that pins a
 // tag removes it from the free list; the recorder sees what a real run pins.
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Schema as S, Stream } from "effect"
+import { Effect, Layer, Schema as S } from "effect"
 
 import * as Footprint from "../Footprint.js"
 import * as Model from "../Model.js"
@@ -16,44 +16,51 @@ import type { EventIdBrand } from "../GraphNode.js"
 
 const registry = libraryRegistry
 
-const isEmpty = <A>(stream: Stream.Stream<A>) =>
-	Effect.map(Stream.runCollect(stream), (rows) => rows.length === 0)
+const { Command, Query, Filter, Id } = Model.kit(registry)
+
+const BooksWithIsbn = Query.make("BooksWithIsbn", {
+	description: "How many books have this ISBN.",
+	params: { isbn: S.String },
+	sources: ({ isbn }) => makeLineageEventFilter(registry, "BookAdded", { payload: { "==": [{ var: "isbn" }, isbn] } }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
+const BookLoans = Query.make("BookLoans", {
+	description: "How many times a book was loaned.",
+	params: { book: S.String },
+	sources: ({ book }) =>
+		makeLineageEventFilter(registry, "BookLoaned", { lineage: { BookAdded: [book as EventIdBrand<"BookAdded">] } }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
+
+const LoanReturns = Query.make("LoanReturns", {
+	description: "How many times a loan was returned.",
+	params: { loan: S.String },
+	sources: ({ loan }) =>
+		makeLineageEventFilter(registry, "BookReturned", { lineage: { BookLoaned: [loan as EventIdBrand<"BookLoaned">] } }),
+	fold: (f) => f.reduce(0, (count) => count + 1),
+})
 
 const IsbnIsNew = Requirement.make(registry, "ISBN is new", {
+	over: BooksWithIsbn,
+	holds: (books) => books === 0,
 	otherwise: Requirement.refuse("IsbnTaken", "A book with this ISBN is already in the catalogue."),
 	description: "No book with this ISBN was added.",
 })
-	.input(S.Struct({ isbn: S.String }))
-	.filters(({ isbn }) => ({
-		books: makeLineageEventFilter(registry, "BookAdded", { payload: { "==": [{ var: "isbn" }, isbn] } }),
-	}))
-	.validate((_input, context) => isEmpty(context.books))
 
 const BookIsAvailable = Requirement.make(registry, "Book is available", {
+	over: BookLoans,
+	holds: (loans) => loans === 0,
 	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
 	description: "The book has no loan.",
 })
-	.input(S.Struct({ book: S.String }))
-	.filters(({ book }) => ({
-		loans: makeLineageEventFilter(registry, "BookLoaned", {
-			lineage: { BookAdded: [book as EventIdBrand<"BookAdded">] },
-		}),
-	}))
-	.validate((_input, context) => isEmpty(context.loans))
 
 const LoanIsOpen = Requirement.make(registry, "Loan is open", {
+	over: LoanReturns,
+	holds: (returns) => returns === 0,
 	otherwise: Requirement.refuse("LoanAlreadyReturned", "This loan was already returned."),
 	description: "The loan has not been returned.",
 })
-	.input(S.Struct({ loan: S.String }))
-	.filters(({ loan }) => ({
-		returns: makeLineageEventFilter(registry, "BookReturned", {
-			lineage: { BookLoaned: [loan as EventIdBrand<"BookLoaned">] },
-		}),
-	}))
-	.validate((_input, context) => isEmpty(context.returns))
-
-const { Command, Query, Filter, Id } = Model.kit(registry)
 
 const addBook = Command.make("AddBook", {
 	description: "Adds a book; refused if its ISBN is taken.",
@@ -161,17 +168,19 @@ describe("Footprint (P03)", () => {
 		Effect.gen(function* () {
 			expect(yield* Footprint.freeTags(library)).toEqual(["MemberRegistered"])
 
+			const MembersNamed = Query.make("MembersNamed", {
+				description: "How many members have this name.",
+				params: { name: S.String },
+				sources: ({ name }) =>
+					makeLineageEventFilter(registry, "MemberRegistered", { payload: { "==": [{ var: "name" }, name] } }),
+				fold: (f) => f.reduce(0, (count) => count + 1),
+			})
 			const NameIsNew = Requirement.make(registry, "Name is new", {
+				over: MembersNamed,
+				holds: (members) => members === 0,
 				otherwise: Requirement.refuse("NameTaken", "A member with this name is already registered."),
 				description: "No member with this name is registered.",
 			})
-				.input(S.Struct({ name: S.String }))
-				.filters(({ name }) => ({
-					members: makeLineageEventFilter(registry, "MemberRegistered", {
-						payload: { "==": [{ var: "name" }, name] },
-					}),
-				}))
-				.validate((_input, context) => isEmpty(context.members))
 			const registerUniqueMember = Command.make("RegisterUniqueMember", {
 				description: "Registers a member; refused if the name is taken.",
 				offline: false,

@@ -17,6 +17,7 @@ import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { stressRegistry } from "./fixtures.js"
 
 import type { CommandSuccess } from "../CommandBuilder.js"
+import type { FactReader, RequirementDescription } from "../CommandRegistry.js"
 import type { StoredEvent } from "../Event.js"
 import type { EventStore } from "../EventStore.js"
 import type { EventIdBrand } from "../GraphNode.js"
@@ -157,18 +158,24 @@ const withActor: Effect.Effect<unknown, unknown, EventStore> = asActor
 void withoutActor
 void withActor
 
-// A requirement cannot read the Actor: its validate runs with no services.
-Requirement.make(registry, "ReadsActor", {
-	otherwise: Requirement.refuse("ReadsActorError", ""),
-})
-	.input(S.Struct({}))
-	.validate(() =>
-		// @ts-expect-error -- a requirement's environment has no Actor
-		Effect.gen(function* () {
-			yield* AppActor
-			return true
-		})
-	)
+// A requirement cannot read the Actor: what it checks runs with no services.
+const checksWithActor: RequirementDescription<{}, typeof registry, {}>["definition"] = () =>
+	// @ts-expect-error -- a requirement's environment has no Actor
+	Effect.succeed({
+		filters: {},
+		validate: () =>
+			Effect.gen(function* () {
+				yield* AppActor
+				return { outcome: true, answer: undefined }
+			}),
+	})
+void checksWithActor
+
+// A requirement is made over a query: without `over`, `make` does not compile.
+const withoutQuery = () =>
+	// @ts-expect-error -- no form of make takes a requirement without `over`
+	Requirement.make(registry, "NoQuery", { otherwise: Requirement.refuse("NoQueryError", "") })
+void withoutQuery
 
 // T34: `handle`'s reads are typed by their filters, under their keys.
 const postsOf = (org: string) =>
@@ -190,36 +197,31 @@ Command.make("ReadsTyped", {
 	},
 })
 
-// T34 (B-14): a requirement's `resolve` reads only events by id and their backlinks.
-Requirement.make(registry, "Facts", { otherwise: Requirement.refuse("FactsError", "") })
-	.input(S.Struct({ project: S.String }))
-	.resolvedFilters(
-		({ project }, facts) =>
-			Effect.orDie(
-				Effect.gen(function* () {
-					const node = yield* facts.getById(project, "Project")
-					const org = yield* facts.follow(node, "org")
-					const orgId: string = org.id
-					// @ts-expect-error -- no query through the facts reader
-					void facts.query
-					// @ts-expect-error -- no captureContext either
-					void facts.captureContext
-					return orgId
-				})
-			),
-		(_input, org) => ({ posts: postsOf(org) })
-	)
-	.validate(() => Effect.succeed(true))
+// T34 (B-14): the facts a requirement's definition is given read only events by id and their backlinks.
+declare const facts: FactReader<typeof registry>
+const readsFacts = Effect.orDie(
+	Effect.gen(function* () {
+		const node = yield* facts.getById("p-1", "Project")
+		const org = yield* facts.follow(node, "org")
+		const orgId: string = org.id
+		// @ts-expect-error -- no query through the facts reader
+		void facts.query
+		// @ts-expect-error -- no captureContext either
+		void facts.captureContext
+		return postsOf(orgId)
+	})
+)
+void readsFacts
 
-Requirement.make(registry, "Reader", { otherwise: Requirement.refuse("ReaderError", "") })
-	.input(S.Struct({}))
-	.resolvedFilters(
-		() =>
-			// @ts-expect-error -- the full reader is not in a resolve's environment
-			Effect.gen(function* () {
-				const reader = yield* EventStoreReader
-				return reader.registry
-			}),
-		() => ({})
-	)
-	.validate(() => Effect.succeed(true))
+// The full reader is not in a definition's environment.
+const readsReader: RequirementDescription<{}, typeof registry, {}>["definition"] = () =>
+	// @ts-expect-error -- the full reader is not in a definition's environment
+	Effect.gen(function* () {
+		const reader = yield* EventStoreReader
+		void reader
+		return {
+			filters: {},
+			validate: () => Effect.succeed({ outcome: true, answer: undefined }),
+		}
+	})
+void readsReader

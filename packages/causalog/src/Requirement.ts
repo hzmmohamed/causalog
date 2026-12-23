@@ -29,14 +29,13 @@
  * captured, never the live store. The same query runs on its own with
  * `Queries.run`.
  *
- * Without `over`, `make` starts the builder (`.input(…).filters(…).validate(…)`),
- * for a check of the payload alone or over filters that are not a query:
- * `Requirement.make("Name", { otherwise: refuse(…) }).input(schema)…`.
+ * Every requirement is made over a query: `make` without `over` throws. A
+ * check of the input alone belongs in the command's input schema, and a check
+ * over events is a condition on a query's answer.
  *
  * @module
  */
 import type {
-	FactReader,
 	MaterializedContext,
 	RequirementDescription,
 	RequirementMetadata,
@@ -47,8 +46,6 @@ import type { Query } from "./Query.js"
 import { Data, Effect, Stream } from "effect"
 
 import { runInOrder } from "./Fold.js"
-
-import type { Schema as S } from "effect"
 
 /**
  * A rejection that names the entity the rule ran into (e.g. the existing route
@@ -66,9 +63,8 @@ export class Refused extends Data.TaggedClass("RequirementRefused")<{
 export type Outcome = boolean | Refused
 
 /**
- * A requirement checked: its outcome, and the answer it was checked against
- * (its query's, for a requirement over one; `undefined` for one made with the
- * builder). The command's handler gets the answers by requirement name
+ * A requirement checked: its outcome, and the answer of its query it was
+ * checked against. The command's handler gets the answers by requirement name
  * (`handle(input, chain, { answers })`).
  */
 export interface Checked {
@@ -141,8 +137,8 @@ const metadataOf = (name: string, refuses: Refuses<string, string>): Requirement
 
 /**
  * A requirement: its description for the layer below (what `.require`
- * takes), its name, and `.for(params)`. `A` is the answer of the query it is
- * over (`unknown` for one made with the builder).
+ * takes), its name, the query it is over, and `.for(params)`. `A` is that
+ * query's answer.
  */
 export interface Definition<
 	I,
@@ -152,10 +148,9 @@ export interface Definition<
 	A = unknown,
 > extends RequirementDescription<I, EReg, F, M> {
 	readonly name: M["name"]
-	readonly over?: Query<string, I, A, EReg>
+	readonly over: Query<string, I, A, EReg>
 	/**
-	 * The requirement for these parameters (its query's, for a requirement
-	 * over one): what a command's `requires` lists. A parameter of the wrong
+	 * The requirement for these parameters (its query's): what a command's `requires` lists. A parameter of the wrong
 	 * type, such as an id of another tag, does not compile.
 	 */
 	for(params: I): Bound<I, EReg, F, M, A>
@@ -185,7 +180,7 @@ const named = <
 	M extends RequirementMetadata,
 	A,
 >(
-	description: RequirementDescription<I, EReg, F, M>
+	description: RequirementDescription<I, EReg, F, M> & { readonly over: Query<string, I, A, EReg> }
 ): Definition<I, EReg, F, M, A> => {
 	const definition: Definition<I, EReg, F, M, A> = {
 		...description,
@@ -193,93 +188,6 @@ const named = <
 		for: (params) => ({ _tag: "BoundRequirement", requirement: definition, params }),
 	}
 	return definition
-}
-
-export class Builder<
-	I = unknown,
-	EReg extends SealedEventRegistry = SealedEventRegistry,
-	F extends Record<string, FilterExpr<EReg>> = Record<string, FilterExpr<EReg>>,
-	M extends RequirementMetadata = RequirementMetadata,
-> {
-	constructor(
-		private readonly metadata: M,
-		private readonly _input?: S.Codec<I, unknown, unknown, unknown>,
-		private readonly _filtersFn?: (input: I, facts: FactReader<EReg>) => Effect.Effect<F>
-	) {}
-
-	/**
-	 * Step 1: Attach the input schema and capture type 'I'. Always the first
-	 * call in the chain (before `.filters()`), so there is never an existing
-	 * `_filtersFn` of the old `I` to carry over.
-	 */
-	input<NewI>(
-		schema: S.Codec<NewI, unknown, unknown, unknown>
-	): Builder<NewI, EReg, F, M> {
-		return new Builder(this.metadata, schema)
-	}
-
-	/**
-	 * Step 2: Define the filters and capture the exact shape of 'F'
-	 * The 'const' modifier on F ensures property literal types (Tags) are preserved.
-	 */
-	filters<const NewF extends Record<string, FilterExpr<EReg>>>(
-		fn: (input: I) => NewF
-	): Builder<I, EReg, NewF, M> {
-		return new Builder(this.metadata, this._input, (input) =>
-			Effect.succeed(fn(input))
-		)
-	}
-
-	/**
-	 * Step 2, in place of `.filters()`: filters scoped by facts `resolve` reads
-	 * first (e.g. the network a direction is in, to scope its folds by). The
-	 * read runs before the context is captured, so it is not pinned: `facts`
-	 * reads only what no later event can change, events by id and their
-	 * backlinks (B-14). The resolves of a command's requirements run
-	 * concurrently, so a batching resolver shares one read between them.
-	 */
-	resolvedFilters<R, const NewF extends Record<string, FilterExpr<EReg>>>(
-		resolve: (input: I, facts: FactReader<EReg>) => Effect.Effect<R>,
-		fn: (input: I, resolved: R) => NewF
-	): Builder<I, EReg, NewF, M> {
-		return new Builder(this.metadata, this._input, (input, facts) =>
-			Effect.map(resolve(input, facts), (resolved) => fn(input, resolved))
-		)
-	}
-
-	/**
-	 * Step 3: Finalize with the validation logic and return the RequirementDescription
-	 */
-	validate(
-		fn: (
-			input: I,
-			context: MaterializedContext<EReg, F>
-		) => Effect.Effect<Outcome, never, never>
-	): Definition<I, EReg, F, M, undefined> {
-		// A requirement may omit `.filters()` entirely (payload-only checks that
-		// validate purely from `input`). In that case there are no lineage filters
-		// to materialize — default to an empty filter set instead of crashing.
-		const filtersFn = this._filtersFn ?? (() => Effect.succeed({} as F))
-		const definition = (input: I, facts: FactReader<EReg>) =>
-			Effect.map(filtersFn(input, facts), (filters) => ({
-				filters,
-				// No query: the answer a handler reads is `undefined`.
-				validate: (input: I, context: MaterializedContext<EReg, F>) =>
-					Effect.map(fn(input, context), (outcome): Checked => ({ outcome, answer: undefined })),
-			}))
-		const inputSchema = this._input
-		if (inputSchema === undefined)
-			throw new Error(
-				`Requirement "${this.metadata.name}": .input() must be called before .validate()`
-			)
-
-		return named({
-			_tag: "Requirement",
-			metadata: this.metadata,
-			inputSchema,
-			definition,
-		})
-	}
 }
 
 /**
@@ -342,11 +250,10 @@ const overQuery = <
 }
 
 /**
- * A requirement named `name`, typed by the event registry `registry`. With a
- * query, the condition on its answer:
- * `Requirement.make(registry, "Name", { over, holds, otherwise })`. Without
- * one, the builder:
- * `Requirement.make(registry, "Name", { otherwise }).input(schema).filters(…).validate(…)`.
+ * A requirement named `name`, typed by the event registry `registry`: the
+ * condition on a query's answer,
+ * `Requirement.make(registry, "Name", { over, holds, otherwise })`. `over` is
+ * required; a call without it throws.
  */
 export function make<
 	EReg extends SealedEventRegistry,
@@ -361,23 +268,17 @@ export function make<
 	name: Name,
 	condition: Over<QueryName, P, A, EReg, E, Also>
 ): Definition<P, EReg, OverFilters<QueryName, EReg>, MetadataOf<Name, E, Also>, A>
-export function make<
-	EReg extends SealedEventRegistry,
-	const Name extends string,
-	const E extends string,
-	const Also extends string = never,
->(
-	registry: EReg,
-	name: Name,
-	refuses: Refuses<E, Also>
-): Builder<unknown, EReg, {}, MetadataOf<Name, E, Also>>
 export function make<EReg extends SealedEventRegistry>(
 	_registry: EReg,
 	name: string,
 	definition: Refuses<string, string> & { readonly over?: unknown }
-): Builder<unknown, EReg, {}, RequirementMetadata> | Definition<unknown, EReg, OverFilters<string, EReg>, RequirementMetadata> {
-	const metadata = metadataOf(name, definition)
-	return definition.over === undefined
-		? new Builder<unknown, EReg, {}, RequirementMetadata>(metadata)
-		: overQuery(metadata, definition as Over<string, unknown, unknown, EReg, string, string>)
+): Definition<unknown, EReg, OverFilters<string, EReg>, RequirementMetadata> {
+	if (definition.over === undefined)
+		throw new Error(
+			`Requirement "${name}": a requirement is made over a query (\`over\`), with \`holds\` its condition on the answer; give it \`over\`.`
+		)
+	return overQuery(
+		metadataOf(name, definition),
+		definition as Over<string, unknown, unknown, EReg, string, string>
+	)
 }

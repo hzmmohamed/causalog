@@ -101,11 +101,10 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 		/**
 		 * A requirement typed by the registry, as `Requirement.make`: a
 		 * condition on a query's answer,
-		 * `Requirement.make("Name", { over, holds, otherwise })`, or the
-		 * builder, `Requirement.make("Name", { otherwise }).input(schema).filters(…).validate(…)`.
+		 * `Requirement.make("Name", { over, holds, otherwise })`. `over` is
+		 * required; a call without it throws.
 		 */
-		readonly make: {
-			<
+		readonly make: <
 				const Name extends string,
 				const QueryName extends string,
 				P,
@@ -115,18 +114,13 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 			>(
 				name: Name,
 				condition: Requirement.Over<QueryName, P, A, Reg, E, Also>
-			): Requirement.Definition<
+			) => Requirement.Definition<
 				P,
 				Reg,
 				Requirement.OverFilters<QueryName, Reg>,
 				Requirement.MetadataOf<Name, E, Also>,
 				A
 			>
-			<const Name extends string, const E extends string, const Also extends string = never>(
-				name: Name,
-				refuses: Requirement.Refuses<E, Also>
-			): Requirement.Builder<unknown, Reg, {}, Requirement.MetadataOf<Name, E, Also>>
-		}
 	}
 	/** A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookOnLoan", "The book is on loan.")`. */
 	readonly refuse: typeof Requirement.refuse
