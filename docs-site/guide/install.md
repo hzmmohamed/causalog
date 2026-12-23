@@ -82,11 +82,12 @@ npm create causalog@latest my-app -- --template sqlite
 |---|---|---|
 | `--template postgres` (the default) | the guide's end state: `src/database.ts`, `src/migrate.ts` and `src/server.ts` over Postgres | `npm run migrate` gates the deploy and applies the schema, then `npm run serve` ([Deploying](./deploying)) |
 | `--template memory` | the same project, its server over the memory store: no `database.ts` or `migrate.ts`, no database packages | nothing to provision, and nothing kept when the process stops: a demo or a test server |
-| `--template sqlite` | the same project, its server over the SQLite store (`@causalog/sqlite`), in the file `DATABASE_FILE` names | one process on one machine; the server applies the schema to the file when it starts, with no migrate step ([Stores](./stores)) |
+| `--template sqlite` | the same project, its server over the SQLite store (`@causalog/sqlite`), in the file `DATABASE_FILE` names | one process on one machine; when the server starts, `src/gate.ts` checks the deploy against the manifest kept at `DEPLOYED_MANIFEST` (`Deployment.gate`, as `migrate.ts` does on Postgres; no file there is a first deploy), then the store applies the schema to the file, with no migrate step ([Stores](./stores), [Deploying](./deploying)) |
 | `--empty` | one domain with one event, the `Command.record` that records it, one query, the model, its `Api`, a server over the memory store and one test, each file with a `// Next:` comment | as `--template memory`; it runs on the memory store only |
 
 Every template tests on the memory store, needs no database to run `npm test`, and holds the same `AGENTS.md`. The
-three stores share every file but the server's, and every test.
+three stores share every file but their store's own (the server's, Postgres's `database.ts` and `migrate.ts`,
+SQLite's `database.ts` and `gate.ts`), and every test.
 
 > **Before the packages are on npm**, `npm create causalog` has nothing to fetch. In a clone of the repository,
 > `node scripts/create-smoke.ts --keep` does what a user would: it packs every package, scaffolds the template
