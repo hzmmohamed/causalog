@@ -254,7 +254,8 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 				)
 			)
 
-			it.effect("reports a failed fetch as StorageFailure with the remote's error as cause", () =>
+			// The test keeps its name from before the storage split; the failure is now `StorageRejected`.
+			it.effect("reports a failed fetch as PersistedStorageError with the remote's error as cause", () =>
 				run(
 					Effect.gen(function* () {
 						const { fetcher } = yield* remote([])
