@@ -35,6 +35,10 @@ says. Checked, not proved: the search is bounded by the budget in `verifyOptions
 
 In a test suite, run it under Vitest (`@effect/vitest` runs Effects directly); `verify.test.ts` is the example.
 
+Each counterexample is also printed as a [story](./stories): the given events, then each command by value
+(`.when(Library.commands.LoanBook, …)`) and what it did. Pasted into a test, it fails the same way, and stays as the
+test of the fix.
+
 ## Budgets and the seed
 
 How far every part searches is one **budget**: `budget: "small"` (or the value `Verify.budget.small`) for a test

@@ -29,6 +29,7 @@ const guide: DefaultTheme.SidebarItem = {
 const guides: DefaultTheme.SidebarItem = {
 	text: "Guides",
 	items: [
+		{ text: "Stories", link: "/guide/stories" },
 		{ text: "Stores", link: "/guide/stores" },
 		{ text: "Store authors", link: "/guide/store-authors" },
 		{ text: "Identity", link: "/guide/identity" },

@@ -194,7 +194,7 @@ export class Story<
 				? { _tag: "Chain", build: first as never }
 				: Effect.isEffect(first)
 					? { _tag: "Setup", setup: first as Effect.Effect<unknown, unknown, EventStore> }
-					: { _tag: "Command", command: this.nameOf(first as AnyCommandDefinition, "given"), input, as: options.as }
+					: { _tag: "Command", command: nameOf(this.model, first as AnyCommandDefinition, "given"), input, as: options.as }
 		return new Story(this.model, [...this.givens, given], this.steps)
 	}
 
@@ -205,7 +205,7 @@ export class Story<
 	when<C extends Commands>(command: C, input: InputOf<C>, options: { readonly stale?: number } = {}): Story<Reg, Commands, C> {
 		return new Story(this.model, this.givens, [
 			...this.steps,
-			{ command: this.nameOf(command, "when"), input, stale: options.stale ?? 0, expected: undefined },
+			{ command: nameOf(this.model, command, "when"), input, stale: options.stale ?? 0, expected: undefined },
 		])
 	}
 
@@ -221,17 +221,17 @@ export class Story<
 		const list: ReadonlyArray<readonly [string | undefined, string]> = Array.isArray(events)
 			? (events as ReadonlyArray<string>).map((tag) => [undefined, tag] as const)
 			: Object.entries(events as Readonly<Record<string, string>>)
-		return this.expect({ _tag: "Events", events: list })
+		return expect(this, { _tag: "Events", events: list })
 	}
 
 	/** The last `when` was refused, violating exactly these requirements (their errors, among its command's refusals, in declaration order). */
 	refused(...errorTypeNames: ReadonlyArray<RefusalsOf<Last>>): Story<Reg, Commands, Last> {
-		return this.expect({ _tag: "Refused", errorTypeNames })
+		return expect(this, { _tag: "Refused", errorTypeNames })
 	}
 
 	/** The last `when` met the optimistic lock: its stale snapshot no longer held. */
 	conflict(): Story<Reg, Commands, Last> {
-		return this.expect({ _tag: "Conflict" })
+		return expect(this, { _tag: "Conflict" })
 	}
 
 	/** Plays the story and fails with {@link StoryFailed} on the first outcome that differs, or a rule broken at the end. */
@@ -239,24 +239,26 @@ export class Story<
 		return run(this, options)
 	}
 
-	private expect(expected: Expected): Story<Reg, Commands, Last> {
-		const last = this.steps.at(-1)
-		if (last === undefined) throw new Error("Story: an outcome needs a `when` before it")
-		if (last.expected !== undefined) throw new Error(`Story: the outcome of ${last.command} is already asserted`)
-		return new Story(this.model, this.givens, [...this.steps.slice(0, -1), { ...last, expected }])
-	}
+}
 
-	/** The name of `command`, a command of the model; it throws on anything else (a name among them). */
-	private nameOf(command: AnyCommandDefinition, step: "given" | "when"): string {
-		const model = this.model.name ?? "model"
-		if (typeof command !== "object" || command === null || typeof command.name !== "string")
-			throw new Error(
-				`Story.${step}: takes a command of the model (${model}.commands.${typeof command === "string" ? command : "Name"}), not ${show(command)}`
-			)
-		if (this.model.commands[command.name] !== command)
-			throw new Error(`Story.${step}: ${command.name} is not a command of ${model}; pass ${model}.commands.${command.name}`)
-		return command.name
-	}
+/** `story` with its last `when`'s outcome asserted. */
+const expect = <S extends Story<any, any, any>>(story: S, expected: Expected): S => {
+	const last = story.steps.at(-1)
+	if (last === undefined) throw new Error("Story: an outcome needs a `when` before it")
+	if (last.expected !== undefined) throw new Error(`Story: the outcome of ${last.command} is already asserted`)
+	return new Story(story.model, story.givens, [...story.steps.slice(0, -1), { ...last, expected }]) as S
+}
+
+/** The name of `command`, a command of `model`; it throws on anything else (a name among them). */
+const nameOf = (model: StoryModel, command: AnyCommandDefinition, step: "given" | "when"): string => {
+	const name = model.name ?? "model"
+	if (typeof command !== "object" || command === null || typeof command.name !== "string")
+		throw new Error(
+			`Story.${step}: takes a command of the model (${name}.commands.${typeof command === "string" ? command : "Name"}), not ${show(command)}`
+		)
+	if (model.commands[command.name] !== command)
+		throw new Error(`Story.${step}: ${command.name} is not a command of ${name}; pass ${name}.commands.${command.name}`)
+	return command.name
 }
 
 type ModelRegistry<M extends StoryModel> = M["registry"]
