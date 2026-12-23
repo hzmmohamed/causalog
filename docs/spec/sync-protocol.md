@@ -76,10 +76,12 @@ All messages are JSON (RFC 8259). In the shapes below:
 
 ## 3. Versions and the support window
 
-- The protocol version of this document is **9**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
+- The protocol version of this document is **10**. Code exports it as `PROTOCOL_VERSION`, and the oldest version
   a hub of that code answers as `MINIMUM_PROTOCOL_VERSION` (`SyncProtocol.ts` of `@causalog/sync`).
 - **The window.** A hub answers the **current and the previous** protocol version: `MINIMUM_PROTOCOL_VERSION` is
-  `PROTOCOL_VERSION - 1`, and never less than 1. With version 9 the window is `[8, 9]`.
+  `PROTOCOL_VERSION - 1`, and never less than 1. Version 10 is the one exception (DR-21, as amended for X-4, DR-83): its
+  window is `[10, 10]`, since a version 9 device cannot read the storage errors that replaced
+  `PersistedStorageError`, and no adapter answers it.
 - **Hubs deploy first.** A hub at version N answers devices at N and N-1, so devices update after their hub.
 - **Refusals.** A version below the window is refused with `ProtocolTooOld { minimum }` (the device shows
   "update required"); a version above it with `ProtocolTooNew { maximum }` (the hub is behind; a deployment
@@ -296,8 +298,9 @@ since 2 read every verdict, `quarantined` included, so this needed no new versio
    admitted events are stored, of a tag the backlink allows (`BacklinkTagMismatchError`), the quarantined ones
    held apart, and the chain is answered with its verdicts; a chain whose every event is refused fails with the
    first refusal's error. A failure to read or write the hub's store (including while checking a
-   backlink, and when reading the store's position after the events are stored) is a retryable
-   `SyncPersistenceError`, never a `MissingParentError` and never a `Die`.
+   backlink, and when reading the store's position after the events are stored) is a `SyncPersistenceError`:
+   retryable when the store was unreachable or busy, final (with no detail of the store's) when the store
+   rejected the statement; never a `Die`.
 4. **Resent chains.** Storing is idempotent per event (events are content-addressed), so a chain whose events the
    hub already holds, under the same `chainId` or another, goes through the same checks and is acknowledged:
    its events `admitted`, with a token. The hub keeps no list of chain ids.
@@ -392,7 +395,7 @@ pushed event (section 5) plus `persistedAt` (timestamp: when the hub stored it).
 receiver derives its own from parents it holds.
 
 Errors: `EventNotFoundInRemoteError { eventId }` (no such event, or the caller may not read it: the two are not
-distinguished), `PersistedStorageError`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
+distinguished), `StorageUnreachable`, `StorageBusy`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
 
 ## 7. `FetchByFilter`
 
@@ -415,17 +418,17 @@ Response:
 | `nextCursor` | optional string: the cursor of the next page; absent (or `null`) when this page is the last. Opaque to the device: an encoded store position of this hub |
 | `ancestorIds` | the event ids every event of the page descends from, deduplicated, minus the page's own events and those the caller may not read; never clamped |
 
-An empty `filters`, a cursor that is not one of this hub's positions, or a failing read is a
-`PersistedStorageError { message?, cause? }`. Other errors: `ProtocolTooOld`, `ProtocolTooNew`,
-`SyncAuthDenied`.
+A cursor that is not one of this hub's positions is a `PositionFromAnotherInstance`; a read the hub's store
+could not do now is a `StorageUnreachable` or a `StorageBusy`. Other errors: `ProtocolTooOld`, `ProtocolTooNew`,
+`SyncAuthDenied`. An empty `filters`, and a read the store rejected, fail the call with a defect that carries no
+detail.
 
 ## 8. `IsProcessed` (version 1 only)
 
 Removed in version 2: a resent chain is acknowledged (section 5), so a device has no need to ask. Version 1 has
 left the window, so a hub answers every `IsProcessed` request it lets through with `ProtocolTooNew { maximum: 1 }`
-(the RPC ended at version 1). The RPC stays declared while version 7 is in the window (version 7's recorded
-traffic sends it), so that such a device gets that answer rather than an unknown RPC; it goes when version 7
-leaves.
+(the RPC ended at version 1). The RPC stays declared, so that a device that calls it gets that answer rather
+than an unknown RPC.
 
 ## 9. Errors
 
@@ -445,7 +448,13 @@ The whole call failed; nothing it asked for was done. They arrive as the `Fail` 
 | `BatchTooLargeError` | `bytes`, `maxBytes`, `chains: number`, `budget?: string`, `limit?: number`, `count?: number` | `SubmitBatch` | the batch is over one of admission's budgets (section 5, step 1; version 7 names it in `budget`); nothing stored | split and resend |
 | `AuthorizationError` | `reason: string`, `metadata?: object` | `SubmitBatch` | the hub refused the call | final |
 | `EventNotFoundInRemoteError` | `eventId` | `FetchEvent` | no such event, or not readable by the caller | final for that id |
-| `PersistedStorageError` | `message?: string`, `cause?: any` | `FetchEvent`, `FetchByFilter` | the hub could not read, or the request (filters, cursor) is not one it can answer | retry later if it was a read failure |
+| `StorageUnreachable` | `message?: string`, `code?: string`, `cause?: any` | `FetchEvent`, `FetchByFilter`, `FetchAliases` | the hub could not reach its store (version 10); the hub sends no detail of its store's | retry later: as "offline" |
+| `StorageBusy` | `message?: string`, `code?: string`, `cause?: any` | `FetchEvent`, `FetchByFilter`, `FetchAliases` | the hub's store could not do the read now: a lock, a deadlock, a serialization race (version 10) | retry |
+| `PositionFromAnotherInstance` | `storeInstance: string`, `positionInstance?: string` | `FetchByFilter` | the cursor is not one of this hub's positions (version 10) | final for that cursor: page again from the start |
+
+A read the hub's store rejected (`StorageRejected`: a missing table, a constraint, a syntax error) is not sent:
+the call fails with a defect that carries no detail, and the hub logs the cause. Version 10's storage tags are
+fixed when the last part of the error rule (#366) merges; until then a later part may add tags beside them.
 
 ### 9.2 Chain errors
 
@@ -455,7 +464,6 @@ depend on it.
 | `_tag` | Members | Meaning | Retryable |
 |---|---|---|---|
 | `ChainValidationError` | `chainId`, `message: string`, `eventIndex?: number`, `eventId?`, `backlinkKey?: string` | the chain is malformed: a backlink to a later event, a non-canonical string, an id that does not re-hash to its content, or a dependency cycle in the batch | no |
-| `MissingParentError` | `chainId`, `eventId`, `backlinkKey: string`, `missingParentId` | version 6: a backlink leaving the chain names an event the hub does not hold (version 7: `ParentUnavailable`) | no (the device must push the parent first) |
 | `BacklinkTagMismatchError` | `chainId`, `eventId`, `backlinkKey`, `targetId`, `actualTag: string`, `expectedTags: string[]` | a backlink names an event of a tag it may not point at | no |
 | `PendingDependencyError` | `chainId`, `dependsOnChainId`, `retryAfterMs: number` | the chain depends on a chain of the batch that failed (`retryAfterMs: 0`) or was not yet stored | yes |
 | `SyncPersistenceError` | `chainId`, `message: string`, `retryable: boolean` | storing the chain failed: retryable when the hub's store failed (a read or a write), final when the event itself is wrong (its tag unknown here, say) | as `retryable` says |
@@ -475,8 +483,8 @@ Ids in these members are event ids or chain ids as in section 2.
 
 Each version's traffic is recorded as JSON sessions under `packages/sync/src/test/sync-traffic/v<N>/`: one
 file per RPC, each a list of `{ rpc, headers, request, response }` exchanges (requests and exits as in section 1)
-replayed in order against a fresh hub. CI replays every recorded version the current hub answers (the previous
-and the current, section 3): each request must still decode, each answer must decode, and each answer must equal
+replayed in order against a fresh hub. CI replays every recorded version the current hub answers (its window,
+section 3): each request must still decode, each answer must decode, and each answer must equal
 the recorded one apart from the hub's clock and instance (`serverTime`, `persistedAt`, `originalAckTime`,
 `hubInstance`) and, for a session of the previous version, the hub's window (`minimumVersion`, and a version
 refusal's `minimum` or `maximum`), which moved with the bump. An exchange whose request names a version newer than its session's (a handshake or header
@@ -502,7 +510,9 @@ Written down so that the version that fixes each is visible in the history. D1, 
 - **D3. The device treats `DuplicateChainError` as a refusal**, not as an acknowledgement as version 1 says it
   should. Fixed in version 2: `DuplicateChainError` is gone; a resent chain's events are `admitted`.
 - **D4. `PersistedStorageError` is both a read failure and a bad request** (`FetchByFilter` with no filter or a
-  foreign cursor): a device cannot tell "retry" from "never". Still open in version 2 (SEC02).
+  foreign cursor): a device cannot tell "retry" from "never". Still open in version 2 (SEC02); fixed in version
+  10 (#366): a foreign cursor is `PositionFromAnotherInstance`, a read failure `StorageUnreachable` or
+  `StorageBusy`, and a missing filter a defect.
 
 ## 12. Version history
 
@@ -517,20 +527,13 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 7 | 2026-12-14 | PR145 (SEC02) | Admission's checks and budgets (section 5.2): `ParentUnavailable` (for `MissingParentError`, and for a backlink outside the standing, which the hub quarantines) and `PathAgreementFailed` join the chain errors; the write relation's quarantine; `BatchTooLargeError` names the budget (`budget`, `limit`, `count`): events a chain, depth inside a chain, parked events, bytes (the hub's default 8 MiB). Version 5 leaves the window; `IsProcessed` stays declared while version 6 is in it |
 | 8 | 2026-12-14 | PR146 (TM02) | `ClockAhead` quarantines an event claimed ahead of the hub's clock and releases it when the clock passes (section 5.3); an admitted event's verdict may carry `flag: "older than last sync"`. Version 6 leaves the window; `IsProcessed` stays declared while version 7 is in it |
 | 9 | 2026-12-16 | #350 | `Handshake`'s answer carries the hub's chain budgets, `budgets: { chainEvents, chainDepth }` (section 4), and a device splits its chains by them, not by the defaults. Version 7 leaves the window; `IsProcessed` stays declared while version 8 is in it |
+| 10 | 2026-12-23 | #366 | `PersistedStorageError` splits: `StorageUnreachable` and `StorageBusy` are sent (section 9.1), a rejected statement is a defect with no detail, and a foreign cursor is `PositionFromAnotherInstance`; `MissingParentError` is gone. The window is `[10, 10]` (DR-21's exception, DR-83): versions 8 and 9 leave it, with their adapters. The storage tags are fixed when #366's last part merges |
 
-## 13. Version 8, as a version 9 hub answers it
+## 13. Version 9 left the window
 
-A hub of version 9 answers a request whose version is 8 (header, or handshake body) as version 8 says; its
-processing is the same (a version 8 device's chains are held to the same budgets, which it does not learn).
-
-- **`Handshake`**: the request is the same in both versions. The answer carries no `budgets`.
-- **`IsProcessed`** is refused with `ProtocolTooNew { maximum: 1 }` (section 8).
-- **`SubmitBatch`**, **`FetchAliases`**, **`FetchEvent`** and **`FetchByFilter`** are the same in both versions.
-
-Version 7 left the window with version 9: a hub refuses it with `ProtocolTooOld { minimum: 8 }`. Its adapter (the
-verdicts without `flag`), and version 6's (`ParentUnavailable` as `MissingParentError`, `PathAgreementFailed` as
-`SyncPersistenceError`, a `BatchTooLargeError` without the budget's fields), stay in the code until they are
-removed.
+Version 10's window holds version 10 alone (section 3): a hub of version 10 refuses versions 8 and 9 with
+`ProtocolTooOld { minimum: 10 }`, and their adapters (version 8's answer without `budgets`, version 7's verdicts
+without `flag`, version 6's errors) are gone from the code.
 
 ## 14. Hosts
 
@@ -617,4 +620,4 @@ Response:
 A hub that judges its callers (`Sync.hub`'s `receive`) leaves out an alias whose event (the event its new id
 stands for now) the caller may not receive, as `FetchEvent` answers such an event as absent.
 
-Errors: `PersistedStorageError`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
+Errors: `StorageUnreachable`, `StorageBusy`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
