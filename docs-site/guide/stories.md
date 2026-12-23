@@ -10,7 +10,7 @@ refused. `Story` (from `@causalog/testing`) plays it on a fresh memory store, an
 its outcome, and the model's rules must hold at the end.
 
 ```ts example
-import { Effect, Schema as S, Stream } from "effect"
+import { Schema as S } from "effect"
 import { Model, Registry } from "causalog"
 import { Story } from "@causalog/testing"
 
@@ -24,12 +24,22 @@ const library = Registry.define({
   },
 })
 
-const { Command, Requirement, Filter, Id, refuse } = Model.kit(library)
+const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(library)
 
-const bookIsAvailable = Requirement.make("BookIsAvailable", { otherwise: refuse("BookAlreadyLoaned", "This book is on loan.") })
-  .input(S.Struct({ book: S.String }))
-  .filters(({ book }) => ({ loans: Filter.tag("BookLoaned").tracesTo(book as never, { via: "book" }) }))
-  .validate((_input, context) => Effect.map(Stream.runCollect(context.loans), (loans) => loans.length === 0))
+/** A book's loans: what the requirement reads. */
+const LoansOfBook = Query.make("LoansOfBook", {
+  description: "How many times a book was lent.",
+  params: { book: Id("BookAdded") },
+  sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+  fold: (f) => f.count(),
+  bound: { events: 1_000 },
+})
+
+const BookIsAvailable = Requirement.make("BookIsAvailable", {
+  over: LoansOfBook,
+  holds: (loans) => loans === 0,
+  otherwise: refuse("BookAlreadyLoaned", "This book is on loan."),
+})
 
 const RegisterMember = Command.make("RegisterMember", {
   description: "Registers a member.",
@@ -43,12 +53,12 @@ const LoanBook = Command.make("LoanBook", {
   description: "Lends a book to a member; refused while the book is on loan.",
   offline: false,
   input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
-  requires: (input) => [bookIsAvailable.for({ book: input.book })],
+  requires: (input) => [BookIsAvailable.for({ book: input.book })],
   emits: ["BookLoaned"],
   handle: (input, chain) => chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
 })
 
-const Library = Model.make("Library", { events: library, commands: [RegisterMember, LoanBook], queries: [], rules: [] })
+const Library = Model.make("Library", { events: library, commands: [RegisterMember, LoanBook], queries: [LoansOfBook], rules: [] })
 
 /** A book on the shelf and Mary, a loan to her, and a second loan refused while the first is out. */
 const lending = Story.make(Library)
@@ -70,7 +80,9 @@ A story starts from what is given, at logical time 0, as `Verify.model`'s setup 
 - **a command**: `given(Library.commands.RegisterMember, { name: "Mary" }, { as: "mary" })` runs a command of the
   model, and `as` names the event it appends. A command that appends several events takes a record from the names
   its chain gives them to refs: `{ as: { book: "shelved", member: "reader" } }`. A given that is refused stops the
-  story;
+  story. Every given runs at logical time 0, so two givens of the same command with the same input append one
+  event, not two: the second appends nothing new. A story whose `as` would name that event a second time, under
+  another name, stops and says so; give the second given a different input;
 - **an effect**: `given(setup)` runs one on the store (a model's setup, say), and names nothing.
 
 ## When

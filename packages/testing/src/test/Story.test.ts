@@ -81,6 +81,9 @@ describe("Story", () => {
 	it.effect("an outcome that differs from the one asserted fails at its step", () =>
 		Effect.gen(function* () {
 			const loan = given.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
+			// A tag outside the command's emits, as untyped code or a story pasted from an old report could pass it.
+			const wrongTag = yield* Effect.flip(loan.then(["BookReturned"] as never).run())
+			expect(wrongTag.reason).toBe("LoanBook {book: #0, member: #0}: expected BookReturned, but it appended BookLoaned")
 			const wrongEvents = yield* Effect.flip(loan.then(["BookLoaned", "BookLoaned"]).run())
 			expect(wrongEvents.reason).toBe("LoanBook {book: #0, member: #0}: expected BookLoaned, BookLoaned, but it appended BookLoaned")
 			const notRefused = yield* Effect.flip(loan.refused("BookAlreadyLoaned").run())
@@ -304,4 +307,36 @@ describe("Story", () => {
 			].join("\n")
 		)
 	})
+	// Live, so the clock is the real one: the given's ids come from logical time 0, not from the time it ran.
+	it.live("a given by command runs at logical time 0: the same given gets the same id, the chain's", () =>
+		Effect.gen(function* () {
+			const byCommand = Story.make(Library).given(registerMember, { name: "Mary" }, { as: "mary" })
+			const first = yield* Story.play(byCommand)
+			yield* Effect.sleep("5 millis")
+			const second = yield* Story.play(byCommand)
+			const chained = yield* Story.play(
+				Story.make(Library).given((chain) => chain.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} }))
+			)
+			expect(first.refs.get("mary")).toBeDefined()
+			expect(second.refs.get("mary")).toBe(first.refs.get("mary"))
+			expect(chained.refs.get("mary")).toBe(first.refs.get("mary"))
+		})
+	)
+
+	it.effect("two givens of the same event append it once, and a second name for it stops the story", () =>
+		Effect.gen(function* () {
+			const twice = Story.make(Library)
+				.given(registerMember, { name: "Mary" }, { as: "m1" })
+				.given(registerMember, { name: "Mary" }, { as: "m2" })
+			expect(yield* dies(Story.play(twice))).toBe(
+				'Story: given RegisterMember: as "m2" would name the event "m1" already names: every given runs at logical time 0, so a given with the same event appends it once, not again; give this given a different input, or use Story.ref("m1")'
+			)
+			// After a chain given of the same event, too.
+			const afterChain = given.given(registerMember, { name: "Mary" }, { as: "mary2" })
+			expect(yield* dies(Story.play(afterChain))).toMatch(/^Story: given RegisterMember: as "mary2" would name the event "mary" already names: /)
+			// The same name again, or no name, binds nothing new: the store holds one Mary either way.
+			const same = yield* Story.play(given.given(registerMember, { name: "Mary" }, { as: "mary" }).given(registerMember, { name: "Mary" }))
+			expect(same.events.filter((event) => event.tag === "MemberRegistered")).toHaveLength(1)
+		})
+	)
 })

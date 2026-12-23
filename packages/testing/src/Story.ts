@@ -19,7 +19,9 @@
  *   chain is a ref. `given(command, input, { as })` runs a command of the
  *   model instead: `as` names the one event it appends, or is a record from
  *   the names its chain gives its events to refs (`{ member: "mary" }`).
- *   `given(setup)` takes an effect (names nothing).
+ *   Two givens of the same event append it once, so an `as` naming it again
+ *   under another name fails the run. `given(setup)` takes an effect (names
+ *   nothing).
  * - **When** runs the command as the explorer does (`Explore.runDecision`):
  *   its logical time is how many earlier accepted commands had the same name
  *   and input, and `{ stale: n }` decides it against the store as it was `n`
@@ -127,7 +129,7 @@ export type WithRefs<T> = T extends string
 			? { readonly [K in keyof T]: WithRefs<T[K]> }
 			: T
 
-/** A story's input for `command`: its encoded input, with a ref wherever it takes an id. */
+/** A story's input for `command`: its encoded input, with a ref wherever it takes a string (an id, encoded). */
 export type InputOf<C extends AnyCommandDefinition> = WithRefs<Schema.Codec.Encoded<C["inputSchema"]>>
 
 /** The tags `command` may append (its `emits`). */
@@ -181,7 +183,10 @@ export class Story<
 	 * names the one event it appends (`{ as: "mary" }`), or maps the names its
 	 * chain gives its events to refs (`{ as: { member: "mary" } }`). A given
 	 * that is refused, or whose `as` does not fit what it appended, fails the
-	 * story's run.
+	 * story's run. Every given runs at logical time 0, so two givens of the
+	 * same command with the same input append one event: an `as` that would
+	 * name an event an earlier given named, under another name, fails the run
+	 * too.
 	 */
 	given<C extends Commands>(command: C, input: InputOf<C>, options?: { readonly as?: GivenAs<C> }): Story<Reg, Commands, Last>
 	given(
@@ -545,15 +550,24 @@ const runGiven = (
 		const { ids, all } = result.success
 		const as = given.as
 		if (as === undefined) return []
+		const named: Array<readonly [string, string]> = []
 		if (typeof as === "string") {
 			if (all.length !== 1) return yield* fail(`as "${as}" names one event, but it appended ${all.length}; name them with a record`)
-			return [[as, all[0]!]]
-		}
-		const named: Array<readonly [string, string]> = []
-		for (const [node, name] of Object.entries(as)) {
-			const id = ids[node]
-			if (id === undefined) return yield* fail(`its chain names no event "${node}" (it names ${Object.keys(ids).join(", ") || "none"})`)
-			named.push([name, id])
+			named.push([as, all[0]!])
+		} else
+			for (const [node, name] of Object.entries(as)) {
+				const id = ids[node]
+				if (id === undefined) return yield* fail(`its chain names no event "${node}" (it names ${Object.keys(ids).join(", ") || "none"})`)
+				named.push([name, id])
+			}
+		// Every given runs at logical time 0, so the same command with the same input appends the same event: say so
+		// rather than bind a second name to it silently.
+		for (const [name, id] of named) {
+			const earlier = [...refs].find(([other, held]) => held === id && other !== name)?.[0]
+			if (earlier !== undefined)
+				return yield* fail(
+					`as "${name}" would name the event "${earlier}" already names: every given runs at logical time 0, so a given with the same event appends it once, not again; give this given a different input, or use Story.ref("${earlier}")`
+				)
 		}
 		return named
 	})
