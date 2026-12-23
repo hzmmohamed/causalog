@@ -277,7 +277,7 @@ checks in order, with the budgets a push must stay within.
 | `offline` on commands, `underMerge` on rules | **0.1** |
 | `Verify`: convergence of simulated replicas, order-independence of folds, rules under merge with counterexamples | **0.1** |
 | `Model.make`'s `horizonOnly` warning | **0.1** |
-| The sync protocol (version 8), the phone's key-value store, pushing and receiving | **0.2** (SP01, T12–T14, T31) |
+| The sync protocol (version 10), the phone's key-value store, pushing and receiving | **0.2** (SP01, T12–T14, T31) |
 | Registry fingerprints in the handshake; events of unknown tags and newer revisions kept | **0.2** (EV02) |
 | History rewrites and the alias table | **0.2** (RW02) |
 | The backup-safe watermark | **0.2** (T51) |

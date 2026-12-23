@@ -163,8 +163,7 @@ Every request but the handshake carries its protocol version in the `x-causalog-
 handshake carries it in its body. A hub at version N answers devices at N and N−1, and refuses any other with
 `ProtocolTooOld` (naming the oldest it accepts) or `ProtocolTooNew` (naming the newest). So **hubs deploy first**:
 a new hub keeps serving the devices that have not updated yet, and a device updates only once its hub runs the
-version it speaks. The current version is 10, and it is also the oldest accepted: version 10 changed the storage
-errors before the first release, with no adapter for 9 (the one exception to the rule).
+version it speaks. The current version is 9 and the oldest accepted is 8.
 
 | Version | What it added |
 |---|---|
@@ -174,7 +173,6 @@ errors before the first release, with no adapter for 9 (the one exception to the
 | 7 | admission: per-event verdicts, quarantine, budgets |
 | 8 | the time policy: `ClockAhead` and the verdict's flag |
 | 9 | the hub's chain budgets in the handshake, which devices split their chains by |
-| 10 | the storage errors: `StorageUnreachable` and `StorageBusy` (retry), a store's rejected statement as a defect with no detail |
 
 The repository replays recorded traffic of each supported version in CI, so a change that would break an older
 device fails before it ships.
