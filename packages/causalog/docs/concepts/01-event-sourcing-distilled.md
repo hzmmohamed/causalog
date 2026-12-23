@@ -167,7 +167,7 @@ Ensure prerequisites still hold:
 
 This is **generalized optimistic locking** for event stores[^8]. Instead of checking a single stream version, verify that the filtered event set hasn't changed.
 
-> **In RouteLab:** a command's filters come from its requirements, each built with `Requirement.make(registry, name, { otherwise: refuse(error, message) }).input(S).filters((input) => ({ key: makeLineageEventFilter(...) })).validate(...)` and attached with `.require(key, requirement, (payload) => input)`. The store's `captureContext(filters)` pins the context to a sequence number, and `append(chain, { validatedAgainst: context })` fails with `OptimisticLockError` if a matching event arrived since. Existence and lifecycle are not checked here: they are enforced by the backlinks themselves (a parent must exist to be linked).
+> **In causalog:** a command's reads come from its requirements, each made over a query: `Requirement.make("BookIsAvailable", { over: LoansOfBook, holds: (loans) => loans === 0, otherwise: refuse("BookAlreadyLoaned", "This book is on loan.") })`, bound to the command with `requires: (input) => [BookIsAvailable.for({ book: input.book })]`. The store's `captureContext(filters)` pins the query's sources to a sequence number, and `append(chain, { validatedAgainst: context })` fails with `OptimisticLockError` if a matching event arrived since. Existence and lifecycle are not checked here: they are enforced by the backlinks themselves (a parent must exist to be linked).
 
 ### Example: Enroll Student in Course
 
