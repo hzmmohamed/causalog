@@ -525,7 +525,7 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#460: run takes a flag per input field", () =>
+	it.effect("#460: run takes a flag per input field", () =>
 		Effect.gen(function* () {
 			const { cli, requests } = yield* serve
 			/** The body of each command request sent since `from`, to the command `name`. */
