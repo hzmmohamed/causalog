@@ -12,7 +12,7 @@
  * @module
  */
 import { PgClient } from "@effect/sql-pg"
-import { Duration, Effect, Layer, Schema as S, Sink } from "effect"
+import { Duration, Effect, Layer, Redacted, Schema as S, Sink } from "effect"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
 import { Wake } from "causalog/store"
@@ -51,6 +51,14 @@ export interface AwsPostgresOptions<Reg extends SealedEventRegistry = SealedEven
 	 * attachment (`subnetIds`, `securityGroupIds`) and the `database` go here too.
 	 */
 	readonly connect?: RDS.ConnectOptions
+	/**
+	 * How the connection's TLS is checked, when the binding asks for TLS (an IAM login always does). Unless given, the
+	 * connection is encrypted but the server's certificate is not verified: what `RDS.Connect`'s own `sslmode=no-verify`
+	 * means, and enough against an eavesdropper inside the VPC, not against an impersonated server. With `{ ca }` the
+	 * certificate is verified against that bundle (PEM text), and its name against the host: give it the RDS bundle
+	 * (`https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`, or the region's) to refuse any other server.
+	 */
+	readonly tls?: { readonly ca: string | ReadonlyArray<string> }
 }
 
 /** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
@@ -61,7 +69,7 @@ export type AwsPostgresError =
 	| Layer.Error<ReturnType<typeof storeLayerOf>>
 	| Effect.Error<Effect.Success<ReturnType<RDS.Connect["Service"]>>>
 
-const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect">, onAppended: Wake["Service"]["notify"]) => {
+const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect" | "tls">, onAppended: Wake["Service"]["notify"]) => {
 	const { registry, ...rest } = options
 	return Postgres.layer(registry, {
 		...rest,
@@ -92,6 +100,10 @@ const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect">, onAppended: 
  * }).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.SQS.QueueSinkHttp.pipe(Layer.provideMerge(AWS.SQS.SendMessageBatchHttp)))))
  * ```
  *
+ * TLS: when the binding asks for it, the connection is encrypted without verifying the server's certificate, unless
+ * `tls: { ca }` names the bundle to verify it against (the RDS one). The client is built from the `ConnectionInfo`'s
+ * host, port, database, username and password.
+ *
  * The store is built with `live: false` and `migrate: false`: no LISTEN, no frontier poll, no DDL, no backfill;
  * `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its build fails with
  * `EventStoreSchemaPendingError` until the deploy step has applied the schema. Each append's signal goes to the
@@ -105,19 +117,32 @@ export const postgres = <Reg extends SealedEventRegistry>(
 	never,
 	RDS.Connect
 > => {
-	const { connect: connectOptions, ...storeOptions } = options
+	const { connect: connectOptions, tls, ...storeOptions } = options
 	return Effect.map(RDS.Connect(cluster, connectOptions ?? {}), (connect) =>
 		Layer.unwrap(
 			Effect.gen(function* () {
 				const wake = yield* Wake
 				// Once per execution: by IAM token, a new token each time.
 				const info = yield* connect
-				const client = PgClient.layer({ url: info.url, ssl: info.ssl })
+				const client = PgClient.layer(clientConfig(info, tls))
 				return storeLayerOf(storeOptions, wake.notify).pipe(Layer.provide(client))
 			})
 		)
 	)
 }
+
+/**
+ * The client's settings from the binding's `ConnectionInfo`, by its parts: its `url` carries `sslmode=no-verify`,
+ * which `@effect/sql-pg` does not read.
+ */
+const clientConfig = (info: RDS.ConnectionInfo, tls: AwsPostgresOptions["tls"]): PgClient.PgClientConfig => ({
+	host: info.host,
+	port: info.port,
+	...(info.database !== undefined ? { database: info.database } : {}),
+	...(info.username !== undefined ? { username: info.username } : {}),
+	...(info.password !== undefined ? { password: Redacted.make(info.password) } : {}),
+	ssl: !info.ssl ? false : tls === undefined ? { rejectUnauthorized: false } : { ca: [tls.ca].flat() },
+})
 
 // --- wake ---
 

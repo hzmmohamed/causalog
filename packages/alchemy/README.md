@@ -112,7 +112,11 @@ in the function's construction phase: it binds the cluster (an Aurora cluster, a
 secret unless `connect` says `{ auth: "iam", username }`) and returns the store's Layer; provide that Layer to each
 handler. Each execution resolves the login once (an IAM token is minted per execution), opens its pool with it and
 closes it at the end. The store runs with `live: false` and `migrate: false`, and the options offer neither: no
-LISTEN, no poll, no DDL; the schema is the deploy step's. Each append's signal goes to the `Wake` it is provided.
+LISTEN, no poll, no DDL; the schema is the deploy step's. Each append's signal goes to the `Wake` it is provided. Its
+TLS is encrypted but does not verify the server's certificate (what `RDS.Connect`'s `sslmode=no-verify` means) unless
+`tls: { ca }` gives the bundle to verify it against, the RDS one
+(`https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`). The client is built from the binding's
+`ConnectionInfo` parts, not its url.
 
 `wake(model, { interactiveTags, debounce? })`: the `Wake` over the model's queues, `Wake.fromSinks` with an
 `SQS.QueueSink` on each. A signal with an `interactiveTags` tag goes to the INTERACTIVE queue at once; every other

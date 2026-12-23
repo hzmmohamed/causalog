@@ -170,7 +170,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR166 | not started | | |
 | PR168 | not started | | |
 | PR169 | not started | | |
-| PR170 | not started | | |
+| PR170 | PR open | [#516](https://github.com/hzmmohamed/causalog/pull/516) (criteria [#514](https://github.com/hzmmohamed/causalog/pull/514)) | factory |
 | PR171 | not started | | |
 | PR172 | not started | | |
 | PR173 | not started | | |

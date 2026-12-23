@@ -33,7 +33,8 @@ export default class Writer extends AWS.Lambda.Function<Writer>()(
 	Effect.gen(function* () {
 		const { network, writer, events } = yield* Database
 		// Construction: bind the cluster (its secret, the VPC attachment) and keep the store's Layer; the store
-		// itself, and its pool, are built per execution.
+		// itself, and its pool, are built per execution. Its TLS is encrypted but unverified unless `tls: { ca }`
+		// gives the RDS CA bundle to verify the cluster's certificate against.
 		const store = yield* CausalogAws.postgres(events.cluster, {
 			registry: shipping,
 			tableName,
@@ -53,7 +54,12 @@ export default class Writer extends AWS.Lambda.Function<Writer>()(
 			fetch: record.pipe(
 				Effect.provide(store),
 				Effect.provideContext(wake),
-				Effect.catch((error) => HttpServerResponse.json({ error: String(error) }, { status: 500 }))
+				// The URL is public: the cause goes to the function's log, not to the caller.
+				Effect.catch((error) =>
+					Effect.logError("the writer could not record", error).pipe(
+						Effect.andThen(HttpServerResponse.json({ error: "not recorded" }, { status: 500 }))
+					)
+				)
 			),
 		}
 	}).pipe(

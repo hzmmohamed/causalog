@@ -11,28 +11,57 @@ cluster's address and login secret, the queues) and grants the function exactly 
 | `src/Shipping.ts` | the model: a package registered, then scanned; a scan is INTERACTIVE |
 | `src/Database.ts` | the VPC, the security groups and the Aurora cluster, yielded by the stack and the writer alike |
 | `src/Writer.ts` | the function: `CausalogAws.postgres` per execution, `CausalogAws.wake` once per instance |
-| `src/schema.ts` | the store's schema, applied by hand until the stack applies it inside the VPC (todo L07) |
+| `src/schema.ts` | the store's schema, applied by hand until the stack applies it inside the VPC (todo L07), with the cluster's secret and, to verify TLS, the RDS CA bundle |
 
 The drain that consumes the queues is todo L06. The package's tests prove the Layers with stand-in bindings over a
 local Postgres (`packages/alchemy/src/test/Aws*.test.ts`); a run in an AWS account is the check below.
 
+## The store's TLS
+
+The writer's store connects to Aurora over TLS. By default the connection is encrypted but the cluster's certificate
+is not verified, which is what `RDS.Connect`'s own `sslmode=no-verify` means: it keeps out an eavesdropper inside the
+VPC, not an impersonated server. To verify the certificate, give `CausalogAws.postgres` the RDS CA bundle:
+
+```text
+CausalogAws.postgres(events.cluster, { registry, tableName, connect, tls: { ca: rdsBundlePem } })
+```
+
+The bundle is `https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem` (or the region's). `src/schema.ts`
+takes the same choice: no bundle, no verification; a bundle file as its third argument, verified.
+
 ## Running it in an AWS account
+
+**Before you deploy:** the stack is billed while it is up (one NAT gateway and the Aurora cluster), and the writer's
+function URL is public: anyone with it can append until you destroy the stack.
 
 With the account's credentials in the shell (`aws sts get-caller-identity` answers), from this directory:
 
 ```sh
-pnpm exec alchemy deploy --stage <stage>     # outputs url, cluster, interactive, near
+pnpm exec alchemy deploy --stage <stage>
 ```
 
-Apply the store's schema once, from a host in the VPC (AWS CloudShell, "Create VPC environment", on one of the
-network's private subnets with the writer's security group), with the login from the cluster's secret
-(`aws secretsmanager get-secret-value`):
+The deploy prints the stack's outputs. Set them in the shell (bash):
 
 ```sh
-node src/schema.ts 'postgres://<user>:<password>@<cluster>:5432/shipping?sslmode=require'
+URL=<url>; CLUSTER=<cluster>; SECRET=<secret>; NEAR=<near>; INTERACTIVE=<interactive>
 ```
 
-Then append through the function, and read the queues:
+Apply the store's schema once, from a host in the VPC: AWS CloudShell, "Create VPC environment", on one of the
+network's private subnets with the writer's security group. CloudShell needs Node 22.18 or later (check
+`node --version`; otherwise install one, with `nvm` for instance) and the repository built:
+
+```sh
+git clone https://github.com/hzmmohamed/causalog && cd causalog
+corepack enable && pnpm install && pnpm build
+cd examples/aws
+aws secretsmanager get-secret-value --secret-id "$SECRET" --query SecretString --output text > secret.json
+curl -sO https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+node src/schema.ts "$CLUSTER" secret.json global-bundle.pem    # verified; leave the bundle out to skip verification
+rm secret.json
+```
+
+The login is read from the secret's JSON, so its password needs no encoding. Then, from any shell with the outputs
+set, append through the function and read the queues:
 
 ```sh
 curl -X POST "$URL?ref=PKG-1"                               # a registration: NEAR

@@ -28,6 +28,7 @@ export default Alchemy.Stack(
 		return {
 			url: writer.functionUrl,
 			cluster: events.cluster.endpoint,
+			secret: events.secret.secretArn,
 			interactive: queues.INTERACTIVE.queueUrl,
 			near: queues.NEAR.queueUrl,
 		}
