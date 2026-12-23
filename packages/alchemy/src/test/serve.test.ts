@@ -9,7 +9,7 @@ import { Context, Effect, Layer, Schema as S } from "effect"
 import { McpClient, McpProtocol, McpSchema } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import * as HttpEffect from "effect/http/HttpEffect"
-import { Actor, Model, Registry } from "causalog"
+import { Actor, Model, Registry, StorageBusy, StorageRejected, StorageUnreachable } from "causalog"
 import { Memory } from "causalog/memory"
 import { Api } from "@causalog/api"
 
@@ -232,19 +232,33 @@ describe("serve: the store's Layer", () => {
 			expect((yield* Effect.promise(titles)).status).toBe(200)
 			expect(builds).toBe(2)
 
-			const broken = yield* serve(CompanyApi, {
-				store: Layer.effectDiscard(Effect.fail("no database")) as unknown as typeof counted,
-			})
-			const response = yield* Effect.promise(() =>
-				HttpEffect.toWebHandler(broken.fetch as never)(
-					new Request("http://company.test/queries/Packages", { method: "POST", body: "{}" })
+			/** A request to a host whose store fails to build with `failure`: the response. */
+			const answerWhenBroken = (failure: unknown) =>
+				Effect.flatMap(
+					serve(CompanyApi, {
+						store: Layer.effectDiscard(Effect.fail(failure)) as unknown as typeof counted,
+					}),
+					(broken) =>
+						Effect.promise(() =>
+							HttpEffect.toWebHandler(broken.fetch as never)(
+								new Request("http://company.test/queries/Packages", { method: "POST", body: "{}" })
+							)
+						)
 				)
+			const unreachable = yield* answerWhenBroken(
+				new StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" })
 			)
-			expect(response.status).toBe(503)
-			expect(yield* Effect.promise(() => response.json())).toEqual({
+			expect(unreachable.status).toBe(503)
+			expect(yield* Effect.promise(() => unreachable.json())).toEqual({
 				_tag: "StorageUnreachable",
 				message: "The store is unreachable.",
 			})
+			const busy = yield* answerWhenBroken(new StorageBusy({ message: "deadlock detected" }))
+			expect(busy.status).toBe(503)
+			expect(yield* Effect.promise(() => busy.json())).toEqual({ _tag: "StorageBusy", message: "The store is busy." })
+			const rejected = yield* answerWhenBroken(new StorageRejected({ message: 'relation "events" does not exist' }))
+			expect(rejected.status).toBe(500)
+			expect(yield* Effect.promise(() => rejected.text())).not.toContain("relation")
 		})
 	)
 })

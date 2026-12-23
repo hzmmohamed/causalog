@@ -42,7 +42,7 @@ describe("isTransientError", () => {
 			}),
 		})
 		expect(isTransientError(wrapped)).toBe(true)
-		expect(isTransientError({ _tag: "StorageBusy", cause: wrapped })).toBe(true)
+		expect(isTransientError({ _tag: "SomeWrapper", cause: wrapped })).toBe(true)
 		expect(isTransientError(new AggregateError([new Error("x"), pgError("ECONNREFUSED")]))).toBe(
 			true
 		)
@@ -160,7 +160,7 @@ describe("#228: connection errors", () => {
 	it("#228: a connection retired after an unconfirmed cancellation is transient", () => {
 		const error = retired()
 		expect(isTransientError(error)).toBe(true)
-		expect(isTransientError({ _tag: "StorageBusy", cause: error })).toBe(true)
+		expect(isTransientError({ _tag: "SomeWrapper", cause: error })).toBe(true)
 		expect(isTransientError(new Error("append failed", { cause: error }))).toBe(true)
 		expect(transientCode(Cause.fail(error))).toEqual(Option.some("ConnectionError"))
 	})
