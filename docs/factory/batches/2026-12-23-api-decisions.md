@@ -1,7 +1,7 @@
 # API decisions: the five naming questions (RG-1, X-4, CM-3, AP-1, CM-5)
 
-**Status:** four of five approved by the owner on 2026-12-23 (#487), with the recommended answers. X-4 is redrafted
-for approval (§2) · **Base:** `main` at
+**Status:** approved by the owner on 2026-12-23 (#487): all five, with the recommended answers (X-4 as redrafted,
+option A), and the one-time exception to DR-21 · **Base:** `main` at
 `d1ec91a2` (2026-12-23, after #485) · **Issues:** #359 RG-1, #360 X-4, #361 CM-3, #362 AP-1, #363 CM-5 · **Source:**
 the [public-API critique](../../evaluation/2026-12-15-public-api-critique.md) §4 and §5 and its module files ·
 **Carried out by:** API clean-up groups G3 #366, G4 #367 and G6 #369 (G8 #371 is touched, not changed)
@@ -43,9 +43,11 @@ entry in the PR that starts its group.
   happens"). G3.
 - **AP-1 (#362): approved as recommended.** One `Api` namespace. G4.
 - **CM-5 (#363): approved as recommended.** Remove the requirement builder, as G6's first PR, ahead of G3.
-- **X-4 (#360): not approved.** The first draft (strip the suffix, keep `…Failed`) is replaced by the proposal in
-  §2, which follows the owner's points: no bare nouns, no `…Failed` as a stand-in suffix, specific errors where the
-  code can tell them apart, and errors named the way events are.
+- **X-4 (#360): approved as redrafted, option A.** The first draft (strip the suffix, keep `…Failed`) was not
+  approved, and was replaced by the proposal in §2. The owner took that proposal's option A: errors named like events
+  everywhere (rules 1–5), with the 19 `…Error` tags renamed, split, merged or dissolved as §2 tables them. G3.
+- **DR-21 exception: approved.** Protocol 10 only, with no shim for version 9, before the first publish. It is recorded
+  as a dated amendment to DR-21 in `docs/decisions/README.md`, in this PR.
 
 ## 1. RG-1 (#359): `backlinks` or `parents` on the read side
 
@@ -95,7 +97,7 @@ it grows a little. Story's `parents` field (#485, newer than G4) and the company
 (`examples/company/src/live/*.ts`), come along. G4's PR should add a guard test: no `"parents.` selector in
 `docs-site/` or `examples/`.
 
-## 2. X-4 (#360): how an error is named (revised 2026-12-23)
+## 2. X-4 (#360): how an error is named (revised and approved, option A, 2026-12-23)
 
 The first draft (strip the suffix, keep `…Failed`) was **not approved**. The owner's points:
 - Dropping `Error` leaves bare nouns (`PersistedStorage`, `JsonLogic`) that cannot be error names.
@@ -466,7 +468,7 @@ rewriting 29 calls that are then deleted. So CM-5 may go as G6's first PR, ahead
 - **RG-1 and AP-1** do not interact. Both land in G4, and RG-1 should go first in G4's PRs because it touches the
   core's folds, which AP-1 does not.
 
-## The questions, as the PR asked them (1 and 3–5 approved on 2026-12-23; 2 open)
+## The questions, as the PR asked them (all approved on 2026-12-23)
 
 1. **RG-1 (#359):** `backlinks` on the read side (`event.backlinks.x`, `"backlinks.x"`), with `parents` kept on the
    encoded node and the wire, and "parent" for the event? **Recommended:** yes (A). G4.
