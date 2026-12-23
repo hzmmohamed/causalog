@@ -4,6 +4,8 @@
  *
  *     causalog describe                                   the commands and queries, from /openapi.json
  *     causalog run <Command> --input '<json>'             POST /commands/<Command>
+ *     causalog run <Command> --<field> <value> …          the same, a flag per input field, named as the field is
+ *                                                         written (from /openapi.json)
  *     causalog query <Query> --params '<json>'            POST /queries/<Query>
  *     causalog watch <Query> --params '<json>'            GET /queries/<Query>/watch: one JSON answer per line
  *     causalog inspect <module> <Query>                   the query's sources as a GQL pattern (`Query.describe`)
@@ -234,7 +236,7 @@ const resolveRef = (document: Json, schema: Json | undefined): Json | undefined 
 
 /** An operation's input fields, from its request body's schema: `title, member?`. */
 const fieldsOf = (document: Json, operation: Json): string => {
-	const schema = resolveRef(document, operation["requestBody"]?.content?.["application/json"]?.schema)
+	const schema = inputSchemaOf(document, operation)
 	const properties = schema?.["properties"]
 	if (typeof properties !== "object" || properties === null) return ""
 	const required = new Set<string>(Array.isArray(schema?.["required"]) ? schema["required"] : [])
@@ -242,6 +244,60 @@ const fieldsOf = (document: Json, operation: Json): string => {
 		.map((name) => (required.has(name) ? name : `${name}?`))
 		.join(", ")
 }
+
+/** An operation's request body schema, its `$ref` followed. */
+const inputSchemaOf = (document: Json, operation: Json): Json | undefined =>
+	resolveRef(document, operation["requestBody"]?.content?.["application/json"]?.schema)
+
+/**
+ * A field flag's value as its schema types it: a number, an integer or a boolean is parsed from its text, an
+ * object or an array from JSON; anything else (a string, an id) is sent as written.
+ */
+const fieldValue = (name: string, text: string, schema: Json | undefined): Effect.Effect<unknown, Failure> => {
+	const type = schema?.["type"]
+	if (type === "number" || type === "integer") {
+		const value = Number(text)
+		return text.trim() !== "" && Number.isFinite(value) ? Effect.succeed(value) : fail(`--${name} is not a number: ${text}`)
+	}
+	if (type === "boolean") {
+		return text === "true" || text === "false" ? Effect.succeed(text === "true") : fail(`--${name} is not true or false: ${text}`)
+	}
+	if (type === "object" || type === "array") {
+		return Effect.try({
+			try: () => JSON.parse(text) as unknown,
+			catch: () => new Failure({ message: `--${name} is not JSON: ${text}`, exitCode: 1 }),
+		})
+	}
+	return Effect.succeed(text)
+}
+
+/**
+ * The input of `run <name> --<field> <value> …`: each flag a field of the command's request body, from the Api's
+ * OpenAPI document. A flag that names no field fails, naming the command's fields.
+ */
+const inputFromFields = (connection: Connection, name: string, fields: ReadonlyArray<readonly [string, string]>) =>
+	Effect.gen(function* () {
+		const response = yield* connection.request("/openapi.json", { headers: { accept: "application/json" } })
+		const document = yield* bodyOf(response)
+		if (!response.ok || typeof document !== "object" || document === null) {
+			return yield* Effect.fail(answeredError(response.status, document))
+		}
+		const operation = ((document as Json)["paths"]?.[`/commands/${name}`] as Json | undefined)?.["post"] as Json | undefined
+		if (operation === undefined) return yield* fail(`The Api has no command ${name}: \`causalog describe\` lists its commands.`)
+		const properties = (inputSchemaOf(document as Json, operation)?.["properties"] ?? {}) as Json
+		const known = Object.keys(properties)
+		const input: Record<string, unknown> = {}
+		for (const [field, text] of fields) {
+			if (!Object.hasOwn(properties, field)) {
+				return yield* fail(
+					`${name} has no input field ${field}; its fields: ${known.length === 0 ? "none" : known.map((known) => `--${known}`).join(", ")}.`
+				)
+			}
+			if (Object.hasOwn(input, field)) return yield* fail(`--${field} is given twice.`)
+			input[field] = yield* fieldValue(field, text, resolveRef(document as Json, properties[field] as Json))
+		}
+		return input
+	})
 
 /** The commands and queries of an OpenAPI document of an `Api` (`Http.openApi`): name, input fields, description. */
 const describeDocument = (document: Json): string => {
@@ -259,7 +315,7 @@ const describeDocument = (document: Json): string => {
 	const title = (document["info"] as Json | undefined)?.["title"] as string | undefined
 	return [
 		...(title === undefined ? [] : [title, ""]),
-		"Commands (causalog run <Command> --input '<json>')",
+		"Commands (causalog run <Command> --<field> <value> …, or --input '<json>')",
 		...(sections.commands.length === 0 ? ["  (none)"] : sections.commands),
 		"",
 		"Queries (causalog query|watch <Query> --params '<json>')",
@@ -587,8 +643,8 @@ const inspectVerify = ({ model, verify }: ModelModule) =>
 
 // --- The commands ---
 
-/** The command tree of the tool, its handlers reaching out through `options`. */
-const command = (options: MainOptions = {}) => {
+/** The command tree of the tool, its handlers reaching out through `options`; `fields`, `run`'s field flags. */
+const command = (options: MainOptions = {}, fields: ReadonlyArray<readonly [string, string]> = []) => {
 	const describe = Command.make("describe", target, (flags) =>
 		Effect.gen(function* () {
 			const connection = yield* connect(options, flags)
@@ -607,17 +663,27 @@ const command = (options: MainOptions = {}) => {
 			...target,
 			name: Argument.String("command").pipe(Argument.withDescription("The command's name.")),
 			input: Flag.String("input").pipe(
-				Flag.withDescription("The command's input, as JSON (default {})."),
+				Flag.withDescription("The command's input, as JSON (default {}); or a flag per input field, --<field> <value>."),
 				Flag.optional
 			),
 		},
 		(flags) =>
 			Effect.gen(function* () {
-				const input = yield* parseJson("input", flags.input)
+				if (fields.length > 0 && Option.isSome(flags.input)) {
+					return yield* fail(
+						`Give the input as --input or as field flags (${fields.map(([field]) => `--${field}`).join(", ")}), not both.`
+					)
+				}
 				const connection = yield* connect(options, flags)
+				const input =
+					fields.length > 0 ? yield* inputFromFields(connection, flags.name, fields) : yield* parseJson("input", flags.input)
 				yield* post(connection, `/commands/${encodeURIComponent(flags.name)}`, input)
 			})
-	).pipe(Command.withDescription("Run a command: prints its ids, position and reply as JSON."))
+	).pipe(
+		Command.withDescription(
+			"Run a command: prints its ids, position and reply as JSON. Its input is --input '<json>', or a flag per input field (--title Dune), named as the field is written."
+		)
+	)
 
 	const params = Flag.String("params").pipe(
 		Flag.withDescription("The query's parameters, as JSON (default {})."),
@@ -687,6 +753,53 @@ const command = (options: MainOptions = {}) => {
 	)
 }
 
+/** The flags `run` takes itself, with a value: every other `--<name>` after `run` is an input field. */
+const runValueFlags = new Set(["url", "outputs", "token", "input"])
+
+/** The flags `run` takes itself, without a value (the built-ins). */
+const runSwitches = new Set(["help", "version"])
+
+/**
+ * `run`'s arguments split into the ones `effect/cli` parses and the field flags (`--title Dune`,
+ * `--title=Dune`), in the order given; a message when a field flag has no value. Other subcommands' arguments
+ * are left as they are.
+ */
+const splitFieldFlags = (
+	args: ReadonlyArray<string>
+): { readonly args: ReadonlyArray<string>; readonly fields: ReadonlyArray<readonly [string, string]> } | string => {
+	if (args[0] !== "run") return { args, fields: [] }
+	const kept: Array<string> = ["run"]
+	const fields: Array<readonly [string, string]> = []
+	for (let i = 1; i < args.length; i++) {
+		const arg = args[i]!
+		if (arg === "--") {
+			kept.push(...args.slice(i))
+			break
+		}
+		const flag = /^--([^=]+)(?:=([\s\S]*))?$/.exec(arg)
+		if (flag === null) {
+			kept.push(arg)
+			continue
+		}
+		const name = flag[1]!
+		const inline = flag[2]
+		if (runSwitches.has(name)) {
+			kept.push(arg)
+			continue
+		}
+		if (runValueFlags.has(name)) {
+			// Its value is the next argument unless written inline, whatever it starts with.
+			kept.push(arg)
+			if (inline === undefined && i + 1 < args.length) kept.push(args[++i]!)
+			continue
+		}
+		const value = inline ?? args[++i]
+		if (value === undefined) return `--${name} needs a value.`
+		fields.push([name, value])
+	}
+	return { args: kept, fields }
+}
+
 /**
  * Runs the tool on `args` (the arguments after the program's name) and
  * answers its exit code: 0, 2 for a refusal, 1 for any other error. Output
@@ -695,8 +808,10 @@ const command = (options: MainOptions = {}) => {
 export const main = (
 	args: ReadonlyArray<string>,
 	options: MainOptions = {}
-): Effect.Effect<0 | 1 | 2, never, Command.Environment> =>
-	Command.runWith(command(options), { version: VERSION })(args).pipe(
+): Effect.Effect<0 | 1 | 2, never, Command.Environment> => {
+	const split = splitFieldFlags(args)
+	if (typeof split === "string") return Effect.as(Console.error(split), 1 as const)
+	return Command.runWith(command(options, split.fields), { version: VERSION })(split.args).pipe(
 		// No `--wizard` (it reads the terminal's keys) and no `--log-level` (the tool logs nothing).
 		Effect.provideService(
 			CliConfig.CliConfig,
@@ -713,6 +828,7 @@ export const main = (
 			Effect.as(Console.error(`Unexpected error: ${defect instanceof Error ? defect.message : String(defect)}`), 1 as const)
 		)
 	)
+}
 
 declare const __CAUSALOG_API_VERSION__: string | undefined
 const VERSION = typeof __CAUSALOG_API_VERSION__ === "string" ? __CAUSALOG_API_VERSION__ : "0.0.0"

@@ -51,7 +51,7 @@ does not install. Deploying with Alchemy adds its own packages, named on [its pa
 | `@causalog/auth-oidc` | `Oidc`: JWTs from any OpenID Connect provider, verified against its key set, behind the `Authentication` port | [Identity](./identity) |
 | `@causalog/alchemy` | Deploying with Alchemy: a Cloudflare Worker over Neon | [Deploying](./deploying) |
 | `json-logic-effect` | The predicate language of `.where`, in memory and compiled to Postgres and SQLite (a dependency of `causalog`, installed with it) | [Queries](./queries) |
-| `create-causalog` | The project template: the guide's end state | [below](#start-from-the-template) |
+| `create-causalog` | The project templates: the guide's end state on Postgres, memory or SQLite, and an empty model | [below](#start-from-the-template) |
 
 Every package's exported API is listed in the [reference](/reference/), generated from the repository's API
 reports on every build.
@@ -71,11 +71,29 @@ npm test
 The folder must be new or empty, and the project is named after it. The template is generated from
 `examples/getting-started` when `create-causalog` is built, so it is always the code CI runs.
 
+The guide's end state serves on Postgres. `--template` names the store the project's server runs on instead, and
+`--empty` starts from a model with one event (after `npm create`, the creator's flags follow `--`):
+
+```sh
+npm create causalog@latest my-app -- --template sqlite
+```
+
+| Flag | The project | Deploying it |
+|---|---|---|
+| `--template postgres` (the default) | the guide's end state: `src/database.ts`, `src/migrate.ts` and `src/server.ts` over Postgres | `npm run migrate` gates the deploy and applies the schema, then `npm run serve` ([Deploying](./deploying)) |
+| `--template memory` | the same project, its server over the memory store: no `database.ts` or `migrate.ts`, no database packages | nothing to provision, and nothing kept when the process stops: a demo or a test server |
+| `--template sqlite` | the same project, its server over the SQLite store (`@causalog/sqlite`), in the file `DATABASE_FILE` names | one process on one machine; the server applies the schema to the file when it starts, with no migrate step ([Stores](./stores)) |
+| `--empty` | one domain with one event, the `Command.record` that records it, one query, the model, its `Api`, a server over the memory store and one test, each file with a `// Next:` comment | as `--template memory`; it runs on the memory store only |
+
+Every template tests on the memory store, needs no database to run `npm test`, and holds the same `AGENTS.md`. The
+three stores share every file but the server's, and every test.
+
 > **Before the packages are on npm**, `npm create causalog` has nothing to fetch. In a clone of the repository,
 > `node scripts/create-smoke.ts --keep` does what a user would: it packs every package, scaffolds the template
-> with `npm create` and `pnpm create` from the packed creator, installs the project with the causalog packages
-> taken from their tarballs, runs its tests and type-check, and prints the folder it kept (the project is its
-> `app-npm` folder).
+> with `npm create` and `pnpm create` from the packed creator, then scaffolds `--template memory`,
+> `--template sqlite` and `--empty`, installs each project with the causalog packages taken from their tarballs,
+> runs its tests and type-check, and prints the folder it kept (the default project is its `app-npm` folder, the
+> others `app-memory`, `app-sqlite` and `app-empty`).
 
 ## A first program
 

@@ -4,6 +4,34 @@ import { basename, join } from "node:path"
 /** The `name` the template's package.json carries until `create` replaces it. */
 export const namePlaceholder = "causalog-app"
 
+/** The stores a template serves on (`--template`); the first is the default, the guide's end state. */
+export const stores = ["postgres", "memory", "sqlite"] as const
+
+export type Store = (typeof stores)[number]
+
+/** Which template to write: the store the server runs on, and whether to start from the empty model. */
+export interface TemplateOptions {
+	/** The store `src/server.ts` serves on (default `postgres`, the guide's). */
+	readonly store?: Store
+	/** One domain, one event, one command, one query and one test, on the memory store, instead of the guide's library. */
+	readonly empty?: boolean
+}
+
+/** The template `options` name: a store, or `empty`. Throws on a store that is not one, and on `empty` with a store other than memory. */
+export const templateName = (options: TemplateOptions): Store | "empty" => {
+	const store = options.store ?? "postgres"
+	if (!stores.includes(store)) throw new Error(`no store ${String(store)}: the stores are ${stores.join(", ")}`)
+	if (options.empty === true) {
+		if (options.store !== undefined && options.store !== "memory")
+			throw new Error(`--empty runs on the memory store, not on ${store}: leave out --template, or start from --template ${store}`)
+		return "empty"
+	}
+	return store
+}
+
+/** The folder, beside the creator's `cli.js`, that holds a template: `template` for the default, `template-<name>` for the others. */
+export const templateDir = (name: Store | "empty"): string => (name === "postgres" ? "template" : `template-${name}`)
+
 /** Files stored under another name: npm leaves `.gitignore` out of a tarball. */
 const renamed: ReadonlyArray<readonly [string, string]> = [["gitignore", ".gitignore"]]
 

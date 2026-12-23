@@ -2,7 +2,7 @@
 	"name": "create-causalog",
 	"version": "0.1.0",
 	"type": "module",
-	"description": "npm create causalog: a new causalog project, the getting-started guide's end state (a domain, commands with a requirement, queries, a rule checked by Verify.model, an Api, and a Postgres server), with its tests.",
+	"description": "npm create causalog: a new causalog project, the getting-started guide's end state (a domain, commands with a requirement, queries, a rule checked by Verify.model, an Api, and a server on Postgres, memory or SQLite: --template), with its tests; or an empty model to start from (--empty).",
 	"keywords": [
 		"causalog",
 		"create",
