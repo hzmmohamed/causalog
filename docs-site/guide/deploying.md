@@ -110,6 +110,10 @@ file with the deploy (a release artefact, a bucket, the repository), not on the 
   description) is refused with a message naming it, before anything is written. Remove it to deploy as a first
   deploy.
 
+The SQLite template (`npm create causalog -- --template sqlite`) runs the same gate, with the same
+`DEPLOYED_MANIFEST`, in its `src/gate.ts`: its server checks the deploy when it starts, before the store opens the
+database file and applies the schema, and keeps the new manifest once the file is open.
+
 Then the store's table, its side tables and indexes are applied. Running it again applies nothing; a database whose
 layout is newer than the build is refused before anything is written.
 

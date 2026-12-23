@@ -56,9 +56,16 @@ causalog watch LoansOfMember --params '{"member":"bciq…"}'
 - `run` posts the command's input to `/commands/<Command>` and prints the answer as JSON. The input is a flag per
   input field, named as the field is written (`--book`, `--member`), or the whole input as JSON in `--input`
   (default `{}`), not both. The field flags are read from `GET /openapi.json`: a flag that names no field of the
-  command fails (exit 1) and lists its fields; a number or a boolean field is parsed from its text, an object or
-  an array field from JSON, any other field is sent as written. A field named `url`, `outputs`, `token` or `input`
-  is the tool's own flag: give that command's input as `--input`.
+  command fails (exit 1) and lists its fields. A field is sent as its schema types it: a number (`S.Number`,
+  `S.Int`, optional or not) or a boolean field is parsed from its text (`--count 3`, `--open true`), an object or an
+  array field is read as JSON (`--tags '["a","b"]'`), and any other field is sent as written; a value its type
+  cannot read fails (exit 1) before anything is sent. A field that is a union with a string (`S.Union([S.Boolean,
+  S.String])`) takes the text as written when it is not the other type. `null` sends null for a field the document
+  writes with a null branch: an `S.NullOr` field, and an `S.optional` one too, which the Api may then refuse; leave
+  an optional field out by leaving out its flag. Give a value that starts
+  with `--` inline, `--title=--draft`: a field flag followed by another flag fails, as one given twice does. A
+  field named `url`, `outputs`, `token`, `input`, `help` or `version` is the tool's own flag: give that command's
+  input as `--input`.
 - `query` posts `--params` (default `{}`) to `/queries/<Query>` and prints `{ value, frontier }`.
 - `watch` reads `GET /queries/<Query>/watch` (Server-Sent Events) and prints each answer as it changes, one JSON
   value per line, until the server closes the stream or you stop it: pipe it into `jq` or a script.

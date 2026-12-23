@@ -13,11 +13,15 @@
  *    the registry does not have them yet), and runs its `test` and `typecheck` scripts.
  * 4. Does the same for every other template: `--template memory`, `--template sqlite` and `--empty`, each
  *    scaffolded with `npm exec`. A template on a store other than Postgres must hold no Postgres-only file
- *    (`src/migrate.ts`), name no Postgres package and read no `DATABASE_URL` or `DEPLOYED_MANIFEST`.
+ *    (`src/migrate.ts`), name no Postgres package and read no `DATABASE_URL` (nor `DEPLOYED_MANIFEST`, but the
+ *    SQLite one, whose server gates the deploy). `--template memory` is given after a bare `--`, as
+ *    `pnpm dlx create-causalog app -- --template memory` passes it, through both `npm exec` and `pnpm dlx`.
+ * 5. For SQLite, the store keeps what it appends in its file across processes, and the server's deploy gate
+ *    refuses a registry the kept manifest is ahead of (a raised revision) before the store opens the file.
  *
  * The scratch install takes everything else from the registry (pnpm, `--prefer-offline`). Plain Node (>= 22.18).
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -128,7 +132,7 @@ const program = mode === "write"
 console.log(await Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Store)) as Effect.Effect<string>))
 `
 		);
-		const env = { ...process.env, DATABASE_FILE: join(dir, "smoke.db") };
+		const env = { ...process.env, DATABASE_FILE: join(dir, "smoke.db"), DEPLOYED_MANIFEST: join(dir, "smoke-manifest.json") };
 		// The store logs its schema steps on standard output when it opens the file: the answer is the last line.
 		const last = (out: string) => out.trimEnd().split("\n").at(-1) ?? "";
 		const id = last(run("node", ["smoke-store.ts", "write"], dir, env));
@@ -137,10 +141,75 @@ console.log(await Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Ef
 		console.log(`  the server's store kept ${id} in DATABASE_FILE across two processes`);
 	};
 
+	/**
+	 * The SQLite server's deploy gate: a first deploy (no manifest kept) opens the file and keeps the manifest, a second
+	 * passes against it, and a registry the kept manifest is ahead of (a raised revision) is refused with `GateFailed`
+	 * before the store opens the file, which is never created. With no `DEPLOYED_MANIFEST`, nothing opens either. The
+	 * manifest is kept in a folder that does not exist yet (`deploy/`, as the README's command has it), and only once
+	 * the store has opened the file: a file the store cannot open keeps no manifest.
+	 */
+	const gated = (dir: string) => {
+		writeFileSync(
+			join(dir, "smoke-gate.ts"),
+			`import { Cause, Effect, Exit, Layer } from "effect"
+import { Store } from "./src/server.ts"
+
+const exit = await Effect.runPromiseExit(Effect.scoped(Layer.build(Store)))
+if (Exit.isSuccess(exit)) console.log("store opened")
+else {
+	const error = Cause.squash(exit.cause)
+	console.error(error instanceof Error ? \`\${error.name}: \${error.message}\` : String(error))
+	process.exitCode = 1
+}
+`
+		);
+		const manifest = join(dir, "deploy", "manifest.json");
+		const open = (file: string, env: NodeJS.ProcessEnv = { DEPLOYED_MANIFEST: manifest }) => {
+			const { DEPLOYED_MANIFEST: _, ...rest } = process.env;
+			const exit = spawnSync("node", ["smoke-gate.ts"], { cwd: dir, env: { ...rest, ...env, DATABASE_FILE: join(dir, file) }, encoding: "utf8", timeout: childTimeout });
+			return { status: exit.status, stdout: exit.stdout, stderr: exit.stderr };
+		};
+		const first = open("gate.db");
+		if (first.status !== 0 || !first.stdout.includes("store opened")) throw new Error(`a first deploy did not open the store:\n${first.stderr}`);
+		const kept = JSON.parse(readFileSync(manifest, "utf8")) as { version: number; registry: { description: Record<string, { revision: number }> } };
+		if (kept.version !== 2 || kept.registry.description["BookAdded"] === undefined) throw new Error("a first deploy kept no version 2 manifest describing BookAdded");
+		const firstKept = readFileSync(manifest, "utf8");
+		const second = open("gate.db");
+		if (second.status !== 0) throw new Error(`a second deploy, against the kept manifest, was refused:\n${second.stderr}`);
+
+		kept.registry.description["BookAdded"]!.revision = 5;
+		const ahead = `${JSON.stringify(kept)}\n`;
+		writeFileSync(manifest, ahead);
+		const refused = open("gate-ahead.db");
+		if (refused.status === 0) throw new Error("a registry the kept manifest is ahead of was deployed");
+		if (!refused.stderr.includes("GateFailed") || !refused.stderr.includes("BookAdded")) throw new Error(`the raised revision was not refused by the gate:\n${refused.stderr}`);
+		if (existsSync(join(dir, "gate-ahead.db"))) throw new Error("the gate refused the deploy after the store opened the file: the schema was applied");
+		if (readFileSync(manifest, "utf8") !== ahead) throw new Error("a refused deploy replaced the kept manifest");
+
+		// A database file the store cannot open (its folder does not exist): the gate passes, the open fails, and no
+		// manifest is kept, a first one or a replacement.
+		const unopened = join(dir, "deploy-unopened", "manifest.json");
+		const failed = open(join("no-such-folder", "gate.db"), { DEPLOYED_MANIFEST: unopened });
+		if (failed.status === 0) throw new Error("the store opened a database file in a folder that does not exist");
+		if (existsSync(unopened)) throw new Error("a manifest was kept for a start whose store did not open the file");
+		// The first deploy's manifest kept again, so the gate passes and the open is what fails; written indented, so a
+		// manifest kept by this start, the same one written compact, would show.
+		writeFileSync(manifest, `${JSON.stringify(JSON.parse(firstKept), null, 2)}\n`);
+		const before = readFileSync(manifest, "utf8");
+		const failedAgain = open(join("no-such-folder", "gate.db"));
+		if (failedAgain.status === 0) throw new Error("the store opened a database file in a folder that does not exist");
+		if (readFileSync(manifest, "utf8") !== before) throw new Error("a start whose store did not open the file replaced the kept manifest");
+
+		const unset = open("gate-unset.db", {});
+		if (unset.status === 0 || !unset.stderr.includes("DEPLOYED_MANIFEST is not set")) throw new Error(`a deploy with no DEPLOYED_MANIFEST was not refused:\n${unset.stderr}`);
+		if (existsSync(join(dir, "gate-unset.db"))) throw new Error("a deploy with no DEPLOYED_MANIFEST opened the file");
+		console.log("  the server's gate kept the manifest, and refused a raised revision before the store opened the file");
+	};
+
 	// 4. The other templates: scaffold each, check it holds nothing of Postgres, install, test, type-check.
 	const postgresOnly = ["@causalog/postgres", "@effect/sql-pg", "\"pg\"", "DATABASE_URL", "DEPLOYED_MANIFEST"];
 	for (const [folder, flags] of [
-		["app-memory", ["--template", "memory"]],
+		["app-memory", ["--", "--template", "memory"]],
 		["app-sqlite", ["--template", "sqlite"]],
 		["app-empty", ["--empty"]],
 	] as const) {
@@ -151,14 +220,25 @@ console.log(await Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Ef
 			if (written.includes("src/migrate.ts")) throw new Error(`${folder} has src/migrate.ts, a Postgres-only file`);
 			for (const f of written.filter((f) => f === "package.json" || /^(src|test)\/.*\.ts$/.test(f))) {
 				const text = readFileSync(join(dir, f), "utf8");
-				const named = postgresOnly.filter((word) => text.includes(word));
+				// The SQLite server gates the deploy against the manifest kept at DEPLOYED_MANIFEST, as Postgres's migrate.ts does.
+				const named = postgresOnly.filter((word) => text.includes(word) && !(flags[1] === "sqlite" && word === "DEPLOYED_MANIFEST"));
 				if (named.length > 0) throw new Error(`${folder}/${f} names ${named.join(", ")}: it is not on Postgres`);
 			}
 			if (flags[1] === "sqlite" && !readFileSync(join(dir, "package.json"), "utf8").includes('"@causalog/sqlite"'))
 				throw new Error(`${folder} does not depend on @causalog/sqlite`);
 			console.log(`  ${written.length} files, none of them Postgres's`);
+			if (flags[0] === "--") {
+				// The bare `--` through pnpm dlx too: the same files.
+				const viaDlx = join(work, `${folder}-dlx`);
+				run("pnpm", [`--package=${creator}`, "dlx", "create-causalog", `${folder}-dlx`, ...flags], work);
+				if (JSON.stringify(files(viaDlx).sort()) !== JSON.stringify(written)) throw new Error(`pnpm dlx ${flags.join(" ")} wrote other files than npm exec`);
+				console.log(`  npm exec and pnpm dlx took ${flags.join(" ")}`);
+			}
 			installAndCheck(dir);
-			if (flags[1] === "sqlite") keptInTheFile(dir);
+			if (flags[1] === "sqlite") {
+				keptInTheFile(dir);
+				gated(dir);
+			}
 		});
 	}
 }

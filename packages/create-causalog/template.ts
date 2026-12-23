@@ -105,7 +105,14 @@ const variants: Record<Store | "empty", Variant> = {
 		add: { "@causalog/sqlite": "workspace:*", "@effect/sql-sqlite-node": "4.2.1" },
 		scripts: ["migrate"],
 	},
-	empty: { drop: [], remove: [...postgresPackages, "@causalog/atom"], add: {}, scripts: ["migrate"], own: true },
+	empty: {
+		drop: [],
+		// Its one test imports vitest alone.
+		remove: [...postgresPackages, "@causalog/atom", "@effect/vitest"],
+		add: {},
+		scripts: ["migrate"],
+		own: true,
+	},
 }
 
 /** The variant of `options`: a store, or `empty` (on the memory store). */
