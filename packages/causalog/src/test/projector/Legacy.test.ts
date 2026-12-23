@@ -93,7 +93,7 @@ const importerNames = (entry: string): Array<string> =>
 	Array.from(entry.matchAll(/^ {6}'?([^':\s]+)'?:/gm), (m) => m[1]!)
 
 describe("#201: the legacy projectors", () => {
-	it.fails("#201: the core holds no legacy projector", () => {
+	it("#201: the core holds no legacy projector", () => {
 		const sources = [...tracked(PACKAGE_SOURCES), ...tracked(EXAMPLE_SOURCES)]
 		const paths = new Set(sources.map((s) => s.path))
 
@@ -117,7 +117,7 @@ describe("#201: the legacy projectors", () => {
 		expect(sources.flatMap((s) => linesMatching(s, FREE_BUILDER))).toEqual([])
 	})
 
-	it.fails("#201: effect-wide-event is no dependency of the core (DR-31)", () => {
+	it("#201: effect-wide-event is no dependency of the core (DR-31)", () => {
 		const manifest = JSON.parse(read(`${CORE}package.json`).text) as Record<string, Record<string, string> | undefined>
 		const named = (name: string) => DEPENDENCY_FIELDS.filter((field) => manifest[field]?.[name] !== undefined)
 		const entry = coreImporter(read("pnpm-lock.yaml").text)

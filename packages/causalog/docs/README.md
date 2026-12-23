@@ -42,7 +42,7 @@ mutations are generated from command schemas on 2026-01-03. `concepts/DAG-ARCHIT
 
 **January to March 2026: chains, projectors, sync.** `EventChain`, then `DraftEventChain` (2026-02-04), make a
 multi-event append one typed value, and `store.append` accepts nothing else from 2026-02-09
-(`2026-02-09-eventstore-append-refactor`). `RelationalProjector` and `FreeRelationalProjector` write read models to
+(`2026-02-09-eventstore-append-refactor`). `RelationalProjector` and `FreeRelationalProjector` (deleted in 0.3, #201) write read models to
 Postgres with checkpoints; read-your-writes arrives as a wait on those checkpoints
 (`2026-02-08-read-your-writes-plugin-design`). A SQLite store and a first sync protocol give the phone an offline
 store (`2026-02-15-distributed-eventstore-implementation`), moved onto Effect RPC in March

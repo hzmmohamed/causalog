@@ -33,7 +33,6 @@ import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type * as Statement from "effect/sql/Statement"
 import type { Context, Scope } from "effect"
-import { WideEvent, withWideEvent } from "effect-wide-event"
 
 import { ownPositions, sequencePosition, sequenceRange, sequenceOf } from "../Position.js"
 import { or } from "../Filter.js"
@@ -43,7 +42,8 @@ import type { SealedEventRegistry } from "../EventRegistry.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { runWhileLeased } from "./Lease.js"
 import type { ProjectorLeaseLostError } from "./LeaseLost.js"
-import type { BuiltRelationalProjector, ProjectorLastError } from "../RelationalProjector.js"
+import type { EventNotFoundError } from "../StoreErrors.js"
+import type { Summary as UndecodableSummary } from "./Undecodable.js"
 import { isTransientError, retryTransient } from "../TransientError.js"
 import * as CatchUp from "./CatchUp.js"
 import type { CatchUpUnit } from "./CatchUp.js"
@@ -147,7 +147,7 @@ export interface RuntimeSpec {
 	 * scratch schema); it defaults to `schema`.
 	 */
 	readonly lint?: LintOptions
-	/** Wide-event fields of an event (e.g. its org), merged over a batch. */
+	/** Fields of an event (e.g. its org), merged over a batch onto its span and its log line. */
 	readonly wideEventContext?: (
 		event: AnyEvent
 	) => Effect.Effect<Record<string, unknown>, unknown, EventStoreReader>
@@ -252,10 +252,66 @@ export type SetupError =
 	| DdlParseError
 	| PersistedStorageError
 
+/** The last handler error of a projector. */
+export interface ProjectorLastError {
+	readonly message: string
+	readonly stack: string
+	readonly eventTag: string
+	readonly eventSeq: number
+	readonly occurredAt: string
+}
+
+/** A built projector: its metadata, its run, its steps, and what it reports while running. */
 export interface BuiltRuntimeProjector<
 	Id extends string = string,
-> extends BuiltRelationalProjector {
+> {
+	/** Unique identifier for this projector */
 	readonly id: Id
+	/** Human-readable name */
+	readonly name: string
+	/** Description of what this projector does */
+	readonly description: string
+	/** Event types this projector subscribes to */
+	readonly eventTags: readonly string[]
+
+	/** Execute the projector (subscribes to events and projects them) */
+	readonly execute: Effect.Effect<
+		void,
+		SqlError.SqlError | PersistedStorageError | EventNotFoundError | ProjectorLeaseLostError,
+		EventStoreReader | Sequenced | SqlClient.SqlClient
+	>
+
+	/** Metrics exported by this projector */
+	readonly metrics: {
+		/** Counter for total events processed */
+		readonly eventsProcessed: Metric.Counter<number>
+		/** Counter for events that failed to process */
+		readonly eventsFailed: Metric.Counter<number>
+	}
+
+	/** Get the last handler error, if any. Cleared on next successful handler. */
+	readonly getLastError: Effect.Effect<Option.Option<ProjectorLastError>>
+
+	/** The events this process skipped because the store could not decode them. */
+	readonly getUndecodable?: Effect.Effect<UndecodableSummary>
+
+	/** Get the current checkpoint (last processed sequence number) */
+	readonly getCheckpoint: Effect.Effect<number, SqlError.SqlError, SqlClient.SqlClient>
+
+	/** Get the current lag (difference between latest event and checkpoint) */
+	readonly getLag: Effect.Effect<
+		number,
+		SqlError.SqlError | PersistedStorageError | EventNotFoundError,
+		EventStoreReader | Sequenced | SqlClient.SqlClient
+	>
+
+	/**
+	 * Push-based stream of checkpoint updates: `null` until the projector has
+	 * started, then each checkpoint (a sliding queue of one, so a slow reader
+	 * sees the latest). It fails when the run dies.
+	 */
+	readonly checkpointStream: Stream.Stream<number | null, unknown>
+
 	readonly schema: string
 	readonly declarationItems: ReadonlyArray<DeclarationItem>
 	/** The spec it was built from (the harness rebinds its schema). */
@@ -269,10 +325,10 @@ export interface BuiltRuntimeProjector<
 	 * while another does: setup, then every event of its tags as it comes,
 	 * on the shared feed when the process has one, else on its own
 	 * subscription. It ends only by failing: a poison event, a broken
-	 * declaration, or the subscription's own error when it breaks. `execute`
-	 * is its name in the old builders' interface.
+	 * declaration, or the subscription's own error when it breaks. The same
+	 * effect as `execute`.
 	 */
-	readonly run: BuiltRelationalProjector["execute"]
+	readonly run: BuiltRuntimeProjector["execute"]
 	/**
 	 * One step (`catchUp.step`): a bounded transaction that brings the
 	 * checkpoint towards `to`, at most `maxEvents` events, under the
@@ -658,14 +714,14 @@ export const make = <const Id extends string = string>(
 				).pipe(Effect.catchTag("SqlError", (cause) => Effect.fail(new BatchFailed({ cause }))))
 
 			/**
-			 * The projector's wide-event fields over the batch (e.g. `org.id`), once
+			 * The projector's context fields over the batch (e.g. `org.id`), once
 			 * per event: a field with one value across the batch is set as it is, one
 			 * with several as the list of its distinct values. A failing lookup is
-			 * skipped, as before.
+			 * skipped.
 			 */
 			const batchContext = (events: ReadonlyArray<AnyEvent>) =>
 				Option.match(Option.fromNullishOr(spec.wideEventContext), {
-					onNone: () => Effect.void,
+					onNone: () => Effect.succeed<Record<string, unknown>>({}),
 					onSome: (context) =>
 						Effect.forEach(events, (e) => context(e).pipe(Effect.orElseSucceed(() => ({})))).pipe(
 							Effect.map((all) =>
@@ -687,7 +743,6 @@ export const make = <const Id extends string = string>(
 									)
 								)
 							),
-							Effect.flatMap((fields) => WideEvent.set(fields)),
 							Effect.provideService(EventStoreReader, store)
 						),
 				})
@@ -717,12 +772,7 @@ export const make = <const Id extends string = string>(
 						onSome: (failed) => Effect.fail(new BatchFailed({ cause: Cause.squash(failed.cause) })),
 					})
 					const last = Arr.lastNonEmpty(events)
-					yield* WideEvent.set({
-						"batch.events": events.length,
-						"batch.first_seq": sequenceOf(events[0]),
-						"batch.last_seq": sequenceOf(last),
-					})
-					yield* batchContext(events)
+					const context = yield* batchContext(events)
 					const results = yield* commit(combine(intents), sequenceOf(last))
 					yield* Ref.set(committedRef, sequenceOf(last))
 					yield* advanced(sequenceOf(last))
@@ -745,27 +795,28 @@ export const make = <const Id extends string = string>(
 						],
 						{ discard: true }
 					)
-					yield* WideEvent.set({
+					const fields = {
+						...context,
 						"batch.events": events.length,
+						"batch.first_seq": sequenceOf(events[0]),
+						"batch.last_seq": sequenceOf(last),
 						"batch.statements": results.length,
 						"batch.rows_touched": touched,
 						"batch.duration_ms": elapsed,
-					})
-					yield* Effect.logDebug(
-						`Projector ${projectorName}: batch of ${events.length} committed at ${sequenceOf(last)}`,
-						Object.fromEntries(
+					}
+					yield* Effect.annotateCurrentSpan(fields)
+					yield* Effect.logDebug(`Projector ${projectorName}: batch committed`, {
+						...fields,
+						"batch.tags": Object.fromEntries(
 							Arr.map(Object.entries(Arr.groupBy(events, (e) => e.tag)), ([tag, es]) => [
 								tag,
 								es.length,
 							])
-						)
-					)
+						),
+					})
 				}).pipe(
-					withWideEvent({
-						service: projectorName,
-						method: "batch",
-						level: "Debug",
-						envelope: { "projector.schema": schema },
+					Effect.withSpan("projector.batch", {
+						attributes: { "projector.id": projectorId, "projector.schema": schema },
 					})
 				)
 

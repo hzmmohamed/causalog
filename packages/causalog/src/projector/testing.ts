@@ -6,19 +6,14 @@
  * @module
  */
 import * as SqlClient from "effect/sql/SqlClient"
-import { sequenceOf } from "../Position.js"
 import { PgClient } from "@effect/sql-pg"
-import { Config, Duration, Effect, Fiber, Layer, Option, Random, Redacted, Schedule, Stream } from "effect"
+import { Config, Effect, Layer, Random, Redacted } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type { Context, Scope } from "effect"
 
 import type { SealedEventRegistry } from "../EventRegistry.js"
-import { or } from "../Filter.js"
-import { EventStoreReader } from "../EventStore.js"
 import { Memory } from "../memory.js"
-import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import type { BuiltRelationalProjector } from "../RelationalProjector.js"
 import type { SequencedPrunableServices } from "../StoreCapabilities.js"
 import { quoteIdent } from "./SqlText.js"
 import * as Runtime from "./Runtime.js"
@@ -256,101 +251,3 @@ export const withBuilt = <A, E, R>(
 		store,
 		body
 	)
-
-// ============================================================================
-// The old runtime, for old-vs-new conformance (P0.6, P0.10)
-// ============================================================================
-
-export interface OldHarness {
-	readonly schema: string
-	readonly projector: BuiltRelationalProjector
-	/**
-	 * Runs the old projector (its `execute`, lease and gap filler included)
-	 * until its checkpoint reaches the last stored event of its own tags, then
-	 * stops it. Returns the checkpoint.
-	 */
-	readonly run: Effect.Effect<number, unknown, SqlClient.SqlClient>
-	readonly rows: (
-		table: string,
-		options?: { readonly orderBy?: ReadonlyArray<string> }
-	) => Effect.Effect<ReadonlyArray<JsonRow>, SqlError.SqlError, SqlClient.SqlClient>
-}
-
-/**
- * Builds an old `RelationalProjector` in a scratch schema (`build` rebinds it:
- * `builder.withSchema(schema).build()`) over a given store, runs `body`, and
- * drops the schema afterwards. The old builder has no "run until caught up",
- * so `run` forks `execute` and stops it once the checkpoint reaches the last
- * stored event of the projector's own tags, within `timeout`: not the head,
- * which only the gap filler's frontier step reaches, a second at a time.
- */
-export const withOldProjector = <A, E, R>(
-	id: string,
-	build: (schema: string) => BuiltRelationalProjector,
-	store: Context.Context<StoreContext>,
-	body: (harness: OldHarness) => Effect.Effect<A, E, R>,
-	options: { readonly timeout?: Duration.Input } = {}
-): Effect.Effect<A, E | SqlError.SqlError, R | SqlClient.SqlClient> =>
-	withScratchSchema(`old_${id}`, (schema) => {
-		const projector = build(schema)
-		/** The last stored event of the projector's own tags (0 when none). */
-		const lastOwn = Effect.provide(
-			Effect.flatMap(EventStoreReader, (reader) =>
-				reader
-					.query(
-						or(
-							...Arr.map(projector.eventTags, (tag) =>
-								makeLineageEventFilter(reader.registry, tag, { lineage: {} })
-							)
-						)
-					)
-					.pipe(
-						Effect.flatMap((stream) =>
-							Stream.runFold(
-								stream,
-								() => 0,
-								(max, e) => Math.max(max, sequenceOf(e))
-							)
-						)
-					)
-			),
-			store
-		)
-		const caughtUp = (head: number) =>
-			Effect.gen(function* () {
-				const present = yield* Effect.flatMap(SqlClient.SqlClient, (sql) =>
-					sql<{ present: boolean }>`
-						SELECT to_regclass(format('%I.projection_checkpoints', ${schema}::text)) IS NOT NULL AS present
-					`.withoutTransform.pipe(Effect.map((rows) => rows[0]?.present === true))
-				)
-				const checkpoint = present ? yield* projector.getCheckpoint : 0
-				return checkpoint >= head ? Option.some(checkpoint) : Option.none<number>()
-			})
-		const run = Effect.scoped(
-			Effect.gen(function* () {
-				const target = yield* lastOwn
-				const fiber = yield* Effect.forkScoped(Effect.provide(projector.execute, store))
-				const reached = yield* caughtUp(target).pipe(
-					Effect.flatMap(
-						Option.match({
-							onNone: () => Effect.fail("behind" as const),
-							onSome: Effect.succeed,
-						})
-					),
-					Effect.retry({
-						while: (e) => e === "behind",
-						schedule: Schedule.spaced("50 millis"),
-					}),
-					Effect.timeout(options.timeout ?? "60 seconds")
-				)
-				yield* Fiber.interrupt(fiber)
-				return reached
-			})
-		)
-		return body({
-			schema,
-			projector,
-			run,
-			rows: (table, rowOptions) => rows(schema, table, rowOptions),
-		})
-	})

@@ -14,16 +14,13 @@
 import { sequenceOf } from "../../../../causalog/src/Position.js"
 import { Sequenced } from "../../../../causalog/src/StoreCapabilities.js"
 import { expect, it } from "@effect/vitest"
-import { SqlClient } from "effect/sql"
 import { DateTime, Effect, Exit, Option, Schema as S, Tracer } from "effect"
 import * as Arr from "effect/Array"
-import type { Scope } from "effect"
 
 import { describePg } from "../postgresFixtures.js"
 import { DraftEventChain } from "../../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../../causalog/src/EventStore.js"
-import { RelationalProjector } from "../../../../causalog/src/RelationalProjector.js"
 import { DdlText } from "../../../../causalog/src/projector/Ddl.js"
 import * as Declaration from "../../../../causalog/src/projector/Declaration.js"
 import { stamp, upsert } from "../../../../causalog/src/projector/Intent.js"
@@ -135,7 +132,7 @@ interface Traced {
 
 /**
  * The client spans `effect` opens, in order, each saying whether it runs
- * under a span named `within` (an old builder's handler, below).
+ * under a span named `within`.
  */
 const traced = <A, E, R>(effect: Effect.Effect<A, E, R>, within = "") =>
 	Effect.gen(function* () {
@@ -223,99 +220,6 @@ const catchUpStep = (id: string, count: number) =>
 	)
 
 // ============================================================================
-// The old builder
-// ============================================================================
-
-/** The span an old builder's handler runs in, so its statements' round trips are counted apart. */
-const HANDLER_SPAN = "test.handler_227"
-
-/** An old builder whose handler writes `lines` statements for each `Logged` event, one per line. */
-const buildOld = (id: string) => (schema: string) =>
-	RelationalProjector.for(registry)
-		.withId(id)
-		.withName(`Old ${id}`)
-		.withSchema(schema)
-		.events(["Logged"])
-		.setup((_sql, schemaSql) =>
-			Effect.asVoid(
-				schemaSql`CREATE TABLE IF NOT EXISTS log_lines_227 (
-					event_id TEXT NOT NULL,
-					line INTEGER NOT NULL,
-					PRIMARY KEY (event_id, line)
-				)`
-			)
-		)
-		.handle("Logged", (e, _sql, schemaSql) =>
-			Effect.forEach(
-				Arr.range(1, e.payload.lines),
-				(line) =>
-					schemaSql`INSERT INTO log_lines_227 (event_id, line) VALUES (${e.id}, ${line}) ON CONFLICT DO NOTHING`,
-				{ discard: true }
-			).pipe(Effect.withSpan(HANDLER_SPAN))
-		)
-		.build()
-
-const logged = (lines: number) =>
-	appendAll([
-		DraftEventChain.create(registry).add({
-			tag: "Logged",
-			payload: { n: lines, lines },
-			backlinks: {},
-			occurredAt: base,
-		}),
-	])
-
-/**
- * An old builder in `schema` applies one `Logged` event of `lines` lines (its
- * step): the round trips of the handler's statements, and the rows written.
- */
-const oldHandlerRoundTrips = (
-	built: ReturnType<ReturnType<typeof buildOld>>,
-	lines: number
-): Effect.Effect<{ readonly handler: number; readonly rows: number }, unknown, SqlClient.SqlClient | Scope.Scope> =>
-	Effect.gen(function* () {
-		const store = yield* ProjectorTesting.memoryStore(registry)
-		return yield* Effect.provide(
-			Effect.gen(function* () {
-				const sql = yield* SqlClient.SqlClient
-				yield* logged(lines)
-				yield* built.catchUp.setup
-				const head = yield* headOf
-				const { exit, spans } = yield* traced(built.catchUp.step({ to: head, maxEvents: 10 }), HANDLER_SPAN)
-				expect(Exit.isSuccess(exit), String(exit)).toBe(true)
-				const [count] = yield* sql.unsafe<{ n: number }>(
-					`SELECT count(*)::int AS n FROM "${built.catchUp.schema}".log_lines_227`
-				).withoutTransform
-				return { handler: Arr.filter(spans, (s) => s.within).length, rows: count?.n ?? 0 }
-			}),
-			store
-		)
-	})
-
-/** An old builder in a scratch schema of its own (not public). */
-const inScratch = (id: string, lines: number) =>
-	Effect.scoped(
-		ProjectorTesting.withScratchSchema(`old_${id}`, (schema) => oldHandlerRoundTrips(buildOld(id)(schema), lines))
-	)
-
-/**
- * An old builder in `public`: this test file's own database
- * (`fileDatabase.setup.ts`), so its tables meet no other file's. Its table is
- * dropped and its checkpoint row deleted afterwards.
- */
-const inPublic = (id: string, lines: number) =>
-	Effect.scoped(oldHandlerRoundTrips(buildOld(id)("public"), lines)).pipe(
-		Effect.ensuring(
-			Effect.flatMap(SqlClient.SqlClient, (sql) =>
-				Effect.all([
-					sql.unsafe(`DROP TABLE IF EXISTS public.log_lines_227`),
-					sql.unsafe(`DELETE FROM public.projection_checkpoints WHERE projection_id = '${id}'`),
-				])
-			).pipe(Effect.ignore)
-		)
-	)
-
-// ============================================================================
 // The criteria
 // ============================================================================
 
@@ -341,19 +245,6 @@ describePg("projector step: round trips (#227)", () => {
 				const fifty = yield* catchUpStep("c2_fifty", 50)
 				expect(fifty.length, `${names(twenty)}\n${names(fifty)}`).toBe(twenty.length)
 				expect(fifty.length, names(fifty)).toBeLessThan(50)
-			}).pipe(Effect.provide(ProjectorTesting.layer)),
-		30_000
-	)
-
-	it.effect(
-		"#227: an old builder's statement in its own schema is one round trip",
-		() =>
-			Effect.gen(function* () {
-				expect(yield* inScratch("c3_three", 3)).toEqual({ handler: 3, rows: 3 })
-				expect(yield* inScratch("c3_five", 5)).toEqual({ handler: 5, rows: 5 })
-				// In public the handler's client is the plain one: each statement was already one round trip.
-				expect(yield* inPublic("c3_public_three", 3)).toEqual({ handler: 3, rows: 3 })
-				expect(yield* inPublic("c3_public_five", 5)).toEqual({ handler: 5, rows: 5 })
 			}).pipe(Effect.provide(ProjectorTesting.layer)),
 		30_000
 	)

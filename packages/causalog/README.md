@@ -154,10 +154,6 @@ which tags negate.
 - **`json-logic-effect`** (the predicate engine `LineageEventFilter` and
   the SQL stores' compilers use) is a sibling package of this repository,
   published alongside the core.
-- **`effect-wide-event`'s licence should be reconfirmed** before a real
-  release — its npm listing shows no licence field, though its README states
-  MIT. Only the unpublished projector code depends on it; no published entry
-  point loads it.
 - **Peer dependency on `effect`** is `^4.2.1`, the tested floor; it
   widens only when CI tests a newer minor. Effect 4 is a recent major and
   its own API still moves.
