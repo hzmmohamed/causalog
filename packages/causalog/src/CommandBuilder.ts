@@ -396,8 +396,8 @@ const resolveRequirements = <EReg extends SealedEventRegistry>(
 	facts: FactReader<EReg>,
 	concurrency: number
 ): Effect.Effect<Array<ResolvedRequirement<EReg>>> =>
-	// Concurrently: a requirement whose filters resolve facts first
-	// (`.resolvedFilters`) shares a batching resolver's read with its siblings.
+	// Concurrently: a requirement that reads facts while it resolves shares a
+	// batching resolver's read with its siblings.
 	Effect.forEach(
 		Object.entries(requirements),
 		([key, bound]) => {
