@@ -490,7 +490,7 @@ describe("budget refusals and admission errors on the wire", () => {
 // #494: admission's refusals are named by the rule (SY-2)
 // ============================================================================
 
-/** The fleet's hub, whose application check refuses every `CourierAdded` for `reason`. */
+/** The fleet's hub, whose application check refuses every `ShiftStarted` for `reason`. */
 const refusingHub = (reason: string) =>
 	Layer.fresh(
 		hubServer({
@@ -501,7 +501,7 @@ const refusingHub = (reason: string) =>
 					ownShift: () => Effect.succeed(true),
 				},
 				standing: () => Effect.succeed(Admission.everything),
-				checks: [(event) => Effect.succeed(event.tag === "CourierAdded" ? Admission.refused(reason) : undefined)],
+				checks: [(event) => Effect.succeed(event.tag === "ShiftStarted" ? Admission.refused(reason) : undefined)],
 			}),
 			receive: Receive.everything,
 			backupSafe: BackupSafe.atHead,
@@ -511,10 +511,10 @@ const refusingHub = (reason: string) =>
 describe("#494: admission's refusals", () => {
 	it.effect.fails("#494: a hub's check refuses a chain as ChainRefused, and a hub with no caller as Unauthenticated", () =>
 		Effect.gen(function* () {
+			const fleet = yield* seedFleet
 			const now = yield* DateTime.now
-			const courier = (name: string) => (): Draft => ({ tag: "CourierAdded", payload: { name }, backlinks: {} })
 
-			const alone = chainOf("ana-phone", now, [courier("cy")])
+			const alone = chainOf("ana-phone", now, [shift(fleet.ana, "mon")])
 			const refused = yield* push(alone, "ana")
 			expect(refused.error).toMatchObject({
 				_tag: "ChainRefused",
@@ -523,19 +523,19 @@ describe("#494: admission's refusals", () => {
 			})
 			expect(isRetryable(refused.error!)).toBe(false)
 
-			// A CourierAdded and, in the same chain, an event that backlinks it.
-			const withShift = chainOf("ana-phone", DateTime.add(now, { seconds: 5 }), [
-				courier("dee"),
-				(ids) => ({ tag: "ShiftStarted", payload: { day: "mon" }, backlinks: { courier: ids[0]! } }),
+			// A ShiftStarted and, in the same chain, a LocationPinged that backlinks it.
+			const withPing = chainOf("ana-phone", DateTime.add(now, { seconds: 5 }), [
+				shift(fleet.ana, "tue"),
+				(ids) => ({ tag: "LocationPinged", payload: {}, backlinks: { shift: ids[0]! } }),
 			])
-			const followed = yield* push(withShift, "ana")
-			const answered = chainResult({ chain: withShift, result: followed.result })
-			expect(answered.verdicts.find((v) => v.eventId === withShift.events[1]!.id)?.verdict).toBe("refused")
-			expect(answered.error).toMatchObject({ _tag: "ChainRefused", eventId: withShift.events[0]!.id })
+			const followed = yield* push(withPing, "ana")
+			const answered = chainResult({ chain: withPing, result: followed.result })
+			expect(answered.verdicts.find((v) => v.eventId === withPing.events[1]!.id)?.verdict).toBe("refused")
+			expect(answered.error).toMatchObject({ _tag: "ChainRefused", eventId: withPing.events[0]!.id })
 
 			// No caller: every chain is refused as unauthenticated.
 			const outcomes = yield* (yield* SyncServer).processBatch({
-				chains: [chainOf("x", now, [courier("eve")]), chainOf("x", now, [courier("fay")])],
+				chains: [chainOf("x", now, [shift(fleet.ana, "wed")]), chainOf("x", now, [shift(fleet.bo, "wed")])],
 				origin: "x",
 			})
 			const failures = outcomes.map((o) => (Result.isFailure(o.result) ? o.result.failure : undefined))
