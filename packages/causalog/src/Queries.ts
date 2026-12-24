@@ -204,11 +204,17 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const key = Option.isSome(cache) && incremental !== undefined ? keyOf(query as unknown as AnyQuery, params) : Option.none()
 		if (Option.isNone(cache) || incremental === undefined || Option.isNone(key)) {
 			const sql = yield* Effect.serviceOption(ReducerSql)
-			const accelerator = query.accelerate as Accelerator<AnswerOf<Q>> | undefined
+			// A query's own accelerator, when the store's SQL can run it.
+			const accelerating = Option.flatMap(sql, ({ dialect, table, client }) =>
+				query.accelerate !== undefined && dialect !== undefined && table !== undefined && client !== undefined
+					? Option.some({ accelerator: query.accelerate as Accelerator<AnswerOf<Q>>, dialect, table, client })
+					: Option.none()
+			)
+			const own = Option.getOrUndefined(accelerating)
 			const planned =
-				Option.isSome(sql) && accelerator === undefined ? planOf(query as unknown as AnyQuery) : Option.none()
-			if (Option.isSome(sql) && (accelerator !== undefined || Option.isSome(planned))) {
-				yield* Effect.annotateCurrentSpan("query.engine", accelerator === undefined ? "sql" : "accelerator")
+				Option.isSome(sql) && own === undefined ? planOf(query as unknown as AnyQuery) : Option.none()
+			if (Option.isSome(sql) && (own !== undefined || Option.isSome(planned))) {
+				yield* Effect.annotateCurrentSpan("query.engine", own === undefined ? "sql" : "accelerator")
 				const sources = sourcesOf(store, query, params) as never
 				// The events the reference engine would read, counted in SQL at the same frontier (Q07-2).
 				if (bound !== undefined) {
@@ -216,9 +222,9 @@ export function run<Q extends Query<string, never, unknown, any>>(
 					const covered = counting.decode(yield* sql.value.answer(counting.statement, sources, { upTo: frontier }))
 					yield* withinBound(query, bound, covered as number)
 				}
-				if (accelerator !== undefined) {
-					const { dialect, table, client } = sql.value
-					const value = yield* accelerator
+				if (own !== undefined) {
+					const { dialect, table, client } = own
+					const value = yield* own.accelerator
 						.answer({ dialect, table, params, upTo: frontier })
 						.pipe(Effect.provideService(SqlClient.SqlClient, client), Effect.orDie)
 					return yield* checked("accelerator", value)
