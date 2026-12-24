@@ -291,15 +291,29 @@ export class ContentAddressMismatch extends Schema.TaggedError<ContentAddressMis
 	}
 }
 
-export class PathAgreementViolated extends Data.TaggedError("PathAgreementViolated")<{
-	readonly violations: ReadonlyArray<{
-		readonly eventTag: string
-		readonly pathA: string
-		readonly pathB: string
-		readonly resolvedA: string
-		readonly resolvedB: string
-	}>
-}> {
+/**
+ * An event breaks one of its tag's path agreements (`agree`): two backlink
+ * paths that must reach the same event reach different ones. `violations`
+ * names each: the event's tag, the two paths and the ids they resolved to.
+ * An append fails with it, and a hub refuses a submitted chain with it
+ * (`eventId` then names the event, `chainId` its chain). Final.
+ */
+export class PathAgreementViolated extends Schema.TaggedError<PathAgreementViolated>()(
+	"PathAgreementViolated",
+	{
+		violations: Schema.Array(
+			Schema.Struct({
+				eventTag: Schema.String,
+				pathA: Schema.String,
+				pathB: Schema.String,
+				resolvedA: Schema.String,
+				resolvedB: Schema.String,
+			})
+		),
+		chainId: Schema.optional(Schema.String),
+		eventId: Schema.optional(Schema.String),
+	}
+) {
 	get message() {
 		const details = this.violations
 			.map((v) => `${v.eventTag}: ${v.pathA} (${v.resolvedA}) ≠ ${v.pathB} (${v.resolvedB})`)
@@ -350,6 +364,24 @@ export class BacklinkMigrationError extends Schema.TaggedError<BacklinkMigration
 		return `Backlink "${this.key}" of ${this.tag} ${this.eventId} could not be migrated: ${this.detail}`
 	}
 }
+
+/**
+ * The credential is bad: missing, malformed, expired or unknown, or a hub
+ * that judges its callers was sent a chain with no caller. Act on it (sign in
+ * again); waiting does not help. Deliberately without detail: an
+ * unauthenticated caller is not told which.
+ */
+export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()("Unauthenticated", {}) {}
+
+/**
+ * The identity provider could not be reached (its key set, its session
+ * store): the credential was not judged. Wait and repeat; never answered as
+ * {@link Unauthenticated} ("a key-fetch failure is a 5xx, never a 401").
+ */
+export class AuthenticationUnavailable extends Schema.TaggedError<AuthenticationUnavailable>()(
+	"AuthenticationUnavailable",
+	{}
+) {}
 
 export type StoreError =
 	| MissingCausalParent

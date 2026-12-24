@@ -9,31 +9,27 @@ import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
 import { Actor } from "causalog"
 import { EventIdSchema } from "causalog/store/authoring"
 import {
-	BatchTooLargeError,
 	checkProtocolVersion,
 	encodedBatchBytes,
 	isRetryable,
 	ADMISSION_BUDGETS,
-	ADMISSION_PROTOCOL_VERSION,
-	ALIASES_PROTOCOL_VERSION,
-	BUDGETS_PROTOCOL_VERSION,
 	MINIMUM_PROTOCOL_VERSION,
 	parseProtocolHeader,
 	PROTOCOL_VERSION,
 	SYNC_PROTOCOL_HEADER,
 } from "../protocol/SyncProtocol.js"
-import { ProtocolTooNew } from "causalog/sync-ports"
+import { BatchTooLarge, ProtocolTooNew } from "causalog/sync-ports"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
 
-import type { ChainError, ChainResult } from "causalog/sync-ports"
+import type { ChainResult } from "causalog/sync-ports"
 import type { Caller, ChainOutcome } from "./SyncServer.js"
 import type { Position } from "causalog/store"
 
 /**
  * The largest SubmitBatch this server accepts, in bytes of its chains' JSON
- * encoding; a larger one fails whole with `BatchTooLargeError` before anything
+ * encoding; a larger one fails whole with `BatchTooLarge` before anything
  * is authorized or persisted: admission's byte budget (DR-22). Defaults to
  * `ADMISSION_BUDGETS.bytes` (8 MiB; devices send at most `SYNC_MAX_BATCH_BYTES`,
  * 4 MiB); the host may provide another.
@@ -64,15 +60,6 @@ export const SyncHubInstance = Context.Reference<string | undefined>("causalog/S
 
 
 /**
- * A refused event's reason: the error's tag, or the admission refusal an
- * `AuthorizationError` names (`metadata.refusal`, as `DeprecatedTagFromCurrentDevice`).
- */
-const refusalOf = (error: ChainError): string =>
-	error._tag === "AuthorizationError" && typeof error.metadata?.["refusal"] === "string"
-		? error.metadata["refusal"]
-		: error._tag
-
-/**
  * A chain's result (`docs/spec/sync-protocol.md` §5): judged, one verdict
  * per event (`admitted`, `quarantined` or `refused`), with the hub commit
  * token when an event was admitted and the first refusal's error when one
@@ -97,7 +84,7 @@ export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 			: chain.events.map((event) => ({
 					eventId: EventIdSchema.make(event.id),
 					verdict: "refused",
-					reason: refusalOf(error),
+					reason: error._tag,
 				})),
 		error,
 	}
@@ -163,21 +150,17 @@ const handlers = EventSyncRpcs.toLayer(
 								)
 							)
 					}
-					// Version 4 announces the alias-map version; an older version's answer is as it was.
-					const aliasVersion =
-						protocolVersion >= ALIASES_PROTOCOL_VERSION
-							? yield* syncServer.aliasVersion.pipe(Effect.orElseSucceed(() => 0))
-							: undefined
+					// The alias-map version (version 4) and the chain budgets devices split by (version 9, #350).
+					const aliasVersion = yield* syncServer.aliasVersion.pipe(Effect.orElseSucceed(() => 0))
 					const { hubInstance, backupSafe } = yield* watermark
 					return {
 						protocolVersion,
 						minimumVersion: MINIMUM_PROTOCOL_VERSION,
 						hubInstance,
 						serverTime: yield* DateTime.now,
-						...(aliasVersion === undefined ? {} : { aliasVersion }),
+						aliasVersion,
 						...(Option.isSome(backupSafe) ? { backupSafe: backupSafe.value } : {}),
-						// Version 9 announces the chain budgets devices split by (#350).
-						...(protocolVersion >= BUDGETS_PROTOCOL_VERSION ? { budgets: syncServer.chainBudgets } : {}),
+						budgets: syncServer.chainBudgets,
 					}
 				}),
 
@@ -203,11 +186,12 @@ const handlers = EventSyncRpcs.toLayer(
 						yield* Effect.logWarning(
 							`[sync] batch refused: ${bytes} bytes over ${maxBytes} (${request.chains.length} chains)`
 						)
-						return yield* new BatchTooLargeError({
+						return yield* new BatchTooLarge({
 							bytes,
-							maxBytes,
 							chains: request.chains.length,
-							...(version >= ADMISSION_PROTOCOL_VERSION ? { budget: "bytes" as const, limit: maxBytes, count: bytes } : {}),
+							budget: "bytes",
+							limit: maxBytes,
+							count: bytes,
 						})
 					}
 					// Admission's other budgets (DR-22), whole-submission, before any event is judged.
@@ -217,13 +201,12 @@ const handlers = EventSyncRpcs.toLayer(
 						yield* Effect.logWarning(
 							`[sync] batch refused: ${over.budget} ${over.count} over ${over.limit}${over.chainId === undefined ? "" : ` (chain ${over.chainId})`}`
 						)
-						return yield* new BatchTooLargeError({
+						return yield* new BatchTooLarge({
 							bytes,
-							maxBytes,
 							chains: request.chains.length,
-							...(version >= ADMISSION_PROTOCOL_VERSION
-								? { budget: over.budget, limit: over.limit, count: over.count }
-								: {}),
+							budget: over.budget,
+							limit: over.limit,
+							count: over.count,
 						})
 					}
 					const outcomes = yield* syncServer.processBatch(request, yield* currentCaller)

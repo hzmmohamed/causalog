@@ -9,8 +9,9 @@ import { Schema } from "effect"
 import { StorageBusy, StorageUnreachable } from "causalog"
 import { PositionFromAnotherInstance } from "causalog/store"
 import {
-	AuthorizationError,
+	BatchTooLarge,
 	EventNotFoundInRemoteError,
+	FetchFilterMissing,
 	FetchAliasesRequestSchema,
 	FetchAliasesResponseSchema,
 	FetchByFilterResponseSchema,
@@ -20,7 +21,6 @@ import {
 	ProtocolVersionErrorSchema,
 } from "causalog/sync-ports"
 import {
-	BatchTooLargeError,
 	FetchByFilterRequestSchema,
 	FetchEventRequestSchema,
 	IsProcessedRequestSchema,
@@ -66,7 +66,7 @@ export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("SubmitBatch", {
 		payload: SubmitBatchRequestSchema,
 		success: SubmitBatchResponseSchema,
-		error: Schema.Union([AuthorizationError, BatchTooLargeError]),
+		error: BatchTooLarge,
 	}),
 
 	Rpc.make("FetchEvent", {
@@ -78,7 +78,7 @@ export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("FetchByFilter", {
 		payload: FetchByFilterRequestSchema,
 		success: FetchByFilterResponseSchema,
-		error: Schema.Union([StorageUnreachable, StorageBusy, PositionFromAnotherInstance]),
+		error: Schema.Union([StorageUnreachable, StorageBusy, PositionFromAnotherInstance, FetchFilterMissing]),
 	}),
 
 	/** Version 4: the hub's history rewrites after the device's alias-map version (`docs/spec/sync-protocol.md` §15). */

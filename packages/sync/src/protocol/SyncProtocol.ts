@@ -16,7 +16,7 @@ import { Registry } from "causalog"
 import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/sync-ports"
 
 import type { SealedEventRegistry } from "causalog/store"
-import type { HandshakeRequest, SyncError } from "causalog/sync-ports"
+import type { AdmissionBudget, HandshakeRequest, SyncError } from "causalog/sync-ports"
 
 // ============================================================================
 // Protocol version (`docs/spec/sync-protocol.md`, DR-21)
@@ -48,8 +48,8 @@ export const WATERMARK_PROTOCOL_VERSION = 5
 export const AUTHORSHIP_PROTOCOL_VERSION = 6
 
 /**
- * The protocol version that added admission's checks and budgets: `ParentUnavailable` and `PathAgreementFailed` among the chain
- * errors, and `BatchTooLargeError` naming the budget a submission is over
+ * The protocol version that added admission's checks and budgets: `ParentUnavailable` and a broken path agreement among the
+ * chain errors, and the batch refusal naming the budget a submission is over
  * (`budget`, `limit`, `count`).
  */
 export const ADMISSION_PROTOCOL_VERSION = 7
@@ -132,30 +132,9 @@ export const handshakeRequest = (
 // Error Types
 // ============================================================================
 
-/** Admission's budgets (`docs/architecture/threat-model.md` §3, DR-22), by name. */
-export const AdmissionBudgetSchema = S.Literals(["bytes", "chainEvents", "chainDepth", "parkedEvents"])
-
-/** One of admission's budgets: bytes a request, events a chain, depth inside a chain, parked events. */
-export type AdmissionBudget = typeof AdmissionBudgetSchema.Type
-
-/**
- * The whole SubmitBatch was refused for its size, by one of admission's
- * budgets (DR-22): its chains' encoding is `bytes`, over the server's
- * `maxBytes`, or (version 7) it is over the budget `budget`, whose limit is
- * `limit`, with `count`. Nothing was persisted. A client splits the batch and
- * sends the halves; a batch of one chain is {@link ChainTooLargeError}.
- */
-export class BatchTooLargeError extends S.TaggedError<BatchTooLargeError>()("BatchTooLargeError", {
-	bytes: S.Number,
-	maxBytes: S.Number,
-	chains: S.Number,
-	/** Version 7: the budget the batch is over (absent: `bytes`). */
-	budget: S.optional(AdmissionBudgetSchema),
-	/** Version 7: that budget's limit. */
-	limit: S.optional(S.Number),
-	/** Version 7: what the batch counts against it (its largest chain, deepest event, or parked events). */
-	count: S.optional(S.Number),
-}) {}
+/** Admission's budgets, by name: declared with the batch refusal that names them (`causalog/sync-ports`). */
+export { AdmissionBudgetSchema } from "causalog/sync-ports"
+export type { AdmissionBudget } from "causalog/sync-ports"
 
 // ============================================================================
 // Batch size
@@ -164,7 +143,7 @@ export class BatchTooLargeError extends S.TaggedError<BatchTooLargeError>()("Bat
 /**
  * The largest SubmitBatch, in bytes of its chains' JSON encoding: 4 MiB, under
  * the 6 MB request limit common to serverless hosts, with room for the envelope. The server refuses
- * more with {@link BatchTooLargeError}; clients split their batches below it.
+ * more with {@link BatchTooLarge}; clients split their batches below it.
  */
 export const SYNC_MAX_BATCH_BYTES = 4 * 1024 * 1024
 
@@ -381,23 +360,33 @@ export const IsProcessedResponseSchema = S.Struct({
 
 /**
  * Whether the device should send a chain again after this error: the hub's
- * own transient failure, or a dependency still in flight.
+ * storage out of reach or busy, a dependency still in flight, or a chain the
+ * device could not send. Every other error is final.
  */
 export const isRetryable = (error: SyncError): boolean => {
 	switch (error._tag) {
-		case "SyncPersistenceError":
-			return error.retryable
-		case "PendingDependencyError":
+		case "StorageUnreachable":
+		case "StorageBusy":
+		case "DependencyPending":
+		case "HubUnreachable":
 			return true
-		case "ChainValidationError":
-		case "BacklinkTagMismatchError":
-		case "AuthorizationError":
+		case "ChainRefused":
+		case "ChainMalformed":
+		case "DependencyRefused":
+		case "DeprecatedEventSubmitted":
+		case "Unauthenticated":
 		case "AuthorMismatch":
 		case "AuthoringClassRefused":
 		case "ParentUnavailable":
-		case "PathAgreementFailed":
+		case "PathAgreementViolated":
+		case "BacklinkTagMismatchError":
+		case "PayloadNotCanonical":
+		case "ContentAddressMismatch":
+		case "MissingCausalParent":
+		case "BacklinkMissing":
+		case "StorageRejected":
 		case "EventNotFoundInRemoteError":
-		case "ChainTooLargeError":
+		case "ChainTooLarge":
 			return false
 	}
 }

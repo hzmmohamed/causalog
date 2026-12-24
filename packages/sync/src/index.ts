@@ -15,8 +15,15 @@
 export {
 	AuthoringClassRefused,
 	AuthorMismatch,
-	ChainTooLargeError,
+	BatchTooLarge,
+	ChainMalformed,
+	ChainRefused,
+	ChainTooLarge,
+	DependencyPending,
+	DependencyRefused,
+	DeprecatedEventSubmitted,
 	DeviceLedger,
+	FetchFilterMissing,
 	Hub,
 	HubUnreachable,
 	ProtocolTooNew,
@@ -36,6 +43,7 @@ export type {
 	QuarantinedEvent,
 	StreamSeed,
 } from "causalog/sync-ports"
+export { ReplicatedEventRejected } from "./device/Replicator.js"
 export * as SyncProtocol from "./protocol/SyncProtocol.js"
 export * as SyncRpc from "./protocol/SyncRpc.js"
 export * as SyncRpcMiddleware from "./protocol/SyncRpcMiddleware.js"

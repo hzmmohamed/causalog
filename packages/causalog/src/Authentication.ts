@@ -37,6 +37,7 @@
 import { Context, DateTime, Effect, Layer, Option, Redacted, Schema as S } from "effect"
 
 import * as Actor from "./Actor.js"
+import { AuthenticationUnavailable, Unauthenticated } from "./StoreErrors.js"
 
 import type { Method, Principals, Strength } from "./access/Subject.js"
 
@@ -140,8 +141,11 @@ export const credentialOf = (headers: Headers, options: CredentialOptions = {}):
 
 // What a provider delivers.
 
-/** Who signed in, as the provider names it: stable, opaque, never an address. */
-export interface Subject {
+/**
+ * Who signed in, as the provider names it: stable, opaque, never an address.
+ * Not an `Actor`'s subject: the host turns it into one ({@link toActor}).
+ */
+export interface SignedIn {
 	readonly issuer: string
 	readonly id: string
 }
@@ -153,7 +157,7 @@ export interface Subject {
  * groups). Never a role or a grant: those are events (authorization §2).
  */
 export interface Authenticated<Claims = {}> {
-	readonly subject: Subject
+	readonly subject: SignedIn
 	readonly method: Method
 	readonly strength: Strength
 	readonly at: DateTime.Utc
@@ -163,26 +167,9 @@ export interface Authenticated<Claims = {}> {
 	readonly key?: string | undefined
 	readonly expiresAt?: DateTime.Utc | undefined
 	/** Whom the subject acts for (impersonation, delegation). */
-	readonly actingFor?: Subject | undefined
+	readonly actingFor?: SignedIn | undefined
 	readonly claims: Claims
 }
-
-/**
- * The credential is bad: missing, malformed, expired or unknown. Act on it
- * (sign in again); waiting does not help. Deliberately without detail: an
- * unauthenticated caller is not told which.
- */
-export class Unauthenticated extends S.TaggedError<Unauthenticated>()("Unauthenticated", {}) {}
-
-/**
- * The provider could not be reached (its key set, its session store): the
- * credential was not judged. Wait and repeat; never answered as
- * {@link Unauthenticated} ("a key-fetch failure is a 5xx, never a 401").
- */
-export class AuthenticationUnavailable extends S.TaggedError<AuthenticationUnavailable>()(
-	"AuthenticationUnavailable",
-	{}
-) {}
 
 /** How authenticating a credential fails. */
 export type AuthenticationError = Unauthenticated | AuthenticationUnavailable
@@ -230,7 +217,7 @@ export const oneOf = (...providers: ReadonlyArray<Provider>): Provider =>
 /** What {@link test} answers for a secret: who it authenticates, every other field defaulted. */
 export interface TestIdentity extends Partial<Omit<Authenticated<unknown>, "subject">> {
 	/** The subject: an id (issuer `"test"`), or the issuer and the id. */
-	readonly subject: string | Subject
+	readonly subject: string | SignedIn
 }
 
 /** A row of {@link test}'s table: an identity, or `"unavailable"` for a provider that cannot be reached. */

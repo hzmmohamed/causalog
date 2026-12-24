@@ -15,8 +15,19 @@
  */
 import { Context, Data, Schema as S } from "effect"
 
-import { EventIdSchema } from "./EventHash.js"
+import { EventIdSchema, PayloadNotCanonical } from "./EventHash.js"
 import { decodePosition, Position } from "./Position.js"
+import {
+	BacklinkMissing,
+	ContentAddressMismatch,
+	MissingCausalParent,
+	PathAgreementViolated,
+	StorageBusy,
+	StorageRejected,
+	StorageUnreachable,
+	type StorageFailure,
+	Unauthenticated,
+} from "./StoreErrors.js"
 
 import type { DateTime, Effect, Option } from "effect"
 
@@ -26,28 +37,46 @@ import type { LineageEventFilter } from "./LineageEventFilter.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
 import type { PositionFromAnotherInstance } from "./Position.js"
-import type { StorageFailure } from "./StoreErrors.js"
 
 // ============================================================================
 // Sync errors
 // ============================================================================
 
 /**
- * Chain failed internal validation (malformed structure).
- *
- * This error indicates the chain itself is structurally invalid,
- * such as having backlinks that reference events appearing later in the chain.
+ * The hub's own check, or the application's (`Admission.make`'s `checks`,
+ * `Admission.refused`), refused an event of the chain, or the parent it
+ * follows: `eventId` names the event, `reason` says why. Final.
  */
-export class ChainValidationError extends /*#__PURE__*/ S.TaggedError<ChainValidationError>()(
-	"ChainValidationError",
-	{
-		chainId: S.String.check(S.isUUID()),
-		message: S.String,
-		eventIndex: S.optional(S.Number),
-		eventId: S.optional(EventIdSchema),
-		backlinkKey: S.optional(S.String),
-	}
-) {}
+export class ChainRefused extends /*#__PURE__*/ S.TaggedError<ChainRefused>()("ChainRefused", {
+	chainId: S.String.check(S.isUUID()),
+	eventId: EventIdSchema,
+	reason: S.String,
+}) {}
+
+/**
+ * Why a chain's structure is broken ({@link ChainMalformed}): an event
+ * backlinks one later in the chain (`backlinkBeforeDefinition`), the
+ * batch's chains depend on each other in a cycle (`dependencyCycle`), or a
+ * second chain of the batch has the same id (`duplicateId`).
+ */
+export const ChainMalformation = /*#__PURE__*/ S.Literals(["backlinkBeforeDefinition", "dependencyCycle", "duplicateId"])
+
+/** One of {@link ChainMalformation}'s reasons. */
+export type ChainMalformation = typeof ChainMalformation.Type
+
+/**
+ * The chain's structure is broken, whatever its events hold: `reason` says
+ * how ({@link ChainMalformation}), and `eventIndex`, `eventId` and
+ * `backlinkKey` name the backlink when one is at fault. The device built it
+ * wrong; final.
+ */
+export class ChainMalformed extends /*#__PURE__*/ S.TaggedError<ChainMalformed>()("ChainMalformed", {
+	chainId: S.String.check(S.isUUID()),
+	reason: ChainMalformation,
+	eventIndex: S.optional(S.Number),
+	eventId: S.optional(EventIdSchema),
+	backlinkKey: S.optional(S.String),
+}) {}
 
 /**
  * A backlink names an event that exists, but of the wrong tag.
@@ -57,7 +86,7 @@ export class ChainValidationError extends /*#__PURE__*/ S.TaggedError<ChainValid
  * event this backlink key may point at." Unchecked, such an event reaches every
  * projector that follows the backlink and fails it on every run
  * (docs/history/incidents.md). Final, like
- * `ChainValidationError`: the event is malformed, not merely early.
+ * `ChainMalformed`: the event is malformed, not merely early.
  */
 export class BacklinkTagMismatchError extends /*#__PURE__*/ S.TaggedError<BacklinkTagMismatchError>()(
 	"BacklinkTagMismatchError",
@@ -72,46 +101,39 @@ export class BacklinkTagMismatchError extends /*#__PURE__*/ S.TaggedError<Backli
 ) {}
 
 /**
- * Chain depends on another chain in the same batch that hasn't been persisted yet.
- *
- * This error occurs during batch processing when chains have cross-chain
- * dependencies. The client should retry after the dependency is acknowledged.
+ * The chain depends on another chain of the batch (`dependsOnChainId`) that
+ * the hub refused: final, like the chain it depends on.
  */
-export class PendingDependencyError extends /*#__PURE__*/ S.TaggedError<PendingDependencyError>()(
-	"PendingDependencyError",
-	{
-		chainId: S.String.check(S.isUUID()),
-		dependsOnChainId: S.String.check(S.isUUID()),
-		retryAfterMs: S.Number,
-	}
-) {}
-
-/**
- * Server-side persistence failure.
- *
- * This error indicates a transient or permanent failure during persistence.
- * Check the `retryable` flag to determine if the client should retry.
- */
-export class SyncPersistenceError extends /*#__PURE__*/ S.TaggedError<SyncPersistenceError>()(
-	"SyncPersistenceError",
-	{
-		chainId: S.String.check(S.isUUID()),
-		message: S.String,
-		retryable: S.Boolean,
-	}
-) {}
-
-/**
- * The hub refused a chain for its caller: a backlink outside the caller's
- * standing, or no authenticated caller (`Sync.hub`).
- */
-export class AuthorizationError extends /*#__PURE__*/ S.TaggedError<AuthorizationError>()("AuthorizationError", {
-	reason: S.String,
-	// JSON values, not Unknown: v4's JSON serializer refuses to encode Unknown
-	// ("Expected JSON value", even for a string), which turned this typed error
-	// into a Defect on the wire. Same encoded shape as on v3.
-	metadata: S.optional(S.Record(S.String, S.Json)),
+export class DependencyRefused extends /*#__PURE__*/ S.TaggedError<DependencyRefused>()("DependencyRefused", {
+	chainId: S.String.check(S.isUUID()),
+	dependsOnChainId: S.String.check(S.isUUID()),
 }) {}
+
+/**
+ * The chain depends on another chain of the batch (`dependsOnChainId`) the
+ * hub has not processed yet: send it again, after `retryAfterMs` when the
+ * hub gives it.
+ */
+export class DependencyPending extends /*#__PURE__*/ S.TaggedError<DependencyPending>()("DependencyPending", {
+	chainId: S.String.check(S.isUUID()),
+	dependsOnChainId: S.String.check(S.isUUID()),
+	retryAfterMs: S.optional(S.Number),
+}) {}
+
+/**
+ * An event of the chain is of a tag the hub's registry deprecates, and the
+ * registry the hub recorded for the device knows the deprecation
+ * (`docs/architecture/evolution.md` §2 rule 4): `tag` and `eventId` name it.
+ * The whole chain is refused, before its events are judged. Final.
+ */
+export class DeprecatedEventSubmitted extends /*#__PURE__*/ S.TaggedError<DeprecatedEventSubmitted>()(
+	"DeprecatedEventSubmitted",
+	{
+		chainId: S.String.check(S.isUUID()),
+		eventId: EventIdSchema,
+		tag: S.String,
+	}
+) {}
 
 /**
  * Admission: an event of the chain has an actor backlink (`Registry.define`'s
@@ -159,21 +181,6 @@ export class ParentUnavailable extends /*#__PURE__*/ S.TaggedError<ParentUnavail
 }) {}
 
 /**
- * Admission (version 7): an event of the chain breaks one of its tag's
- * path agreements (`agree`, read from the hub's registry): two backlink paths
- * that must reach the same event reach different ones. Final.
- */
-export class PathAgreementFailed extends /*#__PURE__*/ S.TaggedError<PathAgreementFailed>()("PathAgreementFailed", {
-	chainId: S.String.check(S.isUUID()),
-	eventId: EventIdSchema,
-	tag: S.String,
-	pathA: S.String,
-	pathB: S.String,
-	resolvedA: S.String,
-	resolvedB: S.String,
-}) {}
-
-/**
  * Error when requested event doesn't exist in remote store.
  */
 export class EventNotFoundInRemoteError extends /*#__PURE__*/ S.TaggedError<EventNotFoundInRemoteError>()(
@@ -189,29 +196,40 @@ export class EventNotFoundInRemoteError extends /*#__PURE__*/ S.TaggedError<Even
  * is never split. The client's verdict (never sent by the server), and final:
  * the chain is parked like a refused one instead of being retried forever.
  */
-export class ChainTooLargeError extends /*#__PURE__*/ S.TaggedError<ChainTooLargeError>()("ChainTooLargeError", {
+export class ChainTooLarge extends /*#__PURE__*/ S.TaggedError<ChainTooLarge>()("ChainTooLarge", {
 	chainId: S.String.check(S.isUUID()),
 	bytes: S.Number,
 	maxBytes: S.Number,
 }) {}
 
-/**
- * Union of all sync error types: the hub's chain errors
- * ({@link ChainErrorSchema}) and the device's own {@link ChainTooLargeError}.
- */
-export type SyncError =
-	| ChainValidationError
-	| BacklinkTagMismatchError
-	| PendingDependencyError
-	| SyncPersistenceError
-	| AuthorizationError
-	| AuthorMismatch
-	| AuthoringClassRefused
-	| ParentUnavailable
-	| PathAgreementFailed
-	| EventNotFoundInRemoteError
-	| ChainTooLargeError
+/** Admission's budgets (`docs/architecture/threat-model.md` §3, DR-22), by name. */
+export const AdmissionBudgetSchema = /*#__PURE__*/ S.Literals(["bytes", "chainEvents", "chainDepth", "parkedEvents"])
 
+/** One of admission's budgets: bytes a request, events a chain, depth inside a chain, parked events. */
+export type AdmissionBudget = typeof AdmissionBudgetSchema.Type
+
+/**
+ * The whole SubmitBatch was refused, by one of admission's budgets (DR-22):
+ * `budget` names it, `limit` is its limit and `count` what the batch counts
+ * against it (its bytes, its largest chain, its deepest event, or its parked
+ * events). `bytes` and `chains` are the batch's. Nothing was persisted. A
+ * client splits the batch and sends the halves; a batch of one chain is
+ * {@link ChainTooLarge}.
+ */
+export class BatchTooLarge extends /*#__PURE__*/ S.TaggedError<BatchTooLarge>()("BatchTooLarge", {
+	bytes: S.Number,
+	chains: S.Number,
+	budget: AdmissionBudgetSchema,
+	limit: S.Number,
+	count: S.Number,
+}) {}
+
+/**
+ * What became of a chain, when it was not stored: the hub's chain errors
+ * ({@link ChainError}), the device's own {@link ChainTooLarge}, or
+ * {@link HubUnreachable} for a chain the device could not send.
+ */
+export type SyncError = ChainError | ChainTooLarge | HubUnreachable
 
 // ============================================================================
 // What the hub answers (`docs/spec/sync-protocol.md`)
@@ -222,6 +240,12 @@ export type SyncError =
 // loading the sync modules (T16; PR128's default: the port lives in core).
 // `SyncProtocol.ts` and `SyncRpc.ts` build their request and response schemas
 // from these: each is declared once.
+
+/**
+ * A `FetchByFilter` named no filter: the hub serves no "everything" page. The
+ * caller's mistake; final.
+ */
+export class FetchFilterMissing extends /*#__PURE__*/ S.TaggedError<FetchFilterMissing>()("FetchFilterMissing", {}) {}
 
 /**
  * The device speaks a protocol version older than the hub still answers:
@@ -421,19 +445,31 @@ export const hubSequenceOf = (position: Position): number | undefined => {
 }
 
 /**
- * A chain error a hub answers (`docs/spec/sync-protocol.md` §9.2):
- * `ChainTooLargeError` is the device's own verdict, never on the wire.
+ * A chain error a hub answers (`docs/spec/sync-protocol.md` §9.2): its own
+ * checks' and the application's refusals, the store's refusals of an event,
+ * and the store's failures, without the store's text. `StorageUnreachable`,
+ * `StorageBusy` and `DependencyPending` are worth sending again; every other
+ * is final. `ChainTooLarge` is the device's own verdict, never on the wire.
  */
 export const ChainErrorSchema = /*#__PURE__*/ S.Union([
-	ChainValidationError,
-	BacklinkTagMismatchError,
-	PendingDependencyError,
-	SyncPersistenceError,
-	AuthorizationError,
+	ChainRefused,
+	ChainMalformed,
+	DependencyRefused,
+	DependencyPending,
+	DeprecatedEventSubmitted,
+	Unauthenticated,
 	AuthorMismatch,
 	AuthoringClassRefused,
 	ParentUnavailable,
-	PathAgreementFailed,
+	PathAgreementViolated,
+	BacklinkTagMismatchError,
+	PayloadNotCanonical,
+	ContentAddressMismatch,
+	MissingCausalParent,
+	BacklinkMissing,
+	StorageUnreachable,
+	StorageBusy,
+	StorageRejected,
 	EventNotFoundInRemoteError,
 ])
 
@@ -585,6 +621,13 @@ export class HubUnreachable extends /*#__PURE__*/ Data.TaggedError("HubUnreachab
 export type HubCallError = ProtocolTooOld | ProtocolTooNew | SyncAuthDenied | HubUnreachable
 
 /**
+ * How reading one event from the hub (`FetchEvent`) fails: the hub does not
+ * hold it, the hub's storage failed (without its text), or the call failed
+ * as a whole ({@link HubCallError}).
+ */
+export type HubFetchError = EventNotFoundInRemoteError | StorageFailure | HubCallError
+
+/**
  * The hub, as a device sees it: the one port through which a device talks to
  * its hub (`docs/spec/sync-protocol.md`). `SyncHub.rpc` implements it over the
  * sync RPCs; tests implement it in process over a `SyncServer`.
@@ -611,19 +654,21 @@ export interface HubService {
 	) => Effect.Effect<SubmitReplies, HubUnreachable>
 
 	/** Reads one event (`FetchEvent`), as the hub stored it. */
-	readonly fetchEvent: (
-		eventId: string
-	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | StorageFailure | HubCallError>
+	readonly fetchEvent: (eventId: string) => Effect.Effect<FetchEventResponse, HubFetchError>
 
 	/**
 	 * Reads a page of the events matching any of `seeds` (`FetchByFilter`),
-	 * from `cursor` on; the hub clamps `limit` to 1..100.
+	 * from `cursor` on; the hub clamps `limit` to 1..100. With no seed it
+	 * fails with {@link FetchFilterMissing}.
 	 */
 	readonly fetchByFilter: (
 		seeds: ReadonlyArray<StreamSeed>,
 		limit: number,
 		cursor?: string
-	) => Effect.Effect<FetchByFilterResult, StorageFailure | PositionFromAnotherInstance | HubCallError>
+	) => Effect.Effect<
+		FetchByFilterResult,
+		StorageFailure | PositionFromAnotherInstance | FetchFilterMissing | HubCallError
+	>
 
 	/**
 	 * The hub's history rewrites after the first `after` (`FetchAliases`,
@@ -918,11 +963,13 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 		 * Holds the event `eventId` locally: `AlreadyExists` when the store
 		 * holds it, else `Fetched` after the {@link Hub} served it, its
 		 * parents first, and `insertReplicatedEvent` stored it (with that
-		 * member's checks).
+		 * member's checks). A failed fetch fails with the hub's answer as it
+		 * came ({@link HubFetchError}): an event the hub does not hold, its
+		 * own storage failure, or no answer at all.
 		 */
 		readonly replicateFromRemote: (
 			eventId: string
-		) => Effect.Effect<ReplicationResult, StorageFailure | ReplicatedEventRefused, Hub>
+		) => Effect.Effect<ReplicationResult, StorageFailure | ReplicatedEventRefused | HubFetchError, Hub>
 
 		/**
 		 * Stores an event received from a remote, which is untrusted. Fails,
