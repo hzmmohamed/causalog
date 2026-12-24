@@ -512,14 +512,14 @@ describe("Ai: catalogue mode", () => {
 
 			// An input the command's schema refuses.
 			const malformed = yield* run("LoanBook", { book: 42, member: ids.member })
-			expect(errorInfo(malformed)).toEqual({ kind: "failure", tag: "InvalidInput" })
+			expect(errorInfo(malformed)).toEqual({ kind: "failure", tag: "InputInvalid" })
 			// inputJson that is not JSON.
 			const notJson = yield* run("LoanBook", "{book:")
-			expect(errorInfo(notJson)).toEqual({ kind: "failure", tag: "InvalidInput" })
-			expect(jsonOf(notJson)).toMatchObject({ _tag: "InvalidInput", message: "inputJson is not JSON." })
+			expect(errorInfo(notJson)).toEqual({ kind: "failure", tag: "InputInvalid" })
+			expect(jsonOf(notJson)).toMatchObject({ _tag: "InputInvalid", message: "inputJson is not JSON." })
 			// A query's parameters that do not decode.
 			const badParams = yield* run("LoansOf", { book: 42 })
-			expect(errorInfo(badParams)).toEqual({ kind: "failure", tag: "InvalidInput" })
+			expect(errorInfo(badParams)).toEqual({ kind: "failure", tag: "InputInvalid" })
 			// A name the Api does not expose.
 			const unknown = yield* run("BurnBooks", {})
 			expect(errorInfo(unknown)).toEqual({ kind: "failure", tag: "UnknownOperation" })

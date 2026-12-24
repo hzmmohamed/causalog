@@ -6,10 +6,10 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, Context, Effect, Exit, Stream } from "effect"
 import { Memory } from "causalog/memory"
 
-import { Api, httpStatusOf, InvalidInput } from "../index.js"
+import { Api, httpStatusOf } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import { Actor } from "causalog"
+import { Actor, InputInvalid } from "causalog"
 
 /** The actor is the member the request names in `x-member`. */
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
@@ -51,7 +51,7 @@ const scenario = (client: Client) =>
 						? refused.violations.map((v) => [v.requirementName, v.errorTypeName])
 						: [],
 			},
-			invalid: { isInvalidInput: invalid instanceof InvalidInput, status: httpStatusOf(invalid) },
+			invalid: { isInvalidInput: invalid instanceof InputInvalid, status: httpStatusOf(invalid) },
 			joined: joined.reply,
 			loans: loans.value,
 			titles: titles.value,

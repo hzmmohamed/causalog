@@ -6,7 +6,8 @@ import { expectTypeOf } from "vitest"
 import { Api } from "../index.js"
 import { AddBook, library, LoanBook, LoansOf, Titles } from "./fixture.js"
 
-import type { InvalidInput, Refusal } from "../index.js"
+import type { Refusal } from "../index.js"
+import type { InputInvalid } from "causalog"
 import type { Effect, Stream } from "effect"
 import type { RpcClient } from "effect/rpc"
 
@@ -23,7 +24,7 @@ type LoanError = Effect.Error<ReturnType<typeof client.LoanBook>>
 expectTypeOf<Extract<LoanError, { readonly _tag: "RequirementFailed" }>>().toEqualTypeOf<
 	Refusal<"BookAlreadyLoaned">
 >()
-expectTypeOf<InvalidInput>().toExtend<LoanError>()
+expectTypeOf<InputInvalid>().toExtend<LoanError>()
 // AddBook declares no requirement, so it has no refusal.
 type AddError = Effect.Error<ReturnType<typeof client.AddBook>>
 expectTypeOf<Extract<AddError, { readonly _tag: "RequirementFailed" }>>().toEqualTypeOf<never>()

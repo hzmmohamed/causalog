@@ -65,13 +65,13 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput | ChainExecutionError",
+						"description": "InputInvalid | ChainExecutionError",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/InvalidInputEncoded"
+											"$ref": "#/components/schemas/InputInvalidEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/ChainExecutionErrorEncoded"
@@ -216,13 +216,13 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput | ChainExecutionError",
+						"description": "InputInvalid | ChainExecutionError",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/InvalidInputEncoded"
+											"$ref": "#/components/schemas/InputInvalidEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/ChainExecutionErrorEncoded"
@@ -370,13 +370,13 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput | ChainExecutionError",
+						"description": "InputInvalid | ChainExecutionError",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/InvalidInputEncoded"
+											"$ref": "#/components/schemas/InputInvalidEncoded"
 										},
 										{
 											"$ref": "#/components/schemas/ChainExecutionErrorEncoded"
@@ -485,11 +485,11 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput",
+						"description": "InputInvalid",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/InvalidInputEncoded"
+									"$ref": "#/components/schemas/InputInvalidEncoded"
 								}
 							}
 						}
@@ -902,11 +902,11 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput",
+						"description": "InputInvalid",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/InvalidInputEncoded"
+									"$ref": "#/components/schemas/InputInvalidEncoded"
 								}
 							}
 						}
@@ -976,11 +976,11 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput",
+						"description": "InputInvalid",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/InvalidInputEncoded"
+									"$ref": "#/components/schemas/InputInvalidEncoded"
 								}
 							}
 						}
@@ -1382,11 +1382,11 @@
 						}
 					},
 					"400": {
-						"description": "InvalidInput",
+						"description": "InputInvalid",
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/InvalidInputEncoded"
+									"$ref": "#/components/schemas/InputInvalidEncoded"
 								}
 							}
 						}
@@ -1544,22 +1544,64 @@
 				],
 				"additionalProperties": false
 			},
-			"InvalidInputEncoded": {
+			"InputInvalidEncoded": {
 				"type": "object",
 				"properties": {
 					"_tag": {
 						"type": "string",
 						"enum": [
-							"InvalidInput"
+							"InputInvalid"
 						]
 					},
 					"message": {
 						"type": "string"
+					},
+					"command": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"query": {
+						"anyOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"path": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "number"
+								},
+								{
+									"type": "string",
+									"enum": [
+										"Infinity",
+										"-Infinity",
+										"NaN"
+									]
+								}
+							]
+						}
 					}
 				},
 				"required": [
 					"_tag",
-					"message"
+					"message",
+					"path"
 				],
 				"additionalProperties": false
 			},

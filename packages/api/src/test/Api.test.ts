@@ -5,10 +5,10 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Queue, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient, RpcClientError, RpcSerialization, RpcTest } from "effect/rpc"
-import { Queries } from "causalog"
+import { InputInvalid, Queries } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Api, ConflictRetryExhausted, httpStatusOf, InvalidInput } from "../index.js"
+import { Api, ConflictRetryExhausted, httpStatusOf } from "../index.js"
 import { AddBook, library, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
 import type { EventIdBrand } from "causalog"
@@ -75,7 +75,7 @@ const expectScenario = (result: Effect.Success<ReturnType<typeof scenario>>) => 
 		violations: [{ requirementName: "Book on the shelf", errorTypeName: "BookAlreadyLoaned" }],
 	})
 	expect(httpStatusOf(result.refused)).toBe(409)
-	expect(result.invalid).toBeInstanceOf(InvalidInput)
+	expect(result.invalid).toBeInstanceOf(InputInvalid)
 	expect(httpStatusOf(result.invalid)).toBe(400)
 	expect(result.loans).toBe(1)
 	expect(result.titles).toEqual(["Seeing Like a State"])
@@ -100,21 +100,21 @@ describe("Api.make (U01)", () => {
 	it("refuses a definition the model lacks, one given twice, and a command and query of one name", () => {
 		const untyped = Api.make as (model: unknown, options: unknown) => unknown
 		expect(() => untyped(library, { expose: { commands: [{ name: "BurnBook" }] } })).toThrow(
-			'Api: the model has no command "BurnBook".'
+			'the model has no command "BurnBook"; list it in Model.make\'s commands'
 		)
 		// A definition of the same name that is not the model's own is not exposed in its place.
 		expect(() => untyped(library, { expose: { commands: [{ ...AddBook }] } })).toThrow(
-			'Api: the model has no command "AddBook".'
+			'the model\'s command "AddBook" is a different definition from the one exposed'
 		)
 		expect(() => untyped(library, { expose: { queries: [{ name: "Members" }] } })).toThrow(
-			'Api: the model has no query "Members".'
+			'the model has no query "Members"; list it in Model.make\'s queries'
 		)
 		expect(() => untyped(library, { expose: { commands: [AddBook, AddBook] } })).toThrow(
-			'Api: "AddBook" is exposed twice.'
+			'"AddBook" is exposed twice'
 		)
 		const clash = { ...library, queries: [{ ...library.queries[1], name: "AddBook" }] }
 		expect(() => untyped(clash, { expose: { commands: [AddBook], queries: [AddBook] } })).toThrow(
-			'Api: "AddBook" is exposed twice.'
+			'"AddBook" is exposed twice'
 		)
 		// @ts-expect-error -- `expose` takes the definitions, not their names
 		expect(() => Api.make(library, { expose: { commands: ["AddBook"] } })).toThrow()
