@@ -75,8 +75,8 @@ export {
 } from "./StoreErrors.js"
 // A history rewrite's failures (RW02).
 export { RewriteEventMismatch, RewriteQueryDiffers, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"
-// Authentication's two failures (I03): a bad credential, a provider out of reach.
-export { AuthenticationUnavailable, Unauthenticated } from "./Authentication.js"
+// Authentication's two failures (I03): a bad credential, a provider out of reach. Exported here only.
+export { AuthenticationUnavailable, Unauthenticated } from "./StoreErrors.js"
 
 // Deploying and checking it: the deployment manifest and the domain map.
 export * as Deployment from "./Deployment.js"

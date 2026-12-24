@@ -139,7 +139,7 @@ export const reached = (): Promise<boolean> =>
   moves only after a page's events are stored, so the next drain resumes from there. The report says
   why each half stopped (`report.pushed.stoppedBy`, `report.pulled.stoppedBy`: `DONE`, `UNREACHABLE`,
   `STORAGE_FAILED`, `DEADLINE`, …). The drain fails only with what the device has to act on: `SyncAuthDenied`
-  (sign in again), `ProtocolTooOld` or `ProtocolTooNew` (update), and `ReplicationIntegrityError` or
+  (sign in again), `ProtocolTooOld` or `ProtocolTooNew` (update), and `ReplicatedEventRejected` or
   `ReplicationUnsupported` (the hub served events that break their own ids, or that the device's store cannot
   hold). A hub that does not answer and a store that fails end the drain early, and `Sync.health` reports them: `lastContactAt` and `failingSince` are `Option<DateTime.Utc>`, and
   `failureKind` is `"Unreachable"` or `"Storage"`. The parts stay for a device that needs them apart:
@@ -313,7 +313,7 @@ A push has budgets (decision DR-22), so one device cannot make the hub do unboun
 | chain depth (the longest path of backlinks inside one chain) | 64 |
 | events per push waiting on a parent that has not arrived | 10,000 |
 
-A push over a budget fails whole with `BatchTooLargeError`, naming the budget, its limit and the count, and nothing
+A push over a budget fails whole with `BatchTooLarge`, naming the budget, its limit and the count, and nothing
 of it is stored; the device halves the batch and sends it again. A device that was offline for a long time does
 not send its history as one huge chain: it cuts each chain into consecutive chains within the budgets, each sent
 after the one it continues, so the hub admits them in order. A hub changes the last three budgets with

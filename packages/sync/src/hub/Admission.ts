@@ -274,7 +274,7 @@ export const parentQuarantined = (parentId: string): string => `parent ${parentI
 /**
  * Admission's budgets on one submission (`threat-model.md` §3, DR-22); over
  * any, the submission is refused whole, retryable in smaller ones
- * (`BatchTooLargeError` naming the budget). The byte budget is the hub's
+ * (`BatchTooLarge` naming the budget). The byte budget is the hub's
  * `SyncMaxBatchBytes` (8 MiB by default), checked before these.
  *
  * - `chainEvents`: the most events in one chain (2,000);

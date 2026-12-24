@@ -164,7 +164,12 @@ export const ErrorCatalogue = {
 	BacklinkMissing: expected("append", 400, "An event recorded at or after the revision from which a `from-now` backlink is required lacks it (`rev` ≥ `requiredFrom`): a malformed new event. From `append` a backstop to the type check; from a replicated insert, a verdict.", {
 		sync: "refused",
 	}),
-	PathAgreementViolated: defect("append", "An event's path agreement resolved two paths to different events."),
+	PathAgreementViolated: expected(
+		"append",
+		409,
+		"An event breaks one of its tag's path agreements (`agree`): two backlink paths reach different events; `violations` names each. An append fails with it, and a hub refuses a submitted chain with it.",
+		{ sync: "refused" },
+	),
 	DeprecatedEventEmitted: defect("append", "A chain emits an event tag the registry has deprecated (runtime backstop to the type check)."),
 	EventDeletionRefused: expected("append", 409, "`deleteEvents` refused the call and deleted nothing; lists every refused id with its reason."),
 	OptimisticLockError: expected(
@@ -249,7 +254,9 @@ export const ErrorCatalogue = {
 
 	// surface
 	InvalidInput: expected("surface", 400, "The input of an exposed command did not decode with its schema; nothing was read or appended."),
-	Unauthenticated: expected("surface", 401, "The request's credential is missing, malformed, expired or unknown (I03; deliberately without detail): sign in again."),
+	Unauthenticated: expected("surface", 401, "The request's credential is missing, malformed, expired or unknown (I03; deliberately without detail): sign in again. A hub that judges its callers refuses a chain sent with no caller with it.", {
+		sync: "refused",
+	}),
 	AuthenticationUnavailable: expected("surface", 503, "The identity provider could not be reached, so the credential was not judged (I03): repeat later.", {
 		retryable: true,
 	}),
@@ -260,7 +267,6 @@ export const ErrorCatalogue = {
 	),
 	UnknownOperation: expected("surface", 404, "`run_operation` (an `Ai` toolkit in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names."),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
-	AuthorizationError: expected("sync", 403, "The hub refused the request: no authenticated actor to judge it for, or a deprecated tag the device's recorded registry knows.", { sync: "refused" }),
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
 		sync: "refused",
 	}),
@@ -285,31 +291,37 @@ export const ErrorCatalogue = {
 		"Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19).",
 		{ sync: "refused" },
 	),
-	PathAgreementFailed: expected(
+	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store."),
+	ChainRefused: expected("sync", 400, "Admission: the hub's check or the application's (`Admission.refused`) refused an event of a submitted chain, or the parent it follows; `reason` says why.", {
+		sync: "refused",
+	}),
+	ChainMalformed: expected(
 		"sync",
-		409,
-		"Admission: a submitted event breaks one of its tag's path agreements (`agree`, from the hub's registry): two backlink paths reach different events.",
+		400,
+		"A submitted chain's structure is broken: an event backlinks a later one (`backlinkBeforeDefinition`), the batch's chains depend on each other in a cycle (`dependencyCycle`), or a chain id appears twice in the batch (`duplicateId`).",
 		{ sync: "refused" },
 	),
-	BatchTooLargeError: expected("sync", 413, "A submitted batch is over one of admission's budgets (bytes, events a chain, depth inside a chain, events waiting on a missing parent); nothing was persisted (split and resend).", {
-		retryable: true,
-		sync: "retry",
-	}),
-	ChainTooLargeError: expected("sync", 413, "One chain is larger than any batch may be; the client parks it.", {
+	DependencyRefused: expected("sync", 409, "A submitted chain depends on another chain of the batch that the hub refused (`dependsOnChainId`).", {
 		sync: "refused",
 	}),
-	ChainValidationError: expected("sync", 400, "A submitted chain is structurally invalid (e.g. a backlink to a later event in the chain).", {
+	DependencyPending: expected("sync", 409, "A submitted chain depends on another chain of the batch the hub has not processed yet: send it again.", {
+		retryable: true,
+		sync: "retry",
+	}),
+	DeprecatedEventSubmitted: expected(
+		"sync",
+		400,
+		"A submitted chain holds an event of a tag the hub's registry deprecates, and the registry the hub recorded for the device knows the deprecation (evolution rule 4).",
+		{ sync: "refused" },
+	),
+	BatchTooLarge: expected("sync", 413, "A submitted batch is over one of admission's budgets (`budget`: bytes, events a chain, depth inside a chain, events waiting on a missing parent), whose `limit` it `count`s past; nothing was persisted (split and resend).", {
+		retryable: true,
+		sync: "retry",
+	}),
+	ChainTooLarge: expected("sync", 413, "One chain is larger than any batch may be; the client parks it.", {
 		sync: "refused",
 	}),
-	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store."),
-	PendingDependencyError: expected("sync", 409, "A chain depends on another chain of the batch that is not acknowledged yet.", {
-		retryable: true,
-		sync: "retry",
-	}),
-	SyncPersistenceError: expected("sync", 503, "Persisting a submitted chain failed; its own `retryable` flag says whether to retry.", {
-		retryable: true,
-		sync: "retry",
-	}),
+	FetchFilterMissing: expected("sync", 400, "A `FetchByFilter` named no filter: the hub serves no page of everything."),
 	HubUnreachable: expected("sync", 503, "No verdict: a call to the hub did not reach it, or its answer was lost or did not decode.", {
 		retryable: true,
 		sync: "retry",
@@ -323,7 +335,11 @@ export const ErrorCatalogue = {
 	QuarantinedEventNotFound: expected("sync", 404, "A hub command named an event the quarantine does not hold (never quarantined, or already accepted or rejected)."),
 	ParentStillQuarantined: expected("sync", 409, "A quarantined event cannot be accepted while a parent of it is still quarantined; accept the parent first."),
 	ReplicationDenied: expected("sync", 403, "The remote refused replication of a stream (a session to act on, never \"offline\")."),
-	ReplicationIntegrityError: expected("sync", 502, "The remote served events that fail verification against their addresses."),
+	ReplicatedEventRejected: expected(
+		"sync",
+		502,
+		"The store refused an event the remote served for a stream; `reason` is the store's tag (its content does not hash to its id, no canonical form, a parent not local, a backlink of the wrong tag, a required backlink missing). Stop the stream.",
+	),
 	ReplicationUnavailable: expected("sync", 503, "The remote could not be reached (\"offline\").", { retryable: true }),
 	ReplicationUnsupported: expected("sync", 422, "The stream descriptor needs something the RPC surface does not offer."),
 

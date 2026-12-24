@@ -149,12 +149,9 @@ describe("Registry skew at the hub (EV02)", () => {
 			const outcome = yield* push(member("Mary"))
 			expect(Result.isFailure(outcome.result)).toBe(true)
 			const result = chainResult(outcome)
-			expect(result.error).toMatchObject({
-				_tag: "AuthorizationError",
-				metadata: { refusal: "DeprecatedTagFromCurrentDevice", tag: "MemberRegistered" },
-			})
+			expect(result.error).toMatchObject({ _tag: "DeprecatedEventSubmitted", tag: "MemberRegistered" })
 			expect(result.verdicts).toEqual([
-				{ eventId: member("Mary").id, verdict: "refused", reason: "DeprecatedTagFromCurrentDevice" },
+				{ eventId: member("Mary").id, verdict: "refused", reason: "DeprecatedEventSubmitted" },
 			])
 		}).pipe(Effect.provide(hub()))
 	)
@@ -165,7 +162,7 @@ describe("Registry skew at the hub (EV02)", () => {
 			yield* server.present("phone-1", presented(deviceRegistry))
 			yield* push(event("BookAdded", BOOK))
 			const outcome = yield* push(member("Mary"))
-			expect(chainResult(outcome).verdicts[0]?.reason).toBe("DeprecatedTagFromCurrentDevice")
+			expect(chainResult(outcome).verdicts[0]?.reason).toBe("DeprecatedEventSubmitted")
 		}).pipe(Effect.provide(hub([])))
 	)
 
@@ -184,7 +181,7 @@ describe("Registry skew at the hub (EV02)", () => {
 			expect(record.presented?.fingerprint).toBe(Registry.fingerprint(deviceRegistry))
 			// So its deprecated tags are still judged by the newer registry.
 			const outcome = yield* push(member("Mary"))
-			expect(chainResult(outcome).verdicts[0]?.reason).toBe("DeprecatedTagFromCurrentDevice")
+			expect(chainResult(outcome).verdicts[0]?.reason).toBe("DeprecatedEventSubmitted")
 
 			// The same revisions without the deprecation (the device's build with
 			// BookAdded revised) are not forward either.
@@ -203,7 +200,7 @@ describe("Registry skew at the hub (EV02)", () => {
 			// Judged by the recorded (old) build while this sync is acknowledged.
 			expect(Result.isSuccess((yield* push(member("Mary"))).result)).toBe(true)
 			expect((yield* recorded).fingerprint).toBe(Registry.fingerprint(hubRegistry))
-			expect(chainResult(yield* push(member("Bob"))).verdicts[0]?.reason).toBe("DeprecatedTagFromCurrentDevice")
+			expect(chainResult(yield* push(member("Bob"))).verdicts[0]?.reason).toBe("DeprecatedEventSubmitted")
 		}).pipe(Effect.provide(hub()))
 	)
 
@@ -258,7 +255,7 @@ describe("Registry skew at the hub (EV02)", () => {
 // ============================================================================
 
 describe("#494: a deprecated tag refused", () => {
-	it.effect.fails("#494: a deprecated tag from a device that knows the deprecation is refused as DeprecatedEventSubmitted", () =>
+	it.effect("#494: a deprecated tag from a device that knows the deprecation is refused as DeprecatedEventSubmitted", () =>
 		Effect.gen(function* () {
 			const refusedBy = (published: ReadonlyArray<Registry.RegistryDescription> | undefined, presenting: SealedEventRegistry) =>
 				Effect.gen(function* () {

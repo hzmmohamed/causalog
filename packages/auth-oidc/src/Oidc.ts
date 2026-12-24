@@ -42,7 +42,7 @@ import { SecureRandom, Signature } from "effect/crypto"
 import type { HttpClient } from "effect/http"
 import { Jwk, Jwks, Jwt } from "effect/jose"
 import type { JoseError } from "effect/jose"
-import { Authentication } from "causalog"
+import { Authentication, AuthenticationUnavailable, Unauthenticated } from "causalog"
 
 /** A key set given in place: a JWKS document (`{ keys: [...] }`), public keys only. */
 export type KeySet = Jwks.KeySet
@@ -125,8 +125,8 @@ const isRemote = (jwks: Options<unknown>["jwks"]): jwks is string | URL => typeo
 /** Every failure but an unreachable key set is the credential's fault. */
 const refusal = (error: JoseError.JoseError | S.SchemaError): Authentication.AuthenticationError =>
 	error._tag === "JoseError" && error.reason._tag === "KeySetUnavailable"
-		? new Authentication.AuthenticationUnavailable()
-		: new Authentication.Unauthenticated()
+		? new AuthenticationUnavailable()
+		: new Unauthenticated()
 
 const signatures = Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))
 
@@ -172,7 +172,7 @@ const provider = <Claims>(options: Options<Claims>, jwks: Jwks.Jwks["Service"]) 
 
 		return Authentication.make((credential) =>
 			credential._tag !== "Bearer" || Redacted.value(credential.token).length > maxTokenLength
-				? Effect.fail(new Authentication.Unauthenticated())
+				? Effect.fail(new Unauthenticated())
 				: verify(credential.token)
 		)
 	})

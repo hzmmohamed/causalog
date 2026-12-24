@@ -9,7 +9,7 @@
  * - budgets: events a chain, depth inside a chain, events waiting on a
  *   missing parent, bytes: refused whole, naming the budget;
  * - parents held: a missing parent is `ParentUnavailable`;
- * - path agreements: `PathAgreementFailed`;
+ * - path agreements: `PathAgreementViolated`;
  * - write relation at its anchor, as of the device's last acknowledged sync:
  *   quarantined, and a revocation after it does not count (AC32);
  * - standing: a backlink the author cannot read is answered as a missing one
@@ -17,7 +17,7 @@
  */
 import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
-import { Actor, Unauthenticated } from "causalog"
+import { Actor, PathAgreementViolated, Unauthenticated } from "causalog"
 import { DateTime, Effect, Layer, Option, Result, Schema as S } from "effect"
 
 import * as Authentication from "../../../causalog/src/Authentication.js"
@@ -28,7 +28,7 @@ import { Memory } from "../../../causalog/src/memory.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
-import { ChainResultSchema, ParentUnavailable, PathAgreementFailed, QuarantineStore } from "../../../causalog/src/SyncPorts.js"
+import { ChainResultSchema, ParentUnavailable, QuarantineStore } from "../../../causalog/src/SyncPorts.js"
 import { ADMISSION_BUDGETS, isRetryable } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { syncAuthentication, syncBearerClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
@@ -297,25 +297,22 @@ describe("the write relation a device tag declares, at its anchor, as of the ack
 // ============================================================================
 
 describe("the structural checks: path agreements and parents", () => {
-	it.effect("refuses a scan whose assignment and shift name different couriers (PathAgreementFailed)", () => {
+	it.effect("refuses a scan against a held shift of another courier as PathAgreementViolated", () => {
 		const grants: Array<Grant> = []
 		return Effect.gen(function* () {
 			const fleet = yield* seedFleet
 			grants.push({ assignment: fleet.boParcel.id, from: 0 })
 			const now = yield* DateTime.now
-			// ana's shift, bo's assignment.
-			const crossedChain = chainOf("ana-phone", now, [shift(fleet.ana, "mon"), scan(fleet.boParcel.id, (ids) => ids[0]!)])
-			const crossed = yield* push(crossedChain, "ana")
-			expect(crossed.verdicts).toEqual(["admitted", "refused: PathAgreementFailed"])
-			expect(crossed.error).toBeInstanceOf(PathAgreementFailed)
-			expect(crossed.error).toMatchObject({ tag: "ParcelScanned", pathA: "assignment.courier", pathB: "shift.courier" })
-			expect(crossed.held).toBe(false)
-			expect(crossed.quarantined).toBe(false)
-
-			// Against a shift the hub already holds, read from the store: the same.
-			const shiftId = crossedChain.events[0]!.id
+			// ana's shift, held by the hub; then a scan of bo's assignment against it, read from the store.
+			const shiftChain = chainOf("ana-phone", now, [shift(fleet.ana, "mon")])
+			expect((yield* push(shiftChain, "ana")).verdicts).toEqual(["admitted"])
+			const shiftId = shiftChain.events[0]!.id
 			const held = yield* push(chainOf("ana-phone", DateTime.add(now, { seconds: 5 }), [scan(fleet.boParcel.id, () => shiftId)]), "ana")
-			expect(held.verdicts).toEqual(["failed: PathAgreementFailed"])
+			expect(held.verdicts).toEqual(["failed: PathAgreementViolated"])
+			expect(held.error).toBeInstanceOf(PathAgreementViolated)
+			expect(held.error).toMatchObject({
+				violations: [{ eventTag: "ParcelScanned", pathA: "assignment.courier", pathB: "shift.courier" }],
+			})
 		}).pipe(Effect.provide(makeHub(grants, new Set(), [])))
 	})
 
@@ -361,8 +358,8 @@ describe("the structural checks: path agreements and parents", () => {
 				origin: "x",
 			})
 			expect(outcomes.map((o) => (Result.isFailure(o.result) ? o.result.failure._tag : "stored"))).toEqual([
-				"AuthorizationError",
-				"AuthorizationError",
+				"Unauthenticated",
+				"Unauthenticated",
 			])
 		}).pipe(Effect.provide(makeHub([], new Set(), [])))
 	)
@@ -448,30 +445,8 @@ const rpcHub = (version?: number) =>
 		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
 	)
 
-/** A chain of a shift and 65 pings, each backlinking the one before: 65 deep, over the default 64. */
-const deepChain = (courier: string, now: DateTime.Utc) =>
-	chainOf("ana-phone", now, [
-		shift(courier, "mon"),
-		...Array.from({ length: 65 }, (_, i) => (ids: ReadonlyArray<string>): Draft => ({
-			tag: "ShiftStarted",
-			payload: { day: `d${i}` },
-			backlinks: { courier: ids[i]! },
-		})),
-	])
-
 describe("budget refusals and admission errors on the wire", () => {
 	it.layer(rpcHub())("the current version", (it) => {
-		it.effect("refuses a submission over a budget whole, with BatchTooLargeError naming it", () =>
-			Effect.gen(function* () {
-				const fleet = yield* seedFleet
-				const client = yield* RpcTest.makeClient(EventSyncRpcs)
-				const error = yield* client
-					.SubmitBatch({ chains: [deepChain(fleet.ana, yield* DateTime.now)], origin: "ana-phone" })
-					.pipe(Effect.flip)
-				expect(error).toMatchObject({ _tag: "BatchTooLargeError", budget: "chainDepth", limit: 64, count: 65, chains: 1 })
-			}).pipe(Effect.scoped)
-		)
-
 		it.effect("answers a missing parent with ParentUnavailable", () =>
 			Effect.gen(function* () {
 				yield* seedFleet
@@ -509,7 +484,7 @@ const refusingHub = (reason: string) =>
 	).pipe(Layer.provideMerge(Memory.layer(registry)))
 
 describe("#494: admission's refusals", () => {
-	it.effect.fails("#494: a hub's check refuses a chain as ChainRefused, and a hub with no caller as Unauthenticated", () =>
+	it.effect("#494: a hub's check refuses a chain as ChainRefused, and a hub with no caller as Unauthenticated", () =>
 		Effect.gen(function* () {
 			const fleet = yield* seedFleet
 			const now = yield* DateTime.now
@@ -546,7 +521,7 @@ describe("#494: admission's refusals", () => {
 		}).pipe(Effect.provide(refusingHub("closed for stocktaking")))
 	)
 
-	it.effect.fails("#494: a broken path agreement is refused as PathAgreementViolated, on the wire as in the store", () => {
+	it.effect("#494: a broken path agreement is refused as PathAgreementViolated, on the wire as in the store", () => {
 		const grants: Array<Grant> = []
 		return Effect.gen(function* () {
 			const fleet = yield* seedFleet

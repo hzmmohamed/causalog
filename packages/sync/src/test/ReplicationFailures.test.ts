@@ -66,7 +66,7 @@ const runOver = (hub: Layer.Layer<Hub>) =>
 	)
 
 describe("#494: replication's failures", () => {
-	it.effect.fails("#494: replication passes the hub's answer on, and a drop mid-fetch stays a transport failure", () =>
+	it.effect("#494: replication passes the hub's answer on, and a drop mid-fetch stays a transport failure", () =>
 		Effect.gen(function* () {
 			const missing = served("Nobody").id
 
@@ -101,7 +101,7 @@ describe("#494: replication's failures", () => {
 		})
 	)
 
-	it.effect.fails("#494: an event the remote serves wrong is ReplicatedEventRejected naming why", () =>
+	it.effect("#494: an event the remote serves wrong is ReplicatedEventRejected naming why", () =>
 		Effect.gen(function* () {
 			const page = served("Mary")
 			const tags: Array<string> = []

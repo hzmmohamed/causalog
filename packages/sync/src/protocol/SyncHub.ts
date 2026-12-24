@@ -6,10 +6,9 @@
  */
 import { Effect, Layer, Schema } from "effect"
 
-import { ChainTooLargeError, Hub, HubUnreachable, SyncPersistenceError } from "causalog/sync-ports"
+import { BatchTooLarge, ChainTooLarge, Hub, HubUnreachable } from "causalog/sync-ports"
 
 import {
-	BatchTooLargeError,
 	encodedChainBytes,
 	type SizedChain,
 	splitByBytes,
@@ -29,7 +28,7 @@ const ownReply = (chainId: string, error: SyncError): ChainReply => ({ chainId, 
 // Batches within a byte cap
 // ============================================================================
 
-const isBatchTooLarge = Schema.is(BatchTooLargeError)
+const isBatchTooLarge = Schema.is(BatchTooLarge)
 
 /** One chain's fate in {@link submitWithinBytes}: the hub's verdict, or not sent. */
 type ChainOutcome =
@@ -43,7 +42,7 @@ type ChainOutcome =
  * the hub answered nothing for gets a retryable reply.
  *
  * - A chain over the cap alone is never sent: its verdict is a
- *   {@link ChainTooLargeError}, final, so the worker parks it instead of
+ *   {@link ChainTooLarge}, final, so the worker parks it instead of
  *   retrying it forever.
  * - A batch the hub refuses as too large (its cap is lower than ours) is
  *   halved and the halves sent; a single chain it refuses is too large.
@@ -55,16 +54,16 @@ type ChainOutcome =
 export const submitWithinBytes = <E>(options: {
 	readonly chains: ReadonlyArray<EventChain>
 	readonly maxBytes: number
-	/** One SubmitBatch. Fails with `BatchTooLargeError` (the hub's verdict) or a transport failure. */
+	/** One SubmitBatch. Fails with `BatchTooLarge` (the hub's verdict) or a transport failure. */
 	readonly send: (
 		chains: ReadonlyArray<EventChain>
-	) => Effect.Effect<ReadonlyArray<ChainResult>, BatchTooLargeError | E>
+	) => Effect.Effect<ReadonlyArray<ChainResult>, BatchTooLarge | E>
 }): Effect.Effect<ReadonlyArray<ChainReply>, HubUnreachable> => {
 	const { batches, oversized } = splitByBytes(options.chains, options.maxBytes, encodedChainBytes)
 
 	const tooLarge = (c: SizedChain<EventChain>, maxBytes: number): ChainOutcome => ({
 		index: c.index,
-		verdict: ownReply(c.chain.chainId, new ChainTooLargeError({ chainId: c.chain.chainId, bytes: c.bytes, maxBytes })),
+		verdict: ownReply(c.chain.chainId, new ChainTooLarge({ chainId: c.chain.chainId, bytes: c.bytes, maxBytes })),
 	})
 
 	const sendGroup = (
@@ -80,10 +79,13 @@ export const submitWithinBytes = <E>(options: {
 						: { index: c.index, verdict }
 				})
 			}),
-			Effect.catch((error: BatchTooLargeError | E) => {
+			Effect.catch((error: BatchTooLarge | E) => {
 				if (isBatchTooLarge(error)) {
 					return group.length === 1
-						? Effect.succeed(group.map((c) => tooLarge(c, error.maxBytes)))
+						? Effect.succeed(
+								// Over the hub's byte cap, the cap; over another budget, the device's own.
+								group.map((c) => tooLarge(c, error.budget === "bytes" ? error.limit : options.maxBytes))
+							)
 						: sendGroups([
 								group.slice(0, Math.ceil(group.length / 2)),
 								group.slice(Math.ceil(group.length / 2)),
@@ -131,10 +133,8 @@ export const submitWithinBytes = <E>(options: {
 				? outcome.verdict
 				: ownReply(
 						chain.chainId,
-						new SyncPersistenceError({
-							chainId: chain.chainId,
+						new HubUnreachable({
 							message: `not sent: ${outcome !== undefined && "unsent" in outcome ? outcome.unsent : "no outcome"}`,
-							retryable: true,
 						})
 					)
 		})
@@ -150,8 +150,8 @@ const HUB_ERRORS = new Set([
 	"StorageUnreachable",
 	"StorageBusy",
 	"PositionFromAnotherInstance",
-	"BatchTooLargeError",
-	"AuthorizationError",
+	"FetchFilterMissing",
+	"BatchTooLarge",
 ])
 
 /**

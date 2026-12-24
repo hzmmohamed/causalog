@@ -260,7 +260,9 @@ interface ChainOutcomes {
 }
 
 const retryAfterOf = (error: SyncError): number | undefined =>
-	error._tag === "PendingDependencyError" && error.retryAfterMs > 0 ? error.retryAfterMs : undefined
+	error._tag === "DependencyPending" && error.retryAfterMs !== undefined && error.retryAfterMs > 0
+		? error.retryAfterMs
+		: undefined
 
 /**
  * What a reply records. The hub's per-event verdicts decide: `admitted`

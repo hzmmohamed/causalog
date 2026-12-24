@@ -12,6 +12,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Layer, Result, Schema as S } from "effect"
 
 import { WireChainSchema } from "../protocol/WireChain.js"
+import { isRetryable } from "../protocol/SyncProtocol.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -64,9 +65,9 @@ describe("the hub and a from-now backlink (AE13)", () => {
 			yield* hub.processBatch({ chains: [chainOf("phone-1", depot, device)], origin: "phone-1" })
 			const malformed = event("CourierOnboarded", { name: "eve" }, { depot: depot.id }, 1)
 			const outcomes = yield* hub.processBatch({ chains: [chainOf("phone-1", malformed)], origin: "phone-1" })
-			expect(verdicts(outcomes)).toEqual(["SyncPersistenceError"])
+			expect(verdicts(outcomes)).toEqual(["BacklinkMissing"])
 			const failure = outcomes[0]!.result
-			expect(Result.isFailure(failure) && failure.failure).toMatchObject({ retryable: false })
+			expect(Result.isFailure(failure) && isRetryable(failure.failure)).toBe(false)
 			expect(String(Result.isFailure(failure) && failure.failure.message)).toContain('lacks backlink "device"')
 		}).pipe(Effect.provide(hubLayer()))
 	)

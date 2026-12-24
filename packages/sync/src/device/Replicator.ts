@@ -38,7 +38,7 @@ import { Hub, SyncInbox } from "causalog/sync-ports"
 import { StreamStateStore } from "./StreamState.js"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
-import type { HubService, StreamSeed } from "causalog/sync-ports"
+import type { EventNotFoundInRemoteError, HubCallError, HubService, StreamSeed } from "causalog/sync-ports"
 import type { StorageFailure } from "causalog"
 
 // ============================================================================
@@ -61,19 +61,32 @@ export class ReplicationUnavailable extends S.TaggedError<ReplicationUnavailable
 ) {}
 
 /**
- * A fetched event's content did not re-hash to the id we asked for.
+ * The store refused an event the remote served for the stream `streamKey`:
+ * `reason` is the store's tag (its content does not hash to `eventId`, it has
+ * no canonical form, a parent is not local, a backlink names the wrong tag,
+ * or a required backlink is missing).
  *
  * This is the network trust boundary failing, not a transient fault: the remote
- * is serving something other than what it claims. Never retried.
+ * is serving something other than what it claims. Never retried: stop the stream.
  */
-export class ReplicationIntegrityError extends S.TaggedError<ReplicationIntegrityError>()(
-	"ReplicationIntegrityError",
+export class ReplicatedEventRejected extends S.TaggedError<ReplicatedEventRejected>()(
+	"ReplicatedEventRejected",
 	{
 		streamKey: S.String,
 		eventId: S.String,
-		message: S.String,
+		reason: S.Literals([
+			"ContentAddressMismatch",
+			"PayloadNotCanonical",
+			"MissingCausalParent",
+			"InvalidBacklinkTag",
+			"BacklinkMissing",
+		]),
 	}
-) {}
+) {
+	get message() {
+		return `The remote served ${this.eventId} for ${this.streamKey}, and the store refused it: ${this.reason}`
+	}
+}
 
 /**
  * The remote refused us — no valid token.
@@ -109,7 +122,7 @@ export class ReplicationUnsupported extends S.TaggedError<ReplicationUnsupported
 export type ReplicationError =
 	| ReplicationUnavailable
 	| ReplicationDenied
-	| ReplicationIntegrityError
+	| ReplicatedEventRejected
 	| StorageFailure
 	| ReplicationUnsupported
 
@@ -233,14 +246,12 @@ export const makeReplicator = Effect.gen(function* () {
 	 * A failed fetch is classified exactly like a failed lookup — unreachable or
 	 * denied, phase "fetch" — instead of being cast away.
 	 *
-	 * This used to type the port's failure as `never`. A transport failure then
-	 * surfaced as whatever `replicateFromRemote` made of it: its remote-error
-	 * wrapper turns fetch failures into a storage failure, so a network
-	 * drop between the lookup and the fetch read as a local STORAGE fault — a
-	 * defect, not "the server went away", and never retried.
-	 *
-	 * The classified errors carry tags `replicateFromRemote` does not catch, so
-	 * they pass through it untouched; the widened type says so honestly.
+	 * `replicateFromRemote` passes the hub's answer on as it came, so the
+	 * classified errors come out of it untouched: a network drop between the
+	 * lookup and the fetch is `ReplicationUnavailable` (phase "fetch"), never a
+	 * local storage fault. The fetch fails with nothing else, so the type
+	 * leaves the hub's not-found and call errors out (a storage failure of the
+	 * hub is classified too; the store's own remain).
 	 */
 	const withClassifiedFetch = <A, E, R>(streamKey: StreamKey, effect: Effect.Effect<A, E, R | Hub>) =>
 		effect.pipe(
@@ -249,63 +260,20 @@ export const makeReplicator = Effect.gen(function* () {
 				fetchEvent: (eventId: string) =>
 					source.fetchEvent(eventId).pipe(Effect.mapError(transportFailure(streamKey, "fetch"))),
 			} as unknown as HubService)
-		) as Effect.Effect<A, E | ReplicationUnavailable | ReplicationDenied, Exclude<R, Hub>>
+		) as Effect.Effect<A, Exclude<E, EventNotFoundInRemoteError | HubCallError> | ReplicationUnavailable | ReplicationDenied, Exclude<R, Hub>>
 
 	const replicateOne = (streamKey: StreamKey, eventId: string) =>
 		withClassifiedFetch(streamKey, inbox.replicateFromRemote(eventId)).pipe(
 			Effect.catchTags({
-				ContentAddressMismatch: (e) =>
-					Effect.fail(
-						new ReplicationIntegrityError({
-							streamKey,
-							eventId,
-							message: `content address mismatch: computed ${e.computed}`,
-						})
-					),
-				// A remote served an event that breaks the canonical-form rules
-				// (`docs/spec/event-id.md` §6): the remote's data, not this disk.
-				PayloadNotCanonical: (e) =>
-					Effect.fail(
-						new ReplicationIntegrityError({
-							streamKey,
-							eventId,
-							message: `payload not canonical: ${e.reason} at ${e.path}`,
-						})
-					),
-				// Integrity, not storage. The store refuses to insert an event whose
-				// parents are absent, so reaching this means the closure step missed
-				// an ancestor — a defect in this module, not a failing disk, and
-				// classifying it as storage would have it read as a transient blip
-				// worth retrying forever.
-				MissingCausalParent: (e) =>
-					Effect.fail(
-						new ReplicationIntegrityError({
-							streamKey,
-							eventId,
-							message: `closure incomplete: parent ${e.id} is not local`,
-						})
-					),
-				// A remote served a real event whose backlink names the wrong tag
-				// — the remote's data is wrong, not
-				// this device's disk, so integrity rather than storage.
-				InvalidBacklinkTag: (e) =>
-					Effect.fail(
-						new ReplicationIntegrityError({
-							streamKey,
-							eventId,
-							message: `backlink "${e.backlinkKey}" on ${e.eventTag} names ${e.targetId}, tagged ${e.actualTag}, not one of [${e.expectedTags.join(", ")}]`,
-						})
-					),
-				// A remote served an event whose recorded `rev` requires a
-				// "from-now" backlink it lacks: the remote's data is wrong.
-				BacklinkMissing: (e) =>
-					Effect.fail(
-						new ReplicationIntegrityError({
-							streamKey,
-							eventId,
-							message: e.message,
-						})
-					),
+				// The remote's data is wrong, not this device's disk: integrity, not
+				// storage. A parent not local means the closure step missed an
+				// ancestor, a defect in this module; classifying it as storage
+				// would have it read as a transient blip worth retrying forever.
+				ContentAddressMismatch: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				PayloadNotCanonical: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				MissingCausalParent: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				InvalidBacklinkTag: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				BacklinkMissing: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
 			})
 		)
 

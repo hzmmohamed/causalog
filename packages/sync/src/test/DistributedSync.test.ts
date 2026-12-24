@@ -13,6 +13,7 @@ import { isRetryable } from "../protocol/SyncProtocol.js"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
+import { ContentAddressMismatch } from "../../../causalog/src/StoreErrors.js"
 
 import type { FetchEventResponse } from "../../../causalog/src/SyncPorts.js"
 
@@ -561,7 +562,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				expect(Result.isFailure(result)).toBe(true)
 				if (Result.isFailure(result)) {
-					expect(result.failure._tag).toBe("ChainValidationError")
+					expect(result.failure._tag).toBe(ContentAddressMismatch.make({ requested: "", computed: "" })._tag)
 				}
 				// …and nothing was stored.
 				const stored = yield* store.getById(legacyId as never).pipe(Effect.option)

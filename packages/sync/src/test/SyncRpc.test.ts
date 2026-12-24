@@ -578,7 +578,7 @@ const makeFailingInboxRpcLayer = (failure: unknown) => {
 }
 
 describe("#494: the hub's answers", () => {
-	it.effect.fails("#494: a chain the hub's store could not take is answered by the store's own tag, without its text", () =>
+	it.effect("#494: a chain the hub's store could not take is answered by the store's own tag, without its text", () =>
 		Effect.gen(function* () {
 			/** One SubmitBatch of a one-event chain to a hub whose insert fails with `failure`: the result and the response's JSON. */
 			const submitThrough = (failure: unknown) =>
@@ -617,7 +617,7 @@ describe("#494: the hub's answers", () => {
 		})
 	)
 
-	it.effect.fails("#494: a pull with no filter is refused as FetchFilterMissing, not as a failed store", () =>
+	it.effect("#494: a pull with no filter is refused as FetchFilterMissing, not as a failed store", () =>
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(EventSyncRpcs)
 			const exit = yield* Effect.exit(client.FetchByFilter({ filters: [], limit: 10 }))

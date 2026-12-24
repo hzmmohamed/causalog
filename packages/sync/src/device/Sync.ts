@@ -22,7 +22,7 @@
  * hub refused its credentials (`SyncAuthDenied`: sign in again), the hub and
  * the device share no protocol version (`ProtocolTooOld`, `ProtocolTooNew`:
  * update), or the hub served events that break their own ids or that the
- * device's store cannot hold (`ReplicationIntegrityError`,
+ * device's store cannot hold (`ReplicatedEventRejected`,
  * `ReplicationUnsupported`). A hub that does not answer and a store that
  * fails are waited out: they end the drain early and are reported in
  * `Sync.health`.
@@ -52,7 +52,7 @@ import type { HubService, ProtocolTooNew, ProtocolTooOld, StreamStateKV } from "
 
 import type { PushSelector } from "./PushScheduler.js"
 import type { ReplicationStreamDescriptor } from "./ReplicationStream.js"
-import type { ReplicationIntegrityError, ReplicationUnsupported, RunStats } from "./Replicator.js"
+import type { ReplicatedEventRejected, ReplicationUnsupported, RunStats } from "./Replicator.js"
 import type { StreamStateStore } from "./StreamState.js"
 import type { DrainResult, SyncFailureKind, SyncHealth } from "./SyncClient.js"
 
@@ -198,7 +198,7 @@ export type DrainError =
 	| SyncAuthDenied
 	| ProtocolTooOld
 	| ProtocolTooNew
-	| ReplicationIntegrityError
+	| ReplicatedEventRejected
 	| ReplicationUnsupported
 
 /** The device {@link device} assembles. */

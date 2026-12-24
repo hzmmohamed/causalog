@@ -42,12 +42,10 @@ export const inProcess = (
 					minimumVersion: SyncProtocol.MINIMUM_PROTOCOL_VERSION,
 					hubInstance: storeInstance,
 					serverTime: yield* DateTime.now,
-					...(protocolVersion >= SyncProtocol.ALIASES_PROTOCOL_VERSION
-						? { aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie) }
-						: {}),
+					aliasVersion: yield* server.aliasVersion.pipe(Effect.orDie),
 					backupSafe,
-					// As the RPC hub answers version 9: the chain budgets devices split by (#350).
-					...(protocolVersion >= SyncProtocol.BUDGETS_PROTOCOL_VERSION ? { budgets: server.chainBudgets } : {}),
+					// As the RPC hub answers: the chain budgets devices split by (#350).
+					budgets: server.chainBudgets,
 				}
 			}),
 		// As the RPC hub answers version 5: the results, then the hub store's instance and watermark.

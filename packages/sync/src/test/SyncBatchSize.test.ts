@@ -8,8 +8,8 @@ import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { submitWithinBytes } from "../protocol/SyncHub.js"
+import { BatchTooLarge } from "../../../causalog/src/SyncPorts.js"
 import {
-	BatchTooLargeError,
 	encodedBatchBytes,
 	encodedChainBytes,
 	isRetryable,
@@ -97,23 +97,6 @@ const rpcLayer = (maxBytes: number) =>
 // One chain fits, two don't ("one" and "two" encode to the same length).
 const cap = encodedBatchBytes([chainNamed("one")]) + 5
 
-describe("SubmitBatch's byte cap", () => {
-	it.effect("refuses a batch over the cap, whole, with BatchTooLargeError", () =>
-		Effect.gen(function* () {
-			const chains = [chainNamed("one"), chainNamed("two")]
-			const client = yield* RpcTest.makeClient(EventSyncRpcs)
-			const error = yield* client.SubmitBatch({ chains, origin: "test-device" }).pipe(Effect.flip)
-			expect(error._tag).toBe("BatchTooLargeError")
-			if (error._tag === "BatchTooLargeError") {
-				expect(error).toMatchObject({ bytes: encodedBatchBytes(chains), maxBytes: cap, chains: 2 })
-			}
-			// Under the cap, the same chains are accepted one at a time.
-			const one = yield* client.SubmitBatch({ chains: [chains[0]], origin: "test-device" })
-			expect(one.results[0]?.error).toBeUndefined()
-		}).pipe(Effect.scoped, Effect.provide(rpcLayer(cap)))
-	)
-})
-
 describe("submitWithinBytes", () => {
 	const ack = (chain: EventChain): ChainResult => ({
 		chainId: chain.chainId,
@@ -127,13 +110,13 @@ describe("submitWithinBytes", () => {
 		const calls: Array<number> = []
 		const send = (chains: ReadonlyArray<EventChain>) =>
 			Effect.suspend(
-				(): Effect.Effect<ReadonlyArray<ChainResult>, "socket closed" | BatchTooLargeError> => {
+				(): Effect.Effect<ReadonlyArray<ChainResult>, "socket closed" | BatchTooLarge> => {
 					calls.push(chains.length)
 					if (calls.length === failAt) return Effect.fail("socket closed" as const)
 					const bytes = encodedBatchBytes(chains)
 					return bytes > hubMax
 						? Effect.fail(
-								new BatchTooLargeError({ bytes, maxBytes: hubMax, chains: chains.length })
+								new BatchTooLarge({ bytes, chains: chains.length, budget: "bytes", limit: hubMax, count: bytes })
 							)
 						: // Answered in reverse: replies are paired by chain id, not position.
 							Effect.succeed(chains.map(ack).reverse())
@@ -152,7 +135,7 @@ describe("submitWithinBytes", () => {
 			Effect.gen(function* () {
 				const { calls, send } = hub(Number.MAX_SAFE_INTEGER)
 				const verdicts = yield* submitWithinBytes({ chains: [a, big, b], maxBytes: two, send })
-				expect(tags(verdicts)).toEqual(["Ack", "ChainTooLargeError", "Ack"])
+				expect(tags(verdicts)).toEqual(["Ack", "ChainTooLarge", "Ack"])
 				expect(calls).toEqual([2])
 			})
 	)
@@ -169,7 +152,7 @@ describe("submitWithinBytes", () => {
 			expect(refused[0]).toMatchObject({
 				chainId: c.chainId,
 				verdicts: [],
-				error: { _tag: "ChainTooLargeError", chainId: c.chainId, maxBytes: 10 },
+				error: { _tag: "ChainTooLarge", chainId: c.chainId, maxBytes: 10 },
 			})
 		})
 	)
@@ -192,8 +175,9 @@ describe("submitWithinBytes", () => {
 				maxBytes: encodedBatchBytes([a]),
 				send,
 			})
-			expect(tags(verdicts)).toEqual(["Ack", "SyncPersistenceError", "SyncPersistenceError"])
-			expect(verdicts[1]).toMatchObject({ chainId: b.chainId, error: { retryable: true } })
+			expect(tags(verdicts)).toEqual(["Ack", "HubUnreachable", "HubUnreachable"])
+			expect(verdicts[1]).toMatchObject({ chainId: b.chainId, verdicts: [] })
+			expect(isRetryable(verdicts[1]!.error!)).toBe(true)
 			// The third batch is not sent after the second was lost.
 			expect(calls).toEqual([1, 1])
 		})
@@ -247,7 +231,7 @@ const chainOfHires = (count: number) => {
 }
 
 describe("#494: size refusals", () => {
-	it.effect.fails("#494: a batch over a budget is BatchTooLarge naming it, and a chain no batch can carry is ChainTooLarge", () =>
+	it.effect("#494: a batch over a budget is BatchTooLarge naming it, and a chain no batch can carry is ChainTooLarge", () =>
 		Effect.gen(function* () {
 			const tags: Array<string> = []
 
