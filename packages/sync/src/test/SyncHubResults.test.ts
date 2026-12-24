@@ -365,7 +365,9 @@ describe("#494: the hub's own refusals", () => {
 			const forgedChain = chainOf(forged)
 			const [forgedResult] = yield* submit([forgedChain])
 			expect(forgedResult!.error).toMatchObject({ _tag: contentAddressTag, requested: forged.id })
-			expect((forgedResult!.error as { readonly computed?: unknown } | undefined)?.computed).not.toBe(forged.id)
+			const computed = (forgedResult!.error as { readonly computed?: unknown } | undefined)?.computed
+			expect(typeof computed).toBe("string")
+			expect(computed).not.toBe(forged.id)
 
 			// A payload not in NFC.
 			const [nfdResult] = yield* submit([chainOf(event("MemberRegistered", { name: "Jose\u0301" }))])

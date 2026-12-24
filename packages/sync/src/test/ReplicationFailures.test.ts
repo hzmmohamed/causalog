@@ -75,6 +75,7 @@ describe("#494: replication's failures", () => {
 				Effect.flip,
 				Effect.provide(emptyHub)
 			)
+			expect(hubAnswer._tag).toMatch(/NotFound/)
 			const notFound = yield* replicateOver(emptyHub, missing)
 			expect(notFound._tag).toBe(hubAnswer._tag)
 			expect(notFound._tag).not.toBe("StorageRejected")
