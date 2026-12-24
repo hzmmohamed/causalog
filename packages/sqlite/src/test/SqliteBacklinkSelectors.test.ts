@@ -38,6 +38,18 @@ const seedLoans = Effect.gen(function* () {
 
 const sqliteLayer = Sqlite.layer(libraryRegistry).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
 
+/** The store's `ReducerSql`, counting the statements it answers: a fold SQLite planned, not one it folded by reference. */
+const countingSql = (calls: { n: number }) =>
+	Layer.effect(
+		ReducerSql,
+		Effect.map(ReducerSql, (inner) => ({
+			answer: (...args: Parameters<typeof inner.answer>) => {
+				calls.n++
+				return inner.answer(...args)
+			},
+		}))
+	) as unknown as Layer.Layer<ReducerSql>
+
 type Row = { readonly loan: string; readonly book: string }
 const byLoan = (rows: ReadonlyArray<Row>) => [...rows].sort((a, b) => (a.loan < b.loan ? -1 : 1))
 
@@ -52,18 +64,23 @@ describe("#367: backlinks.<key> on SQLite", () => {
 			const answers = Effect.gen(function* () {
 				const ids = yield* seedLoans
 				const sql = yield* Effect.serviceOption(ReducerSql)
+				const calls = { n: 0 }
+				const borrowers = (yield* Queries.run(Borrowers, {}).pipe(Option.isSome(sql) ? Effect.provide(countingSql(calls)) : (self) => self)).value
 				return {
 					ids,
 					sql: Option.isSome(sql),
-					borrowers: (yield* Queries.run(Borrowers, {})).value,
+					statements: calls.n,
+					borrowers,
 					rows: byLoan((yield* Queries.run(LoanRows, {})).value as ReadonlyArray<Row>),
 				}
 			})
 			const onSqlite = yield* answers.pipe(Effect.provide(sqliteLayer))
 			const inMemory = yield* answers.pipe(Effect.provide(Memory.layer(libraryRegistry)))
 
-			// SQLite plans the fold itself; the memory store folds by reference.
+			// SQLite answers Borrowers with a statement it planned; the memory store folds by reference. LoanRows is an
+			// f.list, which Queries.run never plans, so SQLite folds it by reference too: it checks the read events.
 			expect([onSqlite.sql, inMemory.sql]).toEqual([true, false])
+			expect(onSqlite.statements).toBeGreaterThan(0)
 			// The same events have the same ids in both stores.
 			expect(onSqlite.ids).toEqual(inMemory.ids)
 			const { ids } = inMemory
