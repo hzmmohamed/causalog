@@ -17,7 +17,7 @@ const LibraryApi = Api.make(library, { expose: { commands: [AddBook] } })
 /** An input of AddBook whose title is not a string. */
 const undecodable = { title: 42, member: "Mary" }
 
-it.effect.fails("#497: a client gets the same InputInvalid as code in process", () =>
+it.effect("#497: a client gets the same InputInvalid as code in process", () =>
 	Effect.gen(function* () {
 		// In process.
 		const inProcessError = yield* Effect.flip(Commands.run(AddBook, undecodable as never)).pipe(
@@ -25,7 +25,6 @@ it.effect.fails("#497: a client gets the same InputInvalid as code in process", 
 			Effect.provide(Memory.layer(libraryRegistry))
 		)
 		expect(inProcessError._tag).toBe("InputInvalid")
-		// @ts-expect-error #497: not built yet
 		const inProcess = inProcessError as Causalog.InputInvalid
 		expect(inProcess.command).toBe("AddBook")
 		expect(inProcess.path).toEqual(["title"])

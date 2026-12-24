@@ -3,14 +3,17 @@
  * their wire schemas, and the handlers that run them against the store.
  *
  * A command's procedure takes the command's *encoded* input (what `execute`
- * takes) and decodes it in the handler, so every decode failure of the input
- * reaches the caller as `InvalidInput` (400 in the error catalogue). Its
- * failures are the catalogue's tags: `RequirementFailed` (its `errorTypeName`
- * typed by the refusals the command declares), `InvalidInput`,
+ * takes) and decodes it in the handler, at the server's boundary, so every
+ * decode failure of the input reaches the caller as the core's `InputInvalid`
+ * (400 in the error catalogue), the same error `Commands.run` gives in
+ * process. Its failures are the catalogue's tags: `RequirementFailed` (its
+ * `errorTypeName` typed by the refusals the command declares), `InputInvalid`,
  * `ConflictRetryExhausted`, `ChainExecutionError`, and `StorageUnreachable` or
  * `StorageBusy` (503, retryable) when the store cannot do the work now. A
  * statement the store rejected (`StorageRejected`) and any defect reach the
  * caller as a defect with no detail (500); its cause is logged on the server.
+ * An `Api` made with `debug: true` keeps their detail in the defect, for
+ * development.
  *
  * A query's procedure takes the query's parameters through their own schema
  * (the client encodes them, the server decodes them) and answers with the
@@ -37,6 +40,7 @@ import { Rpc } from "effect/rpc"
 import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
+	InputInvalid,
 	Queries,
 	QueryBoundExceeded,
 	RequirementFailed,
@@ -82,14 +86,6 @@ export const queryDescription = (query: AnyQuery): string =>
 // --- Errors of the surface ---
 
 /**
- * The input of a command did not decode with its schema. `message` says why;
- * nothing was read or appended.
- */
-export class InvalidInput extends S.TaggedError<InvalidInput>()("InvalidInput", {
-	message: S.String,
-}) {}
-
-/**
  * A command's append conflicted with a concurrent one more often than its
  * retries allow (the public name of the internal `OptimisticLockError`).
  * Repeating the request can succeed.
@@ -119,7 +115,7 @@ export const requestErrors: readonly [
 /** Every error tag an `Api`'s procedures can fail with. */
 export type WireError =
 	| RequirementFailed
-	| InvalidInput
+	| InputInvalid
 	| ConflictRetryExhausted
 	| ChainExecutionError
 	| StorageUnreachable
@@ -155,7 +151,7 @@ export type CommandResult<CR, N extends CommandName<CR>> =
 /** How command `N` fails: its declared refusals and the surface's errors. */
 export type CommandFailure<CR, N extends CommandName<CR>> =
 	| ([ErrorsOf<CR, N>] extends [never] ? never : Refusal<ErrorsOf<CR, N>>)
-	| InvalidInput
+	| InputInvalid
 	| ConflictRetryExhausted
 	| ChainExecutionError
 	| StorageUnreachable
@@ -187,8 +183,11 @@ export type QueryRpc<Q extends AnyQuery> = Rpc.Rpc<
 	S.Codec<QueryError, unknown>
 >
 
-/** How a query fails: its store, its bound, or the request refused (see {@link RequestError}). */
-export type QueryError = StorageUnreachable | StorageBusy | QueryBoundExceeded | RequestError
+/**
+ * How a query fails: parameters that do not fit its schema, its store, its bound, or the request refused (see
+ * {@link RequestError}).
+ */
+export type QueryError = InputInvalid | StorageUnreachable | StorageBusy | QueryBoundExceeded | RequestError
 
 /** The name of query `N`'s watch procedure. */
 export type WatchName<N extends string> = `${N}.watch`
@@ -204,7 +203,13 @@ export interface WatchPayload<P> {
 }
 
 /** How a watch's stream fails. */
-export type WatchError = StorageUnreachable | StorageBusy | PositionAhead | PositionFromAnotherInstance | RequestError
+export type WatchError =
+	| InputInvalid
+	| StorageUnreachable
+	| StorageBusy
+	| PositionAhead
+	| PositionFromAnotherInstance
+	| RequestError
 
 /** The watch procedure of query `Q`: its parameters in, a stream of its answers out. */
 export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
@@ -220,7 +225,7 @@ export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
 export const commandFailure: S.Union<
 	readonly [
 		typeof RequirementFailed,
-		typeof InvalidInput,
+		typeof InputInvalid,
 		typeof ConflictRetryExhausted,
 		typeof ChainExecutionError,
 		typeof StorageUnreachable,
@@ -230,7 +235,7 @@ export const commandFailure: S.Union<
 	]
 > = S.Union([
 	RequirementFailed,
-	InvalidInput,
+	InputInvalid,
 	ConflictRetryExhausted,
 	ChainExecutionError,
 	StorageUnreachable,
@@ -242,6 +247,7 @@ export const commandFailure: S.Union<
 /** How a query fails on the wire. */
 export const queryFailure: S.Union<
 	readonly [
+		typeof InputInvalid,
 		typeof StorageUnreachable,
 		typeof StorageBusy,
 		typeof QueryBoundExceeded,
@@ -249,6 +255,7 @@ export const queryFailure: S.Union<
 		typeof AuthenticationUnavailable,
 	]
 > = S.Union([
+	InputInvalid,
 	StorageUnreachable,
 	StorageBusy,
 	QueryBoundExceeded,
@@ -299,6 +306,7 @@ export const watchName = <N extends string>(name: N): WatchName<N> => `${name}.w
 /** How a watch's stream fails on the wire. */
 export const watchFailure: S.Union<
 	readonly [
+		typeof InputInvalid,
 		typeof StorageUnreachable,
 		typeof StorageBusy,
 		typeof PositionAhead,
@@ -307,6 +315,7 @@ export const watchFailure: S.Union<
 		typeof AuthenticationUnavailable,
 	]
 > = S.Union([
+	InputInvalid,
 	StorageUnreachable,
 	StorageBusy,
 	PositionAhead,
@@ -337,33 +346,41 @@ const storageTags = ["StorageUnreachable", "StorageBusy", "StorageRejected"] as 
  * A storage failure as the caller sees it: `StorageUnreachable` and
  * `StorageBusy` keep their tag (503, retryable), without the store's detail; a
  * `StorageRejected` is logged on the server and answered as a defect with no
- * detail, so no statement's text leaves it.
+ * detail, so no statement's text leaves it. With `debug` (an `Api` made with
+ * `debug: true`), the defect is the `StorageRejected` itself.
  */
-const storageForCaller = (failure: StorageFailure): Effect.Effect<never, StorageUnreachable | StorageBusy> =>
-	failure._tag === "StorageRejected"
-		? Effect.logError("@causalog/api: the store rejected a statement", failure).pipe(
-				Effect.andThen(Effect.die("Internal error"))
-			)
-		: Effect.fail(
-				failure._tag === "StorageUnreachable"
-					? new StorageUnreachable({ message: "The store is unreachable." })
-					: new StorageBusy({ message: "The store is busy." })
-			)
+const storageForCaller =
+	(debug: boolean) =>
+	(failure: StorageFailure): Effect.Effect<never, StorageUnreachable | StorageBusy> =>
+		failure._tag === "StorageRejected"
+			? Effect.logError("@causalog/api: the store rejected a statement", failure).pipe(
+					Effect.andThen(Effect.die(debug ? failure : "Internal error"))
+				)
+			: Effect.fail(
+					failure._tag === "StorageUnreachable"
+						? new StorageUnreachable({ message: "The store is unreachable." })
+						: new StorageBusy({ message: "The store is busy." })
+				)
 
-/** Logs a defect's cause on the server and answers with a defect of no detail. */
-export const withoutDefectDetail = <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-	Effect.catchDefect(self, (defect) =>
-		Effect.logError("@causalog/api: a procedure died", defect).pipe(
-			Effect.andThen(Effect.die("Internal error"))
+/**
+ * Logs a defect's cause on the server and answers with a defect of no detail; with `debug`, with the defect
+ * itself.
+ */
+export const withoutDefectDetail =
+	(debug = false) =>
+	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+		Effect.catchDefect(self, (defect) =>
+			Effect.logError("@causalog/api: a procedure died", defect).pipe(
+				Effect.andThen(Effect.die(debug ? defect : "Internal error"))
+			)
 		)
-	)
 
 /** Runs a command for its procedure: the domain result as success or a wire error. */
 export const commandHandler =
-	(definition: AnyCommandDefinition) =>
+	(definition: AnyCommandDefinition, debug = false) =>
 	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
 		definition.execute(input).pipe(
-			Effect.catchTag(storageTags, storageForCaller),
+			Effect.catchTag(storageTags, storageForCaller(debug)),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
@@ -373,13 +390,13 @@ export const commandHandler =
 								return Effect.fail(error)
 							case "OptimisticLockError":
 								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
-							case "SchemaError":
-								return Effect.fail(new InvalidInput({ message: error.message }))
+							case "InputInvalid":
+								return Effect.fail(error)
 						}
 					},
 				})
 			),
-			withoutDefectDetail
+			withoutDefectDetail(debug)
 		) as Effect.Effect<unknown, WireError, EventStore>
 
 /**
@@ -388,10 +405,10 @@ export const commandHandler =
  * error. Nothing is appended. The approval flow's first half (`Ai`).
  */
 export const planHandler =
-	(definition: AnyCommandDefinition) =>
+	(definition: AnyCommandDefinition, debug = false) =>
 	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
 		definition.plan(input).pipe(
-			Effect.catchTag(storageTags, storageForCaller),
+			Effect.catchTag(storageTags, storageForCaller(debug)),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (plan) => Effect.succeed(plan),
@@ -401,13 +418,13 @@ export const planHandler =
 								return Effect.fail(error)
 							case "OptimisticLockError":
 								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
-							case "SchemaError":
-								return Effect.fail(new InvalidInput({ message: error.message }))
+							case "InputInvalid":
+								return Effect.fail(error)
 						}
 					},
 				})
 			),
-			withoutDefectDetail
+			withoutDefectDetail(debug)
 		) as Effect.Effect<unknown, WireError, EventStore>
 
 /**
@@ -418,7 +435,7 @@ export const planHandler =
  * under the plan's reads), or a run's refusal as a wire error.
  */
 export const planRunHandler =
-	(definition: AnyCommandDefinition) =>
+	(definition: AnyCommandDefinition, debug = false) =>
 	(payload: unknown): Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore> => {
 		const { input, plan, onAppend } = payload as {
 			readonly input: unknown
@@ -426,7 +443,7 @@ export const planRunHandler =
 			readonly onAppend?: Effect.Effect<void>
 		}
 		return definition.runPlan(input, plan, onAppend === undefined ? {} : { onAppend }).pipe(
-			Effect.catchTag(storageTags, storageForCaller),
+			Effect.catchTag(storageTags, storageForCaller(debug)),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
@@ -437,13 +454,13 @@ export const planRunHandler =
 								return Effect.fail(error)
 							case "OptimisticLockError":
 								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
-							case "SchemaError":
-								return Effect.fail(new InvalidInput({ message: error.message }))
+							case "InputInvalid":
+								return Effect.fail(error)
 						}
 					},
 				})
 			),
-			withoutDefectDetail
+			withoutDefectDetail(debug)
 		) as Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore>
 	}
 
@@ -452,33 +469,37 @@ export const planRunHandler =
  * with `QueryBoundExceeded` as it is (422 in the error catalogue).
  */
 export const queryHandler =
-	(query: AnyQuery) =>
-	(params: unknown): Effect.Effect<unknown, StorageUnreachable | StorageBusy | QueryBoundExceeded, EventStoreReader> =>
+	(query: AnyQuery, debug = false) =>
+	(params: unknown): Effect.Effect<unknown, QueryError, EventStoreReader> =>
 		Queries.run(query as never, params as never).pipe(
-			Effect.catchTag(storageTags, storageForCaller),
+			Effect.catchTag(storageTags, storageForCaller(debug)),
 			// The frontier is the store's own head: never another instance's.
 			Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)),
-			withoutDefectDetail
+			withoutDefectDetail(debug)
 		)
 
-/** `withoutDefectDetail` for a stream: a defect is logged and reaches the caller with no detail. */
-export const streamWithoutDefectDetail = <A, E, R>(self: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
-	Stream.catchDefect(self, (defect) =>
-		Stream.fromEffect(
-			Effect.logError("@causalog/api: a procedure died", defect).pipe(Effect.andThen(Effect.die("Internal error")))
+/** `withoutDefectDetail` for a stream: a defect is logged and reaches the caller with no detail (with `debug`, as it is). */
+export const streamWithoutDefectDetail =
+	(debug = false) =>
+	<A, E, R>(self: Stream.Stream<A, E, R>): Stream.Stream<A, E, R> =>
+		Stream.catchDefect(self, (defect) =>
+			Stream.fromEffect(
+				Effect.logError("@causalog/api: a procedure died", defect).pipe(
+					Effect.andThen(Effect.die(debug ? defect : "Internal error"))
+				)
+			)
 		)
-	)
 
 /** Watches a query for its watch procedure: its answers as they change. */
 export const watchHandler =
-	(query: AnyQuery) =>
+	(query: AnyQuery, debug = false) =>
 	(payload: unknown): Stream.Stream<unknown, WatchError, EventStoreReader> => {
 		const { params, after, from } = payload as WatchPayload<unknown>
 		return Queries.watch(query as never, params as never, {
 			...(after === undefined ? {} : { after: { position: after } }),
 			...(from === undefined ? {} : { from }),
 		}).pipe(
-			Stream.catchTag(storageTags, (failure) => Stream.fromEffect(storageForCaller(failure))),
-			streamWithoutDefectDetail
+			Stream.catchTag(storageTags, (failure) => Stream.fromEffect(storageForCaller(debug)(failure))),
+			streamWithoutDefectDetail(debug)
 		)
 	}

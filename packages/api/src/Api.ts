@@ -24,7 +24,7 @@
  *
  * @module
  */
-import { Layer } from "effect"
+import { Data, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 
@@ -108,6 +108,8 @@ export interface Api<
 > {
 	readonly _tag: "Api"
 	readonly model: M
+	/** Whether internal errors keep their detail on the wire (`make`'s `debug`): for development only. */
+	readonly debug: boolean
 	/** The exposed names, in the order given. */
 	readonly exposed: { readonly commands: ReadonlyArray<CN>; readonly queries: ReadonlyArray<QN> }
 	/** One procedure per exposed command and query, named as it is. */
@@ -143,6 +145,7 @@ export interface Api<
 export interface Any {
 	readonly _tag: "Api"
 	readonly model: AnyModel
+	readonly debug: boolean
 	readonly exposed: { readonly commands: ReadonlyArray<string>; readonly queries: ReadonlyArray<string> }
 	readonly group: RpcGroup.RpcGroup<any>
 	readonly handlers: Layer.Layer<any, never, any>
@@ -159,12 +162,37 @@ export interface Any {
 export type Requirements<A extends Any> =
 	A["handlers"] extends Layer.Layer<any, any, infer R> ? R : never
 
+/** What {@link make} found wrong with what it was asked to expose, in words. */
+export class ApiInvalid extends Data.TaggedError("ApiInvalid")<{
+	readonly model: string
+	readonly problems: ReadonlyArray<string>
+}> {
+	override get message(): string {
+		return `Api.make over the model "${this.model}": ${this.problems.join("; ")}.`
+	}
+}
+
+/** Options of {@link make}. */
+export interface MakeOptions<Cs extends ReadonlyArray<{ readonly name: string }>, Qs extends ReadonlyArray<AnyQuery>> {
+	/** The commands and queries a client may reach, by value; none unless listed. */
+	readonly expose: Expose<Cs, Qs>
+	/**
+	 * Keep the detail of an internal error on the wire: a defect's text and a
+	 * statement the store rejected (`StorageRejected`) reach the caller in the
+	 * 500 answer and the RPC defect. For development: off unless `true`, so no
+	 * detail leaves a server by default.
+	 */
+	readonly debug?: boolean
+}
+
 /**
  * An `Api` exposing the given commands and queries of `model`, and only
  * those, by value: `expose: { commands: [LoanBook], queries: [OpenLoans] }`.
- * A definition the model does not hold (by name and identity), one given
+ * It throws one {@link ApiInvalid} listing every problem: a definition the
+ * model does not hold (by name), one of the model's name that is another
+ * definition (made twice: expose the one `Model.make` lists), one given
  * twice, or a command and a query of the same name (counting each query's
- * `<name>.watch`) is a construction error.
+ * `<name>.watch`).
  */
 export const make = <
 	M extends AnyModel,
@@ -172,28 +200,44 @@ export const make = <
 	const Qs extends ReadonlyArray<M["queries"][number]> = readonly [],
 >(
 	model: M,
-	options: { readonly expose: Expose<Cs, Qs> }
+	options: MakeOptions<Cs, Qs>
 ): Api<M, Cs[number]["name"] & CommandName<M["commands"]>, Qs[number]["name"] & QueryName<M["queries"]>> => {
+	const debug = options.debug === true
 	const commandsGiven: ReadonlyArray<{ readonly name: string }> = options.expose.commands ?? []
 	const queriesGiven: ReadonlyArray<AnyQuery> = options.expose.queries ?? []
 	const commandNames = commandsGiven.map((definition) => definition.name)
 	const queryNames = queriesGiven.map((query) => query.name)
+	const problems: Array<string> = []
 	const seen = new Set<string>()
+	const twice = new Set<string>()
 	for (const name of [...commandNames, ...queryNames, ...queryNames.map(watchName)]) {
-		if (seen.has(name)) throw new Error(`Api: "${name}" is exposed twice.`)
+		if (seen.has(name) && !twice.has(name)) {
+			problems.push(`"${name}" is exposed twice; list it once`)
+			twice.add(name)
+		}
 		seen.add(name)
 	}
-	const commands = commandsGiven.map((given) => {
+	const commands = commandsGiven.flatMap((given) => {
 		const definition = Object.hasOwn(model.commands, given.name) ? model.commands[given.name] : undefined
-		if (definition === undefined || definition !== given)
-			throw new Error(`Api: the model has no command "${given.name}".`)
-		return definition
+		if (definition === undefined)
+			problems.push(`the model has no command "${given.name}"; list it in Model.make's commands to expose it`)
+		else if (definition !== given)
+			problems.push(
+				`the model's command "${given.name}" is a different definition from the one exposed (made twice); expose the one listed in Model.make's commands`
+			)
+		return definition === undefined || definition !== given ? [] : [definition]
 	})
-	const queries = queriesGiven.map((given) => {
+	const queries = queriesGiven.flatMap((given) => {
 		const query = model.queries.find((candidate) => candidate.name === given.name)
-		if (query === undefined || query !== given) throw new Error(`Api: the model has no query "${given.name}".`)
-		return query
+		if (query === undefined)
+			problems.push(`the model has no query "${given.name}"; list it in Model.make's queries to expose it`)
+		else if (query !== given)
+			problems.push(
+				`the model's query "${given.name}" is a different definition from the one exposed (made twice); expose the one listed in Model.make's queries`
+			)
+		return query === undefined || query !== given ? [] : [query]
 	})
+	if (problems.length > 0) throw new ApiInvalid({ model: model.name, problems })
 
 	const group = RpcGroup.make(
 		...commands.map(commandRpc),
@@ -201,22 +245,23 @@ export const make = <
 		...queries.map(queryWatchRpc)
 	)
 	const procedures: Record<string, Handler> = Object.fromEntries([
-		...commands.map((definition) => [definition.name, commandHandler(definition)]),
-		...queries.map((query) => [query.name, queryHandler(query)]),
+		...commands.map((definition) => [definition.name, commandHandler(definition, debug)]),
+		...queries.map((query) => [query.name, queryHandler(query, debug)]),
 	])
 	const watchers: Record<string, StreamHandler> = Object.fromEntries(
-		queries.map((query) => [watchName(query.name), watchHandler(query)])
+		queries.map((query) => [watchName(query.name), watchHandler(query, debug)])
 	)
 	const planners: Record<string, Handler> = Object.fromEntries(
-		commands.map((definition) => [definition.name, planHandler(definition)])
+		commands.map((definition) => [definition.name, planHandler(definition, debug)])
 	)
 	const planRunners: Record<string, Handler> = Object.fromEntries(
-		commands.map((definition) => [definition.name, planRunHandler(definition)])
+		commands.map((definition) => [definition.name, planRunHandler(definition, debug)])
 	)
 
 	return {
 		_tag: "Api",
 		model,
+		debug,
 		exposed: { commands: commandNames as never, queries: queryNames as never },
 		group: group as never,
 		handlers: handlersOf(group, procedures, watchers) as never,
@@ -257,25 +302,25 @@ export const withRequestContext = <A extends Any, P, R = never>(
 	const procedures: Record<string, Handler> = Object.fromEntries(
 		Object.entries(api.procedures).map(([name, handler]) => [
 			name,
-			provideRequestContext(handler, context as RequestContext<unknown, unknown>),
+			provideRequestContext(handler, context as RequestContext<unknown, unknown>, api.debug),
 		])
 	)
 	const planners: Record<string, Handler> = Object.fromEntries(
 		Object.entries(api.planners).map(([name, handler]) => [
 			name,
-			provideRequestContext(handler, context as RequestContext<unknown, unknown>),
+			provideRequestContext(handler, context as RequestContext<unknown, unknown>, api.debug),
 		])
 	)
 	const planRunners: Record<string, Handler> = Object.fromEntries(
 		Object.entries(api.planRunners).map(([name, handler]) => [
 			name,
-			provideRequestContext(handler, context as RequestContext<unknown, unknown>),
+			provideRequestContext(handler, context as RequestContext<unknown, unknown>, api.debug),
 		])
 	)
 	const watchers: Record<string, StreamHandler> = Object.fromEntries(
 		Object.entries(api.watchers).map(([name, handler]) => [
 			name,
-			provideRequestContextStream(handler, context as RequestContext<unknown, unknown>),
+			provideRequestContextStream(handler, context as RequestContext<unknown, unknown>, api.debug),
 		])
 	)
 	return {

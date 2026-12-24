@@ -18,7 +18,6 @@ export * as Http from "./Http.js"
 export {
 	ConflictRetryExhausted,
 	httpStatusOf,
-	InvalidInput,
 	type CommandFailure,
 	type CommandResult,
 	type CommandRpc,

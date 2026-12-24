@@ -42,7 +42,7 @@ const Shelve = Command.make("Shelve", {
 	handle: (input, chain) => chain.add("book", { tag: "BookAdded", payload: { title: input.title }, backlinks: {} }),
 })
 
-it.fails("#497: Api.make refuses with a tagged error that says what to list where", () => {
+it("#497: Api.make refuses with a tagged error that says what to list where", () => {
 	const another = thrownBy(() => Api.make(library, { expose: { commands: [AddBookAgain] as never } }))
 	expect(another._tag).toBe("ApiInvalid")
 	expect(another.message).toContain("AddBook")

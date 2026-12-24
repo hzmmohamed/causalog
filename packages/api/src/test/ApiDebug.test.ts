@@ -78,9 +78,8 @@ const seen = (api: Api.Any) =>
 		return { overHttp, overRpc }
 	})
 
-it.effect.fails("#497: an Api made with debug keeps the detail of an internal error on the wire", () =>
+it.effect("#497: an Api made with debug keeps the detail of an internal error on the wire", () =>
 	Effect.gen(function* () {
-		// @ts-expect-error #497: not built yet
 		const debug = Api.make(library, { expose: { commands: [AddBook, Broken] }, debug: true })
 		const withDetail = yield* seen(debug)
 		expect([withDetail.overHttp.rejected.status, withDetail.overHttp.broken.status]).toEqual([500, 500])

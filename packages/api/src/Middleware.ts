@@ -69,22 +69,22 @@ export type Handler = (payload: unknown, request: Request) => Effect.Effect<unkn
  */
 export type StreamHandler = (payload: unknown, request: Request) => Stream.Stream<unknown, unknown, unknown>
 
-/** `handler` with the services `context` builds from each request provided to it. */
+/** `handler` with the services `context` builds from each request provided to it (a defect's detail kept with `debug`). */
 export const provideRequestContext =
-	(handler: Handler, context: RequestContext<unknown, unknown>): Handler =>
+	(handler: Handler, context: RequestContext<unknown, unknown>, debug = false): Handler =>
 	(payload, request) =>
 		context(request).pipe(
-			withoutDefectDetail,
+			withoutDefectDetail(debug),
 			Effect.flatMap((services) => Effect.provideContext(handler(payload, request), services))
 		)
 
 /** A streaming `handler` with the services `context` builds from each request provided to it. */
 export const provideRequestContextStream =
-	(handler: StreamHandler, context: RequestContext<unknown, unknown>): StreamHandler =>
+	(handler: StreamHandler, context: RequestContext<unknown, unknown>, debug = false): StreamHandler =>
 	(payload, request) =>
 		Stream.unwrap(
 			context(request).pipe(
-				withoutDefectDetail,
+				withoutDefectDetail(debug),
 				Effect.map((services) => Stream.provideContext(handler(payload, request), services))
 			)
 		)

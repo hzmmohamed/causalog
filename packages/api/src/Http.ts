@@ -29,9 +29,11 @@
  *
  * A failure answers with the error catalogue's status (DR-10) and the
  * error as tagged JSON (`{ "_tag": "RequirementFailed", ... }`): a refusal
- * 409, an input or body that does not decode `InvalidInput` 400, a query
+ * 409, an input or body that does not decode `InputInvalid` 400, a query
  * refused beyond its bound `QueryBoundExceeded` 422, a storage failure 503.
- * A defect answers 500 with no detail; its cause is logged on the server.
+ * A defect answers 500 with no detail; its cause is logged on the server. An
+ * `Api` made with `debug: true` answers it 500 with its text instead
+ * (`{ "_tag": "Defect", "message": … }`), for development.
  *
  * A query's or a command's `description` (`Query.make(name, { description, … })`,
  * `Command.make(name, { description, … })`, which sets it as the input
@@ -48,11 +50,12 @@
  * @module
  */
 import { Effect, Layer, Schema as S, SchemaAST, Stream } from "effect"
-import { HttpRouter, HttpServer } from "effect/http"
+import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
+	InputInvalid,
 	StorageUnreachable,
 	StorageBusy,
 	QueryBoundExceeded,
@@ -65,7 +68,6 @@ import {
 	commandSuccess,
 	ConflictRetryExhausted,
 	httpStatusOf,
-	InvalidInput,
 	queryDescription,
 	querySuccess,
 	watchName,
@@ -100,7 +102,7 @@ const withCatalogueStatus = <Schema extends S.Top>(tag: string, schema: Schema) 
 
 const commandErrors = [
 	withCatalogueStatus("RequirementFailed", RequirementFailed),
-	withCatalogueStatus("InvalidInput", InvalidInput),
+	withCatalogueStatus("InputInvalid", InputInvalid),
 	withCatalogueStatus("ConflictRetryExhausted", ConflictRetryExhausted),
 	withCatalogueStatus("ChainExecutionError", ChainExecutionError),
 	withCatalogueStatus("StorageUnreachable", StorageUnreachable),
@@ -111,7 +113,7 @@ const commandErrors = [
 
 /** A watch's failures before its stream starts. */
 const watchErrors = [
-	withCatalogueStatus("InvalidInput", InvalidInput),
+	withCatalogueStatus("InputInvalid", InputInvalid),
 	withCatalogueStatus("StorageUnreachable", StorageUnreachable),
 	withCatalogueStatus("StorageBusy", StorageBusy),
 	withCatalogueStatus("Unauthenticated", Unauthenticated),
@@ -239,14 +241,14 @@ export const toHttpApi = (api: Any, options?: Options): HttpApi.Top => {
  */
 export const openApi = (api: Any, options?: Options): OpenApi.OpenAPISpec => OpenApi.fromApi(toHttpApi(api, options))
 
-/** The body of a request as JSON; a body that is not JSON is `InvalidInput`. */
-const bodyOf = (request: HttpServerRequest.HttpServerRequest): Effect.Effect<unknown, InvalidInput> =>
+/** The body of a request as JSON; a body that is not JSON is `InputInvalid`. */
+const bodyOf = (request: HttpServerRequest.HttpServerRequest): Effect.Effect<unknown, InputInvalid> =>
 	Effect.flatMap(
-		Effect.mapError(request.text, () => new InvalidInput({ message: "The request body could not be read." })),
+		Effect.mapError(request.text, () => new InputInvalid({ message: "The request body could not be read.", path: [] })),
 		(text) =>
 			Effect.try({
 				try: () => (text.trim() === "" ? undefined : (JSON.parse(text) as unknown)),
-				catch: () => new InvalidInput({ message: "The request body is not JSON." }),
+				catch: () => new InputInvalid({ message: "The request body is not JSON.", path: [] }),
 			})
 	)
 
@@ -254,27 +256,46 @@ interface RawRequest {
 	readonly request: HttpServerRequest.HttpServerRequest
 }
 
+/** The text of a defect: an error's name and message, anything else as a string. */
+const defectText = (defect: unknown): string =>
+	defect instanceof Error ? `${defect.name}: ${defect.message}` : typeof defect === "string" ? defect : String(defect)
+
+/**
+ * An endpoint's answer with a defect answered 500 with its text, when the `Api` was made with `debug`; as it is
+ * (500, no detail) otherwise.
+ */
+const withDebugDefects =
+	(api: Any) =>
+	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A | HttpServerResponse.HttpServerResponse, E, R> =>
+		api.debug
+			? Effect.catchDefect(self, (defect) =>
+					Effect.succeed(
+						HttpServerResponse.jsonUnsafe({ _tag: "Defect", message: defectText(defect) }, { status: 500 })
+					)
+				)
+			: self
+
 /**
  * The handler of a command's endpoint: the body, undecoded, to the command's
- * procedure (which decodes it, so a bad input is `InvalidInput`).
+ * procedure (which decodes it, so a bad input is `InputInvalid`).
  */
 const commandHandler =
 	(api: Any, name: string) =>
 	({ request }: RawRequest): Effect.Effect<unknown, unknown, unknown> =>
 		Effect.flatMap(bodyOf(request), (payload) =>
 			api.procedures[name]!(payload, { procedure: name, headers: request.headers, payload } satisfies RequestInfo)
-		)
+		).pipe(withDebugDefects(api))
 
 /**
  * The handler of a query's endpoint: the body decoded with the parameters'
- * schema (a failure is `InvalidInput`), then the query's procedure.
+ * schema (a failure is `InputInvalid`), then the query's procedure.
  */
 const queryHandler = (api: Any, query: AnyQuery) => {
 	const decode = S.decodeUnknownEffect(S.toCodecJson(query.params as S.Codec<unknown>))
 	return ({ request }: RawRequest): Effect.Effect<unknown, unknown, unknown> =>
 		Effect.flatMap(bodyOf(request), (body) =>
 			Effect.flatMap(
-				Effect.mapError(decode(body), (error) => new InvalidInput({ message: error.message })),
+				Effect.mapError(decode(body), (error) => InputInvalid.fromSchemaError(error, { query: query.name }, query.params)),
 				(payload) =>
 					api.procedures[query.name]!(payload, {
 						procedure: query.name,
@@ -282,7 +303,7 @@ const queryHandler = (api: Any, query: AnyQuery) => {
 						payload,
 					} satisfies RequestInfo)
 			)
-		)
+		).pipe(withDebugDefects(api))
 }
 
 /** A search parameter of the request's URL, if given. */
@@ -291,7 +312,7 @@ const searchParam = (request: HttpServerRequest.HttpServerRequest, name: string)
 
 /**
  * The handler of a query's watch endpoint: `params` (JSON) decoded with the
- * parameters' schema (a failure is `InvalidInput`), then the query's watch,
+ * parameters' schema (a failure is `InputInvalid`), then the query's watch,
  * each answer a Server-Sent Event whose id is its frontier. `from` defaults
  * to the `Last-Event-ID` header.
  */
@@ -303,9 +324,11 @@ const watchHandler = (api: Any, query: AnyQuery) => {
 			const text = searchParam(request, "params")
 			const body = yield* Effect.try({
 				try: () => (text === undefined || text.trim() === "" ? {} : (JSON.parse(text) as unknown)),
-				catch: () => new InvalidInput({ message: "The `params` search parameter is not JSON." }),
+				catch: () => new InputInvalid({ message: "The `params` search parameter is not JSON.", query: query.name, path: [] }),
 			})
-			const params = yield* Effect.mapError(decode(body), (error) => new InvalidInput({ message: error.message }))
+			const params = yield* Effect.mapError(decode(body), (error) =>
+				InputInvalid.fromSchemaError(error, { query: query.name }, query.params)
+			)
 			const after = searchParam(request, "after")
 			const from = searchParam(request, "from") ?? request.headers["last-event-id"]
 			const payload = {
