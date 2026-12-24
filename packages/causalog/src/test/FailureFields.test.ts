@@ -3,7 +3,26 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect } from "effect"
 
 import { failureFields, failureMessage } from "../Failure.js"
-import { ApplyFailed, StepFailed } from "../../../projection-postgres/src/CatchUp.js"
+
+/** A projector step's two failures, as `@causalog/projection-postgres`'s `CatchUp` declares them. */
+interface StepFailures {
+	readonly ApplyFailed: new (fields: {
+		readonly checkpoint: number
+		readonly firstSequence: number
+		readonly lastSequence: number
+		readonly tags: ReadonlyArray<string>
+		readonly events: number
+		readonly cause: unknown
+	}) => Error & { readonly cause: unknown }
+	readonly StepFailed: new (fields: { readonly projectorId: string; readonly cause: unknown }) => Error & {
+		readonly cause: unknown
+	}
+}
+
+// The core depends on no projection package, so the two classes are loaded from the package's source by URL (a
+// variable, so neither vite nor the type checker reads the file when it reads this one).
+const catchUp = new URL("../../../projection-postgres/src/CatchUp.ts", import.meta.url).href
+const { ApplyFailed, StepFailed } = (await import(/* @vite-ignore */ catchUp)) as StepFailures
 
 /** What `@effect/sql-pg` 4.1 puts under a `SqlError`'s reason: an Error with the server's fields. */
 const serverError = (fields: Record<string, string>) =>

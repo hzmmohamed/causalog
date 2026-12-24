@@ -5,9 +5,6 @@
  * expression the catalog prints) is parsed, and never for a declaration made
  * with effect-qb (`ParserNotLoaded.test.ts`).
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  */
 import { Effect } from "effect"

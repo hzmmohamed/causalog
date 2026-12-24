@@ -13,53 +13,33 @@
 	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/projection-postgres#readme",
 	"bugs": "https://github.com/hzmmohamed/causalog/issues",
 	"sideEffects": false,
-	"main": "./dist/index.cjs",
+	"main": "./dist/index.js",
 	"module": "./dist/index.js",
-	"types": "./dist/index.d.cts",
+	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
 			"@causalog/source": "./src/index.ts",
-			"import": {
-				"types": "./dist/index.d.ts",
-				"default": "./dist/index.js"
-			},
-			"require": {
-				"types": "./dist/index.d.cts",
-				"default": "./dist/index.cjs"
-			}
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
 		},
 		"./qb": {
 			"@causalog/source": "./src/qb/index.ts",
-			"import": {
-				"types": "./dist/qb/index.d.ts",
-				"default": "./dist/qb/index.js"
-			},
-			"require": {
-				"types": "./dist/qb/index.d.cts",
-				"default": "./dist/qb/index.cjs"
-			}
+			"types": "./dist/qb/index.d.ts",
+			"import": "./dist/qb/index.js",
+			"default": "./dist/qb/index.js"
 		},
 		"./testing": {
 			"@causalog/source": "./src/testing.ts",
-			"import": {
-				"types": "./dist/testing.d.ts",
-				"default": "./dist/testing.js"
-			},
-			"require": {
-				"types": "./dist/testing.d.cts",
-				"default": "./dist/testing.cjs"
-			}
+			"types": "./dist/testing.d.ts",
+			"import": "./dist/testing.js",
+			"default": "./dist/testing.js"
 		},
 		"./internal": {
 			"@causalog/source": "./src/internal/index.ts",
-			"import": {
-				"types": "./dist/internal/index.d.ts",
-				"default": "./dist/internal/index.js"
-			},
-			"require": {
-				"types": "./dist/internal/index.d.cts",
-				"default": "./dist/internal/index.cjs"
-			}
+			"types": "./dist/internal/index.d.ts",
+			"import": "./dist/internal/index.js",
+			"default": "./dist/internal/index.js"
 		},
 		"./package.json": "./package.json"
 	},

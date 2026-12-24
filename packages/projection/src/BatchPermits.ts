@@ -3,10 +3,6 @@
  * transactions in flight, taken by priority, re-entrant per fiber. Without
  * them in context a batch runs as is.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { Context, Effect, Layer, Metric, Option, Ref } from "effect"

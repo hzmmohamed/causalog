@@ -4,9 +4,6 @@
  * these instead of keeping a copy. Imports nothing from the projector, so
  * any module may use it without a cycle.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  * @module
  */

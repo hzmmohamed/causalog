@@ -6,10 +6,6 @@
  * a reducer or another renderer can use the algebra without a
  * database client.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { DateTime, Order } from "effect"

@@ -4,10 +4,6 @@
  * runs them as one `sql.batch`. Each statement family renders in its own module under
  * `statements/`; how columns travel is `Carriers.ts`; quoting is `SqlText.ts`.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import * as SqlClient from "effect/sql/SqlClient"

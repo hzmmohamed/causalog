@@ -17,9 +17,7 @@
  * The check is per tag: that the key a handler writes is the row its
  * ancestor created is the handler's part, which no registry can see.
  *
- * Not exported by any published entry point (DR-15).
- *
- * @internal
+ * Not public API: `@causalog/projection/internal` exports it for the Postgres projector.
  */
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"

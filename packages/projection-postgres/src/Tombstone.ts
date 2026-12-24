@@ -42,11 +42,6 @@
  * Deleted rows are never removed. A pruning rule (a tombstone is safe to drop
  * once no write stamped at or below it can still arrive: every device's
  * acknowledged sync position is past it) is not part of this; see DR-30.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  */
 import * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Option } from "effect"

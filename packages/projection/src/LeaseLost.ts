@@ -1,7 +1,4 @@
 /**
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * The lost-lease error on its own, so the checkpoint's fencing can raise it
  * without importing the lease module (`Lease.ts`).
  *

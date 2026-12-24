@@ -14,7 +14,11 @@
  * 4. The built @causalog/sync (T44b), loaded the same two ways from its own directory: its three entries load,
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
  *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/sync-ports`, not copies).
- * 5. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
+ * 5. The built projection packages (T45b), each loaded from its own directory: every entry of `@causalog/projection`
+ *    (both ways), `-postgres`, `-postgraphile` and `-hosting` (as ESM: they ship no CommonJS, since effect-qb ships
+ *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlParseError` is the pure package's
+ *    `Ast.DdlParseError`, and `@causalog/projection-postgraphile`'s `SmartTags` are projection-postgres's).
+ * 6. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile; and a schema a
  *    namespace re-exports (`Actor.Digest`) is a value. `packages/testing/test-dist/` checks the same of
  *    `@causalog/testing/internal`'s `Report` and `Lock` schemas (`scripts/dts-values.ts`).
@@ -28,8 +32,12 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const pkgDir = join(root, "packages", "causalog");
 const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
-if (["causalog", "sqlite", "kv", "sync"].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
-	console.error("dist-smoke: the dist of packages/causalog, sqlite, kv or sync is missing; run `pnpm build` first");
+/** The projection packages (T45b), by directory. */
+const PROJECTION = ["projection", "projection-postgres", "projection-postgraphile", "projection-hosting"];
+/** The projection packages built as ESM only (effect-qb, which their runtime reaches, ships no CommonJS). */
+const ESM_ONLY = new Set(["projection-postgres", "projection-postgraphile", "projection-hosting"]);
+if (["causalog", "sqlite", "kv", "sync", ...PROJECTION].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
+	console.error("dist-smoke: the dist of packages/causalog, sqlite, kv, sync or a projection package is missing; run `pnpm build` first");
 	process.exit(1);
 }
 
@@ -134,6 +142,39 @@ if (!(failure instanceof EventNotFoundInRemoteError))
 console.log("  @causalog/sync: 3 entries load; its hub throws the core's EventNotFoundInRemoteError")
 `;
 
+/** A projection package's entries, as specifiers, from its own `package.json`. */
+const entriesOf = (dir: string): Array<string> => {
+	const p = JSON.parse(readFileSync(join(root, "packages", dir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
+	return Object.keys(p.exports)
+		.filter((s) => s !== "./package.json")
+		.map((s) => (s === "." ? p.name : `${p.name}/${s.slice(2)}`));
+};
+
+/** A projection package: its entries load and export only namespaces (but `./testing`, its harness, and `./internal`). */
+const projectionScenario = (dir: string) => (load: string) => `
+const isNamespace = (v) => typeof v === "object" && v !== null && Object.keys(v).length > 0
+for (const s of ${JSON.stringify(entriesOf(dir))}) {
+	const m = ${load}(s)
+	if (Object.keys(m).length === 0) throw new Error(s + " exports nothing")
+	if (!s.endsWith("/testing") && !s.endsWith("/internal")) {
+		const free = Object.keys(m).filter((name) => name !== "default" && !isNamespace(m[name]))
+		if (free.length > 0) throw new Error(s + " exports " + free.join(", ") + " outside a namespace")
+	}
+}
+${
+	dir === "projection-postgres"
+		? `const { Parse } = ${load}("@causalog/projection-postgres")
+const { Ast } = ${load}("@causalog/projection/internal")
+if (Parse.DdlParseError !== Ast.DdlParseError) throw new Error("@causalog/projection-postgres has its own copy of DdlParseError")`
+		: dir === "projection-postgraphile"
+			? `const { SmartTags } = ${load}("@causalog/projection-postgraphile")
+const kit = ${load}("@causalog/projection-postgres/internal")
+if (SmartTags.lint !== kit.lint) throw new Error("@causalog/projection-postgraphile has its own copy of the smart tags")`
+			: ""
+}
+console.log("  @causalog/${dir}: ${entriesOf(dir).length} entr${entriesOf(dir).length === 1 ? "y loads" : "ies load"}, namespaces only")
+`;
+
 const run = (format: "esm" | "cjs") => {
 	console.log(`${format}:`);
 	const body =
@@ -142,7 +183,14 @@ const run = (format: "esm" | "cjs") => {
 			: `(async () => {${scenario("require")}})().catch((e) => { console.error(e); process.exit(1) })`;
 	const args = format === "esm" ? ["--input-type=module", "-e", body] : ["--input-type=commonjs", "-e", body];
 	execFileSync(process.execPath, args, { cwd: pkgDir, stdio: "inherit" });
-	for (const store of [...stores, { dir: join(root, "packages", "sync"), scenario: syncScenario }]) {
+	for (const store of [
+		...stores,
+		{ dir: join(root, "packages", "sync"), scenario: syncScenario },
+		...PROJECTION.filter((dir) => format === "esm" || !ESM_ONLY.has(dir)).map((dir) => ({
+			dir: join(root, "packages", dir),
+			scenario: projectionScenario(dir),
+		})),
+	]) {
 		const storeBody =
 			format === "esm"
 				? store.scenario("await import")

@@ -6,9 +6,6 @@
  * type where the driver has a binary codec for it ({@link arrayParam}); every
  * other type keeps the text path.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  * @module
  */

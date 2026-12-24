@@ -2,9 +2,6 @@
  * Delta and undo statements: counters added per key, and the contribution
  * log an undoable delta table keeps.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  * @module
  */

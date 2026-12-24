@@ -114,6 +114,15 @@ const ENTRIES: EntryTable = {
 		"./cli": { kind: "node-only", why: "the command-line client, run by Node" },
 	},
 	postgres: { ".": { kind: "node-compat", budget: "postgres" } },
+	projection: { ".": { kind: "clean" }, "./internal": { kind: "clean" } },
+	"projection-postgres": {
+		".": { kind: "node-compat" },
+		"./qb": { kind: "node-compat" },
+		"./testing": { kind: "node-only", why: "the SQL test harness, over @effect/sql-pg and the GES_PG_URL server" },
+		"./internal": { kind: "node-compat" },
+	},
+	"projection-postgraphile": { ".": { kind: "node-compat" } },
+	"projection-hosting": { ".": { kind: "node-compat" } },
 	sqlite: { ".": { kind: "clean", budget: "sqlite" } },
 	testing: {
 		".": { kind: "node-only", why: "expectDomainMap and Lock.check import node:fs when they run" },

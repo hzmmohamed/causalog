@@ -1,7 +1,4 @@
 /**
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * The setup gate: a projector's setup runs only when what it declares
  * changed since it last ran against the schema. One gate for both kinds of
  * projector: the declared ones ({@link runSetup}) and the old builders
@@ -9,7 +6,6 @@
  * ({@link lockForSetup}), compares the recorded hash, runs the setup and
  * records it, under one version string.
  *
- * @internal
  * @module
  */
 import * as SqlClient from "effect/sql/SqlClient"

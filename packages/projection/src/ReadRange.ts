@@ -10,10 +10,6 @@
  * `items`, where `complete` is `upTo` when the read returned fewer than
  * `limit` rows, else the last row's sequence.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import { Effect, Option, Ref, Stream } from "effect"

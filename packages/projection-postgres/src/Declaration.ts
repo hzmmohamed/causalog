@@ -14,11 +14,6 @@
  * (`qb/QbTable.ts`): its item carries the models read from the
  * effect-qb table, so `declare` passes them through and the parser
  * (`ParseLazy.ts`) is never loaded for it.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  */
 import { Effect, HashSet, Match, Option, pipe } from "effect"
 import * as Arr from "effect/Array"

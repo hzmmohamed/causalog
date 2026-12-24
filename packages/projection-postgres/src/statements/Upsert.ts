@@ -2,9 +2,6 @@
  * Upsert statements: insert-or-update per stamp group, an update without an
  * insert part, and the tombstoned table's join with the stored row.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  * @module
  */

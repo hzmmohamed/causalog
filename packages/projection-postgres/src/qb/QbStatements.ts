@@ -29,7 +29,6 @@
  * PostGIS column, the `recordset` carrier) stays with the string renderer:
  * {@link supports}.
  *
- * @internal
  * @module
  */
 import { Column, Fragment, Query, Table, Type } from "effect-qb"

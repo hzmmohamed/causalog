@@ -23,6 +23,8 @@ export default defineConfig((options: Options) => ({
 	splitting: true,
 	treeshake: true,
 	sourcemap: true,
-	format: ["cjs", "esm"],
+	// ESM only: effect-qb, which the runtime's statements reach, ships no CommonJS. A CommonJS consumer on Node 22.12
+	// or later loads the ESM build with `require` (the `default` condition).
+	format: ["esm"],
 	...options,
 }))

@@ -2,9 +2,6 @@
  * What every statement renderer shares: the error, the rendered statement, and
  * the table helpers (columns, key, tuple equality, stamp columns).
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  * @module
  */

@@ -14,7 +14,6 @@
  *   bytes, as `COLLATE "C"` does on Postgres, and stamps are ISO-8601 UTC
  *   text, which sorts as time.
  *
- * @internal
  * @module
  */
 import { Column, Fragment, Query, Type } from "effect-qb"

@@ -1,7 +1,4 @@
 /**
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * The lease: at most one process runs a given projector at a time, by a
  * Postgres session advisory lock on its lease key, held on a lease session
  * (one reserved connection that holds every key a process is granted, with

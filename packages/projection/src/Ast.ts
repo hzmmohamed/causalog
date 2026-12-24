@@ -5,9 +5,6 @@
  * WASM grammar) is loaded only when a DDL string is parsed (`ParseLazy.ts`),
  * never for a declaration made with effect-qb.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  */
 import { Data, Option, pipe } from "effect"

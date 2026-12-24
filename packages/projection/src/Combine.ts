@@ -37,11 +37,6 @@
  * own disjoint columns. Arrival order matters neither to the model nor to the
  * emitter on a tombstoned table, which stores shadow rows and tombstones
  * (`Tombstone.ts`).
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  */
 import { Chunk, HashMap, HashSet, Match, Option, pipe } from "effect"
 import * as Arr from "effect/Array"

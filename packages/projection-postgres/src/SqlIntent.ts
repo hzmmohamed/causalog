@@ -4,10 +4,6 @@
  * (`Intent.ts`, `Combine.ts`) sees them only through `RestateLike` and
  * `RawLike`: a restate is deduped per `(table, key)`, a raw splits the batch.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  * @module
  */
 import type * as SqlClient from "effect/sql/SqlClient"

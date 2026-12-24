@@ -17,7 +17,11 @@
  *   - any published entry of the package (its `package.json` `exports`: `memory.ts`, the store kit
  *     `internal/index.ts`) reaches, through value imports, a SQL driver (`@effect/sql-pg`, `pg`,
  *     `@effect/sql-sqlite-node`): the drivers belong to @causalog/postgres and @causalog/sqlite (T44a); or
- *     `effect-qb`, an optional peer only the internal projector modules import (QL06, DR-15).
+ *     `effect-qb`, an optional peer the core never imports (QL06).
+ *
+ * And when, in `packages/projection/src` (`@causalog/projection`, the projector's pure half, T45b), any entry of
+ * its `exports` reaches, through value imports, a module that imports `effect/sql`, a SQL driver (`@effect/sql-pg`,
+ * `pg`, `@effect/sql-sqlite-node`), `pgsql-parser` or `effect-qb`: those are `@causalog/projection-postgres`'s.
  *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency to parse.
  */
@@ -180,6 +184,28 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 	for (const c of all) console.log(`  cycle (${c.length}): ${show(c)}`);
 	for (const c of value) console.log(`  value cycle (${c.length}): ${show(c)}`);
 
+	if (pkg === "projection") {
+		const pure = JSON.parse(readFileSync(join(packagesDir, pkg, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+		for (const [subpath, target] of Object.entries(pure.exports)) {
+			if (subpath === "./package.json") continue;
+			const source = (target as Record<string, unknown>)["@causalog/source"];
+			if (typeof source !== "string") {
+				failures.push(`${pkg}: the entry ${subpath} names no source`);
+				continue;
+			}
+			const entry = join(packagesDir, pkg, source);
+			let clean = true;
+			for (const forbidden of ["effect/sql", "@effect/sql-pg", "pg", "@effect/sql-sqlite-node", "pgsql-parser", "effect-qb"]) {
+				const matches = (spec: string) => spec === forbidden || spec.startsWith(`${forbidden}/`);
+				const path = valuePath(graph, entry, (v) => [...(externals.get(v) ?? [])].some(matches));
+				if (path) {
+					clean = false;
+					failures.push(`${pkg}: the entry ${subpath} reaches ${forbidden} by value imports: ${path.map(name).join(" -> ")} -> ${forbidden}`);
+				}
+			}
+			if (clean) console.log(`  ${subpath} (${name(entry)}) reaches no SQL, no parser and no effect-qb`);
+		}
+	}
 	if (pkg !== "causalog") continue;
 	for (const [module, specs] of externals)
 		if (module.startsWith(srcDir) && [...specs].some((spec) => spec === "@causalog/sync" || spec.startsWith("@causalog/sync/")))

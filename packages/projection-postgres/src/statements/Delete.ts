@@ -1,9 +1,6 @@
 /**
  * Delete statements: a causal `DELETE`, or a tombstone on a tombstoned table.
  *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
  * @internal
  * @module
  */

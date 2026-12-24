@@ -26,10 +26,10 @@
  * custom column of kind `timestamptz` carries `DateTime.Utc` instead; SQLite
  * takes the type name as written.
  *
- * effect-qb is an optional peer dependency (DR-15): only projector modules
- * under `qb/` import it, and no published entry point reaches them.
+ * effect-qb is a peer of `@causalog/projection-postgres`, marked optional:
+ * the `./qb` entry exports these modules, and the builder and the tombstoned
+ * statements import them too, so loading the package's root loads effect-qb.
  *
- * @internal
  * @module
  */
 import { Column, Query, Table } from "effect-qb"

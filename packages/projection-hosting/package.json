@@ -13,20 +13,15 @@
 	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/projection-hosting#readme",
 	"bugs": "https://github.com/hzmmohamed/causalog/issues",
 	"sideEffects": false,
-	"main": "./dist/index.cjs",
+	"main": "./dist/index.js",
 	"module": "./dist/index.js",
-	"types": "./dist/index.d.cts",
+	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
 			"@causalog/source": "./src/index.ts",
-			"import": {
-				"types": "./dist/index.d.ts",
-				"default": "./dist/index.js"
-			},
-			"require": {
-				"types": "./dist/index.d.cts",
-				"default": "./dist/index.cjs"
-			}
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
 		},
 		"./package.json": "./package.json"
 	},

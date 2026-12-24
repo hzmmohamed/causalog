@@ -6,11 +6,6 @@
  * the smart tags, and the PostGraphile layer runs it
  * (`postgraphile/SmartTags.ts`, `lint`). Tables declared `unchecked` are
  * skipped by every rule but the name rules.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
  */
 import { Result, HashMap, HashSet, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
