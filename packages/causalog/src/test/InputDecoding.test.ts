@@ -25,11 +25,11 @@ const stored = Effect.gen(function* () {
 	return yield* store.count(everything)
 })
 
-/** Adds a book titled by its input; `copies` is a number decoded from a string. */
+/** Adds a book titled by its input; `copies` is a finite number decoded from a string. */
 const AddCopies = Command.make("AddCopies", {
 	description: "Adds a book, with how many copies of it the library holds.",
 	offline: true,
-	input: { title: S.String, copies: S.NumberFromString },
+	input: { title: S.String, copies: S.FiniteFromString },
 	emits: ["BookAdded"],
 	handle: (input, chain) =>
 		chain.add("book", { tag: "BookAdded", payload: { title: input.title, isbn: "978-0441013593" }, backlinks: {} }),
