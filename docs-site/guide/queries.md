@@ -60,8 +60,8 @@ store writes for it. A `list` or `reduce` fold is a function, so the store canno
 read and folded in process. Such a query can bring its own SQL with `accelerate: Accelerate.sql((ctx) => …)` in
 `Query.make`. The function returns an `Effect` that reads the store's `SqlClient` (from `effect/sql`), and `ctx`
 gives it the store's `dialect` (`"postgres"` or `"sqlite"`), its events `table`, the run's `params` and the frontier
-`upTo`. `Queries.run` calls it on a SQL store. On the memory store, and with `{ explain: true }`, the fold answers
-instead. A reducer fold takes no accelerator: `Query.make` throws on one.
+`upTo`. `Queries.run` calls it on a SQL store, unless a fold cache is provided: the cache then keeps the fold's
+state and answers. On the memory store, and with `{ explain: true }`, the fold answers instead. A reducer fold takes no accelerator: `Query.make` throws on one.
 
 The accelerator has to give exactly the fold's answer, the same values in the same order, and only a test can show
 that it does. `Effect.provide(Queries.shadow())` turns on the shadow read. `run` then answers twice, once by its engine
