@@ -142,7 +142,13 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: pnpm test
+      # The projection packages' Postgres suites run after @causalog/postgres's, never beside them: beside them, the
+      # store laws (StoreLaws, VerifyStores) slow from 69 s to 102 s a file and pass VerifyStores' 60 s timeout (#540).
+      # Until T45b these suites ran inside @causalog/postgres's own run, so the two never overlapped.
+      - name: tests, but the projection packages' Postgres suites
+        run: pnpm -r --no-sort --filter '!@causalog/projection-postgres' --filter '!@causalog/projection-hosting' test
+      - name: tests of the projection packages' Postgres suites
+        run: pnpm -r --no-sort --filter @causalog/projection-postgres --filter @causalog/projection-hosting test
 
   docs:
     name: docs
@@ -315,7 +321,40 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
           mkdir -p "$RUNNER_TEMP/head"
-          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/head/results.json"
+          # The base's criteria-check, in two passes merged into one results file: every package but the projection
+          # packages' Postgres suites, then those, so they never run beside @causalog/postgres's store laws (#540, as in the
+          # postgres job). A pass sees only the packages whose test script it leaves; each pass restores the manifests.
+          later=(packages/projection-postgres packages/projection-hosting)
+          tests_only() { # keep|drop, then package directories: hide the test script of the others, or of those
+            node -e '
+              const fs = require("fs")
+              const [mode, ...named] = process.argv.slice(1)
+              for (const dir of ["packages", "examples"]) {
+                for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+                  const manifest = dir + "/" + name + "/package.json"
+                  if (!fs.existsSync(manifest) || named.includes(dir + "/" + name) === (mode === "keep")) continue
+                  const json = JSON.parse(fs.readFileSync(manifest, "utf8"))
+                  if (json.scripts?.test === undefined) continue
+                  delete json.scripts.test
+                  fs.writeFileSync(manifest, JSON.stringify(json, null, "\t") + "\n")
+                }
+              }' "$@"
+          }
+          restore() { git ls-files -z 'packages/*/package.json' 'examples/*/package.json' | xargs -0 git checkout --; }
+          tests_only drop "${later[@]}"
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/results-first.json"
+          restore
+          tests_only keep "${later[@]}"
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/results-later.json"
+          restore
+          node -e '
+            const fs = require("fs")
+            const [out, ...parts] = process.argv.slice(1)
+            const results = parts.map((f) => JSON.parse(fs.readFileSync(f, "utf8")))
+            const tests = results.flatMap((r) => r.tests).sort((a, b) => a.file.localeCompare(b.file) || a.fullName.localeCompare(b.fullName))
+            fs.writeFileSync(out, JSON.stringify({ tests, crashed: results.flatMap((r) => r.crashed).sort() }) + "\n")
+            console.log("criteria-check: " + tests.length + " test results merged into " + out)
+          ' "$RUNNER_TEMP/head/results.json" "$RUNNER_TEMP/results-first.json" "$RUNNER_TEMP/results-later.json"
       - if: needs.criteria-plan.outputs.needed == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -383,7 +422,41 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
           mkdir -p "$RUNNER_TEMP/criteria-results"
-          node scripts/criteria-check.ts results --out "$RUNNER_TEMP/criteria-results/results.json"
+          cp scripts/criteria-check.ts "$RUNNER_TEMP/criteria-check.ts"
+          # The base's criteria-check, in two passes merged into one results file: every package but the projection
+          # packages' Postgres suites, then those, so they never run beside @causalog/postgres's store laws (#540, as in the
+          # postgres job). A pass sees only the packages whose test script it leaves; each pass restores the manifests.
+          later=(packages/projection-postgres packages/projection-hosting)
+          tests_only() { # keep|drop, then package directories: hide the test script of the others, or of those
+            node -e '
+              const fs = require("fs")
+              const [mode, ...named] = process.argv.slice(1)
+              for (const dir of ["packages", "examples"]) {
+                for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+                  const manifest = dir + "/" + name + "/package.json"
+                  if (!fs.existsSync(manifest) || named.includes(dir + "/" + name) === (mode === "keep")) continue
+                  const json = JSON.parse(fs.readFileSync(manifest, "utf8"))
+                  if (json.scripts?.test === undefined) continue
+                  delete json.scripts.test
+                  fs.writeFileSync(manifest, JSON.stringify(json, null, "\t") + "\n")
+                }
+              }' "$@"
+          }
+          restore() { git ls-files -z 'packages/*/package.json' 'examples/*/package.json' | xargs -0 git checkout --; }
+          tests_only drop "${later[@]}"
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/results-first.json"
+          restore
+          tests_only keep "${later[@]}"
+          node "$RUNNER_TEMP/criteria-check.ts" results --out "$RUNNER_TEMP/results-later.json"
+          restore
+          node -e '
+            const fs = require("fs")
+            const [out, ...parts] = process.argv.slice(1)
+            const results = parts.map((f) => JSON.parse(fs.readFileSync(f, "utf8")))
+            const tests = results.flatMap((r) => r.tests).sort((a, b) => a.file.localeCompare(b.file) || a.fullName.localeCompare(b.fullName))
+            fs.writeFileSync(out, JSON.stringify({ tests, crashed: results.flatMap((r) => r.crashed).sort() }) + "\n")
+            console.log("criteria-check: " + tests.length + " test results merged into " + out)
+          ' "$RUNNER_TEMP/criteria-results/results.json" "$RUNNER_TEMP/results-first.json" "$RUNNER_TEMP/results-later.json"
       - env:
           FROM: ${{ steps.cache.outputs.cache-hit == 'true' && 'restored from the cache main saved' || 'computed here' }}
         run: |
