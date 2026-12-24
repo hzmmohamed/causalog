@@ -12,7 +12,7 @@ import * as Order from "effect/Order"
 import { source } from "../Carriers.js"
 import type { Carrier, SourceColumn } from "../Carriers.js"
 import type { ColumnModel, TableModel } from "../Declaration.js"
-import * as QbStatements from "../qb/QbStatements.js"
+import * as QbLoaded from "../qb/QbLoaded.js"
 import * as Tombstone from "../Tombstone.js"
 import {
 	beatsSql,
@@ -268,7 +268,8 @@ const renderUpsertGroup = (
  * `missed` counts the shadow rows the statement created.
  *
  * A table declared with effect-qb renders the same statement as an effect-qb
- * plan (`qb/QbStatements.ts`) when that module supports it.
+ * plan (`qb/QbStatements.ts`) when that module supports it; the model of such
+ * a table loads it (`qb/QbLoaded.ts`).
  */
 const renderTombstoned = (
 	model: TableModel,
@@ -315,8 +316,9 @@ const renderTombstoned = (
 			]
 		: []
 	const sourceColumns = [...columns, ...created]
-	if (QbStatements.supports(model, sourceColumns, carrier)) {
-		return QbStatements.tombstonedUpsert({
+	const qb = QbLoaded.statements()
+	if (qb !== undefined && qb.supports(model, sourceColumns, carrier)) {
+		return qb.tombstonedUpsert({
 			model,
 			columns,
 			created,

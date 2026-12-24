@@ -20,6 +20,8 @@ import * as Arr from "effect/Array"
 import type { Diagnostic } from "./Lint.js"
 import type { ParsedStatement, StatementKind } from "./Parse.js"
 import * as ParseLazy from "./ParseLazy.js"
+import * as QbLoaded from "./qb/QbLoaded.js"
+import type * as QbTable from "./qb/QbTable.js"
 import type { Ddl } from "@causalog/projection"
 import { Ast } from "@causalog/projection/internal"
 
@@ -282,6 +284,17 @@ export type DeclarationItem =
 			readonly table: TableModel
 			readonly indexes: ReadonlyArray<IndexModel>
 			readonly problems: ReadonlyArray<Diagnostic>
+	  }
+	| {
+			/**
+			 * An effect-qb table (`.table(Table.make(…))`), read into a `Modelled`
+			 * item when declared: effect-qb is loaded then, not when the builder
+			 * is imported (`qb/QbLoaded.ts`).
+			 */
+			readonly _tag: "QbTable"
+			readonly name: string
+			readonly table: QbTable.AnyTable
+			readonly options: QbTable.Options
 	  }
 	| {
 			readonly _tag: "View"
@@ -775,6 +788,8 @@ const declareItem = (item: DeclarationItem): Effect.Effect<Parsed> =>
 					...none,
 					views: [viewModel(deparse, v.name, parsed, v.options)],
 				})),
+			QbTable: (q) =>
+				Effect.flatMap(QbLoaded.loadTable, (qb) => declareItem(qb.item(q.table, q.options))),
 			Modelled: (m) =>
 				Effect.succeed({
 					...none,

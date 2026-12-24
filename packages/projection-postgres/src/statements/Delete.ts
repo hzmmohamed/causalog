@@ -10,7 +10,7 @@ import * as Arr from "effect/Array"
 import { source } from "../Carriers.js"
 import type { Carrier } from "../Carriers.js"
 import type { TableModel } from "../Declaration.js"
-import * as QbStatements from "../qb/QbStatements.js"
+import * as QbLoaded from "../qb/QbLoaded.js"
 import * as Tombstone from "../Tombstone.js"
 import {
 	checkKey,
@@ -77,9 +77,10 @@ export const renderDeletes = (
 				}
 				const deletedAt = Arr.map(deletes, (d): unknown => d.stamp.at)
 				const deletedEvent = Arr.map(deletes, (d): unknown => d.stamp.event)
-				if (QbStatements.supports(model, keyColumns(pk, keys), carrier)) {
+				const qb = QbLoaded.statements()
+				if (qb !== undefined && qb.supports(model, keyColumns(pk, keys), carrier)) {
 					return [
-						QbStatements.tombstonedDelete({
+						qb.tombstonedDelete({
 							model,
 							keys: keyColumns(pk, keys),
 							deletedAt,

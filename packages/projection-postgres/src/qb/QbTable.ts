@@ -26,9 +26,10 @@
  * custom column of kind `timestamptz` carries `DateTime.Utc` instead; SQLite
  * takes the type name as written.
  *
- * effect-qb is a peer of `@causalog/projection-postgres`, marked optional:
- * the `./qb` entry exports these modules, and the builder and the tombstoned
- * statements import them too, so loading the package's root loads effect-qb.
+ * effect-qb is an optional peer of `@causalog/projection-postgres`: the
+ * `./qb` entry exports this module, and the package's root reaches it only
+ * through `QbLoaded.ts`, on the first declaration of an effect-qb table, so
+ * the root loads and runs without effect-qb.
  *
  * @module
  */
@@ -41,6 +42,8 @@ import * as Declaration from "../Declaration.js"
 import type { ColumnModel, DeclarationItem, IndexModel, TableOptions } from "../Declaration.js"
 import type { Diagnostic } from "../Lint.js"
 import * as Tombstone from "../Tombstone.js"
+// A model read here is rendered by the effect-qb statements: load them with it (`QbLoaded.ts`).
+import "./QbStatements.js"
 
 // ============================================================================
 // Columns

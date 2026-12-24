@@ -42,6 +42,7 @@ import type { Carrier, SourceColumn } from "../Carriers.js"
 import { baseType } from "../Declaration.js"
 import type { TableModel } from "../Declaration.js"
 import * as Tombstone from "../Tombstone.js"
+import { register } from "./QbLoaded.js"
 import { emptySql, groupColumnsOf, isOrdered, orderOf } from "../statements/Statement.js"
 import type { Rendered, TombstonedPlan } from "../statements/Statement.js"
 
@@ -483,3 +484,6 @@ export const tombstonedDelete = (input: {
 		rows,
 	}
 }
+
+// The root's statements find these renderers through `QbLoaded.ts`, which imports no effect-qb.
+register({ supports, tombstonedUpsert, tombstonedDelete })

@@ -12,7 +12,8 @@ import type { LintOptions } from "./Lint.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
 import type { TableOptions, ViewOptions } from "./postgraphile/SmartTags.js"
 import type { AnyEvent } from "./Lookup.js"
-import * as QbTable from "./qb/QbTable.js"
+import * as QbLoaded from "./qb/QbLoaded.js"
+import type * as QbTable from "./qb/QbTable.js"
 import * as Rows from "./Rows.js"
 import type { RowsShape, Untyped } from "./Rows.js"
 import * as Runtime from "./Runtime.js"
@@ -200,14 +201,20 @@ export class ProjectorBuilder<
 				smartTags: { ...this.config.smartTags, [nameOrTable]: split.tags },
 			})
 		}
-		const name = QbTable.nameOf(nameOrTable)
+		// Read without loading effect-qb: the item is modelled when declared (`qb/QbLoaded.ts`).
+		const name = QbLoaded.tableName(nameOrTable)
 		const { indexes, ...options } = (ddlOrOptions ?? {}) as TableOptions &
 			Pick<QbTable.Options, "indexes">
 		const split = SmartTags.splitTable(name, options)
 		return this.with({
 			items: [
 				...this.config.items,
-				QbTable.item(nameOrTable, { ...split.options, ...(indexes === undefined ? {} : { indexes }) }),
+				{
+					_tag: "QbTable",
+					name,
+					table: nameOrTable,
+					options: { ...split.options, ...(indexes === undefined ? {} : { indexes }) },
+				},
 			],
 			smartTags: { ...this.config.smartTags, [name]: split.tags },
 		})

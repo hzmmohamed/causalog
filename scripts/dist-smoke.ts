@@ -17,8 +17,11 @@
  * 5. The built projection packages (T45b), each loaded from its own directory: every entry of `@causalog/projection`
  *    (both ways), `-postgres`, `-postgraphile` and `-hosting` (as ESM: they ship no CommonJS, since effect-qb ships
  *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlParseError` is the pure package's
- *    `Ast.DdlParseError`, and `@causalog/projection-postgraphile`'s `SmartTags` are projection-postgres's).
- * 6. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
+ *    `Ddl.DdlParseError`, and `@causalog/projection-postgraphile`'s `SmartTags` are projection-postgres's).
+ * 6. effect-qb is an optional peer: with it unresolvable (a resolve hook), the roots of `@causalog/projection-postgres`,
+ *    `-postgraphile` and `-hosting` load, and a projector table declared as a DDL string is declared and stored;
+ *    `@causalog/projection-postgres/qb` fails to load, the control.
+ * 7. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile; and a schema a
  *    namespace re-exports (`Actor.Digest`) is a value. `packages/testing/test-dist/` checks the same of
  *    `@causalog/testing/internal`'s `Report` and `Lock` schemas (`scripts/dts-values.ts`).
@@ -164,8 +167,8 @@ for (const s of ${JSON.stringify(entriesOf(dir))}) {
 ${
 	dir === "projection-postgres"
 		? `const { Parse } = ${load}("@causalog/projection-postgres")
-const { Ast } = ${load}("@causalog/projection/internal")
-if (Parse.DdlParseError !== Ast.DdlParseError) throw new Error("@causalog/projection-postgres has its own copy of DdlParseError")`
+const { Ddl } = ${load}("@causalog/projection")
+if (Parse.DdlParseError !== Ddl.DdlParseError) throw new Error("@causalog/projection-postgres has its own copy of DdlParseError")`
 		: dir === "projection-postgraphile"
 			? `const { SmartTags } = ${load}("@causalog/projection-postgraphile")
 const kit = ${load}("@causalog/projection-postgres/internal")
@@ -174,6 +177,41 @@ if (SmartTags.lint !== kit.lint) throw new Error("@causalog/projection-postgraph
 }
 console.log("  @causalog/${dir}: ${entriesOf(dir).length} entr${entriesOf(dir).length === 1 ? "y loads" : "ies load"}, namespaces only")
 `;
+
+/** Hides effect-qb from the process: any specifier naming it fails to resolve, as if it were not installed. */
+const withoutEffectQb = `
+import { registerHooks } from "node:module"
+registerHooks({
+	resolve(specifier, context, next) {
+		if (specifier === "effect-qb" || specifier.startsWith("effect-qb/")) {
+			throw Object.assign(new Error("Cannot find package '" + specifier + "' (hidden by dist-smoke)"), { code: "ERR_MODULE_NOT_FOUND" })
+		}
+		return next(specifier, context)
+	},
+})
+`;
+
+const noEffectQb = (dir: string): string => {
+	const pkg = `@causalog/${dir}`;
+	const body =
+		dir === "projection-postgres"
+			? `const { Declaration, Tombstone } = await import("${pkg}")
+await import("${pkg}/internal")
+const { Ddl } = await import("@causalog/projection")
+const { Effect } = await import("effect")
+const declaration = await Effect.runPromise(Declaration.declare([
+	Declaration.table("things", Ddl.ddl\`CREATE TABLE things (id TEXT PRIMARY KEY, name TEXT NOT NULL)\`, { lww: ["name"] }),
+]))
+if (declaration.problems.length > 0) throw new Error("the DDL declaration has problems: " + JSON.stringify(declaration.problems))
+const physical = await Effect.runPromise(Tombstone.physical(declaration))
+if (physical.tables[0]?.name !== "things__rows") throw new Error("the stored table is " + physical.tables[0]?.name)
+const qb = await import("${pkg}/qb").then(() => "loaded", (e) => e.code)
+if (qb !== "ERR_MODULE_NOT_FOUND") throw new Error("${pkg}/qb loaded without effect-qb: the hook hides nothing (" + qb + ")")
+console.log("  ${pkg}: its root and ./internal load and declare a DDL table without effect-qb; ./qb needs it")`
+			: `await import("${pkg}")
+console.log("  ${pkg}: loads without effect-qb")`;
+	return withoutEffectQb + body;
+};
 
 const run = (format: "esm" | "cjs") => {
 	console.log(`${format}:`);
@@ -205,6 +243,10 @@ const run = (format: "esm" | "cjs") => {
 try {
 	run("esm");
 	run("cjs");
+	console.log("without effect-qb:");
+	for (const dir of ["projection-postgres", "projection-postgraphile", "projection-hosting"]) {
+		execFileSync(process.execPath, ["--input-type=module", "-e", noEffectQb(dir)], { cwd: join(root, "packages", dir), stdio: "inherit" });
+	}
 	console.log("types:");
 	execFileSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(pkgDir, "test-dist", "tsconfig.json")], { stdio: "inherit" });
 	console.log("  no published entry exports a sync or projector symbol");
