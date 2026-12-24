@@ -116,8 +116,8 @@ registry and leaves the one it was called on as it was:
   fields `define` takes.
 - **`addBacklink(tag, { key, target, … })`**: a backlink added late. With `required: "from-now"` it is required of
   events recorded from now on and absent on older ones (the tag's revision goes up by one). Otherwise old events
-  get it at read time from `migrate`, which sees only the event's own past (`event.backlinks.<key>` follows a
-  backlink); `required: true` makes it required.
+  get it at read time from `migrate`, which sees only the event's own past (`event.backlinks.<key>` is a
+  backlink's id, and `event.follow.<key>` reads the event it names); `required: true` makes it required.
 - **`agree(tag, (path, same) => [same(a, b)])`**: two backlink paths from the tag that must reach the same event,
   checked on every append.
 - **`deprecate(tag, { reason, supersededBy })`**: no command may emit the tag any more; its events stay readable.
@@ -156,7 +156,7 @@ export const library = stored
     key: "book",
     target: "BookAdded",
     required: true,
-    migrate: (returned) => returned.backlinks.loan.pipe(Effect.map((loan) => loan.parents.book)),
+    migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
   })
   // A return's book is its loan's book.
   .agree("BookReturned", (path, same) => [same(path.book, path.loan.book)])

@@ -136,8 +136,10 @@ Each rule is a trap the library's own API review found, with the right call.
    `Requirement.make(registry, …)` take the registry first and are not the kit's.
 2. **One literal for the registry.** `Registry.define({ Domain: { Tag: { … } } })`. There is no `.add`, no
    `.seal()`, no `Domain.make`, no `withInput`; those are older shapes.
-3. **A backlink is declared and written as `backlinks`, and read on a stored event as `parents`**:
-   `event.parents.book`, a fold's selector `"parents.member"`.
+3. **A backlink is `backlinks` everywhere**: declared and written as `backlinks`, read on a stored event as
+   `event.backlinks.book`, and selected in a fold as `"backlinks.member"`. In `addBacklink`'s `migrate`, `backlinks`
+   holds the ids and `follow` reads the event a key names: `returned.follow.loan.pipe(Effect.map((loan) =>
+   loan.backlinks.book))`.
 4. **Several tags in one filter:** `Filter.tag(["BookLoaned", "BookReturned"])`, then `.tracesTo(id, { via })`.
 5. **Name an id through the kit:** `const BookId = Id("BookAdded")` and `type BookId = typeof BookId.Type`. Never
    write `EventIdBrand<"BookAdded">` by hand (a typo in it compiles) and never cast a string to an id: ids come

@@ -64,7 +64,7 @@ const CurrentAssignmentList = baseline.Query.make("CurrentAssignment", {
 	description: "Who a package is assigned to.",
 	params: { pkg: baseline.Id("PackageRegistered") },
 	sources: (p) => baseline.Filter.tag("PackageAssigned").tracesTo(p.pkg, { via: "package" }),
-	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.parents.courier })),
+	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.backlinks.courier })),
 })
 const CasesAboutScanList = baseline.Query.make("CasesAboutScan", {
 	description: "The cases opened about a scan.",
@@ -75,7 +75,7 @@ const CasesAboutScanList = baseline.Query.make("CasesAboutScan", {
 			baseline.Filter.tag("CaseResolved").tracesTo(p.scan, { via: "case.about" })
 		),
 	fold: (f) =>
-		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
+		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.backlinks.case })),
 })
 const CasesByDepotList = baseline.Query.make("CasesByDepot", {
 	description: "The cases about a depot's scans.",
@@ -86,7 +86,7 @@ const CasesByDepotList = baseline.Query.make("CasesByDepot", {
 			baseline.Filter.tag("CaseResolved").tracesTo(depot, { via: "case.about.shift.courier.depot" })
 		),
 	fold: (f) =>
-		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.parents.case })),
+		f.list((event): CaseEntry => (event.tag === "CaseOpened" ? { opened: event.id } : { resolved: event.backlinks.case })),
 })
 
 /** CurrentAssignment: how many assignments, and the latest one and its courier (`Company.ts`'s fold). */
@@ -132,7 +132,7 @@ export type _TypeChecks = [
 			{
 				readonly assignments: number
 				readonly assignment: Option.Option<Ev<"PackageAssigned">["id"]>
-				readonly courier: Option.Option<Ev<"PackageAssigned">["parents"]["courier"]>
+				readonly courier: Option.Option<Ev<"PackageAssigned">["backlinks"]["courier"]>
 			}
 		>
 	>,
@@ -358,7 +358,7 @@ describe("QL02: the company's folds as reducers", () => {
 		expect(withCases).toBeGreaterThan(HISTORIES / 10)
 	})
 
-	it("CurrentAssignment: all({ assignments: count(), assignment: latest(PackageAssigned, id), courier: latest(PackageAssigned, parents.courier) })", () => {
+	it("CurrentAssignment: all({ assignments: count(), assignment: latest(PackageAssigned, id), courier: latest(PackageAssigned, backlinks.courier) })", () => {
 		const cov = coverage()
 		let twoOrMore = 0
 		for (const { h, run } of runsOf("CurrentAssignment")) {
@@ -488,7 +488,7 @@ describe("QL02: the reducer kit", () => {
 				id: `id-${everySeconds}`,
 				occurredAt: DateTime.makeUnsafe(0),
 				payload: { day: "d", everySeconds },
-				parents: { courier: "c" },
+				backlinks: { courier: "c" },
 			}) as unknown as Ev<"ShiftStarted">
 		expect(R.run(sum, [shift(2), shift(3)])).toBe(5)
 		expect(() => R.run(sum, [shift(1.5)])).toThrow(Reducers.ReducerValueNotInteger)

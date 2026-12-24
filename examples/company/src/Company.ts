@@ -131,7 +131,7 @@ export const CurrentAssignment = Query.make("CurrentAssignment", {
 		f.all({
 			assignments: f.count(),
 			assignment: f.latest("PackageAssigned", "id"),
-			courier: f.latest("PackageAssigned", "parents.courier"),
+			courier: f.latest("PackageAssigned", "backlinks.courier"),
 		}),
 	bound: { events: 100 },
 })
@@ -173,7 +173,7 @@ export const PackageTimeline = Query.make("PackageTimeline", {
 				case "PackageRegistered":
 					return { occurredAt, kind: "registered", id: event.id, ref: event.payload.ref }
 				case "PackageAssigned":
-					return { occurredAt, kind: "assigned", id: event.id, courier: event.parents.courier }
+					return { occurredAt, kind: "assigned", id: event.id, courier: event.backlinks.courier }
 				case "PackageScanned":
 					return { occurredAt, kind: "scanned", id: event.id, at: event.payload.at, by: event.payload.by }
 				case "CaseOpened":
@@ -183,7 +183,7 @@ export const PackageTimeline = Query.make("PackageTimeline", {
 						occurredAt,
 						kind: "caseResolved",
 						id: event.id,
-						case: event.parents.case,
+						case: event.backlinks.case,
 						outcome: event.payload.outcome,
 					}
 			}

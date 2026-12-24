@@ -9,8 +9,8 @@ export const layers = (events: ReadonlyArray<DagEvent>): ReadonlyArray<ReadonlyA
 	const depthOf = (e: DagEvent): number => {
 		const known = depth.get(e.id)
 		if (known !== undefined) return known
-		const parents = e.parents.flatMap((p) => (byId.has(p.id) ? [byId.get(p.id)!] : []))
-		const d = parents.length === 0 ? 0 : 1 + Math.max(...parents.map(depthOf))
+		const above = e.backlinks.flatMap((p) => (byId.has(p.id) ? [byId.get(p.id)!] : []))
+		const d = above.length === 0 ? 0 : 1 + Math.max(...above.map(depthOf))
 		depth.set(e.id, d)
 		return d
 	}
@@ -24,7 +24,7 @@ export const layers = (events: ReadonlyArray<DagEvent>): ReadonlyArray<ReadonlyA
 				? row
 				: [...row].sort((a, b) => {
 						const mean = (e: DagEvent) => {
-							const xs = e.parents.flatMap((p) => (x.has(p.id) ? [x.get(p.id)!] : []))
+							const xs = e.backlinks.flatMap((p) => (x.has(p.id) ? [x.get(p.id)!] : []))
 							return xs.length === 0 ? 0 : xs.reduce((s, v) => s + v, 0) / xs.length
 						}
 						return mean(a) - mean(b) || a.position - b.position
@@ -38,7 +38,7 @@ export const layers = (events: ReadonlyArray<DagEvent>): ReadonlyArray<ReadonlyA
 export const rootOf = (e: DagEvent, byId: ReadonlyMap<string, DagEvent>): DagEvent => {
 	let current = e
 	for (;;) {
-		const parent = current.parents[0] && byId.get(current.parents[0].id)
+		const parent = current.backlinks[0] && byId.get(current.backlinks[0].id)
 		if (parent === undefined) return current
 		current = parent
 	}
@@ -47,7 +47,7 @@ export const rootOf = (e: DagEvent, byId: ReadonlyMap<string, DagEvent>): DagEve
 /** Lineage lanes (2B): one lane per root, its events by store position. */
 export const lanes = (events: ReadonlyArray<DagEvent>) => {
 	const byId = new Map(events.map((e) => [e.id, e]))
-	const roots = events.filter((e) => e.parents.length === 0)
+	const roots = events.filter((e) => e.backlinks.length === 0)
 	return roots.map((root) => ({ root, events: events.filter((e) => rootOf(e, byId).id === root.id) }))
 }
 
@@ -60,12 +60,12 @@ export interface Nested {
 
 export const nested = (events: ReadonlyArray<DagEvent>) => {
 	const children = new Map<string, Array<DagEvent>>()
-	for (const e of events) if (e.parents[0]) (children.get(e.parents[0].id) ?? children.set(e.parents[0].id, []).get(e.parents[0].id)!).push(e)
+	for (const e of events) if (e.backlinks[0]) (children.get(e.backlinks[0].id) ?? children.set(e.backlinks[0].id, []).get(e.backlinks[0].id)!).push(e)
 	const walk = (e: DagEvent, depth: number): Array<Nested> => [
-		{ event: e, depth, links: e.parents.slice(1) },
+		{ event: e, depth, links: e.backlinks.slice(1) },
 		...(children.get(e.id) ?? []).flatMap((c) => walk(c, depth + 1)),
 	]
-	return events.filter((e) => e.parents.length === 0).map((root) => ({ root, rows: walk(root, 0) }))
+	return events.filter((e) => e.backlinks.length === 0).map((root) => ({ root, rows: walk(root, 0) }))
 }
 
 /** The ancestors and descendants of an event, itself included: what a tap on a node highlights. */
@@ -73,7 +73,7 @@ export const lineageOf = (id: string, events: ReadonlyArray<DagEvent>): Readonly
 	const byId = new Map(events.map((e) => [e.id, e]))
 	const out = new Set<string>([id])
 	const up = (e: DagEvent | undefined) =>
-		e?.parents.forEach((p) => {
+		e?.backlinks.forEach((p) => {
 			if (!out.has(p.id)) {
 				out.add(p.id)
 				up(byId.get(p.id))
@@ -85,7 +85,7 @@ export const lineageOf = (id: string, events: ReadonlyArray<DagEvent>): Readonly
 	while (grew) {
 		grew = false
 		for (const e of events)
-			if (!down.has(e.id) && e.parents.some((p) => down.has(p.id))) {
+			if (!down.has(e.id) && e.backlinks.some((p) => down.has(p.id))) {
 				down.add(e.id)
 				grew = true
 			}

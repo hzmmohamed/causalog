@@ -32,7 +32,7 @@ export interface DagEvent {
 	/** The payload in a few words: `Cairo East · Cairo`, `0041 → Amira`. */
 	readonly label: string
 	/** Its backlinks: the role and the parent's id, in declaration order. */
-	readonly parents: ReadonlyArray<{ readonly role: string; readonly id: string }>
+	readonly backlinks: ReadonlyArray<{ readonly role: string; readonly id: string }>
 	/** Its position in the store, from 1. */
 	readonly position: number
 	/** `HH:MM` (UTC). */
@@ -138,7 +138,7 @@ export interface Stored {
 	readonly id: string
 	readonly tag: string
 	readonly payload: Record<string, unknown>
-	readonly parents: Record<string, string>
+	readonly backlinks: Record<string, string>
 	readonly occurredAt: string
 }
 
@@ -154,7 +154,7 @@ export const readAll = Effect.gen(function* () {
 				id: event.id,
 				tag: event.tag,
 				payload: event.payload as Record<string, unknown>,
-				parents: event.parents as Record<string, string>,
+				backlinks: event.backlinks as Record<string, string>,
 				occurredAt: DateTime.formatIso(event.occurredAt),
 			},
 		])
@@ -163,7 +163,7 @@ export const readAll = Effect.gen(function* () {
 
 const labelOf = (event: Stored, byId: ReadonlyMap<string, Stored>): string => {
 	const p = event.payload
-	const parent = (role: string) => byId.get(event.parents[role] ?? "")
+	const parent = (role: string) => byId.get(event.backlinks[role] ?? "")
 	switch (event.tag) {
 		case "DepotOpened":
 			return `${p["name"]} · ${p["city"]}`
@@ -193,8 +193,8 @@ export const dagEvent = (event: Stored, position: number, byId: ReadonlyMap<stri
 	shortTag: shortTags[event.tag] ?? event.tag,
 	domain: ((company.events as Record<string, { domain?: string }>)[event.tag]?.domain ?? "Org") as Domain,
 	label: labelOf(event, byId),
-	parents: Object.keys((company.events as Record<string, { backlinks: object }>)[event.tag]?.backlinks ?? {}).flatMap(
-		(role) => (event.parents[role] === undefined ? [] : [{ role, id: event.parents[role]! }])
+	backlinks: Object.keys((company.events as Record<string, { backlinks: object }>)[event.tag]?.backlinks ?? {}).flatMap(
+		(role) => (event.backlinks[role] === undefined ? [] : [{ role, id: event.backlinks[role]! }])
 	),
 	position,
 	time: timeOf(event.occurredAt),

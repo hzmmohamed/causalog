@@ -6,7 +6,7 @@ export const LoansOfMember = Query.make("LoansOfMember", {
 	description: "The loans a member took, with the book of each.",
 	params: { member: Id("MemberRegistered") },
 	sources: ({ member }) => Filter.tag("BookLoaned").tracesTo(member, { via: "member" }),
-	fold: (f) => f.list((loan) => ({ loan: loan.id, book: loan.parents.book })),
+	fold: (f) => f.list((loan) => ({ loan: loan.id, book: loan.backlinks.book })),
 	bound: { events: 1_000 },
 })
 

@@ -29,7 +29,7 @@ const authors: Record<Lane, string> = {
 /** The events of one place, with what follows from their backlinks. */
 const index = (events: ReadonlyArray<LiveEvent>) => {
 	const byId = new Map(events.map((event) => [event.id, event]))
-	const parent = (event: LiveEvent | undefined, role: string) => byId.get(event?.parents.find((p) => p.role === role)?.id ?? "")
+	const parent = (event: LiveEvent | undefined, role: string) => byId.get(event?.backlinks.find((p) => p.role === role)?.id ?? "")
 	/** The package a scan, or a case about a scan, concerns. */
 	const packageOf = (event: LiveEvent | undefined): LiveEvent | undefined =>
 		event?.tag === "CaseResolved"
@@ -41,7 +41,7 @@ const index = (events: ReadonlyArray<LiveEvent>) => {
 		const pkg = packageOf(event)
 		return pkg === undefined ? "" : shortRef(pkg.label)
 	}
-	const resolved = new Set(events.filter((e) => e.tag === "CaseResolved").flatMap((e) => e.parents.map((p) => p.id)))
+	const resolved = new Set(events.filter((e) => e.tag === "CaseResolved").flatMap((e) => e.backlinks.map((p) => p.id)))
 	const openCases = events.filter((e) => e.tag === "CaseOpened" && !resolved.has(e.id))
 	return { byId, parent, packageOf, refOf, openCases }
 }

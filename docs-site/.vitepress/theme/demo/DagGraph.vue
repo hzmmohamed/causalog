@@ -51,7 +51,7 @@ const edges = computed(() =>
 	placed.value.nodes.flatMap((child) => {
 		// Two roles on one side of a child stack, so they never print over each other.
 		const onSide = { left: 0, right: 0 }
-		return child.e.parents.flatMap((p) => {
+		return child.e.backlinks.flatMap((p) => {
 			const parent = at.value.get(p.id)
 			if (!parent) return []
 			const x1 = child.x + child.w / 2

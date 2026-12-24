@@ -109,7 +109,7 @@ const shortRef = (ref: unknown) => `PKG-${String(ref).split("-").at(-1)}`
 
 /** What the device's last action reads as, from the event it appended. */
 const describeAction = (event: Stored, byId: ReadonlyMap<string, Stored>, command: string, device: DeviceId): string => {
-	const parent = (e: Stored | undefined, role: string) => byId.get(e?.parents[role] ?? "")
+	const parent = (e: Stored | undefined, role: string) => byId.get(e?.backlinks[role] ?? "")
 	switch (event.tag) {
 		case "PackageScanned":
 			return `scanned ${shortRef(parent(parent(event, "assignment"), "package")?.payload["ref"])}`

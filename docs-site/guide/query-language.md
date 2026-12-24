@@ -30,7 +30,7 @@ A query's `fold` is a function of the kit, `fold: (f) => …`. Its members:
 | `f.reduce(initial, step)` | any value, folded event by event in `(occurredAt, id)` order | `initial` |
 
 A **selector** is a typed string naming what a reducer reads of an event: `"id"`, `"occurredAt"`,
-`"payload.<field>"` or `"parents.<backlink>"`. The kit checks it against the tag, so a misspelt field does not
+`"payload.<field>"` or `"backlinks.<backlink>"`. The kit checks it against the tag, so a misspelt field does not
 compile. An absent or `null` value contributes nothing.
 
 **`exclude` is how a negating event is read.** A return negates a loan, a revocation a grant: `f.set("BookLoaned",
@@ -84,7 +84,7 @@ export const BookLoans = Query.make("BookLoans", {
 		f.all({
 			loans: f.count("BookLoaned"),
 			open: f.set("BookLoaned", "id").exclude("BookReturned", "loan"),
-			lastBorrower: f.latest("BookLoaned", "parents.member"),
+			lastBorrower: f.latest("BookLoaned", "backlinks.member"),
 		}),
 	bound: { events: 1_000 },
 })

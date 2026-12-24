@@ -159,10 +159,10 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 				const encoded = yield* store
 					.query(CoreFilter.tag(zoomed, "CourierOnboarded"), { decode: false })
 					.pipe(Effect.flatMap(Stream.runCollect))
-				return { tag: onboarding.tag, id: onboarding.id, parents: onboarding.parents, revs: Array.from(encoded, (e) => e.rev) }
+				return { tag: onboarding.tag, id: onboarding.id, backlinks: onboarding.backlinks, revs: Array.from(encoded, (e) => e.rev) }
 			}).pipe(Effect.provide(after))
 		)
-		expect(read).toEqual({ tag: "CourierOnboarded", id: ids.amira, parents: { depot: ids.depot }, revs: [0] })
+		expect(read).toEqual({ tag: "CourierOnboarded", id: ids.amira, backlinks: { depot: ids.depot }, revs: [0] })
 	})
 
 	it("adds three tags and three backlinks, and Registry.evolution reports nothing", () => {
@@ -216,10 +216,10 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 				const encoded = yield* store
 					.query(CoreFilter.tag(zoomed, "CourierOnboarded"), { decode: false })
 					.pipe(Effect.flatMap(Stream.runCollect))
-				return { parents: read.parents, expected: { depot, device, uniform, accessId }, revs: Array.from(encoded, (e) => e.rev) }
+				return { backlinks: read.backlinks, expected: { depot, device, uniform, accessId }, revs: Array.from(encoded, (e) => e.rev) }
 			}).pipe(Effect.provide(after))
 		)
-		expect(result.parents).toEqual(result.expected)
+		expect(result.backlinks).toEqual(result.expected)
 		expect(result.revs).toEqual([3])
 	})
 })

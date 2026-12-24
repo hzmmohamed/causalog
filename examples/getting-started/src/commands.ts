@@ -27,7 +27,7 @@ export const LoansOfBook = Query.make("LoansOfBook", {
 			Filter.tag("BookReturned").tracesTo(book, { via: "loan.book" })
 		),
 	fold: (f) =>
-		f.list((event) => (event.tag === "BookLoaned" ? { loaned: event.id } : { returned: event.parents.loan })),
+		f.list((event) => (event.tag === "BookLoaned" ? { loaned: event.id } : { returned: event.backlinks.loan })),
 	bound: { events: 1_000 },
 })
 
