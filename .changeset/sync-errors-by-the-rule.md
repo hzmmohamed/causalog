@@ -22,7 +22,7 @@ Sync's errors are named by the rule (SY-2), on protocol 10's wire without anothe
 | `ReplicationIntegrityError` | `ReplicatedEventRejected { streamKey, eventId, reason }`, `reason` the store's tag |
 | a `FetchByFilter` with no filter (a `StorageRejected`) | `FetchFilterMissing` |
 
-`isRetryable` reads the tag alone: `StorageUnreachable`, `StorageBusy`, `DependencyPending` and `HubUnreachable` are retried. `SyncInbox.replicateFromRemote` passes the hub's answer on as it came: an event the hub does not hold stays `EventNotFoundInRemoteError`, and a hub out of reach stays `HubUnreachable` (no longer a `StorageRejected` with it as cause).
+`isRetryable` reads the tag alone: `StorageUnreachable`, `StorageBusy`, `DependencyPending` and `HubUnreachable` are retried. `SyncInbox.replicateFromRemote` passes the hub's answer on as it came: an event the hub does not hold stays `EventNotFoundInRemoteError` (no longer a `StorageRejected` with it as cause), and a hub out of reach stays `HubUnreachable` (no longer a `StorageUnreachable`).
 
 `Unauthenticated` and `AuthenticationUnavailable` are the root's (`import { Unauthenticated } from "causalog"`), no longer members of the `Authentication` namespace, and `Authentication.Subject` is `Authentication.SignedIn` (AU-4). The hub's handshake no longer compares the device's version against the version each feature arrived in: every version the window admits gets the alias table and the budgets.
 
