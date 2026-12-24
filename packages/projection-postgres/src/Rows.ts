@@ -235,7 +235,13 @@ export const render = (sources: ReadonlyArray<RowsSource>, options: RenderOption
 		...(options.header ?? DEFAULT_HEADER).map((line) => (line === "" ? " *" : ` * ${line}`)),
 		" */",
 		...(uses.has("DateTime") ? [`import type { DateTime } from "effect"`] : []),
-		...(uses.has("Ewkt") ? [`import type { Ewkt } from "causalog/projector"`] : []),
+		...(uses.has("Ewkt")
+			? [
+					`import type { Rows as ProjectionRows } from "@causalog/projection-postgres"`,
+					"",
+					`type Ewkt = ProjectionRows.Ewkt`,
+				]
+			: []),
 		"",
 		blocks.map((b) => b.text).join("\n\n"),
 		"",

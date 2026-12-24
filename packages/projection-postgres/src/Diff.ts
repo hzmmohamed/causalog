@@ -41,7 +41,8 @@ import { orderViews } from "./Lint.js"
 import { normaliseExpression, qualifiedIndex as parsedQualifiedIndex } from "./ParseLazy.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
-import { SqlText, type Ast } from "@causalog/projection/internal"
+import type { Ddl } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 // ============================================================================
 // Plan
@@ -293,7 +294,7 @@ const qualifiedIndex = (
 	index: IndexModel,
 	schema: string,
 	options: { readonly concurrently: boolean }
-): Effect.Effect<string, Ast.DdlParseError> =>
+): Effect.Effect<string, Ddl.DdlParseError> =>
 	index.source === "effect-qb"
 		? Effect.succeed(
 				`CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${options.concurrently ? "CONCURRENTLY " : ""}IF NOT EXISTS ${SqlText.quoteIdent(index.name)} ON ${SqlText.qualified(schema, index.table)} USING ${index.method} (${Arr.map(index.columns, SqlText.quoteIdent).join(", ")})`
@@ -452,7 +453,7 @@ const indexPlan = (
 	declaration: ProjectorDeclaration,
 	catalog: CatalogModel,
 	created: ReadonlyArray<string>
-): Effect.Effect<ReadonlyArray<Step>, Ast.DdlParseError> =>
+): Effect.Effect<ReadonlyArray<Step>, Ddl.DdlParseError> =>
 	Effect.gen(function* () {
 		const declaredTables = HashSet.fromIterable(Arr.map(declaration.tables, (t) => t.name))
 		const declaredIndexes = HashSet.fromIterable(Arr.map(declaration.indexes, (i) => i.name))
@@ -698,7 +699,7 @@ export const plan = (options: {
 	readonly catalog: CatalogModel
 	readonly rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
 	readonly smartTags?: SmartTags.Layer | undefined
-}): Effect.Effect<DdlPlan, DeclarationDriftError | Ast.DdlParseError> =>
+}): Effect.Effect<DdlPlan, DeclarationDriftError | Ddl.DdlParseError> =>
 	Effect.gen(function* () {
 		const { schema, catalog, smartTags } = options
 		const physical = yield* Tombstone.physical(options.declaration)

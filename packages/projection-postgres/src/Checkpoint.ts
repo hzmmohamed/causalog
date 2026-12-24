@@ -6,7 +6,7 @@ import { Effect, Option, Schema as S } from "effect"
 import * as Arr from "effect/Array"
 import { warnUnregistered } from "./Undecodable.js"
 import type { Sequenced } from "causalog/store"
-import { LeaseLost } from "@causalog/projection/internal"
+import { LeaseLost } from "@causalog/projection"
 
 /** The advisory-lock key of one projector in one schema (the checkpoint row's identity). */
 export { leaseKey } from "./ProjectionLocks.js"

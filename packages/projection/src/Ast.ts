@@ -1,13 +1,13 @@
 /**
  * The parts of `Parse.ts` that do not need the parser: libpg_query's JSON AST
- * walked structurally (`AstNode`), and the parse error. A module that only
- * walks an AST or names `DdlParseError` imports this, so `pgsql-parser` (the
+ * walked structurally (`AstNode`); the parse error is `Ddl.DdlParseError`. A
+ * module that only walks an AST imports this, so `pgsql-parser` (the
  * WASM grammar) is loaded only when a DDL string is parsed (`ParseLazy.ts`),
  * never for a declaration made with effect-qb.
  *
  * @internal
  */
-import { Data, Option, pipe } from "effect"
+import { Option, pipe } from "effect"
 import * as Arr from "effect/Array"
 
 export type AstNode = Readonly<Record<string, unknown>>
@@ -44,9 +44,3 @@ export const unwrap = (node: AstNode): Option.Option<readonly [string, AstNode]>
 			isNode(body) ? Option.some([kind, body] as const) : Option.none()
 		)
 	)
-
-export class DdlParseError extends Data.TaggedError("DdlParseError")<{
-	readonly kind: "NOT_A_CREATE" | "SYNTAX"
-	readonly reason: string
-	readonly text: string
-}> {}

@@ -6,7 +6,7 @@
  * declaration hash see is the one in the source. The text is taken raw, so a
  * backslash in an `E'…'` literal reaches Postgres as written.
  */
-import { Brand } from "effect"
+import { Brand, Data } from "effect"
 
 export type DdlText = string & Brand.Brand<"DdlText">
 
@@ -14,3 +14,14 @@ export const DdlText = Brand.nominal<DdlText>()
 
 export const ddl = (strings: TemplateStringsArray, ...values: never[]): DdlText =>
 	DdlText(String.raw({ raw: strings.raw }, ...values))
+
+/**
+ * A declaration's DDL statement does not parse (`SYNTAX`), or is not the
+ * `CREATE` its slot takes (`NOT_A_CREATE`). `reason` is the parser's message;
+ * `text` the statement.
+ */
+export class DdlParseError extends Data.TaggedError("DdlParseError")<{
+	readonly kind: "NOT_A_CREATE" | "SYNTAX"
+	readonly reason: string
+	readonly text: string
+}> {}

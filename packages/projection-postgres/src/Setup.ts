@@ -21,8 +21,8 @@ import type { DdlPlan, DeclarationDriftError, Step } from "./Diff.js"
 import { appliedLogName } from "./statements/Delta.js"
 import type * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
-import type { Freshness } from "@causalog/projection"
-import { SqlText, type Ast } from "@causalog/projection/internal"
+import type { Ddl, Freshness } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 import { hashDdl } from "causalog/internal"
 
 /**
@@ -473,7 +473,7 @@ export const planFor = (
 	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
@@ -502,7 +502,7 @@ export const dryRun = (
 	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -561,7 +561,7 @@ export const runSetup = (
 	spec: SetupSpec
 ): Effect.Effect<
 	SetupOutcome,
-	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
@@ -812,7 +812,7 @@ export const install = (
 	smartTags?: SmartTags.Layer
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {

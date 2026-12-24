@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-91 tags.
+92 tags.
 
 ## definition
 
@@ -88,6 +88,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 |---|---|---|---|---|---|---|---|---|
 | `PositionAhead` | expected | no | yes | 409 | tool-error | — | A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on. | `src/Position.ts` (`./store`) |
 | `QueryBoundExceeded` | expected | no | yes | 422 | tool-error | — | `Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources. | `src/Query.ts` (`.`) |
+| `ShadowReadDiffered` | defect | no | yes | 500 | internal-error | — | Under `Queries.shadow()` (a test layer), a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache) answered otherwise than the reference fold at the same frontier: the engine is wrong. The defect names the query, the engine and both answers. | `src/Query.ts` (`.`) |
 
 ## sync
 
@@ -122,12 +123,12 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
 | `ApplyFailed` | expected | yes | yes | 500 | tool-error | — | A projector's handlers failed on a run of events (the cause of a `StepFailed`). | `src/CatchUp.ts` (`.`) |
-| `DdlParseError` | defect | no | yes | 500 | internal-error | — | A projector declaration's DDL statement does not parse or is not a CREATE. | `src/Ast.ts` (`./internal`) |
+| `DdlParseError` | defect | no | yes | 500 | internal-error | — | A projector declaration's DDL statement does not parse or is not a CREATE. | `src/Ddl.ts` (`.`) |
 | `DeclarationDriftError` | defect | no | yes | 500 | internal-error | — | The database schema differs from the projector's declaration. | `src/Diff.ts` (`.`) |
 | `DeclarationError` | defect | no | yes | 500 | internal-error | — | A projector declaration has statements that cannot be read. | `src/Runtime.ts` (`.`) |
 | `EmitError` | defect | no | yes | 500 | internal-error | — | A projector emitted a row its declaration does not allow (undeclared table or column, bad value). | `src/statements/Statement.ts` (`.`) |
 | `LookupError` | defect | no | yes | 500 | internal-error | — | A handler looked a row up in a table the projector does not declare, or one with no usable primary key. | `src/Lookup.ts` (`.`) |
-| `ProjectorLeaseLostError` | expected | yes | yes | 503 | tool-error | — | Another instance claimed the projector's lease; go back to standby. | `src/LeaseLost.ts` (`./internal`) |
+| `ProjectorLeaseLostError` | expected | yes | yes | 503 | tool-error | — | Another instance claimed the projector's lease; go back to standby. | `src/LeaseLost.ts` (`.`) |
 | `ProjectorPoisonError` | expected | no | yes | 500 | tool-error | — | Bisection isolated one event whose handler or writes fail on their own. | `src/Runtime.ts` (`.`) |
 | `ReadFreshnessConfigError` | defect | no | yes | 500 | internal-error | — | A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it. | `src/ReadFreshness.ts` (`.`) |
 | `StepFailed` | expected | yes | yes | 500 | tool-error | — | A projector step failed and rolled back (a handler, a SQL error, a read). | `src/CatchUp.ts` (`.`) |

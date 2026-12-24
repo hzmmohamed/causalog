@@ -61,10 +61,10 @@ import { modelHash, runSetup } from "./Setup.js"
 import type { Escape, Migration, SetupOutcome } from "./Setup.js"
 import * as Undecodable from "./Undecodable.js"
 import type { EventNotFoundError, StorageFailure } from "causalog"
-import { Combine, Freshness, ReadRange } from "@causalog/projection"
+import { Combine, Freshness, ReadRange, type Ddl, type LeaseLost } from "@causalog/projection"
 import { EventStoreReader, Sequenced, UndecodableEvent, makeLineageEventFilter, sequencePosition, type SealedEventRegistry } from "causalog/store"
 import { Filter } from "causalog"
-import { SqlText, type Ast, type LeaseLost } from "@causalog/projection/internal"
+import { SqlText } from "@causalog/projection/internal"
 import { isTransientError, ownPositions, retryTransient, sequenceOf, sequenceRange } from "causalog/internal"
 
 /** How far a lane catching up may grow its batch (× its own size). */
@@ -234,7 +234,7 @@ interface Measure {
 export type SetupError =
 	| DeclarationError
 	| DeclarationDriftError
-	| Ast.DdlParseError
+	| Ddl.DdlParseError
 	| StorageFailure
 
 /** The last handler error of a projector. */

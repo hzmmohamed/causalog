@@ -44,10 +44,7 @@ import {
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import { lockIdOf, SESSION_UNLOCK, TRY_SESSION_LOCK } from "./ProjectionLocks.js"
-import { LeaseLost } from "@causalog/projection/internal"
-
-export const ProjectorLeaseLostError: typeof LeaseLost.ProjectorLeaseLostError = LeaseLost.ProjectorLeaseLostError
-export type ProjectorLeaseLostError = LeaseLost.ProjectorLeaseLostError
+import { LeaseLost } from "@causalog/projection"
 
 /**
  * Run once on a lease session's connection. The server only notices a

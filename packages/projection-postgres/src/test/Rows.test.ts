@@ -50,7 +50,9 @@ describe("Rows.render", () => {
  * declaration: do not edit.
  */
 import type { DateTime } from "effect"
-import type { Ewkt } from "causalog/projector"
+import type { Rows as ProjectionRows } from "@causalog/projection-postgres"
+
+type Ewkt = ProjectionRows.Ewkt
 
 /** toy_things: the rows of its declared tables. */
 export interface ToyThingsRows {

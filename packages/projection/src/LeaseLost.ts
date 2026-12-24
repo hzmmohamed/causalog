@@ -1,8 +1,8 @@
 /**
  * The lost-lease error on its own, so the checkpoint's fencing can raise it
- * without importing the lease module (`Lease.ts`).
+ * without importing the lease module (`@causalog/projection-postgres`'s
+ * `Lease.ts`). Public: the runtime's signatures name it.
  *
- * @internal
  * @module
  */
 import { Data } from "effect"
