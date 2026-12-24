@@ -56,7 +56,7 @@ const layer = () => Memory.layer(registry)
 /** The event with one parent id replaced: a record the store would never hand out. */
 const withParent = (event: StoredEvent<Reg, "Comment">, parent: string): StoredEvent<Reg, "Comment"> => ({
 	...event,
-	parents: { ...event.parents, parent: parent as never },
+	backlinks: { ...event.backlinks, parent: parent as never },
 })
 
 describe("withAncestors", () => {
@@ -66,7 +66,7 @@ describe("withAncestors", () => {
 			const walked = withAncestors(registry, first)
 			// The plain fields are the event's.
 			expect(walked.id).toBe(first.id)
-			expect(walked.parents).toEqual(first.parents)
+			expect(walked.ancestors).toEqual(first.ancestors)
 
 			const org = yield* walked.backlinks.parent.backlinks.org.fetch
 			expect(org.tag).toBe("Organization")

@@ -26,7 +26,7 @@ const Record = Query.make("Record", {
 	fold: (f) =>
 		f.all({
 			n: f.count(),
-			courier: f.latest("PackageAssigned", "parents.courier"),
+			courier: f.latest("PackageAssigned", "backlinks.courier"),
 			places: f.set("PackageScanned", "payload.at"),
 			last: f.max("PackageScanned", "occurredAt"),
 			open: f.set("PackageAssigned", "id").exclude("PackageScanned", "assignment"),
@@ -60,7 +60,7 @@ const Rows = Query.make("Rows", {
 	description: "l",
 	params: {},
 	sources: () => Filter.tag("PackageScanned"),
-	fold: (f) => f.list({ at: "payload.at", shift: "parents.shift" }),
+	fold: (f) => f.list({ at: "payload.at", shift: "backlinks.shift" }),
 })
 check<Exactly<AnswerOf<typeof Rows>, ReadonlyArray<{ readonly at: string; readonly shift: EventIdBrand<"ShiftStarted"> }>>>(true)
 

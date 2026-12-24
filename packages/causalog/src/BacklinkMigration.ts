@@ -18,7 +18,7 @@
  *
  * Stored backlinks always win: an event that carries the key is never
  * migrated. Re-hashing and transmitting an event must use the stored record
- * (`EncodedEventNode.parents`), never a read event's `parents`, which carries
+ * (`EncodedEventNode.parents`), never a read event's `backlinks`, which carry
  * the migrated keys.
  *
  * See docs/history/2026-10-09-registry-evolution-migrate-deprecate.md.
@@ -64,8 +64,9 @@ type BacklinkTargets<Definition> =
 			: Definition
 
 /**
- * An event of the causal past, as `migrate` sees it: its content and a way to
- * follow ITS backlinks further into the past. Nothing else — no store, no
+ * An event of the causal past, as `migrate` sees it: its content, its
+ * `backlinks` (the ids, as on a read event), and `follow`, a way to follow
+ * them further into the past. Nothing else — no store, no
  * descendants, no siblings. Following a backlink is an Effect with no
  * requirements; it fails only with `BacklinkMigrationError`.
  *
@@ -86,8 +87,8 @@ export interface ClosureNodeSingle<
 	readonly occurredAt: DateTime.Utc
 	/** Ids of every event in this event's causal past. */
 	readonly ancestors: ReadonlyArray<string>
-	/** Direct parent ids by backlink key, as on a read event; an optional key is absent when not set. */
-	readonly parents: {
+	/** The parent's id each backlink key names, as on a read event; an optional key is absent when not set. */
+	readonly backlinks: {
 		readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> &
 			string]: DistributedEventIdBrand<BacklinkTargets<Events[Tag]["backlinks"][K]> & string>
 	} & {
@@ -95,8 +96,15 @@ export interface ClosureNodeSingle<
 			UnwrapBacklinkTarget<Events[Tag]["backlinks"][K]> & string
 		>
 	}
-	readonly backlinks: ClosureBacklinks<Events, Tag>
+	/**
+	 * Follows a backlink to the event it names, as a closure node:
+	 * `returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book))`. An
+	 * optional key gives an `Option`.
+	 */
+	readonly follow: ClosureBacklinks<Events, Tag>
 }
+
+/** The events `follow` reaches from a closure node of `Tag`: an Effect per backlink key. */
 
 export type ClosureBacklinks<Events extends ClosureEvents, Tag extends keyof Events & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
@@ -170,7 +178,7 @@ export interface MigrationMaterialisation {
 export interface BacklinkMigrator {
 	/**
 	 * The event with every added backlink its stored record lacks filled in
-	 * (`parents`). Identity for events that need nothing — the common case
+	 * (`backlinks`). Identity for events that need nothing — the common case
 	 * costs one registry lookup.
 	 */
 	readonly apply: <N extends StoredEvent<SealedEventRegistry, string>>(
@@ -194,8 +202,9 @@ type RawNode = StoredEvent<SealedEventRegistry, string>
 
 /**
  * What the migrator reads of an event: a stored one read decoded and
- * unmigrated (a {@link StoredEvent}, whose `parents` are then the stored
- * record's), or one about to be appended, which carries its `encodedPayload`.
+ * unmigrated (a {@link StoredEvent}, whose `backlinks` are then the stored
+ * record's), or one about to be appended, which carries its `encodedPayload`
+ * and, like an encoded node, its `parents` as written.
  */
 export type SourceEvent =
 	| RawNode
@@ -215,6 +224,10 @@ type FetchSource = (
 
 const asRecord = (value: unknown): Readonly<Record<string, string>> =>
 	Predicate.isObject(value) ? (value as Record<string, string>) : {}
+
+/** The backlinks `node` carries: a read event's `backlinks`, or a pending event's `parents` as written. */
+const backlinksOf = (node: SourceEvent): Readonly<Record<string, string>> =>
+	asRecord("encodedPayload" in node ? node.parents : node.backlinks)
 
 const toStorageError = (error: BacklinkMigrationError): StorageFailure =>
 	storageFailureOf(error, error.message)
@@ -261,7 +274,7 @@ export const makeBacklinkMigrator = (
 			node: SourceEvent,
 			migrated: MigratedBacklinks
 		): Readonly<Record<string, string>> =>
-			HashMap.reduce(migrated, { ...asRecord(node.parents) }, (acc, target, key) =>
+			HashMap.reduce(migrated, { ...backlinksOf(node) }, (acc, target, key) =>
 				Option.match(target, {
 					onNone: () => acc,
 					onSome: (id) => ({ ...acc, [key]: id }),
@@ -346,10 +359,10 @@ export const makeBacklinkMigrator = (
 						payload,
 						occurredAt: node.occurredAt,
 						ancestors: node.ancestors,
-						parents: Object.fromEntries(
+						backlinks: Object.fromEntries(
 							keys.flatMap((key) => (backlinks[key] == null ? [] : [[key, backlinks[key]]]))
 						),
-						backlinks: Object.fromEntries(keys.map((key) => [key, follow(key)])),
+						follow: Object.fromEntries(keys.map((key) => [key, follow(key)])),
 					}
 				})
 
@@ -421,7 +434,7 @@ export const makeBacklinkMigrator = (
 			): Effect.Effect<MigratedBacklinks, BacklinkMigrationError> =>
 				Effect.gen(function* () {
 					const specs = backlinkMigrationsOf(registry, node.tag)
-					const stored = asRecord(node.parents)
+					const stored = backlinksOf(node)
 					const missing = specs.filter((spec) => !Predicate.hasProperty(stored, spec.key))
 					if (missing.length === 0) return HashMap.empty()
 
@@ -488,7 +501,7 @@ export const makeBacklinkMigrator = (
 		const resolveStored = resolverFor(options.fetchRaw, HashSet.empty())
 
 		const apply = <N extends RawNode>(node: N): Effect.Effect<N, StorageFailure> =>
-			!lacksMigratedKey(registry, node.tag, asRecord(node.parents))
+			!lacksMigratedKey(registry, node.tag, backlinksOf(node))
 				? Effect.succeed(node)
 				: resolveStored(node).pipe(
 						Effect.map((migrated) => withMigratedBacklinks(node, migrated)),
@@ -514,8 +527,8 @@ export const makeBacklinkMigrator = (
 				HashSet.fromIterable(HashMap.keys(byId))
 			)
 			return Effect.forEach(pending, (event) =>
-				!lacksMigratedKey(registry, event.tag, asRecord(event.parents))
-					? Effect.succeed(asRecord(event.parents))
+				!lacksMigratedKey(registry, event.tag, backlinksOf(event))
+					? Effect.succeed(backlinksOf(event))
 					: resolve(event).pipe(Effect.map((migrated) => effectiveRecord(event, migrated)))
 			).pipe(Effect.mapError(toStorageError))
 		}
@@ -524,7 +537,7 @@ export const makeBacklinkMigrator = (
 	})
 
 /**
- * Present migrated keys on an event's `parents` (a key that resolved to no
+ * Present migrated keys on an event's `backlinks` (a key that resolved to no
  * event stays absent). `ancestors` is untouched: a migrated backlink points
  * into the closure, so the stored event is what it was.
  */
@@ -533,8 +546,8 @@ export const withMigratedBacklinks = <N extends RawNode>(
 	migrated: MigratedBacklinks
 ): N => ({
 	...node,
-	parents: {
-		...(node.parents as object),
+	backlinks: {
+		...(node.backlinks as object),
 		...Object.fromEntries(
 			[...HashMap.entries(migrated)].flatMap(([key, target]) =>
 				Option.match(target, { onNone: () => [], onSome: (id) => [[key, id]] })

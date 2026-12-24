@@ -236,7 +236,7 @@ export const prefetchParents = (
 		const inRun = new Set<string>(Arr.map(events, (e) => e.id))
 		const parents = Arr.dedupe(
 			Arr.filter(
-				Arr.flatMap(events, (e) => Object.values(e.parents as Readonly<Record<string, string>>)),
+				Arr.flatMap(events, (e) => Object.values(e.backlinks as Readonly<Record<string, string>>)),
 				(id) => !inRun.has(id)
 			)
 		)

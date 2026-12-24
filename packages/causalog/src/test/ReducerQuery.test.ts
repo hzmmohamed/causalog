@@ -126,7 +126,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 				f.all({
 					scans: f.count("PackageScanned"),
 					by: f.set("PackageScanned", "payload.by"),
-					courier: f.latest("PackageAssigned", "parents.courier").exclude("PackageScanned", "assignment"),
+					courier: f.latest("PackageAssigned", "backlinks.courier").exclude("PackageScanned", "assignment"),
 					any: f.exists(),
 				}),
 		})
@@ -187,7 +187,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 			description: "q",
 			params: { pkg: Id("PackageRegistered") },
 			sources: ({ pkg }) => scansOf(pkg as never),
-			fold: (f) => f.list({ at: "payload.at", shift: "parents.shift" }),
+			fold: (f) => f.list({ at: "payload.at", shift: "backlinks.shift" }),
 		})
 		expect(Query.describe(q)).toBe(
 			[
@@ -300,16 +300,14 @@ describe("#367: backlinks.<key> selectors", () => {
 		return ids
 	})
 
-	it.effect.fails("#367: a fold selects a backlink as backlinks.<key>", () =>
+	it.effect("#367: a fold selects a backlink as backlinks.<key>", () =>
 		Effect.gen(function* () {
 			const ids = yield* seedLoans
-			// @ts-expect-error #367: not built yet
 			const Borrowers = library.Query.make("Borrowers", { description: "q", params: {}, sources: () => library.Filter.tag("BookLoaned"), fold: (f) => f.all({ last: f.latest("BookLoaned", "backlinks.member"), members: f.set("BookLoaned", "backlinks.member") }) })
 			const borrowers = yield* Queries.run(Borrowers, {})
 			expect(borrowers.value).toEqual({ last: Option.some(ids.ali), members: [ids.mary, ids.ali].sort() })
 
 			// Second set: a list of rows, one per loan, each naming its book.
-			// @ts-expect-error #367: not built yet
 			const LoanRows = library.Query.make("LoanRows", { description: "q", params: {}, sources: () => library.Filter.tag("BookLoaned"), fold: (f) => f.list({ loan: "id", book: "backlinks.book" }) })
 			const rows = (yield* Queries.run(LoanRows, {})).value as ReadonlyArray<{ readonly loan: string; readonly book: string }>
 			expect([...rows].sort((a, b) => (a.loan < b.loan ? -1 : 1))).toEqual(

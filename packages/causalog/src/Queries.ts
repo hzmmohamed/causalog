@@ -469,7 +469,7 @@ const contextFor = (
 	for (const { tag, path } of paths) byTag.set(tag, [...(byTag.get(tag) ?? []), path.split(".")])
 	const walk = (event: ReducerEvent, steps: ReadonlyArray<string>): Effect.Effect<void, StorageFailure> => {
 		if (steps.length <= 1) return Effect.void
-		const id = (event.parents as Record<string, unknown>)[steps[0]!]
+		const id = (event.backlinks as Record<string, unknown>)[steps[0]!]
 		if (typeof id !== "string") return Effect.void
 		return Effect.flatMap(fetch(id), (parent) => (parent === undefined ? Effect.void : walk(parent, steps.slice(1))))
 	}

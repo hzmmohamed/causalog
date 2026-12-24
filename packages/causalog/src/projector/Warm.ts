@@ -158,7 +158,7 @@ const paramNames = (query: AnyQuery): ReadonlyArray<string> => {
 
 /** The codec of `selector` over events of `tag`. */
 const codecOf = (registry: SealedEventRegistry, tag: string, selector: string): Codec => {
-	if (selector === "id" || selector.startsWith("parents.")) {
+	if (selector === "id" || selector.startsWith("backlinks.")) {
 		return { encode: (v) => JSON.stringify(v), decode: (t) => JSON.parse(t), rankType: "text", rank: (v) => v as string }
 	}
 	if (selector === "occurredAt") {
@@ -464,13 +464,13 @@ const plan = (query: AnyQuery): WarmPlan => {
 /** Reads an event by id (the runtime's batched lookup), or `undefined` when it is not stored. */
 export type Fetch = (id: string) => Effect.Effect<AnyEvent | undefined, unknown>
 
-/** The id at the end of `path` from `event`, walking `parents`; `undefined` when a step is absent. */
+/** The id at the end of `path` from `event`, walking `backlinks`; `undefined` when a step is absent. */
 const along = (event: AnyEvent, path: string, fetch: Fetch): Effect.Effect<string | undefined, unknown> =>
 	Effect.gen(function* () {
 		const steps = path.split(".")
 		let at: AnyEvent = event
 		for (const [i, step] of steps.entries()) {
-			const next = (at.parents as Readonly<Record<string, unknown>>)[step]
+			const next = (at.backlinks as Readonly<Record<string, unknown>>)[step]
 			if (typeof next !== "string") return undefined
 			if (i === steps.length - 1) return next
 			const parent = yield* fetch(next)
@@ -525,7 +525,7 @@ export const intentsOf = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect
 			for (const f of plan.fields) {
 				const x = f.excluded
 				if (x === undefined || event.tag !== x.exclusion.revoker) continue
-				const cand = (event.parents as Readonly<Record<string, unknown>>)[x.exclusion.via]
+				const cand = (event.backlinks as Readonly<Record<string, unknown>>)[x.exclusion.via]
 				if (typeof cand !== "string") continue
 				out.push(upsert(x.revoked, { ...key, cand }, { by: event.id }, st, { group: "by", insert: {}, wins: "earliest" }))
 			}
@@ -626,13 +626,14 @@ const fieldAnswer = (f: WarmField, row: Row, rowsOf: (index: number, kind: "sets
 		const events = rowsOf(f.index, "kept").map((r): ReducerEvent => {
 			const raw = text(r["v"])
 			const value = raw === undefined ? undefined : f.codec!.decode(raw)
-			const field = selector?.startsWith("payload.") === true || selector?.startsWith("parents.") === true ? selector.slice(8) : undefined
+			const field =
+				selector?.startsWith("payload.") === true ? selector.slice(8) : selector?.startsWith("backlinks.") === true ? selector.slice(10) : undefined
 			return {
 				tag: s.tag!,
 				id: r["cand"] as string,
 				occurredAt: timeOf(r["at"]),
 				payload: selector?.startsWith("payload.") === true ? { [field!]: value } : {},
-				parents: selector?.startsWith("parents.") === true ? { [field!]: value } : {},
+				backlinks: selector?.startsWith("backlinks.") === true ? { [field!]: value } : {},
 			}
 		})
 		return triple.answer(triple.addMany(triple.empty, events, {}))

@@ -222,7 +222,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		const tail = `\tbound: { events: 1000 },\n})`
 		if (cmd === "foldq") {
 			const step = key
-				? `f.reduce(new Map<string, number>(), (m, e) => (e.tag === "${e.tag}" ? new Map(m).set(e.parents.${key}, (m.get(e.parents.${key}) ?? 0) + 1) : m))`
+				? `f.reduce(new Map<string, number>(), (m, e) => (e.tag === "${e.tag}" ? new Map(m).set(e.backlinks.${key}, (m.get(e.backlinks.${key}) ?? 0) + 1) : m))`
 				: `f.reduce(0, (n, e) => (e.tag === "${e.tag}" ? n + 1 : n))`
 			return `${head}\tfold: (f) => ${step},\n${tail}`
 		}

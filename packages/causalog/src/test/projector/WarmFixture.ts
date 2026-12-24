@@ -91,7 +91,7 @@ export const queries: ReadonlyArray<AnyQuery> = [
 	itemQuery("MinId", (f) => f.min("ItemListed", "id")),
 	itemQuery("MaxAt", (f) => f.max("ItemListed", "occurredAt")),
 	itemQuery("LatestSku", (f) => f.latest("ItemListed", "payload.sku")),
-	itemQuery("FirstStore", (f) => f.first("ItemListed", "parents.store")),
+	itemQuery("FirstStore", (f) => f.first("ItemListed", "backlinks.store")),
 	itemQuery("LatestLabel", (f) => f.latest("ItemListed", "payload.label")),
 	itemQuery("SetSku", (f) => f.set("ItemListed", "payload.sku")),
 	itemQuery("SetLabel", (f) => f.set("ItemListed", "payload.label")),
@@ -112,7 +112,7 @@ export const queries: ReadonlyArray<AnyQuery> = [
 	saleQuery("KeptMin", (f) => f.min("ItemSold", "payload.qty").exclude("SaleRefunded", "sale")),
 	saleQuery("KeptMax", (f) => f.max("ItemSold", "occurredAt").exclude("SaleRefunded", "sale")),
 	saleQuery("KeptLatest", (f) => f.latest("ItemSold", "payload.note").exclude("SaleRefunded", "sale")),
-	saleQuery("KeptFirst", (f) => f.first("ItemSold", "parents.promo").exclude("SaleRefunded", "sale")),
+	saleQuery("KeptFirst", (f) => f.first("ItemSold", "backlinks.promo").exclude("SaleRefunded", "sale")),
 	saleQuery("KeptSet", (f) => f.set("ItemSold", "id").exclude("SaleRefunded", "sale")),
 	saleQuery("Sales", (f) =>
 		f.all({
@@ -121,7 +121,7 @@ export const queries: ReadonlyArray<AnyQuery> = [
 			kept: f.sum("ItemSold", "payload.qty").exclude("SaleRefunded", "sale"),
 			refunded: f.exists("SaleRefunded"),
 			reasons: f.set("SaleRefunded", "payload.reason"),
-			promos: f.set("ItemSold", "parents.promo"),
+			promos: f.set("ItemSold", "backlinks.promo"),
 			lastRefund: f.latest("SaleRefunded", "payload.reason"),
 		})
 	),
@@ -215,7 +215,7 @@ export const history: fc.Arbitrary<ReadonlyArray<FixtureEvent>> = fc
 				tag,
 				occurredAt: DateTime.makeUnsafe(1_700_000_000_000 + 1_000 * at),
 				payload,
-				parents,
+				backlinks: parents,
 				ancestors: [...ancestors],
 				backlinkPaths: paths,
 				stored: { position: "" },

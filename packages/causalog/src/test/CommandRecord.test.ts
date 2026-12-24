@@ -117,13 +117,13 @@ describe("Command.record(tag, { offline }) (AE06)", () => {
 			const stored = yield* (yield* EventStore).getById(ada)
 			expect(stored.tag).toBe("CourierOnboarded")
 			expect(stored.payload).toEqual({ name: "Ada" })
-			expect(stored.parents).toEqual({ depot, base: hub })
+			expect(stored.backlinks).toEqual({ depot, base: hub })
 
 			// The union takes either member; the optional backlink, when given, is appended.
 			const second = yield* CourierOnboarded.execute({ name: "Bo", depot, base: depot, trainedAt: hub })
 			if (second._tag !== "Success") return expect.unreachable(String(second))
 			const bo = yield* (yield* EventStore).getById(second.success.ids.courierOnboarded)
-			expect(bo.parents).toEqual({ depot, base: depot, trainedAt: hub })
+			expect(bo.backlinks).toEqual({ depot, base: depot, trainedAt: hub })
 		}).pipe(Effect.provide(Memory.layer(depots)))
 	)
 

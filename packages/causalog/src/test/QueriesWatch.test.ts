@@ -30,7 +30,7 @@ const OpenLoans = Query.make("OpenLoans", {
 	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
-			event.tag === "BookLoaned" ? [...open, event.id] : open.filter((loan) => loan !== event.parents.loan)
+			event.tag === "BookLoaned" ? [...open, event.id] : open.filter((loan) => loan !== event.backlinks.loan)
 		),
 })
 

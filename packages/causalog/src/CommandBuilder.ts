@@ -420,12 +420,12 @@ const makeFactReader = <EReg extends SealedEventRegistry>(
 ): FactReader<EReg> => {
 	return {
 		getById: (id, tag) => reader.getById(id, tag),
-		// TS limitation: `parents` is a mapped type over the registry's keys for
+		// TS limitation: `backlinks` is a mapped type over the registry's keys for
 		// the event's tag; read here by a runtime key, as the id it holds.
 		follow: (event, key) =>
-			reader.getById((event.parents as Readonly<Record<string, string>>)[key] as string) as never,
+			reader.getById((event.backlinks as Readonly<Record<string, string>>)[key] as string) as never,
 		followOptional: (event, key) => {
-			const id = (event.parents as Readonly<Record<string, string | undefined>>)[key]
+			const id = (event.backlinks as Readonly<Record<string, string | undefined>>)[key]
 			return (id === undefined ? Effect.succeedNone : Effect.asSome(reader.getById(id))) as never
 		},
 	}

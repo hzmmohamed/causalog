@@ -43,7 +43,7 @@ export const registry = base
 		// The trip's network is its route's network: reached by following the
 		// event's own backlinks, nothing else.
 		migrate: (event) =>
-			event.backlinks.route.pipe(Effect.map((route) => route.parents.network)),
+			event.follow.route.pipe(Effect.map((route) => route.backlinks.network)),
 	})
 	.addBacklink("TripObserved", {
 		key: "originRoute",
@@ -52,8 +52,8 @@ export const registry = base
 		// A later migration sees the key derived by the earlier one.
 		migrate: (event) =>
 			Effect.succeed(
-				event.parents.network.length > 0
-					? Option.some(event.parents.route)
+				event.backlinks.network.length > 0
+					? Option.some(event.backlinks.route)
 					: Option.none()
 			),
 	})

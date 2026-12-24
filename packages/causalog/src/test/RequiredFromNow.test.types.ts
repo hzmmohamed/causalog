@@ -77,12 +77,12 @@ parts.add("courier", (ctx) => ({
 	backlinks: { depot: ctx.refs.depot, device: ctx.refs.depot },
 }))
 
-// A reader's `parents.device` is optional: an old event lacks it.
+// A reader's `backlinks.device` is optional: an old event lacks it.
 declare const read: StoredEventSingle<typeof zoomed, "CourierOnboarded">
-export const readDevice: EventIdBrand<"DeviceReceived"> | undefined = read.parents.device
+export const readDevice: EventIdBrand<"DeviceReceived"> | undefined = read.backlinks.device
 // @ts-expect-error not always there
-export const alwaysThere: EventIdBrand<"DeviceReceived"> = read.parents.device
-export const readDepot: EventIdBrand<"DepotOpened"> = read.parents.depot
+export const alwaysThere: EventIdBrand<"DeviceReceived"> = read.backlinks.device
+export const readDepot: EventIdBrand<"DepotOpened"> = read.backlinks.depot
 
 // Test 4: `Command.record` of the tag requires the key in its input.
 const { Command } = Model.kit(zoomed)

@@ -15,7 +15,7 @@ import * as Evolution from "./registryEvolutionFixtures.js"
 const BOOK2 = { title: "The Death and Life of Great American Cities", isbn: "978-0679741954" }
 
 describe("#367: backlinks on the read side", () => {
-	it.effect.fails("#367: a read event names its backlinks under backlinks", () =>
+	it.effect("#367: a read event names its backlinks under backlinks", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const { ids } = yield* store.append(
@@ -26,11 +26,9 @@ describe("#367: backlinks on the read side", () => {
 					.add("returned", (c) => ({ tag: "BookReturned", payload: {}, backlinks: { loan: c.refs.loan } }))
 			)
 			const loan = yield* store.getById(ids.loan, "BookLoaned")
-			// @ts-expect-error #367: not built yet
 			expect(loan.backlinks).toEqual({ book: ids.book, member: ids.member })
 			expect(Object.hasOwn(loan, "parents")).toBe(false)
 			const returned = yield* store.getById(ids.returned, "BookReturned")
-			// @ts-expect-error #367: not built yet
 			expect(returned.backlinks).toEqual({ loan: ids.loan })
 			expect(Object.hasOwn(returned, "parents")).toBe(false)
 
@@ -39,22 +37,19 @@ describe("#367: backlinks on the read side", () => {
 				const evolved = yield* Evolution.seed
 				return yield* evolved.getById(Evolution.oldTrip.id)
 			}).pipe(Effect.provide(Memory.layer(Evolution.registry)))
-			// @ts-expect-error #367: not built yet
 			expect(trip.backlinks.network).toBe(Evolution.network.id)
-			// @ts-expect-error #367: not built yet
 			expect(trip.backlinks.route).toBe(Evolution.route.id)
 			expect(Object.hasOwn(trip, "parents")).toBe(false)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
-	it.effect.fails("#367: a backlink migration reads its event's backlinks and follows them with follow", () =>
+	it.effect("#367: a backlink migration reads its event's backlinks and follows them with follow", () =>
 		Effect.gen(function* () {
 			// BookReturned gains `book`, derived by following the return's loan and reading the loan's backlink.
 			const evolved = libraryRegistry.addBacklink("BookReturned", {
 				key: "book",
 				target: "BookAdded",
 				required: true,
-				// @ts-expect-error #367: not built yet
 				migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
 			})
 			// Events as a build before the key stored them: a return names its loan alone.
@@ -78,10 +73,8 @@ describe("#367: backlinks on the read side", () => {
 				}
 			}).pipe(Effect.provide(Memory.layer(evolved)))
 
-			// @ts-expect-error #367: not built yet
 			expect(read.first.backlinks).toEqual({ loan: loan.id, book: book.id })
 			// Second set: a loan of a second book, returned the same way, reads that book.
-			// @ts-expect-error #367: not built yet
 			expect(read.second.backlinks).toEqual({ loan: loan2.id, book: book2.id })
 		})
 	)

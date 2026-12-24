@@ -119,7 +119,7 @@ const compareStamps = (a: Stamp, b: Stamp): number =>
 export interface FoldKit<Ev, Events = {}> extends ReducerKit<Ev, Events> {
 	/**
 	 * One value per event, in `(occurredAt, id)` order: a function's, or a row
-	 * of selected values (`list({ at: "payload.at", by: "parents.holder" })`),
+	 * of selected values (`list({ at: "payload.at", by: "backlinks.holder" })`),
 	 * whose description is data.
 	 */
 	readonly list: {

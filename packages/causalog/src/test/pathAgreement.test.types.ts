@@ -79,12 +79,12 @@ const evolved = legacy
 		key: "direction",
 		target: DIRECTION,
 		required: true,
-		migrate: (event) => Effect.succeed(event.parents.route),
+		migrate: (event) => Effect.succeed(event.backlinks.route),
 	})
 	.addBacklink("Legacy", {
 		key: "maybeDirection",
 		target: DIRECTION,
-		migrate: (event) => Effect.succeed(Option.some(event.parents.direction)),
+		migrate: (event) => Effect.succeed(Option.some(event.backlinks.direction)),
 	})
 
 // The added unions flow into path builders like a union declared in `define`.
@@ -105,14 +105,14 @@ legacy.addBacklink("Legacy", {
 	required: true,
 	migrate: (event) =>
 		// @ts-expect-error -- migrate returns an id of a member, not of another tag
-		event.backlinks.route.pipe(Effect.map((route) => route.parents.org)),
+		event.follow.route.pipe(Effect.map((route) => route.backlinks.org)),
 })
 
 legacy.addBacklink("Legacy", {
 	key: "direction",
 	target: DIRECTION,
 	// @ts-expect-error -- an optional union migration returns an Option
-	migrate: (event) => Effect.succeed(event.parents.route),
+	migrate: (event) => Effect.succeed(event.backlinks.route),
 })
 
 // Readers get a polymorphic ghost (`narrow`, `match`), writers may link any member.
@@ -124,9 +124,9 @@ withAncestors(evolved, node).backlinks.maybeDirection.pipe(
 	)
 )
 const required: EventIdBrand<"RouteDocumented"> | EventIdBrand<"RouteReturnDirectionDocumented"> =
-	node.parents.direction
+	node.backlinks.direction
 const optional: EventIdBrand<"RouteDocumented"> | EventIdBrand<"RouteReturnDirectionDocumented"> | undefined =
-	node.parents.maybeDirection
+	node.backlinks.maybeDirection
 
 declare const route: EventIdBrand<"RouteDocumented">
 declare const returnDirection: EventIdBrand<"RouteReturnDirectionDocumented">

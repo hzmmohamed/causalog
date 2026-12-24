@@ -272,7 +272,7 @@ const matchClause = (registry: SealedEventRegistry, leaves: ReadonlyArray<Leaf>,
 
 /**
  * The sources as a `MATCH`, or a `CALL { … UNION … }` of them binding `e`, with `legs` (extra edges from `e`
- * that the fold reads: a `parents` selector's node, a `groupBy` key) in the `MATCH` when there is one, or as
+ * that the fold reads: a `backlinks` selector's node, a `groupBy` key) in the `MATCH` when there is one, or as
  * `OPTIONAL MATCH` lines after the `CALL`.
  */
 const sourcesClause = (
@@ -305,12 +305,12 @@ interface ReturnContext {
 	readonly single: string | undefined
 }
 
-/** A selector as a Cypher expression over `e` (a `parents` key reads the node its leg binds). */
+/** A selector as a Cypher expression over `e` (a `backlinks` key reads the node its leg binds). */
 const selected = (selector: string): string => {
 	if (selector === "id") return "e.id"
 	if (selector === "occurredAt") return "e.occurredAt"
 	if (selector.startsWith("payload.")) return `e.${name(selector.slice(8))}`
-	return `${name(selector.slice(8))}.id`
+	return `${name(selector.slice(10))}.id`
 }
 
 const AGGREGATE: Readonly<Record<string, string>> = {
@@ -351,7 +351,7 @@ const items = (spec: ReducerSpec, ctx: ReturnContext, alias?: string): ReadonlyA
 		? Object.entries(spec.fields).flatMap(([k, field]) => items(field, ctx, k))
 		: [alias === undefined ? aggregate(spec, ctx) : `${aggregate(spec, ctx)} AS ${name(alias)}`]
 
-/** The `parents` keys a spec selects, in order of first use. */
+/** The backlink keys a spec selects, in order of first use. */
 const parentKeys = (spec: FoldSpec): ReadonlyArray<string> => {
 	const keys: Array<string> = []
 	const walk = (s: FoldSpec): void => {
@@ -363,10 +363,10 @@ const parentKeys = (spec: FoldSpec): ReadonlyArray<string> => {
 				walk(s.inner)
 				return
 			case "List":
-				for (const selector of Object.values(s.fields)) if (selector.startsWith("parents.")) keys.push(selector.slice(8))
+				for (const selector of Object.values(s.fields)) if (selector.startsWith("backlinks.")) keys.push(selector.slice(10))
 				return
 			default:
-				if ("select" in s && s.select.startsWith("parents.")) keys.push(s.select.slice(8))
+				if ("select" in s && s.select.startsWith("backlinks.")) keys.push(s.select.slice(10))
 		}
 	}
 	walk(spec)
