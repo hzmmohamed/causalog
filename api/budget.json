@@ -1,6 +1,6 @@
 {
 	"@causalog/alchemy": 36,
-	"@causalog/api": 16,
+	"@causalog/api": 15,
 	"@causalog/atom": 3,
 	"@causalog/auth-oidc": 1,
 	"@causalog/kv": 10,
@@ -9,8 +9,8 @@
 	"@causalog/sync": 47,
 	"@causalog/testing": 41,
 	"causalog": {
-		"total": 280,
-		".": 63,
+		"total": 281,
+		".": 64,
 		"./store": 57,
 		"./store/authoring": 79,
 		"./sync-ports": 80
