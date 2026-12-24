@@ -16,7 +16,7 @@ import { Memory } from "../../../causalog/src/memory.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { DeviceLedger, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 import { BOOK, libraryRegistry, MARY } from "../../../causalog/src/test/libraryFixture.js"
-import { handshakeRequest } from "../protocol/SyncProtocol.js"
+import { handshakeRequest, isRetryable } from "../protocol/SyncProtocol.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
@@ -250,5 +250,38 @@ describe("Registry skew at the hub (EV02)", () => {
 			expect(kept.map((n) => n.id).sort()).toEqual([old.id, newer.id].sort())
 			expect(MARY.name).toBe("Mary")
 		}).pipe(Effect.scoped, Effect.provide(hub()))
+	)
+})
+
+// ============================================================================
+// #494: the refusal is named by the rule (SY-2)
+// ============================================================================
+
+describe("#494: a deprecated tag refused", () => {
+	it.effect.fails("#494: a deprecated tag from a device that knows the deprecation is refused as DeprecatedEventSubmitted", () =>
+		Effect.gen(function* () {
+			const refusedBy = (published: ReadonlyArray<Registry.RegistryDescription> | undefined, presenting: SealedEventRegistry) =>
+				Effect.gen(function* () {
+					const server = yield* SyncServer
+					yield* server.present("phone-1", presented(presenting))
+					yield* push(event("BookAdded", BOOK))
+					const outcome = yield* push(member("Mary"))
+					expect(Result.isFailure(outcome.result)).toBe(true)
+					return chainResult(outcome)
+				}).pipe(Effect.provide(hub(published)))
+
+			// The device's recorded registry knows the deprecation; then, one recorded on a build the hub does not know.
+			for (const result of [yield* refusedBy(undefined, hubRegistry), yield* refusedBy([], deviceRegistry)]) {
+				expect(result.error).toMatchObject({
+					_tag: "DeprecatedEventSubmitted",
+					tag: "MemberRegistered",
+					eventId: member("Mary").id,
+				})
+				expect(isRetryable(result.error!)).toBe(false)
+				expect(result.verdicts).toEqual([
+					{ eventId: member("Mary").id, verdict: "refused", reason: "DeprecatedEventSubmitted" },
+				])
+			}
+		})
 	)
 })

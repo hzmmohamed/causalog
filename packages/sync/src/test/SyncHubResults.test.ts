@@ -15,9 +15,9 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
-import { StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
+import { ContentAddressMismatch, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 import { pushOnce } from "../device/SyncClient.js"
-import { Hub, HubUnreachable } from "../../../causalog/src/SyncPorts.js"
+import { Hub, HubUnreachable, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
 import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
@@ -341,4 +341,110 @@ describe("a hub whose store fails (#366)", () => {
 			).not.toContain("MissingParentError")
 		})
 	)
+})
+
+// ============================================================================
+// #494: the hub's chain errors are named by the rule (SY-2)
+// ============================================================================
+
+describe("#494: the hub's own refusals", () => {
+	it.effect.fails("#494: a chain the hub's own checks refuse says what is wrong with it", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			/** The core's content-address tag, read from its class. */
+			const contentAddressTag = new ContentAddressMismatch({ requested: "", computed: "" })._tag
+			const results: Array<ReturnType<typeof chainResult>> = []
+			const submit = (chains: ReadonlyArray<EventChain>) =>
+				Effect.map(hub.processBatch({ chains: [...chains], origin: "phone-1" }), (outcomes) => {
+					const answered = outcomes.map(chainResult)
+					results.push(...answered)
+					return answered
+				})
+
+			// An id that is not the hash of its content.
+			const forgedChain = chainOf(forged)
+			const [forgedResult] = yield* submit([forgedChain])
+			expect(forgedResult!.error).toMatchObject({ _tag: contentAddressTag, requested: forged.id })
+			const computed = (forgedResult!.error as { readonly computed?: unknown } | undefined)?.computed
+			expect(typeof computed).toBe("string")
+			expect(computed).not.toBe(forged.id)
+
+			// A payload not in NFC.
+			const [nfdResult] = yield* submit([chainOf(event("MemberRegistered", { name: "Jose\u0301" }))])
+			expect(nfdResult!.error).toMatchObject({ _tag: "PayloadNotCanonical", reason: "not NFC", path: "/payload/name" })
+
+			// Two chains with one chain id in a batch.
+			const first = chainOf(member)
+			const [, repeat] = yield* submit([first, { ...chainOf(otherMember), chainId: first.chainId }])
+			expect(repeat!.error).toMatchObject({ _tag: "ChainMalformed", reason: "duplicateId" })
+
+			// A chain whose first event backlinks its second.
+			const [early] = yield* submit([chainOf(loan, book, member)])
+			expect(early!.error).toMatchObject({ _tag: "ChainMalformed", reason: "backlinkBeforeDefinition" })
+
+			// A chain that backlinks an event of the forged chain, in the same batch.
+			const forgedAgain = chainOf(forged)
+			const dependent = chainOf(event("BookLoaned", {}, { book: book.id, member: forged.id }))
+			const [, dependentResult] = yield* submit([forgedAgain, dependent])
+			expect(dependentResult!.error).toMatchObject({ _tag: "DependencyRefused", dependsOnChainId: forgedAgain.chainId })
+
+			for (const result of results.filter((r) => r.error !== undefined)) {
+				expect(isRetryable(result.error!), result.error!._tag).toBe(false)
+				for (const verdict of result.verdicts.filter((v) => v.verdict === "refused")) {
+					expect(verdict.reason).toBe(result.error!._tag)
+				}
+			}
+			const errorTags = results.map((r) => r.error?._tag)
+			expect(errorTags).not.toContain("ChainValidationError")
+			expect(errorTags).not.toContain("PendingDependencyError")
+		}).pipe(Effect.provide(hubLayer()))
+	)
+
+	it.effect("#494: a chain the hub could not store now stays pending and is admitted when sent again", () => {
+		/** The hub's `insertReplicatedEvents` fails once with `StorageUnreachable`, then stores as the store's. */
+		const failingOnce = Layer.effect(
+			SyncInbox,
+			Effect.gen(function* () {
+				const inbox = yield* SyncInbox
+				const left = yield* Ref.make(1)
+				return {
+					...inbox,
+					insertReplicatedEvents: ((events: never) =>
+						Effect.flatMap(Ref.getAndUpdate(left, (n) => Math.max(0, n - 1)), (n) =>
+							n > 0
+								? Effect.fail(new StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" }))
+								: inbox.insertReplicatedEvents(events)
+						)) as unknown as typeof inbox.insertReplicatedEvents,
+				}
+			})
+		)
+		const hubWithFailingInbox = Layer.fresh(SyncServerLive).pipe(
+			Layer.provide(failingOnce),
+			Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+		)
+		return Effect.gen(function* () {
+			const store = yield* EventStore
+			yield* store.append(
+				DraftEventChain.create(libraryRegistry).add("member", {
+					tag: "MemberRegistered",
+					payload: MARY,
+					backlinks: {},
+				})
+			)
+
+			const first = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
+			expect(first._tag).toBe("Retry")
+			expect(yield* pendingEvents).toHaveLength(1)
+
+			const second = yield* pushOnce({ batchSize: 10, maxEventsPerBatch: 100 })
+			expect(second).toMatchObject({ _tag: "Sent", acked: 1, rejectedChains: 0 })
+			expect(yield* pendingEvents).toHaveLength(0)
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(PushSchedulerLive("device-1"), inProcess().pipe(Layer.provide(hubWithFailingInbox))).pipe(
+					Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+				)
+			)
+		)
+	})
 })

@@ -17,7 +17,7 @@
  */
 import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
-import { Actor } from "causalog"
+import { Actor, Unauthenticated } from "causalog"
 import { DateTime, Effect, Layer, Option, Result, Schema as S } from "effect"
 
 import * as Authentication from "../../../causalog/src/Authentication.js"
@@ -28,15 +28,15 @@ import { Memory } from "../../../causalog/src/memory.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
-import { ParentUnavailable, PathAgreementFailed, QuarantineStore } from "../../../causalog/src/SyncPorts.js"
-import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
+import { ChainResultSchema, ParentUnavailable, PathAgreementFailed, QuarantineStore } from "../../../causalog/src/SyncPorts.js"
+import { ADMISSION_BUDGETS, isRetryable } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { syncAuthentication, syncBearerClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
-import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
+import { chainResult, EventSyncHandlers } from "../hub/SyncRpcServer.js"
 import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
@@ -483,5 +483,98 @@ describe("budget refusals and admission errors on the wire", () => {
 				expect(results[0]?.verdicts.map((v) => [v.verdict, v.reason])).toEqual([["refused", "ParentUnavailable"]])
 			}).pipe(Effect.scoped)
 		)
+	})
+})
+
+// ============================================================================
+// #494: admission's refusals are named by the rule (SY-2)
+// ============================================================================
+
+/** The fleet's hub, whose application check refuses every `ShiftStarted` for `reason`. */
+const refusingHub = (reason: string) =>
+	Layer.fresh(
+		hubServer({
+			admit: Admission.make(registry, {
+				relations: {
+					self: () => Effect.succeed(true),
+					assignedCourier: () => Effect.succeed(true),
+					ownShift: () => Effect.succeed(true),
+				},
+				standing: () => Effect.succeed(Admission.everything),
+				checks: [(event) => Effect.succeed(event.tag === "ShiftStarted" ? Admission.refused(reason) : undefined)],
+			}),
+			receive: Receive.everything,
+			backupSafe: BackupSafe.atHead,
+		})
+	).pipe(Layer.provideMerge(Memory.layer(registry)))
+
+describe("#494: admission's refusals", () => {
+	it.effect.fails("#494: a hub's check refuses a chain as ChainRefused, and a hub with no caller as Unauthenticated", () =>
+		Effect.gen(function* () {
+			const fleet = yield* seedFleet
+			const now = yield* DateTime.now
+
+			const alone = chainOf("ana-phone", now, [shift(fleet.ana, "mon")])
+			const refused = yield* push(alone, "ana")
+			expect(refused.error).toMatchObject({
+				_tag: "ChainRefused",
+				reason: "closed for stocktaking",
+				eventId: alone.events[0]!.id,
+			})
+			expect(isRetryable(refused.error!)).toBe(false)
+
+			// A ShiftStarted and, in the same chain, a LocationPinged that backlinks it.
+			const withPing = chainOf("ana-phone", DateTime.add(now, { seconds: 5 }), [
+				shift(fleet.ana, "tue"),
+				(ids) => ({ tag: "LocationPinged", payload: {}, backlinks: { shift: ids[0]! } }),
+			])
+			const followed = yield* push(withPing, "ana")
+			const answered = chainResult({ chain: withPing, result: followed.result })
+			expect(answered.verdicts.find((v) => v.eventId === withPing.events[1]!.id)?.verdict).toBe("refused")
+			expect(answered.error).toMatchObject({ _tag: "ChainRefused", eventId: withPing.events[0]!.id })
+
+			// No caller: every chain is refused as unauthenticated.
+			const outcomes = yield* (yield* SyncServer).processBatch({
+				chains: [chainOf("x", now, [shift(fleet.ana, "wed")]), chainOf("x", now, [shift(fleet.bo, "wed")])],
+				origin: "x",
+			})
+			const failures = outcomes.map((o) => (Result.isFailure(o.result) ? o.result.failure : undefined))
+			for (const failure of failures) {
+				expect(failure).toBeInstanceOf(Unauthenticated)
+				expect(failure?._tag).not.toBe("AuthorizationError")
+			}
+		}).pipe(Effect.provide(refusingHub("closed for stocktaking")))
+	)
+
+	it.effect.fails("#494: a broken path agreement is refused as PathAgreementViolated, on the wire as in the store", () => {
+		const grants: Array<Grant> = []
+		return Effect.gen(function* () {
+			const fleet = yield* seedFleet
+			grants.push({ assignment: fleet.boParcel.id, from: 0 })
+			const now = yield* DateTime.now
+			// ana's shift, bo's assignment.
+			const crossedChain = chainOf("ana-phone", now, [shift(fleet.ana, "mon"), scan(fleet.boParcel.id, (ids) => ids[0]!)])
+			const crossed = yield* push(crossedChain, "ana")
+			expect(crossed.error).toMatchObject({
+				_tag: "PathAgreementViolated",
+				violations: [
+					{
+						eventTag: "ParcelScanned",
+						pathA: "assignment.courier",
+						pathB: "shift.courier",
+						resolvedA: fleet.bo,
+						resolvedB: fleet.ana,
+					},
+				],
+			})
+			expect((crossed.error as { readonly violations?: ReadonlyArray<unknown> } | undefined)?.violations).toHaveLength(1)
+			expect(crossed.verdicts).toEqual(["admitted", "refused: PathAgreementViolated"])
+
+			// The chain's result travels: encoded and decoded, the same error.
+			const result = chainResult({ chain: crossedChain, result: crossed.result })
+			const travelled = S.decodeSync(ChainResultSchema)(S.encodeSync(ChainResultSchema)(result))
+			expect(travelled.error).toEqual(result.error)
+			expect(travelled.error?._tag).toBe("PathAgreementViolated")
+		}).pipe(Effect.provide(makeHub(grants, new Set(), [])))
 	})
 })
