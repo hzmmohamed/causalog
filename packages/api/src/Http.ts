@@ -241,14 +241,17 @@ export const toHttpApi = (api: Any, options?: Options): HttpApi.Top => {
  */
 export const openApi = (api: Any, options?: Options): OpenApi.OpenAPISpec => OpenApi.fromApi(toHttpApi(api, options))
 
-/** The body of a request as JSON; a body that is not JSON is `InputInvalid`. */
-const bodyOf = (request: HttpServerRequest.HttpServerRequest): Effect.Effect<unknown, InputInvalid> =>
+/** The body of a request to the endpoint of `at` as JSON; a body that is not JSON is `InputInvalid`, naming it. */
+const bodyOf = (
+	request: HttpServerRequest.HttpServerRequest,
+	at: { readonly command: string } | { readonly query: string }
+): Effect.Effect<unknown, InputInvalid> =>
 	Effect.flatMap(
-		Effect.mapError(request.text, () => new InputInvalid({ message: "The request body could not be read.", path: [] })),
+		Effect.mapError(request.text, () => new InputInvalid({ message: "The request body could not be read.", path: [], ...at })),
 		(text) =>
 			Effect.try({
 				try: () => (text.trim() === "" ? undefined : (JSON.parse(text) as unknown)),
-				catch: () => new InputInvalid({ message: "The request body is not JSON.", path: [] }),
+				catch: () => new InputInvalid({ message: "The request body is not JSON.", path: [], ...at }),
 			})
 	)
 
@@ -282,7 +285,7 @@ const withDebugDefects =
 const commandHandler =
 	(api: Any, name: string) =>
 	({ request }: RawRequest): Effect.Effect<unknown, unknown, unknown> =>
-		Effect.flatMap(bodyOf(request), (payload) =>
+		Effect.flatMap(bodyOf(request, { command: name }), (payload) =>
 			api.procedures[name]!(payload, { procedure: name, headers: request.headers, payload } satisfies RequestInfo)
 		).pipe(withDebugDefects(api))
 
@@ -293,7 +296,7 @@ const commandHandler =
 const queryHandler = (api: Any, query: AnyQuery) => {
 	const decode = S.decodeUnknownEffect(S.toCodecJson(query.params as S.Codec<unknown>))
 	return ({ request }: RawRequest): Effect.Effect<unknown, unknown, unknown> =>
-		Effect.flatMap(bodyOf(request), (body) =>
+		Effect.flatMap(bodyOf(request, { query: query.name }), (body) =>
 			Effect.flatMap(
 				Effect.mapError(decode(body), (error) => InputInvalid.fromSchemaError(error, { query: query.name }, query.params)),
 				(payload) =>
