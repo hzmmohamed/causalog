@@ -41,6 +41,7 @@ import { describe } from "./Pattern.js"
 import { answerSchema } from "./ReducerSql.js"
 import { fill, slots } from "./SourceTemplate.js"
 
+import type { Accelerator } from "./Accelerate.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { Policy } from "./Materialize.js"
 import type { Fold, FoldKit } from "./Fold.js"
@@ -103,6 +104,11 @@ export interface Query<
 	readonly bound?: QueryBound
 	/** Its materialisation policy (`Materialize`), if it declares one: it lifts the bound. */
 	readonly materialize?: Policy
+	/**
+	 * Its own accelerator (`Accelerate.sql`), if it declares one: on a SQL store `run` answers by it instead of
+	 * folding the sources' events. Only a `list` or `reduce` fold takes one.
+	 */
+	readonly accelerate?: Accelerator<A>
 }
 
 /**
@@ -119,6 +125,34 @@ export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("Que
 }) {
 	get message() {
 		return `query "${this.query}" would fold more than its bound of ${this.bound} events; give it a materialisation policy or a narrower source`
+	}
+}
+
+/**
+ * Under `Queries.shadow()`, a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache)
+ * answered otherwise than the reference fold at the same frontier. A defect: the engine is wrong, so the run dies
+ * with it, naming the query and both answers.
+ */
+export class ShadowReadDiffered extends S.TaggedError<ShadowReadDiffered>()("ShadowReadDiffered", {
+	/** The query's name. */
+	query: S.String,
+	/** The engine that answered: `"sql"`, `"accelerator"`, `"warm"` or `"foldCache"`. */
+	engine: S.Literals(["sql", "accelerator", "warm", "foldCache"]),
+	/** The engine's answer. */
+	answer: S.Unknown,
+	/** The reference fold's answer. */
+	reference: S.Unknown,
+}) {
+	get message() {
+		return `query "${this.query}": the ${this.engine} engine answered ${show(this.answer)}, the reference ${show(this.reference)}`
+	}
+}
+
+const show = (value: unknown): string => {
+	try {
+		return JSON.stringify(value) ?? String(value)
+	} catch {
+		return String(value)
 	}
 }
 
@@ -245,6 +279,11 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 				readonly bound?: QueryBound
 				/** Its materialisation policy (`Materialize.lazy()`, `warmOnActivity()`, `alwaysWarm()`): lifts the bound. */
 				readonly materialize?: Policy
+				/**
+				 * Its own SQL (`Accelerate.sql((ctx) => …)`), for a `list` or `reduce` fold: on a SQL store `run`
+				 * answers by it. It must give the fold's answer; prove it under `Queries.shadow()`.
+				 */
+				readonly accelerate?: Accelerator<NoInfer<A>>
 			}
 		) => Query<Name, ParamsType<P>, A, Reg>
 		/**
@@ -279,6 +318,8 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 							Tags<Reg>
 						>)
 			const fold = definition.fold(foldKit())
+			if (definition.accelerate !== undefined && fold.spec !== undefined && fold.spec._tag !== "List")
+				throw new Error(`Query "${name}": only a list or reduce fold takes an accelerator; a reducer's SQL is the store's`)
 			return {
 				_tag: "Query",
 				name,
@@ -294,6 +335,7 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 				...(fold.spec === undefined ? {} : { answer: answerSchema(fold.spec, registry) }),
 				...(definition.bound === undefined ? {} : { bound: definition.bound }),
 				...(definition.materialize === undefined ? {} : { materialize: definition.materialize }),
+				...(definition.accelerate === undefined ? {} : { accelerate: definition.accelerate }),
 			}
 		},
 		describe,

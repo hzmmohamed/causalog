@@ -222,6 +222,7 @@ export const ErrorCatalogue = {
 		422,
 		"`Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources.",
 	),
+	ShadowReadDiffered: defect("query", "Under `Queries.shadow()` (a test layer), a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache) answered otherwise than the reference fold at the same frontier: the engine is wrong. The defect names the query, the engine and both answers."),
 	PredicateEvaluationError: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
 	StoredPayloadUndecodable: defect("read", "A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed)."),
 	StoreRegistryMismatch: defect("read", "`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types)."),

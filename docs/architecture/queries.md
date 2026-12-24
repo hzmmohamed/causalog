@@ -338,7 +338,7 @@ one process.
 | Later | Todo | Milestone |
 |---|---|---|
 | Fold-state caches at a frontier ("cache fold states, never answers"): built, §11.1 | Q06 | 0.3 |
-| Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`): declared and lifting the bound, §6 (their warm layer is T45's, #201); the SQL accelerator, shadow-read tested (#461) | Q07 | 0.3 |
+| Materialisation policies (`lazy`, `warmOnActivity`, `alwaysWarm`): declared and lifting the bound, §6 (their warm layer is T45's, #201); the SQL accelerator, shadow-read tested: built, §11.2 (#461) | Q07 | 0.3 |
 | Declared projectors as queries kept warm, byte-compatible tables | Q08 | 0.3 |
 | Freshness metrics per query | Q09 | 0.3 |
 | Access paths for storage classes (`Query.requireIndexed`) | SC10 | later |
@@ -382,6 +382,29 @@ Tested: on memory, SQLite and Postgres, a cached `run` answers as an uncached on
 appended one event at a time in sampled arrival orders and run between random chunks, late events included
 (`@causalog/testing`, `conformance/foldCacheContract.ts`); the refold, drop and read-your-writes paths are
 cases of their own.
+
+### 11.2 The SQL accelerator and the shadow read (Q07)
+
+The reducers' SQL is the store's (QL03a, `reducers.md` §4): a reducer fold needs no accelerator of its own. A `list`
+or `reduce` fold is a function, which no store can translate, so it may declare one:
+`Query.make(…, { accelerate: Accelerate.sql((ctx) => effect) })`. `ctx` holds `dialect` (`"postgres" | "sqlite"`),
+`table` (the store's events table), `params` and `upTo` (the frontier). The effect reads `SqlClient`, which
+`run` provides from the store. `ReducerSql` names the dialect, the table and the client, and a store without them
+answers by the reference fold. `run` uses the accelerator where it would use a reducer's SQL: when the store provides
+`ReducerSql` and no fold cache applies. A bound is still counted by the `count()` statement at the same frontier
+(§6). A failure of the accelerator is a defect of the run. `Query.make` throws on an accelerator for a reducer fold.
+
+The shadow read is a layer, `Queries.shadow()`. Under it, `run` answers by its engine (`sql`, `accelerator`,
+`warm` or `foldCache`) and by the reference fold at the same frontier, compares the two with `Equal.equals`
+(structural, so options, times and nested records compare by value), and dies with `ShadowReadDiffered { query,
+engine, answer, reference }` when they differ. It is a defect, in the error catalogue and in no error channel. The
+reference fold answers alone and is not compared with itself. The shadow is off unless the layer is provided. It
+doubles every read, so production never runs it.
+
+Tested: every company query, shadow-read, answers as the reference over generated histories on memory, SQLite and
+Postgres, its reducers answered by SQL (`examples/company/test/shadow.test.ts`); a planted difference in the
+reducers' SQL and in an accelerator dies naming the query and both answers, and without the shadow `run` reads once
+(`packages/sqlite/src/test/ShadowRead.test.ts`).
 
 ## 12. Worked example
 

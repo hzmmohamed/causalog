@@ -19,6 +19,8 @@ import { backlinkTargets, isUnionBacklink } from "./EventRegistry.js"
 import { compareCodePoints, compareValues, ReducerValueNotInteger } from "./Reducer.js"
 
 import type { Effect } from "effect"
+import type { SqlClient } from "effect/sql"
+import type { Dialect } from "./Accelerate.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { PositionFromAnotherInstance, QueryBounds } from "./Position.js"
@@ -86,6 +88,15 @@ export type ReducerRow = Readonly<Record<string, unknown>>
 export class ReducerSql extends Context.Service<
 	ReducerSql,
 	{
+		/**
+		 * The SQL dialect of the store's events table. With `table` and `client`, what a query's own accelerator
+		 * (`Accelerate.sql`) is run with; without them, a query with one is folded in process.
+		 */
+		readonly dialect?: Dialect
+		/** The store's events table, as its name to put in a statement. */
+		readonly table?: string
+		/** The store's client: what a query's own accelerator reads with. */
+		readonly client?: SqlClient.SqlClient
 		/**
 		 * The rows of `statement` over the events `sources` selects within `bounds`: one row without a key, one
 		 * per key with one.

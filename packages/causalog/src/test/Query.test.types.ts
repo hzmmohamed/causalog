@@ -5,6 +5,7 @@
 
 import { Effect, Match, Schema as S } from "effect"
 
+import * as Accelerate from "../Accelerate.js"
 import * as Queries from "../Queries.js"
 import { queryKit } from "../Query.js"
 import { libraryRegistry } from "./libraryFixture.js"
@@ -185,4 +186,28 @@ Query.make("TemplateUnknownParam", {
 		template: (p) => Filter.tag("BookReturned").tracesTo(p.loan, { via: "loan" }),
 	},
 	fold: (f) => f.count(),
+})
+
+// #461: a query's accelerator answers the fold's type.
+Query.make("CountedFast", {
+	description: "Counts a book's loans, in SQL.",
+	params,
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.reduce(0, (n: number) => n + 1),
+	accelerate: Accelerate.sql((ctx) => {
+		const dialect: "postgres" | "sqlite" = ctx.dialect
+		const upTo: Position = ctx.upTo
+		void dialect
+		void upTo
+		return Effect.succeed(0)
+	}),
+})
+
+Query.make("CountedWrong", {
+	description: "Counts a book's loans, in SQL that answers text.",
+	params,
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+	fold: (f) => f.reduce(0, (n: number) => n + 1),
+	// @ts-expect-error -- the accelerator must answer the fold's type (a number)
+	accelerate: Accelerate.sql(() => Effect.succeed("zero")),
 })

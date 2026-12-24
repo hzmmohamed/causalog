@@ -125,10 +125,9 @@ const postgres = (plan: History.HistoryPlan, shadow: Layer.Layer<never>) =>
 	)
 
 describe("#461: the company's queries, shadow-read", () => {
-	it.fails(
+	it(
 		"#461: every company query, shadow-read, answers as the reference on every store",
 		async () => {
-			// @ts-expect-error #461: not built yet
 			const shadow: Layer.Layer<never> = Queries.shadow()
 			const stores = [
 				{ store: "memory", sql: false, runs: memory },

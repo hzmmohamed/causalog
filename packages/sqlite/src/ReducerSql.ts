@@ -79,6 +79,9 @@ export const makeSqliteReducerSql = (
 	const STAMP_DESC = "e.occurred_at DESC, e.id DESC"
 
 	return {
+		dialect: "sqlite",
+		table,
+		client: sql,
 		answer: (statement: ReducerStatement, sources: FilterExpr<SealedEventRegistry, string>, bounds) =>
 			Effect.gen(function* () {
 				const { to } = yield* Effect.fromResult(sequenceBounds(bounds, instanceId))

@@ -19,6 +19,7 @@ import * as Model from "../../../causalog/src/Model.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import * as Queries from "../../../causalog/src/Queries.js"
 import { ReducerSql } from "../../../causalog/src/ReducerSql.js"
+import { WarmFolds } from "../../../causalog/src/WarmFolds.js"
 import { shop } from "../../../testing/src/conformance/reducerContract.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
@@ -171,24 +172,21 @@ const defectOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	})
 
 describe("#461: the shadow read and the accelerator (SQLite)", () => {
-	it.effect.fails("#461: a planted difference in the reducer SQL is a defect naming the query and both answers", () =>
+	it.effect("#461: a planted difference in the reducer SQL is a defect naming the query and both answers", () =>
 		Effect.gen(function* () {
 			const ids = yield* seed
 			const params = { store: ids.north }
-			// @ts-expect-error #461: not built yet
 			const shadow: Layer.Layer<never> = Queries.shadow()
 			const underShadow = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 				effect.pipe(Effect.provide(plantingSql), Effect.provide(shadow))
 
 			const counted = yield* defectOf(underShadow(Queries.run(ItemsCounted, params)))
 			expect(counted.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(counted.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(counted.defect).toMatchObject({ query: "ItemsCounted", engine: "sql", answer: 4, reference: 3 })
 
 			const skus = yield* defectOf(underShadow(Queries.run(SkusListed, params)))
 			expect(skus.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(skus.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(skus.defect).toMatchObject({ query: "SkusListed", engine: "sql" })
 			const { answer, reference } = skus.defect as { readonly answer: unknown; readonly reference: unknown }
@@ -211,17 +209,15 @@ describe("#461: the shadow read and the accelerator (SQLite)", () => {
 		}).pipe(Effect.provide(sqliteStore()))
 	)
 
-	it.effect.fails("#461: a query's own accelerator answers without the reference", () =>
+	it.effect("#461: a query's own accelerator answers without the reference", () =>
 		Effect.gen(function* () {
 			const calls = { n: 0 }
-			// @ts-expect-error #461: not built yet
 			const ItemRows = Query.make("ItemRows", { accelerate: Causalog.Accelerate.sql((ctx) => itemRowsSql(ctx, calls)),
 				description: "A store's items, in order.",
 				params: { store: Id("StoreOpened") },
 				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 				fold: (f) => f.list((item) => ({ sku: item.payload.sku, price: item.payload.price })),
 			})
-			// @ts-expect-error #461: not built yet
 			const TotalPrice = Query.make("TotalPrice", { accelerate: Causalog.Accelerate.sql((ctx) => totalPriceSql(ctx, calls)),
 				description: "What a store's items cost together.",
 				params: { store: Id("StoreOpened") },
@@ -270,30 +266,26 @@ describe("#461: the shadow read and the accelerator (SQLite)", () => {
 		})
 	)
 
-	it.effect.fails("#461: a planted difference in an accelerator is a defect naming the query and both answers", () =>
+	it.effect("#461: a planted difference in an accelerator is a defect naming the query and both answers", () =>
 		Effect.gen(function* () {
 			const ids = yield* seed
 			const calls = { n: 0 }
-			// @ts-expect-error #461: not built yet
 			const ItemRows = Query.make("ItemRows", { accelerate: Causalog.Accelerate.sql((ctx) => Effect.map(itemRowsSql(ctx, calls), (rows) => [...rows].reverse())),
 				description: "A store's items, in order.",
 				params: { store: Id("StoreOpened") },
 				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 				fold: (f) => f.list((item) => ({ sku: item.payload.sku, price: item.payload.price })),
 			})
-			// @ts-expect-error #461: not built yet
 			const TotalPrice = Query.make("TotalPrice", { accelerate: Causalog.Accelerate.sql(() => Effect.succeed(0)),
 				description: "What a store's items cost together.",
 				params: { store: Id("StoreOpened") },
 				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 				fold: (f) => f.reduce(0, (total: number, item) => total + item.payload.price),
 			})
-			// @ts-expect-error #461: not built yet
 			const shadow: Layer.Layer<never> = Queries.shadow()
 
 			const rows = yield* defectOf(Queries.run(ItemRows, { store: ids.north }).pipe(Effect.provide(shadow)))
 			expect(rows.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(rows.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(rows.defect).toMatchObject({ query: "ItemRows", engine: "accelerator" })
 			const listed = rows.defect as { readonly answer: unknown; readonly reference: unknown }
@@ -307,9 +299,144 @@ describe("#461: the shadow read and the accelerator (SQLite)", () => {
 
 			const total = yield* defectOf(Queries.run(TotalPrice, { store: ids.north }).pipe(Effect.provide(shadow)))
 			expect(total.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(total.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(total.defect).toMatchObject({ query: "TotalPrice", engine: "accelerator", answer: 0, reference: 19 })
+		}).pipe(Effect.provide(sqliteStore()))
+	)
+})
+
+/** A fold cache of one slot, whatever the key: a second run of another parameter advances the first's entry. */
+const oneSlotCache = () => {
+	let slot: Option.Option<Queries.FoldCacheEntry> = Option.none()
+	const shape: Queries.FoldCacheShape = {
+		get: () => Effect.sync(() => slot),
+		set: (_key, entry) => Effect.sync(() => void (slot = Option.some(entry))),
+		delete: () => Effect.sync(() => void (slot = Option.none())),
+		clear: Effect.sync(() => void (slot = Option.none())),
+	}
+	return Layer.succeed(Queries.FoldCache, shape)
+}
+
+/** A warm table that answers `answer` for every query at every frontier. */
+const warmAnswering = (answer: (params: unknown) => unknown) =>
+	Layer.succeed(WarmFolds, { read: (_query, params) => Effect.succeed(Option.some(answer(params))) })
+
+/** The list query of C3, with an accelerator that counts its calls (or fails, when told). */
+const itemRows = (accelerate: Causalog.Accelerate.Accelerator<ReadonlyArray<{ readonly sku: string; readonly price: number }>>) =>
+	Query.make("ItemRows", {
+		description: "A store's items, in order.",
+		params: { store: Id("StoreOpened") },
+		sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
+		fold: (f) => f.list((item) => ({ sku: item.payload.sku, price: item.payload.price })),
+		accelerate,
+	})
+
+const northRows = [
+	{ sku: "b-mug", price: 5 },
+	{ sku: "a-half", price: 7 },
+	{ sku: "a-smile", price: 7 },
+]
+
+describe("#461: the shadow read over every engine, and the accelerator's edges (SQLite)", () => {
+	it.effect("under the shadow, a fold cache that answers right passes, and one that answers wrong dies naming foldCache", () =>
+		Effect.gen(function* () {
+			const ids = yield* seed
+			const shadow = Queries.shadow()
+			// A fold cache keyed right: a miss, then an advance, both agreeing with the reference.
+			yield* Effect.gen(function* () {
+				for (const store of ["north", "north", "south"] as const) {
+					const answer = yield* Queries.run(SkusListed, { store: ids[store] })
+					expect(answer.value).toEqual(store === "north" ? ["a-half", "a-smile", "b-mug"] : ["c-cup"])
+				}
+			}).pipe(Effect.provide(shadow), Effect.provide(Queries.FoldCache.memory()))
+
+			// A fold cache of one slot: south's run advances north's entry and answers north's skus.
+			const wrong = yield* Effect.gen(function* () {
+				yield* Queries.run(SkusListed, { store: ids.north })
+				return yield* defectOf(Queries.run(SkusListed, { store: ids.south }))
+			}).pipe(Effect.provide(shadow), Effect.provide(oneSlotCache()))
+			expect(wrong.failed).toBe(false)
+			expect(wrong.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
+			expect(wrong.defect).toMatchObject({
+				query: "SkusListed",
+				engine: "foldCache",
+				answer: ["a-half", "a-smile", "b-mug"],
+				reference: ["c-cup"],
+			})
+		}).pipe(Effect.provide(sqliteStore()))
+	)
+
+	it.effect("under the shadow, a warm table that answers right passes, and one that answers wrong dies naming warm", () =>
+		Effect.gen(function* () {
+			const ids = yield* seed
+			const shadow = Queries.shadow()
+			const counted = { [ids.north]: 3, [ids.south]: 1 } as Record<string, number>
+			const right = yield* Queries.run(ItemsCounted, { store: ids.north }).pipe(
+				Effect.provide(shadow),
+				Effect.provide(warmAnswering((params) => counted[(params as { readonly store: string }).store]))
+			)
+			expect(right.value).toBe(3)
+
+			const wrong = yield* defectOf(
+				Queries.run(ItemsCounted, { store: ids.north }).pipe(Effect.provide(shadow), Effect.provide(warmAnswering(() => 9)))
+			)
+			expect(wrong.failed).toBe(false)
+			expect(wrong.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
+			expect(wrong.defect).toMatchObject({ query: "ItemsCounted", engine: "warm", answer: 9, reference: 3 })
+		}).pipe(Effect.provide(sqliteStore()))
+	)
+
+	it("Query.make throws on an accelerator for a reducer fold, and takes one for list and reduce", () => {
+		const accelerate = Causalog.Accelerate.sql(() => Effect.succeed(0))
+		const reducer = (fold: "count" | "set") => () =>
+			Query.make("Reduced", {
+				description: "A reducer with an accelerator.",
+				params: { store: Id("StoreOpened") },
+				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
+				fold: (f) => (fold === "count" ? f.count() : f.set("ItemListed", "payload.sku")) as never,
+				accelerate: accelerate as never,
+			})
+		expect(reducer("count")).toThrow(/only a list or reduce fold takes an accelerator/)
+		expect(reducer("set")).toThrow(/only a list or reduce fold takes an accelerator/)
+		expect(itemRows(Causalog.Accelerate.sql(() => Effect.succeed([]))).accelerate).toBeDefined()
+		const total = Query.make("TotalPrice", {
+			description: "What a store's items cost together.",
+			params: { store: Id("StoreOpened") },
+			sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
+			fold: (f) => f.reduce(0, (sum: number, item) => sum + item.payload.price),
+			accelerate,
+		})
+		expect(total.accelerate).toBe(accelerate)
+	})
+
+	it.effect("a ReducerSql without dialect, table or client answers an accelerated query by the reference fold", () =>
+		Effect.gen(function* () {
+			const ids = yield* seed
+			const calls = { n: 0 }
+			const reads = { n: 0 }
+			const ItemRows = itemRows(Causalog.Accelerate.sql((ctx) => itemRowsSql(ctx, calls)))
+			// A wrapper built from `answer` alone, as some stores' wrappers are.
+			const answerOnly = Layer.effect(
+				ReducerSql,
+				Effect.map(ReducerSql, (inner) => ({ answer: inner.answer }))
+			) as unknown as Layer.Layer<never>
+			const answer = yield* Queries.run(ItemRows, { store: ids.north }).pipe(
+				Effect.provide(answerOnly),
+				Effect.provide(countingReads(reads))
+			)
+			expect(answer.value).toEqual(northRows)
+			expect(calls.n).toBe(0)
+			expect(reads.n).toBe(1)
+		}).pipe(Effect.provide(sqliteStore()))
+	)
+
+	it.effect("an accelerator that fails makes the run die, not fail", () =>
+		Effect.gen(function* () {
+			const ids = yield* seed
+			const ItemRows = itemRows(Causalog.Accelerate.sql(() => Effect.fail("the statement broke")))
+			const failed = yield* defectOf(Queries.run(ItemRows, { store: ids.north }))
+			expect(failed.failed).toBe(false)
+			expect(failed.defect).toBe("the statement broke")
 		}).pipe(Effect.provide(sqliteStore()))
 	)
 })

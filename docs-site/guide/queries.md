@@ -53,6 +53,23 @@ The policies are declarations for now: the layer a host runs to keep the warm ta
 a query with `alwaysWarm` or `warmOnActivity` is answered by its other engines, as a `lazy` one is. The policy is
 part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`).
 
+### A query's own SQL, and the shadow read
+
+On Postgres and SQLite a reducer fold (`count`, `set`, `groupBy` and the rest) is answered by one SQL statement the
+store writes for it. A `list` or `reduce` fold is a function, so the store cannot: by default its sources' events are
+read and folded in process. Such a query can bring its own SQL with `accelerate: Accelerate.sql((ctx) => …)` in
+`Query.make`. The function returns an `Effect` that reads the store's `SqlClient` (from `effect/sql`), and `ctx`
+gives it the store's `dialect` (`"postgres"` or `"sqlite"`), its events `table`, the run's `params` and the frontier
+`upTo`. `Queries.run` calls it on a SQL store, unless a fold cache is provided: the cache then keeps the fold's
+state and answers. On the memory store, and with `{ explain: true }`, the fold answers instead. A reducer fold takes no accelerator: `Query.make` throws on one.
+
+The accelerator has to give exactly the fold's answer, the same values in the same order, and only a test can show
+that it does. `Effect.provide(Queries.shadow())` turns on the shadow read. `run` then answers twice, once by its engine
+(the store's SQL for a reducer, the query's accelerator, a fold cache or a warm table) and once by the reference fold
+at the same frontier. It dies with `ShadowReadDiffered` (its `query`, `engine`, `answer` and `reference`) when
+the two are not equal. The shadow read is for tests. It reads every answer twice, so it is never on unless a layer
+asks for it, and in production `run` trusts its engine.
+
 ## Watching them
 
 `Queries.watch(query, params)` is a stream of answers: the answer at the store's head, then one each time the
