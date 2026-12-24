@@ -81,6 +81,9 @@ export const makePostgresReducerSql = (
 	const STAMP_DESC = `e.occurred_at DESC, e.id COLLATE "C" DESC`
 
 	return {
+		dialect: "postgres",
+		table,
+		client: sql,
 		answer: (statement: ReducerStatement, sources: FilterExpr<SealedEventRegistry, string>, bounds) =>
 			Effect.gen(function* () {
 				const { to } = yield* Effect.fromResult(sequenceBounds(bounds, instanceId))

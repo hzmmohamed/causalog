@@ -1,0 +1,57 @@
+/**
+ * A query's own accelerator (`docs/architecture/queries.md` §11): hand-written SQL that answers a `list` or
+ * `reduce` fold on a SQL store, in place of reading the sources' events and folding them in process.
+ *
+ *     const ItemRows = Query.make("ItemRows", {
+ *       …,
+ *       fold: (f) => f.list((item) => ({ sku: item.payload.sku })),
+ *       accelerate: Accelerate.sql((ctx) =>
+ *         Effect.gen(function* () {
+ *           const sql = yield* SqlClient.SqlClient
+ *           return yield* sql.unsafe(`SELECT … FROM ${ctx.table} WHERE …`, [ctx.params.store])
+ *         })
+ *       ),
+ *     })
+ *
+ * `Queries.run` calls it when the store has SQL (Postgres, SQLite), with the store's `SqlClient` in its context;
+ * on any other store, or with `{ explain: true }`, the fold answers. The accelerator must give the fold's answer:
+ * the same value, in the same order. A test proves it under `Queries.shadow()`, which answers by both and dies with
+ * `ShadowReadDiffered` when they differ.
+ *
+ * @module
+ */
+import type { Effect } from "effect"
+import type { SqlClient } from "effect/sql"
+
+import type { Position } from "./Position.js"
+
+/** The SQL dialect of a store's events table. */
+export type Dialect = "postgres" | "sqlite"
+
+/** What an accelerator is given for one run. */
+export interface Context<P = unknown> {
+	/** The store's dialect: write the statement for it. */
+	readonly dialect: Dialect
+	/** The store's events table, as its name to put in a statement. */
+	readonly table: string
+	/** The query's parameters, decoded. */
+	readonly params: P
+	/** The frontier the answer is as of: the events at or before this store position. */
+	readonly upTo: Position
+}
+
+/** An accelerator: the query's answer computed in the store's SQL. */
+export interface Accelerator<A = unknown> {
+	readonly _tag: "Accelerator"
+	readonly kind: "sql"
+	/** The answer for one run; it reads the store's `SqlClient`. A failure is a defect of the run. */
+	readonly answer: (ctx: Context) => Effect.Effect<A, unknown, SqlClient.SqlClient>
+}
+
+/**
+ * An accelerator in SQL: `ctx` names the store's dialect and events table, the run's parameters and its frontier
+ * (`upTo`); the effect reads the store's `SqlClient` and returns the fold's answer.
+ */
+export const sql = <A, E = never>(
+	answer: (ctx: Context) => Effect.Effect<A, E, SqlClient.SqlClient>
+): Accelerator<A> => ({ _tag: "Accelerator", kind: "sql", answer })

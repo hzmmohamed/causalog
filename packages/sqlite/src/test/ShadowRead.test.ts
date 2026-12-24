@@ -171,24 +171,21 @@ const defectOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	})
 
 describe("#461: the shadow read and the accelerator (SQLite)", () => {
-	it.effect.fails("#461: a planted difference in the reducer SQL is a defect naming the query and both answers", () =>
+	it.effect("#461: a planted difference in the reducer SQL is a defect naming the query and both answers", () =>
 		Effect.gen(function* () {
 			const ids = yield* seed
 			const params = { store: ids.north }
-			// @ts-expect-error #461: not built yet
 			const shadow: Layer.Layer<never> = Queries.shadow()
 			const underShadow = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 				effect.pipe(Effect.provide(plantingSql), Effect.provide(shadow))
 
 			const counted = yield* defectOf(underShadow(Queries.run(ItemsCounted, params)))
 			expect(counted.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(counted.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(counted.defect).toMatchObject({ query: "ItemsCounted", engine: "sql", answer: 4, reference: 3 })
 
 			const skus = yield* defectOf(underShadow(Queries.run(SkusListed, params)))
 			expect(skus.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(skus.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(skus.defect).toMatchObject({ query: "SkusListed", engine: "sql" })
 			const { answer, reference } = skus.defect as { readonly answer: unknown; readonly reference: unknown }
@@ -211,17 +208,15 @@ describe("#461: the shadow read and the accelerator (SQLite)", () => {
 		}).pipe(Effect.provide(sqliteStore()))
 	)
 
-	it.effect.fails("#461: a query's own accelerator answers without the reference", () =>
+	it.effect("#461: a query's own accelerator answers without the reference", () =>
 		Effect.gen(function* () {
 			const calls = { n: 0 }
-			// @ts-expect-error #461: not built yet
 			const ItemRows = Query.make("ItemRows", { accelerate: Causalog.Accelerate.sql((ctx) => itemRowsSql(ctx, calls)),
 				description: "A store's items, in order.",
 				params: { store: Id("StoreOpened") },
 				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 				fold: (f) => f.list((item) => ({ sku: item.payload.sku, price: item.payload.price })),
 			})
-			// @ts-expect-error #461: not built yet
 			const TotalPrice = Query.make("TotalPrice", { accelerate: Causalog.Accelerate.sql((ctx) => totalPriceSql(ctx, calls)),
 				description: "What a store's items cost together.",
 				params: { store: Id("StoreOpened") },
@@ -270,30 +265,26 @@ describe("#461: the shadow read and the accelerator (SQLite)", () => {
 		})
 	)
 
-	it.effect.fails("#461: a planted difference in an accelerator is a defect naming the query and both answers", () =>
+	it.effect("#461: a planted difference in an accelerator is a defect naming the query and both answers", () =>
 		Effect.gen(function* () {
 			const ids = yield* seed
 			const calls = { n: 0 }
-			// @ts-expect-error #461: not built yet
 			const ItemRows = Query.make("ItemRows", { accelerate: Causalog.Accelerate.sql((ctx) => Effect.map(itemRowsSql(ctx, calls), (rows) => [...rows].reverse())),
 				description: "A store's items, in order.",
 				params: { store: Id("StoreOpened") },
 				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 				fold: (f) => f.list((item) => ({ sku: item.payload.sku, price: item.payload.price })),
 			})
-			// @ts-expect-error #461: not built yet
 			const TotalPrice = Query.make("TotalPrice", { accelerate: Causalog.Accelerate.sql(() => Effect.succeed(0)),
 				description: "What a store's items cost together.",
 				params: { store: Id("StoreOpened") },
 				sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 				fold: (f) => f.reduce(0, (total: number, item) => total + item.payload.price),
 			})
-			// @ts-expect-error #461: not built yet
 			const shadow: Layer.Layer<never> = Queries.shadow()
 
 			const rows = yield* defectOf(Queries.run(ItemRows, { store: ids.north }).pipe(Effect.provide(shadow)))
 			expect(rows.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(rows.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(rows.defect).toMatchObject({ query: "ItemRows", engine: "accelerator" })
 			const listed = rows.defect as { readonly answer: unknown; readonly reference: unknown }
@@ -307,7 +298,6 @@ describe("#461: the shadow read and the accelerator (SQLite)", () => {
 
 			const total = yield* defectOf(Queries.run(TotalPrice, { store: ids.north }).pipe(Effect.provide(shadow)))
 			expect(total.failed).toBe(false)
-			// @ts-expect-error #461: not built yet
 			expect(total.defect).toBeInstanceOf(Causalog.ShadowReadDiffered)
 			expect(total.defect).toMatchObject({ query: "TotalPrice", engine: "accelerator", answer: 0, reference: 19 })
 		}).pipe(Effect.provide(sqliteStore()))

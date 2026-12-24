@@ -38,11 +38,21 @@
  * fold cache counts the events it re-reads from scratch (a miss, a drop, a
  * read behind its entry, a refold). Only a warm answer and a cached advance
  * are exempt. `watch` does not refuse.
+ *
+ * A query's own accelerator (`Accelerate.sql`, for a `list` or `reduce` fold)
+ * answers in place of the reference fold when the store provides
+ * {@link ReducerSql}, under the same conditions as a reducer's SQL.
+ *
+ * The shadow read (`Effect.provide(Queries.shadow())`, for tests): `run`
+ * answers by its engine and by the reference fold at the same frontier, and
+ * dies with {@link ShadowReadDiffered} when the two differ. Without it, `run`
+ * trusts its engine and reads once.
  */
-import { Effect, Equal, Metric, Option, Stream } from "effect"
+import { Context, Effect, Equal, Layer, Metric, Option, Stream } from "effect"
+import { SqlClient } from "effect/sql"
 
 import { FoldCache, keyOf } from "./FoldCache.js"
-import { QueryBoundExceeded } from "./Query.js"
+import { QueryBoundExceeded, ShadowReadDiffered } from "./Query.js"
 
 export {
 	FoldCache,
@@ -60,6 +70,7 @@ import { decodePosition, positionAtOrBefore } from "./Position.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
 import type { ReducerEvent, Witness } from "./Reducer.js"
 import type { ReducerPlan } from "./ReducerSql.js"
+import type { Accelerator } from "./Accelerate.js"
 import type { EventStoreReaderShape } from "./EventStore.js"
 import type { FoldCacheShape } from "./FoldCache.js"
 import type { AnyQuery } from "./QueryRegistry.js"
@@ -169,13 +180,23 @@ export function run<Q extends Query<string, never, unknown, any>>(
 			const value = fold.run(events as never, context)
 			return { value, frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
 		}
+		// Under the shadow, an engine's answer is checked against the reference fold's at the same frontier.
+		const shadowed = Option.isSome(yield* Effect.serviceOption(ShadowRead))
+		const checked = (engine: ShadowReadDiffered["engine"], value: AnswerOf<Q>) =>
+			shadowed
+				? Effect.flatMap(foldAt(store, query, params, frontier), (reference) =>
+						Equal.equals(value, reference.value)
+							? Effect.succeed({ value, frontier })
+							: Effect.die(new ShadowReadDiffered({ query: query.name, engine, answer: value, reference: reference.value }))
+					)
+				: Effect.succeed({ value, frontier })
 		// A warm table exactly at the frontier answers first (QL03b); otherwise the engines below do.
 		const warm = yield* Effect.serviceOption(WarmFolds)
 		if (Option.isSome(warm)) {
 			const answered = yield* warm.value.read(query as unknown as AnyQuery, params, frontier)
 			if (Option.isSome(answered)) {
 				yield* Effect.annotateCurrentSpan("query.engine", "warm")
-				return { value: answered.value as AnswerOf<Q>, frontier }
+				return yield* checked("warm", answered.value as AnswerOf<Q>)
 			}
 		}
 		const cache = yield* Effect.serviceOption(FoldCache)
@@ -183,9 +204,11 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const key = Option.isSome(cache) && incremental !== undefined ? keyOf(query as unknown as AnyQuery, params) : Option.none()
 		if (Option.isNone(cache) || incremental === undefined || Option.isNone(key)) {
 			const sql = yield* Effect.serviceOption(ReducerSql)
-			const planned = Option.isSome(sql) ? planOf(query as unknown as AnyQuery) : Option.none()
-			if (Option.isSome(sql) && Option.isSome(planned)) {
-				yield* Effect.annotateCurrentSpan("query.engine", "sql")
+			const accelerator = query.accelerate as Accelerator<AnswerOf<Q>> | undefined
+			const planned =
+				Option.isSome(sql) && accelerator === undefined ? planOf(query as unknown as AnyQuery) : Option.none()
+			if (Option.isSome(sql) && (accelerator !== undefined || Option.isSome(planned))) {
+				yield* Effect.annotateCurrentSpan("query.engine", accelerator === undefined ? "sql" : "accelerator")
 				const sources = sourcesOf(store, query, params) as never
 				// The events the reference engine would read, counted in SQL at the same frontier (Q07-2).
 				if (bound !== undefined) {
@@ -193,10 +216,17 @@ export function run<Q extends Query<string, never, unknown, any>>(
 					const covered = counting.decode(yield* sql.value.answer(counting.statement, sources, { upTo: frontier }))
 					yield* withinBound(query, bound, covered as number)
 				}
-				const rows = yield* sql.value.answer(planned.value.statement, sources, {
+				if (accelerator !== undefined) {
+					const { dialect, table, client } = sql.value
+					const value = yield* accelerator
+						.answer({ dialect, table, params, upTo: frontier })
+						.pipe(Effect.provideService(SqlClient.SqlClient, client), Effect.orDie)
+					return yield* checked("accelerator", value)
+				}
+				const rows = yield* sql.value.answer(Option.getOrThrow(planned).statement, sources, {
 					upTo: frontier,
 				})
-				return { value: planned.value.decode(rows) as AnswerOf<Q>, frontier }
+				return yield* checked("sql", Option.getOrThrow(planned).decode(rows) as AnswerOf<Q>)
 			}
 			return yield* foldAt(store, query, params, frontier, (read) => withinBound(query, bound, read))
 		}
@@ -211,11 +241,26 @@ export function run<Q extends Query<string, never, unknown, any>>(
 				),
 			(read) => withinBound(query, bound, read)
 		)
-		return { value, frontier }
+		return yield* checked("foldCache", value as AnswerOf<Q>)
 	}).pipe(Effect.withSpan("Queries.run", { attributes: { "query.name": query.name } }))
 }
 
 type Reader = EventStoreReader["Service"]
+
+// ============================================================================
+// The shadow read (Q07b)
+// ============================================================================
+
+/** In context, `run` reads in the shadow: by its engine and by the reference fold, compared. */
+export class ShadowRead extends Context.Service<ShadowRead, { readonly _tag: "ShadowRead" }>()("causalog/Queries/ShadowRead") {}
+
+/**
+ * The shadow read, for tests (`queries.md` §11): under this layer `run` answers by its engine (the reducers' SQL, a
+ * query's accelerator, a warm table or a fold cache) and by the reference fold at the same frontier, and dies with
+ * {@link ShadowReadDiffered} naming the query and both answers when they differ (`Equal.equals`). Each run reads
+ * twice, so it is never on by default: production trusts the engine.
+ */
+export const shadow = (): Layer.Layer<ShadowRead> => Layer.succeed(ShadowRead, { _tag: "ShadowRead" })
 
 const sourcesOf = <Q extends Query<string, never, unknown, any>>(store: Reader, query: Q, params: ParamsOf<Q>) =>
 	(query.sources as (p: ParamsOf<Q>) => Parameters<typeof store.query>[0])(params)
