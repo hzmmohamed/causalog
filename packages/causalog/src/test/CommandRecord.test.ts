@@ -131,9 +131,9 @@ describe("Command.record(tag, { offline }) (AE06)", () => {
 		Effect.gen(function* () {
 			const { depot, hub } = yield* seed
 			const wrongTag = yield* CourierOnboarded.execute({ name: "Ada", depot: hub, base: hub })
-			expect(wrongTag._tag === "Failure" ? wrongTag.failure._tag : wrongTag._tag).toBe("SchemaError")
+			expect(wrongTag._tag === "Failure" ? wrongTag.failure._tag : wrongTag._tag).toBe("InputInvalid")
 			const missing = yield* CourierOnboarded.execute({ name: "Ada", depot, base: "bafyreinotanevent" })
-			expect(missing._tag === "Failure" ? missing.failure._tag : missing._tag).toBe("SchemaError")
+			expect(missing._tag === "Failure" ? missing.failure._tag : missing._tag).toBe("InputInvalid")
 		}).pipe(Effect.provide(Memory.layer(depots)))
 	)
 

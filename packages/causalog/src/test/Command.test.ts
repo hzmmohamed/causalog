@@ -94,9 +94,9 @@ describe("Command.make(name, { … }) (AE05)", () => {
 		Effect.gen(function* () {
 			const { book, mary } = yield* seed
 			const wrongTag = yield* LoanBook.execute({ book: mary, member: mary })
-			expect(wrongTag._tag === "Failure" ? wrongTag.failure._tag : wrongTag._tag).toBe("SchemaError")
+			expect(wrongTag._tag === "Failure" ? wrongTag.failure._tag : wrongTag._tag).toBe("InputInvalid")
 			const missing = yield* LoanBook.execute({ book, member: "bafyreinotanevent" })
-			expect(missing._tag === "Failure" ? missing.failure._tag : missing._tag).toBe("SchemaError")
+			expect(missing._tag === "Failure" ? missing.failure._tag : missing._tag).toBe("InputInvalid")
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 

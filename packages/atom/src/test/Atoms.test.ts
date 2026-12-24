@@ -84,7 +84,7 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 			const runtime = Atom.runtime(services())
 			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
 			const refused = yield* Effect.flip(run(registry, addNote, { text: 42 } as never))
-			expect(refused._tag).toBe("SchemaError")
+			expect(refused._tag).toBe("InputInvalid")
 			registry.dispose()
 		})
 	)
