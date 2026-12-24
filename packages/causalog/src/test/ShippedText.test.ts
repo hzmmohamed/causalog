@@ -155,3 +155,54 @@ describe("#414: the Graph alias", () => {
 		expect(graphAliasUses(files)).toEqual([])
 	})
 })
+
+/**
+ * A backlink read under the old word (RG-1): a `"parents.` or `'parents.` selector, or a `.parents.` read (`.parents.find`
+ * among them). A line that says it reads the encoded node, which keeps `parents` (#487), is spared.
+ */
+const PARENTS_READ = /["']parents\.|\.parents\./
+const ENCODED = /\bencoded\b/i
+
+/** Each line of `files` that reads a backlink as `parents`, as `path:line: text`. */
+const parentsReads = (files: ReadonlyArray<{ readonly path: string; readonly text: string }>): Array<string> =>
+	files.flatMap(({ path, text }) =>
+		text.split("\n").flatMap((line, i) => (PARENTS_READ.test(line) && !ENCODED.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : []))
+	)
+
+describe("#367: backlinks on the read side", () => {
+	it.fails("#367: no guide page or example reads a backlink as parents", () => {
+		// The matcher reports the planted reads and spares prose and the encoded node, so an empty result below is
+		// neither a matcher that matches nothing nor one so wide that prose or a store author's line fails it.
+		expect(
+			parentsReads([
+				{
+					path: "planted.ts",
+					text: [
+						'lastBorrower: f.latest("BookLoaned", "parents.member"),',
+						"const book = loan.parents.book",
+						"A read event names its parents. A root has none.",
+						"const first = node.parents.find((id) => id !== root) // the encoded node's parents",
+					].join("\n"),
+				},
+			])
+		).toEqual(['planted.ts:1: lastBorrower: f.latest("BookLoaned", "parents.member"),', "planted.ts:2: const book = loan.parents.book"])
+
+		const tracked = execFileSync("git", ["ls-files", "-z", "--", "docs-site", "examples"], {
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		})
+			.split("\0")
+			.filter((path) => path !== "" && !path.startsWith("docs-site/reference/"))
+		// The walk reaches both places, so an empty result is not an empty walk.
+		for (const prefix of ["docs-site/guide/", "examples/"]) {
+			expect(tracked.some((path) => path.startsWith(prefix)), prefix).toBe(true)
+		}
+
+		const files = tracked.flatMap((path) => {
+			const text = readFileSync(join(root, path), "utf8")
+			return text.includes("\0") ? [] : [{ path, text }]
+		})
+		expect(parentsReads(files)).toEqual([])
+	})
+})

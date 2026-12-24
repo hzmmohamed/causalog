@@ -13,6 +13,7 @@ import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
 import { queryKit } from "../Query.js"
 import { shipping } from "./fluentFixture.js"
+import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
 
 const { Query, Filter, Id } = queryKit(shipping)
 
@@ -274,5 +275,61 @@ describe("Queries.run with reducers", () => {
 			const second = yield* Queries.run(ScansPerPackage, {}).pipe(Effect.provideService(FoldCache, cache))
 			expect(second.value).toEqual({ [ids.pkg]: 3 })
 		}).pipe(Effect.provide(Memory.layer(shipping)))
+	)
+})
+
+describe("#367: backlinks.<key> selectors", () => {
+	const library = Model.kit(libraryRegistry)
+	const ALI = { name: "Ali" }
+	const BOOK2 = { title: "The Death and Life of Great American Cities", isbn: "978-0679741954" }
+	const at = (second: number) => DateTime.makeUnsafe(`2026-01-01T00:00:0${second}Z`)
+
+	/** Two books, Mary and Ali; Mary borrows both, then Ali borrows the first. */
+	const seedLoans = Effect.gen(function* () {
+		const store = yield* EventStore
+		const { ids } = yield* store.append(
+			DraftEventChain.create(libraryRegistry)
+				.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {}, occurredAt: at(0) })
+				.add("book2", { tag: "BookAdded", payload: BOOK2, backlinks: {}, occurredAt: at(0) })
+				.add("mary", { tag: "MemberRegistered", payload: MARY, backlinks: {}, occurredAt: at(0) })
+				.add("ali", { tag: "MemberRegistered", payload: ALI, backlinks: {}, occurredAt: at(0) })
+				.add("loan1", (c) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: c.refs.book, member: c.refs.mary }, occurredAt: at(1) }))
+				.add("loan2", (c) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: c.refs.book2, member: c.refs.mary }, occurredAt: at(2) }))
+				.add("loan3", (c) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: c.refs.book, member: c.refs.ali }, occurredAt: at(3) }))
+		)
+		return ids
+	})
+
+	it.effect.fails("#367: a fold selects a backlink as backlinks.<key>", () =>
+		Effect.gen(function* () {
+			const ids = yield* seedLoans
+			// @ts-expect-error #367: not built yet
+			const Borrowers = library.Query.make("Borrowers", { description: "q", params: {}, sources: () => library.Filter.tag("BookLoaned"), fold: (f) => f.all({ last: f.latest("BookLoaned", "backlinks.member"), members: f.set("BookLoaned", "backlinks.member") }) })
+			const borrowers = yield* Queries.run(Borrowers, {})
+			expect(borrowers.value).toEqual({ last: Option.some(ids.ali), members: [ids.mary, ids.ali].sort() })
+
+			// Second set: a list of rows, one per loan, each naming its book.
+			// @ts-expect-error #367: not built yet
+			const LoanRows = library.Query.make("LoanRows", { description: "q", params: {}, sources: () => library.Filter.tag("BookLoaned"), fold: (f) => f.list({ loan: "id", book: "backlinks.book" }) })
+			const rows = (yield* Queries.run(LoanRows, {})).value as ReadonlyArray<{ readonly loan: string; readonly book: string }>
+			expect([...rows].sort((a, b) => (a.loan < b.loan ? -1 : 1))).toEqual(
+				[
+					{ loan: ids.loan1, book: ids.book },
+					{ loan: ids.loan2, book: ids.book2 },
+					{ loan: ids.loan3, book: ids.book },
+				].sort((a, b) => (a.loan < b.loan ? -1 : 1))
+			)
+
+			// The old prefix is refused when the query is defined, and the message names the new one.
+			expect(() =>
+				library.Query.make("OldPrefix", {
+					description: "q",
+					params: {},
+					sources: () => library.Filter.tag("BookLoaned"),
+					// The type refuses the old prefix; a cast stands in for code written before the rename.
+					fold: (f) => f.latest("BookLoaned", "parents.member" as never),
+				})
+			).toThrow(/backlinks\.<key>/)
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })
