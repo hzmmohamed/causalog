@@ -48,14 +48,12 @@ it.fails("#497: Api.make refuses with a tagged error that says what to list wher
 	expect(another.message).toContain("AddBook")
 	expect(another.message).toMatch(/different/)
 	expect(another.message).not.toMatch(/has no command/)
-	expect(another.message).toContain("Model.make")
-	expect(another.message).toContain("commands")
+	expect(another.message).toMatch(/Model\.make[^.]*commands/)
 
 	const missing = thrownBy(() => Api.make(library, { expose: { commands: [Shelve] as never } }))
 	expect(missing._tag).toBe("ApiInvalid")
 	expect(missing.message).toContain("Shelve")
-	expect(missing.message).toContain("Model.make")
-	expect(missing.message).toContain("commands")
+	expect(missing.message).toMatch(/Model\.make[^.]*commands/)
 
 	const twice = thrownBy(() => Api.make(library, { expose: { commands: [AddBook, AddBook] } }))
 	expect(twice._tag).toBe("ApiInvalid")

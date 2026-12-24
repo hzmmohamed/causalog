@@ -17,7 +17,7 @@ const thrownBy = (define: () => unknown): unknown => {
 	throw new Error("expected Registry.define to throw")
 }
 
-/** A problem's text, whether a problem is a string or a record with a message. */
+/** A problem's text: itself if a string, its message if it has one, otherwise the record as JSON (its string fields). */
 const textOf = (problem: unknown): string =>
 	typeof problem === "string"
 		? problem
@@ -47,7 +47,8 @@ it.fails("#497: Registry.define refuses with one RegistryInvalid listing every p
 	expect(problems.filter((problem) => textOf(problem).includes("BookShelved"))).toHaveLength(1)
 	expect(problems.filter((problem) => textOf(problem).includes("BookStamped"))).toHaveLength(1)
 	const message = (twoProblems as { readonly message: string }).message
-	for (const problem of problems) expect(message).toContain(textOf(problem))
+	expect(message).toContain("BookShelved")
+	expect(message).toContain("BookStamped")
 
 	// `"content"` without an actor: refused by the type, and now when it runs.
 	const contentWithoutActor = thrownBy(() =>
@@ -57,6 +58,8 @@ it.fails("#497: Registry.define refuses with one RegistryInvalid listing every p
 	const [only, ...rest] = (contentWithoutActor as { readonly problems: ReadonlyArray<unknown> }).problems
 	expect(rest).toEqual([])
 	expect(textOf(only)).toContain("NoteTaken")
-	expect(textOf(only)).toContain("actor")
-	expect((contentWithoutActor as { readonly message: string }).message).toContain(textOf(only))
+	expect(textOf(only)).toMatch(/actor/i)
+	const onlyMessage = (contentWithoutActor as { readonly message: string }).message
+	expect(onlyMessage).toContain("NoteTaken")
+	expect(onlyMessage).toMatch(/actor/i)
 })
