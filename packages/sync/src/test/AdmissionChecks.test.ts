@@ -445,17 +445,6 @@ const rpcHub = (version?: number) =>
 		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
 	)
 
-/** A chain of a shift and 65 pings, each backlinking the one before: 65 deep, over the default 64. */
-const deepChain = (courier: string, now: DateTime.Utc) =>
-	chainOf("ana-phone", now, [
-		shift(courier, "mon"),
-		...Array.from({ length: 65 }, (_, i) => (ids: ReadonlyArray<string>): Draft => ({
-			tag: "ShiftStarted",
-			payload: { day: `d${i}` },
-			backlinks: { courier: ids[i]! },
-		})),
-	])
-
 describe("budget refusals and admission errors on the wire", () => {
 	it.layer(rpcHub())("the current version", (it) => {
 		it.effect("answers a missing parent with ParentUnavailable", () =>
