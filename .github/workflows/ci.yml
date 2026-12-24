@@ -121,6 +121,19 @@ jobs:
     env:
       GES_PG_URL: postgres://postgres:password@localhost:5432/ges
     steps:
+      # The Postgres service as compose.yaml runs the local servers: without fsync, synchronous commits or full-page
+      # writes. The suites clone a PostGIS template database per test file, and with fsync on the checkpoints those
+      # clones force starve the slowest tests past their timeouts once the projection packages' suites run beside
+      # @causalog/postgres's (#540). The check fails the job if the settings did not take.
+      - name: Postgres without fsync
+        run: |
+          pg() { docker exec "${{ job.services.postgres.id }}" psql -U postgres -d ges -v ON_ERROR_STOP=1 -tA "$@"; }
+          pg -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          settings="$(pg -c "SELECT string_agg(name || '=' || setting, ' ' ORDER BY name) FROM pg_settings WHERE name IN ('fsync', 'full_page_writes', 'synchronous_commit')")"
+          echo "Postgres: $settings"
+          test "$(pg -c 'SHOW fsync')" = off || { echo "::error::fsync is still on ($settings)"; exit 1; }
+          test "$settings" = "fsync=off full_page_writes=off synchronous_commit=off" || { echo "::error::Postgres settings did not take: $settings"; exit 1; }
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
@@ -268,6 +281,19 @@ jobs:
           --health-timeout 5s
           --health-retries 30
     steps:
+      # The Postgres service as compose.yaml runs the local servers: without fsync, synchronous commits or full-page
+      # writes. The suites clone a PostGIS template database per test file, and with fsync on the checkpoints those
+      # clones force starve the slowest tests past their timeouts once the projection packages' suites run beside
+      # @causalog/postgres's (#540). The check fails the job if the settings did not take.
+      - name: Postgres without fsync
+        run: |
+          pg() { docker exec "${{ job.services.postgres.id }}" psql -U postgres -d ges -v ON_ERROR_STOP=1 -tA "$@"; }
+          pg -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          settings="$(pg -c "SELECT string_agg(name || '=' || setting, ' ' ORDER BY name) FROM pg_settings WHERE name IN ('fsync', 'full_page_writes', 'synchronous_commit')")"
+          echo "Postgres: $settings"
+          test "$(pg -c 'SHOW fsync')" = off || { echo "::error::fsync is still on ($settings)"; exit 1; }
+          test "$settings" = "fsync=off full_page_writes=off synchronous_commit=off" || { echo "::error::Postgres settings did not take: $settings"; exit 1; }
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
@@ -325,6 +351,20 @@ jobs:
         with:
           path: ${{ runner.temp }}/criteria-results
           key: criteria-results-${{ needs.criteria-plan.outputs.base }}
+      # The Postgres service as compose.yaml runs the local servers: without fsync, synchronous commits or full-page
+      # writes. The suites clone a PostGIS template database per test file, and with fsync on the checkpoints those
+      # clones force starve the slowest tests past their timeouts once the projection packages' suites run beside
+      # @causalog/postgres's (#540). The check fails the job if the settings did not take.
+      - name: Postgres without fsync
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pg() { docker exec "${{ job.services.postgres.id }}" psql -U postgres -d ges -v ON_ERROR_STOP=1 -tA "$@"; }
+          pg -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+          settings="$(pg -c "SELECT string_agg(name || '=' || setting, ' ' ORDER BY name) FROM pg_settings WHERE name IN ('fsync', 'full_page_writes', 'synchronous_commit')")"
+          echo "Postgres: $settings"
+          test "$(pg -c 'SHOW fsync')" = off || { echo "::error::fsync is still on ($settings)"; exit 1; }
+          test "$settings" = "fsync=off full_page_writes=off synchronous_commit=off" || { echo "::error::Postgres settings did not take: $settings"; exit 1; }
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v5
         with:
