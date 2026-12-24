@@ -21,18 +21,17 @@ import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
+import { StorageBusy, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { backoffFor, drainPending, pushOnce, SyncWorker, SyncWorkerLive } from "../device/SyncClient.js"
 import {
-	ChainValidationError,
+	ChainRefused,
+	DependencyPending,
 	Hub,
 	HubUnreachable,
-	PendingDependencyError,
-	SyncPersistenceError,
 	SyncQueue,
 	SyncStatus,
 } from "../../../causalog/src/SyncPorts.js"
@@ -78,7 +77,7 @@ const answering = (reply: (chain: EventChain) => ChainReply, submits?: Ref.Ref<n
 const verdictsOf = (chain: EventChain, verdict: "refused" | "quarantined", reason: string): ChainReply => ({
 	chainId: chain.chainId,
 	verdicts: chain.events.map((e) => ({ eventId: e.id, verdict, reason })),
-	error: new ChainValidationError({ chainId: chain.chainId, message: reason }),
+	error: new ChainRefused({ chainId: chain.chainId, eventId: chain.events[0]!.id, reason }),
 })
 
 const deferred = (retryAfterMs?: number) => (chain: EventChain): ChainReply => ({
@@ -86,8 +85,8 @@ const deferred = (retryAfterMs?: number) => (chain: EventChain): ChainReply => (
 	verdicts: [],
 	error:
 		retryAfterMs === undefined
-			? new SyncPersistenceError({ chainId: chain.chainId, message: "busy", retryable: true })
-			: new PendingDependencyError({ chainId: chain.chainId, dependsOnChainId: chain.chainId, retryAfterMs }),
+			? new StorageBusy({ message: "busy" })
+			: new DependencyPending({ chainId: chain.chainId, dependsOnChainId: chain.chainId, retryAfterMs }),
 })
 
 const progressOf = Effect.flatMap(SyncStatus, (status) => status.syncProgress())
@@ -164,7 +163,7 @@ describe("pushOnce", () => {
 			yield* pushOnce(budget)
 			expect((yield* progressOf)[0]).toMatchObject({
 				refused: 1,
-				reasons: [{ outcome: "Refused", reason: "ChainValidationError", count: 1 }],
+				reasons: [{ outcome: "Refused", reason: "ChainRefused", count: 1 }],
 			})
 		}).pipe(
 			Effect.provide(
@@ -172,7 +171,7 @@ describe("pushOnce", () => {
 					answering((c) => ({
 						chainId: c.chainId,
 						verdicts: [],
-						error: new ChainValidationError({ chainId: c.chainId, message: "bad" }),
+						error: new ChainRefused({ chainId: c.chainId, eventId: c.events[0]!.id, reason: "bad" }),
 					}))
 				)
 			)

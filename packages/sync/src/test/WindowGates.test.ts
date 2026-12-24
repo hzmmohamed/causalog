@@ -29,7 +29,7 @@ const sources = [
 ]
 
 describe("#494: the version gates", () => {
-	it.effect.fails("#494: the hub keeps no gate for a version below its window", () =>
+	it.effect("#494: the hub keeps no gate for a version below its window", () =>
 		Effect.gen(function* () {
 			expect(sources.length).toBeGreaterThan(2)
 			const gated = sources.filter((url) => gate.test(readFileSync(url, "utf8"))).map((url) => url.pathname.split("/src/")[1])

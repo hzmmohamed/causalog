@@ -40,7 +40,7 @@ const VALUES = [
 	"HubUnreachable",
 	"AuthoringClassRefused",
 	"AuthorMismatch",
-	"ChainTooLargeError",
+	"ChainTooLarge",
 ] as const
 
 type ValueName = (typeof VALUES)[number]
@@ -134,7 +134,7 @@ describe("#368: the sync ports' entry", () => {
 })
 
 describe("#494: the sync errors' names", () => {
-	it.fails("#494: the sync errors are named by the rule, each once", async () => {
+	it("#494: the sync errors are named by the rule, each once", async () => {
 		const ports = Object.keys(await import("../../../causalog/src/sync-ports.js"))
 		const root = Object.keys(await import("../index.js"))
 		const both = [

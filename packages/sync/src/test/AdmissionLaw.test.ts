@@ -275,7 +275,7 @@ describe("law:access-9, 0.2 form: admission is exact against the application's s
 			const now = yield* DateTime.now
 			const chain = ownMember("phone-anonymous", now, "Nobody")
 			const [outcome] = yield* (yield* SyncServer).processBatch({ chains: [chain], origin: "phone-anonymous" })
-			expect(Result.isFailure(outcome!.result) && outcome!.result.failure._tag).toBe("AuthorizationError")
+			expect(Result.isFailure(outcome!.result) && outcome!.result.failure._tag).toBe("Unauthenticated")
 			expect(Option.isNone(yield* (yield* DeviceLedger).device("phone-anonymous"))).toBe(true)
 		}).pipe(Effect.provide(makeHub([], [])))
 	)

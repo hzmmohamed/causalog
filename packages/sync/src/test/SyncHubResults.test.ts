@@ -113,16 +113,16 @@ describe("hub results", () => {
 			const outcomes = yield* hub.processBatch({ chains: [loans, roots, refused], origin: "phone-1" })
 
 			expect(ids(outcomes)).toEqual([loans.chainId, roots.chainId, refused.chainId])
-			expect(tags(outcomes)).toEqual(["admitted", "admitted", "ChainValidationError"])
+			expect(tags(outcomes)).toEqual(["admitted", "admitted", "ContentAddressMismatch"])
 			const results = outcomes.map(chainResult)
 			expect(results.map((r) => r.chainId)).toEqual([loans.chainId, roots.chainId, refused.chainId])
 			expect(results[0]!.verdicts).toEqual([{ eventId: loan.id, verdict: "admitted" }])
 			expect(results[1]!.verdicts.map((v) => v.verdict)).toEqual(["admitted", "admitted"])
 			expect(results[1]!.token?.position).toBeDefined()
 			expect(results[2]!.verdicts).toEqual([
-				{ eventId: forged.id, verdict: "refused", reason: "ChainValidationError" },
+				{ eventId: forged.id, verdict: "refused", reason: "ContentAddressMismatch" },
 			])
-			expect(results[2]!.error?._tag).toBe("ChainValidationError")
+			expect(results[2]!.error?._tag).toBe("ContentAddressMismatch")
 		}).pipe(Effect.provide(hubLayer()))
 	)
 
@@ -136,16 +136,16 @@ describe("hub results", () => {
 			const outcomes = yield* hub.processBatch({ chains: [loans, roots], origin: "phone-1" })
 
 			expect(ids(outcomes)).toEqual([loans.chainId, roots.chainId])
-			expect(tags(outcomes)).toEqual(["ChainValidationError", "admitted"])
+			expect(tags(outcomes)).toEqual(["ChainRefused", "admitted"])
 			const [loansResult, rootsResult] = outcomes.map(chainResult)
 			expect(rootsResult!.verdicts).toEqual([
-				{ eventId: forged.id, verdict: "refused", reason: "ChainValidationError" },
+				{ eventId: forged.id, verdict: "refused", reason: "ContentAddressMismatch" },
 				{ eventId: book.id, verdict: "admitted" },
 			])
 			expect(rootsResult!.token?.position).toBeDefined()
-			expect(rootsResult!.error?._tag).toBe("ChainValidationError")
+			expect(rootsResult!.error?._tag).toBe("ContentAddressMismatch")
 			expect(loansResult!.verdicts).toEqual([
-				{ eventId: forgedLoan.id, verdict: "refused", reason: "ChainValidationError" },
+				{ eventId: forgedLoan.id, verdict: "refused", reason: "ChainRefused" },
 			])
 			expect(yield* hub.holdsAll([book.id])).toBe(true)
 			expect(yield* hub.holdsAll([forged.id])).toBe(false)
@@ -175,7 +175,7 @@ describe("hub results", () => {
 				chains: [first, { ...chainOf(otherMember), chainId: first.chainId }],
 				origin: "phone-1",
 			})
-			expect(tags(outcomes)).toEqual(["admitted", "ChainValidationError"])
+			expect(tags(outcomes)).toEqual(["admitted", "ChainMalformed"])
 		}).pipe(Effect.provide(hubLayer()))
 	)
 
@@ -213,7 +213,7 @@ describe("hub results", () => {
 			const outcomes = yield* hub.processBatch({ chains: [first, second], origin: "phone-1" })
 
 			expect(ids(outcomes)).toEqual([first.chainId, second.chainId])
-			expect(tags(outcomes)).toEqual(["SyncPersistenceError", "admitted"])
+			expect(tags(outcomes)).toEqual(["StorageUnreachable", "admitted"])
 			const failed = outcomes[0]!.result
 			expect(Result.isFailure(failed) && isRetryable(failed.failure)).toBe(true)
 			expect(chainResult(outcomes[0]!).verdicts).toEqual([]) // not processed: sent again
@@ -235,7 +235,7 @@ describe("hub results", () => {
 
 			expect(Result.isFailure(result)).toBe(true)
 			if (Result.isFailure(result)) {
-				expect(result.failure._tag).toBe("SyncPersistenceError")
+				expect(result.failure._tag).toBe("StorageUnreachable")
 				expect(isRetryable(result.failure)).toBe(true)
 			}
 		}).pipe(Effect.provide(hubLayer(failingReads)))
@@ -348,7 +348,7 @@ describe("a hub whose store fails (#366)", () => {
 // ============================================================================
 
 describe("#494: the hub's own refusals", () => {
-	it.effect.fails("#494: a chain the hub's own checks refuse says what is wrong with it", () =>
+	it.effect("#494: a chain the hub's own checks refuse says what is wrong with it", () =>
 		Effect.gen(function* () {
 			const hub = yield* SyncServer
 			/** The core's content-address tag, read from its class. */
