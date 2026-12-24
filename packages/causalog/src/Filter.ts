@@ -204,11 +204,18 @@ const recipeOf = (filter: object): Recipe => {
 const pathEnds = (registry: SealedEventRegistry, tag: string, via: string): ReadonlyArray<string> => {
 	let current: ReadonlyArray<string> = [tag]
 	for (const key of via.split(".")) {
+		const before = current
 		current = [
 			...new Set(current.flatMap((t) => backlinkTargets(registry.events[t]?.backlinks[key]))),
 		]
-		if (current.length === 0)
-			throw new Error(`Filter on ${tag}: the backlink path "${via}" does not lead anywhere ("${key}")`)
+		if (current.length === 0) {
+			const keys = [...new Set(before.flatMap((t) => Object.keys(registry.events[t]?.backlinks ?? {})))]
+			throw new Error(
+				`Filter on ${tag}: the backlink path "${via}" does not lead anywhere ("${key}" is not a backlink of ${before.join(" or ")}; ${
+					keys.length === 0 ? "it has no backlinks" : `its backlinks are ${keys.map((k) => `"${k}"`).join(", ")}`
+				})`
+			)
+		}
 	}
 	return current
 }
@@ -326,12 +333,20 @@ export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>
 	registry: Reg,
 	tags: Tag | ReadonlyArray<Tag>,
 	options?: TagOptions<Reg, Tag>
-): TagFilter<Reg, Tag> =>
-	build({
+): TagFilter<Reg, Tag> => {
+	const given: ReadonlyArray<string> = typeof tags === "string" ? [tags] : [...(tags as ReadonlyArray<Tag>)]
+	// The type refuses a tag the registry does not hold; a cast one is refused here, in the same words.
+	const unknown = given.filter((t) => !Object.hasOwn(registry.events, t))
+	if (unknown.length > 0)
+		throw new Error(
+			`Filter.tag: ${unknown.map((t) => `"${t}"`).join(", ")} ${unknown.length === 1 ? "is not a tag" : "are not tags"} of the registry; its tags are ${Object.keys(registry.events).join(", ")}`
+		)
+	return build({
 		registry,
-		tags: typeof tags === "string" ? [tags] : [...(tags as ReadonlyArray<Tag>)],
+		tags: given,
 		...(options?.payload === undefined ? {} : { payload: options.payload }),
 		...(options?.occurredAt === undefined ? {} : { occurredAt: options.occurredAt }),
 		lineage: [],
 		anyOf: [],
 	}) as never
+}

@@ -25,7 +25,7 @@ const textOf = (problem: unknown): string =>
 			? (problem as { readonly message: string }).message
 			: JSON.stringify(problem)
 
-it.fails("#497: Registry.define refuses with one RegistryInvalid listing every problem", () => {
+it("#497: Registry.define refuses with one RegistryInvalid listing every problem", () => {
 	// Two problems in two tags: an actor key that names no backlink, and a payload field and a backlink of one name.
 	const twoProblems = thrownBy(() =>
 		Registry.define({

@@ -446,6 +446,8 @@ export const evolution = (
 export {
 	define,
 	optional,
+	RegistryInvalid,
+	type RegistryProblem,
 	type ActorDefinition,
 	type BacklinkDefinition,
 	type DomainsDefinition,
