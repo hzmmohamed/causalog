@@ -102,7 +102,7 @@ const reducers: ReadonlyArray<readonly [string, unknown]> = (() => {
 		["max(A, s)", () => f.max("A", "payload.s")],
 		["min(A, occurredAt)", () => f.min("A", "occurredAt")],
 		["latest(A, s)", () => f.latest("A", "payload.s")],
-		["first(A, backlinks.k)", () => f.first("A", "backlinks.k")],
+		["first(A, parents.k)", () => f.first("A", "backlinks.k")],
 		["latest(A, id)", () => f.latest("A", "id")],
 		["set(A, s)", () => f.set("A", "payload.s")],
 		["set(A, b)", () => f.set("A", "payload.b")],
