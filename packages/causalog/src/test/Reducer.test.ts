@@ -17,7 +17,7 @@ import type { ReducerEvent, Triple } from "../Reducer.js"
 interface Ev extends ReducerEvent {
 	readonly tag: "A" | "B" | "R" | "K"
 	readonly payload: { readonly n?: number; readonly s?: string | null; readonly b: boolean }
-	readonly parents: { readonly a?: string; readonly k?: string }
+	readonly backlinks: { readonly a?: string; readonly k?: string }
 }
 
 /** Keys (`K` events) every `A` and `B` names; `R` revokes an `A` or a `B` through `a`. */
@@ -26,7 +26,7 @@ const KEYS: ReadonlyArray<Ev> = ["k1", "k2", "k\u{1F600}"].map((id) => ({
 	id,
 	occurredAt: DateTime.makeUnsafe(0),
 	payload: { b: false },
-	parents: {},
+	backlinks: {},
 }))
 
 const strings = fc.constantFrom("", "a", "b", "｡", "\u{1F600}", "ab", "Z")
@@ -54,14 +54,14 @@ const history: fc.Arbitrary<ReadonlyArray<Ev>> = fc
 			if (row.tag === "R") {
 				const candidates = out.filter((e) => e.tag === "A" || e.tag === "B")
 				const target = candidates.length === 0 ? undefined : candidates[row.target % candidates.length]!.id
-				out.push({ tag: "R", id, occurredAt, payload: { b: row.b }, parents: target === undefined ? {} : { a: target } })
+				out.push({ tag: "R", id, occurredAt, payload: { b: row.b }, backlinks: target === undefined ? {} : { a: target } })
 			} else
 				out.push({
 					tag: row.tag as "A" | "B",
 					id,
 					occurredAt,
 					payload: { ...(row.n === undefined ? {} : { n: row.n }), s: row.nullS && row.s === undefined ? null : row.s, b: row.b },
-					parents: { k: KEYS[row.key]!.id },
+					backlinks: { k: KEYS[row.key]!.id },
 				})
 		})
 		return out
@@ -102,7 +102,7 @@ const reducers: ReadonlyArray<readonly [string, unknown]> = (() => {
 		["max(A, s)", () => f.max("A", "payload.s")],
 		["min(A, occurredAt)", () => f.min("A", "occurredAt")],
 		["latest(A, s)", () => f.latest("A", "payload.s")],
-		["first(A, parents.k)", () => f.first("A", "parents.k")],
+		["first(A, parents.k)", () => f.first("A", "backlinks.k")],
 		["latest(A, id)", () => f.latest("A", "id")],
 		["set(A, s)", () => f.set("A", "payload.s")],
 		["set(A, b)", () => f.set("A", "payload.b")],
@@ -182,12 +182,12 @@ describe("reducers: the laws of each triple (§3.1)", () => {
 
 describe("reducers: answers", () => {
 	const at = (ms: number) => DateTime.makeUnsafe(ms)
-	const ev = (tag: Ev["tag"], id: string, ms: number, payload: Ev["payload"], parents: Ev["parents"] = {}): Ev => ({
+	const ev = (tag: Ev["tag"], id: string, ms: number, payload: Ev["payload"], backlinks: Ev["backlinks"] = {}): Ev => ({
 		tag,
 		id,
 		occurredAt: at(ms),
 		payload,
-		parents,
+		backlinks,
 	})
 	const events = [
 		ev("A", "a1", 2, { n: 3, s: "\u{1F600}", b: true }, { k: "k1" }),

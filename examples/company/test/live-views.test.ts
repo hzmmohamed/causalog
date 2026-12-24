@@ -13,7 +13,7 @@ const ev = (
 	tag: string,
 	label: string,
 	time: string,
-	parents: Record<string, string> = {},
+	backlinks: Record<string, string> = {},
 	extra: { origin?: Origin; synced?: boolean; verdict?: "refused" | "quarantined" } = {}
 ): LiveEvent => ({
 	id,
@@ -22,7 +22,7 @@ const ev = (
 	shortTag: tag.replace(/^(Package|Case|Courier|Shift|Depot)/, "").replace(/ed$|ered$/, "") || tag,
 	domain: "Org",
 	label,
-	parents: Object.entries(parents).map(([role, parent]) => ({ role, id: parent })),
+	backlinks: Object.entries(backlinks).map(([role, parent]) => ({ role, id: parent })),
 	position: ++position,
 	time,
 	occurredAt: `2026-12-12T${time}:00.000Z`,

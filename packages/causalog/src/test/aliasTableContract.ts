@@ -39,8 +39,8 @@ export const dropAuthor = Rewrite.transform("DropNoteAuthor", {
 	registry: aliasRegistry,
 	tags: ["NoteWritten"],
 	map: (event) => {
-		if (event.parents.by === undefined) return undefined
-		const { by: _, ...rest } = event.parents
+		if (event.backlinks.by === undefined) return undefined
+		const { by: _, ...rest } = event.backlinks
 		return { backlinks: rest }
 	},
 })
@@ -105,10 +105,10 @@ export const aliasTableContract = (name: string, options: AliasTableContractOpti
 						const note = yield* events.getById(ids.n1)
 						expect(note.id).toBe(newNote)
 						expect(note.aliasOf).toBe(ids.n1)
-						expect(Object.keys(note.parents).sort()).toEqual(["project"])
+						expect(Object.keys(note.backlinks).sort()).toEqual(["project"])
 						const comment = yield* events.getById(ids.c1, "NoteCommented")
 						expect(comment).toMatchObject({ id: newComment, aliasOf: ids.c1, payload: { text: "agreed" } })
-						expect(comment.parents.note).toBe(newNote)
+						expect(comment.backlinks.note).toBe(newNote)
 
 						// The new ids answer as themselves; an unchanged id has no alias.
 						expect((yield* events.getById(newNote)).aliasOf).toBeUndefined()

@@ -39,7 +39,7 @@ const OpenLoans = Query.make("FoldCacheOpenLoans", {
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned"
 				? [...open, event.id].sort()
-				: open.filter((loan) => loan !== event.parents.loan)
+				: open.filter((loan) => loan !== event.backlinks.loan)
 		),
 })
 

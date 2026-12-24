@@ -291,8 +291,8 @@ export interface PlayedEvent {
 	readonly tag: string
 	/** The encoded payload. */
 	readonly payload: unknown
-	/** Role → parent id(s). */
-	readonly parents: Readonly<Record<string, string | ReadonlyArray<string>>>
+	/** Its backlinks: role → parent id(s). */
+	readonly backlinks: Readonly<Record<string, string | ReadonlyArray<string>>>
 	/** The step (0-based) that appended it; `undefined` for the given. */
 	readonly step: number | undefined
 }
@@ -333,7 +333,7 @@ export const describeFailure = (rule: string, failure: Rules.Failure): string =>
 		? `${rule} broken (always) at ${show(failure.params)}: ${show(failure.answer)}`
 		: `${rule} broken (stable) at ${show(failure.params)}: ${show(failure.before.answer)} before, ${show(failure.after.answer)} after`
 
-/** Every event of the store in context, in sequence order, with its encoded payload and parents. */
+/** Every event of the store in context, in sequence order, with its encoded payload and backlinks. */
 const storedEvents = (registry: SealedEventRegistry) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
@@ -347,7 +347,7 @@ const storedEvents = (registry: SealedEventRegistry) =>
 			tag: node.tag as string,
 			sequence: sequenceOf(node),
 			payload: node.encodedPayload as unknown,
-			parents: node.parents as Readonly<Record<string, string | ReadonlyArray<string>>>,
+			backlinks: node.parents as Readonly<Record<string, string | ReadonlyArray<string>>>,
 		}))
 	})
 
@@ -528,7 +528,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 		}
 
 		const events = (yield* storedEvents(registry)).map(
-			({ id, tag, payload, parents }): PlayedEvent => ({ id, tag, payload, parents, step: stepOf.get(id) })
+			({ id, tag, payload, backlinks }): PlayedEvent => ({ id, tag, payload, backlinks, step: stepOf.get(id) })
 		)
 		const failures = complete
 			? yield* Rules.failuresHere(rules, registry, options.downSets === undefined ? {} : { downSets: options.downSets })
@@ -802,7 +802,7 @@ export const fromCounterexample = (
 									tag: event.tag,
 									payload: event.payload,
 									backlinks: Object.fromEntries(
-										Object.entries(event.parents).map(([role, ids]) => [
+										Object.entries(event.backlinks).map(([role, ids]) => [
 											role,
 											typeof ids === "string" ? aliases.get(ids)! : ids.map((id) => aliases.get(id)!),
 										])
@@ -850,7 +850,7 @@ export const mermaid = (played: Played, aliases: ReadonlyMap<string, string> = a
 		lines.push(...appended.map(node), "  end")
 	}
 	for (const event of played.events)
-		for (const [role, ids] of Object.entries(event.parents))
+		for (const [role, ids] of Object.entries(event.backlinks))
 			for (const id of typeof ids === "string" ? [ids] : ids) lines.push(`  ${name(event.id)} -->|${role}| ${name(id)}`)
 	const marked = new Set(
 		played.broken.flatMap(({ failure }) =>

@@ -7,7 +7,7 @@ import type { DeviceId, LiveEvent } from "./Network.ts"
 type Events = ReadonlyArray<LiveEvent>
 
 const parent = (events: Events, event: LiveEvent | undefined, role: string) => {
-	const id = event?.parents.find((p) => p.role === role)?.id
+	const id = event?.backlinks.find((p) => p.role === role)?.id
 	return id === undefined ? undefined : events.find((e) => e.id === id)
 }
 

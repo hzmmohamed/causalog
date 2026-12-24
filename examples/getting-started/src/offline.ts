@@ -52,7 +52,7 @@ export const DaysOff = Query.make("DaysOff", {
 		f.list((event) =>
 			event.tag === "DayOffRequested"
 				? { request: event.id, day: event.payload.day }
-				: { decides: event.parents.request, granted: event.payload.granted, reason: event.payload.reason }
+				: { decides: event.backlinks.request, granted: event.payload.granted, reason: event.payload.reason }
 		),
 	bound: { events: 1_000 },
 })

@@ -31,7 +31,7 @@ const Loan = S.Struct({
 	tag: S.Literal("BookLoaned"),
 	payload: S.Struct({ days: S.Number }),
 	occurredAt: S.DateTimeUtc,
-	parents: S.Struct({ book: S.String, member: S.optional(S.String) }),
+	backlinks: S.Struct({ book: S.String, member: S.optional(S.String) }),
 	ancestors: S.Array(S.String),
 	stored: S.Struct({ position: Position, persistedAt: S.DateTimeUtc }),
 })
@@ -43,18 +43,18 @@ const asStruct: typeof Loan.Type = loan
 void asStruct
 void S.encodeSync(Loan)(loan)
 
-// `parents`: a required key is the parent's id; an optional key may be absent.
-const book: EventIdBrand<"BookAdded"> = loan.parents.book
-const member: EventIdBrand<"MemberRegistered"> | undefined = loan.parents.member
+// `backlinks`: a required key is the parent's id; an optional key may be absent.
+const book: EventIdBrand<"BookAdded"> = loan.backlinks.book
+const member: EventIdBrand<"MemberRegistered"> | undefined = loan.backlinks.member
 void [book, member]
 // @ts-expect-error -- an optional parent may be absent
-const bareMember: EventIdBrand<"MemberRegistered"> = loan.parents.member
+const bareMember: EventIdBrand<"MemberRegistered"> = loan.backlinks.member
 void bareMember
 
 // The fields the plain event no longer carries.
-// @ts-expect-error -- ghosts are opt-in (T29's second half), not on the event
-void loan.backlinks
-// @ts-expect-error -- one `parents` field
+// @ts-expect-error -- a read event names its backlinks `backlinks`, not `parents` (RG-1)
+void loan.parents
+// @ts-expect-error -- one `backlinks` field
 void loan.immediateBacklinkIds
 // @ts-expect-error -- the stored record is on `EncodedEventNode`
 void loan.encodedBacklinks

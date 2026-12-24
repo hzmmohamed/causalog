@@ -8,7 +8,7 @@
  *
  * A fold the plan cannot express exactly is answered by the reference engine instead: a `payload` selector over a
  * tag whose payload was revised (stored rows may hold an older shape, which only decoding upcasts), a tag with a
- * backlink added after the fact (its `parents` are derived on read), `min`, `max`, `set` or `sum` over a field
+ * backlink added after the fact (its `backlinks` are derived on read), `min`, `max`, `set` or `sum` over a field
  * whose stored form is not its value (a transformed schema), and selectors the registry does not declare.
  *
  * @module
@@ -196,9 +196,10 @@ const plan = (spec: ReducerSpec, registry: SealedEventRegistry): ReducerPlan => 
 		if (selector === "id") return { select: { source: "id", kind: "string" }, decode: (v) => v }
 		if (selector === "occurredAt")
 			return { select: { source: "occurredAt", kind: "timestamp" }, decode: (v) => DateTime.toUtc(DateTime.makeUnsafe(v as string)) }
-		const key = selector.slice(8)
+		const backlink = selector.startsWith("backlinks.")
+		const key = selector.slice(backlink ? 10 : 8)
 		require(IDENTIFIER.test(key))
-		if (selector.startsWith("parents.")) {
+		if (backlink) {
 			require(!migrated(tag) && registry.events[tag]?.backlinks[key] !== undefined)
 			return { select: { source: "parents", key, kind: "string" }, decode: (v) => v }
 		}
@@ -322,7 +323,7 @@ const valueSchema = (field: S.Top): S.Top => {
 
 /** The schema of the value `selector` reads from `tag`'s events (`String` when it cannot be told). */
 const selectedSchema = (registry: SealedEventRegistry, tags: ReadonlyArray<string>, selector: string): S.Top => {
-	if (selector === "id" || selector.startsWith("parents.")) return S.String
+	if (selector === "id" || selector.startsWith("backlinks.")) return S.String
 	if (selector === "occurredAt") return S.DateTimeUtcFromString
 	const key = selector.slice(8)
 	for (const tag of tags) {

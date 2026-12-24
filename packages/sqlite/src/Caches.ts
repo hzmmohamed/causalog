@@ -131,7 +131,7 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 					Effect.map((node) => ({
 						id,
 						tag: node.tag,
-						backlinks: presentBacklinks(node.parents),
+						backlinks: presentBacklinks(node.backlinks),
 						backlinkPaths: {},
 						ancestorClosure: node.ancestors,
 					}))

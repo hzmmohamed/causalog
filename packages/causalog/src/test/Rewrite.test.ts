@@ -67,8 +67,8 @@ const dropAuthor = Rewrite.transform("DropNoteAuthor", {
 	registry,
 	tags: ["NoteWritten"],
 	map: (event) => {
-		if (event.parents.by === undefined) return undefined
-		const { by: _, ...rest } = event.parents
+		if (event.backlinks.by === undefined) return undefined
+		const { by: _, ...rest } = event.backlinks
 		return { backlinks: rest }
 	},
 })

@@ -70,9 +70,9 @@ describePg("Postgres: addBacklink migrations", () => {
 				])
 
 				const trip = (yield* store.getById(oldTrip.id)) as unknown as Trip
-				expect(trip.parents.network).toBe(network.id)
-				expect(trip.parents.originRoute).toBe(route.id)
-				expect(trip.parents.note).toBeUndefined()
+				expect(trip.backlinks.network).toBe(network.id)
+				expect(trip.backlinks.originRoute).toBe(route.id)
+				expect(trip.backlinks.note).toBeUndefined()
 				expect((yield* storedFormOf(oldTrip.id)).parents).toEqual({ route: route.id })
 
 				// The events table itself is untouched.
@@ -185,9 +185,9 @@ describePg("Postgres: addBacklink migrations", () => {
 				})
 			const view = (trip: Trip) => ({
 				id: trip.id,
-				network: trip.parents.network,
-				originRoute: trip.parents.originRoute,
-				note: trip.parents.note,
+				network: trip.backlinks.network,
+				originRoute: trip.backlinks.originRoute,
+				note: trip.backlinks.note,
 			})
 			/** Every trip, read by `query` in a fresh store (an empty migration cache). */
 			const readAll = Effect.gen(function* () {

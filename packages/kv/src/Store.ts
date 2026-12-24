@@ -438,7 +438,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					Effect.map((node) => ({
 						id,
 						tag: node.tag,
-						backlinks: presentBacklinks(node.parents),
+						backlinks: presentBacklinks(node.backlinks),
 						backlinkPaths: index.byId.get(id)?.backlinkPaths ?? {},
 						ancestorClosure: node.ancestors,
 					}))

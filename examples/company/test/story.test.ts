@@ -80,11 +80,11 @@ describe("the story, step by step", () => {
 		])
 		const byTag = (tag: string, n = 0) => s.events.filter((e) => e.tag === tag)[n]!
 		// A scan has two parents; the case points at the Heliopolis scan.
-		expect(byTag("PackageScanned", 1).parents).toEqual([
+		expect(byTag("PackageScanned", 1).backlinks).toEqual([
 			{ role: "assignment", id: byTag("PackageAssigned").id },
 			{ role: "shift", id: byTag("ShiftStarted").id },
 		])
-		expect(byTag("CaseOpened").parents).toEqual([{ role: "about", id: byTag("PackageScanned", 1).id }])
+		expect(byTag("CaseOpened").backlinks).toEqual([{ role: "about", id: byTag("PackageScanned", 1).id }])
 		expect(s.events.map((e) => e.domain)).toEqual([
 			"Org",
 			"Org",

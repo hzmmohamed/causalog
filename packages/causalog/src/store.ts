@@ -42,7 +42,7 @@ export type { Store } from "./StoreCapabilities.js"
 export { DraftEventChain, type ChainBacklinks, type ChainTypeError } from "./DraftEventChain.js"
 
 // Stored events.
-export type { Parents, StoredAt, StoredEventSingle } from "./Event.js"
+export type { Backlinks, StoredAt, StoredEventSingle } from "./Event.js"
 
 // Filters as data.
 export {

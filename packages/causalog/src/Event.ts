@@ -38,12 +38,12 @@ type ParentId<Target> = Target extends readonly string[]
 	: EventIdBrand<Target & string>
 
 /**
- * An event's direct parents, by backlink key: the id each required key names,
+ * An event's backlinks, by key: the id of the parent each required key names,
  * and each optional key's id when it is set (absent when not). The registry's
  * current view: a key `EventRegistry.addBacklink` added is derived for events
  * stored before it existed (the stored record is on {@link EncodedEventNode}).
  */
-export type Parents<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
+export type Backlinks<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: ParentId<
 		Reg["events"][Tag]["backlinks"][K]
 	>
@@ -64,7 +64,11 @@ export interface StoredEventSingle<Reg extends SealedEventRegistry, Tag extends 
 	readonly payload: Schema.Schema.Type<Reg["events"][Tag]["payload"]>
 	/** When the event happened, as its writer claimed it; part of its id. */
 	readonly occurredAt: DateTime.Utc
-	readonly parents: Parents<Reg, Tag>
+	/**
+	 * The event's backlinks, by key: the parent's id each one names (the word a
+	 * draft writes them with). The stored record is {@link EncodedEventNode}'s `parents`.
+	 */
+	readonly backlinks: Backlinks<Reg, Tag>
 	/**
 	 * Every event this one transitively descends from: its ancestor closure,
 	 * the principal down-set of this event in the DAG. Unbranded, because a
@@ -109,7 +113,7 @@ export interface RawEventRecord {
 }
 
 /**
- * The {@link StoredEvent} for one raw record and its decoded payload. `parents`
+ * The {@link StoredEvent} for one raw record and its decoded payload. `backlinks`
  * holds the registry's keys the stored record sets; a key added later by
  * `addBacklink` is filled by the store's backlink migration after this.
  */
@@ -122,17 +126,17 @@ export const buildStoredEvent = <
 	payload: unknown
 ): StoredEvent<Reg, Tag> => {
 	const definition = registry.events[raw.tag as Tag]
-	const parents: Record<string, string> = {}
+	const backlinks: Record<string, string> = {}
 	for (const key of Object.keys(definition.backlinks)) {
 		const id = raw.backlinks[key]
-		if (id != null) parents[key] = id
+		if (id != null) backlinks[key] = id
 	}
 	const event = {
 		id: raw.id,
 		tag: raw.tag,
 		payload,
 		occurredAt: raw.occurredAt,
-		parents,
+		backlinks,
 		ancestors: raw.ancestorClosure,
 		stored: { position: raw.position, persistedAt: raw.persistedAt },
 	}

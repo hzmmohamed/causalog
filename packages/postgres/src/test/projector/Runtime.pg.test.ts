@@ -71,7 +71,7 @@ const declaration = [
 	),
 ]
 
-const backlink = (e: AnyEvent, key: string) => (e.parents as Readonly<Record<string, string>>)[key] ?? ""
+const backlink = (e: AnyEvent, key: string) => (e.backlinks as Readonly<Record<string, string>>)[key] ?? ""
 
 const payload =
 	<A, I>(schema: S.Codec<A, I>) =>
@@ -369,9 +369,9 @@ describePg("runtime: Postgres", () => {
 						expect(Object.getPrototypeOf(seen[0])).toBe(Object.prototype)
 						expect(Object.keys(seen[0]!).sort()).toEqual([
 							"ancestors",
+							"backlinks",
 							"id",
 							"occurredAt",
-							"parents",
 							"payload",
 							"stored",
 							"tag",

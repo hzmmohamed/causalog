@@ -170,7 +170,7 @@ const parentsReads = (files: ReadonlyArray<{ readonly path: string; readonly tex
 	)
 
 describe("#367: backlinks on the read side", () => {
-	it.fails("#367: no guide page or example reads a backlink as parents", () => {
+	it("#367: no guide page or example reads a backlink as parents", () => {
 		// The matcher reports the planted reads and spares prose and the encoded node, so an empty result below is
 		// neither a matcher that matches nothing nor one so wide that prose or a store author's line fails it.
 		expect(

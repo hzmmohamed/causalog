@@ -51,7 +51,7 @@ export const OpenLoans = Query.make("OpenLoans", {
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned"
 				? [...open, event.id]
-				: open.filter((loan) => loan !== event.parents.loan)
+				: open.filter((loan) => loan !== event.backlinks.loan)
 		),
 })
 
@@ -66,7 +66,7 @@ const OpenLoansTemplate = Query.make("OpenLoansTemplate", {
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned"
 				? [...open, event.id]
-				: open.filter((loan) => loan !== event.parents.loan)
+				: open.filter((loan) => loan !== event.backlinks.loan)
 		),
 })
 

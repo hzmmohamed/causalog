@@ -38,7 +38,7 @@ const registry = Registry.define({
 	},
 })
 
-const backlink = (e: AnyEvent, key: string) => (e.parents as Readonly<Record<string, string>>)[key] ?? ""
+const backlink = (e: AnyEvent, key: string) => (e.backlinks as Readonly<Record<string, string>>)[key] ?? ""
 
 const thingsDdl = ddl`
 	CREATE TABLE things (

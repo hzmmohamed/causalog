@@ -33,13 +33,13 @@ Query.make("Tags", {
 			const notASource: "BookAdded" = event.tag
 			void notASource
 			if (event.tag === "BookReturned") {
-				const loan: EventIdBrand<"BookLoaned"> = event.parents.loan
+				const loan: EventIdBrand<"BookLoaned"> = event.backlinks.loan
 				void loan
 			} else {
-				const book: EventIdBrand<"BookAdded"> = event.parents.book
+				const book: EventIdBrand<"BookAdded"> = event.backlinks.book
 				void book
 				// @ts-expect-error -- a loan has no `loan` backlink
-				void event.parents.loan
+				void event.backlinks.loan
 			}
 			void tag
 			return n + 1
@@ -160,7 +160,7 @@ Query.make("Template", {
 	fold: (f) =>
 		f.reduce(0, (n, event) => {
 			const tag: "BookLoaned" = event.tag
-			const book: EventIdBrand<"BookAdded"> = event.parents.book
+			const book: EventIdBrand<"BookAdded"> = event.backlinks.book
 			void tag
 			void book
 			return n + 1

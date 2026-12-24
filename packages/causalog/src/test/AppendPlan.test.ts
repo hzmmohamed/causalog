@@ -27,6 +27,7 @@ import {
 import { backlinkPathEntry } from "../AppendChecks.js"
 import { planAppend } from "../AppendPlan.js"
 import type { PlannedEvent, StoredParent } from "../AppendPlan.js"
+import type { SourceEvent } from "../BacklinkMigration.js"
 import { decodeFailureOf } from "../ChainDecodeFailure.js"
 import { ChainExecutionError, DraftEventChain, isInputSlot, isNodeRef } from "../DraftEventChain.js"
 import { hashEvent, isCanonicalValue } from "../EventHash.js"
@@ -303,8 +304,8 @@ type StepValue = {
 
 // --- the property ----------------------------------------------------------------
 
-const noMigrations = (pending: ReadonlyArray<{ readonly parents: unknown }>) =>
-	Effect.succeed(pending.map((e) => e.parents as Record<string, string>))
+const noMigrations = (pending: ReadonlyArray<SourceEvent>) =>
+	Effect.succeed(pending.map((e) => ("encodedPayload" in e ? e.parents : e.backlinks) as Record<string, string>))
 const noStoredReads = {
 	node: (id: string) => Effect.die(`unexpected read of ${id}`),
 	withTag: () => Effect.succeed([]),

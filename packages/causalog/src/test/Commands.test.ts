@@ -187,7 +187,7 @@ const storedAsPlanned = (ids: Readonly<Record<string, string>>, all: ReadonlyArr
 				tag: event.tag,
 				payload: event.payload,
 				backlinks: Object.fromEntries(
-					Object.entries(event.parents as Readonly<Record<string, string | undefined>>).flatMap(([key, parent]) =>
+					Object.entries(event.backlinks as Readonly<Record<string, string | undefined>>).flatMap(([key, parent]) =>
 						parent === undefined ? [] : [[key, nameOf.has(parent) ? { ref: nameOf.get(parent) } : parent]]
 					)
 				),

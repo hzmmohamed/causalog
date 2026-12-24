@@ -236,7 +236,7 @@ export const CurrentAssignment = Query.make("CurrentAssignment", {
 	description: "Who a package is assigned to.",
 	params: { pkg: Id("PackageRegistered") },
 	sources: ({ pkg }) => Filter.tag("PackageAssigned").tracesTo(pkg, { via: "package" }),
-	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.parents.courier })),
+	fold: (f) => f.list((assignment) => ({ id: assignment.id, courier: assignment.backlinks.courier })),
 	bound: { events: 100 },
 })
 

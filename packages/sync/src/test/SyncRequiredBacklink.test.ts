@@ -83,7 +83,7 @@ describe("the hub and a from-now backlink (AE13)", () => {
 			expect(verdicts(outcomes)).toEqual(["admitted"])
 			const store = yield* EventStore
 			const stored = yield* store.getById(oldOnboarding("ada").id as never)
-			expect(stored.parents).toEqual({ depot: depot.id })
+			expect(stored.backlinks).toEqual({ depot: depot.id })
 		}).pipe(Effect.provide(hubLayer()))
 	)
 

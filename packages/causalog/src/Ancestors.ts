@@ -1,7 +1,7 @@
 /**
  * The opt-in ancestor walk. A read returns a plain
- * {@link StoredEvent}; {@link withAncestors} adds `backlinks`, a lazy typed
- * walk over its parents (`backlinks.x.fetch`, `.id`, `.backlinks`, and
+ * {@link StoredEvent}; {@link withAncestors} puts in place of its `backlinks`
+ * (the ids) a lazy typed walk over its parents (`backlinks.x.fetch`, `.id`, `.backlinks`, and
  * `narrow` / `match` on a union parent). It is the only part of an event that
  * needs {@link EventStoreReader}: each step reads the store when run, never
  * when built.
@@ -97,12 +97,15 @@ export type AncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg[
 > &
 	(IsUnion<Tag> extends true ? PolymorphicGhostMethods<Reg, Tag> : unknown)
 
-/** A stored event with its opt-in ancestor walk, `backlinks`. */
+/**
+ * A stored event with its opt-in ancestor walk, `backlinks`: in place of the
+ * ids a read event's `backlinks` holds, each key's ghost (its `id` reads it).
+ */
 export type WithAncestors<
 	Reg extends SealedEventRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > = {
-	[K in Tag]: StoredEventSingle<Reg, K> & { readonly backlinks: Ancestors<Reg, K> }
+	[K in Tag]: Omit<StoredEventSingle<Reg, K>, "backlinks"> & { readonly backlinks: Ancestors<Reg, K> }
 }[Tag]
 
 // ============================================================================
@@ -207,7 +210,7 @@ const makeGhost = (
 		backlinks: ancestorsOf(
 			registry,
 			tags,
-			Effect.map(fetch, (event) => event.parents as Readonly<Record<string, string | undefined>>)
+			Effect.map(fetch, (event) => event.backlinks as Readonly<Record<string, string | undefined>>)
 		),
 	}
 	if (tags.length > 1) {
@@ -249,7 +252,7 @@ export const withAncestors = <Reg extends SealedEventRegistry, Tag extends keyof
 	const backlinks = ancestorsOf(
 		registry,
 		[erased.tag],
-		Effect.succeed(erased.parents as Readonly<Record<string, string | undefined>>)
+		Effect.succeed(erased.backlinks as Readonly<Record<string, string | undefined>>)
 	)
 	// TS limitation: `backlinks` is built by a runtime walk over the registry's
 	// declared keys; no type in this generic function proves it matches

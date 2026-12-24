@@ -42,7 +42,7 @@
  *     const fix = Rewrite.transform("DropNoteAuthor", {
  *       registry,
  *       tags: ["NoteWritten"],
- *       map: ({ parents: { by: _, ...rest } }) => ({ backlinks: rest }),
+ *       map: ({ backlinks: { by: _, ...rest } }) => ({ backlinks: rest }),
  *     })
  *     const plan = yield* Rewrite.plan(original, fix)
  *     yield* Rewrite.apply(plan, copy)
@@ -523,16 +523,16 @@ const sortedJson = (values: ReadonlyArray<unknown>): Array<unknown> =>
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 		.map(([, v]) => v)
 
-/** A stored event as an answer holds it: id, tag, payload, parents, `occurredAt` and its ancestors. */
+/** A stored event as an answer holds it: id, tag, payload, backlinks, `occurredAt` and its ancestors. */
 const isStoredEvent = (value: Record<string, unknown>): boolean =>
-	"id" in value && "tag" in value && "parents" in value && "ancestors" in value && "stored" in value
+	"id" in value && "tag" in value && "backlinks" in value && "ancestors" in value && "stored" in value
 
 /**
  * An answer (or parameters) in the form the law compares, every id renamed by
  * `rename`: plain objects with sorted keys; arrays in order; a `Map` as its
  * entries and a `Set` as its members, both sorted; a `DateTime` as epoch
  * milliseconds; any other value with a `toJSON` (Effect's data types) as that.
- * A stored event in an answer keeps its id, tag, payload, parents,
+ * A stored event in an answer keeps its id, tag, payload, backlinks,
  * `occurredAt` and its ancestors as a sorted set, and drops `stored` (where a
  * store holds it, which differs between two stores).
  */

@@ -173,7 +173,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			if (result._tag !== "Success") return expect.unreachable()
 			const store = yield* EventStore.for(registry)
 			const opened = yield* store.getById(result.success.ids.case, "CaseOpened")
-			expect(opened.parents.openedBy).toBe(ids.account)
+			expect(opened.backlinks.openedBy).toBe(ids.account)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
@@ -201,7 +201,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			)
 			if (both._tag !== "Success") return expect.unreachable()
 			const assigned = yield* store.getById(both.success.ids.assignment, "CaseAssigned")
-			expect(assigned.parents).toMatchObject({ assignedBy: ids.account, onBehalfOf: ids.person })
+			expect(assigned.backlinks).toMatchObject({ assignedBy: ids.account, onBehalfOf: ids.person })
 
 			const reopened = yield* OpenCase.execute({ title: "lost" }).pipe(Actor.provide(actorOf({ account: ids.account })))
 			if (reopened._tag !== "Success") return expect.unreachable()
@@ -210,8 +210,8 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			)
 			if (accountOnly._tag !== "Success") return expect.unreachable()
 			const alone = yield* store.getById(accountOnly.success.ids.assignment, "CaseAssigned")
-			expect(alone.parents.assignedBy).toBe(ids.account)
-			expect("onBehalfOf" in alone.parents).toBe(false)
+			expect(alone.backlinks.assignedBy).toBe(ids.account)
+			expect("onBehalfOf" in alone.backlinks).toBe(false)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
@@ -275,7 +275,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			if (result._tag !== "Success") return expect.unreachable()
 			const store = yield* EventStore.for(registry)
 			const opened = yield* store.getById(result.success.ids.caseOpened, "CaseOpened")
-			expect(opened.parents.openedBy).toBe(ids.account)
+			expect(opened.backlinks.openedBy).toBe(ids.account)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 

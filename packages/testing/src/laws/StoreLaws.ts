@@ -1091,7 +1091,7 @@ const withoutTag = (registry: SealedEventRegistry, tag: string): SealedEventRegi
 	events: Object.fromEntries(Object.entries(registry.events).filter(([name]) => name !== tag)),
 })
 
-/** The ids a node's `parents` names, by key (a required key, an `Option`, or a list). */
+/** The ids a read event's `backlinks` name, by key (a required key, an `Option`, or a list). */
 const backlinkIds = (value: unknown): ReadonlyArray<string> =>
 	Option.isOption(value)
 		? Option.match(value as Option.Option<unknown>, { onNone: () => [], onSome: backlinkIds })
@@ -1108,7 +1108,7 @@ const backlinkIds = (value: unknown): ReadonlyArray<string> =>
  * store of `after`, in plan order. Then `query` and `subscribe` under
  * `after` each give every event, every payload decoding, the stored bytes and
  * closures as written; and every backlink of the current view
- * (`parents`, the keys `addBacklink` added derived at read time)
+ * (`backlinks`, the keys `addBacklink` added derived at read time)
  * names an event inside that event's ancestor closure.
  *
  * Then rule 2 of `evolution.md` §2, a device that has not learned a tag: the
@@ -1132,7 +1132,7 @@ export const evolution = <R>(
 	interface Node {
 		readonly id: string
 		readonly tag: string
-		readonly parents: Readonly<Record<string, unknown>>
+		readonly backlinks: Readonly<Record<string, unknown>>
 		readonly ancestors: ReadonlyArray<string>
 	}
 	/** Each event's backlinks as revision n wrote (and the store holds) them. */
@@ -1147,7 +1147,7 @@ export const evolution = <R>(
 			let migrated = 0
 			for (const node of nodes) {
 				const closure = new Set(node.ancestors)
-				for (const [key, value] of Object.entries(node.parents)) {
+				for (const [key, value] of Object.entries(node.backlinks)) {
 					const named = backlinkIds(value)
 					if (!(key in (written.get(String(node.id)) ?? {})) && named.length > 0) migrated++
 					const outside = named.filter((id) => !closure.has(id))

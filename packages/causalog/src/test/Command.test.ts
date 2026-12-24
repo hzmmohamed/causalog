@@ -261,7 +261,7 @@ describe("handle(input, chain, { answers }) (AE12)", () => {
 			expect(returned._tag).toBe("Success")
 			const store = yield* EventStore
 			const stored = yield* store.getById(returned._tag === "Success" ? returned.success.ids.return : ("" as never))
-			expect(stored.parents).toEqual({ loan })
+			expect(stored.backlinks).toEqual({ loan })
 			// Keyed by the requirement's name; the value its `holds` received.
 			expect(seen).toEqual([{ OnLoan: [loan] }])
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))

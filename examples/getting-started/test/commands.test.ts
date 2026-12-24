@@ -46,6 +46,6 @@ describe("commands", () => {
 				return { loan, returned: yield* store.getById(returned) }
 			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 		)
-		expect(returned.parents).toEqual({ loan })
+		expect(returned.backlinks).toEqual({ loan })
 	})
 })

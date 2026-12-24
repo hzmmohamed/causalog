@@ -56,7 +56,7 @@ const nestedGroups = computed(() => nested(props.events))
 const nestedTitle = (root: DagEvent) =>
 	root.tag === "DepotOpened" ? `Depot ${root.label.split(" · ")[0]}` : `Package ${root.label}`
 const crossOf = (e: DagEvent, inLane: ReadonlyArray<DagEvent>) =>
-	e.parents.filter((p) => !inLane.some((x) => x.id === p.id))
+	e.backlinks.filter((p) => !inLane.some((x) => x.id === p.id))
 const newestFirst = computed(() => [...props.events].reverse())
 
 const flash = ref<string>()
@@ -117,8 +117,8 @@ const evClass = (e: DagEvent) => [
 					<b>{{ selectedEvent.tag }}</b> <span class="mono faint">{{ selectedEvent.short }}</span> ·
 					{{ selectedEvent.label }} · {{ selectedEvent.time }} · position {{ selectedEvent.position }}
 					<div class="chips">
-						<span v-if="selectedEvent.parents.length === 0" class="muted">none: a root</span>
-						<span v-for="p in selectedEvent.parents" :key="p.role" class="chip"
+						<span v-if="selectedEvent.backlinks.length === 0" class="muted">none: a root</span>
+						<span v-for="p in selectedEvent.backlinks" :key="p.role" class="chip"
 							>{{ p.role }} <span class="mono">{{ nameOf(p.id) }}</span></span
 						>
 					</div>
@@ -206,8 +206,8 @@ const evClass = (e: DagEvent) => [
 							<td class="mono faint">{{ e.short }}</td>
 							<td>{{ e.label }}</td>
 							<td>
-								<span v-if="e.parents.length === 0" class="muted">none: a root</span>
-								<button v-for="p in e.parents" :key="p.role" type="button" class="chip" @click="jump(p.id)">
+								<span v-if="e.backlinks.length === 0" class="muted">none: a root</span>
+								<button v-for="p in e.backlinks" :key="p.role" type="button" class="chip" @click="jump(p.id)">
 									{{ p.role }} <span class="mono">{{ byId.get(p.id)?.short }}</span>
 								</button>
 							</td>

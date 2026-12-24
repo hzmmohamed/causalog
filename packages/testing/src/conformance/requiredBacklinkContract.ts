@@ -120,7 +120,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						}))
 					)
 					const read = yield* store.getById(ids.onboarded as EventIdBrand<"Onboarded">)
-					expect(read.parents.device).toBe(ids.device)
+					expect(read.backlinks.device).toBe(ids.device)
 					const encoded = yield* store
 						.query(onboardings, { decode: false })
 						.pipe(Effect.flatMap(Stream.runCollect))
@@ -157,7 +157,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						for (const event of [depot, device, withoutRev, oldRev, oldRevWithKey, newWith])
 							yield* inbox.insertReplicatedEvent(event)
 						const read = (id: EventId) =>
-							store.getById(id as unknown as EventIdBrand<"Onboarded">).pipe(Effect.map((e) => e.parents))
+							store.getById(id as unknown as EventIdBrand<"Onboarded">).pipe(Effect.map((e) => e.backlinks))
 						expect(yield* read(withoutRev.id)).toEqual({ depot: depot.id })
 						expect(yield* read(oldRev.id)).toEqual({ depot: depot.id })
 						expect(yield* read(oldRevWithKey.id)).toEqual({ depot: depot.id, device: device.id })
@@ -213,7 +213,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							const store = yield* EventStore
 							const inbox = yield* SyncInbox
 							for (const event of sent) yield* inbox.insertReplicatedEvent(event)
-							return (yield* store.getById(newWith.id as unknown as EventIdBrand<"Onboarded">)).parents
+							return (yield* store.getById(newWith.id as unknown as EventIdBrand<"Onboarded">)).backlinks
 						})
 					)
 					expect(parents).toEqual({ depot: depot.id, device: device.id })

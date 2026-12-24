@@ -134,7 +134,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 					Effect.map(([node, rows]) => ({
 						id,
 						tag: node.tag,
-						backlinks: presentBacklinks(node.parents),
+						backlinks: presentBacklinks(node.backlinks),
 						backlinkPaths: rows[0]?.backlink_paths ?? {},
 						ancestorClosure: node.ancestors,
 					}))

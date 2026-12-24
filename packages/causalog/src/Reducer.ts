@@ -2,12 +2,12 @@
  * Reducers: the analysable folds (`docs/architecture/reducers.md`, "the note"). A query's fold may be a
  * reducer, or a record of them, from a closed set: `exists`, `count`, `sum`, `min`, `max`, `latest`, `first`,
  * `set`, each over one tag and reading a value through a selector (a typed string such as `"payload.reason"` or
- * `"parents.courier"`); `.exclude(revoker, via)` on any of them; `all({ … })` for a record; `groupBy(target, via,
+ * `"backlinks.courier"`); `.exclude(revoker, via)` on any of them; `all({ … })` for a record; `groupBy(target, via,
  * inner)` as a whole fold. Each carries its description as data (its {@link ReducerSpec}), from which the answer
  * in memory, one SQL statement per store (`ReducerSql`), an incremental state for fold caches, a witness per
  * field and a printed pattern all follow.
  *
- *     fold: (f) => f.all({ assignments: f.count(), courier: f.latest("PackageAssigned", "parents.courier") })
+ *     fold: (f) => f.all({ assignments: f.count(), courier: f.latest("PackageAssigned", "backlinks.courier") })
  *
  * In memory each reducer is an `(empty, add, combine, answer)` triple over a state (§3.2): a join-semilattice
  * (`exists`, `min`, `max`, `latest`, `first`, `set`, and anything under `exclude`), or a commutative monoid
@@ -31,7 +31,7 @@ export interface ReducerEvent {
 	readonly id: string
 	readonly occurredAt: DateTime.Utc
 	readonly payload: unknown
-	readonly parents: object
+	readonly backlinks: object
 }
 
 const noContext: FoldContext = {}
@@ -40,7 +40,7 @@ const noContext: FoldContext = {}
 // Specs and witnesses (§2.6, §3.4)
 // ============================================================================
 
-/** Who excludes a candidate: an event of `revoker` whose `parents[via]` is the candidate's id (§2.5). */
+/** Who excludes a candidate: an event of `revoker` whose `backlinks[via]` is the candidate's id (§2.5). */
 export interface Exclusion {
 	readonly revoker: string
 	readonly via: string
@@ -246,9 +246,9 @@ export type TagOf<Ev> = Ev extends { readonly tag: infer T extends string } ? T 
 /** The events of one tag. */
 export type OfTag<Ev, T> = Extract<Ev, { readonly tag: T }>
 
-/** A selector over events of type `E` (§2.1): `"id"`, `"occurredAt"`, `"payload.<field>"` or `"parents.<key>"`. */
+/** A selector over events of type `E` (§2.1): `"id"`, `"occurredAt"`, `"payload.<field>"` or `"backlinks.<key>"`. */
 export type Selector<E> = E extends ReducerEvent
-	? "id" | "occurredAt" | `payload.${keyof E["payload"] & string}` | `parents.${keyof E["parents"] & string}`
+	? "id" | "occurredAt" | `payload.${keyof E["payload"] & string}` | `backlinks.${keyof E["backlinks"] & string}`
 	: never
 
 /** The value selector `S` reads from an event of type `E`, `undefined` included where it may be absent. */
@@ -261,9 +261,9 @@ export type SelectedValue<E, S> = E extends ReducerEvent
 				? F extends keyof E["payload"]
 					? E["payload"][F]
 					: undefined
-				: S extends `parents.${infer K}`
-					? K extends keyof E["parents"]
-						? E["parents"][K]
+				: S extends `backlinks.${infer K}`
+					? K extends keyof E["backlinks"]
+						? E["backlinks"][K]
 						: undefined
 					: never
 	: never
@@ -285,17 +285,17 @@ export const select = (event: ReducerEvent, selector: string): unknown => {
 			typeof payload === "object" && payload !== null
 				? (payload as Record<string, unknown>)[selector.slice(8)]
 				: undefined
-	} else if (selector.startsWith("parents.")) value = (event.parents as Record<string, unknown>)[selector.slice(8)]
+	} else if (selector.startsWith("backlinks.")) value = (event.backlinks as Record<string, unknown>)[selector.slice(10)]
 	else throw new TypeError(`Reducer: unknown selector "${selector}"`)
 	return value === null ? undefined : value
 }
 
-const SELECTOR = /^(id|occurredAt|(payload|parents)\.[A-Za-z_][A-Za-z0-9_]*)$/
+const SELECTOR = /^(id|occurredAt|(payload|backlinks)\.[A-Za-z_][A-Za-z0-9_]*)$/
 
 const checkSelector = (selector: string): string => {
 	if (!SELECTOR.test(selector))
 		throw new TypeError(
-			`Reducer: "${selector}" is not a selector ("id", "occurredAt", "payload.<field>" or "parents.<key>", top-level only)`
+			`Reducer: "${selector}" is not a selector ("id", "occurredAt", "payload.<field>" or "backlinks.<key>", top-level only)`
 		)
 	return selector
 }
@@ -488,7 +488,7 @@ const excludeTriple = <A>(inner: Triple<A>, candidateTag: string, exclusion: Exc
 	const addInto = (cands: Map<string, ReducerEvent>, revoked: Map<string, Stamp>, e: ReducerEvent): void => {
 		if (e.tag === candidateTag && !cands.has(e.id)) cands.set(e.id, e)
 		if (e.tag === exclusion.revoker) {
-			const target = (e.parents as Record<string, unknown>)[exclusion.via]
+			const target = (e.backlinks as Record<string, unknown>)[exclusion.via]
 			if (typeof target === "string") {
 				const had = revoked.get(target)
 				const by = stampOf(e)
@@ -560,14 +560,14 @@ const allTriple = (fields: Readonly<Record<string, Triple<unknown>>>) => {
 }
 
 /**
- * The id at the end of `path` from `event`, walking `parents` through the context's `lookup`; `undefined` when a
+ * The id at the end of `path` from `event`, walking `backlinks` through the context's `lookup`; `undefined` when a
  * step is absent (an optional backlink not set). @internal
  */
 export const keyAlong = (event: ReducerEvent, path: string, context: FoldContext): string | undefined => {
 	const steps = path.split(".")
 	let at: ReducerEvent = event
 	for (const [i, step] of steps.entries()) {
-		const next = (at.parents as Record<string, unknown>)[step]
+		const next = (at.backlinks as Record<string, unknown>)[step]
 		if (typeof next !== "string") return undefined
 		if (i === steps.length - 1) return next
 		const parent = context.lookup?.(next)
@@ -667,7 +667,7 @@ export interface Excludable<A, Ev, T extends string> extends Reducer<A, Ev> {
 
 /** The backlink keys of `R`'s events that can name an event of tag `T`. */
 export type BacklinkKeysTo<Ev, R, T extends string> =
-	OfTag<Ev, R> extends { readonly parents: infer P }
+	OfTag<Ev, R> extends { readonly backlinks: infer P }
 		? { [K in keyof P & string]-?: [Extract<NonNullable<P[K]>, EventIdBrand<T>>] extends [never] ? never : K }[keyof P &
 				string]
 		: never

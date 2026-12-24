@@ -220,6 +220,7 @@ Source: `src/store.ts` · 57 exports
 |---|---|---|
 | `AppendResult` | type | `src/EventStore.ts` |
 | `BacklinkMigrationError` | class | `src/StoreErrors.ts` |
+| `Backlinks` | type | `src/Event.ts` |
 | `Budget` | class | `src/Budget.ts` |
 | `ChainBacklinks` | type | `src/DraftEventChain.ts` |
 | `ChainTypeError` | type | `src/DraftEventChain.ts` |
@@ -246,7 +247,6 @@ Source: `src/store.ts` · 57 exports
 | `LineageEventFilter` | interface | `src/LineageEventFilter.ts` |
 | `OccurredAtWindow` | interface | `src/LineageEventFilter.ts` |
 | `OnUndecodable` | type | `src/EventStore.ts` |
-| `Parents` | type | `src/Event.ts` |
 | `PayloadNotCanonical` | class | `src/EventHash.ts` |
 | `Position` | const + type | `src/Position.ts` |
 | `PositionAhead` | class | `src/Position.ts` |

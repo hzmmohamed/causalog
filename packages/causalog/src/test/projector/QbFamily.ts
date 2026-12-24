@@ -118,8 +118,8 @@ export type FamilyRows = QbTable.Rows<
 
 type Reg = typeof registry
 
-const backlink = (e: { readonly parents: unknown }, key: string) =>
-	(e.parents as Readonly<Record<string, string>>)[key] ?? ""
+const backlink = (e: { readonly backlinks: unknown }, key: string) =>
+	(e.backlinks as Readonly<Record<string, string>>)[key] ?? ""
 
 const defined: ProjectorHandler<Reg, "ThingDefined"> = (e) =>
 	Effect.succeed<ReadonlyArray<Intent>>([
