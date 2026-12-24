@@ -35,7 +35,10 @@ const CMD_STYLES = ["chained", "literal"]
 // or with one upsert each (`qbwrite`), over the literal registry only (the tables import nothing of the registry).
 const QL = [["reducers", CMD_STYLES], ["foldq", CMD_STYLES], ["qb", ["literal"]], ["qbwrite", ["literal"]]]
 const QL_CMDS = QL.map(([c]) => c)
+// `@causalog/source`: QL06's fixtures import the projection packages' sources, which import the workspace packages by
+// name; the condition resolves those to their sources too, so an unbuilt tree compiles and the numbers measure source.
 const FLAGS = ["--ignoreConfig", "--strict", "--skipLibCheck", "--module", "NodeNext", "--moduleResolution", "NodeNext",
+	"--customConditions", "@causalog/source",
 	"--target", "ES2022", "--lib", "ES2022,DOM,DOM.Iterable", "--types", "node", "--moduleDetection", "force",
 	"--singleThreaded", "--extendedDiagnostics"]
 
