@@ -52,6 +52,7 @@ import { Context, Effect, Equal, Layer, Metric, Option, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { FoldCache, keyOf } from "./FoldCache.js"
+import { checkParams } from "./InputInvalid.js"
 import { QueryBoundExceeded, ShadowReadDiffered } from "./Query.js"
 
 export {
@@ -65,6 +66,7 @@ import { EventStoreReader } from "./EventStore.js"
 import { groupPaths, tripleOf, witnessOf } from "./Reducer.js"
 import { planReducers, ReducerSql } from "./ReducerSql.js"
 import { WarmFolds } from "./WarmFolds.js"
+import type { InputInvalid } from "./InputInvalid.js"
 import type { StorageFailure } from "./StoreErrors.js"
 import { decodePosition, positionAtOrBefore } from "./Position.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
@@ -133,7 +135,9 @@ export type RunOptions = RunUpTo | RunAfter
 /**
  * Folds the query's sources for `params` as of the store's current head (or
  * `options.upTo`), in `(occurredAt, id)` order. With `options.after`, the
- * answer includes the writes the token names.
+ * answer includes the writes the token names. The parameters are checked
+ * against the query's `params` schema first: one that does not fit fails
+ * with `InputInvalid`, naming the query and the parameter.
  */
 export function run<Q extends Query<string, never, unknown, any>>(
 	query: Q,
@@ -141,7 +145,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunUpTo
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | QueryBoundExceeded,
+	StorageFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -150,19 +154,21 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options: RunAfter
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
+	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
 	query: Q,
-	params: ParamsOf<Q>,
+	input: ParamsOf<Q>,
 	options?: RunOptions
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded,
+	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 > {
 	return Effect.gen(function* () {
+		// The parameters are checked as they are typed, so a cast one fails as `InputInvalid` (QR-1).
+		const params = (yield* checkParams(query, input)) as ParamsOf<Q>
 		const store = yield* EventStoreReader
 		// The head as a position: an empty context reads nothing and carries `at`.
 		const frontier = options?.upTo ?? (yield* store.captureContext({})).at
@@ -337,19 +343,21 @@ export interface WatchOptions {
  * last delivered position. Consecutive answers never have equal values
  * (`Equal.equals`): an append the sources match that leaves the answer as it
  * was emits nothing, and neither does an append they do not match. The
- * stream does not end on its own; interrupt it to stop watching.
+ * stream does not end on its own; interrupt it to stop watching. Parameters
+ * that do not fit the query's schema fail the stream with `InputInvalid`.
  */
 export const watch = <Q extends Query<string, never, unknown, any>>(
 	query: Q,
-	params: ParamsOf<Q>,
+	input: ParamsOf<Q>,
 	options?: WatchOptions
 ): Stream.Stream<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead,
+	StorageFailure | PositionFromAnotherInstance | PositionAhead | InputInvalid,
 	EventStoreReader
 > =>
 	Stream.unwrap(
 		Effect.gen(function* () {
+			const params = (yield* checkParams(query, input)) as ParamsOf<Q>
 			const store = yield* EventStoreReader
 			const head = (yield* store.captureContext({})).at
 			if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, head))

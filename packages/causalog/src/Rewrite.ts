@@ -72,6 +72,7 @@ import {
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import { EventStoreReader } from "./EventStore.js"
 import { tag as tagFilter } from "./Filter.js"
+import type { InputInvalid } from "./InputInvalid.js"
 import type { PositionFromAnotherInstance } from "./Position.js"
 import type { QueryBoundExceeded } from "./Query.js"
 import { run as runQuery } from "./Queries.js"
@@ -587,6 +588,7 @@ export const verify = (
 	| StorageFailure
 	| PositionFromAnotherInstance
 	| QueryBoundExceeded
+	| InputInvalid
 	| RewriteEventMismatch
 	| RewriteQueryDiffers
 > =>

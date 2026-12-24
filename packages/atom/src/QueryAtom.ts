@@ -27,7 +27,7 @@ import { Atom } from "effect/reactivity"
 import type { AsyncResult } from "effect/reactivity"
 
 import { Queries } from "causalog"
-import type { AnswerOf, StorageFailure, Query } from "causalog"
+import type { AnswerOf, InputInvalid, StorageFailure, Query } from "causalog"
 import type { EventStoreReader, Position, PositionAhead, PositionFromAnotherInstance } from "causalog/store"
 import type { LocalTagStats, SyncStatus } from "causalog/sync-ports"
 import type { ParamsOf } from "causalog"
@@ -65,6 +65,7 @@ export type LocalError =
 	| StorageFailure
 	| PositionFromAnotherInstance
 	| PositionAhead
+	| InputInvalid
 	| Cause.NoSuchElementError
 
 /** `source: "local"`: the in-process engine, over the store `runtime` provides. */
