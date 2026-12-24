@@ -14,9 +14,10 @@ describe("AuthorizationError on the JSON wire", () => {
 
 	it("encodes metadata as plain JSON, the v3 shape", () => {
 		const chainId = "8f6f2f4e-8d1c-4d0e-9a51-2b1f3f7f0c11"
+		const eventId = "bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga"
 		expect(
-			encode(new DeprecatedEventSubmitted({ chainId, eventId: "e1" as never, tag: "MemberRegistered" }))
-		).toEqual({ _tag: "DeprecatedEventSubmitted", chainId, eventId: "e1", tag: "MemberRegistered" })
+			encode(new DeprecatedEventSubmitted({ chainId, eventId: eventId as never, tag: "MemberRegistered" }))
+		).toEqual({ _tag: "DeprecatedEventSubmitted", chainId, eventId, tag: "MemberRegistered" })
 		const violations = [{ eventTag: "ParcelScanned", pathA: "a.courier", pathB: "b.courier", resolvedA: "x", resolvedB: "y" }]
 		expect(encode(new PathAgreementViolated({ violations, chainId, eventId: "e2" }))).toEqual({
 			_tag: "PathAgreementViolated",

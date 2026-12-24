@@ -261,10 +261,9 @@ export const describeReplicationContract = (subject: ConformanceStore) =>
 						const error = yield* (yield* SyncInbox)
 							.replicateFromRemote(root.id)
 							.pipe(Effect.provideService(Hub, fetcher), Effect.flip)
-						expect(error._tag).toBe("StorageRejected")
-						if (error._tag === "StorageRejected") {
-							expect(error.cause).toBeInstanceOf(EventNotFoundInRemoteError)
-						}
+						// #494 (B-3): the hub's answer passes through as it came; the title is the base's.
+						expect(error).toBeInstanceOf(EventNotFoundInRemoteError)
+						expect(error._tag).not.toBe("StorageRejected")
 					})
 				)
 			)
