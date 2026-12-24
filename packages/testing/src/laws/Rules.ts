@@ -306,7 +306,7 @@ const readHistory = (registry: SealedEventRegistry) =>
 			events: nodes.map((node) => ({
 				// A backlink is one id or a list of them.
 				parents: Object.fromEntries(
-					Object.entries(node.parents as Readonly<Record<string, string | ReadonlyArray<string>>>).flatMap(
+					Object.entries(node.backlinks as Readonly<Record<string, string | ReadonlyArray<string>>>).flatMap(
 						([role, ids]) =>
 							(typeof ids === "string" ? [ids] : ids).map((id, i) => [`${role}#${i}`, index.get(id)!] as const)
 					)

@@ -181,7 +181,7 @@ export const describeEncodedReadContract = (subject: ConformanceStore) =>
 					live.map((e) => ({
 						id: e.id,
 						tag: e.tag,
-						parents: e.parents,
+						parents: e.backlinks,
 						ancestors: e.ancestors,
 						position: e.stored.position,
 						occurredAt: DateTime.toEpochMillis(e.occurredAt),

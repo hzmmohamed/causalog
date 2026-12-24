@@ -65,12 +65,12 @@ export const registry = base
 		target: DIRECTION,
 		required: true,
 		// Every old scheduling was of the route's first direction.
-		migrate: (event) => Effect.succeed(event.parents.route),
+		migrate: (event) => Effect.succeed(event.backlinks.route),
 	})
 	.addBacklink("Scheduled", {
 		key: "previousDirection",
 		target: DIRECTION,
-		migrate: (event) => Effect.succeed(Option.some(event.parents.direction)),
+		migrate: (event) => Effect.succeed(Option.some(event.backlinks.direction)),
 	})
 	// A rule over the added key: the direction belongs to the scheduled route.
 	.agree("Scheduled", (path, same) => [
@@ -279,8 +279,8 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						yield* (yield* SyncInbox).insertReplicatedEvent(old)
 						const node = (yield* store.getById(old.id)) as unknown as Scheduled
 
-						expect(node.parents.direction).toBe(ids.r1)
-						expect(node.parents.previousDirection).toBe(ids.r1)
+						expect(node.backlinks.direction).toBe(ids.r1)
+						expect(node.backlinks.previousDirection).toBe(ids.r1)
 						expect((yield* storedFormOf(old.id)).parents).toEqual({ route: ids.r1 })
 
 						const ghosts = withAncestors(store.registry as typeof registry, node).backlinks

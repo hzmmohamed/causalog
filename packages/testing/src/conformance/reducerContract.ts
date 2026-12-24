@@ -65,7 +65,7 @@ export const Items = Query.make("Items", {
 			featured: f.set("ItemListed", "payload.featured"),
 			lastAt: f.latest("ItemListed", "occurredAt"),
 			minId: f.min("ItemListed", "id"),
-			store: f.first("ItemListed", "parents.store"),
+			store: f.first("ItemListed", "backlinks.store"),
 		}),
 	bound: { events: 100 },
 })
@@ -92,8 +92,8 @@ export const Sales = Query.make("Sales", {
 			anyKept: f.exists("ItemSold").exclude("SaleRefunded", "sale"),
 			refunded: f.exists("SaleRefunded"),
 			notes: f.set("ItemSold", "payload.note"),
-			firstItem: f.first("ItemSold", "parents.item"),
-			promos: f.set("ItemSold", "parents.promo"),
+			firstItem: f.first("ItemSold", "backlinks.item"),
+			promos: f.set("ItemSold", "backlinks.promo"),
 			reasons: f.set("SaleRefunded", "payload.reason"),
 		}),
 	bound: { events: 100 },
@@ -142,7 +142,7 @@ export const SaleRows = Query.make("SaleRows", {
 	description: "A store's sales, as rows.",
 	params: { store: Id("StoreOpened") },
 	sources: { template: (p) => Filter.tag("ItemSold").tracesTo(p.store, { via: "item.store" }) },
-	fold: (f) => f.list({ qty: "payload.qty", item: "parents.item", note: "payload.note" }),
+	fold: (f) => f.list({ qty: "payload.qty", item: "backlinks.item", note: "payload.note" }),
 	bound: { events: 100 },
 })
 

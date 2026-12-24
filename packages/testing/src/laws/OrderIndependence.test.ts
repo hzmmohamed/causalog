@@ -218,7 +218,7 @@ const AllOpenLoans = Query.make("AllOpenLoans", {
 		f.reduce<ReadonlyArray<string>>([], (open, event) =>
 			event.tag === "BookLoaned"
 				? [...open, event.id].sort()
-				: open.filter((loan) => loan !== event.parents.loan)
+				: open.filter((loan) => loan !== event.backlinks.loan)
 		),
 })
 
@@ -244,7 +244,7 @@ const LAW = { registry: libraryRegistry, histories: 25, seed: 1, history: { maxE
 
 /** A loan's own id and a return's loan: two loans never share a cell. */
 const loanCell = (event: QueryEvent): ReadonlyArray<string> =>
-	event.tag === "BookLoaned" ? [event.id] : [String((event.parents as Record<string, unknown>)["loan"])]
+	event.tag === "BookLoaned" ? [event.id] : [String((event.backlinks as Record<string, unknown>)["loan"])]
 
 describe("orderIndependent (V04)", () => {
 	it.effect("catches a deliberately order-dependent fold and reduces it to one swap", () =>

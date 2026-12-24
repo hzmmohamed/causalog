@@ -167,7 +167,7 @@ describe("Story", () => {
 			expect(returned.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Accepted"])
 			const back = returned.events.find((event) => event.tag === "BookReturned")!
 			expect(returned.refs.get("back")).toBe(back.id)
-			expect(back.parents).toEqual({ loan: returned.refs.get("loan") })
+			expect(back.backlinks).toEqual({ loan: returned.refs.get("loan") })
 
 			const twice = yield* Effect.flip(given.when(loanBook, input).then({ a: "BookLoaned", b: "BookLoaned" }).run())
 			expect(twice).toBeInstanceOf(Story.StoryFailed)
@@ -192,7 +192,7 @@ describe("Story", () => {
 			expect(played.events.find((event) => event.id === mary)).toMatchObject({ tag: "MemberRegistered", payload: { name: "Mary" } })
 			const loan = played.events.find((event) => event.tag === "BookLoaned")!
 			expect(played.refs.get("loan")).toBe(loan.id)
-			expect(loan.parents).toEqual({ book: played.refs.get("book"), member: ali })
+			expect(loan.backlinks).toEqual({ book: played.refs.get("book"), member: ali })
 
 			const bob = yield* Effect.flip(withAli.when(loanBook, { book: Story.ref("book"), member: Story.ref("bob") }).then({ loan: "BookLoaned" }).run())
 			expect(bob).toBeInstanceOf(Story.StoryFailed)
@@ -275,7 +275,7 @@ describe("Story", () => {
 			const reader = played.events.find((event) => event.tag === "MemberRegistered")!
 			expect(played.refs.get("shelved")).toBe(shelved.id)
 			expect(played.refs.get("reader")).toBe(reader.id)
-			expect(played.events.find((event) => event.tag === "BookLoaned")!.parents).toEqual({ book: shelved.id, member: reader.id })
+			expect(played.events.find((event) => event.tag === "BookLoaned")!.backlinks).toEqual({ book: shelved.id, member: reader.id })
 
 			// One name for two events, or a name the chain does not give, stops the story.
 			const one = Story.make(Enrolling).given(enrol, { title: book.title, isbn: book.isbn, name: "Mary" }, { as: "both" })
@@ -397,7 +397,7 @@ describe("Story", () => {
 		})
 	)
 
-	it.effect.fails("#367: a played story's events carry their backlinks", () =>
+	it.effect("#367: a played story's events carry their backlinks", () =>
 		Effect.gen(function* () {
 			const played = yield* given
 				.when(loanBook, { book: Story.ref("book"), member: Story.ref("mary") })
@@ -409,11 +409,8 @@ describe("Story", () => {
 			const book = played.refs.get("book")
 			const mary = played.refs.get("mary")
 			const loan = played.refs.get("loan")
-			// @ts-expect-error #367: not built yet
 			expect(byTag("BookLoaned").backlinks).toEqual({ book, member: mary })
-			// @ts-expect-error #367: not built yet
 			expect(byTag("BookReturned").backlinks).toEqual({ loan })
-			// @ts-expect-error #367: not built yet
 			expect(byTag("BookAdded").backlinks).toEqual({})
 			expect(played.events.filter((event) => Object.hasOwn(event, "parents")).map((event) => event.tag)).toEqual([])
 		})
