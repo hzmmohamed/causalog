@@ -186,7 +186,7 @@ const badReport = (w: Written) => ({
 // A declared projector over the reading registry
 // ============================================================================
 
-const backlink = (e: AnyEvent, key: string) => (e.parents as Readonly<Record<string, string>>)[key] ?? ""
+const backlink = (e: AnyEvent, key: string) => (e.backlinks as Readonly<Record<string, string>>)[key] ?? ""
 
 const notes = (id: string, options: Partial<RuntimeSpec> = {}): Omit<RuntimeSpec, "schema"> => ({
 	id,

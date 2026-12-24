@@ -526,7 +526,7 @@ const inspectQuery = (
 				`frontier  ${answer.frontier}`,
 				`folded    ${folded.length} ${folded.length === 1 ? "event" : "events"}`,
 				...folded.map((event) => {
-					const backlinks = Object.entries(event.parents).map(
+					const backlinks = Object.entries(event.backlinks).map(
 						([role, ids]) => `${role}=${typeof ids === "string" ? ids : (ids as ReadonlyArray<string>).join(",")}`
 					)
 					return `  ${event.id}  ${event.tag}${backlinks.length === 0 ? "" : `  ${backlinks.join(" ")}`}`

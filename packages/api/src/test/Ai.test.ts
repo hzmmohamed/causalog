@@ -203,7 +203,7 @@ const storedAsPlanned = (ids: Readonly<Record<string, string>>) =>
 				name,
 				tag: event.tag,
 				payload: event.payload,
-				backlinks: event.parents,
+				backlinks: event.backlinks,
 			}))
 		)
 	})

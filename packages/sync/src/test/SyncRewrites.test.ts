@@ -113,7 +113,7 @@ const followWith = (transforms: ReadonlyArray<RegisteredTransform>, by: Rewrites
 				const comment = yield* store.getById(later, "NoteCommented")
 				expect(comment.aliasOf).toBe(later)
 				expect(comment.id).not.toBe(later)
-				expect(comment.parents.note).toBe(hubNote)
+				expect(comment.backlinks.note).toBe(hubNote)
 				const pending = (yield* (yield* SyncQueue).getPendingChains(ORIGIN)).flatMap((chain) =>
 					chain.events.map((event) => event.id as string)
 				)
@@ -126,7 +126,7 @@ const followWith = (transforms: ReadonlyArray<RegisteredTransform>, by: Rewrites
 				const onHub = yield* Effect.flatMap(EventStore, (h) => h.getById(comment.id, "NoteCommented")).pipe(
 					Effect.provide(hub)
 				)
-				expect(onHub.parents.note).toBe(hubNote)
+				expect(onHub.backlinks.note).toBe(hubNote)
 
 				// A second session finds the device current.
 				expect((yield* Rewrites.follow({ transforms })).applied).toEqual([])

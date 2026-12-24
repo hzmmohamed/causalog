@@ -54,11 +54,9 @@ type Row = { readonly loan: string; readonly book: string }
 const byLoan = (rows: ReadonlyArray<Row>) => [...rows].sort((a, b) => (a.loan < b.loan ? -1 : 1))
 
 describe("#367: backlinks.<key> on SQLite", () => {
-	it.effect.fails("#367: the SQL fold reads backlinks.<key> as the reference fold does", () =>
+	it.effect("#367: the SQL fold reads backlinks.<key> as the reference fold does", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #367: not built yet
 			const Borrowers = library.Query.make("Borrowers", { description: "q", params: {}, sources: () => library.Filter.tag("BookLoaned"), fold: (f) => f.all({ last: f.latest("BookLoaned", "backlinks.member"), members: f.set("BookLoaned", "backlinks.member") }) })
-			// @ts-expect-error #367: not built yet
 			const LoanRows = library.Query.make("LoanRows", { description: "q", params: {}, sources: () => library.Filter.tag("BookLoaned"), fold: (f) => f.list({ loan: "id", book: "backlinks.book" }) })
 
 			const answers = Effect.gen(function* () {
