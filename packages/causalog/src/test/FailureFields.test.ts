@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect } from "effect"
 
 import { failureFields, failureMessage } from "../Failure.js"
-import { ApplyFailed, StepFailed } from "../projector/CatchUp.js"
+import { ApplyFailed, StepFailed } from "../../../projection-postgres/src/CatchUp.js"
 
 /** What `@effect/sql-pg` 4.1 puts under a `SqlError`'s reason: an Error with the server's fields. */
 const serverError = (fields: Record<string, string>) =>
