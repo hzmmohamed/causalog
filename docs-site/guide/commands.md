@@ -137,6 +137,11 @@ carries the ids it appended, by the names the handler gave them (`loan`), or by 
 
 The refusal is a typed failure: `BookAlreadyLoaned`, with the requirement's message. Nothing was appended.
 
+`Commands.run` takes the command's decoded input: each id typed by its tag, as a result's `ids` hold it, so a
+member's id where a book's is expected does not compile. It still checks the input when it runs, as a server does
+with a client's: an input that does not decode (an id that names no event of its tag, a missing field) fails with
+`InputInvalid`, whose `path` is the field and whose message names the command and what the field should be.
+
 Every command runs as an **actor**: who is acting and how they proved it. `Commands.run` requires one, so a
 program that forgets it does not compile; there is no implicit anonymous. A server's request context builds it per
 request; a job runs as `Actor.asSystem("name")`; a test provides `Actor.test()`, as above. The application's own

@@ -41,6 +41,11 @@ export const follow = (member: string, render: (loans: unknown) => void): EventS
 From a terminal or a script, the [`causalog` command](./cli) does the same: `causalog run LoanBook --input …`,
 `causalog watch LoansOfMember --params …`.
 
+A client sends the input encoded (JSON), and the server decodes it: one that does not decode answers
+`InputInvalid` (HTTP 400), the same error `Commands.run` fails with in process. A defect, or a statement the store
+rejected, answers 500 with no detail, its cause logged on the server. For development,
+`Api.make(model, { expose, debug: true })` keeps that detail in the answer; leave it off in production.
+
 ## Agents: confirmation and a catalogue
 
 An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpTools`, `Ai.toMcp`). Two options shape them:
@@ -59,7 +64,7 @@ An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpToo
 - `mode: "catalogue"`: two tools whatever the `Api`'s size, `find_operations` (each operation's name,
   description and input schema) and `run_operation` (by name, input as JSON text), so the tool list and a
   model's prompt cache don't change as the model grows. `confirm` applies to it too, and a failure is the same
-  tagged result as a per-operation tool's (`RequirementFailed`, `InvalidInput`, …), plus `UnknownOperation` for a
+  tagged result as a per-operation tool's (`RequirementFailed`, `InputInvalid`, …), plus `UnknownOperation` for a
   name the `Api` does not expose.
 
 A proposal lasts 30 minutes (`Ai.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one

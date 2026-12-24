@@ -176,7 +176,7 @@ export const verify = {
 |---|---|
 | 0 | success |
 | 2 | a refusal: a requirement of the command failed. Standard error has its tag, requirement and message: `refused: BookAlreadyLoaned (BookIsAvailable): This book is on loan.` |
-| 1 | anything else: no URL, the server cannot be reached, an input that does not decode (`InvalidInput: …`), an unknown command, a storage failure; for `inspect --verify`, a counterexample |
+| 1 | anything else: no URL, the server cannot be reached, an input that does not decode (`InputInvalid: …`), an unknown command, a storage failure; for `inspect --verify`, a counterexample |
 
 ## In a program or a test
 
