@@ -9,18 +9,21 @@ import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer } from "effect"
 
+import { ErrorCatalogue } from "../../../causalog/src/ErrorCatalogue.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { Hub } from "../../../causalog/src/SyncPorts.js"
+import { ChainErrorSchema, Hub } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import * as SyncClient from "../device/SyncClient.js"
 import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
 import { SyncServerLive } from "../hub/SyncServer.js"
 import * as SyncHub from "../protocol/SyncHub.js"
-import { handshakeRequest } from "../protocol/SyncProtocol.js"
+import { handshakeRequest, isRetryable } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { TestAuth, testAuthClient } from "./testAuthentication.js"
+
+import type { ErrorCatalogueEntry } from "../../../causalog/src/ErrorCatalogue.js"
 
 /** The fourteen values: the ports, and the errors a device catches. */
 const VALUES = [
@@ -127,5 +130,54 @@ describe("#368: the sync ports' entry", () => {
 			// A store-kit name that stays, so the check is not "the entry is empty".
 			planAppend: internal.includes("planAppend"),
 		}).toEqual({ ports: [], planAppend: true })
+	})
+})
+
+describe("#494: the sync errors' names", () => {
+	it.fails("#494: the sync errors are named by the rule, each once", async () => {
+		const ports = Object.keys(await import("../../../causalog/src/sync-ports.js"))
+		const root = Object.keys(await import("../index.js"))
+		const both = [
+			"ChainRefused",
+			"ChainMalformed",
+			"DependencyRefused",
+			"DependencyPending",
+			"DeprecatedEventSubmitted",
+			"ChainTooLarge",
+			"BatchTooLarge",
+		]
+		const syncOnly = ["FetchFilterMissing", "ReplicatedEventRejected"]
+		const removed = [
+			"ChainValidationError",
+			"PendingDependencyError",
+			"SyncPersistenceError",
+			"AuthorizationError",
+			"PathAgreementFailed",
+			"ChainTooLargeError",
+			"BatchTooLargeError",
+			"ReplicationIntegrityError",
+		]
+		expect.soft(both.filter((name) => !ports.includes(name)), "missing from causalog/sync-ports").toEqual([])
+		expect.soft([...both, ...syncOnly].filter((name) => !root.includes(name)), "missing from @causalog/sync").toEqual([])
+		expect.soft(removed.filter((name) => ports.includes(name)), "still in causalog/sync-ports").toEqual([])
+		expect.soft(removed.filter((name) => root.includes(name)), "still in @causalog/sync").toEqual([])
+
+		const catalogue = ErrorCatalogue as Readonly<Record<string, ErrorCatalogueEntry | undefined>>
+		for (const name of ["ChainMalformed", "ChainRefused"]) {
+			expect.soft(catalogue[name], name).toMatchObject({ kind: "expected", retryable: false, http: 400 })
+		}
+		expect.soft(catalogue["DependencyPending"], "DependencyPending").toMatchObject({ retryable: true })
+		for (const name of ["BatchTooLarge", "ChainTooLarge"]) {
+			expect.soft(catalogue[name], name).toMatchObject({ http: 413 })
+		}
+		expect.soft(removed.filter((name) => catalogue[name] !== undefined), "removed tags in ErrorCatalogue").toEqual([])
+
+		// isRetryable reads the tag: retryable for the store's two transient failures and a dependency in flight.
+		const retryable = ["StorageUnreachable", "StorageBusy", "DependencyPending"]
+		const members = ChainErrorSchema.members.map((member) => (member as unknown as { readonly identifier: string }).identifier)
+		expect(members).toEqual(expect.arrayContaining(retryable))
+		for (const tag of members) {
+			expect(isRetryable({ _tag: tag } as never), tag).toBe(retryable.includes(tag))
+		}
 	})
 })

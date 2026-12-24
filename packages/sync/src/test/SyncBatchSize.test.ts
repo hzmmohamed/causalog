@@ -12,6 +12,7 @@ import {
 	BatchTooLargeError,
 	encodedBatchBytes,
 	encodedChainBytes,
+	isRetryable,
 	splitByBytes,
 } from "../protocol/SyncProtocol.js"
 import type { ChainResult } from "../../../causalog/src/SyncPorts.js"
@@ -19,7 +20,10 @@ import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 import { EventSyncHandlers, SyncMaxBatchBytes } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import * as Admission from "../hub/Admission.js"
+import * as BackupSafe from "../hub/BackupSafe.js"
+import * as Receive from "../hub/Receive.js"
 
 const registry = Registry.define({
 	Identity: {
@@ -192,6 +196,103 @@ describe("submitWithinBytes", () => {
 			expect(verdicts[1]).toMatchObject({ chainId: b.chainId, error: { retryable: true } })
 			// The third batch is not sent after the second was lost.
 			expect(calls).toEqual([1, 1])
+		})
+	)
+})
+
+// ============================================================================
+// #494: the size refusals are named by the rule (SY-2)
+// ============================================================================
+
+/** A hub over RPC whose admission allows `chainEvents` events a chain, under the default byte cap. */
+const budgetedRpcLayer = (chainEvents: number) =>
+	EventSyncHandlers.pipe(
+		Layer.provideMerge(TestAuthClient),
+		Layer.provideMerge(SyncProtocolClient),
+		Layer.provideMerge(
+			Layer.fresh(
+				hubServer({
+					admit: Admission.make(registry, {
+						standing: () => Effect.succeed(Admission.everything),
+						budgets: { chainEvents },
+					}),
+					receive: Receive.everything,
+					backupSafe: BackupSafe.atHead,
+					clockAhead: false,
+				})
+			).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+		),
+		Layer.provideMerge(TestAuth)
+	)
+
+/** One chain of `count` hires. */
+const chainOfHires = (count: number) => {
+	const events = Array.from({ length: count }, (_, i) => {
+		const payload = { name: `hire ${i}` }
+		const occurredAt = DateTime.add(at, { seconds: i })
+		return {
+			id: toWireEventId(hashEvent({ tag: "PersonHired", payload, occurredAt, backlinks: {} })),
+			tag: "PersonHired",
+			payload,
+			backlinks: {},
+			occurredAt: DateTime.formatIso(occurredAt),
+		}
+	})
+	return S.decodeSync(WireChainSchema)({
+		chainId: crypto.randomUUID(),
+		origin: "test-device",
+		createdAt: DateTime.formatIso(at),
+		events,
+	})
+}
+
+describe("#494: size refusals", () => {
+	it.effect.fails("#494: a batch over a budget is BatchTooLarge naming it, and a chain no batch can carry is ChainTooLarge", () =>
+		Effect.gen(function* () {
+			const tags: Array<string> = []
+
+			// Over the byte cap.
+			const chains = [chainNamed("one"), chainNamed("two")]
+			const overBytes = yield* Effect.gen(function* () {
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				return yield* client.SubmitBatch({ chains, origin: "test-device" }).pipe(Effect.flip)
+			}).pipe(Effect.scoped, Effect.provide(Layer.fresh(rpcLayer(cap))))
+			tags.push(overBytes._tag)
+			expect(overBytes).toMatchObject({
+				_tag: "BatchTooLarge",
+				budget: "bytes",
+				limit: cap,
+				count: encodedBatchBytes(chains),
+			})
+
+			// Under the byte cap, over the chain budget of 5.
+			const long = chainOfHires(6)
+			const overEvents = yield* Effect.gen(function* () {
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				return yield* client.SubmitBatch({ chains: [long], origin: "test-device" }).pipe(Effect.flip)
+			}).pipe(Effect.scoped, Effect.provide(budgetedRpcLayer(5)))
+			tags.push(overEvents._tag)
+			expect(overEvents).toMatchObject({ _tag: "BatchTooLarge", budget: "chainEvents", limit: 5, count: 6 })
+
+			// A chain larger than any batch: the device's own verdict.
+			const big = chainNamed("x".repeat(2000))
+			const maxBytes = encodedBatchBytes([chainNamed("one")])
+			const [reply] = yield* submitWithinBytes({
+				chains: [big],
+				maxBytes,
+				send: (sent) =>
+					Effect.succeed(
+						sent.map((chain): ChainResult => ({
+							chainId: chain.chainId,
+							verdicts: chain.events.map((event) => ({ eventId: event.id, verdict: "admitted" })),
+						}))
+					),
+			})
+			tags.push(reply!.error?._tag ?? "none")
+			expect(reply!.error).toMatchObject({ _tag: "ChainTooLarge", chainId: big.chainId, bytes: encodedChainBytes(big), maxBytes })
+			expect(isRetryable(reply!.error!)).toBe(false)
+
+			expect(tags.filter((tag) => tag.endsWith("Error"))).toEqual([])
 		})
 	)
 })

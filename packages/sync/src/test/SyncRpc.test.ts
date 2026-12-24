@@ -19,7 +19,9 @@ import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
-import { QuarantineStore } from "../../../causalog/src/SyncPorts.js"
+import { QuarantineStore, SyncInbox } from "../../../causalog/src/SyncPorts.js"
+import * as SyncHub from "../protocol/SyncHub.js"
+import { isRetryable, SubmitBatchResponseSchema } from "../protocol/SyncProtocol.js"
 import { StorageBusy, StorageRejected, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 
 // ============================================================================
@@ -543,5 +545,100 @@ describe("EventSyncRpcs — authentication through the Authentication port", () 
 			)
 			expect(error._tag).toBe("SyncAuthDenied")
 		})
+	)
+})
+
+// ============================================================================
+// #494: what the hub answers is named by the rule (SY-2)
+// ============================================================================
+
+/**
+ * A hub over RPC whose `SyncInbox.insertReplicatedEvents` fails with `failure`,
+ * and a device client speaking this code's version.
+ */
+const makeFailingInboxRpcLayer = (failure: unknown) => {
+	const failingInbox = Layer.effect(
+		SyncInbox,
+		Effect.map(SyncInbox, (inbox) => ({
+			...inbox,
+			insertReplicatedEvents: (() => Effect.fail(failure as never)) as never,
+		}))
+	)
+	return EventSyncHandlers.pipe(
+		Layer.provideMerge(
+			Layer.fresh(SyncServerLive).pipe(
+				Layer.provide(failingInbox),
+				Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+			)
+		),
+		Layer.provideMerge(TestAuth),
+		Layer.provideMerge(TestAuthClient),
+		Layer.provideMerge(SyncProtocolClient)
+	)
+}
+
+describe("#494: the hub's answers", () => {
+	it.effect.fails("#494: a chain the hub's store could not take is answered by the store's own tag, without its text", () =>
+		Effect.gen(function* () {
+			/** One SubmitBatch of a one-event chain to a hub whose insert fails with `failure`: the result and the response's JSON. */
+			const submitThrough = (failure: unknown) =>
+				Effect.gen(function* () {
+					const client = yield* RpcTest.makeClient(EventSyncRpcs)
+					const chain = memberChain("Store Failure", yield* DateTime.now)
+					const response = yield* client.SubmitBatch({ chains: [chain], origin: "test-device" })
+					expect(response.results).toHaveLength(1)
+					return {
+						result: response.results[0]!,
+						json: JSON.stringify(S.encodeSync(SubmitBatchResponseSchema)(response)),
+					}
+				}).pipe(Effect.scoped, Effect.provide(makeFailingInboxRpcLayer(failure)))
+
+			const unreachable = yield* submitThrough(new StorageUnreachable({ message: "connect ECONNREFUSED 10.0.0.5:5432" }))
+			expect(unreachable.result.error?._tag).toBe("StorageUnreachable")
+			expect(isRetryable(unreachable.result.error!)).toBe(true)
+			expect(unreachable.result.verdicts).toEqual([])
+			expect(unreachable.json).not.toContain("ECONNREFUSED")
+			expect(unreachable.json).not.toContain("10.0.0.5")
+
+			const busy = yield* submitThrough(new StorageBusy({ message: "deadlock detected", code: "40P01" }))
+			expect(busy.result.error?._tag).toBe("StorageBusy")
+			expect(isRetryable(busy.result.error!)).toBe(true)
+			expect(busy.json).not.toContain("deadlock")
+			expect(busy.json).not.toContain("40P01")
+
+			const rejected = yield* submitThrough(new StorageRejected({ message: 'relation "events" does not exist' }))
+			expect(rejected.result.error?._tag).toBe("StorageRejected")
+			expect(isRetryable(rejected.result.error!)).toBe(false)
+			expect(rejected.result.verdicts.length).toBeGreaterThan(0)
+			expect(rejected.result.verdicts.every((v) => v.verdict === "refused")).toBe(true)
+			expect(rejected.json).not.toContain("relation")
+
+			expect([unreachable, busy, rejected].map(({ result }) => result.error?._tag)).not.toContain("SyncPersistenceError")
+		})
+	)
+
+	it.effect.fails("#494: a pull with no filter is refused as FetchFilterMissing, not as a failed store", () =>
+		Effect.gen(function* () {
+			const client = yield* RpcTest.makeClient(EventSyncRpcs)
+			const exit = yield* Effect.exit(client.FetchByFilter({ filters: [], limit: 10 }))
+			expect(Exit.isFailure(exit)).toBe(true)
+			if (Exit.isFailure(exit)) {
+				expect(Cause.hasDies(exit.cause)).toBe(false)
+				expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "FetchFilterMissing" })
+			}
+
+			// The device's hub over the same client.
+			const hub = SyncHub.rpc(client, { origin: "test-device" })
+			const viaHub = yield* hub.fetchByFilter([], 10).pipe(Effect.flip)
+			expect(viaHub._tag).toBe("FetchFilterMissing")
+			expect(viaHub._tag).not.toBe("HubUnreachable")
+
+			// With a filter, a cursor that is not a position is refused as before.
+			const filters = [{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }]
+			const badCursor = yield* client.FetchByFilter({ filters, limit: 10, cursor: "2" }).pipe(Effect.flip)
+			expect(badCursor._tag).toBe("PositionFromAnotherInstance")
+			const badCursorViaHub = yield* hub.fetchByFilter(filters, 10, "2").pipe(Effect.flip)
+			expect(badCursorViaHub._tag).toBe("PositionFromAnotherInstance")
+		}).pipe(Effect.scoped, Effect.provide(Layer.fresh(makeRpcTestLayer())))
 	)
 })
