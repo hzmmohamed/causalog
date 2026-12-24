@@ -3,7 +3,7 @@
 **Status:** decided (DR-83, the owner's answer to #360 on #487, 2026-12-23). The reasoning, the census of every
 tag and the options weighed are in [`../factory/batches/2026-12-23-api-decisions.md`](../factory/batches/2026-12-23-api-decisions.md)
 §2; this page is the rule and the names that follow from it. G3 applies it in parts: #366 (G3a) the storage
-failures and protocol 10; the later parts the other renames. Protocol 10's tags are fixed when the last part merges.
+failures and protocol 10; #494 (G3b) sync's errors; the later parts the other renames. Protocol 10's tags are fixed when the last part merges.
 
 ## The rule
 
@@ -40,6 +40,30 @@ the store's detail; a `StorageRejected` is logged where it happened and sent as 
 statement's text leaves the server. `MissingParentError` (unreachable since protocol 8) and
 `ReplicationStorageError` are deleted; the storage tags pass through replication as they are.
 
+## Sync's errors (G3b, #494)
+
+The sync package's tags, by the rule, on protocol 10's wire without another version (P-1). The core's tags they
+reuse keep their names until G3c renames them (`ContentAddressMismatch`, `MissingCausalParent`), and
+`EventNotFoundInRemoteError` and `BacklinkTagMismatchError` merge into the core's tags there (B-1).
+
+| Was | Is | Retryable |
+|---|---|---|
+| `ChainValidationError` | `ChainRefused { chainId, eventId, reason }` (a check's refusal with no error of its own); `PayloadNotCanonical`, `ContentAddressMismatch` (the hub's own checks); `ChainMalformed { chainId, reason }`, `reason` one of `backlinkBeforeDefinition`, `dependencyCycle`, `duplicateId` | no |
+| `PendingDependencyError` | `DependencyRefused { chainId, dependsOnChainId }`; `DependencyPending { chainId, dependsOnChainId, retryAfterMs? }` | no; yes |
+| `AuthorizationError` | `Unauthenticated` (no caller under a judging hub); `DeprecatedEventSubmitted { chainId, eventId, tag }` | no |
+| `SyncPersistenceError` | the store's own tag: `StorageUnreachable`, `StorageBusy` (retry) or `StorageRejected` (final, B-2), each with the hub's message and none of the store's; `BacklinkMissing`, `PayloadNotCanonical`, `ContentAddressMismatch`, `MissingCausalParent` (final); the device's "not sent" is `HubUnreachable` | as the tag says |
+| `PathAgreementFailed` | `PathAgreementViolated { violations, chainId?, eventId? }`, now a schema class that travels | no |
+| `BatchTooLargeError`, `ChainTooLargeError` | `BatchTooLarge { bytes, chains, budget, limit, count }`, `ChainTooLarge { chainId, bytes, maxBytes }` | yes; no |
+| `ReplicationIntegrityError` | `ReplicatedEventRejected { streamKey, eventId, reason }`, `reason` the store's tag | no |
+| the hub's "requires at least one filter" | `FetchFilterMissing` | no |
+
+`isRetryable` reads the tag alone: `StorageUnreachable`, `StorageBusy`, `DependencyPending` and the device's
+`HubUnreachable` are sent again, every other chain error is final. `replicateFromRemote` passes the hub's answer
+on as it came (B-3): an event the hub does not hold is the hub's not-found tag, its storage failure keeps its tag,
+and a hub out of reach is `HubUnreachable`; the replicator answers a fetch that drops as `ReplicationUnavailable
+{ phase: "fetch" }`. AU-4: `Unauthenticated` and `AuthenticationUnavailable` are the root's alone (no longer in
+the `Authentication` namespace), and `Authentication.Subject` is `Authentication.SignedIn`.
+
 ## The other names (the later parts of G3)
 
 | Today | Becomes |
@@ -51,18 +75,11 @@ statement's text leaves the server. `MissingParentError` (unreachable since prot
 | `BacklinkMigrationError` | `BacklinkMigrationThrew`, `BacklinkMigrationAnswerRejected { reason }`, `StoredPayloadUndecodable`, `BacklinkMissing`, `StoredTagUndeclared`, or a storage failure |
 | `ChainExecutionError` | `DraftPayloadInvalid`, `PayloadNotCanonical`, `ChainRefUnresolved { ref, reason }` |
 | `JsonLogicError` | `JsonLogicOperatorUnsupported`, `JsonLogicRuleMalformed`, `JsonLogicFieldUndeclared` (internal ones a defect) |
-| `AuthorizationError` | `Unauthenticated`, `DeprecatedEventSubmitted` |
 | `BacklinkTagMismatchError` | `BacklinkTagInvalid` |
-| `BatchTooLargeError`, `ChainTooLargeError` | `BatchTooLarge { budget }`, `ChainTooLarge` |
-| `ChainValidationError` | `ChainRefused`, `PayloadNotCanonical`, `ContentAddressMismatched`, `ChainMalformed { reason }` |
-| `PendingDependencyError` | `DependencyRefused` (final), `DependencyPending` (retry) |
-| `SyncPersistenceError` | dissolved into what it wraps: the storage failures, `CausalParentMissing`, `BacklinkMissing`, `PayloadNotCanonical`, `ContentAddressMismatched`, `HubUnreachable` |
-| `ReplicationIntegrityError` | `ReplicatedEventRejected { streamKey, eventId, reason }` |
 | `InvalidInput`, `MissingCausalParent`, `InvalidBacklinkTag`, `UnknownOperation`, `UnpinnedFilter` | `InputInvalid`, `CausalParentMissing`, `BacklinkTagInvalid`, `OperationUnknown`, `FilterUnpinned` (rule 1) |
 | `ContentAddressMismatch`, `StoreRegistryMismatch`, `ActorBacklinkMismatch`, `AuthorMismatch`, `RewriteEventMismatch` | `ContentAddressMismatched`, `StoreRegistryMismatched`, `ActorBacklinkMismatched`, `AuthorMismatched`, `RewriteEventsMismatched` (rule 2) |
 | `DifferentialMismatch`, `StoreLawViolation`, `MergeContradiction`, `OrderDependence`, `RewriteQueryDiffers` | `StoreDifferedFromMemory`, `StoreLawViolated`, `UnderMergeContradicted`, `FoldOrderDependent`, `RewriteAnswerChanged` |
 | `ConflictRetryExhausted` | `AppendConflicted { attempts }` |
 | `GateFailed`, `VerifyFailed`, `StoryFailed` | `DeployRefused { findings }`, `ModelUnverified { report }`, `StoryDeviated` |
 | `RequirementFailed` | the refusal's own name (CM-1), or `CommandRefused` if a wrapper survives |
-| `PathAgreementFailed` | merged into `PathAgreementViolated` |
-| the hub's "no filter" and "no event" reads | `FetchFilterMissing`, `EventNotFound` (G3a answers them as `StorageRejected` until then) |
+| the hub's "no event" read | `EventNotFound` (G3a answers it as `StorageRejected` until then) |
