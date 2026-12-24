@@ -7,8 +7,8 @@
  *   effect-qb table as a `QbTable` declaration item, and `Declaration.declare`
  *   reads its model through this, inside the declaration's effect.
  * - {@link statements} returns the effect-qb statement renderers
- *   (`QbStatements.ts`) once that module has loaded; it registers itself on
- *   load, and `QbTable.ts` imports it. A model read from an effect-qb table
+ *   (`QbStatements.ts`) once `QbTable.ts` has loaded: it registers them
+ *   when it loads. A model read from an effect-qb table
  *   therefore always finds them. Until then, the upsert and the delete keep the
  *   string renderer, which writes statements with the same meaning.
  *
@@ -32,12 +32,12 @@ export interface Statements {
 
 let registered: Statements | undefined
 
-/** Called by `QbStatements.ts` when it loads. */
+/** Called by `QbTable.ts` when it loads. */
 export const register = (renderers: Statements): void => {
 	registered = renderers
 }
 
-/** The effect-qb statement renderers, if `QbStatements.ts` has loaded. */
+/** The effect-qb statement renderers, once `QbTable.ts` has loaded. */
 export const statements = (): Statements | undefined => registered
 
 /** effect-qb's table type id: a registered symbol, so reading it loads nothing. */

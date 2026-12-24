@@ -42,8 +42,16 @@ import * as Declaration from "../Declaration.js"
 import type { ColumnModel, DeclarationItem, IndexModel, TableOptions } from "../Declaration.js"
 import type { Diagnostic } from "../Lint.js"
 import * as Tombstone from "../Tombstone.js"
-// A model read here is rendered by the effect-qb statements: load them with it (`QbLoaded.ts`).
-import "./QbStatements.js"
+import * as QbLoaded from "./QbLoaded.js"
+import * as QbStatements from "./QbStatements.js"
+
+// A model read here is rendered by the effect-qb statements: the root's upsert and delete find them through
+// `QbLoaded.ts`, which imports no effect-qb.
+QbLoaded.register({
+	supports: QbStatements.supports,
+	tombstonedUpsert: QbStatements.tombstonedUpsert,
+	tombstonedDelete: QbStatements.tombstonedDelete,
+})
 
 // ============================================================================
 // Columns
