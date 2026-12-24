@@ -50,7 +50,7 @@
 import { Clock, Data, Effect, Result, Stream } from "effect"
 import { EventStore } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Sequenced } from "causalog/store"
-import { sequenceOf } from "causalog/internal"
+import { encodeInput, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 
 import * as Explore from "./laws/Explore.js"
@@ -124,7 +124,7 @@ export type Given =
 // What a command types
 // ============================================================================
 
-/** `T` with a {@link Ref} allowed wherever it holds a string (an id, encoded). */
+/** `T` with a {@link Ref} allowed wherever it holds a string (an id). */
 export type WithRefs<T> = T extends string
 	? T | Ref
 	: T extends ReadonlyArray<infer U>
@@ -133,8 +133,8 @@ export type WithRefs<T> = T extends string
 			? { readonly [K in keyof T]: WithRefs<T[K]> }
 			: T
 
-/** A story's input for `command`: its encoded input, with a ref wherever it takes a string (an id, encoded). */
-export type InputOf<C extends AnyCommandDefinition> = WithRefs<Schema.Codec.Encoded<C["inputSchema"]>>
+/** A story's input for `command`: its decoded input, as `Commands.run` takes it, with a ref wherever it takes a string (an id). */
+export type InputOf<C extends AnyCommandDefinition> = WithRefs<Schema.Schema.Type<C["inputSchema"]>>
 
 /** The tags `command` may append (its `emits`). */
 export type EmitsOf<C extends AnyCommandDefinition> = C["emits"][number]
@@ -493,7 +493,9 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 			const key = `${when.command} ${JSON.stringify(input)}`
 			const time = steps.filter((step, j) => keys[j] === key && step.outcome._tag === "Accepted").length
 			const before = yield* storedEvents(registry)
-			const { outcome } = yield* Explore.runDecision({ model: { command }, input, snapshot }, time)
+			// The input is decoded, as `Commands.run` takes it; the command's run takes it encoded.
+			const encoded = (yield* Effect.orDie(encodeInput(command, input))) as Readonly<Record<string, unknown>>
+			const { outcome } = yield* Explore.runDecision({ model: { command }, input: encoded, snapshot }, time)
 			positions.push(yield* position)
 
 			// The picks the report prints (`#n`): an id field's index among its tag's events at the snapshot.
@@ -520,7 +522,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 				if (reason !== undefined) {
 					const cause =
 						outcome._tag === "Accepted" && outcome.events.length === 0 && when.stale === 0
-							? yield* heldByGiven(command, input, time, givenIds, owners)
+							? yield* heldByGiven(command, encoded, time, givenIds, owners)
 							: ""
 					problem = { step: i, reason: `${Explore.formatStep(steps[i]!)}: ${reason}${cause}` }
 				}
@@ -554,9 +556,11 @@ const runGiven = (
 		if (command === undefined) return yield* fail("no such command in the model")
 		const resolved = resolve(given.input, refs)
 		if ("unknown" in resolved) return yield* fail(`no event named "${resolved.unknown}"`)
+		const encoded = yield* Effect.result(encodeInput(command, resolved.value))
+		if (Result.isFailure(encoded)) return yield* fail(encoded.failure.message)
 		const result = yield* Effect.orDie(
 			atTimeZero(
-				command.execute(resolved.value) as Effect.Effect<
+				command.execute(encoded.success) as Effect.Effect<
 					Result.Result<{ readonly ids: Readonly<Record<string, string>>; readonly all: ReadonlyArray<string> }, { readonly _tag: string }>,
 					unknown,
 					EventStore

@@ -101,8 +101,9 @@ describe("Commands.run (AE08)", () => {
 	it.effect("fails with an input that does not decode", () =>
 		Effect.gen(function* () {
 			const { mary } = yield* seed
+			// @ts-expect-error a member's id is not a book's: the decoded input types each id by its tag (CM-3)
 			const refused = yield* Effect.flip(Commands.run(LoanBook, { book: mary, member: mary }))
-			expect(refused._tag).toBe("SchemaError")
+			expect(refused._tag).toBe("InputInvalid")
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })
@@ -248,7 +249,8 @@ describe("Commands.plan", () => {
 			yield* Commands.run(LoanBook, { book, member: mary })
 			const refused = yield* Effect.flip(Commands.plan(LoanBook, { book, member: mary }))
 			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookOnLoan" })
-			expect((yield* Effect.flip(Commands.plan(LoanBook, { book: mary, member: mary })))._tag).toBe("SchemaError")
+			// @ts-expect-error a member's id is not a book's (CM-3)
+			expect((yield* Effect.flip(Commands.plan(LoanBook, { book: mary, member: mary })))._tag).toBe("InputInvalid")
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

@@ -7,7 +7,7 @@
  *     registry.get(loan)                       // AsyncResult of its success
  *
  * Writing the input runs the command: with `source: "local"` by
- * `Commands.run` in the runtime (which provides the store, the `Actor` and
+ * `Commands.run` in the runtime, which takes the command's decoded input (which provides the store, the `Actor` and
  * the services the command's `handle` reads); with a client by its
  * procedure of the command's name. The atom's value is an `AsyncResult` of
  * the command's success, whose `position` is the commit token. On success,
@@ -58,7 +58,7 @@ export function make<D extends AnyCommandDefinition, ER = never>(
 	command: D,
 	options: LocalOptions<D, ER>
 ): Atom.AtomResultFn<
-	S.Codec.Encoded<D["inputSchema"]>,
+	S.Schema.Type<D["inputSchema"]>,
 	Commands.SuccessOf<D>,
 	CommandDomainError | CommandInfrastructureError | ER
 >
