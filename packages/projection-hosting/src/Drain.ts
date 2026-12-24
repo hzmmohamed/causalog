@@ -1,38 +1,4 @@
-/**
- * The drain: "run until caught up, then exit". Every unit is stepped
- * (`CatchUp.ts`) up to the store's head at wake time, within a budget (the
- * host's timeout minus a margin), at most `concurrency` units at a time. The steps hold only
- * transaction locks, so a drain needs no lease session: it works behind a
- * transaction-mode pooler, beside a long-running runner (whose leases make
- * its steps `Busy`) and beside read-time steps and other drains (the lock
- * excludes them; `GREATEST` keeps every row monotonic).
- *
- * A unit with a settle (`CatchUpUnit.settle`: the work its steps deferred,
- * such as a composed projector's whole-network recomputes) is settled once
- * after its steps, when it ended at the head (`CaughtUp`, or `AtHead`, which
- * also settles what an earlier run left due). So between a run's steps and
- * its settle, and until the next run when the budget ran out first, reads see
- * that unit's deferred figures as they were: stale by at most one run.
- *
- * Callers: the NEAR drain woken by SQS, the ANALYTIC drain on a schedule, the
- * backfill (`owner`, after the setups). Units step on the provided
- * `SqlClient`: the one projections target today (placement §7).
- *
- * Logs (production keeps WARN and above): a failed step or settle is one
- * ERROR line, `projector step failed` / `projector settle failed`, with the
- * unit (`projector`, `schema`, `head`), where it was (`checkpoint`, and the
- * run of events it was applying: `events_first`..`events_last`,
- * `event_tags`) and why (`failureFields`: the server's message and SQLSTATE
- * under a `SqlError`). The run's summary and its per-unit concerns
- * (`concernsOf`) are the caller's, which reads where each unit was left.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
- */
-import { Budget } from "../../causalog/src/Budget.js"
-import { Sequenced } from "../../causalog/src/StoreCapabilities.js"
+
 import * as SqlClient from "effect/sql/SqlClient"
 import {
 	Cause,
@@ -48,13 +14,9 @@ import {
 	SchemaTransformation,
 } from "effect"
 import * as Arr from "effect/Array"
-
-import { EventStoreReader } from "../../causalog/src/EventStore.js"
-import { failureFields, failureMessage } from "../../causalog/src/Failure.js"
-import * as CatchUp from "../../projection-postgres/src/CatchUp.js"
-import type { CatchUpUnit, StepOutcome } from "../../projection-postgres/src/CatchUp.js"
-import { readCheckpointState } from "../../projection-postgres/src/Checkpoint.js"
-import type { CheckpointState } from "../../projection-postgres/src/Checkpoint.js"
+import { Budget, EventStoreReader, Sequenced } from "causalog/store"
+import { CatchUp, Checkpoint } from "@causalog/projection-postgres"
+import { failureFields, failureMessage } from "causalog/internal"
 
 /**
  * How one unit ended a drain. `applied`: events whose handler ran;
@@ -152,7 +114,7 @@ export const Report: S.Codec<DrainReport, ReportJson> = S.Struct({
 })
 
 export interface DrainOptions {
-	readonly units: ReadonlyArray<CatchUpUnit<string>>
+	readonly units: ReadonlyArray<CatchUp.CatchUpUnit<string>>
 	/** Step up to here; by default the store's head when the run starts. */
 	readonly to?: number
 	/**
@@ -200,13 +162,13 @@ const metrics = {
 }
 
 /** The unit's row as the run finds it (None: no row yet, or unreadable: step it). */
-const startOf = (unit: CatchUpUnit<string>) =>
-	readCheckpointState(unit.schema, unit.id).pipe(
-		Effect.orElseSucceed(() => Option.none<CheckpointState>())
+const startOf = (unit: CatchUp.CatchUpUnit<string>) =>
+	Checkpoint.readCheckpointState(unit.schema, unit.id).pipe(
+		Effect.orElseSucceed(() => Option.none<Checkpoint.CheckpointState>())
 	)
 
 /** The row's checkpoint when it is at or past `head` and not paused: no step needed. */
-const atHead = (start: Option.Option<CheckpointState>, head: number) =>
+const atHead = (start: Option.Option<Checkpoint.CheckpointState>, head: number) =>
 	Option.map(
 		Option.filter(start, (state) => !state.paused && state.checkpoint >= head),
 		(state) => state.checkpoint
@@ -240,7 +202,7 @@ class Stopped extends Data.TaggedError("Stopped")<{
 }> {}
 
 const drainUnit = (
-	unit: CatchUpUnit<string>,
+	unit: CatchUp.CatchUpUnit<string>,
 	head: number,
 	before: Option.Option<number>,
 	maxEvents: number,
@@ -287,7 +249,7 @@ const drainUnit = (
 								loop(steps, applied, skipped, Math.max(1, Math.floor(size / 4)))
 							)
 						: Effect.succeed(UnitDrain.OutOfTime({ steps, applied, skipped })),
-				onSome: (o: StepOutcome) =>
+				onSome: (o: CatchUp.StepOutcome) =>
 					CatchUp.StepOutcome.$match(o, {
 						// A row at the head, or a head below `to` (the store's own clamp).
 						UpToDate: ({ checkpoint }) =>
@@ -533,7 +495,7 @@ export const runAll = (
  * is reported `CaughtUp`.
  */
 const settleUnit = (
-	unit: CatchUpUnit<string>,
+	unit: CatchUp.CatchUpUnit<string>,
 	outcome: UnitDrain,
 	owner: boolean,
 	deadlineAt: number

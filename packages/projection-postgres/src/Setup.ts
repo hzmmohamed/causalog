@@ -16,20 +16,18 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { Clock, Data, Duration, Effect, Option } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
-
-import { hashDdl } from "../../causalog/src/internal/DdlHash.js"
 import * as Catalog from "./Catalog.js"
 import { checkpointTableDdl } from "./Checkpoint.js"
 import { transactionLock } from "./ProjectionLocks.js"
 import type { ProjectorDeclaration } from "./Declaration.js"
 import * as Diff from "./Diff.js"
 import type { DdlPlan, DeclarationDriftError, Step } from "./Diff.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
 import { appliedLogName } from "./statements/Delta.js"
-import type { FreshnessRecord } from "../../projection/src/Freshness.js"
-import type { DdlParseError } from "../../projection/src/Ast.js"
 import type * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
+import type { Freshness } from "@causalog/projection"
+import { SqlText, type Ast } from "@causalog/projection/internal"
+import { hashDdl } from "causalog/internal"
 
 /**
  * The gate's version string, the first part of every setup hash. Bump it to
@@ -225,7 +223,7 @@ const restamp = (schema: string, projectorId: string, hashes: SetupHashes, recor
  */
 const setSearchPath = (schema: string, options: { readonly asWritten?: boolean } = {}) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql`SET LOCAL search_path TO ${sql.literal(options.asWritten === true ? schema : quoteIdent(schema))}, public`.pipe(
+		sql`SET LOCAL search_path TO ${sql.literal(options.asWritten === true ? schema : SqlText.quoteIdent(schema))}, public`.pipe(
 			Effect.asVoid
 		)
 	)
@@ -382,7 +380,7 @@ export interface SetupSpec {
 	 */
 	readonly smartTags?: SmartTags.Layer | undefined
 	/** The declared latency requirement: a change is a recorded setup change, not a replay. */
-	readonly freshness?: FreshnessRecord
+	readonly freshness?: Freshness.FreshnessRecord
 }
 
 export interface SetupOutcome {
@@ -479,7 +477,7 @@ export const planFor = (
 	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
@@ -508,7 +506,7 @@ export const dryRun = (
 	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -526,7 +524,7 @@ const isEmpty = (schema: string, table: string) =>
 		sql
 			.unsafe<{
 				empty: boolean
-			}>(`SELECT NOT EXISTS (SELECT 1 FROM ${quoteIdent(schema)}.${quoteIdent(table)}) AS empty`)
+			}>(`SELECT NOT EXISTS (SELECT 1 FROM ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(table)}) AS empty`)
 			.withoutTransform.pipe(Effect.map((rows) => rows[0]?.empty === true))
 	)
 
@@ -551,7 +549,7 @@ const runConcurrent = (schema: string, s: Step) =>
 					`Index ${schema}.${index.name} is invalid after its build (a failed earlier build?); rebuilding it`
 				)
 				yield* run(
-					`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(schema)}.${quoteIdent(index.name)}`
+					`DROP INDEX CONCURRENTLY IF EXISTS ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(index.name)}`
 				)
 				yield* run(build)
 				if (!(yield* indexValid(schema, index.name))) {
@@ -567,7 +565,7 @@ export const runSetup = (
 	spec: SetupSpec
 ): Effect.Effect<
 	SetupOutcome,
-	DeclarationDriftError | DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
@@ -628,7 +626,7 @@ export const runSetup = (
 						]
 						if (tables.length > 0) {
 							yield* run(
-								`TRUNCATE ${Arr.map(tables, (t) => `${quoteIdent(spec.schema)}.${quoteIdent(t)}`).join(", ")}`
+								`TRUNCATE ${Arr.map(tables, (t) => `${SqlText.quoteIdent(spec.schema)}.${SqlText.quoteIdent(t)}`).join(", ")}`
 							)
 						}
 						yield* sql`
@@ -779,7 +777,7 @@ export const runBuilderSetup = <E, R>(
 						const tables = Option.match(replayOf, { onNone: () => [], onSome: (r) => r.tables })
 						if (tables.length > 0) {
 							yield* sql.unsafe(
-								`TRUNCATE ${tables.map((t) => `${quoteIdent(schema)}.${quoteIdent(t)}`).join(", ")}`
+								`TRUNCATE ${tables.map((t) => `${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(t)}`).join(", ")}`
 							)
 						}
 						yield* sql`
@@ -818,7 +816,7 @@ export const install = (
 	smartTags?: SmartTags.Layer
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | DdlParseError | SqlError.SqlError,
+	DeclarationDriftError | Ast.DdlParseError | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {

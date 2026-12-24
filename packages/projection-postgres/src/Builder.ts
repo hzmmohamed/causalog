@@ -9,12 +9,6 @@ import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
 import { Effect } from "effect"
 import * as Arr from "effect/Array"
-
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
-import type { EventStoreReader } from "../../causalog/src/EventStore.js"
-import type { StoredEvent } from "../../causalog/src/Event.js"
-import type { DdlText } from "../../projection/src/Ddl.js"
-import type { Freshness } from "../../projection/src/Freshness.js"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { Intent } from "./SqlIntent.js"
@@ -28,6 +22,9 @@ import type { RowsShape, Untyped } from "./Rows.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, Handler, HandlerContext, HandlerSpec } from "./Runtime.js"
 import type { Escape, Migration } from "./Setup.js"
+import type { Ddl, Freshness } from "@causalog/projection"
+import type { EventStoreReader, SealedEventRegistry } from "causalog/store"
+import type { StoredEvent } from "causalog"
 
 type TagOf<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
 
@@ -55,7 +52,7 @@ interface Config<Id extends string = string> {
 		event: AnyEvent
 	) => Effect.Effect<Record<string, unknown>, unknown, EventStoreReader>
 	readonly batchSize?: number
-	readonly freshness?: Freshness
+	readonly freshness?: Freshness.Freshness
 }
 
 export class ProjectorBuilder<
@@ -185,7 +182,7 @@ export class ProjectorBuilder<
 	 */
 	table(
 		name: keyof R & string,
-		ddl: DdlText,
+		ddl: Ddl.DdlText,
 		options?: TableOptions
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
 	table<T extends QbTable.AnyTable>(
@@ -194,7 +191,7 @@ export class ProjectorBuilder<
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id>
 	table(
 		nameOrTable: string | QbTable.AnyTable,
-		ddlOrOptions?: DdlText | (TableOptions & Pick<QbTable.Options, "indexes">),
+		ddlOrOptions?: Ddl.DdlText | (TableOptions & Pick<QbTable.Options, "indexes">),
 		maybeOptions?: TableOptions
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		if (typeof nameOrTable === "string") {
@@ -202,7 +199,7 @@ export class ProjectorBuilder<
 			return this.with({
 				items: [
 					...this.config.items,
-					Declaration.table(nameOrTable, ddlOrOptions as DdlText, split.options),
+					Declaration.table(nameOrTable, ddlOrOptions as Ddl.DdlText, split.options),
 				],
 				smartTags: { ...this.config.smartTags, [nameOrTable]: split.tags },
 			})
@@ -223,19 +220,19 @@ export class ProjectorBuilder<
 	/** A table other projections' shards read; in phase 0, the same as `.table`. */
 	reference(
 		name: keyof R & string,
-		ddl: DdlText,
+		ddl: Ddl.DdlText,
 		options: TableOptions = {}
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		return this.table(name, ddl, options)
 	}
 
-	index(ddl: DdlText): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
+	index(ddl: Ddl.DdlText): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		return this.with({ items: [...this.config.items, Declaration.index(ddl)] })
 	}
 
 	view(
 		name: string,
-		ddl: DdlText,
+		ddl: Ddl.DdlText,
 		options: ViewOptions = {}
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		const split = SmartTags.splitView(options)
@@ -270,7 +267,7 @@ export class ProjectorBuilder<
 	/** SQL run inside the setup when upgrading from version `from` (with a `.version` bump). */
 	migration(
 		from: number,
-		sql: DdlText
+		sql: Ddl.DdlText
 	): ProjectorBuilder<Reg, Tags, R, HasId, HasName, HasFreshness, Id> {
 		return this.with({ migrations: [...this.config.migrations, { from, sql }] })
 	}
@@ -293,7 +290,7 @@ export class ProjectorBuilder<
 	 * `.NEAR`, `.ANALYTIC` or `Freshness.of(duration)`. Required: `build()` does
 	 * not compile without it.
 	 */
-	freshness(freshness: Freshness): ProjectorBuilder<Reg, Tags, R, HasId, HasName, true, Id> {
+	freshness(freshness: Freshness.Freshness): ProjectorBuilder<Reg, Tags, R, HasId, HasName, true, Id> {
 		return this.with<Tags, R, HasId, HasName, true>({ freshness })
 	}
 

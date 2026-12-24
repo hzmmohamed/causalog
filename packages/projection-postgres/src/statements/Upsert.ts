@@ -14,10 +14,8 @@ import * as Order from "effect/Order"
 
 import { source } from "../Carriers.js"
 import type { Carrier, SourceColumn } from "../Carriers.js"
-import type { CombinedUpsert, TableIntents } from "../../../projection/src/Combine.js"
 import type { ColumnModel, TableModel } from "../Declaration.js"
 import * as QbStatements from "../qb/QbStatements.js"
-import { quoteIdent } from "../../../projection/src/SqlText.js"
 import * as Tombstone from "../Tombstone.js"
 import {
 	beatsSql,
@@ -35,13 +33,15 @@ import {
 	tupleEq,
 } from "./Statement.js"
 import type { EmitError, Rendered } from "./Statement.js"
+import type { Combine } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 interface Signature {
 	readonly insert: Option.Option<ReadonlyArray<string>>
 	readonly groups: ReadonlyArray<readonly [string, ReadonlyArray<string>]>
 }
 
-const signatureOf = (u: CombinedUpsert): Signature => ({
+const signatureOf = (u: Combine.CombinedUpsert): Signature => ({
 	insert: Option.map(u.insert, (i) => Arr.sort(Object.keys(i.values), Order.String)),
 	groups: Arr.map(
 		Arr.sort(
@@ -86,7 +86,7 @@ const renderUpsertGroup = (
 	model: TableModel,
 	pk: ReadonlyArray<ColumnModel>,
 	signature: Signature,
-	upserts: ReadonlyArray<CombinedUpsert>,
+	upserts: ReadonlyArray<Combine.CombinedUpsert>,
 	carrier: Carrier
 ): Result.Result<Rendered, EmitError> =>
 	Result.gen(function* () {
@@ -112,7 +112,7 @@ const renderUpsertGroup = (
 		yield* checkGroupOrder(model, upserts)
 		const keys = Arr.map(upserts, (u) => u.key)
 		yield* Result.all(Arr.map(keys, (k) => checkKey(model, k)))
-		const writeOf = (u: CombinedUpsert, g: string) => HashMap.getUnsafe(u.groups, g)
+		const writeOf = (u: Combine.CombinedUpsert, g: string) => HashMap.getUnsafe(u.groups, g)
 		const isStamped = (g: string) => Arr.contains(model.lww, g)
 		const insertNames = Option.getOrElse(signature.insert, () => [])
 		const insertColumns = yield* columnsOf(model, insertNames)
@@ -126,7 +126,7 @@ const renderUpsertGroup = (
 			Option.fromNullishOr(model.touch),
 			(t) => !Arr.contains(insertNames, t) && !Arr.some(groups, ([, cols]) => Arr.contains(cols, t))
 		)
-		const touchAt = (u: CombinedUpsert) =>
+		const touchAt = (u: Combine.CombinedUpsert) =>
 			Arr.reduce(
 				[
 					...Option.toArray(Option.map(u.insert, (i) => i.stamp.at)),
@@ -198,14 +198,14 @@ const renderUpsertGroup = (
 				...Arr.flatMap(written, ({ group, stamped: isGroupStamped, columns }) =>
 					Arr.map(columns, (c) =>
 						caseNeeded && isGroupStamped
-							? `${quoteIdent(c)} = CASE WHEN ${newer(model, group, incoming, "t")} THEN ${incoming}.${quoteIdent(c)} ELSE t.${quoteIdent(c)} END`
-							: `${quoteIdent(c)} = ${incoming}.${quoteIdent(c)}`
+							? `${SqlText.quoteIdent(c)} = CASE WHEN ${newer(model, group, incoming, "t")} THEN ${incoming}.${SqlText.quoteIdent(c)} ELSE t.${SqlText.quoteIdent(c)} END`
+							: `${SqlText.quoteIdent(c)} = ${incoming}.${SqlText.quoteIdent(c)}`
 					)
 				),
 				...Option.match(touch, {
 					onNone: () => [],
 					onSome: (t) => [
-						`${quoteIdent(t)} = GREATEST(t.${quoteIdent(t)}, ${incoming}.${quoteIdent(t)})`,
+						`${SqlText.quoteIdent(t)} = GREATEST(t.${SqlText.quoteIdent(t)}, ${incoming}.${SqlText.quoteIdent(t)})`,
 					],
 				}),
 			].join(", ")
@@ -218,11 +218,11 @@ const renderUpsertGroup = (
 		if (Option.isSome(signature.insert)) {
 			const absent = Arr.filter(model.lww, (g) => !Arr.some(written, (w) => w.group === g))
 			const insertList = [
-				...Arr.map(sourceColumns, (c) => quoteIdent(c.name)),
-				...Arr.flatMap(absent, (g) => Arr.map(stampColumnsOf(model, g), quoteIdent)),
+				...Arr.map(sourceColumns, (c) => SqlText.quoteIdent(c.name)),
+				...Arr.flatMap(absent, (g) => Arr.map(stampColumnsOf(model, g), SqlText.quoteIdent)),
 			].join(", ")
 			const selectList = [
-				...Arr.map(sourceColumns, (c) => `u.${quoteIdent(c.name)}`),
+				...Arr.map(sourceColumns, (c) => `u.${SqlText.quoteIdent(c.name)}`),
 				...Arr.flatMap(absent, () => [`'-infinity'::timestamptz`, `''`]),
 			].join(", ")
 			const conflict =
@@ -232,7 +232,7 @@ const renderUpsertGroup = (
 			return {
 				table: model.name,
 				kind: "upsert" as const,
-				text: `WITH w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(pkNames, quoteIdent).join(", ")}) ${conflict} RETURNING 1) ${returning("w")}`,
+				text: `WITH w AS (INSERT INTO ${SqlText.quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(pkNames, SqlText.quoteIdent).join(", ")}) ${conflict} RETURNING 1) ${returning("w")}`,
 				params: src.params,
 				rows: upserts.length,
 			}
@@ -250,7 +250,7 @@ const renderUpsertGroup = (
 		return {
 			table: model.name,
 			kind: "update" as const,
-			text: `WITH u AS (${src.select}), w AS (UPDATE ${quoteIdent(model.name)} AS t SET ${assignments("u")} FROM u WHERE ${tupleEq("t", "u", pkNames)}${guarded ? ` AND (${guard("u")})` : ""} RETURNING 1) SELECT (SELECT count(*) FROM w)::int AS touched, (SELECT count(*) FROM u WHERE NOT EXISTS (SELECT 1 FROM ${quoteIdent(model.name)} AS t WHERE ${tupleEq("t", "u", pkNames)}))::int AS missed`,
+			text: `WITH u AS (${src.select}), w AS (UPDATE ${SqlText.quoteIdent(model.name)} AS t SET ${assignments("u")} FROM u WHERE ${tupleEq("t", "u", pkNames)}${guarded ? ` AND (${guard("u")})` : ""} RETURNING 1) SELECT (SELECT count(*) FROM w)::int AS touched, (SELECT count(*) FROM u WHERE NOT EXISTS (SELECT 1 FROM ${SqlText.quoteIdent(model.name)} AS t WHERE ${tupleEq("t", "u", pkNames)}))::int AS missed`,
 			params: src.params,
 			rows: upserts.length,
 		}
@@ -277,7 +277,7 @@ const renderTombstoned = (
 	model: TableModel,
 	pkNames: ReadonlyArray<string>,
 	signature: Signature,
-	upserts: ReadonlyArray<CombinedUpsert>,
+	upserts: ReadonlyArray<Combine.CombinedUpsert>,
 	columns: ReadonlyArray<SourceColumn>,
 	written: ReadonlyArray<{
 		readonly group: string
@@ -334,12 +334,12 @@ const renderTombstoned = (
 	const src = source(sourceColumns, upserts.length, carrier)
 	const absent = Arr.filter(model.lww, (g) => !Arr.some(written, (w) => w.group === g))
 	const insertList = [
-		...Arr.map(sourceColumns, (c) => quoteIdent(c.name)),
-		...Arr.flatMap(absent, (g) => Arr.map(stampColumnsOf(model, g), quoteIdent)),
-		...(creating ? [] : [quoteIdent(Tombstone.CREATED_AT), quoteIdent(Tombstone.CREATED_EVENT)]),
+		...Arr.map(sourceColumns, (c) => SqlText.quoteIdent(c.name)),
+		...Arr.flatMap(absent, (g) => Arr.map(stampColumnsOf(model, g), SqlText.quoteIdent)),
+		...(creating ? [] : [SqlText.quoteIdent(Tombstone.CREATED_AT), SqlText.quoteIdent(Tombstone.CREATED_EVENT)]),
 	].join(", ")
 	const selectList = [
-		...Arr.map(sourceColumns, (c) => `u.${quoteIdent(c.name)}`),
+		...Arr.map(sourceColumns, (c) => `u.${SqlText.quoteIdent(c.name)}`),
 		...Arr.flatMap(absent, () => [Tombstone.UNWRITTEN_AT, Tombstone.UNWRITTEN_EVENT]),
 		...(creating ? [] : ["NULL", "NULL"]),
 	].join(", ")
@@ -347,26 +347,26 @@ const renderTombstoned = (
 	const groupWins = (group: string) => {
 		const [at, event] = stampColumnsOf(model, group)
 		const incoming = Tombstone.stampTuple("EXCLUDED", at, event)
-		return `(${beatsSql(model, group, "EXCLUDED", "t")} AND (t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${incoming} > ${tombstone}))`
+		return `(${beatsSql(model, group, "EXCLUDED", "t")} AND (t.${SqlText.quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${incoming} > ${tombstone}))`
 	}
-	const insertWins = `(t.${quoteIdent(Tombstone.CREATED_EVENT)} IS NULL OR ${Tombstone.stampTuple("EXCLUDED", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)} < ${Tombstone.stampTuple("t", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)})`
-	const when = (condition: string, c: string, value = `EXCLUDED.${quoteIdent(c)}`) =>
-		`${quoteIdent(c)} = CASE WHEN ${condition} THEN ${value} ELSE t.${quoteIdent(c)} END`
+	const insertWins = `(t.${SqlText.quoteIdent(Tombstone.CREATED_EVENT)} IS NULL OR ${Tombstone.stampTuple("EXCLUDED", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)} < ${Tombstone.stampTuple("t", Tombstone.CREATED_AT, Tombstone.CREATED_EVENT)})`
+	const when = (condition: string, c: string, value = `EXCLUDED.${SqlText.quoteIdent(c)}`) =>
+		`${SqlText.quoteIdent(c)} = CASE WHEN ${condition} THEN ${value} ELSE t.${SqlText.quoteIdent(c)} END`
 	const plan = tombstonedPlan(model, written)
 	const touchParts = [
 		creating
-			? `CASE WHEN ${insertWins} THEN EXCLUDED.${quoteIdent(Tombstone.CREATED_AT)} ELSE t.${quoteIdent(Tombstone.CREATED_AT)} END`
-			: `t.${quoteIdent(Tombstone.CREATED_AT)}`,
+			? `CASE WHEN ${insertWins} THEN EXCLUDED.${SqlText.quoteIdent(Tombstone.CREATED_AT)} ELSE t.${SqlText.quoteIdent(Tombstone.CREATED_AT)} END`
+			: `t.${SqlText.quoteIdent(Tombstone.CREATED_AT)}`,
 		...Arr.map(plan.stamps, ({ group, at, written: isWritten }) =>
 			isWritten
-				? `CASE WHEN ${groupWins(group)} THEN EXCLUDED.${quoteIdent(at)} ELSE t.${quoteIdent(at)} END`
-				: `t.${quoteIdent(at)}`
+				? `CASE WHEN ${groupWins(group)} THEN EXCLUDED.${SqlText.quoteIdent(at)} ELSE t.${SqlText.quoteIdent(at)} END`
+				: `t.${SqlText.quoteIdent(at)}`
 		),
 	]
 	const assignments = [
 		...Arr.flatMap(written, ({ group, stamped, columns: cs }) =>
 			Arr.map(cs, (c) =>
-				stamped ? when(groupWins(group), c) : `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`
+				stamped ? when(groupWins(group), c) : `${SqlText.quoteIdent(c)} = EXCLUDED.${SqlText.quoteIdent(c)}`
 			)
 		),
 		...Arr.map(plan.omitted, ({ group, column }) => when(groupWins(group), column, emptySql(model, column))),
@@ -377,7 +377,7 @@ const renderTombstoned = (
 			: []),
 		...Option.match(touch, {
 			onNone: () => [],
-			onSome: (t) => [`${quoteIdent(t)} = GREATEST(${touchParts.join(", ")})`],
+			onSome: (t) => [`${SqlText.quoteIdent(t)} = GREATEST(${touchParts.join(", ")})`],
 		}),
 	].join(", ")
 	// Restated groups write unconditionally, so a statement that has one has no guard.
@@ -392,7 +392,7 @@ const renderTombstoned = (
 	return {
 		table: model.name,
 		kind: creating ? "upsert" : "update",
-		text: `WITH w AS (INSERT INTO ${quoteIdent(Tombstone.relationOf(model))} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(pkNames, quoteIdent).join(", ")}) DO UPDATE SET ${assignments}${guarded ? ` WHERE ${guard}` : ""} RETURNING (xmax = 0) AS inserted) SELECT count(*)::int AS touched, ${creating ? "0" : "(count(*) FILTER (WHERE inserted))::int"} AS missed FROM w`,
+		text: `WITH w AS (INSERT INTO ${SqlText.quoteIdent(Tombstone.relationOf(model))} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(pkNames, SqlText.quoteIdent).join(", ")}) DO UPDATE SET ${assignments}${guarded ? ` WHERE ${guard}` : ""} RETURNING (xmax = 0) AS inserted) SELECT count(*)::int AS touched, ${creating ? "0" : "(count(*) FILTER (WHERE inserted))::int"} AS missed FROM w`,
 		params: src.params,
 		rows: upserts.length,
 	}
@@ -400,7 +400,7 @@ const renderTombstoned = (
 
 export const renderUpserts = (
 	model: TableModel,
-	intents: TableIntents,
+	intents: Combine.TableIntents,
 	carrier: Carrier
 ): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
 	const upserts = Arr.fromIterable(HashMap.values(intents.upserts))

@@ -20,10 +20,9 @@ import type { Brand } from "effect"
 
 import { baseType, isDeltaType, NUMERIC_TYPES } from "./Declaration.js"
 import type { ProjectorDeclaration, TableModel } from "./Declaration.js"
-import * as Intent from "../../projection/src/Intent.js"
-import type { Key, Stamp } from "../../projection/src/Intent.js"
 import * as SqlIntent from "./SqlIntent.js"
 import type { Restate } from "./SqlIntent.js"
+import { Intent } from "@causalog/projection"
 
 /** A PostGIS value as the emitter carries it: EWKT text (`SRID=4326;POINT(31.2 30.0)`). */
 export type Ewkt = string & Brand.Brand<"Ewkt">
@@ -75,7 +74,7 @@ export interface Intents<R extends RowsShape<R>> {
 		table: T,
 		key: KeyOf<R, T>,
 		set: SetOf<R, T>,
-		at: Stamp,
+		at: Intent.Stamp,
 		options?: { readonly group?: R[T]["groups"]; readonly insert?: SetOf<R, T> }
 	) => Intent.Upsert
 	/** A row created once, never updated (`INSERT … ON CONFLICT DO NOTHING`). */
@@ -83,7 +82,7 @@ export interface Intents<R extends RowsShape<R>> {
 		table: T,
 		key: KeyOf<R, T>,
 		values: SetOf<R, T>,
-		at: Stamp
+		at: Intent.Stamp
 	) => Intent.Upsert
 	readonly delta: <T extends keyof R & string>(
 		table: T,
@@ -91,27 +90,27 @@ export interface Intents<R extends RowsShape<R>> {
 		add: NumericOf<R, T>,
 		event: Intent.EventId
 	) => Intent.Delta
-	readonly del: <T extends keyof R & string>(table: T, key: KeyOf<R, T>, at: Stamp) => Intent.Delete
+	readonly del: <T extends keyof R & string>(table: T, key: KeyOf<R, T>, at: Intent.Stamp) => Intent.Delete
 	readonly undo: <T extends keyof R & string>(
 		table: T,
 		key: KeyOf<R, T>,
 		of: Intent.EventId
 	) => Intent.Undo
-	readonly restate: <T extends keyof R & string>(table: T, key: Key, run: Restate["run"]) => Restate
+	readonly restate: <T extends keyof R & string>(table: T, key: Intent.Key, run: Restate["run"]) => Restate
 }
 
 /** The typed constructors: `Intent.ts`'s, with the projector's row types. */
 export const intents = <R extends RowsShape<R> = Untyped>(): Intents<R> => ({
 	upsert: (table, key, set, at, options) =>
-		Intent.upsert(table, key as Key, set as Intent.Values, at, {
+		Intent.upsert(table, key as Intent.Key, set as Intent.Values, at, {
 			group: options?.group,
 			insert: options?.insert as Intent.Values | undefined,
 		}),
-	insert: (table, key, values, at) => Intent.insert(table, key as Key, values as Intent.Values, at),
+	insert: (table, key, values, at) => Intent.insert(table, key as Intent.Key, values as Intent.Values, at),
 	delta: (table, key, add, event) =>
-		Intent.delta(table, key as Key, add as Intent.AddVector, event),
-	del: (table, key, at) => Intent.del(table, key as Key, at),
-	undo: (table, key, of) => Intent.undo(table, key as Key, of),
+		Intent.delta(table, key as Intent.Key, add as Intent.AddVector, event),
+	del: (table, key, at) => Intent.del(table, key as Intent.Key, at),
+	undo: (table, key, of) => Intent.undo(table, key as Intent.Key, of),
 	restate: (table, key, run) => SqlIntent.restate(table, key, run),
 })
 

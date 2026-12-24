@@ -11,9 +11,8 @@
  * @internal
  */
 import { Effect } from "effect"
-
-import type { DdlParseError } from "../../projection/src/Ast.js"
 import type * as Parse from "./Parse.js"
+import type { Ast } from "@causalog/projection/internal"
 
 /** The parser module, imported once per process on first use. */
 export const load: Effect.Effect<typeof Parse> = Effect.runSync(
@@ -27,7 +26,7 @@ export const normaliseExpression = (text: string): Effect.Effect<string> =>
 /** `Parse.parseDeclaration`, loading the parser. */
 export const parseDeclaration = (
 	text: string
-): Effect.Effect<Parse.ParsedStatement, DdlParseError> =>
+): Effect.Effect<Parse.ParsedStatement, Ast.DdlParseError> =>
 	Effect.flatMap(load, (p) => p.parseDeclaration(text))
 
 /** `Parse.qualifiedIndex`, loading the parser. */
@@ -35,5 +34,5 @@ export const qualifiedIndex = (
 	text: string,
 	schema: string,
 	options: { readonly concurrently: boolean }
-): Effect.Effect<string, DdlParseError> =>
+): Effect.Effect<string, Ast.DdlParseError> =>
 	Effect.flatMap(load, (p) => p.qualifiedIndex(text, schema, options))

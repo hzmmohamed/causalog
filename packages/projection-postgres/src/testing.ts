@@ -11,13 +11,12 @@ import { Config, Effect, Layer, Random, Redacted } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type { Context, Scope } from "effect"
-
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
-import { Memory } from "../../causalog/src/memory.js"
-import type { SequencedPrunableServices } from "../../causalog/src/StoreCapabilities.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, RuntimeSpec } from "./Runtime.js"
+import type { SealedEventRegistry } from "causalog/store"
+import type { SequencedPrunableServices } from "causalog/internal"
+import { Memory } from "causalog/memory"
+import { SqlText } from "@causalog/projection/internal"
 
 /** Whether the SQL integration tests run: `GES_PG_URL` names their Postgres. Read when called, never at import. */
 export const enabled = (): boolean => (globalThis.process?.env?.["GES_PG_URL"] ?? "") !== ""
@@ -65,14 +64,14 @@ export const withScratchSchema = <A, E, R>(
 		Effect.acquireUseRelease(
 			Effect.flatMap(scratchName(id), (schema) =>
 				assertScratch(schema).pipe(
-					Effect.andThen(sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`)),
+					Effect.andThen(sql.unsafe(`CREATE SCHEMA ${SqlText.quoteIdent(schema)}`)),
 					Effect.as(schema)
 				)
 			),
 			body,
 			(schema) =>
 				assertScratch(schema).pipe(
-					Effect.andThen(sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)),
+					Effect.andThen(sql.unsafe(`DROP SCHEMA IF EXISTS ${SqlText.quoteIdent(schema)} CASCADE`)),
 					Effect.orDie
 				)
 		)
@@ -99,7 +98,7 @@ export const rows = (
 			.unsafe<{
 				row: JsonRow
 			}>(
-				`SELECT to_jsonb(t) AS row FROM ${quoteIdent(schema)}.${quoteIdent(table)} AS t ORDER BY ${options.orderBy === undefined ? "to_jsonb(t)::text" : Arr.map(options.orderBy, (c) => `t.${quoteIdent(c)}`).join(", ")}`
+				`SELECT to_jsonb(t) AS row FROM ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(table)} AS t ORDER BY ${options.orderBy === undefined ? "to_jsonb(t)::text" : Arr.map(options.orderBy, (c) => `t.${SqlText.quoteIdent(c)}`).join(", ")}`
 			)
 			.withoutTransform.pipe(Effect.map((rs) => Arr.map(rs, (r) => r.row)))
 	)
@@ -144,11 +143,11 @@ export const diffSchemas = (
 				)
 				const list = Arr.map(kept, (c) =>
 					options.round?.[c] === undefined
-						? `${quoteIdent(c)}::text AS ${quoteIdent(c)}`
-						: `round(${quoteIdent(c)}::numeric, ${options.round[c]})::text AS ${quoteIdent(c)}`
+						? `${SqlText.quoteIdent(c)}::text AS ${SqlText.quoteIdent(c)}`
+						: `round(${SqlText.quoteIdent(c)}::numeric, ${options.round[c]})::text AS ${SqlText.quoteIdent(c)}`
 				).join(", ")
 				const side = (x: string, y: string) =>
-					`SELECT ${list} FROM ${quoteIdent(x)}.${quoteIdent(table)} EXCEPT ALL SELECT ${list} FROM ${quoteIdent(y)}.${quoteIdent(table)}`
+					`SELECT ${list} FROM ${SqlText.quoteIdent(x)}.${SqlText.quoteIdent(table)} EXCEPT ALL SELECT ${list} FROM ${SqlText.quoteIdent(y)}.${SqlText.quoteIdent(table)}`
 				const count = (x: string, y: string) =>
 					sql
 						.unsafe<{ n: number }>(`SELECT count(*)::int AS n FROM (${side(x, y)}) AS d`)

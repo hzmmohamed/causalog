@@ -18,22 +18,20 @@ import type * as SqlError from "effect/sql/SqlError"
 import type * as Statement from "effect/sql/Statement"
 
 import type { Carrier } from "./Carriers.js"
-import { pruneDeleted } from "../../projection/src/Combine.js"
-import type { TableIntents } from "../../projection/src/Combine.js"
 import type { TableModel } from "./Declaration.js"
-import type { TableName } from "../../projection/src/Intent.js"
 import { renderDeletes } from "./statements/Delete.js"
 import { renderDeltas, renderUndos } from "./statements/Delta.js"
 import { EmitError } from "./statements/Statement.js"
 import type { Rendered, StatementKind } from "./statements/Statement.js"
 import { renderUpserts } from "./statements/Upsert.js"
+import { Combine, type Intent } from "@causalog/projection"
 
 export type { Carrier } from "./Carriers.js"
 export { EmitError } from "./statements/Statement.js"
 export type { Rendered, StatementKind } from "./statements/Statement.js"
 
 export interface StatementResult {
-	readonly table: TableName
+	readonly table: Intent.TableName
 	readonly kind: StatementKind
 	readonly rows: number
 	readonly touched: number
@@ -76,7 +74,7 @@ const depthOf = (
  */
 export const render = (
 	declared: HashMap.HashMap<string, TableModel>,
-	tables: HashMap.HashMap<TableName, TableIntents>,
+	tables: HashMap.HashMap<Intent.TableName, Combine.TableIntents>,
 	options: EmitOptions = {}
 ): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
 	const carrier = options.carrier ?? "auto"
@@ -102,7 +100,7 @@ export const render = (
 					// upsert reaching no row is a miss.
 					(model) => ({
 						model,
-						intents: model.tombstones ? intents : pruneDeleted(intents),
+						intents: model.tombstones ? intents : Combine.pruneDeleted(intents),
 						depth: depthOf(name, declared),
 					})
 				)
@@ -226,7 +224,7 @@ export const execute = (
 /** Renders and runs a segment's data. */
 export const emit = (
 	declared: HashMap.HashMap<string, TableModel>,
-	tables: HashMap.HashMap<TableName, TableIntents>,
+	tables: HashMap.HashMap<Intent.TableName, Combine.TableIntents>,
 	options: EmitOptions & { readonly projector: string }
 ): Effect.Effect<
 	ReadonlyArray<StatementResult>,

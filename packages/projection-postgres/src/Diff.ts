@@ -42,12 +42,11 @@ import type {
 	ViewModel,
 } from "./Declaration.js"
 import { appliedLogDdl, appliedLogName } from "./statements/Delta.js"
-import { commentLiteral, literal, qualified, quoteIdent } from "../../projection/src/SqlText.js"
 import { orderViews } from "./Lint.js"
-import type { DdlParseError } from "../../projection/src/Ast.js"
 import { normaliseExpression, qualifiedIndex as parsedQualifiedIndex } from "./ParseLazy.js"
 import * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
+import { SqlText, type Ast } from "@causalog/projection/internal"
 
 // ============================================================================
 // Plan
@@ -112,7 +111,7 @@ const commentStep = (object: string, target: string, text: Option.Option<string>
 	step(
 		"comment",
 		object,
-		`COMMENT ON ${target} IS ${Option.match(text, { onNone: () => "NULL", onSome: commentLiteral })}`
+		`COMMENT ON ${target} IS ${Option.match(text, { onNone: () => "NULL", onSome: SqlText.commentLiteral })}`
 	)
 
 const sameOption = (a: Option.Option<string>, b: Option.Option<string>) =>
@@ -146,7 +145,7 @@ const enumPlan = (
 	catalog: CatalogModel
 ): PlanPart =>
 	Arr.reduce(declaration.enums, nothing, (acc, e): PlanPart => {
-		const target = `TYPE ${qualified(schema, e.name)}`
+		const target = `TYPE ${SqlText.qualified(schema, e.name)}`
 		const comment = commentStep(`enum ${e.name}`, target, Option.fromNullishOr(e.comment))
 		return Option.match(HashMap.get(catalog.enums, e.name), {
 			onNone: () => ({
@@ -156,7 +155,7 @@ const enumPlan = (
 					step(
 						"create",
 						`enum ${e.name}`,
-						`CREATE TYPE ${qualified(schema, e.name)} AS ENUM (${Arr.map(e.values, literal).join(", ")})`
+						`CREATE TYPE ${SqlText.qualified(schema, e.name)} AS ENUM (${Arr.map(e.values, SqlText.literal).join(", ")})`
 					),
 					comment,
 				],
@@ -180,7 +179,7 @@ const enumPlan = (
 							step(
 								"add",
 								`enum ${e.name} value ${value}`,
-								`ALTER ${target} ADD VALUE IF NOT EXISTS ${literal(value)}`
+								`ALTER ${target} ADD VALUE IF NOT EXISTS ${SqlText.literal(value)}`
 							)
 						),
 						...(sameOption(existing.comment, Option.fromNullishOr(e.comment)) ? [] : [comment]),
@@ -203,7 +202,7 @@ interface TablePlan extends PlanPart {
 
 const columnDefinition = (c: ColumnModel) =>
 	[
-		quoteIdent(c.name),
+		SqlText.quoteIdent(c.name),
 		c.pgType,
 		...(c.generated === undefined ? [] : [`GENERATED ALWAYS AS (${c.generated}) STORED`]),
 		...(c.default === undefined ? [] : [`DEFAULT ${c.default}`]),
@@ -218,7 +217,7 @@ const tableComments = (
 		readonly columns: ReadonlyArray<CatalogColumn>
 	}>
 ): ReadonlyArray<Step> => {
-	const target = `TABLE ${qualified(schema, table.name)}`
+	const target = `TABLE ${SqlText.qualified(schema, table.name)}`
 	const wanted = Option.fromNullishOr(table.comment)
 	const tableStep = Option.match(existing, {
 		onNone: () => [commentStep(`table ${table.name}`, target, wanted)],
@@ -234,7 +233,7 @@ const tableComments = (
 					(x) => x.comment
 				)
 			)
-			const columnTarget = `COLUMN ${qualified(schema, table.name)}.${quoteIdent(c.name)}`
+			const columnTarget = `COLUMN ${SqlText.qualified(schema, table.name)}.${SqlText.quoteIdent(c.name)}`
 			return Option.isNone(existing)
 				? Option.map(declared, (text) =>
 						commentStep(`column ${table.name}.${c.name}`, columnTarget, Option.some(text))
@@ -253,7 +252,7 @@ const columnPlan = (
 	present: CatalogColumn
 ): Effect.Effect<PlanPart> =>
 	Effect.gen(function* () {
-		const target = `ALTER TABLE ${quoteIdent(table.name)} ALTER COLUMN ${quoteIdent(declared.name)}`
+		const target = `ALTER TABLE ${SqlText.quoteIdent(table.name)} ALTER COLUMN ${SqlText.quoteIdent(declared.name)}`
 		const object = `column ${table.name}.${declared.name}`
 		const declaredDefault = yield* normaliseModelExpression(declared.default)
 		const declaredGenerated = yield* normaliseModelExpression(declared.generated)
@@ -299,10 +298,10 @@ const qualifiedIndex = (
 	index: IndexModel,
 	schema: string,
 	options: { readonly concurrently: boolean }
-): Effect.Effect<string, DdlParseError> =>
+): Effect.Effect<string, Ast.DdlParseError> =>
 	index.source === "effect-qb"
 		? Effect.succeed(
-				`CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${options.concurrently ? "CONCURRENTLY " : ""}IF NOT EXISTS ${quoteIdent(index.name)} ON ${qualified(schema, index.table)} USING ${index.method} (${Arr.map(index.columns, quoteIdent).join(", ")})`
+				`CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${options.concurrently ? "CONCURRENTLY " : ""}IF NOT EXISTS ${SqlText.quoteIdent(index.name)} ON ${SqlText.qualified(schema, index.table)} USING ${index.method} (${Arr.map(index.columns, SqlText.quoteIdent).join(", ")})`
 			)
 		: parsedQualifiedIndex(index.text, schema, options)
 
@@ -328,7 +327,7 @@ const tablePlan = (
 												step(
 													"create",
 													`column ${table.name}.${c.name}`,
-													`ALTER TABLE ${quoteIdent(table.name)} ADD COLUMN ${columnDefinition(c)}`
+													`ALTER TABLE ${SqlText.quoteIdent(table.name)} ADD COLUMN ${columnDefinition(c)}`
 												)
 										)
 									)
@@ -390,14 +389,14 @@ const tablePlan = (
 										step(
 											"add",
 											`column ${table.name}.${c.name}`,
-											`ALTER TABLE ${quoteIdent(table.name)} ADD COLUMN ${columnDefinition(c)}`
+											`ALTER TABLE ${SqlText.quoteIdent(table.name)} ADD COLUMN ${columnDefinition(c)}`
 										)
 									),
 									...Arr.map(dropped, (c) =>
 										step(
 											"drop",
 											`column ${table.name}.${c.name}`,
-											`ALTER TABLE ${quoteIdent(table.name)} DROP COLUMN ${quoteIdent(c.name)}`
+											`ALTER TABLE ${SqlText.quoteIdent(table.name)} DROP COLUMN ${SqlText.quoteIdent(c.name)}`
 										)
 									),
 									...Arr.flatMap(altered, (a) => a.steps),
@@ -458,7 +457,7 @@ const indexPlan = (
 	declaration: ProjectorDeclaration,
 	catalog: CatalogModel,
 	created: ReadonlyArray<string>
-): Effect.Effect<ReadonlyArray<Step>, DdlParseError> =>
+): Effect.Effect<ReadonlyArray<Step>, Ast.DdlParseError> =>
 	Effect.gen(function* () {
 		const declaredTables = HashSet.fromIterable(Arr.map(declaration.tables, (t) => t.name))
 		const declaredIndexes = HashSet.fromIterable(Arr.map(declaration.indexes, (i) => i.name))
@@ -487,7 +486,7 @@ const indexPlan = (
 							step(
 								"drop",
 								`index ${index.name}`,
-								`DROP INDEX CONCURRENTLY IF EXISTS ${qualified(schema, index.name)}`,
+								`DROP INDEX CONCURRENTLY IF EXISTS ${SqlText.qualified(schema, index.name)}`,
 								"concurrent"
 							),
 							build,
@@ -504,7 +503,7 @@ const indexPlan = (
 							step(
 								"drop",
 								`index ${i.name}`,
-								`DROP INDEX CONCURRENTLY IF EXISTS ${qualified(schema, i.name)}`,
+								`DROP INDEX CONCURRENTLY IF EXISTS ${SqlText.qualified(schema, i.name)}`,
 								"concurrent"
 							)
 						)
@@ -532,7 +531,7 @@ const viewComments = (
 		readonly columnComments: HashMap.HashMap<string, string>
 	}>
 ): ReadonlyArray<Step> => {
-	const target = `${view.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${qualified(schema, view.name)}`
+	const target = `${view.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${SqlText.qualified(schema, view.name)}`
 	const wanted = Option.fromNullishOr(view.comment)
 	const declaredColumns = HashSet.fromIterable(Arr.map(view.columns, (c) => c.name))
 	return [
@@ -548,7 +547,7 @@ const viewComments = (
 					: Option.some(
 							commentStep(
 								`column ${view.name}.${c.name}`,
-								`COLUMN ${qualified(schema, view.name)}.${quoteIdent(c.name)}`,
+								`COLUMN ${SqlText.qualified(schema, view.name)}.${SqlText.quoteIdent(c.name)}`,
 								declared
 							)
 						)
@@ -566,7 +565,7 @@ const viewComments = (
 						: Option.some(
 								commentStep(
 									`column ${view.name}.${column}`,
-									`COLUMN ${qualified(schema, view.name)}.${quoteIdent(column)}`,
+									`COLUMN ${SqlText.qualified(schema, view.name)}.${SqlText.quoteIdent(column)}`,
 									Option.none()
 								)
 							)
@@ -621,7 +620,7 @@ const viewChange = (
 	})
 
 const createView = (view: ViewModel, replace: boolean) =>
-	`CREATE ${replace ? "OR REPLACE " : ""}${view.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${quoteIdent(view.name)} AS ${view.text}`
+	`CREATE ${replace ? "OR REPLACE " : ""}${view.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${SqlText.quoteIdent(view.name)} AS ${view.text}`
 
 interface ViewPlan {
 	readonly drops: ReadonlyArray<Step>
@@ -662,7 +661,7 @@ const viewPlan = (
 					step(
 						"drop",
 						`view ${v.name}`,
-						`DROP ${v.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${qualified(schema, v.name)}`
+						`DROP ${v.materialized ? "MATERIALIZED VIEW" : "VIEW"} ${SqlText.qualified(schema, v.name)}`
 					)
 			)
 			const creates = Arr.flatMap(ordered, (v): ReadonlyArray<Step> => {
@@ -704,7 +703,7 @@ export const plan = (options: {
 	readonly catalog: CatalogModel
 	readonly rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
 	readonly smartTags?: SmartTags.Layer | undefined
-}): Effect.Effect<DdlPlan, DeclarationDriftError | DdlParseError> =>
+}): Effect.Effect<DdlPlan, DeclarationDriftError | Ast.DdlParseError> =>
 	Effect.gen(function* () {
 		const { schema, catalog, smartTags } = options
 		const physical = yield* Tombstone.physical(options.declaration)

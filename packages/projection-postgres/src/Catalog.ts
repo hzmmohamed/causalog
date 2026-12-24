@@ -11,8 +11,8 @@ import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 
 import type { ViewModel } from "./Declaration.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
 import { normaliseExpression } from "./ParseLazy.js"
+import { SqlText } from "@causalog/projection/internal"
 
 export interface CatalogColumn {
 	readonly name: string
@@ -318,7 +318,7 @@ export const renderViews = (
 					return pipe(
 						sql.withTransaction(
 							Effect.gen(function* () {
-								yield* sql.unsafe(`CREATE TEMPORARY VIEW ${quoteIdent(temp)} AS ${view.text}`)
+								yield* sql.unsafe(`CREATE TEMPORARY VIEW ${SqlText.quoteIdent(temp)} AS ${view.text}`)
 								const [def] = yield* sql.unsafe<{ definition: string }>(
 									`SELECT pg_get_viewdef(${`'pg_temp.${temp}'`}::regclass, true) AS definition`
 								).withoutTransform
@@ -327,7 +327,7 @@ export const renderViews = (
 									 FROM pg_attribute a WHERE a.attrelid = 'pg_temp.${temp}'::regclass
 									   AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`
 								).withoutTransform
-								yield* sql.unsafe(`DROP VIEW ${quoteIdent(temp)}`)
+								yield* sql.unsafe(`DROP VIEW ${SqlText.quoteIdent(temp)}`)
 								return {
 									definition: def?.definition ?? "",
 									columns: Arr.map(columns, (c) => ({ name: c.name, pgType: c.type })),

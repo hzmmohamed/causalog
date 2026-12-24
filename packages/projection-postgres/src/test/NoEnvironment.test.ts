@@ -43,6 +43,14 @@ const lagGauges = (files: ReadonlyArray<Source>): Array<string> =>
 		})
 	)
 
+/** The projection packages' sources (their tests excluded below). */
+const PROJECTION_SOURCES = [
+	"packages/projection/src/",
+	"packages/projection-postgres/src/",
+	"packages/projection-postgraphile/src/",
+	"packages/projection-hosting/src/",
+]
+
 const read = (path: string): Source => ({ path, text: readFileSync(join(root, path), "utf8") })
 
 describe("#199: the projector reads no environment", () => {
@@ -57,16 +65,19 @@ describe("#199: the projector reads no environment", () => {
 			"planted.ts:2: Metric.gauge(",
 		])
 
-		const modules = execFileSync("git", ["ls-files", "-z", "packages/causalog/src/projector/"], {
+		const modules = execFileSync("git", ["ls-files", "-z", ...PROJECTION_SOURCES], {
 			cwd: root,
 			encoding: "utf8",
 		})
 			.split("\0")
-			.filter((path) => path.endsWith(".ts") && path !== "packages/causalog/src/projector/testing.ts")
+			.filter(
+				(path) =>
+					path.endsWith(".ts") && !path.includes("/src/test/") && path !== "packages/projection-postgres/src/testing.ts"
+			)
 			.map(read)
 		// The walk reaches the runtime and the feed, so an empty result is not an empty walk.
 		expect(modules.map((m) => m.path)).toEqual(
-			expect.arrayContaining(["packages/causalog/src/projector/Runtime.ts", "packages/causalog/src/projector/Feed.ts"])
+			expect.arrayContaining(["packages/projection-postgres/src/Runtime.ts", "packages/projection-postgres/src/Feed.ts"])
 		)
 
 		expect([

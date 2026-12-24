@@ -22,13 +22,11 @@
  */
 import { Effect, HashSet, Match, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
-
-import { field, isNode, list, str, svals, unwrap } from "../../projection/src/Ast.js"
-import type { AstNode } from "../../projection/src/Ast.js"
-import type { DdlText } from "../../projection/src/Ddl.js"
 import type { Diagnostic } from "./Lint.js"
 import type { ParsedStatement, StatementKind } from "./Parse.js"
 import * as ParseLazy from "./ParseLazy.js"
+import type { Ddl } from "@causalog/projection"
+import { Ast } from "@causalog/projection/internal"
 
 // ============================================================================
 // Options (what the author writes beside the DDL)
@@ -278,10 +276,10 @@ export type DeclarationItem =
 	| {
 			readonly _tag: "Table"
 			readonly name: string
-			readonly ddl: DdlText
+			readonly ddl: Ddl.DdlText
 			readonly options: TableOptions
 	  }
-	| { readonly _tag: "Index"; readonly ddl: DdlText }
+	| { readonly _tag: "Index"; readonly ddl: Ddl.DdlText }
 	| {
 			/** A table whose models are already read (an effect-qb table, `qb/QbTable.ts`). */
 			readonly _tag: "Modelled"
@@ -293,7 +291,7 @@ export type DeclarationItem =
 	| {
 			readonly _tag: "View"
 			readonly name: string
-			readonly ddl: DdlText
+			readonly ddl: Ddl.DdlText
 			readonly options: ViewOptions
 	  }
 	| {
@@ -303,16 +301,16 @@ export type DeclarationItem =
 			readonly comment?: string
 	  }
 
-export const table = (name: string, ddl: DdlText, options: TableOptions = {}): DeclarationItem => ({
+export const table = (name: string, ddl: Ddl.DdlText, options: TableOptions = {}): DeclarationItem => ({
 	_tag: "Table",
 	name,
 	ddl,
 	options,
 })
 
-export const index = (ddl: DdlText): DeclarationItem => ({ _tag: "Index", ddl })
+export const index = (ddl: Ddl.DdlText): DeclarationItem => ({ _tag: "Index", ddl })
 
-export const view = (name: string, ddl: DdlText, options: ViewOptions = {}): DeclarationItem => ({
+export const view = (name: string, ddl: Ddl.DdlText, options: ViewOptions = {}): DeclarationItem => ({
 	_tag: "View",
 	name,
 	ddl,
@@ -374,26 +372,26 @@ const SPATIAL_SUBTYPES: Readonly<Record<string, string>> = Object.fromEntries(
 
 const isSpatial = (base: string) => base === "geometry" || base === "geography"
 
-type Deparse = (node: AstNode) => string
+type Deparse = (node: Ast.AstNode) => string
 
-const typmodText = (deparse: Deparse, base: string, node: AstNode): string =>
+const typmodText = (deparse: Deparse, base: string, node: Ast.AstNode): string =>
 	pipe(
-		unwrap(node),
+		Ast.unwrap(node),
 		Option.filter(([kind]) => kind === "ColumnRef" && isSpatial(base)),
-		Option.flatMap(([, body]) => Arr.last(svals(list(body, "fields")))),
+		Option.flatMap(([, body]) => Arr.last(Ast.svals(Ast.list(body, "fields")))),
 		Option.map((name) => SPATIAL_SUBTYPES[name] ?? name),
 		Option.getOrElse(() => deparse(node))
 	)
 
 /** A `TypeName` node as `format_type` would print it. */
-export const normaliseType = (deparse: Deparse, typeName: AstNode): string => {
-	const names = svals(list(typeName, "names"))
+export const normaliseType = (deparse: Deparse, typeName: Ast.AstNode): string => {
+	const names = Ast.svals(Ast.list(typeName, "names"))
 	const raw = Option.getOrElse(Arr.last(names), () => "")
 	const base = TYPE_NAMES[raw] ?? raw
-	const mods = list(typeName, "typmods")
+	const mods = Ast.list(typeName, "typmods")
 	const withMods =
 		mods.length === 0 ? base : `${base}(${Arr.map(mods, (m) => typmodText(deparse, base, m)).join(",")})`
-	return `${withMods}${"[]".repeat(list(typeName, "arrayBounds").length)}`
+	return `${withMods}${"[]".repeat(Ast.list(typeName, "arrayBounds").length)}`
 }
 
 /** The base of a type: no typmods, no array brackets (`numeric(10,2)[]` → `numeric`). */
@@ -418,13 +416,13 @@ export const isDeltaType = (pgType: string): boolean =>
 // Statement → model
 // ============================================================================
 
-const constraintsOf = (nodes: ReadonlyArray<AstNode>): ReadonlyArray<AstNode> =>
-	Arr.getSomes(Arr.map(nodes, (n) => field(n, "Constraint")))
+const constraintsOf = (nodes: ReadonlyArray<Ast.AstNode>): ReadonlyArray<Ast.AstNode> =>
+	Arr.getSomes(Arr.map(nodes, (n) => Ast.field(n, "Constraint")))
 
-const exprText = (deparse: Deparse, c: AstNode, key: string): Option.Option<string> =>
-	Option.map(field(c, key), deparse)
+const exprText = (deparse: Deparse, c: Ast.AstNode, key: string): Option.Option<string> =>
+	Option.map(Ast.field(c, key), deparse)
 
-const keysOf = (c: AstNode): ReadonlyArray<string> => svals(list(c, "keys"))
+const keysOf = (c: Ast.AstNode): ReadonlyArray<string> => Ast.svals(Ast.list(c, "keys"))
 
 const columnSpec = (spec: string | ColumnSpec | undefined): ColumnSpec =>
 	spec === undefined ? {} : typeof spec === "string" ? { comment: spec } : spec
@@ -440,13 +438,13 @@ const tableModel = (
 	parsed: ParsedStatement,
 	options: TableOptions
 ): TableModel => {
-	const elements = list(parsed.ast, "tableElts")
+	const elements = Ast.list(parsed.ast, "tableElts")
 	const tableConstraints = constraintsOf(elements)
-	const columnDefs = Arr.getSomes(Arr.map(elements, (n) => field(n, "ColumnDef")))
+	const columnDefs = Arr.getSomes(Arr.map(elements, (n) => Ast.field(n, "ColumnDef")))
 	const columnPk = Arr.getSomes(
 		Arr.map(columnDefs, (def) =>
-			Arr.some(constraintsOf(list(def, "constraints")), (c) => c.contype === "CONSTR_PRIMARY")
-				? str(def, "colname")
+			Arr.some(constraintsOf(Ast.list(def, "constraints")), (c) => c.contype === "CONSTR_PRIMARY")
+				? Ast.str(def, "colname")
 				: Option.none()
 		)
 	)
@@ -458,8 +456,8 @@ const tableModel = (
 		)
 	)
 	const declared = Arr.map(columnDefs, (def): ColumnModel => {
-		const name = Option.getOrElse(str(def, "colname"), () => "")
-		const constraints = constraintsOf(list(def, "constraints"))
+		const name = Option.getOrElse(Ast.str(def, "colname"), () => "")
+		const constraints = constraintsOf(Ast.list(def, "constraints"))
 		const has = (contype: string) => Arr.some(constraints, (c) => c.contype === contype)
 		const expr = (contype: string, key: string) =>
 			Option.flatMap(
@@ -468,7 +466,7 @@ const tableModel = (
 			)
 		return {
 			name,
-			pgType: Option.match(field(def, "typeName"), { onNone: () => "", onSome: (t) => normaliseType(deparse, t) }),
+			pgType: Option.match(Ast.field(def, "typeName"), { onNone: () => "", onSome: (t) => normaliseType(deparse, t) }),
 			nullable: !(has("CONSTR_NOTNULL") || has("CONSTR_PRIMARY") || Arr.contains(primaryKey, name)),
 			...Option.match(expr("CONSTR_DEFAULT", "raw_expr"), {
 				onNone: () => ({}),
@@ -482,8 +480,8 @@ const tableModel = (
 	})
 	const columnUniques = Arr.getSomes(
 		Arr.map(columnDefs, (def) =>
-			Arr.some(constraintsOf(list(def, "constraints")), (c) => c.contype === "CONSTR_UNIQUE")
-				? Option.map(str(def, "colname"), (c) => [c])
+			Arr.some(constraintsOf(Ast.list(def, "constraints")), (c) => c.contype === "CONSTR_UNIQUE")
+				? Option.map(Ast.str(def, "colname"), (c) => [c])
 				: Option.none()
 		)
 	)
@@ -503,7 +501,7 @@ const tableModel = (
 				Arr.getSomes(
 					Arr.map(
 						Arr.filter(
-							constraintsOf(list(def, "constraints")),
+							constraintsOf(Ast.list(def, "constraints")),
 							(c) => c.contype === "CONSTR_CHECK"
 						),
 						(c) => exprText(deparse, c, "raw_expr")
@@ -517,7 +515,7 @@ const tableModel = (
 				)
 			)
 		),
-		partitioned: Option.isSome(field(parsed.ast, "partspec")),
+		partitioned: Option.isSome(Ast.field(parsed.ast, "partspec")),
 		text: parsed.text,
 	})
 }
@@ -647,49 +645,49 @@ export const assemble = (name: string, options: TableOptions, table: DeclaredTab
 }
 
 const indexModel = (deparse: Deparse, parsed: ParsedStatement): IndexModel => {
-	const elems = Arr.getSomes(Arr.map(list(parsed.ast, "indexParams"), (p) => field(p, "IndexElem")))
+	const elems = Arr.getSomes(Arr.map(Ast.list(parsed.ast, "indexParams"), (p) => Ast.field(p, "IndexElem")))
 	return {
 		name: parsed.name,
 		table: pipe(
-			field(parsed.ast, "relation"),
-			Option.flatMap((r) => str(r, "relname")),
+			Ast.field(parsed.ast, "relation"),
+			Option.flatMap((r) => Ast.str(r, "relname")),
 			Option.getOrElse(() => "")
 		),
 		columns: Arr.map(elems, (e) =>
-			Option.getOrElse(str(e, "name"), () =>
-				Option.match(field(e, "expr"), { onNone: () => "", onSome: (x) => `(${deparse(x)})` })
+			Option.getOrElse(Ast.str(e, "name"), () =>
+				Option.match(Ast.field(e, "expr"), { onNone: () => "", onSome: (x) => `(${deparse(x)})` })
 			)
 		),
-		opclass: Arr.map(elems, (e) => Option.getOrNull(Arr.last(svals(list(e, "opclass"))))),
+		opclass: Arr.map(elems, (e) => Option.getOrNull(Arr.last(Ast.svals(Ast.list(e, "opclass"))))),
 		...Option.match(exprText(deparse, parsed.ast, "whereClause"), {
 			onNone: () => ({}),
 			onSome: (predicate) => ({ predicate }),
 		}),
 		unique: parsed.ast.unique === true,
-		method: Option.getOrElse(str(parsed.ast, "accessMethod"), () => "btree"),
+		method: Option.getOrElse(Ast.str(parsed.ast, "accessMethod"), () => "btree"),
 		text: parsed.text,
 	}
 }
 
 /** Every node of a kind anywhere under `node`. */
-const collect = (node: unknown, kind: string): ReadonlyArray<AstNode> =>
+const collect = (node: unknown, kind: string): ReadonlyArray<Ast.AstNode> =>
 	Array.isArray(node)
 		? Arr.flatMap(node, (n) => collect(n, kind))
-		: isNode(node)
+		: Ast.isNode(node)
 			? Arr.flatMap(Object.entries(node), ([key, value]) =>
-					key === kind && isNode(value) ? [value, ...collect(value, kind)] : collect(value, kind)
+					key === kind && Ast.isNode(value) ? [value, ...collect(value, kind)] : collect(value, kind)
 				)
 			: []
 
 /** The relations a query reads: its range tables, minus the names its CTEs define. */
-export const rangeTables = (query: AstNode): ReadonlyArray<string> => {
+export const rangeTables = (query: Ast.AstNode): ReadonlyArray<string> => {
 	const ctes = HashSet.fromIterable(
-		Arr.getSomes(Arr.map(collect(query, "CommonTableExpr"), (cte) => str(cte, "ctename")))
+		Arr.getSomes(Arr.map(collect(query, "CommonTableExpr"), (cte) => Ast.str(cte, "ctename")))
 	)
 	const relations = Arr.getSomes(
 		Arr.map(collect(query, "RangeVar"), (rv) =>
-			Option.map(str(rv, "relname"), (rel) =>
-				Option.match(str(rv, "schemaname"), {
+			Option.map(Ast.str(rv, "relname"), (rel) =>
+				Option.match(Ast.str(rv, "schemaname"), {
 					onNone: () => rel,
 					onSome: (schema) => `${schema}.${rel}`,
 				})
@@ -705,7 +703,7 @@ const viewModel = (
 	parsed: ParsedStatement,
 	options: ViewOptions
 ): ViewModel => {
-	const query = Option.getOrElse(field(parsed.ast, "query"), () => ({}))
+	const query = Option.getOrElse(Ast.field(parsed.ast, "query"), () => ({}))
 	return {
 		name,
 		statementName: parsed.name,
@@ -740,7 +738,7 @@ const notACreate = (declaration: string, detail: string): Parsed => ({
 })
 
 const expecting = (
-	item: { readonly ddl: DdlText },
+	item: { readonly ddl: Ddl.DdlText },
 	declaration: string,
 	slot: string,
 	kinds: ReadonlyArray<StatementKind>,

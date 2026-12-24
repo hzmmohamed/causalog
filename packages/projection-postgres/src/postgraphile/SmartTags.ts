@@ -30,9 +30,6 @@
  */
 import { Effect, HashSet, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
-
-import type { DdlText } from "../../../projection/src/Ddl.js"
-import { commentLiteral, quoteIdent } from "../../../projection/src/SqlText.js"
 import * as Declaration from "../Declaration.js"
 import type {
 	ColumnModel,
@@ -44,6 +41,8 @@ import type {
 } from "../Declaration.js"
 import type { Diagnostic, LintOptions } from "../Lint.js"
 import * as Tombstone from "../Tombstone.js"
+import type { Ddl } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 const filterSome = <A, B>(
 	items: Iterable<A>,
@@ -115,24 +114,24 @@ export type Item =
 	| {
 			readonly _tag: "Table"
 			readonly name: string
-			readonly ddl: DdlText
+			readonly ddl: Ddl.DdlText
 			readonly options: TableOptions
 	  }
 	| {
 			readonly _tag: "View"
 			readonly name: string
-			readonly ddl: DdlText
+			readonly ddl: Ddl.DdlText
 			readonly options: ViewOptions
 	  }
 
-export const table = (name: string, ddl: DdlText, options: TableOptions = {}): Item => ({
+export const table = (name: string, ddl: Ddl.DdlText, options: TableOptions = {}): Item => ({
 	_tag: "Table",
 	name,
 	ddl,
 	options,
 })
 
-export const view = (name: string, ddl: DdlText, options: ViewOptions = {}): Item => ({
+export const view = (name: string, ddl: Ddl.DdlText, options: ViewOptions = {}): Item => ({
 	_tag: "View",
 	name,
 	ddl,
@@ -485,18 +484,18 @@ export const statements = (
 		| { readonly kind: "view"; readonly view: ViewModel }
 ): ReadonlyArray<string> => {
 	const relation = model.kind === "table" ? model.table : model.view
-	const qualified = `${quoteIdent(schema)}.${quoteIdent(relation.name)}`
+	const qualified = `${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(relation.name)}`
 	const objectKind =
 		model.kind === "table" ? "TABLE" : model.view.materialized ? "MATERIALIZED VIEW" : "VIEW"
 	const columns: ReadonlyArray<{ readonly name: string; readonly comment?: string }> =
 		model.kind === "table" ? model.table.columns : model.view.columns
 	return [
-		`COMMENT ON ${objectKind} ${qualified} IS ${relation.comment === undefined ? "NULL" : commentLiteral(relation.comment)}`,
+		`COMMENT ON ${objectKind} ${qualified} IS ${relation.comment === undefined ? "NULL" : SqlText.commentLiteral(relation.comment)}`,
 		...filterSome(columns, (column) =>
 			Option.map(
 				Option.fromNullishOr(column.comment),
 				(body) =>
-					`COMMENT ON COLUMN ${qualified}.${quoteIdent(column.name)} IS ${commentLiteral(body)}`
+					`COMMENT ON COLUMN ${qualified}.${SqlText.quoteIdent(column.name)} IS ${SqlText.commentLiteral(body)}`
 			)
 		),
 	]

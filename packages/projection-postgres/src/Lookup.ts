@@ -1,26 +1,15 @@
-/**
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
- * @module
- */
-import type { Sequenced } from "../../causalog/src/StoreCapabilities.js"
+
 import * as SqlClient from "effect/sql/SqlClient"
 import { Data, Effect, Result, HashMap, Option, Request, RequestResolver } from "effect"
 import type { Context } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
-
-import { EventStoreReader } from "../../causalog/src/EventStore.js"
-import type { EventNotFoundError, StorageFailure } from "../../causalog/src/StoreErrors.js"
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
-import type { StoredEvent } from "../../causalog/src/Event.js"
 import type { TableModel } from "./Declaration.js"
 import { arrayCast, arrayParam } from "./Carriers.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
-import { keyString } from "../../projection/src/Intent.js"
-import type { Key, TableName } from "../../projection/src/Intent.js"
+import type { EventNotFoundError, StorageFailure, StoredEvent } from "causalog"
+import { EventStoreReader, type SealedEventRegistry, type Sequenced } from "causalog/store"
+import { Intent } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 export type Row = Readonly<Record<string, unknown>>
 
@@ -33,8 +22,8 @@ export class LookupError extends Data.TaggedError("LookupError")<{
 export interface Lookup {
 	/** The committed row of a declared table with this primary key. */
 	readonly row: (
-		table: TableName,
-		key: Key
+		table: Intent.TableName,
+		key: Intent.Key
 	) => Effect.Effect<Option.Option<Row>, SqlError.SqlError | LookupError>
 	/** An event by id (the store's `getById`). */
 	readonly event: (
@@ -53,8 +42,8 @@ export interface Lookup {
 
 interface GetRow extends Request.Request<Option.Option<Row>, SqlError.SqlError | LookupError> {
 	readonly _tag: "GetRow"
-	readonly table: TableName
-	readonly key: Key
+	readonly table: Intent.TableName
+	readonly key: Intent.Key
 }
 
 const GetRow = Request.tagged<GetRow>("GetRow")
@@ -87,7 +76,7 @@ const rowsOf = (
 	sql: SqlClient.SqlClient,
 	schema: string,
 	model: TableModel,
-	keys: ReadonlyArray<Key>
+	keys: ReadonlyArray<Intent.Key>
 ): Effect.Effect<HashMap.HashMap<string, Row>, SqlError.SqlError | LookupError> => {
 	const pk = Arr.getSomes(
 		Arr.map(model.primaryKey, (name) => Arr.findFirst(model.columns, (c) => c.name === name))
@@ -96,7 +85,7 @@ const rowsOf = (
 		return Effect.fail(new LookupError({ reason: `${model.name} has no usable primary key` }))
 	}
 	const params = [
-		Arr.map(keys, keyString),
+		Arr.map(keys, Intent.keyString),
 		// Each PK component as its own array parameter: v4's sql-pg infers an
 		// array's element type from its values regardless of the query text's
 		// `::type[]` cast, and throws when every element is null (Emit.ts's
@@ -111,11 +100,11 @@ const rowsOf = (
 	const text = `SELECT u.__k, t.* FROM unnest($1::text[], ${Arr.map(
 		pk,
 		(c, i) => `$${i + 2}::${arrayCast(c.pgType)}`
-	).join(", ")}) AS u(__k, ${Arr.map(pk, (c) => quoteIdent(c.name)).join(", ")}) JOIN ${quoteIdent(
+	).join(", ")}) AS u(__k, ${Arr.map(pk, (c) => SqlText.quoteIdent(c.name)).join(", ")}) JOIN ${SqlText.quoteIdent(
 		schema
-	)}.${quoteIdent(model.name)} AS t ON ${Arr.map(
+	)}.${SqlText.quoteIdent(model.name)} AS t ON ${Arr.map(
 		pk,
-		(c) => `t.${quoteIdent(c.name)} = u.${quoteIdent(c.name)}`
+		(c) => `t.${SqlText.quoteIdent(c.name)} = u.${SqlText.quoteIdent(c.name)}`
 	).join(" AND ")}`
 	return sql
 		.unsafe<Row & { __k: string }>(text, params)
@@ -153,7 +142,7 @@ const rowResolver = (
 							Effect.flatMap((found) =>
 								Effect.forEach(
 									group,
-									(e) => Request.succeed(e, HashMap.get(found, keyString(e.request.key))),
+									(e) => Request.succeed(e, HashMap.get(found, Intent.keyString(e.request.key))),
 									{ discard: true }
 								)
 							),

@@ -23,10 +23,9 @@
  */
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
-
-import { backlinkTargets, isOptionalBacklink } from "../../causalog/src/EventRegistry.js"
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
 import type { TableName } from "./Intent.js"
+import type { SealedEventRegistry } from "causalog/store"
+import { backlinkTargets, isOptionalBacklink } from "causalog/store/authoring"
 
 /** Which tags create a table's rows (intents carrying `insert`) and which only write them. */
 export interface TableWriters {

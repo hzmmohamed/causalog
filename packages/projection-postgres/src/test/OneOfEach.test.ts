@@ -12,14 +12,22 @@ import { basename, join } from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-const SRC = "packages/causalog/src/"
-const SETUP = `${SRC}projector/Setup.ts`
-const CHECKPOINT = `${SRC}projector/Checkpoint.ts`
+const SRC = "packages/projection-postgres/src/"
+const SETUP = `${SRC}Setup.ts`
+const CHECKPOINT = `${SRC}Checkpoint.ts`
+/** The trees walked: the core's sources and the projection packages'. */
+const TREES = [
+	"packages/causalog/src/",
+	"packages/projection/src/",
+	SRC,
+	"packages/projection-postgraphile/src/",
+	"packages/projection-hosting/src/",
+]
 
 /** Modules that must be gone, wherever they would be. */
 const GONE = ["ProjectorLease.ts", "LeaseSession.ts", "ProjectorSetup.ts", "ProjectorTrace.ts"]
 /** Modules that must be there. */
-const PRESENT = [`${SRC}projector/Lease.ts`, `${SRC}projector/LeaseLost.ts`]
+const PRESENT = [`${SRC}Lease.ts`, "packages/projection/src/LeaseLost.ts"]
 /** A declaration of one of the trace logger's names. */
 const TRACE_NAME =
 	/\b(?:const|let|var|function|class|interface|type|enum)\s+(?:makeProjectorTraceLogger|renderMermaidSequenceDiagram|ASYNC_ACTIONS|LANE_LABELS)\b/
@@ -70,18 +78,18 @@ describe("#200: one of each", () => {
 			{ path: SETUP, text: 'const V = "projector-setup/v3"\nconst A = "projector-setup/v1"\nconst B = "projector-declared-setup/v2"' },
 			...PRESENT.map((path) => ({ path, text: "" })),
 			{ path: CHECKPOINT, text: 'import { x } from "./LeaseLost.js"' },
-			{ path: `${SRC}projector/Other.ts`, text: 'const x = 1\nconst SETUP_GATE_VERSION = "projector-setup/v1"' },
+			{ path: `${SRC}Other.ts`, text: 'const x = 1\nconst SETUP_GATE_VERSION = "projector-setup/v1"' },
 		]
 		expect(offences(planted)).toEqual([
-			`${SRC}projector/Other.ts:2: const SETUP_GATE_VERSION = "projector-setup/v1"`,
+			`${SRC}Other.ts:2: const SETUP_GATE_VERSION = "projector-setup/v1"`,
 		])
 
-		const modules = execFileSync("git", ["ls-files", "-z", SRC], { cwd: root, encoding: "utf8" })
+		const modules = execFileSync("git", ["ls-files", "-z", ...TREES], { cwd: root, encoding: "utf8" })
 			.split("\0")
-			.filter((path) => path.endsWith(".ts") && !path.startsWith(`${SRC}test/`))
+			.filter((path) => path.endsWith(".ts") && !path.includes("/src/test/"))
 			.map(read)
 		// The walk reaches the runtime and the setup, so an empty result is not an empty walk.
-		expect(modules.map((m) => m.path)).toEqual(expect.arrayContaining([`${SRC}projector/Runtime.ts`, SETUP]))
+		expect(modules.map((m) => m.path)).toEqual(expect.arrayContaining([`${SRC}Runtime.ts`, SETUP]))
 
 		expect(offences(modules)).toEqual([])
 	})

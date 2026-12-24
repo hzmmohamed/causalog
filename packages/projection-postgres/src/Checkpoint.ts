@@ -8,10 +8,9 @@
 import * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Option, Schema as S } from "effect"
 import * as Arr from "effect/Array"
-
-import { ProjectorLeaseLostError } from "../../projection/src/LeaseLost.js"
-import type { Sequenced } from "../../causalog/src/StoreCapabilities.js"
 import { warnUnregistered } from "./Undecodable.js"
+import type { Sequenced } from "causalog/store"
+import { LeaseLost } from "@causalog/projection/internal"
 
 /** The advisory-lock key of one projector in one schema (the checkpoint row's identity). */
 export { leaseKey } from "./ProjectionLocks.js"
@@ -86,7 +85,7 @@ interface CheckpointAdvance {
 }
 
 const fenced = (options: CheckpointAdvance) =>
-	new ProjectorLeaseLostError({
+	new LeaseLost.ProjectorLeaseLostError({
 		leaseKey: options.leaseKey,
 		reason: `checkpoint fenced: another instance holds a newer epoch than ${options.epoch}`,
 	})
@@ -112,7 +111,7 @@ export const advanceCheckpointStatement = (sql: SqlClient.SqlClient, options: Ch
  */
 export const advanceCheckpointWritten =
 	(options: CheckpointAdvance) =>
-	(rows: ReadonlyArray<unknown>): Effect.Effect<void, ProjectorLeaseLostError> =>
+	(rows: ReadonlyArray<unknown>): Effect.Effect<void, LeaseLost.ProjectorLeaseLostError> =>
 		rows.length > 0 ? Effect.void : Effect.fail(fenced(options))
 
 /**
@@ -159,7 +158,7 @@ export const advanceCheckpointMeasuredStatement = (
  */
 export const advanceCheckpointMeasuredWritten =
 	(options: CheckpointAdvance) =>
-	(rows: ReadonlyArray<unknown>): Effect.Effect<number, ProjectorLeaseLostError> =>
+	(rows: ReadonlyArray<unknown>): Effect.Effect<number, LeaseLost.ProjectorLeaseLostError> =>
 		Arr.match(rows as ReadonlyArray<{ committed_at_ms: string | number }>, {
 			onEmpty: () => Effect.fail(fenced(options)),
 			onNonEmpty: (ne) => Effect.succeed(Number(Arr.headNonEmpty(ne).committed_at_ms)),

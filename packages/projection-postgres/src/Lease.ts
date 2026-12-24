@@ -46,11 +46,11 @@ import {
 } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
-
-import { isLeaseLost, ProjectorLeaseLostError } from "../../projection/src/LeaseLost.js"
 import { lockIdOf, SESSION_UNLOCK, TRY_SESSION_LOCK } from "./ProjectionLocks.js"
+import { LeaseLost } from "@causalog/projection/internal"
 
-export { ProjectorLeaseLostError } from "../../projection/src/LeaseLost.js"
+export const ProjectorLeaseLostError: typeof LeaseLost.ProjectorLeaseLostError = LeaseLost.ProjectorLeaseLostError
+export type ProjectorLeaseLostError = LeaseLost.ProjectorLeaseLostError
 
 /**
  * Run once on a lease session's connection. The server only notices a
@@ -372,7 +372,7 @@ export const withProjectorLease = <A, E, R>(
 	leaseKey: string,
 	body: Effect.Effect<A, E, R>,
 	options?: ProjectorLeaseOptions
-): Effect.Effect<A, E | ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
+): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
 	Effect.flatMap(Effect.serviceOption(LeaseSession), (shared) =>
 		Option.isSome(shared)
 			? leaseOn(shared.value, leaseKey, body, options)
@@ -404,7 +404,7 @@ const leaseOn = <A, E, R>(
 	leaseKey: string,
 	body: Effect.Effect<A, E, R>,
 	options?: ProjectorLeaseOptions
-): Effect.Effect<A, E | ProjectorLeaseLostError | SqlError.SqlError, R> =>
+): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLostError | SqlError.SqlError, R> =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const pollInterval = options?.pollInterval ?? "5 seconds"
@@ -441,7 +441,7 @@ const leaseOn = <A, E, R>(
 					})
 			yield* Effect.logInfo(`Lease ${leaseKey} acquired`)
 			const lost = Effect.flatMap(handle.lost, (reason) =>
-				Effect.fail(new ProjectorLeaseLostError({ leaseKey, reason }))
+				Effect.fail(new LeaseLost.ProjectorLeaseLostError({ leaseKey, reason }))
 			)
 			return yield* Effect.raceFirst(body, lost)
 		})
@@ -456,15 +456,15 @@ export const runWhileLeased = <A, E, R>(
 	leaseKey: string,
 	body: Effect.Effect<A, E, R>,
 	options?: ProjectorLeaseOptions
-): Effect.Effect<A, E | ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
+): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
 	withProjectorLease(leaseKey, body, options).pipe(
 		Effect.tapError((e) =>
-			isLeaseLost(e)
+			LeaseLost.isLeaseLost(e)
 				? Effect.logWarning(`Lease ${e.leaseKey} lost (${e.reason}); returning to standby`)
 				: Effect.void
 		),
 		Effect.retry({
-			while: isLeaseLost,
+			while: LeaseLost.isLeaseLost,
 			schedule: Schedule.spaced(options?.pollInterval ?? "5 seconds"),
 		})
 	)

@@ -14,14 +14,12 @@ import * as Order from "effect/Order"
 
 import { source } from "../Carriers.js"
 import type { Carrier } from "../Carriers.js"
-import { sumContributions } from "../../../projection/src/Combine.js"
-import type { TableIntents } from "../../../projection/src/Combine.js"
 import { isDeltaType } from "../Declaration.js"
 import type { TableModel } from "../Declaration.js"
-import type { Key } from "../../../projection/src/Intent.js"
-import { literal, quoteIdent } from "../../../projection/src/SqlText.js"
 import { checkKey, columnsOf, fail, keyColumns, primaryKey, returning, stampColumnsOf } from "./Statement.js"
 import type { EmitError, Rendered } from "./Statement.js"
+import { Combine, type Intent } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 /** Numeric columns outside the key: what a delta may add to. */
 const numericColumns = (model: TableModel) =>
@@ -41,17 +39,17 @@ export const appliedLogDdl = (
 	table: string,
 	options: { readonly postgraphile: boolean }
 ): ReadonlyArray<string> => [
-	`CREATE TABLE IF NOT EXISTS ${quoteIdent(appliedLogName(table))} (
+	`CREATE TABLE IF NOT EXISTS ${SqlText.quoteIdent(appliedLogName(table))} (
 		event_id TEXT NOT NULL,
 		key JSONB NOT NULL,
 		delta JSONB,
 		undone_at TIMESTAMPTZ,
 		PRIMARY KEY (event_id, key)
 	)`,
-	`COMMENT ON TABLE ${quoteIdent(appliedLogName(table))} IS E'${options.postgraphile ? "@omit\\n" : ""}Contribution log of ${table}: what each event added per key, and whether it was undone'`,
+	`COMMENT ON TABLE ${SqlText.quoteIdent(appliedLogName(table))} IS E'${options.postgraphile ? "@omit\\n" : ""}Contribution log of ${table}: what each event added per key, and whether it was undone'`,
 ]
 
-const keyJson = (key: Key) =>
+const keyJson = (key: Intent.Key) =>
 	Object.fromEntries(
 		Arr.sort(
 			Object.entries(key),
@@ -61,7 +59,7 @@ const keyJson = (key: Key) =>
 
 export const renderDeltas = (
 	model: TableModel,
-	intents: TableIntents,
+	intents: Combine.TableIntents,
 	carrier: Carrier
 ): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
 	const deltas = Arr.filter(
@@ -84,20 +82,20 @@ export const renderDeltas = (
 		const pkNames = Arr.map(pk, (c) => c.name)
 		const conflictSet = Arr.map(
 			added,
-			(c) => `${quoteIdent(c)} = t.${quoteIdent(c)} + EXCLUDED.${quoteIdent(c)}`
+			(c) => `${SqlText.quoteIdent(c)} = t.${SqlText.quoteIdent(c)} + EXCLUDED.${SqlText.quoteIdent(c)}`
 		).join(", ")
 		// A table with stamped groups beside its deltas (a reducer's warm row, QL03b): Postgres checks
 		// NOT NULL before ON CONFLICT, so the insert names every group's stamp, unwritten.
 		const unwritten = Arr.flatMap(model.lww, (g) => stampColumnsOf(model, g))
-		const insertList = [...pkNames, ...added, ...unwritten].map(quoteIdent).join(", ")
+		const insertList = [...pkNames, ...added, ...unwritten].map(SqlText.quoteIdent).join(", ")
 		const selectList = [
-			...[...pkNames, ...added].map(quoteIdent),
+			...[...pkNames, ...added].map(SqlText.quoteIdent),
 			...Arr.flatMap(model.lww, () => [`'-infinity'::timestamptz`, `''`]),
 		].join(", ")
-		const onConflict = `ON CONFLICT (${pkNames.map(quoteIdent).join(", ")}) DO UPDATE SET ${conflictSet}`
+		const onConflict = `ON CONFLICT (${pkNames.map(SqlText.quoteIdent).join(", ")}) DO UPDATE SET ${conflictSet}`
 
 		if (model.deltas?.undo !== true) {
-			const sums = Arr.map(deltas, sumContributions)
+			const sums = Arr.map(deltas, Combine.sumContributions)
 			const src = source(
 				[
 					...keyColumns(
@@ -117,7 +115,7 @@ export const renderDeltas = (
 				{
 					table: model.name,
 					kind: "delta" as const,
-					text: `WITH w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ${onConflict} RETURNING 1) ${returning("w")}`,
+					text: `WITH w AS (INSERT INTO ${SqlText.quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ${onConflict} RETURNING 1) ${returning("w")}`,
 					params: src.params,
 					rows: deltas.length,
 				},
@@ -146,22 +144,22 @@ export const renderDeltas = (
 			pairs.length,
 			carrier
 		)
-		const log = quoteIdent(appliedLogName(model.name))
+		const log = SqlText.quoteIdent(appliedLogName(model.name))
 		return [
 			{
 				table: model.name,
 				kind: "delta" as const,
 				text: `WITH u AS (${src.select}), logged AS (INSERT INTO ${log} (event_id, key, delta) SELECT u.__event, u.__key, u.__delta FROM u ON CONFLICT (event_id, key) DO NOTHING RETURNING event_id, key), sums AS (SELECT ${Arr.map(
 					pkNames,
-					(c) => `u.${quoteIdent(c)}`
+					(c) => `u.${SqlText.quoteIdent(c)}`
 				).join(
 					", "
-				)}, ${Arr.map(added, (c) => `sum(u.${quoteIdent(c)}) AS ${quoteIdent(c)}`).join(", ")} FROM u JOIN logged l ON l.event_id = u.__event AND l.key = u.__key GROUP BY ${Arr.map(
+				)}, ${Arr.map(added, (c) => `sum(u.${SqlText.quoteIdent(c)}) AS ${SqlText.quoteIdent(c)}`).join(", ")} FROM u JOIN logged l ON l.event_id = u.__event AND l.key = u.__key GROUP BY ${Arr.map(
 					pkNames,
-					(c) => `u.${quoteIdent(c)}`
+					(c) => `u.${SqlText.quoteIdent(c)}`
 				).join(
 					", "
-				)}), w AS (INSERT INTO ${quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM sums ${onConflict} RETURNING 1) ${returning("w")}`,
+				)}), w AS (INSERT INTO ${SqlText.quoteIdent(model.name)} AS t (${insertList}) SELECT ${selectList} FROM sums ${onConflict} RETURNING 1) ${returning("w")}`,
 				params: src.params,
 				rows: pairs.length,
 			},
@@ -171,7 +169,7 @@ export const renderDeltas = (
 
 export const renderUndos = (
 	model: TableModel,
-	intents: TableIntents
+	intents: Combine.TableIntents
 ): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
 	const pairs = Arr.flatMap(Arr.fromIterable(HashMap.values(intents.deltas)), (d) =>
 		Arr.map(Arr.fromIterable(d.undos), (event) => ({ key: d.key, event }))
@@ -188,7 +186,7 @@ export const renderUndos = (
 		const pk = yield* primaryKey(model)
 		yield* Result.all(Arr.map(pairs, (p) => checkKey(model, p.key)))
 		const counters = numericColumns(model)
-		const log = quoteIdent(appliedLogName(model.name))
+		const log = SqlText.quoteIdent(appliedLogName(model.name))
 		const src = source(
 			[
 				{ name: "key", pgType: "jsonb", values: Arr.map(pairs, (p) => keyJson(p.key)) },
@@ -199,15 +197,15 @@ export const renderUndos = (
 		)
 		const sums = Arr.map(
 			counters,
-			(c) => `sum(COALESCE((p.delta->>${literal(c.name)})::numeric, 0)) AS ${quoteIdent(c.name)}`
+			(c) => `sum(COALESCE((p.delta->>${SqlText.literal(c.name)})::numeric, 0)) AS ${SqlText.quoteIdent(c.name)}`
 		).join(", ")
 		const subtract = Arr.map(
 			counters,
-			(c) => `${quoteIdent(c.name)} = t.${quoteIdent(c.name)} - s.${quoteIdent(c.name)}`
+			(c) => `${SqlText.quoteIdent(c.name)} = t.${SqlText.quoteIdent(c.name)} - s.${SqlText.quoteIdent(c.name)}`
 		).join(", ")
 		const keyMatch = Arr.map(
 			pk,
-			(c) => `t.${quoteIdent(c.name)} = (s.key->>${literal(c.name)})::${c.pgType}`
+			(c) => `t.${SqlText.quoteIdent(c.name)} = (s.key->>${SqlText.literal(c.name)})::${c.pgType}`
 		).join(" AND ")
 		return [
 			{
@@ -216,10 +214,10 @@ export const renderUndos = (
 				// A key left with no applied contribution loses its row, as in the
 				// model (a row exists while something counts in it), so a delta and its
 				// undo give the same rows whether they meet in one batch or not.
-				text: `WITH u AS (${src.select}), prev AS (SELECT a.key, a.delta FROM ${log} AS a JOIN u ON a.event_id = u.event_id AND a.key = u.key WHERE a.undone_at IS NULL AND a.delta IS NOT NULL), marked AS (INSERT INTO ${log} AS a (event_id, key, delta, undone_at) SELECT u.event_id, u.key, NULL, now() FROM u ON CONFLICT (event_id, key) DO UPDATE SET undone_at = now() WHERE a.undone_at IS NULL RETURNING 1), s AS (SELECT p.key${counters.length === 0 ? "" : `, ${sums}`} FROM prev AS p GROUP BY p.key), remaining AS (SELECT DISTINCT a.key FROM ${log} AS a JOIN s ON a.key = s.key WHERE a.undone_at IS NULL AND a.delta IS NOT NULL AND NOT EXISTS (SELECT 1 FROM u WHERE u.event_id = a.event_id AND u.key = a.key)), gone AS (DELETE FROM ${quoteIdent(model.name)} AS t USING s WHERE ${keyMatch} AND s.key NOT IN (SELECT key FROM remaining) RETURNING 1)${
+				text: `WITH u AS (${src.select}), prev AS (SELECT a.key, a.delta FROM ${log} AS a JOIN u ON a.event_id = u.event_id AND a.key = u.key WHERE a.undone_at IS NULL AND a.delta IS NOT NULL), marked AS (INSERT INTO ${log} AS a (event_id, key, delta, undone_at) SELECT u.event_id, u.key, NULL, now() FROM u ON CONFLICT (event_id, key) DO UPDATE SET undone_at = now() WHERE a.undone_at IS NULL RETURNING 1), s AS (SELECT p.key${counters.length === 0 ? "" : `, ${sums}`} FROM prev AS p GROUP BY p.key), remaining AS (SELECT DISTINCT a.key FROM ${log} AS a JOIN s ON a.key = s.key WHERE a.undone_at IS NULL AND a.delta IS NOT NULL AND NOT EXISTS (SELECT 1 FROM u WHERE u.event_id = a.event_id AND u.key = a.key)), gone AS (DELETE FROM ${SqlText.quoteIdent(model.name)} AS t USING s WHERE ${keyMatch} AND s.key NOT IN (SELECT key FROM remaining) RETURNING 1)${
 					counters.length === 0
 						? " SELECT (SELECT count(*) FROM gone)::int AS touched, 0 AS missed"
-						: `, w AS (UPDATE ${quoteIdent(model.name)} AS t SET ${subtract} FROM s WHERE ${keyMatch} AND s.key IN (SELECT key FROM remaining) RETURNING 1) SELECT ((SELECT count(*) FROM w) + (SELECT count(*) FROM gone))::int AS touched, 0 AS missed`
+						: `, w AS (UPDATE ${SqlText.quoteIdent(model.name)} AS t SET ${subtract} FROM s WHERE ${keyMatch} AND s.key IN (SELECT key FROM remaining) RETURNING 1) SELECT ((SELECT count(*) FROM w) + (SELECT count(*) FROM gone))::int AS touched, 0 AS missed`
 				}`,
 				params: src.params,
 				rows: pairs.length,

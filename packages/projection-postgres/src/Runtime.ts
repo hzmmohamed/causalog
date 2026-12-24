@@ -6,7 +6,6 @@
  * @module
  */
 import * as SqlClient from "effect/sql/SqlClient"
-import { Sequenced } from "../../causalog/src/StoreCapabilities.js"
 import {
 	Cause,
 	Chunk,
@@ -33,18 +32,8 @@ import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type * as Statement from "effect/sql/Statement"
 import type { Context, Scope } from "effect"
-
-import { ownPositions, sequencePosition, sequenceRange, sequenceOf } from "../../causalog/src/Position.js"
-import { or } from "../../causalog/src/Filter.js"
-import { EventStoreReader, UndecodableEvent } from "../../causalog/src/EventStore.js"
-import type { StorageFailure } from "../../causalog/src/StoreErrors.js"
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
-import { makeLineageEventFilter } from "../../causalog/src/LineageEventFilter.js"
 import { runWhileLeased } from "./Lease.js"
-import type { ProjectorLeaseLostError } from "../../projection/src/LeaseLost.js"
-import type { EventNotFoundError } from "../../causalog/src/StoreErrors.js"
 import type { Summary as UndecodableSummary } from "./Undecodable.js"
-import { isTransientError, retryTransient } from "../../causalog/src/TransientError.js"
 import * as CatchUp from "./CatchUp.js"
 import type { CatchUpUnit } from "./CatchUp.js"
 import {
@@ -58,15 +47,12 @@ import {
 	notifyAdvancedStatement,
 	readCheckpoint,
 } from "./Checkpoint.js"
-import { combine } from "../../projection/src/Combine.js"
 import { leaseKey as makeLeaseKey } from "./ProjectionLocks.js"
-import { readRangeOf } from "../../projection/src/ReadRange.js"
 import * as Consumer from "./Consumer.js"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem, ProjectorDeclaration, TableModel } from "./Declaration.js"
 import type { DeclarationDriftError } from "./Diff.js"
 import { executeBatch, render } from "./Emit.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
 import type { BatchRows, Carrier, Rendered, StatementResult } from "./Emit.js"
 import type { Batch, Intent, Segment } from "./SqlIntent.js"
 import * as Lint from "./Lint.js"
@@ -75,12 +61,15 @@ import type { LintOptions } from "./Lint.js"
 import * as Lookup from "./Lookup.js"
 import type { AnyEvent } from "./Lookup.js"
 import * as Feed from "./Feed.js"
-import { toRecord } from "../../projection/src/Freshness.js"
-import type { Freshness } from "../../projection/src/Freshness.js"
-import type { DdlParseError } from "../../projection/src/Ast.js"
 import { modelHash, runSetup } from "./Setup.js"
 import type { Escape, Migration, SetupOutcome } from "./Setup.js"
 import * as Undecodable from "./Undecodable.js"
+import type { EventNotFoundError, StorageFailure } from "causalog"
+import { Combine, Freshness, ReadRange } from "@causalog/projection"
+import { EventStoreReader, Sequenced, UndecodableEvent, makeLineageEventFilter, sequencePosition, type SealedEventRegistry } from "causalog/store"
+import { Filter } from "causalog"
+import { SqlText, type Ast, type LeaseLost } from "@causalog/projection/internal"
+import { isTransientError, ownPositions, retryTransient, sequenceOf, sequenceRange } from "causalog/internal"
 
 /** How far a lane catching up may grow its batch (× its own size). */
 const CATCH_UP_GROWTH = 4
@@ -157,7 +146,7 @@ export interface RuntimeSpec {
 	 * tenure measures against it. Hashed into the setup (a change re-runs the
 	 * setup, never a replay).
 	 */
-	readonly freshness?: Freshness
+	readonly freshness?: Freshness.Freshness
 	/**
 	 * The work its batches defer (analytics projector performance §5 L4: a
 	 * composed projector's whole-network recomputes), run once its lane has
@@ -223,7 +212,7 @@ export interface Tenure {
 	 */
 	readonly process: (
 		items: ReadonlyArray<LaneItem>
-	) => Effect.Effect<void, ProjectorLeaseLostError | ProjectorPoisonError>
+	) => Effect.Effect<void, LeaseLost.ProjectorLeaseLostError | ProjectorPoisonError>
 	/**
 	 * Runs the spec's `settle` (its deferred work) in one transaction; nothing
 	 * without one.
@@ -232,7 +221,7 @@ export interface Tenure {
 	/** Advances the checkpoint without processing (the idle step, without its checks). */
 	readonly advanceTo: (
 		seq: number
-	) => Effect.Effect<void, ProjectorLeaseLostError | SqlError.SqlError>
+	) => Effect.Effect<void, LeaseLost.ProjectorLeaseLostError | SqlError.SqlError>
 }
 
 /** What the shared feed's lane gives a tenure to measure freshness with (freshness SLA §3.5). */
@@ -249,7 +238,7 @@ interface Measure {
 export type SetupError =
 	| DeclarationError
 	| DeclarationDriftError
-	| DdlParseError
+	| Ast.DdlParseError
 	| StorageFailure
 
 /** The last handler error of a projector. */
@@ -277,7 +266,7 @@ export interface BuiltRuntimeProjector<
 	/** Execute the projector (subscribes to events and projects them) */
 	readonly execute: Effect.Effect<
 		void,
-		SqlError.SqlError | StorageFailure | EventNotFoundError | ProjectorLeaseLostError,
+		SqlError.SqlError | StorageFailure | EventNotFoundError | LeaseLost.ProjectorLeaseLostError,
 		EventStoreReader | Sequenced | SqlClient.SqlClient
 	>
 
@@ -350,7 +339,7 @@ export interface BuiltRuntimeProjector<
 	readonly runUntilCaughtUp: Effect.Effect<
 		number,
 		| SetupError
-		| ProjectorLeaseLostError
+		| LeaseLost.ProjectorLeaseLostError
 		| ProjectorPoisonError
 		| SqlError.SqlError
 		| StorageFailure,
@@ -569,7 +558,7 @@ export const make = <const Id extends string = string>(
 									if (Chunk.isEmpty(data.restates)) return
 									yield* send([])
 									const restated = yield* Effect.forEach(data.restates, (r) => r.run({ sql }))
-									yield* Effect.forEach(combine(Arr.flatten(restated)), run, { discard: true })
+									yield* Effect.forEach(Combine.combine(Arr.flatten(restated)), run, { discard: true })
 								}),
 							Raw: (raw) => Effect.andThen(send([]), raw.raw.sql),
 						})
@@ -601,7 +590,7 @@ export const make = <const Id extends string = string>(
 			escapes: spec.escapes ?? [],
 			migrations: spec.migrations ?? [],
 			...(spec.smartTags === undefined ? {} : { smartTags: spec.smartTags }),
-			...(spec.freshness === undefined ? {} : { freshness: toRecord(spec.freshness) }),
+			...(spec.freshness === undefined ? {} : { freshness: Freshness.toRecord(spec.freshness) }),
 		})
 	)
 
@@ -645,7 +634,7 @@ export const make = <const Id extends string = string>(
 					{ discard: true }
 				)
 
-			const setSearchPath = sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`
+			const setSearchPath = sql`SET LOCAL search_path TO ${sql.literal(SqlText.quoteIdent(schema))}, public`
 
 			const inTransaction = <A, E, R>(body: Effect.Effect<A, E, R>) =>
 				sql.withTransaction(setSearchPath.pipe(Effect.andThen(body)))
@@ -773,7 +762,7 @@ export const make = <const Id extends string = string>(
 					})
 					const last = Arr.lastNonEmpty(events)
 					const context = yield* batchContext(events)
-					const results = yield* commit(combine(intents), sequenceOf(last))
+					const results = yield* commit(Combine.combine(intents), sequenceOf(last))
 					yield* Ref.set(committedRef, sequenceOf(last))
 					yield* advanced(sequenceOf(last))
 					yield* Option.match(measure, {
@@ -877,7 +866,7 @@ export const make = <const Id extends string = string>(
 
 			const settle = (
 				events: Arr.NonEmptyReadonlyArray<AnyEvent>
-			): Effect.Effect<void, ProjectorLeaseLostError | ProjectorPoisonError, SqlClient.SqlClient> =>
+			): Effect.Effect<void, LeaseLost.ProjectorLeaseLostError | ProjectorPoisonError, SqlClient.SqlClient> =>
 				attempt(events).pipe(
 					Effect.catchTag("BatchFailed", (failure) => {
 						const kind = classifyFailure(failure.cause)
@@ -939,7 +928,7 @@ export const make = <const Id extends string = string>(
 	const runUntilCaughtUp: BuiltRuntimeProjector["runUntilCaughtUp"] = Effect.scoped(
 		Effect.gen(function* () {
 			const sequenced = yield* Sequenced
-			const readRange = readRangeOf(yield* EventStoreReader, sequenced)
+			const readRange = ReadRange.readRangeOf(yield* EventStoreReader, sequenced)
 			const tenure = yield* openTenure
 			const head = yield* sequenced.head.current
 			let after = yield* tenure.checkpoint
@@ -971,7 +960,7 @@ export const make = <const Id extends string = string>(
 				sequenced,
 				checkpoint: yield* tenure.checkpoint,
 				to: yield* sequenced.head.current,
-				pending: (after, upTo) => ownPositions(store.count(or(...filters), sequenceRange({ after, upTo }))),
+				pending: (after, upTo) => ownPositions(store.count(Filter.or(...filters), sequenceRange({ after, upTo }))),
 				advance: tenure.advanceTo,
 			})
 		})
@@ -1005,7 +994,7 @@ export const make = <const Id extends string = string>(
 			const queue = yield* Queue.unbounded<LaneItem>()
 			// A row that does not decode is reported in stream order and queued
 			// like an event, so its skip waits for the events before it.
-			const subscription = yield* store.subscribe(or(...filters), {
+			const subscription = yield* store.subscribe(Filter.or(...filters), {
 				from: sequencePosition(start),
 				onUndecodable: (undecodable) => Effect.asVoid(Queue.offer(queue, undecodable)),
 			})
@@ -1292,7 +1281,7 @@ export const make = <const Id extends string = string>(
 					if (!HandlerFailure.$is("Skip")(kind)) return yield* Effect.failCause(exit.cause)
 					unreadable.push(unreadableOf(events[i]!, kind.reason, cause))
 				}
-				yield* runSegmentsWith(tables, sql)(combine(intents))
+				yield* runSegmentsWith(tables, sql)(Combine.combine(intents))
 				return { applied: events.length - unreadable.length, skipped: 0, unreadable }
 			}),
 		onUndecodable: (undecodable) =>

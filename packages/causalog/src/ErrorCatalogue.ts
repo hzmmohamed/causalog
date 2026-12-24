@@ -81,8 +81,6 @@ const defect = (
 	meaning,
 })
 
-const legacy = { legacy: true } as const
-
 /** Every error the library can return, keyed by its tag (the class name). */
 export const ErrorCatalogue = {
 	// definition
@@ -344,22 +342,24 @@ export const ErrorCatalogue = {
 	ReplicationUnavailable: expected("sync", 503, "The remote could not be reached (\"offline\").", { retryable: true }),
 	ReplicationUnsupported: expected("sync", 422, "The stream descriptor needs something the RPC surface does not offer."),
 
-	// projection (legacy: no published entry exports projectors or leases after T43)
+	// projection (the projection packages, T45b)
 	ApplyFailed: expected("projection", 500, "A projector's handlers failed on a run of events (the cause of a `StepFailed`).", {
-		...legacy,
 		retryable: true,
 	}),
 	StepFailed: expected("projection", 500, "A projector step failed and rolled back (a handler, a SQL error, a read).", {
-		...legacy,
 		retryable: true,
 	}),
-	ProjectorPoisonError: expected("projection", 500, "Bisection isolated one event whose handler or writes fail on their own.", legacy),
+	ProjectorPoisonError: expected("projection", 500, "Bisection isolated one event whose handler or writes fail on their own."),
 	ProjectorLeaseLostError: expected("projection", 503, "Another instance claimed the projector's lease; go back to standby.", {
-		...legacy,
 		retryable: true,
 	}),
-	DdlParseError: defect("projection", "A projector declaration's DDL statement does not parse or is not a CREATE.", legacy),
-	DeclarationDriftError: defect("projection", "The database schema differs from the projector's declaration.", legacy),
-	DeclarationError: defect("projection", "A projector declaration has statements that cannot be read.", legacy),
-	EmitError: defect("projection", "A projector emitted a row its declaration does not allow (undeclared table or column, bad value).", legacy),
+	UnitIncomplete: expected("projection", 503, "A drain's run ended before a projection unit reached the store's head (a step failed, or the budget ran out); run it again.", {
+		retryable: true,
+	}),
+	DdlParseError: defect("projection", "A projector declaration's DDL statement does not parse or is not a CREATE."),
+	DeclarationDriftError: defect("projection", "The database schema differs from the projector's declaration."),
+	DeclarationError: defect("projection", "A projector declaration has statements that cannot be read."),
+	EmitError: defect("projection", "A projector emitted a row its declaration does not allow (undeclared table or column, bad value)."),
+	LookupError: defect("projection", "A handler looked a row up in a table the projector does not declare, or one with no usable primary key."),
+	ReadFreshnessConfigError: defect("projection", "A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it."),
 } as const satisfies Record<string, ErrorCatalogueEntry>

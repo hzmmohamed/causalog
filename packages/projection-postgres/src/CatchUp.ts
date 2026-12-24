@@ -1,78 +1,21 @@
-/**
- * The projector step (inline projections design §5.1–5.2,
- * docs/history/2026-11-01-inline-projections-design.md): one bounded
- * transaction on the projector's target that brings its checkpoint row up to
- * a sequence number. Both builders give one (`catchUp` on what they build);
- * read-time freshness (`ReadFreshness.ts`) runs it today, the drain and the
- * backfill will (§8).
- *
- * In one `withTransaction` on the provided `SqlClient`:
- * 1. `pg_try_advisory_xact_lock` on the lease key (`ProjectionLocks.ts`), so
- *    it excludes the runner's session lease and every other step; held to the
- *    commit, never past it. Not granted: `Busy`.
- * 2. The setup check, without DDL: a projector whose schema is not set up for
- *    this code is `SetupMismatch`.
- * 3. The checkpoint row: `Paused`, or `UpToDate` at or past `to`.
- * 4. Rows of its tags in `(checkpoint, min(to, head)]`, at most `maxEvents`,
- *    through `EventStoreReader` (a committed sequence is settled: appends
- *    commit in sequence order under the append lock; a token above the head
- *    is read only up to the head). Read before the transaction opens, from
- *    the row as it was then, and used when the locked row still says the
- *    same; read again inside otherwise. A read is the step's longest wait
- *    (a batch of large payloads, a store pool shared with other units), and
- *    inside the transaction it left the target session idle in transaction
- *    for its length, which a server's `idle_in_transaction_session_timeout`
- *    ends by terminating the session (docs/history/incidents.md).
- * 5. The handlers apply them; a row the store cannot decode, and an event
- *    whose handler could not read it (the builder's `Applied.unreadable`),
- *    are recorded in `projection_undecodable_events` and passed (as the
- *    runtimes do).
- * 6. The checkpoint advances with `GREATEST`, epoch untouched
- *    (`advanceCheckpointStep`), and waiters are notified (delivered on commit).
- * 7. After the commit, each applied event is one SLI sample against the
- *    unit's requirement (`projector_apply_within_requirement_total` /
- *    `projector_apply_total`, freshness SLA §1.1), on the database's clock at
- *    both ends: `persisted_at` → the checkpoint write.
- *
- * No setup, no epoch claim, no session, no cursor: every step trusts the row.
- * A failure rolls the transaction back and is `StepFailed`; there is no
- * bisection or poison handling here (that stays with the runner / drain).
- *
- * THE SETTLE (analytics projector performance §5 L4): a unit may defer work
- * its steps found due (a composed projector's whole-network recomputes) to
- * one `settle` per run, which the drain calls after the unit's steps reach
- * the head (and the runner when its lane is idle). It is its own transaction
- * under the same lock and setup check as a step; its pending work is in the
- * projector's tables, so a crash between the steps and the settle loses
- * nothing: the next run settles it.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
- */
-import { Sequenced } from "../../causalog/src/StoreCapabilities.js"
+
 import * as SqlClient from "effect/sql/SqlClient"
 import { Data, DateTime, Duration, Effect, Metric, Option, Order, pipe, Ref } from "effect"
 import * as Arr from "effect/Array"
-
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
-import { EventStoreReader, UndecodableEvent } from "../../causalog/src/EventStore.js"
-import { sequenceOf } from "../../causalog/src/Position.js"
 import { isCurrentHash, readSetupRecord } from "./Setup.js"
 import type { SetupHashes, SetupRecord } from "./Setup.js"
-import { retryConflicts } from "../../causalog/src/TransientError.js"
 import { advanceCheckpointStep, notifyAdvanced, readCheckpointState } from "./Checkpoint.js"
 import * as Consumer from "./Consumer.js"
 import { leaseKey as makeLeaseKey, tryTransactionLock } from "./ProjectionLocks.js"
-import { readRange } from "../../projection/src/ReadRange.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
 import { metrics as feedMetrics } from "./Feed.js"
 import type { FeedItem } from "./Feed.js"
-import type { Freshness } from "../../projection/src/Freshness.js"
 import { FETCH_BOUND } from "./Lookup.js"
 import type { AnyEvent } from "./Lookup.js"
 import * as Undecodable from "./Undecodable.js"
+import { EventStoreReader, Sequenced, UndecodableEvent, type SealedEventRegistry } from "causalog/store"
+import { ReadRange, type Freshness } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
+import { retryConflicts, sequenceOf } from "causalog/internal"
 
 // ============================================================================
 // The contract
@@ -193,7 +136,7 @@ export interface CatchUpUnit<Id extends string = string> {
 	readonly schema: string
 	readonly tags: ReadonlyArray<string>
 	/** The declared requirement, when the builder knows it. */
-	readonly freshness: Option.Option<Freshness>
+	readonly freshness: Option.Option<Freshness.Freshness>
 	/** One bounded step, in a transaction of the provided `SqlClient` (the unit's target). */
 	readonly step: (
 		bound: StepBound
@@ -264,7 +207,7 @@ export interface UnitSpec<Id extends string> {
 	readonly schema: string
 	readonly registry: SealedEventRegistry
 	readonly tags: ReadonlyArray<string>
-	readonly freshness: Option.Option<Freshness>
+	readonly freshness: Option.Option<Freshness.Freshness>
 	readonly setup: Effect.Effect<SetupExpectation, unknown>
 	/** Whether the bookkeeping tables it creates are `@omit` (a PostGraphile layer). Default true. */
 	readonly postgraphile?: boolean
@@ -389,7 +332,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 	const tryLock = tryTransactionLock(leaseKey)
 
 	const setSearchPath = Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		Effect.asVoid(sql`SET LOCAL search_path TO ${sql.literal(quoteIdent(schema))}, public`)
+		Effect.asVoid(sql`SET LOCAL search_path TO ${sql.literal(SqlText.quoteIdent(schema))}, public`)
 	)
 
 	const setupMismatch = Effect.gen(function* () {
@@ -402,7 +345,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 	/** `(after, upTo]` of the tags, at most `limit` rows (`ReadRange.ts`). */
 	const read = (after: number, upTo: number, limit: number) =>
 		Effect.map(
-			readRange({ after, upTo, tags: spec.tags, limit }),
+			ReadRange.readRange({ after, upTo, tags: spec.tags, limit }),
 			(r): Read => ({ items: Arr.map(r.items, (i) => i.item as FeedItem), complete: r.complete })
 		)
 

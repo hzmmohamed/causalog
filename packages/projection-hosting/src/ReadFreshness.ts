@@ -1,34 +1,9 @@
-/**
- * Read-time freshness (inline projections design §5.3–5.5, where it was
- * named `InlineProjections`): before
- * a read that carries a freshness requirement waits on checkpoints, the
- * projectors behind what it reads are stepped (`CatchUp.ts`) up to the
- * requirement, bounded per unit and by the request's deadline. What is not
- * settled (a busy lock, a paused row, a setup mismatch, a failure, the
- * deadline) is the caller's to wait for, as before.
- *
- * A `Context.Reference` whose default is disabled: a process that provides no
- * layer reports nothing and waits as today. The event store knows nothing of
- * it; the only coupling is the sequence `append` returns.
- *
- * The requirement is a value (`FreshnessRequirement`): today a unit and a
- * sequence, with the writer's tags when known. It grows into the W2 query
- * registry's per-scope materialization by gaining a scope axis, not a new
- * protocol (roadmap W2, interactive scope audit §6).
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
- */
-import { Sequenced } from "../../causalog/src/StoreCapabilities.js"
+
 import * as SqlClient from "effect/sql/SqlClient"
 import { Clock, Context, Data, Duration, Effect, HashMap, Layer, Option, pipe } from "effect"
 import * as Arr from "effect/Array"
-
-import { EventStoreReader } from "../../causalog/src/EventStore.js"
-import * as CatchUp from "../../projection-postgres/src/CatchUp.js"
-import type { CatchUpUnit, StepOutcome } from "../../projection-postgres/src/CatchUp.js"
+import { CatchUp } from "@causalog/projection-postgres"
+import { EventStoreReader, Sequenced } from "causalog/store"
 
 // ============================================================================
 // The requirement and the report
@@ -119,7 +94,7 @@ export const ReadFreshness = Context.Reference<ReadFreshnessShape>(
 // ============================================================================
 
 /** Every unit's target, by id: a unit without one, or naming an undeclared target, does not compile. */
-export type Placement<Units extends ReadonlyArray<CatchUpUnit<string>>, T extends string> = {
+export type Placement<Units extends ReadonlyArray<CatchUp.CatchUpUnit<string>>, T extends string> = {
 	readonly [K in Units[number]["id"]]: T
 }
 
@@ -137,7 +112,7 @@ export class ReadFreshnessConfigError extends Data.TaggedError("ReadFreshnessCon
 const DEFAULT_MAX_EVENTS = 200
 
 interface Bound {
-	readonly unit: CatchUpUnit<string>
+	readonly unit: CatchUp.CatchUpUnit<string>
 	readonly client: SqlClient.SqlClient
 	readonly maxEvents: number
 }
@@ -164,7 +139,7 @@ const mergeRequirements = (
  * one or two target connections per request).
  */
 export const layer = <
-	const Units extends ReadonlyArray<CatchUpUnit<string>>,
+	const Units extends ReadonlyArray<CatchUp.CatchUpUnit<string>>,
 	const T extends string,
 	E,
 	R,
@@ -244,7 +219,7 @@ const make = (
 					)
 				return yield* Option.match(outcome, {
 					onNone: () => Effect.succeed(UnitFreshness.OutOfTime()),
-					onSome: (o: StepOutcome) =>
+					onSome: (o: CatchUp.StepOutcome) =>
 						CatchUp.StepOutcome.$match(o, {
 							UpToDate: ({ checkpoint }) =>
 								Effect.succeed(
@@ -284,7 +259,7 @@ const make = (
 		)
 	}
 
-	const handlesAny = (unit: CatchUpUnit<string>, tags: Option.Option<ReadonlyArray<string>>) =>
+	const handlesAny = (unit: CatchUp.CatchUpUnit<string>, tags: Option.Option<ReadonlyArray<string>>) =>
 		Option.match(tags, {
 			onNone: () => true,
 			onSome: (emitted) => Arr.some(emitted, (tag) => unit.tags.includes(tag)),

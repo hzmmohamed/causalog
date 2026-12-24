@@ -14,9 +14,8 @@ import * as Order from "effect/Order"
 
 import type { SourceColumn } from "../Carriers.js"
 import type { ColumnModel, GroupOrder, TableModel } from "../Declaration.js"
-import type { CombinedUpsert } from "../../../projection/src/Combine.js"
-import type { Key, TableName } from "../../../projection/src/Intent.js"
-import { quoteIdent } from "../../../projection/src/SqlText.js"
+import type { Combine, Intent } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 // ============================================================================
 // Errors and results
@@ -40,7 +39,7 @@ export class EmitError extends Data.TaggedError("EmitError")<{
 export type StatementKind = "delete" | "upsert" | "update" | "undo" | "delta"
 
 export interface Rendered {
-	readonly table: TableName
+	readonly table: Intent.TableName
 	readonly kind: StatementKind
 	readonly text: string
 	readonly params: ReadonlyArray<unknown>
@@ -75,7 +74,7 @@ export const primaryKey = (model: TableModel): Result.Result<ReadonlyArray<Colum
 		? fail(model.name, "NO_PRIMARY_KEY", `${model.name} declares no primary key`)
 		: columnsOf(model, model.primaryKey)
 
-export const checkKey = (model: TableModel, key: Key): Result.Result<Key, EmitError> => {
+export const checkKey = (model: TableModel, key: Intent.Key): Result.Result<Intent.Key, EmitError> => {
 	const sorted = (xs: ReadonlyArray<string>) => Arr.sort(xs, Order.String).join(",")
 	return sorted(Object.keys(key)) === sorted(model.primaryKey)
 		? Result.succeed(key)
@@ -90,16 +89,16 @@ export const tupleEq = (a: string, b: string, cols: ReadonlyArray<string>) =>
 	Arr.isReadonlyArrayNonEmpty(cols) && cols.length === 1
 		? (() => {
 				const col = Arr.headNonEmpty(cols)
-				return `${a}.${quoteIdent(col)} = ${b}.${quoteIdent(col)}`
+				return `${a}.${SqlText.quoteIdent(col)} = ${b}.${SqlText.quoteIdent(col)}`
 			})()
-		: `(${Arr.map(cols, (c) => `${a}.${quoteIdent(c)}`).join(", ")}) = (${Arr.map(
+		: `(${Arr.map(cols, (c) => `${a}.${SqlText.quoteIdent(c)}`).join(", ")}) = (${Arr.map(
 				cols,
-				(c) => `${b}.${quoteIdent(c)}`
+				(c) => `${b}.${SqlText.quoteIdent(c)}`
 			).join(", ")})`
 
 export const keyColumns = (
 	pk: ReadonlyArray<ColumnModel>,
-	keys: ReadonlyArray<Key>
+	keys: ReadonlyArray<Intent.Key>
 ): ReadonlyArray<SourceColumn> =>
 	Arr.map(pk, (c) => ({
 		name: c.name,
@@ -135,12 +134,12 @@ export const beatsSql = (model: TableModel, group: string, incoming: string, tar
 	const order = orderOf(model, group)
 	const tuple = (alias: string) =>
 		`(${[
-			...Arr.map(order.rank, (c) => `${alias}.${quoteIdent(c)}${isTextColumn(model, c) ? ` COLLATE "C"` : ""}`),
-			`${alias}.${quoteIdent(at)}`,
-			`${alias}.${quoteIdent(event)} COLLATE "C"`,
+			...Arr.map(order.rank, (c) => `${alias}.${SqlText.quoteIdent(c)}${isTextColumn(model, c) ? ` COLLATE "C"` : ""}`),
+			`${alias}.${SqlText.quoteIdent(at)}`,
+			`${alias}.${SqlText.quoteIdent(event)} COLLATE "C"`,
 		].join(", ")})`
 	return isOrdered(order)
-		? `(${target}.${quoteIdent(event)} = '' OR ${tuple(incoming)} ${order.wins === "earliest" ? "<" : ">"} ${tuple(target)})`
+		? `(${target}.${SqlText.quoteIdent(event)} = '' OR ${tuple(incoming)} ${order.wins === "earliest" ? "<" : ">"} ${tuple(target)})`
 		: `${tuple(incoming)} > ${tuple(target)}`
 }
 
@@ -150,7 +149,7 @@ export const beatsSql = (model: TableModel, group: string, incoming: string, tar
  */
 export const checkGroupOrder = (
 	model: TableModel,
-	upserts: ReadonlyArray<CombinedUpsert>
+	upserts: ReadonlyArray<Combine.CombinedUpsert>
 ): Result.Result<void, EmitError> => {
 	for (const u of upserts)
 		for (const [group, write] of u.groups) {

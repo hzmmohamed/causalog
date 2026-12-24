@@ -1,81 +1,26 @@
-/**
- * Reducers kept warm (`docs/architecture/reducers.md` §5): from a
- * reducer fold's spec, the tables that hold its state (§5.1), the intents each
- * event writes into them (§5.2), keyed by the `groupBy` key and the parameter
- * anchors (§5.3), and how a row becomes the answer. The tables are a declared
- * projector's, run by the projector runtime (`Runtime.ts`); `reads` answers
- * `Queries.run` from them (the `WarmFolds` service) when their checkpoint is
- * exactly at the frontier asked for.
- *
- * Tables, named from the query's name and fingerprint (DR-76: a changed spec,
- * or a new revision of a tag it reads, is a new table and a replay):
- *
- * - the main table, one row per key (`p_<param>` per parameter, `gk` the
- *   `groupBy` key or `''`): per field `f<i>`, `exists`, `first`, `latest`,
- *   `min`, `max` as an ordered group (`wins`, `rank`, `reducers.md` §5.5) with
- *   the value (its encoded JSON as text), the rank (`f<i>__r`) and the witness
- *   (`f<i>__by`); `count` and `sum` as delta columns (`sum` also counts the
- *   non-integers it saw, `f<i>__x`, so the answer fails as every engine does);
- * - per `set` field `<main>__s<i>`, a row per key and value, its witness the
- *   earliest event;
- * - per excluded field (§5.4) `<main>__c<i>`, the candidates (insert-once by
- *   id, with their value and stamp), and `<main>__r<i>`, the revocations
- *   (keyed by the candidate, the earliest revoker winning), read as an
- *   anti-join and folded at read time.
- *
- * Every event that has a key inserts the main row with the same insert part
- * (the key alone), so whichever arrives first, the row is the same (§5.2).
- * Nothing is ever deleted: ordered groups take no delete.
- *
- * Not warmable (`analyse` says why; the reference and SQL engines answer): a
- * fold whose description is not a reducer spec (`list`, `reduce`, DR-76), a
- * parameter used other than as an anchor (`tracesTo(p, { via })` or
- * `.only(p)`) in every leaf of a union of leaves, a leaf anchored by
- * `anyRole` or by a path-free lineage (§5.3, open point O9), a residual
- * lineage condition with a role path, a payload predicate over a revised tag,
- * and `min`/`max` over a field whose stored form is not its value.
- *
- * Not exported by any published entry point (DR-15).
- *
- * @internal
- * @module
- */
-import { storageFailureOf } from "../../causalog/src/StorageFailure.js"
+
 import { DateTime, Effect, Layer, Option, Schema as S } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
-
-import { queryFingerprint } from "../../causalog/src/Deployment.js"
-import { isIdList } from "../../causalog/src/FilterLeaves.js"
-import { filterMatcher } from "../../causalog/src/FilterMatch.js"
-import { decodePosition } from "../../causalog/src/Position.js"
-import { compareCodePoints, compareValues, reducerKit, ReducerValueNotInteger, select, tripleOf } from "../../causalog/src/Reducer.js"
-import { payloadFields, plainKind } from "../../causalog/src/ReducerSql.js"
-import { type StorageFailure } from "../../causalog/src/StoreErrors.js"
-import { WarmFolds } from "../../causalog/src/WarmFolds.js"
-import { DdlText } from "../../projection/src/Ddl.js"
 import * as Declaration from "./Declaration.js"
-import { delta, insert, stamp, upsert } from "../../projection/src/Intent.js"
-import * as ModelTable from "../../projection/src/internal/ModelTable.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
-
-import type { SealedEventRegistry } from "../../causalog/src/EventRegistry.js"
-import type { Fold } from "../../causalog/src/Fold.js"
-import type { FilterExpr, LineageEventFilter, LineageIds } from "../../causalog/src/LineageEventFilter.js"
-import type { Position } from "../../causalog/src/Position.js"
-import type { AnyQuery } from "../../causalog/src/QueryRegistry.js"
-import type { Exclusion, ReducerEvent, ReducerSpec } from "../../causalog/src/Reducer.js"
 import type { DeclarationItem } from "./Declaration.js"
-import type { AddVector, DataIntent, Key, Values } from "../../projection/src/Intent.js"
 import type { AnyEvent } from "./Lookup.js"
 import type { HandlerSpec, RuntimeSpec } from "./Runtime.js"
+import type { FilterExpr, LineageEventFilter, Position, SealedEventRegistry } from "causalog/store"
+import type { Fold, StorageFailure } from "causalog"
+import type { QueryRegistry } from "causalog/store"
+import { Ddl, Intent, ModelTable } from "@causalog/projection"
+import { Deployment, Reducers } from "causalog"
+import { SqlText } from "@causalog/projection/internal"
+import { WarmFolds, compareCodePoints, compareValues, decodePosition, isIdList, payloadFields, plainKind, reducerKit, select, tripleOf, type ReducerEvent } from "causalog/internal"
+import { filterMatcher, storageFailureOf, type LineageIds } from "causalog/store/authoring"
 
 // ============================================================================
 // Plans
 // ============================================================================
 
 /** A reducer of the spec that is not a record: one field of the answer. */
-type LeafSpec = Exclude<ReducerSpec, { readonly _tag: "All" | "GroupBy" }>
+type LeafSpec = Exclude<Reducers.Spec, { readonly _tag: "All" | "GroupBy" }>
 
 /** A leaf's selector; none for `exists` and `count`. */
 const selectorOf = (s: LeafSpec): string | undefined => ("select" in s ? s.select : undefined)
@@ -99,7 +44,7 @@ export interface WarmField {
 	/** The `set` table, when the field is a non-excluded `set`. */
 	readonly setTable?: string
 	/** The candidate and revocation tables, when the field is excluded. */
-	readonly excluded?: { readonly cands: string; readonly revoked: string; readonly exclusion: Exclusion }
+	readonly excluded?: { readonly cands: string; readonly revoked: string; readonly exclusion: Reducers.Exclusion }
 }
 
 /** Where a parameter's value is in an event a leaf selects: its own id, or the id at the end of a role path. */
@@ -114,7 +59,7 @@ interface AnchoredLeaf {
 
 /** A query kept warm: its tables, the intents an event writes, and how rows become the answer. */
 export interface WarmPlan {
-	readonly query: AnyQuery
+	readonly query: QueryRegistry.AnyQuery
 	readonly registry: SealedEventRegistry
 	/** The main table. */
 	readonly table: string
@@ -129,7 +74,7 @@ export interface WarmPlan {
 	/** The shapes `ModelTable.rows` reads the tables with. */
 	readonly shapes: Readonly<Record<string, ModelTable.TableShape>>
 	readonly leaves: ReadonlyArray<AnchoredLeaf>
-	readonly root: ReducerSpec
+	readonly root: Reducers.Spec
 }
 
 export type Analysis =
@@ -151,7 +96,7 @@ const paramOfSentinel = (id: unknown): string | undefined =>
 	typeof id === "string" && id.startsWith(SENTINEL) ? id.slice(SENTINEL.length) : undefined
 
 /** A query's parameter names: the fields of its params struct. */
-const paramNames = (query: AnyQuery): ReadonlyArray<string> => {
+const paramNames = (query: QueryRegistry.AnyQuery): ReadonlyArray<string> => {
 	const fields = (query.params as { readonly fields?: Readonly<Record<string, unknown>> }).fields
 	return Object.keys(fields ?? {}).sort()
 }
@@ -187,15 +132,15 @@ const codecOf = (registry: SealedEventRegistry, tag: string, selector: string): 
 }
 
 /** A short, safe name from a query's name and fingerprint. */
-const tableBase = (query: AnyQuery): string => {
+const tableBase = (query: QueryRegistry.AnyQuery): string => {
 	const slug = query.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 20)
-	const fp = queryFingerprint(query).replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 12)
+	const fp = Deployment.queryFingerprint(query).replace(/[^A-Za-z0-9]/g, "").toLowerCase().slice(0, 12)
 	return `w_${slug}_${fp}`
 }
 
 /** The leaves of the sources as anchored leaves, or why they cannot be. */
 const anchorLeaves = (
-	query: AnyQuery,
+	query: QueryRegistry.AnyQuery,
 	registry: SealedEventRegistry,
 	params: ReadonlyArray<string>
 ): ReadonlyArray<AnchoredLeaf> => {
@@ -302,7 +247,7 @@ const anchorLeaves = (
 }
 
 /** The query's warm plan, or why it has none. */
-export const analyse = (query: AnyQuery): Analysis => {
+export const analyse = (query: QueryRegistry.AnyQuery): Analysis => {
 	try {
 		return { _tag: "Warmable", plan: plan(query) }
 	} catch (e) {
@@ -311,7 +256,7 @@ export const analyse = (query: AnyQuery): Analysis => {
 	}
 }
 
-const plan = (query: AnyQuery): WarmPlan => {
+const plan = (query: QueryRegistry.AnyQuery): WarmPlan => {
 	const fold = query.fold as Fold<unknown, never>
 	const spec = fold.spec
 	if (spec === undefined || spec._tag === "List" || tripleOf(fold) === undefined)
@@ -327,7 +272,7 @@ const plan = (query: AnyQuery): WarmPlan => {
 			for (const step of path.split(".")) if (!IDENTIFIER.test(step)) refuse(`groupBy path ${path}`)
 
 	const fields: Array<WarmField> = []
-	const visit = (s: ReducerSpec): void => {
+	const visit = (s: Reducers.Spec): void => {
 		if (s._tag === "All") return Object.values(s.fields).forEach(visit)
 		if (s._tag === "GroupBy") return refuse("a groupBy below the top")
 		const index = fields.length
@@ -354,8 +299,8 @@ const plan = (query: AnyQuery): WarmPlan => {
 
 	// Declarations.
 	const keyColumns = [...params.map((p) => `p_${p}`), "gk"]
-	const keyDdl = keyColumns.map((c) => `${quoteIdent(c)} TEXT NOT NULL`)
-	const pk = (extra: ReadonlyArray<string> = []) => `PRIMARY KEY (${[...keyColumns, ...extra].map(quoteIdent).join(", ")})`
+	const keyDdl = keyColumns.map((c) => `${SqlText.quoteIdent(c)} TEXT NOT NULL`)
+	const pk = (extra: ReadonlyArray<string> = []) => `PRIMARY KEY (${[...keyColumns, ...extra].map(SqlText.quoteIdent).join(", ")})`
 	const mainColumns: Array<string> = []
 	const lww: Array<Declaration.LwwGroup> = []
 	let counts = false
@@ -373,43 +318,43 @@ const plan = (query: AnyQuery): WarmPlan => {
 		if (f.excluded !== undefined) {
 			children.push({
 				name: f.excluded.cands,
-				text: `CREATE TABLE ${quoteIdent(f.excluded.cands)} (${[...keyDdl, `"cand" TEXT NOT NULL`, `"v" TEXT`, `"at" TIMESTAMPTZ NOT NULL`, pk(["cand"])].join(", ")})`,
+				text: `CREATE TABLE ${SqlText.quoteIdent(f.excluded.cands)} (${[...keyDdl, `"cand" TEXT NOT NULL`, `"v" TEXT`, `"at" TIMESTAMPTZ NOT NULL`, pk(["cand"])].join(", ")})`,
 				options: {},
 			})
 			children.push({
 				name: f.excluded.revoked,
-				text: `CREATE TABLE ${quoteIdent(f.excluded.revoked)} (${[...keyDdl, `"cand" TEXT NOT NULL`, `"by" TEXT`, pk(["cand"])].join(", ")})`,
+				text: `CREATE TABLE ${SqlText.quoteIdent(f.excluded.revoked)} (${[...keyDdl, `"cand" TEXT NOT NULL`, `"by" TEXT`, pk(["cand"])].join(", ")})`,
 				options: { lww: [byGroup("by", "earliest")] },
 			})
 			continue
 		}
 		switch (f.spec._tag) {
 			case "Exists":
-				mainColumns.push(`${quoteIdent(c)} BOOLEAN NOT NULL DEFAULT false`, `${quoteIdent(`${c}__by`)} TEXT`)
+				mainColumns.push(`${SqlText.quoteIdent(c)} BOOLEAN NOT NULL DEFAULT false`, `${SqlText.quoteIdent(`${c}__by`)} TEXT`)
 				lww.push(byGroup(c, "earliest"))
 				break
 			case "Count":
-				mainColumns.push(`${quoteIdent(c)} BIGINT NOT NULL DEFAULT 0`)
+				mainColumns.push(`${SqlText.quoteIdent(c)} BIGINT NOT NULL DEFAULT 0`)
 				counts = true
 				break
 			case "Sum":
-				mainColumns.push(`${quoteIdent(c)} NUMERIC NOT NULL DEFAULT 0`, `${quoteIdent(`${c}__x`)} BIGINT NOT NULL DEFAULT 0`)
+				mainColumns.push(`${SqlText.quoteIdent(c)} NUMERIC NOT NULL DEFAULT 0`, `${SqlText.quoteIdent(`${c}__x`)} BIGINT NOT NULL DEFAULT 0`)
 				counts = true
 				break
 			case "Latest":
 			case "First":
-				mainColumns.push(`${quoteIdent(c)} TEXT`, `${quoteIdent(`${c}__by`)} TEXT`)
+				mainColumns.push(`${SqlText.quoteIdent(c)} TEXT`, `${SqlText.quoteIdent(`${c}__by`)} TEXT`)
 				lww.push(byGroup(c, f.spec._tag === "First" ? "earliest" : "latest"))
 				break
 			case "Min":
 			case "Max":
-				mainColumns.push(`${quoteIdent(c)} TEXT`, `${quoteIdent(`${c}__r`)} ${f.codec!.rankType!.toUpperCase()}`, `${quoteIdent(`${c}__by`)} TEXT`)
+				mainColumns.push(`${SqlText.quoteIdent(c)} TEXT`, `${SqlText.quoteIdent(`${c}__r`)} ${f.codec!.rankType!.toUpperCase()}`, `${SqlText.quoteIdent(`${c}__by`)} TEXT`)
 				lww.push(byGroup(c, f.spec._tag === "Min" ? "earliest" : "latest", [`${c}__r`]))
 				break
 			case "Set":
 				children.push({
 					name: f.setTable!,
-					text: `CREATE TABLE ${quoteIdent(f.setTable!)} (${[...keyDdl, `"v" TEXT NOT NULL`, `"by" TEXT`, pk(["v"])].join(", ")})`,
+					text: `CREATE TABLE ${SqlText.quoteIdent(f.setTable!)} (${[...keyDdl, `"v" TEXT NOT NULL`, `"by" TEXT`, pk(["v"])].join(", ")})`,
 					options: { lww: [byGroup("by", "earliest")] },
 				})
 				break
@@ -422,9 +367,9 @@ const plan = (query: AnyQuery): WarmPlan => {
 		...(counts ? { deltas: { undo: true } } : {}),
 	}
 	items.push(
-		Declaration.table(base, DdlText(`CREATE TABLE ${quoteIdent(base)} (${[...keyDdl, ...mainColumns, pk()].join(", ")})`), mainOptions)
+		Declaration.table(base, Ddl.DdlText(`CREATE TABLE ${SqlText.quoteIdent(base)} (${[...keyDdl, ...mainColumns, pk()].join(", ")})`), mainOptions)
 	)
-	for (const child of children) items.push(Declaration.table(child.name, DdlText(child.text), { comment: `Query ${query.name} kept warm (QL03b).`, ...child.options }))
+	for (const child of children) items.push(Declaration.table(child.name, Ddl.DdlText(child.text), { comment: `Query ${query.name} kept warm (QL03b).`, ...child.options }))
 	const shapeOf = (options: Declaration.TableOptions, columns: ReadonlyArray<{ readonly name: string; readonly default?: string }>): ModelTable.TableShape => {
 		const groups = (options.lww ?? []).map((g) => (typeof g === "string" ? { group: g } : g))
 		return {
@@ -481,9 +426,9 @@ const along = (event: AnyEvent, path: string, fetch: Fetch): Effect.Effect<strin
 	})
 
 /** The parameter values an event is selected under: one record per anchored leaf that selects it (deduped). */
-const paramKeys = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect.Effect<ReadonlyArray<Key>, unknown> =>
+const paramKeys = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect.Effect<ReadonlyArray<Intent.Key>, unknown> =>
 	Effect.gen(function* () {
-		const keys = new Map<string, Key>()
+		const keys = new Map<string, Intent.Key>()
 		for (const leaf of plan.leaves) {
 			if (leaf.tag !== event.tag || !leaf.matches(event)) continue
 			const key: Record<string, string> = {}
@@ -505,7 +450,7 @@ const paramKeys = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect.Effect
 const matchesTag = (tag: string | undefined, event: AnyEvent) => tag === undefined || tag === event.tag
 
 /** The intents `event` writes into the plan's tables (§5.2). */
-export const intentsOf = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect.Effect<ReadonlyArray<DataIntent>, unknown> =>
+export const intentsOf = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect.Effect<ReadonlyArray<Intent.DataIntent>, unknown> =>
 	Effect.gen(function* () {
 		const selected = yield* paramKeys(plan, event, fetch)
 		if (selected.length === 0) return []
@@ -516,21 +461,21 @@ export const intentsOf = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect
 			gk = path === undefined ? Option.none() : Option.some(yield* along(event, path, fetch))
 		}
 		if (Option.isSome(gk) && gk.value === undefined) return []
-		const st = stamp(event)
-		const out: Array<DataIntent> = []
+		const st = Intent.stamp(event)
+		const out: Array<Intent.DataIntent> = []
 		for (const params of selected) {
 			const keyed = Option.isSome(gk)
-			const key: Key = { ...params, gk: Option.getOrElse(gk, () => "") as string }
+			const key: Intent.Key = { ...params, gk: Option.getOrElse(gk, () => "") as string }
 			// Revocations: keyed by the candidate, in the revoker's group or (no path) every group.
 			for (const f of plan.fields) {
 				const x = f.excluded
 				if (x === undefined || event.tag !== x.exclusion.revoker) continue
 				const cand = (event.backlinks as Readonly<Record<string, unknown>>)[x.exclusion.via]
 				if (typeof cand !== "string") continue
-				out.push(upsert(x.revoked, { ...key, cand }, { by: event.id }, st, { group: "by", insert: {}, wins: "earliest" }))
+				out.push(Intent.upsert(x.revoked, { ...key, cand }, { by: event.id }, st, { group: "by", insert: {}, wins: "earliest" }))
 			}
 			if (!keyed) continue
-			out.push(insert(plan.table, key, {}, st))
+			out.push(Intent.insert(plan.table, key, {}, st))
 			const add: Record<string, number> = {}
 			for (const f of plan.fields) {
 				const s = f.spec
@@ -540,12 +485,12 @@ export const intentsOf = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect
 				const value = selector === undefined ? undefined : select(event as unknown as ReducerEvent, selector)
 				if (f.excluded !== undefined) {
 					out.push(
-						insert(f.excluded.cands, { ...key, cand: event.id }, { v: value === undefined ? null : f.codec!.encode(value), at: event.occurredAt }, st)
+						Intent.insert(f.excluded.cands, { ...key, cand: event.id }, { v: value === undefined ? null : f.codec!.encode(value), at: event.occurredAt }, st)
 					)
 					continue
 				}
-				const group = (set: Values, wins: "earliest" | "latest", rank?: ReadonlyArray<string | number | boolean | DateTime.Utc>) =>
-					out.push(upsert(plan.table, key, set, st, { group: c, insert: {}, wins, ...(rank === undefined ? {} : { rank }) }))
+				const group = (set: Intent.Values, wins: "earliest" | "latest", rank?: ReadonlyArray<string | number | boolean | DateTime.Utc>) =>
+					out.push(Intent.upsert(plan.table, key, set, st, { group: c, insert: {}, wins, ...(rank === undefined ? {} : { rank }) }))
 				switch (s._tag) {
 					case "Exists":
 						group({ [c]: true, [`${c}__by`]: event.id }, "earliest")
@@ -572,12 +517,12 @@ export const intentsOf = (plan: WarmPlan, event: AnyEvent, fetch: Fetch): Effect
 						break
 					case "Set":
 						if (value !== undefined)
-							out.push(upsert(f.setTable!, { ...key, v: f.codec!.encode(value) }, { by: event.id }, st, { group: "by", insert: {}, wins: "earliest" }))
+							out.push(Intent.upsert(f.setTable!, { ...key, v: f.codec!.encode(value) }, { by: event.id }, st, { group: "by", insert: {}, wins: "earliest" }))
 						break
 				}
 			}
 			// One add vector per event and key (the algebra's precondition).
-			if (Object.keys(add).length > 0) out.push(delta(plan.table, key, add as AddVector, event.id))
+			if (Object.keys(add).length > 0) out.push(Intent.delta(plan.table, key, add as Intent.AddVector, event.id))
 		}
 		return out
 	})
@@ -644,9 +589,9 @@ const fieldAnswer = (f: WarmField, row: Row, rowsOf: (index: number, kind: "sets
 		case "Count":
 			return Number(row[c] ?? 0)
 		case "Sum": {
-			if (Number(row[`${c}__x`] ?? 0) > 0) throw new ReducerValueNotInteger("(a source event)", "a non-integer")
+			if (Number(row[`${c}__x`] ?? 0) > 0) throw new Reducers.ReducerValueNotInteger("(a source event)", "a non-integer")
 			const n = Number(row[c] ?? 0)
-			if (!Number.isSafeInteger(n)) throw new ReducerValueNotInteger("(the total)", n)
+			if (!Number.isSafeInteger(n)) throw new Reducers.ReducerValueNotInteger("(the total)", n)
 			return n
 		}
 		case "Latest":
@@ -666,7 +611,7 @@ const fieldAnswer = (f: WarmField, row: Row, rowsOf: (index: number, kind: "sets
 /** The answer of the inner spec for one key, its fields read in the order `plan` numbered them. */
 const recordAnswer = (plan: WarmPlan, row: Row, rowsOf: (index: number, kind: "sets" | "kept") => ReadonlyArray<Row>): unknown => {
 	let next = 0
-	const build = (s: ReducerSpec): unknown => {
+	const build = (s: Reducers.Spec): unknown => {
 		if (s._tag === "All") return Object.fromEntries(Object.entries(s.fields).map(([k, f]) => [k, build(f)]))
 		return fieldAnswer(plan.fields[next++]!, row, rowsOf)
 	}
@@ -756,7 +701,7 @@ export interface WarmOptions {
 	readonly id: string
 	readonly schema: string
 	readonly registry: SealedEventRegistry
-	readonly queries: ReadonlyArray<AnyQuery>
+	readonly queries: ReadonlyArray<QueryRegistry.AnyQuery>
 	readonly batchSize?: number
 }
 
@@ -795,11 +740,11 @@ export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
 		const want = paramKey(plan, params)
-		const where = (alias: string) => Object.keys(want).map((k, i) => `${alias}.${quoteIdent(k)} = $${i + 1}`)
+		const where = (alias: string) => Object.keys(want).map((k, i) => `${alias}.${SqlText.quoteIdent(k)} = $${i + 1}`)
 		const values = Object.values(want)
 		const read = (table: string, alias = "t") =>
 			sql.unsafe<Row>(
-				`SELECT * FROM ${quoteIdent(schema)}.${quoteIdent(table)} AS ${alias}${values.length === 0 ? "" : ` WHERE ${where(alias).join(" AND ")}`}`,
+				`SELECT * FROM ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(table)} AS ${alias}${values.length === 0 ? "" : ` WHERE ${where(alias).join(" AND ")}`}`,
 				values
 			).withoutTransform
 		const main = yield* read(plan.table)
@@ -808,11 +753,11 @@ export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 		for (const f of plan.fields) {
 			if (f.setTable !== undefined) sets.set(f.index, yield* read(f.setTable))
 			if (f.excluded !== undefined) {
-				const same = [...plan.params.map((p) => `r.${quoteIdent(`p_${p}`)} = c.${quoteIdent(`p_${p}`)}`), `r."cand" = c."cand"`, `(r."gk" = c."gk" OR r."gk" = '')`]
+				const same = [...plan.params.map((p) => `r.${SqlText.quoteIdent(`p_${p}`)} = c.${SqlText.quoteIdent(`p_${p}`)}`), `r."cand" = c."cand"`, `(r."gk" = c."gk" OR r."gk" = '')`]
 				kept.set(
 					f.index,
 					yield* sql.unsafe<Row>(
-						`SELECT c.* FROM ${quoteIdent(schema)}.${quoteIdent(f.excluded.cands)} AS c WHERE ${[...where("c"), `NOT EXISTS (SELECT 1 FROM ${quoteIdent(schema)}.${quoteIdent(f.excluded.revoked)} AS r WHERE ${same.join(" AND ")})`].join(" AND ")}`,
+						`SELECT c.* FROM ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(f.excluded.cands)} AS c WHERE ${[...where("c"), `NOT EXISTS (SELECT 1 FROM ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(f.excluded.revoked)} AS r WHERE ${same.join(" AND ")})`].join(" AND ")}`,
 						values
 					).withoutTransform
 				)
@@ -825,7 +770,7 @@ export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 const checkpointOf = (schema: string, projectorId: string) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
 		sql.unsafe<{ readonly n: string | number }>(
-			`SELECT last_sequence_number AS n FROM ${quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
+			`SELECT last_sequence_number AS n FROM ${SqlText.quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
 			[projectorId]
 		).withoutTransform
 	).pipe(Effect.map((rows) => (rows[0] === undefined ? Option.none() : Option.some(Number(rows[0].n)))))
@@ -843,7 +788,7 @@ export const reads = (warm: WarmProjector): Layer.Layer<WarmFolds, never, SqlCli
 			const byQuery = new Map(warm.plans.map((p) => [p.query.name, p]))
 			const schema = warm.spec.schema
 			return {
-				read: (query: AnyQuery, params: unknown, frontier: Position) => {
+				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
 					const plan = byQuery.get(query.name)
 					const seq = Option.map(decodePosition(frontier), (p) => p.seq)
 					if (plan === undefined || plan.query !== query || Option.isNone(seq)) return Effect.succeed(Option.none())

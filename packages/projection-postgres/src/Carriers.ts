@@ -16,7 +16,7 @@ import { DateTime, Option } from "effect"
 import * as Arr from "effect/Array"
 
 import { baseType } from "./Declaration.js"
-import { arrayLiteral, quoteIdent } from "../../projection/src/SqlText.js"
+import { SqlText } from "@causalog/projection/internal"
 
 /** How a statement's rows travel: `auto` is `recordset` only for statements with an array column. */
 export type Carrier = "auto" | "unnest" | "recordset"
@@ -115,7 +115,7 @@ export const bindableArray = (elements: ReadonlyArray<unknown>): unknown => {
 		)
 	)
 	const literal = types.length > 1 && !types.includes("other")
-	return literal ? arrayLiteral(elements) : elements
+	return literal ? SqlText.arrayLiteral(elements) : elements
 }
 
 // ============================================================================
@@ -242,7 +242,7 @@ export const source = (
 		(carrier === "auto" && Arr.some(columns, (c) => isArrayType(c.pgType)))
 	const selectList = Arr.map(
 		columns,
-		(c) => `${wrap(c.pgType, `r.${quoteIdent(c.name)}`)} AS ${quoteIdent(c.name)}`
+		(c) => `${wrap(c.pgType, `r.${SqlText.quoteIdent(c.name)}`)} AS ${SqlText.quoteIdent(c.name)}`
 	).join(", ")
 	if (recordset) {
 		const records = Arr.map(Arr.range(0, rows - 1), (i) =>
@@ -251,7 +251,7 @@ export const source = (
 		return {
 			select: `SELECT ${selectList} FROM jsonb_to_recordset($1::jsonb) AS r(${Arr.map(
 				columns,
-				(c) => `${quoteIdent(c.name)} ${recordType(c.pgType)}`
+				(c) => `${SqlText.quoteIdent(c.name)} ${recordType(c.pgType)}`
 			).join(", ")})`,
 			params: [JSON.stringify(records)],
 		}
@@ -260,7 +260,7 @@ export const source = (
 		select: `SELECT ${selectList} FROM unnest(${Arr.map(
 			columns,
 			(c, i) => `$${i + 1}::${arrayCast(c.pgType)}`
-		).join(", ")}) AS r(${Arr.map(columns, (c) => quoteIdent(c.name)).join(", ")})`,
+		).join(", ")}) AS r(${Arr.map(columns, (c) => SqlText.quoteIdent(c.name)).join(", ")})`,
 		params: Arr.map(columns, (c) => arrayParam(c.pgType, c.values)),
 	}
 }

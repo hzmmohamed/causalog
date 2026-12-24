@@ -22,9 +22,9 @@ const SRC = `${CORE}src/`
 /** The old modules, which must not exist. */
 const GONE = [`${SRC}RelationalProjector.ts`, `${SRC}InMemoryProjector.ts`, `${SRC}projector/QueueProducer.ts`]
 /** The runtime's modules, which must (the control of the paths above). */
-const PRESENT = [`${SRC}projector/Runtime.ts`, `${SRC}projector/CatchUp.ts`]
+const PRESENT = ["packages/projection-postgres/src/Runtime.ts", "packages/projection-postgres/src/CatchUp.ts"]
 /** A module that imports `Runtime.js` (the control of the import scan). */
-const WARM = `${SRC}projector/Warm.ts`
+const WARM = "packages/projection-postgres/src/Warm.ts"
 
 /** The file names an import of an old module ends in. */
 const OLD_SPECIFIERS = ["RelationalProjector.js", "InMemoryProjector.js", "QueueProducer.js"]

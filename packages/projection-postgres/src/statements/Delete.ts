@@ -12,10 +12,8 @@ import * as Arr from "effect/Array"
 
 import { source } from "../Carriers.js"
 import type { Carrier } from "../Carriers.js"
-import type { TableIntents } from "../../../projection/src/Combine.js"
 import type { TableModel } from "../Declaration.js"
 import * as QbStatements from "../qb/QbStatements.js"
-import { quoteIdent } from "../../../projection/src/SqlText.js"
 import * as Tombstone from "../Tombstone.js"
 import {
 	checkKey,
@@ -29,6 +27,8 @@ import {
 	tupleEq,
 } from "./Statement.js"
 import type { EmitError, Rendered } from "./Statement.js"
+import type { Combine } from "@causalog/projection"
+import { SqlText } from "@causalog/projection/internal"
 
 /**
  * A causal `DELETE` (a table without tombstones: a counter table, an
@@ -46,7 +46,7 @@ import type { EmitError, Rendered } from "./Statement.js"
  */
 export const renderDeletes = (
 	model: TableModel,
-	intents: TableIntents,
+	intents: Combine.TableIntents,
 	carrier: Carrier
 ): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
 	const deletes = Arr.fromIterable(HashMap.values(intents.deletes))
@@ -65,7 +65,7 @@ export const renderDeletes = (
 						`${model.name} has ordered groups (${ordered.join(", ")}): its rows are never deleted`
 					)
 				const names = Arr.map(pk, (c) => c.name)
-				const relation = quoteIdent(Tombstone.relationOf(model))
+				const relation = SqlText.quoteIdent(Tombstone.relationOf(model))
 				if (!model.tombstones) {
 					const src = source(keyColumns(pk, keys), keys.length, carrier)
 					return [
@@ -115,7 +115,7 @@ export const renderDeletes = (
 					return `${Tombstone.stampTuple("t", at, event)} <= ${tombstone}`
 				}
 				const resetTo = (g: string, c: string, value: string) =>
-					`${quoteIdent(c)} = CASE WHEN ${dominated(g)} THEN ${value} ELSE t.${quoteIdent(c)} END`
+					`${SqlText.quoteIdent(c)} = CASE WHEN ${dominated(g)} THEN ${value} ELSE t.${SqlText.quoteIdent(c)} END`
 				// A reset group is unwritten: its stamp, and every column it owns empty (T36c).
 				const reset = Arr.flatMap(model.lww, (g) => {
 					const [at, event] = stampColumnsOf(model, g)
@@ -129,34 +129,34 @@ export const renderDeletes = (
 				const touch = Option.match(Option.fromNullishOr(model.touch), {
 					onNone: () => [],
 					onSome: (t) => [
-						`${quoteIdent(t)} = GREATEST(${[
-							`t.${quoteIdent(Tombstone.CREATED_AT)}`,
+						`${SqlText.quoteIdent(t)} = GREATEST(${[
+							`t.${SqlText.quoteIdent(Tombstone.CREATED_AT)}`,
 							...Arr.map(
 								model.lww,
-								(g) => `CASE WHEN ${dominated(g)} THEN NULL ELSE t.${quoteIdent(stampColumnsOf(model, g)[0])} END`
+								(g) => `CASE WHEN ${dominated(g)} THEN NULL ELSE t.${SqlText.quoteIdent(stampColumnsOf(model, g)[0])} END`
 							),
 						].join(", ")})`,
 					],
 				})
 				const insertList = [
-					...Arr.map(names, quoteIdent),
-					quoteIdent(Tombstone.DELETED_AT),
-					quoteIdent(Tombstone.DELETED_EVENT),
-					quoteIdent(Tombstone.CREATED_AT),
-					quoteIdent(Tombstone.CREATED_EVENT),
-					...Arr.flatMap(model.lww, (g) => Arr.map(stampColumnsOf(model, g), quoteIdent)),
+					...Arr.map(names, SqlText.quoteIdent),
+					SqlText.quoteIdent(Tombstone.DELETED_AT),
+					SqlText.quoteIdent(Tombstone.DELETED_EVENT),
+					SqlText.quoteIdent(Tombstone.CREATED_AT),
+					SqlText.quoteIdent(Tombstone.CREATED_EVENT),
+					...Arr.flatMap(model.lww, (g) => Arr.map(stampColumnsOf(model, g), SqlText.quoteIdent)),
 				].join(", ")
 				const selectList = [
-					...Arr.map(names, (n) => `u.${quoteIdent(n)}`),
-					`u.${quoteIdent(Tombstone.DELETED_AT)}`,
-					`u.${quoteIdent(Tombstone.DELETED_EVENT)}`,
+					...Arr.map(names, (n) => `u.${SqlText.quoteIdent(n)}`),
+					`u.${SqlText.quoteIdent(Tombstone.DELETED_AT)}`,
+					`u.${SqlText.quoteIdent(Tombstone.DELETED_EVENT)}`,
 					"NULL",
 					"NULL",
 					...Arr.flatMap(model.lww, () => [Tombstone.UNWRITTEN_AT, Tombstone.UNWRITTEN_EVENT]),
 				].join(", ")
 				const assignments = [
-					`${quoteIdent(Tombstone.DELETED_AT)} = EXCLUDED.${quoteIdent(Tombstone.DELETED_AT)}`,
-					`${quoteIdent(Tombstone.DELETED_EVENT)} = EXCLUDED.${quoteIdent(Tombstone.DELETED_EVENT)}`,
+					`${SqlText.quoteIdent(Tombstone.DELETED_AT)} = EXCLUDED.${SqlText.quoteIdent(Tombstone.DELETED_AT)}`,
+					`${SqlText.quoteIdent(Tombstone.DELETED_EVENT)} = EXCLUDED.${SqlText.quoteIdent(Tombstone.DELETED_EVENT)}`,
 					...reset,
 					...touch,
 				].join(", ")
@@ -164,7 +164,7 @@ export const renderDeletes = (
 					{
 						table: model.name,
 						kind: "delete" as const,
-						text: `WITH d AS (INSERT INTO ${relation} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(names, quoteIdent).join(", ")}) DO UPDATE SET ${assignments} WHERE t.${quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${tombstone} > ${Tombstone.stampTuple("t", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT)} RETURNING 1) ${returning("d")}`,
+						text: `WITH d AS (INSERT INTO ${relation} AS t (${insertList}) SELECT ${selectList} FROM (${src.select}) AS u ON CONFLICT (${Arr.map(names, SqlText.quoteIdent).join(", ")}) DO UPDATE SET ${assignments} WHERE t.${SqlText.quoteIdent(Tombstone.DELETED_AT)} IS NULL OR ${tombstone} > ${Tombstone.stampTuple("t", Tombstone.DELETED_AT, Tombstone.DELETED_EVENT)} RETURNING 1) ${returning("d")}`,
 						params: src.params,
 						rows: keys.length,
 					},

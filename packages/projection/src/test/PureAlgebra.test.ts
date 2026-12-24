@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 
 import { describe, expect, it } from "vitest"
 
-const projector = resolve(dirname(fileURLToPath(import.meta.url)), "../../projector")
+const projector = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 const ROOTS = ["Intent.ts", "Combine.ts", "internal/ModelTable.ts"]
 
@@ -53,7 +53,7 @@ describe("the intent algebra", () => {
 	})
 
 	it("the check sees an SQL import", () => {
-		expect(specifiers(resolve(projector, "SqlIntent.ts"))).toContain("effect/sql/SqlClient")
+		expect(specifiers(resolve(projector, "../../projection-postgres/src/SqlIntent.ts"))).toContain("effect/sql/SqlClient")
 		expect(allowed("effect/sql/SqlClient")).toBe(false)
 		expect(allowed("effect/Array")).toBe(true)
 	})

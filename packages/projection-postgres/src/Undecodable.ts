@@ -6,14 +6,12 @@
  * @module
  */
 import * as SqlClient from "effect/sql/SqlClient"
-import type { Sequenced } from "../../causalog/src/StoreCapabilities.js"
 import { DateTime, Effect, Metric, Option, Ref } from "effect"
 import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type { Context } from "effect"
-
-import type { EventStoreReader, UndecodableEvent } from "../../causalog/src/EventStore.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
+import type { EventStoreReader, Sequenced, UndecodableEvent } from "causalog/store"
+import { SqlText } from "@causalog/projection/internal"
 
 /** The log table, in the projector's schema beside `projection_checkpoints`. */
 export const TABLE = "projection_undecodable_events"
@@ -31,8 +29,8 @@ export const ensureTable = (
 		(sql) =>
 			sql.unsafe(`
 			DO $undecodable$ BEGIN
-				IF to_regclass('${quoteIdent(schema)}.${TABLE}') IS NULL THEN
-					CREATE TABLE ${quoteIdent(schema)}.${TABLE} (
+				IF to_regclass('${SqlText.quoteIdent(schema)}.${TABLE}') IS NULL THEN
+					CREATE TABLE ${SqlText.quoteIdent(schema)}.${TABLE} (
 						projection_id TEXT NOT NULL,
 						sequence_number BIGINT NOT NULL,
 						event_id TEXT NOT NULL,
@@ -42,7 +40,7 @@ export const ensureTable = (
 						skipped_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 						PRIMARY KEY (projection_id, sequence_number)
 					);
-					COMMENT ON TABLE ${quoteIdent(schema)}.${TABLE} IS E'${options.postgraphile ? "@omit\\n" : ""}Events this schema''s projectors skipped because the store could not decode them.';
+					COMMENT ON TABLE ${SqlText.quoteIdent(schema)}.${TABLE} IS E'${options.postgraphile ? "@omit\\n" : ""}Events this schema''s projectors skipped because the store could not decode them.';
 				END IF;
 			EXCEPTION WHEN duplicate_table OR unique_violation THEN NULL;
 			END $undecodable$

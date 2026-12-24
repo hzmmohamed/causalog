@@ -13,9 +13,7 @@
 import type * as SqlClient from "effect/sql/SqlClient"
 import type * as Statement from "effect/sql/Statement"
 import type { Effect } from "effect"
-
-import type * as Combine from "../../projection/src/Combine.js"
-import type { DataIntent, Key, TableName } from "../../projection/src/Intent.js"
+import type { Combine, Intent as Intents } from "@causalog/projection"
 
 /** What a restate's `run` receives: the batch's transaction. Lookups join in P0.5. */
 export interface RestateContext {
@@ -28,7 +26,7 @@ export interface RestateContext {
  * data intents.
  */
 export interface Restate extends Combine.RestateLike {
-	readonly run: (ctx: RestateContext) => Effect.Effect<ReadonlyArray<DataIntent>, unknown>
+	readonly run: (ctx: RestateContext) => Effect.Effect<ReadonlyArray<Intents.DataIntent>, unknown>
 }
 
 /**
@@ -41,14 +39,14 @@ export interface Raw extends Combine.RawLike {
 }
 
 /** What a handler returns. */
-export type Intent = DataIntent | Restate | Raw
+export type Intent = Intents.DataIntent | Restate | Raw
 
 /** A batch of handler intents, combined (`Combine.combine`). */
 export type Batch = Combine.Batch<Restate, Raw>
 
 export type Segment = Combine.Segment<Restate, Raw>
 
-export const restate = (table: TableName, key: Key, run: Restate["run"]): Restate => ({
+export const restate = (table: Intents.TableName, key: Intents.Key, run: Restate["run"]): Restate => ({
 	kind: "restate",
 	table,
 	key,
@@ -57,7 +55,7 @@ export const restate = (table: TableName, key: Key, run: Restate["run"]): Restat
 
 export const raw = (
 	sql: Statement.Statement<unknown>,
-	options: { readonly writes: ReadonlyArray<TableName> }
+	options: { readonly writes: ReadonlyArray<Intents.TableName> }
 ): Raw => ({
 	kind: "raw",
 	sql,

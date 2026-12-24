@@ -1,31 +1,4 @@
-/**
- * A projector's cursor over the shared feed (shared feed plan §4.1, §4.4),
- * the declared lane's, and its freshness at runtime (freshness SLA §3). The
- * process-wide batch permits (§3.3) are `BatchPermits.ts`.
- *
- * A consumer holds no events: its cursor is the lane's, a take reads
- * `(cursor, position]` from the window or the database, and the next take
- * starts strictly above the last one's `upTo`. So a slow consumer costs the
- * others nothing (feed plan §4.5).
- *
- * Freshness: an idle lane that wakes to items of its tags lingers at most
- * `lingerMs` (from that moment, not on a fixed schedule), less when
- * `maxBatch` of them are already visible; it never lingers for an idle
- * advance or in catch-up. Its batches take their transaction permit at the
- * projector's priority, one lower when bulk tags dominate the batch. Every
- * committed event is one apply-latency sample on the database clock
- * (`persisted_at` → the checkpoint write's `clock_timestamp()`), the SLI
- * counts it once the lane has reached the position in this tenure
- * (`caughtUpOnce`, D4), nothing is sampled while the SLA is paused (a
- * `.version` replay), and a ticker reports the age of the oldest event not
- * yet applied, 0 when there is none.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
- */
-import { sequenceOf } from "../../causalog/src/Position.js"
+
 import {
 	Clock,
 	Context,
@@ -43,13 +16,11 @@ import {
 import * as Arr from "effect/Array"
 
 import type { Scope } from "effect"
-
-import type { StorageFailure } from "../../causalog/src/StoreErrors.js"
 import { CONSUMER_MODES, EventFeed, isUndecodable, metrics, takeFromWindow } from "./Feed.js"
 import type { ConsumerMode, ConsumerSettings, FeedItem, FeedTake } from "./Feed.js"
-import { lower } from "../../projection/src/Freshness.js"
-import type { Freshness, Priority } from "../../projection/src/Freshness.js"
-import { withBatchPermit } from "../../projection/src/BatchPermits.js"
+import type { StorageFailure } from "causalog"
+import { BatchPermits, Freshness } from "@causalog/projection"
+import { sequenceOf } from "causalog/internal"
 
 // ============================================================================
 // Apply latency
@@ -103,11 +74,11 @@ export interface FeedConsumer {
 	/** The lane is at the position (the console's `idle`; ends the tenure's catch-up for the SLI). */
 	readonly idle: (cursor: number) => Effect.Effect<void>
 	/** The batch's permit priority: the projector's, one lower when bulk tags are most of it. */
-	readonly priorityOf: (items: ReadonlyArray<FeedItem>) => Priority
+	readonly priorityOf: (items: ReadonlyArray<FeedItem>) => Freshness.Priority
 	/** Runs `effect` under a batch permit (as is without `BatchPermits`). */
 	readonly withBatchPermit: <A, E, R>(
 		effect: Effect.Effect<A, E, R>,
-		priority?: Priority
+		priority?: Freshness.Priority
 	) => Effect.Effect<A, E, R>
 	/**
 	 * The batch is committed at `committedAtMs` (the database's clock; the
@@ -138,7 +109,7 @@ export const make = (
 	options: {
 		readonly id: string
 		readonly tags: ReadonlyArray<string>
-		readonly freshness?: Freshness
+		readonly freshness?: Freshness.Freshness
 		readonly bulkTags?: ReadonlyArray<string>
 	}
 ): Effect.Effect<FeedConsumer, never, Scope.Scope> =>
@@ -302,9 +273,9 @@ export const make = (
 			priorityOf: (items) => {
 				if (bulk.size === 0 || items.length === 0) return settings.priority
 				const bulky = Arr.filter(items, (i) => bulk.has(i.tag)).length
-				return bulky * 2 > items.length ? lower(settings.priority) : settings.priority
+				return bulky * 2 > items.length ? Freshness.lower(settings.priority) : settings.priority
 			},
-			withBatchPermit: (effect, priority) => withBatchPermit(effect, priority ?? settings.priority),
+			withBatchPermit: (effect, priority) => BatchPermits.withBatchPermit(effect, priority ?? settings.priority),
 			committed,
 			setPaused: (p) =>
 				Ref.set(paused, p).pipe(Effect.andThen(Metric.update(pausedGauge, p ? 1 : 0))),

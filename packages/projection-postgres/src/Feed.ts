@@ -1,34 +1,4 @@
-/**
- * The shared event feed (docs/history/2026-10-15-shared-feed-pubsub-implementation.md
- * §4, D1): one reader per process fills a bounded, sequence-indexed WINDOW of
- * decoded events `(lo, hi]` from the store's safe frontier; every projector
- * is a cursor that takes `(cursor, position]` from the window when the window
- * covers it, and from the database (under a catch-up semaphore) when it does
- * not. No events go through a PubSub: the only fan-out is the position's
- * `SubscriptionRef.changes`, a stream of numbers that wakes the cursors.
- *
- * The window's property (property-tested in Feed.test.ts): every stored row
- * with `lo < seq ≤ hi` of a tag this build knows is in `entries` (decoded, or
- * as an `UndecodableEvent` marker), ascending by sequence; `hi` never moves
- * backwards and never passes the safe frontier. A consumer decides between
- * window and database by comparing its cursor with `lo` on one immutable
- * snapshot, so a trim racing a take cannot remove what the take reads (§4.4).
- *
- * The window is a cache. Nothing in it is state: a crash loses it, the
- * checkpoints are in the database, and the next process refills it. With
- * `windowEvents = 0` the reader reads nothing and every take is a database
- * read (the "each consumer reads by sequence" design, §5.4).
- *
- * Built once per process (`layer`), in the runner's scope, when the host
- * wants one; the runtimes pick it up from context
- * (`Effect.serviceOption(EventFeed)`), and run their old path without it.
- *
- * Not exported by any published entry point (DR-15): kept compiled and
- * tested until a later milestone rebuilds or removes it.
- *
- * @internal
- */
-import { Sequenced } from "../../causalog/src/StoreCapabilities.js"
+
 import {
 	Clock,
 	Config,
@@ -51,16 +21,12 @@ import type { Scope } from "effect"
 
 import type { ConfigError } from "effect/Config"
 import { SourceError } from "effect/ConfigProvider"
-import { EventStoreReader } from "../../causalog/src/EventStore.js"
-import type { UndecodableEvent } from "../../causalog/src/EventStore.js"
-import { type StorageFailure } from "../../causalog/src/StoreErrors.js"
-import type { RangeItem } from "../../causalog/src/StoreCapabilities.js"
-import { sequenceOf } from "../../causalog/src/Position.js"
-import { toRecord } from "../../projection/src/Freshness.js"
-import type { Freshness, Priority, Tier } from "../../projection/src/Freshness.js"
 import type { AnyEvent } from "./Lookup.js"
-import { readRangeOf } from "../../projection/src/ReadRange.js"
-import * as TieredSemaphore from "../../projection/src/TieredSemaphore.js"
+import type { RangeItem } from "causalog/store/authoring"
+import type { StorageFailure } from "causalog"
+import { EventStoreReader, Sequenced, type UndecodableEvent } from "causalog/store"
+import { Freshness, ReadRange, TieredSemaphore } from "@causalog/projection"
+import { sequenceOf } from "causalog/internal"
 
 // ============================================================================
 // The window (pure)
@@ -249,8 +215,8 @@ export const defaultConfig: FeedConfig = {
  * the lowest priority, 60 s).
  */
 export interface ConsumerSettings {
-	readonly tier: Tier
-	readonly priority: Priority
+	readonly tier: Freshness.Tier
+	readonly priority: Freshness.Priority
 	readonly requirementMs: number
 	readonly lingerMs: number
 	/** Items per take; the projector's own batch size when absent. */
@@ -264,8 +230,8 @@ export const defaultConsumerSettings: ConsumerSettings = {
 	lingerMs: 0,
 }
 
-export const settingsOfFreshness = (f: Freshness): ConsumerSettings => {
-	const r = toRecord(f)
+export const settingsOfFreshness = (f: Freshness.Freshness): ConsumerSettings => {
+	const r = Freshness.toRecord(f)
 	return {
 		tier: r.tier,
 		priority: r.priority,
@@ -410,13 +376,13 @@ export class EventFeed extends Context.Service<
 			tags: ReadonlySet<string>,
 			upTo: number,
 			limit: number,
-			priority?: Priority
+			priority?: Freshness.Priority
 		) => Effect.Effect<FeedTake, StorageFailure>
 		/**
 		 * A consumer's settings: the runner's override for it (`FeedOptions.settingsFor`)
 		 * over its projector's declared requirement, over the defaults.
 		 */
-		readonly settingsFor: (consumer: string, declared: Option.Option<Freshness>) => ConsumerSettings
+		readonly settingsFor: (consumer: string, declared: Option.Option<Freshness.Freshness>) => ConsumerSettings
 		readonly consumers: Ref.Ref<HashMap.HashMap<string, ConsumerView>>
 		readonly stats: Effect.Effect<FeedStats>
 		readonly catchUpWaiting: Effect.Effect<number>
@@ -446,7 +412,7 @@ export const make = (
 		const config: FeedConfig = { ...defaultConfig, ...overrides }
 		const settingsFor = (
 			consumer: string,
-			declared: Option.Option<Freshness>
+			declared: Option.Option<Freshness.Freshness>
 		): ConsumerSettings => ({
 			...Option.match(declared, {
 				onNone: () => defaultConsumerSettings,
@@ -457,7 +423,7 @@ export const make = (
 		const caps: WindowCaps = { events: config.windowEvents, bytes: config.windowBytes }
 		const store = yield* EventStoreReader
 		const sequenced = yield* Sequenced
-		const readRange = readRangeOf(store, sequenced)
+		const readRange = ReadRange.readRangeOf(store, sequenced)
 		const frontierNow = sequenced.head.current
 
 		const frontier0 = yield* frontierNow
@@ -586,7 +552,7 @@ export const make = (
 			tags: ReadonlySet<string>,
 			upTo: number,
 			limit: number,
-			priority: Priority
+			priority: Freshness.Priority
 		) =>
 			Effect.gen(function* () {
 				const acquired = yield* Ref.make(false)
@@ -618,7 +584,7 @@ export const make = (
 			tags: ReadonlySet<string>,
 			requested: number,
 			limit: number,
-			priority: Priority = 2
+			priority: Freshness.Priority = 2
 		): Effect.Effect<FeedTake, StorageFailure> =>
 			Effect.gen(function* () {
 				const w = yield* Ref.get(windowRef)

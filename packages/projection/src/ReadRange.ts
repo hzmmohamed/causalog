@@ -19,15 +19,11 @@
 import { Effect, Option, Ref, Stream } from "effect"
 import * as Arr from "effect/Array"
 import type { Context } from "effect"
-
-import { EventStoreReader } from "../../causalog/src/EventStore.js"
-import type { UndecodableEvent } from "../../causalog/src/EventStore.js"
-import { or } from "../../causalog/src/Filter.js"
-import { makeLineageEventFilter } from "../../causalog/src/LineageEventFilter.js"
-import { ownPositions, sequenceOf, sequenceRange } from "../../causalog/src/Position.js"
-import { Sequenced } from "../../causalog/src/StoreCapabilities.js"
-import type { RangeItem, RangeRead, RangeReadOptions } from "../../causalog/src/StoreCapabilities.js"
-import type { StorageFailure } from "../../causalog/src/StoreErrors.js"
+import type { RangeItem, RangeRead, RangeReadOptions } from "causalog/store/authoring"
+import type { StorageFailure } from "causalog"
+import { EventStoreReader, Sequenced, makeLineageEventFilter, type UndecodableEvent } from "causalog/store"
+import { Filter } from "causalog"
+import { ownPositions, sequenceOf, sequenceRange } from "causalog/internal"
 
 /** The size a fallback read estimates for a row's JSON columns beyond its payload, in bytes. */
 const ROW_OVERHEAD_BYTES = 128
@@ -58,7 +54,7 @@ export const readRangeOf = (
 			const filters = Arr.map(tags, (tag) => makeLineageEventFilter(store.registry, tag, { lineage: {} }))
 			const undecodable = yield* Ref.make<ReadonlyArray<UndecodableEvent>>([])
 			const stream = yield* ownPositions(
-				store.query(or(...filters), {
+				store.query(Filter.or(...filters), {
 					...sequenceRange({ after: options.after, upTo: options.upTo }),
 					onUndecodable: (u) => Ref.update(undecodable, Arr.append(u)),
 				})

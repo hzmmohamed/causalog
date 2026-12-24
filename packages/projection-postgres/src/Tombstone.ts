@@ -61,10 +61,8 @@ import type {
 	TableModel,
 	ViewModel,
 } from "./Declaration.js"
-import { field, list, str } from "../../projection/src/Ast.js"
-import type { AstNode, DdlParseError } from "../../projection/src/Ast.js"
 import * as ParseLazy from "./ParseLazy.js"
-import { quoteIdent } from "../../projection/src/SqlText.js"
+import { Ast, SqlText } from "@causalog/projection/internal"
 
 // ============================================================================
 // Names and columns
@@ -103,21 +101,21 @@ export const hiddenColumns: ReadonlyArray<ColumnModel> = [
 
 /** `(alias.at, alias.event)` as a stamp, compared by bytes like `Intent.StampOrder`. */
 export const stampTuple = (alias: string, at: string, event: string): string =>
-	`(${alias}.${quoteIdent(at)}, ${alias}.${quoteIdent(event)} COLLATE "C")`
+	`(${alias}.${SqlText.quoteIdent(at)}, ${alias}.${SqlText.quoteIdent(event)} COLLATE "C")`
 
 // ============================================================================
 // The physical declaration
 // ============================================================================
 
-const constraintsOf = (nodes: ReadonlyArray<AstNode>): ReadonlyArray<AstNode> =>
-	Arr.getSomes(Arr.map(nodes, (n) => field(n, "Constraint")))
+const constraintsOf = (nodes: ReadonlyArray<Ast.AstNode>): ReadonlyArray<Ast.AstNode> =>
+	Arr.getSomes(Arr.map(nodes, (n) => Ast.field(n, "Constraint")))
 
 /**
  * The table's `CREATE TABLE` creating the stored table, `NOT NULL` dropped
  * from non-key columns. An effect-qb table's model carries it, so its
  * text is not parsed.
  */
-const storedText = (table: TableModel): Effect.Effect<string, DdlParseError> =>
+const storedText = (table: TableModel): Effect.Effect<string, Ast.DdlParseError> =>
 	table.storedText !== undefined
 		? Effect.succeed(table.storedText)
 		: Effect.flatMap(ParseLazy.load, ({ deparse, parseDeclaration }) =>
@@ -126,20 +124,20 @@ const storedText = (table: TableModel): Effect.Effect<string, DdlParseError> =>
 			CreateStmt: {
 				...parsed.ast,
 				relation: {
-					...Option.getOrElse(field(parsed.ast, "relation"), () => ({})),
+					...Option.getOrElse(Ast.field(parsed.ast, "relation"), () => ({})),
 					relname: storedName(table.name),
 				},
-				tableElts: Arr.map(list(parsed.ast, "tableElts"), (elt) =>
-					Option.match(field(elt, "ColumnDef"), {
+				tableElts: Arr.map(Ast.list(parsed.ast, "tableElts"), (elt) =>
+					Option.match(Ast.field(elt, "ColumnDef"), {
 						onNone: () => elt,
 						onSome: (def) =>
-							Option.exists(str(def, "colname"), (c) => Arr.contains(table.primaryKey, c))
+							Option.exists(Ast.str(def, "colname"), (c) => Arr.contains(table.primaryKey, c))
 								? elt
 								: {
 										ColumnDef: {
 											...def,
 											constraints: Arr.filter(
-												list(def, "constraints"),
+												Ast.list(def, "constraints"),
 												(c) =>
 													!Arr.some(constraintsOf([c]), (x) => x.contype === "CONSTR_NOTNULL")
 											),
@@ -160,7 +158,7 @@ const plainColumn = (c: ColumnModel, key: ReadonlyArray<string>): ColumnModel =>
 	...(c.generated === undefined ? {} : { generated: c.generated }),
 })
 
-const storedTable = (table: TableModel): Effect.Effect<TableModel, DdlParseError> =>
+const storedTable = (table: TableModel): Effect.Effect<TableModel, Ast.DdlParseError> =>
 	Effect.map(storedText(table), (text) => ({
 		...table,
 		name: storedName(table.name),
@@ -185,14 +183,14 @@ export const visible = (table: Pick<TableModel, "lww" | "stamps">, alias: string
 			return stampTuple(alias, stamp.at, stamp.event)
 		}),
 	]
-	return `${alias}.${quoteIdent(CREATED_EVENT)} IS NOT NULL AND (${alias}.${quoteIdent(DELETED_AT)} IS NULL OR ${Arr.map(parts, (p) => `${p} > ${tombstone}`).join(" OR ")})`
+	return `${alias}.${SqlText.quoteIdent(CREATED_EVENT)} IS NOT NULL AND (${alias}.${SqlText.quoteIdent(DELETED_AT)} IS NULL OR ${Arr.map(parts, (p) => `${p} > ${tombstone}`).join(" OR ")})`
 }
 
 /** The row view: the declared columns of the rows `visible` shows. */
 export const rowView = (table: TableModel): ViewModel => ({
 	name: table.name,
 	statementName: table.name,
-	text: `SELECT ${Arr.map(table.columns, (c) => `r.${quoteIdent(c.name)}`).join(", ")} FROM ${quoteIdent(storedName(table.name))} AS r WHERE ${visible(table, "r")}`,
+	text: `SELECT ${Arr.map(table.columns, (c) => `r.${SqlText.quoteIdent(c.name)}`).join(", ")} FROM ${SqlText.quoteIdent(storedName(table.name))} AS r WHERE ${visible(table, "r")}`,
 	dependsOn: [storedName(table.name)],
 	materialized: false,
 	...(table.comment === undefined ? {} : { comment: table.comment }),
@@ -229,7 +227,7 @@ export const rowViewColumns = (
 		: Option.none()
 
 /** An index on a tombstoned table, retargeted to the stored table (an effect-qb index carries it). */
-const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, DdlParseError> =>
+const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, Ast.DdlParseError> =>
 	index.storedText !== undefined
 		? Effect.succeed({ ...index, table: storedName(index.table), text: index.storedText })
 		: Effect.flatMap(ParseLazy.load, ({ deparse, parseDeclaration }) =>
@@ -240,7 +238,7 @@ const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, DdlParseError
 						IndexStmt: {
 							...parsed.ast,
 							relation: {
-								...Option.getOrElse(field(parsed.ast, "relation"), () => ({})),
+								...Option.getOrElse(Ast.field(parsed.ast, "relation"), () => ({})),
 								relname: storedName(index.table),
 							},
 						},
@@ -255,7 +253,7 @@ const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, DdlParseError
  */
 export const physical = (
 	declaration: ProjectorDeclaration
-): Effect.Effect<ProjectorDeclaration, DdlParseError> =>
+): Effect.Effect<ProjectorDeclaration, Ast.DdlParseError> =>
 	Effect.gen(function* () {
 		const tombstoned = Arr.filter(declaration.tables, (t) => t.tombstones)
 		const names = Arr.map(tombstoned, (t) => t.name)
@@ -309,7 +307,7 @@ export const migrate = (
 					if (!isTable(own) || Option.isSome(stored)) return Option.none<string>()
 					const sql = yield* SqlClient.SqlClient
 					yield* sql.unsafe(
-						`ALTER TABLE ${quoteIdent(schema)}.${quoteIdent(table.name)} RENAME TO ${quoteIdent(storedName(table.name))}`
+						`ALTER TABLE ${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(table.name)} RENAME TO ${SqlText.quoteIdent(storedName(table.name))}`
 					)
 					return Option.some(`${table.name} → ${storedName(table.name)}`)
 				})
