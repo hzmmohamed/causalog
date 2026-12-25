@@ -448,3 +448,50 @@ describe("#494: the hub's own refusals", () => {
 		)
 	})
 })
+
+// ============================================================================
+// #495: a backlink to the wrong tag is one tag, the core's (B-1)
+// ============================================================================
+
+describe("#495: the core's tag for a wrong backlink", () => {
+	it.effect.fails("#495: a backlink to the wrong tag is refused with one tag, by the store and by the hub", () =>
+		Effect.gen(function* () {
+			const hub = yield* SyncServer
+			const store = yield* EventStore
+
+			// The hub: the file's three-event chain whose third event the store refuses.
+			yield* hub.processBatch({ chains: [chainOf(otherMember)], origin: "phone-1" })
+			const wrongTag = event("BookLoaned", {}, { book: otherMember.id, member: member.id })
+			const [outcome] = yield* hub.processBatch({ chains: [chainOf(member, book, wrongTag)], origin: "phone-1" })
+			expect(Result.isFailure(outcome!.result) && outcome!.result.failure).toMatchObject({
+				_tag: "BacklinkTagInvalid",
+				eventTag: "BookLoaned",
+				backlinkKey: "book",
+				targetId: otherMember.id,
+				actualTag: "MemberRegistered",
+				expectedTags: ["BookAdded"],
+				eventId: wrongTag.id,
+			})
+
+			// The store, after: a loan whose `book` names a member.
+			const seeded = yield* seedLibrary
+			const fromStore = yield* store
+				.append(
+					DraftEventChain.create(libraryRegistry).add({
+						tag: "BookLoaned",
+						payload: {},
+						backlinks: { book: seeded.member as unknown as typeof seeded.book, member: seeded.member },
+					})
+				)
+				.pipe(Effect.flip)
+			expect(fromStore).toMatchObject({
+				_tag: "BacklinkTagInvalid",
+				eventTag: "BookLoaned",
+				backlinkKey: "book",
+				targetId: seeded.member,
+				actualTag: "MemberRegistered",
+				expectedTags: ["BookAdded"],
+			})
+		}).pipe(Effect.provide(hubLayer()))
+	)
+})

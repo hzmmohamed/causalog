@@ -4,6 +4,7 @@
  * other direction (every exported error class has an entry).
  */
 import { describe, expect, it } from "@effect/vitest"
+import { Schema } from "effect"
 
 import { RequirementFailed } from "../CommandBuilder.js"
 import { ErrorCatalogue, type ErrorCatalogueEntry } from "../ErrorCatalogue.js"
@@ -53,5 +54,50 @@ describe("ErrorCatalogue: storage failures (#366)", () => {
 		})
 		expect(byTag["StoredRowUndecodable"]).toMatchObject({ kind: "defect", http: 500 })
 		expect(byTag["PersistedStorageError"]).toBeUndefined()
+	})
+})
+
+describe("ErrorCatalogue: the core's tags (#495)", () => {
+	/** The core's tags named by the rule (X-4, `docs/architecture/error-names.md`), each with the names it replaces. */
+	const renamed = {
+		EventNotFound: ["EventNotFoundError"],
+		EventTagMismatched: ["EventTagMismatchError"],
+		StoreLayoutNotMigrated: ["EventStoreSchemaPendingError"],
+		PredicateThrew: ["PredicateEvaluationError"],
+		BacklinkMigrationThrew: ["BacklinkMigrationError"],
+		BacklinkMigrationAnswerRejected: ["BacklinkMigrationError"],
+		StoredTagUndeclared: [],
+		DraftPayloadInvalid: ["ChainExecutionError"],
+		ChainRefUnresolved: ["ChainExecutionError"],
+		CausalParentMissing: ["MissingCausalParent"],
+		BacklinkTagInvalid: ["InvalidBacklinkTag"],
+		ContentAddressMismatched: ["ContentAddressMismatch"],
+		StoreRegistryMismatched: ["StoreRegistryMismatch"],
+		ActorBacklinkMismatched: ["ActorBacklinkMismatch"],
+		RewriteEventsMismatched: ["RewriteEventMismatch"],
+		RewriteAnswerChanged: ["RewriteQueryDiffers"],
+	} as const satisfies Record<string, ReadonlyArray<string>>
+	/** sync's tags merged into the core's (B-1), and the author check named by the rule. */
+	const syncOld = ["AuthorMismatch", "EventNotFoundInRemoteError", "BacklinkTagMismatchError"] as const
+
+	it.fails("#495: the core's tags are named by the rule, each a schema class", async () => {
+		const exports: Readonly<Record<string, unknown>> = { ...(await import("../index.js")), ...(await import("../store.js")) }
+		const syncPorts: Readonly<Record<string, unknown>> = await import("../sync-ports.js")
+		const newTags = Object.keys(renamed)
+		const oldTags = [...new Set(Object.values(renamed).flat())]
+
+		expect(Object.keys(exports)).toEqual(expect.arrayContaining(newTags))
+		for (const tag of newTags) expect(Schema.isSchema(exports[tag]), tag).toBe(true)
+		for (const tag of oldTags) expect(Object.keys(exports), tag).not.toContain(tag)
+
+		expect(Object.keys(syncPorts)).toContain("AuthorMismatched")
+		expect(Schema.isSchema(syncPorts["AuthorMismatched"])).toBe(true)
+		for (const tag of syncOld) expect(Object.keys(syncPorts), tag).not.toContain(tag)
+
+		const byTag = ErrorCatalogue as Readonly<Record<string, ErrorCatalogueEntry | undefined>>
+		for (const tag of [...newTags, "AuthorMismatched"]) expect(byTag[tag], tag).toBeDefined()
+		for (const tag of [...oldTags, ...syncOld]) expect(byTag[tag], tag).toBeUndefined()
+		expect(byTag["PredicateThrew"]?.kind).toBe("defect")
+		expect(byTag["BacklinkMigrationThrew"]?.kind).toBe("defect")
 	})
 })

@@ -642,3 +642,47 @@ describe("#494: the hub's answers", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.fresh(makeRpcTestLayer())))
 	)
 })
+
+describe("#495: one not-found tag (B-1)", () => {
+	it.effect.fails("#495: an event that is not there is EventNotFound, from the store and from the hub alike", () =>
+		Effect.gen(function* () {
+			/** A validly-shaped content address that no store here holds. */
+			const neverStored = toWireEventId(
+				hashEvent({
+					tag: "MemberRegistered",
+					payload: { name: "Nonexistent" },
+					occurredAt: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
+					backlinks: {},
+				})
+			)
+
+			// The store and the hub over it: one tag, the requested id.
+			const { fromStore, fromHub } = yield* Effect.gen(function* () {
+				const store = yield* EventStore
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				return {
+					fromStore: yield* store.getById(neverStored as never).pipe(Effect.flip),
+					fromHub: yield* client.FetchEvent({ eventId: neverStored }).pipe(Effect.flip),
+				}
+			}).pipe(Effect.scoped, Effect.provide(Layer.fresh(makeRpcTestLayer())))
+			expect(fromStore).toMatchObject({ _tag: "EventNotFound", id: neverStored })
+			expect(fromHub).toMatchObject({ _tag: "EventNotFound", id: neverStored })
+
+			// An event the caller may not read is answered as one the hub never stored (no existence oracle).
+			const { loanId, unreadable } = yield* Effect.gen(function* () {
+				const ids = yield* seedLibrary
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				return {
+					loanId: toWireEventId(ids.loan),
+					unreadable: yield* client.FetchEvent({ eventId: toWireEventId(ids.loan) }).pipe(Effect.flip),
+				}
+			}).pipe(Effect.scoped, Effect.provide(makeGatedRpcTestLayer()))
+			const absent = yield* Effect.gen(function* () {
+				const client = yield* RpcTest.makeClient(EventSyncRpcs)
+				return yield* client.FetchEvent({ eventId: loanId }).pipe(Effect.flip)
+			}).pipe(Effect.scoped, Effect.provide(makeGatedRpcTestLayer()))
+			expect(unreadable).toMatchObject({ _tag: "EventNotFound", id: loanId })
+			expect({ ...unreadable, message: unreadable.message }).toEqual({ ...absent, message: absent.message })
+		})
+	)
+})

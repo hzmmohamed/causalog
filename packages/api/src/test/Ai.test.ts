@@ -562,3 +562,31 @@ describe("Ai: catalogue mode", () => {
 		)
 	})
 })
+
+describe("#495: the Api's tags named by the rule", () => {
+	it.effect.fails("#495: a tool call to an operation the Api does not hold is OperationUnknown", () =>
+		Effect.gen(function* () {
+			const client = yield* McpTest.makeClient(Ai.mcpTools(LibraryApi, { mode: "catalogue" }), {
+				protocols: Ai.defaultMcpProtocols,
+			})
+			/** `run_operation` of `name`, as the file's catalogue client calls it. */
+			const run = (name: string) =>
+				client.callTool({ name: "run_operation", arguments: { name, inputJson: JSON.stringify({}) } })
+
+			for (const name of ["BurnBooks", "ReturnBook"]) {
+				const unknown = yield* run(name)
+				expect(unknown.isError, name).toBe(true)
+				expect(errorInfo(unknown), name).toEqual({ kind: "failure", tag: "OperationUnknown" })
+				expect(jsonOf(unknown), name).toMatchObject({ _tag: "OperationUnknown", name })
+			}
+
+			// The package's exports, its namespaces' included: the new name, never the old.
+			const entry: Readonly<Record<string, unknown>> = yield* Effect.promise(() => import("../index.js"))
+			const keys = Object.entries(entry).flatMap(([key, value]) =>
+				typeof value === "object" && value !== null ? [key, ...Object.keys(value)] : [key]
+			)
+			expect(keys).toContain("OperationUnknown")
+			expect(keys).not.toContain("UnknownOperation")
+		}).pipe(Effect.scoped, Effect.provide(Memory.layer(libraryRegistry)))
+	)
+})
