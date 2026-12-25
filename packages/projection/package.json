@@ -1,0 +1,74 @@
+{
+	"name": "@causalog/projection",
+	"version": "0.0.0",
+	"type": "module",
+	"description": "The pure half of causalog's projector: intents and their algebra, the reference applier, freshness tiers and the read range. No SQL.",
+	"license": "MIT",
+	"author": "Hazem Fahmi",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hzmmohamed/causalog.git",
+		"directory": "packages/projection"
+	},
+	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/projection#readme",
+	"bugs": "https://github.com/hzmmohamed/causalog/issues",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.cts",
+	"exports": {
+		".": {
+			"@causalog/source": "./src/index.ts",
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./internal": {
+			"@causalog/source": "./src/internal/index.ts",
+			"import": {
+				"types": "./dist/internal/index.d.ts",
+				"default": "./dist/internal/index.js"
+			},
+			"require": {
+				"types": "./dist/internal/index.d.cts",
+				"default": "./dist/internal/index.cjs"
+			}
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"build": "tsup",
+		"clean": "rm -rf dist node_modules",
+		"lint": "oxlint .",
+		"lint:fix": "oxlint --fix .",
+		"prepack": "pnpm run build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
+	},
+	"peerDependencies": {
+		"effect": "^4.2.1",
+		"causalog": "workspace:^"
+	},
+	"devDependencies": {
+		"@effect/language-service": "0.87.5",
+		"@effect/vitest": "4.2.1",
+		"@types/node": "^24.0.0",
+		"causalog": "workspace:*",
+		"effect": "4.2.1",
+		"fast-check": "^4.3.0",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.3",
+		"vitest": "^5.0.5"
+	}
+}

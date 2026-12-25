@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-89 tags.
+92 tags.
 
 ## definition
 
@@ -122,14 +122,17 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `ApplyFailed` | expected | yes | yes, legacy | 500 | tool-error | — | A projector's handlers failed on a run of events (the cause of a `StepFailed`). | unpublished (DR-15) |
-| `DdlParseError` | defect | no | yes, legacy | 500 | internal-error | — | A projector declaration's DDL statement does not parse or is not a CREATE. | unpublished (DR-15) |
-| `DeclarationDriftError` | defect | no | yes, legacy | 500 | internal-error | — | The database schema differs from the projector's declaration. | unpublished (DR-15) |
-| `DeclarationError` | defect | no | yes, legacy | 500 | internal-error | — | A projector declaration has statements that cannot be read. | unpublished (DR-15) |
-| `EmitError` | defect | no | yes, legacy | 500 | internal-error | — | A projector emitted a row its declaration does not allow (undeclared table or column, bad value). | unpublished (DR-15) |
-| `ProjectorLeaseLostError` | expected | yes | yes, legacy | 503 | tool-error | — | Another instance claimed the projector's lease; go back to standby. | unpublished (DR-15) |
-| `ProjectorPoisonError` | expected | no | yes, legacy | 500 | tool-error | — | Bisection isolated one event whose handler or writes fail on their own. | unpublished (DR-15) |
-| `StepFailed` | expected | yes | yes, legacy | 500 | tool-error | — | A projector step failed and rolled back (a handler, a SQL error, a read). | unpublished (DR-15) |
+| `ApplyFailed` | expected | yes | yes | 500 | tool-error | — | A projector's handlers failed on a run of events (the cause of a `StepFailed`). | `src/CatchUp.ts` (`.`) |
+| `DdlParseError` | defect | no | yes | 500 | internal-error | — | A projector declaration's DDL statement does not parse or is not a CREATE. | `src/Ddl.ts` (`.`) |
+| `DeclarationDriftError` | defect | no | yes | 500 | internal-error | — | The database schema differs from the projector's declaration. | `src/Diff.ts` (`.`) |
+| `DeclarationError` | defect | no | yes | 500 | internal-error | — | A projector declaration has statements that cannot be read. | `src/Runtime.ts` (`.`) |
+| `EmitError` | defect | no | yes | 500 | internal-error | — | A projector emitted a row its declaration does not allow (undeclared table or column, bad value). | `src/statements/Statement.ts` (`.`) |
+| `LookupError` | defect | no | yes | 500 | internal-error | — | A handler looked a row up in a table the projector does not declare, or one with no usable primary key. | `src/Lookup.ts` (`.`) |
+| `ProjectorLeaseLostError` | expected | yes | yes | 503 | tool-error | — | Another instance claimed the projector's lease; go back to standby. | `src/LeaseLost.ts` (`.`) |
+| `ProjectorPoisonError` | expected | no | yes | 500 | tool-error | — | Bisection isolated one event whose handler or writes fail on their own. | `src/Runtime.ts` (`.`) |
+| `ReadFreshnessConfigError` | defect | no | yes | 500 | internal-error | — | A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it. | `src/ReadFreshness.ts` (`.`) |
+| `StepFailed` | expected | yes | yes | 500 | tool-error | — | A projector step failed and rolled back (a handler, a SQL error, a read). | `src/CatchUp.ts` (`.`) |
+| `UnitIncomplete` | expected | yes | yes | 503 | tool-error | — | A drain's run ended before a projection unit reached the store's head (a step failed, or the budget ran out); run it again. | `src/Drain.ts` (`.`) |
 
 ## surface
 

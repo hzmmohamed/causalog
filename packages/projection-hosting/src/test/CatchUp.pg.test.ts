@@ -1,0 +1,810 @@
+/**
+ * The projector step (inline projections design §5.2, `projector/CatchUp.ts`)
+ * against Postgres, for the declared runtime. Runs with `GES_PG_URL` set.
+ *
+ * - a step applies the events of its tags past the checkpoint and advances it;
+ * - an empty step (no events of its tags) only advances: the idle advance, on demand;
+ * - the bound: `maxEvents` ends a step early, the next one finishes;
+ * - Busy while another transaction holds the projector's lock, and while a live
+ *   runner holds its session lease (the session lock and the step's
+ *   transaction lock on one key conflict: design §13, verified here);
+ * - `GREATEST`: the checkpoint never moves backwards;
+ * - two concurrent steps never apply an event twice (the handlers insert
+ *   under a primary key: a second application fails the step);
+ * - Paused and SetupMismatch do nothing;
+ * - a slow store never leaves the target session idle in transaction;
+ * - a unit whose step dies is Failed, and the drain goes on.
+ */
+import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
+import { describe, expect, it } from "@effect/vitest"
+import { SqlClient } from "effect/sql"
+import {
+	Context,
+	Deferred,
+	Duration,
+	Effect,
+	Fiber,
+	HashMap,
+	Option,
+	Schedule,
+	Schema as S,
+} from "effect"
+import * as Arr from "effect/Array"
+
+import { describePg, pgLayer } from "../../../postgres/src/test/postgresFixtures.js"
+import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
+import * as Registry from "../../../causalog/src/Registry.js"
+import { EventStore, EventStoreReader } from "../../../causalog/src/EventStore.js"
+import { Projector } from "../../../projection-postgres/src/Builder.js"
+import * as CatchUp from "../../../projection-postgres/src/CatchUp.js"
+import type { CatchUpUnit } from "../../../projection-postgres/src/CatchUp.js"
+import * as Checkpoint from "../../../projection-postgres/src/Checkpoint.js"
+import { advanceCheckpointStep, leaseKey } from "../../../projection-postgres/src/Checkpoint.js"
+import * as Drain from "../Drain.js"
+import { ddl } from "../../../projection/src/Ddl.js"
+import { quoteIdent } from "../../../projection/src/SqlText.js"
+import { Freshness } from "../../../projection/src/Freshness.js"
+import { raw } from "../../../projection-postgres/src/SqlIntent.js"
+import * as ProjectorTesting from "../../../projection-postgres/src/testing.js"
+
+const registry = Registry.define({
+	T: {
+		Counted: { payload: { n: S.Number }, oneFactPer: ["n"] },
+		Other: { payload: { n: S.Number }, oneFactPer: ["n"] },
+	},
+})
+
+type StoreContext = Effect.Success<ReturnType<typeof ProjectorTesting.memoryStore>>
+
+/** Appends one event per item, in order. */
+const append = (
+	store: StoreContext,
+	items: ReadonlyArray<{ readonly tag: "Counted" | "Other"; readonly n: number }>
+) =>
+	Effect.provide(
+		Effect.flatMap(EventStore, (s) =>
+			s.append(
+				DraftEventChain.concat(
+					Arr.map(items, (item) =>
+						DraftEventChain.create(registry).add({
+							tag: item.tag,
+							payload: { n: item.n },
+							backlinks: {},
+						})
+					)
+				)
+			)
+		),
+		store
+	)
+
+const head = (store: StoreContext) =>
+	Effect.provide(
+		Effect.flatMap(Sequenced, (s) => s.head.current),
+		store
+	)
+
+const counted = (from: number, count: number) =>
+	Arr.map(Arr.range(from, from + count - 1), (n) => ({ tag: "Counted" as const, n }))
+
+const others = (from: number, count: number) =>
+	Arr.map(Arr.range(from, from + count - 1), (n) => ({ tag: "Other" as const, n }))
+
+/** The declared runtime under `id`: a raw insert per event under a primary key (an upsert would hide a double). */
+const declaredAs = <Id extends string>(id: Id, name: string) =>
+	Projector.for(registry)
+		.withId(id)
+		.withName(name)
+		.withSchema(id)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+		.events(["Counted"])
+		.on("Counted", (e, ctx) =>
+			Effect.succeed([
+				raw(
+					ctx.sql`INSERT INTO applied (event_id, n) SELECT ${e.id}, ${e.payload.n} FROM pg_sleep(0.01)`,
+					{ writes: ["applied"] }
+				),
+			])
+		)
+		.build()
+
+const declared = declaredAs("counted_new", "Counted (declared)")
+
+/** The same, under another id (two units of one drain). */
+const declaredB = declaredAs("counted_new_b", "Counted (declared, b)")
+
+/**
+ * The harness's database with RDS's guard, shortened: a session idle in a
+ * transaction for a second is terminated (production: 60 s, infra/stack
+ * Database.ts).
+ */
+const idleGuardLayer = pgLayer({
+	maxConnections: 4,
+	startupParameters: { idle_in_transaction_session_timeout: "1000" },
+})
+
+/** The store with a `Sequenced` that takes `delay` to answer for its head. */
+const slowHead = (store: StoreContext, delay: Duration.Duration): StoreContext => {
+	const sequenced = Context.get(store, Sequenced)
+	return Context.add(store, Sequenced, {
+		...sequenced,
+		head: { ...sequenced.head, current: Effect.delay(sequenced.head.current, delay) },
+	})
+}
+
+const stepOf =
+	(unit: CatchUpUnit<string>, store: StoreContext) =>
+	(to: number, maxEvents = 1000) =>
+		Effect.provide(unit.step({ to, maxEvents }), store)
+
+const checkpointRow = (schema: string, id: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql<{ checkpoint: number; owner_epoch: number }>`
+			SELECT last_sequence_number::float8 AS checkpoint, owner_epoch::float8 AS owner_epoch
+			FROM ${sql(schema)}.projection_checkpoints WHERE projection_id = ${id}
+		`.withoutTransform.pipe(Effect.map((rows) => rows[0]))
+	)
+
+const appliedCount = (schema: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql
+			.unsafe<{ n: number }>(`SELECT count(*)::int AS n FROM ${quoteIdent(schema)}.applied`)
+			.withoutTransform.pipe(Effect.map((rows) => rows[0]?.n ?? 0))
+	)
+
+/** Holds the projector's lock in another transaction while `body` runs. */
+const whileLockedInTransaction = <A, E, R>(key: string, body: Effect.Effect<A, E, R>) =>
+	Effect.gen(function* () {
+		const sql = yield* SqlClient.SqlClient
+		const held = yield* Deferred.make<void>()
+		const release = yield* Deferred.make<void>()
+		const holder = yield* Effect.forkChild(
+			sql.withTransaction(
+				sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`.pipe(
+					Effect.andThen(Deferred.succeed(held, undefined)),
+					Effect.andThen(Deferred.await(release))
+				)
+			)
+		)
+		yield* Deferred.await(held)
+		const result = yield* body
+		yield* Deferred.succeed(release, undefined)
+		yield* Fiber.join(holder)
+		return result
+	})
+
+/** The common checks, for a unit whose schema is set up and whose checkpoint is at `start`. */
+const behaviours = (unit: CatchUpUnit<string>, schema: string, store: StoreContext) =>
+	Effect.gen(function* () {
+		const step = stepOf(unit, store)
+		const start = (yield* checkpointRow(schema, unit.id))?.checkpoint ?? 0
+		const before = yield* appliedCount(schema)
+
+		// Applies and advances (the other tag is passed over).
+		yield* append(store, [...counted(100, 3), ...others(100, 2)])
+		const first = yield* step(yield* head(store))
+		expect(first._tag).toBe("Advanced")
+		expect(first).toMatchObject({ from: start, to: yield* head(store), applied: 3, skipped: 0 })
+		expect(yield* appliedCount(schema)).toBe(before + 3)
+		const row = yield* checkpointRow(schema, unit.id)
+		expect(row?.checkpoint).toBe(yield* head(store))
+
+		// Up to date: nothing to do.
+		expect((yield* step(yield* head(store)))._tag).toBe("UpToDate")
+
+		// Empty step: no events of its tags, the checkpoint still advances.
+		yield* append(store, others(200, 3))
+		const empty = yield* step(yield* head(store))
+		expect(empty).toMatchObject({ _tag: "Advanced", applied: 0, to: yield* head(store) })
+
+		// A token above the head is read to the head, and says so.
+		const ahead = yield* step((yield* head(store)) + 50)
+		expect(ahead).toMatchObject({ _tag: "UpToDate", checkpoint: yield* head(store) })
+
+		// The bound: two steps of at most 2 events for 3.
+		yield* append(store, counted(300, 3))
+		const bounded = yield* step(yield* head(store), 2)
+		expect(bounded).toMatchObject({ _tag: "Advanced", applied: 2 })
+		expect(CatchUp.reachedOf(bounded).pipe(Option.getOrThrow)).toBeLessThan(yield* head(store))
+		const rest = yield* step(yield* head(store), 2)
+		expect(rest).toMatchObject({ _tag: "Advanced", applied: 1, to: yield* head(store) })
+		expect(yield* appliedCount(schema)).toBe(before + 6)
+
+		// Busy while another transaction holds the lock; nothing applied.
+		yield* append(store, counted(400, 1))
+		const busy = yield* whileLockedInTransaction(
+			leaseKey(schema, unit.id),
+			step(yield* head(store))
+		)
+		expect(busy._tag).toBe("Busy")
+		expect(yield* appliedCount(schema)).toBe(before + 6)
+
+		// Two concurrent steps: each event applied once (a double would violate the key).
+		yield* append(store, counted(500, 20))
+		const target = yield* head(store)
+		const outcomes = yield* Effect.all([step(target), step(target)], { concurrency: 2 })
+		const tags = Arr.map(outcomes, (o) => o._tag).sort()
+		expect(tags).toEqual(expect.arrayContaining(["Advanced"]))
+		expect(Arr.every(tags, (t) => t === "Advanced" || t === "Busy" || t === "UpToDate")).toBe(true)
+		const appliedTotal = Arr.reduce(outcomes, 0, (n, o) =>
+			o._tag === "Advanced" ? n + o.applied : n
+		)
+		expect(appliedTotal).toBe(21)
+		expect(yield* appliedCount(schema)).toBe(before + 27)
+		expect((yield* checkpointRow(schema, unit.id))?.checkpoint).toBe(target)
+
+		// GREATEST: a lower write never moves it back; a row ahead is UpToDate.
+		const lower = yield* advanceCheckpointStep({
+			schema,
+			projectorId: unit.id,
+			sequenceNumber: 1,
+			oldestPendingPersistedAtMs: null,
+		})
+		expect(lower.checkpoint).toBe(target)
+		expect(yield* step(1)).toMatchObject({ _tag: "UpToDate", checkpoint: target })
+
+		// Paused: nothing done.
+		yield* append(store, counted(600, 1))
+		yield* Effect.flatMap(
+			SqlClient.SqlClient,
+			(sql) =>
+				sql`UPDATE ${sql(schema)}.projection_checkpoints SET paused = true WHERE projection_id = ${unit.id}`
+		)
+		expect((yield* step(yield* head(store)))._tag).toBe("Paused")
+		yield* Effect.flatMap(
+			SqlClient.SqlClient,
+			(sql) =>
+				sql`UPDATE ${sql(schema)}.projection_checkpoints SET paused = false WHERE projection_id = ${unit.id}`
+		)
+		expect(yield* step(yield* head(store))).toMatchObject({ _tag: "Advanced", applied: 1 })
+		return row
+	})
+
+describePg("the projector step", () => {
+
+	it.live(
+		"declared runtime: applies, advances, bounds, Busy, GREATEST, no double application, Paused",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, counted(1, 2))
+					yield* ProjectorTesting.withBuilt(declared, store, (h) =>
+						Effect.gen(function* () {
+							expect(yield* h.run).toBe(2)
+							const row = yield* behaviours(h.projector.catchUp, h.schema, store)
+							expect(row?.owner_epoch).toBe(1)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.live(
+		"Busy while a live runner holds the session lease (session vs transaction advisory locks conflict)",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, counted(1, 2))
+					yield* ProjectorTesting.withBuilt(declared, store, (o) =>
+						Effect.gen(function* () {
+							expect(yield* o.run).toBe(2)
+							const unit = o.projector.catchUp
+							yield* append(store, counted(10, 1))
+							// The runner: its tenure holds the session lease for as long as it runs.
+							const runner = yield* Effect.forkChild(Effect.provide(o.projector.execute, store))
+							// Wait until it holds the lease (it then applies the new event itself).
+							yield* Effect.flatMap(
+								SqlClient.SqlClient,
+								(sql) =>
+									sql<{ held: boolean }>`
+									SELECT EXISTS (
+										SELECT 1 FROM pg_locks
+										WHERE locktype = 'advisory' AND granted
+										  AND ((classid::bigint << 32) | objid::bigint) = hashtextextended(${leaseKey(o.schema, unit.id)}, 0)
+									) AS held
+								`.withoutTransform
+							).pipe(
+								Effect.flatMap((rows) =>
+									rows[0]?.held === true ? Effect.void : Effect.fail("not yet" as const)
+								),
+								Effect.retry({ schedule: Schedule.spaced("50 millis"), times: 100 })
+							)
+							expect((yield* stepOf(unit, store)(yield* head(store)))._tag).toBe("Busy")
+							yield* Fiber.interrupt(runner)
+							// Released with the session: the step runs (up to date or advancing).
+							const after = yield* stepOf(unit, store)(yield* head(store))
+							expect(["UpToDate", "Advanced"]).toContain(after._tag)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.live(
+		"SetupMismatch: the declared model or version differs from the recorded setup; no setup at all",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, counted(1, 1))
+					yield* ProjectorTesting.withBuilt(declared, store, (h) =>
+						Effect.gen(function* () {
+							yield* h.run
+							yield* Effect.flatMap(
+								SqlClient.SqlClient,
+								(sql) =>
+									sql`UPDATE ${sql(h.schema)}.projection_setup SET model_hash = 'other' WHERE projection_id = ${declared.id}`
+							)
+							yield* append(store, counted(2, 1))
+							const mismatch = yield* stepOf(h.projector.catchUp, store)(yield* head(store))
+							expect(mismatch._tag).toBe("SetupMismatch")
+							expect(yield* appliedCount(h.schema)).toBe(1)
+						})
+					)
+					// A schema with no setup recorded: refused, nothing created.
+					yield* ProjectorTesting.withBuilt(declared, store, (fresh) =>
+						Effect.gen(function* () {
+							const unit = fresh.projector.catchUp
+							const none = yield* stepOf(unit, store)(yield* head(store))
+							expect(none._tag).toBe("SetupMismatch")
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.live(
+		"the drain: every unit to the head within the budget; AtHead after; Busy under another holder; the owner applies a paused row",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, [...counted(1, 5), ...others(1, 5)])
+					yield* ProjectorTesting.withBuilt(declared, store, (ha) =>
+						ProjectorTesting.withBuilt(declaredB, store, (hb) =>
+							Effect.gen(function* () {
+								const a = ha.schema
+								const b = hb.schema
+								const units = [ha.projector.catchUp, hb.projector.catchUp]
+								yield* Effect.forEach(units, (u) => Effect.provide(u.setup, store), {
+									discard: true,
+								})
+								const drain = (options?: { readonly owner?: boolean }) =>
+									Effect.provide(
+										Drain.run({
+											units,
+											budget: Duration.seconds(30),
+											concurrency: 2,
+											maxEvents: 2,
+											...options,
+										}),
+										store
+									)
+								const first = yield* drain()
+								expect(first.head).toBe(yield* head(store))
+								expect(HashMap.size(first.byUnit)).toBe(2)
+								expect(Drain.appliedOf(first)).toBe(10)
+								expect(yield* appliedCount(a)).toBe(5)
+								expect(yield* appliedCount(b)).toBe(5)
+								// Caught up: one read per unit, no step.
+								const second = yield* drain()
+								expect(
+									Arr.every(HashMap.toValues(second.byUnit), Drain.UnitDrain.$is("AtHead"))
+								).toBe(true)
+								// Another holder (the runner, a read): Busy, nothing applied twice.
+								yield* append(store, counted(10, 1))
+								const busy = yield* whileLockedInTransaction(
+									leaseKey(a, units[0].id),
+									Effect.provide(
+										Drain.run({ units: [units[0]], budget: Duration.seconds(30), concurrency: 1 }),
+										store
+									)
+								)
+								expect(HashMap.get(busy.byUnit, units[0].id)).toEqual(
+									Option.some(Drain.UnitDrain.Busy({ steps: 0, applied: 0, skipped: 0 }))
+								)
+								// Paused: the drain leaves it; the DDL owner's run applies it.
+								yield* Checkpoint.setPaused(a, units[0].id, true)
+								const paused = yield* Effect.provide(
+									Drain.run({ units: [units[0]], budget: Duration.seconds(30), concurrency: 1 }),
+									store
+								)
+								expect(
+									Option.map(HashMap.get(paused.byUnit, units[0].id), (o) => o._tag)
+								).toEqual(Option.some("Paused"))
+								const owned = yield* drain({ owner: true })
+								expect(Drain.appliedOf(owned)).toBe(2)
+								expect(yield* appliedCount(a)).toBe(6)
+								// Out of time: a zero budget starts no step.
+								yield* append(store, counted(20, 1))
+								const late = yield* Effect.provide(
+									Drain.run({ units: [units[1]], budget: Duration.zero, concurrency: 1 }),
+									store
+								)
+								expect(
+									Option.map(HashMap.get(late.byUnit, units[1].id), (o) => o._tag)
+								).toEqual(Option.some("OutOfTime"))
+							})
+						)
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	// Production's backfill (2026-11-06): the step read the store inside its
+	// transaction, so a slow read (large payloads, a store pool shared by the
+	// units) left the target session idle in transaction past RDS's 60 s,
+	// and the server terminated it.
+	it.live(
+		"a slow store never leaves the target session idle in transaction",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, counted(1, 2))
+					yield* ProjectorTesting.withBuilt(declared, store, (h) =>
+						Effect.gen(function* () {
+							expect(yield* h.run).toBe(2)
+							yield* append(store, counted(10, 3))
+							const to = yield* head(store)
+							const outcome = yield* Effect.provide(
+								h.projector.catchUp.step({ to, maxEvents: 1000 }),
+								slowHead(store, Duration.millis(1500))
+							)
+							expect(outcome).toMatchObject({ _tag: "Advanced", applied: 3, to })
+							expect(yield* appliedCount(h.schema)).toBe(5)
+						})
+					)
+				})
+			).pipe(Effect.provide(idleGuardLayer)),
+		30_000
+	)
+
+	it.live("the drain: a unit whose step dies is Failed; the others go on", () =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const store = yield* ProjectorTesting.memoryStore(registry)
+				yield* append(store, counted(1, 3))
+				yield* ProjectorTesting.withBuilt(declared, store, (h) =>
+					Effect.gen(function* () {
+						const schema = h.schema
+						const unit: CatchUpUnit<string> = h.projector.catchUp
+						yield* Effect.provide(unit.setup, store)
+						const dies: CatchUpUnit<string> = {
+							...unit,
+							id: "dies",
+							step: () => Effect.die(new Error("ROLLBACK on a terminated session")),
+						}
+						const report = yield* Effect.provide(
+							Drain.run({ units: [dies, unit], budget: Duration.seconds(30), concurrency: 1 }),
+							store
+						)
+						expect(Option.map(HashMap.get(report.byUnit, "dies"), (o) => o._tag)).toEqual(
+							Option.some("Failed")
+						)
+						expect(Option.map(HashMap.get(report.byUnit, unit.id), (o) => o._tag)).toEqual(
+							Option.some("CaughtUp")
+						)
+						expect(yield* appliedCount(schema)).toBe(3)
+					})
+				)
+			})
+		).pipe(Effect.provide(ProjectorTesting.layer))
+	)
+
+	it.live("the drain: a step that overruns its slice is retried smaller, down to one row", () =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const store = yield* ProjectorTesting.memoryStore(registry)
+				yield* append(store, counted(1, 3))
+				yield* ProjectorTesting.withBuilt(declared, store, (h) =>
+					Effect.gen(function* () {
+						const schema = h.schema
+						const unit: CatchUpUnit<string> = h.projector.catchUp
+						yield* Effect.provide(unit.setup, store)
+						// A range whose steps of more than one row never end (production's
+						// dispatch over a run of terminal events, 2026-11-06).
+						const wedged: CatchUpUnit<string> = {
+							...unit,
+							step: (bound) => (bound.maxEvents > 1 ? Effect.never : unit.step(bound)),
+						}
+						const report = yield* Effect.provide(
+							Drain.run({
+								units: [wedged],
+								budget: Duration.seconds(30),
+								concurrency: 1,
+								stepSlice: Duration.millis(200),
+							}),
+							store
+						)
+						expect(Option.map(HashMap.get(report.byUnit, unit.id), (o) => o._tag)).toEqual(
+							Option.some("CaughtUp")
+						)
+						expect(yield* appliedCount(schema)).toBe(3)
+					})
+				)
+			})
+		).pipe(Effect.provide(ProjectorTesting.layer))
+	)
+})
+
+// ============================================================================
+// #198: what the drain reports
+// ============================================================================
+
+/** A declared projector whose handler fails with a plain Error on the event with `n === failOn`. */
+const failingOn = (id: string, failOn: number) =>
+	Projector.for(registry)
+		.withId(id)
+		.withName(`Fails on ${failOn}`)
+		.withSchema(id)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+		.events(["Counted"])
+		.on("Counted", (e, ctx) =>
+			e.payload.n === failOn
+				? Effect.fail(new Error(`the handler fails on ${failOn}`))
+				: Effect.succeed([
+						raw(ctx.sql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`, {
+							writes: ["applied"],
+						}),
+					])
+		)
+		.build()
+
+/** Appends one `Counted` per `n`, in order: the position of each. */
+const appendEach = (store: StoreContext, ns: ReadonlyArray<number>) =>
+	Effect.forEach(ns, (n) => Effect.andThen(append(store, [{ tag: "Counted", n }]), head(store)))
+
+const appliedNs = (schema: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql
+			.unsafe<{ n: number }>(`SELECT n FROM ${quoteIdent(schema)}.applied ORDER BY n`)
+			.withoutTransform.pipe(Effect.map((rows) => Arr.map(rows, (r) => r.n)))
+	)
+
+const undecodableRows = (schema: string, id: string) =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql<{ present: boolean }>`
+			SELECT to_regclass(format('%I.projection_undecodable_events', ${schema}::text)) IS NOT NULL AS present
+		`.withoutTransform.pipe(
+			Effect.flatMap((rows) =>
+				rows[0]?.present === true
+					? sql<{ n: number }>`
+							SELECT count(*)::int AS n FROM ${sql(schema)}.projection_undecodable_events
+							WHERE projection_id = ${id}
+						`.withoutTransform.pipe(Effect.map((r) => r[0]?.n ?? 0))
+					: Effect.succeed(0)
+			)
+		)
+	)
+
+/** Drains a projector failing on the `failOn`th of `count` events, `maxEvents` a step. */
+const drainFailing = (id: string, count: number, failOn: number, maxEvents: number) =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const store = yield* ProjectorTesting.memoryStore(registry)
+			const positions = yield* appendEach(store, Arr.range(1, count))
+			return yield* ProjectorTesting.withBuilt(failingOn(id, failOn), store, (h) =>
+				Effect.gen(function* () {
+					const unit = h.projector.catchUp
+					yield* Effect.provide(unit.setup, store)
+					const report = yield* Effect.provide(
+						Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents }),
+						store
+					)
+					return {
+						positions,
+						outcome: Option.getOrUndefined(HashMap.get(report.byUnit, unit.id)),
+						checkpoint: (yield* checkpointRow(h.schema, unit.id))?.checkpoint ?? 0,
+						applied: yield* appliedNs(h.schema),
+						undecodable: yield* undecodableRows(h.schema, unit.id),
+					}
+				})
+			)
+		})
+	)
+
+/** A unit whose step reaches `head` in one step, applying `applied`, and whose settle answers `settled`. */
+const settling = (
+	base: CatchUpUnit<string>,
+	id: string,
+	head: number,
+	applied: number,
+	settled: CatchUp.SettleOutcome
+): CatchUpUnit<string> => ({
+	...base,
+	id,
+	step: () =>
+		Effect.succeed(
+			CatchUp.StepOutcome.Advanced({ from: 0, to: head, applied, skipped: 1, committedAtMs: 0 })
+		),
+	settle: () => Effect.succeed(settled),
+})
+
+describePg("#198: what the drain reports", () => {
+	it.effect(
+		"#198: a unit that fails after two committed steps reports their counts",
+		() =>
+			Effect.gen(function* () {
+				const r = yield* drainFailing("fails_fifth", 6, 5, 2)
+				expect(r.outcome).toMatchObject({ _tag: "Failed", steps: 2, applied: 4, skipped: 0 })
+				expect(r.checkpoint).toBe(r.positions[3])
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect(
+		"#198: the same with steps of three reports 2 steps and 6 applied",
+		() =>
+			Effect.gen(function* () {
+				const r = yield* drainFailing("fails_seventh", 10, 7, 3)
+				expect(r.outcome).toMatchObject({ _tag: "Failed", steps: 2, applied: 6, skipped: 0 })
+				expect(r.checkpoint).toBe(r.positions[5])
+			}).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect(
+		"#198: a settle that finds the lock held, the row paused or the setup changed is reported as such",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* append(store, counted(1, 3))
+					const to = yield* head(store)
+					yield* ProjectorTesting.withBuilt(declared, store, (h) =>
+						Effect.gen(function* () {
+							const base: CatchUpUnit<string> = h.projector.catchUp
+							const units = [
+								settling(base, "settle_busy", to, 3, CatchUp.SettleOutcome.Busy()),
+								settling(base, "settle_paused", to, 4, CatchUp.SettleOutcome.Paused()),
+								settling(
+									base,
+									"settle_mismatch",
+									to,
+									5,
+									CatchUp.SettleOutcome.SetupMismatch({ detail: "changed" })
+								),
+								settling(base, "settle_ok", to, 6, CatchUp.SettleOutcome.Settled()),
+							]
+							const report = yield* Effect.provide(
+								Drain.run({ units, budget: Duration.seconds(30), concurrency: 1 }),
+								store
+							)
+							const outcome = (id: string) => Option.getOrUndefined(HashMap.get(report.byUnit, id))
+							expect(outcome("settle_busy")).toEqual(
+								Drain.UnitDrain.Busy({ steps: 1, applied: 3, skipped: 1 })
+							)
+							expect(outcome("settle_paused")).toEqual(Drain.UnitDrain.Paused())
+							expect(outcome("settle_mismatch")).toEqual(
+								Drain.UnitDrain.SetupMismatch({ detail: "changed" })
+							)
+							expect(outcome("settle_ok")).toEqual(
+								Drain.UnitDrain.CaughtUp({ checkpoint: to, steps: 1, applied: 6, skipped: 1 })
+							)
+							for (const id of ["settle_busy", "settle_paused", "settle_mismatch"])
+								expect(outcome(id)?._tag).not.toBe("CaughtUp")
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+
+	it.effect(
+		"#198: a handler that throws on an event it can read fails the unit and commits nothing past it",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					const positions = yield* appendEach(store, [1, 2, 3])
+					yield* ProjectorTesting.withBuilt(failingOn("fails_second", 2), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* Effect.provide(unit.setup, store)
+							// A first step of one event applies the first.
+							const first = yield* Effect.provide(
+								Drain.run({
+									units: [unit],
+									to: positions[0]!,
+									budget: Duration.seconds(30),
+									concurrency: 1,
+									maxEvents: 1,
+								}),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(first.byUnit, unit.id))?._tag).toBe(
+								"CaughtUp"
+							)
+							expect(yield* appliedNs(h.schema)).toEqual([1])
+							// A second step of two then runs, and fails on the second event.
+							const second = yield* Effect.provide(
+								Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents: 2 }),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(second.byUnit, unit.id))?._tag).toBe(
+								"Failed"
+							)
+							const checkpoint = (yield* checkpointRow(h.schema, unit.id))?.checkpoint ?? 0
+							expect(checkpoint).toBeLessThan(positions[1]!)
+							expect(yield* undecodableRows(h.schema, unit.id)).toBe(0)
+							expect(yield* appliedNs(h.schema)).toEqual([1])
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+})
+
+// ============================================================================
+// A handler's `throw` (a defect, not a failure) and the report as JSON
+// ============================================================================
+
+/** As {@link failingOn}, but the handler throws (a JavaScript `throw`: a defect) on `throwOn`. */
+const throwingOn = (id: string, throwOn: number) =>
+	Projector.for(registry)
+		.withId(id)
+		.withName(`Throws on ${throwOn}`)
+		.withSchema(id)
+		.freshness(Freshness.INTERACTIVE)
+		.table("applied", ddl`CREATE TABLE applied (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+		.events(["Counted"])
+		.on("Counted", (e, ctx) => {
+			if (e.payload.n === throwOn) throw new Error(`the handler throws on ${throwOn}`)
+			return Effect.succeed([
+				raw(ctx.sql`INSERT INTO applied (event_id, n) VALUES (${e.id}, ${e.payload.n})`, {
+					writes: ["applied"],
+				}),
+			])
+		})
+		.build()
+
+describePg("the drain and a handler that throws", () => {
+	it.effect(
+		"a handler's throw after two committed steps is Failed with their counts, and the report decodes from JSON",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					const positions = yield* appendEach(store, Arr.range(1, 6))
+					yield* ProjectorTesting.withBuilt(throwingOn("throws_fifth", 5), store, (h) =>
+						Effect.gen(function* () {
+							const unit = h.projector.catchUp
+							yield* Effect.provide(unit.setup, store)
+							const report = yield* Effect.provide(
+								Drain.run({ units: [unit], budget: Duration.seconds(30), concurrency: 1, maxEvents: 2 }),
+								store
+							)
+							expect(Option.getOrUndefined(HashMap.get(report.byUnit, unit.id))).toMatchObject({
+								_tag: "Failed",
+								message: "the handler throws on 5",
+								steps: 2,
+								applied: 4,
+								skipped: 0,
+							})
+							expect((yield* checkpointRow(h.schema, unit.id))?.checkpoint).toBe(positions[3])
+							expect(yield* appliedNs(h.schema)).toEqual([1, 2, 3, 4])
+							expect(yield* undecodableRows(h.schema, unit.id)).toBe(0)
+							// The report the drain produced, through its schema and JSON.
+							const json = JSON.stringify(S.encodeSync(Drain.Report)(report))
+							expect(S.decodeUnknownSync(Drain.Report)(JSON.parse(json))).toEqual(report)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		60_000
+	)
+})
+
+// Typed placement (inline projections design §7): the builders keep literal ids, checked at compile time.
+export const _ids: readonly ["counted_new"] = [declared.catchUp.id]
+export const _idB: "counted_new_b" = declaredB.catchUp.id

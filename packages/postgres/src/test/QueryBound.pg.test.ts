@@ -17,7 +17,7 @@ import * as Queries from "../../../causalog/src/Queries.js"
 import { QueryBoundExceeded } from "../../../causalog/src/Query.js"
 import { ReducerSql } from "../../../causalog/src/ReducerSql.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
-import { quoteIdent } from "../../../causalog/src/projector/SqlText.js"
+import { quoteIdent } from "../../../projection/src/SqlText.js"
 
 const { Query, Filter } = Model.kit(libraryRegistry)
 

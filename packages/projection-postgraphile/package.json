@@ -1,0 +1,63 @@
+{
+	"name": "@causalog/projection-postgraphile",
+	"version": "0.0.0",
+	"type": "module",
+	"description": "PostGraphile smart tags for causalog's Postgres projector.",
+	"license": "MIT",
+	"author": "Hazem Fahmi",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hzmmohamed/causalog.git",
+		"directory": "packages/projection-postgraphile"
+	},
+	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/projection-postgraphile#readme",
+	"bugs": "https://github.com/hzmmohamed/causalog/issues",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"@causalog/source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"build": "tsup",
+		"clean": "rm -rf dist node_modules",
+		"lint": "oxlint .",
+		"lint:fix": "oxlint --fix .",
+		"prepack": "pnpm run build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
+	},
+	"peerDependencies": {
+		"effect": "^4.2.1",
+		"causalog": "workspace:^"
+	},
+	"dependencies": {
+		"@causalog/projection-postgres": "workspace:^"
+	},
+	"devDependencies": {
+		"@causalog/projection": "workspace:*",
+		"@causalog/projection-postgres": "workspace:*",
+		"@effect/language-service": "0.87.5",
+		"@effect/vitest": "4.2.1",
+		"@types/node": "^24.0.0",
+		"causalog": "workspace:*",
+		"effect": "4.2.1",
+		"fast-check": "^4.3.0",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.3",
+		"vitest": "^5.0.5"
+	}
+}
