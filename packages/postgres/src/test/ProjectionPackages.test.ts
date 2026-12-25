@@ -214,7 +214,7 @@ const isCore = (l: Listing): boolean => l.packageName === "causalog"
 // ---------------------------------------------------------------------------------------------------------------
 
 describe("The four projection packages (#511)", () => {
-	it.fails("#511: each projection package loads alone and exports its namespaces", async () => {
+	it("#511: each projection package loads alone and exports its namespaces", async () => {
 		// The namespace check's control: a namespace export passes it and a function does not.
 		expect(isNamespace(PostgresEntry.Postgres)).toBe(true)
 		expect(isNamespace(PostgresEntry.applyStoreSchema)).toBe(false)
@@ -228,15 +228,10 @@ describe("The four projection packages (#511)", () => {
 		const postgraphileEntry = sourceEntry("packages/projection-postgraphile/src/index.ts")
 		const hostingEntry = sourceEntry("packages/projection-hosting/src/index.ts")
 
-		// @ts-expect-error #511: not built yet
 		const projection = (await import(/* @vite-ignore */ projectionEntry)) as typeof import("../../../projection/src/index.js")
-		// @ts-expect-error #511: not built yet
 		const projectionPostgres = (await import(/* @vite-ignore */ postgresEntry)) as typeof import("../../../projection-postgres/src/index.js")
-		// @ts-expect-error #511: not built yet
 		const qb = (await import(/* @vite-ignore */ qbEntry)) as typeof import("../../../projection-postgres/src/qb/index.js")
-		// @ts-expect-error #511: not built yet
 		const postgraphile = (await import(/* @vite-ignore */ postgraphileEntry)) as typeof import("../../../projection-postgraphile/src/index.js")
-		// @ts-expect-error #511: not built yet
 		const hosting = (await import(/* @vite-ignore */ hostingEntry)) as typeof import("../../../projection-hosting/src/index.js")
 
 		expectNamespaces("@causalog/projection", projection, ["Intent", "Combine", "Freshness", "ModelTable"])
@@ -256,7 +251,7 @@ describe("The four projection packages (#511)", () => {
 		expect(Duration.toMillis(hosting.Drain.STEP_SLICE)).toBe(Duration.toMillis(Duration.minutes(2)))
 	})
 
-	it.fails("#511: the projection packages depend downward only", () => {
+	it("#511: the projection packages depend downward only", () => {
 		const projection = manifest("packages/projection")
 		const projectionPostgres = manifest("packages/projection-postgres")
 		const postgraphile = manifest("packages/projection-postgraphile")
@@ -310,7 +305,7 @@ describe("The four projection packages (#511)", () => {
 		expect(bannedImports("packages/projection/src", ["effect/sql", "pgsql-parser", "effect-qb"])).toEqual([])
 	})
 
-	it.fails("#511: the core holds no projector code and no SQL dependency for it", () => {
+	it("#511: the core holds no projector code and no SQL dependency for it", () => {
 		// Control: the warm folds' port stays in the core.
 		expect(existsSync(join(ROOT, "packages/causalog/src/WarmFolds.ts"))).toBe(true)
 
@@ -330,7 +325,7 @@ describe("The four projection packages (#511)", () => {
 		expect(bannedImports("packages/causalog/src", ["pgsql-parser", "effect-qb"])).toEqual([])
 	})
 
-	it.fails("#511: no export is in two entry points", () => {
+	it("#511: no export is in two entry points", () => {
 		const listings = allListings()
 
 		// The reader's control: it finds the core's entries and @causalog/postgres's names.

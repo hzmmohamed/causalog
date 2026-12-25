@@ -97,9 +97,9 @@ Per added query or table, in instantiations (deterministic), against a command (
 
 ## QL06: the effect-qb projector family (2026-12-13)
 
-QL06 declares projector tables with effect-qb 0.26.1's `Table.make` (`src/projector/qb/QbTable.ts`). `run.mjs` now
-measures the family of `src/test/projector/QbFamily.ts` (three tables: two LWW groups, a touch column, a default,
-an index; a table stamped by its own columns; an insert-only table) in three steps over a floor importing the same
+QL06 declares projector tables with effect-qb 0.26.1's `Table.make` (`packages/projection-postgres/src/qb/QbTable.ts`
+since T45b). `run.mjs` now measures the family of `packages/projection-postgres/src/test/QbFamily.ts` (three tables:
+two LWW groups, a touch column, a default, an index; a table stamped by its own columns; an insert-only table) in three steps over a floor importing the same
 modules ("QL06" in the tables below; `--ql06` runs only this step). QL04 (PR #144) measured about 553 instantiations
 a `Table.make` and 1,836 with one `Query.upsert`, against 3,500–3,800 a command.
 

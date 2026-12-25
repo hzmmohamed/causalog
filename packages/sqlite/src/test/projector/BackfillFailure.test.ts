@@ -31,9 +31,9 @@ import { TestClock } from "effect/testing"
 
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { Sqlite } from "../../index.js"
-import { ApplyFailed, StepFailed, StepOutcome } from "../../../../causalog/src/projector/CatchUp.js"
-import type { CatchUpUnit } from "../../../../causalog/src/projector/CatchUp.js"
-import * as Drain from "../../../../causalog/src/projector/Drain.js"
+import { ApplyFailed, StepFailed, StepOutcome } from "../../../../projection-postgres/src/CatchUp.js"
+import type { CatchUpUnit } from "../../../../projection-postgres/src/CatchUp.js"
+import * as Drain from "../../../../projection-hosting/src/Drain.js"
 import { isConflictError, isRetriedConflict, retryConflicts } from "../../../../causalog/src/TransientError.js"
 
 const pgError = (code: string, message: string) => Object.assign(new Error(message), { code })

@@ -28,8 +28,8 @@ export default defineConfig({
 	test: {
 		globals: true,
 		environment: "node",
-		include: ["./src/test/*.test.ts", "./src/test/projector/*.test.ts"],
-		exclude: ["./src/test/*.test.types.ts", "./src/test/projector/*.test.types.ts"],
+		include: ["./src/test/*.test.ts"],
+		exclude: ["./src/test/*.test.types.ts"],
 		// Each file has a database of its own (fileDatabase.setup.ts), so the files run in parallel;
 		// globalSetup tags the run and drops its databases after it.
 		fileParallelism: true,

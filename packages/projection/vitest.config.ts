@@ -1,0 +1,21 @@
+import { defineConfig } from "vitest/config"
+
+import { fromSource } from "../../vitest.shared.ts"
+
+// The tests load the core from its source, like the core's test fixtures they import by relative path
+// (`../causalog/src/test/`): one copy of every core module, so a class or a service tag is the same object in the
+// package and the test.
+export default defineConfig({
+	...fromSource,
+	resolve: {
+		// The core's test files import these from its own node_modules, where pnpm may link another peer
+		// variant (one vitest runner per run, one effect).
+		dedupe: ["vitest", "@effect/vitest", "effect"],
+	},
+	test: {
+		globals: true,
+		environment: "node",
+		include: ["./src/test/*.test.ts"],
+		exclude: ["./src/test/*.test.types.ts"],
+	},
+})

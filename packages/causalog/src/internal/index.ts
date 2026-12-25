@@ -103,3 +103,13 @@ export type {
 export { queryKit, type QueryKit } from "../Query.js"
 export { foldKit, type FoldKit } from "../Fold.js"
 export { isStorageFailure } from "../StorageFailure.js"
+
+// What @causalog/projection-postgres and @causalog/projection-hosting build on: the warm folds' port, the retries of a
+// transient or conflicting failure, the fields of a failure, the reducers' kit and the payload fields they read.
+export { WarmFolds } from "../WarmFolds.js"
+export { isTransientError, retryConflicts, retryTransient } from "../TransientError.js"
+export { failureFields, failureMessage } from "../Failure.js"
+export { reducerKit, select } from "../Reducer.js"
+export { payloadFields, plainKind } from "../ReducerSql.js"
+export { isIdList } from "../FilterLeaves.js"
+export type { SequencedPrunableServices } from "../StoreCapabilities.js"

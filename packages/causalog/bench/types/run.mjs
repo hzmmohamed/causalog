@@ -35,7 +35,10 @@ const CMD_STYLES = ["chained", "literal"]
 // or with one upsert each (`qbwrite`), over the literal registry only (the tables import nothing of the registry).
 const QL = [["reducers", CMD_STYLES], ["foldq", CMD_STYLES], ["qb", ["literal"]], ["qbwrite", ["literal"]]]
 const QL_CMDS = QL.map(([c]) => c)
+// `@causalog/source`: QL06's fixtures import the projection packages' sources, which import the workspace packages by
+// name; the condition resolves those to their sources too, so an unbuilt tree compiles and the numbers measure source.
 const FLAGS = ["--ignoreConfig", "--strict", "--skipLibCheck", "--module", "NodeNext", "--moduleResolution", "NodeNext",
+	"--customConditions", "@causalog/source",
 	"--target", "ES2022", "--lib", "ES2022,DOM,DOM.Iterable", "--types", "node", "--moduleDetection", "force",
 	"--singleThreaded", "--extendedDiagnostics"]
 
@@ -124,15 +127,15 @@ const fixture = (style, form, N, D, features = [], cmd = "builder") => {
 	return { name, dir, info, f, last: info.lastDomain }
 }
 
-// QL06: the projector family of `src/test/projector/QbFamily.ts` declared with effect-qb (three tables) and typed
+// QL06: the projector family of `packages/projection-postgres/src/test/QbFamily.ts` declared with effect-qb (three tables) and typed
 // by `QbTable.Rows`, against a floor importing the same modules and declaring nothing. *make*: the three
 // `Table.make` (QL04's "tables alone"); *items*: and their declaration items with the string form's options and an
 // index; *rows*: and `Projector.intents<QbTable.Rows<…>>()` with one typed write per table (QL04's "one
 // Query.upsert each", in the projector's own terms).
 const QL06_IMPORTS = `import { Column, Query, Table } from "effect-qb"
-import { Projector } from "../../../src/projector/Builder.js"
+import { Projector } from "../../../../projection-postgres/src/Builder.js"
 import { DateTime } from "effect"
-import * as QbTable from "../../../src/projector/qb/QbTable.js"
+import * as QbTable from "../../../../projection-postgres/src/qb/QbTable.js"
 `
 const QL06_TABLES = `export const things = Table.make("things", {
 	id: Column.text().pipe(Column.primaryKey),
@@ -367,7 +370,7 @@ md.push(`Machine: ${results.machine}. \`tsgo\` ${results.tsgo}. Median of ${RUNS
 if (results.ql06 !== undefined) {
 	const q = results.ql06
 	const per = (m) => Math.round((m.inst - q.floor.inst) / q.tables)
-	md.push("### QL06: the effect-qb projector family", "", `The family of \`src/test/projector/QbFamily.ts\` (${q.tables} tables) declared with effect-qb, against a file importing the same modules and declaring nothing (${s(q.floor.check)} s, ${k(q.floor.inst)}). *Per table* is the instantiations over that floor over the tables (the check times are within the floor's noise). QL04 measured about 553 instantiations a \`Table.make\` and 1,836 with one \`Query.upsert\`, against 3,500–3,800 a command.`, "")
+	md.push("### QL06: the effect-qb projector family", "", `The family of \`packages/projection-postgres/src/test/QbFamily.ts\` (${q.tables} tables) declared with effect-qb, against a file importing the same modules and declaring nothing (${s(q.floor.check)} s, ${k(q.floor.inst)}). *Per table* is the instantiations over that floor over the tables (the check times are within the floor's noise). QL04 measured about 553 instantiations a \`Table.make\` and 1,836 with one \`Query.upsert\`, against 3,500–3,800 a command.`, "")
 	md.push("| What | Check (s) | Inst. | Per table (inst.) | Within QL04's figure |", "|---|---:|---:|---|---|")
 	md.push(`| \`Table.make\` | ${s(q.make.check)} | ${k(q.make.inst)} | ${per(q.make).toLocaleString("en-US")} | ${per(q.make) <= 680 ? "yes" : "**no**"} (QL04: 553–680) |`)
 	md.push(`| + \`QbTable.item\` with options and an index | ${s(q.items.check)} | ${k(q.items.inst)} | ${per(q.items).toLocaleString("en-US")} | — |`)

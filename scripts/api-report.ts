@@ -50,18 +50,21 @@ type Report = { pkg: string; file: string; text: string; count: number; perEntry
 
 /**
  * Per package, the source modules no entry point may export from (paths relative to the package).
- * causalog: leases, the relational and in-memory projectors and what only they use (DR-15, T43).
+ * causalog: the old leases and projectors' names, and the display alias (DR-15, T43). The projector is the
+ * projection packages' (T45b, DR-31); the core's store kit (`./internal`) exports the helpers they build on.
  * Sync is the package @causalog/sync (T44b); the ports the stores implement for it (`SyncPorts.ts`) are
  * the store kit's (`./internal`).
  */
 const UNPUBLISHED: Record<string, RegExp> = {
 	"causalog":
-		/^src\/(ProjectorLease|LeaseSession|ProjectorSetup|ProjectorTrace|RelationalProjector|InMemoryProjector|TransientError|DisplayAlias|projector\/.*)\.ts$/,
+		/^src\/(ProjectorLease|LeaseSession|ProjectorSetup|ProjectorTrace|RelationalProjector|InMemoryProjector|DisplayAlias)\.ts$/,
 };
 
 /** Per package, the entry subpaths that are internal: listed, not budgeted, type-only exports of `UNPUBLISHED` allowed. */
 const INTERNAL: Record<string, ReadonlyArray<string>> = {
 	"causalog": ["./internal"],
+	"@causalog/projection": ["./internal"],
+	"@causalog/projection-postgres": ["./internal"],
 };
 
 const posix = (p: string) => p.split(sep).join("/");
