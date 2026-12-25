@@ -19,5 +19,5 @@
 		"./store/authoring": 79,
 		"./sync-ports": 80
 	},
-	"json-logic-effect": 16
+	"json-logic-effect": 21
 }

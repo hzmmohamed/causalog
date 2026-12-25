@@ -36,5 +36,5 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 
 | Name | Extends | Source | Entry points |
 |---|---|---|---|
-| `DdlParseError` | `Data.TaggedError` | `src/Ddl.ts` | `.` |
-| `ProjectorLeaseLostError` | `Data.TaggedError` | `src/LeaseLost.ts` | `.` |
+| `DdlUnparsable` | `Data.TaggedError` | `src/Ddl.ts` | `.` |
+| `ProjectorLeaseLost` | `Data.TaggedError` | `src/LeaseLost.ts` | `.` |

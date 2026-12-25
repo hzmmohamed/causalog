@@ -103,10 +103,10 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 
 | Name | Extends | Source | Entry points |
 |---|---|---|---|
-| `ApplyFailed` | `Data.TaggedError` | `src/CatchUp.ts` | `.` |
-| `DeclarationDriftError` | `Data.TaggedError` | `src/Diff.ts` | `.` |
-| `DeclarationError` | `Data.TaggedError` | `src/Runtime.ts` | `.` |
-| `EmitError` | `Data.TaggedError` | `src/statements/Statement.ts` | `.` |
-| `LookupError` | `Data.TaggedError` | `src/Lookup.ts` | `.` |
-| `ProjectorPoisonError` | `Data.TaggedError` | `src/Runtime.ts` | `.` |
-| `StepFailed` | `Data.TaggedError` | `src/CatchUp.ts` | `.` |
+| `DeclarationDrifted` | `Data.TaggedError` | `src/Diff.ts` | `.` |
+| `DeclarationUnreadable` | `Data.TaggedError` | `src/Runtime.ts` | `.` |
+| `LookupTableUndeclared` | `Data.TaggedError` | `src/Lookup.ts` | `.` |
+| `ProjectorEventPoisoned` | `Data.TaggedError` | `src/Runtime.ts` | `.` |
+| `ProjectorHandlerThrew` | `Data.TaggedError` | `src/CatchUp.ts` | `.` |
+| `ProjectorRowRefused` | `Data.TaggedError` | `src/statements/Statement.ts` | `.` |
+| `ProjectorStepRolledBack` | `Data.TaggedError` | `src/CatchUp.ts` | `.` |

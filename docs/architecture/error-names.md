@@ -64,6 +64,20 @@ and a hub out of reach is `HubUnreachable`; the replicator answers a fetch that 
 { phase: "fetch" }`. AU-4: `Unauthenticated` and `AuthenticationUnavailable` are the root's alone (no longer in
 the `Authentication` namespace), and `Authentication.Subject` is `Authentication.SignedIn`.
 
+## The verdicts, the testing names, JSON Logic and the projector (G3f, #523)
+
+None of these travels on protocol 10's wire, so the protocol keeps its version (P-1).
+
+| Was | Is |
+|---|---|
+| `GateFailed`, `VerifyFailed`, `StoryFailed` | `DeployRefused { model, findings }`, `ModelUnverified { report }`, `StoryDeviated { story, step, reason, broken, played }` (`step` counts from 0; the message says "step 1" for the first) |
+| the gate's findings `DomainLintFinding`, `RegistrySkew` | `DomainLintUnaccepted { finding }`, `DevicesStranded { fingerprint, tag, revision, reads }` |
+| `UnpinnedFilter`, `DifferentialMismatch`, `StoreLawViolation`, `MergeContradiction`, `OrderDependence` | `FilterUnpinned`, `StoreDifferedFromMemory`, `StoreLawViolated`, `UnderMergeContradicted`, `FoldOrderDependent` |
+| `JsonLogicError` | `JsonLogicOperatorUnsupported { operator }`, `JsonLogicRuleMalformed`, `JsonLogicFieldUndeclared { path }`, each a schema class with `message` and `rule`; their union is `JsonLogicFailure`, and an internal fault is a defect. `matches` is an Effect; `matchesUnsafe` throws, for a hot path |
+| `ApplyFailed`, `StepFailed`, `DdlParseError`, `DeclarationDriftError`, `DeclarationError`, `EmitError`, `ProjectorLeaseLostError`, `ProjectorPoisonError` | `ProjectorHandlerThrew`, `ProjectorStepRolledBack`, `DdlUnparsable`, `DeclarationDrifted`, `DeclarationUnreadable`, `ProjectorRowRefused`, `ProjectorLeaseLost`, `ProjectorEventPoisoned` (F-1) |
+| `LookupError`, `ReadFreshnessConfigError` | `LookupTableUndeclared`, `UnitNotInteractive`; `UnitIncomplete` keeps its name |
+| the template's own `DeployRefused` | `DeployUnconfigured` (F-2): a missing setting or an unreadable manifest, so `DeployRefused` is the gate's alone |
+
 ## The other names (the later parts of G3)
 
 | Today | Becomes |
@@ -74,12 +88,10 @@ the `Authentication` namespace), and `Authentication.Subject` is `Authentication
 | `PredicateEvaluationError` | `PredicateThrew` (a defect) |
 | `BacklinkMigrationError` | `BacklinkMigrationThrew`, `BacklinkMigrationAnswerRejected { reason }`, `StoredPayloadUndecodable`, `BacklinkMissing`, `StoredTagUndeclared`, or a storage failure |
 | `ChainExecutionError` | `DraftPayloadInvalid`, `PayloadNotCanonical`, `ChainRefUnresolved { ref, reason }` |
-| `JsonLogicError` | `JsonLogicOperatorUnsupported`, `JsonLogicRuleMalformed`, `JsonLogicFieldUndeclared` (internal ones a defect) |
 | `BacklinkTagMismatchError` | `BacklinkTagInvalid` |
-| `InvalidInput`, `MissingCausalParent`, `InvalidBacklinkTag`, `UnknownOperation`, `UnpinnedFilter` | `InputInvalid`, `CausalParentMissing`, `BacklinkTagInvalid`, `OperationUnknown`, `FilterUnpinned` (rule 1) |
+| `InvalidInput`, `MissingCausalParent`, `InvalidBacklinkTag`, `UnknownOperation` | `InputInvalid`, `CausalParentMissing`, `BacklinkTagInvalid`, `OperationUnknown` (rule 1) |
 | `ContentAddressMismatch`, `StoreRegistryMismatch`, `ActorBacklinkMismatch`, `AuthorMismatch`, `RewriteEventMismatch` | `ContentAddressMismatched`, `StoreRegistryMismatched`, `ActorBacklinkMismatched`, `AuthorMismatched`, `RewriteEventsMismatched` (rule 2) |
-| `DifferentialMismatch`, `StoreLawViolation`, `MergeContradiction`, `OrderDependence`, `RewriteQueryDiffers` | `StoreDifferedFromMemory`, `StoreLawViolated`, `UnderMergeContradicted`, `FoldOrderDependent`, `RewriteAnswerChanged` |
+| `RewriteQueryDiffers` | `RewriteAnswerChanged` |
 | `ConflictRetryExhausted` | `AppendConflicted { attempts }` |
-| `GateFailed`, `VerifyFailed`, `StoryFailed` | `DeployRefused { findings }`, `ModelUnverified { report }`, `StoryDeviated` |
 | `RequirementFailed` | the refusal's own name (CM-1), or `CommandRefused` if a wrapper survives |
 | the hub's "no event" read | `EventNotFound` (G3a answers it as `StorageRejected` until then) |

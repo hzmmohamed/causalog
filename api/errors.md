@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-94 tags.
+96 tags.
 
 ## definition
 
@@ -18,15 +18,17 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 |---|---|---|---|---|---|---|---|---|
 | `ApiInvalid` | defect | no | yes | 500 | internal-error | — | `Api.make` refused what it was asked to expose, listing every problem: a command or query the model does not hold, one of the model's name that is another definition, or one exposed twice. | `src/Api.ts` (`.`) |
 | `BaselineUnreadable` | defect | no | yes | 500 | internal-error | — | `Deployment.check` could not read the domain baseline file at `path`. The gate never passes on a baseline it could not read; write it with `DomainLint.baselineOf`. | `src/DeploymentGate.ts` (`.`) |
-| `DifferentialMismatch` | defect | no | yes | 500 | internal-error | — | A store under the differential test (`@causalog/testing/store`) refused a history the memory store took, held other events than the memory store, or read an event before its parent. | `src/differential.ts` (`./store`) |
+| `DeployRefused` | expected | no | yes | 409 | tool-error | — | The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintUnaccepted`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`DevicesStranded`). | `src/DeploymentGate.ts` (`.`) |
 | `Diverged` | defect | no | yes | 500 | internal-error | — | The replica law (`@causalog/testing/internal`): after a schedule, healed and quiesced, the replicas differ. | `src/laws/Replicas.ts` (`./internal`) |
 | `EventStoreSchemaPendingError` | expected | yes | yes | 503 | tool-error | — | A store opened with `migrate: false` found its layout missing or older than its code's, and no owner migrated it in time. | `src/StoreErrors.ts` (`./store`) |
-| `GateFailed` | defect | no | yes | 500 | internal-error | — | The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintFinding`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`RegistrySkew`). | `src/DeploymentGate.ts` (`.`) |
-| `JsonLogicError` | expected | no | yes | 400 | tool-error | — | A payload predicate uses an operator or a shape outside the SQL compilers' set, or a field its payload schema does not declare (`json-logic-effect`; raised when the filter is built or compiled). | `src/errors.ts` (`.`) |
+| `FilterUnpinned` | defect | no | yes | 500 | internal-error | — | The rule law's lint: a command reads a rule's sources without pinning them, so no history was generated. | `src/laws/Rules.ts` (`./internal`) |
+| `FoldOrderDependent` | defect | no | yes | 500 | internal-error | — | The order law: a query fold's answer depends on the order events arrive in; the report names the swap. | `src/laws/OrderIndependence.ts` (`./internal`) |
+| `JsonLogicFieldUndeclared` | expected | no | yes | 400 | tool-error | — | A payload predicate's `var` names a field its payload schema does not declare, or a path that cannot name one; `path` is the path (`json-logic-effect`; raised when the filter is compiled). | `src/errors.ts` (`.`) |
+| `JsonLogicOperatorUnsupported` | expected | no | yes | 400 | tool-error | — | A payload predicate uses an operator outside the SQL compilers' set; `operator` names it (`json-logic-effect`; raised when the filter is built, compiled or matched). | `src/errors.ts` (`.`) |
+| `JsonLogicRuleMalformed` | expected | no | yes | 400 | tool-error | — | A payload predicate has a shape the SQL compilers do not take: an operand count, a side that must be a field, a needle or candidate that is not a literal, or a literal holding NUL or a non-finite number (`json-logic-effect`). | `src/errors.ts` (`.`) |
 | `LockUnreadable` | defect | no | yes | 500 | internal-error | — | `Deployment.check` could not read the rule lock file at `path`: it is absent or is not a lock file. The gate never passes on a lock it could not read; write it with `Deployment.Lock.render` (or `Verify.model`'s `lock`). | `src/DeploymentGate.ts` (`.`) |
-| `MergeContradiction` | defect | no | yes | 500 | internal-error | — | The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations. | `src/laws/Replicas.ts` (`./internal`) |
 | `ModelInvalid` | defect | no | yes | 500 | internal-error | — | `Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check. | `src/Model.ts` (`.`) |
-| `OrderDependence` | defect | no | yes | 500 | internal-error | — | The order law: a query fold's answer depends on the order events arrive in; the report names the swap. | `src/laws/OrderIndependence.ts` (`./internal`) |
+| `ModelUnverified` | defect | no | yes | 500 | internal-error | — | `Verify.model` (`@causalog/testing`) found a line of its report that fails. | `src/Verify.ts` (`.`) |
 | `RegistryInvalid` | defect | no | yes | 500 | internal-error | — | `Registry.define` refused the definition, listing every problem, each naming its tag: a check its type makes, repeated when it runs (an actor key that names no backlink, a backlink to no tag, `"content"` without an actor), a backlink cycle, or a payload field and a backlink of one name. | `src/RegistryDefine.ts` (`.`) |
 | `RewriteEventMismatch` | expected | no | yes | 409 | tool-error | — | `Rewrite.verify`: the rewritten store misses an event of the plan, holds one the plan does not, or holds one whose content does not hash to its id. | `src/Rewrite.ts` (`.`) |
 | `RewriteQueryDiffers` | expected | no | yes | 409 | tool-error | — | `Rewrite.verify`: a query's answer over the rewritten store differs from its answer over the original mapped through the id map (the query reads what the rewrite changed). | `src/Rewrite.ts` (`.`) |
@@ -34,11 +36,11 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `RewriteTransformInvalid` | expected | no | yes | 400 | tool-error | — | A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form. | `src/Rewrite.ts` (`.`) |
 | `RuleBroken` | defect | no | yes | 500 | internal-error | — | The rule law: a rule broken, or a sometimes rule never reached; the report names the shortest history. | `src/laws/Rules.ts` (`./internal`) |
 | `SelectionNotCarried` | defect | no | yes | 500 | internal-error | — | `ReplicationStream.define` refused a selection when its parameters were given: its filter has a part the sync wire cannot carry (a role path, `ids`, an `and` or an `occurredAt` window), so it would fetch more than it names. | `src/device/ReplicationStream.ts` (`./device`) |
-| `StoreLawViolation` | defect | no | yes | 500 | internal-error | — | A store under the store laws (`@causalog/testing/internal`) broke one: which law, the arrival order, and what differed. | `src/laws/StoreLaws.ts` (`./internal`) |
+| `StoreDifferedFromMemory` | defect | no | yes | 500 | internal-error | — | A store under the differential test (`@causalog/testing/store`) refused a history the memory store took, held other events than the memory store, or read an event before its parent. | `src/differential.ts` (`./store`) |
+| `StoreLawViolated` | defect | no | yes | 500 | internal-error | — | A store under the store laws (`@causalog/testing/internal`) broke one: which law, the arrival order, and what differed. | `src/laws/StoreLaws.ts` (`./internal`) |
 | `StoreLayoutTooNew` | defect | no | yes | 500 | internal-error | — | The store's recorded layout is newer than this build knows: a newer build migrated it. | `src/Migrations.ts` (`./store`) |
-| `StoryFailed` | defect | no | yes | 500 | internal-error | — | A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end. | `src/Story.ts` (`.`) |
-| `UnpinnedFilter` | defect | no | yes | 500 | internal-error | — | The rule law's lint: a command reads a rule's sources without pinning them, so no history was generated. | `src/laws/Rules.ts` (`./internal`) |
-| `VerifyFailed` | defect | no | yes | 500 | internal-error | — | `Verify.model` (`@causalog/testing`) found a line of its report that fails. | `src/Verify.ts` (`.`) |
+| `StoryDeviated` | defect | no | yes | 500 | internal-error | — | A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end. | `src/Story.ts` (`.`) |
+| `UnderMergeContradicted` | defect | no | yes | 500 | internal-error | — | The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations. | `src/laws/Replicas.ts` (`./internal`) |
 
 ## append
 
@@ -125,17 +127,17 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 
 | Tag | Kind | Retryable | Public | HTTP | MCP | Sync verdict | Meaning | Source (entry points) |
 |---|---|---|---|---|---|---|---|---|
-| `ApplyFailed` | expected | yes | yes | 500 | tool-error | — | A projector's handlers failed on a run of events (the cause of a `StepFailed`). | `src/CatchUp.ts` (`.`) |
-| `DdlParseError` | defect | no | yes | 500 | internal-error | — | A projector declaration's DDL statement does not parse or is not a CREATE. | `src/Ddl.ts` (`.`) |
-| `DeclarationDriftError` | defect | no | yes | 500 | internal-error | — | The database schema differs from the projector's declaration. | `src/Diff.ts` (`.`) |
-| `DeclarationError` | defect | no | yes | 500 | internal-error | — | A projector declaration has statements that cannot be read. | `src/Runtime.ts` (`.`) |
-| `EmitError` | defect | no | yes | 500 | internal-error | — | A projector emitted a row its declaration does not allow (undeclared table or column, bad value). | `src/statements/Statement.ts` (`.`) |
-| `LookupError` | defect | no | yes | 500 | internal-error | — | A handler looked a row up in a table the projector does not declare, or one with no usable primary key. | `src/Lookup.ts` (`.`) |
-| `ProjectorLeaseLostError` | expected | yes | yes | 503 | tool-error | — | Another instance claimed the projector's lease; go back to standby. | `src/LeaseLost.ts` (`.`) |
-| `ProjectorPoisonError` | expected | no | yes | 500 | tool-error | — | Bisection isolated one event whose handler or writes fail on their own. | `src/Runtime.ts` (`.`) |
-| `ReadFreshnessConfigError` | defect | no | yes | 500 | internal-error | — | A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it. | `src/ReadFreshness.ts` (`.`) |
-| `StepFailed` | expected | yes | yes | 500 | tool-error | — | A projector step failed and rolled back (a handler, a SQL error, a read). | `src/CatchUp.ts` (`.`) |
+| `DdlUnparsable` | defect | no | yes | 500 | internal-error | — | A projector declaration's DDL statement does not parse or is not a CREATE. | `src/Ddl.ts` (`.`) |
+| `DeclarationDrifted` | defect | no | yes | 500 | internal-error | — | The database schema differs from the projector's declaration. | `src/Diff.ts` (`.`) |
+| `DeclarationUnreadable` | defect | no | yes | 500 | internal-error | — | A projector declaration has statements that cannot be read. | `src/Runtime.ts` (`.`) |
+| `LookupTableUndeclared` | defect | no | yes | 500 | internal-error | — | A handler looked a row up in a table the projector does not declare, or one with no usable primary key. | `src/Lookup.ts` (`.`) |
+| `ProjectorEventPoisoned` | expected | no | yes | 500 | tool-error | — | Bisection isolated one event whose handler or writes fail on their own. | `src/Runtime.ts` (`.`) |
+| `ProjectorHandlerThrew` | expected | yes | yes | 500 | tool-error | — | A projector's handlers failed on a run of events (the cause of a `ProjectorStepRolledBack`). | `src/CatchUp.ts` (`.`) |
+| `ProjectorLeaseLost` | expected | yes | yes | 503 | tool-error | — | Another instance claimed the projector's lease; go back to standby. | `src/LeaseLost.ts` (`.`) |
+| `ProjectorRowRefused` | defect | no | yes | 500 | internal-error | — | A projector emitted a row its declaration does not allow (undeclared table or column, bad value). | `src/statements/Statement.ts` (`.`) |
+| `ProjectorStepRolledBack` | expected | yes | yes | 500 | tool-error | — | A projector step failed and rolled back (a handler, a SQL error, a read). | `src/CatchUp.ts` (`.`) |
 | `UnitIncomplete` | expected | yes | yes | 503 | tool-error | — | A drain's run ended before a projection unit reached the store's head (a step failed, or the budget ran out); run it again. | `src/Drain.ts` (`.`) |
+| `UnitNotInteractive` | defect | no | yes | 500 | internal-error | — | A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it. | `src/ReadFreshness.ts` (`.`) |
 
 ## surface
 
