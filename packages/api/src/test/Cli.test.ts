@@ -160,7 +160,7 @@ describe("causalog CLI", () => {
 			const { cli } = yield* serve
 			const invalid = yield* cli(["run", "AddBook", "--input", '{"title":1}', "--url", url])
 			expect(invalid.code).toBe(1)
-			expect(invalid.err).toMatch(/^InvalidInput: /)
+			expect(invalid.err).toMatch(/^InputInvalid: /)
 
 			const unknown = yield* cli(["run", "Nope", "--url", url])
 			expect(unknown.code).toBe(1)

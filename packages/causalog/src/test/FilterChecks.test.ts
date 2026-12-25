@@ -22,7 +22,7 @@ const thrownBy = (make: () => unknown): string => {
 	throw new Error("expected it to throw")
 }
 
-it.effect.fails("#497: Filter.tag checks its tags and paths when it runs, and says which would do", () =>
+it.effect("#497: Filter.tag checks its tags and paths when it runs, and says which would do", () =>
 	Effect.gen(function* () {
 		const { book } = yield* seedLibrary
 

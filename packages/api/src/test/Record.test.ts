@@ -64,7 +64,7 @@ describe("Command.record in the Api (AE06)", () => {
 			const courier = yield* client.CourierOnboarded({ name: "Ada", depot })
 			expect(Object.keys(courier.ids)).toEqual(["courierOnboarded"])
 			const missing = yield* Effect.flip(client.CourierOnboarded({ name: "Bo", depot: "bafyreinotanevent" } as never))
-			expect(missing._tag).toBe("InvalidInput")
+			expect(missing._tag).toBe("InputInvalid")
 		}).pipe(Effect.scoped, Effect.provide(DepotsApi.handlers.pipe(Layer.provideMerge(Memory.layer(depots)))))
 	)
 })

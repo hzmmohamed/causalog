@@ -206,11 +206,11 @@ describe("Http (U02)", () => {
 
 			const invalid = yield* post("/commands/LoanBook", { book: 42, member })
 			expect(invalid.status).toBe(400)
-			expect(invalid.body._tag).toBe("InvalidInput")
+			expect(invalid.body._tag).toBe("InputInvalid")
 
 			const notJson = yield* post("/commands/LoanBook", "{ not json")
 			expect(notJson.status).toBe(400)
-			expect(notJson.body._tag).toBe("InvalidInput")
+			expect(notJson.body._tag).toBe("InputInvalid")
 
 			const loans = yield* post("/queries/LoansOf", { book })
 			expect(loans.status).toBe(200)
@@ -219,7 +219,7 @@ describe("Http (U02)", () => {
 
 			const badParams = yield* post("/queries/LoansOf", { book: 42 })
 			expect(badParams.status).toBe(400)
-			expect(badParams.body._tag).toBe("InvalidInput")
+			expect(badParams.body._tag).toBe("InputInvalid")
 
 			// Not exposed: no endpoint.
 			const hidden = yield* post("/commands/ReturnBook", { loan: loaned.body.ids[0] })
@@ -268,7 +268,7 @@ describe("Http (U02)", () => {
 			// Parameters that do not decode answer 400 before any event.
 			const bad = yield* get(watchUrl(new URLSearchParams({ params: JSON.stringify({ book: 42 }) }).toString()))
 			expect(bad.status).toBe(400)
-			expect(((yield* Effect.promise(() => bad.json())) as Json)._tag).toBe("InvalidInput")
+			expect(((yield* Effect.promise(() => bad.json())) as Json)._tag).toBe("InputInvalid")
 		}).pipe(Effect.scoped)
 	)
 

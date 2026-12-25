@@ -25,7 +25,7 @@
  * catalogue names it) and its `_meta` classification `{ kind: "failure", tag }`.
  * Arguments that do not match the tool's input schema are refused by the MCP
  * server before the command runs (`invalidInput`); an input its schema then
- * refuses is `InvalidInput`. A defect is an internal error with no detail,
+ * refuses is the core's `InputInvalid`. A defect is an internal error with no detail,
  * its cause logged on the server.
  *
  * The request-context middleware of `Api.withRequestContext` runs for every
@@ -51,6 +51,7 @@ import { Headers, HttpServerRequest } from "effect/http"
 import {
 	AuthenticationUnavailable,
 	ChainExecutionError,
+	InputInvalid,
 	RequirementFailed,
 	StorageBusy,
 	StorageUnreachable,
@@ -61,7 +62,6 @@ import {
 	commandFailure,
 	commandSuccess,
 	ConflictRetryExhausted,
-	InvalidInput,
 	queryDescription,
 	querySuccess,
 } from "./Rpc.js"
@@ -398,7 +398,7 @@ export const FindOperations = Tool.make("find_operations", {
 export const runOperationFailure: S.Union<
 	readonly [
 		typeof RequirementFailed,
-		typeof InvalidInput,
+		typeof InputInvalid,
 		typeof ConflictRetryExhausted,
 		typeof ChainExecutionError,
 		typeof StorageUnreachable,
@@ -409,7 +409,7 @@ export const runOperationFailure: S.Union<
 	]
 > = S.Union([
 	RequirementFailed,
-	InvalidInput,
+	InputInvalid,
 	ConflictRetryExhausted,
 	ChainExecutionError,
 	StorageUnreachable,
@@ -470,7 +470,7 @@ const catalogueHandlers = (api: Any, options: ToolkitOptions | undefined) => {
 				if (!Object.hasOwn(api.procedures, name)) return yield* new UnknownOperation({ name })
 				const input = yield* Effect.try({
 					try: () => (inputJson.trim() === "" ? {} : (JSON.parse(inputJson) as unknown)),
-					catch: () => new InvalidInput({ message: "inputJson is not JSON." }),
+					catch: () => new InputInvalid({ message: "inputJson is not JSON.", path: [] }),
 				})
 				const query = api.model.queries.find((candidate) => candidate.name === name)
 				// A query's handler takes its decoded parameters (the per-operation tool's own decode).
@@ -478,7 +478,7 @@ const catalogueHandlers = (api: Any, options: ToolkitOptions | undefined) => {
 					query === undefined
 						? input
 						: yield* S.decodeUnknownEffect(query.params as S.Codec<unknown, unknown>)(input).pipe(
-								Effect.mapError((error) => new InvalidInput({ message: String(error) }))
+								Effect.mapError((error) => InputInvalid.fromSchemaError(error, { query: name }, query.params))
 							)
 				// A failure is one of `runOperationFailure`'s tags, which the tool encodes.
 				return asJson(yield* runOrPropose(api, options, name, payload))

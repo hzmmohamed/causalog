@@ -17,9 +17,13 @@ const input = { book: Story.ref("book"), member: Story.ref("mary") }
 // What compiles: the command by value, its input with refs for ids, `then` by its emits, `refused` by its refusals.
 given.when(loanBook, input).then({ loan: "BookLoaned" })
 given.when(Library.commands.LoanBook, input).then(["BookLoaned"]).when(loanBook, input).refused("BookAlreadyLoaned")
-given.when(returnBook, { loan: "an id, as a string" }).refused("LoanAlreadyReturned")
+given.when(returnBook, { loan: Story.ref("loan") }).refused("LoanAlreadyReturned")
 given.when(registerMember, { name: "Ali" }).then([]).when(loanBook, input, { stale: 1 }).conflict()
 given.given(registerMember, { name: "Ali" }, { as: "ali" }).given(registerMember, { name: "Bob" }, { as: { member: "bob" } })
+
+// The input is decoded, as `Commands.run` takes it: an id is a ref or a typed id, never a plain string (CM-3).
+// @ts-expect-error a plain string is not a BookLoaned id
+given.when(returnBook, { loan: "an id, as a string" })
 
 // The name form is gone: `when` takes the command's definition.
 // @ts-expect-error a command's name is not a command

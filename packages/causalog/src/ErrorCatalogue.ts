@@ -105,6 +105,10 @@ export const ErrorCatalogue = {
 		"definition",
 		"`ReplicationStream.define` refused a selection when its parameters were given: its filter has a part the sync wire cannot carry (a role path, `ids`, an `and` or an `occurredAt` window), so it would fetch more than it names.",
 	),
+	RegistryInvalid: defect(
+		"definition",
+		"`Registry.define` refused the definition, listing every problem, each naming its tag: a check its type makes, repeated when it runs (an actor key that names no backlink, a backlink to no tag, `\"content\"` without an actor), a backlink cycle, or a payload field and a backlink of one name.",
+	),
 	ModelInvalid: defect(
 		"definition",
 		"`Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check.",
@@ -233,6 +237,11 @@ export const ErrorCatalogue = {
 
 	// command
 	RequirementFailed: expected("command", 409, "The command's requirements refused it; `violations` lists each failed requirement."),
+	InputInvalid: expected(
+		"command",
+		400,
+		"A command's input or a query's parameters did not decode with their schema (`Commands.run`, `Queries.run`, and every surface the same): `path` is the field, and the message names the command or query and what the field should be. Nothing was read or appended.",
+	),
 	UndeclaredEventEmitted: defect("command", "A handler's chain holds a tag its command does not declare in `emits`."),
 	ActorBacklinkMismatch: defect(
 		"command",
@@ -252,7 +261,10 @@ export const ErrorCatalogue = {
 	),
 
 	// surface
-	InvalidInput: expected("surface", 400, "The input of an exposed command did not decode with its schema; nothing was read or appended."),
+	ApiInvalid: defect(
+		"definition",
+		"`Api.make` refused what it was asked to expose, listing every problem: a command or query the model does not hold, one of the model's name that is another definition, or one exposed twice.",
+	),
 	Unauthenticated: expected("surface", 401, "The request's credential is missing, malformed, expired or unknown (I03; deliberately without detail): sign in again. A hub that judges its callers refuses a chain sent with no caller with it.", {
 		sync: "refused",
 	}),

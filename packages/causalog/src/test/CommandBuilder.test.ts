@@ -157,13 +157,13 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 
 				const result = yield* Effect.result(cmd.execute({ data: 42 }))
 
-				// Invalid input is a domain outcome: `Result.fail(SchemaError)` in the
+				// Invalid input is a domain outcome: `Result.fail(InputInvalid)` in the
 				// success channel (HTTP 400), never an infrastructure failure.
 				expect(result._tag).toBe("Success")
 				if (result._tag === "Success") {
 					expect(result.success._tag).toBe("Failure")
 					if (result.success._tag === "Failure") {
-						expect(result.success.failure._tag).toBe("SchemaError")
+						expect(result.success.failure._tag).toBe("InputInvalid")
 					}
 				}
 			})
@@ -525,7 +525,7 @@ describe("The command pipeline - execution (T34)", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const missing = failureOf(yield* byId.execute({ org: "b" + "a".repeat(58) }))
-				expect(missing._tag).toBe("SchemaError")
+				expect(missing._tag).toBe("InputInvalid")
 				expect(String(missing)).toContain("does not exist")
 
 				const org = yield* seedOrg
@@ -537,7 +537,7 @@ describe("The command pipeline - execution (T34)", () => {
 					})
 				)
 				const wrongTag = failureOf(yield* byId.execute({ org: byName.project }))
-				expect(wrongTag._tag).toBe("SchemaError")
+				expect(wrongTag._tag).toBe("InputInvalid")
 			})
 		)
 

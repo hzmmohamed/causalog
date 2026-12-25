@@ -35,14 +35,13 @@ const AddCopies = Command.make("AddCopies", {
 		chain.add("book", { tag: "BookAdded", payload: { title: input.title, isbn: "978-0441013593" }, backlinks: {} }),
 })
 
-it.effect.fails("#497: a command's input that does not decode fails as InputInvalid, naming the command and the field", () =>
+it.effect("#497: a command's input that does not decode fails as InputInvalid, naming the command and the field", () =>
 	Effect.gen(function* () {
 		const { member } = yield* seedLibrary
 		const before = yield* stored
 
 		const refused = yield* Effect.flip(Commands.run(LoanBook, { book: "nope" as never, member }))
 		expect(refused._tag).toBe("InputInvalid")
-		// @ts-expect-error #497: not built yet
 		const invalid = refused as Causalog.InputInvalid
 		expect(invalid.command).toBe("LoanBook")
 		expect(invalid.path).toEqual(["book"])
@@ -53,7 +52,6 @@ it.effect.fails("#497: a command's input that does not decode fails as InputInva
 		// A member's id where a book's is expected.
 		const wrongTag = yield* Effect.flip(Commands.run(LoanBook, { book: member as never, member }))
 		expect(wrongTag._tag).toBe("InputInvalid")
-		// @ts-expect-error #497: not built yet
 		const wrong = wrongTag as Causalog.InputInvalid
 		expect(wrong.path).toEqual(["book"])
 		expect(wrong.message).toContain("BookAdded")
@@ -61,7 +59,6 @@ it.effect.fails("#497: a command's input that does not decode fails as InputInva
 		// A plan decodes as a run does.
 		const planned = yield* Effect.flip(Commands.plan(LoanBook, { book: "nope" as never, member }))
 		expect(planned._tag).toBe("InputInvalid")
-		// @ts-expect-error #497: not built yet
 		const plannedInvalid = planned as Causalog.InputInvalid
 		expect(plannedInvalid.command).toBe("LoanBook")
 		expect(plannedInvalid.path).toEqual(["book"])
@@ -71,22 +68,17 @@ it.effect.fails("#497: a command's input that does not decode fails as InputInva
 	}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 )
 
-it.effect.fails("#497: run, plan and runPlan take the decoded input, and still decode it at run time", () =>
+it.effect("#497: run, plan and runPlan take the decoded input, and still decode it at run time", () =>
 	Effect.gen(function* () {
-		// @ts-expect-error #497: not built yet
 		const ran = yield* Commands.run(AddCopies, { title: "Dune", copies: 3 })
 		expect(Object.keys(ran.ids)).toEqual(["book"])
 
-		// @ts-expect-error #497: not built yet
 		const planned = yield* Commands.plan(AddCopies, { title: "Dune", copies: 3 })
-		// @ts-expect-error #497: not built yet
 		const fromPlan = yield* Commands.runPlan(AddCopies, { title: "Dune", copies: 3 }, planned)
 		expect(fromPlan.ids.book).toBe(ran.ids.book)
 
-		// @ts-expect-error #497: not built yet
 		const refused = yield* Effect.flip(Commands.run(AddCopies, { title: "Dune", copies: Number.NaN }))
 		expect(refused._tag).toBe("InputInvalid")
-		// @ts-expect-error #497: not built yet
 		const invalid = refused as Causalog.InputInvalid
 		expect(invalid.path).toEqual(["copies"])
 	}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
@@ -100,13 +92,12 @@ const failureOf = <A, E>(exit: Exit.Exit<A, E>): unknown => {
 	return Cause.squash(exit.cause)
 }
 
-it.effect.fails("#497: a query's parameters are decoded at run time, and a wrong one fails as InputInvalid", () =>
+it.effect("#497: a query's parameters are decoded at run time, and a wrong one fails as InputInvalid", () =>
 	Effect.gen(function* () {
 		const { book, loan } = yield* seedLibrary
 
 		const notAnId = failureOf(yield* Effect.exit(Queries.run(OpenLoans, { book: 42 } as never)))
 		expect(notAnId).toMatchObject({ _tag: "InputInvalid" })
-		// @ts-expect-error #497: not built yet
 		const invalid = notAnId as Causalog.InputInvalid
 		expect(invalid.query).toBe("OpenLoans")
 		expect(invalid.path).toEqual(["book"])
@@ -116,7 +107,6 @@ it.effect.fails("#497: a query's parameters are decoded at run time, and a wrong
 
 		const missing = failureOf(yield* Effect.exit(Queries.run(OpenLoans, {} as never)))
 		expect(missing).toMatchObject({ _tag: "InputInvalid" })
-		// @ts-expect-error #497: not built yet
 		const missingInvalid = missing as Causalog.InputInvalid
 		expect(missingInvalid.path).toEqual(["book"])
 		expect(missingInvalid.message).toContain("book")
@@ -126,7 +116,6 @@ it.effect.fails("#497: a query's parameters are decoded at run time, and a wrong
 			yield* Effect.exit(Stream.runCollect(Stream.take(Queries.watch(OpenLoans, { book: 42 } as never), 1)))
 		)
 		expect(watched).toMatchObject({ _tag: "InputInvalid" })
-		// @ts-expect-error #497: not built yet
 		const watchedInvalid = watched as Causalog.InputInvalid
 		expect(watchedInvalid.query).toBe("OpenLoans")
 		expect(watchedInvalid.path).toEqual(["book"])

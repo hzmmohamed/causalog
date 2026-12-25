@@ -144,9 +144,12 @@ Each rule is a trap the library's own API review found, with the right call.
 5. **Name an id through the kit:** `const BookId = Id("BookAdded")` and `type BookId = typeof BookId.Type`. Never
    write `EventIdBrand<"BookAdded">` by hand (a typo in it compiles) and never cast a string to an id: ids come
    from a command's result (`.ids.<name>`).
-6. **`Commands.run(command, input)` takes the encoded input** (ids as strings) and needs a store layer
-   (`Memory.layer(events)`) and an actor (`Actor.provide(Actor.test())` in a test, `Actor.asSystem("job")` in a job).
-   `Queries.run(query, params)` takes decoded parameters and needs only the store.
+6. **`Commands.run(command, input)` takes the decoded input** (each id typed by its tag, as a result's `.ids` hold
+   it), as `Commands.plan` and `runPlan` do, and needs a store layer (`Memory.layer(events)`) and an actor
+   (`Actor.provide(Actor.test())` in a test, `Actor.asSystem("job")` in a job). It still checks the input when it runs:
+   one that does not decode (an id of another tag, a missing field) fails with `InputInvalid`, whose `path` is the
+   field and whose message names the command and what the field should be. `Queries.run(query, params)` takes
+   decoded parameters, checks them the same way, and needs only the store.
 7. **A refusal is a `RequirementFailed`** whose `errorTypeName` is the name given to `refuse(…)`, here
    `"BookAlreadyLoaned"`. Match on `errorTypeName`; `Effect.catchTag("BookAlreadyLoaned")` does not compile.
 8. **Use the typed store:** `yield* EventStore.for(events)`, not `yield* EventStore`, when code reads the store.

@@ -8,8 +8,12 @@
  * `run` succeeds with what the command appended ({@link CommandSuccess}: `ids`
  * by name, `all` in chain order, `appended` what this call stored, the
  * `position` and the `reply`) and fails with its refusal
- * (`RequirementFailed`, `OptimisticLockError`, an input that does not decode)
- * or an infrastructure error, all typed. It always requires the `Actor`:
+ * (`RequirementFailed`, `OptimisticLockError`, `InputInvalid` for an input
+ * that does not decode) or an infrastructure error, all typed. Each takes the
+ * command's decoded input (its ids typed by their tags, as a result's `ids`
+ * hold them) and still checks it when it runs: the input is encoded with the
+ * command's schema and decoded again, so a cast id that names no event of its
+ * tag is refused as `InputInvalid`, as over the wire. It always requires the `Actor`:
  * there is no implicit anonymous, so running a command without an
  * actor does not compile, whether or not its `handle` reads it. A command's own `execute` keeps the
  * refusal as a success value (`Result`) for the Api and its traces, where a
@@ -29,6 +33,8 @@ import type {
 	PlannedEvent as Event,
 	RunPlanOptions as PlanRunOptions,
 } from "./CommandBuilder.js"
+import { encodeInput } from "./InputInvalid.js"
+
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type * as Actor from "./Actor.js"
 import type { EventStore } from "./EventStore.js"
@@ -72,20 +78,20 @@ export type SuccessOf<D> =
 export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infer R, any, any, any> ? R : never
 
 /**
- * Runs `command` with `input` (its encoded input, as a client sends it):
+ * Runs `command` with `input` (its decoded input):
  * succeeds with what it appended, fails with its refusal or an
  * infrastructure error. It needs the store, the `Actor` and the services the
  * command's `handle` reads.
  */
 export const run = <D extends AnyCommandDefinition>(
 	command: D,
-	input: Schema.Codec.Encoded<D["inputSchema"]>
+	input: Schema.Schema.Type<D["inputSchema"]>
 ): Effect.Effect<
 	SuccessOf<D>,
 	CommandDomainError | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
-	Effect.flatMap(command.execute(input), (result) =>
+	Effect.flatMap(Effect.flatMap(encodeInput(command, input), command.execute), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
 	)
 
@@ -98,13 +104,13 @@ export const run = <D extends AnyCommandDefinition>(
  */
 export const plan = <D extends AnyCommandDefinition>(
 	command: D,
-	input: Schema.Codec.Encoded<D["inputSchema"]>
+	input: Schema.Schema.Type<D["inputSchema"]>
 ): Effect.Effect<
 	Plan,
 	CommandDomainError | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
-	Effect.flatMap(command.plan(input), (result) =>
+	Effect.flatMap(Effect.flatMap(encodeInput(command, input), command.plan), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure)
 	)
 
@@ -118,7 +124,7 @@ export const plan = <D extends AnyCommandDefinition>(
  */
 export const runPlan = <D extends AnyCommandDefinition>(
 	command: D,
-	input: Schema.Codec.Encoded<D["inputSchema"]>,
+	input: Schema.Schema.Type<D["inputSchema"]>,
 	plan: Plan,
 	options?: PlanRunOptions
 ): Effect.Effect<
@@ -126,6 +132,8 @@ export const runPlan = <D extends AnyCommandDefinition>(
 	CommandDomainError | PlanChanged | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
-	Effect.flatMap(command.runPlan(input, plan, options), (result) =>
-		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
+	Effect.flatMap(
+		Effect.flatMap(encodeInput(command, input), (encoded) => command.runPlan(encoded, plan, options)),
+		(result) =>
+			Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
 	)

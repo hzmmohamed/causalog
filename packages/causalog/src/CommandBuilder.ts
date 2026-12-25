@@ -20,6 +20,7 @@ import { DraftEventChain, isNodeRef } from "./DraftEventChain.js"
 import { drawCommandSeed } from "./EventHash.js"
 import { actorPrincipalsOf, identityOf, isWriteOptionalBacklink } from "./EventRegistry.js"
 import { EventStore, EventStoreReader } from "./EventStore.js"
+import { InputInvalid } from "./InputInvalid.js"
 
 import type {
 	AnyBoundRequirement,
@@ -54,13 +55,13 @@ import type { Position } from "./Position.js"
  * - RequirementFailed: business rules rejected the command (every
  *   failed one, in declaration order)
  * - OptimisticLockError: concurrent modification, client should refresh and retry (HTTP 409)
- * - Schema.SchemaError: invalid input from the client (HTTP 400), an
- *   `Id.existing` id that names no event of its tag among them
+ * - InputInvalid: an input that does not decode with the command's schema
+ *   (HTTP 400), an `Id.existing` id that names no event of its tag among them
  */
 export type CommandDomainError =
 	| RequirementFailed
 	| OptimisticLockError
-	| Schema.SchemaError
+	| InputInvalid
 
 /**
  * Infrastructure errors — external system failures.
@@ -81,7 +82,7 @@ export type CommandInfrastructureError = StorageFailure | ChainExecutionError
  *   level requires it; this is the runtime backstop)
  * - PathAgreementViolated: handler violated path agreements
  * - EventNotFoundError: the store could not find an event the command needed
- *   (an `Id.existing` miss is a SchemaError, not this)
+ *   (an `Id.existing` miss is an InputInvalid, not this)
  * - DeprecatedEventEmitted: handler emitted a deprecated event (the type level
  *   rejects it in `emits`; this is the runtime backstop)
  * - UndeclaredEventEmitted: handler's chain holds a tag the command does not
@@ -592,7 +593,10 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			const payload = yield* Schema.decodeUnknownEffect(
 				inputSchema as S.Codec<unknown, unknown, EventStoreReader>,
 				{ concurrency: "unbounded" }
-			)(_payload).pipe(Effect.provideService(EventStoreReader, store))
+			)(_payload).pipe(
+				Effect.provideService(EventStoreReader, store),
+				Effect.mapError((error) => InputInvalid.fromSchemaError(error, { command: name }, inputSchema))
+			)
 
 			yield* Effect.annotateCurrentSpan({ "command.payload_parsed": true })
 
@@ -961,12 +965,12 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 						return Result.fail(e as CommandDomainError | PlanChanged)
 					})
 				),
-				Effect.catchTag("SchemaError", (e) =>
+				Effect.catchTag("InputInvalid", (e) =>
 					Effect.gen(function* () {
 						yield* Effect.annotateCurrentSpan({
 							"command.success": false,
 							"command.outcome": "parse_error",
-							"command.parse_error": String(e),
+							"command.parse_error": e.message,
 						})
 						return Result.fail(e as CommandDomainError)
 					})

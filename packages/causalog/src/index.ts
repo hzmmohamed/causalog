@@ -61,6 +61,8 @@ export type {
 // The errors a caller handles: a command's refusals, its infrastructure
 // failures, and the handler defects it dies with.
 export { ChainExecutionError } from "./DraftEventChain.js"
+// An input or a query's parameters that do not decode: the same tag in process and over the wire.
+export { InputInvalid } from "./InputInvalid.js"
 export {
 	BacklinkMissing,
 	DeprecatedEventEmitted,

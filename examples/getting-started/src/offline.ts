@@ -59,8 +59,10 @@ export const DaysOff = Query.make("DaysOff", {
 
 export type Status = "requested" | "granted" | "refused"
 
-/** Each request with its status: "requested" until a decision traces to it. */
-export const statusOf = (entries: ReadonlyArray<{ request?: string; day?: string; decides?: string; granted?: boolean; reason?: string }>) => {
+/** Each request with its status: "requested" until a decision traces to it. `Id` is the requests' id, typed by their tag. */
+export const statusOf = <Id extends string>(
+	entries: ReadonlyArray<{ request?: Id; day?: string; decides?: Id; granted?: boolean; reason?: string }>
+) => {
 	const decisions = new Map(entries.flatMap((e) => (e.decides === undefined ? [] : [[e.decides, e] as const])))
 	return entries.flatMap((e) => {
 		if (e.request === undefined) return []

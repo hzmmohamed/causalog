@@ -25,7 +25,9 @@ that has neither a bound nor a materialisation policy (`QueryUnbounded`). The re
 
 ## Running them
 
-`Queries.run(query, params)` answers with the fold's `value` and the position it read up to (`frontier`). With
+`Queries.run(query, params)` answers with the fold's `value` and the position it read up to (`frontier`). It
+checks the parameters against the query's `params` first: one that does not fit fails with `InputInvalid`,
+naming the query and the parameter. With
 `{ after: token }` it answers only once the store holds a command's events; a command's result is such a token:
 
 <<< @/../examples/getting-started/test/queries.test.ts#run

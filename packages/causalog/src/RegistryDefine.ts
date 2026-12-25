@@ -5,7 +5,7 @@
  * Re-exported by the `Registry` namespace: `Registry.define({ … })`,
  * `Registry.optional("Tag")`.
  */
-import { Schema as S } from "effect"
+import { Data, Schema as S } from "effect"
 
 import { addBacklinkTo, EventRegistry, optionalBacklink, personalUnderContent, sealRegistry } from "./EventRegistry.js"
 
@@ -252,6 +252,35 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 export const optional: <const T extends string>(target: T | ReadonlyArray<T>) => OptionalBacklink<T> =
 	optionalBacklink
 
+/** One problem `Registry.define` found: the tag it is about, and what is wrong, in words. */
+export interface RegistryProblem {
+	readonly tag: string
+	readonly message: string
+}
+
+/**
+ * `Registry.define` refused the definition: every problem it found, in the
+ * order checked, each naming its tag. The checks the type makes are repeated
+ * when it runs, so a definition cast past the type is refused here.
+ */
+export class RegistryInvalid extends Data.TaggedError("RegistryInvalid")<{
+	readonly problems: ReadonlyArray<RegistryProblem>
+}> {
+	override get message(): string {
+		return `Registry.define: ${this.problems.map((problem) => problem.message).join("; ")}`
+	}
+}
+
+/** `run()`, with a plain `Error` it throws (a check of `EventRegistry.add`) refused as {@link RegistryInvalid} about `tag()`. */
+const refusing = <A>(tag: () => string, run: () => A): A => {
+	try {
+		return run()
+	} catch (error) {
+		if (error instanceof RegistryInvalid || !(error instanceof Error)) throw error
+		throw new RegistryInvalid({ problems: [{ tag: tag(), message: error.message.replace(/^Registry\.define: /, "") }] })
+	}
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the run-time registry is untyped; `define`'s signature types it
 type AnyRegistry = EventRegistry<any>
 
@@ -267,9 +296,9 @@ const defined = <Events extends RegistryEvents>(registry: AnyRegistry): DefinedR
 			definition.currentPayload ?? definition.payload,
 			definition.identity ?? "content"
 		)
-		return refusal === undefined ? [] : [refusal]
+		return refusal === undefined ? [] : [{ tag: definition.tag, message: refusal }]
 	})
-	if (refusals.length > 0) throw new Error(`Registry.define: ${refusals.join("; ")}`)
+	if (refusals.length > 0) throw new RegistryInvalid({ problems: refusals })
 	const sealed = sealRegistry(registry)
 	const result: DefinedRegistry<RegistryEvents> = {
 		events: sealed.events,
@@ -320,7 +349,9 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  * is neither a payload field nor a backlink of the event, and `"content"` (or
  * `"content-per-run"`) without an `actor`.
  *
- * When it runs, it refuses (throws) a backlink cycle, naming it, and a tag
+ * When it runs, it repeats the type's checks (a definition may be cast past
+ * it) and throws one {@link RegistryInvalid} listing every problem found, each
+ * naming its tag. It refuses besides a backlink cycle, naming it, a tag
  * whose payload field and backlink share a name (DR-67), a reserved payload
  * member, a personal field in `oneFactPer`'s key, a personal field under
  * `"content"` (the type cannot see personal fields), and two actor backlinks
@@ -333,18 +364,18 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  */
 export const define = <const D extends DomainsDefinition>(domains: D & Checked<D>): DefinedRegistry<EventsOf<D>> => {
 	const all = new Map<string, EventDefinition & { readonly domain: string }>()
+	const problems: Array<RegistryProblem> = []
 	for (const [domain, events] of Object.entries(domains as DomainsDefinition))
 		for (const [tag, definition] of Object.entries(events)) {
 			const earlier = all.get(tag)
-			if (earlier !== undefined)
-				throw new Error(`Registry.define: "${tag}" is defined in "${earlier.domain}" and in "${domain}"`)
-			const clash = Object.keys(definition.backlinks ?? {}).filter((key) => Object.hasOwn(definition.payload, key))
-			if (clash.length > 0)
-				throw new Error(
-					`Registry.define: "${tag}" has a payload field and a backlink both named ${clash.map((key) => `"${key}"`).join(", ")}; rename one (a command's input holds both)`
-				)
+			if (earlier !== undefined) {
+				problems.push({ tag, message: `"${tag}" is defined in "${earlier.domain}" and in "${domain}"` })
+				continue
+			}
 			all.set(tag, { ...definition, domain })
 		}
+	for (const [tag, definition] of all) problems.push(...problemsOf(tag, definition, all))
+	if (problems.length > 0) throw new RegistryInvalid({ problems })
 	// The events are added parents first; a cycle has no such order.
 	let registry: AnyRegistry = new EventRegistry()
 	const state = new Map<string, "adding" | "added">()
@@ -352,28 +383,78 @@ export const define = <const D extends DomainsDefinition>(domains: D & Checked<D
 		if (state.get(tag) === "added") return
 		if (state.get(tag) === "adding") {
 			const cycle = [...path.slice(path.indexOf(tag)), tag]
-			throw new Error(`Registry.define: backlink cycle ${cycle.join(" → ")}`)
+			throw new RegistryInvalid({ problems: [{ tag, message: `backlink cycle ${cycle.join(" → ")}` }] })
 		}
-		const definition = all.get(tag)
-		if (definition === undefined)
-			throw new Error(`Registry.define: "${path.at(-1)}" backlinks "${tag}", which no domain defines`)
+		const definition = all.get(tag)!
 		state.set(tag, "adding")
 		const backlinks = Object.entries(definition.backlinks ?? {})
-		for (const target of backlinks.flatMap(([, link]) =>
-			typeof link === "string" ? [link] : Array.isArray(link) ? link : [...[(link as OptionalBacklink<string>).target].flat()]
-		))
-			add(target, [...path, tag])
-		registry = registry.add(tag, {
-			domain: definition.domain,
-			description: definition.description ?? tag,
-			payload: S.Struct(definition.payload),
-			backlinks: Object.fromEntries(backlinks.map(([key, link]) => [key, copyBacklink(link)])) as never,
-			identity: identityOf(definition.oneFactPer),
-			...actorOptions(definition.actor),
-			...(definition.authoring === undefined ? {} : { authoring: definition.authoring }),
-		})
+		for (const target of backlinks.flatMap(([, link]) => targetsOf(link))) add(target, [...path, tag])
+		registry = refusing(
+			() => tag,
+			() =>
+				registry.add(tag, {
+					domain: definition.domain,
+					description: definition.description ?? tag,
+					payload: S.Struct(definition.payload),
+					backlinks: Object.fromEntries(backlinks.map(([key, link]) => [key, copyBacklink(link)])) as never,
+					identity: identityOf(definition.oneFactPer),
+					...actorOptions(definition.actor),
+					...(definition.authoring === undefined ? {} : { authoring: definition.authoring }),
+				})
+		)
 		state.set(tag, "added")
 	}
 	for (const tag of all.keys()) add(tag, [])
 	return defined(registry)
+}
+
+/** The tags a backlink definition names. */
+const targetsOf = (link: BacklinkDefinition): ReadonlyArray<string> =>
+	typeof link === "string"
+		? [link]
+		: Array.isArray(link)
+			? (link as ReadonlyArray<string>)
+			: [...[(link as OptionalBacklink<string>).target].flat()]
+
+/** The actor keys `actor` names. */
+const actorKeysOf = (actor: ActorDefinition | undefined): ReadonlyArray<string> =>
+	actor === undefined ? [] : Array.isArray(actor) ? (actor as ReadonlyArray<string>) : Object.keys(actor)
+
+/**
+ * The problems of one tag's definition that `define`'s type refuses, checked again when it runs (the definition
+ * may be cast), and a payload field and backlink of one name (DR-67).
+ */
+const problemsOf = (
+	tag: string,
+	definition: EventDefinition,
+	all: ReadonlyMap<string, unknown>
+): ReadonlyArray<RegistryProblem> => {
+	const problems: Array<RegistryProblem> = []
+	const backlinks = definition.backlinks ?? {}
+	const clash = Object.keys(backlinks).filter((key) => Object.hasOwn(definition.payload, key))
+	if (clash.length > 0)
+		problems.push({
+			tag,
+			message: `"${tag}" has a payload field and a backlink both named ${clash.map((key) => `"${key}"`).join(", ")}; rename one (a command's input holds both)`,
+		})
+	for (const target of new Set(Object.values(backlinks).flatMap(targetsOf)))
+		if (!all.has(target)) problems.push({ tag, message: `"${tag}" backlinks "${target}", which no domain defines` })
+	const actor = actorKeysOf(definition.actor)
+	for (const key of actor)
+		if (!Object.hasOwn(backlinks, key))
+			problems.push({ tag, message: `"${tag}" names "${key}" as an actor backlink, but declares no backlink "${key}"` })
+	const oneFactPer = definition.oneFactPer
+	if ((oneFactPer === "content" || oneFactPer === "content-per-run") && actor.length === 0)
+		problems.push({
+			tag,
+			message: `"${tag}" is one fact per "${oneFactPer}" but names no actor; "${oneFactPer}" needs an \`actor\` (a backlink to who acts), or name the fields that make one fact: oneFactPer: ["…"]`,
+		})
+	if (Array.isArray(oneFactPer))
+		for (const name of oneFactPer as ReadonlyArray<string>)
+			if (!Object.hasOwn(definition.payload, name) && !Object.hasOwn(backlinks, name))
+				problems.push({
+					tag,
+					message: `"${tag}"'s oneFactPer key names "${name}", which is neither a payload field nor a backlink`,
+				})
+	return problems
 }
