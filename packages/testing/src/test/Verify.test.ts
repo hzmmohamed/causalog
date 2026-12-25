@@ -12,6 +12,7 @@ import { EventStore, Model, Rule } from "causalog"
 import { Memory } from "causalog/memory"
 import * as Explore from "../laws/Explore.js"
 import * as Report from "../laws/Report.js"
+import * as Story from "../Story.js"
 import * as Verify from "../Verify.js"
 import {
 	ABookCanBeLoaned,
@@ -19,6 +20,7 @@ import {
 	commands,
 	library,
 	Library,
+	loanBook,
 	LoanStatus,
 	MemberCount,
 	OneOpenLoanPerBook,
@@ -510,6 +512,64 @@ describe("Verify's replay line", () => {
 			// A key no group has (an old seed) overrides nothing, and is not named.
 			const seeded = yield* failed(Verify.model(weakened, { ...small(3), walks: { seed: 9 } } as unknown as Verify.ModelOptions))
 			expect(lastLine(seeded.report.text)).toBe("replay: seed 3, budget small")
+		})
+	)
+})
+
+/** The names an entry exports: its own keys, and the keys of each namespace it exports. */
+const namesOf = (entry: Readonly<Record<string, unknown>>): ReadonlyArray<string> =>
+	Object.entries(entry).flatMap(([key, value]) =>
+		Object.prototype.toString.call(value) === "[object Module]" ? [key, ...Object.keys(value as object)] : [key]
+	)
+
+describe("the verdicts, named by the rule (#523)", () => {
+	it.effect.fails("#523: a model that fails verification is ModelUnverified, and a story that deviates StoryDeviated", () =>
+		Effect.gen(function* () {
+			// The file's failing model: a rule every loan breaks.
+			const NoLoanEver = Rule.always("NoLoanEver", { over: OpenLoans, forEach: "BookAdded", holds: (open) => open === 0 })
+			const Broken = library([NoLoanEver], [OpenLoans])
+			const unverified = yield* Effect.flip(Verify.model(Broken, { ...options, replicas: { ...options.replicas, schedules: 0 } }))
+			expect(unverified._tag).toBe("ModelUnverified")
+			// @ts-expect-error #523: not built yet
+			expect(unverified).toBeInstanceOf(Verify.ModelUnverified)
+			expect(unverified.report.summary.lines.filter((l) => l.fails).map((l) => [l.section, l.subject])).toContainEqual(["Checked", "NoLoanEver"])
+
+			// Story.test.ts's story whose second step is refused against its script: refused with no name, where it
+			// refused BookAlreadyLoaned.
+			const book = { title: "Seeing Like a State", isbn: "978-0300078152" }
+			const input = { book: Story.ref("book"), member: Story.ref("mary") }
+			const deviated = yield* Effect.flip(
+				Story.make(Library)
+					.given((chain) =>
+						chain
+							.add("book", { tag: "BookAdded", payload: book, backlinks: {} })
+							.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+					)
+					.when(loanBook, input).then({ loan: "BookLoaned" }).when(loanBook, input).refused().run()
+			)
+			expect(deviated._tag).toBe("StoryDeviated")
+			// @ts-expect-error #523: not built yet
+			expect(deviated).toBeInstanceOf(Story.StoryDeviated)
+			expect(deviated.step).toBe(1)
+			expect(deviated.message).toContain("step 2: ")
+
+			// A story whose rule breaks at the end: no step.
+			const brokenAtEnd = yield* Effect.flip(
+				Story.make(Broken)
+					.given((chain) =>
+						chain
+							.add("book", { tag: "BookAdded", payload: book, backlinks: {} })
+							.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+					)
+					.when(loanBook, input).then({ loan: "BookLoaned" }).run()
+			)
+			expect(brokenAtEnd._tag).toBe("StoryDeviated")
+			expect(brokenAtEnd.step).toBeUndefined()
+			expect(brokenAtEnd.broken.map((b) => b.rule)).toEqual(["NoLoanEver"])
+
+			const names = namesOf(yield* Effect.promise(() => import("../index.js")))
+			expect(names).not.toContain("VerifyFailed")
+			expect(names).not.toContain("StoryFailed")
 		})
 	)
 })

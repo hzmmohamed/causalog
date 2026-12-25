@@ -305,3 +305,53 @@ describe("Deployment's gate (#434)", () => {
 		})
 	)
 })
+
+/** The names an entry exports: its own keys, and the keys of each namespace it exports. */
+const namesOf = (entry: Readonly<Record<string, unknown>>): ReadonlyArray<string> =>
+	Object.entries(entry).flatMap(([key, value]) =>
+		Object.prototype.toString.call(value) === "[object Module]" ? [key, ...Object.keys(value as object)] : [key]
+	)
+
+describe("Deployment's gate, named by the rule (#523)", () => {
+	it.effect.fails("#523: a refused deploy is DeployRefused, its findings named by the rule", () =>
+		Effect.gen(function* () {
+			// A locked rule deleted: the gate refuses the deploy, with one RuleLockBroken.
+			const locked = ruled([OneIssuePerDevice, SomeDeviceIssued])
+			const lock: string = Deployment.Lock.render(yield* serviceFree(Deployment.Lock.of(locked)))
+			const files = memoryFileSystem({ [LOCK]: lock })
+			const refused = yield* Effect.flip(inFiles(files, Deployment.gate(ruled([SomeDeviceIssued]), { lock: LOCK })))
+			expect(refused._tag).toBe("DeployRefused")
+			// @ts-expect-error #523: not built yet
+			expect(refused).toBeInstanceOf(Deployment.DeployRefused)
+			expect(refused).toMatchObject({
+				findings: [expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneIssuePerDevice", problem: "missing" })],
+			})
+
+			// A domain-lint finding the baseline does not accept.
+			const model = Model.make("Company", { events: company, commands: [], queries: [], rules: [] })
+			const map = DomainMap.domainMap(company)
+			const baseline = DomainLint.baselineOf(map)
+			const link = DomainLint.baselineLine(map.links[0]!)
+			const without = baseline
+				.split("\n")
+				.filter((line) => line !== link)
+				.join("\n")
+			const lintFiles = memoryFileSystem({ "/domains/without.txt": without })
+			const unaccepted = yield* inFiles(lintFiles, Deployment.check(model, { domains: { baseline: "/domains/without.txt" } }))
+			expect(unaccepted).toEqual([
+				expect.objectContaining({ _tag: "DomainLintUnaccepted", finding: expect.objectContaining({ _tag: "NewLink", line: link }) }),
+			])
+
+			// A recently seen device the registry would strand.
+			yield* TestClock.setTime(T)
+			const { recorded } = recorder(stranding)
+			const stranded = yield* inFiles(memoryFileSystem({}), Deployment.check(bare("Devices", xAtRevision1), { devices: { recorded, published } }))
+			expect(stranded).toEqual([expect.objectContaining({ _tag: "DevicesStranded", fingerprint: "fp", tag: "X", revision: 2 })])
+
+			// The root names the verdict by the rule.
+			const root = namesOf(yield* Effect.promise(() => import("../index.js")))
+			expect(root).toContain("DeployRefused")
+			expect(root).not.toContain("GateFailed")
+		})
+	)
+})
