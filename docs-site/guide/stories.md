@@ -107,7 +107,7 @@ Each `when` is followed by exactly one outcome, typed by its command:
   command's refusals, in declaration order.
 - `conflict()`: the optimistic lock refused its stale snapshot.
 
-`run()` fails with `StoryFailed` on the first step whose outcome differs, on a `when` with nothing asserted, or on
+`run()` fails with `StoryDeviated` on the first step whose outcome differs, on a `when` with nothing asserted, or on
 a rule broken after the last step; the reason names the step and what it did instead.
 
 ## A counterexample is a story

@@ -29,7 +29,7 @@ export {
 export {
 	compare,
 	differential,
-	DifferentialMismatch,
+	StoreDifferedFromMemory,
 	runDifferential,
 	type DifferentialLayer,
 	type DifferentialOptions,

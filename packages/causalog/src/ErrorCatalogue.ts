@@ -85,9 +85,10 @@ const defect = (
 export const ErrorCatalogue = {
 	// definition
 	StoreLayoutTooNew: defect("definition", "The store's recorded layout is newer than this build knows: a newer build migrated it."),
-	GateFailed: defect(
+	DeployRefused: expected(
 		"definition",
-		"The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintFinding`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`RegistrySkew`).",
+		409,
+		"The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintUnaccepted`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`DevicesStranded`).",
 	),
 	LockUnreadable: defect(
 		"definition",
@@ -97,7 +98,7 @@ export const ErrorCatalogue = {
 		"definition",
 		"`Deployment.check` could not read the domain baseline file at `path`. The gate never passes on a baseline it could not read; write it with `DomainLint.baselineOf`.",
 	),
-	DifferentialMismatch: defect(
+	StoreDifferedFromMemory: defect(
 		"definition",
 		"A store under the differential test (`@causalog/testing/store`) refused a history the memory store took, held other events than the memory store, or read an event before its parent.",
 	),
@@ -114,24 +115,34 @@ export const ErrorCatalogue = {
 		"`Model.make` refused the model: a command emits, or a query selects, a tag not in its registry, a name is listed twice, a `horizonOnly` tag is undeclared, or a rule fails its static check.",
 	),
 	// @causalog/testing: what a law, a story or `Verify.model` reports (a test's failure, never a request's)
-	StoreLawViolation: defect(
+	StoreLawViolated: defect(
 		"definition",
 		"A store under the store laws (`@causalog/testing/internal`) broke one: which law, the arrival order, and what differed.",
 	),
 	Diverged: defect("definition", "The replica law (`@causalog/testing/internal`): after a schedule, healed and quiesced, the replicas differ."),
-	MergeContradiction: defect(
+	UnderMergeContradicted: defect(
 		"definition",
 		"The replica law: a rule's classification under merge contradicts its `underMerge` or its commands' `offline` declarations.",
 	),
-	OrderDependence: defect("definition", "The order law: a query fold's answer depends on the order events arrive in; the report names the swap."),
+	FoldOrderDependent: defect("definition", "The order law: a query fold's answer depends on the order events arrive in; the report names the swap."),
 	RuleBroken: defect("definition", "The rule law: a rule broken, or a sometimes rule never reached; the report names the shortest history."),
-	UnpinnedFilter: defect("definition", "The rule law's lint: a command reads a rule's sources without pinning them, so no history was generated."),
-	StoryFailed: defect("definition", "A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end."),
-	VerifyFailed: defect("definition", "`Verify.model` (`@causalog/testing`) found a line of its report that fails."),
-	JsonLogicError: expected(
+	FilterUnpinned: defect("definition", "The rule law's lint: a command reads a rule's sources without pinning them, so no history was generated."),
+	StoryDeviated: defect("definition", "A story (`@causalog/testing`) did not go as written: a step's outcome, or a rule broken at the end."),
+	ModelUnverified: defect("definition", "`Verify.model` (`@causalog/testing`) found a line of its report that fails."),
+	JsonLogicOperatorUnsupported: expected(
 		"definition",
 		400,
-		"A payload predicate uses an operator or a shape outside the SQL compilers' set, or a field its payload schema does not declare (`json-logic-effect`; raised when the filter is built or compiled).",
+		"A payload predicate uses an operator outside the SQL compilers' set; `operator` names it (`json-logic-effect`; raised when the filter is built, compiled or matched).",
+	),
+	JsonLogicRuleMalformed: expected(
+		"definition",
+		400,
+		"A payload predicate has a shape the SQL compilers do not take: an operand count, a side that must be a field, a needle or candidate that is not a literal, or a literal holding NUL or a non-finite number (`json-logic-effect`).",
+	),
+	JsonLogicFieldUndeclared: expected(
+		"definition",
+		400,
+		"A payload predicate's `var` names a field its payload schema does not declare, or a path that cannot name one; `path` is the path (`json-logic-effect`; raised when the filter is compiled).",
 	),
 	EventStoreSchemaPendingError: expected(
 		"definition",
@@ -355,23 +366,23 @@ export const ErrorCatalogue = {
 	ReplicationUnsupported: expected("sync", 422, "The stream descriptor needs something the RPC surface does not offer."),
 
 	// projection (the projection packages, T45b)
-	ApplyFailed: expected("projection", 500, "A projector's handlers failed on a run of events (the cause of a `StepFailed`).", {
+	ProjectorHandlerThrew: expected("projection", 500, "A projector's handlers failed on a run of events (the cause of a `ProjectorStepRolledBack`).", {
 		retryable: true,
 	}),
-	StepFailed: expected("projection", 500, "A projector step failed and rolled back (a handler, a SQL error, a read).", {
+	ProjectorStepRolledBack: expected("projection", 500, "A projector step failed and rolled back (a handler, a SQL error, a read).", {
 		retryable: true,
 	}),
-	ProjectorPoisonError: expected("projection", 500, "Bisection isolated one event whose handler or writes fail on their own."),
-	ProjectorLeaseLostError: expected("projection", 503, "Another instance claimed the projector's lease; go back to standby.", {
+	ProjectorEventPoisoned: expected("projection", 500, "Bisection isolated one event whose handler or writes fail on their own."),
+	ProjectorLeaseLost: expected("projection", 503, "Another instance claimed the projector's lease; go back to standby.", {
 		retryable: true,
 	}),
 	UnitIncomplete: expected("projection", 503, "A drain's run ended before a projection unit reached the store's head (a step failed, or the budget ran out); run it again.", {
 		retryable: true,
 	}),
-	DdlParseError: defect("projection", "A projector declaration's DDL statement does not parse or is not a CREATE."),
-	DeclarationDriftError: defect("projection", "The database schema differs from the projector's declaration."),
-	DeclarationError: defect("projection", "A projector declaration has statements that cannot be read."),
-	EmitError: defect("projection", "A projector emitted a row its declaration does not allow (undeclared table or column, bad value)."),
-	LookupError: defect("projection", "A handler looked a row up in a table the projector does not declare, or one with no usable primary key."),
-	ReadFreshnessConfigError: defect("projection", "A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it."),
+	DdlUnparsable: defect("projection", "A projector declaration's DDL statement does not parse or is not a CREATE."),
+	DeclarationDrifted: defect("projection", "The database schema differs from the projector's declaration."),
+	DeclarationUnreadable: defect("projection", "A projector declaration has statements that cannot be read."),
+	ProjectorRowRefused: defect("projection", "A projector emitted a row its declaration does not allow (undeclared table or column, bad value)."),
+	LookupTableUndeclared: defect("projection", "A handler looked a row up in a table the projector does not declare, or one with no usable primary key."),
+	UnitNotInteractive: defect("projection", "A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it."),
 } as const satisfies Record<string, ErrorCatalogueEntry>

@@ -147,9 +147,9 @@ export const catalogStats = (
 				undeclared: p.undeclared,
 			})),
 			Effect.catchTags({
-				DeclarationDriftError: (e) =>
+				DeclarationDrifted: (e) =>
 					Effect.succeed({ drift: [], blocked: e.drift, undeclared: [] }),
-				DdlParseError: (e) => Effect.succeed({ drift: [], blocked: [e.reason], undeclared: [] }),
+				DdlUnparsable: (e) => Effect.succeed({ drift: [], blocked: [e.reason], undeclared: [] }),
 			})
 		)
 		return {

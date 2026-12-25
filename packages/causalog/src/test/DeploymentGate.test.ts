@@ -229,7 +229,7 @@ describe("Deployment's gate (#434)", () => {
 				const devices = { recorded, published, ...(seen === undefined ? {} : { seen }) }
 
 				const found = yield* inFiles(files, Deployment.check(model, { devices }))
-				expect(found).toEqual([expect.objectContaining({ _tag: "RegistrySkew", fingerprint: "fp", tag: "X", revision: 2 })])
+				expect(found).toEqual([expect.objectContaining({ _tag: "DevicesStranded", fingerprint: "fp", tag: "X", revision: 2 })])
 
 				expect(given).toHaveLength(1)
 				const since = given[0]
@@ -275,7 +275,7 @@ describe("Deployment's gate (#434)", () => {
 			expect(kept).toEqual([])
 
 			const found = yield* inFiles(files, Deployment.check(model, { domains: { baseline: "/domains/without.txt" } }))
-			expect(found).toEqual([expect.objectContaining({ _tag: "DomainLintFinding", finding: expected[0] })])
+			expect(found).toEqual([expect.objectContaining({ _tag: "DomainLintUnaccepted", finding: expected[0] })])
 		})
 	)
 
@@ -289,7 +289,7 @@ describe("Deployment's gate (#434)", () => {
 			const findings = yield* inFiles(files, Deployment.check(weakened, { lock: LOCK }))
 			expect(findings).toHaveLength(1)
 			const failed = yield* Effect.flip(inFiles(files, Deployment.gate(weakened, { lock: LOCK })))
-			expect(failed).toBeInstanceOf(Deployment.GateFailed)
+			expect(failed).toBeInstanceOf(Deployment.DeployRefused)
 			expect(failed).toMatchObject({ findings, message: expect.stringContaining("OneIssuePerDevice") })
 
 			yield* inFiles(files, Deployment.gate(locked, { lock: LOCK }))
@@ -298,9 +298,9 @@ describe("Deployment's gate (#434)", () => {
 			const { recorded } = recorder(stranding)
 			const strandedGate = inFiles(files, Deployment.gate(bare("Devices", xAtRevision1), { devices: { recorded, published } }))
 			const stranded = yield* Effect.flip(strandedGate)
-			expect(stranded).toBeInstanceOf(Deployment.GateFailed)
+			expect(stranded).toBeInstanceOf(Deployment.DeployRefused)
 			expect(stranded).toMatchObject({
-				findings: [expect.objectContaining({ _tag: "RegistrySkew", fingerprint: "fp", tag: "X", revision: 2 })],
+				findings: [expect.objectContaining({ _tag: "DevicesStranded", fingerprint: "fp", tag: "X", revision: 2 })],
 			})
 		})
 	)
@@ -313,7 +313,7 @@ const namesOf = (entry: Readonly<Record<string, unknown>>): ReadonlyArray<string
 	)
 
 describe("Deployment's gate, named by the rule (#523)", () => {
-	it.effect.fails("#523: a refused deploy is DeployRefused, its findings named by the rule", () =>
+	it.effect("#523: a refused deploy is DeployRefused, its findings named by the rule", () =>
 		Effect.gen(function* () {
 			// A locked rule deleted: the gate refuses the deploy, with one RuleLockBroken.
 			const locked = ruled([OneIssuePerDevice, SomeDeviceIssued])
@@ -321,7 +321,6 @@ describe("Deployment's gate, named by the rule (#523)", () => {
 			const files = memoryFileSystem({ [LOCK]: lock })
 			const refused = yield* Effect.flip(inFiles(files, Deployment.gate(ruled([SomeDeviceIssued]), { lock: LOCK })))
 			expect(refused._tag).toBe("DeployRefused")
-			// @ts-expect-error #523: not built yet
 			expect(refused).toBeInstanceOf(Deployment.DeployRefused)
 			expect(refused).toMatchObject({
 				findings: [expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneIssuePerDevice", problem: "missing" })],

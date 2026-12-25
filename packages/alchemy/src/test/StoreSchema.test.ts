@@ -110,7 +110,7 @@ describePg("Graph.StoreSchema", () => {
 						})
 					)
 				)
-				expect(error).toBeInstanceOf(Deployment.GateFailed)
+				expect(error).toBeInstanceOf(Deployment.DeployRefused)
 				expect((yield* db(readStoreSchema(store))).layout).toBe(0)
 			})
 		)

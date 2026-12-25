@@ -28,7 +28,7 @@ const FirstTitle = Query.make("FirstTitle", {
 const LAW = { registry: libraryRegistry, histories: 25, seed: 1, history: { maxEvents: 10, maxRootsPerTag: 3 } } as const
 
 describe("the testing package's law names (#523)", () => {
-	it.effect.fails("#523: the testing package's laws fail with names that say what happened", () =>
+	it.effect("#523: the testing package's laws fail with names that say what happened", () =>
 		Effect.gen(function* () {
 			const names = [
 				...namesOf(yield* Effect.promise(() => import("../index.js"))),

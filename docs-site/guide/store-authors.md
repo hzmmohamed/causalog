@@ -50,7 +50,7 @@ database instead clears its table when it is built, as `Postgres.layerTest` does
 ## Running the laws
 
 `Verify.stores(model, [layerTest, …], options)` runs every law on each store, over histories generated from the
-model's registry, and fails with `VerifyFailed` naming the law that broke (`store law order violated`) and the
+model's registry, and fails with `ModelUnverified` naming the law that broke (`store law order violated`) and the
 history it broke on:
 
 <<< @/../examples/getting-started/test/verify.test.ts#stores

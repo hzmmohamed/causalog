@@ -1,5 +1,10 @@
-export { JsonLogicError } from "./errors.js"
-export { evaluateJsonLogic, matchesJsonLogic } from "./evaluator.js"
+export {
+	JsonLogicFieldUndeclared,
+	JsonLogicOperatorUnsupported,
+	JsonLogicRuleMalformed,
+	type JsonLogicFailure,
+} from "./errors.js"
+export { evaluateJsonLogic, matches, matchesJsonLogic, matchesUnsafe } from "./evaluator.js"
 export {
 	compileFragment,
 	introspectSchema,

@@ -13,10 +13,10 @@ import { retype, testStack, typesOf } from "./harness.js"
 import { Deployment, Registry } from "causalog"
 import { libraryRegistry } from "@causalog/testing/store"
 
-/** The findings of the core's `GateFailed`, one line of prose each. */
+/** The findings of the core's `DeployRefused`, one line of prose each. */
 const findingsOf = (error: unknown): ReadonlyArray<string> => {
-	expect(error).toBeInstanceOf(Deployment.GateFailed)
-	return (error as Deployment.GateFailed).findings.map(Deployment.describeFinding)
+	expect(error).toBeInstanceOf(Deployment.DeployRefused)
+	return (error as Deployment.DeployRefused).findings.map(Deployment.describeFinding)
 }
 
 describe("Graph.gate", () => {
@@ -128,7 +128,7 @@ describe("Graph.gate", () => {
 			).toEqual({ LibraryGate: "create" })
 
 			// The hub's ledger unreadable: the gate fails rather than pass blind, as a defect (a resource's props
-			// carry no typed error), not as a GateFailed, and the stack records no gate.
+			// carry no typed error), not as a DeployRefused, and the stack records no gate.
 			const ledgerDown = testStack()
 			const unreadable = yield* Effect.exit(
 				ledgerDown.deploy(
@@ -196,7 +196,7 @@ describe("#434: the core's gate behind the Resource", () => {
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const weakened = yield* Effect.flip(testStack().deploy(Graph.gate(library(Weakened), { lock: files.lock })))
-				expect(weakened).toBeInstanceOf(Deployment.GateFailed)
+				expect(weakened).toBeInstanceOf(Deployment.DeployRefused)
 				expect(weakened).toHaveProperty(["findings", 0], expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneOpenLoanPerBook" }))
 
 				const stack = testStack()
@@ -204,7 +204,7 @@ describe("#434: the core's gate behind the Resource", () => {
 				const incompatible = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
 				const expected = Registry.evolution(Registry.describe(revised), Registry.describe(libraryRegistry))[0]
 				expect(expected).toBeDefined()
-				expect(incompatible).toBeInstanceOf(Deployment.GateFailed)
+				expect(incompatible).toBeInstanceOf(Deployment.DeployRefused)
 				expect(incompatible).toHaveProperty(
 					["findings", 0],
 					expect.objectContaining({ _tag: "RegistryIncompatible", incompatibility: expected })

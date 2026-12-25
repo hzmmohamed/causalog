@@ -18,7 +18,7 @@ import { SqlText } from "@causalog/projection/internal"
 // Errors and results
 // ============================================================================
 
-export class EmitError extends Data.TaggedError("EmitError")<{
+export class ProjectorRowRefused extends Data.TaggedError("ProjectorRowRefused")<{
 	readonly table: string
 	readonly reason:
 		| "UNDECLARED_TABLE"
@@ -49,14 +49,14 @@ export interface Rendered {
 // Table helpers
 // ============================================================================
 
-export const fail = (table: string, reason: EmitError["reason"], detail: string) =>
-	Result.fail(new EmitError({ table, reason, detail }))
+export const fail = (table: string, reason: ProjectorRowRefused["reason"], detail: string) =>
+	Result.fail(new ProjectorRowRefused({ table, reason, detail }))
 
-export const columnOf = (model: TableModel, name: string): Result.Result<ColumnModel, EmitError> =>
+export const columnOf = (model: TableModel, name: string): Result.Result<ColumnModel, ProjectorRowRefused> =>
 	Result.fromOption(
 		Arr.findFirst(model.columns, (c) => c.name === name),
 		() =>
-			new EmitError({
+			new ProjectorRowRefused({
 				table: model.name,
 				reason: "UNKNOWN_COLUMN",
 				detail: `column ${name} is not declared on ${model.name}`,
@@ -66,12 +66,12 @@ export const columnOf = (model: TableModel, name: string): Result.Result<ColumnM
 export const columnsOf = (model: TableModel, names: ReadonlyArray<string>) =>
 	Result.all(Arr.map(names, (n) => columnOf(model, n)))
 
-export const primaryKey = (model: TableModel): Result.Result<ReadonlyArray<ColumnModel>, EmitError> =>
+export const primaryKey = (model: TableModel): Result.Result<ReadonlyArray<ColumnModel>, ProjectorRowRefused> =>
 	model.primaryKey.length === 0
 		? fail(model.name, "NO_PRIMARY_KEY", `${model.name} declares no primary key`)
 		: columnsOf(model, model.primaryKey)
 
-export const checkKey = (model: TableModel, key: Intent.Key): Result.Result<Intent.Key, EmitError> => {
+export const checkKey = (model: TableModel, key: Intent.Key): Result.Result<Intent.Key, ProjectorRowRefused> => {
 	const sorted = (xs: ReadonlyArray<string>) => Arr.sort(xs, Order.String).join(",")
 	return sorted(Object.keys(key)) === sorted(model.primaryKey)
 		? Result.succeed(key)
@@ -147,7 +147,7 @@ export const beatsSql = (model: TableModel, group: string, incoming: string, tar
 export const checkGroupOrder = (
 	model: TableModel,
 	upserts: ReadonlyArray<Combine.CombinedUpsert>
-): Result.Result<void, EmitError> => {
+): Result.Result<void, ProjectorRowRefused> => {
 	for (const u of upserts)
 		for (const [group, write] of u.groups) {
 			if (!Arr.contains(model.lww, group)) continue

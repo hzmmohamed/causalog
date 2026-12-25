@@ -14,7 +14,7 @@ import type { Carrier } from "../Carriers.js"
 import { isDeltaType } from "../Declaration.js"
 import type { TableModel } from "../Declaration.js"
 import { checkKey, columnsOf, fail, keyColumns, primaryKey, returning, stampColumnsOf } from "./Statement.js"
-import type { EmitError, Rendered } from "./Statement.js"
+import type { ProjectorRowRefused, Rendered } from "./Statement.js"
 import { Combine, type Intent } from "@causalog/projection"
 import { SqlText } from "@causalog/projection/internal"
 
@@ -58,7 +58,7 @@ export const renderDeltas = (
 	model: TableModel,
 	intents: Combine.TableIntents,
 	carrier: Carrier
-): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
+): Result.Result<ReadonlyArray<Rendered>, ProjectorRowRefused> => {
 	const deltas = Arr.filter(
 		Arr.fromIterable(HashMap.values(intents.deltas)),
 		(d) => !HashMap.isEmpty(d.contributions)
@@ -167,7 +167,7 @@ export const renderDeltas = (
 export const renderUndos = (
 	model: TableModel,
 	intents: Combine.TableIntents
-): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
+): Result.Result<ReadonlyArray<Rendered>, ProjectorRowRefused> => {
 	const pairs = Arr.flatMap(Arr.fromIterable(HashMap.values(intents.deltas)), (d) =>
 		Arr.map(Arr.fromIterable(d.undos), (event) => ({ key: d.key, event }))
 	)

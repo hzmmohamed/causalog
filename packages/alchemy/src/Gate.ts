@@ -3,15 +3,15 @@
  * (`docs/architecture/alchemy-integration.md` §3.2). The checks are the
  * core's `Deployment.check` (DR-09: the function first, the resource a thin
  * wrapper), and the gate fails the plan, before anything is applied, with the
- * core's `Deployment.GateFailed` and its tagged findings:
+ * core's `Deployment.DeployRefused` and its tagged findings:
  *
  * - **`RuleLockBroken`**: a locked rule deleted, weakened or downgraded
  *   (`lock`);
- * - **`DomainLintFinding`**: a cross-domain link, cycle or rule finding the
+ * - **`DomainLintUnaccepted`**: a cross-domain link, cycle or rule finding the
  *   baseline file does not accept (`domains`);
  * - **`RegistryIncompatible`**: a registry that cannot read what the deployed
  *   one wrote, against the registry description the last deploy recorded;
- * - **`RegistrySkew`**, with `devices`: a device the hub recorded within the
+ * - **`DevicesStranded`**, with `devices`: a device the hub recorded within the
  *   window (30 days by default) on a published build writes a tag or revision
  *   the new registry cannot read.
  *
@@ -130,7 +130,7 @@ const refuse = (olds: GateProps | undefined, news: GateProps) => {
 		...news.findings,
 		...(olds === undefined ? [] : Deployment.evolutionOf(olds.registry.description, news.registry.description)),
 	]
-	return found.length === 0 ? Effect.void : Effect.fail(new Deployment.GateFailed({ model: news.model, findings: found }))
+	return found.length === 0 ? Effect.void : Effect.fail(new Deployment.DeployRefused({ model: news.model, findings: found }))
 }
 
 /** `Causalog.gate`'s provider: the same in `alchemy deploy` and `alchemy dev` (it touches nothing remote). */

@@ -22,7 +22,7 @@ const lockPath = fileURLToPath(new URL("./Library.lock.json", import.meta.url))
 /** No environment: neither an update nor CI, whatever the test runner's environment holds. */
 const quiet = { path: lockPath, env: {} }
 
-const failingLines = (error: Verify.VerifyFailed) =>
+const failingLines = (error: Verify.ModelUnverified) =>
 	error.report.summary.lines.filter((l) => l.fails).map((l) => [l.section, l.subject, l.detail] as const)
 
 const withTempDir = <A, E>(f: (dir: string) => Effect.Effect<A, E>) =>

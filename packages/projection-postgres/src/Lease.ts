@@ -355,7 +355,7 @@ export interface ProjectorLeaseOptions {
  *
  * Liveness: the session's heartbeat checks that the lock is still granted.
  * If it is not, or the heartbeat fails or stalls, `body` is interrupted and
- * this fails with {@link ProjectorLeaseLostError}.
+ * this fails with {@link ProjectorLeaseLost}.
  *
  * The lock alone is not a safety guarantee: if the holder's lock session
  * dies while the process lives, Postgres frees the lock and a new holder may
@@ -366,7 +366,7 @@ export const withProjectorLease = <A, E, R>(
 	leaseKey: string,
 	body: Effect.Effect<A, E, R>,
 	options?: ProjectorLeaseOptions
-): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
+): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLost | SqlError.SqlError, R | SqlClient.SqlClient> =>
 	Effect.flatMap(Effect.serviceOption(LeaseSession), (shared) =>
 		Option.isSome(shared)
 			? leaseOn(shared.value, leaseKey, body, options)
@@ -398,7 +398,7 @@ const leaseOn = <A, E, R>(
 	leaseKey: string,
 	body: Effect.Effect<A, E, R>,
 	options?: ProjectorLeaseOptions
-): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLostError | SqlError.SqlError, R> =>
+): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLost | SqlError.SqlError, R> =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const pollInterval = options?.pollInterval ?? "5 seconds"
@@ -435,7 +435,7 @@ const leaseOn = <A, E, R>(
 					})
 			yield* Effect.logInfo(`Lease ${leaseKey} acquired`)
 			const lost = Effect.flatMap(handle.lost, (reason) =>
-				Effect.fail(new LeaseLost.ProjectorLeaseLostError({ leaseKey, reason }))
+				Effect.fail(new LeaseLost.ProjectorLeaseLost({ leaseKey, reason }))
 			)
 			return yield* Effect.raceFirst(body, lost)
 		})
@@ -450,7 +450,7 @@ export const runWhileLeased = <A, E, R>(
 	leaseKey: string,
 	body: Effect.Effect<A, E, R>,
 	options?: ProjectorLeaseOptions
-): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLostError | SqlError.SqlError, R | SqlClient.SqlClient> =>
+): Effect.Effect<A, E | LeaseLost.ProjectorLeaseLost | SqlError.SqlError, R | SqlClient.SqlClient> =>
 	withProjectorLease(leaseKey, body, options).pipe(
 		Effect.tapError((e) =>
 			LeaseLost.isLeaseLost(e)

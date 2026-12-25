@@ -33,7 +33,7 @@
  *   check into an allowed one (a negating event is not deleted while
  *   what it negates stays).
  *
- * A law fails with {@link StoreLawViolation}, which names the law, the order
+ * A law fails with {@link StoreLawViolated}, which names the law, the order
  * and what differed. A run returns what it covered (B-17): the order law its
  * `Orders.Coverage`, the missing-parent law how many orders it tried; {@link
  * Tally} sums them over many histories and {@link describeTally} prints them.
@@ -73,7 +73,7 @@ const { and, or, tag: tagFilter } = Filter
 export type StoreLayer<R = never> = (registry: SealedEventRegistry) => Layer.Layer<EventStore | SyncInbox, unknown, R>
 
 /** A law broken: which law, in which order of the plan, and what differed. */
-export class StoreLawViolation extends Data.TaggedError("StoreLawViolation")<{
+export class StoreLawViolated extends Data.TaggedError("StoreLawViolated")<{
 	readonly law: "idempotence" | "order" | "missingParent" | "filterAlgebra" | "filterAgreement" | "conformance" | "convergence" | "positions" | "evolution" | "pruning" | "skewedClocks"
 	/** The arrival order (plan indices), when the law ran one. */
 	readonly order?: ReadonlyArray<number> | undefined
@@ -253,10 +253,10 @@ export const idempotence = <R>(
 	registry: SealedEventRegistry,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan
-): Effect.Effect<void, StoreLawViolation, R> => {
+): Effect.Effect<void, StoreLawViolated, R> => {
 	const history = resolve(registry, plan)
 	const want = expected(history, plan.events.keys())
-	const violation = (message: string) => new StoreLawViolation({ law: "idempotence", message })
+	const violation = (message: string) => new StoreLawViolated({ law: "idempotence", message })
 	return onFreshStore(
 		registry,
 		layer,
@@ -295,14 +295,14 @@ export const order = <R>(
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: Orders.ChooseOptions = {}
-): Effect.Effect<Orders.Coverage, StoreLawViolation, R> => {
+): Effect.Effect<Orders.Coverage, StoreLawViolated, R> => {
 	const history = resolve(registry, plan)
 	const want = expected(history, plan.events.keys())
 	const { orders, coverage } = Orders.choose(plan, options)
 	return Effect.forEach(
 		orders,
 		(arrival) => {
-			const violation = (message: string) => new StoreLawViolation({ law: "order", order: arrival, message })
+			const violation = (message: string) => new StoreLawViolated({ law: "order", order: arrival, message })
 			return onFreshStore(
 				registry,
 				layer,
@@ -382,7 +382,7 @@ export const missingParent = <R>(
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: MissingParentOptions = {}
-): Effect.Effect<number, StoreLawViolation, R> => {
+): Effect.Effect<number, StoreLawViolated, R> => {
 	const history = resolve(registry, plan)
 	// Two plan events of equal content share an id, so moving a child before
 	// one of them may leave its parent arrived as the other: keep the orders
@@ -401,7 +401,7 @@ export const missingParent = <R>(
 		orders,
 		(arrival) => {
 			const violation = (message: string) =>
-				new StoreLawViolation({ law: "missingParent", order: arrival, message: `${delivery}: ${message}` })
+				new StoreLawViolated({ law: "missingParent", order: arrival, message: `${delivery}: ${message}` })
 			const refusal = (failure: unknown, what: string) =>
 				failure !== null && typeof failure === "object" && "_tag" in failure && failure._tag === "MissingCausalParent"
 					? Effect.succeed(failure as unknown as { readonly id: string; readonly tag?: string; readonly backlink?: string })
@@ -722,13 +722,13 @@ export const filters = <R>(
 	plan: History.HistoryPlan,
 	check: FilterCheck,
 	options: FilterLawOptions = {}
-): Effect.Effect<FilterCoverage, StoreLawViolation, R> => {
+): Effect.Effect<FilterCoverage, StoreLawViolated, R> => {
 	const history = resolve(registry, plan)
 	const events = matchables(registry, history)
 	const rng = prng(options.seed ?? 0)
 	const depth = options.depth ?? 2
 	const law = check === "algebra" ? "filterAlgebra" : check === "agreement" ? "filterAgreement" : "conformance"
-	const violation = (message: string) => new StoreLawViolation({ law, message })
+	const violation = (message: string) => new StoreLawViolated({ law, message })
 	const last = history.chains.at(-1)?.events.at(-1)
 	const until = last === undefined ? undefined : history.events[last].id
 
@@ -818,7 +818,7 @@ export const convergence = <R>(
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: ConvergenceOptions = {}
-): Effect.Effect<void, StoreLawViolation, R> => {
+): Effect.Effect<void, StoreLawViolated, R> => {
 	const seed = options.seed ?? 0
 	const history = resolve(registry, plan)
 	const want = expected(history, plan.events.keys())
@@ -830,7 +830,7 @@ export const convergence = <R>(
 	const replica = (side: number) => {
 		const arrival = arrivals[side]
 		const violation = (message: string) =>
-			new StoreLawViolation({ law: "convergence", order: arrival, message: `replica ${side}: ${message}` })
+			new StoreLawViolated({ law: "convergence", order: arrival, message: `replica ${side}: ${message}` })
 		return onFreshStore(
 			registry,
 			layer,
@@ -874,7 +874,7 @@ export const convergence = <R>(
 		const second = yield* replica(1)
 		const diff = differ(second, first)
 		if (diff !== undefined) {
-			return yield* new StoreLawViolation({ law: "convergence", message: `the replicas differ: ${diff}` })
+			return yield* new StoreLawViolated({ law: "convergence", message: `the replicas differ: ${diff}` })
 		}
 	})
 }
@@ -936,7 +936,7 @@ export const positions = <R>(
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: PositionsOptions = {}
-): Effect.Effect<PositionCoverage, StoreLawViolation, R> => {
+): Effect.Effect<PositionCoverage, StoreLawViolated, R> => {
 	const seed = options.seed ?? 0
 	const timeout = options.timeout ?? "10 seconds"
 	const history = resolve(registry, plan)
@@ -953,7 +953,7 @@ export const positions = <R>(
 
 	const atCut = (cut: number) => {
 		const violation = (message: string) =>
-			new StoreLawViolation({ law: "positions", order: arrival, message: `cut after ${cut} events: ${message}` })
+			new StoreLawViolated({ law: "positions", order: arrival, message: `cut after ${cut} events: ${message}` })
 
 		/** Collects `stream` to its `until`; a repeat, a gap or an extra id breaks the law. */
 		const delivered = (
@@ -1123,10 +1123,10 @@ export const evolution = <R>(
 	after: SealedEventRegistry,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan
-): Effect.Effect<EvolutionCoverage, StoreLawViolation, R> => {
+): Effect.Effect<EvolutionCoverage, StoreLawViolated, R> => {
 	const history = resolve(before, plan)
 	const want = expected(history, plan.events.keys())
-	const violation = (message: string) => new StoreLawViolation({ law: "evolution", message })
+	const violation = (message: string) => new StoreLawViolated({ law: "evolution", message })
 	const filter = tagFilter(after, Object.keys(after.events))
 
 	interface Node {
@@ -1205,7 +1205,7 @@ export const evolution = <R>(
 	).pipe(Effect.flatMap((covered) => Effect.map(unknownTagKept(), (unknownKept) => ({ ...covered, unknownKept }))))
 
 	/** Rule 2: the history on a store whose registry lacks one of its tags. */
-	function unknownTagKept(): Effect.Effect<number, StoreLawViolation, R> {
+	function unknownTagKept(): Effect.Effect<number, StoreLawViolated, R> {
 		const unknown = history.events.map((event) => event.tag).find((tag) => !isTargeted(after, tag))
 		if (unknown === undefined) return Effect.succeed(0)
 		const narrowed = withoutTag(after, unknown)
@@ -1316,7 +1316,7 @@ export const pruning = <R>(
 	layer: PruningStoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: PruningOptions
-): Effect.Effect<PruningCoverage, StoreLawViolation, R> => {
+): Effect.Effect<PruningCoverage, StoreLawViolated, R> => {
 	const history = resolve(registry, plan)
 	const rng = prng(options.seed ?? 0)
 	const attempts = options.attempts ?? 8
@@ -1331,7 +1331,7 @@ export const pruning = <R>(
 			descendantsOf.set(ids[a], set)
 		}
 	})
-	const violation = (message: string) => new StoreLawViolation({ law: "pruning", message })
+	const violation = (message: string) => new StoreLawViolated({ law: "pruning", message })
 	const check = options.check.pipe(
 		Effect.map((allowed) => new Set(allowed)),
 		Effect.mapError((e) => violation(`the check failed: ${describeFailure(e)}`))

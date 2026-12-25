@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { DateTime, Schema as S } from "effect"
-import { JsonLogicError } from "json-logic-effect"
+import { JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "json-logic-effect"
 
 import * as Registry from "../Registry.js"
 import { and, or, tag } from "../Filter.js"
@@ -221,9 +221,9 @@ describe("filterMatcher: the reference semantics (contract rule 3)", () => {
 	})
 
 	it("an operator outside the compilers' set is refused when the filter is built (T25)", () => {
-		expect(() => leafWith({ payload: { nonsense: [1] } as never })).toThrow(JsonLogicError)
+		expect(() => leafWith({ payload: { nonsense: [1] } as never })).toThrow(JsonLogicOperatorUnsupported)
 		expect(() => leafWith({ payload: { "<": [{ var: "n" }, 1, 3] } as never })).toThrow(
-			JsonLogicError
+			JsonLogicRuleMalformed
 		)
 		expect(() => leafWith({ payload: { "!!": { var: "n" } } as never })).toThrow(
 			/Unsupported JSON Logic operator '!!'/
@@ -233,9 +233,9 @@ describe("filterMatcher: the reference semantics (contract rule 3)", () => {
 
 	it("an operator outside the set is a type error in a typed predicate", () => {
 		// @ts-expect-error: `+` is not an operator the SQL compilers accept
-		expect(() => leafWith({ payload: { "+": [{ var: "n" }, 1] } })).toThrow(JsonLogicError)
+		expect(() => leafWith({ payload: { "+": [{ var: "n" }, 1] } })).toThrow(JsonLogicOperatorUnsupported)
 		// @ts-expect-error: the left side of a comparison is a field
-		expect(() => leafWith({ payload: { "==": [1, { var: "n" }] } })).toThrow(JsonLogicError)
+		expect(() => leafWith({ payload: { "==": [1, { var: "n" }] } })).toThrow(JsonLogicRuleMalformed)
 		expect(leafWith({ payload: { ">=": [{ var: "n" }, 1] } }).eventTag).toBe("Leaf")
 	})
 

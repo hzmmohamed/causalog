@@ -4,7 +4,7 @@ import { Effect, Schema as S } from "effect"
 import { describe, expect, test } from "vitest"
 
 import { evaluateJsonLogic } from "../evaluator.js"
-import { JsonLogicError } from "../errors.js"
+import { JsonLogicFieldUndeclared, JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "../errors.js"
 import * as Package from "../index.js"
 import {
 	introspectSchema,
@@ -65,12 +65,19 @@ const rejectedAtTheTypeLevel: ReadonlyArray<TypedRulesLogic<Payload>> = [
 	{ var: "id" },
 ]
 
+/** Any of the three refusals of a rule. */
+const aRefusal = expect.objectContaining({
+	_tag: expect.stringMatching(/^JsonLogic(OperatorUnsupported|RuleMalformed|FieldUndeclared)$/),
+})
+
 describe("the operator set", () => {
 	test("is the compilers' set, exported", () => {
 		expect([...Package.SUPPORTED_OPERATORS].sort()).toEqual(
 			["!", "!=", "!==", "<", "<=", "==", "===", ">", ">=", "and", "in", "or", "var"].sort()
 		)
-		expect(Package.JsonLogicError).toBe(JsonLogicError)
+		expect(Package.JsonLogicOperatorUnsupported).toBe(JsonLogicOperatorUnsupported)
+		expect(Package.JsonLogicRuleMalformed).toBe(JsonLogicRuleMalformed)
+		expect(Package.JsonLogicFieldUndeclared).toBe(JsonLogicFieldUndeclared)
 		expect(Package.validateJsonLogic).toBe(validateJsonLogic)
 	})
 
@@ -85,10 +92,10 @@ describe("the operator set", () => {
 	test("every shape refused by the type is refused untyped, by validation and by both compilers", () => {
 		expect(rejectedAtTheTypeLevel).toHaveLength(9)
 		for (const rule of rejectedAtTheTypeLevel) {
-			expect(() => validateJsonLogic(rule)).toThrow(JsonLogicError)
+			expect(() => validateJsonLogic(rule)).toThrow(aRefusal)
 			const untyped = rule as JsonLogicValue
-			expect(() => jsonLogicToPostgresWhere(untyped, typeMap, "payload")).toThrow(JsonLogicError)
-			expect(() => jsonLogicToSqliteWhere(untyped, typeMap, "payload")).toThrow(JsonLogicError)
+			expect(() => jsonLogicToPostgresWhere(untyped, typeMap, "payload")).toThrow(aRefusal)
+			expect(() => jsonLogicToSqliteWhere(untyped, typeMap, "payload")).toThrow(aRefusal)
 		}
 	})
 
@@ -99,8 +106,8 @@ describe("the operator set", () => {
 		const arrayMember: TypedRulesLogic<Payload> = { "==": [{ var: "tags.length" }, 1] }
 		for (const rule of [unknownPath, arrayMember]) {
 			expect(validateJsonLogic(rule)).toBe(rule)
-			expect(() => jsonLogicToPostgresWhere(rule, typeMap, "payload")).toThrow(JsonLogicError)
-			expect(() => jsonLogicToSqliteWhere(rule, typeMap, "payload")).toThrow(JsonLogicError)
+			expect(() => jsonLogicToPostgresWhere(rule, typeMap, "payload")).toThrow(JsonLogicFieldUndeclared)
+			expect(() => jsonLogicToSqliteWhere(rule, typeMap, "payload")).toThrow(JsonLogicFieldUndeclared)
 		}
 	})
 })
@@ -131,7 +138,7 @@ describe("validateJsonLogic (untyped input)", () => {
 	]
 
 	test.each(refused)("refuses %s with a JsonLogicError", (_name, rule) => {
-		expect(() => validateJsonLogic(rule)).toThrow(JsonLogicError)
+		expect(() => validateJsonLogic(rule)).toThrow(aRefusal)
 	})
 
 	test("names the operator it refuses", () => {
@@ -151,10 +158,10 @@ describe("JsonLogicError", () => {
 			caught = e
 		}
 		expect(caught).toBeInstanceOf(Error)
-		expect(caught).toBeInstanceOf(JsonLogicError)
-		const error = caught as JsonLogicError
-		expect(error._tag).toBe("JsonLogicError")
-		expect(error.name).toBe("JsonLogicError")
+		expect(caught).toBeInstanceOf(JsonLogicOperatorUnsupported)
+		const error = caught as JsonLogicOperatorUnsupported
+		expect(error._tag).toBe("JsonLogicOperatorUnsupported")
+		expect(error.operator).toBe("!!")
 		expect(error.rule).toBe(rule)
 		expect(typeof error.stack).toBe("string")
 	})
@@ -177,7 +184,7 @@ describe("three-operand '<' and '<='", () => {
 
 	test.each(between)("%j fails in the evaluator, not half-evaluated", (rule) => {
 		const error = Effect.runSync(Effect.flip(evaluateJsonLogic(rule, { id: 5 })))
-		expect(error).toBeInstanceOf(JsonLogicError)
+		expect(error).toBeInstanceOf(JsonLogicRuleMalformed)
 		expect(error.message).toMatch(/exactly two/)
 	})
 })

@@ -4,7 +4,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 
-import { evaluateJsonLogic, JsonLogicError } from "../evaluator.js" // Assuming the function is here
+import { evaluateJsonLogic } from "../evaluator.js"
+import { JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "../errors.js" // Assuming the function is here
 
 import type { JsonLogicRule } from "../evaluator.js"
 
@@ -214,7 +215,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 				const rule: JsonLogicRule = { unsupported_op: [1, 2] }
 				const result = yield* Effect.flip(evaluateJsonLogic(rule, testData))
 
-				expect(result).toBeInstanceOf(JsonLogicError)
+				expect(result).toBeInstanceOf(JsonLogicOperatorUnsupported)
 				expect(result.message).toContain("Unsupported JSON Logic operator")
 			})
 		)
@@ -224,7 +225,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 				const rule: JsonLogicRule = { var: [123] } // Path must be a string
 				const result = yield* Effect.flip(evaluateJsonLogic(rule, testData))
 
-				expect(result).toBeInstanceOf(JsonLogicError)
+				expect(result).toBeInstanceOf(JsonLogicRuleMalformed)
 				expect(result.message).toContain("Var path must be a string")
 			})
 		)

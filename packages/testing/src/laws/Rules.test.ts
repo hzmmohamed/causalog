@@ -241,8 +241,8 @@ describe("Rules (V06)", () => {
 			loanHandlerRuns = 0
 			const exit = yield* Effect.exit(Rules.check(library(true, rules), options))
 			expect(Exit.isFailure(exit)).toBe(true)
-			const error = Exit.isFailure(exit) ? (exit.cause.reasons[0] as { error?: Rules.UnpinnedFilter }).error : undefined
-			expect(error?._tag).toBe("UnpinnedFilter")
+			const error = Exit.isFailure(exit) ? (exit.cause.reasons[0] as { error?: Rules.FilterUnpinned }).error : undefined
+			expect(error?._tag).toBe("FilterUnpinned")
 			expect(error?.findings).toEqual(findings)
 			expect(error?.message).toBe(
 				"LoanBook can break OneOpenLoanPerBook: it emits BookLoaned, which the rule reads, and pins no filter over the rule's sources (BookLoaned, BookReturned)"

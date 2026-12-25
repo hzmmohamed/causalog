@@ -1,17 +1,17 @@
 import * as Effect from "effect/Effect"
 
-import { JsonLogicError } from "./errors.js"
+import { isJsonLogicFailure, operatorUnsupported, ruleMalformed } from "./errors.js"
 
+import type { JsonLogicFailure } from "./errors.js"
 import type { JsonLogicRule, JsonLogicValue } from "./jsonlogic-types.js"
 
 // --- Type Definitions ---
 export type { JsonLogicRule } from "./jsonlogic-types.js"
-export { JsonLogicError } from "./errors.js"
 
 // The general result type: most operators resolve to a boolean, but a bare
 // `{ var: "..." }` rule resolves to the value found at that path, which can
 // be anything the external `data` holds.
-export type EvaluationEffect = Effect.Effect<unknown, JsonLogicError, never>
+export type EvaluationEffect = Effect.Effect<unknown, JsonLogicFailure, never>
 
 // ====================================================================
 // The predicate semantics (DR-02), shared by the three engines
@@ -99,7 +99,8 @@ export const compareValues = (operator: string, a: unknown, b: unknown): boolean
 		case "<=":
 			return comparable && compareScalars(a as Scalar, b as Scalar) <= 0
 		default:
-			throw new JsonLogicError(`Unsupported comparison operator: ${operator}`, {})
+			// Internal: the callers pass only the comparison operators.
+			throw new Error(`Unsupported comparison operator: ${operator}`)
 	}
 }
 
@@ -132,7 +133,7 @@ function resolveVar(path: string, data: unknown): unknown {
 function varPath(rule: Readonly<Record<string, JsonLogicValue>>): string {
 	const path = toArgList(rule["var"]!)[0]
 	if (typeof path !== "string") {
-		throw new JsonLogicError("Var path must be a string.", rule)
+		throw ruleMalformed("Var path must be a string.", rule)
 	}
 	return path
 }
@@ -141,24 +142,55 @@ function varPath(rule: Readonly<Record<string, JsonLogicValue>>): string {
 function operand(value: JsonLogicValue, data: unknown): unknown {
 	if (isOperation(value)) {
 		if (Object.keys(value)[0] === "var") return resolveVar(varPath(value), data)
-		throw new JsonLogicError("An operand is a 'var' field reference or a literal.", value)
+		throw ruleMalformed("An operand is a 'var' field reference or a literal.", value)
 	}
 	return value
 }
 
 /**
  * Does `data` (an encoded payload) satisfy `rule`, under the predicate
- * semantics above? Synchronous; throws {@link JsonLogicError} for an
- * operator or shape outside the supported set.
+ * semantics above? Synchronous, for a hot path; throws
+ * `JsonLogicOperatorUnsupported` or `JsonLogicRuleMalformed` for an operator
+ * or shape outside the supported set. {@link matches} is the same check as
+ * an Effect.
+ */
+export function matchesUnsafe(rule: JsonLogicRule, data: unknown): boolean {
+	return matchesJsonLogic(rule, data)
+}
+
+/**
+ * Does `data` (an encoded payload) satisfy `rule`, under the predicate
+ * semantics above? Succeeds with the answer, and fails with
+ * `JsonLogicOperatorUnsupported` or `JsonLogicRuleMalformed` for an operator
+ * or shape outside the supported set. {@link matchesUnsafe} answers the same
+ * without an Effect, throwing instead.
+ */
+export const matches = (rule: JsonLogicRule, data: unknown): Effect.Effect<boolean, JsonLogicFailure> =>
+	refusalsOf(() => matchesJsonLogic(rule, data))
+
+/** Runs `evaluate`: a refusal of the rule is the Effect's failure, anything else it throws a defect. */
+const refusalsOf = <A>(evaluate: () => A): Effect.Effect<A, JsonLogicFailure> =>
+	Effect.suspend(() => {
+		try {
+			return Effect.succeed(evaluate())
+		} catch (error) {
+			return isJsonLogicFailure(error) ? Effect.fail(error) : Effect.die(error)
+		}
+	})
+
+/**
+ * Does `data` (an encoded payload) satisfy `rule`? The same as
+ * {@link matchesUnsafe}: synchronous, and throws for an operator or shape
+ * outside the supported set.
  */
 export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
 	if (!isOperation(rule)) {
 		if (typeof rule === "boolean") return rule
-		throw new JsonLogicError("A rule is true, false or an operation object.", rule)
+		throw ruleMalformed("A rule is true, false or an operation object.", rule)
 	}
 	const operator = Object.keys(rule)[0]
 	if (operator === undefined) {
-		throw new JsonLogicError("A JSON Logic operation has exactly one operator; got 0.", rule)
+		throw ruleMalformed("A JSON Logic operation has exactly one operator; got 0.", rule)
 	}
 	const args = toArgList(rule[operator]!)
 
@@ -181,7 +213,7 @@ export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
 			// Exactly two operands, as the SQL compilers take: the three-operand
 			// "between" form of `<`/`<=` is refused, not half-evaluated.
 			if (args.length !== 2) {
-				throw new JsonLogicError(`'${operator}' takes exactly two operands.`, rule)
+				throw ruleMalformed(`'${operator}' takes exactly two operands.`, rule)
 			}
 			return compareValues(operator, operand(args[0]!, data), operand(args[1]!, data))
 
@@ -189,7 +221,7 @@ export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
 		// containing a value (`[value, field]`); `null` is never a member.
 		case "in": {
 			if (args.length !== 2) {
-				throw new JsonLogicError("'in' takes exactly two operands.", rule)
+				throw ruleMalformed("'in' takes exactly two operands.", rule)
 			}
 			const [first, second] = args as [JsonLogicValue, JsonLogicValue]
 			const needle = operand(first, data)
@@ -199,10 +231,10 @@ export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
 		}
 
 		case "var":
-			throw new JsonLogicError("A 'var' is an operand, not a rule.", rule)
+			throw ruleMalformed("A 'var' is an operand, not a rule.", rule)
 
 		default:
-			throw new JsonLogicError(`Unsupported JSON Logic operator: ${operator}`, rule)
+			throw operatorUnsupported(operator, rule)
 	}
 }
 
@@ -210,19 +242,13 @@ export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
 /**
  * Evaluates `rule` over `data` as an effect: a bare `{ var }` rule resolves
  * to the field's value (`null` when missing); every other rule to whether it
- * matches ({@link matchesJsonLogic}). Fails with {@link JsonLogicError}.
+ * matches ({@link matches}). Fails with `JsonLogicOperatorUnsupported` or
+ * `JsonLogicRuleMalformed`.
  */
 export function evaluateJsonLogic(rule: JsonLogicRule, data: unknown): EvaluationEffect {
 	if (isOperation(rule) && Object.keys(rule)[0] === "var") {
-		return Effect.try({
-			try: () => resolveVar(varPath(rule), data),
-			catch: (e) =>
-				e instanceof JsonLogicError ? e : new JsonLogicError(String(e), rule as JsonLogicRule),
-		})
+		return refusalsOf(() => resolveVar(varPath(rule), data))
 	}
 	if (!isOperation(rule)) return Effect.succeed(Boolean(rule))
-	return Effect.try({
-		try: () => matchesJsonLogic(rule, data),
-		catch: (e) => (e instanceof JsonLogicError ? e : new JsonLogicError(String(e), rule)),
-	})
+	return matches(rule, data)
 }

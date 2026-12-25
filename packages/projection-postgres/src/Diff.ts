@@ -14,7 +14,7 @@
  * | view changed otherwise | drop it and its dependents (dependents first), recreate in dependency order |
  * | comment differs (with the PostGraphile layer, its smart tags rendered in: `postgraphile/SmartTags.ts`) | `COMMENT ON` |
  * | a tombstoned table (`Tombstone.ts`) | planned as its stored table `<t>__rows` and the row view `<t>`; renaming a table created before tombstones is `Tombstone.migrate`'s, which runs first |
- * | anything else: a type change, `NOT NULL` tightened, a `NOT NULL` column added without a default, a generated expression changed, a key changed, an enum value removed or reordered | **drift**: no plan; the projector stops with {@link DeclarationDriftError} until the author bumps `.version(n)` and, for a type change, supplies `.migration(from, sql)` |
+ * | anything else: a type change, `NOT NULL` tightened, a `NOT NULL` column added without a default, a generated expression changed, a key changed, an enum value removed or reordered | **drift**: no plan; the projector stops with {@link DeclarationDrifted} until the author bumps `.version(n)` and, for a type change, supplies `.migration(from, sql)` |
  *
  * Tables, views and indexes the declaration does not name are left alone
  * (the checkpoint, setup and undecodable-event tables, the contribution
@@ -71,7 +71,7 @@ export interface DdlPlan {
 	readonly undeclared: ReadonlyArray<string>
 }
 
-export class DeclarationDriftError extends Data.TaggedError("DeclarationDriftError")<{
+export class DeclarationDrifted extends Data.TaggedError("DeclarationDrifted")<{
 	readonly projectorId: string
 	readonly schema: string
 	readonly drift: ReadonlyArray<string>
@@ -294,7 +294,7 @@ const qualifiedIndex = (
 	index: IndexModel,
 	schema: string,
 	options: { readonly concurrently: boolean }
-): Effect.Effect<string, Ddl.DdlParseError> =>
+): Effect.Effect<string, Ddl.DdlUnparsable> =>
 	index.source === "effect-qb"
 		? Effect.succeed(
 				`CREATE ${index.unique ? "UNIQUE " : ""}INDEX ${options.concurrently ? "CONCURRENTLY " : ""}IF NOT EXISTS ${SqlText.quoteIdent(index.name)} ON ${SqlText.qualified(schema, index.table)} USING ${index.method} (${Arr.map(index.columns, SqlText.quoteIdent).join(", ")})`
@@ -453,7 +453,7 @@ const indexPlan = (
 	declaration: ProjectorDeclaration,
 	catalog: CatalogModel,
 	created: ReadonlyArray<string>
-): Effect.Effect<ReadonlyArray<Step>, Ddl.DdlParseError> =>
+): Effect.Effect<ReadonlyArray<Step>, Ddl.DdlUnparsable> =>
 	Effect.gen(function* () {
 		const declaredTables = HashSet.fromIterable(Arr.map(declaration.tables, (t) => t.name))
 		const declaredIndexes = HashSet.fromIterable(Arr.map(declaration.indexes, (i) => i.name))
@@ -699,7 +699,7 @@ export const plan = (options: {
 	readonly catalog: CatalogModel
 	readonly rendered: HashMap.HashMap<string, Option.Option<RenderedView>>
 	readonly smartTags?: SmartTags.Layer | undefined
-}): Effect.Effect<DdlPlan, DeclarationDriftError | Ddl.DdlParseError> =>
+}): Effect.Effect<DdlPlan, DeclarationDrifted | Ddl.DdlUnparsable> =>
 	Effect.gen(function* () {
 		const { schema, catalog, smartTags } = options
 		const physical = yield* Tombstone.physical(options.declaration)
@@ -712,7 +712,7 @@ export const plan = (options: {
 		const drift = [...enums.drift, ...tables.drift, ...views.drift]
 		if (drift.length > 0) {
 			return yield* Effect.fail(
-				new DeclarationDriftError({ projectorId: options.projectorId, schema, drift })
+				new DeclarationDrifted({ projectorId: options.projectorId, schema, drift })
 			)
 		}
 		const known = HashSet.fromIterable([

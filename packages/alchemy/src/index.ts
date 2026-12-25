@@ -10,7 +10,7 @@
  *     }))
  *
  * In 0.1: `StoreSchema` and `gate`. The gate's checks are the core's `Deployment.check`, and a refused deploy
- * fails with the core's `Deployment.GateFailed`. Alchemy is reached only through `./internal/alchemy.ts` (DR-09).
+ * fails with the core's `Deployment.DeployRefused`. Alchemy is reached only through `./internal/alchemy.ts` (DR-09).
  *
  * @module
  */

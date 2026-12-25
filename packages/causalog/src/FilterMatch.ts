@@ -1,5 +1,5 @@
 import { DateTime, Predicate } from "effect"
-import { matchesJsonLogic } from "json-logic-effect"
+import { matchesUnsafe } from "json-logic-effect"
 
 import { lineageConditions } from "./FilterLeaves.js"
 
@@ -31,13 +31,13 @@ export class PredicateEvaluationError extends Error {
 /**
  * Does the encoded `payload` satisfy `predicate`? The in-memory engine of
  * the predicate semantics the SQL stores share (DR-02, `json-logic-effect`'s
- * `matchesJsonLogic`). Throws {@link PredicateEvaluationError} when the
+ * `matchesUnsafe`). Throws {@link PredicateEvaluationError} when the
  * predicate throws.
  */
 export const matchesPayload = (payload: unknown, predicate: unknown): boolean => {
 	if (predicate === true) return true
 	try {
-		return matchesJsonLogic(predicate as never, payload)
+		return matchesUnsafe(predicate as never, payload)
 	} catch (cause) {
 		throw new PredicateEvaluationError(predicate, cause)
 	}

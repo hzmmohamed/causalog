@@ -31,7 +31,7 @@ import { TestClock } from "effect/testing"
 
 import * as Registry from "../../../../causalog/src/Registry.js"
 import { Sqlite } from "../../index.js"
-import { ApplyFailed, StepFailed, StepOutcome } from "../../../../projection-postgres/src/CatchUp.js"
+import { ProjectorHandlerThrew, ProjectorStepRolledBack, StepOutcome } from "../../../../projection-postgres/src/CatchUp.js"
 import type { CatchUpUnit } from "../../../../projection-postgres/src/CatchUp.js"
 import * as Drain from "../../../../projection-hosting/src/Drain.js"
 import { isConflictError, isRetriedConflict, retryConflicts } from "../../../../causalog/src/TransientError.js"
@@ -57,8 +57,8 @@ describe("isConflictError", () => {
 					})
 				)
 			).toBe(true)
-			// How a step's failure arrives: StepFailed > ApplyFailed > SqlError > DeadlockError.
-			const applied = new ApplyFailed({
+			// How a step's failure arrives: ProjectorStepRolledBack > ProjectorHandlerThrew > SqlError > DeadlockError.
+			const applied = new ProjectorHandlerThrew({
 				checkpoint: 10,
 				firstSequence: 11,
 				lastSequence: 12,
@@ -66,7 +66,7 @@ describe("isConflictError", () => {
 				events: 2,
 				cause: deadlock(),
 			})
-			expect(isConflictError(new StepFailed({ projectorId: "p", cause: applied }))).toBe(true)
+			expect(isConflictError(new ProjectorStepRolledBack({ projectorId: "p", cause: applied }))).toBe(true)
 			expect(isConflictError(pgError("40P01", "deadlock detected"))).toBe(true)
 		})
 	)
@@ -189,7 +189,7 @@ describe("Drain.runAll", () => {
 		Effect.gen(function* () {
 			const interrupted = yield* Ref.make(false)
 			const failing = unit("failing", () =>
-				Effect.fail(new StepFailed({ projectorId: "failing", cause: deadlock() }))
+				Effect.fail(new ProjectorStepRolledBack({ projectorId: "failing", cause: deadlock() }))
 			)
 			// A replay of hours: it would keep the process busy long after the failure.
 			const long = unit("long", () =>

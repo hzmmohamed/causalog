@@ -860,7 +860,7 @@ export interface MergeReport {
 }
 
 /** A rule whose classification under merge contradicts its `underMerge` or its commands' `offline` declarations. */
-export class MergeContradiction extends Data.TaggedError("MergeContradiction")<{
+export class UnderMergeContradicted extends Data.TaggedError("UnderMergeContradicted")<{
 	readonly rule: string
 	readonly report: MergeReport
 }> {
@@ -1092,15 +1092,15 @@ const commandsOf = (counterexample: MergeCounterexample): ReadonlyArray<string> 
 	return [...new Set(steps.map((step) => step.command))]
 }
 
-/** {@link classify}, failing with {@link MergeContradiction} on the first rule, in the model's order, whose classification contradicts its declarations. */
+/** {@link classify}, failing with {@link UnderMergeContradicted} on the first rule, in the model's order, whose classification contradicts its declarations. */
 export const checkUnderMerge = (
 	model: Rules.RuleModel,
 	options: UnderMergeOptions = {}
-): Effect.Effect<MergeReport, MergeContradiction | Diverged> =>
+): Effect.Effect<MergeReport, UnderMergeContradicted | Diverged> =>
 	Effect.gen(function* () {
 		const report = yield* classify(model, options)
 		const failed = report.results.find((result) => result.contradiction !== undefined)
-		return failed === undefined ? report : yield* new MergeContradiction({ rule: failed.rule, report })
+		return failed === undefined ? report : yield* new UnderMergeContradicted({ rule: failed.rule, report })
 	})
 
 // ============================================================================

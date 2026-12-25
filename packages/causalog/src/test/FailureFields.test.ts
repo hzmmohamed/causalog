@@ -6,7 +6,7 @@ import { failureFields, failureMessage } from "../Failure.js"
 
 /** A projector step's two failures, as `@causalog/projection-postgres`'s `CatchUp` declares them. */
 interface StepFailures {
-	readonly ApplyFailed: new (fields: {
+	readonly ProjectorHandlerThrew: new (fields: {
 		readonly checkpoint: number
 		readonly firstSequence: number
 		readonly lastSequence: number
@@ -14,7 +14,7 @@ interface StepFailures {
 		readonly events: number
 		readonly cause: unknown
 	}) => Error & { readonly cause: unknown }
-	readonly StepFailed: new (fields: { readonly projectorId: string; readonly cause: unknown }) => Error & {
+	readonly ProjectorStepRolledBack: new (fields: { readonly projectorId: string; readonly cause: unknown }) => Error & {
 		readonly cause: unknown
 	}
 }
@@ -22,7 +22,7 @@ interface StepFailures {
 // The core depends on no projection package, so the two classes are loaded from the package's source by URL (a
 // variable, so neither vite nor the type checker reads the file when it reads this one).
 const catchUp = new URL("../../../projection-postgres/src/CatchUp.ts", import.meta.url).href
-const { ApplyFailed, StepFailed } = (await import(/* @vite-ignore */ catchUp)) as StepFailures
+const { ProjectorHandlerThrew, ProjectorStepRolledBack } = (await import(/* @vite-ignore */ catchUp)) as StepFailures
 
 /** What `@effect/sql-pg` 4.1 puts under a `SqlError`'s reason: an Error with the server's fields. */
 const serverError = (fields: Record<string, string>) =>
@@ -65,9 +65,9 @@ describe("failureFields", () => {
 	it.effect("looks through a step's failure and a Cause, and cuts a long statement", () =>
 		Effect.sync(() => {
 			const statement = `INSERT INTO pings ${"x".repeat(400)}`
-			const failed = new StepFailed({
+			const failed = new ProjectorStepRolledBack({
 				projectorId: "located_pings",
-				cause: new ApplyFailed({
+				cause: new ProjectorHandlerThrew({
 					checkpoint: 41,
 					firstSequence: 42,
 					lastSequence: 42,
@@ -88,7 +88,7 @@ describe("failureFields", () => {
 			})
 			const fields = failureFields(Cause.fail(failed))
 			expect(fields["error_chain"]).toBe(
-				"StepFailed > ApplyFailed > SqlError > UnknownError > Error"
+				"ProjectorStepRolledBack > ProjectorHandlerThrew > SqlError > UnknownError > Error"
 			)
 			expect(fields["error_message"]).toBe('null value in column "survey_id"')
 			expect(fields["pg_code"]).toBe("23502")

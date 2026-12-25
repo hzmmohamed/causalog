@@ -1,7 +1,7 @@
 import { SchemaAST as AST } from "effect"
 import * as Stmt from "effect/sql/Statement"
 
-import { JsonLogicError } from "./errors.js"
+import { fieldUndeclared, operatorUnsupported, ruleMalformed } from "./errors.js"
 import { isOperation, isSafePath, validateJsonLogic } from "./operators.js"
 
 import type { JsonLogicOperation, JsonLogicValue, TypedRulesLogic } from "./jsonlogic-types.js"
@@ -245,11 +245,11 @@ function requireKnownFieldPath(
 	rule: JsonLogicOperation
 ): FieldType {
 	if (!isSafePath(path)) {
-		throw new JsonLogicError(`Invalid field path "${path}".`, rule)
+		throw fieldUndeclared(path, rule, `Invalid field path "${path}".`)
 	}
 	const fieldType = typeMap.get(path)
 	if (fieldType === undefined) {
-		throw new JsonLogicError(`Type information not found for path: ${path}`, rule)
+		throw fieldUndeclared(path, rule, `Type information not found for path: ${path}`)
 	}
 	return fieldType
 }
@@ -266,13 +266,13 @@ function isPrimitiveLiteral(value: JsonLogicValue): value is string | number | b
 
 function requireNoNulByte(value: string, rule: JsonLogicOperation): void {
 	if (value.includes("\u0000")) {
-		throw new JsonLogicError("String values must not contain a NUL byte.", rule)
+		throw ruleMalformed("String values must not contain a NUL byte.", rule)
 	}
 }
 
 function requireFiniteNumber(value: number, rule: JsonLogicOperation): void {
 	if (!Number.isFinite(value)) {
-		throw new JsonLogicError(`Value ${value} is not a finite number.`, rule)
+		throw ruleMalformed(`Value ${value} is not a finite number.`, rule)
 	}
 }
 
@@ -626,7 +626,7 @@ function convert(
 	// ----------------------------------------------------
 	if (operator in SQL_OP_MAP) {
 		if (args.length !== 2) {
-			throw new JsonLogicError(`'${operator}' takes exactly two operands.`, logic)
+			throw ruleMalformed(`'${operator}' takes exactly two operands.`, logic)
 		}
 		const leftArg = args[0]
 		const rightArg = args[1]
@@ -634,7 +634,7 @@ function convert(
 		// Ensure the left side is a 'var' operator to identify the field being queried
 		const fieldPath = asVarPath(leftArg)
 		if (fieldPath === undefined) {
-			throw new JsonLogicError("Left side of comparison must be a 'var' operator.", logic)
+			throw ruleMalformed("Left side of comparison must be a 'var' operator.", logic)
 		}
 
 		// Validates path segments and schema membership, and gives us the cast type.
@@ -669,7 +669,7 @@ function convert(
 			valueFragment = ops.literalValue(rightArg, logic)
 			rightKind = literalKind(rightArg)
 		} else {
-			throw new JsonLogicError(
+			throw ruleMalformed(
 				"Right side of comparison must be a 'var' operator or a primitive literal.",
 				logic
 			)
@@ -717,7 +717,7 @@ function convert(
 			const valueFragments: Array<Stmt.Fragment> = []
 			for (const candidate of secondArg) {
 				if (!isPrimitiveLiteral(candidate)) {
-					throw new JsonLogicError(
+					throw ruleMalformed(
 						"'in' candidate list may only contain string, number, boolean, or null values.",
 						logic
 					)
@@ -738,7 +738,7 @@ function convert(
 		// Form 2: { in: [value, { var: "arrayField" }] }
 		// Checks if a value is contained in a JSON array field.
 		if (!isPrimitiveLiteral(firstArg)) {
-			throw new JsonLogicError(
+			throw ruleMalformed(
 				"'in' operator's needle must be a string, number, boolean, or null.",
 				logic
 			)
@@ -746,12 +746,12 @@ function convert(
 
 		const fieldPath = asVarPath(secondArg)
 		if (fieldPath === undefined) {
-			throw new JsonLogicError("'in' operator must target a 'var' field.", logic)
+			throw ruleMalformed("'in' operator must target a 'var' field.", logic)
 		}
 
 		const fieldType = requireKnownFieldPath(fieldPath, typeMap, logic)
 		if (fieldType !== "array") {
-			throw new JsonLogicError(
+			throw ruleMalformed(
 				`Field '${fieldPath}' is not an array type for 'in' operator.`,
 				logic
 			)
@@ -765,9 +765,10 @@ function convert(
 	// Fallback for unsupported operators — the allowlist above (and/or/!,
 	// SQL_OP_MAP's comparisons, in) is exhaustive; anything else is rejected
 	// rather than silently ignored or passed through.
-	throw new JsonLogicError(
-		`JSONLogic operator '${operator}' is not supported in SQL WHERE clause conversion.`,
-		logic
+	throw operatorUnsupported(
+		operator,
+		logic,
+		`JSON Logic operator '${operator}' is not supported in SQL WHERE clause conversion.`
 	)
 }
 
@@ -894,10 +895,8 @@ function requirePrimitiveBind(value: unknown): string | number | boolean | null 
 	) {
 		return value
 	}
-	throw new JsonLogicError(
-		`compileFragment produced a non-primitive bind parameter of type "${typeof value}".`,
-		{}
-	)
+	// Internal: no rule reaches here, so this is a bug of the compiler, not a refusal.
+	throw new Error(`compileFragment produced a non-primitive bind parameter of type "${typeof value}".`)
 }
 
 /**

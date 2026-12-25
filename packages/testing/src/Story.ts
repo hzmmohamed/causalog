@@ -243,8 +243,8 @@ export class Story<
 		return expect(this, { _tag: "Conflict" })
 	}
 
-	/** Plays the story and fails with {@link StoryFailed} on the first outcome that differs, or a rule broken at the end. */
-	run(options: PlayOptions = {}): Effect.Effect<Played, StoryFailed> {
+	/** Plays the story and fails with {@link StoryDeviated} on the first outcome that differs, or a rule broken at the end. */
+	run(options: PlayOptions = {}): Effect.Effect<Played, StoryDeviated> {
 		return run(this, options)
 	}
 
@@ -312,7 +312,7 @@ export interface Played {
 }
 
 /** A story did not go as written: a step's outcome, or a rule broken at the end. */
-export class StoryFailed extends Data.TaggedError("StoryFailed")<{
+export class StoryDeviated extends Data.TaggedError("StoryDeviated")<{
 	readonly story: string
 	/** The step (0-based) that differed; `undefined` for a rule broken at the end. */
 	readonly step: number | undefined
@@ -646,20 +646,20 @@ const bindGiven = (
 		}
 	})
 
-/** Plays `story` (see {@link play}); fails with {@link StoryFailed} on the first step that differed, or a rule broken at the end. */
+/** Plays `story` (see {@link play}); fails with {@link StoryDeviated} on the first step that differed, or a rule broken at the end. */
 export const run = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>,
 	options: PlayOptions = {}
-): Effect.Effect<Played, StoryFailed> =>
+): Effect.Effect<Played, StoryDeviated> =>
 	Effect.flatMap(play(story, options), (played) => {
 		const name = story.model.name ?? "story"
 		if (played.problem !== undefined)
 			return Effect.fail(
-				new StoryFailed({ story: name, step: played.problem.step, reason: played.problem.reason, broken: played.broken, played })
+				new StoryDeviated({ story: name, step: played.problem.step, reason: played.problem.reason, broken: played.broken, played })
 			)
 		if (played.broken.length > 0)
 			return Effect.fail(
-				new StoryFailed({
+				new StoryDeviated({
 					story: name,
 					step: undefined,
 					reason: played.broken.map(({ rule, failure }) => describeFailure(rule, failure)).join("; "),

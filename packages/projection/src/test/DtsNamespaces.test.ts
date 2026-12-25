@@ -10,14 +10,14 @@ const bundled = [
 	`type DdlText = string & Brand.Brand<"DdlText">;`,
 	`declare const DdlText: Brand.Constructor<DdlText>;`,
 	`declare const ddl: (strings: TemplateStringsArray) => DdlText;`,
-	`declare class DdlParseError extends DdlParseError_base {}`,
+	`declare class DdlUnparsable extends DdlUnparsable_base {}`,
 	`type Ddl_DdlText = DdlText;`,
 	`declare const Ddl_DdlText: typeof DdlText;`,
 	`declare const Ddl_ddl: typeof ddl;`,
-	`declare const Ddl_DdlParseError: typeof DdlParseError;`,
-	`type Ddl_DdlParseError = DdlParseError;`,
+	`declare const Ddl_DdlUnparsable: typeof DdlUnparsable;`,
+	`type Ddl_DdlUnparsable = DdlUnparsable;`,
 	`declare namespace Ddl {`,
-	`  export { Ddl_DdlText as DdlText, Ddl_ddl as ddl, type Ddl_DdlParseError as DdlParseError };`,
+	`  export { Ddl_DdlText as DdlText, Ddl_ddl as ddl, type Ddl_DdlUnparsable as DdlUnparsable };`,
 	`}`,
 	``,
 ].join("\n")
@@ -26,7 +26,7 @@ describe("nameNamespaceMembers", () => {
 	it("re-exports each aliased member from its own declaration, its value and its type together", () => {
 		const fixed = nameNamespaceMembers(bundled)
 		expect(fixed).toContain(
-			`declare namespace Ddl {\n  export { DdlText as DdlText, ddl as ddl, DdlParseError as DdlParseError };\n}`
+			`declare namespace Ddl {\n  export { DdlText as DdlText, ddl as ddl, DdlUnparsable as DdlUnparsable };\n}`
 		)
 		// Only the namespace changes; the declarations stay.
 		expect(fixed.replace(/declare namespace Ddl \{\n[^\n]*\n\}/, "")).toBe(

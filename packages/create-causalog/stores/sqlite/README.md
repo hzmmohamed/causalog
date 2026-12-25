@@ -61,7 +61,7 @@ file a newer build wrote.
 The gate (`src/gate.ts`) is the Postgres template's: `Deployment.gate` checks that this build's registry reads what
 the manifest kept at `DEPLOYED_MANIFEST` describes (the last deploy's), before the store opens the file. A change
 the gate refuses (a tag removed, a revision raised without an upcast that reads the old one, a backlink made
-required) fails the start with `GateFailed`, naming each finding, and the file is left as it was. Once the store has
+required) fails the start with `DeployRefused`, naming each finding, and the file is left as it was. Once the store has
 opened the file, this build's manifest replaces the kept one. `DEPLOYED_MANIFEST` is required; with no file there,
 the start is a first deploy, with no registry to compare with. On one machine the disk is the deploy: keep the
 manifest beside the database file, and back up both.

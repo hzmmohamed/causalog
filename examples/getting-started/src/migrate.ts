@@ -12,7 +12,7 @@ import { Database, tableName } from "./database.ts"
 import { Library } from "./model.ts"
 
 /** The deploy cannot start: the setting is missing, or the kept manifest is not one this build reads. */
-export class DeployRefused extends Data.TaggedError("DeployRefused")<{ readonly message: string }> {}
+export class DeployUnconfigured extends Data.TaggedError("DeployUnconfigured")<{ readonly message: string }> {}
 
 /** A manifest as its file's text. */
 const ManifestJson = Schema.fromJsonString(Deployment.Manifest)
@@ -27,14 +27,14 @@ const kept = (fs: FileSystem.FileSystem, path: string) =>
 		)
 		const found = yield* version
 		if (found !== 2)
-			return yield* new DeployRefused({
+			return yield* new DeployUnconfigured({
 				message:
 					found === undefined
 						? `${path} is not a deployment manifest. Restore the last deploy's manifest there, or remove the file to deploy as a first deploy, with no registry check.`
 						: `${path} holds a version ${String(found)} manifest, and this build reads version 2, which records the registry's description. Remove the file to deploy as a first deploy, with no registry check; this deploy then writes a version 2 manifest there.`,
 			})
 		return yield* Schema.decodeUnknownEffect(ManifestJson)(text).pipe(
-			Effect.mapError((error) => new DeployRefused({ message: `${path} is not a version 2 deployment manifest: ${error.message}` }))
+			Effect.mapError((error) => new DeployUnconfigured({ message: `${path} is not a version 2 deployment manifest: ${error.message}` }))
 		)
 	})
 
@@ -48,13 +48,13 @@ export const migrate = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem
 	const path = Option.getOrUndefined(yield* Config.option(Config.String("DEPLOYED_MANIFEST")))
 	if (path === undefined)
-		return yield* new DeployRefused({
+		return yield* new DeployUnconfigured({
 			message:
 				"DEPLOYED_MANIFEST is not set: set it to the path where the deploys keep their manifest (deploy/manifest.json, say). With no file there, this is a first deploy.",
 		})
 	const previous = yield* kept(fs, path)
 
-	// Fails with `GateFailed`, naming each finding, before anything is written.
+	// Fails with `DeployRefused`, naming each finding, before anything is written.
 	yield* Deployment.gate(Library, previous === undefined ? {} : { previous })
 	const applied = yield* applyStoreSchema({ tableName })
 

@@ -1,6 +1,6 @@
-import { JsonLogicError } from "./errors.js"
+import { fieldUndeclared, operatorUnsupported, ruleMalformed } from "./errors.js"
 
-import type { JsonLogicOperation, JsonLogicRule, JsonLogicValue } from "./jsonlogic-types.js"
+import type { JsonLogicOperation, JsonLogicValue } from "./jsonlogic-types.js"
 
 /** The comparison operators, each with exactly two operands. */
 export const COMPARISON_OPERATORS = ["==", "===", "!=", "!==", ">", ">=", "<", "<="] as const
@@ -34,7 +34,7 @@ function isLiteral(value: unknown): boolean {
 }
 
 function fail(message: string, rule: unknown): never {
-	throw new JsonLogicError(message, rule as JsonLogicRule)
+	throw ruleMalformed(message, rule)
 }
 
 /** The single operator of an operation object; refuses none or several. */
@@ -58,7 +58,7 @@ function checkVar(value: JsonLogicOperation): void {
 	if (typeof path !== "string" || path.length === 0) {
 		fail("A 'var' path must be a non-empty string.", value)
 	}
-	if (!isSafePath(path)) fail(`Invalid field path "${path}".`, value)
+	if (!isSafePath(path)) throw fieldUndeclared(path, value, `Invalid field path "${path}".`)
 }
 
 function checkRule(rule: unknown): void {
@@ -122,9 +122,10 @@ function checkRule(rule: unknown): void {
 
 	if (operator === "var") fail("A 'var' is an operand, not a rule.", rule)
 
-	fail(
-		`Unsupported JSON Logic operator '${operator}' (supported: ${SUPPORTED_OPERATORS.join(", ")}).`,
-		rule
+	throw operatorUnsupported(
+		operator,
+		rule,
+		`Unsupported JSON Logic operator '${operator}' (supported: ${SUPPORTED_OPERATORS.join(", ")}).`
 	)
 }
 
@@ -132,7 +133,8 @@ function checkRule(rule: unknown): void {
  * Checks an untyped rule against the operator set and the shapes the SQL
  * compilers accept (see `TypedRulesLogic`), without a schema: field paths
  * are checked for safe segments here and against the payload schema when
- * compiled. Returns the rule; throws {@link JsonLogicError} otherwise.
+ * compiled. Returns the rule; throws `JsonLogicOperatorUnsupported`,
+ * `JsonLogicRuleMalformed` or `JsonLogicFieldUndeclared` otherwise.
  */
 export function validateJsonLogic(rule: unknown): JsonLogicValue {
 	checkRule(rule)

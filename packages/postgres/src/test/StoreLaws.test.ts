@@ -87,7 +87,7 @@ const runStoreLaws = <R>(config: LawConfig<R>): void => {
 				positions?: StoreLaws.PositionCoverage
 				evolution?: StoreLaws.EvolutionCoverage
 			},
-			StoreLaws.StoreLawViolation,
+			StoreLaws.StoreLawViolated,
 			R
 		>
 	) => {

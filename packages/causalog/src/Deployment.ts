@@ -16,7 +16,7 @@
  * The deploy gate is here too: {@link check} reports what fails a deploy (a
  * broken rule lock, a domain-lint finding, a registry that cannot read the
  * previous manifest's, a recently seen device it would strand) as tagged
- * findings, and {@link gate} fails with {@link GateFailed} on any. {@link Lock}
+ * findings, and {@link gate} fails with {@link DeployRefused} on any. {@link Lock}
  * is the rule lock they read.
  *
  * A secret never reaches a deployment (the `Secret` guard): `manifest`
@@ -47,13 +47,13 @@ export {
 	describeFinding,
 	evolutionOf,
 	gate,
-	GateFailed,
+	DeployRefused,
 	LockUnreadable,
 	type CheckOptions,
-	type DomainLintFinding,
+	type DomainLintUnaccepted,
 	type Finding,
 	type RegistryIncompatible,
-	type RegistrySkew,
+	type DevicesStranded,
 	type RuleLockBroken,
 	type SeenDeviceRegistry,
 } from "./DeploymentGate.js"

@@ -23,7 +23,7 @@ import {
 	stampColumnsOf,
 	tupleEq,
 } from "./Statement.js"
-import type { EmitError, Rendered } from "./Statement.js"
+import type { ProjectorRowRefused, Rendered } from "./Statement.js"
 import type { Combine } from "@causalog/projection"
 import { SqlText } from "@causalog/projection/internal"
 
@@ -45,7 +45,7 @@ export const renderDeletes = (
 	model: TableModel,
 	intents: Combine.TableIntents,
 	carrier: Carrier
-): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
+): Result.Result<ReadonlyArray<Rendered>, ProjectorRowRefused> => {
 	const deletes = Arr.fromIterable(HashMap.values(intents.deletes))
 	const keys = Arr.map(deletes, (d) => d.key)
 	return keys.length === 0
