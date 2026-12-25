@@ -57,12 +57,12 @@ describe("#495: a chain's failures, by cause", () => {
 				.append(
 					DraftEventChain.create(libraryRegistry).add("member", {
 						tag: "MemberRegistered",
-						payload: { name: "Jose\u0301" },
+						payload: { name: "a\u0000b" },
 						backlinks: {},
 					})
 				)
 				.pipe(Effect.flip, Effect.map(record))
-			expect(notCanonical).toMatchObject({ _tag: "PayloadNotCanonical", reason: "not NFC" })
+			expect(notCanonical).toMatchObject({ _tag: "PayloadNotCanonical", reason: "U+0000" })
 
 			expect(failures.map((failure) => failure._tag)).not.toContain("ChainExecutionError")
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))

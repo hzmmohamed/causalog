@@ -82,10 +82,6 @@ describe("#495: the tags a store raises", () => {
 			const computed = (tampered as { readonly computed?: unknown }).computed
 			expect(typeof computed).toBe("string")
 			expect(computed).not.toBe(requested)
-
-			// StoreLayoutNotMigrated is not asserted here: the memory store keeps nothing past the process and has one
-			// layout, always (`EventStoreMemory.ts`, `layout: { version: 1 }`), so it has no layout check to refuse with.
-			// The Postgres store's tests cover it (the block's C6, factory).
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
