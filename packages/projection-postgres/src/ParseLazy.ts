@@ -23,7 +23,7 @@ export const normaliseExpression = (text: string): Effect.Effect<string> =>
 /** `Parse.parseDeclaration`, loading the parser. */
 export const parseDeclaration = (
 	text: string
-): Effect.Effect<Parse.ParsedStatement, Ddl.DdlParseError> =>
+): Effect.Effect<Parse.ParsedStatement, Ddl.DdlUnparsable> =>
 	Effect.flatMap(load, (p) => p.parseDeclaration(text))
 
 /** `Parse.qualifiedIndex`, loading the parser. */
@@ -31,5 +31,5 @@ export const qualifiedIndex = (
 	text: string,
 	schema: string,
 	options: { readonly concurrently: boolean }
-): Effect.Effect<string, Ddl.DdlParseError> =>
+): Effect.Effect<string, Ddl.DdlUnparsable> =>
 	Effect.flatMap(load, (p) => p.qualifiedIndex(text, schema, options))

@@ -143,7 +143,7 @@ console.log(await Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Ef
 
 	/**
 	 * The SQLite server's deploy gate: a first deploy (no manifest kept) opens the file and keeps the manifest, a second
-	 * passes against it, and a registry the kept manifest is ahead of (a raised revision) is refused with `GateFailed`
+	 * passes against it, and a registry the kept manifest is ahead of (a raised revision) is refused with `DeployRefused`
 	 * before the store opens the file, which is never created. With no `DEPLOYED_MANIFEST`, nothing opens either. The
 	 * manifest is kept in a folder that does not exist yet (`deploy/`, as the README's command has it), and only once
 	 * the store has opened the file: a file the store cannot open keeps no manifest.
@@ -182,7 +182,7 @@ else {
 		writeFileSync(manifest, ahead);
 		const refused = open("gate-ahead.db");
 		if (refused.status === 0) throw new Error("a registry the kept manifest is ahead of was deployed");
-		if (!refused.stderr.includes("GateFailed") || !refused.stderr.includes("BookAdded")) throw new Error(`the raised revision was not refused by the gate:\n${refused.stderr}`);
+		if (!refused.stderr.includes("DeployRefused") || !refused.stderr.includes("BookAdded")) throw new Error(`the raised revision was not refused by the gate:\n${refused.stderr}`);
 		if (existsSync(join(dir, "gate-ahead.db"))) throw new Error("the gate refused the deploy after the store opened the file: the schema was applied");
 		if (readFileSync(manifest, "utf8") !== ahead) throw new Error("a refused deploy replaced the kept manifest");
 

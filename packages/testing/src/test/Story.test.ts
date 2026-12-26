@@ -170,7 +170,7 @@ describe("Story", () => {
 			expect(back.backlinks).toEqual({ loan: returned.refs.get("loan") })
 
 			const twice = yield* Effect.flip(given.when(loanBook, input).then({ a: "BookLoaned", b: "BookLoaned" }).run())
-			expect(twice).toBeInstanceOf(Story.StoryFailed)
+			expect(twice).toBeInstanceOf(Story.StoryDeviated)
 			expect(twice.step).toBe(0)
 			expect(twice.reason).toMatch(/it appended BookLoaned$/)
 		})
@@ -195,7 +195,7 @@ describe("Story", () => {
 			expect(loan.backlinks).toEqual({ book: played.refs.get("book"), member: ali })
 
 			const bob = yield* Effect.flip(withAli.when(loanBook, { book: Story.ref("book"), member: Story.ref("bob") }).then({ loan: "BookLoaned" }).run())
-			expect(bob).toBeInstanceOf(Story.StoryFailed)
+			expect(bob).toBeInstanceOf(Story.StoryDeviated)
 			expect(bob.reason).toBe('no event named "bob"')
 		})
 	)
@@ -210,7 +210,7 @@ describe("Story", () => {
 			expect(second._tag === "Refused" ? second.violations.map((v) => v.errorTypeName) : []).toEqual(["BookAlreadyLoaned"])
 
 			const notOnLoan = yield* Effect.flip(given.when(loanBook, input).refused("BookAlreadyLoaned").run())
-			expect(notOnLoan).toBeInstanceOf(Story.StoryFailed)
+			expect(notOnLoan).toBeInstanceOf(Story.StoryDeviated)
 			expect(notOnLoan.step).toBe(0)
 			expect(notOnLoan.reason).toMatch(/but it appended BookLoaned$/)
 		})

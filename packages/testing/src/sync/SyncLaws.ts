@@ -33,7 +33,7 @@ import { TestClock } from "effect/testing"
 import { Hub, SyncInbox, SyncQueue } from "../internal/coreSource.js"
 import type { SealedEventRegistry } from "causalog/store"
 import * as History from "../laws/History.js"
-import { StoreLawViolation } from "../laws/StoreLaws.js"
+import { StoreLawViolated } from "../laws/StoreLaws.js"
 
 const { tag: tagFilter } = Filter
 
@@ -184,7 +184,7 @@ const describeFailure = (error: unknown): string =>
  *    pull; then a pull, and every event of both plans decodes with nothing
  *    reported.
  *
- * Fails with a {@link StoreLawViolation} (law `"evolution"`) naming the step;
+ * Fails with a {@link StoreLawViolated} (law `"evolution"`) naming the step;
  * returns what it covered.
  */
 export const evolutionAcrossReplicas = <R>(
@@ -192,8 +192,8 @@ export const evolutionAcrossReplicas = <R>(
 	after: SealedEventRegistry,
 	sides: Sides<R>,
 	plans: ReplicaPlans
-): Effect.Effect<ReplicaEvolutionCoverage, StoreLawViolation, R> => {
-	const violation = (message: string) => new StoreLawViolation({ law: "evolution", message })
+): Effect.Effect<ReplicaEvolutionCoverage, StoreLawViolated, R> => {
+	const violation = (message: string) => new StoreLawViolated({ law: "evolution", message })
 	const pushedChains = History.realise(before, plans.device)
 	const pulledChains = History.realise(after, plans.hub)
 	/** Every event of both plans as its writer stored it, by id: filled after each side's append. */
@@ -438,7 +438,7 @@ const START = DateTime.makeUnsafe("2026-06-01T00:00:00.000Z")
  *    released notes joined the log in.
  *
  * The law runs on its own test clock and registry ({@link skewedClocksRegistry}).
- * Fails with a {@link StoreLawViolation} (law `"skewedClocks"`) naming the
+ * Fails with a {@link StoreLawViolated} (law `"skewedClocks"`) naming the
  * step; returns what it covered.
  */
 export const skewedClocks = <R>(
@@ -448,9 +448,9 @@ export const skewedClocks = <R>(
 		/** The hub's `clockAhead` option (default the law's window, 5 minutes): to show the law catches a hub without it. */
 		readonly clockAhead?: SyncServer.ClockAheadOption
 	} = {}
-): Effect.Effect<SkewedClocksCoverage, StoreLawViolation, R> => {
+): Effect.Effect<SkewedClocksCoverage, StoreLawViolated, R> => {
 	const registry = skewedClocksRegistry
-	const violation = (message: string) => new StoreLawViolation({ law: "skewedClocks", message })
+	const violation = (message: string) => new StoreLawViolated({ law: "skewedClocks", message })
 	const notes = [
 		makeLineageEventFilter(registry, "NoteOpened", { lineage: {} }),
 		makeLineageEventFilter(registry, "NoteContinued", { lineage: {} }),

@@ -1,6 +1,6 @@
 /**
  * The parts of `Parse.ts` that do not need the parser: libpg_query's JSON AST
- * walked structurally (`AstNode`); the parse error is `Ddl.DdlParseError`. A
+ * walked structurally (`AstNode`); the parse error is `Ddl.DdlUnparsable`. A
  * module that only walks an AST imports this, so `pgsql-parser` (the
  * WASM grammar) is loaded only when a DDL string is parsed (`ParseLazy.ts`),
  * never for a declaration made with effect-qb.

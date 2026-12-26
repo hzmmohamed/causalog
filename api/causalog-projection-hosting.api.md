@@ -19,5 +19,5 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 
 | Name | Extends | Source | Entry points |
 |---|---|---|---|
-| `ReadFreshnessConfigError` | `Data.TaggedError` | `src/ReadFreshness.ts` | `.` |
 | `UnitIncomplete` | `Data.TaggedError` | `src/Drain.ts` | `.` |
+| `UnitNotInteractive` | `Data.TaggedError` | `src/ReadFreshness.ts` | `.` |

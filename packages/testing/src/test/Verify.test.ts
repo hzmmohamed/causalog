@@ -63,7 +63,7 @@ describe("Verify.model", () => {
 		Effect.gen(function* () {
 			const NoLoanEver = Rule.always("NoLoanEver", { over: OpenLoans, forEach: "BookAdded", holds: (open) => open === 0 })
 			const error = yield* Effect.flip(Verify.model(library([NoLoanEver], [OpenLoans]), { ...options, replicas: { ...options.replicas, schedules: 0 } }))
-			expect(error._tag).toBe("VerifyFailed")
+			expect(error._tag).toBe("ModelUnverified")
 			expect(error.report.summary.passed).toBe(false)
 			const failing = error.report.summary.lines.filter((l) => l.fails)
 			expect(failing.map((l) => [l.section, l.subject])).toContainEqual(["Checked", "NoLoanEver"])
@@ -167,7 +167,7 @@ const weakened = Model.make("Library", {
 const lastLine = (text: string): string | undefined => text.trimEnd().split("\n").at(-1)
 
 /** OneOpenLoanPerBook's counterexamples in a failed run: their sections, their commands and their stories. */
-const brokenEvents = (failed: Verify.VerifyFailed) =>
+const brokenEvents = (failed: Verify.ModelUnverified) =>
 	failed.report.counterexamples
 		.filter((example) => example.rule === "OneOpenLoanPerBook")
 		.map((example) => ({
@@ -186,7 +186,7 @@ const numbersOf = (value: unknown, path = ""): ReadonlyArray<readonly [string, n
 					.flatMap(([key, inner]) => numbersOf(inner, path === "" ? key : `${path}.${key}`))
 			: []
 
-/** The law names a store-law violation carries (`StoreLaws.StoreLawViolation`). */
+/** The law names a store-law violation carries (`StoreLaws.StoreLawViolated`). */
 const STORE_LAW_VIOLATED =
 	/store law (idempotence|order|missingParent|filterAlgebra|filterAgreement|conformance|convergence|positions) violated/
 
@@ -220,10 +220,10 @@ interface Ran {
  * A check's run, typed. Until #372 builds the API, the call is `any`, and an `any` yielded in `Effect.gen` would type
  * the result and the test's requirements as `unknown`.
  */
-const run = (effect: Effect.Effect<Ran, Verify.VerifyFailed>): Effect.Effect<Ran, Verify.VerifyFailed> => effect
+const run = (effect: Effect.Effect<Ran, Verify.ModelUnverified>): Effect.Effect<Ran, Verify.ModelUnverified> => effect
 
-/** A check's run that must fail: its VerifyFailed. */
-const failed = (effect: Effect.Effect<unknown, Verify.VerifyFailed>): Effect.Effect<Verify.VerifyFailed, unknown> => Effect.flip(effect)
+/** A check's run that must fail: its ModelUnverified. */
+const failed = (effect: Effect.Effect<unknown, Verify.ModelUnverified>): Effect.Effect<Verify.ModelUnverified, unknown> => Effect.flip(effect)
 
 const warningsOf = (model: Model.Model) => model.warnings.map((warning) => [warning.query, warning._tag])
 
@@ -316,7 +316,7 @@ describe("Verify (#372)", () => {
 			Effect.gen(function* () {
 				const small = Verify.budget.small
 				const first = yield* failed(Verify.model(weakened, { ...setups, budget: small, seed: 3 }))
-				expect(first._tag).toBe("VerifyFailed")
+				expect(first._tag).toBe("ModelUnverified")
 				expect(first.report.counterexamples.map((example) => example.rule)).toContain("OneOpenLoanPerBook")
 				expect(lastLine(first.report.text)).toBe("replay: seed 3, budget small")
 
@@ -325,7 +325,7 @@ describe("Verify (#372)", () => {
 				expect(brokenEvents(again)).toEqual(brokenEvents(first))
 
 				const eleven = yield* failed(Verify.model(weakened, { ...setups, budget: Verify.budget.default, seed: 11 }))
-				expect(eleven._tag).toBe("VerifyFailed")
+				expect(eleven._tag).toBe("ModelUnverified")
 				expect(lastLine(eleven.report.text)).toBe("replay: seed 11, budget default")
 
 				// No other option accepts a seed: one planted in each group is refused, or changes nothing.
@@ -343,7 +343,7 @@ describe("Verify (#372)", () => {
 				const seeded = yield* Effect.exit(Verify.model(weakened, planted))
 				expect(Exit.isFailure(seeded)).toBe(true)
 				const refusal = Exit.isFailure(seeded) ? Cause.squash(seeded.cause) : undefined
-				if (refusal instanceof Verify.VerifyFailed) expect(refusal.report.text).toBe(first.report.text)
+				if (refusal instanceof Verify.ModelUnverified) expect(refusal.report.text).toBe(first.report.text)
 			}),
 		120_000
 	)
@@ -451,7 +451,7 @@ const piling = Model.make("Library", {
 })
 
 /** A check's report, whether it passed or failed. */
-const reportOf = <A extends Verify.CheckReport>(effect: Effect.Effect<A, Verify.VerifyFailed<A>>) =>
+const reportOf = <A extends Verify.CheckReport>(effect: Effect.Effect<A, Verify.ModelUnverified<A>>) =>
 	Effect.map(Effect.result(effect), (result) => (Result.isSuccess(result) ? result.success : result.failure.report))
 
 const small = (seed: number) => ({ ...setups, budget: Verify.budget.small, seed })
@@ -523,14 +523,13 @@ const namesOf = (entry: Readonly<Record<string, unknown>>): ReadonlyArray<string
 	)
 
 describe("the verdicts, named by the rule (#523)", () => {
-	it.effect.fails("#523: a model that fails verification is ModelUnverified, and a story that deviates StoryDeviated", () =>
+	it.effect("#523: a model that fails verification is ModelUnverified, and a story that deviates StoryDeviated", () =>
 		Effect.gen(function* () {
 			// The file's failing model: a rule every loan breaks.
 			const NoLoanEver = Rule.always("NoLoanEver", { over: OpenLoans, forEach: "BookAdded", holds: (open) => open === 0 })
 			const Broken = library([NoLoanEver], [OpenLoans])
 			const unverified = yield* Effect.flip(Verify.model(Broken, { ...options, replicas: { ...options.replicas, schedules: 0 } }))
 			expect(unverified._tag).toBe("ModelUnverified")
-			// @ts-expect-error #523: not built yet
 			expect(unverified).toBeInstanceOf(Verify.ModelUnverified)
 			expect(unverified.report.summary.lines.filter((l) => l.fails).map((l) => [l.section, l.subject])).toContainEqual(["Checked", "NoLoanEver"])
 
@@ -548,7 +547,6 @@ describe("the verdicts, named by the rule (#523)", () => {
 					.when(loanBook, input).then({ loan: "BookLoaned" }).when(loanBook, input).refused().run()
 			)
 			expect(deviated._tag).toBe("StoryDeviated")
-			// @ts-expect-error #523: not built yet
 			expect(deviated).toBeInstanceOf(Story.StoryDeviated)
 			expect(deviated.step).toBe(1)
 			expect(deviated.message).toContain("step 2: ")

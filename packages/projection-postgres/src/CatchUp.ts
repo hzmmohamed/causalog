@@ -79,17 +79,17 @@ export type SettleOutcome = Data.TaggedEnum<{
 export const SettleOutcome = Data.taggedEnum<SettleOutcome>()
 
 /** The step failed and rolled back (a handler, a SQL error, a read). */
-export class StepFailed extends Data.TaggedError("StepFailed")<{
+export class ProjectorStepRolledBack extends Data.TaggedError("ProjectorStepRolledBack")<{
 	readonly projectorId: string
 	readonly cause: unknown
 }> {}
 
 /**
- * The handlers failed on a run of events (a `StepFailed`'s cause when the
+ * The handlers failed on a run of events (a `ProjectorStepRolledBack`'s cause when the
  * step got that far): where the row was and which events it was applying,
  * for the drain's log line. One event when the run was cut to one.
  */
-export class ApplyFailed extends Data.TaggedError("ApplyFailed")<{
+export class ProjectorHandlerThrew extends Data.TaggedError("ProjectorHandlerThrew")<{
 	/** The row's checkpoint: the run is the events after it. */
 	readonly checkpoint: number
 	readonly firstSequence: number
@@ -140,7 +140,7 @@ export interface CatchUpUnit<Id extends string = string> {
 	/** One bounded step, in a transaction of the provided `SqlClient` (the unit's target). */
 	readonly step: (
 		bound: StepBound
-	) => Effect.Effect<StepOutcome, StepFailed, SqlClient.SqlClient | EventStoreReader | Sequenced>
+	) => Effect.Effect<StepOutcome, ProjectorStepRolledBack, SqlClient.SqlClient | EventStoreReader | Sequenced>
 	/**
 	 * The DDL owner's entry (design §5.1): the projector's setup, gated as the
 	 * runner's (a no-op when unchanged). Never run inline or by the drain.
@@ -153,7 +153,7 @@ export interface CatchUpUnit<Id extends string = string> {
 	 */
 	readonly settle?: (bound: {
 		readonly owner?: boolean
-	}) => Effect.Effect<SettleOutcome, StepFailed, SqlClient.SqlClient | EventStoreReader | Sequenced>
+	}) => Effect.Effect<SettleOutcome, ProjectorStepRolledBack, SqlClient.SqlClient | EventStoreReader | Sequenced>
 }
 
 /**
@@ -436,7 +436,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 				? yield* spec.apply(events).pipe(
 						Effect.mapError(
 							(cause) =>
-								new ApplyFailed({
+								new ProjectorHandlerThrew({
 									checkpoint: state.checkpoint,
 									firstSequence: sequenceOf(Arr.headNonEmpty(events)),
 									lastSequence: sequenceOf(Arr.lastNonEmpty(events)),
@@ -494,7 +494,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 			// A deadlock or serialization failure rolled the whole step back: it
 			// is rerun from its read (idempotent handlers, a forward-only row).
 			retryConflicts({ label: "projector step" }),
-			Effect.mapError((cause) => new StepFailed({ projectorId: id, cause })),
+			Effect.mapError((cause) => new ProjectorStepRolledBack({ projectorId: id, cause })),
 			Effect.timed,
 			Effect.tap(([duration, outcome]) =>
 				Effect.all(
@@ -549,7 +549,7 @@ export const makeUnit = <const Id extends string>(spec: UnitSpec<Id>): CatchUpUn
 					sql.withTransaction(settleIn(bound, body))
 				).pipe(
 					retryConflicts({ label: "projector settle" }),
-					Effect.mapError((cause) => new StepFailed({ projectorId: id, cause })),
+					Effect.mapError((cause) => new ProjectorStepRolledBack({ projectorId: id, cause })),
 					Effect.tap((outcome) =>
 						Metric.update(
 							Metric.withAttributes(metrics.settles, { projector: id, outcome: outcome._tag }),

@@ -44,7 +44,7 @@ import { EventStore, EventStoreReader } from "../../../causalog/src/EventStore.j
 import { Postgres } from "../../../postgres/src/index.js"
 import * as Lease from "../Lease.js"
 import { readCheckpoint } from "../Checkpoint.js"
-import { ProjectorLeaseLostError } from "../../../projection/src/LeaseLost.js"
+import { ProjectorLeaseLost } from "../../../projection/src/LeaseLost.js"
 import * as BatchPermits from "../../../projection/src/BatchPermits.js"
 import { ddl } from "../../../projection/src/Ddl.js"
 import * as Declaration from "../Declaration.js"
@@ -766,8 +766,8 @@ describePg("a lease on its own session", () => {
 				// A's lock session dies: its heartbeat notices, A's body is interrupted and A fails as lost.
 				yield* sql`SELECT pg_terminate_backend(${holderA!.pid})`
 				const lost = yield* Fiber.join(a).pipe(Effect.timeout("5 seconds"))
-				expect(lost).toBeInstanceOf(ProjectorLeaseLostError)
-				expect((lost as ProjectorLeaseLostError).leaseKey).toBe(key)
+				expect(lost).toBeInstanceOf(ProjectorLeaseLost)
+				expect((lost as ProjectorLeaseLost).leaseKey).toBe(key)
 				expect(yield* Ref.get(aInterrupted)).toBe(true)
 
 				// B, standing by, takes it over.

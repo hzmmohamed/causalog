@@ -5,13 +5,13 @@
  *
  * - **`RuleLockBroken`**, with `lock`: a locked rule deleted, weakened or
  *   downgraded (`Deployment.Lock.compare` of the lock file against the model);
- * - **`DomainLintFinding`**, with `domains`: a cross-domain link, cycle or
+ * - **`DomainLintUnaccepted`**, with `domains`: a cross-domain link, cycle or
  *   rule finding the baseline file does not accept (`DomainLint.checkDomainMap`);
  * - **`RegistryIncompatible`**, with `previous`: the registry cannot read what
  *   the previous deploy's registry wrote (`Registry.evolution` against the
  *   manifest's `registry.description`): a tag removed, a revision lowered, a
  *   backlink key or target removed;
- * - **`RegistrySkew`**, with `devices`: a device the hub recorded within the
+ * - **`DevicesStranded`**, with `devices`: a device the hub recorded within the
  *   window (30 days by default) on a published build writes a tag, or a
  *   revision of one, this registry cannot read
  *   (`docs/architecture/evolution.md` §2 rule 1). A recorded fingerprint no
@@ -23,7 +23,7 @@
  * cannot pass on what it could not read.
  *
  *     const findings = yield* Deployment.check(Company, { lock: "./Company.lock.json", previous })
- *     yield* Deployment.gate(Company, { lock: "./Company.lock.json", previous }) // fails with GateFailed
+ *     yield* Deployment.gate(Company, { lock: "./Company.lock.json", previous }) // fails with DeployRefused
  *
  * @module
  */
@@ -59,8 +59,8 @@ export interface RegistryIncompatible {
 }
 
 /** A domain-lint finding the baseline does not accept. */
-export interface DomainLintFinding {
-	readonly _tag: "DomainLintFinding"
+export interface DomainLintUnaccepted {
+	readonly _tag: "DomainLintUnaccepted"
 	readonly finding: DomainFinding
 }
 
@@ -69,8 +69,8 @@ export interface DomainLintFinding {
  * `revision`, and this registry reads `tag` only up to `reads` (`null`: it has
  * no such tag).
  */
-export interface RegistrySkew {
-	readonly _tag: "RegistrySkew"
+export interface DevicesStranded {
+	readonly _tag: "DevicesStranded"
 	readonly fingerprint: string
 	readonly tag: string
 	readonly revision: number
@@ -78,7 +78,7 @@ export interface RegistrySkew {
 }
 
 /** What fails the gate. */
-export type Finding = RuleLockBroken | RegistryIncompatible | DomainLintFinding | RegistrySkew
+export type Finding = RuleLockBroken | RegistryIncompatible | DomainLintUnaccepted | DevicesStranded
 
 /** One line of prose for a finding. */
 export const describeFinding = (finding: Finding): string => {
@@ -87,9 +87,9 @@ export const describeFinding = (finding: Finding): string => {
 			return `rule lock: ${finding.rule}: ${finding.detail}`
 		case "RegistryIncompatible":
 			return `registry evolution: ${finding.incompatibility.message}`
-		case "DomainLintFinding":
+		case "DomainLintUnaccepted":
 			return `domain lint: ${finding.finding.message}`
-		case "RegistrySkew":
+		case "DevicesStranded":
 			return finding.reads === null
 				? `registry skew: a recently seen device on ${finding.fingerprint} writes ${finding.tag}, which this registry does not have`
 				: `registry skew: a recently seen device on ${finding.fingerprint} writes ${finding.tag} at revision ${finding.revision}; this registry reads up to ${finding.reads}`
@@ -121,7 +121,7 @@ export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
 }
 
 /** The gate refused a deploy of `model`: every finding, as {@link check} reported it. */
-export class GateFailed extends Data.TaggedError("GateFailed")<{
+export class DeployRefused extends Data.TaggedError("DeployRefused")<{
 	readonly model: string
 	readonly findings: ReadonlyArray<Finding>
 }> {
@@ -199,7 +199,7 @@ const lintFindings = (model: Model, domains: NonNullable<CheckOptions["domains"]
 		readText(domains.baseline, (reason) => new BaselineUnreadable({ path: domains.baseline, reason })),
 		(text) =>
 			checkDomainMap(domainMap(model.registry, domains.map), text, domains.rules).map(
-				(finding): DomainLintFinding => ({ _tag: "DomainLintFinding", finding })
+				(finding): DomainLintUnaccepted => ({ _tag: "DomainLintUnaccepted", finding })
 			)
 	)
 
@@ -208,14 +208,14 @@ const skewOf = (
 	description: RegistryDescription,
 	recorded: ReadonlyArray<SeenDeviceRegistry>,
 	published: ReadonlyArray<string>
-): ReadonlyArray<RegistrySkew> => {
+): ReadonlyArray<DevicesStranded> => {
 	const listed = new Set(published)
 	const byFingerprint = new Map(recorded.filter((r) => listed.has(r.fingerprint)).map((r) => [r.fingerprint, r]))
 	return [...byFingerprint.values()].flatMap((device) =>
-		Object.entries(device.revisions).flatMap(([tag, revision]): ReadonlyArray<RegistrySkew> => {
+		Object.entries(device.revisions).flatMap(([tag, revision]): ReadonlyArray<DevicesStranded> => {
 			const held = description[tag]
 			return held === undefined || held.revision < revision
-				? [{ _tag: "RegistrySkew", fingerprint: device.fingerprint, tag, revision, reads: held?.revision ?? null }]
+				? [{ _tag: "DevicesStranded", fingerprint: device.fingerprint, tag, revision, reads: held?.revision ?? null }]
 				: []
 		})
 	)
@@ -254,13 +254,13 @@ export const check = <E = never, R = never>(
 	})
 
 /**
- * {@link check}, failing with {@link GateFailed} when it finds anything: run
+ * {@link check}, failing with {@link DeployRefused} when it finds anything: run
  * it before the schema is applied.
  */
 export const gate = <E = never, R = never>(
 	model: Model,
 	options: CheckOptions<E, R> = {}
-): Effect.Effect<void, GateFailed | LockUnreadable | BaselineUnreadable | E, FileSystem.FileSystem | R> =>
+): Effect.Effect<void, DeployRefused | LockUnreadable | BaselineUnreadable | E, FileSystem.FileSystem | R> =>
 	Effect.flatMap(check(model, options), (findings) =>
-		findings.length === 0 ? Effect.void : Effect.fail(new GateFailed({ model: model.name, findings }))
+		findings.length === 0 ? Effect.void : Effect.fail(new DeployRefused({ model: model.name, findings }))
 	)

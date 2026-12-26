@@ -276,7 +276,7 @@ const alongChain =
 /**
  * Whether an error is a lost race between transactions (a deadlock or a
  * serialization failure: {@link CONFLICT_SQLSTATES}), anywhere along its
- * `cause` chain (a `StepFailed` > `ApplyFailed` > `SqlError` > `DeadlockError`
+ * `cause` chain (a `ProjectorStepRolledBack` > `ProjectorHandlerThrew` > `SqlError` > `DeadlockError`
  * > the driver's error) or inside an `AggregateError`. Narrower than {@link isTransientError}: a lost
  * connection or a lock timeout is not a conflict.
  */

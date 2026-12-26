@@ -18,7 +18,7 @@ const accepts = (text: DdlText, kind: string, name: string) =>
 const refuses = (text: DdlText, kind: "NOT_A_CREATE" | "SYNTAX", reason: RegExp) =>
 	Effect.gen(function* () {
 		const error = yield* Effect.flip(parseDeclaration(text))
-		expect(error._tag).toBe("DdlParseError")
+		expect(error._tag).toBe("DdlUnparsable")
 		expect(error.kind).toBe(kind)
 		expect(error.reason).toMatch(reason)
 	})

@@ -35,7 +35,7 @@
  *   stable rule's query reads *can break* the rule; if it pins no filter
  *   over the rule's source tags, two stale runs of it are not ordered by the
  *   store and the rule is unprotected ({@link Unpinned}). {@link check} fails
- *   with {@link UnpinnedFilter} before exploring ({@link CheckOptions.lint}).
+ *   with {@link FilterUnpinned} before exploring ({@link CheckOptions.lint}).
  *
  * Both are tag-level and therefore conservative: a command emitting a source
  * tag may not reach the rule's instances (another book's loans), and a pin
@@ -86,7 +86,7 @@ export interface CheckOptions extends Explore.ExploreOptions {
 	readonly skip?: boolean
 	/**
 	 * What {@link check} does when the unpinned-filter lint fires: `"fail"`
-	 * (default) fails with {@link UnpinnedFilter} before any history is
+	 * (default) fails with {@link FilterUnpinned} before any history is
 	 * generated; `"warn"` reports the findings and checks the rules anyway.
 	 * {@link evaluate} always reports them.
 	 */
@@ -119,7 +119,7 @@ export interface Unpinned {
 }
 
 /** The lint fired (see {@link CheckOptions.lint}); no history was generated. */
-export class UnpinnedFilter extends Data.TaggedError("UnpinnedFilter")<{
+export class FilterUnpinned extends Data.TaggedError("FilterUnpinned")<{
 	readonly findings: ReadonlyArray<Unpinned>
 }> {
 	override get message(): string {
@@ -543,7 +543,7 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
 	})
 
 /**
- * {@link evaluate}, failing with {@link UnpinnedFilter} before any history is
+ * {@link evaluate}, failing with {@link FilterUnpinned} before any history is
  * generated when the lint fires on a probed command (unless `lint: "warn"`),
  * and with {@link RuleBroken} (the first rule, in the model's order, that is
  * broken or not reached) when any rule fails.
@@ -551,11 +551,11 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
 export const check = (
 	model: RuleModel,
 	options: CheckOptions = {}
-): Effect.Effect<RulesReport, RuleBroken | UnpinnedFilter> =>
+): Effect.Effect<RulesReport, RuleBroken | FilterUnpinned> =>
 	Effect.gen(function* () {
 		const footprints = yield* footprintsOf(model, options)
 		const fatal = lintOf(model, footprints).filter((finding) => finding.probed)
-		if ((options.lint ?? "fail") === "fail" && fatal.length > 0) return yield* new UnpinnedFilter({ findings: fatal })
+		if ((options.lint ?? "fail") === "fail" && fatal.length > 0) return yield* new FilterUnpinned({ findings: fatal })
 		const report = yield* evaluateWith(model, options, footprints)
 		const failed = report.results.find((result) => !passed(result.verdict))
 		return failed === undefined

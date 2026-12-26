@@ -48,11 +48,11 @@ Source: `src/store.ts` · 24 exports
 | `ConformanceStore` | interface | `src/conformance/store.ts` |
 | `ConformanceViewsFactory` | type | `src/conformance/store.ts` |
 | `DifferentialLayer` | type | `src/differential.ts` |
-| `DifferentialMismatch` | class | `src/differential.ts` |
 | `DifferentialOptions` | interface | `src/differential.ts` |
 | `KnownGap` | type | `src/conformance/capabilities.ts` |
 | `LibraryRegistry` | type | `src/library/registry.ts` |
 | `MARY` | const | `src/libraryRegistry.ts` |
+| `StoreDifferedFromMemory` | class | `src/differential.ts` |
 | `TodoId` | type | `src/conformance/capabilities.ts` |
 | `compare` | const | `src/differential.ts` |
 | `describeUnionPathAgreementContract` | const | `src/conformance/unionPathAgreementContract.ts` |
@@ -79,12 +79,12 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 
 | Name | Extends | Source | Entry points |
 |---|---|---|---|
-| `DifferentialMismatch` | `Data.TaggedError` | `src/differential.ts` | `./store` |
 | `Diverged` | `Data.TaggedError` | `src/laws/Replicas.ts` | `./internal` |
-| `MergeContradiction` | `Data.TaggedError` | `src/laws/Replicas.ts` | `./internal` |
-| `OrderDependence` | `Data.TaggedError` | `src/laws/OrderIndependence.ts` | `./internal` |
+| `FilterUnpinned` | `Data.TaggedError` | `src/laws/Rules.ts` | `./internal` |
+| `FoldOrderDependent` | `Data.TaggedError` | `src/laws/OrderIndependence.ts` | `./internal` |
+| `ModelUnverified` | `Data.TaggedError` | `src/Verify.ts` | `.` |
 | `RuleBroken` | `Data.TaggedError` | `src/laws/Rules.ts` | `./internal` |
-| `StoreLawViolation` | `Data.TaggedError` | `src/laws/StoreLaws.ts` | `./internal` |
-| `StoryFailed` | `Data.TaggedError` | `src/Story.ts` | `.` |
-| `UnpinnedFilter` | `Data.TaggedError` | `src/laws/Rules.ts` | `./internal` |
-| `VerifyFailed` | `Data.TaggedError` | `src/Verify.ts` | `.` |
+| `StoreDifferedFromMemory` | `Data.TaggedError` | `src/differential.ts` | `./store` |
+| `StoreLawViolated` | `Data.TaggedError` | `src/laws/StoreLaws.ts` | `./internal` |
+| `StoryDeviated` | `Data.TaggedError` | `src/Story.ts` | `.` |
+| `UnderMergeContradicted` | `Data.TaggedError` | `src/laws/Replicas.ts` | `./internal` |

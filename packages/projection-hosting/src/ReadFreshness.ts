@@ -104,7 +104,7 @@ export type Targets<T extends string, E, R> = {
 }
 
 /** A unit given to the layer is not INTERACTIVE: the drain owns it. */
-export class ReadFreshnessConfigError extends Data.TaggedError("ReadFreshnessConfigError")<{
+export class UnitNotInteractive extends Data.TaggedError("UnitNotInteractive")<{
 	readonly detail: string
 }> {}
 
@@ -148,7 +148,7 @@ export const layer = <
 	readonly placement: Placement<Units, T>
 	readonly targets: Targets<T, E, R>
 	readonly concurrency?: number
-}): Layer.Layer<never, E | ReadFreshnessConfigError, R | EventStoreReader | Sequenced> =>
+}): Layer.Layer<never, E | UnitNotInteractive, R | EventStoreReader | Sequenced> =>
 	Layer.effect(
 		ReadFreshness,
 		Effect.gen(function* () {
@@ -158,7 +158,7 @@ export const layer = <
 				Option.exists(u.freshness, (f) => f.tier !== "INTERACTIVE")
 			)
 			if (Arr.isReadonlyArrayNonEmpty(refused)) {
-				return yield* new ReadFreshnessConfigError({
+				return yield* new UnitNotInteractive({
 					detail: `not INTERACTIVE, so not stepped at read time: ${Arr.map(refused, (u) => u.id).join(", ")}`,
 				})
 			}
@@ -205,7 +205,7 @@ const make = (
 		const loop = (
 			steps: number,
 			applied: number
-		): Effect.Effect<UnitFreshness, CatchUp.StepFailed> =>
+		): Effect.Effect<UnitFreshness, CatchUp.ProjectorStepRolledBack> =>
 			Effect.gen(function* () {
 				const remaining = deadlineAt - (yield* Clock.currentTimeMillis)
 				if (remaining <= 0) return UnitFreshness.OutOfTime()
@@ -247,7 +247,7 @@ const make = (
 				})
 			})
 		return loop(0, 0).pipe(
-			Effect.catchTag("StepFailed", (failed) =>
+			Effect.catchTag("ProjectorStepRolledBack", (failed) =>
 				Effect.as(
 					Effect.logWarning(
 						`Read freshness: step of ${failed.projectorId} failed; the read waits for it`,

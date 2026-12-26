@@ -17,7 +17,7 @@ import { checkpointTableDdl } from "./Checkpoint.js"
 import { transactionLock } from "./ProjectionLocks.js"
 import type { ProjectorDeclaration } from "./Declaration.js"
 import * as Diff from "./Diff.js"
-import type { DdlPlan, DeclarationDriftError, Step } from "./Diff.js"
+import type { DdlPlan, DeclarationDrifted, Step } from "./Diff.js"
 import { appliedLogName } from "./statements/Delta.js"
 import type * as SmartTags from "./postgraphile/SmartTags.js"
 import * as Tombstone from "./Tombstone.js"
@@ -473,7 +473,7 @@ export const planFor = (
 	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
+	DeclarationDrifted | Ddl.DdlUnparsable | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
@@ -502,7 +502,7 @@ export const dryRun = (
 	spec: Pick<SetupSpec, "schema" | "projectorId" | "declaration" | "smartTags">
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
+	DeclarationDrifted | Ddl.DdlUnparsable | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -561,7 +561,7 @@ export const runSetup = (
 	spec: SetupSpec
 ): Effect.Effect<
 	SetupOutcome,
-	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
+	DeclarationDrifted | Ddl.DdlUnparsable | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {
@@ -812,7 +812,7 @@ export const install = (
 	smartTags?: SmartTags.Layer
 ): Effect.Effect<
 	DdlPlan,
-	DeclarationDriftError | Ddl.DdlParseError | SqlError.SqlError,
+	DeclarationDrifted | Ddl.DdlUnparsable | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.gen(function* () {

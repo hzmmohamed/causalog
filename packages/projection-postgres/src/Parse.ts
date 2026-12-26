@@ -17,8 +17,8 @@ import { deparseSync, loadModule, parseSync } from "pgsql-parser"
 import { Ddl } from "@causalog/projection"
 import { Ast } from "@causalog/projection/internal"
 
-export const DdlParseError: typeof Ddl.DdlParseError = Ddl.DdlParseError
-export type DdlParseError = Ddl.DdlParseError
+export const DdlUnparsable: typeof Ddl.DdlUnparsable = Ddl.DdlUnparsable
+export type DdlUnparsable = Ddl.DdlUnparsable
 export const field = Ast.field
 export const isNode = Ast.isNode
 export const list = Ast.list
@@ -46,7 +46,7 @@ export interface ParsedStatement {
 const initialised = Effect.runSync(Effect.cached(Effect.promise(() => loadModule())))
 
 const notACreate = (text: string, reason: string) =>
-	Effect.fail(new Ddl.DdlParseError({ kind: "NOT_A_CREATE", reason, text }))
+	Effect.fail(new Ddl.DdlUnparsable({ kind: "NOT_A_CREATE", reason, text }))
 
 const refuse = (conditions: ReadonlyArray<readonly [boolean, string]>): Option.Option<string> =>
 	pipe(
@@ -132,7 +132,7 @@ const classify = (
 	text: string,
 	kind: string,
 	body: Ast.AstNode
-): Effect.Effect<ParsedStatement, Ddl.DdlParseError> =>
+): Effect.Effect<ParsedStatement, Ddl.DdlUnparsable> =>
 	pipe(
 		Option.fromNullishOr(shapes[kind]),
 		Option.flatMap((shape) =>
@@ -174,13 +174,13 @@ const classify = (
 	)
 
 /** The statements of a SQL text, as `{ Kind: body }` nodes. */
-const statements = (text: string): Effect.Effect<ReadonlyArray<Ast.AstNode>, Ddl.DdlParseError> =>
+const statements = (text: string): Effect.Effect<ReadonlyArray<Ast.AstNode>, Ddl.DdlUnparsable> =>
 	Effect.andThen(
 		initialised,
 		Effect.try({
 			try: (): unknown => parseSync(text),
 			catch: (cause) =>
-				new Ddl.DdlParseError({
+				new Ddl.DdlUnparsable({
 					kind: "SYNTAX",
 					reason: cause instanceof Error ? cause.message : String(cause),
 					text,
@@ -194,11 +194,11 @@ const statements = (text: string): Effect.Effect<ReadonlyArray<Ast.AstNode>, Ddl
 
 /**
  * Parses one declaration statement. Exactly one statement of an accepted kind,
- * or `DdlParseError` with the reason.
+ * or `DdlUnparsable` with the reason.
  */
 export const parseDeclaration = (
 	text: Ddl.DdlText | string
-): Effect.Effect<ParsedStatement, Ddl.DdlParseError> =>
+): Effect.Effect<ParsedStatement, Ddl.DdlUnparsable> =>
 	statements(text).pipe(
 		Effect.flatMap((stmts) =>
 			stmts.length === 1
@@ -255,7 +255,7 @@ export const qualifiedIndex = (
 	text: string,
 	schema: string,
 	options: { readonly concurrently: boolean }
-): Effect.Effect<string, Ddl.DdlParseError> =>
+): Effect.Effect<string, Ddl.DdlUnparsable> =>
 	parseDeclaration(text).pipe(
 		Effect.flatMap((parsed) =>
 			parsed.kind === "index"

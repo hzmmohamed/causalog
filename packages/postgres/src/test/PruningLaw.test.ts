@@ -85,7 +85,7 @@ describe("pruning law: memory (T50)", () => {
 		)
 		const violations = outcomes.filter((v) => v !== undefined)
 		expect(violations.length).toBeGreaterThan(0)
-		expect(violations[0]).toMatchObject({ _tag: "StoreLawViolation", law: "pruning" })
+		expect(violations[0]).toMatchObject({ _tag: "StoreLawViolated", law: "pruning" })
 		expect(violations[0]?.message).toMatch(/turned refused into allowed: \["(ana|ben|cy)"\]/)
 		// The store with the rule passes the same case on every seed.
 		for (let seed = 0; seed < 10; seed++) {

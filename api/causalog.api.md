@@ -487,6 +487,7 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `ContentAddressMismatch` | `Schema.TaggedError` | `src/StoreErrors.ts` | `./store` |
 | `DependencyPending` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `DependencyRefused` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
+| `DeployRefused` | `Data.TaggedError` | `src/DeploymentGate.ts` | `.` |
 | `DeprecatedEventEmitted` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |
 | `DeprecatedEventSubmitted` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `DestinationNotEmpty` | `S.TaggedError` | `src/Export.ts` | `./store` |
@@ -496,7 +497,6 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 | `EventStoreSchemaPendingError` | `Data.TaggedError` | `src/StoreErrors.ts` | `./store` |
 | `EventTagMismatchError` | `Data.TaggedError` | `src/StoreErrors.ts` | `./store` |
 | `FetchFilterMissing` | `S.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
-| `GateFailed` | `Data.TaggedError` | `src/DeploymentGate.ts` | `.` |
 | `HubUnreachable` | `Data.TaggedError` | `src/SyncPorts.ts` | `./sync-ports` |
 | `InputInvalid` | `S.TaggedError` | `src/InputInvalid.ts` | `.` |
 | `InvalidBacklinkTag` | `Schema.TaggedError` | `src/StoreErrors.ts` | `.` |

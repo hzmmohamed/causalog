@@ -106,7 +106,7 @@ file with the deploy (a release artefact, a bucket, the repository), not on the 
 
 - **The first deploy** finds no file at that path: the gate has no registry to compare with, so it passes, and the
   new manifest is written there once the schema is applied.
-- **Every later deploy** reads that file as `previous`: `Deployment.gate` fails with `GateFailed`, naming each
+- **Every later deploy** reads that file as `previous`: `Deployment.gate` fails with `DeployRefused`, naming each
   finding, when this build's registry cannot read what the last deploy's registry wrote. Nothing is written then:
   the gate runs before the schema, and the kept manifest stays as it was.
 - **A file that is not a version 2 manifest** (a version 1 one, from before the manifest recorded the registry's
@@ -139,7 +139,7 @@ over HTTP.
 ## The gate without Alchemy
 
 The pre-deploy gate is the core's: `Deployment.check(model, options)` reports what fails a deploy, and
-`Deployment.gate(model, options)` fails with `Deployment.GateFailed`, which holds the same findings, when it reports
+`Deployment.gate(model, options)` fails with `Deployment.DeployRefused`, which holds the same findings, when it reports
 anything. `Causalog.gate` in `@causalog/alchemy` is a Resource over the same function. `migrate.ts` above runs
 `Deployment.gate` before it applies the schema, so a deploy the gate refuses writes nothing.
 
@@ -148,9 +148,9 @@ Each check runs only when its option is given:
 | Option | Finding | Fails on |
 |---|---|---|
 | `lock` | `RuleLockBroken` (`rule`, `problem`, `detail`) | a locked rule deleted, weakened or downgraded, against the lock file (`Deployment.Lock.render` of `Deployment.Lock.of(model)`, which `Verify.model`'s `lock` writes) |
-| `domains: { baseline }` | `DomainLintFinding` (`finding`) | a cross-domain link, cycle or rule finding the baseline file (`DomainLint.baselineOf`) does not accept |
+| `domains: { baseline }` | `DomainLintUnaccepted` (`finding`) | a cross-domain link, cycle or rule finding the baseline file (`DomainLint.baselineOf`) does not accept |
 | `previous` | `RegistryIncompatible` (`incompatibility`) | a registry that cannot read what the previous manifest's registry wrote (`Registry.evolution`) |
-| `devices` | `RegistrySkew` (`fingerprint`, `tag`, `revision`, `reads`) | a device the hub recorded within `seen.within` (30 days by default), on a published build, that writes a tag or revision this registry cannot read |
+| `devices` | `DevicesStranded` (`fingerprint`, `tag`, `revision`, `reads`) | a device the hub recorded within `seen.within` (30 days by default), on a published build, that writes a tag or revision this registry cannot read |
 
 ```ts example
 import { Deployment, Model, Registry } from "causalog"
@@ -185,7 +185,7 @@ The lock and the baseline are read by path through Effect's `FileSystem`. A file
 fails the check with `LockUnreadable` or `BaselineUnreadable`, naming its `path`, rather than passing: the gate
 never passes on what it could not read. A failure of `devices.recorded` fails it too. Inside an Alchemy stack,
 `Causalog.gate` cannot fail with a typed error while it computes its inputs, so each of these fails the deploy as a
-defect, not as a `GateFailed`, and the stack records nothing.
+defect, not as a `DeployRefused`, and the stack records nothing.
 
 The manifest is the boundary between a deploy and the next (`version: 2`): its `registry` holds the fingerprint and
 the description `Registry.evolution` compares. `migrate.ts` reads the manifest kept at `DEPLOYED_MANIFEST` as

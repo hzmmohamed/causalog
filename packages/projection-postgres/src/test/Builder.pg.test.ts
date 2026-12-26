@@ -455,8 +455,8 @@ describePg("builder, catalog diff, .version", () => {
 								})
 							)
 							const error = yield* Effect.flip(h.withStore(retyped.runUntilCaughtUp))
-							expect(error._tag).toBe("DeclarationDriftError")
-							expect(error._tag === "DeclarationDriftError" ? error.drift : []).toEqual([
+							expect(error._tag).toBe("DeclarationDrifted")
+							expect(error._tag === "DeclarationDrifted" ? error.drift : []).toEqual([
 								"column things__rows.size: type integer → bigint",
 							])
 							expect(

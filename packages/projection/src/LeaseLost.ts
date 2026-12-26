@@ -14,9 +14,9 @@ import { Data } from "effect"
  *
  * `runWhileLeased` treats this as "go back to standby", never as fatal.
  */
-export class ProjectorLeaseLostError extends Data.TaggedError("ProjectorLeaseLostError")<{
+export class ProjectorLeaseLost extends Data.TaggedError("ProjectorLeaseLost")<{
 	readonly leaseKey: string
 	readonly reason: string
 }> {}
 
-export const isLeaseLost = (e: unknown): e is ProjectorLeaseLostError => e instanceof ProjectorLeaseLostError
+export const isLeaseLost = (e: unknown): e is ProjectorLeaseLost => e instanceof ProjectorLeaseLost

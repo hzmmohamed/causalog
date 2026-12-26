@@ -15,7 +15,7 @@ export type Row = Readonly<Record<string, unknown>>
 
 export type AnyEvent = StoredEvent<SealedEventRegistry, string>
 
-export class LookupError extends Data.TaggedError("LookupError")<{
+export class LookupTableUndeclared extends Data.TaggedError("LookupTableUndeclared")<{
 	readonly reason: string
 }> {}
 
@@ -24,7 +24,7 @@ export interface Lookup {
 	readonly row: (
 		table: Intent.TableName,
 		key: Intent.Key
-	) => Effect.Effect<Option.Option<Row>, SqlError.SqlError | LookupError>
+	) => Effect.Effect<Option.Option<Row>, SqlError.SqlError | LookupTableUndeclared>
 	/** An event by id (the store's `getById`). */
 	readonly event: (
 		id: string
@@ -40,7 +40,7 @@ export interface Lookup {
 // Requests
 // ============================================================================
 
-interface GetRow extends Request.Request<Option.Option<Row>, SqlError.SqlError | LookupError> {
+interface GetRow extends Request.Request<Option.Option<Row>, SqlError.SqlError | LookupTableUndeclared> {
 	readonly _tag: "GetRow"
 	readonly table: Intent.TableName
 	readonly key: Intent.Key
@@ -77,12 +77,12 @@ const rowsOf = (
 	schema: string,
 	model: TableModel,
 	keys: ReadonlyArray<Intent.Key>
-): Effect.Effect<HashMap.HashMap<string, Row>, SqlError.SqlError | LookupError> => {
+): Effect.Effect<HashMap.HashMap<string, Row>, SqlError.SqlError | LookupTableUndeclared> => {
 	const pk = Arr.getSomes(
 		Arr.map(model.primaryKey, (name) => Arr.findFirst(model.columns, (c) => c.name === name))
 	)
 	if (pk.length === 0 || pk.length !== model.primaryKey.length) {
-		return Effect.fail(new LookupError({ reason: `${model.name} has no usable primary key` }))
+		return Effect.fail(new LookupTableUndeclared({ reason: `${model.name} has no usable primary key` }))
 	}
 	const params = [
 		Arr.map(keys, Intent.keyString),
@@ -129,7 +129,7 @@ const rowResolver = (
 						Effect.forEach(
 							group,
 							(e) =>
-								Request.fail(e, new LookupError({ reason: `${table} is not a declared table` })),
+								Request.fail(e, new LookupTableUndeclared({ reason: `${table} is not a declared table` })),
 							{ discard: true }
 						),
 					onSome: (model) =>

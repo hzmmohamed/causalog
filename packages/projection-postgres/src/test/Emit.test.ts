@@ -62,7 +62,7 @@ const render = (items: ReadonlyArray<BatchItem>) =>
 		return Emit.render(tables, segment?._tag === "Data" ? segment.tables : HashMap.empty())
 	})
 
-const texts = (rendered: Result.Result<ReadonlyArray<Emit.Rendered>, Emit.EmitError>) =>
+const texts = (rendered: Result.Result<ReadonlyArray<Emit.Rendered>, Emit.ProjectorRowRefused>) =>
 	Result.map(
 		rendered,
 		Arr.map((r) => ({ kind: r.kind, table: r.table, text: r.text, rows: r.rows }))

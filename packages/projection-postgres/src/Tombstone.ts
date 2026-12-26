@@ -111,7 +111,7 @@ const constraintsOf = (nodes: ReadonlyArray<Ast.AstNode>): ReadonlyArray<Ast.Ast
  * from non-key columns. An effect-qb table's model carries it, so its
  * text is not parsed.
  */
-const storedText = (table: TableModel): Effect.Effect<string, Ddl.DdlParseError> =>
+const storedText = (table: TableModel): Effect.Effect<string, Ddl.DdlUnparsable> =>
 	table.storedText !== undefined
 		? Effect.succeed(table.storedText)
 		: Effect.flatMap(ParseLazy.load, ({ deparse, parseDeclaration }) =>
@@ -154,7 +154,7 @@ const plainColumn = (c: ColumnModel, key: ReadonlyArray<string>): ColumnModel =>
 	...(c.generated === undefined ? {} : { generated: c.generated }),
 })
 
-const storedTable = (table: TableModel): Effect.Effect<TableModel, Ddl.DdlParseError> =>
+const storedTable = (table: TableModel): Effect.Effect<TableModel, Ddl.DdlUnparsable> =>
 	Effect.map(storedText(table), (text) => ({
 		...table,
 		name: storedName(table.name),
@@ -223,7 +223,7 @@ export const rowViewColumns = (
 		: Option.none()
 
 /** An index on a tombstoned table, retargeted to the stored table (an effect-qb index carries it). */
-const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, Ddl.DdlParseError> =>
+const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, Ddl.DdlUnparsable> =>
 	index.storedText !== undefined
 		? Effect.succeed({ ...index, table: storedName(index.table), text: index.storedText })
 		: Effect.flatMap(ParseLazy.load, ({ deparse, parseDeclaration }) =>
@@ -249,7 +249,7 @@ const storedIndex = (index: IndexModel): Effect.Effect<IndexModel, Ddl.DdlParseE
  */
 export const physical = (
 	declaration: ProjectorDeclaration
-): Effect.Effect<ProjectorDeclaration, Ddl.DdlParseError> =>
+): Effect.Effect<ProjectorDeclaration, Ddl.DdlUnparsable> =>
 	Effect.gen(function* () {
 		const tombstoned = Arr.filter(declaration.tables, (t) => t.tombstones)
 		const names = Arr.map(tombstoned, (t) => t.name)

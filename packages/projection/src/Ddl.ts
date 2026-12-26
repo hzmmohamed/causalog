@@ -20,7 +20,7 @@ export const ddl = (strings: TemplateStringsArray, ...values: never[]): DdlText 
  * `CREATE` its slot takes (`NOT_A_CREATE`). `reason` is the parser's message;
  * `text` the statement.
  */
-export class DdlParseError extends Data.TaggedError("DdlParseError")<{
+export class DdlUnparsable extends Data.TaggedError("DdlUnparsable")<{
 	readonly kind: "NOT_A_CREATE" | "SYNTAX"
 	readonly reason: string
 	readonly text: string

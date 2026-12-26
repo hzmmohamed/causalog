@@ -207,7 +207,7 @@ export const makeLineageEventFilter = <
 	const lineage = options?.lineage ?? {}
 	checkRolePaths(registry, tag, lineage)
 	// The predicate's operators are the SQL compilers' set (T25): another
-	// operator in untyped input is a `JsonLogicError` here, not at the read.
+	// operator in untyped input is a `JsonLogicOperatorUnsupported` here, not at the read.
 	if (options?.payload !== undefined) validateJsonLogic(options.payload)
 	return {
 		_tag: "LineageEventFilter",

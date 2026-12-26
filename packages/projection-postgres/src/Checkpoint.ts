@@ -81,7 +81,7 @@ interface CheckpointAdvance {
 }
 
 const fenced = (options: CheckpointAdvance) =>
-	new LeaseLost.ProjectorLeaseLostError({
+	new LeaseLost.ProjectorLeaseLost({
 		leaseKey: options.leaseKey,
 		reason: `checkpoint fenced: another instance holds a newer epoch than ${options.epoch}`,
 	})
@@ -102,17 +102,17 @@ export const advanceCheckpointStatement = (sql: SqlClient.SqlClient, options: Ch
 
 /**
  * What {@link advanceCheckpointStatement}'s rows say: no row is a newer
- * epoch's, {@link ProjectorLeaseLostError}, which rolls back the enclosing
+ * epoch's, {@link ProjectorLeaseLost}, which rolls back the enclosing
  * transaction.
  */
 export const advanceCheckpointWritten =
 	(options: CheckpointAdvance) =>
-	(rows: ReadonlyArray<unknown>): Effect.Effect<void, LeaseLost.ProjectorLeaseLostError> =>
+	(rows: ReadonlyArray<unknown>): Effect.Effect<void, LeaseLost.ProjectorLeaseLost> =>
 		rows.length > 0 ? Effect.void : Effect.fail(fenced(options))
 
 /**
  * Advances the checkpoint only if `epoch` is still current; otherwise fails
- * with {@link ProjectorLeaseLostError}, which rolls back the enclosing
+ * with {@link ProjectorLeaseLost}, which rolls back the enclosing
  * transaction: a stale holder cannot commit. Never moves it backwards.
  */
 export const advanceCheckpoint = (options: CheckpointAdvance) =>
@@ -149,12 +149,12 @@ export const advanceCheckpointMeasuredStatement = (
 
 /**
  * What {@link advanceCheckpointMeasuredStatement}'s rows say: the commit
- * time in epoch milliseconds, or {@link ProjectorLeaseLostError} when a
+ * time in epoch milliseconds, or {@link ProjectorLeaseLost} when a
  * newer epoch holds the row.
  */
 export const advanceCheckpointMeasuredWritten =
 	(options: CheckpointAdvance) =>
-	(rows: ReadonlyArray<unknown>): Effect.Effect<number, LeaseLost.ProjectorLeaseLostError> =>
+	(rows: ReadonlyArray<unknown>): Effect.Effect<number, LeaseLost.ProjectorLeaseLost> =>
 		Arr.match(rows as ReadonlyArray<{ committed_at_ms: string | number }>, {
 			onEmpty: () => Effect.fail(fenced(options)),
 			onNonEmpty: (ne) => Effect.succeed(Number(Arr.headNonEmpty(ne).committed_at_ms)),

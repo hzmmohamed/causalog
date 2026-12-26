@@ -31,7 +31,7 @@
  * `storeLaws`). One `seed` drives every sampled part; no other option takes a seed. A failing report
  * ends with the line that replays it: `replay: seed 3, budget small`.
  *
- * **A pass means the whole check was done.** A check fails with {@link VerifyFailed} when any of its lines
+ * **A pass means the whole check was done.** A check fails with {@link ModelUnverified} when any of its lines
  * fails: a rule broken or not reached, a query order-dependent, a store law violated, a declaration
  * contradicted under merge, replicas that do not converge, or anything *Not done*: a search the budget cut
  * short (unless `allow: { truncated: true }`), a lint that could not probe a command, a query with no
@@ -314,7 +314,7 @@ export interface OrderIndependentReport extends CheckReport {
 export interface ModelReport extends RulesReport, UnderMergeReport, OrderIndependentReport {}
 
 /** A check found a line that fails: the report says which. */
-export class VerifyFailed<R extends CheckReport = CheckReport> extends Data.TaggedError("VerifyFailed")<{
+export class ModelUnverified<R extends CheckReport = CheckReport> extends Data.TaggedError("ModelUnverified")<{
 	readonly model: string
 	readonly report: R
 }> {
@@ -903,7 +903,7 @@ const finish = <A extends CheckReport>(
 	settings: Settings,
 	storeNames: ReadonlyArray<string> | undefined,
 	extra: Omit<A, keyof CheckReport>
-): Effect.Effect<A, VerifyFailed<A>> => {
+): Effect.Effect<A, ModelUnverified<A>> => {
 	const sections = Report.SECTIONS.map((name): Report.Section => {
 		const lines = parts.flatMap((part) => part.sections[name])
 		const scope = parts.map((part) => part.scopes[name]).find((s) => s !== undefined)
@@ -943,7 +943,7 @@ const finish = <A extends CheckReport>(
 		summary: Report.summarise(report),
 		counterexamples: parts.flatMap((part) => part.counterexamples),
 	} as unknown as A
-	return passed ? Effect.succeed(result) : Effect.fail(new VerifyFailed<A>({ model: model.name, report: result }))
+	return passed ? Effect.succeed(result) : Effect.fail(new ModelUnverified<A>({ model: model.name, report: result }))
 }
 
 const defaultStores: ReadonlyArray<StoreLayer> = [Memory.layerTest]
@@ -956,7 +956,7 @@ const defaultStores: ReadonlyArray<StoreLayer> = [Memory.layerTest]
  * The rules on one store, then the seeded walks: *Checked* (always and stable rules, the unpinned-filter
  * lint), *Reached* (sometimes rules, each command's declared outcomes), *Sampled* (the walks).
  */
-export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): Effect.Effect<RulesReport, VerifyFailed<RulesReport>> =>
+export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): Effect.Effect<RulesReport, ModelUnverified<RulesReport>> =>
 	asActor(options, (setups) =>
 		Effect.gen(function* () {
 			const settings = settingsOf(options, setups)
@@ -969,7 +969,7 @@ export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): 
 export const underMerge = (
 	model: Model.Model,
 	options: ModelOptions<unknown> = {}
-): Effect.Effect<UnderMergeReport, VerifyFailed<UnderMergeReport>> =>
+): Effect.Effect<UnderMergeReport, ModelUnverified<UnderMergeReport>> =>
 	asActor(options, (setups) =>
 		Effect.gen(function* () {
 			const settings = settingsOf(options, setups)
@@ -985,7 +985,7 @@ export const underMerge = (
 export const orderIndependent = (
 	model: Model.Model,
 	options: ModelOptions<unknown> = {}
-): Effect.Effect<OrderIndependentReport, VerifyFailed<OrderIndependentReport>> =>
+): Effect.Effect<OrderIndependentReport, ModelUnverified<OrderIndependentReport>> =>
 	Effect.gen(function* () {
 		const settings = settingsOf(options, { setup: undefined, probeSetup: undefined })
 		const { part, queries } = yield* ordersPart(model, settings)
@@ -1001,7 +1001,7 @@ export const stores = <R = never>(
 	model: Model.Model,
 	stores: ReadonlyArray<StoreLayer<R> | Store<R>>,
 	options: StoresOptions = {}
-): Effect.Effect<CheckReport, VerifyFailed, R> =>
+): Effect.Effect<CheckReport, ModelUnverified, R> =>
 	Effect.gen(function* () {
 		const { histories, maxEvents } = options
 		const settings = settingsOf(
@@ -1016,15 +1016,15 @@ export const stores = <R = never>(
 /**
  * Verifies `model`: the sum of {@link rules}, {@link orderIndependent}, {@link stores} (on `options.stores`,
  * the memory store by default) and {@link underMerge}, in one report. Succeeds with the report when every
- * line passes; fails with {@link VerifyFailed}, carrying the same report, otherwise.
+ * line passes; fails with {@link ModelUnverified}, carrying the same report, otherwise.
  */
 export function model<R = never>(
 	model: Model.Model,
 	options: ModelOptions<R>
-): Effect.Effect<ModelReport, VerifyFailed<ModelReport>, R>
+): Effect.Effect<ModelReport, ModelUnverified<ModelReport>, R>
 // Last, so `Parameters<typeof Verify.model>` reads the options of stores that need nothing.
-export function model(model: Model.Model, options?: ModelOptions): Effect.Effect<ModelReport, VerifyFailed<ModelReport>>
-export function model<R>(model: Model.Model, options: ModelOptions<R> = {}): Effect.Effect<ModelReport, VerifyFailed<ModelReport>, R> {
+export function model(model: Model.Model, options?: ModelOptions): Effect.Effect<ModelReport, ModelUnverified<ModelReport>>
+export function model<R>(model: Model.Model, options: ModelOptions<R> = {}): Effect.Effect<ModelReport, ModelUnverified<ModelReport>, R> {
 	return asActor(options, (setups) =>
 		Effect.gen(function* () {
 			const settings = settingsOf(options, setups)

@@ -176,10 +176,10 @@ const atHead = (start: Option.Option<Checkpoint.CheckpointState>, head: number) 
 
 /**
  * Where a failed step was, as log fields: the run of events its handlers
- * were applying (`ApplyFailed`), else the checkpoint the run found.
+ * were applying (`ProjectorHandlerThrew`), else the checkpoint the run found.
  */
 const positionFields = (cause: unknown, before: Option.Option<number>) =>
-	cause instanceof CatchUp.ApplyFailed
+	cause instanceof CatchUp.ProjectorHandlerThrew
 		? {
 				checkpoint: cause.checkpoint,
 				events_first: cause.firstSequence,
@@ -225,7 +225,7 @@ const drainUnit = (
 				.step({ to: head, maxEvents: size, ...(owner ? { owner } : {}) })
 				.pipe(
 					Effect.timeoutOption(Duration.millis(sliced ? sliceMs : remaining)),
-					Effect.catchTag("StepFailed", (failed) =>
+					Effect.catchTag("ProjectorStepRolledBack", (failed) =>
 						Effect.fail(new Stopped({ error: failed.cause, defect: false, counts: committed }))
 					),
 					// A defect is this unit's too: effect's `withTransaction` dies when its
@@ -522,7 +522,7 @@ const settleUnit = (
 						}),
 					})
 				}).pipe(
-					Effect.catchTag("StepFailed", (failed) =>
+					Effect.catchTag("ProjectorStepRolledBack", (failed) =>
 						Effect.as(
 							Effect.logError("projector settle failed", Cause.fail(failed.cause)).pipe(
 								Effect.annotateLogs(failureFields(failed.cause))

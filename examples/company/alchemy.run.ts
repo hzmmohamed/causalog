@@ -19,7 +19,7 @@ export default Alchemy.Stack(
 	Effect.gen(function* () {
 		// The gate (the core's `Deployment.check`: here the registry's evolution against the last deploy's) passes
 		// before the schema is applied over the migration connection, from the deploying machine; a refused deploy
-		// fails with `Deployment.GateFailed`. The Worker's store then runs with `migrate: false`.
+		// fails with `Deployment.DeployRefused`. The Worker's store then runs with `migrate: false`.
 		const gate = yield* Causalog.gate(Company)
 		yield* Causalog.StoreSchema("events", {
 			model: Company,

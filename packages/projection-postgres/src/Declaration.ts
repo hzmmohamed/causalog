@@ -762,7 +762,7 @@ const expecting = (
 					)
 		)
 	).pipe(
-		Effect.catchTag("DdlParseError", (e) =>
+		Effect.catchTag("DdlUnparsable", (e) =>
 			Effect.succeed(
 				notACreate(declaration, `${e.kind === "SYNTAX" ? "syntax error: " : ""}${e.reason}`)
 			)

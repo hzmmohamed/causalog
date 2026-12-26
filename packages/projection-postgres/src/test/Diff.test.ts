@@ -19,7 +19,7 @@ import type { ProjectorDeclaration } from "../Declaration.js"
 import * as Diff from "../Diff.js"
 import type { DdlPlan } from "../Diff.js"
 import { normaliseExpression } from "../Parse.js"
-import type { DdlParseError } from "../Parse.js"
+import type { DdlUnparsable } from "../Parse.js"
 import * as SmartTags from "../postgraphile/SmartTags.js"
 import * as Tombstone from "../Tombstone.js"
 
@@ -62,7 +62,7 @@ const declared = Declaration.declare(tagged.items)
 const applied = (
 	authored: ProjectorDeclaration,
 	options: { readonly smartTags?: SmartTags.Layer } = { smartTags: tagged.layer }
-): Effect.Effect<CatalogModel, DdlParseError> =>
+): Effect.Effect<CatalogModel, DdlUnparsable> =>
 	Effect.gen(function* () {
 		const physical = yield* Tombstone.physical(authored)
 		const d =
@@ -408,8 +408,8 @@ describe("Diff.plan", () => {
 					enums: HashMap.modify(drifted.enums, "kind", (e) => ({ ...e, values: ["A", "C", "B"] })),
 				}
 				const error = yield* Effect.flip(planOf(d, withEnum))
-				expect(error._tag).toBe("DeclarationDriftError")
-				expect(new Set(error._tag === "DeclarationDriftError" ? error.drift : [])).toEqual(
+				expect(error._tag).toBe("DeclarationDrifted")
+				expect(new Set(error._tag === "DeclarationDrifted" ? error.drift : [])).toEqual(
 					new Set([
 						"enum kind: values (A, C, B) are not a prefix of the declared (A, B): a value was removed or reordered",
 						"table things__rows: primary key (id,name) → (id)",
@@ -435,7 +435,7 @@ describe("Diff.plan", () => {
 						}))
 					)
 				)
-				expect(missing._tag === "DeclarationDriftError" ? missing.drift : []).toEqual([
+				expect(missing._tag === "DeclarationDrifted" ? missing.drift : []).toEqual([
 					"column counts.n: a NOT NULL column without a default cannot be added to existing rows",
 				])
 			})

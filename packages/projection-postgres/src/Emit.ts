@@ -17,13 +17,13 @@ import type { Carrier } from "./Carriers.js"
 import type { TableModel } from "./Declaration.js"
 import { renderDeletes } from "./statements/Delete.js"
 import { renderDeltas, renderUndos } from "./statements/Delta.js"
-import { EmitError } from "./statements/Statement.js"
+import { ProjectorRowRefused } from "./statements/Statement.js"
 import type { Rendered, StatementKind } from "./statements/Statement.js"
 import { renderUpserts } from "./statements/Upsert.js"
 import { Combine, type Intent } from "@causalog/projection"
 
 export type { Carrier } from "./Carriers.js"
-export { EmitError } from "./statements/Statement.js"
+export { ProjectorRowRefused } from "./statements/Statement.js"
 export type { Rendered, StatementKind } from "./statements/Statement.js"
 
 export interface StatementResult {
@@ -66,13 +66,13 @@ const depthOf = (
 /**
  * Renders a segment's combined data: deletes (children first), upserts
  * (parents first), then undos and deltas. Tables in the segment that are not
- * declared are an `EmitError`.
+ * declared are an `ProjectorRowRefused`.
  */
 export const render = (
 	declared: HashMap.HashMap<string, TableModel>,
 	tables: HashMap.HashMap<Intent.TableName, Combine.TableIntents>,
 	options: EmitOptions = {}
-): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
+): Result.Result<ReadonlyArray<Rendered>, ProjectorRowRefused> => {
 	const carrier = options.carrier ?? "auto"
 	return Result.gen(function* () {
 		const entries = yield* Result.all(
@@ -81,7 +81,7 @@ export const render = (
 					Result.fromOption(
 						HashMap.get(declared, name),
 						() =>
-							new EmitError({
+							new ProjectorRowRefused({
 								table: name,
 								reason: "UNDECLARED_TABLE",
 								detail: `${name} is not a declared table`,
@@ -224,7 +224,7 @@ export const emit = (
 	options: EmitOptions & { readonly projector: string }
 ): Effect.Effect<
 	ReadonlyArray<StatementResult>,
-	EmitError | SqlError.SqlError,
+	ProjectorRowRefused | SqlError.SqlError,
 	SqlClient.SqlClient
 > =>
 	Effect.flatMap(Effect.fromResult(render(declared, tables, options)), (rendered) =>

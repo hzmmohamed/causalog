@@ -33,7 +33,7 @@ const refusal = (build: (rule: JsonLogicValue) => unknown, rule: unknown): { rea
 const isSchemaClass = (error: object): boolean => S.isSchema(error.constructor)
 
 describe("JSON Logic's errors (#523)", () => {
-	it.fails("#523: a JSON Logic rule is refused by what is wrong with it", async () => {
+	it("#523: a JSON Logic rule is refused by what is wrong with it", async () => {
 		for (const [, build] of compilers) {
 			const unsupported = refusal(build, { nonsense: [1] })
 			expect(unsupported._tag).toBe("JsonLogicOperatorUnsupported")
@@ -58,27 +58,21 @@ describe("JSON Logic's errors (#523)", () => {
 		expect(Object.keys(await import("../index.js"))).not.toContain("JsonLogicError")
 	})
 
-	it.fails("#523: matches is an Effect, and matchesUnsafe throws for a hot path", async () => {
+	it("#523: matches is an Effect, and matchesUnsafe throws for a hot path", async () => {
 		const sets: ReadonlyArray<readonly [rule: JsonLogicValue, matching: unknown, other: unknown]> = [
 			[{ "==": [{ var: "n" }, 1] }, { n: 1 }, { n: 2 }],
 			// A nested var.
 			[{ "==": [{ var: "a.b" }, 1] }, { a: { b: 1 } }, { a: { b: 2 } }],
 		]
 		for (const [rule, matching, other] of sets) {
-			// @ts-expect-error #523: not built yet
 			expect(await Effect.runPromise(JsonLogic.matches(rule, matching))).toBe(true)
-			// @ts-expect-error #523: not built yet
 			expect(await Effect.runPromise(JsonLogic.matches(rule, other))).toBe(false)
-			// @ts-expect-error #523: not built yet
 			expect(JsonLogic.matchesUnsafe(rule, matching)).toBe(true)
-			// @ts-expect-error #523: not built yet
 			expect(JsonLogic.matchesUnsafe(rule, other)).toBe(false)
 		}
 
-		// @ts-expect-error #523: not built yet
 		const unsupported = await Effect.runPromise(Effect.flip(JsonLogic.matches({ nonsense: [1] }, { n: 1 })))
 		expect(unsupported).toMatchObject({ _tag: "JsonLogicOperatorUnsupported" })
-		// @ts-expect-error #523: not built yet
 		expect(() => JsonLogic.matchesUnsafe({ nonsense: [1] }, { n: 1 })).toThrow(expect.objectContaining({ _tag: "JsonLogicOperatorUnsupported" }))
 	})
 })

@@ -400,7 +400,7 @@ describe("Rules under merge (V07)", () => {
 		Effect.gen(function* () {
 			const model = library([oneOpenLoanPerBook("holds"), AReturnedLoanStaysReturned])
 			const failure = yield* Effect.flip(Replicas.checkUnderMerge(model, mergeOptions))
-			if (failure._tag !== "MergeContradiction") throw new Error(failure.message)
+			if (failure._tag !== "UnderMergeContradicted") throw new Error(failure.message)
 			expect(failure.rule).toBe("OneOpenLoanPerBook")
 			expect(failure.report.results[0]!.contradiction).toBe(`declared underMerge: "holds", but broken under merge`)
 			expect(failure.message).toContain(`‼ contradiction: declared underMerge: "holds", but broken under merge`)
@@ -412,7 +412,7 @@ describe("Rules under merge (V07)", () => {
 		Effect.gen(function* () {
 			const model = library([oneOpenLoanPerBook("needsCoordination"), AReturnedLoanStaysReturned], loanBookAs({ offline: true }))
 			const failure = yield* Effect.flip(Replicas.checkUnderMerge(model, mergeOptions))
-			if (failure._tag !== "MergeContradiction") throw new Error(failure.message)
+			if (failure._tag !== "UnderMergeContradicted") throw new Error(failure.message)
 			expect(failure.rule).toBe("OneOpenLoanPerBook")
 			const result = failure.report.results[0]!
 			expect(result.contradiction).toBe(

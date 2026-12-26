@@ -18,7 +18,7 @@ import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { EventStore, EventStoreReader } from "../../../causalog/src/EventStore.js"
 import type { EventStoreReaderShape } from "../../../causalog/src/EventStore.js"
-import { ProjectorLeaseLostError } from "../../../projection/src/LeaseLost.js"
+import { ProjectorLeaseLost } from "../../../projection/src/LeaseLost.js"
 import { ddl } from "../../../projection/src/Ddl.js"
 import * as Declaration from "../Declaration.js"
 import { del, delta, stamp, undo, upsert } from "../../../projection/src/Intent.js"
@@ -26,7 +26,7 @@ import { restate } from "../SqlIntent.js"
 import type { Intent } from "../SqlIntent.js"
 import type { AnyEvent } from "../Lookup.js"
 import type { HandlerSpec, RuntimeSpec, RuntimeStatus } from "../Runtime.js"
-import { ProjectorPoisonError } from "../Runtime.js"
+import { ProjectorEventPoisoned } from "../Runtime.js"
 import * as ProjectorTesting from "../testing.js"
 import * as Undecodable from "../Undecodable.js"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
@@ -495,8 +495,8 @@ describePg("runtime: Postgres", () => {
 						)
 						const error = yield* Effect.flip(h.run)
 						const poisonSeq = yield* h.withStore(seqOf(renames[49]!))
-						expect(error).toBeInstanceOf(ProjectorPoisonError)
-						expect(error instanceof ProjectorPoisonError ? [error.seq, error.tag] : []).toEqual([
+						expect(error).toBeInstanceOf(ProjectorEventPoisoned)
+						expect(error instanceof ProjectorEventPoisoned ? [error.seq, error.tag] : []).toEqual([
 							poisonSeq,
 							"ThingRenamed",
 						])
@@ -564,7 +564,7 @@ describePg("runtime: Postgres", () => {
 							return yield* Effect.flip(tenure.process(events))
 						})
 					)
-					expect(error).toBeInstanceOf(ProjectorLeaseLostError)
+					expect(error).toBeInstanceOf(ProjectorLeaseLost)
 					expect(yield* h.rows("things")).toEqual([])
 					expect(yield* h.checkpoint).toBe(0)
 				})

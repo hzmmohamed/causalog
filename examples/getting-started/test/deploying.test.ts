@@ -95,7 +95,7 @@ describe("deploying", () => {
 			// Over a database no deploy reaches: the gate refuses before anything opens it.
 			const refused = migrate({ DATABASE_URL: unreachable, DEPLOYED_MANIFEST: path })
 			expect(refused.status).not.toBe(0)
-			expect(refused.stderr).toContain("GateFailed")
+			expect(refused.stderr).toContain("DeployRefused")
 			expect(refused.stderr).toContain("BookAdded")
 			expect(refused.stdout).not.toContain("store schema applied")
 			expect(readFileSync(path, "utf8")).toBe(text)

@@ -26,7 +26,7 @@ import * as Declaration from "../Declaration.js"
 import { stamp, upsert } from "../../../projection/src/Intent.js"
 import { readRange } from "../../../projection/src/ReadRange.js"
 import type { HandlerSpec, LaneItem, RuntimeSpec } from "../Runtime.js"
-import { ProjectorPoisonError } from "../Runtime.js"
+import { ProjectorEventPoisoned } from "../Runtime.js"
 import type { Intent } from "../SqlIntent.js"
 import * as ProjectorTesting from "../testing.js"
 
@@ -274,8 +274,8 @@ describePg("projector step: round trips (#227)", () => {
 											Effect.flatMap(EventStoreReader, (store) => store.getById(id)),
 											sequenceOf
 										)
-									expect(error).toBeInstanceOf(ProjectorPoisonError)
-									expect({ seq: (error as ProjectorPoisonError).seq, tag: (error as ProjectorPoisonError).tag }).toEqual({
+									expect(error).toBeInstanceOf(ProjectorEventPoisoned)
+									expect({ seq: (error as ProjectorEventPoisoned).seq, tag: (error as ProjectorEventPoisoned).tag }).toEqual({
 										seq: yield* seqOfId(events[poisonAt - 1]!),
 										tag,
 									})

@@ -250,7 +250,7 @@ describe("orderIndependent (V04)", () => {
 	it.effect("catches a deliberately order-dependent fold and reduces it to one swap", () =>
 		Effect.gen(function* () {
 			const error = yield* Effect.flip(OrderIndependence.orderIndependent(LatestTitle, LAW))
-			expect(error._tag).toBe("OrderDependence")
+			expect(error._tag).toBe("FoldOrderDependent")
 			console.log(error.message)
 			expect(error.message).toMatch(/first: {2}#\d+ BookAdded /)
 			expect(error.message).toMatch(/then: {3}#\d+ BookAdded /)

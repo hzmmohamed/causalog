@@ -34,7 +34,7 @@
  * {@link orderIndependent} is the user-facing form: it generates histories of
  * a registry (`History.accepted`), appends each to a fresh memory store, reads
  * the query's sources for each parameter value and checks the fold on them,
- * failing with {@link OrderDependence} on the first difference.
+ * failing with {@link FoldOrderDependent} on the first difference.
  *
  * The declared-projector half (`orderClass(projector)`, intents as
  * footprints) comes with the projectors (0.3).
@@ -500,7 +500,7 @@ export interface QueryLawReport {
 }
 
 /** A query fold whose answer depends on arrival order: the report names the swap. */
-export class OrderDependence extends Data.TaggedError("OrderDependence")<{
+export class FoldOrderDependent extends Data.TaggedError("FoldOrderDependent")<{
 	readonly query: string
 	readonly message: string
 	readonly pair: readonly [string, string]
@@ -528,14 +528,14 @@ export const summarise = (checks: ReadonlyArray<Stats>): string => {
 /**
  * `Verify.orderIndependent(query, { registry })`: the query's fold gives the
  * same answer in every arrival order of generated histories. Fails with
- * {@link OrderDependence} (the two events, the answer either side of the
+ * {@link FoldOrderDependent} (the two events, the answer either side of the
  * swap) on the first difference. `exists`, `count`, `list` and reducer folds
  * are order-independent by construction and are not run.
  */
 export const orderIndependent = <Q extends AnyQuery>(
 	query: Q,
 	options: QueryLawOptions<ParamsOf<Q>, AnswerOf<Q>>
-): Effect.Effect<QueryLawReport, OrderDependence> =>
+): Effect.Effect<QueryLawReport, FoldOrderDependent> =>
 	Effect.gen(function* () {
 		const kind = query.fold.kind
 		if (byConstruction.has(kind)) {
@@ -582,7 +582,7 @@ const checkHistory = <P, A>(query: Query<string, P, A>, plan: History.HistoryPla
 		const store = yield* EventStore
 		const ids = yield* History.append(History.realise(options.registry, plan))
 		const indexOf = new Map(ids.map((id, i) => [id, i]))
-		const results: Array<{ readonly stats: Stats; readonly dependent: Effect.Effect<never, OrderDependence> | undefined }> = []
+		const results: Array<{ readonly stats: Stats; readonly dependent: Effect.Effect<never, FoldOrderDependent> | undefined }> = []
 		for (const params of options.params?.({ plan, ids }) ?? [{} as P]) {
 			const stream = yield* store.query(query.sources(params))
 			const read = Array.from(yield* Stream.runCollect(stream)) as ReadonlyArray<QueryEvent>
@@ -605,7 +605,7 @@ const checkHistory = <P, A>(query: Query<string, P, A>, plan: History.HistoryPla
 					{
 						stats: outcome.stats,
 						dependent: Effect.fail(
-							new OrderDependence({
+							new FoldOrderDependent({
 								query: query.name,
 								message,
 								pair: [outcome.events[0].id, outcome.events[1].id],

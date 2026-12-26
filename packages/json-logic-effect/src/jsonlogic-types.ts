@@ -98,7 +98,7 @@ type Comparison<Op extends string, TData> = { readonly [K in Op]: ComparisonArgs
  * - `in` as `[field, [literal, …]]` (the field's value is one of the list)
  *   or `[literal, field]` (the array field contains the literal).
  *
- * Any other operator is a type error here, and a `JsonLogicError` from
+ * Any other operator is a type error here, and a `JsonLogicOperatorUnsupported` from
  * `validateJsonLogic` for untyped input.
  */
 export type TypedRulesLogic<TData> =

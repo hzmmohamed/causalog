@@ -38,7 +38,7 @@ interface ParseNamespace {
 }
 
 describe("the projector's errors (#523)", () => {
-	it.effect.fails("#523: the projector's errors are named by the rule", () =>
+	it.effect("#523: the projector's errors are named by the rule", () =>
 		Effect.gen(function* () {
 			const names: Array<string> = []
 			for (const path of ENTRIES) {

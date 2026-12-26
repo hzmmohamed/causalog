@@ -88,7 +88,7 @@ const errorOf = (u: unknown): Option.Option<unknown> =>
  * defect) or the error itself, through its `cause` chain.
  *
  * - `error`, `error_chain`: the outermost name and every link's
- *   (`StepFailed > ApplyFailed > SqlError > UnknownError > Error`);
+ *   (`ProjectorStepRolledBack > ProjectorHandlerThrew > SqlError > UnknownError > Error`);
  * - `error_message`: the innermost message (the server's, under a `SqlError`);
  * - `sql_reason`, `sql_operation`: a `SqlError`'s classified reason;
  * - `pg_*`: the server's fields ({@link PG_FIELDS}), from the first link

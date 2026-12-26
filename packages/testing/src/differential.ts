@@ -23,7 +23,7 @@ import type { SealedEventRegistry } from "causalog/store"
 export type DifferentialLayer<R = never> = (registry: SealedEventRegistry) => Layer.Layer<EventStore, unknown, R>
 
 /** The store under test held something other than the memory store, or read a child before its parent. */
-export class DifferentialMismatch extends Data.TaggedError("DifferentialMismatch")<{
+export class StoreDifferedFromMemory extends Data.TaggedError("StoreDifferedFromMemory")<{
 	/** The history that showed it, as plan events (tag, parents by index). */
 	readonly plan: History.HistoryPlan
 	readonly message: string
@@ -113,17 +113,17 @@ const differ = (got: ReadonlyArray<Held>, want: ReadonlyArray<Held>): string | u
 
 /**
  * One history on both stores: appended chain by chain to a fresh memory store and a fresh store from
- * `layer`, then read back. Fails with {@link DifferentialMismatch} when the store under test refuses an
+ * `layer`, then read back. Fails with {@link StoreDifferedFromMemory} when the store under test refuses an
  * append the memory store took, holds other events, or reads a child before its parent.
  */
 export const compare = <R>(
 	layer: DifferentialLayer<R>,
 	plan: History.HistoryPlan,
 	registry: SealedEventRegistry = libraryRegistry
-): Effect.Effect<void, DifferentialMismatch, R> =>
+): Effect.Effect<void, StoreDifferedFromMemory, R> =>
 	Effect.gen(function* () {
 		const chains = History.realise(registry, plan)
-		const mismatch = (message: string) => new DifferentialMismatch({ plan, message })
+		const mismatch = (message: string) => new StoreDifferedFromMemory({ plan, message })
 		const appendAndRead = Effect.flatMap(History.append(chains), () => readAll(registry))
 		// The memory store accepted the plan when it was drawn: a failure there is a broken test, not a finding.
 		const want = yield* appendAndRead.pipe(Effect.provide(Memory.layer(registry)), Effect.orDie)

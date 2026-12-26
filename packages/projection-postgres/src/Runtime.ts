@@ -47,7 +47,7 @@ import { leaseKey as makeLeaseKey } from "./ProjectionLocks.js"
 import * as Consumer from "./Consumer.js"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem, ProjectorDeclaration, TableModel } from "./Declaration.js"
-import type { DeclarationDriftError } from "./Diff.js"
+import type { DeclarationDrifted } from "./Diff.js"
 import { executeBatch, render } from "./Emit.js"
 import type { BatchRows, Carrier, Rendered, StatementResult } from "./Emit.js"
 import type { Batch, Intent, Segment } from "./SqlIntent.js"
@@ -177,7 +177,7 @@ export interface RuntimeStatus {
 // ============================================================================
 
 /** The event a bisected batch isolated: its handler or its writes fail on their own. */
-export class ProjectorPoisonError extends Data.TaggedError("ProjectorPoisonError")<{
+export class ProjectorEventPoisoned extends Data.TaggedError("ProjectorEventPoisoned")<{
 	readonly projectorId: string
 	readonly seq: number
 	readonly tag: string
@@ -186,7 +186,7 @@ export class ProjectorPoisonError extends Data.TaggedError("ProjectorPoisonError
 }> {}
 
 /** The declaration has statements that cannot be read (`NOT_A_CREATE`). */
-export class DeclarationError extends Data.TaggedError("DeclarationError")<{
+export class DeclarationUnreadable extends Data.TaggedError("DeclarationUnreadable")<{
 	readonly projectorId: string
 	readonly detail: string
 }> {}
@@ -208,7 +208,7 @@ export interface Tenure {
 	 */
 	readonly process: (
 		items: ReadonlyArray<LaneItem>
-	) => Effect.Effect<void, LeaseLost.ProjectorLeaseLostError | ProjectorPoisonError>
+	) => Effect.Effect<void, LeaseLost.ProjectorLeaseLost | ProjectorEventPoisoned>
 	/**
 	 * Runs the spec's `settle` (its deferred work) in one transaction; nothing
 	 * without one.
@@ -217,7 +217,7 @@ export interface Tenure {
 	/** Advances the checkpoint without processing (the idle step, without its checks). */
 	readonly advanceTo: (
 		seq: number
-	) => Effect.Effect<void, LeaseLost.ProjectorLeaseLostError | SqlError.SqlError>
+	) => Effect.Effect<void, LeaseLost.ProjectorLeaseLost | SqlError.SqlError>
 }
 
 /** What the shared feed's lane gives a tenure to measure freshness with (freshness SLA §3.5). */
@@ -232,9 +232,9 @@ interface Measure {
 }
 
 export type SetupError =
-	| DeclarationError
-	| DeclarationDriftError
-	| Ddl.DdlParseError
+	| DeclarationUnreadable
+	| DeclarationDrifted
+	| Ddl.DdlUnparsable
 	| StorageFailure
 
 /** The last handler error of a projector. */
@@ -262,7 +262,7 @@ export interface BuiltRuntimeProjector<
 	/** Execute the projector (subscribes to events and projects them) */
 	readonly execute: Effect.Effect<
 		void,
-		SqlError.SqlError | StorageFailure | EventNotFoundError | LeaseLost.ProjectorLeaseLostError,
+		SqlError.SqlError | StorageFailure | EventNotFoundError | LeaseLost.ProjectorLeaseLost,
 		EventStoreReader | Sequenced | SqlClient.SqlClient
 	>
 
@@ -303,7 +303,7 @@ export interface BuiltRuntimeProjector<
 	readonly spec: RuntimeSpec
 	readonly version: number
 	/** The parsed declaration; fails on a statement that cannot be read. */
-	readonly declaration: Effect.Effect<ProjectorDeclaration, DeclarationError>
+	readonly declaration: Effect.Effect<ProjectorDeclaration, DeclarationUnreadable>
 	readonly status: SubscriptionRef.SubscriptionRef<RuntimeStatus>
 	/**
 	 * Runs the projector while this process holds its lease, standing by
@@ -335,8 +335,8 @@ export interface BuiltRuntimeProjector<
 	readonly runUntilCaughtUp: Effect.Effect<
 		number,
 		| SetupError
-		| LeaseLost.ProjectorLeaseLostError
-		| ProjectorPoisonError
+		| LeaseLost.ProjectorLeaseLost
+		| ProjectorEventPoisoned
 		| SqlError.SqlError
 		| StorageFailure,
 		SqlClient.SqlClient | EventStoreReader | Sequenced
@@ -380,7 +380,7 @@ export type HandlerFailure = Data.TaggedEnum<{
 	Transient: {}
 	/**
 	 * The event fails on its own. The tenure stops on it
-	 * (`ProjectorPoisonError`); the step fails and rolls back, and the drain
+	 * (`ProjectorEventPoisoned`); the step fails and rolls back, and the drain
 	 * reports the unit `Failed`.
 	 */
 	Poison: {}
@@ -497,7 +497,7 @@ export const make = <const Id extends string = string>(
 			return findings.length === 0
 				? Effect.succeed(d)
 				: Effect.fail(
-						new DeclarationError({
+						new DeclarationUnreadable({
 							projectorId,
 							detail: Arr.map(findings, (p) => `${p.kind} ${p.declaration}: ${p.detail}`).join(
 								"; "
@@ -639,7 +639,7 @@ export const make = <const Id extends string = string>(
 			/**
 			 * The checkpoint write and the notify, as statements to send in one
 			 * batch, and what their rows say: a newer epoch's row fails with
-			 * `ProjectorLeaseLostError`, which rolls the transaction back.
+			 * `ProjectorLeaseLost`, which rolls the transaction back.
 			 */
 			const checkpointStatements = (seq: number) => {
 				const advance = { schema, projectorId, leaseKey, epoch: claim.epoch, sequenceNumber: seq }
@@ -824,7 +824,7 @@ export const make = <const Id extends string = string>(
 						cause
 					)
 					return yield* Effect.fail(
-						new ProjectorPoisonError({
+						new ProjectorEventPoisoned({
 							projectorId,
 							seq: sequenceOf(event),
 							tag: event.tag,
@@ -862,7 +862,7 @@ export const make = <const Id extends string = string>(
 
 			const settle = (
 				events: Arr.NonEmptyReadonlyArray<AnyEvent>
-			): Effect.Effect<void, LeaseLost.ProjectorLeaseLostError | ProjectorPoisonError, SqlClient.SqlClient> =>
+			): Effect.Effect<void, LeaseLost.ProjectorLeaseLost | ProjectorEventPoisoned, SqlClient.SqlClient> =>
 				attempt(events).pipe(
 					Effect.catchTag("BatchFailed", (failure) => {
 						const kind = classifyFailure(failure.cause)
@@ -1191,10 +1191,10 @@ export const make = <const Id extends string = string>(
 		onStandby: setPhase("standby"),
 	}).pipe(
 		Effect.catchTags({
-			ProjectorPoisonError: (e) => Effect.die(e),
-			DeclarationError: (e) => Effect.die(e),
-			DeclarationDriftError: (e) => Effect.die(e),
-			DdlParseError: (e) => Effect.die(e),
+			ProjectorEventPoisoned: (e) => Effect.die(e),
+			DeclarationUnreadable: (e) => Effect.die(e),
+			DeclarationDrifted: (e) => Effect.die(e),
+			DdlUnparsable: (e) => Effect.die(e),
 		}),
 		retryTransient({ label: `Projector ${projectorName}` }),
 		Effect.tapCause((cause) =>

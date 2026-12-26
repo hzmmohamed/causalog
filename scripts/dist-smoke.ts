@@ -16,8 +16,8 @@
  *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/sync-ports`, not copies).
  * 5. The built projection packages (T45b), each loaded from its own directory: every entry of `@causalog/projection`
  *    (both ways), `-postgres`, `-postgraphile` and `-hosting` (as ESM: they ship no CommonJS, since effect-qb ships
- *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlParseError` is the pure package's
- *    `Ddl.DdlParseError`, and `@causalog/projection-postgraphile`'s `SmartTags` are projection-postgres's).
+ *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlUnparsable` is the pure package's
+ *    `Ddl.DdlUnparsable`, and `@causalog/projection-postgraphile`'s `SmartTags` are projection-postgres's).
  * 6. effect-qb is an optional peer: with it unresolvable (a resolve hook), the roots of `@causalog/projection-postgres`,
  *    `-postgraphile` and `-hosting` load, and a projector table declared as a DDL string is declared and stored;
  *    `@causalog/projection-postgres/qb` fails to load, the control.
@@ -168,7 +168,7 @@ ${
 	dir === "projection-postgres"
 		? `const { Parse } = ${load}("@causalog/projection-postgres")
 const { Ddl } = ${load}("@causalog/projection")
-if (Parse.DdlParseError !== Ddl.DdlParseError) throw new Error("@causalog/projection-postgres has its own copy of DdlParseError")`
+if (Parse.DdlUnparsable !== Ddl.DdlUnparsable) throw new Error("@causalog/projection-postgres has its own copy of DdlUnparsable")`
 		: dir === "projection-postgraphile"
 			? `const { SmartTags } = ${load}("@causalog/projection-postgraphile")
 const kit = ${load}("@causalog/projection-postgres/internal")

@@ -29,7 +29,7 @@ import {
 	tombstonedPlan,
 	tupleEq,
 } from "./Statement.js"
-import type { EmitError, Rendered } from "./Statement.js"
+import type { ProjectorRowRefused, Rendered } from "./Statement.js"
 import type { Combine } from "@causalog/projection"
 import { SqlText } from "@causalog/projection/internal"
 
@@ -57,7 +57,7 @@ const newer = (model: TableModel, group: string, incoming: string, target: strin
  * group owns, and an insert part none of them: a delete resets exactly
  * a group's columns, so a column outside them would outlive it.
  */
-const checkGroupColumns = (model: TableModel, signature: Signature): Result.Result<void, EmitError> => {
+const checkGroupColumns = (model: TableModel, signature: Signature): Result.Result<void, ProjectorRowRefused> => {
 	const stray = [
 		...signature.groups
 			.filter(([g]) => Arr.contains(model.lww, g))
@@ -85,7 +85,7 @@ const renderUpsertGroup = (
 	signature: Signature,
 	upserts: ReadonlyArray<Combine.CombinedUpsert>,
 	carrier: Carrier
-): Result.Result<Rendered, EmitError> =>
+): Result.Result<Rendered, ProjectorRowRefused> =>
 	Result.gen(function* () {
 		// A group that writes no column and is not declared is an insert-only
 		// upsert's: it writes nothing and has no stamp.
@@ -401,7 +401,7 @@ export const renderUpserts = (
 	model: TableModel,
 	intents: Combine.TableIntents,
 	carrier: Carrier
-): Result.Result<ReadonlyArray<Rendered>, EmitError> => {
+): Result.Result<ReadonlyArray<Rendered>, ProjectorRowRefused> => {
 	const upserts = Arr.fromIterable(HashMap.values(intents.upserts))
 	if (upserts.length === 0) return Result.succeed([])
 	return Result.flatMap(primaryKey(model), (pk) => {

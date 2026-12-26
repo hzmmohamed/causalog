@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite"
 import { Schema as S } from "effect"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
-import { JsonLogicError } from "../evaluator.js"
+import { JsonLogicFieldUndeclared, JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "../errors.js"
 import {
 	compileFragment,
 	introspectSchema,
@@ -333,36 +333,36 @@ describe.each([
 	describe.each(maliciousPaths)("malicious field path %j", (path) => {
 		test("rejected as the left side of a comparison", () => {
 			const logic = { "==": [{ var: path }, "x"] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected as the right side of a field-to-field comparison", () => {
 			const logic = { "==": [{ var: "name" }, { var: path }] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected inside 'and'", () => {
 			const logic = {
 				and: [{ "==": [{ var: "id" }, 1] }, { "==": [{ var: path }, "x"] }],
 			} as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected inside 'or'", () => {
 			const logic = {
 				or: [{ "==": [{ var: "id" }, 1] }, { "==": [{ var: path }, "x"] }],
 			} as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected as the scalar field in 'in' form ({var}, [...])", () => {
 			const logic = { in: [{ var: path }, ["a", "b"]] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected as the array field in 'in' form (value, {var})", () => {
 			const logic = { in: ["a", { var: path }] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
 		})
 	})
 
@@ -417,12 +417,12 @@ describe.each([
 
 	test("NUL byte in a string value is rejected, not interpolated", () => {
 		const logic = { "==": [{ var: "name" }, "a\u0000b"] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("NUL byte in an 'in' containment needle is rejected", () => {
 		const logic = { in: ["a\u0000b", { var: "tags" }] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("non-finite numbers (Infinity) are rejected, not stringified", () => {
@@ -431,27 +431,27 @@ describe.each([
 		// same-process caller handing it a non-finite number is exactly the
 		// boundary this guards.
 		const logic = { "==": [{ var: "id" }, Number.POSITIVE_INFINITY] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("non-finite numbers (NaN) are rejected, not stringified", () => {
 		const logic = { "==": [{ var: "id" }, Number.NaN] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("a nested object as a comparison value is rejected, not stringified", () => {
 		const logic = { "==": [{ var: "name" }, { malicious: "payload" }] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("an array as an 'in' candidate-list element is rejected, not stringified", () => {
 		const logic = { in: [{ var: "name" }, [["nested", "array"], "other"]] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("an unsupported operator is still rejected", () => {
 		const logic = { $where: "1=1" } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicError)
+		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicOperatorUnsupported)
 	})
 })
 
