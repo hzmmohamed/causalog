@@ -852,8 +852,9 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 						} else {
 							const stored = yield* storedNode(id)
 							if (Option.isNone(stored)) {
-								// Admission refused an absent parent before (`ParentUnavailable`): unreachable.
-								return yield* Effect.die(new EventNotFound({ id }))
+								// A parent the hub holds but has not stored (one held with a ClockAhead event): its
+								// caller reads the parent as unknown (`Effect.option`).
+								return yield* Effect.fail(new StorageRejected({ message: `no event ${id}` }))
 							}
 							node = {
 								id,
