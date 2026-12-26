@@ -206,3 +206,75 @@ describe("#367: backlinks on the read side", () => {
 		expect(parentsReads(files)).toEqual([])
 	})
 })
+
+/** The error names G3c retires (X-4, B-1, `docs/architecture/error-names.md`), each as a whole word. */
+const GONE_ERROR = new RegExp(
+	`\\b(?:${[
+		"PersistedStorageError",
+		"MissingParentError",
+		"ReplicationStorageError",
+		"EventNotFoundError",
+		"EventNotFoundInRemoteError",
+		"BacklinkTagMismatchError",
+		"EventTagMismatchError",
+		"EventStoreSchemaPendingError",
+		"PredicateEvaluationError",
+		"BacklinkMigrationError",
+		"ChainExecutionError",
+		"MissingCausalParent",
+		"InvalidBacklinkTag",
+		"ContentAddressMismatch",
+		"StoreRegistryMismatch",
+		"ActorBacklinkMismatch",
+		"AuthorMismatch",
+		"RewriteEventMismatch",
+		"RewriteQueryDiffers",
+		"UnknownOperation",
+	].join("|")})\\b`
+)
+
+/** Each line of `files` that names an error that is gone, as `path:line: text`. */
+const goneErrors = (files: ReadonlyArray<{ readonly path: string; readonly text: string }>): Array<string> =>
+	files.flatMap(({ path, text }) =>
+		text.split("\n").flatMap((line, i) => (GONE_ERROR.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : []))
+	)
+
+describe("#495: the core's error names", () => {
+	it.fails("#495: no shipped source names an error that is gone", () => {
+		// The matcher reports the planted lines and spares the new names (word boundaries), so an empty result below
+		// is neither a matcher that matches nothing nor one that also matches a name that replaced an old one.
+		expect(
+			goneErrors([
+				{
+					path: "planted.ts",
+					text: [
+						"// a read fails with PersistedStorageError",
+						"catchTag(\"MissingCausalParent\", recover)",
+						"catchTag(\"CausalParentMissing\", recover)",
+						"new ContentAddressMismatched({ requested, computed })",
+					].join("\n"),
+				},
+			])
+		).toEqual(["planted.ts:1: // a read fails with PersistedStorageError", 'planted.ts:2: catchTag("MissingCausalParent", recover)'])
+
+		const tracked = execFileSync("git", ["ls-files", "-z", "--", "packages"], {
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024,
+		})
+			.split("\0")
+			.filter((path) => /^packages\/[^/]+\/src\//.test(path) && !/\/test\//.test(path) && !/\.test(?:\.types)?\.ts$/.test(path))
+		// The walk reaches the packages that raise or name these errors, and the two stale comments' files.
+		for (const prefix of ["packages/causalog/src/", "packages/sync/src/", "packages/api/src/", "packages/testing/src/conformance/"]) {
+			expect(tracked.some((path) => path.startsWith(prefix)), prefix).toBe(true)
+		}
+		expect(tracked).toContain("packages/causalog/src/EventStoreMemory.ts")
+		expect(tracked).toContain("packages/causalog/src/LocalOnly.ts")
+
+		const files = tracked.flatMap((path) => {
+			const text = readFileSync(join(root, path), "utf8")
+			return text.includes("\0") ? [] : [{ path, text }]
+		})
+		expect(goneErrors(files)).toEqual([])
+	})
+})
