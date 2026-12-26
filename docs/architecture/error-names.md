@@ -3,7 +3,8 @@
 **Status:** decided (DR-83, the owner's answer to #360 on #487, 2026-12-23). The reasoning, the census of every
 tag and the options weighed are in [`../factory/batches/2026-12-23-api-decisions.md`](../factory/batches/2026-12-23-api-decisions.md)
 §2; this page is the rule and the names that follow from it. G3 applies it in parts: #366 (G3a) the storage
-failures and protocol 10; #494 (G3b) sync's errors; the later parts the other renames. Protocol 10's tags are fixed when the last part merges.
+failures and protocol 10; #494 (G3b) sync's errors; #495 (G3c) the core's names; #523 (G3f) the verdicts, the
+testing names, JSON Logic and the projector; the later parts the other renames. Protocol 10's tags are fixed when the last part merges.
 
 ## The rule
 
@@ -43,15 +44,15 @@ statement's text leaves the server. `MissingParentError` (unreachable since prot
 ## Sync's errors (G3b, #494)
 
 The sync package's tags, by the rule, on protocol 10's wire without another version (P-1). The core's tags they
-reuse keep their names until G3c renames them (`ContentAddressMismatch`, `MissingCausalParent`), and
-`EventNotFoundInRemoteError` and `BacklinkTagMismatchError` merge into the core's tags there (B-1).
+reuse are named in G3c (`ContentAddressMismatched`, `CausalParentMissing`, below), where
+`EventNotFoundInRemoteError` and `BacklinkTagMismatchError` merge into the core's tags (B-1).
 
 | Was | Is | Retryable |
 |---|---|---|
-| `ChainValidationError` | `ChainRefused { chainId, eventId, reason }` (a check's refusal with no error of its own); `PayloadNotCanonical`, `ContentAddressMismatch` (the hub's own checks); `ChainMalformed { chainId, reason }`, `reason` one of `backlinkBeforeDefinition`, `dependencyCycle`, `duplicateId` | no |
+| `ChainValidationError` | `ChainRefused { chainId, eventId, reason }` (a check's refusal with no error of its own); `PayloadNotCanonical`, `ContentAddressMismatched` (the hub's own checks); `ChainMalformed { chainId, reason }`, `reason` one of `backlinkBeforeDefinition`, `dependencyCycle`, `duplicateId` | no |
 | `PendingDependencyError` | `DependencyRefused { chainId, dependsOnChainId }`; `DependencyPending { chainId, dependsOnChainId, retryAfterMs? }` | no; yes |
 | `AuthorizationError` | `Unauthenticated` (no caller under a judging hub); `DeprecatedEventSubmitted { chainId, eventId, tag }` | no |
-| `SyncPersistenceError` | the store's own tag: `StorageUnreachable`, `StorageBusy` (retry) or `StorageRejected` (final, B-2), each with the hub's message and none of the store's; `BacklinkMissing`, `PayloadNotCanonical`, `ContentAddressMismatch`, `MissingCausalParent` (final); the device's "not sent" is `HubUnreachable` | as the tag says |
+| `SyncPersistenceError` | the store's own tag: `StorageUnreachable`, `StorageBusy` (retry) or `StorageRejected` (final, B-2), each with the hub's message and none of the store's; `BacklinkMissing`, `PayloadNotCanonical`, `ContentAddressMismatched`, `CausalParentMissing` (final); the device's "not sent" is `HubUnreachable` | as the tag says |
 | `PathAgreementFailed` | `PathAgreementViolated { violations, chainId?, eventId? }`, now a schema class that travels | no |
 | `BatchTooLargeError`, `ChainTooLargeError` | `BatchTooLarge { bytes, chains, budget, limit, count }`, `ChainTooLarge { chainId, bytes, maxBytes }` | yes; no |
 | `ReplicationIntegrityError` | `ReplicatedEventRejected { streamKey, eventId, reason }`, `reason` the store's tag | no |
@@ -78,20 +79,29 @@ None of these travels on protocol 10's wire, so the protocol keeps its version (
 | `LookupError`, `ReadFreshnessConfigError` | `LookupTableUndeclared`, `UnitNotInteractive`; `UnitIncomplete` keeps its name |
 | the template's own `DeployRefused` | `DeployUnconfigured` (F-2): a missing setting or an unreadable manifest, so `DeployRefused` is the gate's alone |
 
+## The core's names (G3c, #495)
+
+The core's tags by the rule, each a `Schema.TaggedError`, so each can travel. Four of them are on protocol 10's
+wire (`CausalParentMissing`, `BacklinkTagInvalid`, `ContentAddressMismatched`, `AuthorMismatched`) and change
+its tags without another version (P-1), with the two merges of B-1.
+
+| Was | Is |
+|---|---|
+| `EventStoreSchemaPendingError` | `StoreLayoutNotMigrated { table, expectedLayout }` (beside `StoreLayoutTooNew`) |
+| `EventNotFoundError`, sync's `EventNotFoundInRemoteError { eventId }` | `EventNotFound { id }`: one tag, from a store's `getById` and a hub's `FetchEvent` alike; "not held" and "not readable" stay indistinguishable |
+| `EventTagMismatchError` | `EventTagMismatched { id, expectedTag, actualTag }` |
+| `PredicateEvaluationError` (a plain `Error`) | `PredicateThrew { predicate, cause }`, a defect: a read dies with it. The memory and key-value stores no longer answer it as `StorageRejected` |
+| `BacklinkMigrationError` (one tag, told apart by `detail`, surfaced as a `StorageRejected`'s cause) | the read fails with the migration's own tag: `BacklinkMigrationThrew { eventId, tag, key, detail }` (its `migrate` failed), `BacklinkMigrationAnswerRejected { eventId, tag, key, reason, answer }` (`reason` one of `notAnId`, `outsideCausalPast`, `wrongTag`), `StoredPayloadUndecodable`, `StoredTagUndeclared { eventId, tag }`, `BacklinkMissing` (without `rev`), `CausalParentMissing` (an ancestor the store lacks), or the storage failure. Their union is `BacklinkMigrationFailure`; a read of decoded events fails with `ReadFailure = StorageFailure \| BacklinkMigrationFailure` |
+| `ChainExecutionError { refName, message }` | `DraftPayloadInvalid { node, message }` (a payload its schema refuses), `PayloadNotCanonical` (no canonical form), `ChainRefUnresolved { ref, reason, node, backlink }` (`reason` one of `undefined`, `unsatisfiedSlot`, `nullBacklink`); their union is `ChainResolutionFailure` |
+| `MissingCausalParent`, `InvalidBacklinkTag` (with sync's `BacklinkTagMismatchError`, which adds `chainId` and `eventId`), `UnknownOperation` | `CausalParentMissing`, `BacklinkTagInvalid` (`chainId?`, `eventId?` when a hub refuses a chain), `OperationUnknown` (rule 1) |
+| `ContentAddressMismatch`, `StoreRegistryMismatch`, `ActorBacklinkMismatch`, `AuthorMismatch`, `RewriteEventMismatch` | `ContentAddressMismatched`, `StoreRegistryMismatched`, `ActorBacklinkMismatched`, `AuthorMismatched`, `RewriteEventsMismatched` (rule 2) |
+| `RewriteQueryDiffers` | `RewriteAnswerChanged` |
+
+The Api answers a read's migration failure, like a rejected statement, as a defect with no detail.
+
 ## The other names (the later parts of G3)
 
 | Today | Becomes |
 |---|---|
-| `EventStoreSchemaPendingError` | `StoreLayoutNotMigrated` |
-| `EventNotFoundError`, `EventNotFoundInRemoteError` | `EventNotFound` (one tag; "not held" and "not readable" stay indistinguishable) |
-| `EventTagMismatchError` | `EventTagMismatched` |
-| `PredicateEvaluationError` | `PredicateThrew` (a defect) |
-| `BacklinkMigrationError` | `BacklinkMigrationThrew`, `BacklinkMigrationAnswerRejected { reason }`, `StoredPayloadUndecodable`, `BacklinkMissing`, `StoredTagUndeclared`, or a storage failure |
-| `ChainExecutionError` | `DraftPayloadInvalid`, `PayloadNotCanonical`, `ChainRefUnresolved { ref, reason }` |
-| `BacklinkTagMismatchError` | `BacklinkTagInvalid` |
-| `InvalidInput`, `MissingCausalParent`, `InvalidBacklinkTag`, `UnknownOperation` | `InputInvalid`, `CausalParentMissing`, `BacklinkTagInvalid`, `OperationUnknown` (rule 1) |
-| `ContentAddressMismatch`, `StoreRegistryMismatch`, `ActorBacklinkMismatch`, `AuthorMismatch`, `RewriteEventMismatch` | `ContentAddressMismatched`, `StoreRegistryMismatched`, `ActorBacklinkMismatched`, `AuthorMismatched`, `RewriteEventsMismatched` (rule 2) |
-| `RewriteQueryDiffers` | `RewriteAnswerChanged` |
 | `ConflictRetryExhausted` | `AppendConflicted { attempts }` |
 | `RequirementFailed` | the refusal's own name (CM-1), or `CommandRefused` if a wrapper survives |
-| the hub's "no event" read | `EventNotFound` (G3a answers it as `StorageRejected` until then) |

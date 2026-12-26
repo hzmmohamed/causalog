@@ -10,7 +10,7 @@ Source: `src/index.ts` · 33 exports
 
 | Name | Kind | Source |
 |---|---|---|
-| `AuthorMismatch` | class | `../causalog/src/SyncPorts.ts` |
+| `AuthorMismatched` | class | `../causalog/src/SyncPorts.ts` |
 | `AuthoringClassRefused` | class | `../causalog/src/SyncPorts.ts` |
 | `BatchTooLarge` | class | `../causalog/src/SyncPorts.ts` |
 | `ChainMalformed` | class | `../causalog/src/SyncPorts.ts` |
@@ -78,7 +78,7 @@ Exported classes whose name ends in `Error` or that extend a `TaggedError` const
 
 | Name | Extends | Source | Entry points |
 |---|---|---|---|
-| `AuthorMismatch` | `S.TaggedError` | `../causalog/src/SyncPorts.ts` | `.` |
+| `AuthorMismatched` | `S.TaggedError` | `../causalog/src/SyncPorts.ts` | `.` |
 | `AuthoringClassRefused` | `S.TaggedError` | `../causalog/src/SyncPorts.ts` | `.` |
 | `BatchTooLarge` | `S.TaggedError` | `../causalog/src/SyncPorts.ts` | `.` |
 | `ChainMalformed` | `S.TaggedError` | `../causalog/src/SyncPorts.ts` | `.` |

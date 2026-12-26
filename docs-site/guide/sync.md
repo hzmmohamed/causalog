@@ -232,7 +232,7 @@ A rewrite replaces a history with a new one whose events have new ids: to remove
    `Rewrite.apply(plan, target)` writes it into an empty store.
 3. `Rewrite.verify(original, rewritten, plan, { queries })` checks that every new event re-hashes to its id, that
    the ids are exactly the plan's, and that each query given (`Rewrite.check(query, params)`) answers the same on
-   both, under the id map. It fails with `RewriteEventMismatch` or `RewriteQueryDiffers`.
+   both, under the id map. It fails with `RewriteEventsMismatched` or `RewriteAnswerChanged`.
 4. `Rewrite.swap(store, plan)` records the rewrite in the store's **alias table**, once per rewrite id; each new
    event keeps the sync state of the one it replaces.
 
@@ -282,7 +282,7 @@ event, whether the device was allowed to author it, and answers each event with 
 1. **Structure**: the event re-hashes to its id, its payload is canonical, its parents are held or earlier in the
    push, and its path agreements hold. A failure is refused.
 2. **Authorship**: a tag that is not `authoring: "device"` is refused (`AuthoringClassRefused`), and so is an
-   actor backlink that does not name the signed-in caller (`AuthorMismatch`) ([identity](./identity)).
+   actor backlink that does not name the signed-in caller (`AuthorMismatched`) ([identity](./identity)).
 3. **Write relation and standing**: a tag declared `authoring: { device: { relation, at } }` is admitted only when
    the named relation holds for the author at the event its backlink `at` points to, and every backlink must point
    inside what the author could read. Both are judged **as of the hub position the device last acknowledged**, so a

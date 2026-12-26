@@ -182,10 +182,10 @@ An event that records an act names its actor in a backlink, listed in the tag's 
 ([events](./events#who-did-it-actor-backlinks)). The command pipeline fills it from the running actor's
 principal of that kind (`account` unless the registry says otherwise), so a handler never sets it and an input
 never carries it. A handler that sets it anyway, or an actor without that principal (a system actor, say), dies with
-`ActorBacklinkMismatch` before anything is appended.
+`ActorBacklinkMismatched` before anything is appended.
 
 On a hub, the same backlink is checked against the device's signed-in caller: a chain whose actor backlink names
-someone else is refused with `AuthorMismatch`, and a chain holding a tag the device may not author (an
+someone else is refused with `AuthorMismatched`, and a chain holding a tag the device may not author (an
 `authoring: "hub"` tag) is refused with `AuthoringClassRefused`. Both are final, and neither is an authorization
 decision: they check that the events say truthfully who wrote them, which is still authentication. The sync
 middleware's refusal of a missing or bad credential is `SyncAuthDenied`, distinct from the `Api`'s `Unauthenticated`

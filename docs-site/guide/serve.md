@@ -64,7 +64,7 @@ An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpToo
 - `mode: "catalogue"`: two tools whatever the `Api`'s size, `find_operations` (each operation's name,
   description and input schema) and `run_operation` (by name, input as JSON text), so the tool list and a
   model's prompt cache don't change as the model grows. `confirm` applies to it too, and a failure is the same
-  tagged result as a per-operation tool's (`RequirementFailed`, `InputInvalid`, …), plus `UnknownOperation` for a
+  tagged result as a per-operation tool's (`RequirementFailed`, `InputInvalid`, …), plus `OperationUnknown` for a
   name the `Api` does not expose.
 
 A proposal lasts 30 minutes (`Ai.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one
