@@ -329,6 +329,8 @@ export const makeBacklinkMigrator = (
 				Effect.gen(function* () {
 					const definition = registry.events[node.tag]
 					if (definition === undefined) {
+						// Raised by a store that hands the migrator raw rows (SQLite, Postgres); the
+						// memory and KV stores' own read refuses an unknown tag first.
 						return yield* new StoredTagUndeclared({ eventId: String(node.id), tag: node.tag })
 					}
 					const payload = !("encodedPayload" in node)

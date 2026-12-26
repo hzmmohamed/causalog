@@ -683,6 +683,13 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			Option.map((node): ReadableNode => ({ id: node.id, tag: node.tag, ancestors: node.ancestors }))
 		)
 
+	/** A read of `id` that a read-time backlink migration refused: the store's refusal, as main answered it. */
+	const heldButUnmigrated = (
+		id: string,
+		failure: { readonly _tag: string; readonly message: string }
+	): Effect.Effect<never, StorageFailure> =>
+		storageAnswer(new StorageRejected({ message: `${failure._tag}: ${failure.message}` }), `reading ${id}`)
+
 	/**
 	 * The tag of the event `id` as held, whether or not this registry reads it:
 	 * an event of an unknown tag or a newer `rev` is held all the same, encoded
@@ -692,9 +699,18 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 		eventStore.getById(id).pipe(
 			Effect.map((event): Option.Option<string> => Option.some(event.tag)),
 			Effect.catchTag("EventNotFound", () => Effect.succeed(Option.none<string>())),
-			// An event stored before an added backlink whose migration fails: a defect
-			// of the deployment (the error catalogue), as a rejected statement is.
-			Effect.catchTag(migrationFailureTags, (failure) => Effect.die(failure)),
+			// The event itself does not decode here: held all the same, of its stored tag.
+			Effect.catchTag("StoredPayloadUndecodable", (failure) =>
+				failure.eventId === id ? Effect.succeed(Option.some(failure.tag)) : heldButUnmigrated(id, failure)
+			),
+			// An event stored before an added backlink whose migration fails (or an
+			// ancestor the migration reads that does not decode): the store refuses
+			// the read, so admission refuses that chain alone and the rest of the
+			// batch goes on (B-2); `fetchEvent` answers it as a fault of the hub.
+			Effect.catchTag(
+				["BacklinkMigrationThrew", "BacklinkMigrationAnswerRejected", "StoredTagUndeclared", "BacklinkMissing", "CausalParentMissing"],
+				(failure) => heldButUnmigrated(id, failure)
+			),
 			Effect.catchDefect((defect) =>
 				defect instanceof StoredPayloadUndecodable ? Effect.succeed(Option.some(defect.tag)) : Effect.die(defect)
 			)

@@ -389,16 +389,16 @@ export const make = <Reg extends SealedEventRegistry>(
 		): Effect.Effect<{ readonly nodes: ReadonlyArray<EventNode>; readonly scanned: number }> =>
 			// A predicate that throws kills the read with the defect `PredicateThrew`.
 			Effect.sync(() => {
-					const matcher = filterMatcher(filter)
-					const pool = candidates(index, filter)
-					const nodes = pool.filter(
-						(node) =>
-							(fromSequenceNumber === undefined || node.sequenceNumber >= fromSequenceNumber) &&
-							(maxSequenceNumber === undefined || node.sequenceNumber <= maxSequenceNumber) &&
-							matcher(matchable(node))
-					)
-					return { nodes, scanned: pool.length }
-				})
+				const matcher = filterMatcher(filter)
+				const pool = candidates(index, filter)
+				const nodes = pool.filter(
+					(node) =>
+						(fromSequenceNumber === undefined || node.sequenceNumber >= fromSequenceNumber) &&
+						(maxSequenceNumber === undefined || node.sequenceNumber <= maxSequenceNumber) &&
+						matcher(matchable(node))
+				)
+				return { nodes, scanned: pool.length }
+			})
 
 		const toStoredEvent = <R extends Reg, T extends keyof R["events"] & string>(
 			node: EventNode
