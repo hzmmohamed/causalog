@@ -2,8 +2,8 @@
  * The migrator's failures, one per branch: what a read-time backlink migration
  * fails with when the event, its ancestors or the migrate's answer are not what
  * it needs. The migrator reads ancestors through `fetchRaw`, so each case
- * scripts what the store hands it, including what only a store of raw rows
- * (SQLite, Postgres) can: an ancestor of a tag this registry no longer declares.
+ * scripts what the store hands it, including what no built-in store hands it: an
+ * ancestor of a tag this registry no longer declares.
  */
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S } from "effect"
@@ -93,8 +93,8 @@ describe("a read-time backlink migration's failures", () => {
 
 	it.effect("an ancestor of a tag the registry no longer declares is StoredTagUndeclared", () =>
 		Effect.gen(function* () {
-			// Only a store of raw rows hands the migrator such an ancestor: the memory store's
-			// own read dies first with StoredPayloadUndecodable.
+			// No built-in store hands the migrator such an ancestor: their reads die first with
+			// StoredPayloadUndecodable (UNKNOWN_TAG). A `fetchRaw` that did would get this.
 			const retired = { ...book, tag: "BookRetired" }
 			const failure = yield* failureOf(withMember((event) => Effect.map(event.follow.book!, (b) => b.id)), [loan], retired)
 			expect(failure).toMatchObject({ _tag: "StoredTagUndeclared", eventId: book.id, tag: "BookRetired" })

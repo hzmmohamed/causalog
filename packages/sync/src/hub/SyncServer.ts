@@ -703,16 +703,24 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			Effect.catchTag("StoredPayloadUndecodable", (failure) =>
 				failure.eventId === id ? Effect.succeed(Option.some(failure.tag)) : heldButUnmigrated(id, failure)
 			),
-			// An event stored before an added backlink whose migration fails (or an
-			// ancestor the migration reads that does not decode): the store refuses
-			// the read, so admission refuses that chain alone and the rest of the
-			// batch goes on (B-2); `fetchEvent` answers it as a fault of the hub.
+			// An event stored before an added backlink whose migration fails: the
+			// store refuses the read, so admission refuses that chain alone and the
+			// rest of the batch goes on (B-2); `fetchEvent` answers it as a fault of
+			// the hub.
 			Effect.catchTag(
 				["BacklinkMigrationThrew", "BacklinkMigrationAnswerRejected", "StoredTagUndeclared", "BacklinkMissing", "CausalParentMissing"],
 				(failure) => heldButUnmigrated(id, failure)
 			),
+			// The stores' reads die with `StoredPayloadUndecodable` for a row this build
+			// cannot decode. Of the event itself: held, of its stored tag. Of an ancestor
+			// its migration reads: the event's read is refused, as above; the ancestor's
+			// tag is not the event's.
 			Effect.catchDefect((defect) =>
-				defect instanceof StoredPayloadUndecodable ? Effect.succeed(Option.some(defect.tag)) : Effect.die(defect)
+				!(defect instanceof StoredPayloadUndecodable)
+					? Effect.die(defect)
+					: defect.eventId === id
+						? Effect.succeed(Option.some(defect.tag))
+						: heldButUnmigrated(id, defect)
 			)
 		)
 
