@@ -247,7 +247,9 @@ describe("A command's failures over a client (#496)", () => {
 				const { ids } = yield* Commands.run(AddBook, { title: "Seeing Like a State", member: "Mary" })
 				yield* Commands.run(LoanBook, ids)
 				const refused = yield* Effect.flip(Commands.run(LoanBook, ids))
-				const conflict = yield* Effect.flip(Commands.run(RacingLoan, { book: ids.book, member: ids.member }))
+				// Another book, on the shelf: only its append conflicts.
+				const other = (yield* Commands.run(AddBook, { title: "Metis", member: "Mary" })).ids
+				const conflict = yield* Effect.flip(Commands.run(RacingLoan, { book: other.book, member: other.member }))
 				return { refused, conflict }
 			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 			expect(here.refused).toMatchObject(refusal)
@@ -261,9 +263,10 @@ describe("A command's failures over a client (#496)", () => {
 				expect(yield* Effect.flip(client.LoanBook(ids))).toMatchObject(refusal)
 				const again = client.LoanBook(ids)
 				// @ts-expect-error #496: not built yet
-				const recovered: Effect.Effect<unknown, unknown, EventStore> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
+				const recovered: Effect.Effect<unknown, unknown, Effect.Services<typeof again>> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
 				expect(yield* recovered).toBe("Book on the shelf")
-				expect(yield* Effect.flip(client.RacingLoan({ book: ids.book, member: ids.member }))).toMatchObject({
+				const other = (yield* client.AddBook({ title: "Metis", member: "Mary" })).ids
+				expect(yield* Effect.flip(client.RacingLoan({ book: other.book, member: other.member }))).toMatchObject({
 					_tag: "AppendConflicted",
 					attempts: 3,
 				})
@@ -289,7 +292,8 @@ describe("A command's failures over a client (#496)", () => {
 				expect((yield* post("/commands/LoanBook", { book, member })).status).toBe(200)
 				const refused = yield* post("/commands/LoanBook", { book, member })
 				expect(refused).toMatchObject({ status: 422, body: refusal })
-				const conflict = yield* post("/commands/RacingLoan", { book, member })
+				const other = (yield* post("/commands/AddBook", { title: "Metis", member: "Mary" })).body["ids"] as { book: string; member: string }
+				const conflict = yield* post("/commands/RacingLoan", { book: other.book, member: other.member })
 				expect(conflict).toMatchObject({ status: 409, body: { _tag: "AppendConflicted", attempts: 3 } })
 			}).pipe(Effect.scoped)
 

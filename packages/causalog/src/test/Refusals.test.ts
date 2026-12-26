@@ -84,7 +84,7 @@ describe("A command's refusals (#496)", () => {
 
 				const again = Commands.run(LoanBook, { book, member })
 				// @ts-expect-error #496: not built yet
-				const recovered: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
+				const recovered: Effect.Effect<unknown, unknown, Effect.Services<typeof again>> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
 				expect(yield* recovered).toBe("BookIsAvailable")
 
 				const root = yield* Effect.promise(() => import("../index.js"))
@@ -101,17 +101,21 @@ describe("A command's refusals (#496)", () => {
 
 				// Both fail (the book is on loan): the first's tag, the second beside it.
 				const both = yield* Effect.flip(Commands.run(LoanTwice, { book, member }))
-				expect(both).toMatchObject({ _tag: "FirstRefused", requirement: "FirstHolds", message: "The first requirement refused." })
-				// @ts-expect-error #496: not built yet
-				expect(both.others).toEqual([
-					{ _tag: "SecondRefused", requirement: "SecondHolds", message: "The second requirement refused." },
-				])
+				expect(both).toMatchObject({
+					_tag: "FirstRefused",
+					requirement: "FirstHolds",
+					message: "The first requirement refused.",
+					others: [{ _tag: "SecondRefused", requirement: "SecondHolds", message: "The second requirement refused." }],
+				})
 
 				// Only the second fails (the other book is on the shelf): its tag, nothing beside it.
 				const second = yield* Effect.flip(Commands.run(LoanTwice, { book: other, member }))
-				expect(second).toMatchObject({ _tag: "SecondRefused", requirement: "SecondHolds", message: "The second requirement refused." })
-				// @ts-expect-error #496: not built yet
-				expect(second.others).toEqual([])
+				expect(second).toMatchObject({
+					_tag: "SecondRefused",
+					requirement: "SecondHolds",
+					message: "The second requirement refused.",
+					others: [],
+				})
 			})
 		)
 	)

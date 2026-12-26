@@ -144,8 +144,7 @@ describe("The error catalogue's checks (#496)", () => {
 				return yield* Effect.flip(Commands.run(LoanBook, ids))
 			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 			expect(refused._tag).toBe("BookAlreadyLoaned")
-			// @ts-expect-error #496: not built yet
-			const link = String(refused.link)
+			const link = "link" in refused ? String(refused.link) : ""
 			expect(link).toMatch(/\/reference\/errors#[a-z0-9-]+$/)
 			expect(link.endsWith("#bookalreadyloaned")).toBe(false)
 			expect([...links.values()]).toContain(link)
