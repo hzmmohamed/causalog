@@ -95,7 +95,7 @@ describePg("GraphCloudflare.postgres", () => {
 					Layer.build(workerLayer({ ...options, live: true, migrate: true } as unknown as WorkerPostgresOptions))
 				)
 				expect(Exit.isFailure(exit) && Option.getOrUndefined(Exit.findErrorOption(exit))).toMatchObject({
-					_tag: "EventStoreSchemaPendingError",
+					_tag: "StoreLayoutNotMigrated",
 				})
 			}).pipe(Effect.scoped)
 		)

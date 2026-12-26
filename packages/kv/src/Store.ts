@@ -57,10 +57,10 @@ import type {
 	StoreInstance,
 } from "causalog/internal"
 import type { AuthoredSyncState, EventChain, HubWatermark, LocalTagStats, PersistedEvent } from "causalog/sync-ports"
-import { EventNotFoundError, OptimisticLockError, StoredRowUndecodable, type StorageFailure } from "causalog"
+import { EventNotFound, OptimisticLockError, StoredRowUndecodable, type ReadFailure, type StorageFailure } from "causalog"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import type { EventStore, StoredEvent } from "causalog"
-import { backingFailureOf, filterMatcher, resolveLocalOnlyTags, storageFailureOf } from "causalog/store/authoring"
+import { backingFailureOf, filterMatcher, resolveLocalOnlyTags } from "causalog/store/authoring"
 import type {
 	AppendResult,
 	EventDeletionRefused,
@@ -386,9 +386,9 @@ export const make = <Reg extends SealedEventRegistry>(
 			filter: FilterExpr<R>,
 			maxSequenceNumber?: number,
 			fromSequenceNumber?: number
-		): Effect.Effect<{ readonly nodes: ReadonlyArray<EventNode>; readonly scanned: number }, StorageFailure> =>
-			Effect.try({
-				try: () => {
+		): Effect.Effect<{ readonly nodes: ReadonlyArray<EventNode>; readonly scanned: number }> =>
+			// A predicate that throws kills the read with the defect `PredicateThrew`.
+			Effect.sync(() => {
 					const matcher = filterMatcher(filter)
 					const pool = candidates(index, filter)
 					const nodes = pool.filter(
@@ -398,9 +398,7 @@ export const make = <Reg extends SealedEventRegistry>(
 							matcher(matchable(node))
 					)
 					return { nodes, scanned: pool.length }
-				},
-				catch: (cause) => storageFailureOf(cause, String(cause)),
-			})
+				})
 
 		const toStoredEvent = <R extends Reg, T extends keyof R["events"] & string>(
 			node: EventNode
@@ -416,10 +414,10 @@ export const make = <Reg extends SealedEventRegistry>(
 		/** The stored event as is: added backlinks not yet derived. */
 		const getByIdRaw = <R extends Reg, T extends keyof R["events"] & string>(
 			id: string
-		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | StorageFailure> =>
+		): Effect.Effect<StoredEvent<R, T>, EventNotFound | StorageFailure> =>
 			Effect.suspend(() => {
 				const node = index.byId.get(id)
-				return node === undefined ? Effect.fail(new EventNotFoundError({ id })) : toStoredEvent<R, T>(node)
+				return node === undefined ? Effect.fail(new EventNotFound({ id })) : toStoredEvent<R, T>(node)
 			})
 
 		// Added backlinks (EventRegistry.addBacklink) are derived at read time
@@ -428,11 +426,11 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		const getById = <R extends Reg, T extends keyof R["events"] & string>(
 			id: string
-		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | StorageFailure> =>
+		): Effect.Effect<StoredEvent<R, T>, EventNotFound | ReadFailure> =>
 			getByIdRaw<R, T>(id).pipe(Effect.flatMap((node) => migrator.apply(node)))
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const agreementReader: PathAgreementReader<EventNotFoundError | StorageFailure> = {
+		const agreementReader: PathAgreementReader<EventNotFound | ReadFailure> = {
 			node: (id) =>
 				getById(id).pipe(
 					Effect.map((node) => ({
@@ -546,9 +544,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					: bounded.pipe(
 							Stream.map((arrival) => Option.fromNullishOr(index.byId.get(arrival.id))),
 							Stream.filterMap(Filter.fromPredicateOption((node) => node)),
-							Stream.filterEffect((node) =>
-								Effect.try({ try: () => matcher(matchable(node)), catch: (cause) => storageFailureOf(cause, String(cause)) })
-							),
+							Stream.filterEffect((node) => Effect.sync(() => matcher(matchable(node)))),
 							Stream.mapEffect((node) => decodeOrReport<TagsOfFilter<Filters>>(node, options?.onUndecodable)),
 							Stream.filterMap(Filter.fromPredicateOption((node) => node)),
 							Stream.mapEffect(migrator.apply)
@@ -997,21 +993,18 @@ export const make = <Reg extends SealedEventRegistry>(
 			Effect.gen(function* () {
 				const all = pendingNodes(index.inSequence, syncContext)
 				const filter = options?.filter
-				// As a read evaluates it: a predicate that throws fails.
+				// As a read evaluates it: a predicate that throws is the defect `PredicateThrew`.
 				const pending =
 					filter === undefined
 						? all
-						: yield* Effect.try({
-								try: () => {
-									const matcher = filterMatcher(filter)
-									return closeOverPendingAncestors(
-										all,
-										(node) => node.id,
-										(node) => node.flatIds,
-										(node) => matcher(matchable(node))
-									)
-								},
-								catch: (cause) => storageFailureOf(cause, String(cause)),
+						: yield* Effect.sync(() => {
+								const matcher = filterMatcher(filter)
+								return closeOverPendingAncestors(
+									all,
+									(node) => node.id,
+									(node) => node.flatIds,
+									(node) => matcher(matchable(node))
+								)
 							})
 				return yield* buildPendingChains(
 					pending.map(

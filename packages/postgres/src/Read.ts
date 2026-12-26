@@ -6,7 +6,7 @@ import { storageFailureOf } from "causalog/store/authoring"
 import { Filter, Effect, Exit, Result, identity, Metric, Option, Stream } from "effect"
 import * as Arr from "effect/Array"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, sequenceBounds } from "causalog/internal"
-import { EventNotFoundError, OptimisticLockError, type StorageFailure } from "causalog"
+import { EventNotFound, OptimisticLockError, type StorageFailure } from "causalog"
 import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
 import type {
 	RangeItem,
@@ -363,7 +363,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 			// The cache holds registry-erased nodes; narrowed to the caller's StoredEvent<R, T>
 			const [node, hit] = yield* getCached(id).pipe(
 				Effect.mapError(
-					(e): StorageFailure | EventNotFoundError =>
+					(e): StorageFailure | EventNotFound =>
 						e._tag === "SqlError" ? storageError(e) : e
 				)
 			)

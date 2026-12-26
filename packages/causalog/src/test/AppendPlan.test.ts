@@ -10,7 +10,7 @@
  * memory store, and every result must agree.
  *
  * T18 (second half, PR38): a chain with a backlink to an event the store does
- * not hold is refused, by the plan and by the store, with `MissingCausalParent`
+ * not hold is refused, by the plan and by the store, with `CausalParentMissing`
  * naming the first such backlink, and stores nothing (contract rule 1, B1).
  */
 import { describe, expect, it } from "@effect/vitest"
@@ -29,7 +29,7 @@ import { planAppend } from "../AppendPlan.js"
 import type { PlannedEvent, StoredParent } from "../AppendPlan.js"
 import type { SourceEvent } from "../BacklinkMigration.js"
 import { decodeFailureOf } from "../ChainDecodeFailure.js"
-import { ChainExecutionError, DraftEventChain, isInputSlot, isNodeRef } from "../DraftEventChain.js"
+import { ChainRefUnresolved, DraftEventChain, DraftPayloadInvalid, isInputSlot, isNodeRef } from "../DraftEventChain.js"
 import { hashEvent, isCanonicalValue } from "../EventHash.js"
 import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
@@ -96,9 +96,9 @@ const oldPlan = (
 				const decodeFailure = decodeFailureOf(node)
 				if (decodeFailure !== undefined) {
 					return Effect.fail(
-						new ChainExecutionError({
-							refName: node.name ?? node.tag,
-							message: `Payload decoding failed for node "${node.name ?? node.tag}": ${decodeFailure}`,
+						new DraftPayloadInvalid({
+							node: node.name ?? node.tag,
+							message: `Payload decoding failed: ${decodeFailure}`,
 						})
 					)
 				}
@@ -116,12 +116,13 @@ const oldPlan = (
 			for (const [key, value] of Object.entries(node.backlinks)) {
 				if (isNodeRef(value)) {
 					const resolvedId = nameToId.get(value.name)
-					if (!resolvedId) return yield* new ChainExecutionError({ refName: value.name, message: "ref" })
+					if (!resolvedId)
+						return yield* new ChainRefUnresolved({ ref: value.name, reason: "undefined", node: node.name ?? node.tag, backlink: key })
 					resolvedBacklinks[key] = resolvedId
 				} else if (isInputSlot(value)) {
-					return yield* new ChainExecutionError({ refName: value.name, message: "slot" })
+					return yield* new ChainRefUnresolved({ ref: value.name, reason: "unsatisfiedSlot", node: node.name ?? node.tag, backlink: key })
 				} else if (value == null) {
-					return yield* new ChainExecutionError({ refName: key, message: "null" })
+					return yield* new ChainRefUnresolved({ ref: key, reason: "nullBacklink", node: node.name ?? node.tag, backlink: key })
 				} else {
 					resolvedBacklinks[key] = value as string
 				}
@@ -195,7 +196,7 @@ const oldPlan = (
 
 const Schema_encode = (reg: SealedEventRegistry, tag: string, payload: unknown) =>
 	S.encodeEffect(reg.events[tag].payload)(payload).pipe(
-		Effect.mapError((e) => new ChainExecutionError({ refName: tag, message: String(e) }))
+		Effect.mapError((e) => new DraftPayloadInvalid({ node: tag, message: String(e) }))
 	)
 
 // --- random chains -----------------------------------------------------------
@@ -354,7 +355,7 @@ const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly cha
 		// Rule 1: the first backlink, in chain order, to the id nothing holds.
 		const firstMissing = old.resolved.flatMap((node) =>
 			Object.entries(node.resolvedBacklinks).flatMap(([backlink, id]) =>
-				id === missingId ? [{ _tag: "MissingCausalParent", id, tag: node.tag, backlink }] : []
+				id === missingId ? [{ _tag: "CausalParentMissing", id, tag: node.tag, backlink }] : []
 			)
 		)[0]
 		if (firstMissing !== undefined) {
@@ -364,7 +365,7 @@ const agrees = (input: { readonly stored: ReadonlyArray<StepValue>; readonly cha
 			const stored_ = yield* Effect.forEach(notSeeded, (id) =>
 				store.getById(id).pipe(
 					Effect.as(true),
-					Effect.catchTag("EventNotFoundError", () => Effect.succeed(false))
+					Effect.catchTag("EventNotFound", () => Effect.succeed(false))
 				)
 			)
 			return (

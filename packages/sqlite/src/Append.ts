@@ -6,7 +6,7 @@ import { storageFailureOf } from "causalog/store/authoring"
 import { DateTime, Duration, Effect, Metric, PubSub, Ref } from "effect"
 import { planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
-import { ChainExecutionError, OptimisticLockError, type StorageFailure } from "causalog"
+import { OptimisticLockError, type StorageFailure } from "causalog"
 import type { EventIdBrand } from "causalog"
 import type { AppendResult, SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
@@ -374,7 +374,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			),
 			Effect.catchTag("SqlError", (e) => Effect.fail(storageFailureOf(e)))
 			// Note: payload encoding now happens BEFORE the transaction and
-			// maps failures to ChainExecutionError, so no ParseError reaches
+			// maps failures to DraftPayloadInvalid, so no ParseError reaches
 			// this pipe.
 		)
 

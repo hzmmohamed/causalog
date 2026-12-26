@@ -10,7 +10,7 @@ import type { StoreInstance } from "causalog/internal"
 import { storageFailureOf } from "causalog/store/authoring"
 import { describeSqlError } from "./SqlErrors.js"
 import { EventStore, type StorageFailure } from "causalog"
-import { EventStoreSchemaPendingError, StoreLayoutTooNew } from "causalog/store"
+import { StoreLayoutNotMigrated, StoreLayoutTooNew } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { makePostgresFilterCompiler } from "./FilterSql.js"
 import type * as SqlError from "effect/sql/SqlError"
@@ -34,7 +34,7 @@ export const make = <Reg extends SealedEventRegistry>(
 	options?: PostgresStoreOptions
 ): Effect.Effect<
 	StoreInstance,
-	StorageFailure | EventStoreSchemaPendingError | StoreLayoutTooNew,
+	StorageFailure | StoreLayoutNotMigrated | StoreLayoutTooNew,
 	// The scope of the layer that builds the store: its background loops live in it.
 	PgClient.PgClient | Scope.Scope
 > =>
@@ -50,12 +50,12 @@ export const make = <Reg extends SealedEventRegistry>(
 			// A store that has not migrated yet has no meta table or no instance
 			// id: for a reader that does not migrate (`live: false` waits for
 			// nothing) that is the schema still pending, not a raw SqlError.
-			const schemaPending = new EventStoreSchemaPendingError({ table, expectedLayout: knownLayout })
+			const schemaPending = new StoreLayoutNotMigrated({ table, expectedLayout: knownLayout })
 			const instanceId =
 				yield* sql`SELECT value FROM ${sql(schemaMetaTable)} WHERE key = 'instance_id'`.withoutTransform.pipe(
 					Effect.catchTag(
 						"SqlError",
-						(e): Effect.Effect<never, SqlError.SqlError | EventStoreSchemaPendingError> =>
+						(e): Effect.Effect<never, SqlError.SqlError | StoreLayoutNotMigrated> =>
 							Effect.fail(runMigrate ? e : schemaPending)
 					),
 					Effect.flatMap((rows) =>

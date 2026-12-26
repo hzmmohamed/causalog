@@ -60,7 +60,7 @@ import * as Feed from "./Feed.js"
 import { modelHash, runSetup } from "./Setup.js"
 import type { Escape, Migration, SetupOutcome } from "./Setup.js"
 import * as Undecodable from "./Undecodable.js"
-import type { EventNotFoundError, StorageFailure } from "causalog"
+import type { EventNotFound, ReadFailure, StorageFailure } from "causalog"
 import { Combine, Freshness, ReadRange, type Ddl, type LeaseLost } from "@causalog/projection"
 import { EventStoreReader, Sequenced, UndecodableEvent, makeLineageEventFilter, sequencePosition, type SealedEventRegistry } from "causalog/store"
 import { Filter } from "causalog"
@@ -262,7 +262,7 @@ export interface BuiltRuntimeProjector<
 	/** Execute the projector (subscribes to events and projects them) */
 	readonly execute: Effect.Effect<
 		void,
-		SqlError.SqlError | StorageFailure | EventNotFoundError | LeaseLost.ProjectorLeaseLost,
+		SqlError.SqlError | ReadFailure | EventNotFound | LeaseLost.ProjectorLeaseLost,
 		EventStoreReader | Sequenced | SqlClient.SqlClient
 	>
 
@@ -286,7 +286,7 @@ export interface BuiltRuntimeProjector<
 	/** Get the current lag (difference between latest event and checkpoint) */
 	readonly getLag: Effect.Effect<
 		number,
-		SqlError.SqlError | StorageFailure | EventNotFoundError,
+		SqlError.SqlError | ReadFailure | EventNotFound,
 		EventStoreReader | Sequenced | SqlClient.SqlClient
 	>
 
@@ -338,7 +338,7 @@ export interface BuiltRuntimeProjector<
 		| LeaseLost.ProjectorLeaseLost
 		| ProjectorEventPoisoned
 		| SqlError.SqlError
-		| StorageFailure,
+		| ReadFailure,
 		SqlClient.SqlClient | EventStoreReader | Sequenced
 	>
 	/**

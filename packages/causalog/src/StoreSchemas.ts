@@ -20,7 +20,7 @@ import type { StoredEventSingle } from "./Event.js"
 /** The stored event `id`, or `undefined` when there is none; storage failures die. */
 const lookUp = (id: string) =>
 	Effect.flatMap(EventStoreReader, (store) => store.getById(id)).pipe(
-		Effect.catchTag("EventNotFoundError", () => Effect.succeed(undefined)),
+		Effect.catchTag("EventNotFound", () => Effect.succeed(undefined)),
 		Effect.orDie
 	)
 

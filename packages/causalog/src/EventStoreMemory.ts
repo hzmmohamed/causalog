@@ -1,4 +1,3 @@
-import { storageFailureOf } from "./StorageFailure.js"
 import type { AuthoredSyncState, HubCommitToken, HubWatermark, LocalTagStats, ReplicatedInsertOptions, SyncOutcome } from "./SyncPorts.js"
 import { hubSequenceOf, verdictReasons } from "./SyncPorts.js"
 import { buildPendingChains, closeOverPendingAncestors, isPending } from "./PendingChains.js"
@@ -46,11 +45,12 @@ import {
 	queryOf,
 } from "./EventStore.js"
 import {
-	ContentAddressMismatch,
-	EventNotFoundError,
-	InvalidBacklinkTag,
-	MissingCausalParent,
+	ContentAddressMismatched,
+	EventNotFound,
+	BacklinkTagInvalid,
+	CausalParentMissing,
 	OptimisticLockError,
+	type ReadFailure,
 	type StorageFailure,
 } from "./StoreErrors.js"
 import { makeUuid7s } from "./Uuid7.js"
@@ -370,27 +370,18 @@ const filterEvents = <Reg extends SealedEventRegistry>(
 	)
 }
 
-/** {@link filterEvents} as an effect: a predicate that throws fails the read. */
+/** {@link filterEvents} as an effect: a predicate that throws kills the read with the defect `PredicateThrew`. */
 const matching = <Reg extends SealedEventRegistry>(
 	state: StoreState,
 	filter: FilterExpr<Reg>,
 	maxSequenceNumber?: number,
 	fromSequenceNumber?: number
-): Effect.Effect<ReadonlyArray<EventNode>, StorageFailure> =>
-	Effect.try({
-		try: () => filterEvents(state, filter, maxSequenceNumber, fromSequenceNumber),
-		catch: (cause) => storageFailureOf(cause, String(cause)),
-	})
+): Effect.Effect<ReadonlyArray<EventNode>> =>
+	Effect.sync(() => filterEvents(state, filter, maxSequenceNumber, fromSequenceNumber))
 
-/** One node against a matcher: a predicate that throws fails the stream. */
-const matchesNode = (
-	matcher: ReturnType<typeof filterMatcher>,
-	node: EventNode
-): Effect.Effect<boolean, StorageFailure> =>
-	Effect.try({
-		try: () => matcher(matchable(node)),
-		catch: (cause) => storageFailureOf(cause, String(cause)),
-	})
+/** One node against a matcher: a predicate that throws kills the stream with the defect `PredicateThrew`. */
+const matchesNode = (matcher: ReturnType<typeof filterMatcher>, node: EventNode): Effect.Effect<boolean> =>
+	Effect.sync(() => matcher(matchable(node)))
 
 // ============================================================================
 // Store Factory
@@ -441,24 +432,21 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		const latestSequenceNumber = Effect.tx(
 			TxRef.get(stateRef).pipe(Effect.map((state) => Math.max(0, state.nextSequence - 1)))
-		).pipe(Effect.mapError((e) => storageFailureOf(e)))
+		)
 
 		/** The stored event as is — added backlinks NOT yet migrated. */
 		const getByIdRaw = <R extends Reg, T extends keyof R["events"] & string>(
 			id: string
-		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | StorageFailure, never> =>
+		): Effect.Effect<StoredEvent<R, T>, EventNotFound | StorageFailure, never> =>
 			Effect.tx(TxRef.get(stateRef)).pipe(
 				Effect.flatMap((state) =>
 					Option.match(nodeOf(state, id), {
-						onNone: () => Effect.fail(new EventNotFoundError({ id })),
+						onNone: () => Effect.fail(new EventNotFound({ id })),
 						// TS limitation (TS2345): `R extends Reg` is this call's own
 						// narrower generic, and the module's one `eventRegistry: Reg`
 						// can't be narrowed to an arbitrary caller's `R` without a cast.
 						onSome: (node) => toStoredEvent<R, T>(eventRegistry as never, node, positionOf),
 					})
-				),
-				Effect.mapError((e) =>
-					e._tag === "EventNotFoundError" ? e : storageFailureOf(e)
 				)
 			)
 
@@ -470,11 +458,11 @@ export const make = <Reg extends SealedEventRegistry>(
 
 		const getById = <R extends Reg, T extends keyof R["events"] & string>(
 			id: string
-		): Effect.Effect<StoredEvent<R, T>, EventNotFoundError | StorageFailure, never> =>
+		): Effect.Effect<StoredEvent<R, T>, EventNotFound | ReadFailure, never> =>
 			getByIdRaw<R, T>(id).pipe(Effect.flatMap((node) => migrator.apply(node)))
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const agreementReader: PathAgreementReader<EventNotFoundError | StorageFailure> = {
+		const agreementReader: PathAgreementReader<EventNotFound | ReadFailure> = {
 			node: (id) =>
 				Effect.all([getById(id), Effect.tx(TxRef.get(stateRef))]).pipe(
 					Effect.map(([node, state]) => ({
@@ -510,10 +498,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			maxSequenceNumber?: number,
 			fromSequenceNumber?: number,
 			readOptions?: QueryOptions
-		): Effect.Effect<
-			Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, StorageFailure>,
-			StorageFailure
-		> =>
+		): Effect.Effect<Stream.Stream<StoredEvent<Reg, TagsOfFilter<F>>, ReadFailure>> =>
 			Effect.tx(TxRef.get(stateRef)).pipe(
 				Effect.flatMap((state) => matching(state, filter, maxSequenceNumber, fromSequenceNumber)),
 				Effect.map((filtered) =>
@@ -532,8 +517,7 @@ export const make = <Reg extends SealedEventRegistry>(
 						Stream.filterMap(Filter.fromPredicateOption((node) => node)),
 						Stream.mapEffect(migrator.apply)
 					)
-				),
-				Effect.mapError((e) => storageFailureOf(e))
+				)
 			)
 
 		// One implementation of the unbounded and the bounded read. TS
@@ -573,9 +557,6 @@ export const make = <Reg extends SealedEventRegistry>(
 							buildEncodedEventNode<TagsOfFilter<F>>(rawOf(node, positionOf), node.payload)
 						)
 					)
-				),
-				Effect.mapError((e) =>
-					e._tag === "PositionFromAnotherInstance" ? e : storageFailureOf(e)
 				)
 			))
 
@@ -589,10 +570,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		): Effect.Effect<number, StorageFailure | PositionFromAnotherInstance> =>
 			Effect.all([Effect.tx(TxRef.get(stateRef)), boundsOf(bounds)]).pipe(
 				Effect.flatMap(([state, { to, from }]) => matching(state, filter, to, from)),
-				Effect.map((filtered) => filtered.length),
-				Effect.mapError((e) =>
-					e._tag === "PositionFromAnotherInstance" ? e : storageFailureOf(e)
-				)
+				Effect.map((filtered) => filtered.length)
 			)) as EventStoreService["count"]
 
 		const latestSequenceChanges: Effect.Effect<
@@ -614,11 +592,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			const currentSequenceNumber = yield* latestSequenceNumber
 
 			const liveSequenceStream = Stream.fromEffectRepeat(TxQueue.take(dequeue)).pipe(
-				Stream.map((n) => n.sequence_number),
-				Stream.mapError(
-					(e) =>
-						storageFailureOf(e, "error in latestSequenceChanges")
-				)
+				Stream.map((n) => n.sequence_number)
 			)
 
 			return Stream.make(currentSequenceNumber).pipe(
@@ -707,7 +681,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					filters,
 					...(options?.advisory === undefined ? {} : { advisory: options.advisory }),
 				}
-			}).pipe(Effect.mapError((e) => storageFailureOf(e)))
+			})
 		}
 
 		// Budget and window applied after the fact (`buildPendingChains`): this
@@ -721,20 +695,18 @@ export const make = <Reg extends SealedEventRegistry>(
 						const all = allNodes(state).filter((node) => isPending(node, localOnly))
 						const filter = options?.filter
 						const matches = filter === undefined ? undefined : filterMatcher(filter)
-						// As a read evaluates it: a predicate that throws fails.
+						// As a read evaluates it: a predicate that throws is the defect `PredicateThrew`.
 						const pending =
 							matches === undefined
 								? all
-								: yield* Effect.try({
-										try: () =>
-											closeOverPendingAncestors(
-												all,
-												(node) => node.id,
-												(node) => node.flatIds,
-												(node) => matches(matchable(node))
-											),
-										catch: (cause) => storageFailureOf(cause, String(cause)),
-									})
+								: yield* Effect.sync(() =>
+										closeOverPendingAncestors(
+											all,
+											(node) => node.id,
+											(node) => node.flatIds,
+											(node) => matches(matchable(node))
+										)
+									)
 						return yield* buildPendingChains(
 							pending.map(
 								(event): PersistedEvent => ({
@@ -748,7 +720,7 @@ export const make = <Reg extends SealedEventRegistry>(
 							),
 							{ ...options, origin }
 						)
-					}).pipe(Effect.mapError((e) => storageFailureOf(e)))
+					})
 
 		// ================================================================
 		// Write Methods
@@ -818,8 +790,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					)
 				)
 				// No blanket `Effect.mapError` here: the only typed failures are
-				// `checkReplicatedChain`'s refusals, and wrapping them in
-				// `PersistedStorageError` would hide them behind one tag.
+				// `checkReplicatedChain`'s refusals, each under its own tag.
 				if (Result.isFailure(derived)) return yield* Effect.fail(derived.failure)
 			})
 
@@ -874,7 +845,7 @@ export const make = <Reg extends SealedEventRegistry>(
 					),
 					Effect.andThen(token === undefined ? Effect.void : TxRef.set(hubTokenRef, Option.some(token)))
 				)
-			).pipe(Effect.mapError((e) => storageFailureOf(e)))
+			)
 		}
 
 		/** `SyncWatermark.recordWatermark`'s rules, in one transaction. */
@@ -1288,8 +1259,7 @@ export const make = <Reg extends SealedEventRegistry>(
 							after,
 							upTo
 						)
-					),
-					Effect.mapError((e) => storageFailureOf(e))
+					)
 				),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
 			query: queryOf(queryDecoded, queryEncoded),
@@ -1306,8 +1276,7 @@ export const make = <Reg extends SealedEventRegistry>(
 							if (authored !== undefined) states.set(node.id, authored)
 						}
 						return states
-					}),
-					Effect.mapError((e) => storageFailureOf(e))
+					})
 				),
 			append,
 			insertReplicatedEvent,

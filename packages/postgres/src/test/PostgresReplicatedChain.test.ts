@@ -82,7 +82,7 @@ describePg("Postgres insertReplicatedEvents: a chain in one transaction (SC01)",
 			const error = yield* (yield* SyncInbox)
 				.insertReplicatedEvents([org!, project!, orphan, ...trips])
 				.pipe(Effect.flip)
-			expect(error).toMatchObject({ _tag: "MissingCausalParent", id: stray.id })
+			expect(error).toMatchObject({ _tag: "CausalParentMissing", id: stray.id })
 			const sql = yield* SqlClient.SqlClient
 			const [{ n }] = yield* sql<{ n: string }>`SELECT COUNT(*) AS n FROM ${sql(TABLE)}`
 			expect(Number(n)).toBe(0)

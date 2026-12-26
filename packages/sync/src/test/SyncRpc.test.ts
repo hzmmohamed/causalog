@@ -174,7 +174,7 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 			}).pipe(Effect.scoped)
 		)
 
-		it.effect("should fail with EventNotFoundInRemoteError for missing event", () =>
+		it.effect("should fail with EventNotFound for missing event", () =>
 			Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(EventSyncRpcs)
 				// A validly-shaped content address that was never appended.
@@ -190,7 +190,7 @@ describe("EventSyncRpcs — RPC contract tests", () => {
 
 				expect(Result.isFailure(result)).toBe(true)
 				if (Result.isFailure(result)) {
-					expect(result.failure._tag).toBe("EventNotFoundInRemoteError")
+					expect(result.failure._tag).toBe("EventNotFound")
 				}
 			}).pipe(Effect.scoped)
 		)
@@ -458,7 +458,7 @@ describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 				const loan = yield* client
 					.FetchEvent({ eventId: toWireEventId(ids.loan) })
 					.pipe(Effect.flip)
-				expect(loan._tag).toBe("EventNotFoundInRemoteError")
+				expect(loan._tag).toBe("EventNotFound")
 
 				const page = yield* client.FetchByFilter({
 					filters: [{ eventTag: "BookLoaned", payloadPredicate: true, tracesTo: {} }],
@@ -644,7 +644,7 @@ describe("#494: the hub's answers", () => {
 })
 
 describe("#495: one not-found tag (B-1)", () => {
-	it.effect.fails("#495: an event that is not there is EventNotFound, from the store and from the hub alike", () =>
+	it.effect("#495: an event that is not there is EventNotFound, from the store and from the hub alike", () =>
 		Effect.gen(function* () {
 			/** A validly-shaped content address that no store here holds. */
 			const neverStored = toWireEventId(

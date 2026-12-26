@@ -2,7 +2,7 @@
 import { storageFailureOf } from "causalog/store/authoring"
 import { Cache, Effect, Filter, identity, Metric, Stream } from "effect"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, reportUndecodable, sequenceBounds } from "causalog/internal"
-import { EventNotFoundError, OptimisticLockError, type StorageFailure } from "causalog"
+import { EventNotFound, OptimisticLockError, type StorageFailure } from "causalog"
 import type { StoredEvent } from "causalog"
 import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
 import type { ReadContext } from "causalog/store/authoring"
@@ -320,8 +320,8 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 			const result = yield* (
 				Cache.get(cache, id) as Effect.Effect<StoredEvent<SealedEventRegistry, string>, unknown, never>
 			).pipe(
-				Effect.mapError((e): StorageFailure | EventNotFoundError =>
-					e instanceof EventNotFoundError ? e : storageFailureOf(e)
+				Effect.mapError((e): StorageFailure | EventNotFound =>
+					e instanceof EventNotFound ? e : storageFailureOf(e)
 				)
 			)
 

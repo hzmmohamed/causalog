@@ -297,7 +297,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 				Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 			),
 		],
-	] as const)("a payload that fails to decode is a ChainExecutionError at append (%s store)", ([, layer]) =>
+	] as const)("a payload that fails to decode is a DraftPayloadInvalid at append (%s store)", ([, layer]) =>
 		Effect.gen(function* () {
 			const chain = namedUser("alice").add("bad", {
 				tag: "PersonHired",
@@ -308,9 +308,9 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 				const store = yield* EventStore
 				return yield* store.append(chain)
 			}).pipe(Effect.flip, Effect.provide(layer))
-			expect(error._tag).toBe("ChainExecutionError")
-			expect(error).toMatchObject({ refName: "bad" })
-			expect(error.message).toContain('Payload decoding failed for node "bad"')
+			expect(error._tag).toBe("DraftPayloadInvalid")
+			expect(error).toMatchObject({ node: "bad" })
+			expect(error.message).toContain("Payload decoding failed")
 		})
 	)
 

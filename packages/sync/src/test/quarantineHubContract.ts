@@ -88,7 +88,7 @@ const inLog = (id: string) =>
 		const store = yield* EventStore
 		const byId = yield* store.getById(id).pipe(
 			Effect.as(true),
-			Effect.catchTag("EventNotFoundError", () => Effect.succeed(false))
+			Effect.catchTag("EventNotFound", () => Effect.succeed(false))
 		)
 		const queried = yield* Effect.flatMap(store.query(members), Stream.runCollect).pipe(
 			Effect.map((events) => Array.from(events).some((event) => String(event.id) === id))
@@ -108,7 +108,7 @@ const inLog = (id: string) =>
 		const server = yield* SyncServer
 		const fetched = yield* server.fetchEvent({ eventId: id as never }, courier).pipe(
 			Effect.as(true),
-			Effect.catchTag("EventNotFoundInRemoteError", () => Effect.succeed(false))
+			Effect.catchTag("EventNotFound", () => Effect.succeed(false))
 		)
 		const paged = yield* server
 			.fetchByFilter(

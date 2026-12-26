@@ -13,7 +13,7 @@ import { isRetryable } from "../protocol/SyncProtocol.js"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
-import { ContentAddressMismatch } from "../../../causalog/src/StoreErrors.js"
+import { ContentAddressMismatched } from "../../../causalog/src/StoreErrors.js"
 
 import type { FetchEventResponse } from "../../../causalog/src/SyncPorts.js"
 
@@ -126,7 +126,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 		)
 
 		nodeTest(
-			"should fail with EventNotFoundInRemoteError for missing event",
+			"should fail with EventNotFound for missing event",
 			Effect.gen(function* () {
 				const syncServer = yield* SyncServer
 
@@ -143,7 +143,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				expect(result._tag).toBe("Failure")
 				if (result._tag === "Failure") {
-					expect(result.failure._tag).toBe("EventNotFoundInRemoteError")
+					expect(result.failure._tag).toBe("EventNotFound")
 				}
 			})
 		)
@@ -562,7 +562,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				expect(Result.isFailure(result)).toBe(true)
 				if (Result.isFailure(result)) {
-					expect(result.failure._tag).toBe(ContentAddressMismatch.make({ requested: "", computed: "" })._tag)
+					expect(result.failure._tag).toBe(ContentAddressMismatched.make({ requested: "", computed: "" })._tag)
 				}
 				// …and nothing was stored.
 				const stored = yield* store.getById(legacyId as never).pipe(Effect.option)
@@ -680,13 +680,13 @@ describe("Distributed Sync — In-Memory Stores", () => {
 
 				expect(Result.isFailure(result)).toBe(true)
 				if (Result.isFailure(result)) {
-					expect(result.failure._tag).toBe("BacklinkTagMismatchError")
-					if (result.failure._tag === "BacklinkTagMismatchError") {
+					expect(result.failure._tag).toBe("BacklinkTagInvalid")
+					if (result.failure._tag === "BacklinkTagInvalid") {
 						expect(result.failure.backlinkKey).toBe("loan")
 						expect(result.failure.actualTag).toBe("BookAdded")
 						expect(result.failure.expectedTags).toEqual(["BookLoaned"])
 					}
-					// Final like ChainValidationError/MissingParentError — retrying
+					// Final like ChainMalformed and CausalParentMissing: retrying
 					// this chain forever would be the exact bug class 2026-11-08 was.
 					expect(isRetryable(result.failure)).toBe(false)
 				}

@@ -8,7 +8,8 @@
  * (400 in the error catalogue), the same error `Commands.run` gives in
  * process. Its failures are the catalogue's tags: `RequirementFailed` (its
  * `errorTypeName` typed by the refusals the command declares), `InputInvalid`,
- * `ConflictRetryExhausted`, `ChainExecutionError`, and `StorageUnreachable` or
+ * `ConflictRetryExhausted`, `DraftPayloadInvalid`, `ChainRefUnresolved`,
+ * `PayloadNotCanonical`, and `StorageUnreachable` or
  * `StorageBusy` (503, retryable) when the store cannot do the work now. A
  * statement the store rejected (`StorageRejected`) and any defect reach the
  * caller as a defect with no detail (500); its cause is logged on the server.
@@ -39,7 +40,8 @@ import { Effect, Result, Schema as S, Stream } from "effect"
 import { Rpc } from "effect/rpc"
 import {
 	AuthenticationUnavailable,
-	ChainExecutionError,
+	ChainRefUnresolved,
+	DraftPayloadInvalid,
 	InputInvalid,
 	Queries,
 	QueryBoundExceeded,
@@ -53,7 +55,7 @@ import {
 	PositionAhead,
 	PositionFromAnotherInstance,
 } from "causalog/store"
-import { describeQuery, ErrorCatalogue } from "causalog/store"
+import { describeQuery, ErrorCatalogue, PayloadNotCanonical } from "causalog/store"
 
 import type {
 	StorageFailure,
@@ -117,7 +119,9 @@ export type WireError =
 	| RequirementFailed
 	| InputInvalid
 	| ConflictRetryExhausted
-	| ChainExecutionError
+	| DraftPayloadInvalid
+	| ChainRefUnresolved
+	| PayloadNotCanonical
 	| StorageUnreachable
 	| StorageBusy
 	| RequestError
@@ -153,7 +157,9 @@ export type CommandFailure<CR, N extends CommandName<CR>> =
 	| ([ErrorsOf<CR, N>] extends [never] ? never : Refusal<ErrorsOf<CR, N>>)
 	| InputInvalid
 	| ConflictRetryExhausted
-	| ChainExecutionError
+	| DraftPayloadInvalid
+	| ChainRefUnresolved
+	| PayloadNotCanonical
 	| StorageUnreachable
 	| StorageBusy
 	| RequestError
@@ -227,7 +233,9 @@ export const commandFailure: S.Union<
 		typeof RequirementFailed,
 		typeof InputInvalid,
 		typeof ConflictRetryExhausted,
-		typeof ChainExecutionError,
+		typeof DraftPayloadInvalid,
+		typeof ChainRefUnresolved,
+		typeof PayloadNotCanonical,
 		typeof StorageUnreachable,
 		typeof StorageBusy,
 		typeof Unauthenticated,
@@ -237,7 +245,9 @@ export const commandFailure: S.Union<
 	RequirementFailed,
 	InputInvalid,
 	ConflictRetryExhausted,
-	ChainExecutionError,
+	DraftPayloadInvalid,
+	ChainRefUnresolved,
+	PayloadNotCanonical,
 	StorageUnreachable,
 	StorageBusy,
 	Unauthenticated,
@@ -343,6 +353,27 @@ export const queryWatchRpc = (query: AnyQuery): Rpc.Any =>
 const storageTags = ["StorageUnreachable", "StorageBusy", "StorageRejected"] as const
 
 /**
+ * The tags a read fails with when an event stored before an added backlink
+ * cannot be migrated, or a stored row does not decode: defects of the
+ * deployment (the error catalogue), answered with no detail.
+ */
+const readDefectTags = [
+	"BacklinkMigrationThrew",
+	"BacklinkMigrationAnswerRejected",
+	"StoredTagUndeclared",
+	"StoredPayloadUndecodable",
+] as const
+
+/**
+ * A query's reads, beyond {@link readDefectTags}: a migration that reads a
+ * stored past lacking a parent or a required backlink, which no append writes.
+ */
+const queryDefectTags = [...readDefectTags, "BacklinkMissing", "CausalParentMissing"] as const
+
+/** A read's defect, as the caller sees it: a defect, logged and sent with no detail by `withoutDefectDetail`. */
+const readDefect = (failure: { readonly _tag: string }): Effect.Effect<never> => Effect.die(failure)
+
+/**
  * A storage failure as the caller sees it: `StorageUnreachable` and
  * `StorageBusy` keep their tag (503, retryable), without the store's detail; a
  * `StorageRejected` is logged on the server and answered as a defect with no
@@ -381,6 +412,7 @@ export const commandHandler =
 	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
 		definition.execute(input).pipe(
 			Effect.catchTag(storageTags, storageForCaller(debug)),
+			Effect.catchTag(readDefectTags, readDefect),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
@@ -409,6 +441,7 @@ export const planHandler =
 	(input: unknown): Effect.Effect<unknown, WireError, EventStore> =>
 		definition.plan(input).pipe(
 			Effect.catchTag(storageTags, storageForCaller(debug)),
+			Effect.catchTag(readDefectTags, readDefect),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (plan) => Effect.succeed(plan),
@@ -444,6 +477,7 @@ export const planRunHandler =
 		}
 		return definition.runPlan(input, plan, onAppend === undefined ? {} : { onAppend }).pipe(
 			Effect.catchTag(storageTags, storageForCaller(debug)),
+			Effect.catchTag(readDefectTags, readDefect),
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
@@ -473,6 +507,7 @@ export const queryHandler =
 	(params: unknown): Effect.Effect<unknown, QueryError, EventStoreReader> =>
 		Queries.run(query as never, params as never).pipe(
 			Effect.catchTag(storageTags, storageForCaller(debug)),
+			Effect.catchTag(queryDefectTags, readDefect),
 			// The frontier is the store's own head: never another instance's.
 			Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)),
 			withoutDefectDetail(debug)
@@ -500,6 +535,7 @@ export const watchHandler =
 			...(from === undefined ? {} : { from }),
 		}).pipe(
 			Stream.catchTag(storageTags, (failure) => Stream.fromEffect(storageForCaller(debug)(failure))),
+			Stream.catchTag(queryDefectTags, (failure) => Stream.fromEffect(readDefect(failure))),
 			streamWithoutDefectDetail(debug)
 		)
 	}

@@ -12,7 +12,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 
 import type { EventStoreReader } from "../EventStore.js"
 import type { InputInvalid } from "../InputInvalid.js"
-import type { StorageFailure } from "../StoreErrors.js"
+import type { ReadFailure } from "../StoreErrors.js"
 import type { EventIdBrand } from "../GraphNode.js"
 import type { Position, PositionAhead, PositionFromAnotherInstance } from "../Position.js"
 import type { Answer } from "../Queries.js"
@@ -99,7 +99,7 @@ void p
 declare const book: EventIdBrand<"BookAdded">
 const run: Effect.Effect<
 	Answer<number>,
-	StorageFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 > = Queries.run(
 	OpenCount,
@@ -114,7 +114,7 @@ void run
 declare const token: { readonly position: Position; readonly ids: ReadonlyArray<string> }
 const afterRun: Effect.Effect<
 	Answer<number>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 > = Queries.run(OpenCount, { book }, { after: token })
 void afterRun

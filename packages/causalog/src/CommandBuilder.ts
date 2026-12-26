@@ -28,7 +28,7 @@ import type {
 	MaterializedContext,
 	RequirementMetadata,
 } from "./CommandRegistry.js"
-import type { ChainExecutionError } from "./DraftEventChain.js"
+import type { ChainResolutionFailure } from "./ChainResolution.js"
 import type * as Requirement from "./Requirement.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { AdvisoryRead, ReadContext } from "./ReadContext.js"
@@ -37,10 +37,11 @@ import type {
 	BacklinkMissing,
 	PathAgreementViolated,
 	DeprecatedEventEmitted,
-	EventNotFoundError,
-	InvalidBacklinkTag,
-	MissingCausalParent,
+	EventNotFound,
+	BacklinkTagInvalid,
+	CausalParentMissing,
 	OptimisticLockError,
+	ReadFailure,
 	StorageFailure,
 } from "./StoreErrors.js"
 import type { StoredEvent } from "./Event.js"
@@ -67,41 +68,41 @@ export type CommandDomainError =
  * Infrastructure errors — external system failures.
  * These remain in the Effect error channel so OTEL spans get status ERROR.
  */
-export type CommandInfrastructureError = StorageFailure | ChainExecutionError
+export type CommandInfrastructureError = ReadFailure | ChainResolutionFailure
 
 /**
  * Developer bugs — defects in command handler or event definitions.
  * These are converted to Effect.die (defects) at the command execution boundary.
  * They indicate code that needs fixing, not runtime conditions.
  *
- * - MissingCausalParent: handler referenced a non-existent parent event
- * - InvalidBacklinkTag: handler pointed a backlink at an event of a tag the
+ * - CausalParentMissing: handler referenced a non-existent parent event
+ * - BacklinkTagInvalid: handler pointed a backlink at an event of a tag the
  *   registry doesn't declare for that key — the input's `Id.existing(tag)`
  *   brand says what it should be; this is the runtime backstop
  * - BacklinkMissing: handler's chain omits a `"from-now"` backlink (the type
  *   level requires it; this is the runtime backstop)
  * - PathAgreementViolated: handler violated path agreements
- * - EventNotFoundError: the store could not find an event the command needed
+ * - EventNotFound: the store could not find an event the command needed
  *   (an `Id.existing` miss is an InputInvalid, not this)
  * - DeprecatedEventEmitted: handler emitted a deprecated event (the type level
  *   rejects it in `emits`; this is the runtime backstop)
  * - UndeclaredEventEmitted: handler's chain holds a tag the command does not
  *   declare in `emits` (the type level rejects it in `handle`; this
  *   is the runtime backstop)
- * - ActorBacklinkMismatch: an actor backlink of the handler's chain is not the
+ * - ActorBacklinkMismatched: an actor backlink of the handler's chain is not the
  *   running actor's principal (the handler set it; the type level does not let
  *   it), or a required one could not be filled (the actor has no principal of
  *   its kind)
  */
 export type CommandHandlerDefect =
-	| MissingCausalParent
-	| InvalidBacklinkTag
+	| CausalParentMissing
+	| BacklinkTagInvalid
 	| BacklinkMissing
 	| PathAgreementViolated
-	| EventNotFoundError
+	| EventNotFound
 	| DeprecatedEventEmitted
 	| UndeclaredEventEmitted
-	| ActorBacklinkMismatch
+	| ActorBacklinkMismatched
 
 /** One failed requirement: which, the error it refused with, and why. */
 export const RequirementViolation = S.Struct({
@@ -155,8 +156,8 @@ export class UndeclaredEventEmitted extends S.TaggedError<UndeclaredEventEmitted
  * before anything is appended. The pipeline fills actor backlinks; a handler
  * never sets them.
  */
-export class ActorBacklinkMismatch extends S.TaggedError<ActorBacklinkMismatch>()(
-	"ActorBacklinkMismatch",
+export class ActorBacklinkMismatched extends S.TaggedError<ActorBacklinkMismatched>()(
+	"ActorBacklinkMismatched",
 	{
 		command: S.String,
 		tag: S.String,
@@ -227,7 +228,7 @@ export interface CommandDefinition<
 	 *
 	 * Returns Result.succeed(CommandSuccess) on success, Result.fail(CommandDomainError)
 	 * on domain rejection. Infrastructure errors remain in the Effect error channel.
-	 * Handler defects (MissingCausalParent, etc.) become Effect.die.
+	 * Handler defects (CausalParentMissing, etc.) become Effect.die.
 	 *
 	 * This separation ensures OTEL spans are only marked ERROR for infrastructure
 	 * failures, not business rule rejections (per OTEL semantic conventions).
@@ -802,7 +803,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 					const required = !isWriteOptionalBacklink(eventRegistry.events[node.tag]?.backlinks[key])
 					if (actual === expected && (actual !== undefined || !required)) continue
 					return yield* Effect.die(
-						new ActorBacklinkMismatch({
+						new ActorBacklinkMismatched({
 							command: name,
 							tag: node.tag,
 							key,
@@ -977,11 +978,11 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				),
 				// 2. Developer bugs → defects (span ERROR — correct, it's a bug)
 				Effect.catchTags({
-					MissingCausalParent: (e) => Effect.die(e),
-					InvalidBacklinkTag: (e) => Effect.die(e),
+					CausalParentMissing: (e) => Effect.die(e),
+					BacklinkTagInvalid: (e) => Effect.die(e),
 					BacklinkMissing: (e) => Effect.die(e),
 					PathAgreementViolated: (e) => Effect.die(e),
-					EventNotFoundError: (e) => Effect.die(e),
+					EventNotFound: (e) => Effect.die(e),
 					DeprecatedEventEmitted: (e) => Effect.die(e),
 					// The context came from the store the command appends to, so a
 					// position from another instance is the store's bug, not the run's.

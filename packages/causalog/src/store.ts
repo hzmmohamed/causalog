@@ -38,8 +38,9 @@ export {
 export { Prunable, Sequenced } from "./StoreCapabilities.js"
 export type { Store } from "./StoreCapabilities.js"
 
-// Appending: the draft event chain (`ChainExecutionError` is the root's).
+// Appending: the draft event chain (`DraftPayloadInvalid` and `ChainRefUnresolved` are the root's).
 export { DraftEventChain, type ChainBacklinks, type ChainTypeError } from "./DraftEventChain.js"
+export type { ChainResolutionFailure } from "./ChainResolution.js"
 
 // Stored events.
 export type { Backlinks, StoredAt, StoredEventSingle } from "./Event.js"
@@ -54,7 +55,7 @@ export {
 	type OccurredAtWindow,
 	type TagsOfFilter,
 } from "./LineageEventFilter.js"
-export { PredicateEvaluationError } from "./FilterMatch.js"
+export { PredicateThrew } from "./FilterMatch.js"
 export { PayloadNotCanonical } from "./EventHash.js"
 
 // The registry, as a store is given it.
@@ -85,13 +86,16 @@ export { ErrorCatalogue, type ErrorCatalogueEntry, type ErrorLayer } from "./Err
 
 // Store errors (those a command caller handles are the root's).
 export {
-	BacklinkMigrationError,
-	ContentAddressMismatch,
+	BacklinkMigrationAnswerRejected,
+	type BacklinkMigrationFailure,
+	BacklinkMigrationThrew,
+	ContentAddressMismatched,
 	DeletionRefusalReason,
 	EventDeletionRefused,
-	EventStoreSchemaPendingError,
-	EventTagMismatchError,
+	StoreLayoutNotMigrated,
+	EventTagMismatched,
 	type StoreError,
-	StoreRegistryMismatch,
+	StoreRegistryMismatched,
 	StoredPayloadUndecodable,
+	StoredTagUndeclared,
 } from "./StoreErrors.js"

@@ -18,7 +18,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 const refTo = <Ref>(name: string, tag: string): Ref => ({ _brand: "NodeRef", name, tag }) as unknown as Ref
 
 describe("#495: a chain's failures, by cause", () => {
-	it.effect.fails("#495: a chain that does not resolve says which reference, and a bad payload which event", () =>
+	it.effect("#495: a chain that does not resolve says which reference, and a bad payload which event", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const failures: Array<{ readonly _tag: string }> = []

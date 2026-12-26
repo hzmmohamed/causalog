@@ -79,7 +79,7 @@ describe("SQLite store", () => {
 					Effect.flip,
 					Effect.map((e) => e._tag)
 				)
-			).toBe("EventNotFoundError")
+			).toBe("EventNotFound")
 			yield* inbox.insertReplicatedEvent(later)
 			expect(String((yield* store.getById(later.id)).id)).toBe(String(later.id))
 		}).pipe(Effect.provide(sqliteTestLayer(registry)))

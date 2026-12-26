@@ -28,7 +28,7 @@ export interface LocalOnlyOptions {
  * Dies when a tag is not in the registry (a typo would silently push the
  * events it meant to keep) or when any registry event backlinks a local-only
  * tag: a pushed child would carry a parent the hub never receives, and earn a
- * `MissingParentError` on every attempt.
+ * `ParentUnavailable` on every attempt.
  */
 export const resolveLocalOnlyTags = (
 	registry: SealedEventRegistry,

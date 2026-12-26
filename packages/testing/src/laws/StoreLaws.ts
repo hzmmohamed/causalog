@@ -17,7 +17,7 @@
  *   stores the same events, with the same ids and ancestor closures, as the
  *   plan says.
  * - {@link missingParent}: an order that is not a linear extension fails with
- *   `MissingCausalParent` and stores nothing (contract rule 1) — appended as
+ *   `CausalParentMissing` and stores nothing (contract rule 1) — appended as
  *   one chain, and appended one event per append (the first event whose parent
  *   has not arrived is refused; what arrived before it stays, alone).
  *
@@ -237,6 +237,19 @@ const differ = (actual: ReadonlyArray<StoredEvent>, wanted: ReadonlyArray<Stored
 	return undefined
 }
 
+/** The tags a read of decoded events fails with (`ReadFailure`): each a violation of the law that read. */
+const readFailureTags = [
+	"StorageUnreachable",
+	"StorageBusy",
+	"StorageRejected",
+	"BacklinkMigrationThrew",
+	"BacklinkMigrationAnswerRejected",
+	"StoredPayloadUndecodable",
+	"StoredTagUndeclared",
+	"BacklinkMissing",
+	"CausalParentMissing",
+] as const
+
 const describeFailure = (error: unknown): string =>
 	error !== null && typeof error === "object" && "_tag" in error ? `${String(error._tag)}: ${JSON.stringify(error)}` : String(error)
 
@@ -365,15 +378,15 @@ export const nonExtensions = (plan: History.HistoryPlan, n: number, seed: number
 }
 
 /**
- * Every order of {@link nonExtensions} is refused with `MissingCausalParent`
+ * Every order of {@link nonExtensions} is refused with `CausalParentMissing`
  * and stores nothing (contract rule 1), on a fresh store:
  *
  * - `delivery: "events"`: every event up to the first whose parent has not
- *   arrived is stored; that one fails with `MissingCausalParent` naming its
+ *   arrived is stored; that one fails with `CausalParentMissing` naming its
  *   tag, a backlink whose parent has not arrived and that parent; the store
  *   then holds exactly the events before it.
  * - `delivery: "chain"`: the order as one chain (a child before its parent in
- *   the same chain) fails with `MissingCausalParent` and the store stays empty.
+ *   the same chain) fails with `CausalParentMissing` and the store stays empty.
  *
  * Returns how many orders it tried.
  */
@@ -403,9 +416,9 @@ export const missingParent = <R>(
 			const violation = (message: string) =>
 				new StoreLawViolated({ law: "missingParent", order: arrival, message: `${delivery}: ${message}` })
 			const refusal = (failure: unknown, what: string) =>
-				failure !== null && typeof failure === "object" && "_tag" in failure && failure._tag === "MissingCausalParent"
+				failure !== null && typeof failure === "object" && "_tag" in failure && failure._tag === "CausalParentMissing"
 					? Effect.succeed(failure as unknown as { readonly id: string; readonly tag?: string; readonly backlink?: string })
-					: Effect.fail(violation(`${what} failed with ${describeFailure(failure)}, expected MissingCausalParent`))
+					: Effect.fail(violation(`${what} failed with ${describeFailure(failure)}, expected CausalParentMissing`))
 
 			const asChain = Effect.gen(function* () {
 				const result = yield* tryAppend(chainOf(registry, history, arrival))
@@ -750,7 +763,7 @@ export const filters = <R>(
 					}
 				}
 				return yield* Effect.forEach(exprs, ({ sides }) => Effect.forEach(sides, (expr) => answer(expr, full, until)))
-			}).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
+			}).pipe(Effect.catchTag(readFailureTags, (e) => Effect.fail(violation(describeFailure(e)))))
 		)
 
 	const same = (x: Answer, y: Answer) => canonical(x) === canonical(y)
@@ -1046,7 +1059,7 @@ export const positions = <R>(
 					)
 					return { resumes: resumes.length, live: cut < arrival.length ? resumes.length : 0 }
 				})
-			).pipe(Effect.catchTag(["StorageUnreachable", "StorageBusy", "StorageRejected"], (e) => Effect.fail(violation(describeFailure(e)))))
+			).pipe(Effect.catchTag(readFailureTags, (e) => Effect.fail(violation(describeFailure(e)))))
 		)
 	}
 

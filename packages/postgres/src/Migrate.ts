@@ -3,7 +3,7 @@ import { Effect, Option, Schedule } from "effect"
 import * as Arr from "effect/Array"
 import { aliasesTableDdl, aliasesTableOf, ensureMetaTable, hashDdl, knownLayoutVersion, readLayoutVersion, runMigrations } from "causalog/internal"
 import type { MigrationRun, MigrationStep } from "causalog/internal"
-import { EventStoreSchemaPendingError, StoreLayoutTooNew } from "causalog/store"
+import { StoreLayoutNotMigrated, StoreLayoutTooNew } from "causalog/store"
 import type { SealedEventRegistry } from "causalog/store"
 import { TAG_LINEAGE } from "./FilterSql.js"
 import type * as SqlError from "effect/sql/SqlError"
@@ -651,7 +651,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 		),
 		Effect.filterOrFail(
 			(recorded) => recorded === knownLayout,
-			() => new EventStoreSchemaPendingError({ table, expectedLayout: knownLayout })
+			() => new StoreLayoutNotMigrated({ table, expectedLayout: knownLayout })
 		),
 		// A missing meta table (fresh database) or an older layout means an
 		// owner service has not migrated yet. Poll for ~2 minutes, then fail
@@ -668,7 +668,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 			while: (e) => e._tag !== "StoreLayoutTooNew",
 		}),
 		Effect.catchTag("SqlError", () =>
-			Effect.fail(new EventStoreSchemaPendingError({ table, expectedLayout: knownLayout }))
+			Effect.fail(new StoreLayoutNotMigrated({ table, expectedLayout: knownLayout }))
 		)
 	)
 

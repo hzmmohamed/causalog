@@ -37,7 +37,7 @@ export type { EventId } from "./EventHash.js"
 export type { EventIdBrand } from "./GraphNode.js"
 export type { StoredEvent } from "./Event.js"
 export {
-	ActorBacklinkMismatch,
+	ActorBacklinkMismatched,
 	type CommandDefinition,
 	type CommandDomainError,
 	type CommandInfrastructureError,
@@ -60,25 +60,26 @@ export type {
 
 // The errors a caller handles: a command's refusals, its infrastructure
 // failures, and the handler defects it dies with.
-export { ChainExecutionError } from "./DraftEventChain.js"
+export { ChainRefUnresolved, DraftPayloadInvalid } from "./DraftEventChain.js"
 // An input or a query's parameters that do not decode: the same tag in process and over the wire.
 export { InputInvalid } from "./InputInvalid.js"
 export {
 	BacklinkMissing,
 	DeprecatedEventEmitted,
-	EventNotFoundError,
-	InvalidBacklinkTag,
-	MissingCausalParent,
+	EventNotFound,
+	BacklinkTagInvalid,
+	CausalParentMissing,
 	OptimisticLockError,
 	PathAgreementViolated,
 	StorageBusy,
 	StorageRejected,
 	StorageUnreachable,
 	StoredRowUndecodable,
+	type ReadFailure,
 	type StorageFailure,
 } from "./StoreErrors.js"
 // A history rewrite's failures (RW02).
-export { RewriteEventMismatch, RewriteQueryDiffers, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"
+export { RewriteEventsMismatched, RewriteAnswerChanged, RewriteTargetNotEmpty, RewriteTransformInvalid } from "./Rewrite.js"
 // Authentication's two failures (I03): a bad credential, a provider out of reach. Exported here only.
 export { AuthenticationUnavailable, Unauthenticated } from "./StoreErrors.js"
 

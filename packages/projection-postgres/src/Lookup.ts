@@ -6,7 +6,7 @@ import * as Arr from "effect/Array"
 import type * as SqlError from "effect/sql/SqlError"
 import type { TableModel } from "./Declaration.js"
 import { arrayCast, arrayParam } from "./Carriers.js"
-import type { EventNotFoundError, StorageFailure, StoredEvent } from "causalog"
+import type { EventNotFound, ReadFailure, StoredEvent } from "causalog"
 import { EventStoreReader, type SealedEventRegistry, type Sequenced } from "causalog/store"
 import { Intent } from "@causalog/projection"
 import { SqlText } from "@causalog/projection/internal"
@@ -28,12 +28,12 @@ export interface Lookup {
 	/** An event by id (the store's `getById`). */
 	readonly event: (
 		id: string
-	) => Effect.Effect<AnyEvent, EventNotFoundError | StorageFailure>
+	) => Effect.Effect<AnyEvent, EventNotFound | ReadFailure>
 	/** The first event of `tag` in the ancestor closure of `event`. */
 	readonly ancestor: (
 		event: AnyEvent,
 		tag: string
-	) => Effect.Effect<Option.Option<AnyEvent>, EventNotFoundError | StorageFailure>
+	) => Effect.Effect<Option.Option<AnyEvent>, EventNotFound | ReadFailure>
 }
 
 // ============================================================================
@@ -48,7 +48,7 @@ interface GetRow extends Request.Request<Option.Option<Row>, SqlError.SqlError |
 
 const GetRow = Request.tagged<GetRow>("GetRow")
 
-interface GetEvent extends Request.Request<AnyEvent, EventNotFoundError | StorageFailure> {
+interface GetEvent extends Request.Request<AnyEvent, EventNotFound | ReadFailure> {
 	readonly _tag: "GetEvent"
 	readonly id: string
 }

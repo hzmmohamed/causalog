@@ -155,8 +155,8 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 						.pipe(Effect.flip)
 					const orphan = yield* inbox.insertReplicatedEvent(later).pipe(Effect.flip)
 					expect([tampered._tag, orphan]).toMatchObject([
-						"ContentAddressMismatch",
-						{ _tag: "MissingCausalParent", id: root.id },
+						"ContentAddressMismatched",
+						{ _tag: "CausalParentMissing", id: root.id },
 					])
 				})
 			)

@@ -142,7 +142,7 @@ export interface ActorBacklink {
  * Every actor backlink of `registry`, by tag then key (`docs/architecture/authentication.md`
  * §3.4): what a policy derives "the actor's own acts" from, instead of a
  * list kept by hand, and what the hub checks against the authenticated caller
- * (`AuthorMismatch`).
+ * (`AuthorMismatched`).
  */
 export const actorBacklinks = (registry: SealedEventRegistry): ReadonlyArray<ActorBacklink> =>
 	Object.keys(registry.events)

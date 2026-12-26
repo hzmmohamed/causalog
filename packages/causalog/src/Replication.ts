@@ -26,9 +26,9 @@ import { PayloadNotCanonical, checkCanonical, hashEvent } from "./EventHash.js"
 import { backlinkTagMismatch, isRequiredFromNow } from "./EventRegistry.js"
 import {
 	BacklinkMissing,
-	ContentAddressMismatch,
-	InvalidBacklinkTag,
-	MissingCausalParent,
+	ContentAddressMismatched,
+	BacklinkTagInvalid,
+	CausalParentMissing,
 	type StorageFailure,
 } from "./StoreErrors.js"
 import { Hub } from "./SyncPorts.js"
@@ -39,9 +39,9 @@ import type { FetchEventResponse, HubFetchError, ReplicationResult } from "./Syn
 /** Why a store refuses a replicated event. */
 export type ReplicatedEventRefused =
 	| PayloadNotCanonical
-	| ContentAddressMismatch
-	| MissingCausalParent
-	| InvalidBacklinkTag
+	| ContentAddressMismatched
+	| CausalParentMissing
+	| BacklinkTagInvalid
 	| BacklinkMissing
 
 /** What {@link checkRequiredFrom} reads of an event. */
@@ -88,10 +88,10 @@ export interface ReplicatedParent {
  * canonical-form rules (`PayloadNotCanonical`, `docs/spec/event-id.md` §6:
  * NFC strings, no U+0000 or lone surrogate, whole-millisecond `occurredAt`,
  * well-formed `$personal` commitments, a `rev` that is a revision index); its
- * content hashes to its id (`ContentAddressMismatch`); every backlink names a
- * stored parent (`MissingCausalParent`, the first missing one by backlink
+ * content hashes to its id (`ContentAddressMismatched`); every backlink names a
+ * stored parent (`CausalParentMissing`, the first missing one by backlink
  * order); every parent has a tag declared for its backlink key
- * (`InvalidBacklinkTag`); it carries every `"from-now"` backlink its recorded
+ * (`BacklinkTagInvalid`); it carries every `"from-now"` backlink its recorded
  * `rev` requires (`BacklinkMissing`, {@link checkRequiredFrom}). On success,
  * the event's ancestor closure: its
  * parents, then each parent's closure, without repeats.
@@ -127,7 +127,7 @@ export const checkReplicated = (
 		backlinks,
 	})
 	if (computed !== event.id) {
-		return Result.fail(new ContentAddressMismatch({ requested: event.id, computed }))
+		return Result.fail(new ContentAddressMismatched({ requested: event.id, computed }))
 	}
 	const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[event.tag]
 	// Kept encoded, unread (rule 2): its backlinks are declared by a newer registry.
@@ -136,7 +136,7 @@ export const checkReplicated = (
 	const entries = Object.entries(backlinks)
 	const missing = entries.find(([, parentId]) => !parents.has(parentId))
 	if (missing !== undefined) {
-		return Result.fail(new MissingCausalParent({ id: missing[1] }))
+		return Result.fail(new CausalParentMissing({ id: missing[1] }))
 	}
 	const closure = new Set<string>(entries.map(([, parentId]) => parentId))
 	for (const [key, parentId] of entries) {
@@ -147,7 +147,7 @@ export const checkReplicated = (
 				: undefined
 		if (expectedTags !== undefined) {
 			return Result.fail(
-				new InvalidBacklinkTag({
+				new BacklinkTagInvalid({
 					eventTag: event.tag,
 					backlinkKey: key,
 					targetId: parentId,
@@ -238,7 +238,7 @@ export const replicateFromRemote = (
 			backlinks: fetched.backlinks as Record<string, string>,
 		})
 		if (computed !== eventId) {
-			return yield* Effect.fail(new ContentAddressMismatch({ requested: eventId, computed }))
+			return yield* Effect.fail(new ContentAddressMismatched({ requested: eventId, computed }))
 		}
 
 		yield* Effect.forEach(

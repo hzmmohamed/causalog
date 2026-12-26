@@ -67,7 +67,7 @@ import { groupPaths, tripleOf, witnessOf } from "./Reducer.js"
 import { planReducers, ReducerSql } from "./ReducerSql.js"
 import { WarmFolds } from "./WarmFolds.js"
 import type { InputInvalid } from "./InputInvalid.js"
-import type { StorageFailure } from "./StoreErrors.js"
+import type { ReadFailure } from "./StoreErrors.js"
 import { decodePosition, positionAtOrBefore } from "./Position.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
 import type { ReducerEvent, Witness } from "./Reducer.js"
@@ -145,7 +145,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunUpTo
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -154,7 +154,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options: RunAfter
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -163,7 +163,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunOptions
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
 	EventStoreReader
 > {
 	return Effect.gen(function* () {
@@ -308,7 +308,7 @@ const foldAt = <Q extends Query<string, never, unknown, any>, E = never>(
 	params: ParamsOf<Q>,
 	frontier: Position,
 	check: (read: number) => Effect.Effect<void, E> = () => Effect.void
-): Effect.Effect<Answer<AnswerOf<Q>>, StorageFailure | PositionFromAnotherInstance | E> =>
+): Effect.Effect<Answer<AnswerOf<Q>>, ReadFailure | PositionFromAnotherInstance | E> =>
 	Effect.gen(function* () {
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const events = inOrder(yield* read(store, query, params, { upTo: frontier }))
@@ -352,7 +352,7 @@ export const watch = <Q extends Query<string, never, unknown, any>>(
 	options?: WatchOptions
 ): Stream.Stream<
 	Answer<AnswerOf<Q>>,
-	StorageFailure | PositionFromAnotherInstance | PositionAhead | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | PositionAhead | InputInvalid,
 	EventStoreReader
 > =>
 	Stream.unwrap(
@@ -512,21 +512,21 @@ const contextFor = (
 	store: EventStoreReaderShape,
 	fold: Fold<unknown, never>,
 	events: Iterable<Ordered>
-): Effect.Effect<FoldContext, StorageFailure> => {
+): Effect.Effect<FoldContext, ReadFailure> => {
 	const paths = groupPaths(fold.spec).filter(({ path }) => path.includes("."))
 	if (paths.length === 0) return Effect.succeed({})
 	const known = new Map<string, ReducerEvent | undefined>()
-	const fetch = (id: string): Effect.Effect<ReducerEvent | undefined, StorageFailure> =>
+	const fetch = (id: string): Effect.Effect<ReducerEvent | undefined, ReadFailure> =>
 		known.has(id)
 			? Effect.succeed(known.get(id))
 			: store.getById(id).pipe(
 					Effect.map((event) => event as unknown as ReducerEvent),
-					Effect.catchTag("EventNotFoundError", () => Effect.succeed(undefined)),
+					Effect.catchTag("EventNotFound", () => Effect.succeed(undefined)),
 					Effect.tap((event) => Effect.sync(() => known.set(id, event)))
 				)
 	const byTag = new Map<string, Array<ReadonlyArray<string>>>()
 	for (const { tag, path } of paths) byTag.set(tag, [...(byTag.get(tag) ?? []), path.split(".")])
-	const walk = (event: ReducerEvent, steps: ReadonlyArray<string>): Effect.Effect<void, StorageFailure> => {
+	const walk = (event: ReducerEvent, steps: ReadonlyArray<string>): Effect.Effect<void, ReadFailure> => {
 		if (steps.length <= 1) return Effect.void
 		const id = (event.backlinks as Record<string, unknown>)[steps[0]!]
 		if (typeof id !== "string") return Effect.void

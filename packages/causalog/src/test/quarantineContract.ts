@@ -67,7 +67,7 @@ export const quarantineContract = (name: string, options: QuarantineContractOpti
 				const things = makeLineageEventFilter(layoutRegistry, "Thing")
 				expect(yield* store.count(things)).toBe(0)
 				expect(yield* Effect.flip(store.getById(String(held.event.id)))).toMatchObject({
-					_tag: "EventNotFoundError",
+					_tag: "EventNotFound",
 				})
 			}).pipe(Effect.provide(options.fresh()))
 		)

@@ -178,7 +178,7 @@ function toDraftNode<
  * Builds the node `add` appends, decoding its payload with the
  * tag's write schema. A payload that fails to decode does not throw here:
  * the node keeps the payload as given and carries the failure, which the
- * store reports as a `ChainExecutionError` when the chain is appended.
+ * store reports as a `DraftPayloadInvalid` when the chain is appended.
  */
 function decodeNode<EReg extends SealedEventRegistry, Tag extends keyof EReg["events"] & string>(
 	registry: EReg,
@@ -219,7 +219,7 @@ export type ActorPrincipals = {
  * `node` with each of its tag's actor backlinks that it does not set filled
  * from the principal of its kind; one the actor lacks stays absent, and one
  * the node sets is kept (the command pipeline refuses a value that is not the
- * actor's, `ActorBacklinkMismatch`).
+ * actor's, `ActorBacklinkMismatched`).
  */
 function fillActor<EReg extends SealedEventRegistry>(
 	registry: EReg,
@@ -827,15 +827,44 @@ export class DraftEventChain<
 // ============================================================================
 
 /**
- * Error thrown when chain execution fails.
+ * A node's payload is not one its event's schema accepts: it did not decode
+ * when the chain was built, or did not encode when the chain was appended.
+ * `node` is the node's name in the chain (its tag for an anonymous node),
+ * `message` what the schema said. Fix the payload.
  */
-export class ChainExecutionError extends Schema.TaggedError<ChainExecutionError>()(
-	"ChainExecutionError",
-	{
-		refName: Schema.String,
-		message: Schema.String,
+export class DraftPayloadInvalid extends Schema.TaggedError<DraftPayloadInvalid>()("DraftPayloadInvalid", {
+	node: Schema.String,
+	message: Schema.String,
+}) {}
+
+/**
+ * Why a chain's reference did not resolve: it names a node the chain does not
+ * define before it (`undefined`), it is an input slot nothing satisfied
+ * (`unsatisfiedSlot`), or the backlink was null (`nullBacklink`).
+ */
+export const ChainRefUnresolvedReason = Schema.Literals(["undefined", "unsatisfiedSlot", "nullBacklink"])
+export type ChainRefUnresolvedReason = Schema.Schema.Type<typeof ChainRefUnresolvedReason>
+
+/**
+ * A backlink of the chain did not resolve to an id (`reason` says why): `ref`
+ * is the name it refers to (the backlink key, for a null backlink), `node` the
+ * node that holds it and `backlink` its key. A bug in the code that built the
+ * chain: define the node earlier, or `provide` the input before appending.
+ */
+export class ChainRefUnresolved extends Schema.TaggedError<ChainRefUnresolved>()("ChainRefUnresolved", {
+	ref: Schema.String,
+	reason: ChainRefUnresolvedReason,
+	node: Schema.String,
+	backlink: Schema.String,
+}) {
+	get message() {
+		return this.reason === "undefined"
+			? `Cannot resolve reference to "${this.ref}" in node "${this.node}": define that node earlier in the chain`
+			: this.reason === "unsatisfiedSlot"
+				? `Unsatisfied input slot "${this.ref}" in node "${this.node}": use provide() or compose() to satisfy every input before appending`
+				: `Backlink "${this.backlink}" in node "${this.node}" resolved to null: a ctx.refs reference named a node the chain does not define`
 	}
-) {}
+}
 
 // ============================================================================
 // concat — merge satisfied chains

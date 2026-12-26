@@ -43,7 +43,7 @@ export const WATERMARK_PROTOCOL_VERSION = 5
 
 /**
  * The protocol version that added admission's authorship refusals:
- * `AuthorMismatch` and `AuthoringClassRefused` among the chain errors.
+ * `AuthorMismatched` and `AuthoringClassRefused` among the chain errors.
  */
 export const AUTHORSHIP_PROTOCOL_VERSION = 6
 
@@ -375,17 +375,17 @@ export const isRetryable = (error: SyncError): boolean => {
 		case "DependencyRefused":
 		case "DeprecatedEventSubmitted":
 		case "Unauthenticated":
-		case "AuthorMismatch":
+		case "AuthorMismatched":
 		case "AuthoringClassRefused":
 		case "ParentUnavailable":
 		case "PathAgreementViolated":
-		case "BacklinkTagMismatchError":
+		case "BacklinkTagInvalid":
 		case "PayloadNotCanonical":
-		case "ContentAddressMismatch":
-		case "MissingCausalParent":
+		case "ContentAddressMismatched":
+		case "CausalParentMissing":
 		case "BacklinkMissing":
 		case "StorageRejected":
-		case "EventNotFoundInRemoteError":
+		case "EventNotFound":
 		case "ChainTooLarge":
 			return false
 	}

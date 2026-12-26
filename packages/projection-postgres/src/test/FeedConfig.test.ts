@@ -28,7 +28,7 @@ import type { EventStoreReaderShape } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import type { RangeReadOptions } from "../../../causalog/src/StoreCapabilities.js"
-import type { StorageFailure } from "../../../causalog/src/StoreErrors.js"
+import type { ReadFailure } from "../../../causalog/src/StoreErrors.js"
 import * as Feed from "../Feed.js"
 import { readRangeOf } from "../../../projection/src/ReadRange.js"
 
@@ -253,9 +253,9 @@ const ranges = (
 	count: number,
 	hidden: ReadonlySet<number>,
 	reads: (
-		read: (options: RangeReadOptions) => Effect.Effect<Seen, StorageFailure>,
+		read: (options: RangeReadOptions) => Effect.Effect<Seen, ReadFailure>,
 		queries: { readonly count: number }
-	) => Effect.Effect<void, StorageFailure>
+	) => Effect.Effect<void, ReadFailure>
 ) =>
 	Effect.gen(function* () {
 		yield* appendMany(1, count)

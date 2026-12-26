@@ -240,7 +240,7 @@ const goneErrors = (files: ReadonlyArray<{ readonly path: string; readonly text:
 	)
 
 describe("#495: the core's error names", () => {
-	it.fails("#495: no shipped source names an error that is gone", () => {
+	it("#495: no shipped source names an error that is gone", () => {
 		// The matcher reports the planted lines and spares the new names (word boundaries), so an empty result below
 		// is neither a matcher that matches nothing nor one that also matches a name that replaced an old one.
 		expect(

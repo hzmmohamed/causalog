@@ -16,7 +16,7 @@ import { DateTime, Duration, Effect, Metric, Option } from "effect"
 
 import { backlinkTargets, isOptionalBacklink } from "./EventRegistry.js"
 import { EventStoreReader } from "./EventStore.js"
-import { EventTagMismatchError } from "./StoreErrors.js"
+import { EventTagMismatched } from "./StoreErrors.js"
 
 import type {
 	ReadOptionalBacklinkKeys,
@@ -24,7 +24,7 @@ import type {
 	SealedEventRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
-import type { EventNotFoundError, StorageFailure } from "./StoreErrors.js"
+import type { EventNotFound, ReadFailure } from "./StoreErrors.js"
 import type { StoredEvent, StoredEventSingle } from "./Event.js"
 import type { DistributedEventIdBrand } from "./GraphNode.js"
 
@@ -36,11 +36,11 @@ const ghostFetchLatency = Metric.histogram("causalog_ghost_node_fetch_latency_ms
 
 /**
  * What a step of the walk can fail with: the store's read failed, an ancestor
- * the walk reached is not in the store (`EventNotFoundError`), or the event it
- * read carries a tag the backlink does not declare (`EventTagMismatchError`,
+ * the walk reached is not in the store (`EventNotFound`), or the event it
+ * read carries a tag the backlink does not declare (`EventTagMismatched`,
  * whose `expectedTag` lists the declared tags joined by `" | "`).
  */
-export type AncestorError = StorageFailure | EventNotFoundError | EventTagMismatchError
+export type AncestorError = ReadFailure | EventNotFound | EventTagMismatched
 
 /** The tag(s) one backlink declaration names. */
 type TargetTag<Target> = Target extends readonly string[] ? Target[number] & string : Target & string
@@ -78,7 +78,7 @@ interface BaseAncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Re
 interface PolymorphicGhostMethods<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
 	/**
 	 * This ancestor as a ghost of one member tag: reads it and fails
-	 * `EventTagMismatchError` when it carries another tag.
+	 * `EventTagMismatched` when it carries another tag.
 	 */
 	readonly narrow: <T extends Tag>(tag: T) => Effect.Effect<AncestorNode<Reg, T>, AncestorError, EventStoreReader>
 	/** Reads this ancestor and runs the case for its tag, with the event narrowed to that tag. */
@@ -187,7 +187,7 @@ const fetchChecked = (tags: ReadonlyArray<string>, idSource: AnyId): Effect.Effe
 		const store = yield* EventStoreReader
 		const event = yield* store.getById(id)
 		if (!tags.includes(event.tag)) {
-			return yield* new EventTagMismatchError({ id, expectedTag, actualTag: event.tag })
+			return yield* new EventTagMismatched({ id, expectedTag, actualTag: event.tag })
 		}
 		const durationMs = Duration.toMillis(DateTime.distance(startTime, yield* DateTime.now))
 		yield* Effect.all([Metric.update(ghostFetchesTotal, 1), Metric.update(ghostFetchLatency, durationMs)])
@@ -219,7 +219,7 @@ const makeGhost = (
 				Effect.flatMap((event) =>
 					event.tag === tag
 						? Effect.succeed(makeGhost(registry, [tag], Effect.succeed(event.id), event))
-						: Effect.fail(new EventTagMismatchError({ id: event.id, expectedTag: tag, actualTag: event.tag }))
+						: Effect.fail(new EventTagMismatched({ id: event.id, expectedTag: tag, actualTag: event.tag }))
 				),
 				Effect.withSpan("causalog.ghost_narrow", { attributes: { "ghost.tag": tags.join(" | "), "ghost.target_tag": tag } })
 			)

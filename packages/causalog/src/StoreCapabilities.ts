@@ -20,7 +20,7 @@ import type { Brand, Scope, Stream } from "effect"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { UndecodableEvent } from "./EventStore.js"
 import type { StoredEvent } from "./Event.js"
-import type { EventDeletionRefused, StorageFailure } from "./StoreErrors.js"
+import type { EventDeletionRefused, ReadFailure, StorageFailure } from "./StoreErrors.js"
 
 /** A store's number for an event's place in its order (a `Sequenced` store's). */
 export type SequenceNumber = number & Brand.Brand<"SequenceNumber">
@@ -141,7 +141,7 @@ export class Sequenced extends Context.Service<
 		 */
 		readonly readRange?: (
 			options: RangeReadOptions
-		) => Effect.Effect<RangeRead, StorageFailure>
+		) => Effect.Effect<RangeRead, ReadFailure>
 	}
 >()("Sequenced") {}
 

@@ -201,7 +201,7 @@ describe("addBacklink: read-time migration", () => {
 		return Effect.gen(function* () {
 			const store = yield* seed
 			const result = yield* store.getById(oldTrip.id).pipe(Effect.flip)
-			expect(result._tag).toBe("StorageRejected")
+			expect(result).toMatchObject({ _tag: "BacklinkMigrationAnswerRejected", reason: "outsideCausalPast" })
 			expect(String(result.message)).toContain("not in the event's causal past")
 		}).pipe(Effect.provide(memoryLayer(sideways)))
 	})
@@ -220,7 +220,8 @@ describe("addBacklink: read-time migration", () => {
 		return Effect.gen(function* () {
 			const store = yield* seed
 			const result = yield* store.getById(oldTrip.id).pipe(Effect.flip)
-			expect(String(result.message)).toContain("expected NetworkCreated")
+			expect(result).toMatchObject({ _tag: "BacklinkMigrationAnswerRejected", reason: "wrongTag" })
+			expect(String(result.message)).toContain("not of a tag the backlink targets")
 		}).pipe(Effect.provide(memoryLayer(wrongTag)))
 	})
 })

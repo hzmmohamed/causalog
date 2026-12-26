@@ -125,12 +125,12 @@ const runStoreLaws = <R>(config: LawConfig<R>): void => {
 	law("order", "every linear extension stores the same events, ids and closures", histories, (plan) =>
 		StoreLaws.order(libraryRegistry, config.layer, plan, config.choose).pipe(Effect.map((coverage) => ({ coverage })))
 	)
-	law("missingParent", "a non-extension order, one event per append, fails with MissingCausalParent at the first orphan and stores nothing of it", withBacklink, (plan) =>
+	law("missingParent", "a non-extension order, one event per append, fails with CausalParentMissing at the first orphan and stores nothing of it", withBacklink, (plan) =>
 		StoreLaws.missingParent(libraryRegistry, config.layer, plan, { ...config.missing, delivery: "events" }).pipe(
 			Effect.map((tried) => ({ tried }))
 		)
 	)
-	law("missingParentInChain", "a non-extension order as one chain fails with MissingCausalParent and stores nothing", withBacklink, (plan) =>
+	law("missingParentInChain", "a non-extension order as one chain fails with CausalParentMissing and stores nothing", withBacklink, (plan) =>
 		StoreLaws.missingParent(libraryRegistry, config.layer, plan, { ...config.missing, delivery: "chain" }).pipe(
 			Effect.map((tried) => ({ tried }))
 		)

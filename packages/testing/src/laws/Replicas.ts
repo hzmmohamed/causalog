@@ -20,7 +20,7 @@
  *   device's worker and admitted by the hub's admission, then fetched from the
  *   hub. An event the transport does not deliver is **withheld**, with the
  *   reason. The set is delivered in a chosen order. An event whose parent has not arrived
- *   is refused with `MissingCausalParent` (contract rule 1) and **parked**
+ *   is refused with `CausalParentMissing` (contract rule 1) and **parked**
  *   outside the store; each later insert retries the parked events, so a child
  *   delivered before its parent applies once the parent does. The store's
  *   append rule is never weakened.
@@ -181,7 +181,7 @@ export type Step =
 			readonly to: number
 			/** The ids delivered, in delivery order (none when `blocked`). */
 			readonly delivered: ReadonlyArray<string>
-			/** The ids refused with `MissingCausalParent` on delivery and parked. */
+			/** The ids refused with `CausalParentMissing` on delivery and parked. */
 			readonly parked: ReadonlyArray<string>
 			/** The ids the receiver's store took, in the order it took them (parked ones once their parents arrived). */
 			readonly applied: ReadonlyArray<string>
@@ -345,7 +345,7 @@ const insert = (wire: FetchEventResponse) =>
 		const inbox = yield* SyncInbox
 		return yield* inbox.insertReplicatedEvent(wire).pipe(
 			Effect.as(true),
-			Effect.catchTag("MissingCausalParent", () => Effect.succeed(false)),
+			Effect.catchTag("CausalParentMissing", () => Effect.succeed(false)),
 			Effect.orDie
 		)
 	})

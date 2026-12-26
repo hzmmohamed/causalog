@@ -144,7 +144,7 @@ export const ErrorCatalogue = {
 		400,
 		"A payload predicate's `var` names a field its payload schema does not declare, or a path that cannot name one; `path` is the path (`json-logic-effect`; raised when the filter is compiled).",
 	),
-	EventStoreSchemaPendingError: expected(
+	StoreLayoutNotMigrated: expected(
 		"definition",
 		503,
 		"A store opened with `migrate: false` found its layout missing or older than its code's, and no owner migrated it in time.",
@@ -157,21 +157,21 @@ export const ErrorCatalogue = {
 		"A history rewrite's transform threw on an event, asked for a derived salt or nonce when `Rewrite.plan` was given no `rewriteKey` (`docs/spec/event-id.md` §4.1), or gave an event a payload that does not encode with its tag's schema or has no canonical form.",
 	),
 	RewriteTargetNotEmpty: expected("definition", 409, "`Rewrite.apply` was given a store that already holds events; a rewrite is applied to an empty copy."),
-	RewriteEventMismatch: expected(
+	RewriteEventsMismatched: expected(
 		"definition",
 		409,
 		"`Rewrite.verify`: the rewritten store misses an event of the plan, holds one the plan does not, or holds one whose content does not hash to its id.",
 	),
-	RewriteQueryDiffers: expected(
+	RewriteAnswerChanged: expected(
 		"definition",
 		409,
 		"`Rewrite.verify`: a query's answer over the rewritten store differs from its answer over the original mapped through the id map (the query reads what the rewrite changed).",
 	),
 	// append
-	MissingCausalParent: expected("append", 409, "A backlink names an event that is neither stored nor earlier in the same chain (rule 1); from `append` it names the event's `tag` and the `backlink` key.", {
+	CausalParentMissing: expected("append", 409, "A backlink names an event that is neither stored nor earlier in the same chain (rule 1); from `append` it names the event's `tag` and the `backlink` key.", {
 		sync: "refused",
 	}),
-	InvalidBacklinkTag: expected("append", 400, "A backlink names an event of a tag the registry does not declare for that key.", {
+	BacklinkTagInvalid: expected("append", 400, "A backlink names an event of a tag the registry does not declare for that key; a hub refuses a submitted chain with it, naming the `chainId` and the `eventId`.", {
 		sync: "refused",
 	}),
 	BacklinkMissing: expected("append", 400, "An event recorded at or after the revision from which a `from-now` backlink is required lacks it (`rev` ≥ `requiredFrom`): a malformed new event. From `append` a backstop to the type check; from a replicated insert, a verdict.", {
@@ -199,7 +199,7 @@ export const ErrorCatalogue = {
 	}),
 	StorageRejected: defect("append", "The storage refused a statement (a constraint, a missing table, a syntax error, a permission, `SQLITE_LOCKED`): a bug or a layout problem, answered with no detail."),
 	StoredRowUndecodable: defect("read", "A row the store holds does not decode as a record of its layout (`row` names it): the storage was written by something else, or damaged."),
-	ContentAddressMismatch: expected("append", 400, "An event's content does not hash to the id it claims.", { sync: "refused" }),
+	ContentAddressMismatched: expected("append", 400, "An event's content does not hash to the id it claims.", { sync: "refused" }),
 	PayloadNotCanonical: expected(
 		"append",
 		400,
@@ -218,8 +218,8 @@ export const ErrorCatalogue = {
 	),
 
 	// read
-	EventNotFoundError: expected("read", 404, "No event with the requested id (or the target is masked)."),
-	EventTagMismatchError: expected("read", 404, "The event with the requested id has a different tag than the caller expected."),
+	EventNotFound: expected("read", 404, "No event with the requested id, or none the caller may read (answered alike: no existence oracle); a hub's `FetchEvent` answers it too."),
+	EventTagMismatched: expected("read", 404, "The event with the requested id has a different tag than the caller expected."),
 	PositionFromAnotherInstance: expected(
 		"read",
 		409,
@@ -236,15 +236,17 @@ export const ErrorCatalogue = {
 		"`Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources.",
 	),
 	ShadowReadDiffered: defect("query", "Under `Queries.shadow()` (a test layer), a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache) answered otherwise than the reference fold at the same frontier: the engine is wrong. The defect names the query, the engine and both answers."),
-	PredicateEvaluationError: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
+	PredicateThrew: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),
 	StoredPayloadUndecodable: defect("read", "A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed)."),
-	StoreRegistryMismatch: defect("read", "`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types)."),
+	StoreRegistryMismatched: defect("read", "`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types)."),
 	UnknownTagsHeld: expected(
 		"read",
 		409,
 		"`Export.run` (BK01): the store holds events of tags its registry does not declare, which no read delivers, so the export would leave them out: export with a registry that declares them.",
 	),
-	BacklinkMigrationError: defect("read", "A backlink migration failed on a stored event (surfaces as the cause of a `StorageRejected`)."),
+	BacklinkMigrationThrew: defect("read", "The `migrate` of a backlink added by `addBacklink` failed for a stored event that predates the key; the read fails with it."),
+	BacklinkMigrationAnswerRejected: defect("read", "The `migrate` of a backlink added by `addBacklink` answered something the backlink cannot name: `reason` is `notAnId`, `outsideCausalPast` or `wrongTag`; the read fails with it."),
+	StoredTagUndeclared: defect("read", "A read needed a stored event of a tag this build's registry does not declare (a backlink migration followed a backlink to it)."),
 
 	// command
 	RequirementFailed: expected("command", 409, "The command's requirements refused it; `violations` lists each failed requirement."),
@@ -254,11 +256,12 @@ export const ErrorCatalogue = {
 		"A command's input or a query's parameters did not decode with their schema (`Commands.run`, `Queries.run`, and every surface the same): `path` is the field, and the message names the command or query and what the field should be. Nothing was read or appended.",
 	),
 	UndeclaredEventEmitted: defect("command", "A handler's chain holds a tag its command does not declare in `emits`."),
-	ActorBacklinkMismatch: defect(
+	ActorBacklinkMismatched: defect(
 		"command",
 		"An actor backlink of a handler's chain is not the running actor's principal: the handler set it (the pipeline fills it), or the actor has no principal of its kind and the backlink is required (I05).",
 	),
-	ChainExecutionError: expected("command", 400, "A chain node's payload failed to decode or encode, so the chain could not be executed."),
+	DraftPayloadInvalid: expected("command", 400, "A chain node's payload failed to decode or encode with its event's schema; `node` names the node."),
+	ChainRefUnresolved: expected("command", 400, "A chain's backlink did not resolve: `ref` names a node the chain does not define earlier, an input slot nothing satisfied, or a null backlink (`reason`)."),
 	ConflictRetryExhausted: expected(
 		"command",
 		409,
@@ -287,15 +290,12 @@ export const ErrorCatalogue = {
 		404,
 		"`Ai.confirm` found no proposal of that id: never made, used up (appended, or refused for good), being confirmed by another call, expired, or of a command the `Api` does not expose.",
 	),
-	UnknownOperation: expected("surface", 404, "`run_operation` (an `Ai` toolkit in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names."),
+	OperationUnknown: expected("surface", 404, "`run_operation` (an `Ai` toolkit in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names."),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
 		sync: "refused",
 	}),
-	BacklinkTagMismatchError: expected("sync", 400, "A submitted chain's backlink names an event of the wrong tag.", {
-		sync: "refused",
-	}),
-	AuthorMismatch: expected(
+	AuthorMismatched: expected(
 		"sync",
 		403,
 		"Admission: a submitted event's actor backlink is not the authenticated caller's principal of its kind (I05; an authentication check, not authorization's `Forbidden`).",
@@ -313,7 +313,6 @@ export const ErrorCatalogue = {
 		"Admission: a submitted event's backlink names an event the hub does not hold, or one outside the author's read standing as of the device's last acknowledged sync; answered alike (no existence oracle; threat model row 19).",
 		{ sync: "refused" },
 	),
-	EventNotFoundInRemoteError: expected("sync", 404, "The requested event does not exist in the remote store."),
 	ChainRefused: expected("sync", 400, "Admission: the hub's check or the application's (`Admission.refused`) refused an event of a submitted chain, or the parent it follows; `reason` says why.", {
 		sync: "refused",
 	}),

@@ -90,12 +90,12 @@ describe("SyncHub.rpc", () => {
 		}).pipe(Effect.provide(device(rpcHub())))
 	)
 
-	it.effect("keeps the hub's typed refusals: an unknown event is EventNotFoundInRemoteError", () =>
+	it.effect("keeps the hub's typed refusals: an unknown event is EventNotFound", () =>
 		Effect.gen(function* () {
 			const hub = yield* Hub
 			const unknown = "b" + "a".repeat(55)
 			const error = yield* hub.fetchEvent(unknown).pipe(Effect.flip)
-			expect(error).toMatchObject({ _tag: "EventNotFoundInRemoteError", eventId: unknown })
+			expect(error).toMatchObject({ _tag: "EventNotFound", id: unknown })
 		}).pipe(Effect.provide(rpcHub()))
 	)
 

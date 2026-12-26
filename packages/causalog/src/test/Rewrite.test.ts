@@ -183,7 +183,7 @@ describe("Rewrite (RW02, first half)", () => {
 						],
 					})
 				)
-				expect(error._tag).toBe("RewriteQueryDiffers")
+				expect(error._tag).toBe("RewriteAnswerChanged")
 				expect(error).toMatchObject({ query: "NotesBy", original: "1", rewritten: "0" })
 			})
 		))
@@ -205,7 +205,7 @@ describe("Rewrite (RW02, first half)", () => {
 				const plan = yield* Rewrite.plan(original, dropAuthor)
 				// The original is not the rewritten history: it holds the old note.
 				const error = yield* Effect.flip(Rewrite.verify(original, original, plan, { queries: [] }))
-				expect(error).toMatchObject({ _tag: "RewriteEventMismatch", reason: "unexpected" })
+				expect(error).toMatchObject({ _tag: "RewriteEventsMismatched", reason: "unexpected" })
 			})
 		))
 

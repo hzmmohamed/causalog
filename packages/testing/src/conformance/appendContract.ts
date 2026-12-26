@@ -60,7 +60,7 @@ const BOOK_AT_T0 = "bciqmymna7y6mwgjqyiidlzexlidszuhqq6hnzv5s5tgixajzhc3gllq"
 export const describeAppendContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: append`, () => {
 		// Rule 1: the store holds no shortened lineage; the refused chain leaves
-		// nothing behind, and the error is `MissingCausalParent` (B1, fixed by T18).
+		// nothing behind, and the error is `CausalParentMissing` (B1, fixed by T18).
 		it.effect(
 			"a loan of a book the store does not hold is refused and stores nothing (B1)",
 			() =>
@@ -88,7 +88,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 					expect({
 						error: Result.isFailure(result) ? result.failure._tag : "Success",
 						loans,
-					}).toEqual({ error: "MissingCausalParent", loans: 1 })
+					}).toEqual({ error: "CausalParentMissing", loans: 1 })
 				}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
 

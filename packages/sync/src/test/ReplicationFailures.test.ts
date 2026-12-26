@@ -9,7 +9,7 @@ import { DateTime, Effect, Layer } from "effect"
 import { hashEvent, PayloadNotCanonical, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { ContentAddressMismatch, StorageBusy } from "../../../causalog/src/StoreErrors.js"
+import { ContentAddressMismatched, StorageBusy } from "../../../causalog/src/StoreErrors.js"
 import { Hub, HubUnreachable, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 import { makeReplicator } from "../device/Replicator.js"
@@ -115,7 +115,7 @@ describe("#494: replication's failures", () => {
 				_tag: "ReplicatedEventRejected",
 				streamKey: members.key,
 				eventId: page.id,
-				reason: new ContentAddressMismatch({ requested: "", computed: "" })._tag,
+				reason: new ContentAddressMismatched({ requested: "", computed: "" })._tag,
 			})
 
 			// A payload string with U+0000, which has no canonical form.
