@@ -40,7 +40,7 @@ An id says nothing about *where* an event lives or who wrote it first, so no sto
 
 A store holds a set of events that is closed under parents: if it holds an event, it holds that event's parents
 (contract rule 1: an append whose backlink names an event the store does not hold fails with
-`MissingCausalParent`). Two such sets, merged, are their **union**, which is also closed under parents.
+`CausalParentMissing`). Two such sets, merged, are their **union**, which is also closed under parents.
 
 A union does not care about order: merging A into B, B into A, or both in pieces in any order, gives the same set.
 So replicas that keep exchanging what the other lacks end up holding the same events, without anyone choosing a
@@ -247,7 +247,7 @@ event, that the device was allowed to author it. That check is **admission**, an
   observations, request events and acts within the author's own standing (a courier scanning a package assigned
   to them).
 - **Refused outright:** an event that does not re-hash to its id, a non-canonical payload, a missing parent, a
-  `hub` tag (`AuthoringClassRefused`), an act whose actor is not the authenticated one (`AuthorMismatch`), a
+  `hub` tag (`AuthoringClassRefused`), an act whose actor is not the authenticated one (`AuthorMismatched`), a
   broken path agreement (a scan whose assignment and
   shift name different couriers). Refused events stay on the device, marked, and are not offered again.
 - **Write authority and standing.** A `device` tag names the one relation that lets a device author it, checked at
@@ -281,7 +281,7 @@ checks in order, with the budgets a push must stay within.
 | Registry fingerprints in the handshake; events of unknown tags and newer revisions kept | **0.2** (EV02) |
 | History rewrites and the alias table | **0.2** (RW02) |
 | The backup-safe watermark | **0.2** (T51) |
-| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatch`) | **0.2** (I05) |
+| Admission: authoring classes and the author (`AuthoringClassRefused`, `AuthorMismatched`) | **0.2** (I05) |
 | Admission: write relation, standing, budgets; quarantine | **0.2** (SEC02, SEC04) |
 | Clock-ahead quarantine | **0.2** (TM02) |
 | Convergence and rules under merge checked through the real sync path | **0.2** (V11) |

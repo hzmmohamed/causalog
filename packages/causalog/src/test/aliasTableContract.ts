@@ -115,9 +115,9 @@ export const aliasTableContract = (name: string, options: AliasTableContractOpti
 						expect((yield* events.getById(ids.n2)).aliasOf).toBeUndefined()
 						// A wrong expected tag is still refused, naming the id asked for.
 						const mismatch = yield* Effect.flip(events.getById(ids.n1, "NoteCommented"))
-						expect(mismatch).toMatchObject({ _tag: "EventTagMismatchError", id: ids.n1 })
+						expect(mismatch).toMatchObject({ _tag: "EventTagMismatched", id: ids.n1 })
 						// An id no rewrite knows is still not found.
-						expect((yield* Effect.flip(events.getById("bafkreinotheld")))._tag).toBe("EventNotFoundError")
+						expect((yield* Effect.flip(events.getById("bafkreinotheld")))._tag).toBe("EventNotFound")
 
 						// The old events are gone, the new ones held once.
 						const all = yield* Effect.flatMap(

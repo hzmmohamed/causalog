@@ -13,7 +13,7 @@
  *    core's classes, not copies.
  * 4. The built @causalog/sync (T44b), loaded the same two ways from its own directory: its three entries load,
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
- *    `EventNotFoundInRemoteError` (the sync ports are the core's, `causalog/sync-ports`, not copies).
+ *    `EventNotFound` (the sync ports use the core's errors, not copies).
  * 5. The built projection packages (T45b), each loaded from its own directory: every entry of `@causalog/projection`
  *    (both ways), `-postgres`, `-postgraphile` and `-hosting` (as ESM: they ship no CommonJS, since effect-qb ships
  *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlUnparsable` is the pure package's
@@ -125,10 +125,9 @@ const { SyncServer } = ${load}("@causalog/sync/hub")
 const device = ${load}("@causalog/sync/device")
 for (const [name, m] of [["@causalog/sync", sync], ["@causalog/sync/device", device]])
 	if (Object.keys(m).length === 0) throw new Error(name + " exports nothing")
-const { Registry } = ${load}("causalog")
+const { EventNotFound, Registry } = ${load}("causalog")
 const { hashEvent } = ${load}("causalog/store/authoring")
 const { Memory } = ${load}("causalog/memory")
-const { EventNotFoundInRemoteError } = ${load}("causalog/sync-ports")
 const { toWireEventId } = ${load}("causalog/internal")
 const { DateTime, Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
@@ -140,9 +139,9 @@ const program = Effect.gen(function* () {
 const failure = await Effect.runPromise(
 	program.pipe(Effect.provide(SyncServer.SyncServerLive.pipe(Layer.provide(Memory.layer(registry)))))
 )
-if (!(failure instanceof EventNotFoundInRemoteError))
-	throw new Error("the sync hub's failure is not the core's EventNotFoundInRemoteError: " + String(failure?._tag))
-console.log("  @causalog/sync: 3 entries load; its hub throws the core's EventNotFoundInRemoteError")
+if (!(failure instanceof EventNotFound))
+	throw new Error("the sync hub's failure is not the core's EventNotFound: " + String(failure?._tag))
+console.log("  @causalog/sync: 3 entries load; its hub throws the core's EventNotFound")
 `;
 
 /** A projection package's entries, as specifiers, from its own `package.json`. */

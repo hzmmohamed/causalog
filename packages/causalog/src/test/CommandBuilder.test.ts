@@ -21,9 +21,9 @@ import { EventStore } from "../EventStore.js"
 import {
 	PathAgreementViolated,
 	DeprecatedEventEmitted,
-	EventNotFoundError,
-	InvalidBacklinkTag,
-	MissingCausalParent,
+	EventNotFound,
+	BacklinkTagInvalid,
+	CausalParentMissing,
 	StorageUnreachable,
 } from "../StoreErrors.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
@@ -677,8 +677,8 @@ describe("The command pipeline - execution (T34)", () => {
 
 	it.layer(MemoryTestLayer())("test layer", (it) => {
 		const defects = [
-			new MissingCausalParent({ id: "p" }),
-			new InvalidBacklinkTag({
+			new CausalParentMissing({ id: "p" }),
+			new BacklinkTagInvalid({
 				eventTag: "Project",
 				backlinkKey: "org",
 				targetId: "t",
@@ -686,7 +686,7 @@ describe("The command pipeline - execution (T34)", () => {
 				expectedTags: ["Organization"],
 			}),
 			new PathAgreementViolated({ violations: [] }),
-			new EventNotFoundError({ id: "e" }),
+			new EventNotFound({ id: "e" }),
 			new DeprecatedEventEmitted({ tag: "Organization", reason: "r", supersededBy: [] }),
 		]
 		const failingAppend = (error: unknown) =>

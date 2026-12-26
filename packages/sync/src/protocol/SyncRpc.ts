@@ -6,11 +6,10 @@
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Schema } from "effect"
 
-import { StorageBusy, StorageUnreachable } from "causalog"
+import { EventNotFound, StorageBusy, StorageUnreachable } from "causalog"
 import { PositionFromAnotherInstance } from "causalog/store"
 import {
 	BatchTooLarge,
-	EventNotFoundInRemoteError,
 	FetchFilterMissing,
 	FetchAliasesRequestSchema,
 	FetchAliasesResponseSchema,
@@ -72,7 +71,7 @@ export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("FetchEvent", {
 		payload: FetchEventRequestSchema,
 		success: FetchEventResponseSchema,
-		error: Schema.Union([EventNotFoundInRemoteError, StorageUnreachable, StorageBusy]),
+		error: Schema.Union([EventNotFound, StorageUnreachable, StorageBusy]),
 	}),
 
 	Rpc.make("FetchByFilter", {

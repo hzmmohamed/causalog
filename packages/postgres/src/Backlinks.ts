@@ -5,7 +5,7 @@
 import { Effect, HashMap, Option, RequestResolver } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
-import { EventNotFoundError, type StorageFailure } from "causalog"
+import { EventNotFound, type ReadFailure } from "causalog"
 import { backlinkMigrationsOf } from "causalog/store/authoring"
 import type { SealedEventRegistry } from "causalog/store"
 import { makeBacklinkMigrator, presentBacklinks } from "causalog/internal"
@@ -74,7 +74,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 			fetchRaw: (id) =>
 				getCached(id).pipe(
 					Effect.map(([node]) => node),
-					Effect.mapError((e) => (e._tag === "EventNotFoundError" ? e : storageError(e)))
+					Effect.mapError((e) => (e._tag === "EventNotFound" ? e : storageError(e)))
 				),
 			cacheCapacity: options?.backlinkMigrationCacheCapacity,
 			materialisation: {
@@ -118,12 +118,12 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 		const getByIdMigrated = (id: string) =>
 			getCached(id).pipe(
 				Effect.map(([node]) => node),
-				Effect.mapError((e) => (e._tag === "EventNotFoundError" ? e : storageError(e))),
+				Effect.mapError((e) => (e._tag === "EventNotFound" ? e : storageError(e))),
 				Effect.flatMap(migrator.apply)
 			)
 
 		/** Stored events as rule checking reads them: added backlinks derived. */
-		const agreementReader: PathAgreementReader<EventNotFoundError | StorageFailure> = {
+		const agreementReader: PathAgreementReader<EventNotFound | ReadFailure> = {
 			node: (id) =>
 				Effect.all([
 					getByIdMigrated(id),
@@ -214,7 +214,7 @@ export const runBacklinkBackfill = <Reg extends SealedEventRegistry>(
 				after: number
 			): Effect.Effect<
 				number,
-				SqlError.SqlError | StorageFailure | EventNotFoundError
+				SqlError.SqlError | ReadFailure | EventNotFound
 			> =>
 				Effect.gen(function* () {
 					const rows = yield* sql<{

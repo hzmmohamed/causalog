@@ -16,7 +16,7 @@ import { Effect, Option, Ref, Stream } from "effect"
 import * as Arr from "effect/Array"
 import type { Context } from "effect"
 import type { RangeItem, RangeRead, RangeReadOptions } from "causalog/store/authoring"
-import type { StorageFailure } from "causalog"
+import type { ReadFailure } from "causalog"
 import { EventStoreReader, Sequenced, makeLineageEventFilter, type UndecodableEvent } from "causalog/store"
 import { Filter } from "causalog"
 import { ownPositions, sequenceOf, sequenceRange } from "causalog/internal"
@@ -27,8 +27,8 @@ const ROW_OVERHEAD_BYTES = 128
 const bySequence = (a: RangeItem, b: RangeItem) =>
 	sequenceOf(a.item) < sequenceOf(b.item) ? -1 : sequenceOf(a.item) > sequenceOf(b.item) ? 1 : 0
 
-/** A range read is a function of its options. */
-export type ReadRange = (options: RangeReadOptions) => Effect.Effect<RangeRead, StorageFailure>
+/** A range read is a function of its options; a read of decoded events can fail as `ReadFailure` says. */
+export type ReadRange = (options: RangeReadOptions) => Effect.Effect<RangeRead, ReadFailure>
 
 /**
  * The range read of a store: its own `readRange` when it has one, else the
@@ -87,7 +87,7 @@ export const readRangeOf = (
 /** {@link readRangeOf} of the store in context. */
 export const readRange = (
 	options: RangeReadOptions
-): Effect.Effect<RangeRead, StorageFailure, EventStoreReader | Sequenced> =>
+): Effect.Effect<RangeRead, ReadFailure, EventStoreReader | Sequenced> =>
 	Effect.flatMap(Effect.all([EventStoreReader, Sequenced]), ([store, sequenced]) =>
 		readRangeOf(store, sequenced)(options)
 	)

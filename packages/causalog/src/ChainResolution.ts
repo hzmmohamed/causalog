@@ -14,7 +14,7 @@
 import { Effect, Schema } from "effect"
 
 import { decodeFailureOf } from "./ChainDecodeFailure.js"
-import { ChainExecutionError, isInputSlot, isNodeRef } from "./DraftEventChain.js"
+import { ChainRefUnresolved, DraftPayloadInvalid, isInputSlot, isNodeRef } from "./DraftEventChain.js"
 import { PayloadNotCanonical, deriveOccurrenceNonce, drawCommandSeed, hashEvent, normalizePayload } from "./EventHash.js"
 import { identityOf } from "./EventRegistry.js"
 
@@ -60,39 +60,30 @@ export interface ResolvedChain {
 	readonly ids: Readonly<Record<string, string>>
 }
 
+/** What resolving a chain fails with: a payload its schema refuses or with no canonical form, or a reference that does not resolve. */
+export type ChainResolutionFailure = DraftPayloadInvalid | PayloadNotCanonical | ChainRefUnresolved
+
 /** Encodes one node's payload; a payload that failed to decode when the chain was built fails here (`add` does not throw on it). */
 const encodePayload = (
 	registry: SealedEventRegistry,
 	node: DraftChainNode
-): Effect.Effect<unknown, ChainExecutionError> => {
+): Effect.Effect<unknown, DraftPayloadInvalid | PayloadNotCanonical> => {
+	const name = node.name ?? node.tag
 	const decodeFailure = decodeFailureOf(node)
 	if (decodeFailure !== undefined) {
-		return Effect.fail(
-			new ChainExecutionError({
-				refName: node.name ?? node.tag,
-				message: `Payload decoding failed for node "${node.name ?? node.tag}": ${decodeFailure}`,
-			})
-		)
+		return Effect.fail(new DraftPayloadInvalid({ node: name, message: `Payload decoding failed: ${decodeFailure}` }))
 	}
-	const refName = node.name ?? node.tag
 	return Schema.encodeEffect(registry.events[node.tag].payload)(node.payload).pipe(
-		Effect.mapError(
-			(e) =>
-				new ChainExecutionError({
-					refName,
-					message: `Payload encoding failed for node "${refName}": ${String(e)}`,
-				})
-		),
+		Effect.mapError((e) => new DraftPayloadInvalid({ node: name, message: `Payload encoding failed: ${String(e)}` })),
 		// The payload encode step's canonical normalisation (`docs/spec/event-id.md` §3):
 		// NFC strings; U+0000, lone surrogates and non-finite numbers refused.
 		Effect.flatMap((encoded) =>
 			Effect.try({
 				try: () => normalizePayload(encoded),
 				catch: (e) =>
-					new ChainExecutionError({
-						refName,
-						message: `Payload encoding failed for node "${refName}": ${e instanceof PayloadNotCanonical ? e.message : String(e)}`,
-					}),
+					e instanceof PayloadNotCanonical
+						? e
+						: new DraftPayloadInvalid({ node: name, message: `Payload encoding failed: ${String(e)}` }),
 			})
 		)
 	)
@@ -102,17 +93,18 @@ const encodePayload = (
  * Encodes, resolves and hashes every node of `chain`, in chain order. An
  * `occurrence` tag's payload gains `$nonce`, derived from `seed` and the node's
  * index in the chain (`docs/spec/event-id.md` §4.1, §5); with no `seed`, one is
- * drawn for this call when the chain holds such a tag. Fails
- * with `ChainExecutionError` on a payload that does not encode or has no
- * canonical form (its message names the `PayloadNotCanonical` refusal), a reference to
- * a name not defined earlier, an unsatisfied input slot or a null backlink.
+ * drawn for this call when the chain holds such a tag. Fails with
+ * `DraftPayloadInvalid` on a payload that does not decode or encode,
+ * `PayloadNotCanonical` on one with no canonical form, and
+ * `ChainRefUnresolved` on a reference to a name not defined earlier, an
+ * unsatisfied input slot or a null backlink.
  */
 export const resolveChain = (
 	registry: SealedEventRegistry,
 	chain: DraftChain,
 	now: DateTime.Utc,
 	seed?: Uint8Array
-): Effect.Effect<ResolvedChain, ChainExecutionError> =>
+): Effect.Effect<ResolvedChain, ChainResolutionFailure> =>
 	Effect.gen(function* () {
 		const encoded = yield* Effect.all(chain.nodes.map((node) => encodePayload(registry, node)))
 		// The command run's seed, drawn only when an occurrence tag needs one.
@@ -137,27 +129,27 @@ export const resolveChain = (
 				if (isNodeRef(value)) {
 					const resolvedId = nameToId.get(value.name)
 					if (!resolvedId) {
-						return yield* new ChainExecutionError({
-							refName: value.name,
-							message:
-								`Cannot resolve reference to "${value.name}" in node "${node.name}". ` +
-								`The referenced node must be defined earlier in the chain.`,
+						return yield* new ChainRefUnresolved({
+							ref: value.name,
+							reason: "undefined",
+							node: node.name ?? node.tag,
+							backlink: key,
 						})
 					}
 					backlinks[key] = resolvedId
 				} else if (isInputSlot(value)) {
-					return yield* new ChainExecutionError({
-						refName: value.name,
-						message:
-							`Unsatisfied input slot "${value.name}" in node "${node.name}". ` +
-							`Use provide() or compose() to satisfy all inputs before appending.`,
+					return yield* new ChainRefUnresolved({
+						ref: value.name,
+						reason: "unsatisfiedSlot",
+						node: node.name ?? node.tag,
+						backlink: key,
 					})
 				} else if (value == null) {
-					return yield* new ChainExecutionError({
-						refName: key,
-						message:
-							`Backlink "${key}" in node "${node.name ?? node.tag}" resolved to null. ` +
-							`This usually means a ctx.refs reference pointed to a non-existent name.`,
+					return yield* new ChainRefUnresolved({
+						ref: key,
+						reason: "nullBacklink",
+						node: node.name ?? node.tag,
+						backlink: key,
 					})
 				} else {
 					// An existing event id, given as is.

@@ -14,7 +14,7 @@
  */
 export {
 	AuthoringClassRefused,
-	AuthorMismatch,
+	AuthorMismatched,
 	BatchTooLarge,
 	ChainMalformed,
 	ChainRefused,

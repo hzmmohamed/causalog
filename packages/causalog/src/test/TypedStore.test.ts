@@ -12,7 +12,7 @@ import * as Registry from "../Registry.js"
 import { EventStore, EventStoreReader, EventStoreWriter } from "../EventStore.js"
 import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
-import { StoreRegistryMismatch } from "../StoreErrors.js"
+import { StoreRegistryMismatched } from "../StoreErrors.js"
 
 import type { EventIdBrand } from "../GraphNode.js"
 
@@ -111,8 +111,8 @@ describe("EventStore.for(registry)", () => {
 			expect(Exit.isFailure(exit)).toBe(true)
 			if (Exit.isFailure(exit)) {
 				const defect = Cause.squash(exit.cause)
-				expect(defect).toBeInstanceOf(StoreRegistryMismatch)
-				expect((defect as StoreRegistryMismatch).service).toBe("EventStore")
+				expect(defect).toBeInstanceOf(StoreRegistryMismatched)
+				expect((defect as StoreRegistryMismatched).service).toBe("EventStore")
 			}
 			const reader = yield* Effect.exit(
 				EventStoreReader.for(registry).pipe(Effect.provide(Memory.layer(other)))

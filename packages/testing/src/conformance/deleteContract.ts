@@ -144,7 +144,7 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 						Effect.flip,
 						Effect.map((e) => e._tag)
 					)
-				).toBe("EventNotFoundError")
+				).toBe("EventNotFound")
 				const itemAfter = yield* store.getById(item)
 				expect(itemAfter.id).toBe(itemBefore.id)
 				expect(itemAfter.ancestors).toEqual(itemBefore.ancestors)
@@ -161,7 +161,7 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 		)
 
 		// A cache in front of the store must not serve what was deleted (B11).
-		it.effect.skipIf(unable)("getById after delete fails with EventNotFoundError (B11)", () =>
+		it.effect.skipIf(unable)("getById after delete fails with EventNotFound (B11)", () =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const prunable = yield* Prunable
@@ -174,7 +174,7 @@ export const describeDeleteContract = (subject: ConformanceStore) =>
 						Effect.flip,
 						Effect.map((e) => e._tag)
 					)
-				).toBe("EventNotFoundError")
+				).toBe("EventNotFound")
 			}).pipe(Effect.provide(subject.layer(deleteRegistry, LOCAL_ONLY)))
 		)
 

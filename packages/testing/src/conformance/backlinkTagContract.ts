@@ -79,8 +79,8 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							backlinks: { assignment: asWrongTag<"Assignment">(ids.scheduled) },
 						})
 						const error = yield* store.append(chain).pipe(Effect.flip)
-						expect(error._tag).toBe("InvalidBacklinkTag")
-						if (error._tag === "InvalidBacklinkTag") {
+						expect(error._tag).toBe("BacklinkTagInvalid")
+						if (error._tag === "BacklinkTagInvalid") {
 							expect(error.eventTag).toBe("Refused")
 							expect(error.backlinkKey).toBe("assignment")
 							expect(error.actualTag).toBe("Scheduled")
@@ -140,8 +140,8 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							backlinks: { assignment: asWrongTag<"Assignment">(ids.org) },
 						})
 						const error = yield* store.append(chain).pipe(Effect.flip)
-						expect(error._tag).toBe("InvalidBacklinkTag")
-						if (error._tag === "InvalidBacklinkTag") {
+						expect(error._tag).toBe("BacklinkTagInvalid")
+						if (error._tag === "BacklinkTagInvalid") {
 							expect(error.actualTag).toBe("Org")
 							expect(error.expectedTags).toEqual(["Assignment", "Scheduled"])
 						}
@@ -150,9 +150,9 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 			)
 
 			// Contract rule 1: an external parent the store does not hold refuses the
-			// append with `MissingCausalParent`, never a tag mismatch (B1, fixed by T18).
+			// append with `CausalParentMissing`, never a tag mismatch (B1, fixed by T18).
 			it.effect(
-				"refuses a target the store does not hold as MissingCausalParent, not a tag mismatch (B1)",
+				"refuses a target the store does not hold as CausalParentMissing, not a tag mismatch (B1)",
 				() =>
 					run(
 						Effect.gen(function* () {
@@ -167,7 +167,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							})
 							const result = yield* store.append(chain).pipe(Effect.result)
 							expect(Result.isFailure(result) ? result.failure._tag : "Success").toBe(
-								"MissingCausalParent"
+								"CausalParentMissing"
 							)
 						})
 					)
@@ -185,8 +185,8 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							{ assignment: toWireEventId(ids.scheduled) }
 						)
 						const error = yield* (yield* SyncInbox).insertReplicatedEvent(bad).pipe(Effect.flip)
-						expect(error._tag).toBe("InvalidBacklinkTag")
-						if (error._tag === "InvalidBacklinkTag") {
+						expect(error._tag).toBe("BacklinkTagInvalid")
+						if (error._tag === "BacklinkTagInvalid") {
 							expect(error.backlinkKey).toBe("assignment")
 							expect(error.actualTag).toBe("Scheduled")
 							expect(error.expectedTags).toEqual(["Assignment"])
@@ -227,7 +227,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 				)
 			)
 
-			it.effect("still refuses an absent parent as MissingCausalParent, not a tag mismatch", () =>
+			it.effect("still refuses an absent parent as CausalParentMissing, not a tag mismatch", () =>
 				run(
 					Effect.gen(function* () {
 						const { store } = yield* setup
@@ -240,7 +240,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							}
 						)
 						const error = yield* (yield* SyncInbox).insertReplicatedEvent(bad).pipe(Effect.flip)
-						expect(error._tag).toBe("MissingCausalParent")
+						expect(error._tag).toBe("CausalParentMissing")
 					})
 				)
 			)

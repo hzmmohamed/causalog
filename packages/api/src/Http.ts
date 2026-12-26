@@ -54,7 +54,8 @@ import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
 	AuthenticationUnavailable,
-	ChainExecutionError,
+	ChainRefUnresolved,
+	DraftPayloadInvalid,
 	InputInvalid,
 	StorageUnreachable,
 	StorageBusy,
@@ -62,7 +63,7 @@ import {
 	RequirementFailed,
 	Unauthenticated,
 } from "causalog"
-import { PositionAhead, PositionFromAnotherInstance } from "causalog/store"
+import { PayloadNotCanonical, PositionAhead, PositionFromAnotherInstance } from "causalog/store"
 
 import {
 	commandSuccess,
@@ -104,7 +105,9 @@ const commandErrors = [
 	withCatalogueStatus("RequirementFailed", RequirementFailed),
 	withCatalogueStatus("InputInvalid", InputInvalid),
 	withCatalogueStatus("ConflictRetryExhausted", ConflictRetryExhausted),
-	withCatalogueStatus("ChainExecutionError", ChainExecutionError),
+	withCatalogueStatus("DraftPayloadInvalid", DraftPayloadInvalid),
+	withCatalogueStatus("ChainRefUnresolved", ChainRefUnresolved),
+	withCatalogueStatus("PayloadNotCanonical", PayloadNotCanonical),
 	withCatalogueStatus("StorageUnreachable", StorageUnreachable),
 	withCatalogueStatus("StorageBusy", StorageBusy),
 	withCatalogueStatus("Unauthenticated", Unauthenticated),

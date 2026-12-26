@@ -37,8 +37,8 @@ import type { SealedEventRegistry } from "causalog/store"
 import type { RewriteRecord } from "causalog/store/authoring"
 import { Hub } from "causalog/sync-ports"
 import type { ReplicatedEventRefused } from "causalog/internal"
-import type { EventNotFoundInRemoteError, HubCallError, WireRewrite } from "causalog/sync-ports"
-import type { StorageFailure } from "causalog"
+import type { HubCallError, WireRewrite } from "causalog/sync-ports"
+import type { EventNotFound, ReadFailure, StorageFailure } from "causalog"
 
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 
@@ -77,8 +77,9 @@ export interface FollowResult {
 /** What {@link follow} can fail with. */
 export type FollowError =
 	| HubCallError
+	| ReadFailure
 	| StorageFailure
-	| EventNotFoundInRemoteError
+	| EventNotFound
 	| ReplicatedEventRefused
 	| RewriteTransformInvalid
 
@@ -121,7 +122,7 @@ export const follow = (
 					yield* Effect.forEach(rewrite.aliases, ([oldId]) =>
 						reader.getById(oldId).pipe(
 							Effect.map((event) => (event.aliasOf === undefined ? Option.some(oldId) : Option.none())),
-							Effect.catchTag("EventNotFoundError", () => Effect.succeedNone)
+							Effect.catchTag("EventNotFound", () => Effect.succeedNone)
 						)
 					).pipe(Effect.map((ids) => ids.flatMap((id) => (Option.isSome(id) ? [id.value] : []))))
 				)

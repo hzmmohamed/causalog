@@ -31,7 +31,7 @@ const hubAnswering = (answer: Hub["Service"]["fetchEvent"]): Hub["Service"] =>
 	})
 
 describe("#495: the tags a store raises", () => {
-	it.effect.fails("#495: a missing parent and a tampered replica are named by the rule", () =>
+	it.effect("#495: a missing parent and a tampered replica are named by the rule", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const ids = yield* seedLibrary

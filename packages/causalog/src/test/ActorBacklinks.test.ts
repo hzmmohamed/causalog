@@ -7,7 +7,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Schema as S } from "effect"
 
 import * as Actor from "../Actor.js"
-import { ActorBacklinkMismatch } from "../CommandBuilder.js"
+import { ActorBacklinkMismatched } from "../CommandBuilder.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
 import { Memory } from "../memory.js"
@@ -215,7 +215,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
-	it.effect("dies with ActorBacklinkMismatch when the handler sets one, and appends nothing", () =>
+	it.effect("dies with ActorBacklinkMismatched when the handler sets one, and appends nothing", () =>
 		Effect.gen(function* () {
 			const ids = yield* seed
 			const other = yield* EventStore.pipe(
@@ -245,7 +245,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			const exit = yield* Effect.exit(Impersonates.execute({}).pipe(Actor.provide(actorOf({ account: ids.account }))))
 			if (!Exit.isFailure(exit)) return expect.unreachable()
 			const defect = Cause.squash(exit.cause)
-			expect(defect).toBeInstanceOf(ActorBacklinkMismatch)
+			expect(defect).toBeInstanceOf(ActorBacklinkMismatched)
 			expect(defect).toMatchObject({
 				command: "Impersonates",
 				tag: "CaseOpened",
@@ -262,7 +262,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			yield* seed
 			const exit = yield* Effect.exit(OpenCase.execute({ title: "late" }).pipe(Actor.asSystem("nightly")))
 			if (!Exit.isFailure(exit)) return expect.unreachable()
-			expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "ActorBacklinkMismatch", key: "openedBy", principal: "account" })
+			expect(Cause.squash(exit.cause)).toMatchObject({ _tag: "ActorBacklinkMismatched", key: "openedBy", principal: "account" })
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 

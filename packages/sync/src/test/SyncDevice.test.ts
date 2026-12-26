@@ -108,7 +108,7 @@ const hubHolds = (hub: HubContext, ids: ReadonlyArray<string>) =>
 			Effect.forEach(ids, (id) =>
 				store.getById(id).pipe(
 					Effect.as(true),
-					Effect.catchTag("EventNotFoundError", () => Effect.succeed(false))
+					Effect.catchTag("EventNotFound", () => Effect.succeed(false))
 				)
 			)
 		)

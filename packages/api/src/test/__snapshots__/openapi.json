@@ -65,7 +65,7 @@
 						}
 					},
 					"400": {
-						"description": "InputInvalid | ChainExecutionError",
+						"description": "InputInvalid | DraftPayloadInvalid | ChainRefUnresolved | PayloadNotCanonical",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -74,7 +74,13 @@
 											"$ref": "#/components/schemas/InputInvalidEncoded"
 										},
 										{
-											"$ref": "#/components/schemas/ChainExecutionErrorEncoded"
+											"$ref": "#/components/schemas/DraftPayloadInvalidEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/ChainRefUnresolvedEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/PayloadNotCanonicalEncoded"
 										}
 									]
 								}
@@ -216,7 +222,7 @@
 						}
 					},
 					"400": {
-						"description": "InputInvalid | ChainExecutionError",
+						"description": "InputInvalid | DraftPayloadInvalid | ChainRefUnresolved | PayloadNotCanonical",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -225,7 +231,13 @@
 											"$ref": "#/components/schemas/InputInvalidEncoded"
 										},
 										{
-											"$ref": "#/components/schemas/ChainExecutionErrorEncoded"
+											"$ref": "#/components/schemas/DraftPayloadInvalidEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/ChainRefUnresolvedEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/PayloadNotCanonicalEncoded"
 										}
 									]
 								}
@@ -370,7 +382,7 @@
 						}
 					},
 					"400": {
-						"description": "InputInvalid | ChainExecutionError",
+						"description": "InputInvalid | DraftPayloadInvalid | ChainRefUnresolved | PayloadNotCanonical",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -379,7 +391,13 @@
 											"$ref": "#/components/schemas/InputInvalidEncoded"
 										},
 										{
-											"$ref": "#/components/schemas/ChainExecutionErrorEncoded"
+											"$ref": "#/components/schemas/DraftPayloadInvalidEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/ChainRefUnresolvedEncoded"
+										},
+										{
+											"$ref": "#/components/schemas/PayloadNotCanonicalEncoded"
 										}
 									]
 								}
@@ -1686,16 +1704,85 @@
 				"type": "string",
 				"description": "Multibase-base32 (b-prefixed) content-addressed event id"
 			},
-			"ChainExecutionErrorEncoded": {
+			"PayloadNotCanonicalEncoded": {
 				"type": "object",
 				"properties": {
 					"_tag": {
 						"type": "string",
 						"enum": [
-							"ChainExecutionError"
+							"PayloadNotCanonical"
 						]
 					},
-					"refName": {
+					"reason": {
+						"type": "string",
+						"enum": [
+							"U+0000",
+							"lone surrogate",
+							"non-finite number",
+							"not NFC",
+							"keys collide after NFC",
+							"occurredAt not an integer",
+							"malformed $personal commitment",
+							"rev not a revision"
+						]
+					},
+					"path": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"_tag",
+					"reason",
+					"path"
+				],
+				"additionalProperties": false
+			},
+			"ChainRefUnresolvedEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"ChainRefUnresolved"
+						]
+					},
+					"ref": {
+						"type": "string"
+					},
+					"reason": {
+						"type": "string",
+						"enum": [
+							"undefined",
+							"unsatisfiedSlot",
+							"nullBacklink"
+						]
+					},
+					"node": {
+						"type": "string"
+					},
+					"backlink": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"_tag",
+					"ref",
+					"reason",
+					"node",
+					"backlink"
+				],
+				"additionalProperties": false
+			},
+			"DraftPayloadInvalidEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"DraftPayloadInvalid"
+						]
+					},
+					"node": {
 						"type": "string"
 					},
 					"message": {
@@ -1704,7 +1791,7 @@
 				},
 				"required": [
 					"_tag",
-					"refName",
+					"node",
 					"message"
 				],
 				"additionalProperties": false

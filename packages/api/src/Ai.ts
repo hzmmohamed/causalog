@@ -37,7 +37,7 @@
  * exactly the proposal's plan or nothing, DR-80, and is never a tool);
  * `mode: "catalogue"` gives two tools, `find_operations` and
  * `run_operation`, instead of one per operation. In catalogue mode a failure
- * is the same tagged result, plus `UnknownOperation` for a name the `Api`
+ * is the same tagged result, plus `OperationUnknown` for a name the `Api`
  * does not expose.
  *
  * Limit (the same Alchemy states): every caller is listed every exposed
@@ -50,13 +50,15 @@ import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import { Headers, HttpServerRequest } from "effect/http"
 import {
 	AuthenticationUnavailable,
-	ChainExecutionError,
+	ChainRefUnresolved,
+	DraftPayloadInvalid,
 	InputInvalid,
 	RequirementFailed,
 	StorageBusy,
 	StorageUnreachable,
 	Unauthenticated,
 } from "causalog"
+import { PayloadNotCanonical } from "causalog/store"
 
 import {
 	commandFailure,
@@ -120,7 +122,7 @@ export class ProposalNotFound extends S.TaggedError<ProposalNotFound>()("Proposa
 }
 
 /** `run_operation` was given a name the `Api` does not expose (catalogue mode). */
-export class UnknownOperation extends S.TaggedError<UnknownOperation>()("UnknownOperation", { name: S.String }) {
+export class OperationUnknown extends S.TaggedError<OperationUnknown>()("OperationUnknown", { name: S.String }) {
 	override get message(): string {
 		return `No operation ${this.name}: call find_operations for the names you may run.`
 	}
@@ -393,30 +395,34 @@ export const FindOperations = Tool.make("find_operations", {
 
 /**
  * How `run_operation` fails, as the per-operation tools do (the error
- * catalogue's tags, encoded as tagged JSON), plus `UnknownOperation`.
+ * catalogue's tags, encoded as tagged JSON), plus `OperationUnknown`.
  */
 export const runOperationFailure: S.Union<
 	readonly [
 		typeof RequirementFailed,
 		typeof InputInvalid,
 		typeof ConflictRetryExhausted,
-		typeof ChainExecutionError,
+		typeof DraftPayloadInvalid,
+		typeof ChainRefUnresolved,
+		typeof PayloadNotCanonical,
 		typeof StorageUnreachable,
 		typeof StorageBusy,
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
-		typeof UnknownOperation,
+		typeof OperationUnknown,
 	]
 > = S.Union([
 	RequirementFailed,
 	InputInvalid,
 	ConflictRetryExhausted,
-	ChainExecutionError,
+	DraftPayloadInvalid,
+	ChainRefUnresolved,
+	PayloadNotCanonical,
 	StorageUnreachable,
 	StorageBusy,
 	Unauthenticated,
 	AuthenticationUnavailable,
-	UnknownOperation,
+	OperationUnknown,
 ])
 
 /** `run_operation`: one operation by name, its input as JSON text. */
@@ -467,7 +473,7 @@ const catalogueHandlers = (api: Any, options: ToolkitOptions | undefined) => {
 			}),
 		run_operation: ({ name, inputJson }: { readonly name: string; readonly inputJson: string }) =>
 			Effect.gen(function* () {
-				if (!Object.hasOwn(api.procedures, name)) return yield* new UnknownOperation({ name })
+				if (!Object.hasOwn(api.procedures, name)) return yield* new OperationUnknown({ name })
 				const input = yield* Effect.try({
 					try: () => (inputJson.trim() === "" ? {} : (JSON.parse(inputJson) as unknown)),
 					catch: () => new InputInvalid({ message: "inputJson is not JSON.", path: [] }),

@@ -852,7 +852,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				if (Exit.isFailure(exit)) {
 					const failure = Cause.findErrorOption(exit.cause)
 					expect(Option.map(failure, (e) => (e as { _tag: string })._tag)).toEqual(
-						Option.some("EventStoreSchemaPendingError")
+						Option.some("StoreLayoutNotMigrated")
 					)
 				}
 			}).pipe(Effect.scoped)
@@ -876,7 +876,7 @@ describePg("Postgres smaller defects (T08)", () => {
 
 				// Rolled back: the event read inside the transaction was not cached.
 				const after = yield* Effect.flip(store.getById(rolledBack))
-				expect(after._tag).toBe("EventNotFoundError")
+				expect(after._tag).toBe("EventNotFound")
 			}).pipe(Effect.scoped)
 		)
 

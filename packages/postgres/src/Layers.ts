@@ -9,7 +9,7 @@ import { Context, Effect, Layer, Scope } from "effect"
 import { EventStore } from "causalog"
 import {
 	EventStoreReader,
-	EventStoreSchemaPendingError,
+	StoreLayoutNotMigrated,
 	EventStoreWriter,
 	Sequenced,
 	StoreLayoutTooNew,
@@ -23,9 +23,9 @@ import { make } from "./Store.js"
 /**
  * Why the Postgres store's layers fail to build: a statement of its own failed (a `StorageFailure`, named by the
  * driver's error: `StorageUnreachable` when the server cannot be reached), a schema not applied yet
- * (`EventStoreSchemaPendingError`), or a layout newer than this build knows (`StoreLayoutTooNew`).
+ * (`StoreLayoutNotMigrated`), or a layout newer than this build knows (`StoreLayoutTooNew`).
  */
-export type LayerError = StorageFailure | EventStoreSchemaPendingError | StoreLayoutTooNew
+export type LayerError = StorageFailure | StoreLayoutNotMigrated | StoreLayoutTooNew
 
 /**
  * The Postgres store's layer: a hub's store ({@link Store.Hub}: `EventStore`, its reader and writer views,

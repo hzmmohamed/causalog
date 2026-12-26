@@ -14,7 +14,7 @@
 import { Effect, HashMap, Option, Predicate } from "effect"
 
 import { backlinkTagMismatch, backlinkTargets, deprecationOf, isUnionBacklink } from "./EventRegistry.js"
-import { PathAgreementViolated, DeprecatedEventEmitted, InvalidBacklinkTag } from "./StoreErrors.js"
+import { PathAgreementViolated, DeprecatedEventEmitted, BacklinkTagInvalid } from "./StoreErrors.js"
 
 import type { PathAgreement, PathStep } from "./PathAgreement.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -284,7 +284,7 @@ const violationsOf = <E>(
  * wrong kind would pass every check on the way in (docs/history/incidents.md).
  *
  * A target not resolvable here — not in this chain, and `reader.node`
- * answers `EventNotFoundError` — is skipped rather than failed: a local
+ * answers `EventNotFound` — is skipped rather than failed: a local
  * store may legitimately append an event backlinking to a reference it
  * hasn't replicated yet ("reference events arrive late" is a known shape of
  * this store). Existence is a separate, store-specific concern; the
@@ -295,7 +295,7 @@ export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
 	registry: SealedEventRegistry,
 	chain: ReadonlyArray<PathAgreementNode>,
 	reader: PathAgreementReader<E>
-): Effect.Effect<void, InvalidBacklinkTag | E> => {
+): Effect.Effect<void, BacklinkTagInvalid | E> => {
 	const inChain = HashMap.fromIterable(chain.map((node) => [node.id, node] as const))
 
 	const actualTagOf = (id: string): Effect.Effect<Option.Option<string>, E> =>
@@ -308,7 +308,7 @@ export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
 					// is a runtime tag check rather than `catchTag`, which needs the
 					// literal to already be a member of a concrete union.
 					Effect.catch((e: E) =>
-						Predicate.isTagged(e, "EventNotFoundError")
+						Predicate.isTagged(e, "EventNotFound")
 							? Effect.succeed(Option.none<string>())
 							: Effect.fail(e)
 					)
@@ -326,7 +326,7 @@ export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
 					Option.fromNullishOr(backlinkTagMismatch(registry, node.tag, key, tag)).pipe(
 						Option.map(
 							(expectedTags) =>
-								new InvalidBacklinkTag({
+								new BacklinkTagInvalid({
 									eventTag: node.tag,
 									backlinkKey: key,
 									targetId,

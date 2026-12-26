@@ -102,7 +102,7 @@ const push = (...chains: ReadonlyArray<ReturnType<typeof chainOf>>) =>
 const recorded = (event: WireEvent) =>
 	Effect.flatMap(EventStore, (store) => store.getById(idOf(event))).pipe(
 		Effect.map((held) => Option.some(DateTime.toEpochMillis(held.stored.persistedAt))),
-		Effect.catchTag("EventNotFoundError", () => Effect.succeed(Option.none<number>()))
+		Effect.catchTag("EventNotFound", () => Effect.succeed(Option.none<number>()))
 	)
 
 const quarantined = Effect.map(Quarantine.list(), (held) => held.map((entry) => [entry.event.tag, entry.reason]))

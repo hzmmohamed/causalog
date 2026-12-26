@@ -5,7 +5,7 @@ import * as Arr from "effect/Array"
 import { lacksMigratedKey, planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
 import { describeSqlError } from "./SqlErrors.js"
-import { ChainExecutionError, OptimisticLockError, type StorageFailure } from "causalog"
+import { OptimisticLockError, type StorageFailure } from "causalog"
 import type { EventIdBrand } from "causalog"
 import { sequencePosition, type AppendResult, type SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
@@ -359,7 +359,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 				)
 			)
 			// Payloads are encoded by planAppend, before any insert, and an
-			// encoding failure is a ChainExecutionError: no SchemaError
+			// encoding failure is a DraftPayloadInvalid: no SchemaError
 			// reaches this pipe.
 		)
 

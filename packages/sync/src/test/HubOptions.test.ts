@@ -76,7 +76,7 @@ const served = Effect.gen(function* () {
 	})
 	const member = yield* client.FetchEvent({ eventId: members[0]! }).pipe(
 		Effect.map((event) => event.id as string),
-		Effect.catchTag("EventNotFoundInRemoteError", (error) => Effect.succeed(error._tag))
+		Effect.catchTag("EventNotFound", (error) => Effect.succeed(error._tag))
 	)
 	return { page: page.events.map((event) => event.id as string).sort(), member, books, members }
 }).pipe(Effect.scoped)
@@ -99,7 +99,7 @@ describe("the hub's options (SY-8)", () => {
 				Effect.provide(hubFor({ admit: admitAll(), receive: bookOnly, backupSafe: atHead }))
 			)
 			expect(books.page).toEqual([...books.books].sort())
-			expect(books.member).toBe("EventNotFoundInRemoteError")
+			expect(books.member).toBe("EventNotFound")
 
 			const all = yield* served.pipe(Effect.provide(hubFor({ admit: admitAll(), receive: everything, backupSafe: atHead })))
 			expect(all.page).toEqual([...all.books, ...all.members].sort())
@@ -176,7 +176,7 @@ describe("the hub's options (SY-8)", () => {
 				Effect.provide(hubFor({ admit: admitAll(), receive: pagesOnly, backupSafe: Hub.BackupSafe.atHead }))
 			)
 			expect(pages.page).toEqual([...pages.books, ...pages.members].sort())
-			expect(pages.member).toBe("EventNotFoundInRemoteError")
+			expect(pages.member).toBe("EventNotFound")
 
 			// The other way round: FetchEvent serves the event, and the page is empty.
 			const byIdOnly = Hub.Receive.where((_actor: Actor.Value, _node, via) => via === "FetchEvent")

@@ -7,9 +7,10 @@
  * @module
  */
 import {
+	EventNotFound,
 	EventStore,
 	Filter,
-	InvalidBacklinkTag,
+	BacklinkTagInvalid,
 	PathAgreementViolated,
 	StorageBusy,
 	StorageRejected,
@@ -33,7 +34,7 @@ import {
 	toWireEventIds,
 } from "causalog/internal"
 import {
-	ContentAddressMismatch,
+	ContentAddressMismatched,
 	PayloadNotCanonical,
 	Sequenced,
 	StoredPayloadUndecodable,
@@ -83,8 +84,7 @@ import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from
 import { clampFetchLimit } from "../protocol/SyncProtocol.js"
 import {
 	AuthoringClassRefused,
-	AuthorMismatch,
-	BacklinkTagMismatchError,
+	AuthorMismatched,
 	type ChainBudgets,
 	type ChainError,
 	ChainMalformed,
@@ -95,7 +95,6 @@ import {
 	DeviceLedger,
 	type DeviceRecord,
 	type DeviceRegistry,
-	EventNotFoundInRemoteError,
 	type EventVerdict,
 	type FetchAliasesResponse,
 	type FetchByFilterResult,
@@ -311,7 +310,7 @@ export interface SyncServerService {
 	readonly fetchEvent: (
 		request: FetchEventRequest,
 		caller?: Caller
-	) => Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | StorageUnreachable | StorageBusy>
+	) => Effect.Effect<FetchEventResponse, EventNotFound | StorageUnreachable | StorageBusy>
 
 	/**
 	 * Fetch events matching filters with pagination.
@@ -476,13 +475,27 @@ const canonicalRefusal = (event: Parameters<typeof checkCanonical>[0]): PayloadN
 const maxEventsPerTransaction = 500
 
 /**
- * The event of `events` an {@link InvalidBacklinkTag} refusal names: the first
+ * The tags a read of decoded events fails with beyond storage, when an event
+ * stored before an added backlink cannot be migrated (`BacklinkMigrationFailure`
+ * less the storage failures).
+ */
+const migrationFailureTags = [
+	"BacklinkMigrationThrew",
+	"BacklinkMigrationAnswerRejected",
+	"StoredPayloadUndecodable",
+	"StoredTagUndeclared",
+	"BacklinkMissing",
+	"CausalParentMissing",
+] as const
+
+/**
+ * The event of `events` an {@link BacklinkTagInvalid} refusal names: the first
  * of that tag whose backlink `backlinkKey` points at `targetId`, as
  * `insertReplicatedEvents` reports the first event that fails.
  */
 const refusedEventId = (
 	events: ReadonlyArray<{ readonly id: string; readonly tag: string; readonly backlinks: unknown }>,
-	refusal: InvalidBacklinkTag
+	refusal: BacklinkTagInvalid
 ): string =>
 	events.find(
 		(event) =>
@@ -670,6 +683,13 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			Option.map((node): ReadableNode => ({ id: node.id, tag: node.tag, ancestors: node.ancestors }))
 		)
 
+	/** A read of `id` that a read-time backlink migration refused: the store's refusal, as main answered it. */
+	const heldButUnmigrated = (
+		id: string,
+		failure: { readonly _tag: string; readonly message: string }
+	): Effect.Effect<never, StorageFailure> =>
+		storageAnswer(new StorageRejected({ message: `${failure._tag}: ${failure.message}` }), `reading ${id}`)
+
 	/**
 	 * The tag of the event `id` as held, whether or not this registry reads it:
 	 * an event of an unknown tag or a newer `rev` is held all the same, encoded
@@ -678,9 +698,29 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const heldTag = (id: string): Effect.Effect<Option.Option<string>, StorageFailure> =>
 		eventStore.getById(id).pipe(
 			Effect.map((event): Option.Option<string> => Option.some(event.tag)),
-			Effect.catchTag("EventNotFoundError", () => Effect.succeed(Option.none<string>())),
+			Effect.catchTag("EventNotFound", () => Effect.succeed(Option.none<string>())),
+			// The event itself does not decode here: held all the same, of its stored tag.
+			Effect.catchTag("StoredPayloadUndecodable", (failure) =>
+				failure.eventId === id ? Effect.succeed(Option.some(failure.tag)) : heldButUnmigrated(id, failure)
+			),
+			// An event stored before an added backlink whose migration fails: the
+			// store refuses the read, so admission refuses that chain alone and the
+			// rest of the batch goes on (B-2); `fetchEvent` answers it as a fault of
+			// the hub.
+			Effect.catchTag(
+				["BacklinkMigrationThrew", "BacklinkMigrationAnswerRejected", "StoredTagUndeclared", "BacklinkMissing", "CausalParentMissing"],
+				(failure) => heldButUnmigrated(id, failure)
+			),
+			// The stores' reads die with `StoredPayloadUndecodable` for a row this build
+			// cannot decode. Of the event itself: held, of its stored tag. Of an ancestor
+			// its migration reads: the event's read is refused, as above; the ancestor's
+			// tag is not the event's.
 			Effect.catchDefect((defect) =>
-				defect instanceof StoredPayloadUndecodable ? Effect.succeed(Option.some(defect.tag)) : Effect.die(defect)
+				!(defect instanceof StoredPayloadUndecodable)
+					? Effect.die(defect)
+					: defect.eventId === id
+						? Effect.succeed(Option.some(defect.tag))
+						: heldButUnmigrated(id, defect)
 			)
 		)
 
@@ -731,7 +771,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			})
 			return computed === event.id
 				? undefined
-				: refusedWith(new ContentAddressMismatch({ requested: event.id, computed }))
+				: refusedWith(new ContentAddressMismatched({ requested: event.id, computed }))
 		})
 
 	/**
@@ -836,6 +876,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 						} else {
 							const stored = yield* storedNode(id)
 							if (Option.isNone(stored)) {
+								// A parent the hub holds but has not stored (one held with a ClockAhead event): its
+								// caller reads the parent as unknown (`Effect.option`).
 								return yield* Effect.fail(new StorageRejected({ message: `no event ${id}` }))
 							}
 							node = {
@@ -1052,23 +1094,22 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			for (let start = 0; start < admittedEvents.length; start += maxEventsPerTransaction) {
 				const slice = admittedEvents.slice(start, start + maxEventsPerTransaction)
 				yield* inbox.insertReplicatedEvents(slice).pipe(
-					// `InvalidBacklinkTag` is a verdict, not a transient failure —
-					// surfaced as its own final SyncError rather than folded into
-					// the generic retryable one, so a permanently-wrong-tag event
-					// is never retried forever (a verdict folded into a retryable
-					// error is retried without end). `catchTags`
-					// rather than `catchTag` + `mapError` so the mismatch verdict
-					// isn't itself re-wrapped by a mapError running after it.
+					// `BacklinkTagInvalid` is a verdict, not a transient failure:
+					// the store's own tag, final, naming the chain and the refused
+					// event, so a permanently-wrong-tag event is never retried
+					// forever (a verdict folded into a retryable error is retried
+					// without end).
 					Effect.catchTags({
-						InvalidBacklinkTag: (e: InvalidBacklinkTag) =>
+						BacklinkTagInvalid: (e: BacklinkTagInvalid) =>
 							Effect.fail(
-								new BacklinkTagMismatchError({
-									chainId: chain.chainId,
-									eventId: EventIdSchema.make(refusedEventId(slice, e)),
+								new BacklinkTagInvalid({
+									eventTag: e.eventTag,
 									backlinkKey: e.backlinkKey,
-									targetId: EventIdSchema.make(e.targetId),
+									targetId: e.targetId,
 									actualTag: e.actualTag,
 									expectedTags: e.expectedTags,
+									chainId: chain.chainId,
+									eventId: refusedEventId(slice, e),
 								})
 							),
 						// The event itself is wrong (it breaks the canonical-form
@@ -1077,8 +1118,8 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 						// parent is not held: the store's own refusal, final.
 						BacklinkMissing: (e) => Effect.fail(e),
 						PayloadNotCanonical: (e) => Effect.fail(e),
-						ContentAddressMismatch: (e) => Effect.fail(e),
-						MissingCausalParent: (e) => Effect.fail(e),
+						ContentAddressMismatched: (e) => Effect.fail(e),
+						CausalParentMissing: (e) => Effect.fail(e),
 						// The store's failure: its tag, without its text (B-2: a refused statement is final).
 						StorageUnreachable: (e) => storageAnswer(e, "storing a chain"),
 						StorageBusy: (e) => storageAnswer(e, "storing a chain"),
@@ -1133,7 +1174,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	 * Admission's authorship checks, per event, from the hub's registry: a
 	 * tag of authoring class `"hub"` (the default) is refused
 	 * (`AuthoringClassRefused`), and an actor backlink that is not the caller's
-	 * principal of its kind (`AuthorMismatch`). A tag the hub does not know is
+	 * principal of its kind (`AuthorMismatched`). A tag the hub does not know is
 	 * left to the store, which refuses it. After the hash check, so the ids
 	 * they name are the content's; without a caller, no actor backlink names
 	 * it, so none is admitted.
@@ -1156,7 +1197,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					const target = event.backlinks[key]
 					if (target === undefined || target === principals[principal]) continue
 					return refusedWith(
-						new AuthorMismatch({
+						new AuthorMismatched({
 							chainId: event.chainId,
 							eventId: EventIdSchema.make(event.id),
 							tag: event.tag,
@@ -1542,13 +1583,13 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	const fetchEvent = (
 		request: FetchEventRequest,
 		caller?: Caller
-	): Effect.Effect<FetchEventResponse, EventNotFoundInRemoteError | StorageUnreachable | StorageBusy> =>
+	): Effect.Effect<FetchEventResponse, EventNotFound | StorageUnreachable | StorageBusy> =>
 		Effect.gen(function* () {
 			// Of any tag it holds, decodable here or not (evolution rule 2).
 			const tag = yield* heldTag(request.eventId).pipe(
 				Effect.flatMap(
 					Option.match({
-						onNone: () => Effect.fail(new EventNotFoundInRemoteError({ eventId: request.eventId })),
+						onNone: () => Effect.fail(new EventNotFound({ id: request.eventId })),
 						onSome: Effect.succeed,
 					})
 				)
@@ -1567,7 +1608,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 					Effect.flatMap(Stream.runHead),
 					Effect.flatMap(
 						Option.match({
-							onNone: () => Effect.fail(new EventNotFoundInRemoteError({ eventId: request.eventId })),
+							onNone: () => Effect.fail(new EventNotFound({ id: request.eventId })),
 							onSome: Effect.succeed,
 						})
 					)
@@ -1577,7 +1618,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			// exists is not theirs to learn.
 			const readable = yield* receivable(caller, "FetchEvent", [node])
 			if (readable[0] !== true) {
-				return yield* new EventNotFoundInRemoteError({ eventId: request.eventId })
+				return yield* new EventNotFound({ id: request.eventId })
 			}
 
 			// Send the payload and backlinks exactly as stored: the id was hashed
@@ -1790,7 +1831,10 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	/** The store's instance (from a context's position) and the watermark, clamped to the head. */
 	const watermark = (): Effect.Effect<HubWatermarkNow, StorageFailure> =>
 		Effect.gen(function* () {
-			const context = yield* eventStore.captureContext({})
+			// No filter, so nothing is read or migrated: only the position.
+			const context = yield* eventStore.captureContext({}).pipe(
+				Effect.catchTag(migrationFailureTags, (failure) => Effect.die(failure))
+			)
 			const storeInstance = Option.getOrUndefined(decodePosition(context.at))?.instance ?? ""
 			const head = sequencePosition(yield* sequenced.head.current)
 			const declared = yield* declareBackupSafe(head)

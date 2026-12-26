@@ -1,4 +1,4 @@
-import { DateTime, Predicate } from "effect"
+import { DateTime, Predicate, Schema } from "effect"
 import { matchesUnsafe } from "json-logic-effect"
 
 import { lineageConditions } from "./FilterLeaves.js"
@@ -17,21 +17,25 @@ export const windowContains = (
 	return (occurredAtMs) => occurredAtMs >= lo && occurredAtMs < hi
 }
 
-/** A payload predicate threw while it was evaluated: a failure of the read, never "no match". */
-export class PredicateEvaluationError extends Error {
-	override readonly name = "PredicateEvaluationError"
-	constructor(
-		readonly predicate: unknown,
-		override readonly cause: unknown
-	) {
-		super(`A payload predicate threw while it was evaluated: ${String(cause)}`)
+/**
+ * A payload predicate threw while it was evaluated: a failure of the read,
+ * never "no match". A defect: the predicate is one no filter builder makes
+ * (`makeLineageEventFilter` refuses it), so the code that built it is wrong.
+ * `predicate` is the rule, `cause` what it threw.
+ */
+export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("PredicateThrew", {
+	predicate: Schema.Unknown,
+	cause: Schema.Unknown,
+}) {
+	override get message() {
+		return `A payload predicate threw while it was evaluated: ${String(this.cause)}. Build the filter with makeLineageEventFilter, which refuses such a rule`
 	}
 }
 
 /**
  * Does the encoded `payload` satisfy `predicate`? The in-memory engine of
  * the predicate semantics the SQL stores share (DR-02, `json-logic-effect`'s
- * `matchesUnsafe`). Throws {@link PredicateEvaluationError} when the
+ * `matchesUnsafe`). Throws {@link PredicateThrew} when the
  * predicate throws.
  */
 export const matchesPayload = (payload: unknown, predicate: unknown): boolean => {
@@ -39,7 +43,7 @@ export const matchesPayload = (payload: unknown, predicate: unknown): boolean =>
 	try {
 		return matchesUnsafe(predicate as never, payload)
 	} catch (cause) {
-		throw new PredicateEvaluationError(predicate, cause)
+		throw new PredicateThrew({ predicate, cause })
 	}
 }
 
@@ -152,7 +156,7 @@ const evaluate = (
  *   never pooled across leaves.
  *
  * A predicate that throws is a failure: `matches` throws
- * {@link PredicateEvaluationError}. `matcher.admitsWithoutPayload` answers
+ * {@link PredicateThrew}. `matcher.admitsWithoutPayload` answers
  * with every payload predicate taken as true, so a store can skip payload
  * reads for events no leaf could accept (with no `not`, it is a superset).
  */

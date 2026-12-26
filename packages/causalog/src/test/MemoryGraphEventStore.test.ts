@@ -116,7 +116,7 @@ describe("In-Memory Graph Event Store", () => {
 
 				expect(result._tag).toBe("Failure")
 				if (result._tag === "Failure") {
-					expect(result.failure._tag).toBe("EventNotFoundError")
+					expect(result.failure._tag).toBe("EventNotFound")
 				}
 			})
 		)

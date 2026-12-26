@@ -10,8 +10,8 @@ import { Data, Schema } from "effect"
  * (`tag`) and the backlink key (`backlink`) that point at it. No store accepts
  * such an append and stores a shortened lineage.
  */
-export class MissingCausalParent extends Schema.TaggedError<MissingCausalParent>()(
-	"MissingCausalParent",
+export class CausalParentMissing extends Schema.TaggedError<CausalParentMissing>()(
+	"CausalParentMissing",
 	{
 		id: Schema.String,
 		tag: Schema.optional(Schema.String),
@@ -21,18 +21,23 @@ export class MissingCausalParent extends Schema.TaggedError<MissingCausalParent>
 
 /**
  * A backlink names a stored event of a tag the registry does not declare for
- * that backlink key (`backlinkTargets`). `MissingCausalParent` says a parent
+ * that backlink key (`backlinkTargets`). `CausalParentMissing` says a parent
  * is there; this says it is the wrong kind. No store accepts such an append or
- * replicated insert.
+ * replicated insert, and a hub refuses such a chain with it (`chainId` and
+ * `eventId` then name the chain and the event). Final: fix the backlink.
  */
-export class InvalidBacklinkTag extends Schema.TaggedError<InvalidBacklinkTag>()(
-	"InvalidBacklinkTag",
+export class BacklinkTagInvalid extends Schema.TaggedError<BacklinkTagInvalid>()(
+	"BacklinkTagInvalid",
 	{
 		eventTag: Schema.String,
 		backlinkKey: Schema.String,
 		targetId: Schema.String,
 		actualTag: Schema.String,
 		expectedTags: Schema.Array(Schema.String),
+		/** On a hub's refusal of a submitted chain: the chain. */
+		chainId: Schema.optional(Schema.String),
+		/** On a hub's refusal of a submitted chain: the refused event. */
+		eventId: Schema.optional(Schema.String),
 	}
 ) {
 	get message() {
@@ -45,19 +50,23 @@ export class InvalidBacklinkTag extends Schema.TaggedError<InvalidBacklinkTag>()
  * is required (`requiredFrom`; `docs/architecture/required-backlinks.md`) lacks
  * it. Its `rev` says a build that writes the key recorded it, so it is a
  * malformed new event, not an old one. Every store refuses such an append
- * (unreachable from typed code) and such a replicated insert.
+ * (unreachable from typed code) and such a replicated insert. A backlink
+ * migration also fails with it, without `rev` and `requiredFrom`, when an
+ * event of the causal past it reads lacks a backlink its tag requires.
  */
 export class BacklinkMissing extends Schema.TaggedError<BacklinkMissing>()(
 	"BacklinkMissing",
 	{
 		eventTag: Schema.String,
 		backlinkKey: Schema.String,
-		rev: Schema.Number,
-		requiredFrom: Schema.Number,
+		rev: Schema.optional(Schema.Number),
+		requiredFrom: Schema.optional(Schema.Number),
 	}
 ) {
 	get message() {
-		return `${this.eventTag} recorded at revision ${this.rev} lacks backlink "${this.backlinkKey}", required from revision ${this.requiredFrom}`
+		return this.rev === undefined || this.requiredFrom === undefined
+			? `${this.eventTag} lacks its required backlink "${this.backlinkKey}"`
+			: `${this.eventTag} recorded at revision ${this.rev} lacks backlink "${this.backlinkKey}", required from revision ${this.requiredFrom}`
 	}
 }
 
@@ -206,27 +215,49 @@ export class OptimisticLockError extends Data.TaggedError("OptimisticLockError")
 
 /**
  * A store opened with `migrate: false` found the event table's layout missing
- * or older than its code's, and no owner service migrated it in time.
+ * or older than its code's, and no owner service migrated it in time. Start
+ * the service that owns the store's layout (or open this one with
+ * `migrate: true`), then retry.
  */
-export class EventStoreSchemaPendingError extends Data.TaggedError("EventStoreSchemaPendingError")<{
-	readonly table: string
-	readonly expectedLayout: number
-}> {
+export class StoreLayoutNotMigrated extends Schema.TaggedError<StoreLayoutNotMigrated>()(
+	"StoreLayoutNotMigrated",
+	{
+		table: Schema.String,
+		expectedLayout: Schema.Number,
+	}
+) {
 	get message() {
-		return `Event store table "${this.table}" is not at layout ${this.expectedLayout} — waiting for a service that owns it to migrate`
+		return `Event store table "${this.table}" is not at layout ${this.expectedLayout}: waiting for a service that owns it to migrate`
 	}
 }
 
-// We define a specialized error for the cache/lookup
-export class EventNotFoundError extends Data.TaggedError("EventNotFoundError")<{
-	readonly id: string
-}> {}
+/**
+ * The store holds no event with this id, or none the caller may read: the two
+ * are answered alike on purpose, so the answer says nothing about what another
+ * caller wrote. Over sync, a hub's `FetchEvent` answers it too.
+ */
+export class EventNotFound extends Schema.TaggedError<EventNotFound>()("EventNotFound", {
+	id: Schema.String,
+}) {
+	get message() {
+		return `No event ${this.id} here: check the id, or sync the store that wrote it first`
+	}
+}
 
-export class EventTagMismatchError extends Data.TaggedError("EventTagMismatchError")<{
-	readonly id: string
-	readonly expectedTag: string
-	readonly actualTag: string
-}> {}
+/**
+ * The store holds the event, but of another tag than the one the read asked
+ * for (`getById(id, tag)`). The id is from another kind of event: check where
+ * it came from.
+ */
+export class EventTagMismatched extends Schema.TaggedError<EventTagMismatched>()("EventTagMismatched", {
+	id: Schema.String,
+	expectedTag: Schema.String,
+	actualTag: Schema.String,
+}) {
+	get message() {
+		return `Event ${this.id} is a ${this.actualTag}, not a ${this.expectedTag}`
+	}
+}
 
 /**
  * StoredPayloadUndecodable - A stored event's payload does not decode with the
@@ -250,15 +281,15 @@ export class StoredPayloadUndecodable extends Schema.TaggedError<StoredPayloadUn
 	}
 }
 /**
- * StoreRegistryMismatch - `EventStore.for(registry)` (or a view's `for`) was
+ * StoreRegistryMismatched - `EventStore.for(registry)` (or a view's `for`) was
  * given a registry with an event the store's registry does not declare, or
  * declares with another definition.
  *
  * A bug in the program's wiring: the typed store's reads would not be what
  * its types say, so it is raised as a defect instead of handing out the store.
  */
-export class StoreRegistryMismatch extends Schema.TaggedError<StoreRegistryMismatch>()(
-	"StoreRegistryMismatch",
+export class StoreRegistryMismatched extends Schema.TaggedError<StoreRegistryMismatched>()(
+	"StoreRegistryMismatched",
 	{
 		service: Schema.String,
 	}
@@ -268,7 +299,7 @@ export class StoreRegistryMismatch extends Schema.TaggedError<StoreRegistryMisma
 	}
 }
 /**
- * ContentAddressMismatch - A replicated event's content does not hash to its ID.
+ * ContentAddressMismatched - A replicated event's content does not hash to its ID.
  *
  * With content-addressed event IDs, an event's ID *is* the hash of its canonical
  * content. When pulling an event from a remote (untrusted) peer, we recompute
@@ -279,8 +310,8 @@ export class StoreRegistryMismatch extends Schema.TaggedError<StoreRegistryMisma
  * This is the trust boundary: local reads trust the store, but data crossing
  * the network is cryptographically verified against its own address.
  */
-export class ContentAddressMismatch extends Schema.TaggedError<ContentAddressMismatch>()(
-	"ContentAddressMismatch",
+export class ContentAddressMismatched extends Schema.TaggedError<ContentAddressMismatched>()(
+	"ContentAddressMismatched",
 	{
 		requested: Schema.String,
 		computed: Schema.String,
@@ -346,24 +377,95 @@ export class DeprecatedEventEmitted extends Schema.TaggedError<DeprecatedEventEm
 }
 
 /**
- * A backlink added by `EventRegistry.addBacklink` could not be derived for a
- * stored event that predates it: its `migrate` failed, returned an id outside
- * the event's causal past, or returned an event of the wrong tag. Raised at
- * read time; reads surface it as the `cause` of a `StorageRejected`.
+ * The `migrate` of a backlink added by `EventRegistry.addBacklink` failed for
+ * a stored event that predates the key (`eventId`, of `tag`; the key is
+ * `key`). `detail` is what it failed with, and `cause` the value itself. The
+ * read fails with it: fix the `migrate`, since every replica runs the same one
+ * over the same past.
  */
-export class BacklinkMigrationError extends Schema.TaggedError<BacklinkMigrationError>()(
-	"BacklinkMigrationError",
+export class BacklinkMigrationThrew extends Schema.TaggedError<BacklinkMigrationThrew>()(
+	"BacklinkMigrationThrew",
 	{
 		eventId: Schema.String,
 		tag: Schema.String,
 		key: Schema.String,
 		detail: Schema.String,
+		cause: Schema.optional(Schema.Unknown),
 	}
 ) {
 	get message() {
-		return `Backlink "${this.key}" of ${this.tag} ${this.eventId} could not be migrated: ${this.detail}`
+		return `The migrate of backlink "${this.key}" failed for ${this.tag} ${this.eventId}: ${this.detail}. Fix the migrate passed to addBacklink`
 	}
 }
+
+/**
+ * Why a `migrate` answer was refused: it is not an event id (`notAnId`), it
+ * names an event outside the event's causal past (`outsideCausalPast`), or an
+ * event of a tag the backlink does not target (`wrongTag`).
+ */
+export const BacklinkMigrationAnswerReason = Schema.Literals(["notAnId", "outsideCausalPast", "wrongTag"])
+export type BacklinkMigrationAnswerReason = Schema.Schema.Type<typeof BacklinkMigrationAnswerReason>
+
+/**
+ * The `migrate` of a backlink added by `EventRegistry.addBacklink` answered
+ * something the backlink cannot name for the stored event `eventId` (of `tag`;
+ * the key is `key`): `reason` says why, and `answer` is what it returned. A
+ * migrated backlink must name an event in the event's causal past, of the
+ * target tag, so every replica derives the same one. Fix the `migrate`.
+ */
+export class BacklinkMigrationAnswerRejected extends Schema.TaggedError<BacklinkMigrationAnswerRejected>()(
+	"BacklinkMigrationAnswerRejected",
+	{
+		eventId: Schema.String,
+		tag: Schema.String,
+		key: Schema.String,
+		reason: BacklinkMigrationAnswerReason,
+		answer: Schema.String,
+	}
+) {
+	get message() {
+		const why =
+			this.reason === "notAnId"
+				? "is not an event id"
+				: this.reason === "outsideCausalPast"
+					? "is not in the event's causal past"
+					: "is not of a tag the backlink targets"
+		return `The migrate of backlink "${this.key}" for ${this.tag} ${this.eventId} answered ${this.answer}, which ${why}. Fix the migrate passed to addBacklink`
+	}
+}
+
+/**
+ * The store holds an event (`eventId`) of a tag (`tag`) this build's registry
+ * does not declare, and a read needed to decode it: a backlink migration
+ * followed a backlink to it. Deploy a build whose registry declares the tag.
+ */
+export class StoredTagUndeclared extends Schema.TaggedError<StoredTagUndeclared>()(
+	"StoredTagUndeclared",
+	{
+		eventId: Schema.String,
+		tag: Schema.String,
+	}
+) {
+	get message() {
+		return `Stored event ${this.eventId} is a ${this.tag}, which this build's registry does not declare: deploy a build that declares it`
+	}
+}
+
+/**
+ * What a backlink migration fails with: its `migrate` failed or answered
+ * something it may not, or the causal past it reads could not be read (a
+ * stored payload or tag this build cannot decode, a required backlink absent,
+ * a parent the store lacks, a storage failure). A read of an event that
+ * predates an added backlink fails with these as well as its own.
+ */
+export type BacklinkMigrationFailure =
+	| BacklinkMigrationThrew
+	| BacklinkMigrationAnswerRejected
+	| StoredPayloadUndecodable
+	| StoredTagUndeclared
+	| BacklinkMissing
+	| CausalParentMissing
+	| StorageFailure
 
 /**
  * The credential is bad: missing, malformed, expired or unknown, or a hub
@@ -383,11 +485,18 @@ export class AuthenticationUnavailable extends Schema.TaggedError<Authentication
 	{}
 ) {}
 
+/**
+ * What a read of decoded events fails with: a storage failure, or, for an
+ * event stored before a backlink was added, its migration's failure
+ * ({@link BacklinkMigrationFailure}).
+ */
+export type ReadFailure = StorageFailure | BacklinkMigrationFailure
+
 export type StoreError =
-	| MissingCausalParent
-	| InvalidBacklinkTag
+	| CausalParentMissing
+	| BacklinkTagInvalid
 	| BacklinkMissing
 	| StorageFailure
-	| EventNotFoundError
+	| EventNotFound
 	| PathAgreementViolated
 	| DeprecatedEventEmitted

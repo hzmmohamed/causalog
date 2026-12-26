@@ -283,10 +283,10 @@ since 2 read every verdict, `quarantined` included, so this needed no new versio
    authenticated actor (`Unauthenticated`); the chain must be internally valid (backlinks only to earlier events),
    or it fails whole (`ChainMalformed { reason: "backlinkBeforeDefinition" }`). Then **per event**, in chain
    order: an event must keep the canonical-form rules (`event-id.md` §6) and re-hash to its `id` (refused,
-   `PayloadNotCanonical` and `ContentAddressMismatch`); **admission's authorship checks**
+   `PayloadNotCanonical` and `ContentAddressMismatched`); **admission's authorship checks**
    (version 6, I05), from the hub's registry: an event whose tag is of authoring class `"hub"` (the default; only the
    hub writes it) is refused with `AuthoringClassRefused`, and an event whose actor backlink (`Registry.define`'s
-   `actor`) is not the authenticated caller's principal of its kind with `AuthorMismatch` (a tag the hub does not
+   `actor`) is not the authenticated caller's principal of its kind with `AuthorMismatched` (a tag the hub does not
    know is left to the store, which refuses it); an event the hub holds already
    is admitted again (one in its quarantine is quarantined again); every backlink leaving the chain must name an
    event the hub holds (refused, `ParentUnavailable`, version 7; quarantined when it names a quarantined event);
@@ -298,10 +298,10 @@ since 2 read every verdict, `quarantined` included, so this needed no new versio
    then the application's admission checks (a refusal with no error of its own is `ChainRefused`, with the
    check's `reason`); then, on an event those admitted, `ClockAhead` (section 5.3).
    Descendants follow (above). The
-   admitted events are stored, of a tag the backlink allows (`BacklinkTagMismatchError`), the quarantined ones
+   admitted events are stored, of a tag the backlink allows (`BacklinkTagInvalid`, naming the chain and the event), the quarantined ones
    held apart, and the chain is answered with its verdicts; a chain whose every event is refused fails with the
    first refusal's error. The store's own refusal of an event is final and named by the store's tag
-   (`BacklinkMissing`, `PayloadNotCanonical`, `ContentAddressMismatch`, `MissingCausalParent`). A failure to read
+   (`BacklinkMissing`, `PayloadNotCanonical`, `ContentAddressMismatched`, `CausalParentMissing`). A failure to read
    or write the hub's store (including while checking a backlink, and when reading the store's position after the
    events are stored) is the store's failure, by its tag and with none of the store's text: `StorageUnreachable`
    or `StorageBusy`, retryable, or `StorageRejected`, final; never a `Die`.
@@ -347,9 +347,9 @@ event none settles is `admitted`. Whole-batch refusals (budgets, section 5 step 
 | Check | Verdict | `reason` | Chain error |
 |---|---|---|---|
 | Canonical form (`event-id.md` §6) | `refused` | `PayloadNotCanonical` | `PayloadNotCanonical { reason, path }` |
-| Content address: the event re-hashes to its id | `refused` | `ContentAddressMismatch` | `ContentAddressMismatch { requested, computed }` |
+| Content address: the event re-hashes to its id | `refused` | `ContentAddressMismatched` | `ContentAddressMismatched { requested, computed }` |
 | Authoring class `"device"`, from the hub's registry | `refused` | `AuthoringClassRefused` | `AuthoringClassRefused` |
-| Every actor backlink is the caller's principal | `refused` | `AuthorMismatch` | `AuthorMismatch` |
+| Every actor backlink is the caller's principal | `refused` | `AuthorMismatched` | `AuthorMismatched` |
 | Already held: in the hub's log | `admitted` | — | — |
 | Already held: in the hub's quarantine | `quarantined`, or as first answered | its first reason | as first answered |
 | Every parent outside the chain held | `refused` | `ParentUnavailable` | `ParentUnavailable` |
@@ -398,8 +398,8 @@ Response: `{ "id", "tag", "payload", "occurredAt", "persistedAt", "backlinks", "
 pushed event (section 5) plus `persistedAt` (timestamp: when the hub stored it). No ancestor closure travels: the
 receiver derives its own from parents it holds.
 
-Errors: `EventNotFoundInRemoteError { eventId }` (no such event, or the caller may not read it: the two are not
-distinguished), `StorageUnreachable`, `StorageBusy`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
+Errors: `EventNotFound { id }` (no such event, or the caller may not read it: the two are not
+distinguished; the core's tag, as a store's `getById` answers it), `StorageUnreachable`, `StorageBusy`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.
 
 ## 7. `FetchByFilter`
 
@@ -450,7 +450,7 @@ The whole call failed; nothing it asked for was done. They arrive as the `Fail` 
 | `SyncAuthDenied` | none | all | no valid credentials (deliberately without detail) | sign in again; not "offline" |
 | `AuthenticationUnavailable` | none | all | the hub's identity provider could not be reached, so the credentials were not judged (I03, PR136) | wait and retry: as "offline" (a device of this library reads it as `HubUnreachable`) |
 | `BatchTooLarge` | `bytes`, `chains: number`, `budget: string`, `limit: number`, `count: number` | `SubmitBatch` | the batch is over one of admission's budgets, `budget` (section 5, step 1); nothing stored | split and resend |
-| `EventNotFoundInRemoteError` | `eventId` | `FetchEvent` | no such event, or not readable by the caller | final for that id |
+| `EventNotFound` | `id` | `FetchEvent` | no such event, or not readable by the caller (version 10, #495: the core's tag, as a store answers it) | final for that id |
 | `StorageUnreachable` | `message?: string`, `code?: string`, `cause?: any` | `FetchEvent`, `FetchByFilter`, `FetchAliases` | the hub could not reach its store (version 10); the hub sends no detail of its store's | retry later: as "offline" |
 | `StorageBusy` | `message?: string`, `code?: string`, `cause?: any` | `FetchEvent`, `FetchByFilter`, `FetchAliases` | the hub's store could not do the read now: a lock, a deadlock, a serialization race (version 10) | retry |
 | `PositionFromAnotherInstance` | `storeInstance: string`, `positionInstance?: string` | `FetchByFilter` | the cursor is not one of this hub's positions (version 10) | final for that cursor: page again from the start |
@@ -470,27 +470,27 @@ depend on it.
 | `ChainMalformed` | `chainId`, `reason: "backlinkBeforeDefinition" \| "dependencyCycle" \| "duplicateId"`, `eventIndex?: number`, `eventId?`, `backlinkKey?: string` | the chain's structure is broken: an event backlinks a later one, the batch's chains depend on each other in a cycle, or a second chain of the batch has the same `chainId` | no |
 | `ChainRefused` | `chainId`, `eventId`, `reason: string` | a check refused the event `eventId`, or the parent in another chain it follows, with no error of its own (the application's checks, `Admission.refused`); `reason` is the check's | no |
 | `PayloadNotCanonical` | `reason: string`, `path: string` | an event breaks the canonical-form rules (`event-id.md` §6): `reason` says how, `path` is the JSON Pointer of the value | no |
-| `ContentAddressMismatch` | `requested`, `computed` | an event's content does not hash to its id: `requested` is the id sent, `computed` the content's | no |
+| `ContentAddressMismatched` | `requested`, `computed` | an event's content does not hash to its id: `requested` is the id sent, `computed` the content's | no |
 | `DependencyRefused` | `chainId`, `dependsOnChainId` | the chain depends on a chain of the batch the hub refused | no |
 | `DependencyPending` | `chainId`, `dependsOnChainId`, `retryAfterMs?: number` | the chain depends on a chain of the batch the hub has not processed yet | yes |
 | `DeprecatedEventSubmitted` | `chainId`, `eventId`, `tag: string` | admission refused the chain whole: the event `eventId` is of a tag the hub's registry deprecates, and the registry the hub recorded for the device knows it (section 4) | no |
 | `Unauthenticated` | none | a hub that judges its callers was sent the chain with no authenticated caller | no |
-| `BacklinkTagMismatchError` | `chainId`, `eventId`, `backlinkKey`, `targetId`, `actualTag: string`, `expectedTags: string[]` | a backlink names an event of a tag it may not point at | no |
-| `BacklinkMissing` | `eventTag`, `backlinkKey`, `rev: number`, `requiredFrom: number` | the store refused an event that lacks a backlink its `rev` requires | no |
-| `MissingCausalParent` | `id`, `tag?`, `backlink?` | the store refused an event whose parent it does not hold | no |
-| `AuthorMismatch` | `chainId`, `eventId`, `tag: string`, `backlinkKey: string`, `principal: string`, `targetId?` | admission (version 6): the event's actor backlink `backlinkKey` names `targetId`, which is not the authenticated caller's `principal` (`account`, `person`, `device` or `service`); an authentication check, not authorization | no |
+| `BacklinkTagInvalid` | `eventTag: string`, `backlinkKey: string`, `targetId`, `actualTag: string`, `expectedTags: string[]`, `chainId?`, `eventId?` | the store refused an event whose backlink names an event of a tag it may not point at; the hub sends it with `chainId` and `eventId` | no |
+| `BacklinkMissing` | `eventTag`, `backlinkKey`, `rev?: number`, `requiredFrom?: number` | the store refused an event that lacks a backlink its `rev` requires | no |
+| `CausalParentMissing` | `id`, `tag?`, `backlink?` | the store refused an event whose parent it does not hold | no |
+| `AuthorMismatched` | `chainId`, `eventId`, `tag: string`, `backlinkKey: string`, `principal: string`, `targetId?` | admission (version 6): the event's actor backlink `backlinkKey` names `targetId`, which is not the authenticated caller's `principal` (`account`, `person`, `device` or `service`); an authentication check, not authorization | no |
 | `AuthoringClassRefused` | `chainId`, `eventId`, `tag: string` | admission (version 6): the event's tag is of authoring class `"hub"` in the hub's registry (the default), so no device may submit it | no |
 | `ParentUnavailable` | `chainId`, `eventId`, `backlinkKey: string`, `parentId` | admission (version 7): the backlink `backlinkKey` names an event the hub does not hold, or one outside the caller's standing as of the device's last acknowledged position; the two are answered alike (section 5.2) | no |
 | `PathAgreementViolated` | `violations: [{ eventTag, pathA, pathB, resolvedA, resolvedB }]`, `chainId?`, `eventId?` | admission (version 7): the event breaks a path agreement of its tag: `pathA` and `pathB` reach different events (the store's own refusal, as an append's) | no |
 | `StorageUnreachable` | `message?: string` | the hub could not reach its store while judging or storing the chain; the message is the hub's, never its store's | yes |
 | `StorageBusy` | `message?: string` | the hub's store could not do the work now | yes |
 | `StorageRejected` | `message?: string` | the hub's store refused a statement; the hub logs it and sends none of its text | no |
-| `EventNotFoundInRemoteError` | `eventId` | (in the union; not sent as a chain result) | no |
+| `EventNotFound` | `id` | (in the union; not sent as a chain result) | no |
 
 `DuplicateChainError` was version 1's and is gone. `ChainTooLarge { chainId, bytes, maxBytes }` is the device's
 own verdict on a chain too large for any batch; it is not on the wire. A chain the device could not send at all
 is answered by the device itself with `HubUnreachable`, retryable. Version 10's chain errors were named by the
-error rule in #494 (G3b) without a new version (P-1).
+error rule in #494 (G3b) and #495 (G3c) without a new version (P-1).
 
 Ids in these members are event ids or chain ids as in section 2.
 
@@ -542,7 +542,7 @@ Written down so that the version that fixes each is visible in the history. D1, 
 | 7 | 2026-12-14 | PR145 (SEC02) | Admission's checks and budgets (section 5.2): `ParentUnavailable` (for `MissingParentError`, and for a backlink outside the standing, which the hub quarantines) and `PathAgreementFailed` join the chain errors; the write relation's quarantine; `BatchTooLargeError` names the budget (`budget`, `limit`, `count`): events a chain, depth inside a chain, parked events, bytes (the hub's default 8 MiB). Version 5 leaves the window; `IsProcessed` stays declared while version 6 is in it |
 | 8 | 2026-12-14 | PR146 (TM02) | `ClockAhead` quarantines an event claimed ahead of the hub's clock and releases it when the clock passes (section 5.3); an admitted event's verdict may carry `flag: "older than last sync"`. Version 6 leaves the window; `IsProcessed` stays declared while version 7 is in it |
 | 9 | 2026-12-16 | #350 | `Handshake`'s answer carries the hub's chain budgets, `budgets: { chainEvents, chainDepth }` (section 4), and a device splits its chains by them, not by the defaults. Version 7 leaves the window; `IsProcessed` stays declared while version 8 is in it |
-| 10 | 2026-12-23 | #366, #494 | `PersistedStorageError` splits: `StorageUnreachable` and `StorageBusy` are sent (section 9.1), a rejected statement is a defect with no detail, and a foreign cursor is `PositionFromAnotherInstance`; `MissingParentError` is gone. The window is `[10, 10]` (DR-21's exception, DR-83): versions 8 and 9 leave it, with their adapters. #494 (G3b) names the chain errors by the error rule (section 9.2): `ChainValidationError` splits into `ChainMalformed`, `ChainRefused`, `PayloadNotCanonical` and `ContentAddressMismatch`; `PendingDependencyError` into `DependencyRefused` and `DependencyPending`; `AuthorizationError` into `Unauthenticated` and `DeprecatedEventSubmitted`; `SyncPersistenceError` into the store's own tags, sent without the store's text; `PathAgreementFailed` merges into `PathAgreementViolated`; `BatchTooLargeError` becomes `BatchTooLarge` (its `budget`, `limit` and `count` required, `maxBytes` gone); an empty `FetchByFilter` is `FetchFilterMissing`. The tags are fixed when #366's last part merges |
+| 10 | 2026-12-23 | #366, #494, #495 | `PersistedStorageError` splits: `StorageUnreachable` and `StorageBusy` are sent (section 9.1), a rejected statement is a defect with no detail, and a foreign cursor is `PositionFromAnotherInstance`; `MissingParentError` is gone. The window is `[10, 10]` (DR-21's exception, DR-83): versions 8 and 9 leave it, with their adapters. #494 (G3b) names the chain errors by the error rule (section 9.2): `ChainValidationError` splits into `ChainMalformed`, `ChainRefused`, `PayloadNotCanonical` and `ContentAddressMismatch`; `PendingDependencyError` into `DependencyRefused` and `DependencyPending`; `AuthorizationError` into `Unauthenticated` and `DeprecatedEventSubmitted`; `SyncPersistenceError` into the store's own tags, sent without the store's text; `PathAgreementFailed` merges into `PathAgreementViolated`; `BatchTooLargeError` becomes `BatchTooLarge` (its `budget`, `limit` and `count` required, `maxBytes` gone); an empty `FetchByFilter` is `FetchFilterMissing`. #495 (G3c) names the core's tags the protocol carries by the rule: `ContentAddressMismatch` becomes `ContentAddressMismatched`, `MissingCausalParent` `CausalParentMissing`, `AuthorMismatch` `AuthorMismatched`; `BacklinkTagMismatchError` merges into the store's `BacklinkTagInvalid` (with `chainId` and `eventId`), and `EventNotFoundInRemoteError { eventId }` into the core's `EventNotFound { id }`. The tags are fixed when #366's last part merges |
 
 ## 13. Version 9 left the window
 

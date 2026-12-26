@@ -12,7 +12,7 @@
  *   map, for every parameter set its `params` draws from the history;
  * - when the transform changed at least one event, the `detects` query (one
  *   that reads what the transform changes, and sees every event it changes)
- *   is caught: `verify` fails `RewriteQueryDiffers` naming it;
+ *   is caught: `verify` fails `RewriteAnswerChanged` naming it;
  * - when it changed none, no id changed.
  *
  * **How parameters are chosen.** Each query's `params` function receives the
@@ -119,7 +119,7 @@ export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Ef
 		const detected = yield* Effect.flip(
 			Rewrite.verify(original, copy, rewrite, { queries: [paramsOf(held)(options.detects)] })
 		).pipe(
-			Effect.map((error) => error._tag === "RewriteQueryDiffers" && error.query === options.detects.query.name),
+			Effect.map((error) => error._tag === "RewriteAnswerChanged" && error.query === options.detects.query.name),
 			Effect.catch(() => Effect.succeed(false))
 		)
 		if (!detected) {

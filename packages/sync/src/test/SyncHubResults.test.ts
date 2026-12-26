@@ -15,7 +15,7 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { PushSchedulerLive } from "../device/PushScheduler.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
-import { ContentAddressMismatch, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
+import { ContentAddressMismatched, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
 import { pushOnce } from "../device/SyncClient.js"
 import { Hub, HubUnreachable, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
@@ -113,16 +113,16 @@ describe("hub results", () => {
 			const outcomes = yield* hub.processBatch({ chains: [loans, roots, refused], origin: "phone-1" })
 
 			expect(ids(outcomes)).toEqual([loans.chainId, roots.chainId, refused.chainId])
-			expect(tags(outcomes)).toEqual(["admitted", "admitted", "ContentAddressMismatch"])
+			expect(tags(outcomes)).toEqual(["admitted", "admitted", "ContentAddressMismatched"])
 			const results = outcomes.map(chainResult)
 			expect(results.map((r) => r.chainId)).toEqual([loans.chainId, roots.chainId, refused.chainId])
 			expect(results[0]!.verdicts).toEqual([{ eventId: loan.id, verdict: "admitted" }])
 			expect(results[1]!.verdicts.map((v) => v.verdict)).toEqual(["admitted", "admitted"])
 			expect(results[1]!.token?.position).toBeDefined()
 			expect(results[2]!.verdicts).toEqual([
-				{ eventId: forged.id, verdict: "refused", reason: "ContentAddressMismatch" },
+				{ eventId: forged.id, verdict: "refused", reason: "ContentAddressMismatched" },
 			])
-			expect(results[2]!.error?._tag).toBe("ContentAddressMismatch")
+			expect(results[2]!.error?._tag).toBe("ContentAddressMismatched")
 		}).pipe(Effect.provide(hubLayer()))
 	)
 
@@ -139,11 +139,11 @@ describe("hub results", () => {
 			expect(tags(outcomes)).toEqual(["ChainRefused", "admitted"])
 			const [loansResult, rootsResult] = outcomes.map(chainResult)
 			expect(rootsResult!.verdicts).toEqual([
-				{ eventId: forged.id, verdict: "refused", reason: "ContentAddressMismatch" },
+				{ eventId: forged.id, verdict: "refused", reason: "ContentAddressMismatched" },
 				{ eventId: book.id, verdict: "admitted" },
 			])
 			expect(rootsResult!.token?.position).toBeDefined()
-			expect(rootsResult!.error?._tag).toBe("ContentAddressMismatch")
+			expect(rootsResult!.error?._tag).toBe("ContentAddressMismatched")
 			expect(loansResult!.verdicts).toEqual([
 				{ eventId: forgedLoan.id, verdict: "refused", reason: "ChainRefused" },
 			])
@@ -187,7 +187,7 @@ describe("hub results", () => {
 			// `book` names a stored member, not a book: the store refuses the third event.
 			const wrongTag = event("BookLoaned", {}, { book: otherMember.id, member: member.id })
 			const [outcome] = yield* hub.processBatch({ chains: [chainOf(member, book, wrongTag)], origin: "phone-1" })
-			expect(tags([outcome!])).toEqual(["BacklinkTagMismatchError"])
+			expect(tags([outcome!])).toEqual(["BacklinkTagInvalid"])
 			expect(Result.isFailure(outcome!.result) && outcome!.result.failure).toMatchObject({
 				eventId: wrongTag.id,
 				backlinkKey: "book",
@@ -196,7 +196,7 @@ describe("hub results", () => {
 			for (const id of [member.id, book.id, wrongTag.id]) {
 				const held = yield* store.getById(id as never).pipe(
 					Effect.map(() => true),
-					Effect.catchTag("EventNotFoundError", () => Effect.succeed(false))
+					Effect.catchTag("EventNotFound", () => Effect.succeed(false))
 				)
 				expect(held, id).toBe(false)
 			}
@@ -352,7 +352,7 @@ describe("#494: the hub's own refusals", () => {
 		Effect.gen(function* () {
 			const hub = yield* SyncServer
 			/** The core's content-address tag, read from its class. */
-			const contentAddressTag = new ContentAddressMismatch({ requested: "", computed: "" })._tag
+			const contentAddressTag = new ContentAddressMismatched({ requested: "", computed: "" })._tag
 			const results: Array<ReturnType<typeof chainResult>> = []
 			const submit = (chains: ReadonlyArray<EventChain>) =>
 				Effect.map(hub.processBatch({ chains: [...chains], origin: "phone-1" }), (outcomes) => {
@@ -454,7 +454,7 @@ describe("#494: the hub's own refusals", () => {
 // ============================================================================
 
 describe("#495: the core's tag for a wrong backlink", () => {
-	it.effect.fails("#495: a backlink to the wrong tag is refused with one tag, by the store and by the hub", () =>
+	it.effect("#495: a backlink to the wrong tag is refused with one tag, by the store and by the hub", () =>
 		Effect.gen(function* () {
 			const hub = yield* SyncServer
 			const store = yield* EventStore

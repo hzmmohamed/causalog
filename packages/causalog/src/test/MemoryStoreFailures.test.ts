@@ -85,7 +85,7 @@ const migrationFailure = (migrate: () => Effect.Effect<unknown, unknown>) =>
 	)
 
 describe("#495: the memory store's error channel", () => {
-	it.effect.fails("#495: the memory store dies on a throwing predicate and fails a migration by its own tag", () =>
+	it.effect("#495: the memory store dies on a throwing predicate and fails a migration by its own tag", () =>
 		Effect.gen(function* () {
 			diesWithPredicateThrew(yield* queryExit.pipe(Effect.provide(Memory.layer(libraryRegistry))))
 

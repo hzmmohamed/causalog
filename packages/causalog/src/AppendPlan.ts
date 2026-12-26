@@ -9,7 +9,7 @@
  *    without a `"from-now"` backlink its revision requires (`checkRequiredFrom`);
  * 3. the store's conflict check, which needs the chain's ids (the store's own);
  * 4. read the external parents in one call (the store's `parents`);
- * 5. refuse an external parent that is not stored, with `MissingCausalParent`
+ * 5. refuse an external parent that is not stored, with `CausalParentMissing`
  *    (contract rule 1, B1);
  * 6. derive each event's ancestor closure and `backlink_paths` in one pass;
  * 7. check every backlink's target tag (`enforceBacklinkTags`, over the parents in hand);
@@ -24,18 +24,18 @@ import { Effect } from "effect"
 import { backlinkPathEntry, enforceBacklinkTags, enforcePathAgreements, ensureEmittable } from "./AppendChecks.js"
 import { resolveChain } from "./ChainResolution.js"
 import { checkRequiredFrom } from "./Replication.js"
-import { EventNotFoundError, MissingCausalParent } from "./StoreErrors.js"
+import { EventNotFound, CausalParentMissing } from "./StoreErrors.js"
 
 import type { DateTime } from "effect"
 import type { PathAgreementNode, PathAgreementReader } from "./AppendChecks.js"
 import type { SourceEvent } from "./BacklinkMigration.js"
 import type { DraftChain, ResolvedEvent } from "./ChainResolution.js"
-import type { ChainExecutionError } from "./DraftEventChain.js"
+import type { ChainResolutionFailure } from "./ChainResolution.js"
 import type {
 	BacklinkMissing,
 	PathAgreementViolated,
 	DeprecatedEventEmitted,
-	InvalidBacklinkTag,
+	BacklinkTagInvalid,
 } from "./StoreErrors.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 
@@ -88,11 +88,11 @@ const missingParent = (
 	events: ReadonlyArray<ResolvedEvent>,
 	inChain: ReadonlySet<string>,
 	external: ReadonlyMap<string, StoredParent>
-): MissingCausalParent | undefined => {
+): CausalParentMissing | undefined => {
 	for (const event of events)
 		for (const [backlink, id] of Object.entries(event.backlinks))
 			if (!inChain.has(id) && !external.has(id))
-				return new MissingCausalParent({ id, tag: event.tag, backlink })
+				return new CausalParentMissing({ id, tag: event.tag, backlink })
 	return undefined
 }
 
@@ -161,9 +161,9 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 ): Effect.Effect<
 	AppendPlan,
 	| DeprecatedEventEmitted
-	| ChainExecutionError
-	| MissingCausalParent
-	| InvalidBacklinkTag
+	| ChainResolutionFailure
+	| CausalParentMissing
+	| BacklinkTagInvalid
 	| BacklinkMissing
 	| PathAgreementViolated
 	| EC
@@ -211,7 +211,7 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 			node: (id) => {
 				const parent = external.get(id)
 				return parent === undefined
-					? Effect.fail(new EventNotFoundError({ id }))
+					? Effect.fail(new EventNotFound({ id }))
 					: Effect.succeed({
 							id,
 							tag: parent.tag,
@@ -223,7 +223,7 @@ export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
 			withTag: () => Effect.succeed([]),
 		}).pipe(
 			// `enforceBacklinkTags` skips a target its reader does not find.
-			Effect.catchTag("EventNotFoundError", (e) => Effect.die(e))
+			Effect.catchTag("EventNotFound", (e) => Effect.die(e))
 		)
 
 		// Rules see the backlinks reads will present: an added key the writer

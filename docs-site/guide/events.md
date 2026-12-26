@@ -57,7 +57,7 @@ export const cases = Registry.define({
 A command never sets an actor backlink: the pipeline fills it from the running `Actor`'s principal, so a handler
 writes `backlinks: {}` here, and `Command.record` leaves the key out of its input. The chain's type does not let a
 handler set one; a handler that sets it anyway, or an actor without that principal (a system actor, say), dies with
-`ActorBacklinkMismatch` before anything is appended. `Registry.actorBacklinks(registry)` lists them for a policy.
+`ActorBacklinkMismatched` before anything is appended. `Registry.actorBacklinks(registry)` lists them for a policy.
 
 An **observation** ("this reading was taken") does not get one: it reaches its actor by path (a scan's shift
 names the courier). `Registry.lint(registry)` warns about an actor backlink on a tag that reads as an observation.
@@ -66,7 +66,7 @@ names the courier). `Registry.lint(registry)` warns about an actor backlink on a
 
 A tag a phone records and pushes to the hub says `authoring: "device"`. Every other tag is `"hub"` (the default):
 grants, revocations and anything only the hub may decide. The hub refuses a `"hub"` tag in a device's chain with
-`AuthoringClassRefused`, and an actor backlink that is not the signed-in caller with `AuthorMismatch`
+`AuthoringClassRefused`, and an actor backlink that is not the signed-in caller with `AuthorMismatched`
 ([sync](/sync#admission-at-the-hub-0-2)).
 
 ## What never goes in it: secrets

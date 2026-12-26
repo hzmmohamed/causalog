@@ -185,7 +185,7 @@ describe("PushScheduler", () => {
 			// Survey A is not selected and is not an ancestor of anything selected.
 			expect(selected.has(String(ids.obsA))).toBe(false)
 			// …but the pending ancestors of what IS selected come along, or the
-			// hub answers MissingParentError forever.
+			// hub answers ParentUnavailable forever.
 			expect(selected.has(String(ids.surveyB))).toBe(true)
 			expect(selected.has(String(ids.user))).toBe(true)
 		})

@@ -81,7 +81,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 								.pipe(Effect.result)
 							expect(Result.isFailure(result)).toBe(true)
 							if (Result.isFailure(result)) {
-								expect(result.failure._tag).toBe("ChainExecutionError")
+								expect(result.failure._tag).toBe("PayloadNotCanonical")
 								expect(result.failure.message).toContain("Payload not canonical")
 							}
 						}

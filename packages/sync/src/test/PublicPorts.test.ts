@@ -39,7 +39,7 @@ const VALUES = [
 	"ProtocolTooNew",
 	"HubUnreachable",
 	"AuthoringClassRefused",
-	"AuthorMismatch",
+	"AuthorMismatched",
 	"ChainTooLarge",
 ] as const
 

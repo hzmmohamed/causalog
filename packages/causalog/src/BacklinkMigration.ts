@@ -23,11 +23,18 @@
  *
  * See docs/history/2026-10-09-registry-evolution-migrate-deprecate.md.
  */
-import { storageFailureOf } from "./StorageFailure.js"
 import { Cache, Effect, HashMap, HashSet, Option, SchemaIssue, Predicate, Schema } from "effect"
 
-import { BacklinkMigrationError, type StorageFailure } from "./StoreErrors.js"
-import type { EventNotFoundError } from "./StoreErrors.js"
+import { EventIdString } from "./EventHash.js"
+import {
+	BacklinkMigrationAnswerRejected,
+	BacklinkMigrationThrew,
+	BacklinkMissing,
+	CausalParentMissing,
+	StoredPayloadUndecodable,
+	StoredTagUndeclared,
+} from "./StoreErrors.js"
+import type { BacklinkMigrationAnswerReason, BacklinkMigrationFailure, EventNotFound, StorageFailure } from "./StoreErrors.js"
 import { isOptionalBacklink } from "./EventRegistry.js"
 import type {
 	OptionalBacklink,
@@ -68,7 +75,7 @@ type BacklinkTargets<Definition> =
  * `backlinks` (the ids, as on a read event), and `follow`, a way to follow
  * them further into the past. Nothing else — no store, no
  * descendants, no siblings. Following a backlink is an Effect with no
- * requirements; it fails only with `BacklinkMigrationError`.
+ * requirements; it fails with a {@link BacklinkMigrationFailure}.
  *
  * A union `Tags` gives a discriminated union on `tag` (polymorphic backlinks).
  */
@@ -109,14 +116,14 @@ export interface ClosureNodeSingle<
 export type ClosureBacklinks<Events extends ClosureEvents, Tag extends keyof Events & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
 		ClosureNode<Events, BacklinkTargets<Events[Tag]["backlinks"][K]> & keyof Events & string>,
-		BacklinkMigrationError
+		BacklinkMigrationFailure
 	>
 } & {
 	readonly [K in ReadOptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
 		Option.Option<
 			ClosureNode<Events, UnwrapBacklinkTarget<Events[Tag]["backlinks"][K]> & keyof Events & string>
 		>,
-		BacklinkMigrationError
+		BacklinkMigrationFailure
 	>
 }
 
@@ -183,7 +190,7 @@ export interface BacklinkMigrator {
 	 */
 	readonly apply: <N extends StoredEvent<SealedEventRegistry, string>>(
 		node: N
-	) => Effect.Effect<N, StorageFailure>
+	) => Effect.Effect<N, BacklinkMigrationFailure>
 	/**
 	 * The backlinks of events about to be appended as reads will present them:
 	 * as written, plus every added backlink a writer omitted, derived the same
@@ -194,7 +201,7 @@ export interface BacklinkMigrator {
 	 */
 	readonly derivePending: (
 		pending: ReadonlyArray<SourceEvent>
-	) => Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, StorageFailure>
+	) => Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, BacklinkMigrationFailure>
 }
 
 /** A stored event, as the migrator needs to read it. */
@@ -220,7 +227,7 @@ export type SourceEvent =
 
 type FetchSource = (
 	id: string
-) => Effect.Effect<SourceEvent, EventNotFoundError | StorageFailure>
+) => Effect.Effect<SourceEvent, EventNotFound | StorageFailure>
 
 const asRecord = (value: unknown): Readonly<Record<string, string>> =>
 	Predicate.isObject(value) ? (value as Record<string, string>) : {}
@@ -229,8 +236,19 @@ const asRecord = (value: unknown): Readonly<Record<string, string>> =>
 const backlinksOf = (node: SourceEvent): Readonly<Record<string, string>> =>
 	asRecord("encodedPayload" in node ? node.parents : node.backlinks)
 
-const toStorageError = (error: BacklinkMigrationError): StorageFailure =>
-	storageFailureOf(error, error.message)
+const isEventId = Schema.is(EventIdString)
+
+/** Whether `error` is one a migration fails with, so a `migrate` that passes one on is not said to have thrown. */
+const isMigrationFailure = (error: unknown): error is BacklinkMigrationFailure =>
+	Predicate.isTagged(error, "BacklinkMigrationThrew") ||
+	Predicate.isTagged(error, "BacklinkMigrationAnswerRejected") ||
+	Predicate.isTagged(error, "StoredPayloadUndecodable") ||
+	Predicate.isTagged(error, "StoredTagUndeclared") ||
+	Predicate.isTagged(error, "BacklinkMissing") ||
+	Predicate.isTagged(error, "CausalParentMissing") ||
+	Predicate.isTagged(error, "StorageUnreachable") ||
+	Predicate.isTagged(error, "StorageBusy") ||
+	Predicate.isTagged(error, "StorageRejected")
 
 /** Events whose migrated keys a migrator keeps in memory, unless told otherwise. */
 export const DEFAULT_MIGRATION_CACHE_CAPACITY = 10_000
@@ -244,7 +262,7 @@ export const makeBacklinkMigrator = (
 		 */
 		readonly fetchRaw: (
 			id: string
-		) => Effect.Effect<RawNode, EventNotFoundError | StorageFailure>
+		) => Effect.Effect<RawNode, EventNotFound | StorageFailure>
 		readonly materialisation?: MigrationMaterialisation
 		/**
 		 * Events whose migrated keys are kept in memory; the least recently
@@ -261,12 +279,13 @@ export const makeBacklinkMigrator = (
 			lookup: (id) => Effect.die(new Error(`backlink migration cache: no lookup (${id})`)),
 		})
 
-		const fail = (node: SourceEvent, key: string, detail: string) =>
-			new BacklinkMigrationError({
+		const rejected = (node: SourceEvent, key: string, reason: BacklinkMigrationAnswerReason, answer: unknown) =>
+			new BacklinkMigrationAnswerRejected({
 				eventId: String(node.id),
 				tag: node.tag,
 				key,
-				detail,
+				reason,
+				answer: String(answer),
 			})
 
 		/** Stored backlinks plus every migrated key that resolved to an id. */
@@ -290,16 +309,10 @@ export const makeBacklinkMigrator = (
 				id: string,
 				from: SourceEvent,
 				key: string
-			): Effect.Effect<SourceEvent, BacklinkMigrationError> =>
+			): Effect.Effect<SourceEvent, BacklinkMigrationFailure> =>
 				fetch(id).pipe(
-					Effect.mapError((e) =>
-						fail(
-							from,
-							key,
-							e._tag === "EventNotFoundError"
-								? `ancestor ${id} is not held by this store`
-								: `reading ancestor ${id} failed: ${e.message ?? e._tag}`
-						)
+					Effect.catchTag("EventNotFound", () =>
+						Effect.fail(new CausalParentMissing({ id, tag: from.tag, backlink: key }))
 					)
 				)
 
@@ -312,19 +325,27 @@ export const makeBacklinkMigrator = (
 				node: SourceEvent,
 				backlinks: Readonly<Record<string, string>>,
 				hidden: HashSet.HashSet<string>
-			): Effect.Effect<unknown, BacklinkMigrationError> =>
+			): Effect.Effect<unknown, BacklinkMigrationFailure> =>
 				Effect.gen(function* () {
 					const definition = registry.events[node.tag]
 					if (definition === undefined) {
-						return yield* fail(node, "*", `unknown tag ${node.tag}`)
+						// No built-in store reaches this: their reads die with StoredPayloadUndecodable
+						// (UNKNOWN_TAG) for a row of an undeclared tag before the migrator sees it, and an
+						// append's events are of declared tags. It guards a `fetchRaw` that hands one over.
+						return yield* new StoredTagUndeclared({ eventId: String(node.id), tag: node.tag })
 					}
 					const payload = !("encodedPayload" in node)
 						? node.payload
 						: yield* Schema.decodeUnknownEffect(definition.payload)(node.encodedPayload, {
 								onExcessProperty: "error",
 							}).pipe(
-								Effect.mapError((e) =>
-									fail(node, "*", `payload does not decode: ${formatIssue(e.issue)}`)
+								Effect.mapError(
+									(e) =>
+										new StoredPayloadUndecodable({
+											eventId: String(node.id),
+											tag: node.tag,
+											detail: formatIssue(e.issue),
+										})
 								)
 							)
 					const keys = Object.keys(definition.backlinks).filter((key) => !HashSet.has(hidden, key))
@@ -349,7 +370,7 @@ export const makeBacklinkMigrator = (
 									onSome: (parentId) => Effect.map(parent(parentId), Option.some),
 								})
 							: Option.match(id, {
-									onNone: () => Effect.fail(fail(node, key, "required backlink is absent")),
+									onNone: () => Effect.fail(new BacklinkMissing({ eventTag: node.tag, backlinkKey: key })),
 									onSome: parent,
 								})
 					}
@@ -373,7 +394,7 @@ export const makeBacklinkMigrator = (
 				index: number,
 				specs: ReadonlyArray<BacklinkMigrationSpec>,
 				soFar: Readonly<Record<string, string>>
-			): Effect.Effect<Option.Option<string>, BacklinkMigrationError> =>
+			): Effect.Effect<Option.Option<string>, BacklinkMigrationFailure> =>
 				Effect.gen(function* () {
 					const hidden = HashSet.fromIterable(specs.slice(index).map((later) => later.key))
 					const view = yield* closureNode(node, soFar, hidden)
@@ -381,11 +402,15 @@ export const makeBacklinkMigrator = (
 						.migrate(view)
 						.pipe(
 							Effect.mapError((e) =>
-								fail(
-									node,
-									spec.key,
-									`migrate failed: ${Predicate.hasProperty(e, "message") ? String(e.message) : String(e)}`
-								)
+								isMigrationFailure(e)
+									? e
+									: new BacklinkMigrationThrew({
+											eventId: String(node.id),
+											tag: node.tag,
+											key: spec.key,
+											detail: Predicate.hasProperty(e, "message") ? String(e.message) : String(e),
+											cause: e,
+										})
 							)
 						)
 					const target: Option.Option<unknown> = spec.required
@@ -399,31 +424,24 @@ export const makeBacklinkMigrator = (
 					})
 				})
 
-			/** The derived id must be a closure member of the target tag. */
+			/**
+			 * The derived id must be a closure member of the target tag. An answer in
+			 * the causal past is an id whatever its form; any other must at least have
+			 * an id's form to be told apart from one that is not an id.
+			 */
 			const validate = (
 				node: SourceEvent,
 				spec: BacklinkMigrationSpec,
 				id: unknown
-			): Effect.Effect<Option.Option<string>, BacklinkMigrationError> =>
-				typeof id !== "string"
-					? Effect.fail(fail(node, spec.key, `migrate returned ${String(id)}, not an event id`))
+			): Effect.Effect<Option.Option<string>, BacklinkMigrationFailure> =>
+				typeof id !== "string" || (!node.ancestors.includes(id) && !isEventId(id))
+					? Effect.fail(rejected(node, spec.key, "notAnId", id))
 					: !node.ancestors.includes(id)
-						? Effect.fail(
-								fail(
-									node,
-									spec.key,
-									`migrate returned ${id}, which is not in the event's causal past`
-								)
-							)
+						? Effect.fail(rejected(node, spec.key, "outsideCausalPast", id))
 						: fetchAncestor(id, node, spec.key).pipe(
 								Effect.filterOrFail(
 									(target) => spec.targets.includes(target.tag),
-									(target) =>
-										fail(
-											node,
-											spec.key,
-											`migrate returned a ${target.tag}, expected ${spec.targets.join(" | ")}`
-										)
+									() => rejected(node, spec.key, "wrongTag", id)
 								),
 								Effect.as(Option.some(id))
 							)
@@ -431,7 +449,7 @@ export const makeBacklinkMigrator = (
 			/** Derive (or recall) every migrated key `node` lacks. */
 			const resolve = (
 				node: SourceEvent
-			): Effect.Effect<MigratedBacklinks, BacklinkMigrationError> =>
+			): Effect.Effect<MigratedBacklinks, BacklinkMigrationFailure> =>
 				Effect.gen(function* () {
 					const specs = backlinkMigrationsOf(registry, node.tag)
 					const stored = backlinksOf(node)
@@ -451,13 +469,7 @@ export const makeBacklinkMigrator = (
 					const loaded =
 						!isStored || options.materialisation === undefined
 							? HashMap.empty<string, Option.Option<string>>()
-							: yield* options.materialisation
-									.load(id)
-									.pipe(
-										Effect.mapError((e) =>
-											fail(node, "*", `loading migrated backlinks failed: ${e.message ?? e._tag}`)
-										)
-									)
+							: yield* options.materialisation.load(id)
 
 					// In registration order: each migrate sees the keys derived before it.
 					const { migrated, derived } = yield* Effect.reduce(
@@ -500,12 +512,11 @@ export const makeBacklinkMigrator = (
 
 		const resolveStored = resolverFor(options.fetchRaw, HashSet.empty())
 
-		const apply = <N extends RawNode>(node: N): Effect.Effect<N, StorageFailure> =>
+		const apply = <N extends RawNode>(node: N): Effect.Effect<N, BacklinkMigrationFailure> =>
 			!lacksMigratedKey(registry, node.tag, backlinksOf(node))
 				? Effect.succeed(node)
 				: resolveStored(node).pipe(
 						Effect.map((migrated) => withMigratedBacklinks(node, migrated)),
-						Effect.mapError(toStorageError),
 						Effect.withSpan("causalog.backlink_migration", {
 							attributes: {
 								"event.id": String(node.id),
@@ -516,7 +527,7 @@ export const makeBacklinkMigrator = (
 
 		const derivePending = (
 			pending: ReadonlyArray<SourceEvent>
-		): Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, StorageFailure> => {
+		): Effect.Effect<ReadonlyArray<Readonly<Record<string, string>>>, BacklinkMigrationFailure> => {
 			const byId = HashMap.fromIterable(pending.map((event) => [event.id, event] as const))
 			const resolve = resolverFor(
 				(id) =>
@@ -530,7 +541,7 @@ export const makeBacklinkMigrator = (
 				!lacksMigratedKey(registry, event.tag, backlinksOf(event))
 					? Effect.succeed(backlinksOf(event))
 					: resolve(event).pipe(Effect.map((migrated) => effectiveRecord(event, migrated)))
-			).pipe(Effect.mapError(toStorageError))
+			)
 		}
 
 		return { apply, derivePending }

@@ -1,9 +1,10 @@
 import { Context, Data, Effect, Layer, Option } from "effect"
 
-import { EventTagMismatchError, StoredPayloadUndecodable, StoreRegistryMismatch } from "./StoreErrors.js"
+import { EventTagMismatched, StoredPayloadUndecodable, StoreRegistryMismatched } from "./StoreErrors.js"
 
 import type { Delivered, Position, PositionFromAnotherInstance, QueryBounds, SubscribeOptions } from "./Position.js"
-import type { ChainExecutionError, DraftEventChain } from "./DraftEventChain.js"
+import type { ChainResolutionFailure } from "./ChainResolution.js"
+import type { DraftEventChain } from "./DraftEventChain.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { CaptureOptions, ReadContext } from "./ReadContext.js"
 import type { StoreLayout } from "./Migrations.js"
@@ -11,11 +12,13 @@ import type { EventIdBrand } from "./GraphNode.js"
 import type { StoredAt, StoredEvent, StoredEventSingle } from "./Event.js"
 import type { FilterExpr, RegistryOfFilter, TagsOfFilter } from "./LineageEventFilter.js"
 import type {
-	EventNotFoundError,
+	BacklinkMigrationFailure,
+	EventNotFound,
 	StoreError,
-	InvalidBacklinkTag,
-	MissingCausalParent,
+	BacklinkTagInvalid,
+	CausalParentMissing,
 	OptimisticLockError,
+	ReadFailure,
 	StorageFailure,
 } from "./StoreErrors.js"
 import type { DateTime, Scope, Stream } from "effect"
@@ -196,19 +199,19 @@ export type Resolved<E> = E & { readonly aliasOf?: string | undefined }
  * it, with `aliasOf` ({@link Resolved}).
  */
 export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> {
-	/** The stored event with this id, of any tag; fails {@link EventNotFoundError} when the store holds none. */
-	(id: string): Effect.Effect<Resolved<StoredEvent<Reg>>, EventNotFoundError | StorageFailure>
+	/** The stored event with this id, of any tag; fails {@link EventNotFound} when the store holds none. */
+	(id: string): Effect.Effect<Resolved<StoredEvent<Reg>>, EventNotFound | ReadFailure>
 	/**
 	 * The stored event with this id, of tag `tag`; fails
-	 * {@link EventNotFoundError} when the store holds none and
-	 * {@link EventTagMismatchError} when the event it holds has another tag.
+	 * {@link EventNotFound} when the store holds none and
+	 * {@link EventTagMismatched} when the event it holds has another tag.
 	 */
 	<T extends keyof Reg["events"] & string>(
 		id: string,
 		tag: T
 	): Effect.Effect<
 		Resolved<StoredEventSingle<Reg, T>>,
-		EventNotFoundError | EventTagMismatchError | StorageFailure
+		EventNotFound | EventTagMismatched | ReadFailure
 	>
 }
 
@@ -246,7 +249,12 @@ export interface AppendOptions<Reg extends SealedEventRegistry = SealedEventRegi
 }
 
 /** What `append` can fail with. */
-export type AppendError = OptimisticLockError | PositionFromAnotherInstance | StoreError | ChainExecutionError
+export type AppendError =
+	| OptimisticLockError
+	| PositionFromAnotherInstance
+	| StoreError
+	| ChainResolutionFailure
+	| BacklinkMigrationFailure
 
 /**
  * The registry a decoding read types its events by: the store's, or, on a
@@ -284,8 +292,8 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 	 * that context matches was stored after the context's position, and
 	 * {@link PositionFromAnotherInstance} when another store instance
 	 * captured the context. Every backlink names a stored event or an
-	 * earlier event of the chain ({@link MissingCausalParent}) of a tag the
-	 * registry declares for that key ({@link InvalidBacklinkTag}).
+	 * earlier event of the chain ({@link CausalParentMissing}) of a tag the
+	 * registry declares for that key ({@link BacklinkTagInvalid}).
 	 */
 	readonly append: <Defined extends Record<string, string>, Required extends Record<string, string>>(
 		chain: AppendableChain<Reg, Defined, Required>,
@@ -307,8 +315,8 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 		filter: F,
 		options?: SubscribeOptions
 	) => Effect.Effect<
-		Stream.Stream<Delivered<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>>, StorageFailure>,
-		StorageFailure,
+		Stream.Stream<Delivered<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>>, ReadFailure>,
+		ReadFailure,
 		Scope.Scope
 	>
 
@@ -329,7 +337,7 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 	readonly captureContext: <const F extends Record<string, FilterExpr<Reg>>>(
 		filters: F,
 		options?: CaptureOptions<F>
-	) => Effect.Effect<ReadContext<Reg, F>, StorageFailure, never>
+	) => Effect.Effect<ReadContext<Reg, F>, ReadFailure, never>
 
 	/**
 	 * The stored events a filter expression matches, in the store's order,
@@ -366,16 +374,16 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 			filter: F,
 			options?: QueryOptions & Unbounded
 		): Effect.Effect<
-			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, StorageFailure>,
-			StorageFailure
+			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure>,
+			ReadFailure
 		>
 		/** The matching events within the bounds, decoded. */
 		<F extends FilterExpr<Reg>>(
 			filter: F,
 			options: QueryOptions
 		): Effect.Effect<
-			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, StorageFailure>,
-			StorageFailure | PositionFromAnotherInstance
+			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure>,
+			ReadFailure | PositionFromAnotherInstance
 		>
 	}
 
@@ -420,7 +428,7 @@ const declaresAll = (opened: SealedEventRegistry, registry: SealedEventRegistry)
  * The store a key provides, typed by `registry`: the same instance, after
  * checking that the store declares every event of `registry` with the same
  * definition ({@link declaresAll}). Otherwise it is a defect
- * ({@link StoreRegistryMismatch}): the typed store's reads would not be what
+ * ({@link StoreRegistryMismatched}): the typed store's reads would not be what
  * its types say.
  */
 const typedBy = <Id, S extends { readonly registry: SealedEventRegistry }, Typed>(
@@ -432,7 +440,7 @@ const typedBy = <Id, S extends { readonly registry: SealedEventRegistry }, Typed
 			? // The check above is what makes this sound: the types cannot see
 				// that the store's registry declares `registry`'s events.
 				Effect.succeed(store as unknown as Typed)
-			: Effect.die(new StoreRegistryMismatch({ service: key.key }))
+			: Effect.die(new StoreRegistryMismatched({ service: key.key }))
 	)
 
 /**
@@ -558,15 +566,15 @@ export const getByIdWithTag = (
 		id: string
 	) => Effect.Effect<
 		StoredEvent<SealedEventRegistry, string>,
-		EventNotFoundError | StorageFailure
+		EventNotFound | ReadFailure
 	>,
 	resolve?: (id: string) => Effect.Effect<Option.Option<string>, StorageFailure>
 ): GetById => {
 	const read =
 		resolve === undefined
 			? lookup
-			: (id: string): Effect.Effect<Resolved<StoredEvent<SealedEventRegistry, string>>, EventNotFoundError | StorageFailure> =>
-					Effect.catchTag(lookup(id), "EventNotFoundError", (notFound) =>
+			: (id: string): Effect.Effect<Resolved<StoredEvent<SealedEventRegistry, string>>, EventNotFound | ReadFailure> =>
+					Effect.catchTag(lookup(id), "EventNotFound", (notFound) =>
 						Effect.flatMap(resolve(id), (target) =>
 							Option.isNone(target)
 								? Effect.fail(notFound)
@@ -579,7 +587,7 @@ export const getByIdWithTag = (
 			: Effect.flatMap(read(id), (node) =>
 					node.tag === tag
 						? Effect.succeed(node)
-						: Effect.fail(new EventTagMismatchError({ id, expectedTag: tag, actualTag: node.tag }))
+						: Effect.fail(new EventTagMismatched({ id, expectedTag: tag, actualTag: node.tag }))
 				).pipe(
 					Effect.withSpan("causalog.getByIdAndTag", {
 						attributes: { "eventstore.event_id": id, "eventstore.expected_tag": tag },

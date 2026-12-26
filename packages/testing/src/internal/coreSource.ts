@@ -4,7 +4,7 @@
  * `causalog/sync-ports`, or the store kit `causalog/internal`, which is not public API)
  * or a copy owned here:
  *
- * - the sync ports' service keys and `EventNotFoundInRemoteError`, re-exported from `causalog/sync-ports`
+ * - the sync ports' service keys, from `causalog/sync-ports`, and `EventNotFound`, from the root, re-exported
  *   (`syncPorts.ts`), not copied;
  * - the core's test fixtures the suite shares (`fixtures.ts`) and the library registry (`../library/`).
  *
@@ -34,7 +34,7 @@ export type AnyRule = Rule.AnyRule
 export type Kind = Rule.Kind
 export type UnderMerge = Rule.UnderMerge
 
-export { EventNotFoundInRemoteError, Hub, hubFetching, SyncInbox, SyncQueue, SyncStatus, SyncWatermark } from "./syncPorts.js"
+export { EventNotFound, Hub, hubFetching, SyncInbox, SyncQueue, SyncStatus, SyncWatermark } from "./syncPorts.js"
 export { pendingIds, stored, storedFormOf } from "./fixtures.js"
 export { BOOK, libraryRegistry, MARY, seedLibrary } from "../libraryRegistry.js"
 export type { LibraryRegistry } from "../libraryRegistry.js"

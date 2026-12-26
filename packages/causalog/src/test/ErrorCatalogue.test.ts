@@ -8,7 +8,7 @@ import { Schema } from "effect"
 
 import { RequirementFailed } from "../CommandBuilder.js"
 import { ErrorCatalogue, type ErrorCatalogueEntry } from "../ErrorCatalogue.js"
-import { EventNotFoundError, OptimisticLockError } from "../StoreErrors.js"
+import { EventNotFound, OptimisticLockError } from "../StoreErrors.js"
 
 describe("ErrorCatalogue", () => {
 	it("maps a conflict to 409, retryable, and keeps OptimisticLockError internal", () => {
@@ -25,7 +25,7 @@ describe("ErrorCatalogue", () => {
 	})
 
 	it("maps a missing event to 404", () => {
-		const error = new EventNotFoundError({ id: "e1" })
+		const error = new EventNotFound({ id: "e1" })
 		expect(ErrorCatalogue[error._tag]).toMatchObject({ layer: "read", http: 404 })
 	})
 
@@ -80,7 +80,7 @@ describe("ErrorCatalogue: the core's tags (#495)", () => {
 	/** sync's tags merged into the core's (B-1), and the author check named by the rule. */
 	const syncOld = ["AuthorMismatch", "EventNotFoundInRemoteError", "BacklinkTagMismatchError"] as const
 
-	it.fails("#495: the core's tags are named by the rule, each a schema class", async () => {
+	it("#495: the core's tags are named by the rule, each a schema class", async () => {
 		const exports: Readonly<Record<string, unknown>> = { ...(await import("../index.js")), ...(await import("../store.js")) }
 		const syncPorts: Readonly<Record<string, unknown>> = await import("../sync-ports.js")
 		const newTags = Object.keys(renamed)

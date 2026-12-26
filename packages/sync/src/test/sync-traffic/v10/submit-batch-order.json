@@ -109,11 +109,11 @@
 								{
 									"eventId": "bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga",
 									"verdict": "refused",
-									"reason": "ContentAddressMismatch"
+									"reason": "ContentAddressMismatched"
 								}
 							],
 							"error": {
-								"_tag": "ContentAddressMismatch",
+								"_tag": "ContentAddressMismatched",
 								"requested": "bciqpvljkxek3ftozsksa54mwvxtplwtx5n3l2bn3hrzedkors37xqga",
 								"computed": "bciqdqupxpe573wm3oel4j4haw2b2ggad2bqgvmieqkrta5bya32xxzy"
 							}

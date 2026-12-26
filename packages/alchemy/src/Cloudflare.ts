@@ -83,7 +83,7 @@ const storeLayerOf = (options: WorkerPostgresOptions) => {
  *
  * The store is built with `live: false` and `migrate: false`, whatever the options say: no LISTEN, no frontier
  * poll, no DDL, no backfill; `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its
- * build fails with `EventStoreSchemaPendingError` until the deploy step has applied the schema.
+ * build fails with `StoreLayoutNotMigrated` until the deploy step has applied the schema.
  */
 export const postgres = <Reg extends SealedEventRegistry>(
 	connection: Hyperdrive.Connection,

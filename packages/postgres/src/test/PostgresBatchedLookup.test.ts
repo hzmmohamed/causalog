@@ -117,7 +117,7 @@ describePg("Postgres getById: cache misses batched", () => {
 			expect(last !== undefined && Exit.isFailure(last)).toBe(true)
 			expect(
 				last !== undefined && Exit.isFailure(last) ? JSON.stringify(last.cause) : ""
-			).toContain("EventNotFoundError")
+			).toContain("EventNotFound")
 		}).pipe(Effect.provide(store))
 	)
 
@@ -210,9 +210,9 @@ describePg("Postgres getById: transactions and the batched lookup", () => {
 			const [a, b] = yield* Effect.all([writer, reader], { concurrency: 2 })
 			expect(failureText(a.exit)).toBe("")
 			expect(Exit.isSuccess(a.exit) && a.exit.value.id).toBe(a.id)
-			expect(failureText(b)).toContain("EventNotFoundError")
+			expect(failureText(b)).toContain("EventNotFound")
 			// Rolled back: what A read inside its transaction was not cached.
-			expect(failureText(yield* Effect.exit(events.getById(a.id)))).toContain("EventNotFoundError")
+			expect(failureText(yield* Effect.exit(events.getById(a.id)))).toContain("EventNotFound")
 		}).pipe(Effect.provide(store))
 	)
 
@@ -240,7 +240,7 @@ describePg("Postgres getById: transactions and the batched lookup", () => {
 			const events = yield* EventStore
 			const org = replicatedOrg(20)
 			expect(failureText(yield* Effect.exit(events.getById(org.id)))).toContain(
-				"EventNotFoundError"
+				"EventNotFound"
 			)
 			yield* (yield* SyncInbox).insertReplicatedEvent(org)
 			expect((yield* events.getById(org.id)).id).toBe(org.id)

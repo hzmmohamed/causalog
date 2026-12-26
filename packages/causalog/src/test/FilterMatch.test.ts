@@ -4,7 +4,7 @@ import { JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "json-logic
 
 import * as Registry from "../Registry.js"
 import { and, or, tag } from "../Filter.js"
-import { filterMatcher, PredicateEvaluationError, windowContains } from "../FilterMatch.js"
+import { filterMatcher, PredicateThrew, windowContains } from "../FilterMatch.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 
 import type { EventIdBrand } from "../GraphNode.js"
@@ -217,7 +217,7 @@ describe("filterMatcher: the reference semantics (contract rule 3)", () => {
 		// `makeLineageEventFilter`, which refuses it (below), as a predicate
 		// decoded from the wire would be.
 		const matches = filterMatcher({ ...leafWith({}), payloadPredicate: { nonsense: [1] } as never })
-		expect(() => matches(leaf(1, 0))).toThrow(PredicateEvaluationError)
+		expect(() => matches(leaf(1, 0))).toThrow(PredicateThrew)
 	})
 
 	it("an operator outside the compilers' set is refused when the filter is built (T25)", () => {

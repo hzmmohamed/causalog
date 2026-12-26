@@ -4,7 +4,7 @@
  * `add` does not throw on a bad payload: it keeps the node, with
  * its payload as given, and record the failure on it under a private symbol.
  * Every store checks it before encoding and fails the append with a
- * `ChainExecutionError`. A symbol key survives the object spreads that
+ * `DraftPayloadInvalid`. A symbol key survives the object spreads that
  * `compose`, `provide` and `concat` rebuild nodes with, and stays out
  * of the node's public type.
  *

@@ -110,7 +110,7 @@ const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect" | "tls">, onAp
  *
  * The store is built with `live: false` and `migrate: false`: no LISTEN, no frontier poll, no DDL, no backfill;
  * `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its build fails with
- * `EventStoreSchemaPendingError` until the deploy step has applied the schema. Each append's signal goes to the
+ * `StoreLayoutNotMigrated` until the deploy step has applied the schema. Each append's signal goes to the
  * {@link Wake} the Layer is provided.
  */
 export const postgres = <Reg extends SealedEventRegistry>(

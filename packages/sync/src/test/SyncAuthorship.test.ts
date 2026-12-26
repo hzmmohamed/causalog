@@ -1,6 +1,6 @@
 /**
  * Admission's authorship checks on the hub (I05): an actor backlink must name
- * the authenticated caller (`AuthorMismatch`), and a tag of authoring class
+ * the authenticated caller (`AuthorMismatched`), and a tag of authoring class
  * `"hub"` is never admitted from a device (`AuthoringClassRefused`). Both are
  * refusals for good, every event of the chain `refused` with the error's tag.
  */
@@ -102,7 +102,7 @@ describe("the hub admits a chain's authors (I05)", () => {
 				expect(results[0]?.error).toBeUndefined()
 				expect(results[0]?.verdicts.map((v) => v.verdict)).toEqual(["admitted"])
 				expect(results[1]?.error).toMatchObject({
-					_tag: "AuthorMismatch",
+					_tag: "AuthorMismatched",
 					chainId: spoofed.chainId,
 					eventId: spoofed.events[0]!.id,
 					tag: "CaseOpened",
@@ -111,7 +111,7 @@ describe("the hub admits a chain's authors (I05)", () => {
 					targetId: bob,
 				})
 				expect(results[1]?.verdicts).toEqual([
-					{ eventId: spoofed.events[0]!.id, verdict: "refused", reason: "AuthorMismatch" },
+					{ eventId: spoofed.events[0]!.id, verdict: "refused", reason: "AuthorMismatched" },
 				])
 			}).pipe(Effect.scoped)
 		)

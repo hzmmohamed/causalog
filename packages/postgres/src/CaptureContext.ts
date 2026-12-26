@@ -5,7 +5,7 @@
 import { storageFailureOf } from "causalog/store/authoring"
 import { DateTime, Duration, Effect, Option, Stream } from "effect"
 import * as Arr from "effect/Array"
-import { type StorageFailure } from "causalog"
+import { type ReadFailure } from "causalog"
 import { sequencePosition } from "causalog/store"
 import type { StoredEvent } from "causalog"
 import type { FilterExpr, Position, SealedEventRegistry } from "causalog/store"
@@ -36,7 +36,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 		captureContext<const F extends Record<string, FilterExpr<Reg>>>(
 			filters: F,
 			options?: CaptureOptions<F>
-		): Effect.Effect<ReadContext<Reg, F>, StorageFailure, never> {
+		): Effect.Effect<ReadContext<Reg, F>, ReadFailure, never> {
 			return Effect.gen({ self: this }, function* () {
 				const startTime = yield* DateTime.now
 				const filterKeys = Object.keys(filters)
@@ -110,7 +110,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 					rows: ReadonlyArray<unknown>
 				): Effect.Effect<
 					ReadonlyArray<StoredEvent<Reg, keyof Reg["events"] & string>>,
-					StorageFailure
+					ReadFailure
 				> =>
 					Effect.forEach(rows, (row) =>
 						decodeEntry(row).pipe(
@@ -131,7 +131,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 					).pipe(Effect.map(Arr.getSomes))
 
 				const streamEntries: Array<
-					readonly [string, Stream.Stream<unknown, StorageFailure>]
+					readonly [string, Stream.Stream<unknown, ReadFailure>]
 				> = []
 				for (const members of groups.values()) {
 					if (members.length === 1) {

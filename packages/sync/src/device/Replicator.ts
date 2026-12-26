@@ -38,8 +38,8 @@ import { Hub, SyncInbox } from "causalog/sync-ports"
 import { StreamStateStore } from "./StreamState.js"
 
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
-import type { EventNotFoundInRemoteError, HubCallError, HubService, StreamSeed } from "causalog/sync-ports"
-import type { StorageFailure } from "causalog"
+import type { HubCallError, HubService, StreamSeed } from "causalog/sync-ports"
+import type { EventNotFound, StorageFailure } from "causalog"
 
 // ============================================================================
 // Errors
@@ -75,10 +75,10 @@ export class ReplicatedEventRejected extends S.TaggedError<ReplicatedEventReject
 		streamKey: S.String,
 		eventId: S.String,
 		reason: S.Literals([
-			"ContentAddressMismatch",
+			"ContentAddressMismatched",
 			"PayloadNotCanonical",
-			"MissingCausalParent",
-			"InvalidBacklinkTag",
+			"CausalParentMissing",
+			"BacklinkTagInvalid",
 			"BacklinkMissing",
 		]),
 	}
@@ -260,7 +260,7 @@ export const makeReplicator = Effect.gen(function* () {
 				fetchEvent: (eventId: string) =>
 					source.fetchEvent(eventId).pipe(Effect.mapError(transportFailure(streamKey, "fetch"))),
 			} as unknown as HubService)
-		) as Effect.Effect<A, Exclude<E, EventNotFoundInRemoteError | HubCallError> | ReplicationUnavailable | ReplicationDenied, Exclude<R, Hub>>
+		) as Effect.Effect<A, Exclude<E, EventNotFound | HubCallError> | ReplicationUnavailable | ReplicationDenied, Exclude<R, Hub>>
 
 	const replicateOne = (streamKey: StreamKey, eventId: string) =>
 		withClassifiedFetch(streamKey, inbox.replicateFromRemote(eventId)).pipe(
@@ -269,10 +269,10 @@ export const makeReplicator = Effect.gen(function* () {
 				// storage. A parent not local means the closure step missed an
 				// ancestor, a defect in this module; classifying it as storage
 				// would have it read as a transient blip worth retrying forever.
-				ContentAddressMismatch: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				ContentAddressMismatched: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
 				PayloadNotCanonical: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
-				MissingCausalParent: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
-				InvalidBacklinkTag: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				CausalParentMissing: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
+				BacklinkTagInvalid: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
 				BacklinkMissing: (e) => Effect.fail(new ReplicatedEventRejected({ streamKey, eventId, reason: e._tag })),
 			})
 		)

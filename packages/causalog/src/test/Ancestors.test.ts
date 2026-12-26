@@ -14,7 +14,7 @@ import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 import { EventStore, EventStoreReader } from "../EventStore.js"
 import { Memory } from "../memory.js"
-import { EventNotFoundError, EventTagMismatchError } from "../StoreErrors.js"
+import { EventNotFound, EventTagMismatched } from "../StoreErrors.js"
 
 import type { StoredEvent } from "../Event.js"
 
@@ -117,32 +117,32 @@ describe("withAncestors", () => {
 			// `parent` names Post | Video; point it at the organization.
 			const walked = withAncestors(registry, withParent(first, ids.org))
 			expect(yield* Effect.flip(walked.backlinks.parent.fetch)).toEqual(
-				new EventTagMismatchError({ id: ids.org, expectedTag: "Post | Video", actualTag: "Organization" })
+				new EventTagMismatched({ id: ids.org, expectedTag: "Post | Video", actualTag: "Organization" })
 			)
 			// A step past the wrong ancestor fails the same way, before reading further.
 			expect(yield* Effect.flip(walked.backlinks.parent.backlinks.org.id)).toEqual(
-				new EventTagMismatchError({ id: ids.org, expectedTag: "Post | Video", actualTag: "Organization" })
+				new EventTagMismatched({ id: ids.org, expectedTag: "Post | Video", actualTag: "Organization" })
 			)
 			// narrow to the member the ancestor is not.
 			expect(yield* Effect.flip(withAncestors(registry, first).backlinks.parent.narrow("Video"))).toEqual(
-				new EventTagMismatchError({ id: ids.post, expectedTag: "Video", actualTag: "Post" })
+				new EventTagMismatched({ id: ids.post, expectedTag: "Video", actualTag: "Post" })
 			)
 		}).pipe(Effect.provide(layer()))
 	)
 
-	it.effect("missing ancestor: an id the store does not hold fails EventNotFoundError", () =>
+	it.effect("missing ancestor: an id the store does not hold fails EventNotFound", () =>
 		Effect.gen(function* () {
 			const { first } = yield* seed
 			const walked = withAncestors(registry, withParent(first, "missing"))
 			// Building the walk and reading a known id read nothing.
 			expect(yield* walked.backlinks.parent.id).toBe("missing")
-			expect(yield* Effect.flip(walked.backlinks.parent.fetch)).toEqual(new EventNotFoundError({ id: "missing" }))
+			expect(yield* Effect.flip(walked.backlinks.parent.fetch)).toEqual(new EventNotFound({ id: "missing" }))
 			// An id that needs the missing ancestor read fails with the same error, as its type says.
 			const grandparent = walked.backlinks.parent.backlinks.org.id
 			expectTypeOf(grandparent).toEqualTypeOf<
 				Effect.Effect<Effect.Success<typeof grandparent>, AncestorError, EventStoreReader>
 			>()
-			expect(yield* Effect.flip(grandparent)).toEqual(new EventNotFoundError({ id: "missing" }))
+			expect(yield* Effect.flip(grandparent)).toEqual(new EventNotFound({ id: "missing" }))
 		}).pipe(Effect.provide(layer()))
 	)
 })

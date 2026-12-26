@@ -19,8 +19,10 @@ import { EventIdSchema, PayloadNotCanonical } from "./EventHash.js"
 import { decodePosition, Position } from "./Position.js"
 import {
 	BacklinkMissing,
-	ContentAddressMismatch,
-	MissingCausalParent,
+	BacklinkTagInvalid,
+	ContentAddressMismatched,
+	CausalParentMissing,
+	EventNotFound,
 	PathAgreementViolated,
 	StorageBusy,
 	StorageRejected,
@@ -79,28 +81,6 @@ export class ChainMalformed extends /*#__PURE__*/ S.TaggedError<ChainMalformed>(
 }) {}
 
 /**
- * A backlink names an event that exists, but of the wrong tag.
- *
- * Distinct from {@link ParentUnavailable}: that is "no such event here
- * for this author"; this is "the event is here, and it is not the kind of
- * event this backlink key may point at." Unchecked, such an event reaches every
- * projector that follows the backlink and fails it on every run
- * (docs/history/incidents.md). Final, like
- * `ChainMalformed`: the event is malformed, not merely early.
- */
-export class BacklinkTagMismatchError extends /*#__PURE__*/ S.TaggedError<BacklinkTagMismatchError>()(
-	"BacklinkTagMismatchError",
-	{
-		chainId: S.String.check(S.isUUID()),
-		eventId: EventIdSchema,
-		backlinkKey: S.String,
-		targetId: EventIdSchema,
-		actualTag: S.String,
-		expectedTags: S.Array(S.String),
-	}
-) {}
-
-/**
  * The chain depends on another chain of the batch (`dependsOnChainId`) that
  * the hub refused: final, like the chain it depends on.
  */
@@ -142,7 +122,7 @@ export class DeprecatedEventSubmitted extends /*#__PURE__*/ S.TaggedError<Deprec
  * authorization's `Forbidden`: the device's events claim another author.
  * Final.
  */
-export class AuthorMismatch extends /*#__PURE__*/ S.TaggedError<AuthorMismatch>()("AuthorMismatch", {
+export class AuthorMismatched extends /*#__PURE__*/ S.TaggedError<AuthorMismatched>()("AuthorMismatched", {
 	chainId: S.String.check(S.isUUID()),
 	eventId: EventIdSchema,
 	tag: S.String,
@@ -179,17 +159,6 @@ export class ParentUnavailable extends /*#__PURE__*/ S.TaggedError<ParentUnavail
 	backlinkKey: S.String,
 	parentId: EventIdSchema,
 }) {}
-
-/**
- * Error when requested event doesn't exist in remote store.
- */
-export class EventNotFoundInRemoteError extends /*#__PURE__*/ S.TaggedError<EventNotFoundInRemoteError>()(
-	"EventNotFoundInRemoteError",
-	{
-		eventId: EventIdSchema,
-	}
-) {}
-
 
 /**
  * One chain is larger than a batch may be, so no batch can carry it: a chain
@@ -458,19 +427,19 @@ export const ChainErrorSchema = /*#__PURE__*/ S.Union([
 	DependencyPending,
 	DeprecatedEventSubmitted,
 	Unauthenticated,
-	AuthorMismatch,
+	AuthorMismatched,
 	AuthoringClassRefused,
 	ParentUnavailable,
 	PathAgreementViolated,
-	BacklinkTagMismatchError,
+	BacklinkTagInvalid,
 	PayloadNotCanonical,
-	ContentAddressMismatch,
-	MissingCausalParent,
+	ContentAddressMismatched,
+	CausalParentMissing,
 	BacklinkMissing,
 	StorageUnreachable,
 	StorageBusy,
 	StorageRejected,
-	EventNotFoundInRemoteError,
+	EventNotFound,
 ])
 
 export type ChainError = typeof ChainErrorSchema.Type
@@ -625,7 +594,7 @@ export type HubCallError = ProtocolTooOld | ProtocolTooNew | SyncAuthDenied | Hu
  * hold it, the hub's storage failed (without its text), or the call failed
  * as a whole ({@link HubCallError}).
  */
-export type HubFetchError = EventNotFoundInRemoteError | StorageFailure | HubCallError
+export type HubFetchError = EventNotFound | StorageFailure | HubCallError
 
 /**
  * The hub, as a device sees it: the one port through which a device talks to
@@ -975,9 +944,9 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 		 * Stores an event received from a remote, which is untrusted. Fails,
 		 * storing nothing, with `PayloadNotCanonical` when the event breaks the
 		 * canonical-form rules (`docs/spec/event-id.md` §6),
-		 * `ContentAddressMismatch` when its content does not hash to its id,
-		 * `MissingCausalParent` when a parent is not held, and
-		 * `InvalidBacklinkTag` when a parent's tag is not one the registry
+		 * `ContentAddressMismatched` when its content does not hash to its id,
+		 * `CausalParentMissing` when a parent is not held, and
+		 * `BacklinkTagInvalid` when a parent's tag is not one the registry
 		 * declares for that backlink key; these checks run before the "already
 		 * held" shortcut. The event's ancestors are derived from its parents,
 		 * never taken from the sender. An event of a tag the registry does not

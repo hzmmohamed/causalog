@@ -31,7 +31,7 @@
  *   mapped through the id map, equals the answer over the original mapped
  *   through the id map. It holds for queries that do not read what the
  *   transform changed; the first query and parameters where it does not hold
- *   fail {@link RewriteQueryDiffers}.
+ *   fail {@link RewriteAnswerChanged}.
  *
  * Deterministic: planning the same store with the same transform and rewrite
  * key gives the same events and ids. A transform that introduces salts or
@@ -78,7 +78,7 @@ import type { QueryBoundExceeded } from "./Query.js"
 import { run as runQuery } from "./Queries.js"
 import type { Query } from "./Query.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
-import type { StorageFailure } from "./StoreErrors.js"
+import type { ReadFailure, StorageFailure } from "./StoreErrors.js"
 import { SyncInbox } from "./SyncPorts.js"
 import { makeUuid7 } from "./Uuid7.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
@@ -116,7 +116,7 @@ export class RewriteTargetNotEmpty extends Schema.TaggedError<RewriteTargetNotEm
  * not hold (`missing`), one it holds that the plan does not (`unexpected`), or
  * one whose content does not hash to its id (`hash`).
  */
-export class RewriteEventMismatch extends Schema.TaggedError<RewriteEventMismatch>()("RewriteEventMismatch", {
+export class RewriteEventsMismatched extends Schema.TaggedError<RewriteEventsMismatched>()("RewriteEventsMismatched", {
 	id: Schema.String,
 	reason: Schema.Literals(["missing", "unexpected", "hash"]),
 	detail: Schema.String,
@@ -132,7 +132,7 @@ export class RewriteEventMismatch extends Schema.TaggedError<RewriteEventMismatc
  * through the id map. `params` are the original's; each answer is its
  * comparison form ({@link comparable}) as JSON.
  */
-export class RewriteQueryDiffers extends Schema.TaggedError<RewriteQueryDiffers>()("RewriteQueryDiffers", {
+export class RewriteAnswerChanged extends Schema.TaggedError<RewriteAnswerChanged>()("RewriteAnswerChanged", {
 	query: Schema.String,
 	params: Schema.String,
 	original: Schema.String,
@@ -248,7 +248,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 	original: Context.Context<EventStoreReader>,
 	rewrite: Transform<Reg, Tag>,
 	options: PlanOptions = {}
-): Effect.Effect<RewritePlan, StorageFailure | RewriteTransformInvalid> =>
+): Effect.Effect<RewritePlan, ReadFailure | RewriteTransformInvalid> =>
 	Effect.gen(function* () {
 		const store = Context.get(original, EventStoreReader)
 		const registry = store.registry
@@ -563,11 +563,11 @@ export const comparable = (value: unknown, rename: (id: string) => string = (id)
  * Checks the rewritten store against the plan and the original:
  *
  * 1. every event of `rewritten` hashes to its id, and its ids are exactly the
- *    plan's ({@link RewriteEventMismatch} otherwise);
+ *    plan's ({@link RewriteEventsMismatched} otherwise);
  * 2. the query law, for each query and each of its parameters: the answer over
  *    `rewritten` with the parameters renamed through the id map equals the
  *    answer over `original` renamed through it, compared in the form
- *    {@link comparable} gives ({@link RewriteQueryDiffers} names the first that
+ *    {@link comparable} gives ({@link RewriteAnswerChanged} names the first that
  *    differs).
  *
  * A query with a `bound` and no materialisation policy whose fold reads more
@@ -585,12 +585,12 @@ export const verify = (
 	options: VerifyOptions
 ): Effect.Effect<
 	VerifyReport,
-	| StorageFailure
+	| ReadFailure
 	| PositionFromAnotherInstance
 	| QueryBoundExceeded
 	| InputInvalid
-	| RewriteEventMismatch
-	| RewriteQueryDiffers
+	| RewriteEventsMismatched
+	| RewriteAnswerChanged
 > =>
 	Effect.gen(function* () {
 		const nodes = yield* readAll(Context.get(rewritten, EventStoreReader))
@@ -605,16 +605,16 @@ export const verify = (
 				backlinks: node.parents,
 			})
 			if (computed !== id) {
-				return yield* new RewriteEventMismatch({ id, reason: "hash", detail: `its content hashes to ${computed}` })
+				return yield* new RewriteEventsMismatched({ id, reason: "hash", detail: `its content hashes to ${computed}` })
 			}
 			if (!expected.has(id)) {
-				return yield* new RewriteEventMismatch({ id, reason: "unexpected", detail: "the plan does not hold it" })
+				return yield* new RewriteEventsMismatched({ id, reason: "unexpected", detail: "the plan does not hold it" })
 			}
 			seen.add(id)
 		}
 		for (const id of expected) {
 			if (!seen.has(id)) {
-				return yield* new RewriteEventMismatch({ id, reason: "missing", detail: "the rewritten store does not hold it" })
+				return yield* new RewriteEventsMismatched({ id, reason: "missing", detail: "the rewritten store does not hold it" })
 			}
 		}
 		const rename = (id: string) => rewrite.aliases.get(id) ?? id
@@ -626,7 +626,7 @@ export const verify = (
 				const expectedAnswer = JSON.stringify(comparable(before.value, rename))
 				const actualAnswer = JSON.stringify(comparable(after.value))
 				if (expectedAnswer !== actualAnswer) {
-					return yield* new RewriteQueryDiffers({
+					return yield* new RewriteAnswerChanged({
 						query: query.name,
 						params: JSON.stringify(comparable(p)),
 						original: expectedAnswer,

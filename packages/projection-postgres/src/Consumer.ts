@@ -18,7 +18,7 @@ import * as Arr from "effect/Array"
 import type { Scope } from "effect"
 import { CONSUMER_MODES, EventFeed, isUndecodable, metrics, takeFromWindow } from "./Feed.js"
 import type { ConsumerMode, ConsumerSettings, FeedItem, FeedTake } from "./Feed.js"
-import type { StorageFailure } from "causalog"
+import type { ReadFailure } from "causalog"
 import { BatchPermits, Freshness } from "@causalog/projection"
 import { sequenceOf } from "causalog/internal"
 
@@ -70,7 +70,7 @@ export interface FeedConsumer {
 		cursor: number,
 		upTo: number,
 		limit: number
-	) => Effect.Effect<FeedTake, StorageFailure>
+	) => Effect.Effect<FeedTake, ReadFailure>
 	/** The lane is at the position (the console's `idle`; ends the tenure's catch-up for the SLI). */
 	readonly idle: (cursor: number) => Effect.Effect<void>
 	/** The batch's permit priority: the projector's, one lower when bulk tags are most of it. */

@@ -277,7 +277,7 @@ What runs when `AssignPackage` is called, in order:
    `OptimisticLockError` if a `PackageAssigned` that traces to this package was stored after the captured
    position. A command defined with `retryOnConflict: n` re-runs from step 1 instead; the generated API reports a
    conflict that outlived the retries as `ConflictRetryExhausted`, HTTP 409 ([error catalogue](/reference/errors)).
-5. The append also refuses a backlink to an event the store does not hold (`MissingCausalParent`, contract rule 1).
+5. The append also refuses a backlink to an event the store does not hold (`CausalParentMissing`, contract rule 1).
 
 At the store, step 4 is the same mechanism as DCB's append condition, and Westphal's "ensure context stability":
 a query, a position, and "nothing new matches". The difference is where the query's reach comes from. DCB selects

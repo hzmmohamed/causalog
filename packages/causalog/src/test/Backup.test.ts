@@ -448,7 +448,7 @@ describe("Export and Import", () => {
 					const target = yield* memoryStore
 					const error = refusal(yield* importExit(bookless, target))
 					expect(error.segment).toBe("2-502.ndjson")
-					expect((error.cause as { readonly _tag?: unknown })._tag).toBe("MissingCausalParent")
+					expect((error.cause as { readonly _tag?: unknown })._tag).toBe("CausalParentMissing")
 					expect(error.reason).toContain("the batches before it are stored")
 					expect(yield* Effect.provide(ids, target)).toHaveLength(500)
 

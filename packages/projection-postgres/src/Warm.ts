@@ -684,7 +684,7 @@ export const handlers = (plans: ReadonlyArray<WarmPlan>): Readonly<Record<string
 					const fetch: Fetch = (id) =>
 						ctx.lookup.event(id).pipe(
 							Effect.map((e): AnyEvent | undefined => e),
-							Effect.catchTag("EventNotFoundError", () => Effect.succeed(undefined))
+							Effect.catchTag("EventNotFound", () => Effect.succeed(undefined))
 						)
 					return Effect.map(
 						Effect.forEach(plans, (plan) => (plan.tags.includes(event.tag) ? intentsOf(plan, event, fetch) : Effect.succeed([]))),

@@ -2,7 +2,7 @@
 import { PgClient } from "@effect/sql-pg"
 import { Cache, Context, Duration, Effect, Exit, Result, Metric, Option, RequestResolver } from "effect"
 import * as Schema from "effect/Schema"
-import { EventNotFoundError } from "causalog"
+import { EventNotFound } from "causalog"
 import type { StoredEvent } from "causalog"
 import type { Position, SealedEventRegistry } from "causalog/store"
 import * as SqlClient from "effect/sql/SqlClient"
@@ -29,7 +29,7 @@ const EVENT_CACHE_TIME_TO_LIVE = Duration.minutes(5)
  * requests' transaction, so a lookup inside a transaction runs on that
  * transaction's connection and never shares a batch with a caller outside it
  * or in another transaction. Rows are decoded per entry: an id not stored fails
- * as `EventNotFoundError`, a row that does not decode dies for that entry only.
+ * as `EventNotFound`, a row that does not decode dies for that entry only.
  */
 const makeCachedLookup = <Reg extends SealedEventRegistry>(
 	registry: Reg,
@@ -55,13 +55,13 @@ const makeCachedLookup = <Reg extends SealedEventRegistry>(
 		/** A miss: counted, then read with the misses requested alongside it (in the caller's transaction, if any). */
 		const lookup = (
 			id: string
-		): Effect.Effect<StoredEvent<SealedEventRegistry, string>, SqlError.SqlError | EventNotFoundError> =>
+		): Effect.Effect<StoredEvent<SealedEventRegistry, string>, SqlError.SqlError | EventNotFound> =>
 			Metric.update(cacheMissesTotal, 1).pipe(
 				Effect.andThen(SqlResolver.request(id, resolver)),
 				Effect.catchTags({
 					NoSuchElementError: () =>
 						Effect.logWarning("Event not found in database", { id }).pipe(
-							Effect.andThen(Effect.fail(new EventNotFoundError({ id })))
+							Effect.andThen(Effect.fail(new EventNotFound({ id })))
 						),
 					// `Schema.String` ids and `Schema.Unknown` rows: cannot fail.
 					SchemaError: (e) => Effect.die(e),
@@ -105,7 +105,7 @@ const makeCachedLookup = <Reg extends SealedEventRegistry>(
 			id: string
 		): Effect.Effect<
 			readonly [StoredEvent<SealedEventRegistry, string>, hit: boolean],
-			SqlError.SqlError | EventNotFoundError
+			SqlError.SqlError | EventNotFound
 		> =>
 			Effect.flatMap(
 				Cache.getOption(cache, id),
