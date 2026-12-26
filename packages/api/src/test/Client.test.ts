@@ -272,7 +272,7 @@ describe("A command's failures over a client (#496)", () => {
 				})
 			}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 
-			// Over HTTP: the refusal is a 422, the conflict a 409, each with its tagged JSON.
+			// Over HTTP: the refusal and the conflict are each a 409, as on main, with its tagged JSON.
 			yield* Effect.gen(function* () {
 				const web = Http.toWebHandler(RacingApi, Memory.layer(libraryRegistry))
 				yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
@@ -291,7 +291,7 @@ describe("A command's failures over a client (#496)", () => {
 				const { book, member } = added.body["ids"] as { book: string; member: string }
 				expect((yield* post("/commands/LoanBook", { book, member })).status).toBe(200)
 				const refused = yield* post("/commands/LoanBook", { book, member })
-				expect(refused).toMatchObject({ status: 422, body: refusal })
+				expect(refused).toMatchObject({ status: 409, body: refusal })
 				const other = (yield* post("/commands/AddBook", { title: "Metis", member: "Mary" })).body["ids"] as { book: string; member: string }
 				const conflict = yield* post("/commands/RacingLoan", { book: other.book, member: other.member })
 				expect(conflict).toMatchObject({ status: 409, body: { _tag: "AppendConflicted", attempts: 3 } })

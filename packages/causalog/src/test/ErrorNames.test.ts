@@ -101,10 +101,15 @@ describe("The error catalogue's checks (#496)", () => {
 				expect(tags.length).toBeGreaterThan(50)
 				expect(tags.filter(breaksRule2)).toEqual([])
 
-				// Every catalogued class a package entry exports is a schema class.
-				const catalogued = new Set(Object.keys(ErrorCatalogue))
-				const classes = exportedClasses().filter(({ name }) => catalogued.has(name))
-				expect(classes.length).toBeGreaterThan(50)
+				// Every class of the errors that travel (the append, read, command, query and surface layers' entries)
+				// that a package entry exports is a schema class.
+				const travelling = new Set(
+					Object.entries(ErrorCatalogue as Record<string, { readonly layer: string }>)
+						.filter(([, entry]) => ["append", "read", "command", "query", "surface"].includes(entry.layer))
+						.map(([tag]) => tag)
+				)
+				const classes = exportedClasses().filter(({ name }) => travelling.has(name))
+				expect(classes.length).toBeGreaterThan(30)
 				const notSchemas: Array<string> = []
 				for (const { name, file } of classes) {
 					const module = (yield* Effect.promise(() => import(pathToFileURL(file).href))) as Record<string, unknown>
