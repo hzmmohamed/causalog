@@ -133,6 +133,12 @@ describe("A command's refusals (#496)", () => {
 				// @ts-expect-error #496: not built yet
 				const Reserved = Requirements.make("Reserved", { over: OpenLoans, holds: (open) => open.length === 0, detail: () => new Requirement.Refused({ name: "BookReserved" }), otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."), or: [refuse("BookReserved", "This book is reserved.")] })
 
+				// `make`'s options (its `condition` parameter) name no `fails` and no `alsoRefusesWith`: `detail` and `or` replace them.
+				type OldOptions = Extract<keyof Parameters<typeof Requirements.make>[1], "fails" | "alsoRefusesWith">
+				// @ts-expect-error #496: not built yet
+				const noOldOptions: [OldOptions] extends [never] ? true : false = true
+				expect(noOldOptions).toBe(true)
+
 				const LoanExplained = Command.make("LoanExplained", {
 					description: "Loans a book under Explained.",
 					offline: false,

@@ -149,7 +149,10 @@ describe("The error catalogue's checks (#496)", () => {
 				return yield* Effect.flip(Commands.run(LoanBook, ids))
 			}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 			expect(refused._tag).toBe("BookAlreadyLoaned")
-			const link = "link" in refused ? String(refused.link) : ""
+			// On the instance or as a static of the class `refuse` built: either carries it.
+			const link = String(
+				(refused as { readonly link?: unknown }).link ?? (refused.constructor as { readonly link?: unknown }).link ?? ""
+			)
 			expect(link).toMatch(/\/reference\/errors#[a-z0-9-]+$/)
 			expect(link.endsWith("#bookalreadyloaned")).toBe(false)
 			expect([...links.values()]).toContain(link)
