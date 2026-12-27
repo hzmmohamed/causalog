@@ -601,4 +601,4 @@ requires: ({ nameEn, networkModelId, terminalId }) => [
 - Event definitions: `events.ts`
 - Command definitions: `commands.ts`
 - Registry: `Registry.define` in `packages/causalog/src/RegistryDefine.ts`
-- A model's commands and their types (`InputOf`, `ErrorsOf`, …): `packages/causalog/src/CommandRegistry.ts`
+- A command's types (`Commands.InputOf`, `SuccessOf`, `FailureOf`): `packages/causalog/src/Commands.ts`; a model's commands by name: `packages/causalog/src/CommandRegistry.ts`
