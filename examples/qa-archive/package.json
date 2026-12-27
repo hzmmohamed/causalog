@@ -1,0 +1,36 @@
+{
+	"name": "causalog-example-qa-archive",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"description": "A Q&A archive replayed as events from a Stack Exchange dump, stage by stage: benchmarks on real history, and a read-only site on Cloudflare.",
+	"license": "MIT",
+	"scripts": {
+		"dev": "alchemy dev",
+		"lint": "oxlint .",
+		"test": "vitest run",
+		"typecheck": "tsgo --noEmit --checkers 2"
+	},
+	"dependencies": {
+		"@effect/sql-pg": "4.2.1",
+		"@effect/sql-sqlite-node": "4.2.1",
+		"effect": "4.2.1",
+		"causalog": "workspace:*",
+		"@causalog/alchemy": "workspace:*",
+		"@causalog/api": "workspace:*",
+		"@causalog/postgres": "workspace:*",
+		"@causalog/sqlite": "workspace:*",
+		"pg": "^8.16.3"
+	},
+	"devDependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
+		"@causalog/testing": "workspace:*",
+		"@cloudflare/workers-types": "^5.20261209.1",
+		"@effect/platform-node": "4.2.1",
+		"@types/node": "^24.0.0",
+		"alchemy": "2.0.0-beta.88",
+		"typescript": "^5.9.3",
+		"vite": "8.4.1",
+		"vitest": "^5.0.5"
+	}
+}
