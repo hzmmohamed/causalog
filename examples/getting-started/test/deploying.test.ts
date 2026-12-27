@@ -9,6 +9,12 @@ import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
+import { Effect } from "effect"
+import { McpClient, McpProtocol } from "effect/ai"
+import { FetchHttpClient } from "effect/http"
+import { Api } from "@causalog/api"
+
+import { LibraryApi, memoryHandler } from "../src/api.ts"
 
 const here = join(import.meta.dirname, "..")
 const root = join(here, "..", "..")
@@ -140,6 +146,45 @@ describe("deploying", () => {
 			const loans = await post("/queries/LoansOfMember", { member })
 			expect(loans.body.value).toEqual([{ loan: loan.body.ids.loan, book }])
 		}, 60_000)
+	})
+})
+
+describe("#498: one fetch for every surface", () => {
+	// The page's one fetch (`deploying.md`, a host that takes a web `fetch`): the Api's HTTP, RPC and MCP surfaces.
+	it.fails("#498: the guide's one fetch serves RPC and MCP beside HTTP", async () => {
+		const handler = memoryHandler()
+		let disposed = false
+		try {
+			const fetch = ((input: string | URL | Request, init?: RequestInit) =>
+				handler.fetch(new Request(input, init))) as typeof globalThis.fetch
+			const baseUrl = "http://localhost"
+			expect((await fetch(`${baseUrl}/openapi.json`)).status).toBe(200)
+			const added = await fetch(`${baseUrl}/commands/BookAdded`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ title: "Metis", isbn: "978-0" }),
+			})
+			expect(added.status).toBe(200)
+			const book = ((await added.json()) as { ids: { bookAdded: string } }).ids.bookAdded
+
+			const { loans, tools } = await Effect.runPromise(
+				Effect.gen(function* () {
+					const client = yield* Api.clientHttp(LibraryApi, { baseUrl, fetch })
+					const loans = (yield* client.LoansOfBook({ book: book as never })).value
+					const transport = yield* McpClient.http({ url: `${baseUrl}/mcp`, protocol: McpProtocol.v2025_11_25 })
+					const mcp = yield* McpClient.make({ name: "test", version: "0.0.0" }).pipe(
+						Effect.provideService(McpClient.Transport, transport)
+					)
+					return { loans, tools: (yield* mcp.listTools()).map((tool) => tool.name) }
+				}).pipe(Effect.scoped, Effect.provide(FetchHttpClient.layer), Effect.provideService(FetchHttpClient.Fetch, fetch))
+			)
+			expect(loans).toEqual([])
+			expect(tools).toEqual(expect.arrayContaining(["LoanBook", "LoansOfMember"]))
+			disposed = true
+			await expect(handler.dispose()).resolves.toBeUndefined()
+		} finally {
+			if (!disposed) await handler.dispose()
+		}
 	})
 })
 
