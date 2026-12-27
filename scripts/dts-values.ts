@@ -63,12 +63,26 @@ export const markTypeOnlyNamespaces = (text: string, names: ReadonlyArray<string
 }
 
 /**
+ * A shared chunk's declarations, not an entry's: the bundler names a chunk `<name>-<hash>.d.ts`, the hash eight
+ * characters of base64url with at least one capital, digit or `_` (`Rule-BRcl4lC_.d.ts`, `FilterMatch-C8fF6-I_.d.cts`).
+ */
+const isChunk = (file: string): boolean => {
+	const hash = /-([\w-]{8})\.d\.c?ts$/.exec(file)?.[1]
+	return hash !== undefined && /[A-Z0-9_]/.test(hash)
+}
+
+/**
  * The source of the entry a declaration file under `dist` was built from: `dist/index.d.ts` from `src/index.ts`,
- * `dist/internal/index.d.cts` from `src/internal/index.ts`; undefined for a shared chunk.
+ * `dist/internal/index.d.cts` from `src/internal/index.ts`; undefined for a shared chunk. Throws, naming the
+ * entry, when an entry's source is not at that path: its type-only namespaces would otherwise go unmarked.
  */
 const entrySourceOf = (dist: string, file: string): string | undefined => {
-	const source = join(dirname(dist), "src", relative(dist, file).replace(/\.d\.c?ts$/, ".ts"))
-	return existsSync(source) ? source : undefined
+	if (isChunk(file)) return undefined
+	const entry = relative(dist, file).replace(/\.d\.c?ts$/, "")
+	const source = join(dirname(dist), "src", `${entry}.ts`)
+	if (!existsSync(source))
+		throw new Error(`dts-values: the entry ${entry} (${relative(dirname(dist), file)}) has no source at ${relative(dirname(dist), source)}`)
+	return source
 }
 
 const declarationFiles = (dir: string): Array<string> =>

@@ -24,7 +24,7 @@ Migration:
 - `import { Rule } from "causalog"` then `Rule.always(…)`: add `Rule` to the kit line, `const { …, Rule } = Model.kit(registry)`.
 - `Filter.tag(registry, tags, options)` and `Filter.or(…)` from the root: `Model.kit(registry).Filter.tag(tags, options)` and `.Filter.or(…)`.
 - `Requirement.make(registry, name, …)` from the root: the kit's `Requirement.make(name, …)`; `Requirement.refuse`, `Refused`, `isRefusal`, `OtherRefusal` and `AnyRefusal`: the kit's `Requirement`.
-- `InputOf<typeof Model.commands, "Name">`: `Commands.InputOf<typeof Model.commands.Name>`; `ErrorsOf<…, "Name">`: `Commands.RefusalsOf<typeof Model.commands.Name>`; `ReplyOf<…, "Name">`: `Commands.SuccessOf<…>["reply"]`; `CommandName<typeof Model.commands>`: `keyof typeof Model.commands & string`.
+- `InputOf<typeof Model.commands, "Name">`: `Commands.InputOf<typeof Model.commands.Name>`; `ErrorsOf<…, "Name">`: `Commands.RefusalsOf<typeof Model.commands.Name>`; `ReplyOf<…, "Name">`: `Commands.SuccessOf<…>["reply"]`; `CommandName<typeof Model.commands>`: `keyof typeof Model.commands & string`. `DefinitionOf<typeof Model.commands, "Name">`: `typeof Model.commands.Name`; `InputEncodedOf<…, "Name">`: `Schema.Codec.Encoded<(typeof Model.commands.Name)["inputSchema"]>`, the input a client sends.
 - `Queries.FoldCache.memory(`: `Queries.FoldCache.layerMemory(`.
 - `Reducers.ReducerValueNotInteger` and `Reducers.ReducerKeyUnresolved`, and a match on their `_tag`: `Reducers.ValueNotInteger` and `Reducers.KeyUnresolved`.
 - `withAncestors(…).backlinks.x` and a node's `.backlinks.y`: `.follow.x` and `.follow.y`; `ClosureBacklinks`: `ClosureFollow`.
