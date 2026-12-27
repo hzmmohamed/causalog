@@ -7,7 +7,7 @@
  */
 import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer } from "effect"
+import { Context, Effect, Layer } from "effect"
 
 import { ErrorCatalogue } from "../../../causalog/src/ErrorCatalogue.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -179,5 +179,30 @@ describe("#494: the sync errors' names", () => {
 		for (const tag of members) {
 			expect(isRetryable({ _tag: tag } as never), tag).toBe(retryable.includes(tag))
 		}
+	})
+})
+
+describe("#501: the sync services' keys", () => {
+	it.fails("#501: every service the sync entries export is keyed under causalog/", async () => {
+		const entries = [await import("../index.js"), await import("../device.js"), await import("../hub.js")]
+		// Each export, and each member of a namespace among them, once.
+		const seen = new Set<unknown>()
+		const keys: Array<string> = []
+		const visit = (value: unknown, depth: number) => {
+			if (value === null || (typeof value !== "object" && typeof value !== "function") || seen.has(value)) return
+			seen.add(value)
+			if (Context.isKey(value)) {
+				keys.push(value.key)
+				return
+			}
+			if (depth === 0 && Object.prototype.toString.call(value) === "[object Module]") {
+				for (const member of Object.values(value)) visit(member, depth + 1)
+			}
+		}
+		for (const entry of entries) for (const value of Object.values(entry)) visit(value, 0)
+
+		expect(keys.length).toBeGreaterThanOrEqual(15)
+		expect(keys.filter((key) => key.startsWith("@"))).toEqual([])
+		expect(keys.filter((key) => !key.startsWith("causalog/"))).toEqual([])
 	})
 })
