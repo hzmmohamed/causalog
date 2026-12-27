@@ -19,5 +19,9 @@
 		"./store/authoring": 79,
 		"./sync-ports": 80
 	},
-	"json-logic-effect": 21
+	"json-logic-effect": {
+		"total": 22,
+		".": 13,
+		"./JsonLogic": 9
+	}
 }

@@ -17,11 +17,11 @@ export interface JsonLogicOperation {
 /**
  * Any value a JSON Logic rule or its arguments can hold at runtime: a JSON
  * primitive, an array of such values, or a nested operator object. This is
- * the type `evaluateJsonLogic` and `jsonLogicToPostgresWhere` work over —
+ * the type `JsonLogic.evaluate` and `JsonLogic.toPostgres` work over —
  * unlike `TypedRulesLogic` below, it carries no per-operator argument shape
  * or `TData`-path constraint, because both of those walk an already-parsed
  * rule structurally (`typeof`, `Array.isArray`, `Object.keys`) rather than
- * validating it against a known operator set. `validateJsonLogic` is what
+ * validating it against a known operator set. `JsonLogic.validate` is what
  * checks an untyped value against the operator set.
  */
 export type JsonLogicValue =
@@ -87,8 +87,8 @@ type Comparison<Op extends string, TData> = { readonly [K in Op]: ComparisonArgs
 
 /**
  * A typed JSON Logic rule over a payload of type `TData`. It admits exactly
- * the operators `jsonLogicToPostgresWhere` and `jsonLogicToSqliteWhere`
- * compile ({@link SUPPORTED_OPERATORS}), in the shapes they accept:
+ * the operators `JsonLogic.toPostgres` and `JsonLogic.toSqlite`
+ * compile (`JsonLogic.operators`), in the shapes they accept:
  *
  * - `true` / `false`;
  * - `and` / `or` over a list of rules, `!` of one rule;
@@ -99,7 +99,7 @@ type Comparison<Op extends string, TData> = { readonly [K in Op]: ComparisonArgs
  *   or `[literal, field]` (the array field contains the literal).
  *
  * Any other operator is a type error here, and a `JsonLogicOperatorUnsupported` from
- * `validateJsonLogic` for untyped input.
+ * `JsonLogic.validate` for untyped input.
  */
 export type TypedRulesLogic<TData> =
 	| boolean

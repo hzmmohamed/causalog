@@ -8,7 +8,7 @@
  * with another leaf's.
  */
 import { DateTime } from "effect"
-import { introspectSchema, jsonLogicToPostgresWhere } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
 
 import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"
 import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
@@ -99,7 +99,7 @@ export const makePostgresFilterCompiler = (
 		// A tag this registry does not declare (a row a newer build wrote, kept
 		// encoded: `evolution.md` §2 rule 2) has no payload fields to type.
 		const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[tag]
-		const typeMap: FieldTypeMap = definition === undefined ? new Map() : introspectSchema(definition.payload)
+		const typeMap: FieldTypeMap = definition === undefined ? new Map() : JsonLogic.introspect(definition.payload)
 		typeMaps.set(tag, typeMap)
 		return typeMap
 	}
@@ -132,7 +132,9 @@ export const makePostgresFilterCompiler = (
 			// The fragment carries its own bound parameters; field keys are
 			// literal SQL (`literalKeys`) so an expression index on a payload
 			// field matches.
-			jsonLogicToPostgresWhere(leaf.payloadPredicate as never, typeMapOf(tag), "payload", {
+			JsonLogic.toPostgres(leaf.payloadPredicate as never, {
+				fields: typeMapOf(tag),
+				column: "payload",
 				literalKeys: true,
 			}),
 		]

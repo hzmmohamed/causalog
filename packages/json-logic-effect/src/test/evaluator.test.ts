@@ -4,8 +4,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 
-import { evaluateJsonLogic } from "../evaluator.js"
-import { JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "../errors.js" // Assuming the function is here
+import { JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "../errors.js"
+import { JsonLogic } from "../index.js"
 
 import type { JsonLogicRule } from "../evaluator.js"
 
@@ -30,13 +30,13 @@ const testData = {
 // =================================================================
 // 1. DATA ACCESS ('var' operator)
 // =================================================================
-describe("evaluateJsonLogic (Effect-TS)", () => {
+describe("JsonLogic.evaluate (Effect-TS)", () => {
 	describe("Data Access (var)", () => {
 		// Note the use of it.effect and Effect.gen
 		it.effect("should resolve a top-level string field", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: "age" }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(35)
 			})
 		)
@@ -44,7 +44,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should resolve a nested field", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: "details.price" }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(99.99)
 			})
 		)
@@ -52,7 +52,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should resolve a deeply nested field", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: "details.nested.score" }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(8.5)
 			})
 		)
@@ -61,7 +61,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should return null for a non-existent path", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: "nonexistent.field" }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBeNull()
 			})
 		)
@@ -69,7 +69,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should return null for an explicitly null field", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: "null_field" }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBeNull()
 			})
 		)
@@ -77,7 +77,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should return null for an explicitly undefined field (missing equals null)", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: "undefined_field" }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBeNull()
 			})
 		)
@@ -90,7 +90,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should evaluate strict equality (===) to true", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { "===": [{ var: "id" }, 101] }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -98,7 +98,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should evaluate strict inequality (!==) to true", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { "!==": [{ var: "id" }, "101"] } // Different type
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -106,7 +106,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should evaluate equality (==) on primitives to false", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { "==": [{ var: "age" }, 30] }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(false)
 			})
 		)
@@ -114,7 +114,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should evaluate greater than (>) correctly", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { ">": [{ var: "age" }, 30] }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -122,7 +122,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should evaluate less than or equal to (<=) correctly", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { "<=": [{ var: "age" }, 35] }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -130,7 +130,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should handle boolean comparison", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { "==": [{ var: "isAdmin" }, false] }
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -145,7 +145,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 				const rule: JsonLogicRule = {
 					and: [{ "==": [{ var: "isActive" }, true] }, { ">": [{ var: "age" }, 30] }],
 				}
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -158,7 +158,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 						{ "<": [{ var: "age" }, 30] }, // False
 					],
 				}
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(false)
 			})
 		)
@@ -171,7 +171,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 						{ ">": [{ var: "age" }, 30] }, // True
 					],
 				}
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -179,7 +179,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect('should evaluate "!" (negation) correctly', () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { "!": { ">": [{ var: "age" }, 40] } } // NOT (false)
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				expect(result).toBe(true)
 			})
 		)
@@ -197,7 +197,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 						},
 					],
 				}
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				// NOT(false) AND (true OR false) => true AND true => true
 				expect(result).toBe(true)
 			})
@@ -213,7 +213,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should fail with JsonLogicError for unsupported operator", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { unsupported_op: [1, 2] }
-				const result = yield* Effect.flip(evaluateJsonLogic(rule, testData))
+				const result = yield* Effect.flip(JsonLogic.evaluate(rule, testData))
 
 				expect(result).toBeInstanceOf(JsonLogicOperatorUnsupported)
 				expect(result.message).toContain("Unsupported JSON Logic operator")
@@ -223,7 +223,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 		it.effect("should fail with JsonLogicError for invalid var path argument", () =>
 			Effect.gen(function* () {
 				const rule: JsonLogicRule = { var: [123] } // Path must be a string
-				const result = yield* Effect.flip(evaluateJsonLogic(rule, testData))
+				const result = yield* Effect.flip(JsonLogic.evaluate(rule, testData))
 
 				expect(result).toBeInstanceOf(JsonLogicRuleMalformed)
 				expect(result.message).toContain("Var path must be a string")
@@ -251,7 +251,7 @@ describe("evaluateJsonLogic (Effect-TS)", () => {
 				const rule: JsonLogicRule = {
 					"==": [{ var: "nonExistent.field" }, 10],
 				}
-				const result = yield* evaluateJsonLogic(rule, testData)
+				const result = yield* JsonLogic.evaluate(rule, testData)
 				console.log("TEST", result)
 				// The comparison becomes: (undefined == 10) which evaluates to false.
 				expect(result).toBe(false)

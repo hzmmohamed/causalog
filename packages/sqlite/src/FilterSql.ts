@@ -15,7 +15,8 @@
  * the public surface.
  */
 import { DateTime } from "effect"
-import { compileFragment, introspectSchema, jsonLogicToSqliteWhere } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
+import type { FieldTypeMap } from "json-logic-effect"
 
 import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"
 import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
@@ -100,11 +101,11 @@ export const rolePathJsonPaths = (
  * introspected once per tag, not once per filter per query.
  */
 export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
-	const fieldTypes = new Map<string, ReturnType<typeof introspectSchema>>()
+	const fieldTypes = new Map<string, FieldTypeMap>()
 	const fieldTypesOf = (tag: string) => {
 		let types = fieldTypes.get(tag)
 		if (types === undefined) {
-			types = introspectSchema(registry.events[tag]!.payload)
+			types = JsonLogic.introspect(registry.events[tag]!.payload)
 			fieldTypes.set(tag, types)
 		}
 		return types
@@ -113,8 +114,8 @@ export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
 	const payloadCondition = (leaf: LineageEventFilter<SealedEventRegistry, string>): SqlWithParams =>
 		leaf.payloadPredicate === true
 			? TRUE
-			: compileFragment(
-					jsonLogicToSqliteWhere(leaf.payloadPredicate, fieldTypesOf(leaf.eventTag), "payload"),
+			: JsonLogic.compileFragment(
+					JsonLogic.toSqlite(leaf.payloadPredicate, { fields: fieldTypesOf(leaf.eventTag), column: "payload" }),
 					"sqlite"
 				)
 

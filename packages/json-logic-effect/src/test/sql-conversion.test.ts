@@ -6,12 +6,7 @@ import { Schema as S } from "effect"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
 import { JsonLogicFieldUndeclared, JsonLogicOperatorUnsupported, JsonLogicRuleMalformed } from "../errors.js"
-import {
-	compileFragment,
-	introspectSchema,
-	jsonLogicToPostgresWhere,
-	jsonLogicToSqliteWhere,
-} from "../jsonlogic-to-sql.js"
+import { JsonLogic } from "../index.js"
 
 import type { FieldTypeMap, SqlFragment } from "../jsonlogic-to-sql.js"
 import type { JsonLogicValue, TypedRulesLogic } from "../jsonlogic-types.js"
@@ -49,17 +44,17 @@ function toPg(fragment: SqlFragment): {
 	readonly sql: string
 	readonly params: ReadonlyArray<string | number | boolean | null>
 } {
-	return compileFragment(fragment, "pg")
+	return JsonLogic.compileFragment(fragment, "pg")
 }
 
 function toSqlite(fragment: SqlFragment): {
 	readonly sql: string
 	readonly params: ReadonlyArray<string | number | boolean | null>
 } {
-	return compileFragment(fragment, "sqlite")
+	return JsonLogic.compileFragment(fragment, "sqlite")
 }
 
-// The Postgres store's option: JSON keys inlined as literal SQL (see `PostgresWhereOptions`).
+// The Postgres store's option: JSON keys inlined as literal SQL (see `ToPostgresOptions`).
 const LITERAL_KEYS = { literalKeys: true } as const
 
 // --- TEST SUITE ---
@@ -70,7 +65,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 
 	// 1. Test Schema Introspection
 	test("should correctly introspect and map all field types", () => {
-		typeMap = introspectSchema(TestSchema)
+		typeMap = JsonLogic.introspect(TestSchema)
 
 		expect(typeMap.get("id")).toBe("number")
 		expect(typeMap.get("name")).toBe("string")
@@ -84,7 +79,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 	})
 
 	test("introspects an unannotated S.Array as an array (so 'in' compiles in SQL as it evaluates in memory)", () => {
-		const map = introspectSchema(
+		const map = JsonLogic.introspect(
 			S.Struct({ xs: S.Array(S.String), mixed: S.optionalKey(S.Array(S.Union([S.String, S.Number]))) })
 		)
 		expect(map.get("xs")).toBe("array")
@@ -95,14 +90,14 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 	describe("SQL Generation: Basic Comparisons", () => {
 		beforeAll(() => {
 			// Ensure typeMap is set for comparison tests
-			typeMap = introspectSchema(TestSchema)
+			typeMap = JsonLogic.introspect(TestSchema)
 		})
 
 		test("should generate correct SQL for numeric comparison (==) with casting", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				"==": [{ var: "details.price" }, 12.99],
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`(${COLUMN_NAME}->'details'->>'price')::NUMERIC = $1`)
 			expect(params).toEqual([12.99])
 		})
@@ -111,7 +106,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				"!=": [{ var: "name" }, "Laptop"],
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`${COLUMN_NAME}->>'name' != $1`)
 			expect(params).toEqual(["Laptop"])
 		})
@@ -120,7 +115,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				"===": [{ var: "is_active" }, true],
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`(${COLUMN_NAME}->>'is_active')::TEXT = $1`)
 			expect(params).toEqual(["true"])
 		})
@@ -130,7 +125,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				">=": [{ var: "created_at" }, dateStr],
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`${COLUMN_NAME}->>'created_at' COLLATE "C" >= $1`)
 			expect(params).toEqual([dateStr])
 		})
@@ -139,7 +134,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				"<": [{ var: "details.specs.weight_kg" }, 100],
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`(${COLUMN_NAME}->'details'->'specs'->>'weight_kg')::NUMERIC < $1`)
 			expect(params).toEqual([100])
 		})
@@ -148,7 +143,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 	describe("Postgres JSON keys: bound by default, literal under `literalKeys`", () => {
 		test("by default every key is a bound parameter", () => {
 			const logic: TypedRulesLogic<TestData> = { "<": [{ var: "details.price" }, 50] }
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME }))
 			expect(sql).toBe(`(${COLUMN_NAME}->$1->>$2)::NUMERIC < $3`)
 			expect(params).toEqual(["details", "price", 50])
 		})
@@ -156,7 +151,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 		test("`literalKeys` inlines the keys, so an expression index can match", () => {
 			const logic: TypedRulesLogic<TestData> = { "<": [{ var: "details.price" }, 50] }
 			const { sql, params } = toPg(
-				jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, { literalKeys: true })
+				JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, literalKeys: true })
 			)
 			expect(sql).toBe(`(${COLUMN_NAME}->'details'->>'price')::NUMERIC < $1`)
 			expect(params).toEqual([50])
@@ -164,7 +159,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 
 		test("'in' containment binds the array field's key by default", () => {
 			const logic: TypedRulesLogic<TestData> = { in: ["Sale", { var: "tags" }] }
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME }))
 			expect(sql).toBe(`(${COLUMN_NAME}->$1) @> $2::jsonb`)
 			expect(params).toEqual(["tags", JSON.stringify(["Sale"])])
 		})
@@ -177,7 +172,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 				in: ["Sale", { var: "tags" }],
 			}
 			// Note: 'tags' is an array, so the path uses -> and the @> operator
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`(${COLUMN_NAME}->'tags') @> $1::jsonb`)
 			expect(params).toEqual([JSON.stringify(["Sale"])])
 		})
@@ -191,7 +186,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 					},
 				],
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(
 				`((${COLUMN_NAME}->>'id')::NUMERIC > $1 AND (${COLUMN_NAME}->>'status' = $2 OR (${COLUMN_NAME}->>'is_active')::TEXT = $3))`
 			)
@@ -202,7 +197,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				"!": { "<": [{ var: "details.price" }, 50] },
 			}
-			const { sql, params } = toPg(jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME, LITERAL_KEYS))
+			const { sql, params } = toPg(JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME, ...LITERAL_KEYS }))
 			expect(sql).toBe(`NOT COALESCE(((${COLUMN_NAME}->'details'->>'price')::NUMERIC < $1), FALSE)`)
 			expect(params).toEqual([50])
 		})
@@ -213,7 +208,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 		test("should throw error if field type is missing for comparison", () => {
 			// Untyped: as a typed rule, the path is already a type error.
 			const logic = { "==": [{ var: "nonexistent.field" }, 1] } as JsonLogicValue
-			expect(() => jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME)).toThrow(
+			expect(() => JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(
 				/Type information not found for path: nonexistent.field/
 			)
 		})
@@ -222,7 +217,7 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 			const logic: TypedRulesLogic<TestData> = {
 				in: ["Value", { var: "name" }],
 			}
-			expect(() => jsonLogicToPostgresWhere(logic, typeMap, COLUMN_NAME)).toThrow(
+			expect(() => JsonLogic.toPostgres(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(
 				/Field 'name' is not an array type for 'in' operator/
 			)
 		})
@@ -233,33 +228,33 @@ describe("Schema Introspection and JSONLogic to SQL Conversion", () => {
 // SQLite: the same operator walk, a different dialect
 // ====================================================================
 //
-// `jsonLogicToSqliteWhere` shares its operator walk with the Postgres
+// `JsonLogic.toSqlite` shares its operator walk with the Postgres
 // converter above (see jsonlogic-to-sql.ts); only the leaf field-access and
 // literal rendering differ. These tests only cover the dialect-specific
 // shape (json_extract/json_each, 1/0 booleans, no casts) — the shared
 // and/or/!/error-handling behavior is already covered above.
 
 describe("SQLite JSONLogic to SQL Conversion", () => {
-	const typeMap = introspectSchema(TestSchema)
+	const typeMap = JsonLogic.introspect(TestSchema)
 	const COLUMN_NAME = "payload"
 
 	test("numeric comparison: json_extract, no cast", () => {
 		const logic: TypedRulesLogic<TestData> = { "==": [{ var: "details.price" }, 12.99] }
-		const { sql, params } = toSqlite(jsonLogicToSqliteWhere(logic, typeMap, COLUMN_NAME))
+		const { sql, params } = toSqlite(JsonLogic.toSqlite(logic, { fields: typeMap, column: COLUMN_NAME }))
 		expect(sql).toBe(`json_extract(${COLUMN_NAME}, ?) = ?`)
 		expect(params).toEqual(["$.details.price", 12.99])
 	})
 
 	test("boolean comparison renders SQLite's 1/0, not text", () => {
 		const logic: TypedRulesLogic<TestData> = { "===": [{ var: "is_active" }, true] }
-		const { sql, params } = toSqlite(jsonLogicToSqliteWhere(logic, typeMap, COLUMN_NAME))
+		const { sql, params } = toSqlite(JsonLogic.toSqlite(logic, { fields: typeMap, column: COLUMN_NAME }))
 		expect(sql).toBe(`json_extract(${COLUMN_NAME}, ?) = ?`)
 		expect(params).toEqual(["$.is_active", 1])
 	})
 
 	test('"in" array containment via EXISTS/json_each', () => {
 		const logic: TypedRulesLogic<TestData> = { in: ["Sale", { var: "tags" }] }
-		const { sql, params } = toSqlite(jsonLogicToSqliteWhere(logic, typeMap, COLUMN_NAME))
+		const { sql, params } = toSqlite(JsonLogic.toSqlite(logic, { fields: typeMap, column: COLUMN_NAME }))
 		expect(sql).toBe(
 			`EXISTS (SELECT 1 FROM json_each(json_extract(${COLUMN_NAME}, ?)) WHERE type = 'text' AND value = ?)`
 		)
@@ -268,7 +263,7 @@ describe("SQLite JSONLogic to SQL Conversion", () => {
 
 	test('"in" list-of-literals form (not supported by the old hand-rolled SQLite translator)', () => {
 		const logic: TypedRulesLogic<TestData> = { in: [{ var: "status" }, ["new", "old"]] }
-		const { sql, params } = toSqlite(jsonLogicToSqliteWhere(logic, typeMap, COLUMN_NAME))
+		const { sql, params } = toSqlite(JsonLogic.toSqlite(logic, { fields: typeMap, column: COLUMN_NAME }))
 		expect(sql).toBe(`json_extract(${COLUMN_NAME}, ?) IN (?, ?)`)
 		expect(params).toEqual(["$.status", "new", "old"])
 	})
@@ -277,7 +272,7 @@ describe("SQLite JSONLogic to SQL Conversion", () => {
 		const logic: TypedRulesLogic<TestData> = {
 			and: [{ ">": [{ var: "id" }, 100] }, { "!": { "==": [{ var: "status" }, "old"] } }],
 		}
-		const { sql, params } = toSqlite(jsonLogicToSqliteWhere(logic, typeMap, COLUMN_NAME))
+		const { sql, params } = toSqlite(JsonLogic.toSqlite(logic, { fields: typeMap, column: COLUMN_NAME }))
 		expect(sql).toBe(
 			`(json_extract(${COLUMN_NAME}, ?) > ? AND NOT COALESCE((json_extract(${COLUMN_NAME}, ?) = ?), FALSE))`
 		)
@@ -289,7 +284,7 @@ describe("SQLite JSONLogic to SQL Conversion", () => {
 // SQL INJECTION HARDENING
 // ====================================================================
 //
-// `jsonLogicToPostgresWhere`/`jsonLogicToSqliteWhere` return a `Fragment` of
+// `JsonLogic.toPostgres`/`JsonLogic.toSqlite` return a `Fragment` of
 // SQL text and bound parameters, never raw text with attacker-controlled
 // content spliced in. The check below is therefore structural, not a
 // re-parse of the output: a malicious field path is rejected outright, and
@@ -297,13 +292,13 @@ describe("SQLite JSONLogic to SQL Conversion", () => {
 // and nowhere in the compiled `sql` text.
 
 describe.each([
-	{ name: "Postgres" as const, dialect: "pg" as const, convert: jsonLogicToPostgresWhere },
-	{ name: "SQLite" as const, dialect: "sqlite" as const, convert: jsonLogicToSqliteWhere },
+	{ name: "Postgres" as const, dialect: "pg" as const, convert: JsonLogic.toPostgres },
+	{ name: "SQLite" as const, dialect: "sqlite" as const, convert: JsonLogic.toSqlite },
 ])("SQL Injection Hardening ($name)", ({ dialect, convert }) => {
 	let typeMap: FieldTypeMap
 
 	beforeAll(() => {
-		typeMap = introspectSchema(TestSchema)
+		typeMap = JsonLogic.introspect(TestSchema)
 	})
 
 	const COLUMN_NAME = "payload"
@@ -312,7 +307,7 @@ describe.each([
 		readonly sql: string
 		readonly params: ReadonlyArray<string | number | boolean | null>
 	} {
-		return compileFragment(convert(logic as JsonLogicValue, typeMap, COLUMN_NAME), dialect)
+		return JsonLogic.compileFragment(convert(logic as JsonLogicValue, { fields: typeMap, column: COLUMN_NAME }), dialect)
 	}
 
 	// --- Malicious field paths (var references) ----------------------
@@ -333,36 +328,36 @@ describe.each([
 	describe.each(maliciousPaths)("malicious field path %j", (path) => {
 		test("rejected as the left side of a comparison", () => {
 			const logic = { "==": [{ var: path }, "x"] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
+			expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected as the right side of a field-to-field comparison", () => {
 			const logic = { "==": [{ var: "name" }, { var: path }] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
+			expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected inside 'and'", () => {
 			const logic = {
 				and: [{ "==": [{ var: "id" }, 1] }, { "==": [{ var: path }, "x"] }],
 			} as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
+			expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected inside 'or'", () => {
 			const logic = {
 				or: [{ "==": [{ var: "id" }, 1] }, { "==": [{ var: path }, "x"] }],
 			} as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
+			expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected as the scalar field in 'in' form ({var}, [...])", () => {
 			const logic = { in: [{ var: path }, ["a", "b"]] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
+			expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicFieldUndeclared)
 		})
 
 		test("rejected as the array field in 'in' form (value, {var})", () => {
 			const logic = { in: ["a", { var: path }] } as JsonLogicValue
-			expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicFieldUndeclared)
+			expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicFieldUndeclared)
 		})
 	})
 
@@ -417,12 +412,12 @@ describe.each([
 
 	test("NUL byte in a string value is rejected, not interpolated", () => {
 		const logic = { "==": [{ var: "name" }, "a\u0000b"] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("NUL byte in an 'in' containment needle is rejected", () => {
 		const logic = { in: ["a\u0000b", { var: "tags" }] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("non-finite numbers (Infinity) are rejected, not stringified", () => {
@@ -431,27 +426,27 @@ describe.each([
 		// same-process caller handing it a non-finite number is exactly the
 		// boundary this guards.
 		const logic = { "==": [{ var: "id" }, Number.POSITIVE_INFINITY] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("non-finite numbers (NaN) are rejected, not stringified", () => {
 		const logic = { "==": [{ var: "id" }, Number.NaN] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("a nested object as a comparison value is rejected, not stringified", () => {
 		const logic = { "==": [{ var: "name" }, { malicious: "payload" }] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("an array as an 'in' candidate-list element is rejected, not stringified", () => {
 		const logic = { in: [{ var: "name" }, [["nested", "array"], "other"]] } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicRuleMalformed)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicRuleMalformed)
 	})
 
 	test("an unsupported operator is still rejected", () => {
 		const logic = { $where: "1=1" } as JsonLogicValue
-		expect(() => convert(logic, typeMap, COLUMN_NAME)).toThrow(JsonLogicOperatorUnsupported)
+		expect(() => convert(logic, { fields: typeMap, column: COLUMN_NAME })).toThrow(JsonLogicOperatorUnsupported)
 	})
 })
 
@@ -470,7 +465,7 @@ describe("SQLite round-trip: injection payloads", () => {
 	let typeMap: FieldTypeMap
 
 	beforeAll(() => {
-		typeMap = introspectSchema(TestSchema)
+		typeMap = JsonLogic.introspect(TestSchema)
 		db = new DatabaseSync(":memory:")
 		db.exec(`CREATE TABLE events (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)`)
 	})
@@ -528,7 +523,7 @@ describe("SQLite round-trip: injection payloads", () => {
 			insertRow({ name: `${payload} ` }) // id 3: near-miss, must not match
 
 			const logic: TypedRulesLogic<TestData> = { "==": [{ var: "name" }, payload] }
-			expect(matchingIds(jsonLogicToSqliteWhere(logic, typeMap, "payload"))).toEqual([1])
+			expect(matchingIds(JsonLogic.toSqlite(logic, { fields: typeMap, column: "payload" }))).toEqual([1])
 		})
 
 		test("'in' containment matches only the row whose array literally contains it", () => {
@@ -538,7 +533,7 @@ describe("SQLite round-trip: injection payloads", () => {
 			insertRow({ tags: [`${payload}x`] }) // id 3: near-miss, must not match
 
 			const logic: TypedRulesLogic<TestData> = { in: [payload, { var: "tags" }] }
-			expect(matchingIds(jsonLogicToSqliteWhere(logic, typeMap, "payload"))).toEqual([1])
+			expect(matchingIds(JsonLogic.toSqlite(logic, { fields: typeMap, column: "payload" }))).toEqual([1])
 		})
 	})
 
@@ -548,7 +543,7 @@ describe("SQLite round-trip: injection payloads", () => {
 		insertRow({ name: payload })
 
 		const logic: TypedRulesLogic<TestData> = { "==": [{ var: "name" }, payload] }
-		expect(matchingIds(jsonLogicToSqliteWhere(logic, typeMap, "payload"))).toEqual([1])
+		expect(matchingIds(JsonLogic.toSqlite(logic, { fields: typeMap, column: "payload" }))).toEqual([1])
 
 		const allRows = db.prepare("SELECT id FROM events").all()
 		expect(allRows).toHaveLength(1)
@@ -638,7 +633,7 @@ function insertRow(value: unknown): void {
 // Rewrites `$1, $2, ...` to psql's own `:'p1', :'p2', ...` variable syntax
 // and supplies each value via `-v pN=value` (a plain argv entry).
 function matchingIds(fragment: SqlFragment): ReadonlyArray<string> {
-	const { sql, params } = compileFragment(fragment, "pg")
+	const { sql, params } = JsonLogic.compileFragment(fragment, "pg")
 	const substituted = sql.replace(/\$(\d+)/g, (_match, n: string) => `:'p${n}'`)
 	const varArgs = params.flatMap((value, i) => ["-v", `p${i + 1}=${String(value)}`])
 	const output = runPsql(
@@ -657,7 +652,7 @@ describe.skipIf(!pgAvailable)("Postgres round-trip: injection payloads", () => {
 	let typeMap: FieldTypeMap
 
 	beforeAll(() => {
-		typeMap = introspectSchema(TestSchema)
+		typeMap = JsonLogic.introspect(TestSchema)
 		runPsql(`DROP TABLE IF EXISTS ${PG_TEST_TABLE}`)
 		runPsql(`CREATE TABLE ${PG_TEST_TABLE} (id SERIAL PRIMARY KEY, payload JSONB NOT NULL)`)
 	})
@@ -682,7 +677,7 @@ describe.skipIf(!pgAvailable)("Postgres round-trip: injection payloads", () => {
 			insertRow({ name: `${payload} ` }) // id 3: near-miss, must not match
 
 			const logic: TypedRulesLogic<TestData> = { "==": [{ var: "name" }, payload] }
-			const fragment = jsonLogicToPostgresWhere(logic, typeMap, "payload")
+			const fragment = JsonLogic.toPostgres(logic, { fields: typeMap, column: "payload" })
 			expect(matchingIds(fragment)).toEqual(["1"])
 		})
 
@@ -693,7 +688,7 @@ describe.skipIf(!pgAvailable)("Postgres round-trip: injection payloads", () => {
 			insertRow({ tags: [`${payload}x`] }) // id 3: near-miss, must not match
 
 			const logic: TypedRulesLogic<TestData> = { in: [payload, { var: "tags" }] }
-			const fragment = jsonLogicToPostgresWhere(logic, typeMap, "payload")
+			const fragment = JsonLogic.toPostgres(logic, { fields: typeMap, column: "payload" })
 			expect(matchingIds(fragment)).toEqual(["1"])
 		})
 	})
@@ -704,7 +699,7 @@ describe.skipIf(!pgAvailable)("Postgres round-trip: injection payloads", () => {
 		insertRow({ name: payload })
 
 		const logic: TypedRulesLogic<TestData> = { "==": [{ var: "name" }, payload] }
-		const fragment = jsonLogicToPostgresWhere(logic, typeMap, "payload")
+		const fragment = JsonLogic.toPostgres(logic, { fields: typeMap, column: "payload" })
 		expect(matchingIds(fragment)).toEqual(["1"])
 
 		// The table this hotfix protects is still there and still has exactly

@@ -35,6 +35,17 @@
 				"default": "./dist/index.cjs"
 			}
 		},
+		"./JsonLogic": {
+			"@causalog/source": "./src/JsonLogic.ts",
+			"import": {
+				"types": "./dist/JsonLogic.d.ts",
+				"default": "./dist/JsonLogic.js"
+			},
+			"require": {
+				"types": "./dist/JsonLogic.d.cts",
+				"default": "./dist/JsonLogic.cjs"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [

@@ -155,7 +155,7 @@ function operand(value: JsonLogicValue, data: unknown): unknown {
  * an Effect.
  */
 export function matchesUnsafe(rule: JsonLogicRule, data: unknown): boolean {
-	return matchesJsonLogic(rule, data)
+	return matchRule(rule, data)
 }
 
 /**
@@ -166,7 +166,7 @@ export function matchesUnsafe(rule: JsonLogicRule, data: unknown): boolean {
  * without an Effect, throwing instead.
  */
 export const matches = (rule: JsonLogicRule, data: unknown): Effect.Effect<boolean, JsonLogicFailure> =>
-	refusalsOf(() => matchesJsonLogic(rule, data))
+	refusalsOf(() => matchRule(rule, data))
 
 /** Runs `evaluate`: a refusal of the rule is the Effect's failure, anything else it throws a defect. */
 const refusalsOf = <A>(evaluate: () => A): Effect.Effect<A, JsonLogicFailure> =>
@@ -178,12 +178,8 @@ const refusalsOf = <A>(evaluate: () => A): Effect.Effect<A, JsonLogicFailure> =>
 		}
 	})
 
-/**
- * Does `data` (an encoded payload) satisfy `rule`? The same as
- * {@link matchesUnsafe}: synchronous, and throws for an operator or shape
- * outside the supported set.
- */
-export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
+/** The synchronous matcher behind {@link matches} and {@link matchesUnsafe}. */
+function matchRule(rule: JsonLogicRule, data: unknown): boolean {
 	if (!isOperation(rule)) {
 		if (typeof rule === "boolean") return rule
 		throw ruleMalformed("A rule is true, false or an operation object.", rule)
@@ -196,11 +192,11 @@ export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
 
 	switch (operator) {
 		case "and":
-			return args.every((arg) => matchesJsonLogic(arg, data))
+			return args.every((arg) => matchRule(arg, data))
 		case "or":
-			return args.some((arg) => matchesJsonLogic(arg, data))
+			return args.some((arg) => matchRule(arg, data))
 		case "!":
-			return !matchesJsonLogic(args[0]!, data)
+			return !matchRule(args[0]!, data)
 
 		case "==":
 		case "===":
@@ -245,7 +241,7 @@ export function matchesJsonLogic(rule: JsonLogicRule, data: unknown): boolean {
  * matches ({@link matches}). Fails with `JsonLogicOperatorUnsupported` or
  * `JsonLogicRuleMalformed`.
  */
-export function evaluateJsonLogic(rule: JsonLogicRule, data: unknown): EvaluationEffect {
+export function evaluate(rule: JsonLogicRule, data: unknown): EvaluationEffect {
 	if (isOperation(rule) && Object.keys(rule)[0] === "var") {
 		return refusalsOf(() => resolveVar(varPath(rule), data))
 	}

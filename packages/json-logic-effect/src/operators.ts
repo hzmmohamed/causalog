@@ -7,12 +7,12 @@ export const COMPARISON_OPERATORS = ["==", "===", "!=", "!==", ">", ">=", "<", "
 
 /**
  * Every operator this package accepts: the set the SQL compilers
- * (`jsonLogicToPostgresWhere`, `jsonLogicToSqliteWhere`) compile. `var` only
+ * (`JsonLogic.toPostgres`, `JsonLogic.toSqlite`) compile. `var` only
  * appears as an operand (a field reference), never as a rule.
  */
-export const SUPPORTED_OPERATORS = ["and", "or", "!", ...COMPARISON_OPERATORS, "in", "var"] as const
+export const operators = ["and", "or", "!", ...COMPARISON_OPERATORS, "in", "var"] as const
 
-export type SupportedOperator = (typeof SUPPORTED_OPERATORS)[number]
+export type SupportedOperator = (typeof operators)[number]
 
 const comparisonOperators: ReadonlySet<string> = new Set(COMPARISON_OPERATORS)
 
@@ -125,7 +125,7 @@ function checkRule(rule: unknown): void {
 	throw operatorUnsupported(
 		operator,
 		rule,
-		`Unsupported JSON Logic operator '${operator}' (supported: ${SUPPORTED_OPERATORS.join(", ")}).`
+		`Unsupported JSON Logic operator '${operator}' (supported: ${operators.join(", ")}).`
 	)
 }
 
@@ -136,7 +136,7 @@ function checkRule(rule: unknown): void {
  * compiled. Returns the rule; throws `JsonLogicOperatorUnsupported`,
  * `JsonLogicRuleMalformed` or `JsonLogicFieldUndeclared` otherwise.
  */
-export function validateJsonLogic(rule: unknown): JsonLogicValue {
+export function validate(rule: unknown): JsonLogicValue {
 	checkRule(rule)
 	return rule as JsonLogicValue
 }

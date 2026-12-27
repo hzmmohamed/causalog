@@ -2,8 +2,8 @@ import * as Schema from "effect/Schema"
 
 /**
  * A rule uses an operator this package cannot evaluate or compile: one outside
- * `SUPPORTED_OPERATORS`. `operator` is its name, `rule` the (sub)rule that
- * holds it. Raised when a rule is validated (`validateJsonLogic`, which a
+ * `JsonLogic.operators`. `operator` is its name, `rule` the (sub)rule that
+ * holds it. Raised when a rule is validated (`JsonLogic.validate`, which a
  * filter runs when it is built), compiled to SQL, or matched.
  */
 export class JsonLogicOperatorUnsupported extends Schema.TaggedError<JsonLogicOperatorUnsupported>()(
