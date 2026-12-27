@@ -10,7 +10,7 @@ export interface SqliteStoreOptions extends RetentionOptions {
 	/**
 	 * The most parameters one statement binds; inserts and id lookups are
 	 * chunked to stay under it. Default {@link SQLITE_MAX_BOUND_PARAMETERS};
-	 * a Cloudflare Durable Object needs 100.
+	 * a Cloudflare Durable Object needs 100 (`Sqlite.layerDurableObject` sets it).
 	 */
 	readonly maxBoundParameters?: number
 }

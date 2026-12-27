@@ -217,7 +217,7 @@ const catalogHub = Effect.gen(function* () {
 		Effect.forEach(Array.from({ length: n }, (_, i) => from + i), (i) =>
 			Effect.flatMap(EventStore, (store) =>
 				store.append(
-					DraftEventChain.create(libraryRegistry).add("book", {
+					DraftEventChain.make(libraryRegistry).add("book", {
 						tag: "BookAdded",
 						payload: { title: `Book ${i}`, isbn: `isbn-${i}` },
 						backlinks: {},

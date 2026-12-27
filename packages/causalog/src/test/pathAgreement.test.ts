@@ -73,7 +73,7 @@ const commTest = (name: string, self: Effect.Effect<void, unknown, EventStore | 
 	it.effect(name, () => self.pipe(Effect.provide(Memory.layer(agreementRegistry))))
 
 // --- Helper: build the standard "same network" graph ---
-const sameNetworkChain = DraftEventChain.create(agreementRegistry)
+const sameNetworkChain = DraftEventChain.make(agreementRegistry)
 	.add("org", { tag: "Org", payload: {}, backlinks: {} })
 	.add("network", (ctx) => ({
 		tag: "Network",
@@ -106,7 +106,7 @@ describe("Path agreement enforcement", () => {
 
 				const setup = yield* store.append(sameNetworkChain)
 
-				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
+				const tripChain = DraftEventChain.make(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -129,7 +129,7 @@ describe("Path agreement enforcement", () => {
 
 				// Two genuinely-distinct networks (distinct root Orgs) — so
 				// origin.network ≠ destination.network and the rule is violated.
-				const divergentChain = DraftEventChain.create(agreementRegistry)
+				const divergentChain = DraftEventChain.make(agreementRegistry)
 					.add("org1", {
 						tag: "Org",
 						payload: { name: "Org 1" },
@@ -168,7 +168,7 @@ describe("Path agreement enforcement", () => {
 
 				const setup = yield* store.append(divergentChain)
 
-				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
+				const tripChain = DraftEventChain.make(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -196,7 +196,7 @@ describe("Path agreement enforcement", () => {
 				const setup = yield* store.append(sameNetworkChain)
 
 				// UnionEvent with ref pointing to Agency — narrow("Terminal") should skip
-				const chain = DraftEventChain.create(agreementRegistry).add("unionEvent", {
+				const chain = DraftEventChain.make(agreementRegistry).add("unionEvent", {
 					tag: "UnionEvent",
 					payload: {},
 					backlinks: {
@@ -218,7 +218,7 @@ describe("Path agreement enforcement", () => {
 
 				// network1 and network2 are genuinely distinct (distinct names) —
 				// so terminal.network (network1) ≠ network2 and the rule is violated.
-				const divergent = DraftEventChain.create(agreementRegistry)
+				const divergent = DraftEventChain.make(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("network1", (ctx) => ({
 						tag: "Network",
@@ -239,7 +239,7 @@ describe("Path agreement enforcement", () => {
 				const setup = yield* store.append(divergent)
 
 				// ref=Terminal (narrow matches), but terminal's network ≠ network2
-				const chain = DraftEventChain.create(agreementRegistry).add("unionEvent", {
+				const chain = DraftEventChain.make(agreementRegistry).add("unionEvent", {
 					tag: "UnionEvent",
 					payload: {},
 					backlinks: {
@@ -262,7 +262,7 @@ describe("Path agreement enforcement", () => {
 				const setup = yield* store.append(sameNetworkChain)
 
 				// Trip in same network — origin.network.org is walkable (3 hops)
-				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
+				const tripChain = DraftEventChain.make(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -284,7 +284,7 @@ describe("Path agreement enforcement", () => {
 				const store = yield* EventStore
 
 				// origin in network1, destination AND agency in network2
-				const chain = DraftEventChain.create(agreementRegistry)
+				const chain = DraftEventChain.make(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("net1", (ctx) => ({
 						tag: "Network",
@@ -314,7 +314,7 @@ describe("Path agreement enforcement", () => {
 
 				const setup = yield* store.append(chain)
 
-				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
+				const tripChain = DraftEventChain.make(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -337,7 +337,7 @@ describe("Path agreement enforcement", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
-				const chain = DraftEventChain.create(agreementRegistry)
+				const chain = DraftEventChain.make(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("noRules", (ctx) => ({
 						tag: "NoRulesEvent",
@@ -356,7 +356,7 @@ describe("Path agreement enforcement", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
-				const chain = DraftEventChain.create(agreementRegistry)
+				const chain = DraftEventChain.make(agreementRegistry)
 					.add("org1", { tag: "Org", payload: { name: "Org 1" }, backlinks: {} })
 					.add("org2", { tag: "Org", payload: { name: "Org 2" }, backlinks: {} })
 					.add("net1", (ctx) => ({
@@ -382,7 +382,7 @@ describe("Path agreement enforcement", () => {
 
 				const setup = yield* store.append(chain)
 
-				const convergesToChain = DraftEventChain.create(agreementRegistry).add("evt", {
+				const convergesToChain = DraftEventChain.make(agreementRegistry).add("evt", {
 					tag: "ConvergesToEvent",
 					payload: {},
 					backlinks: {
@@ -404,7 +404,7 @@ describe("Path agreement enforcement", () => {
 				const inbox = yield* SyncInbox
 
 				const setup = yield* store.append(
-					DraftEventChain.create(agreementRegistry)
+					DraftEventChain.make(agreementRegistry)
 						.add("org", { tag: "Org", payload: {}, backlinks: {} })
 						.add("net1", (ctx) => ({
 							tag: "Network",
@@ -426,7 +426,7 @@ describe("Path agreement enforcement", () => {
 					discard: true,
 				})
 
-				const tripChain = DraftEventChain.create(agreementRegistry).add("trip", {
+				const tripChain = DraftEventChain.make(agreementRegistry).add("trip", {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
@@ -448,7 +448,7 @@ describe("Path agreement enforcement", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 
-				const setupChain = DraftEventChain.create(agreementRegistry)
+				const setupChain = DraftEventChain.make(agreementRegistry)
 					.add("org", { tag: "Org", payload: {}, backlinks: {} })
 					.add("net1", (ctx) => ({
 						tag: "Network",
@@ -479,7 +479,7 @@ describe("Path agreement enforcement", () => {
 				const setup = yield* store.append(setupChain)
 
 				// Chain with: valid NoRulesEvent first, then invalid Trip second
-				const mixedChain = DraftEventChain.create(agreementRegistry)
+				const mixedChain = DraftEventChain.make(agreementRegistry)
 					.add("ok", {
 						tag: "NoRulesEvent",
 						payload: {},

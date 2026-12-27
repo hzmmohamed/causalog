@@ -35,7 +35,7 @@ interface Notifies {
 /** A chain of one event per item. */
 const chainOf = (items: ReadonlyArray<readonly [Tag, number]>) =>
 	DraftEventChain.concat(
-		items.map(([tag, n]) => DraftEventChain.create(registry).add({ tag, payload: { n }, backlinks: {} }))
+		items.map(([tag, n]) => DraftEventChain.make(registry).add({ tag, payload: { n }, backlinks: {} }))
 	)
 
 const appendChain = (items: ReadonlyArray<readonly [Tag, number]>) =>

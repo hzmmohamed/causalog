@@ -42,7 +42,7 @@ const EverReturned = Query.make("EverReturned", {
 	fold: (f) => f.reduce<boolean>(false, (returned, event) => returned || event.tag === "BookReturned"),
 })
 
-const chain = () => DraftEventChain.create(libraryRegistry)
+const chain = () => DraftEventChain.make(libraryRegistry)
 
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore

@@ -657,7 +657,7 @@ export interface SubmitReplies {
 }
 
 /** The hub port ({@link HubService}). */
-export class Hub extends /*#__PURE__*/ Context.Service<Hub, HubService>()("@causalog/Hub") {}
+export class Hub extends /*#__PURE__*/ Context.Service<Hub, HubService>()("causalog/Hub") {}
 
 // ============================================================================
 // Store-side sync views
@@ -902,7 +902,7 @@ export class SyncQueue extends /*#__PURE__*/ Context.Service<
 		 */
 		readonly authoredStates?: () => Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, StorageFailure>
 	}
->()("SyncQueue") {}
+>()("causalog/SyncQueue") {}
 
 /**
  * Where an event authored here stands with the hub (BK01: what an export carries and an import restores):
@@ -987,7 +987,7 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 			options?: ReplicatedInsertOptions
 		) => Effect.Effect<void, StorageFailure | ReplicatedEventRefused>
 	}
->()("SyncInbox") {}
+>()("causalog/SyncInbox") {}
 
 /**
  * The hub's backup-safe watermark as this device last recorded it
@@ -1021,7 +1021,7 @@ export class SyncWatermark extends /*#__PURE__*/ Context.Service<
 		/** The watermark last recorded, or none before the first. */
 		readonly watermark: () => Effect.Effect<Option.Option<HubWatermark>, StorageFailure>
 	}
->()("SyncWatermark") {}
+>()("causalog/SyncWatermark") {}
 
 /** What the store holds by sync state. */
 export class SyncStatus extends /*#__PURE__*/ Context.Service<
@@ -1040,7 +1040,7 @@ export class SyncStatus extends /*#__PURE__*/ Context.Service<
 		 */
 		readonly hubToken: () => Effect.Effect<Option.Option<HubCommitToken>, StorageFailure>
 	}
->()("SyncStatus") {}
+>()("causalog/SyncStatus") {}
 
 /**
  * A device's registry as the hub knows it: its fingerprint and, per tag, the
@@ -1120,7 +1120,7 @@ export class DeviceLedger extends /*#__PURE__*/ Context.Service<
 		/** Every device whose recorded registry was seen at or after `since` (epoch milliseconds). */
 		readonly seenSince: (since: number) => Effect.Effect<ReadonlyArray<DeviceRecord>, StorageFailure>
 	}
->()("DeviceLedger") {}
+>()("causalog/DeviceLedger") {}
 
 /**
  * An event admission quarantined (`docs/architecture/threat-model.md`
@@ -1157,7 +1157,7 @@ export class QuarantineStore extends /*#__PURE__*/ Context.Service<
 		/** Releases the held event of this id; nothing when it is not held. */
 		readonly release: (eventId: string) => Effect.Effect<void, StorageFailure>
 	}
->()("QuarantineStore") {}
+>()("causalog/QuarantineStore") {}
 
 /**
  * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.

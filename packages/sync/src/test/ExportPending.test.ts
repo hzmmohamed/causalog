@@ -28,7 +28,7 @@ const registry = Registry.define({
 
 const note = (text: string) =>
 	Effect.flatMap(EventStore, (store) =>
-		store.append(DraftEventChain.create(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} }))
+		store.append(DraftEventChain.make(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} }))
 	).pipe(Effect.map((r) => String(r.ids.note)))
 
 /** Pushes until nothing is eligible. */

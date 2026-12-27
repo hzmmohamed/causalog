@@ -40,7 +40,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 		const ledger = Effect.gen(function* () {
 			const store = yield* EventStore
 			const { ids } = yield* store.append(
-				DraftEventChain.create(positionRegistry).add("ledger", {
+				DraftEventChain.make(positionRegistry).add("ledger", {
 					tag: "Ledger",
 					payload: { name: "main" },
 					backlinks: {},
@@ -53,7 +53,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* store.append(
-					DraftEventChain.create(positionRegistry).add({
+					DraftEventChain.make(positionRegistry).add({
 						tag: "Entry",
 						payload: { amount },
 						backlinks: { ledger: ledgerId },
@@ -132,7 +132,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				const stale = context
 				const result = yield* store
 					.append(
-						DraftEventChain.create(positionRegistry).add({
+						DraftEventChain.make(positionRegistry).add({
 							tag: "Entry",
 							payload: { amount: 2 },
 							backlinks: { ledger: ledgerId },
@@ -153,7 +153,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				const foreign: typeof context = { ...context, at: fromAnotherInstance(context.at) }
 				const result = yield* store
 					.append(
-						DraftEventChain.create(positionRegistry).add({
+						DraftEventChain.make(positionRegistry).add({
 							tag: "Entry",
 							payload: { amount: 1 },
 							backlinks: { ledger: ledgerId },

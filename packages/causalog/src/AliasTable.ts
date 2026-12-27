@@ -84,7 +84,7 @@ export class AliasTable extends Context.Service<
 			rewrite: SwapRequest
 		) => Effect.Effect<SwapResult, StorageFailure | ReplicatedEventRefused>
 	}
->()("AliasTable") {}
+>()("causalog/AliasTable") {}
 
 // ============================================================================
 // What every store shares

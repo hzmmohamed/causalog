@@ -199,7 +199,7 @@ export interface PushSchedulerService {
 }
 
 export class PushScheduler extends Context.Service<PushScheduler, PushSchedulerService>()(
-	"@causalog/PushScheduler"
+	"causalog/PushScheduler"
 ) {}
 
 // ============================================================================

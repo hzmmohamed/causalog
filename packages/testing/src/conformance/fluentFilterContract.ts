@@ -30,7 +30,7 @@ const T0 = DateTime.makeUnsafe(1_700_000_000_000)
 
 /** A package, its assignment and a scan of it, all with `ref` in their payload. */
 const shipped = (ref: string) =>
-	DraftEventChain.create(fluentRegistry)
+	DraftEventChain.make(fluentRegistry)
 		.add("package", { tag: "Package", payload: { ref }, backlinks: {}, occurredAt: T0 })
 		.add("assignment", (ctx) => ({
 			tag: "Assignment",

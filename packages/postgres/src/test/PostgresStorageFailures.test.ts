@@ -41,7 +41,7 @@ const unreachable = PgClient.layer({ url: Redacted.make("postgres://causalog@127
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, minute))
 
 const oneOrg = (minute: number) =>
-	DraftEventChain.create(stressRegistry).add("org", {
+	DraftEventChain.make(stressRegistry).add("org", {
 		tag: "Organization",
 		payload: {},
 		backlinks: {},

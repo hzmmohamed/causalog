@@ -19,7 +19,7 @@ describe("#367: backlinks on the read side", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const { ids } = yield* store.append(
-				DraftEventChain.create(libraryRegistry)
+				DraftEventChain.make(libraryRegistry)
 					.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 					.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 					.add("loan", (c) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: c.refs.book, member: c.refs.member } }))

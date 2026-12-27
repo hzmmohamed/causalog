@@ -244,7 +244,7 @@ export interface StreamStateStoreService {
 }
 
 export class StreamStateStore extends Context.Service<StreamStateStore, StreamStateStoreService>()(
-	"@causalog/StreamStateStore"
+	"causalog/StreamStateStore"
 ) {}
 
 /**

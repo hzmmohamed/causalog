@@ -73,7 +73,7 @@ export const describeExportContract = (subject: ConformanceStore) =>
 						yield* (yield* SyncInbox).insertReplicatedEvent(before)
 						const store = yield* EventStore
 						yield* store.append(
-							DraftEventChain.create(registry)
+							DraftEventChain.make(registry)
 								.add("measured", { tag: "Measured", payload: { celsius: 70, unit: "F" }, backlinks: {} })
 								.add("note", (ctx) => ({ tag: "Noted", payload: { text: "warm" }, backlinks: { measured: ctx.refs.measured } }))
 						)
@@ -166,7 +166,7 @@ export const describeExportContract = (subject: ConformanceStore) =>
 						const appended = yield* Effect.gen(function* () {
 							yield* (yield* SyncInbox).insertReplicatedEvent(before)
 							return yield* (yield* EventStore).append(
-								DraftEventChain.create(registry)
+								DraftEventChain.make(registry)
 									.add("measured", { tag: "Measured", payload: { celsius: 70, unit: "F" }, backlinks: {} })
 									.add("note", (ctx) => ({ tag: "Noted", payload: { text: "warm" }, backlinks: { measured: ctx.refs.measured } }))
 							)
@@ -190,7 +190,7 @@ export const describeExportContract = (subject: ConformanceStore) =>
 		const measured = (celsius: number) =>
 			Effect.flatMap(EventStore, (store) =>
 				store.append(
-					DraftEventChain.create(registry).add("measured", {
+					DraftEventChain.make(registry).add("measured", {
 						tag: "Measured",
 						payload: { celsius, unit: "C" },
 						backlinks: {},

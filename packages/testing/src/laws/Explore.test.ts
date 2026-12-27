@@ -113,7 +113,7 @@ const registerMember = Command.make("RegisterMember", {
 const setup = Effect.gen(function* () {
 	const store = yield* EventStore
 	yield* store.append(
-		DraftEventChain.create(registry)
+		DraftEventChain.make(registry)
 			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
 			.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 			.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })

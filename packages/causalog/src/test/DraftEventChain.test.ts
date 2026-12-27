@@ -29,9 +29,8 @@ const registry = Registry.define({
 type Shipping = typeof registry
 
 describe("#501: DraftEventChain.make", () => {
-	it.effect.fails("#501: a draft chain is made with DraftEventChain.make, and create is gone", () =>
+	it.effect("#501: a draft chain is made with DraftEventChain.make, and create is gone", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #501: not built yet
 			const make: (registry: Shipping) => DraftEventChain<Shipping> = DraftEventChain.make
 
 			const one = make(registry).add({ tag: "CustomerSignedUp", payload: { name: "Acme" }, backlinks: {} })

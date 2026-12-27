@@ -102,7 +102,7 @@ const reviewBook = Command.make("ReviewBook", {
 const setup = Effect.gen(function* () {
 	const store = yield* EventStore
 	yield* store.append(
-		DraftEventChain.create(registry)
+		DraftEventChain.make(registry)
 			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
 			.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 			.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
@@ -116,7 +116,7 @@ const setup = Effect.gen(function* () {
 const probeSetup = Effect.gen(function* () {
 	const store = yield* EventStore
 	yield* store.append(
-		DraftEventChain.create(registry)
+		DraftEventChain.make(registry)
 			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
 			.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 			.add("loan", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book, member: ctx.refs.mary } }))

@@ -33,7 +33,7 @@ export interface KvStoreMetric {
 export const UNLABELLED = "UNLABELLED"
 
 /** An explicit label for the store calls under it; beats the span name. */
-export const StoreCallLabel = Context.Reference<string>("@causalog/kv/StoreCallLabel", {
+export const StoreCallLabel = Context.Reference<string>("causalog/kv/StoreCallLabel", {
 	defaultValue: () => UNLABELLED,
 })
 

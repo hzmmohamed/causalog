@@ -197,7 +197,7 @@ const appendMany = (from: number, count: number) =>
 		store.append(
 			DraftEventChain.concat(
 				Arr.map(Arr.range(from, from + count - 1), (i) =>
-					DraftEventChain.create(registry).add({
+					DraftEventChain.make(registry).add({
 						tag: i % 2 === 0 ? "A" : "B",
 						payload: { n: i },
 						backlinks: {},

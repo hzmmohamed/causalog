@@ -183,7 +183,7 @@ describe("#494: the sync errors' names", () => {
 })
 
 describe("#501: the sync services' keys", () => {
-	it.fails("#501: every service the sync entries export is keyed under causalog/", async () => {
+	it("#501: every service the sync entries export is keyed under causalog/", async () => {
 		const entries = [await import("../index.js"), await import("../device.js"), await import("../hub.js")]
 		// Each export, and each member of a namespace among them, once.
 		const seen = new Set<unknown>()

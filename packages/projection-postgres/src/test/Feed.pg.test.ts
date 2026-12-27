@@ -101,13 +101,13 @@ const appendThroughStore = (count: number, user: string) =>
 				Arr.map(Arr.range(1, count), (): DraftEventChain<typeof registry, {}, {}, any> => {
 					const n = next()
 					return n % 3 === 0
-						? DraftEventChain.create(registry).add({
+						? DraftEventChain.make(registry).add({
 								tag: "Ping",
 								payload: { n, lat: 30 + n / 1e6, lng: 31 + n / 1e6, accuracy: 5 },
 								backlinks: { user: user as never },
 								occurredAt: at(n),
 							})
-						: DraftEventChain.create(registry).add({
+						: DraftEventChain.make(registry).add({
 								tag: n % 3 === 1 ? "Note" : "Other",
 								payload: { n },
 								backlinks: {},
@@ -120,7 +120,7 @@ const appendThroughStore = (count: number, user: string) =>
 
 const createUser = Effect.flatMap(EventStore, (store) =>
 	store.append(
-		DraftEventChain.create(registry).add("user", {
+		DraftEventChain.make(registry).add("user", {
 			tag: "User",
 			payload: { name: `u${next()}` },
 			backlinks: {},
@@ -419,7 +419,7 @@ describePg("shared feed: Postgres", () => {
 						DraftEventChain.concat(
 							Arr.map(Arr.range(1, 30), () => {
 								const n = next()
-								return DraftEventChain.create(registry).add({
+								return DraftEventChain.make(registry).add({
 									tag: "Fenced",
 									payload: { n },
 									backlinks: {},
@@ -648,7 +648,7 @@ describePg("shared feed: Postgres", () => {
 					() =>
 						Effect.flatMap(EventStore, (store) =>
 							store.append(
-								DraftEventChain.create(registry).add({
+								DraftEventChain.make(registry).add({
 									tag: "Note",
 									payload: { n: next() },
 									backlinks: {},

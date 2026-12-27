@@ -97,7 +97,7 @@ const appendAll = (chains: ReadonlyArray<DraftEventChain<typeof registry, {}, {}
 const written = (tag: "CellWritten" | "NoteWritten", count: number, poisonAt?: number) =>
 	appendAll(
 		Arr.map(Arr.range(1, count), (n) =>
-			DraftEventChain.create(registry).add({
+			DraftEventChain.make(registry).add({
 				tag,
 				payload: { n, value: n === poisonAt ? POISON : `v${n}` },
 				backlinks: {},

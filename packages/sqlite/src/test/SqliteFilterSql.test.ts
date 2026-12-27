@@ -65,7 +65,7 @@ const appendPlan = (plan: ReadonlyArray<PlannedEvent>) =>
 		const ids: Array<string> = []
 		for (const event of plan) {
 			const result = yield* store.append(
-				DraftEventChain.create(registry).add("e", {
+				DraftEventChain.make(registry).add("e", {
 					tag: event.tag,
 					payload: { name: event.name, n: event.n },
 					backlinks: Object.fromEntries(

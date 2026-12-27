@@ -12,7 +12,7 @@ unchanged on the others.
 | Store | Package | Where it runs | Built with |
 |---|---|---|---|
 | Memory | `causalog/memory` | tests, a browser tab, a demo | `Memory.layer(registry, options?)` |
-| SQLite | `@causalog/sqlite` | a Node process, a Cloudflare Durable Object | `Sqlite.layer(registry, options?)`, given a `SqlClient` |
+| SQLite | `@causalog/sqlite` | a Node process, a Cloudflare Durable Object | `Sqlite.layer(registry, options?)`, or `Sqlite.layerDurableObject(registry, options?)` in a Durable Object, given a `SqlClient` |
 | Postgres | `@causalog/postgres` | a server or a Worker over Neon (the hub) | `Postgres.layer(registry, options?)`, given a `PgClient` ([Deploying](./deploying)) |
 | Key-value | `@causalog/kv` | a phone, a browser, anything with a synchronous key-value storage | `Kv.layer(registry, { store })` |
 
@@ -42,8 +42,9 @@ export const Store = Sqlite.layer(registry, { tableName: "shipping_events" }).pi
 ```
 
 `tableName` names the store's table (its side tables are named after it). `maxBoundParameters` is the most
-parameters one statement binds; inserts and id lookups are split to stay under it, and a Cloudflare Durable
-Object needs 100. Payload conditions (`.where`) compile to SQL with every field path and literal bound as a
+parameters one statement binds; inserts and id lookups are split to stay under it. A Cloudflare Durable Object
+binds at most 100: build its store with `Sqlite.layerDurableObject(registry, options?)`, which is `Sqlite.layer`
+with `maxBoundParameters: 100` and takes the same other options. Payload conditions (`.where`) compile to SQL with every field path and literal bound as a
 parameter, never spliced into the query text.
 
 ## Key-value

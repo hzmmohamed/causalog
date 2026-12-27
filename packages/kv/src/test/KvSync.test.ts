@@ -33,14 +33,14 @@ const at = (iso: string) => DateTime.makeUnsafe(iso)
 const appendThing = (name: string, occurredAt: DateTime.Utc) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry).add("thing", { tag: "Thing", payload: { name }, backlinks: {}, occurredAt })
+			DraftEventChain.make(registry).add("thing", { tag: "Thing", payload: { name }, backlinks: {}, occurredAt })
 		)
 	).pipe(Effect.map((result) => String(result.ids.thing)))
 
 const appendPart = (thing: string, name: string) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry)
+			DraftEventChain.make(registry)
 				.add("part", (ctx) => ({
 					tag: "Part",
 					payload: { name },

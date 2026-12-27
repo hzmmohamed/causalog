@@ -94,7 +94,7 @@ type Scheduled = StoredEventSingle<typeof registry, "Scheduled">
 // ============================================================================
 
 /** Two orgs; route r1 (with return direction d1) and r2 in org A; route r3 in org B. */
-const network = DraftEventChain.create(registry)
+const network = DraftEventChain.make(registry)
 	.add("orgA", { tag: "Org", payload: { name: "A" }, backlinks: {} })
 	.add("orgB", { tag: "Org", payload: { name: "B" }, backlinks: {} })
 	.add("r1", (ctx) => ({
@@ -138,7 +138,7 @@ const setup = Effect.gen(function* () {
 type Direction = DistributedEventIdBrand<(typeof DIRECTION)[number]>
 
 const schedule = (route: EventIdBrand<"RouteDocumented">, direction: Direction, name: string) =>
-	DraftEventChain.create(registry).add("scheduled", {
+	DraftEventChain.make(registry).add("scheduled", {
 		tag: "Scheduled",
 		payload: { name },
 		backlinks: { route, direction },
@@ -149,7 +149,7 @@ const reassign = (
 	direction: Direction,
 	earlierScheduling?: EventIdBrand<"Scheduled">
 ) =>
-	DraftEventChain.create(registry).add("reassigned", {
+	DraftEventChain.make(registry).add("reassigned", {
 		tag: "Reassigned",
 		payload: {},
 		backlinks:
@@ -169,7 +169,7 @@ const violationsOf = (error: unknown) => (error as PathAgreementViolated).violat
 // ============================================================================
 
 const evidence = (subject: Direction, elsewhere: EventIdBrand<"Elsewhere">) =>
-	DraftEventChain.create(registry).add("evidence", {
+	DraftEventChain.make(registry).add("evidence", {
 		tag: "Evidence",
 		payload: {},
 		backlinks: { subject, elsewhere },
@@ -251,7 +251,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const chain = DraftEventChain.create(registry)
+						const chain = DraftEventChain.make(registry)
 							.add("scheduled", {
 								tag: "Scheduled",
 								payload: { name: "in chain" },
@@ -360,7 +360,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 
 		describe("omitted added backlinks", () => {
 			const followed = (scheduling: EventIdBrand<"Scheduled">, direction: Direction) =>
-				DraftEventChain.create(registry).add("followed", {
+				DraftEventChain.make(registry).add("followed", {
 					tag: "Followed",
 					payload: {},
 					backlinks: { scheduling, direction },
@@ -395,7 +395,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
 						const chain = (direction: Direction) =>
-							DraftEventChain.create(registry)
+							DraftEventChain.make(registry)
 								.add("scheduled", {
 									tag: "Scheduled",
 									payload: { name: "in chain" },

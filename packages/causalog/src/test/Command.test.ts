@@ -58,7 +58,7 @@ const LoanBook = Command.make("LoanBook", {
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 			.add("mary", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 	)

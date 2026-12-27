@@ -51,7 +51,7 @@ const seedRetracted = Effect.gen(function* () {
 	const byName = yield* seed
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(deleteRegistry).add("retraction", {
+		DraftEventChain.make(deleteRegistry).add("retraction", {
 			tag: "Retraction",
 			payload: { why: "w" },
 			backlinks: { fix: byName.fix1 },
@@ -73,7 +73,7 @@ const retractions = Effect.flatMap(EventStore, (store) =>
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids: byName } = yield* store.append(
-		DraftEventChain.create(deleteRegistry)
+		DraftEventChain.make(deleteRegistry)
 			.add("network", { tag: "Network", payload: { name: "n" }, backlinks: {} })
 			.add("item", (ctx) => ({
 				tag: "Item",

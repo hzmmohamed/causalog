@@ -81,7 +81,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 			self.pipe(Effect.provideServiceEffect(EventStoreReader, EventStore), Effect.provide(subject.layer(reg)))
 		const run = on(registry)
 
-		const parts = DraftEventChain.create(registry)
+		const parts = DraftEventChain.make(registry)
 			.add("depot", { tag: "Depot", payload: { name: "north" }, backlinks: {} })
 			.add("device", { tag: "Device", payload: { name: "d-1" }, backlinks: {} })
 

@@ -194,7 +194,7 @@ describe("golden hashes (Effect 3.21 baseline)", () => {
 	it.effect("the in-memory store mints the same ids for the same chain", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
-			const chain = DraftEventChain.create(registry)
+			const chain = DraftEventChain.make(registry)
 				.add("root", { tag: "Root", payload: root, backlinks: {}, occurredAt: T0 })
 				.add("stampedFull", (ctx) => ({
 					tag: "Stamped",

@@ -50,7 +50,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 		const seed = Effect.gen(function* () {
 			const store = yield* EventStore
 			const { ids } = yield* store.append(
-				DraftEventChain.create(commandRegistry)
+				DraftEventChain.make(commandRegistry)
 					.add("account", { tag: "Account", payload: { name: unique("account") }, backlinks: {} })
 					.add("report", (ctx) => ({
 						tag: "Report",
@@ -65,7 +65,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 			Effect.flatMap(EventStore, (store) =>
 				Effect.orDie(
 					store.append(
-						DraftEventChain.create(commandRegistry).add({
+						DraftEventChain.make(commandRegistry).add({
 							tag: "Report",
 							payload: { title: unique("concurrent") },
 							backlinks: { account },

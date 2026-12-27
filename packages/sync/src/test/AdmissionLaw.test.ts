@@ -86,7 +86,7 @@ const onHub = (tag: "MemberRegistered" | "BookAdded", payload: object) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids } = yield* store.append(
-			DraftEventChain.create(libraryRegistry).add("e", { tag, payload, backlinks: {} } as never)
+			DraftEventChain.make(libraryRegistry).add("e", { tag, payload, backlinks: {} } as never)
 		)
 		const head = yield* (yield* Sequenced).head.current
 		return { id: String(ids.e), head }

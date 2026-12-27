@@ -26,7 +26,7 @@ const { Command, Id } = Model.kit(libraryRegistry)
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore.for(libraryRegistry)
 	const { ids } = yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
 			.add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 	)
@@ -45,7 +45,7 @@ const anotherLoan = (book: EventIdBrand<"BookAdded">) =>
 	Effect.flatMap(EventStore.for(libraryRegistry), (store) =>
 		Effect.orDie(
 			store.append(
-				DraftEventChain.create(libraryRegistry)
+				DraftEventChain.make(libraryRegistry)
 					.add("member", { tag: "MemberRegistered", payload: { name: `borrower ${(borrowers += 1)}` }, backlinks: {} })
 					.add("loan", (ctx) => ({
 						tag: "BookLoaned",
@@ -130,7 +130,7 @@ describe("A command's conflicts (#496)", () => {
 				yield* anotherLoan(book)
 				return yield* Effect.flip(
 					store.append(
-						DraftEventChain.create(libraryRegistry).add("loan", {
+						DraftEventChain.make(libraryRegistry).add("loan", {
 							tag: "BookLoaned",
 							payload: {},
 							backlinks: { book, member },

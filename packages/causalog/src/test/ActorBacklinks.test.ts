@@ -44,7 +44,7 @@ const { Command } = Model.kit(registry)
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(registry)
+		DraftEventChain.make(registry)
 			.add("account", { tag: "AccountOpened", payload: { email: "a@example.com" }, backlinks: {} })
 			.add("person", { tag: "PersonHired", payload: { name: "Ada" }, backlinks: {} })
 	)
@@ -221,7 +221,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 			const other = yield* EventStore.pipe(
 				Effect.flatMap((store) =>
 					store.append(
-						DraftEventChain.create(registry).add("other", {
+						DraftEventChain.make(registry).add("other", {
 							tag: "AccountOpened",
 							payload: { email: "b@example.com" },
 							backlinks: {},
@@ -280,7 +280,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 	)
 
 	it("pre-fills the slot on a chain created with principals", () => {
-		const chain = DraftEventChain.create(registry, { principals: { account: "acct" } }).add("case", {
+		const chain = DraftEventChain.make(registry, { principals: { account: "acct" } }).add("case", {
 			tag: "CaseOpened",
 			payload: { title: "t" },
 			backlinks: {},

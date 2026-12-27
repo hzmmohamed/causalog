@@ -109,7 +109,7 @@ const at = (ms: number) => DateTime.makeUnsafe(ms)
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {}, occurredAt: at(T0) })
 			.add("book1", { tag: "BookAdded", payload: BOOK, backlinks: {}, occurredAt: at(T0) })
 			.add("book2", {
@@ -122,7 +122,7 @@ const seed = Effect.gen(function* () {
 	const loan = (book: EventIdBrand<"BookAdded">, ms: number) =>
 		Effect.map(
 			store.append(
-				DraftEventChain.create(libraryRegistry).add("loan", {
+				DraftEventChain.make(libraryRegistry).add("loan", {
 					tag: "BookLoaned",
 					payload: {},
 					backlinks: { book, member: ids.member },
@@ -136,7 +136,7 @@ const seed = Effect.gen(function* () {
 	// The head as a position, before the return: an empty context's `at`.
 	const beforeReturn = (yield* store.captureContext({})).at
 	yield* store.append(
-		DraftEventChain.create(libraryRegistry).add({
+		DraftEventChain.make(libraryRegistry).add({
 			tag: "BookReturned",
 			payload: {},
 			backlinks: { loan: earlier },

@@ -45,7 +45,7 @@ const store = Postgres.layer(stressRegistry, { tableName: TABLE, trackPending: t
 
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, minute))
 
-const orgAndProject = DraftEventChain.create(stressRegistry)
+const orgAndProject = DraftEventChain.make(stressRegistry)
 	.add("org", { tag: "Organization", payload: {}, backlinks: {}, occurredAt: at(0) })
 	.add("project", (ctx) => ({
 		tag: "Project",
@@ -55,7 +55,7 @@ const orgAndProject = DraftEventChain.create(stressRegistry)
 	}))
 
 const trip = (project: EventIdBrand<"Project">, minute: number) =>
-	DraftEventChain.create(stressRegistry).add("trip", {
+	DraftEventChain.make(stressRegistry).add("trip", {
 		tag: "Trip",
 		payload: {},
 		backlinks: { project },

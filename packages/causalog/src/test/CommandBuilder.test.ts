@@ -274,7 +274,7 @@ describe("The command pipeline - execution (T34)", () => {
 	const seedOrg = Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids: byName } = yield* store.append(
-			DraftEventChain.create(stressRegistry).add("org", {
+			DraftEventChain.make(stressRegistry).add("org", {
 				tag: "Organization",
 				payload: {},
 				backlinks: {},
@@ -511,7 +511,7 @@ describe("The command pipeline - execution (T34)", () => {
 
 				const org = yield* seedOrg
 				const { ids: byName } = yield* store.append(
-					DraftEventChain.create(stressRegistry).add("project", {
+					DraftEventChain.make(stressRegistry).add("project", {
 						tag: "Project",
 						payload: {},
 						backlinks: { org },
@@ -527,7 +527,7 @@ describe("The command pipeline - execution (T34)", () => {
 				const store = yield* EventStore
 				const org = yield* seedOrg
 				yield* store.append(
-					DraftEventChain.create(stressRegistry)
+					DraftEventChain.make(stressRegistry)
 						.add("a", { tag: "Post", payload: { title: "a" }, backlinks: { org } })
 						.add("b", { tag: "Post", payload: { title: "b" }, backlinks: { org } })
 				)
@@ -610,7 +610,7 @@ describe("The command pipeline - execution (T34)", () => {
 						const store = yield* EventStore
 						yield* Effect.orDie(
 							store.append(
-								DraftEventChain.create(stressRegistry).add({
+								DraftEventChain.make(stressRegistry).add({
 									tag: "Post",
 									// Unique: an equal post would converge with an earlier test's.
 									payload: { title: `concurrent ${(injected += 1)}` },

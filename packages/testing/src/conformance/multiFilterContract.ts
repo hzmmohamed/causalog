@@ -42,7 +42,7 @@ const seed = Effect.gen(function* () {
 	const network = (name: string) =>
 		Effect.map(
 			store.append(
-				DraftEventChain.create(multiRegistry).add("root", {
+				DraftEventChain.make(multiRegistry).add("root", {
 					tag: "Network",
 					payload: { name },
 					backlinks: {},
@@ -53,7 +53,7 @@ const seed = Effect.gen(function* () {
 	const account = (name: string) =>
 		Effect.map(
 			store.append(
-				DraftEventChain.create(multiRegistry).add("root", {
+				DraftEventChain.make(multiRegistry).add("root", {
 					tag: "Account",
 					payload: { name },
 					backlinks: {},
@@ -63,7 +63,7 @@ const seed = Effect.gen(function* () {
 		)
 	const item = (network: EventIdBrand<"Network">, name: string) =>
 		store.append(
-			DraftEventChain.create(multiRegistry).add({
+			DraftEventChain.make(multiRegistry).add({
 				tag: "Item",
 				payload: { name },
 				backlinks: { network },
@@ -71,11 +71,11 @@ const seed = Effect.gen(function* () {
 		)
 	const note = (name: string) =>
 		store.append(
-			DraftEventChain.create(multiRegistry).add({ tag: "Note", payload: { name }, backlinks: {} })
+			DraftEventChain.make(multiRegistry).add({ tag: "Note", payload: { name }, backlinks: {} })
 		)
 	const shift = (courier: EventIdBrand<"Account">, actor: EventIdBrand<"Account">, name: string) =>
 		store.append(
-			DraftEventChain.create(multiRegistry).add({
+			DraftEventChain.make(multiRegistry).add({
 				tag: "Shift",
 				payload: { name },
 				backlinks: { courier, actor },
@@ -232,7 +232,7 @@ export const describeMultiFilterContract = (subject: ConformanceStore) =>
 					)
 					// A shift the dispatcher works themselves, after the backlog.
 					yield* store.append(
-						DraftEventChain.create(multiRegistry).add({
+						DraftEventChain.make(multiRegistry).add({
 							tag: "Shift",
 							payload: { name: "sentinel" },
 							backlinks: { courier: dispatcher, actor: dispatcher },

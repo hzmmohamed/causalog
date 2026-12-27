@@ -80,7 +80,7 @@ const memory = Effect.map(Layer.build(Memory.layer(registry)), (context) => cont
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(registry)
+		DraftEventChain.make(registry)
 			.add("project", { tag: "ProjectOpened", payload: { name: "Bridge" }, backlinks: {} })
 			.add("author", { tag: "AuthorJoined", payload: { name: "Ada" }, backlinks: {} })
 			.add("n1", (ctx) => ({

@@ -28,7 +28,7 @@ const store = Postgres.layer(stressRegistry, { tableName: TABLE }).pipe(
 
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, minute))
 
-const orgAndProject = DraftEventChain.create(stressRegistry)
+const orgAndProject = DraftEventChain.make(stressRegistry)
 	.add("org", { tag: "Organization", payload: {}, backlinks: {}, occurredAt: at(0) })
 	.add("project", (ctx) => ({
 		tag: "Project",
@@ -38,7 +38,7 @@ const orgAndProject = DraftEventChain.create(stressRegistry)
 	}))
 
 const trip = (project: EventIdBrand<"Project">, minute: number) =>
-	DraftEventChain.create(stressRegistry).add("trip", {
+	DraftEventChain.make(stressRegistry).add("trip", {
 		tag: "Trip",
 		payload: {},
 		backlinks: { project },
@@ -136,7 +136,7 @@ describePg("Postgres getById: cache misses batched", () => {
 				const surveys = yield* Effect.forEach(ids, (id, i) =>
 					Effect.flatMap(
 						events.append(
-							DraftEventChain.create(stressRegistry).add("survey", {
+							DraftEventChain.make(stressRegistry).add("survey", {
 								tag: "Survey",
 								payload: {},
 								backlinks: { trip: id },
@@ -186,7 +186,7 @@ describePg("Postgres getById: transactions and the batched lookup", () => {
 			const writer = rollBack(
 				Effect.gen(function* () {
 					const { ids: byName } = yield* events.append(
-						DraftEventChain.create(stressRegistry).add("org", {
+						DraftEventChain.make(stressRegistry).add("org", {
 							tag: "Organization",
 							payload: {},
 							backlinks: {},

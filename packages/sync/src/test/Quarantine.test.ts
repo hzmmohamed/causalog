@@ -61,7 +61,7 @@ describe("the device and the hub's quarantine (SEC02)", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			yield* store.append(
-				DraftEventChain.create(quarantineRegistry)
+				DraftEventChain.make(quarantineRegistry)
 					.add("suspect", { tag: "MemberRegistered", payload: { name: "Suspect Sid" }, backlinks: {} } as never)
 					.add("honest", { tag: "MemberRegistered", payload: { name: "Honest Hana" }, backlinks: {} } as never)
 			)

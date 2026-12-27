@@ -64,7 +64,7 @@ if (stores.includes("postgres") && pgUrl === undefined) throw new Error("--store
 class SyncInbox extends Context.Service<
 	SyncInbox,
 	{ readonly insertReplicatedEvent: (event: unknown) => Effect.Effect<void, unknown> }
->()("SyncInbox") {}
+>()("causalog/SyncInbox") {}
 
 const metrics: Record<string, number> = {}
 const record = (key: string, value: number) => {

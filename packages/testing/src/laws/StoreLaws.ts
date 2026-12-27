@@ -188,7 +188,7 @@ type AddNode = (
 
 /** The events `indices`, in that order, as one chain whose backlinks are ids given as is. */
 const chainOf = (registry: SealedEventRegistry, history: ResolvedHistory, indices: ReadonlyArray<number>) => {
-	let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.create(registry)
+	let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.make(registry)
 	for (const i of indices) {
 		const event = history.events[i]
 		const add = chain.add as unknown as AddNode

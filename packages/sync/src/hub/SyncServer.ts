@@ -347,7 +347,7 @@ export interface SyncServerService {
  * Context tag for the sync server service.
  */
 export class SyncServer extends Context.Service<SyncServer, SyncServerService>()(
-	"@causalog/SyncServer"
+	"causalog/SyncServer"
 ) {}
 
 // ============================================================================

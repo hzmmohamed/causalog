@@ -76,7 +76,7 @@ const base = DateTime.makeUnsafe("2026-10-01T00:00:00Z")
 const at = (seconds: number) => DateTime.add(base, { seconds })
 
 /** Org, Note ok, Note bad (undecodable now), Note ok, Gone (unknown now, the head). */
-const history = DraftEventChain.create(writer)
+const history = DraftEventChain.make(writer)
 	.add("org", { tag: "Org", payload: { name: "o" }, backlinks: {}, occurredAt: at(0) })
 	.add("ok1", (ctx) => ({
 		tag: "Note",
@@ -376,7 +376,7 @@ const appendCounted = (store: StoreContext, ns: ReadonlyArray<number>) =>
 		Effect.provide(
 			Effect.gen(function* () {
 				const result = yield* Effect.flatMap(EventStore, (s) =>
-					s.append(DraftEventChain.create(counting).add("e", { tag: "Counted", payload: { n }, backlinks: {} }))
+					s.append(DraftEventChain.make(counting).add("e", { tag: "Counted", payload: { n }, backlinks: {} }))
 				)
 				const position = yield* Effect.flatMap(Sequenced, (s) => s.head.current)
 				return { id: (result.ids as { readonly e: string }).e, position }

@@ -197,7 +197,7 @@ const append = (chains: ReadonlyArray<DraftEventChain<typeof registry, {}, {}, a
 	)
 
 const define = (i: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingDefined",
 		payload: { name: `t${i}`, size: i },
 		backlinks: {},
@@ -205,7 +205,7 @@ const define = (i: number) =>
 	})
 
 const rename = (thing: string, name: string, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingRenamed",
 		payload: { name },
 		backlinks: { thing: thing as never },
@@ -213,7 +213,7 @@ const rename = (thing: string, name: string, t: number) =>
 	})
 
 const counted = (thing: string, n: number, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingCounted",
 		payload: { n },
 		backlinks: { thing: thing as never },
@@ -221,7 +221,7 @@ const counted = (thing: string, n: number, t: number) =>
 	})
 
 const retracted = (count: string, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "CountRetracted",
 		payload: {},
 		backlinks: { count: count as never },
@@ -229,7 +229,7 @@ const retracted = (count: string, t: number) =>
 	})
 
 const audited = (thing: string, note: string, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingAudited",
 		payload: { note },
 		backlinks: { thing: thing as never },
@@ -237,7 +237,7 @@ const audited = (thing: string, note: string, t: number) =>
 	})
 
 const removed = (thing: string, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingRemoved",
 		payload: {},
 		backlinks: { thing: thing as never },
@@ -245,7 +245,7 @@ const removed = (thing: string, t: number) =>
 	})
 
 const unrelated = (x: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "Unrelated",
 		payload: { x },
 		backlinks: {},

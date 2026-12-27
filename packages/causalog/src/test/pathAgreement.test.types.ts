@@ -131,12 +131,12 @@ const optional: EventIdBrand<"RouteDocumented"> | EventIdBrand<"RouteReturnDirec
 declare const route: EventIdBrand<"RouteDocumented">
 declare const returnDirection: EventIdBrand<"RouteReturnDirectionDocumented">
 declare const org: EventIdBrand<"Org">
-DraftEventChain.create(evolved).add({
+DraftEventChain.make(evolved).add({
 	tag: "Legacy",
 	payload: {},
 	backlinks: { route, direction: returnDirection, maybeDirection: route },
 })
-DraftEventChain.create(evolved).add({
+DraftEventChain.make(evolved).add({
 	tag: "Legacy",
 	payload: {},
 	// @ts-expect-error -- not a member of the union

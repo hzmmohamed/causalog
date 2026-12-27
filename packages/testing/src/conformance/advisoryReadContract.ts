@@ -31,7 +31,7 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 		const seed = Effect.gen(function* () {
 			const store = yield* EventStore
 			const { ids } = yield* store.append(
-				DraftEventChain.create(advisoryRegistry)
+				DraftEventChain.make(advisoryRegistry)
 					.add("account", { tag: "Account", payload: { name: "fr" }, backlinks: {} })
 					.add("report", (ctx) => ({
 						tag: "Report",
@@ -46,7 +46,7 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				yield* store.append(
-					DraftEventChain.create(advisoryRegistry).add({
+					DraftEventChain.make(advisoryRegistry).add({
 						tag: "Report",
 						payload: { level },
 						backlinks: { account },
@@ -58,7 +58,7 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 			makeLineageEventFilter(advisoryRegistry, "Report", { lineage: { Account: [account] } })
 
 		const work = (account: EventIdBrand<"Account">, name: string) =>
-			DraftEventChain.create(advisoryRegistry).add({
+			DraftEventChain.make(advisoryRegistry).add({
 				tag: "Work",
 				payload: { name },
 				backlinks: { assignee: account },

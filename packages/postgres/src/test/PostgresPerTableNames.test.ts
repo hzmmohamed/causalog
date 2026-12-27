@@ -32,7 +32,7 @@ const openStore = (table: string) =>
 
 const appendThing = (store: Context.Service.Shape<typeof EventStore>, name: string) =>
 	store.append(
-		DraftEventChain.create(layoutRegistry).add("t", { tag: "Thing", payload: { name }, backlinks: {} })
+		DraftEventChain.make(layoutRegistry).add("t", { tag: "Thing", payload: { name }, backlinks: {} })
 	)
 
 /** Every number `head.changes` emits, collected in the background. */

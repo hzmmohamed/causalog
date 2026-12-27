@@ -100,7 +100,7 @@ const outcomes = (outcome: Queries.FoldCacheOutcome) =>
 const appendOne = (draft: History.DraftedEvent, ids: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const empty = DraftEventChain.create(libraryRegistry as SealedEventRegistry)
+		const empty = DraftEventChain.make(libraryRegistry as SealedEventRegistry)
 		const add = empty.add as unknown as (name: string, event: object) => DraftEventChain<SealedEventRegistry>
 		const chain = add.call(empty, "e", {
 			tag: draft.tag,
@@ -227,7 +227,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 				const store = yield* EventStore
 				const cache = FoldCache.makeMemory()
 				const { ids } = yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {}, occurredAt: at(T0) })
 						.add("other", {
 							tag: "MemberRegistered",
@@ -240,7 +240,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 				const loan = (member: EventIdBrand<"MemberRegistered">, ms: number) =>
 					Effect.map(
 						store.append(
-							DraftEventChain.create(libraryRegistry).add("loan", {
+							DraftEventChain.make(libraryRegistry).add("loan", {
 								tag: "BookLoaned",
 								payload: {},
 								backlinks: { book: ids.book, member },
@@ -279,7 +279,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 				const store = yield* EventStore
 				const cache = foreignFrontiers(FoldCache.makeMemory())
 				const { ids } = yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 						.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 						.add("loan", (ctx) => ({
@@ -301,7 +301,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 				const store = yield* EventStore
 				const cache = FoldCache.makeMemory()
 				const { ids, position } = yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 						.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 				)
@@ -311,7 +311,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 					)
 				expect((yield* run(position)).value).toBe(0)
 				const loaned = yield* store.append(
-					DraftEventChain.create(libraryRegistry).add({
+					DraftEventChain.make(libraryRegistry).add({
 						tag: "BookLoaned",
 						payload: {},
 						backlinks: { book: ids.book, member: ids.member },

@@ -84,7 +84,7 @@ const storeOn = (backing: ListenableKeyValueStore) => Kv.layer(registry, { store
 const scan = (hub: string) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry).add("scan", { tag: "PackageScanned", payload: { hub }, backlinks: {} })
+			DraftEventChain.make(registry).add("scan", { tag: "PackageScanned", payload: { hub }, backlinks: {} })
 		)
 	).pipe(Effect.map((appended) => String(appended.ids.scan)))
 

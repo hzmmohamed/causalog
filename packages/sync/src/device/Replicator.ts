@@ -229,7 +229,7 @@ export interface ReplicatorService {
 }
 
 export class Replicator extends Context.Service<Replicator, ReplicatorService>()(
-	"@causalog/Replicator"
+	"causalog/Replicator"
 ) {}
 
 export const makeReplicator = Effect.gen(function* () {

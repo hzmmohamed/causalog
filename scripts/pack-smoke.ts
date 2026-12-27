@@ -222,7 +222,7 @@ else {
 			`const esm = await import("causalog/store")`,
 			`const cjs = require("causalog/store")`,
 			`for (const [format, m] of [["ESM", esm], ["CJS", cjs]])`,
-			`  if (typeof m.DraftEventChain?.create !== "function" || typeof m.EventStoreReader !== "function") throw new Error(format + ": causalog/store lacks the store contract")`,
+			`  if (typeof m.DraftEventChain?.make !== "function" || typeof m.EventStoreReader !== "function") throw new Error(format + ": causalog/store lacks the store contract")`,
 			`if ("EventStore" in esm || "EventStore" in cjs) throw new Error("causalog/store re-exports the root's EventStore")`,
 			`if ("hashEvent" in esm || "hashEvent" in cjs) throw new Error("causalog/store exports the store author's kit")`,
 			// The store author's kit (ST-5, #435): its own entry, in both formats.

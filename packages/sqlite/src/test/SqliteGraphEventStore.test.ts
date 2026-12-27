@@ -59,7 +59,7 @@ describe("SQLite store", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			yield* store.append(
-				DraftEventChain.create(registry).add("t", {
+				DraftEventChain.make(registry).add("t", {
 					tag: "Thing",
 					payload: { name: "a" },
 					backlinks: {},
@@ -91,7 +91,7 @@ describe("SQLite store", () => {
 			const queue = yield* SyncQueue
 			const prunable = yield* Prunable
 			const { all: ids } = yield* store.append(
-				DraftEventChain.create(registry).add("t", {
+				DraftEventChain.make(registry).add("t", {
 					tag: "Thing",
 					payload: { name: "a" },
 					backlinks: {},
@@ -111,7 +111,7 @@ describe("SQLite store", () => {
 			const store = yield* EventStore
 			const sequenced = yield* Sequenced
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 25 generated node names
-			let chain: any = DraftEventChain.create(registry)
+			let chain: any = DraftEventChain.make(registry)
 			for (let i = 0; i < 25; i++)
 				chain = chain.add(`t${i}`, { tag: "Thing", payload: { name: `n${i}` }, backlinks: {} })
 			const result = yield* (store.append(chain) as Effect.Effect<
@@ -175,10 +175,10 @@ describe("SQLite store", () => {
 			}
 			const writer = yield* make(withGone)
 			const { all: ids } = yield* writer.append(
-				DraftEventChain.create(withGone).add("g", { tag: "Gone", payload: {}, backlinks: {} })
+				DraftEventChain.make(withGone).add("g", { tag: "Gone", payload: {}, backlinks: {} })
 			)
 			yield* writer.append(
-				DraftEventChain.create(registry).add("t", {
+				DraftEventChain.make(registry).add("t", {
 					tag: "Thing",
 					payload: { name: "kept" },
 					backlinks: {},
@@ -205,7 +205,7 @@ describe("SQLite store", () => {
 			const sql = yield* SqlClient.SqlClient
 			const store = yield* make(registry)
 			yield* store.append(
-				DraftEventChain.create(registry)
+				DraftEventChain.make(registry)
 					.add("a", { tag: "Thing", payload: { name: "a" }, backlinks: {} })
 					.add("b", { tag: "Thing", payload: { name: "b" }, backlinks: {} })
 			)
@@ -239,7 +239,7 @@ describe("SQLite store: differential", () => {
 
 /** A member, a book, the member's loan of it and its return: four events, each loan and return backlinking. */
 const returnedLoan = (i: number) =>
-	DraftEventChain.create(libraryRegistry)
+	DraftEventChain.make(libraryRegistry)
 		.add("member", { tag: "MemberRegistered", payload: { name: `Member ${i}` }, backlinks: {} })
 		.add("book", { tag: "BookAdded", payload: { title: `Title ${i}`, isbn: `isbn-${i}` }, backlinks: {} })
 		.add("loan", (ctx) => ({

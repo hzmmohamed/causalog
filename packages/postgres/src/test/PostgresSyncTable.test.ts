@@ -47,7 +47,7 @@ const appendThings = (
 	Effect.forEach(
 		Array.from({ length: Math.ceil(count / perChain) }, (_, c) => c),
 		(c) => {
-			let chain = DraftEventChain.create(layoutRegistry)
+			let chain = DraftEventChain.make(layoutRegistry)
 			for (let i = c * perChain; i < Math.min(count, (c + 1) * perChain); i++) {
 				chain = chain.add(`t${i}`, { tag: "Thing", payload: { name: `${prefix}-${i}` }, backlinks: {} })
 			}

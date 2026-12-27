@@ -58,7 +58,7 @@ const hub = (version?: number) =>
 const seedAccounts = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(registry)
+		DraftEventChain.make(registry)
 			.add("alice", { tag: "AccountOpened", payload: { email: "alice@example.com" }, backlinks: {} })
 			.add("bob", { tag: "AccountOpened", payload: { email: "bob@example.com" }, backlinks: {} })
 	)

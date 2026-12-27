@@ -31,7 +31,7 @@ const pingRegistry = Registry.define({
 const pings = makeLineageEventFilter(pingRegistry, "Ping")
 
 const ping = (n: number) =>
-	DraftEventChain.create(pingRegistry).add("ping", {
+	DraftEventChain.make(pingRegistry).add("ping", {
 		tag: "Ping",
 		payload: { n },
 		backlinks: {},

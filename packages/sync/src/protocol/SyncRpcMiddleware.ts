@@ -29,7 +29,7 @@ import {
  * replaces version 0.1's `CurrentUser { sub, email }`.
  */
 export class SyncCaller extends Context.Service<SyncCaller, Authentication.Authenticated<unknown>>()(
-	"@causalog/SyncCaller"
+	"causalog/SyncCaller"
 ) {}
 
 // ─── Auth Middleware ────────────────────────────────────────────────────────
@@ -53,7 +53,7 @@ export const SyncAuthErrorSchema: S.Union<
 export class SyncAuthMiddleware extends RpcMiddleware.Service<
 	SyncAuthMiddleware,
 	{ provides: SyncCaller | Actor.Identifier }
->()("@causalog/SyncAuthMiddleware", {
+>()("causalog/SyncAuthMiddleware", {
 	error: SyncAuthErrorSchema,
 	requiredForClient: true,
 }) {}
@@ -123,7 +123,7 @@ export const syncBearerClient = (token: string | Redacted.Redacted<string>) =>
  * slip through. `Handshake` is outside it: it carries the version in its body.
  */
 export class SyncProtocolMiddleware extends RpcMiddleware.Service<SyncProtocolMiddleware>()(
-	"@causalog/SyncProtocolMiddleware",
+	"causalog/SyncProtocolMiddleware",
 	{ error: ProtocolVersionErrorSchema, requiredForClient: true }
 ) {}
 

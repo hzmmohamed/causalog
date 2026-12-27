@@ -52,7 +52,7 @@ const unique = () => `${salt}-${counter++}`
  * a member of the same chain by ref. Size 1 is one `BookAdded`.
  */
 export const libraryChain = (size: number) => {
-	let chain: AnyChain = DraftEventChain.create(registry)
+	let chain: AnyChain = DraftEventChain.make(registry)
 	if (size === 1) {
 		const u = unique()
 		return chain.add("b0", { tag: "BookAdded", payload: { title: `t${u}`, isbn: u }, backlinks: {} })
@@ -108,7 +108,7 @@ export const seed = (n: number) =>
 			Effect.gen(function* () {
 				const ids: Array<string> = []
 				for (let start = 0; start < count; start += 100) {
-					let chain: AnyChain = DraftEventChain.create(registry)
+					let chain: AnyChain = DraftEventChain.make(registry)
 					const end = Math.min(count, start + 100)
 					for (let i = start; i < end; i++) chain = add(chain, i)
 					const result = yield* appendChain(chain)

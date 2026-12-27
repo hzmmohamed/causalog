@@ -85,7 +85,7 @@ export type ClientOptions<C extends Client, N extends string, ER> = {
  * type only until the sync code has a package of its own, and a
  * service is looked up by its key.
  */
-const SyncStatusPort = Context.Service<SyncStatus, SyncStatus["Service"]>("SyncStatus")
+const SyncStatusPort = Context.Service<SyncStatus, SyncStatus["Service"]>("causalog/SyncStatus")
 
 /** The answer as an atom value, with what the store says of sync. */
 const withSync = <A>(

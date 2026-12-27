@@ -81,7 +81,7 @@ const seed = (ageOfSecond: Duration.Duration) =>
 		const old = DateTime.subtractDuration(now, ageOfSecond)
 
 		const first = yield* store.append(
-			DraftEventChain.create(registry)
+			DraftEventChain.make(registry)
 				.add("user", {
 					tag: "PersonHired",
 					payload: { name: "Alice" },
@@ -103,7 +103,7 @@ const seed = (ageOfSecond: Duration.Duration) =>
 		)
 
 		const second = yield* store.append(
-			DraftEventChain.create(registry)
+			DraftEventChain.make(registry)
 				.add("surveyB", () => ({
 					tag: "SurveyStarted" as const,
 					payload: { label: "B" },

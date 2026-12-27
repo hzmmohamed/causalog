@@ -25,6 +25,17 @@ export const layer = (
 	storeLayer<Store.Device, LayerError, SqlClient.SqlClient>(make(registry, options), allSyncPorts)
 
 /**
+ * The SQLite store of a Cloudflare Durable Object: {@link layer} with `maxBoundParameters: 100`, the most
+ * parameters a Durable Object's SQLite binds in one statement, so inserts and id lookups are chunked to fit. The
+ * other options apply as they do to {@link layer}. Needs a `SqlClient` over the Durable Object's storage.
+ */
+export const layerDurableObject = (
+	registry: SealedEventRegistry,
+	options?: Omit<SqliteStoreOptions, "maxBoundParameters">
+): Layer.Layer<Store.Device, LayerError, SqlClient.SqlClient> =>
+	layer(registry, { ...options, maxBoundParameters: 100 })
+
+/**
  * The Node SQLite driver, loaded when {@link layerTest} builds: this entry imports no Node built-in, so it bundles
  * for Cloudflare Workers, which have no `node:sqlite`. A specifier in a variable keeps bundlers from following it.
  */

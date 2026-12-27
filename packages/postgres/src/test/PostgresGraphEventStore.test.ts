@@ -103,7 +103,7 @@ describePg("PostgresGraphEventStore Integration Tests", () => {
 				const store = yield* EventStore
 
 				// Create chain with Organization and Project
-				const chain = DraftEventChain.create(stressRegistry)
+				const chain = DraftEventChain.make(stressRegistry)
 					.add("org", {
 						tag: "Organization",
 						payload: {},
@@ -154,7 +154,7 @@ describePg("reads run their statement once (T05)", () => {
 				yield* truncate
 				const store = yield* EventStore
 				yield* store.append(
-					DraftEventChain.create(stressRegistry)
+					DraftEventChain.make(stressRegistry)
 						.add("org", { tag: "Organization", payload: {}, backlinks: {} })
 						.add("project", (ctx) => ({
 							tag: "Project",
@@ -188,7 +188,7 @@ describePg("PostgresGraphEventStore Performance", () => {
 				const CONCURRENCY = 20 // Matches typical DB pool size
 
 				const createChain = Effect.gen(function* () {
-					const chain = DraftEventChain.create(stressRegistry)
+					const chain = DraftEventChain.make(stressRegistry)
 						.add("org", {
 							tag: "Organization",
 							payload: {},
@@ -242,7 +242,7 @@ describePg("Graph Polymorphism", () => {
 				const store = yield* EventStore
 
 				// Create chain with Organization -> Post -> Comment
-				const chain = DraftEventChain.create(stressRegistry)
+				const chain = DraftEventChain.make(stressRegistry)
 					.add("org", {
 						tag: "Organization",
 						payload: {},
@@ -298,7 +298,7 @@ describePg("PostgresGraphEventStore concurrency", () => {
 				yield* truncate
 				const store = yield* EventStore
 				const { ids: byName } = yield* store.append(
-					DraftEventChain.create(stressRegistry).add("org", {
+					DraftEventChain.make(stressRegistry).add("org", {
 						tag: "Organization",
 						payload: {},
 						backlinks: {},
@@ -316,7 +316,7 @@ describePg("PostgresGraphEventStore concurrency", () => {
 				const appendPost = (title: string) =>
 					store
 						.append(
-							DraftEventChain.create(stressRegistry).add("post", {
+							DraftEventChain.make(stressRegistry).add("post", {
 								tag: "Post",
 								payload: { title },
 								backlinks: { org: byName.org },
@@ -364,7 +364,7 @@ describePg("subscribe matches the stored payload", () => {
 			const queue = yield* SyncQueue
 			const append = (code: string) =>
 				store.append(
-					DraftEventChain.create(casedRegistry).add({ tag: "Code", payload: { code }, backlinks: {} })
+					DraftEventChain.make(casedRegistry).add({ tag: "Code", payload: { code }, backlinks: {} })
 				)
 			yield* append("ABC")
 			yield* append("XYZ")
@@ -676,7 +676,7 @@ describePg("live: false", () => {
 				expect(yield* listenSessions).toBe(before)
 
 				const appended = yield* store.append(
-					DraftEventChain.create(stressRegistry).add("org", {
+					DraftEventChain.make(stressRegistry).add("org", {
 						tag: "Organization",
 						payload: {},
 						backlinks: {},
@@ -735,7 +735,7 @@ describePg("readRange per tag", () => {
 				// Distinct times: ids are content addresses, so two empty Projects would be one event.
 				const at = (n: number) => DateTime.makeUnsafe(Date.UTC(2020, 0, 1, 0, n))
 				const mixed = yield* store.append(
-					DraftEventChain.create(stressRegistry)
+					DraftEventChain.make(stressRegistry)
 						.add("org", {
 							tag: "Organization",
 							payload: {},
@@ -783,7 +783,7 @@ describePg("readRange per tag", () => {
 // T08 (first half): the Postgres store's smaller defects (B17).
 describePg("Postgres smaller defects (T08)", () => {
 	const orgChain = () =>
-		DraftEventChain.create(stressRegistry).add("org", {
+		DraftEventChain.make(stressRegistry).add("org", {
 			tag: "Organization",
 			payload: {},
 			backlinks: {},
@@ -910,7 +910,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				)
 				const appendPost = (title: string) =>
 					store.append(
-						DraftEventChain.create(stressRegistry).add("post", {
+						DraftEventChain.make(stressRegistry).add("post", {
 							tag: "Post",
 							payload: { title },
 							backlinks: { org: byName.org },
@@ -974,7 +974,7 @@ describePg("Postgres smaller defects (T08)", () => {
 
 /** A member, a book, the member's loan of it and its return: four events, each loan and return backlinking. */
 const returnedLoan = (i: number) =>
-	DraftEventChain.create(libraryRegistry)
+	DraftEventChain.make(libraryRegistry)
 		.add("member", { tag: "MemberRegistered", payload: { name: `Member ${i}` }, backlinks: {} })
 		.add("book", { tag: "BookAdded", payload: { title: `Title ${i}`, isbn: `isbn-${i}` }, backlinks: {} })
 		.add("loan", (ctx) => ({
@@ -1107,7 +1107,7 @@ describePg("#241: a context read through the traces-to-any leaf on Postgres", ()
 				const depot = (name: string) =>
 					Effect.map(
 						store.append(
-							DraftEventChain.create(depotRegistry).add("depot", { tag: "Depot", payload: { name }, backlinks: {} })
+							DraftEventChain.make(depotRegistry).add("depot", { tag: "Depot", payload: { name }, backlinks: {} })
 						),
 						({ ids }) => ids.depot
 					)
@@ -1122,7 +1122,7 @@ describePg("#241: a context read through the traces-to-any leaf on Postgres", ()
 						const context = yield* store.captureContext({ cases: anyOf(read) })
 						const label = `${read.join(",")} then ${concurrent}`
 						yield* store.append(
-							DraftEventChain.create(depotRegistry).add({
+							DraftEventChain.make(depotRegistry).add({
 								tag: "Case",
 								payload: { title: label },
 								backlinks: { depot: concurrent },
@@ -1130,7 +1130,7 @@ describePg("#241: a context read through the traces-to-any leaf on Postgres", ()
 						)
 						return yield* Effect.exit(
 							store.append(
-								DraftEventChain.create(depotRegistry).add({
+								DraftEventChain.make(depotRegistry).add({
 									tag: "Note",
 									payload: { text: label },
 									backlinks: { depot: depotA },

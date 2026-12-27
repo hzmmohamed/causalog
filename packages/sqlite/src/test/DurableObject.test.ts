@@ -24,7 +24,7 @@ const registry = Registry.define({
 
 /** A chain of `count` one-field events. */
 const chainOf = (count: number) => {
-	let chain = DraftEventChain.create(registry)
+	let chain = DraftEventChain.make(registry)
 	for (let scan = 0; scan < count; scan++) {
 		chain = chain.add({ tag: "ParcelScanned", payload: { scan }, backlinks: {} })
 	}
@@ -55,15 +55,13 @@ const appendCounting = (
 	}).pipe(Effect.provide(Layer.provideMerge(layer, SqliteClient.layer({ filename: ":memory:" }))))
 
 describe("#501: the Durable Object's SQLite store", () => {
-	it.effect.fails("#501: a Durable Object's SQLite store binds at most 100 parameters a statement", () =>
+	it.effect("#501: a Durable Object's SQLite store binds at most 100 parameters a statement", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #501: not built yet
 			const sixty = yield* appendCounting(Sqlite.layerDurableObject(registry), 60)
 			expect(sixty.appended).toBe(60)
 			expect(sixty.bound.length).toBeGreaterThan(1)
 			expect(Math.max(...sixty.bound)).toBeLessThanOrEqual(100)
 
-			// @ts-expect-error #501: not built yet
 			const named = Sqlite.layerDurableObject(registry, { tableName: "do_events" })
 			const twoHundred = yield* appendCounting(named, 200, "do_events")
 			expect(twoHundred.appended).toBe(200)

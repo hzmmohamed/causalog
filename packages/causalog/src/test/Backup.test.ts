@@ -31,7 +31,7 @@ const members = (count: number, first = 0) =>
 			Array.from({ length: count }, (_, i) => first + i),
 			(i) =>
 				store.append(
-					DraftEventChain.create(libraryRegistry).add("member", {
+					DraftEventChain.make(libraryRegistry).add("member", {
 						tag: "MemberRegistered",
 						payload: { name: `Member ${i}` },
 						backlinks: {},
@@ -419,7 +419,7 @@ describe("Export and Import", () => {
 					const source = yield* memoryStore
 					const book = yield* Effect.flatMap(EventStore, (store) =>
 						store.append(
-							DraftEventChain.create(libraryRegistry).add("book", {
+							DraftEventChain.make(libraryRegistry).add("book", {
 								tag: "BookAdded",
 								payload: { title: "Seeing Like a State", isbn: "978-0300078152" },
 								backlinks: {},
@@ -430,7 +430,7 @@ describe("Export and Import", () => {
 					const first = (yield* Effect.provide(ids, source))[1]!
 					yield* Effect.flatMap(EventStore, (store) =>
 						store.append(
-							DraftEventChain.create(libraryRegistry).add("loan", {
+							DraftEventChain.make(libraryRegistry).add("loan", {
 								tag: "BookLoaned",
 								payload: {},
 								backlinks: { book: book.ids.book, member: first as EventIdBrand<"MemberRegistered"> },

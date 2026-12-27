@@ -107,7 +107,7 @@ describePg("GraphCloudflare.postgres", () => {
 				const store = Context.get(context, EventStore)
 				const sequenced = Context.get(context, Sequenced)
 				yield* store.append(
-					DraftEventChain.create(stressRegistry).add("org", { tag: "Organization", payload: {}, backlinks: {} })
+					DraftEventChain.make(stressRegistry).add("org", { tag: "Organization", payload: {}, backlinks: {} })
 				)
 				const head = yield* sequenced.head.current
 				expect(head).toBeGreaterThan(0)

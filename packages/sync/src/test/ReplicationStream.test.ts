@@ -117,7 +117,7 @@ const makeRemote = <A>(seed: Effect.Effect<A, unknown, EventStore>) =>
 /** Seeds the remote with user → network → terminals → routes → assignment. */
 const seedGraph = Effect.gen(function* () {
 	const store = yield* EventStore
-	const chain = DraftEventChain.create(registry)
+	const chain = DraftEventChain.make(registry)
 		.add("user", {
 			tag: "PersonHired",
 			payload: { authSystemId: "auth-123" },
@@ -398,7 +398,7 @@ describe("convergence", () => {
 				Effect.gen(function* () {
 					const store = yield* EventStore
 					const base = yield* store.append(
-						DraftEventChain.create(registry)
+						DraftEventChain.make(registry)
 							.add("user", {
 								tag: "PersonHired",
 								payload: { authSystemId: "auth-pages" },
@@ -414,7 +414,7 @@ describe("convergence", () => {
 						Array.from({ length: TERMINALS }, (_, i) => i),
 						(i) =>
 							store.append(
-								DraftEventChain.create(registry).add({
+								DraftEventChain.make(registry).add({
 									tag: "TerminalDocumented",
 									payload: { name: `T${i}` },
 									backlinks: {
@@ -615,7 +615,7 @@ describe("pinned occurredAt", () => {
 	const appendLogin = (occurredAt?: DateTime.Utc) =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
-			const chain = DraftEventChain.create(registry)
+			const chain = DraftEventChain.make(registry)
 				.add("user", {
 					tag: "PersonHired",
 					payload: { authSystemId: "auth-123" },
@@ -811,7 +811,7 @@ describe("probe", () => {
 				// Author a terminal locally that the hub has never seen. A probe
 				// comparing remote-to-local would now report stale forever.
 				yield* store.append(
-					DraftEventChain.create(registry).add("t", {
+					DraftEventChain.make(registry).add("t", {
 						tag: "TerminalDocumented",
 						payload: { name: "Local-only" },
 						backlinks: {
@@ -845,7 +845,7 @@ const libraryHub = Effect.gen(function* () {
 	const ctx = yield* Layer.build(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 	const ids = yield* Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(libraryRegistry)
+			DraftEventChain.make(libraryRegistry)
 				.add("memberA", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 				.add("memberB", { tag: "MemberRegistered", payload: { name: "Omar" }, backlinks: {} })
 				.add("book1", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
