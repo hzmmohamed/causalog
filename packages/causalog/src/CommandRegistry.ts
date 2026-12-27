@@ -23,18 +23,14 @@ import type { Effect, Option, Schema as S, Stream } from "effect"
 export interface RequirementMetadata {
 	readonly name: string
 	readonly description: string
-	readonly errorTypeName: string
-	readonly defaultMessage: string
+	/** The refusal the requirement gives when it does not hold (`refuse`). */
+	readonly otherwise: Requirement.RefusalClass
 	/**
-	 * More errors the rule refuses with, for a requirement that checks several
-	 * rules over one read (each keeps its own error type and message). A
-	 * `Requirement.Refused` names one by its `errorTypeName`; unnamed, the
-	 * refusal is `errorTypeName` above.
+	 * More refusals, for a requirement that checks several rules over one
+	 * read. `detail` names one with `Requirement.Refused({ name })`; unnamed,
+	 * the refusal is `otherwise`.
 	 */
-	readonly alsoRefusesWith?: ReadonlyArray<{
-		readonly errorTypeName: string
-		readonly defaultMessage: string
-	}>
+	readonly or: ReadonlyArray<Requirement.RefusalClass>
 }
 
 /**
@@ -153,14 +149,8 @@ export type AnyBoundRequirement = BoundRequirement<
 	RequirementMetadata
 >
 
-/** The error type names a requirement's metadata declares: its own and `alsoRefusesWith`'s. */
-export type ErrorTypeNamesOf<M extends RequirementMetadata> =
-	| M["errorTypeName"]
-	| (M extends {
-			readonly alsoRefusesWith: ReadonlyArray<{ readonly errorTypeName: infer E extends string }>
-	  }
-			? E
-			: never)
+/** The names a requirement's metadata refuses with: `otherwise`'s and `or`'s. */
+export type ErrorTypeNamesOf<M extends RequirementMetadata> = M["otherwise"]["tag"] | M["or"][number]["tag"]
 
 /**
  * Materializes the raw filters into highly-typed Streams of event results.
@@ -212,14 +202,10 @@ export type InputEncodedOf<R, N extends CommandName<R>> = S.Codec.Encoded<
 >
 
 /**
- * The error type names command `N`'s requirements may refuse it with (each
- * a `RequirementFailed`'s `errorTypeName`, or a violation's); `never`
- * for a command without requirements.
+ * The names command `N`'s requirements may refuse it with: each its
+ * refusal's tag; `never` for a command without requirements.
  */
-export type ErrorsOf<R, N extends CommandName<R>> = DefinitionOf<
-	R,
-	N
->["requirementErrors"][number]["errorTypeName"]
+export type ErrorsOf<R, N extends CommandName<R>> = DefinitionOf<R, N>["requirementErrors"][number]["tag"]
 
 /** The tags command `N` declares in `emits`. */
 export type EmitsOf<R, N extends CommandName<R>> = DefinitionOf<R, N>["emits"][number]

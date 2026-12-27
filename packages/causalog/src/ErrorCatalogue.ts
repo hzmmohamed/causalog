@@ -9,6 +9,10 @@
  * an exported error class has no entry here, or an entry names no exported
  * error. This module imports nothing, so plain Node can read it.
  *
+ * Each entry's `link` is its row on the docs site's errors page
+ * (`…/reference/errors#<tag lower-cased>`); an error's JSDoc and message
+ * point there.
+ *
  * Mapping defaults (§3): a requirement's refusal → 409; forbidden → 403; not
  * found → 404; a decode failure of the input → 400; a conflict → 409,
  * retryable; storage and transport failures → 503, retryable; defects → 500
@@ -46,14 +50,27 @@ export interface ErrorCatalogueEntry {
 	/** The sync verdict a chain gets when this error refuses it; `null` when sync never returns it. */
 	readonly sync: "accepted" | "retry" | "refused" | null
 	readonly meaning: string
+	/**
+	 * The row of every refusal: no class of its own, since each refusal is the
+	 * class `refuse` makes for the name it is given.
+	 */
+	readonly refusals?: true
+	/** The entry's row on the docs site's errors page. */
+	readonly link: string
 }
+
+/** An entry as written here: its link comes from its tag. */
+type EntryData = Omit<ErrorCatalogueEntry, "link">
+
+/** Where the docs site publishes the catalogue (`api/errors.md`). */
+const errorsPage = "https://hzmmohamed.github.io/causalog/reference/errors"
 
 const expected = (
 	layer: ErrorLayer,
 	http: number,
 	meaning: string,
-	more: Partial<Pick<ErrorCatalogueEntry, "retryable" | "public" | "legacy" | "sync">> = {},
-): ErrorCatalogueEntry => ({
+	more: Partial<Pick<EntryData, "retryable" | "public" | "legacy" | "sync" | "refusals">> = {},
+): EntryData => ({
 	layer,
 	kind: "expected",
 	retryable: more.retryable ?? false,
@@ -63,13 +80,14 @@ const expected = (
 	mcp: "tool-error",
 	sync: more.sync ?? null,
 	meaning,
+	...(more.refusals === undefined ? {} : { refusals: more.refusals }),
 })
 
 const defect = (
 	layer: ErrorLayer,
 	meaning: string,
-	more: Partial<Pick<ErrorCatalogueEntry, "retryable" | "public" | "legacy" | "sync">> = {},
-): ErrorCatalogueEntry => ({
+	more: Partial<Pick<EntryData, "retryable" | "public" | "legacy" | "sync" | "refusals">> = {},
+): EntryData => ({
 	layer,
 	kind: "defect",
 	retryable: more.retryable ?? false,
@@ -79,10 +97,10 @@ const defect = (
 	mcp: "internal-error",
 	sync: more.sync ?? null,
 	meaning,
+	...(more.refusals === undefined ? {} : { refusals: more.refusals }),
 })
 
-/** Every error the library can return, keyed by its tag (the class name). */
-export const ErrorCatalogue = {
+const entries = {
 	// definition
 	StoreLayoutTooNew: defect("definition", "The store's recorded layout is newer than this build knows: a newer build migrated it."),
 	DeployRefused: expected(
@@ -185,11 +203,11 @@ export const ErrorCatalogue = {
 	),
 	DeprecatedEventEmitted: defect("append", "A chain emits an event tag the registry has deprecated (runtime backstop to the type check)."),
 	EventDeletionRefused: expected("append", 409, "`deleteEvents` refused the call and deleted nothing; lists every refused id with its reason."),
-	OptimisticLockError: expected(
+	ContextChanged: expected(
 		"append",
 		409,
-		"The events read by a context changed before the append (internal; a command surfaces a conflict that outlived its retries as `ConflictRetryExhausted`).",
-		{ retryable: true, public: false },
+		"An append given `validatedAgainst` found an event its context's pinned reads match stored since the context was captured; `reads` names them, `expectedSequence` and `actualSequence` the context's sequence and the newest such event's (`causalog/store`; a command retries on it, and one that outlives its retries fails with `AppendConflicted`).",
+		{ retryable: true },
 	),
 	StorageUnreachable: expected("append", 503, "The store could not reach its storage (a connection refused, lost or not to spare, a server shutting down or starting): retry later.", {
 		retryable: true,
@@ -249,7 +267,12 @@ export const ErrorCatalogue = {
 	StoredTagUndeclared: defect("read", "A read needed a stored event of a tag this build's registry does not declare (a backlink migration followed a backlink to it)."),
 
 	// command
-	RequirementFailed: expected("command", 409, "The command's requirements refused it; `violations` lists each failed requirement."),
+	CommandRefused: expected(
+		"command",
+		409,
+		"A requirement of the command refused it. The error's tag is the name its requirement gave `refuse` (`BookAlreadyLoaned`), caught by that name; `requirement` names the requirement, `message` says why, `subjectId` is the entity it ran into, when it names one, and `others` lists every other requirement that refused, in declaration order. Nothing was appended.",
+		{ refusals: true },
+	),
 	InputInvalid: expected(
 		"command",
 		400,
@@ -262,10 +285,10 @@ export const ErrorCatalogue = {
 	),
 	DraftPayloadInvalid: expected("command", 400, "A chain node's payload failed to decode or encode with its event's schema; `node` names the node."),
 	ChainRefUnresolved: expected("command", 400, "A chain's backlink did not resolve: `ref` names a node the chain does not define earlier, an input slot nothing satisfied, or a null backlink (`reason`)."),
-	ConflictRetryExhausted: expected(
+	AppendConflicted: expected(
 		"command",
 		409,
-		"A command's append conflicted with a concurrent one more often than its retries allow (the public name of `OptimisticLockError`).",
+		"A command's append found its reads changed (`ContextChanged`) on every attempt its retries allow: `command` names it, `attempts` is its retries plus one and `reads` the reads that were pinned. Nothing was appended; run the command again.",
 		{ retryable: true },
 	),
 	PlanChanged: expected(
@@ -384,4 +407,10 @@ export const ErrorCatalogue = {
 	ProjectorRowRefused: defect("projection", "A projector emitted a row its declaration does not allow (undeclared table or column, bad value)."),
 	LookupTableUndeclared: defect("projection", "A handler looked a row up in a table the projector does not declare, or one with no usable primary key."),
 	UnitNotInteractive: defect("projection", "A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it."),
-} as const satisfies Record<string, ErrorCatalogueEntry>
+} as const satisfies Record<string, EntryData>
+
+/** Every error the library can return, keyed by its tag (the class name), each with its link. */
+export const ErrorCatalogue: { readonly [Tag in keyof typeof entries]: (typeof entries)[Tag] & { readonly link: string } } =
+	Object.fromEntries(
+		Object.entries(entries).map(([tag, entry]) => [tag, { ...entry, link: `${errorsPage}#${tag.toLowerCase()}` }]),
+	) as never

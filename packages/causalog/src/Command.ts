@@ -250,8 +250,10 @@ export interface Definition<
 	readonly reply?: RS
 	/**
 	 * Optional (default: 0): re-runs of the whole pipeline (decode,
-	 * requirements, context, handler, append) on an `OptimisticLockError`;
-	 * every run reads a fresh context.
+	 * requirements, context, handler, append) when its reads changed before
+	 * its append (the store's `ContextChanged`); every run reads a fresh
+	 * context. A command whose every attempt conflicts fails with
+	 * `AppendConflicted`.
 	 */
 	readonly retryOnConflict?: number
 	/** Optional: how many requirements run at once, and the row budget of the context's memo. */

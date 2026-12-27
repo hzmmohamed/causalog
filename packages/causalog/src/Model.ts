@@ -110,15 +110,15 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 				P,
 				A,
 				const E extends string,
-				const Also extends string = never,
+				const Or extends string = never,
 			>(
 				name: Name,
-				condition: Requirement.Over<QueryName, P, A, Reg, E, Also>
+				condition: Requirement.Over<QueryName, P, A, Reg, E, Or>
 			) => Requirement.Definition<
 				P,
 				Reg,
 				Requirement.OverFilters<QueryName, Reg>,
-				Requirement.MetadataOf<Name, E, Also>,
+				Requirement.MetadataOf<Name, E, Or>,
 				A
 			>
 	}

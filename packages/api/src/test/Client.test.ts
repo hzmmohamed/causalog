@@ -238,7 +238,7 @@ const RacingApi = Api.withRequestContext(
 )
 
 describe("A command's failures over a client (#496)", () => {
-	it.effect.fails("#496: a refusal and a conflict fail over a client as they fail in process", () =>
+	it.effect("#496: a refusal and a conflict fail over a client as they fail in process", () =>
 		Effect.gen(function* () {
 			const refusal = { _tag: "BookAlreadyLoaned", requirement: "Book on the shelf", message: "This book is on loan.", others: [] }
 
@@ -262,7 +262,6 @@ describe("A command's failures over a client (#496)", () => {
 				yield* client.LoanBook(ids)
 				expect(yield* Effect.flip(client.LoanBook(ids))).toMatchObject(refusal)
 				const again = client.LoanBook(ids)
-				// @ts-expect-error #496: not built yet
 				const recovered: Effect.Effect<unknown, unknown, Effect.Services<typeof again>> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
 				expect(yield* recovered).toBe("Book on the shelf")
 				const other = (yield* client.AddBook({ title: "Metis", member: "Mary" })).ids

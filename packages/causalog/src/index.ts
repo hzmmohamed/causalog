@@ -43,9 +43,7 @@ export {
 	type CommandInfrastructureError,
 	type CommandHandlerDefect,
 	type CommandSuccess,
-	type RequirementErrorInfo,
-	RequirementViolation,
-	RequirementFailed,
+	AppendConflicted,
 	UndeclaredEventEmitted,
 } from "./CommandBuilder.js"
 export type {
@@ -69,7 +67,6 @@ export {
 	EventNotFound,
 	BacklinkTagInvalid,
 	CausalParentMissing,
-	OptimisticLockError,
 	PathAgreementViolated,
 	StorageBusy,
 	StorageRejected,
