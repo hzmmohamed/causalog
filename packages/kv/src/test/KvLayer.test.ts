@@ -21,12 +21,6 @@ const registry = Registry.define({
 const things = makeLineageEventFilter(registry, "Thing")
 const parts = makeLineageEventFilter(registry, "Part")
 
-/** A backing, as far as the tests read it. */
-interface Backing {
-	readonly get: (key: string) => string | undefined
-	readonly keys: (prefix: string) => ReadonlyArray<string>
-}
-
 /** A measured store call, as far as the tests read it. */
 interface Metric {
 	readonly op: string
@@ -56,7 +50,7 @@ describe("key-value store options (#504)", () => {
 	it.effect.fails("#504: Kv.layer takes its backing, and two prefixes over one backing stay apart", () =>
 		Effect.gen(function* () {
 			// @ts-expect-error #504: not built yet
-			const backing: Backing = Kv.Backing.memory()
+			const backing = Kv.Backing.memory()
 			// @ts-expect-error #504: not built yet
 			const shipping: StoreLayer = Kv.layer(registry, { backing, prefix: "shipping:" })
 			// @ts-expect-error #504: not built yet
@@ -65,19 +59,19 @@ describe("key-value store options (#504)", () => {
 			expect(yield* appendAndCount("shipping", 2).pipe(Effect.provide(shipping))).toBe(2)
 			expect(yield* appendAndCount("billing", 3).pipe(Effect.provide(billing))).toBe(3)
 			expect(yield* appendAndCount("shipping-again", 0).pipe(Effect.provide(shipping))).toBe(2)
-			const keys = backing.keys("")
+			const keys: ReadonlyArray<string> = backing.keys("")
 			expect(keys.length).toBeGreaterThan(0)
 			expect(keys.filter((key) => !key.startsWith("shipping:") && !key.startsWith("billing:"))).toEqual([])
 			expect(backing.get("shipping:meta:instance")).toBeDefined()
 
 			// The default prefix: the stored keys do not move.
 			// @ts-expect-error #504: not built yet
-			const plain: Backing = Kv.Backing.memory()
+			const plain = Kv.Backing.memory()
 			// @ts-expect-error #504: not built yet
 			const plainLayer: StoreLayer = Kv.layer(registry, { backing: plain })
 			expect(yield* appendAndCount("plain", 1).pipe(Effect.provide(plainLayer))).toBe(1)
 			expect(plain.get("causalog:meta:instance")).toBeDefined()
-			expect(plain.keys("").some((key) => key.startsWith("causalog:event:"))).toBe(true)
+			expect(plain.keys("").some((key: string) => key.startsWith("causalog:event:"))).toBe(true)
 		})
 	)
 
@@ -129,7 +123,8 @@ describe("key-value store options (#504)", () => {
 		expect(typeof (kv["Backing"] as Record<string, unknown> | undefined)?.["memory"]).toBe("function")
 		expect(typeof (kv["Metrics"] as Record<string, unknown> | undefined)?.["withLabel"]).toBe("function")
 
-		const report = readFileSync(new URL("../../../../api/causalog-kv.api.md", import.meta.url), "utf8")
+		// The exports the report lists, without its source paths (a source file may keep its name).
+		const report = readFileSync(new URL("../../../../api/causalog-kv.api.md", import.meta.url), "utf8").replaceAll(/`src\/[^`]*`/g, "")
 		for (const word of ["ListenableKeyValueStore", "StoreCallLabel", "withStoreCallLabel", "KvStoreMetric", "KvStoreOp"]) {
 			expect(report).not.toMatch(new RegExp(`\\b${word}\\b`))
 		}

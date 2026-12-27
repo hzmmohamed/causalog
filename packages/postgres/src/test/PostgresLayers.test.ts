@@ -131,7 +131,8 @@ describe("Postgres.describe and the package's exports (#504)", () => {
 		expect(namespace).not.toContain("readerLayer")
 		expect(namespace).not.toContain("writerLayer")
 
-		const report = readFileSync(new URL("../../../../api/causalog-postgres.api.md", import.meta.url), "utf8")
+		// The exports the report lists, without its source paths (a source file may keep its name).
+		const report = readFileSync(new URL("../../../../api/causalog-postgres.api.md", import.meta.url), "utf8").replaceAll(/`src\/[^`]*`/g, "")
 		for (const word of [
 			"AppliedStoreSchema",
 			"PostgresStoreSchema",
