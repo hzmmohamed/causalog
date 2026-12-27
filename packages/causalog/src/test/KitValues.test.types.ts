@@ -42,13 +42,13 @@ KitRule.always("Nope", { over: OpenLoans, forEach: "Nope", holds: () => true })
 
 // None is a value at the root.
 // @ts-expect-error -- the root's Rule is a type: rules come from the kit
-Root.Rule.always
+export const noRule = Root.Rule.always
 // @ts-expect-error -- the root's Filter is a type: filters come from the kit
-Root.Filter.tag
+export const noFilter = Root.Filter.tag
 // @ts-expect-error -- the root's Requirement is a type: requirements come from the kit
-Root.Requirement.make
+export const noRequirement = Root.Requirement.make
 // @ts-expect-error -- the root's Command is a type: commands come from the kit
-Root.Command.make
+export const noCommand = Root.Command.make
 // @ts-expect-error -- the registry-and-name helpers left the root
 export type Gone = Root.InputOf<typeof LoanBook, "LoanBook">
 
