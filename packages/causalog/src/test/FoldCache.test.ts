@@ -6,9 +6,10 @@
  * against uncached runs over generated histories on every store.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Option } from "effect"
+import { DateTime, Effect, Layer, Option } from "effect"
 import * as fc from "fast-check"
 
+import { OpenLoans } from "../../examples/library/commands-lending.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
 import { foldKit, inOrder } from "../Fold.js"
@@ -16,7 +17,7 @@ import { FoldCache, keyOf } from "../FoldCache.js"
 import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
-import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
+import { BOOK, libraryRegistry, MARY, seedLibrary } from "./libraryFixture.js"
 
 import type { Fold } from "../Fold.js"
 import type { Position } from "../Position.js"
@@ -198,5 +199,40 @@ describe("Queries.run with a FoldCache (Q06)", () => {
 			const kept = Option.getOrThrow(yield* cache.get(key))
 			expect(LoanCount.fold.incremental?.answer(kept.state)).toBe(1)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+	)
+})
+
+describe("#499: FoldCache.layerMemory", () => {
+	/** The seeded book and a second one, Dune; then OpenLoans run for each, in that order, with `layer`'s cache. */
+	const runBoth = (layer: Layer.Layer<FoldCache>) =>
+		Effect.gen(function* () {
+			const ids = yield* seedLibrary
+			const store = yield* EventStore
+			const { ids: dune } = yield* store.append(
+				DraftEventChain.make(libraryRegistry).add("dune", {
+					tag: "BookAdded",
+					payload: { title: "Dune", isbn: "978-0441172719" },
+					backlinks: {},
+				})
+			)
+			return yield* Effect.gen(function* () {
+				yield* Queries.run(OpenLoans, { book: ids.book })
+				yield* Queries.run(OpenLoans, { book: dune.dune })
+				const cache = yield* Queries.FoldCache
+				const held = (book: string) =>
+					Effect.map(cache.get(Option.getOrThrow(keyOf(OpenLoans, { book }))), Option.isSome)
+				return { seeded: yield* held(ids.book), dune: yield* held(dune.dune) }
+			}).pipe(Effect.provide(Layer.fresh(layer)))
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+
+	it.effect.fails("#499: the memory fold cache is a layer named layerMemory", () =>
+		Effect.gen(function* () {
+			// @ts-expect-error #499: not built yet
+			expect(yield* runBoth(Queries.FoldCache.layerMemory({ capacity: 1 }))).toEqual({ seeded: false, dune: true })
+			// @ts-expect-error #499: not built yet
+			expect(yield* runBoth(Queries.FoldCache.layerMemory())).toEqual({ seeded: true, dune: true })
+			expect((Queries.FoldCache as unknown as { readonly memory?: unknown }).memory).toBeUndefined()
+			expect(typeof Queries.FoldCache.makeMemory).toBe("function")
+		})
 	)
 })

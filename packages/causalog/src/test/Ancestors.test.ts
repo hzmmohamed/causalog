@@ -53,6 +53,11 @@ const seed = Effect.gen(function* () {
 
 const layer = () => Memory.layer(registry)
 
+/** A read of the walk, as its types say (`AncestorError`, `EventStoreReader`). */
+type Read<A> = Effect.Effect<A, AncestorError, EventStoreReader>
+/** A walked ancestor with an `org` backlink, as far as #499's test reads it. */
+type Walked = { readonly follow: { readonly org: { readonly id: Read<string> } } }
+
 /** The event with one parent id replaced: a record the store would never hand out. */
 const withParent = (event: StoredEvent<Reg, "Comment">, parent: string): StoredEvent<Reg, "Comment"> => ({
 	...event,
@@ -108,6 +113,34 @@ describe("withAncestors", () => {
 			expect(backlinks.parent.backlinks.parent).toBeUndefined()
 			// And an ancestor with no backlinks has none.
 			expect(Object.keys(backlinks.parent.backlinks.org.backlinks)).toEqual([])
+		}).pipe(Effect.provide(layer()))
+	)
+
+	it.effect.fails("#499: the ancestor walk is follow, and a walked event's backlinks are still its ids", () =>
+		Effect.gen(function* () {
+			const { ids, first, reply } = yield* seed
+			const walked = withAncestors(registry, first)
+			expect(walked.backlinks).toEqual(first.backlinks)
+			expect(walked.backlinks).toEqual({ parent: ids.post })
+			expect(typeof walked.backlinks.parent).toBe("string")
+			// @ts-expect-error #499: not built yet
+			expect(Object.keys(walked.follow).sort()).toEqual(["parent", "quotes"])
+			// @ts-expect-error #499: not built yet
+			const post = yield* (walked.follow.parent.fetch as Read<{ readonly tag: string; readonly id: string }>)
+			expect({ tag: post.tag, id: post.id }).toEqual({ tag: "Post", id: ids.post })
+			// @ts-expect-error #499: not built yet
+			expect(yield* (walked.follow.parent.follow.org.id as Read<string>)).toBe(ids.org)
+			// @ts-expect-error #499: not built yet
+			expect(Option.isNone(yield* (walked.follow.quotes as Read<Option.Option<unknown>>))).toBe(true)
+
+			const quoting = withAncestors(registry, reply)
+			expect(quoting.backlinks).toEqual(reply.backlinks)
+			expect(quoting.backlinks).toEqual({ parent: ids.post, quotes: ids.post })
+			expect(typeof quoting.backlinks.parent).toBe("string")
+			// @ts-expect-error #499: not built yet
+			const quoted = yield* (quoting.follow.quotes as Read<Option.Option<Walked>>)
+			expect(Option.isSome(quoted)).toBe(true)
+			expect(yield* Option.getOrThrow(quoted).follow.org.id).toBe(ids.org)
 		}).pipe(Effect.provide(layer()))
 	)
 
