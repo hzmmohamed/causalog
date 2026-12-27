@@ -209,8 +209,9 @@ README names each workaround:
    fragments, and one composition file spreads stages 1..N into a single `define`, then applies the stages'
    evolutions (`revisePayload`, `addBacklink`) in order. The plan's first task checks that the gate accepts the
    result.
-2. **`Command.record` can't take a past `occurredAt`.** Workaround: the importer provides a fixed `Clock` per
-   command, set to the row's `CreationDate`.
+2. **`Command.record` can't take a past `occurredAt`.** Workaround: the import commands are `Command.make`s that
+   take the row's `CreationDate` as input and pass it to `chain.add(…, { occurredAt })`, which a handler's draft
+   accepts. No fixed `Clock` is needed (found while planning).
 3. **`Queries.run` doesn't report the events it read or the fold cache's outcome**, except as span annotations.
    Workaround: the footer reads the fold cache's outcome from the run's span with an in-process tracer, and leaves
    out the events read until the issue lands. `{ explain: true }` isn't used for the timed run, because it would
