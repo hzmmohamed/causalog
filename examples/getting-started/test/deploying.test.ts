@@ -151,7 +151,7 @@ describe("deploying", () => {
 
 describe("#498: one fetch for every surface", () => {
 	// The page's one fetch (`deploying.md`, a host that takes a web `fetch`): the Api's HTTP, RPC and MCP surfaces.
-	it.fails("#498: the guide's one fetch serves RPC and MCP beside HTTP", async () => {
+	it("#498: the guide's one fetch serves RPC and MCP beside HTTP", async () => {
 		const handler = memoryHandler()
 		let disposed = false
 		try {

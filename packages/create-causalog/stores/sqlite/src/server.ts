@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 import { NodeFileSystem, NodeHttpServer, NodeRuntime } from "@effect/platform-node"
 import { Config, Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
-import { Http } from "@causalog/api"
+import { Api } from "@causalog/api"
 import { Sqlite } from "@causalog/sqlite"
 
 import { LibraryApi } from "./api.ts"
@@ -28,8 +28,8 @@ export const Store = Layer.unwrap(
 	)
 ).pipe(Layer.provide(NodeFileSystem.layer))
 
-/** The Api's HTTP endpoints over the store, on whatever `HttpServer` the layer is given. */
-export const App = HttpRouter.serve(Http.layer(LibraryApi)).pipe(Layer.provide(Store))
+/** The Api's three surfaces (HTTP with `/openapi.json`, RPC at `/rpc`, MCP at `/mcp`) over the store, on whatever `HttpServer` the layer is given. */
+export const App = HttpRouter.serve(Api.layer(LibraryApi)).pipe(Layer.provide(Store))
 
 /** A Node HTTP server on `PORT` (default 3000). */
 export const NodeServer = Layer.unwrap(

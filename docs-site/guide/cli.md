@@ -182,7 +182,7 @@ export const verify = {
 
 `@causalog/api/cli` is the same tool as a module (`effect/cli` stays out of `@causalog/api` itself):
 `main(args, { fetch, env, readFile, store })` runs it and answers the exit code, and `layerNode` is what it needs on
-Node. Passing `fetch` from `Http.toWebHandler(api, storeLayer)` runs it against an `Api` in process, with no
+Node. Passing `fetch` from `Api.toWebHandler(api, storeLayer)` runs it against an `Api` in process, with no
 network. `store` is the store `inspect --params` reads:
 
 ```ts example

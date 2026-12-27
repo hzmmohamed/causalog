@@ -71,7 +71,7 @@ HTTP, `Unauthenticated` is a 401 and `AuthenticationUnavailable` a 503, each wit
 import { Effect, Layer, Schema as S } from "effect"
 import { Actor, Authentication, Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
-import { Api, Http } from "@causalog/api"
+import { Api } from "@causalog/api"
 
 const registry = Registry.define({
 	Members: {
@@ -112,7 +112,7 @@ const LibraryApi = Api.withAuthentication(Api.make(Library, { expose: { commands
 /** In a test, a table of tokens; in production, `Oidc.layer` below. */
 const provider = Authentication.test({ "token-mary": { subject: "Mary" }, "token-down": "unavailable" })
 
-export const handler = Http.toWebHandler(
+export const handler = Api.toWebHandler(
 	LibraryApi,
 	Layer.mergeAll(Memory.layer(registry), Authentication.layer(provider))
 )

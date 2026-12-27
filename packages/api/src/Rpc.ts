@@ -467,7 +467,7 @@ export const commandHandler =
 /**
  * Plans a command for its planner (`CommandDefinition.plan`): what a run
  * would append, as success, or the refusal a run would answer, as a wire
- * error. Nothing is appended. The approval flow's first half (`Ai`).
+ * error. Nothing is appended. The approval flow's first half (`Api.layerMcp`'s `confirm`).
  */
 export const planHandler =
 	(definition: AnyCommandDefinition, debug = false) =>
@@ -486,7 +486,7 @@ export const planHandler =
 		) as Effect.Effect<unknown, WireError, EventStore>
 
 /**
- * Appends a plan a person approved, for `Ai.confirm` (`CommandDefinition.runPlan`,
+ * Appends a plan a person approved, for `Api.confirm` (`CommandDefinition.runPlan`,
  * DR-80): its payload is `{ input, plan, onAppend? }`, `onAppend` running
  * just before the append starts. Exactly the plan's events, or a
  * refusal: `PlanChanged` (the run drafts other events, or the store moved

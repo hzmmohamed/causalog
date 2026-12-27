@@ -9,7 +9,7 @@ import * as Causalog from "causalog"
 import { EventStore, Model } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, commands, libraryRegistry, LoansOf, Titles } from "./fixture.js"
 
 const { Command } = Model.kit(libraryRegistry)
@@ -44,7 +44,7 @@ const book = { title: "Seeing Like a State", member: "Mary" }
 const seen = (api: Api.Any) =>
 	Effect.gen(function* () {
 		const overHttp = yield* Effect.promise(async () => {
-			const web = Http.toWebHandler(api, rejectingAppend as never)
+			const web = Api.toWebHandler(api, rejectingAppend as never)
 			const post = async (name: string, body: unknown) => {
 				const response = await web.fetch(
 					new Request(`http://library.test/commands/${name}`, {

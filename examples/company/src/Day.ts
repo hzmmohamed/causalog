@@ -197,7 +197,7 @@ export const client = Api.clientInProcess(CompanyApi)
 export const runCall = (call: Call, ids: Ids) => {
 	const procedure = client[call.command] as (
 		input: unknown
-	) => Effect.Effect<CommandResult, unknown, Api.Requirements<typeof CompanyApi>>
+	) => Effect.Effect<CommandResult, unknown, Api.Services<typeof CompanyApi>>
 	return procedure(call.input(ids)).pipe(
 		atTime(call.at),
 		Actor.provide(courier(call.courier))

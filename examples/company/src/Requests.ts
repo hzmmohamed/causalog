@@ -3,7 +3,6 @@
  * Worker's endpoint takes, and as the MCP tool call its MCP server takes. The route, the tool and the status come
  * from `CompanyApi` and the error catalogue, the same the Worker serves; nothing is sent, the call runs here.
  */
-import { Http } from "@causalog/api"
 import { ErrorCatalogue } from "causalog/store"
 
 import { CompanyApi } from "./Company.ts"
@@ -76,7 +75,7 @@ export const render = (outcome: Outcome, surface: Surface): ReadonlyArray<Line> 
 	})
 	if (surface === "HTTP") {
 		return [
-			[{ text: `POST /${Http.commandsGroup}/${name}` }],
+			[{ text: `POST /commands/${name}` }],
 			[{ text: "content-type: application/json" }],
 			...(call.courier === undefined ? [] : [[{ text: `x-courier: ${call.courier}` }]]),
 			[],

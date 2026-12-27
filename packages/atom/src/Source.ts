@@ -18,6 +18,13 @@ import type { Queries } from "causalog"
  */
 export type Client = { readonly [procedure: string]: (input: any) => unknown }
 
+/**
+ * A client holding procedure `P`: what an atom's `source` must be. A client of
+ * an `Api` (`Api.Client<typeof api>`) holds only what the `Api` exposes, so an
+ * atom over a query or command it does not expose is a type error.
+ */
+export type ClientWith<P extends string> = { readonly [K in P]: (input: any) => unknown }
+
 /** The `R` a client's procedure `P` needs (the store, for `clientInProcess`). */
 export type ClientRequirements<C, P extends string> = C extends {
 	readonly [K in P]: (input: any) => Stream.Stream<any, any, infer R> | Effect.Effect<any, any, infer R>

@@ -1,8 +1,8 @@
 # @causalog/api
 
-The exposed surface of a [causalog](../causalog#readme) model: an RPC group of its exposed
-commands and queries, served as one HTTP app (with its OpenAPI document and MCP tools), and typed clients over
-HTTP or in process.
+The exposed surface of a [causalog](../causalog#readme) model, in one `Api` namespace: its exposed commands and
+queries served as plain HTTP with an OpenAPI document, as an Effect RPC group and as MCP tools, on one HTTP app, and
+typed clients over HTTP or in process.
 
 ```sh
 npm install causalog @causalog/api effect
@@ -12,7 +12,7 @@ npm install causalog @causalog/api effect
 import { Schema as S } from "effect"
 import { Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
-import { Api, Http } from "@causalog/api"
+import { Api } from "@causalog/api"
 
 const library = Registry.define({
 	Catalog: { BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["isbn"] } },
@@ -23,12 +23,13 @@ const Library = Model.make("Library", { events: library, commands: [BookAdded], 
 /** What a client may reach, by value: nothing the model holds is exposed unless it is listed. */
 export const LibraryApi = Api.make(Library, { expose: { commands: [BookAdded], queries: [] } })
 
-/** One web `fetch`: `POST /commands/BookAdded` and `GET /openapi.json`, over a memory store. */
-export const handler = Http.toWebHandler(LibraryApi, Memory.layer(library))
+/** One web `fetch`: `POST /commands/BookAdded`, `GET /openapi.json`, RPC at `/rpc` and MCP at `/mcp`, over a memory store. */
+export const handler = Api.toWebHandler(LibraryApi, Memory.layer(library))
 ```
 
-`Http.toWebHandler` serves HTTP with its OpenAPI document; `Api.toWebHandler` the RPC group, which
-`Api.clientHttp(api, { baseUrl })` calls; `Ai.toMcp` the MCP tools. The guide's
+`Api.toWebHandler` serves all three surfaces; on an Effect `HttpRouter`, `Api.layerHttp` mounts HTTP with its
+OpenAPI document, `Api.layerRpc` the RPC group that `Api.clientHttp(api, { baseUrl })` calls, `Api.layerMcp` the MCP
+tools, and `Api.layer` all three. The guide's
 [serve page](https://hzmmohamed.github.io/causalog/guide/serve) covers all three, and the `causalog` command
 line ([`@causalog/api/cli`](https://hzmmohamed.github.io/causalog/guide/cli)).
 

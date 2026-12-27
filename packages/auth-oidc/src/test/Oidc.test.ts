@@ -9,7 +9,7 @@ import { HttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Authentication } from "causalog"
 import { Memory } from "causalog/memory"
-import { Api, Http } from "@causalog/api"
+import { Api } from "@causalog/api"
 
 
 import { Oidc } from "../index.js"
@@ -57,7 +57,7 @@ describe("Oidc.bearer (I06)", () => {
 			const served = endpoint([key.publicJwk])
 			const provider = yield* remote(served, { remote: { cooldown: 0 } })
 
-			const web = Http.toWebHandler(SigningApi, Layer.mergeAll(Memory.layer(registry), Authentication.layer(provider)))
+			const web = Api.toWebHandler(SigningApi, Layer.mergeAll(Memory.layer(registry), Authentication.layer(provider)))
 			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 			const whoAmI = (token: string) =>
 				Effect.promise(async () => {
@@ -85,7 +85,7 @@ describe("Oidc.bearer (I06)", () => {
 			const down = endpoint([key.publicJwk])
 			down.down = true
 			const unreachable = yield* remote(down)
-			const web503 = Http.toWebHandler(SigningApi, Layer.mergeAll(Memory.layer(registry), Authentication.layer(unreachable)))
+			const web503 = Api.toWebHandler(SigningApi, Layer.mergeAll(Memory.layer(registry), Authentication.layer(unreachable)))
 			yield* Effect.addFinalizer(() => Effect.promise(web503.dispose))
 			const response = yield* Effect.promise(() =>
 				web503.fetch(

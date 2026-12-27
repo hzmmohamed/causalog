@@ -294,7 +294,7 @@ const entries = {
 	PlanChanged: expected(
 		"command",
 		409,
-		"`runPlan` / `Ai.confirm` refused a plan (DR-80): run now, the command drafts other events than the plan approved (`reason: \"events\"`, e.g. another actor), or an event the plan's pinned reads match was stored after its position (`\"moved\"`: plan again). Nothing was appended.",
+		"`runPlan` / `Api.confirm` refused a plan (DR-80): run now, the command drafts other events than the plan approved (`reason: \"events\"`, e.g. another actor), or an event the plan's pinned reads match was stored after its position (`\"moved\"`: plan again). Nothing was appended.",
 	),
 
 	// surface
@@ -311,9 +311,9 @@ const entries = {
 	ProposalNotFound: expected(
 		"surface",
 		404,
-		"`Ai.confirm` found no proposal of that id: never made, used up (appended, or refused for good), being confirmed by another call, expired, or of a command the `Api` does not expose.",
+		"`Api.confirm` found no proposal of that id: never made, used up (appended, or refused for good), being confirmed by another call, expired, or of a command the `Api` does not expose.",
 	),
-	OperationUnknown: expected("surface", 404, "`run_operation` (an `Ai` toolkit in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names."),
+	OperationUnknown: expected("surface", 404, "`run_operation` (the tools of `Api.layerMcp` or `Api.toToolkit` in catalogue mode) was given a name the `Api` does not expose; `find_operations` lists the names."),
 	// sync: @causalog/sync and the ports of causalog/internal (T44b)
 	SyncAuthDenied: expected("sync", 401, "The sync RPC caller presented no valid token (deliberately without detail).", {
 		sync: "refused",

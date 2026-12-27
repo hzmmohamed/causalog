@@ -17,8 +17,9 @@ One `Api` gives three surfaces:
 | RPC | `POST /rpc` | `Api.clientHttp(api, { baseUrl })`, a typed client; each query's `{name}.watch` is a stream |
 | MCP | `POST /mcp` | any MCP client: each command and query is a tool, described by its `description` (a tool call is one-shot: no watch) |
 
-`Http.toWebHandler(api, storeLayer)` is one web `fetch` for the HTTP surface; `Api.toWebHandler` the same for RPC;
-`Http.layer` and `Api.layerHttp` mount them on an Effect `HttpRouter` beside other routes. Calling it:
+`Api.toWebHandler(api, storeLayer)` is one web `fetch` for all three. On an Effect `HttpRouter`, beside other
+routes, `Api.layerHttp`, `Api.layerRpc` and `Api.layerMcp` mount one surface each, and `Api.layer` mounts all three
+(`Api.layer(api, { mcp: false })` leaves one out; `toWebHandler` takes the same options). Calling it:
 
 <<< @/../examples/getting-started/test/serve.test.ts#call
 
@@ -48,14 +49,15 @@ rejected, answers 500 with no detail, its cause logged on the server. For develo
 
 ## Agents: confirmation and a catalogue
 
-An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpTools`, `Ai.toMcp`). Two options shape them:
+An agent gets the same commands and queries as tools (`Api.layerMcp`, or `Api.toToolkit` with its handlers
+`Api.layerToolkit` for `effect/ai`). Two options, `layerMcp`'s `tools`, shape them:
 
 - `confirm` (`"all"`, or command names): those commands' tools don't run. They plan the command
   (`Commands.plan`: decode, requirements and handler, as a run does, then the events it *would* append, nothing
-  appended) and answer a proposal, kept by the `Ai.Proposals` port (`Ai.Proposals.layerMemory`, or your own).
+  appended) and answer a proposal, kept by the `Api.Proposals` port (`Api.Proposals.layerMemory`, or your own).
   A plan's events carry their payloads encoded, and a backlink to an earlier event of the same plan as
   `{ ref: "<name>" }`; its `reply` is encoded with the command's reply schema.
-  `Ai.confirm(api, id, { headers })` appends **exactly the plan's events, or nothing** (DR-80): it runs the
+  `Api.confirm(api, id, { headers })` appends **exactly the plan's events, or nothing** (DR-80): it runs the
   command again as whoever confirms and appends only when that run drafts the same events, against the
   position the plan read at. A plan made as someone else, or one an event stored since has overtaken, is
   refused with `PlanChanged` (`reason: "events"` or `"moved"`); a requirement that no longer holds refuses as a
@@ -67,7 +69,7 @@ An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpToo
   tagged result as a per-operation tool's (a refusal by its name, `InputInvalid`, …), plus `OperationUnknown` for a
   name the `Api` does not expose.
 
-A proposal lasts 30 minutes (`Ai.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one
+A proposal lasts 30 minutes (`Api.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one
 refused for good (`PlanChanged` `"moved"`, a refusal): ask the agent again. So does any failure once the
 append has started (storage out of reach, a defect, a cancelled request): the events may have been stored, and a
 second confirm would store them twice. Check what was appended, then ask the agent again if it wasn't. Only a
@@ -80,10 +82,10 @@ field: a handler that stamps the current time drafts another event a minute late
 `PlanChanged` `"events"`. A command meant to be confirmed takes such a time in its input.
 
 ```ts example
-import { Layer, Schema as S } from "effect"
+import { Schema as S } from "effect"
 import type { Headers } from "effect/http"
 import { Model, Registry } from "causalog"
-import { Ai, Api } from "@causalog/api"
+import { Api } from "@causalog/api"
 
 const library = Registry.define({
   Catalog: {
@@ -108,12 +110,11 @@ const api = Api.make(Library, { expose: { commands: [LoanBook], queries: [] } })
 
 // The agent sees two tools; `run_operation LoanBook` answers
 // { proposal: { id, plan: { events: [{ tag: "BookLoaned", … }] } } } and appends nothing.
-export const tools = Ai.mcpTools(api, { confirm: ["LoanBook"], mode: "catalogue" }).pipe(
-  Layer.provide(Ai.Proposals.layerMemory)
-)
+// Give the router and `confirmLoan` the same `Api.Proposals` (one `Api.Proposals.layerMemory`, built once).
+const tools = Api.layerMcp(api, { tools: { confirm: ["LoanBook"], mode: "catalogue" } })
 
-/** The person, from their own request: fails with `Ai.ConfirmError` (`ProposalNotFound`, `PlanChanged`, …). */
-const confirmLoan = (proposalId: string, headers: Headers.Headers) => Ai.confirm(api, proposalId, { headers })
+/** The person, from their own request: fails with `Api.ConfirmFailure` (`ProposalNotFound`, `PlanChanged`, …). */
+const confirmLoan = (proposalId: string, headers: Headers.Input) => Api.confirm(api, proposalId, { headers })
 ```
 
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.

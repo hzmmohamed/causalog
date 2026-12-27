@@ -33,7 +33,7 @@ import type { LocalTagStats, SyncStatus } from "causalog/sync-ports"
 import type { ParamsOf } from "causalog"
 
 import { keyOf, tokenAtom } from "./Source.js"
-import type { Client, ClientError, ClientRuntime } from "./Source.js"
+import type { Client, ClientError, ClientRuntime, ClientWith } from "./Source.js"
 
 /** What a query atom holds once it has an answer. */
 export interface Value<A> {
@@ -77,7 +77,8 @@ export interface LocalOptions<ER> {
 
 /** `source: client`: the client's `<name>.watch`, run in `runtime` when the client needs services. */
 export type ClientOptions<C extends Client, N extends string, ER> = {
-	readonly source: C
+	/** A client holding the query's `<name>.watch`: one of an `Api` that exposes the query. */
+	readonly source: C & ClientWith<`${N}.watch`>
 } & ClientRuntime<C, `${N}.watch`, ER>
 
 /**

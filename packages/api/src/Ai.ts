@@ -2,10 +2,9 @@
  * The `Api` as tools for agents: one tool per exposed command
  * and query, on `effect/ai`'s `Toolkit`, served over MCP by `McpServer`.
  *
- *     const tools = Ai.toToolkit(LibraryApi)          // a Toolkit: LoanBook, LoansOf, …
- *     const handlers = Ai.toolkitHandlers(LibraryApi) // its handlers, run against the store
- *     Ai.mcpTools(LibraryApi)                         // the tools registered on an McpServer
- *     Ai.toMcp(LibraryApi)                            // an MCP endpoint on a host's HttpRouter
+ *     const tools = Api.toToolkit(LibraryApi)          // a Toolkit: LoanBook, LoansOf, …
+ *     const handlers = Api.layerToolkit(LibraryApi)    // its handlers, run against the store
+ *     Api.layerMcp(LibraryApi)                         // an MCP endpoint on a host's HttpRouter
  *
  * A tool is named as its command or query. Its description is the query's
  * `description` followed by its sources and fold printed as Cypher/GQL
@@ -30,7 +29,7 @@
  *
  * The request-context middleware of `Api.withRequestContext` runs for every
  * call, with the HTTP request's headers when the tools are served over HTTP
- * (`toMcp`) and no headers otherwise.
+ * (`layerMcp`) and no headers otherwise.
  *
  * Options ({@link ToolkitOptions}): `confirm` makes a command's tool plan
  * and propose instead of run (`Proposals`; `confirm(api, id)` appends
@@ -68,7 +67,7 @@ import {
 	refusals,
 } from "./Rpc.js"
 
-import type { Any, Requirements } from "./Api.js"
+import type { Any, Services } from "./Api.js"
 import type { WireError } from "./Rpc.js"
 import type { Commands } from "causalog"
 import type { HttpRouter } from "effect/http"
@@ -80,7 +79,7 @@ export type ToolName<A extends Any> = A["exposed"]["commands"][number] | A["expo
 export type Tools<A extends Any> = { readonly [N in ToolName<A>]: Tool.Any }
 
 /**
- * How an `Api` becomes tools (`toToolkit`, `toolkitHandlers`, `mcpTools`, `toMcp`).
+ * How an `Api` becomes tools (`toToolkit`, `layerToolkit`, `layerMcp`'s `tools`).
  *
  * - `confirm`: the commands a person confirms before they run (`"all"`, or
  *   their names). Their tools don't run: they plan (`CommandDefinition.plan`,
@@ -140,7 +139,7 @@ export class Proposals extends Context.Service<
 		readonly get: (id: string) => Effect.Effect<Option.Option<Proposal>>
 		readonly take: (id: string) => Effect.Effect<Option.Option<Proposal>>
 	}
->()("causalog/api/Ai/Proposals") {
+>()("causalog/api/Proposals") {
 	/**
 	 * Proposals in memory, for one process (tests, a single server). Each
 	 * call first drops the expired ones, so a proposal nobody confirms is
@@ -245,7 +244,7 @@ export type ToolsOf<A extends Any, O extends ToolkitOptions> = O extends { reado
 /**
  * The `Api` as a `Toolkit`: one tool per exposed command and query, in the
  * order exposed, or `find_operations` and `run_operation` in catalogue mode.
- * Its handlers are `toolkitHandlers(api, options)`.
+ * Its handlers are `layerToolkit(api, options)`.
  */
 export const toToolkit = <A extends Any, O extends ToolkitOptions = {}>(
 	api: A,
@@ -264,10 +263,10 @@ const requestHeaders: Effect.Effect<Headers.Headers> = Effect.map(
  * the `Api`'s request-context middleware, against the services the `Api`
  * needs.
  */
-export const toolkitHandlers = <A extends Any, O extends ToolkitOptions = {}>(
+export const layerToolkit = <A extends Any, O extends ToolkitOptions = {}>(
 	api: A,
 	options?: O
-): Layer.Layer<Tool.HandlersFor<ToolsOf<A, O>>, never, Requirements<A> | ProposalsOf<O>> =>
+): Layer.Layer<Tool.HandlersFor<ToolsOf<A, O>>, never, Services<A> | ProposalsOf<O>> =>
 	(toToolkit(api, options) as unknown as Toolkit.Toolkit<Record<string, Tool.Any>>).toLayer(
 		(options?.mode === "catalogue"
 			? catalogueHandlers(api, options)
@@ -310,7 +309,7 @@ const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: 
 	})
 
 /** How `confirm` fails: no proposal to confirm, a plan that would not append as approved, or a run's refusal. */
-export type ConfirmError = ProposalNotFound | Commands.PlanChanged | WireError
+export type ConfirmFailure = ProposalNotFound | Commands.PlanChanged | WireError
 
 /**
  * Whether a confirm that ended with `exit` used its proposal up. It did when
@@ -357,8 +356,8 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>, appending: boolean): boolean 
 export const confirm = <A extends Any>(
 	api: A,
 	id: string,
-	request: { readonly headers?: Headers.Headers } = {}
-): Effect.Effect<unknown, ConfirmError, Requirements<A> | Proposals> =>
+	request: { readonly headers?: Headers.Input } = {}
+): Effect.Effect<unknown, ConfirmFailure, Services<A> | Proposals> =>
 	Effect.gen(function* () {
 		const proposals = yield* Proposals
 		const taken = yield* proposals.take(id)
@@ -369,7 +368,7 @@ export const confirm = <A extends Any>(
 		const appending = yield* Ref.make(false)
 		return yield* runner(
 			{ input: proposal.input, plan: proposal.plan, onAppend: Ref.set(appending, true) },
-			{ procedure: proposal.command, headers: request.headers ?? Headers.empty, payload: proposal.input }
+			{ procedure: proposal.command, headers: Headers.fromInput(request.headers), payload: proposal.input }
 		).pipe(
 			Effect.onExit((exit) =>
 				Effect.flatMap(Ref.get(appending), (started) =>
@@ -497,20 +496,20 @@ const catalogueHandlers = (api: Any, options: ToolkitOptions | undefined) => {
 /**
  * The `Api`'s tools registered on the `McpServer`, their handlers included:
  * what `McpServer.layerStdio`, `McpServer.layerHttp` or `McpTest.makeClient`
- * take as `registrations`.
+ * take as `registrations` (`McpServer.toolkit` of `toToolkit`, with `layerToolkit`).
  */
 export const mcpTools = <A extends Any, O extends ToolkitOptions = {}>(
 	api: A,
 	options?: O
-): Layer.Layer<never, never, McpServer.McpServer | Requirements<A> | ProposalsOf<O>> =>
+): Layer.Layer<never, never, McpServer.McpServer | Services<A> | ProposalsOf<O>> =>
 	McpServer.toolkit(toToolkit(api, options) as unknown as Toolkit.Toolkit<Record<string, Tool.Any>>).pipe(
-		Layer.provide(toolkitHandlers(api, options) as unknown as Layer.Layer<never>)
+		Layer.provide(layerToolkit(api, options) as unknown as Layer.Layer<never>)
 	) as never
 
-/** Where `toMcp` serves the tools unless told otherwise. */
-export const defaultMcpPath = "/mcp" as const
+/** Where `layerMcp` serves the tools unless told otherwise. */
+export const mcpPath = "/mcp" as const
 
-/** The MCP protocol revisions `toMcp` accepts unless told otherwise, newest first. */
+/** The MCP protocol revisions `layerMcp` accepts unless told otherwise, newest first. */
 export const defaultMcpProtocols = [
 	McpProtocol.v2026_07_28,
 	McpProtocol.v2025_11_25,
@@ -518,9 +517,9 @@ export const defaultMcpProtocols = [
 	McpProtocol.v2025_03_26,
 ] as const
 
-/** Options of `toMcp`. */
+/** Options of `layerMcp`. */
 export interface McpOptions {
-	/** Where the endpoint is mounted on the host's router; `/mcp` (`defaultMcpPath`) unless given. */
+	/** Where the endpoint is mounted on the host's router; `/mcp` (`mcpPath`) unless given. */
 	readonly path?: HttpRouter.PathInput
 	/** The server's name, as MCP clients see it; the model's name unless given. */
 	readonly name?: string
@@ -528,7 +527,7 @@ export interface McpOptions {
 	readonly version?: string
 	/** What the server tells an agent about itself. */
 	readonly instructions?: string
-	/** The protocol revisions accepted (`defaultMcpProtocols` unless given). */
+	/** The protocol revisions accepted; every revision from 2025-03-26 to 2026-07-28 unless given. */
 	readonly protocols?: readonly [McpProtocol.ProtocolAdapter, ...Array<McpProtocol.ProtocolAdapter>]
 	/** Browser origins allowed to call (none unless given); a request without `Origin` is always accepted. */
 	readonly allowedOrigins?: ReadonlyArray<string>
@@ -538,24 +537,24 @@ export interface McpOptions {
 
 /**
  * The `Api`'s tools as a Streamable HTTP MCP endpoint on a host's
- * `HttpRouter`, at `path` (default `/mcp`): mounted beside `Api.layerHttp` on
+ * `HttpRouter`, at `path` (default `/mcp`): mounted beside `Api.layerHttp` and `Api.layerRpc` on
  * the same app. The host binds the server and authenticates requests; the
  * request-context middleware sees each request's HTTP headers.
  */
-export const toMcp = <A extends Any, O extends McpOptions = {}>(
+export const layerMcp = <A extends Any, O extends McpOptions = {}>(
 	api: A,
 	options?: O
 ): Layer.Layer<
 	never,
 	Cause.IllegalArgumentError,
-	HttpRouter.HttpRouter | Requirements<A> | ProposalsOf<NonNullable<O["tools"]>>
+	HttpRouter.HttpRouter | Services<A> | ProposalsOf<NonNullable<O["tools"]>>
 > =>
 	McpServer.layerHttp({
 		name: options?.name ?? api.model.name,
 		version: options?.version ?? "0.0.0",
 		...(options?.instructions === undefined ? {} : { instructions: options.instructions }),
 		...(options?.allowedOrigins === undefined ? {} : { allowedOrigins: options.allowedOrigins }),
-		path: options?.path ?? defaultMcpPath,
+		path: options?.path ?? mcpPath,
 		protocols: options?.protocols ?? defaultMcpProtocols,
 		registrations: mcpTools(api, options?.tools) as Layer.Layer<never>,
 	}) as never

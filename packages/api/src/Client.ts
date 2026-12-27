@@ -11,10 +11,10 @@
  *     client["OpenLoans.watch"]({ params: { book } })   // a Stream of answers
  *
  * `clientHttp` calls the `Api`'s RPC group over HTTP with NDJSON (what
- * `Api.layerHttp` and `Api.toWebHandler` serve); a refusal arrives as its
+ * `Api.layerRpc`, `Api.layer` and `Api.toWebHandler` serve); a refusal arrives as its
  * error catalogue tag, decoded to its class. `clientInProcess` calls the
  * handlers directly, in the caller's fiber: its calls need what the handlers
- * need (`Api.Requirements`), the store among them, from the caller.
+ * need (`Api.Services`), the store among them, from the caller.
  *
  * @module
  */
@@ -24,7 +24,7 @@ import type { Stream } from "effect"
 import { FetchHttpClient, Headers, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 
-import type { Any, Requirements, RpcsOf } from "./Api.js"
+import type { Any, Services, RpcsOf } from "./Api.js"
 import type { Scope } from "effect"
 import type { Rpc, RpcClientError, RpcGroup } from "effect/rpc"
 
@@ -32,7 +32,7 @@ import type { Rpc, RpcClientError, RpcGroup } from "effect/rpc"
 export interface ClientHttpOptions {
 	/** Where the host serves the `Api`: its origin, and any path prefix. */
 	readonly baseUrl: string
-	/** The path of the RPC group under `baseUrl`; `/rpc` (`Api.defaultPath`) unless the host chose another. */
+	/** The path of the RPC group under `baseUrl`; `/rpc` (`Api.rpcPath`) unless the host chose another. */
 	readonly path?: string
 	/**
 	 * HTTP headers sent with every call (a bearer token the request-context
@@ -45,13 +45,20 @@ export interface ClientHttpOptions {
 }
 
 /**
+ * The client `clientHttp` gives for the `Api` `A`: one method per command and
+ * query `A` exposes, and a `<name>.watch` per query, so calling one it does
+ * not expose is a type error.
+ */
+export type Client<A extends Any> = RpcClient.RpcClient<RpcsOf<A>, RpcClientError.RpcClientError>
+
+/**
  * A client of the `Api` over HTTP: one method per exposed command and query,
  * typed by the declaration. A transport failure is an `RpcClientError`.
  */
 export const clientHttp = <A extends Any>(
 	api: A,
 	options: ClientHttpOptions
-): Effect.Effect<RpcClient.RpcClient<RpcsOf<A>, RpcClientError.RpcClientError>, never, Scope.Scope> => {
+): Effect.Effect<Client<A>, never, Scope.Scope> => {
 	const url = `${options.baseUrl.replace(/\/+$/, "")}${options.path ?? "/rpc"}`
 	const headers = options.headers === undefined ? undefined : Headers.fromInput(options.headers)
 	const fetch = options.fetch
@@ -94,7 +101,7 @@ export type InProcessClient<Rpcs extends Rpc.Any, R> = {
 export const clientInProcess = <A extends Any>(
 	api: A,
 	options?: { readonly headers?: Headers.Input }
-): InProcessClient<RpcsOf<A>, Requirements<A>> => {
+): InProcessClient<RpcsOf<A>, Services<A>> => {
 	const headers = Headers.fromInput(options?.headers)
 	return Object.fromEntries(
 		Object.entries({ ...api.procedures, ...api.watchers }).map(([procedure, handler]) => [

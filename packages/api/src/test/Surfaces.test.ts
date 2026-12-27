@@ -122,7 +122,7 @@ interface Proposed {
 }
 
 describe("#498: the Api's three surfaces in one namespace", () => {
-	it.effect.fails("#498: Api.layerHttp serves the HTTP endpoints and /openapi.json, and /rpc only beside Api.layerRpc", () =>
+	it.effect("#498: Api.layerHttp serves the HTTP endpoints and /openapi.json, and /rpc only beside Api.layerRpc", () =>
 		Effect.gen(function* () {
 			const http = yield* served(Api.layerHttp(api))
 			const document = yield* call(http.fetch, "GET", "/openapi.json")
@@ -134,7 +134,6 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 			expect((yield* call(http.fetch, "POST", "/mcp")).status).toBe(404)
 
 			// Second set: beside Api.layerRpc, the RPC client is served too, over the same store.
-			// @ts-expect-error #498: not built yet
 			const both = yield* served(Layer.mergeAll(Api.layerHttp(api), Api.layerRpc(api)))
 			expect((yield* call(both.fetch, "POST", "/commands/AddBook", { title: "Metis", member: "Mary" })).status).toBe(200)
 			expect(yield* rpcTitles(both.fetch)).toEqual(["Metis"])
@@ -142,9 +141,8 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#498: Api.layerMcp serves the tools at /mcp, and nothing else", () =>
+	it.effect("#498: Api.layerMcp serves the tools at /mcp, and nothing else", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #498: not built yet
 			const mcp = yield* served(Api.layerMcp(api))
 			const client = yield* mcpClient(mcp.fetch, "/mcp")
 			expect(client.tools).toEqual(fiveTools)
@@ -154,16 +152,14 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 			expect((yield* call(mcp.fetch, "POST", "/rpc")).status).toBe(404)
 
 			// Second set: at another path, and not at /mcp.
-			// @ts-expect-error #498: not built yet
 			const agents = yield* served(Api.layerMcp(api, { path: "/agents" }))
 			expect((yield* mcpClient(agents.fetch, "/agents")).tools).toEqual(fiveTools)
 			expect((yield* call(agents.fetch, "POST", "/mcp")).status).toBe(404)
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#498: Api.layer serves the three surfaces over one store, and each can be turned off", () =>
+	it.effect("#498: Api.layer serves the three surfaces over one store, and each can be turned off", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #498: not built yet
 			const all = yield* served(Api.layer(api))
 			expect((yield* call(all.fetch, "GET", "/openapi.json")).status).toBe(200)
 			expect((yield* call(all.fetch, "POST", "/commands/AddBook", { title: "Metis", member: "Mary" })).status).toBe(200)
@@ -172,14 +168,12 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 			expect(valueOf(yield* client.callTool("Titles", {}))).toEqual(["Metis"])
 
 			// HTTP alone.
-			// @ts-expect-error #498: not built yet
 			const httpOnly = yield* served(Api.layer(api, { rpc: false, mcp: false }))
 			expect((yield* call(httpOnly.fetch, "GET", "/openapi.json")).status).toBe(200)
 			expect((yield* call(httpOnly.fetch, "POST", "/rpc")).status).toBe(404)
 			expect((yield* call(httpOnly.fetch, "POST", "/mcp")).status).toBe(404)
 
 			// RPC and MCP without HTTP.
-			// @ts-expect-error #498: not built yet
 			const noHttp = yield* served(Api.layer(api, { http: false }))
 			expect((yield* call(noHttp.fetch, "GET", "/openapi.json")).status).toBe(404)
 			expect((yield* call(noHttp.fetch, "POST", "/commands/AddBook", { title: "Metis", member: "Mary" })).status).toBe(404)
@@ -188,7 +182,7 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#498: Api.toWebHandler is one fetch for HTTP, RPC and MCP", () =>
+	it.effect("#498: Api.toWebHandler is one fetch for HTTP, RPC and MCP", () =>
 		Effect.gen(function* () {
 			const handler = Api.toWebHandler(api, Memory.layer(libraryRegistry))
 			const fetch = fetchOf(handler.fetch)
@@ -199,7 +193,6 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 			yield* Effect.promise(() => expect(handler.dispose()).resolves.toBeUndefined())
 
 			// Second set: MCP turned off.
-			// @ts-expect-error #498: not built yet
 			const noMcp = Api.toWebHandler(api, Memory.layer(libraryRegistry), { mcp: false })
 			const noMcpFetch = fetchOf(noMcp.fetch)
 			expect((yield* call(noMcpFetch, "POST", "/mcp")).status).toBe(404)
@@ -210,13 +203,11 @@ describe("#498: the Api's three surfaces in one namespace", () => {
 })
 
 describe("#498: the proposal flow in the Api namespace", () => {
-	it.effect.fails("#498: an agent's proposal is confirmed through the Api namespace", () =>
+	it.effect("#498: an agent's proposal is confirmed through the Api namespace", () =>
 		Effect.gen(function* () {
 			// One store and one proposal store, given both to the router and to Api.confirm.
-			// @ts-expect-error #498: not built yet
 			const proposals: Layer.Layer<Api.Proposals> = Api.Proposals.layerMemory
 			const context = yield* Layer.build(Layer.mergeAll(Memory.layer(libraryRegistry), proposals))
-			// @ts-expect-error #498: not built yet
 			const web = yield* served(Api.layerMcp(api, { tools: { confirm: ["LoanBook"] } }), Layer.succeedContext(context))
 			const client = yield* mcpClient(web.fetch, "/mcp", { "x-member": "Ada" })
 			const added = yield* client.callTool("AddBook", { title: "Metis", member: "Mary" })
@@ -227,25 +218,21 @@ describe("#498: the proposal flow in the Api namespace", () => {
 			expect(proposal.plan.events.map((event) => event.tag)).toEqual(["BookLoaned"])
 			expect(yield* count("BookLoaned").pipe(Effect.provide(context))).toBe(0)
 
-			// @ts-expect-error #498: not built yet
 			const confirmLoan: Effect.Effect<unknown, unknown> = Api.confirm(api, proposal.id).pipe(Effect.provide(context))
 			const ran = (yield* confirmLoan) as { ids: Record<string, string> }
 			expect(Object.keys(ran.ids)).toEqual(["loan"])
 			expect(yield* count("BookLoaned").pipe(Effect.provide(context))).toBe(1)
 			const again = yield* Effect.flip(confirmLoan)
-			// @ts-expect-error #498: not built yet
 			expect(again).toBeInstanceOf(Api.ProposalNotFound)
 			expect((again as { id: string }).id).toBe(proposal.id)
 
 			// Second set: every command confirmed, and the confirm's own headers name who runs it.
 			const everything = yield* Layer.build(Layer.mergeAll(Memory.layer(libraryRegistry), proposals))
-			// @ts-expect-error #498: not built yet
 			const allWeb = yield* served(Api.layerMcp(api, { tools: { confirm: "all" } }), Layer.succeedContext(everything))
 			const allClient = yield* mcpClient(allWeb.fetch, "/mcp", { "x-member": "Ada" })
 			const joined = (yield* allClient.callTool("JoinLibrary", {})).structuredContent as Proposed
 			expect(joined.proposal.command).toBe("JoinLibrary")
 			expect(yield* count("MemberRegistered").pipe(Effect.provide(everything))).toBe(0)
-			// @ts-expect-error #498: not built yet
 			const confirmJoin: Effect.Effect<unknown, unknown> = Api.confirm(api, joined.proposal.id, { headers: { "x-member": "Ada" } }).pipe(Effect.provide(everything))
 			const confirmed = (yield* confirmJoin) as { ids: { member: string } }
 			expect(yield* count("MemberRegistered").pipe(Effect.provide(everything))).toBe(1)
@@ -253,16 +240,14 @@ describe("#498: the proposal flow in the Api namespace", () => {
 			expect(member.tag).toBe("MemberRegistered")
 			expect(member.payload).toEqual({ name: "Ada" })
 
-			// @ts-expect-error #498: not built yet
 			expect(Api.PROPOSAL_TTL_MILLIS).toBe(1_800_000)
-			// @ts-expect-error #498: not built yet
 			expect(Api.Proposals.key).not.toContain("/Ai/")
 		}).pipe(Effect.scoped)
 	)
 })
 
 describe("#498: one namespace at the root", () => {
-	it.fails("#498: the root exports one Api namespace, without the Http and Ai namespaces or the tool-building parts", async () => {
+	it("#498: the root exports one Api namespace, without the Http and Ai namespaces or the tool-building parts", async () => {
 		const root = await import("../index.js")
 		const rootKeys = Object.keys(root)
 		expect(rootKeys).toContain("Api")
@@ -304,11 +289,8 @@ describe("#498: one namespace at the root", () => {
 			"defaultPath",
 		])
 			expect(keys, gone).not.toContain(gone)
-		// @ts-expect-error #498: not built yet
 		expect(root.Api.openApiPath).toBe("/openapi.json")
-		// @ts-expect-error #498: not built yet
 		expect(root.Api.rpcPath).toBe("/rpc")
-		// @ts-expect-error #498: not built yet
 		expect(root.Api.mcpPath).toBe("/mcp")
 	})
 })
@@ -341,7 +323,7 @@ const shipped = (path: string): boolean =>
 const binary = /\.(?:png|jpe?g|gif|svg|ico|webp|woff2?|ttf|pdf|wasm)$/
 
 describe("#498: every caller moves with the namespace", () => {
-	it.fails("#498: no shipped source, template or guide page serves through Http or Ai", () => {
+	it("#498: no shipped source, template or guide page serves through Http or Ai", () => {
 		// The check, on planted lines and on controls it must leave alone.
 		for (const planted of [
 			"HttpRouter.serve(Http.layer(api))",
@@ -380,7 +362,7 @@ describe("#498: every caller moves with the namespace", () => {
 })
 
 describe("#498: the Api's types by their names", () => {
-	it.fails("#498: the Api's types are named Services, ConfirmFailure and Client", () => {
+	it("#498: the Api's types are named Services, ConfirmFailure and Client", () => {
 		const dir = join(import.meta.dirname, "..")
 		const sources = readdirSync(dir)
 			.filter((file) => file.endsWith(".ts"))

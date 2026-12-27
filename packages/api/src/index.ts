@@ -1,20 +1,18 @@
 /**
- * @causalog/api: the exposed surface of a model. `Api.make`
- * names the commands and queries a client may reach; the `Api` carries their
- * RPC group and handlers, served over HTTP by `Api.layerHttp` or one `fetch`
- * from `Api.toWebHandler`. `Api.withRequestContext` builds the services the
- * commands' handlers read (the `Actor`) per request; `Api.clientHttp` and
- * `Api.clientInProcess` are its typed clients. `Http.toHttpApi` serves the
- * same `Api` as plain HTTP endpoints with an OpenAPI document;
- * `Ai.toToolkit` and `Ai.toMcp` give it to agents as tools, over MCP.
- * Each exposed query is also watched: a `<name>.watch` RPC stream and
- * Server-Sent Events at `GET /queries/<name>/watch`.
+ * @causalog/api: the exposed surface of a model, in one namespace. `Api.make`
+ * names the commands and queries a client may reach. `Api.layerHttp` serves
+ * them as plain HTTP endpoints with an OpenAPI document, `Api.layerRpc` as an
+ * Effect RPC group, `Api.layerMcp` as tools for agents over MCP; `Api.layer`
+ * mounts all three on a host's router, and `Api.toWebHandler` is one `fetch`
+ * for all three. `Api.withRequestContext` builds the services the commands'
+ * handlers read (the `Actor`) per request; `Api.clientHttp` and
+ * `Api.clientInProcess` are its typed clients; `Api.confirm` appends what an
+ * agent's tool proposed. Each exposed query is also watched: a `<name>.watch`
+ * RPC stream and Server-Sent Events at `GET /queries/<name>/watch`.
  *
  * @module
  */
-export * as Ai from "./Ai.js"
 export * as Api from "./Api.js"
-export * as Http from "./Http.js"
 export {
 	httpStatusOf,
 	type CommandFailure,

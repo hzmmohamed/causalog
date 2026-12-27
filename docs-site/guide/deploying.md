@@ -134,8 +134,8 @@ DATABASE_URL=postgres://… PORT=3000 node src/server.ts
 curl -X POST localhost:3000/commands/BookAdded -d '{"title":"Seeing Like a State","isbn":"978-0300078152"}'
 ```
 
-On a host that takes a web `fetch` (Deno, Bun, a Worker), `Http.toWebHandler(LibraryApi, Store)` is the whole
-server. With `GES_PG_URL` set, `deploying.test.ts` runs both commands against that database and calls the server
+On a host that takes a web `fetch` (Deno, Bun, a Worker), `Api.toWebHandler(LibraryApi, Store)` is the whole
+server: HTTP, RPC and MCP on one `fetch`. With `GES_PG_URL` set, `deploying.test.ts` runs both commands against that database and calls the server
 over HTTP.
 
 ## The gate without Alchemy

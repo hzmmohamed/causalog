@@ -116,7 +116,7 @@ export const run = <D extends AnyCommandDefinition>(
  * (`CommandDefinition.plan`): the run up to its append, exactly (decode,
  * requirements, handler), so a plan never checks less than a run. Fails as
  * `run` fails; succeeds with the draft events ({@link CommandPlan}). For a
- * proposal a person confirms before it runs (`@causalog/api`'s `Ai`).
+ * proposal a person confirms before it runs (`@causalog/api`'s `Api.confirm`).
  */
 export const plan = <D extends AnyCommandDefinition>(
 	command: D,

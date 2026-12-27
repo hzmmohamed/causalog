@@ -48,7 +48,7 @@ Source: `src/Cloudflare.ts` · 11 exports
 | Name | Kind | Source |
 |---|---|---|
 | `ServeOptions` | interface | `src/Cloudflare.ts` |
-| `ServeRequirements` | type | `src/Cloudflare.ts` |
+| `ServeServices` | type | `src/Cloudflare.ts` |
 | `Served` | interface | `src/Cloudflare.ts` |
 | `WorkerPostgresError` | type | `src/Cloudflare.ts` |
 | `WorkerPostgresOptions` | type | `src/Cloudflare.ts` |

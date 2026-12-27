@@ -1,9 +1,9 @@
-// `Ai` at the type level: in catalogue mode the toolkit and its handlers are
+// The tools at the type level: in catalogue mode the toolkit and its handlers are
 // the catalogue's two tools, not one per operation; `confirm` fails with its
 // own errors, typed.
 import { expectTypeOf } from "vitest"
 
-import { Ai, Api } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, library, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import type { Effect, Layer } from "effect"
@@ -13,18 +13,18 @@ const LibraryApi = Api.make(library, {
 	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
 })
 
-const perOperation = Ai.toToolkit(LibraryApi)
+const perOperation = Api.toToolkit(LibraryApi)
 expectTypeOf<keyof typeof perOperation.tools>().toEqualTypeOf<"AddBook" | "LoanBook" | "LoansOf" | "Titles">()
 
-const catalogue = Ai.toToolkit(LibraryApi, { mode: "catalogue" })
+const catalogue = Api.toToolkit(LibraryApi, { mode: "catalogue" })
 expectTypeOf<keyof typeof catalogue.tools>().toEqualTypeOf<"find_operations" | "run_operation">()
 // @ts-expect-error: in catalogue mode there is no per-operation tool
 void catalogue.tools.LoanBook
 
-type CatalogueHandlers = Layer.Success<ReturnType<typeof Ai.toolkitHandlers<typeof LibraryApi, { readonly mode: "catalogue" }>>>
-expectTypeOf<CatalogueHandlers>().toEqualTypeOf<Tool.HandlersFor<Ai.CatalogueTools>>()
+type CatalogueHandlers = Layer.Success<ReturnType<typeof Api.layerToolkit<typeof LibraryApi, { readonly mode: "catalogue" }>>>
+expectTypeOf<CatalogueHandlers>().toEqualTypeOf<Tool.HandlersFor<Api.CatalogueTools>>()
 
-type ConfirmError = Effect.Error<ReturnType<typeof Ai.confirm<typeof LibraryApi>>>
-expectTypeOf<ConfirmError>().toEqualTypeOf<Ai.ConfirmError>()
-expectTypeOf<Extract<ConfirmError, { readonly _tag: "PlanChanged" }>["reason"]>().toEqualTypeOf<"events" | "moved">()
-expectTypeOf<Ai.ProposalNotFound>().toExtend<ConfirmError>()
+type ConfirmFailureOf = Effect.Error<ReturnType<typeof Api.confirm<typeof LibraryApi>>>
+expectTypeOf<ConfirmFailureOf>().toEqualTypeOf<Api.ConfirmFailure>()
+expectTypeOf<Extract<ConfirmFailureOf, { readonly _tag: "PlanChanged" }>["reason"]>().toEqualTypeOf<"events" | "moved">()
+expectTypeOf<Api.ProposalNotFound>().toExtend<ConfirmFailureOf>()

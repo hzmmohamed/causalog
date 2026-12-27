@@ -2,7 +2,7 @@
 import { Effect } from "effect"
 import { Actor, Commands, Queries } from "causalog"
 import { Memory } from "causalog/memory"
-import { Http } from "@causalog/api"
+import { Api } from "@causalog/api"
 import { Verify } from "@causalog/testing"
 import { afterAll, describe, expect, it } from "vitest"
 
@@ -12,7 +12,7 @@ import { events } from "../src/events.ts"
 import { App, verifyOptions } from "../src/model.ts"
 import { Items } from "../src/queries.ts"
 
-const handler = Http.toWebHandler(AppApi, Memory.layer(events))
+const handler = Api.toWebHandler(AppApi, Memory.layer(events))
 afterAll(() => handler.dispose())
 
 describe("app", () => {

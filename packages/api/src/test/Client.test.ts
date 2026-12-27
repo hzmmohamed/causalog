@@ -7,7 +7,7 @@ import { Cause, Context, DateTime, Effect, Exit, Stream } from "effect"
 import { Memory } from "causalog/memory"
 import { DraftEventChain } from "causalog/store"
 
-import { Api, Http, httpStatusOf } from "../index.js"
+import { Api, httpStatusOf } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
 import { Actor, AppendConflicted, Commands, EventStore, InputInvalid, Model } from "causalog"
@@ -273,7 +273,7 @@ describe("A command's failures over a client (#496)", () => {
 
 			// Over HTTP: the refusal and the conflict are each a 409, as on main, with its tagged JSON.
 			yield* Effect.gen(function* () {
-				const web = Http.toWebHandler(RacingApi, Memory.layer(libraryRegistry))
+				const web = Api.toWebHandler(RacingApi, Memory.layer(libraryRegistry))
 				yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 				const post = (path: string, body: unknown) =>
 					Effect.promise(async () => {

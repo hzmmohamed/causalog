@@ -1,23 +1,29 @@
 /**
  * `Api`: the commands and queries of a model a client may
- * reach, and the RPC group that serves them. Nothing is exposed by default
- * (DR-10): a command or query is reachable only when `expose` lists it, by
- * value: the definitions themselves, as the model lists them.
+ * reach, and the three surfaces that serve them: plain HTTP with an OpenAPI
+ * document, Effect RPC, and MCP tools for agents. Nothing is exposed by
+ * default (DR-10): a command or query is reachable only when `expose` lists
+ * it, by value: the definitions themselves, as the model lists them.
  *
  *     const Library = Model.make("Library", { events, commands: [LoanBook, ReturnBook], queries: [OpenLoans] })
  *     const LibraryApi = Api.make(Library, {
  *       expose: { commands: [LoanBook], queries: [OpenLoans] },
  *     })
  *
- *     LibraryApi.group      // an RpcGroup: one procedure per exposed command and query,
- *                           // and a `<name>.watch` stream per exposed query
- *     LibraryApi.handlers   // the layer that runs them against the store
- *     Api.layerHttp(LibraryApi)                 // the group on a host's HttpRouter
- *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving it
+ *     Api.layerHttp(LibraryApi)                 // the HTTP endpoints and /openapi.json on a host's HttpRouter
+ *     Api.layerRpc(LibraryApi)                  // the RPC group at /rpc (what `clientHttp` calls)
+ *     Api.layerMcp(LibraryApi)                  // the tools at /mcp, for agents
+ *     Api.layer(LibraryApi)                     // all three; `{ http: false }` and the like leave one out
+ *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving all three
  *     Api.withRequestContext(LibraryApi, ctx)   // the services handlers read, built per request
  *     Api.withAuthentication(LibraryApi)        // the `Actor` from the `Authentication` port
- *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP
+ *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP (RPC)
  *     Api.clientInProcess(LibraryApi)           // the same client, calling the handlers
+ *     Api.confirm(LibraryApi, id)               // append a proposal an agent's tool made (`tools: { confirm }`)
+ *
+ * `LibraryApi.group` is its RPC group (one procedure per exposed command and
+ * query, and a `<name>.watch` stream per exposed query) and
+ * `LibraryApi.handlers` the layer that runs them against the store.
  *
  * The model is a `Model` (`Model.make`). `access` (authorization)
  * comes later.
@@ -28,6 +34,8 @@ import { Data, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 
+import { layerMcp } from "./Ai.js"
+import { layerHttp } from "./Http.js"
 import { authenticated, provideRequestContext, provideRequestContextStream } from "./Middleware.js"
 import {
 	commandHandler,
@@ -49,6 +57,9 @@ import type {
 	StreamHandler,
 } from "./Middleware.js"
 import type { CommandName, CommandRpc, CommandServices, QueryRpc, QueryWatchRpc } from "./Rpc.js"
+import type { Cause } from "effect"
+import type { McpOptions, ProposalsOf, ToolkitOptions } from "./Ai.js"
+import type { HttpOptions } from "./Http.js"
 import type { Rpc } from "effect/rpc"
 import type { AnyQuery } from "./Rpc.js"
 import type { Actor, Authentication, EventStore, Model } from "causalog"
@@ -89,8 +100,8 @@ export type Rpcs<
 	| { readonly [N in QN]: QueryRpc<QueryOf<Qs, N>> }[QN]
 	| { readonly [N in QN]: QueryWatchRpc<QueryOf<Qs, N>> }[QN]
 
-/** The services the handlers of an `Api` need: the store and the exposed commands' own. */
-export type Services<CR, CN extends CommandName<CR>> =
+/** The services the handlers of an `Api` need, before middleware: the store and the exposed commands' own. */
+type HandlerServices<CR, CN extends CommandName<CR>> =
 	| EventStore
 	| EventStoreReader
 	| { readonly [N in CN]: CommandServices<CR, N> }[CN]
@@ -121,20 +132,20 @@ export interface Api<
 	readonly handlers: Layer.Layer<
 		Rpc.ToHandler<Rpcs<M["commands"], M["queries"], CN, QN>>,
 		never,
-		Exclude<Services<M["commands"], CN>, P> | PR
+		Exclude<HandlerServices<M["commands"], CN>, P> | PR
 	>
 	/** Each procedure's handler by name: what `handlers` serves and `clientInProcess` calls. */
 	readonly procedures: { readonly [name: string]: Handler }
 	/**
 	 * Each exposed command's planner, by its name: `CommandDefinition.plan`
 	 * with the same request-context middleware as its procedure. Not served
-	 * over RPC or HTTP; `Ai`'s approval flow calls it.
+	 * over RPC or HTTP; the tools' approval flow (`layerMcp`'s `confirm`) calls it.
 	 */
 	readonly planners: { readonly [name: string]: Handler }
 	/**
 	 * Each exposed command's plan runner, by its name: `CommandDefinition.runPlan`
 	 * (payload `{ input, plan }`) with the same request-context middleware as
-	 * its procedure. Not served over RPC or HTTP; `Ai.confirm` calls it.
+	 * its procedure. Not served over RPC or HTTP; `confirm` calls it.
 	 */
 	readonly planRunners: { readonly [name: string]: Handler }
 	/** Each exposed query's watch handler, by its procedure's name (`<name>.watch`). */
@@ -158,8 +169,9 @@ export interface Any {
 /**
  * The services an `Api`'s handlers need: the store, and the services the exposed
  * commands' handlers read that its middleware does not provide, with the middleware's own.
+ * What `toWebHandler`'s layer provides, and what `clientInProcess`'s calls need.
  */
-export type Requirements<A extends Any> =
+export type Services<A extends Any> =
 	A["handlers"] extends Layer.Layer<any, any, infer R> ? R : never
 
 /** What {@link make} found wrong with what it was asked to expose, in words. */
@@ -358,41 +370,84 @@ export const withAuthentication = <A extends Any, App = undefined>(
 	options?: AuthenticatedOptions<App>
 ): WithRequestContext<A, Actor.Identifier, Authentication.Service> => withRequestContext(api, authenticated(options))
 
-/** Where `layerHttp` serves the RPC group unless told otherwise. */
-export const defaultPath = "/rpc" as const
+/** Where `layerRpc` serves the RPC group unless told otherwise. */
+export const rpcPath = "/rpc" as const
+
+/** Options of `layerRpc`. */
+export interface RpcOptions {
+	/** Where the RPC group is mounted on the host's router; `/rpc` (`rpcPath`) unless given. */
+	readonly path?: HttpRouter.PathInput
+}
 
 /**
  * The `Api`'s RPC group on a host's `HttpRouter` at `path` (default `/rpc`),
  * over HTTP with NDJSON serialization (framed, so a watch streams), its
- * handlers included: a host mounts it
- * beside its other routes.
+ * handlers included: what `clientHttp` calls. A host mounts it beside its
+ * other routes.
  */
-export const layerHttp = <A extends Any>(
+export const layerRpc = <A extends Any>(
 	api: A,
-	options?: { readonly path?: HttpRouter.PathInput }
-): Layer.Layer<never, never, HttpRouter.HttpRouter | Requirements<A>> =>
+	options?: RpcOptions
+): Layer.Layer<never, never, HttpRouter.HttpRouter | Services<A>> =>
 	RpcServer.layerHttp({
 		group: api.group as unknown as RpcGroup.RpcGroup<Rpc.Any>,
-		path: options?.path ?? defaultPath,
+		path: options?.path ?? rpcPath,
 		protocol: "http",
 	}).pipe(Layer.provide([api.handlers as unknown as Layer.Layer<never>, RpcSerialization.layerNdjson])) as never
 
 /**
- * One web `fetch` serving the `Api` (`layerHttp` at `path`), its services
- * from `layer`. `dispose` releases them.
+ * Which surfaces `layer` and `toWebHandler` serve, each with its own options:
+ * all three unless one is `false`.
  */
-export const toWebHandler = <A extends Any, E>(
+export interface LayerOptions {
+	/** The HTTP endpoints and `/openapi.json` (`layerHttp`). */
+	readonly http?: false | HttpOptions
+	/** The RPC group at `/rpc` (`layerRpc`). */
+	readonly rpc?: false | RpcOptions
+	/** The tools at `/mcp` (`layerMcp`). */
+	readonly mcp?: false | McpOptions
+}
+
+/** `Proposals` when `O`'s tools ask for confirmation; nothing otherwise. */
+export type LayerProposals<O extends LayerOptions> = O extends { readonly mcp: { readonly tools: infer T } }
+	? T extends ToolkitOptions
+		? ProposalsOf<T>
+		: never
+	: never
+
+/**
+ * The `Api`'s three surfaces on a host's `HttpRouter`, over the same services:
+ * `layerHttp`, `layerRpc` and `layerMcp`, each given its own options. A
+ * surface set to `false` is left out, and its paths answer 404.
+ */
+export const layer = <A extends Any, const O extends LayerOptions = {}>(
 	api: A,
-	layer: Layer.Layer<Requirements<A>, E>,
-	options?: { readonly path?: HttpRouter.PathInput }
+	options?: O
+): Layer.Layer<never, Cause.IllegalArgumentError, HttpRouter.HttpRouter | Services<A> | LayerProposals<O>> => {
+	const surfaces: Array<Layer.Layer<never, unknown, unknown>> = []
+	if (options?.http !== false) surfaces.push(layerHttp(api, options?.http))
+	if (options?.rpc !== false) surfaces.push(layerRpc(api, options?.rpc))
+	if (options?.mcp !== false) surfaces.push(layerMcp(api, options?.mcp))
+	return Layer.mergeAll(Layer.empty, ...surfaces) as never
+}
+
+/**
+ * One web `fetch` serving the `Api` (`layer`: HTTP, RPC and MCP unless
+ * `options` leaves one out), its services from `services`. `dispose` releases
+ * them.
+ */
+export const toWebHandler = <A extends Any, E, const O extends LayerOptions = {}>(
+	api: A,
+	services: Layer.Layer<Services<A> | LayerProposals<O>, E>,
+	options?: O
 ): {
 	readonly fetch: (request: Request) => Promise<Response>
 	readonly ready: () => Promise<void>
 	readonly dispose: () => Promise<void>
 } => {
 	const web = HttpRouter.toWebHandler(
-		(layerHttp(api, options) as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(
-			Layer.provide(layer as unknown as Layer.Layer<never>)
+		(layer(api, options) as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(
+			Layer.provide(services as unknown as Layer.Layer<never>)
 		),
 		{ disableLogger: true }
 	)
@@ -402,7 +457,28 @@ export const toWebHandler = <A extends Any, E>(
 /** The procedures of an `Api`, as a union of `Rpc`s (for `RpcClient.RpcClient<RpcsOf<typeof api>>`). */
 export type RpcsOf<A extends Any> = A["group"] extends RpcGroup.RpcGroup<infer R> ? R : never
 
-export { clientHttp, clientInProcess, type ClientHttpOptions, type InProcessClient } from "./Client.js"
+export { clientHttp, clientInProcess, type Client, type ClientHttpOptions, type InProcessClient } from "./Client.js"
+export {
+	confirm,
+	layerMcp,
+	layerToolkit,
+	mcpPath,
+	OperationUnknown,
+	PROPOSAL_TTL_MILLIS,
+	ProposalNotFound,
+	Proposals,
+	toToolkit,
+	type CatalogueTools,
+	type ConfirmFailure,
+	type McpOptions,
+	type Proposal,
+	type ProposalsOf,
+	type ToolkitOptions,
+	type ToolName,
+	type Tools,
+	type ToolsOf,
+} from "./Ai.js"
+export { layerHttp, openApi, openApiPath, toHttpApi, type HttpOptions } from "./Http.js"
 export { authenticated } from "./Middleware.js"
 export type { AuthenticatedOptions, Request, RequestContext, StreamHandler } from "./Middleware.js"
 export type { RequestError } from "./Rpc.js"

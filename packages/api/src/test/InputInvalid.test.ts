@@ -9,7 +9,7 @@ import * as Causalog from "causalog"
 import { Actor, Commands } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, library, libraryRegistry } from "./fixture.js"
 
 const LibraryApi = Api.make(library, { expose: { commands: [AddBook] } })
@@ -43,7 +43,7 @@ it.effect("#497: a client gets the same InputInvalid as code in process", () =>
 
 		// Over HTTP: 400, tagged.
 		const overHttp = yield* Effect.promise(async () => {
-			const web = Http.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
+			const web = Api.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
 			try {
 				const response = await web.fetch(
 					new Request("http://library.test/commands/AddBook", {

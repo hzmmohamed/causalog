@@ -6,7 +6,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect } from "effect"
 import { Memory } from "causalog/memory"
 
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import { Actor, Model, QueryBoundExceeded } from "causalog"
@@ -23,7 +23,7 @@ const LibraryApi = Api.withRequestContext(
 
 /** A web `fetch` serving `LibraryApi` over plain HTTP against a fresh store, disposed with the scope. */
 const serve = Effect.gen(function* () {
-	const web = Http.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
+	const web = Api.toWebHandler(LibraryApi, Memory.layer(libraryRegistry))
 	yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 	const call = (method: string, path: string, body?: unknown, headers?: Record<string, string>) =>
 		Effect.promise(async () => {
@@ -98,12 +98,12 @@ const sample = (document: Json, schema: Json, name: string): unknown => {
 
 describe("Http (U02)", () => {
 	it("generates /openapi.json: its snapshot", async () => {
-		const document = Http.openApi(LibraryApi)
+		const document = Api.openApi(LibraryApi)
 		await expect(`${JSON.stringify(document, null, "\t")}\n`).toMatchFileSnapshot("./__snapshots__/openapi.json")
 	})
 
 	it("documents a command's answer: ids by name, all in chain order, appended, position", () => {
-		const document = Http.openApi(LibraryApi) as unknown as Json
+		const document = Api.openApi(LibraryApi) as unknown as Json
 		const schema = document.paths["/commands/AddBook"].post.responses["200"].content["application/json"].schema
 		expect(schema.required).toEqual(["ids", "all", "appended", "position"])
 		expect(schema.properties.ids).toEqual({ type: "object", additionalProperties: { type: "string" } })
@@ -112,7 +112,7 @@ describe("Http (U02)", () => {
 	})
 
 	it("documents only the exposed commands and queries, with their descriptions and catalogue statuses", () => {
-		const document = Http.openApi(LibraryApi) as unknown as Json
+		const document = Api.openApi(LibraryApi) as unknown as Json
 		expect(Object.keys(document.paths).sort()).toEqual([
 			"/commands/AddBook",
 			"/commands/JoinLibrary",
@@ -143,8 +143,8 @@ describe("Http (U02)", () => {
 		expect(Object.keys(document.paths["/queries/LoansOf"].post.responses).sort()).toEqual(["200", "400", "401", "422", "503"])
 		expect(Object.keys(document.paths["/queries/LoansOf/watch"].get.responses).sort()).toEqual(["200", "400", "401", "503"])
 		// The same value every time: a stack can publish it as an Output.
-		expect(Http.openApi(LibraryApi)).toEqual(document)
-		expect(Http.toHttpApi(LibraryApi)).toBe(Http.toHttpApi(LibraryApi))
+		expect(Api.openApi(LibraryApi)).toEqual(document)
+		expect(Api.toHttpApi(LibraryApi)).toBe(Api.toHttpApi(LibraryApi))
 	})
 
 	it.effect("serves /openapi.json beside the endpoints", () =>
@@ -152,14 +152,14 @@ describe("Http (U02)", () => {
 			const { call } = yield* serve
 			const served = yield* call("GET", "/openapi.json")
 			expect(served.status).toBe(200)
-			expect(served.body).toEqual(Http.openApi(LibraryApi))
+			expect(served.body).toEqual(Api.openApi(LibraryApi))
 		}).pipe(Effect.scoped)
 	)
 
 	it.effect("answers a request generated from the document as the document says", () =>
 		Effect.gen(function* () {
 			const { post } = yield* serve
-			const document = Http.openApi(LibraryApi) as unknown as Json
+			const document = Api.openApi(LibraryApi) as unknown as Json
 			const [path, item] = Object.entries(document.paths as Json).find(
 				([, item]) => item.post?.operationId?.endsWith("AddBook")
 			)!
@@ -292,7 +292,7 @@ describe("Http (U02)", () => {
 				bound: { events: 2 },
 			})
 			const bounded = Model.make("Library", { events: libraryRegistry, commands: [AddBook], queries: [CountedTitles] })
-			const web = Http.toWebHandler(
+			const web = Api.toWebHandler(
 				Api.make(bounded, { expose: { commands: [AddBook], queries: [CountedTitles] } }),
 				Memory.layer(libraryRegistry)
 			)
@@ -351,9 +351,9 @@ describe("Http (U02)", () => {
 	)
 
 	it("leaves out a group with nothing exposed", () => {
-		const document = Http.openApi(Api.make(library, { expose: { queries: [Titles] } })) as unknown as Json
+		const document = Api.openApi(Api.make(library, { expose: { queries: [Titles] } })) as unknown as Json
 		expect(Object.keys(document.paths)).toEqual(["/queries/Titles", "/queries/Titles/watch"])
 		// An Api exposing nothing has a group of no procedures, which `Api.Any` does not admit (on main too, once bound).
-		expect(Object.keys(Http.openApi(Api.make(library, { expose: {} }) as unknown as Api.Any).paths)).toEqual([])
+		expect(Object.keys(Api.openApi(Api.make(library, { expose: {} }) as unknown as Api.Any).paths)).toEqual([])
 	})
 })
