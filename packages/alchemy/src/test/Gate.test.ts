@@ -1,5 +1,5 @@
 /**
- * `Graph.gate` (L07) under `alchemy dev`: a deploy with nothing changed plans nothing; a weakened rule, a new
+ * `Graph.Gate` (L07) under `alchemy dev`: a deploy with nothing changed plans nothing; a weakened rule, a new
  * cross-domain link and an incompatible registry change each fail the plan, named; a deploy that would strand a
  * recently seen device fails, and a fingerprint no published build has is ignored (EV02).
  */
@@ -24,7 +24,7 @@ describe("Graph.gate", () => {
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const stack = testStack()
-				const program = Graph.gate(library(), { lock: files.lock, domains: { baseline: files.baseline } })
+				const program = Graph.Gate("LibraryGate", { model: library(), lock: files.lock, domains: { baseline: files.baseline } })
 				const first = yield* stack.deploy(program)
 				expect(first.actions).toEqual({ LibraryGate: "create" })
 				expect(yield* stack.plan(program)).toEqual({ LibraryGate: "noop" })
@@ -37,8 +37,8 @@ describe("Graph.gate", () => {
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const stack = testStack()
-				yield* stack.deploy(Graph.gate(library(), { lock: files.lock }))
-				const error = yield* Effect.flip(stack.plan(Graph.gate(library(Weakened), { lock: files.lock })))
+				yield* stack.deploy(Graph.Gate("LibraryGate", { model: library(), lock: files.lock }))
+				const error = yield* Effect.flip(stack.plan(Graph.Gate("LibraryGate", { model: library(Weakened), lock: files.lock })))
 				expect(findingsOf(error)).toEqual([
 					"rule lock: OneOpenLoanPerBook: source changed: was (open) => open <= 1; now (open) => open <= 2",
 				])
@@ -49,7 +49,7 @@ describe("Graph.gate", () => {
 	it.effect("fails on a new cross-domain link, naming the baseline line to add", () =>
 		withGateFiles((files) =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(testStack().deploy(Graph.gate(bare(withReviews), { domains: { baseline: files.baseline } })))
+				const error = yield* Effect.flip(testStack().deploy(Graph.Gate("LibraryGate", { model: bare(withReviews), domains: { baseline: files.baseline } })))
 				const [finding, ...rest] = findingsOf(error)
 				expect(rest).toEqual([])
 				expect(finding).toContain("domain lint: New cross-domain link")
@@ -61,8 +61,8 @@ describe("Graph.gate", () => {
 	it.effect("fails on an incompatible registry change against the deployed registry", () =>
 		Effect.gen(function* () {
 			const stack = testStack()
-			yield* stack.deploy(Graph.gate(bare(revised)))
-			const error = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+			yield* stack.deploy(Graph.Gate("LibraryGate", { model: bare(revised) }))
+			const error = yield* Effect.flip(stack.plan(Graph.Gate("LibraryGate", { model: bare(libraryRegistry) })))
 			expect(findingsOf(error)).toEqual([
 				"registry evolution: BookAdded is at payload revision 0, below the deployed 1; events written at revision 1 could no longer be decoded",
 			])
@@ -74,7 +74,7 @@ describe("Graph.gate", () => {
 				payload: S.Struct({ title: S.String, isbn: S.String, year: S.Number }),
 				upcast: (old) => ({ ...old, year: 0 }),
 			})
-			expect(yield* stack.plan(Graph.gate(bare(archived)))).toEqual({ LibraryGate: "update" })
+			expect(yield* stack.plan(Graph.Gate("LibraryGate", { model: bare(archived) }))).toEqual({ LibraryGate: "update" })
 		})
 	)
 
@@ -94,7 +94,7 @@ describe("Graph.gate", () => {
 
 			// The hub going back to revision 0 would strand it.
 			const error = yield* Effect.flip(
-				testStack().deploy(Graph.gate(bare(libraryRegistry), { devices: devices([onRevised], [revisedBuild]) }))
+				testStack().deploy(Graph.Gate("LibraryGate", { model: bare(libraryRegistry), devices: devices([onRevised], [revisedBuild]) }))
 			)
 			expect(findingsOf(error)).toEqual([
 				`registry skew: a recently seen device on ${revisedBuild} writes BookAdded at revision 1; this registry reads up to 0`,
@@ -109,7 +109,7 @@ describe("Graph.gate", () => {
 			// A tag the hub no longer has strands it too.
 			const unknownTag = { fingerprint: "bciq-unpublished-or-not", revisions: { BookShelved: 0 } }
 			const stranded = yield* Effect.flip(
-				testStack().deploy(Graph.gate(bare(revised), { devices: devices([unknownTag], [unknownTag.fingerprint]) }))
+				testStack().deploy(Graph.Gate("LibraryGate", { model: bare(revised), devices: devices([unknownTag], [unknownTag.fingerprint]) }))
 			)
 			expect(findingsOf(stranded)).toEqual([
 				"registry skew: a recently seen device on bciq-unpublished-or-not writes BookShelved, which this registry does not have",
@@ -118,13 +118,13 @@ describe("Graph.gate", () => {
 			// The same devices on a fingerprint no manifest lists are ignored: a
 			// modified client cannot block deploys.
 			const passed = yield* testStack().deploy(
-				Graph.gate(bare(libraryRegistry), { devices: devices([onRevised, unknownTag], []) })
+				Graph.Gate("LibraryGate", { model: bare(libraryRegistry), devices: devices([onRevised, unknownTag], []) })
 			)
 			expect(passed.actions).toEqual({ LibraryGate: "create" })
 
 			// A hub that reads what the device writes passes.
 			expect(
-				(yield* testStack().deploy(Graph.gate(bare(revised), { devices: devices([onRevised], [revisedBuild]) }))).actions
+				(yield* testStack().deploy(Graph.Gate("LibraryGate", { model: bare(revised), devices: devices([onRevised], [revisedBuild]) }))).actions
 			).toEqual({ LibraryGate: "create" })
 
 			// The hub's ledger unreadable: the gate fails rather than pass blind, as a defect (a resource's props
@@ -132,7 +132,8 @@ describe("Graph.gate", () => {
 			const ledgerDown = testStack()
 			const unreadable = yield* Effect.exit(
 				ledgerDown.deploy(
-					Graph.gate(bare(revised), {
+					Graph.Gate("LibraryGate", {
+						model: bare(revised),
 						devices: { recorded: () => Effect.fail("connection refused"), published: [revisedBuild], seen: { within: "7 days" } },
 					})
 				)
@@ -152,7 +153,7 @@ describe("#364: names frozen into the stack state", () => {
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				const stack = testStack()
-				yield* stack.deploy(Graph.gate(library(), { lock: files.lock, domains: { baseline: files.baseline } }))
+				yield* stack.deploy(Graph.Gate("LibraryGate", { model: library(), lock: files.lock, domains: { baseline: files.baseline } }))
 				const resources = Object.values(stack.state()).flatMap((stages) =>
 					Object.values(stages).flatMap((byId) => Object.entries(byId))
 				)
@@ -170,22 +171,22 @@ describe("state written under the old resource types", () => {
 	it.effect("a deploy over a GraphEventStore.Gate row adopts it as Causalog.Gate, and still gates against its registry", () =>
 		Effect.gen(function* () {
 			const stack = testStack()
-			yield* stack.deploy(Graph.gate(bare(revised)))
+			yield* stack.deploy(Graph.Gate("LibraryGate", { model: bare(revised) }))
 			retype(stack, "GraphEventStore.Gate")
 
 			// The old-typed row keeps the deployed registry: an incompatible one is still refused against it.
-			const error = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+			const error = yield* Effect.flip(stack.plan(Graph.Gate("LibraryGate", { model: bare(libraryRegistry) })))
 			expect(findingsOf(error)).toEqual([
 				"registry evolution: BookAdded is at payload revision 0, below the deployed 1; events written at revision 1 could no longer be decoded",
 			])
 			expect(typesOf(stack)).toEqual({ LibraryGate: "GraphEventStore.Gate" })
 
 			// The same registry deploys as a noop, and the row is rewritten to the new type.
-			expect((yield* stack.deploy(Graph.gate(bare(revised)))).actions).toEqual({ LibraryGate: "noop" })
+			expect((yield* stack.deploy(Graph.Gate("LibraryGate", { model: bare(revised) }))).actions).toEqual({ LibraryGate: "noop" })
 			expect(typesOf(stack)).toEqual({ LibraryGate: "Causalog.Gate" })
 
 			// After the rewrite the gate still compares against the same deployed registry.
-			const again = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+			const again = yield* Effect.flip(stack.plan(Graph.Gate("LibraryGate", { model: bare(libraryRegistry) })))
 			expect(findingsOf(again)).toEqual(findingsOf(error))
 		})
 	)
@@ -195,13 +196,13 @@ describe("#434: the core's gate behind the Resource", () => {
 	it.effect("#434: the Alchemy gate fails a deploy with the core's tagged findings", () =>
 		withGateFiles((files) =>
 			Effect.gen(function* () {
-				const weakened = yield* Effect.flip(testStack().deploy(Graph.gate(library(Weakened), { lock: files.lock })))
+				const weakened = yield* Effect.flip(testStack().deploy(Graph.Gate("LibraryGate", { model: library(Weakened), lock: files.lock })))
 				expect(weakened).toBeInstanceOf(Deployment.DeployRefused)
 				expect(weakened).toHaveProperty(["findings", 0], expect.objectContaining({ _tag: "RuleLockBroken", rule: "OneOpenLoanPerBook" }))
 
 				const stack = testStack()
-				yield* stack.deploy(Graph.gate(bare(revised)))
-				const incompatible = yield* Effect.flip(stack.plan(Graph.gate(bare(libraryRegistry))))
+				yield* stack.deploy(Graph.Gate("LibraryGate", { model: bare(revised) }))
+				const incompatible = yield* Effect.flip(stack.plan(Graph.Gate("LibraryGate", { model: bare(libraryRegistry) })))
 				const expected = Registry.evolution(Registry.describe(revised), Registry.describe(libraryRegistry))[0]
 				expect(expected).toBeDefined()
 				expect(incompatible).toBeInstanceOf(Deployment.DeployRefused)

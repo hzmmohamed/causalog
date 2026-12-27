@@ -78,6 +78,12 @@ So a test run needs no build, before or after an edit.
   and `"causalog/projector/ReadFreshness"`). A key is never `"@causalog/…"` or a bare
   name (`ServiceKeys.test.ts` fails on one). A key is a run-time identity inside a process, never written to the
   wire or to stored data.
+- **Alchemy resources and subpaths.** An Alchemy resource is PascalCase and takes its logical id first
+  (`Causalog.Gate("CompanyGate", { model })`, `Causalog.StoreSchema("events", { model, url })`); its name is a value
+  (the constructor) and a type (the resource). The id is stack state: never change an example's deployed id. A
+  subpath is lowercase (`causalog/store`, `@causalog/testing/store`), except in `@causalog/alchemy`, which follows
+  Alchemy's PascalCase subpaths (`alchemy/State`, `@alchemy.run/cloudflare/Access`): `@causalog/alchemy/Cloudflare`
+  and `@causalog/alchemy/Aws`. A new subpath of that package is named the same way, after the cloud it binds.
 - **Vocabulary and decisions.** Words are the ones `docs/decisions/2026-12-domains-and-vocabulary.md` decided; a
   design choice cites its `DR-<n>` from the register. Comments that ship (JSDoc in `packages/*/src`) say what the
   code does for a user, without plan or todo ids.

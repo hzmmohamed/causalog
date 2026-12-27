@@ -32,7 +32,7 @@ describe("the AWS example (#208)", () => {
 		// Controls: the scans read what they claim to.
 		expect(readsEnvironment.test('const url = process.env["DATABASE_URL"]')).toBe(true)
 		expect(readsEnvironment.test('yield* Config.redacted("DATABASE_URL")')).toBe(true)
-		expect(readsEnvironment.test("Effect.provide(CausalogAws.postgres(Events.cluster, { registry }))")).toBe(false)
+		expect(readsEnvironment.test("Effect.provide(CausalogAws.layerPostgres(registry, Events.cluster))")).toBe(false)
 		expect(awsNamespaceOf('import * as CausalogAws from "@causalog/alchemy/Aws"')).toBe("CausalogAws")
 		expect(code("a() // b()\n/* c() */ d()")).toBe("a() \n d()")
 
@@ -44,14 +44,14 @@ describe("the AWS example (#208)", () => {
 		// No hand-written environment variable anywhere in the example.
 		expect([...sources].filter(([, source]) => readsEnvironment.test(source)).map(([path]) => path)).toEqual([])
 
-		// A function module: it imports @causalog/alchemy/Aws as a namespace and calls its postgres and wake.
+		// A function module: it imports @causalog/alchemy/Aws as a namespace and calls its layerPostgres and wake.
 		const functionModules = [...sources].filter(([path, source]) => {
 			const namespace = awsNamespaceOf(source)
 			if (path === "alchemy.run.ts" || namespace === undefined) return false
 			const calls = (name: string) => new RegExp(`\\b${namespace}\\.${name}\\s*\\(`).test(source)
-			return calls("postgres") && calls("wake")
+			return calls("layerPostgres") && calls("wake")
 		})
-		expect(functionModules.length, "a function module calls CausalogAws.postgres and CausalogAws.wake").toBeGreaterThan(0)
+		expect(functionModules.length, "a function module calls CausalogAws.layerPostgres and CausalogAws.wake").toBeGreaterThan(0)
 
 		// wakeQueues is called once in the stack, so the writer and the drain name the same queues.
 		const wakeQueuesCalls = [...sources].flatMap(([path, source]) =>

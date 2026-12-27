@@ -3,7 +3,7 @@
  *
  *     import * as CausalogAws from "@causalog/alchemy/Aws"
  *
- * This entry holds the Postgres store on a function ({@link postgres}, over `RDS.Connect`), the wake as one SQS
+ * This entry holds the Postgres store on a function ({@link layerPostgres}, over `RDS.Connect`), the wake as one SQS
  * queue per class ({@link wake}, {@link wakeQueues}), and {@link fromSqs}, which reads an SQS batch back as wake
  * signals. Drains, schedules, archive, blobs and identity come later
  * (`docs/architecture/alchemy-integration.md` §3.2). No environment variable is read: the deploy writes the
@@ -22,16 +22,16 @@ import type { Model } from "causalog"
 import { RDS, SQS, Stack } from "./internal/alchemy.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
 
-// --- postgres ---
+// --- layerPostgres ---
 
 /**
- * The options of {@link postgres}: the Postgres store's, without the live machinery. A function is a short-lived
+ * The options of {@link layerPostgres}: the Postgres store's, without the live machinery. A function is a short-lived
  * host: it neither listens, polls, migrates nor backfills, so `live` and `migrate` are not offered (the store runs
  * with both `false`), and neither are the options that tune the live machinery or the backfill. The store's schema
  * is the deploy step's. `onAppended` is not offered either: the store hands each append to the {@link Wake} it is
- * provided ({@link wake}'s, or `Wake.layerNone`).
+ * provided ({@link wake}'s, or `Wake.layerNone`). The registry is {@link layerPostgres}'s first argument.
  */
-export interface AwsPostgresOptions<Reg extends SealedEventRegistry = SealedEventRegistry>
+export interface AwsPostgresOptions
 	extends Omit<
 		PostgresStoreOptions,
 		| "live"
@@ -44,8 +44,6 @@ export interface AwsPostgresOptions<Reg extends SealedEventRegistry = SealedEven
 		| "backfillBacklinkMigrations"
 		| "trackPending"
 	> {
-	/** The model's sealed registry. */
-	readonly registry: Reg
 	/**
 	 * How the function logs in: `RDS.Connect`'s options. By secret unless given (the database's managed master user
 	 * secret, or `secret`); `{ auth: "iam", username }` logs in by an IAM token, minted per execution. The VPC
@@ -62,31 +60,33 @@ export interface AwsPostgresOptions<Reg extends SealedEventRegistry = SealedEven
 	readonly tls?: { readonly ca: string | ReadonlyArray<string> }
 }
 
-/** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
+/** The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
 export type AwsPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
 /**
- * Why {@link postgres}'s Layer fails to build: the login, a storage failure (`StorageUnreachable` when the database
+ * Why {@link layerPostgres}'s Layer fails to build: the login, a storage failure (`StorageUnreachable` when the database
  * cannot be reached), the schema not applied yet, or a newer layout.
  */
 export type AwsPostgresError =
 	| Layer.Error<ReturnType<typeof storeLayerOf>>
 	| Effect.Error<Effect.Success<ReturnType<RDS.Connect["Service"]>>>
 
-const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect" | "tls">, onAppended: Wake["Service"]["notify"]) => {
-	const { registry, ...rest } = options
-	return Postgres.layer(registry, {
-		...rest,
+const storeLayerOf = (
+	registry: SealedEventRegistry,
+	options: Omit<AwsPostgresOptions, "connect" | "tls">,
+	onAppended: Wake["Service"]["notify"]
+) =>
+	Postgres.layer(registry, {
+		...options,
 		live: false,
 		migrate: false,
 		backfillBacklinkMigrations: false,
 		trackPending: false,
 		onAppended,
 	})
-}
 
 /**
- * The Postgres store on an AWS function (Lambda), over `RDS.Connect`: `@effect/sql-pg`'s client, opened per
+ * The Postgres store of `registry` on an AWS function (Lambda), over `RDS.Connect`: `@effect/sql-pg`'s client, opened per
  * execution from the `ConnectionInfo` the binding resolves.
  *
  * Run it in the function's construction phase: it binds `cluster` (an Aurora cluster, an RDS instance, a proxy or a
@@ -98,7 +98,7 @@ const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect" | "tls">, onAp
  *
  * ```ts
  * Effect.gen(function* () {
- *   const store = yield* CausalogAws.postgres(Events.cluster, { registry: company })
+ *   const store = yield* CausalogAws.layerPostgres(company, Events.cluster)
  *   const wake = yield* Layer.build(CausalogAws.wake(Company, { interactiveTags: ["PackageScanned"] }))
  *   return { fetch: handler.pipe(Effect.provide(store), Effect.provideContext(wake)) }
  * }).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.SQS.QueueSinkHttp.pipe(Layer.provideMerge(AWS.SQS.SendMessageBatchHttp)))))
@@ -113,9 +113,10 @@ const storeLayerOf = (options: Omit<AwsPostgresOptions, "connect" | "tls">, onAp
  * `StoreLayoutNotMigrated` until the deploy step has applied the schema. Each append's signal goes to the
  * {@link Wake} the Layer is provided.
  */
-export const postgres = <Reg extends SealedEventRegistry>(
+export const layerPostgres = (
+	registry: SealedEventRegistry,
 	cluster: RDS.ConnectResource,
-	options: AwsPostgresOptions<Reg>
+	options: AwsPostgresOptions = {}
 ): Effect.Effect<
 	Layer.Layer<AwsPostgresServices, AwsPostgresError, RuntimeContext | Wake>,
 	never,
@@ -134,7 +135,7 @@ export const postgres = <Reg extends SealedEventRegistry>(
 						Effect.mapError((error) => storageFailureOf(error, "connecting to the store"))
 					)
 				)
-				return storeLayerOf(storeOptions, wake.notify).pipe(Layer.provide(client))
+				return storeLayerOf(registry, storeOptions, wake.notify).pipe(Layer.provide(client))
 			})
 		)
 	)
@@ -227,7 +228,7 @@ const bodies = <E, R>(sink: Sink.Sink<void, SQS.QueueSinkEntry, ReadonlyArray<SQ
  * fails: a send that fails is logged, and the append it follows has committed.
  *
  * Build it in the function's construction phase, so its window outlives one execution, and provide it under
- * {@link postgres}'s Layer. It binds a sender to each queue: the deploy grants `sqs:SendMessage` on those two only.
+ * {@link layerPostgres}'s Layer. It binds a sender to each queue: the deploy grants `sqs:SendMessage` on those two only.
  */
 export const wake = (
 	model: Model.Model,

@@ -24,7 +24,7 @@ export default Alchemy.Stack(
 	{ providers: Layer.mergeAll(Cloudflare.providers(), Causalog.providers()), state: Alchemy.localState() },
 	Effect.gen(function* () {
 		const model = modelAt(stage)
-		const gate = yield* Causalog.gate(model)
+		const gate = yield* Causalog.Gate("QaArchiveGate", { model })
 		yield* Causalog.StoreSchema("events", {
 			model,
 			url: Redacted.make(databaseUrl ?? devUrl),

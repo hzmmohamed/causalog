@@ -1,4 +1,4 @@
-// The Postgres contract tests through `CausalogCloudflare.postgres`'s Layer, the one a Worker provides to each
+// The Postgres contract tests through `CausalogCloudflare.layerPostgres`'s Layer, the one a Worker provides to each
 // handler. The Hyperdrive binding is the only stand-in: `Connect` hands the Layer the local Postgres's connection
 // string, as `alchemy dev`'s Hyperdrive emulation does inside workerd. The Worker itself, under `alchemy dev`, is
 // `examples/company`'s test. Needs `GES_PG_URL` (skipped without it, as every Postgres suite).
@@ -7,7 +7,7 @@ import { Context, Effect, Exit, Layer, Option, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
 import { Postgres } from "@causalog/postgres"
 
-import { postgres } from "../Cloudflare.js"
+import { layerPostgres } from "../Cloudflare.js"
 import type { WorkerPostgresOptions } from "../Cloudflare.js"
 import { Hyperdrive, RuntimeContext } from "../internal/alchemy.js"
 import { runConformance } from "@causalog/testing/store"
@@ -40,9 +40,9 @@ const LocalHyperdrive = Layer.succeed(Hyperdrive.Connect, () => {
 /** Only the stand-in binding is called with it. */
 const connection = {} as Hyperdrive.Connection
 
-/** The Worker's Layer, with the stand-in binding and the runtime's context. */
-const workerLayer = (options: WorkerPostgresOptions) =>
-	Layer.unwrap(postgres(connection, options)).pipe(
+/** The Worker's Layer of `registry`, with the stand-in binding and the runtime's context. */
+const workerLayer = ({ registry, ...options }: WorkerPostgresOptions & { readonly registry: SealedEventRegistry }) =>
+	Layer.unwrap(layerPostgres(registry, connection, options)).pipe(
 		Layer.provide(LocalHyperdrive),
 		Layer.provide(RuntimeContext.phantom)
 	)
@@ -92,7 +92,7 @@ describePg("GraphCloudflare.postgres", () => {
 				const options = { registry: stressRegistry, tableName: "worker_never_migrated_events" }
 				// The type refuses them; a cast past the type is still refused at run time.
 				const exit = yield* Effect.exit(
-					Layer.build(workerLayer({ ...options, live: true, migrate: true } as unknown as WorkerPostgresOptions))
+					Layer.build(workerLayer({ ...options, live: true, migrate: true } as unknown as WorkerPostgresOptions & { readonly registry: SealedEventRegistry }))
 				)
 				expect(Exit.isFailure(exit) && Option.getOrUndefined(Exit.findErrorOption(exit))).toMatchObject({
 					_tag: "StoreLayoutNotMigrated",

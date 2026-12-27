@@ -42,7 +42,7 @@ mistakes it prevents).
   With `lock: "./Model.lock.json"` every rule is checked against the model's lock file (name, kind,
   footprint, merge class, source text): a rule deleted, weakened or downgraded fails with its name.
   `UPDATE_VERIFY_LOCK=1` rewrites the lock, never under `CI` or `ALCHEMY_PHASE`; the report carries the
-  lock's hash for `Causalog.gate`. `require: { byConstruction, underMerge }` pins what must hold.
+  lock's hash for `Causalog.Gate`. `require: { byConstruction, underMerge }` pins what must hold.
 - **`Story`**: given a chain, when a command, then the events it appends or its refusal, on a fresh memory
   store, strict about what is not asserted; the model's rules are checked after the last step. A
   counterexample's story, pasted into a test, fails the same way.

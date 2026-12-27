@@ -106,7 +106,7 @@ const entries = {
 	DeployRefused: expected(
 		"definition",
 		409,
-		"The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintUnaccepted`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`DevicesStranded`).",
+		"The deploy gate (`Deployment.gate`, and `@causalog/alchemy`'s `Causalog.Gate` over it) refused a deploy; `findings` holds each, tagged: a locked rule deleted, weakened or downgraded (`RuleLockBroken`), a domain-lint finding the baseline does not accept (`DomainLintUnaccepted`), a registry that cannot read what the deployed one wrote (`RegistryIncompatible`), or a recently seen device the registry would strand (`DevicesStranded`).",
 	),
 	LockUnreadable: defect(
 		"definition",

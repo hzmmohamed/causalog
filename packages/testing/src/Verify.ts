@@ -49,7 +49,7 @@
  * rule is compared with the model's lock file: a rule deleted, a kind changed, a narrower footprint, a
  * changed merge class or changed source text fails, under *Checked*, with the rule named.
  * `UPDATE_VERIFY_LOCK=1` rewrites the file instead, and is refused when `CI` or `ALCHEMY_PHASE` is set.
- * {@link ModelReport.lock} carries the lock's hash, a `Causalog.gate` input. `require: { byConstruction,
+ * {@link ModelReport.lock} carries the lock's hash, a `Causalog.Gate` input. `require: { byConstruction,
  * underMerge }` pins expectations: each query named must be order-independent by construction, each rule
  * named must hold under merge, or the run fails.
  *
