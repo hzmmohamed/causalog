@@ -27,7 +27,7 @@ export interface RequirementMetadata {
 	readonly otherwise: Requirement.RefusalClass
 	/**
 	 * More refusals, for a requirement that checks several rules over one
-	 * read. `detail` names one with `Requirement.Refused({ name })`; unnamed,
+	 * read. `detail` names one with `new Requirement.Refused({ name })`; unnamed,
 	 * the refusal is `otherwise`.
 	 */
 	readonly or: ReadonlyArray<Requirement.RefusalClass>

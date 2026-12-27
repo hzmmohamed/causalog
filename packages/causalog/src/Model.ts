@@ -124,7 +124,7 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 			>
 		/** A requirement's refusal, as the kit's `refuse`. */
 		readonly refuse: typeof Requirement.refuse
-		/** A `detail` result naming which of a requirement's refusals applies: `Requirement.Refused({ name })`. */
+		/** A `detail` result naming which of a requirement's refusals applies: `new Requirement.Refused({ name })`. */
 		readonly Refused: typeof Requirement.Refused
 		/** Whether a value is a refusal `refuse` made (a command's domain failure). */
 		readonly isRefusal: typeof Requirement.isRefusal
