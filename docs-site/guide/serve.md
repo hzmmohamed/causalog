@@ -111,7 +111,7 @@ const api = Api.make(Library, { expose: { commands: [LoanBook], queries: [] } })
 // The agent sees two tools; `run_operation LoanBook` answers
 // { proposal: { id, plan: { events: [{ tag: "BookLoaned", … }] } } } and appends nothing.
 // Give the router and `confirmLoan` the same `Api.Proposals` (one `Api.Proposals.layerMemory`, built once).
-export const tools = Api.layerMcp(api, { tools: { confirm: ["LoanBook"], mode: "catalogue" } })
+const tools = Api.layerMcp(api, { tools: { confirm: ["LoanBook"], mode: "catalogue" } })
 
 /** The person, from their own request: fails with `Api.ConfirmFailure` (`ProposalNotFound`, `PlanChanged`, …). */
 const confirmLoan = (proposalId: string, headers: Headers.Input) => Api.confirm(api, proposalId, { headers })

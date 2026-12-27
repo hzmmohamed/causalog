@@ -139,7 +139,7 @@ export class Proposals extends Context.Service<
 		readonly get: (id: string) => Effect.Effect<Option.Option<Proposal>>
 		readonly take: (id: string) => Effect.Effect<Option.Option<Proposal>>
 	}
->()("@causalog/api/Proposals") {
+>()("causalog/api/Proposals") {
 	/**
 	 * Proposals in memory, for one process (tests, a single server). Each
 	 * call first drops the expired ones, so a proposal nobody confirms is

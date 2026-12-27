@@ -76,7 +76,7 @@ const titlesOnly = Api.make(library, { expose: { queries: [Titles] } })
 declare const titlesClient: Api.Client<typeof titlesOnly>
 expectTypeOf<keyof typeof titlesClient>().toEqualTypeOf<"Titles" | "Titles.watch">()
 // @ts-expect-error -- titlesOnly does not expose LoanBook
-titlesClient.LoanBook
+void titlesClient.LoanBook
 
 // `Api.Services<A>` is what `toWebHandler`'s layer provides, and with confirmation on, `Api.Proposals` too.
 declare const servicesOnly: Layer.Layer<Api.Services<typeof served>>

@@ -16,7 +16,7 @@ the `Http` and `Ai` namespaces are gone, and what they served is in `Api`.
   each given its own options or `false` to leave it out. `Api.toWebHandler(api, services, options?)` is one `fetch`
   for all three (it was the RPC group only) and takes the same options.
 - **The proposal flow** is `Api.confirm`, `Api.Proposals`, `Api.Proposal`, `Api.ProposalNotFound` and
-  `Api.PROPOSAL_TTL_MILLIS`. `Api.Proposals`' key is `"@causalog/api/Proposals"`. `Api.confirm`'s `headers` now take
+  `Api.PROPOSAL_TTL_MILLIS`. `Api.Proposals`' key is `"causalog/api/Proposals"` (it was `"causalog/api/Ai/Proposals"`). `Api.confirm`'s `headers` now take
   `Headers.Input` (a plain record, as `Api.clientHttp`'s do), not only `Headers.Headers`: an additive widening.
 - **The tools** are `Api.toToolkit` and `Api.layerToolkit` (its handlers), with `Api.ToolkitOptions`,
   `Api.McpOptions` and `Api.OperationUnknown`. The tool-building parts (`mcpTools`, `FindOperations`,
