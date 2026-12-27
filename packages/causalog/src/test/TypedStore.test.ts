@@ -29,7 +29,7 @@ const other = Registry.define({
 	},
 })
 
-const seed = DraftEventChain.create(registry)
+const seed = DraftEventChain.make(registry)
 	.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State" }, backlinks: {} })
 	.add("loan", (ctx) => ({ tag: "BookLoaned", payload: { days: 14 }, backlinks: { book: ctx.refs.book } }))
 
@@ -62,7 +62,7 @@ describe("EventStore.for(registry)", () => {
 	it.effect("refuses a chain with an unfilled input slot at the argument", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore.for(registry)
-			const open = DraftEventChain.create(registry).add("loan", (ctx) => ({
+			const open = DraftEventChain.make(registry).add("loan", (ctx) => ({
 				tag: "BookLoaned",
 				payload: { days: 7 },
 				backlinks: { book: ctx.input("book", "BookAdded") },
@@ -112,7 +112,7 @@ describe("EventStore.for(registry)", () => {
 			if (Exit.isFailure(exit)) {
 				const defect = Cause.squash(exit.cause)
 				expect(defect).toBeInstanceOf(StoreRegistryMismatched)
-				expect((defect as StoreRegistryMismatched).service).toBe("EventStore")
+				expect((defect as StoreRegistryMismatched).service).toBe("causalog/EventStore")
 			}
 			const reader = yield* Effect.exit(
 				EventStoreReader.for(registry).pipe(Effect.provide(Memory.layer(other)))

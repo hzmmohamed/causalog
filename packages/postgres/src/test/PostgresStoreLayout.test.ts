@@ -76,7 +76,7 @@ describePg("Postgres store", () => {
 				Effect.gen(function* () {
 					const store = yield* EventStore
 					return yield* store.append(
-						DraftEventChain.create(layoutRegistry).add({ tag: "Thing", payload: { name }, backlinks: {} })
+						DraftEventChain.make(layoutRegistry).add({ tag: "Thing", payload: { name }, backlinks: {} })
 					)
 				})
 			const before = yield* Effect.gen(function* () {
@@ -97,7 +97,7 @@ describePg("Postgres store", () => {
 				yield* append("after")
 				const stale = yield* store
 					.append(
-						DraftEventChain.create(layoutRegistry).add({
+						DraftEventChain.make(layoutRegistry).add({
 							tag: "Thing",
 							payload: { name: "against the old context" },
 							backlinks: {},

@@ -135,7 +135,7 @@ describe("In-Memory Graph Event Store", () => {
 				expect(returnCount).toBe(0)
 
 				// Return the book
-				const returnChain = DraftEventChain.create(libraryRegistry).add("returned", {
+				const returnChain = DraftEventChain.make(libraryRegistry).add("returned", {
 					tag: "BookReturned",
 					payload: {},
 					backlinks: { loan: ids.loan },
@@ -154,7 +154,7 @@ describe("In-Memory Graph Event Store", () => {
 
 				// Two independent loans: each member borrows their own book
 				const loanChain = (name: string, title: string) =>
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} })
 						.add("book", { tag: "BookAdded", payload: { title, isbn: title }, backlinks: {} })
 						.add("loan", (ctx) => ({
@@ -268,7 +268,7 @@ describe("In-Memory Graph Event Store", () => {
 				const context = yield* store.captureContext({ members: memberFilter })
 
 				// Append a conflicting event (a member registered after context capture)
-				const conflictChain = DraftEventChain.create(libraryRegistry).add("newMember", {
+				const conflictChain = DraftEventChain.make(libraryRegistry).add("newMember", {
 					tag: "MemberRegistered",
 					payload: { name: "Concurrent Member" },
 					backlinks: {},
@@ -276,7 +276,7 @@ describe("In-Memory Graph Event Store", () => {
 				yield* store.append(conflictChain)
 
 				// Now try to append with the stale context
-				const staleChain = DraftEventChain.create(libraryRegistry).add("anotherMember", {
+				const staleChain = DraftEventChain.make(libraryRegistry).add("anotherMember", {
 					tag: "MemberRegistered",
 					payload: { name: "Stale Member" },
 					backlinks: {},
@@ -308,7 +308,7 @@ describe("In-Memory Graph Event Store", () => {
 					(n) =>
 						store
 							.append(
-								DraftEventChain.create(libraryRegistry).add("member", {
+								DraftEventChain.make(libraryRegistry).add("member", {
 									tag: "MemberRegistered",
 									payload: { name: `Member ${n}` },
 									backlinks: {},
@@ -402,7 +402,7 @@ describe("In-Memory Graph Event Store: positions across instances", () => {
 			Ledger: { payload: { name: S.String }, oneFactPer: ["name"] },
 		},
 	})
-	const ledger = DraftEventChain.create(positionRegistry).add("ledger", {
+	const ledger = DraftEventChain.make(positionRegistry).add("ledger", {
 		tag: "Ledger",
 		payload: { name: "main" },
 		backlinks: {},

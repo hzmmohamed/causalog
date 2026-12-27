@@ -136,7 +136,7 @@ describePg("Postgres: addBacklink migrations", () => {
 			yield* clean
 			yield* Effect.gen(function* () {
 				const store = yield* seed
-				const chain = DraftEventChain.create(base).add("old", {
+				const chain = DraftEventChain.make(base).add("old", {
 					tag: "OldThing",
 					payload: { name: "new" },
 					backlinks: {},

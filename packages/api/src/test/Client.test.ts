@@ -214,7 +214,7 @@ const RacingLoan = Model.kit(libraryRegistry).Command.make("RacingLoan", {
 			const at = Date.UTC(2026, 0, 1) + (borrowers += 1) * 2_000
 			yield* Effect.orDie(
 				store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: { name: `borrower ${borrowers}` }, backlinks: {} })
 						.add("loan", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book, member: ctx.refs.member }, occurredAt: DateTime.makeUnsafe(at) }))
 						.add("return", (ctx) => ({ tag: "BookReturned", payload: {}, backlinks: { loan: ctx.refs.loan }, occurredAt: DateTime.makeUnsafe(at + 1_000) }))

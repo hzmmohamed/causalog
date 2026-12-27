@@ -517,7 +517,7 @@ export const skewedClocks = <R>(
 				// The device writes on its own clock.
 				const { ids } = yield* Effect.flatMap(EventStore, (store) =>
 					store.append(
-						DraftEventChain.create(registry).add("note", {
+						DraftEventChain.make(registry).add("note", {
 							tag: thread === undefined ? "NoteOpened" : "NoteContinued",
 							payload: { writer: write.device, n },
 							backlinks: thread === undefined ? {} : { thread: thread.id },

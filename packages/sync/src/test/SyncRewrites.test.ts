@@ -71,7 +71,7 @@ const scenario = Effect.gen(function* () {
 	const later = yield* Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids: added } = yield* store.append(
-			DraftEventChain.create(aliasRegistry).add("later", {
+			DraftEventChain.make(aliasRegistry).add("later", {
 				tag: "NoteCommented",
 				payload: { text: "later" },
 				backlinks: { note: ids.n1 },

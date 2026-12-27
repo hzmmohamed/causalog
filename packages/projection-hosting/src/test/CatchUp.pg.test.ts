@@ -66,7 +66,7 @@ const append = (
 			s.append(
 				DraftEventChain.concat(
 					Arr.map(items, (item) =>
-						DraftEventChain.create(registry).add({
+						DraftEventChain.make(registry).add({
 							tag: item.tag,
 							payload: { n: item.n },
 							backlinks: {},

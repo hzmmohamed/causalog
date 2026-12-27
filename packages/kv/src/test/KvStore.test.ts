@@ -55,7 +55,7 @@ const parts = makeLineageEventFilter(registry, "Part")
 
 /** A chain of three events, each after the one before: a thing and two parts of it. */
 const threeEvents = () =>
-	DraftEventChain.create(registry)
+	DraftEventChain.make(registry)
 		.add("thing", { tag: "Thing", payload: { name: "a" }, backlinks: {} })
 		.add("p1", (ctx) => ({ tag: "Part", payload: { name: "p1" }, backlinks: { thing: ctx.refs.thing } }))
 		.add("p2", (ctx) => ({ tag: "Part", payload: { name: "p2" }, backlinks: { thing: ctx.refs.thing } }))
@@ -222,14 +222,14 @@ describe("key-value store: instance id", () => {
 	}
 	const append = (name: string) =>
 		Effect.flatMap(EventStore, (store) =>
-			store.append(DraftEventChain.create(registry).add({ tag: "Thing", payload: { name }, backlinks: {} }))
+			store.append(DraftEventChain.make(registry).add({ tag: "Thing", payload: { name }, backlinks: {} }))
 		)
 
 	const before = (store: ListenableKeyValueStore) =>
 		Effect.gen(function* () {
 			const events = yield* EventStore
 			const appended = yield* events.append(
-				DraftEventChain.create(registry).add("thing", { tag: "Thing", payload: { name: "before" }, backlinks: {} })
+				DraftEventChain.make(registry).add("thing", { tag: "Thing", payload: { name: "before" }, backlinks: {} })
 			)
 			const filters = { things }
 			const context = yield* events.captureContext(filters)
@@ -251,7 +251,7 @@ describe("key-value store: instance id", () => {
 				yield* append("after")
 				const stale = yield* events
 					.append(
-						DraftEventChain.create(registry).add({
+						DraftEventChain.make(registry).add({
 							tag: "Thing",
 							payload: { name: "against the old context" },
 							backlinks: {},
@@ -283,13 +283,13 @@ describe("key-value store: instance id", () => {
 				expect(yield* events.count(things, { upTo: issued.appended.position })).toBe(1)
 				// Nothing matched since the context: the append goes through.
 				yield* events.append(
-					DraftEventChain.create(registry).add({ tag: "Part", payload: { name: "x" }, backlinks: { thing: issued.appended.ids.thing } }),
+					DraftEventChain.make(registry).add({ tag: "Part", payload: { name: "x" }, backlinks: { thing: issued.appended.ids.thing } }),
 					{ validatedAgainst: issued.context }
 				)
 				// A match since the context: the append conflicts.
 				yield* append("later")
 				const conflict = yield* events
-					.append(DraftEventChain.create(registry).add({ tag: "Thing", payload: { name: "late" }, backlinks: {} }), {
+					.append(DraftEventChain.make(registry).add({ tag: "Thing", payload: { name: "late" }, backlinks: {} }), {
 						validatedAgainst: issued.context,
 					})
 					.pipe(Effect.flip)
@@ -420,7 +420,7 @@ describe("key-value store: deleteEvents", () => {
 
 /** A member, a book, the member's loan of it and its return: four events, each loan and return backlinking. */
 const returnedLoan = (i: number) =>
-	DraftEventChain.create(libraryRegistry)
+	DraftEventChain.make(libraryRegistry)
 		.add("member", { tag: "MemberRegistered", payload: { name: `Member ${i}` }, backlinks: {} })
 		.add("book", { tag: "BookAdded", payload: { title: `Title ${i}`, isbn: `isbn-${i}` }, backlinks: {} })
 		.add("loan", (ctx) => ({
@@ -526,7 +526,7 @@ const seedDepots = (depots: number) =>
 		const seeded: Array<{ readonly depot: string; readonly cases: ReadonlyArray<string> }> = []
 		for (let d = 1; d <= depots; d++) {
 			const { ids } = yield* store.append(
-				DraftEventChain.create(depotRegistry)
+				DraftEventChain.make(depotRegistry)
 					.add("depot", { tag: "Depot", payload: { name: `depot ${d}` }, backlinks: {} })
 					.add("a", (ctx) => ({ tag: "Case", payload: { name: `case ${d}a` }, backlinks: { depot: ctx.refs.depot } }))
 					.add("b", (ctx) => ({ tag: "Case", payload: { name: `case ${d}b` }, backlinks: { depot: ctx.refs.depot } }))

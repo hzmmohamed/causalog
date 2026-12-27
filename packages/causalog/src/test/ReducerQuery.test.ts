@@ -202,7 +202,7 @@ describe("Queries.run with reducers", () => {
 	const seed = Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids } = yield* store.append(
-			DraftEventChain.create(shipping)
+			DraftEventChain.make(shipping)
 				.add("pkg", { tag: "PackageRegistered", payload: { ref: "P", weight: 2 }, backlinks: {} })
 				.add("depot", { tag: "DepotOpened", payload: { name: "D" }, backlinks: {} })
 				.add("account", { tag: "AccountOpened", payload: { email: "a@b" }, backlinks: {} })
@@ -270,7 +270,7 @@ describe("Queries.run with reducers", () => {
 			expect(first.value).toEqual({ [ids.pkg]: 2 })
 			const store = yield* EventStore
 			yield* store.append(
-				DraftEventChain.create(shipping).add({ tag: "PackageScanned", payload: { at: "van", by: "z" }, backlinks: { assignment: ids.assign, shift: ids.shift } })
+				DraftEventChain.make(shipping).add({ tag: "PackageScanned", payload: { at: "van", by: "z" }, backlinks: { assignment: ids.assign, shift: ids.shift } })
 			)
 			const second = yield* Queries.run(ScansPerPackage, {}).pipe(Effect.provideService(FoldCache, cache))
 			expect(second.value).toEqual({ [ids.pkg]: 3 })
@@ -288,7 +288,7 @@ describe("#367: backlinks.<key> selectors", () => {
 	const seedLoans = Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids } = yield* store.append(
-			DraftEventChain.create(libraryRegistry)
+			DraftEventChain.make(libraryRegistry)
 				.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {}, occurredAt: at(0) })
 				.add("book2", { tag: "BookAdded", payload: BOOK2, backlinks: {}, occurredAt: at(0) })
 				.add("mary", { tag: "MemberRegistered", payload: MARY, backlinks: {}, occurredAt: at(0) })

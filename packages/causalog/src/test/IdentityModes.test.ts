@@ -229,7 +229,7 @@ describe("occurrence events in a store", () => {
 		},
 	})
 	const counted = () =>
-		DraftEventChain.create(registry).add("c", {
+		DraftEventChain.make(registry).add("c", {
 			tag: "MicrobusCounted",
 			payload: { count: 1 },
 			backlinks: {},

@@ -70,7 +70,7 @@ const program = Effect.gen(function* () {
 
 	// A DraftEventChain appends several related events atomically, wiring
 	// backlinks between them by name instead of juggling ids by hand.
-	const seed = DraftEventChain.create(registry)
+	const seed = DraftEventChain.make(registry)
 		.add("book", {
 			tag: "BookAdded",
 			payload: { title: "Seeing Like a State", isbn: "978-0300078152" },

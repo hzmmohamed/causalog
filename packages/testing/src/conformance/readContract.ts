@@ -44,7 +44,7 @@ const describeReadOrder = (subject: ConformanceStore) =>
 				const store = yield* EventStore
 				// The roots' clock runs a minute ahead of the loan's.
 				yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("book", {
 							tag: "BookAdded",
 							payload: BOOK,

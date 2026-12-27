@@ -70,7 +70,7 @@ describe("the differential test catches a divergent store", () => {
 
 /** A member, a book and the member's loan of it: three events, the loan backlinking the other two. */
 const loanChain = (i: number) =>
-	DraftEventChain.create(libraryRegistry)
+	DraftEventChain.make(libraryRegistry)
 		.add("member", { tag: "MemberRegistered", payload: { name: `Member ${i}` }, backlinks: {} })
 		.add("book", { tag: "BookAdded", payload: { title: `Title ${i}`, isbn: `isbn-${i}` }, backlinks: {} })
 		.add("loan", (ctx) => ({

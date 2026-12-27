@@ -67,8 +67,8 @@ export const base: Array<"DepotOpened" | "AccountOpened"> = company.events.Couri
 export const name: string = S.decodeUnknownSync(company.events.CourierOnboarded.payload)({ name: "Amira" }).name
 
 // Chains and the kit take it unchanged.
-DraftEventChain.create(company).add("depot", { tag: "DepotOpened", payload: { name: "Cairo" }, backlinks: {} as never })
-DraftEventChain.create(company)
+DraftEventChain.make(company).add("depot", { tag: "DepotOpened", payload: { name: "Cairo" }, backlinks: {} as never })
+DraftEventChain.make(company)
 	// @ts-expect-error a payload field the tag does not have
 	.add("depot", { tag: "AccountOpened", payload: { mail: "a@b" }, backlinks: {} })
 const { Filter } = Model.kit(company)

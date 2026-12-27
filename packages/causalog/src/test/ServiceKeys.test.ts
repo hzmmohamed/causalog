@@ -161,7 +161,7 @@ const exportedKeys = (modules: ReadonlyArray<object>): Array<string> => {
 }
 
 describe("#501: service keys", () => {
-	it.fails("#501: every service key a package declares starts with causalog/", () => {
+	it("#501: every service key a package declares starts with causalog/", () => {
 		const planted = declaredKeys(
 			"planted.ts",
 			'class A extends Context.Service<A, B>()("Planted") {}\nconst r = Context.Reference<number>("@x/Planted", { defaultValue: () => 0 })\n'
@@ -186,7 +186,7 @@ describe("#501: service keys", () => {
 		expect(offRule(declarations)).toEqual([])
 	})
 
-	it.fails("#501: the core's services are keyed causalog/<Name>", async () => {
+	it("#501: the core's services are keyed causalog/<Name>", async () => {
 		const index = await import("../index.js")
 		const store = await import("../store.js")
 		const storeAuthoring = await import("../store-authoring.js")

@@ -478,7 +478,7 @@ type EventOrFn<
  * @example
  * ```typescript
  * // A loan of `book` to a member that another chain provides: an input slot
- * const lend = DraftEventChain.create(library)
+ * const lend = DraftEventChain.make(library)
  *   .add("loan", (ctx) => ({
  *     tag: "BookLoaned",
  *     payload: { day: "2026-12-14" },
@@ -486,7 +486,7 @@ type EventOrFn<
  *   }))
  *
  * // A chain that registers the member
- * const register = DraftEventChain.create(library)
+ * const register = DraftEventChain.make(library)
  *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
  *
  * // Compose: `register` fills `lend`'s "member" slot
@@ -516,7 +516,7 @@ export class DraftEventChain<
 	 * pre-filled from the principal of its kind (`Registry.define`'s `actor`);
 	 * the type does not let `add` set one.
 	 */
-	static create<EReg extends SealedEventRegistry>(
+	static make<EReg extends SealedEventRegistry>(
 		registry: EReg,
 		options?: { readonly principals?: ActorPrincipals }
 	): DraftEventChain<EReg, {}, {}, never> {
@@ -966,7 +966,7 @@ type ConcatDefined<Chains extends readonly unknown[], Names extends ConcatNames>
  *
  * TS2673: `DraftEventChain`'s constructor is private, reachable only from
  * inside the class — intentional, so the public surface is only
- * `create`/`add`/`compose`/`provide` and `concat`, never a bare
+ * `make`/`add`/`compose`/`provide` and `concat`, never a bare
  * `new DraftEventChain(...)`. `concat` is a module-level function, not a
  * method, so this is the one place that privacy is bridged.
  */

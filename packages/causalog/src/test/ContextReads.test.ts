@@ -78,7 +78,7 @@ const seedPosts = (posts: number) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids: byName } = yield* store.append(
-			DraftEventChain.create(stressRegistry).add("org", {
+			DraftEventChain.make(stressRegistry).add("org", {
 				tag: "Organization",
 				payload: {},
 				backlinks: {},
@@ -88,7 +88,7 @@ const seedPosts = (posts: number) =>
 			Array.from({ length: posts }, (_, n) => n),
 			(n) =>
 				store.append(
-					DraftEventChain.create(stressRegistry).add({
+					DraftEventChain.make(stressRegistry).add({
 						tag: "Post",
 						payload: { title: `post ${n}` },
 						backlinks: { org: byName.org },
@@ -309,7 +309,7 @@ describe("readContext", () => {
 				)
 				// A post lands between the snapshot and the append.
 				yield* store.append(
-					DraftEventChain.create(stressRegistry).add({
+					DraftEventChain.make(stressRegistry).add({
 						tag: "Post",
 						payload: { title: "concurrent" },
 						backlinks: { org },
@@ -317,7 +317,7 @@ describe("readContext", () => {
 				)
 				return yield* Effect.exit(
 					store.append(
-						DraftEventChain.create(stressRegistry).add({
+						DraftEventChain.make(stressRegistry).add({
 							tag: "Video",
 							payload: { url: "v" },
 							backlinks: { org },
@@ -424,7 +424,7 @@ describe("#241: a context read through the traces-to-any leaf", () => {
 				const depot = (name: string) =>
 					Effect.map(
 						store.append(
-							DraftEventChain.create(depotRegistry).add("depot", { tag: "Depot", payload: { name }, backlinks: {} })
+							DraftEventChain.make(depotRegistry).add("depot", { tag: "Depot", payload: { name }, backlinks: {} })
 						),
 						({ ids }) => ids.depot
 					)
@@ -439,7 +439,7 @@ describe("#241: a context read through the traces-to-any leaf", () => {
 						const context = yield* store.captureContext({ cases: anyOf(read) })
 						const label = `${read.join(",")} then ${concurrent}`
 						yield* store.append(
-							DraftEventChain.create(depotRegistry).add({
+							DraftEventChain.make(depotRegistry).add({
 								tag: "Case",
 								payload: { title: label },
 								backlinks: { depot: concurrent },
@@ -447,7 +447,7 @@ describe("#241: a context read through the traces-to-any leaf", () => {
 						)
 						return yield* Effect.exit(
 							store.append(
-								DraftEventChain.create(depotRegistry).add({
+								DraftEventChain.make(depotRegistry).add({
 									tag: "Note",
 									payload: { text: label },
 									backlinks: { depot: depotA },

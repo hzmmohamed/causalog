@@ -50,7 +50,7 @@ const admitAll = () =>
 const seedFive = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("b1", { tag: "BookAdded", payload: { title: "One", isbn: "978-0000000001" }, backlinks: {} })
 			.add("b2", { tag: "BookAdded", payload: { title: "Two", isbn: "978-0000000002" }, backlinks: {} })
 			.add("b3", { tag: "BookAdded", payload: { title: "Three", isbn: "978-0000000003" }, backlinks: {} })
@@ -132,13 +132,13 @@ describe("the hub's options (SY-8)", () => {
 			const { backupSafe, third } = yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				const first = yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add({ tag: "MemberRegistered", payload: { name: "One" }, backlinks: {} })
 						.add({ tag: "MemberRegistered", payload: { name: "Two" }, backlinks: {} })
 						.add({ tag: "MemberRegistered", payload: { name: "Three" }, backlinks: {} })
 				)
 				yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add({ tag: "MemberRegistered", payload: { name: "Four" }, backlinks: {} })
 						.add({ tag: "MemberRegistered", payload: { name: "Five" }, backlinks: {} })
 				)

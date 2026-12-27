@@ -38,7 +38,7 @@ const addBooks = (from: number, n: number) =>
 		const store = yield* EventStore
 		for (let i = from; i < from + n; i++)
 			yield* store.append(
-				DraftEventChain.create(libraryRegistry).add("book", {
+				DraftEventChain.make(libraryRegistry).add("book", {
 					tag: "BookAdded",
 					payload: { title: `Book ${i}`, isbn: `isbn-${i}` },
 					backlinks: {},
@@ -72,7 +72,7 @@ describe("#202: query bounds and materialisation policies", () => {
 					const store = yield* EventStore
 					const member = (name: string) =>
 						store.append(
-							DraftEventChain.create(libraryRegistry).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} })
+							DraftEventChain.make(libraryRegistry).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} })
 						)
 					yield* member("first")
 					yield* member("second")

@@ -44,7 +44,7 @@ const T0 = at("2026-01-01T00:00:00Z")
 const appendRoot = (name: string, occurredAt = T0) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry).add("root", {
+			DraftEventChain.make(registry).add("root", {
 				tag: "Root",
 				payload: { name },
 				backlinks: {},
@@ -56,7 +56,7 @@ const appendRoot = (name: string, occurredAt = T0) =>
 const appendChild = (root: string, name: string) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry)
+			DraftEventChain.make(registry)
 				.add("child", (ctx) => ({
 					tag: "Child",
 					payload: { name },
@@ -70,7 +70,7 @@ const appendChild = (root: string, name: string) =>
 const appendGrand = (child: string, name: string) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry)
+			DraftEventChain.make(registry)
 				.add("grand", (ctx) => ({
 					tag: "Grand",
 					payload: { name },

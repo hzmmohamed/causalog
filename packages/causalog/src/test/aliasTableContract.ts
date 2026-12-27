@@ -56,7 +56,7 @@ export const shoutComments = Rewrite.transform("ShoutComments", {
 export const seedNotes = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(aliasRegistry)
+		DraftEventChain.make(aliasRegistry)
 			.add("project", { tag: "ProjectOpened", payload: { name: "Bridge" }, backlinks: {} })
 			.add("author", { tag: "AuthorJoined", payload: { name: "Ada" }, backlinks: {} })
 			.add("n1", (ctx) => ({

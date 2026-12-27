@@ -375,7 +375,7 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("a", { tag: "MemberRegistered", payload: { name: "A" }, backlinks: {} })
 						.add("b", { tag: "MemberRegistered", payload: { name: "B" }, backlinks: {} })
 				)
@@ -403,7 +403,7 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 				const store = yield* EventStore
 				yield* Effect.forEach(Array.from({ length: 105 }, (_, i) => i), (i) =>
 					store.append(
-						DraftEventChain.create(libraryRegistry).add({
+						DraftEventChain.make(libraryRegistry).add({
 							tag: "MemberRegistered",
 							payload: { name: `Clamp ${i}` },
 							backlinks: {},
@@ -472,7 +472,7 @@ describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const { ids } = yield* store.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: { name: "Ancestor" }, backlinks: {} })
 						.add("book", { tag: "BookAdded", payload: { title: "Hidden", isbn: "978-0000000001" }, backlinks: {} })
 						.add("loan", (ctx) => ({

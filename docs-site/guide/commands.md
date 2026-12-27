@@ -58,7 +58,7 @@ A handler's chain can hold several events, appended together or not at all. A la
 one by its name, through `ctx.refs` (the `add` callback's argument): the event has no id until the chain is
 appended, so the chain links them. Each named event's id is in the result's `ids`.
 
-A chain can also be built apart (`DraftEventChain.create(registry)`, from `causalog/store`) and **composed**: a
+A chain can also be built apart (`DraftEventChain.make(registry)`, from `causalog/store`) and **composed**: a
 chain whose backlink is an input slot (`ctx.input(name, tag)`) is filled by another chain's event of that tag,
 `first.compose(second, { slot: "name" })`: the mapping names, for each of `second`'s slots, the event of
 `first` that fills it.
@@ -105,7 +105,7 @@ const BookId = Id("BookAdded")
 
 /** A loan to whichever member fills the `member` slot. */
 const lendTo = (book: typeof BookId.Type, day: string) =>
-  DraftEventChain.create(library).add("loan", (ctx) => ({
+  DraftEventChain.make(library).add("loan", (ctx) => ({
     tag: "BookLoaned",
     payload: { day },
     backlinks: { book, member: ctx.input("member", "MemberRegistered") },

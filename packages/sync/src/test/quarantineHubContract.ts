@@ -151,7 +151,7 @@ const subscribed = (until: string) =>
 const bookOnHub = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(quarantineRegistry).add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} } as never)
+		DraftEventChain.make(quarantineRegistry).add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} } as never)
 	)
 	return String((ids as Record<string, string>)["book"])
 })

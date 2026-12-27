@@ -178,13 +178,13 @@ describe("Queries.run with a FoldCache (Q06)", () => {
 			const cache = FoldCache.makeMemory()
 			const withCache = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideService(effect, FoldCache, cache)
 			const { ids } = yield* store.append(
-				DraftEventChain.create(libraryRegistry)
+				DraftEventChain.make(libraryRegistry)
 					.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 					.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
 			)
 			const before = (yield* store.captureContext({})).at
 			yield* store.append(
-				DraftEventChain.create(libraryRegistry).add({
+				DraftEventChain.make(libraryRegistry).add({
 					tag: "BookLoaned",
 					payload: {},
 					backlinks: { book: ids.book, member: ids.member },

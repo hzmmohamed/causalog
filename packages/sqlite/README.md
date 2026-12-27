@@ -28,7 +28,9 @@ export const Store = Sqlite.layer(registry, { tableName: "shipping_events" }).pi
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
 mistakes it prevents).
 
-`Sqlite.layer(registry, options)` is the entry's API (`api/causalog-sqlite.api.md`). Peers:
+`Sqlite.layer(registry, options)` is the entry's API (`api/causalog-sqlite.api.md`); in a Cloudflare Durable
+Object, `Sqlite.layerDurableObject(registry, options)` is the same layer binding at most 100 parameters a
+statement. Peers:
 `causalog`, `effect` and `@effect/sql-sqlite-node` at `^4.2.1`.
 
 Its options include the store's retention options (`RetentionOptions` of `causalog/store`):

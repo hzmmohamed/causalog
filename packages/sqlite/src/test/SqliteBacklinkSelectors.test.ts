@@ -24,7 +24,7 @@ const at = (second: number) => DateTime.makeUnsafe(`2026-01-01T00:00:0${second}Z
 const seedLoans = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {}, occurredAt: at(0) })
 			.add("book2", { tag: "BookAdded", payload: BOOK2, backlinks: {}, occurredAt: at(0) })
 			.add("mary", { tag: "MemberRegistered", payload: MARY, backlinks: {}, occurredAt: at(0) })

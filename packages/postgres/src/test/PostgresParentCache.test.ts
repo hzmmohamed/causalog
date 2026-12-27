@@ -23,7 +23,7 @@ const storeOn = (tableName: string) =>
 
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, minute))
 
-const orgAndProject = DraftEventChain.create(stressRegistry)
+const orgAndProject = DraftEventChain.make(stressRegistry)
 	.add("org", { tag: "Organization", payload: {}, backlinks: {}, occurredAt: at(0) })
 	.add("project", (ctx) => ({
 		tag: "Project",
@@ -33,7 +33,7 @@ const orgAndProject = DraftEventChain.create(stressRegistry)
 	}))
 
 const trip = (project: EventIdBrand<"Project">, minute: number) =>
-	DraftEventChain.create(stressRegistry).add("trip", {
+	DraftEventChain.make(stressRegistry).add("trip", {
 		tag: "Trip",
 		payload: {},
 		backlinks: { project },
@@ -118,7 +118,7 @@ describePg("Postgres append's parent cache", () => {
 			const rolledBack = yield* Effect.gen(function* () {
 				const { ids } = yield* store.append(trip(byName.project, 2))
 				yield* store.append(
-					DraftEventChain.create(stressRegistry).add({
+					DraftEventChain.make(stressRegistry).add({
 						tag: "Survey",
 						payload: {},
 						backlinks: { trip: ids.trip },
@@ -137,7 +137,7 @@ describePg("Postgres append's parent cache", () => {
 			expect(again.result.all[0]).toBe(rolledBack)
 			const child = yield* parentReads(
 				store.append(
-					DraftEventChain.create(stressRegistry).add({
+					DraftEventChain.make(stressRegistry).add({
 						tag: "Survey",
 						payload: {},
 						backlinks: { trip: again.result.all[0] as EventIdBrand<"Trip"> },

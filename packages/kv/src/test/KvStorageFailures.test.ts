@@ -15,7 +15,7 @@ import { Kv, ListenableKeyValueStore } from "../index.js"
 import type { ListenableKeyValueStore as Backing } from "../index.js"
 import { keysFor } from "../Layout.js"
 
-const oneOrg = DraftEventChain.create(stressRegistry).add("org", {
+const oneOrg = DraftEventChain.make(stressRegistry).add("org", {
 	tag: "Organization",
 	payload: {},
 	backlinks: {},

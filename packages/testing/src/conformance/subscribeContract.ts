@@ -32,7 +32,7 @@ const fixes = makeLineageEventFilter(subscribeRegistry, "Fix", { lineage: {} })
 const appendLogin = (occurredAtMs: number, device = "d1") =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(subscribeRegistry).add("login", {
+			DraftEventChain.make(subscribeRegistry).add("login", {
 				tag: "Login",
 				payload: { device },
 				backlinks: {},
@@ -46,7 +46,7 @@ type LoginId = Effect.Success<ReturnType<typeof appendLogin>>
 const appendFix = (login: LoginId, n: number, occurredAtMs: number) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(subscribeRegistry).add("fix", {
+			DraftEventChain.make(subscribeRegistry).add("fix", {
 				tag: "Fix",
 				payload: { n },
 				backlinks: { login },

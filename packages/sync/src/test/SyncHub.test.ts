@@ -49,7 +49,7 @@ const device = (hub: Layer.Layer<Hub>) =>
 
 const registerMary = Effect.flatMap(EventStore, (store) =>
 	store.append(
-		DraftEventChain.create(libraryRegistry).add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
+		DraftEventChain.make(libraryRegistry).add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
 	)
 )
 

@@ -22,7 +22,7 @@ export const describeQueryWindowContract = (subject: ConformanceStore) =>
 				const store = yield* EventStore
 				yield* Effect.forEach([0, 1, 2, 3], (n) =>
 					store.append(
-						DraftEventChain.create(windowRegistry).add("t", {
+						DraftEventChain.make(windowRegistry).add("t", {
 							tag: "Tick",
 							payload: { n },
 							backlinks: {},

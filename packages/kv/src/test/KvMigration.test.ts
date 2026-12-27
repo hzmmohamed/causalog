@@ -43,7 +43,7 @@ const appendThings = (from: number, count: number) =>
 		Effect.forEach(
 			Array.from({ length: Math.ceil(count / 100) }, (_, c) => c),
 			(c) => {
-				let chain = DraftEventChain.create(registry) as unknown as {
+				let chain = DraftEventChain.make(registry) as unknown as {
 					add: (key: string, draft: unknown) => typeof chain
 				}
 				const size = Math.min(100, count - c * 100)

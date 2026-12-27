@@ -153,7 +153,7 @@ const at = (ms: number) => DateTime.makeUnsafe(T0 + ms)
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(shop)
+		DraftEventChain.make(shop)
 			.add("north", { tag: "StoreOpened", payload: { name: "North" }, backlinks: {}, occurredAt: at(0) })
 			.add("south", { tag: "StoreOpened", payload: { name: "South" }, backlinks: {}, occurredAt: at(0) })
 			.add("empty", { tag: "StoreOpened", payload: { name: "Empty" }, backlinks: {}, occurredAt: at(0) })
@@ -214,7 +214,7 @@ const seed = Effect.gen(function* () {
 	)
 	const beforeRefund = (yield* store.captureContext({})).at
 	const { ids: refund } = yield* store.append(
-		DraftEventChain.create(shop).add("refund", {
+		DraftEventChain.make(shop).add("refund", {
 			tag: "SaleRefunded",
 			payload: { reason: "DAMAGED" },
 			backlinks: { sale: ids.saleB },

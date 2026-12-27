@@ -61,7 +61,7 @@ const { ContextChanged, DraftEventChain, makeLineageEventFilter } = modules[${JS
 const { Memory } = modules[${JSON.stringify(`${pkg.name}/memory`)}]
 const { Effect, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
-const note = (text) => DraftEventChain.create(registry).add({ tag: "Note", payload: { text }, backlinks: {} })
+const note = (text) => DraftEventChain.make(registry).add({ tag: "Note", payload: { text }, backlinks: {} })
 const program = Effect.gen(function* () {
 	const store = yield* EventStore
 	const context = yield* store.captureContext({ notes: makeLineageEventFilter(registry, "Note") })
@@ -81,7 +81,7 @@ const { ContextChanged, DraftEventChain, makeLineageEventFilter } = ${load}("cau
 ${imports}
 const { Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
-const note = (text) => DraftEventChain.create(registry).add({ tag: "Note", payload: { text }, backlinks: {} })
+const note = (text) => DraftEventChain.make(registry).add({ tag: "Note", payload: { text }, backlinks: {} })
 const program = Effect.gen(function* () {
 	const store = yield* EventStore
 	const context = yield* store.captureContext({ notes: makeLineageEventFilter(registry, "Note") })

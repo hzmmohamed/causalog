@@ -51,7 +51,7 @@ declare const store: typeof EventStore.Service
 // ============================================================================
 declare const existingUserId: EventIdBrand<"PersonHired">
 
-const selfContainedChain = DraftEventChain.create(registry)
+const selfContainedChain = DraftEventChain.make(registry)
 	.add("org", {
 		tag: "OrganizationCreated",
 		payload: { name: "Acme Corp" },
@@ -76,7 +76,7 @@ store.append(selfContainedChain)
 // ============================================================================
 
 // This chain REQUIRES a project to exist - it declares an input slot
-const zoneChain = DraftEventChain.create(registry)
+const zoneChain = DraftEventChain.make(registry)
 	.add("zone", (ctx) => ({
 		tag: "ZoneCreated",
 		payload: { name: "Downtown Zone" },
@@ -126,7 +126,7 @@ store.append(satisfiedChain)
 // ============================================================================
 
 // Chain that creates org + project
-const projectChain = DraftEventChain.create(registry)
+const projectChain = DraftEventChain.make(registry)
 	.add("org", {
 		tag: "OrganizationCreated",
 		payload: { name: "City Transit" },
@@ -160,7 +160,7 @@ store.append(fullChain)
 
 // Define a reusable chain template that creates zones with segments
 const makeZoneWithSegments = (zoneName: string, segmentNames: string[]) =>
-	DraftEventChain.create(registry)
+	DraftEventChain.make(registry)
 		.add("zone", (ctx) => ({
 			tag: "ZoneCreated",
 			payload: { name: zoneName },
@@ -204,22 +204,22 @@ type Equal<A, B> =
 	(<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Expect<T extends true> = T
 
-const orgChain = DraftEventChain.create(registry).add("org", {
+const orgChain = DraftEventChain.make(registry).add("org", {
 	tag: "OrganizationCreated",
 	payload: { name: "Org" },
 	backlinks: {},
 })
-const otherOrgChain = DraftEventChain.create(registry).add("other", {
+const otherOrgChain = DraftEventChain.make(registry).add("other", {
 	tag: "OrganizationCreated",
 	payload: { name: "Other" },
 	backlinks: {},
 })
-const anonymousOrg = DraftEventChain.create(registry).add({
+const anonymousOrg = DraftEventChain.make(registry).add({
 	tag: "OrganizationCreated",
 	payload: { name: "Anonymous" },
 	backlinks: {},
 })
-const anonymousProject = DraftEventChain.create(registry).add({
+const anonymousProject = DraftEventChain.make(registry).add({
 	tag: "ProjectCreated",
 	payload: { name: "Anonymous" },
 	backlinks: { organization: existingOrgId, createdBy: existingUserId },
@@ -309,7 +309,7 @@ projectChain.compose(
 projectChain.compose(orgChain, {})
 
 // compose: one slot name required with two different tags is rejected (F4c)
-const needsUserAsOrg = DraftEventChain.create(registry).add("lone", (ctx) => ({
+const needsUserAsOrg = DraftEventChain.make(registry).add("lone", (ctx) => ({
 	tag: "ProjectCreated",
 	payload: { name: "Lone" },
 	backlinks: {

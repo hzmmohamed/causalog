@@ -83,7 +83,7 @@ export const describeLayoutContract = (name: string, options: LayoutContractOpti
 	const appendThing = Effect.gen(function* () {
 		const store = yield* EventStore
 		yield* store.append(
-			DraftEventChain.create(layoutRegistry).add("t", {
+			DraftEventChain.make(layoutRegistry).add("t", {
 				tag: "Thing",
 				payload: { name: "kept" },
 				backlinks: {},

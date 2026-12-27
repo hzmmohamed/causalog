@@ -22,7 +22,7 @@ import { AliasTable, hashEvent, readerOf, withAncestors } from "causalog/store/a
 import type { AncestorNode, EncodedEventNode } from "causalog/store/authoring"
 import type { HandshakeRequest } from "causalog/sync-ports"
 
-export const resolved = [Registry.fingerprint, AppendConflicted, Memory.layer, hashDdl, DraftEventChain.create]
+export const resolved = [Registry.fingerprint, AppendConflicted, Memory.layer, hashDdl, DraftEventChain.make]
 
 // The store author's kit (ST-5, #435).
 export const authoring = [AliasTable, hashEvent, readerOf, withAncestors]

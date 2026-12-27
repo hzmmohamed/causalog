@@ -30,7 +30,7 @@ describe("#495: a chain's failures, by cause", () => {
 			// A reference to "missing": the chain defines `member` and `book`, never `missing`.
 			const unresolved = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
 						.add("book", { tag: "BookAdded", payload: { title: "Metis", isbn: "978-0300078153" }, backlinks: {} })
 						.add("loan", (ctx) => ({
@@ -44,7 +44,7 @@ describe("#495: a chain's failures, by cause", () => {
 
 			const undecodable = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry).add("member", {
+					DraftEventChain.make(libraryRegistry).add("member", {
 						tag: "MemberRegistered",
 						payload: { name: 42 as unknown as string },
 						backlinks: {},
@@ -55,7 +55,7 @@ describe("#495: a chain's failures, by cause", () => {
 
 			const notCanonical = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry).add("member", {
+					DraftEventChain.make(libraryRegistry).add("member", {
 						tag: "MemberRegistered",
 						payload: { name: "a\u0000b" },
 						backlinks: {},

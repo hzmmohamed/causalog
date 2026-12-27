@@ -440,7 +440,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 			} else {
 				const chain =
 					given._tag === "Chain"
-						? given.build(DraftEventChain.create(registry))
+						? given.build(DraftEventChain.make(registry))
 						: given.events.reduce(
 								(chain, event) =>
 									(chain as DraftEventChain<SealedEventRegistry, {}, {}, never>).add(event.name as never, ((ctx: { refs: Record<string, unknown> }) => ({
@@ -453,7 +453,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 											])
 										),
 									})) as never) as unknown,
-								DraftEventChain.create(registry) as unknown
+								DraftEventChain.make(registry) as unknown
 							)
 				const result = yield* Effect.orDie(atTimeZero(store.append(chain as never)))
 				const label = `given ${g + 1} (a chain)`

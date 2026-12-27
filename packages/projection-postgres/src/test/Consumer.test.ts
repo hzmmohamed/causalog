@@ -30,7 +30,7 @@ const registry = Registry.define({
 const append = (tag: "Mine" | "Other", n: number) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry).add({
+			DraftEventChain.make(registry).add({
 				tag,
 				payload: { n },
 				backlinks: {},

@@ -267,7 +267,7 @@ describe("the device and the hub's clock (TM02)", () => {
 	const write = (name: string) =>
 		Effect.flatMap(EventStore, (store) =>
 			store.append(
-				DraftEventChain.create(quarantineRegistry).add("m", {
+				DraftEventChain.make(quarantineRegistry).add("m", {
 					tag: "MemberRegistered",
 					payload: { name },
 					backlinks: {},

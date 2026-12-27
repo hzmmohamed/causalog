@@ -57,7 +57,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 					Effect.gen(function* () {
 						const store = yield* EventStore
 						const { ids } = yield* store.append(
-							DraftEventChain.create(registry).add("e", {
+							DraftEventChain.make(registry).add("e", {
 								tag: "Named",
 								payload: { name: NFD },
 								backlinks: {},
@@ -77,7 +77,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 						const store = yield* EventStore
 						for (const name of ["a\u0000b", "a\ud800b"]) {
 							const result = yield* store
-								.append(DraftEventChain.create(registry).add("e", { tag: "Named", payload: { name }, backlinks: {} }))
+								.append(DraftEventChain.make(registry).add("e", { tag: "Named", payload: { name }, backlinks: {} }))
 								.pipe(Effect.result)
 							expect(Result.isFailure(result)).toBe(true)
 							if (Result.isFailure(result)) {
@@ -95,7 +95,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 					Effect.gen(function* () {
 						const store = yield* EventStore
 						const { ids } = yield* store.append(
-							DraftEventChain.create(registry)
+							DraftEventChain.make(registry)
 								.add("named", { tag: "Named", payload: { name: "n" }, backlinks: {}, occurredAt: at })
 								.add("revised", { tag: "Revised", payload: { name: "r", city: "Giza" }, backlinks: {}, occurredAt: at })
 						)

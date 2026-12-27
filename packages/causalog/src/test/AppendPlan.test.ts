@@ -249,7 +249,7 @@ const buildChain = (
 	const pick = <A,>(xs: ReadonlyArray<A>, n: number): A | undefined =>
 		xs.length === 0 ? undefined : xs[n % xs.length]
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tags and backlinks are chosen at run time
-	let chain: any = DraftEventChain.create(registry)
+	let chain: any = DraftEventChain.make(registry)
 	steps.forEach((s, k) => {
 		const name = s.named ? `${prefix}${k}` : null
 		const occurredAt = Option.getOrUndefined(s.occurredAt)

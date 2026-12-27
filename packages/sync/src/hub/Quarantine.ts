@@ -154,7 +154,7 @@ export const reject = (
 		const entry = yield* held(eventId)
 		const store = yield* EventStore
 		const { ids } = yield* store.append(
-			DraftEventChain.create(store.registry).add("rejection", {
+			DraftEventChain.make(store.registry).add("rejection", {
 				tag: REJECTED_TAG,
 				payload: { eventId, tag: entry.event.tag, origin: entry.origin, reason },
 				backlinks: {},

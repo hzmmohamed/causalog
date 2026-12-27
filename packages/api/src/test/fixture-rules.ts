@@ -73,7 +73,7 @@ export const library = withShelfRule(0)
 const setup = Effect.gen(function* () {
 	const store = yield* EventStore
 	yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: { title: "Dune" }, backlinks: {} })
 			.add("ada", { tag: "MemberRegistered", payload: { name: "Ada" }, backlinks: {} })
 			.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })

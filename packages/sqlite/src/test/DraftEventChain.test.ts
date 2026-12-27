@@ -27,7 +27,7 @@ const testRegistry = Registry.define({
 const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 0, 1, 0, minute))
 
 const userChain = (name: string, minute: number) =>
-	DraftEventChain.create(testRegistry).add({
+	DraftEventChain.make(testRegistry).add({
 		tag: "PersonHired",
 		payload: { name },
 		backlinks: {},
@@ -35,7 +35,7 @@ const userChain = (name: string, minute: number) =>
 	})
 
 const namedUser = <Name extends string>(name: Name) =>
-	DraftEventChain.create(testRegistry).add(name, {
+	DraftEventChain.make(testRegistry).add(name, {
 		tag: "PersonHired",
 		payload: { name },
 		backlinks: {},
@@ -43,7 +43,7 @@ const namedUser = <Name extends string>(name: Name) =>
 	})
 
 const orgNeedingCreator = () =>
-	DraftEventChain.create(testRegistry).add((ctx) => ({
+	DraftEventChain.make(testRegistry).add((ctx) => ({
 		tag: "OrganizationCreated",
 		payload: { name: "Org" },
 		backlinks: { creator: ctx.input("creator", "PersonHired") },
@@ -107,7 +107,7 @@ describe("DraftEventChain composition", () => {
 	})
 
 	it("add(name, event) and add(event) add a named and an anonymous node", () => {
-		const chain = DraftEventChain.create(testRegistry)
+		const chain = DraftEventChain.make(testRegistry)
 			.add("alice", { tag: "PersonHired", payload: { name: "alice" }, backlinks: {} })
 			.add((ctx) => ({
 				tag: "OrganizationCreated",
@@ -123,12 +123,12 @@ describe("DraftEventChain composition", () => {
 	})
 
 	it("compose throws when both chains require one slot with different tags", () => {
-		const source = DraftEventChain.create(testRegistry).add("org", (ctx) => ({
+		const source = DraftEventChain.make(testRegistry).add("org", (ctx) => ({
 			tag: "OrganizationCreated",
 			payload: { name: "Source" },
 			backlinks: { creator: ctx.input("creator", "PersonHired") },
 		}))
-		const target = DraftEventChain.create(testRegistry).add((ctx) => ({
+		const target = DraftEventChain.make(testRegistry).add((ctx) => ({
 			tag: "TeamCreated",
 			payload: { name: "Target" },
 			backlinks: { organization: ctx.input("creator", "OrganizationCreated") },
@@ -157,7 +157,7 @@ describe("DraftEventChain composition", () => {
 	)
 
 	const userWithOrg = (name: string, minute: number) =>
-		DraftEventChain.create(testRegistry)
+		DraftEventChain.make(testRegistry)
 			.add("user", {
 				tag: "PersonHired",
 				payload: { name },
@@ -283,7 +283,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 
 	it("a payload that fails to decode does not throw while building", () => {
 		expect(() =>
-			DraftEventChain.create(testRegistry)
+			DraftEventChain.make(testRegistry)
 				.add({ tag: "PersonHired", payload: badPayload, backlinks: {} })
 				.add("user", { tag: "PersonHired", payload: badPayload, backlinks: {} })
 		).not.toThrow()
@@ -338,7 +338,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 				PersonHired: { payload: { name: S.String }, oneFactPer: ["name"] },
 			},
 		})
-		const foreign = DraftEventChain.create(otherRegistry).add("bob", {
+		const foreign = DraftEventChain.make(otherRegistry).add("bob", {
 			tag: "PersonHired",
 			payload: { name: "bob" },
 			backlinks: {},
@@ -352,7 +352,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 			// @ts-expect-error -- concat takes chains built on one registry
 			DraftEventChain.concat([
 				userChain("a", 0),
-				DraftEventChain.create(otherRegistry).add({
+				DraftEventChain.make(otherRegistry).add({
 					tag: "PersonHired",
 					payload: { name: "b" },
 					backlinks: {},

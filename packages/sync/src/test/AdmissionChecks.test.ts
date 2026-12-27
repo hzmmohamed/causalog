@@ -125,7 +125,7 @@ const onHub = (tag: string, payload: object, backlinks: Record<string, string> =
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const { ids } = yield* store.append(
-			DraftEventChain.create(registry).add("e", { tag, payload, backlinks } as never)
+			DraftEventChain.make(registry).add("e", { tag, payload, backlinks } as never)
 		)
 		return { id: toWireEventId(ids.e), head: yield* (yield* Sequenced).head.current }
 	})

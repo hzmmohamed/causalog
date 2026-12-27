@@ -67,6 +67,13 @@ So a test run needs no build, before or after an edit.
   (`Model.kit`), ids are named through it (`Id("Tag")`), never written as `EventIdBrand<…>` by hand (a test fails
   on one in `docs-site/` or `examples/`). Keep the package's `AGENTS.md` true when the API it describes changes; a change to it
   takes a `create-causalog` changeset too, since the template copies it at build time.
+- **Names of constructors, layers and services.** A value constructor is `make` (`DraftEventChain.make`,
+  `Command.make`); `Registry.define` is the one exception. A Layer is `layer`, or `layer<Variant>` for a variant
+  (`Sqlite.layerDurableObject`, `Sqlite.layerTest`): never `…Live`, never `to…`. A service key (`Context.Service`,
+  `Context.Reference`, `RpcMiddleware.Service`) is `"causalog/<Name>"` in every package, `<Name>` the service's
+  name, qualified by its package or module when the bare name would be ambiguous (`"causalog/sync/Device"`); never
+  `"@causalog/…"` or a bare name (`ServiceKeys.test.ts` fails on one). A key is a run-time identity inside a
+  process, never written to the wire or to stored data.
 - **Vocabulary and decisions.** Words are the ones `docs/decisions/2026-12-domains-and-vocabulary.md` decided; a
   design choice cites its `DR-<n>` from the register. Comments that ship (JSDoc in `packages/*/src`) say what the
   code does for a user, without plan or todo ids.

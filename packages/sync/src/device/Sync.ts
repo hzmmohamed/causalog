@@ -209,7 +209,7 @@ export interface DeviceService {
 }
 
 /** The device, as {@link device} provides it. */
-export class Device extends Context.Service<Device, DeviceService>()("@causalog/sync/Device") {}
+export class Device extends Context.Service<Device, DeviceService>()("causalog/sync/Device") {}
 
 /** A push that stopped before its first cycle. */
 const noPush = (stoppedBy: DrainResult["stoppedBy"], failure?: string): DrainResult => ({

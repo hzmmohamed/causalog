@@ -223,7 +223,7 @@ const throughStore = (rules: ReadonlyArray<JsonLogicValue>) =>
 		const labelOf = new Map<string, Label>()
 		for (const l of LABELS) {
 			const result = yield* store.append(
-				DraftEventChain.create(registry).add("e", {
+				DraftEventChain.make(registry).add("e", {
 					tag: "Row",
 					payload: encoded[l],
 					backlinks: {},

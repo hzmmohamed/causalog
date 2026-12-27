@@ -33,16 +33,16 @@ declare const account: EventIdBrand<"AccountOpened">
 declare const opened: EventIdBrand<"CaseOpened">
 
 // The actor backlink is not given: the chain fills it.
-DraftEventChain.create(registry).add("case", { tag: "CaseOpened", payload: { title: "t" }, backlinks: {} })
-DraftEventChain.create(registry).add("note", { tag: "CaseNoted", payload: { text: "t" }, backlinks: { case: opened } })
+DraftEventChain.make(registry).add("case", { tag: "CaseOpened", payload: { title: "t" }, backlinks: {} })
+DraftEventChain.make(registry).add("note", { tag: "CaseNoted", payload: { text: "t" }, backlinks: { case: opened } })
 
-DraftEventChain.create(registry).add("case", {
+DraftEventChain.make(registry).add("case", {
 	tag: "CaseOpened",
 	payload: { title: "t" },
 	// @ts-expect-error an actor backlink is not settable
 	backlinks: { openedBy: account },
 })
-DraftEventChain.create(registry).add("note", {
+DraftEventChain.make(registry).add("note", {
 	tag: "CaseNoted",
 	payload: { text: "t" },
 	// @ts-expect-error nor in the record form

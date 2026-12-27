@@ -57,7 +57,7 @@ const RoomForACourier = Requirements.make("RoomForACourier", {
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(depots)
+		DraftEventChain.make(depots)
 			.add("depot", { tag: "DepotOpened", payload: { name: "Cairo East", city: "Cairo" }, backlinks: {} })
 			.add("hub", { tag: "HubOpened", payload: { name: "Giza" }, backlinks: {} })
 	)

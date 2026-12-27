@@ -140,7 +140,7 @@ describePg("CausalogAws.wake (#208)", () => {
 					// A loan: at once on its class's queue.
 					const loanIds = yield* EventStore.use((events) =>
 						events.append(
-							DraftEventChain.create(lending).add("loan", { tag: "LoanOpened", payload: { member: `m-${run}` }, backlinks: {} })
+							DraftEventChain.make(lending).add("loan", { tag: "LoanOpened", payload: { member: `m-${run}` }, backlinks: {} })
 						)
 					).pipe(Effect.provide(store))
 					const loan = yield* signalOf(loanIds.all)
@@ -152,7 +152,7 @@ describePg("CausalogAws.wake (#208)", () => {
 					// A book: on NEAR within 1 second, never on INTERACTIVE.
 					const bookIds = yield* EventStore.use((events) =>
 						events.append(
-							DraftEventChain.create(lending).add("book", { tag: "BookAdded", payload: { title: `t-${run}` }, backlinks: {} })
+							DraftEventChain.make(lending).add("book", { tag: "BookAdded", payload: { title: `t-${run}` }, backlinks: {} })
 						)
 					).pipe(Effect.provide(store))
 					const book = yield* signalOf(bookIds.all)

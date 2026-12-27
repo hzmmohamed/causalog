@@ -782,7 +782,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 				onNone: () => ({}),
 				onSome: (actor) => actor.principals,
 			})
-			const chainBuilder = DraftEventChain.create(eventRegistry, { principals })
+			const chainBuilder = DraftEventChain.make(eventRegistry, { principals })
 
 			const answers: Record<string, unknown> = {}
 			for (const [index, { key }] of runtimeRequirements.entries()) answers[key] = checkedAnswers[index]

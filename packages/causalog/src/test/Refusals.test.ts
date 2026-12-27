@@ -27,7 +27,7 @@ const loanInput = { book: Id.existing("BookAdded"), member: Id.existing("MemberR
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore.for(libraryRegistry)
 	const { ids } = yield* store.append(
-		DraftEventChain.create(libraryRegistry)
+		DraftEventChain.make(libraryRegistry)
 			.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
 			.add("other", { tag: "BookAdded", payload: { title: "Metis", isbn: "978-0000000002" }, backlinks: {} })
 			.add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })

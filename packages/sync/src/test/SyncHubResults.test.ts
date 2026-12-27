@@ -270,7 +270,7 @@ describe("a device pushing to the hub", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			yield* store.append(
-				DraftEventChain.create(libraryRegistry).add("member", {
+				DraftEventChain.make(libraryRegistry).add("member", {
 					tag: "MemberRegistered",
 					payload: MARY,
 					backlinks: {},
@@ -425,7 +425,7 @@ describe("#494: the hub's own refusals", () => {
 		return Effect.gen(function* () {
 			const store = yield* EventStore
 			yield* store.append(
-				DraftEventChain.create(libraryRegistry).add("member", {
+				DraftEventChain.make(libraryRegistry).add("member", {
 					tag: "MemberRegistered",
 					payload: MARY,
 					backlinks: {},
@@ -477,7 +477,7 @@ describe("#495: the core's tag for a wrong backlink", () => {
 			const seeded = yield* seedLibrary
 			const fromStore = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry).add({
+					DraftEventChain.make(libraryRegistry).add({
 						tag: "BookLoaned",
 						payload: {},
 						backlinks: { book: seeded.member as unknown as typeof seeded.book, member: seeded.member },

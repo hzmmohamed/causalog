@@ -457,7 +457,7 @@ const typedBy = <Id, S extends { readonly registry: SealedEventRegistry }, Typed
  * `store.getById(id, "BookAdded")` and `store.append(chain)` infer from the
  * store (DR-03).
  */
-export class EventStore extends Context.Service<EventStore, EventStoreShape>()("EventStore") {
+export class EventStore extends Context.Service<EventStore, EventStoreShape>()("causalog/EventStore") {
 	/** The store, typed by the registry it was opened with ({@link EventStoreShape}). */
 	static for<Reg extends SealedEventRegistry>(
 		registry: Reg
@@ -504,7 +504,7 @@ const writerMembers = [
  * Each store's layer provides it from the same instance as `EventStore` (B9).
  */
 export class EventStoreReader extends Context.Service<EventStoreReader, EventStoreReaderShape>()(
-	"EventStoreReader"
+	"causalog/EventStoreReader"
 ) {
 	/** The reader view, typed by the registry the store was opened with. */
 	static for<Reg extends SealedEventRegistry>(
@@ -520,7 +520,7 @@ export class EventStoreReader extends Context.Service<EventStoreReader, EventSto
  * Each store's layer provides it from the same instance as `EventStore` (B9).
  */
 export class EventStoreWriter extends Context.Service<EventStoreWriter, EventStoreWriterShape>()(
-	"EventStoreWriter"
+	"causalog/EventStoreWriter"
 ) {
 	/** The writer view, typed by the registry the store was opened with. */
 	static for<Reg extends SealedEventRegistry>(

@@ -242,7 +242,7 @@ const append = (store: StoreContext, ns: ReadonlyArray<number>) =>
 		Effect.flatMap(EventStore, (s) =>
 			s.append(
 				DraftEventChain.concat(
-					Arr.map(ns, (n) => DraftEventChain.create(registry).add({ tag: "Counted", payload: { n }, backlinks: {} }))
+					Arr.map(ns, (n) => DraftEventChain.make(registry).add({ tag: "Counted", payload: { n }, backlinks: {} }))
 				)
 			)
 		),

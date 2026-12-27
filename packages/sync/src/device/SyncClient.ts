@@ -169,7 +169,7 @@ export interface SyncWorkerService {
  * Context tag for the sync worker service.
  */
 export class SyncWorker extends Context.Service<SyncWorker, SyncWorkerService>()(
-	"@causalog/SyncWorker"
+	"causalog/SyncWorker"
 ) {}
 
 /**

@@ -56,12 +56,12 @@ const countingSql = (calls: { n: number }) =>
 const atAndPastBound = (bound: number) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const add = (draft: ReturnType<typeof DraftEventChain.create<typeof libraryRegistry>>) => store.append(draft)
+		const add = (draft: ReturnType<typeof DraftEventChain.make<typeof libraryRegistry>>) => store.append(draft)
 		const member = (name: string) =>
-			add(DraftEventChain.create(libraryRegistry).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} }))
+			add(DraftEventChain.make(libraryRegistry).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} }))
 		const book = (i: number) =>
 			add(
-				DraftEventChain.create(libraryRegistry).add("book", {
+				DraftEventChain.make(libraryRegistry).add("book", {
 					tag: "BookAdded",
 					payload: { title: `Book ${i}`, isbn: `isbn-${i}` },
 					backlinks: {},
@@ -125,7 +125,7 @@ describe("#202: the bound on SQL answers (SQLite)", () => {
 			const store = yield* EventStore
 			const book = (i: number) =>
 				store.append(
-					DraftEventChain.create(libraryRegistry).add("book", {
+					DraftEventChain.make(libraryRegistry).add("book", {
 						tag: "BookAdded",
 						payload: { title: `Book ${i}`, isbn: `isbn-${i}` },
 						backlinks: {},

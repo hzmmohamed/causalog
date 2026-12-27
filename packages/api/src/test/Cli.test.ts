@@ -329,7 +329,7 @@ describe("causalog CLI", () => {
 			const { Filter } = Model.kit(libraryRegistry)
 			const store = yield* Effect.provide(Effect.service(EventStore), Memory.layer(libraryRegistry))
 			const seeded = yield* store.append(
-				DraftEventChain.create(libraryRegistry)
+				DraftEventChain.make(libraryRegistry)
 					.add("dune", { tag: "BookAdded", payload: { title: "Dune" }, backlinks: {} })
 					.add("emma", { tag: "BookAdded", payload: { title: "Emma" }, backlinks: {} })
 					.add("ada", { tag: "MemberRegistered", payload: { name: "Ada" }, backlinks: {} })
@@ -543,7 +543,7 @@ describe("causalog CLI", () => {
 			expect(answerLine(empty.out)).toBe("answer    null")
 
 			yield* store.append(
-				DraftEventChain.create(libraryRegistry)
+				DraftEventChain.make(libraryRegistry)
 					.add("dune", { tag: "BookAdded", payload: { title: "Dune" }, backlinks: {} })
 					.add("emma", { tag: "BookAdded", payload: { title: "Emma" }, backlinks: {} })
 			)

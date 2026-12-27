@@ -121,7 +121,7 @@ const appendAll = (events: ReadonlyArray<Planned>) =>
 				Object.entries(e.parents).map(([k, i]) => [k, stored[i]!.id])
 			)
 			const result = yield* store.append(
-				DraftEventChain.create(registry).add("e", {
+				DraftEventChain.make(registry).add("e", {
 					tag: e.tag,
 					payload: e.payload,
 					backlinks,

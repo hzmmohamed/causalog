@@ -40,7 +40,7 @@ describe("#495: the tags a store raises", () => {
 			const absentBook = absentId("BookAdded", BOOK)
 			const loanOfAbsent = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry).add({
+					DraftEventChain.make(libraryRegistry).add({
 						tag: "BookLoaned",
 						payload: {},
 						backlinks: { book: absentBook as unknown as typeof ids.book, member: ids.member },
@@ -51,7 +51,7 @@ describe("#495: the tags a store raises", () => {
 			const absentLoan = absentId("BookLoaned", {})
 			const returnOfAbsent = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry).add({
+					DraftEventChain.make(libraryRegistry).add({
 						tag: "BookReturned",
 						payload: {},
 						backlinks: { loan: absentLoan as unknown as typeof ids.loan },
@@ -96,7 +96,7 @@ describe("#495: the tags a store raises", () => {
 			// A two-event chain whose second event names an id no store holds.
 			const refused = yield* store
 				.append(
-					DraftEventChain.create(libraryRegistry)
+					DraftEventChain.make(libraryRegistry)
 						.add("book", { tag: "BookAdded", payload: { title: "Metis", isbn: "978-0000000002" }, backlinks: {} })
 						.add("loan", {
 							tag: "BookLoaned",

@@ -28,7 +28,7 @@ const at = (ms: number) => DateTime.makeUnsafe(T0 + ms)
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
-		DraftEventChain.create(shop)
+		DraftEventChain.make(shop)
 			.add("north", { tag: "StoreOpened", payload: { name: "North" }, backlinks: {}, occurredAt: at(0) })
 			.add("south", { tag: "StoreOpened", payload: { name: "South" }, backlinks: {}, occurredAt: at(0) })
 			.add("mug", (c) => ({

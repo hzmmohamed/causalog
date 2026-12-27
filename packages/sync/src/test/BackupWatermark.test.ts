@@ -45,13 +45,13 @@ const budget = { batchSize: 10, maxEventsPerBatch: 100 }
 
 const note = (text: string) =>
 	Effect.flatMap(EventStore, (store) =>
-		store.append(DraftEventChain.create(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} }))
+		store.append(DraftEventChain.make(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} }))
 	).pipe(Effect.map((r) => String(r.ids.note)))
 
 const answer = (text: string, noteId: string) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
-			DraftEventChain.create(registry).add("answer", {
+			DraftEventChain.make(registry).add("answer", {
 				tag: "Answered",
 				payload: { text },
 				backlinks: { note: noteId as EventIdBrand<"Noted"> },
@@ -355,7 +355,7 @@ describe("#229: the export-based restore drill (BK01)", () => {
 		Effect.gen(function* () {
 			const store = yield* Layer.build(Layer.fresh(Memory.layer(registry)))
 			const appended = yield* Effect.flatMap(EventStore, (s) =>
-				s.append(DraftEventChain.create(registry).add("note", { tag: "Noted", payload: { text: "n1" }, backlinks: {} }))
+				s.append(DraftEventChain.make(registry).add("note", { tag: "Noted", payload: { text: "n1" }, backlinks: {} }))
 			).pipe(Effect.provide(store))
 			const token: Queries.CommitToken = { position: appended.position }
 			// The token is good on the store that issued it.

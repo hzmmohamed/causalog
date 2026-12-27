@@ -33,7 +33,7 @@ export const registry = Registry.define({
 	},
 })
 
-const network = DraftEventChain.create(registry)
+const network = DraftEventChain.make(registry)
 	.add("org", { tag: "Org", payload: {}, backlinks: {} })
 	.add("assignment", (ctx) => ({
 		tag: "Assignment",
@@ -69,7 +69,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const chain = DraftEventChain.create(registry).add("refused", {
+						const chain = DraftEventChain.make(registry).add("refused", {
 							tag: "Refused",
 							payload: {},
 							// A real `Scheduled` id, cast to the `Assignment` slot — the
@@ -94,7 +94,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const chain = DraftEventChain.create(registry).add("refused", {
+						const chain = DraftEventChain.make(registry).add("refused", {
 							tag: "Refused",
 							payload: {},
 							backlinks: { assignment: ids.assignment },
@@ -110,7 +110,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
 						const viaAssignment = yield* store.append(
-							DraftEventChain.create(registry).add("unionRefused", {
+							DraftEventChain.make(registry).add("unionRefused", {
 								tag: "UnionRefused",
 								payload: {},
 								backlinks: { assignment: ids.assignment },
@@ -119,7 +119,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 						expect(viaAssignment.ids.unionRefused).toBeDefined()
 
 						const viaScheduled = yield* store.append(
-							DraftEventChain.create(registry).add("unionRefused", {
+							DraftEventChain.make(registry).add("unionRefused", {
 								tag: "UnionRefused",
 								payload: {},
 								backlinks: { assignment: ids.scheduled },
@@ -134,7 +134,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 				run(
 					Effect.gen(function* () {
 						const { store, ids } = yield* setup
-						const chain = DraftEventChain.create(registry).add("unionRefused", {
+						const chain = DraftEventChain.make(registry).add("unionRefused", {
 							tag: "UnionRefused",
 							payload: {},
 							backlinks: { assignment: asWrongTag<"Assignment">(ids.org) },
@@ -160,7 +160,7 @@ export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 							const neverSeen = asWrongTag<"Assignment">(
 								"wrongtag-0000000000000000000000000000000000000000000000000000"
 							)
-							const chain = DraftEventChain.create(registry).add("refused", {
+							const chain = DraftEventChain.make(registry).add("refused", {
 								tag: "Refused",
 								payload: {},
 								backlinks: { assignment: neverSeen },

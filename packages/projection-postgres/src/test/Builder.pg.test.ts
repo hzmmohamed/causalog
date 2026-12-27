@@ -151,7 +151,7 @@ const base = DateTime.makeUnsafe("2026-10-01T00:00:00Z")
 const at = (seconds: number) => DateTime.add(base, { seconds })
 
 const define = (name: string, size: number, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingDefined",
 		payload: { name, size },
 		backlinks: {},
@@ -159,7 +159,7 @@ const define = (name: string, size: number, t: number) =>
 	})
 
 const rename = (thing: string, name: string, t: number) =>
-	DraftEventChain.create(registry).add({
+	DraftEventChain.make(registry).add({
 		tag: "ThingRenamed",
 		payload: { name },
 		backlinks: { thing: thing as never },

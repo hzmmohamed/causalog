@@ -143,7 +143,7 @@ export class Sequenced extends Context.Service<
 			options: RangeReadOptions
 		) => Effect.Effect<RangeRead, ReadFailure>
 	}
->()("Sequenced") {}
+>()("causalog/Sequenced") {}
 
 /** The store can delete events it holds. */
 export class Prunable extends Context.Service<
@@ -167,7 +167,7 @@ export class Prunable extends Context.Service<
 			eventIds: ReadonlyArray<string>
 		) => Effect.Effect<number, EventDeletionRefused | StorageFailure>
 	}
->()("Prunable") {}
+>()("causalog/Prunable") {}
 
 const sequencedMembers = [
 	"head",

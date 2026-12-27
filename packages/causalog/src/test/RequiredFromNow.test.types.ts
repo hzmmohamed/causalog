@@ -56,7 +56,7 @@ company.addBacklink("CourierOnboarded", {
 company.addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: true })
 
 // Test 3: a writer's chain without the key does not compile; with it, it does.
-const parts = DraftEventChain.create(zoomed)
+const parts = DraftEventChain.make(zoomed)
 	.add("depot", { tag: "DepotOpened", payload: { name: "north" }, backlinks: {} })
 	.add("device", { tag: "DeviceReceived", payload: { serial: "d-1" }, backlinks: {} })
 parts.add("courier", (ctx) => ({

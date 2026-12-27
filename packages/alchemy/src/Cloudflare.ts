@@ -201,7 +201,7 @@ type Handler = Api.Any["procedures"][string]
 
 /** The per-request cell the commands' procedures write their commit token to. */
 class CommitTokenCell extends Context.Service<CommitTokenCell, Ref.Ref<Option.Option<Position>>>()(
-	"@causalog/alchemy/CommitTokenCell"
+	"causalog/alchemy/CommitTokenCell"
 ) {}
 
 /** `api` with each command's procedure writing its position to the request's {@link CommitTokenCell}. */

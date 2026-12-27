@@ -53,7 +53,7 @@ const budget = { batchSize: 10, maxEventsPerBatch: 100 }
 
 const note = (text: string) =>
 	Effect.flatMap(EventStore, (store) =>
-		store.append(DraftEventChain.create(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} }))
+		store.append(DraftEventChain.make(registry).add("note", { tag: "Noted", payload: { text }, backlinks: {} }))
 	).pipe(Effect.map((r) => String(r.ids.note)))
 
 /** The device: its memory store and push scheduler, talking to `hub`. */
@@ -407,7 +407,7 @@ interface LooseDraft {
  */
 const appendChain = (events: number, depth: number) =>
 	Effect.flatMap(EventStore, (store) => {
-		let draft = DraftEventChain.create(runs) as unknown as LooseDraft
+		let draft = DraftEventChain.make(runs) as unknown as LooseDraft
 		for (let i = 0; i < events; i++) {
 			draft =
 				i === 0

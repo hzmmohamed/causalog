@@ -54,7 +54,7 @@ const appendFive = (store: StoreContext) =>
 			s.append(
 				DraftEventChain.concat(
 					Arr.map(Arr.range(1, 5), (n) =>
-						DraftEventChain.create(registry).add({ tag: "Counted", payload: { n }, backlinks: {} })
+						DraftEventChain.make(registry).add({ tag: "Counted", payload: { n }, backlinks: {} })
 					)
 				)
 			)

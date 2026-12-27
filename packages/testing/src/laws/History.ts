@@ -433,7 +433,7 @@ const payloadDrawer = (registry: HistoryRegistry) => {
 export const realise = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyArray<RealisedChain> => {
 	const drafts = draftsOf(registry, plan)
 	return parts(plan).map((events) => {
-		let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.create(registry as SealedEventRegistry)
+		let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.make(registry as SealedEventRegistry)
 		for (const i of events) {
 			const draft = drafts[i]
 			const add = chain.add as unknown as (

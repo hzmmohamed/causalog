@@ -175,7 +175,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 					Effect.provide(
 						Effect.flatMap(EventStore, (s) =>
 							s.append(
-								DraftEventChain.create(shop)
+								DraftEventChain.make(shop)
 									.add("store", { tag: "StoreOpened", payload: { name }, backlinks: {} })
 									.add("first", (ctx) => ({ tag: "ItemListed", payload: { sku: `${name}-1`, price: 10, featured: true }, backlinks: { store: ctx.refs.store } }))
 									.add("second", (ctx) => ({ tag: "ItemListed", payload: { sku: `${name}-2`, price: 20, featured: false }, backlinks: { store: ctx.refs.store } }))
