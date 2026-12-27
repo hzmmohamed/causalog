@@ -68,7 +68,6 @@ export const drainToHub = (backing: ListenableKeyValueStore, place: Place, n: nu
 				const t0 = performance.now()
 				const result = yield* PushWorker.drainPending({
 					...PushWorker.defaultConfig,
-					deadline: Number.POSITIVE_INFINITY,
 					handshake: SyncProtocol.handshakeRequest(registry, origin),
 				})
 				const elapsed = performance.now() - t0

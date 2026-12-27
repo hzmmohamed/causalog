@@ -48,7 +48,6 @@ const withDevice = <A>(
 							PushWorker.drainPending({
 								batchSize,
 								maxEventsPerBatch: 256,
-								deadline: Number.POSITIVE_INFINITY,
 								handshake: SyncProtocol.handshakeRequest(Company.registry, origin),
 							})
 						),

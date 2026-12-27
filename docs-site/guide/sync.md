@@ -143,7 +143,7 @@ export const reached = (): Promise<boolean> =>
   (sign in again), `ProtocolTooOld` or `ProtocolTooNew` (update), and `ReplicatedEventRejected` or
   `ReplicationUnsupported` (the hub served events that break their own ids, or that the device's store cannot
   hold). A hub that does not answer and a store that fails end the drain early, and `Sync.health` reports them: `lastContactAt` and `failingSince` are `Option<DateTime.Utc>`, and
-  `failureKind` is `"Unreachable"` or `"Storage"`. The parts stay for a device that needs them apart:
+  `failureKind` is `"UNREACHABLE"` or `"STORAGE_FAILED"`, the stop reasons' words for the same two conditions. The parts stay for a device that needs them apart:
   `HubClient.layerRpc(client, { origin })`, `PushWorker.drainPending`, and `PushWorker.layer(config)`, the
   same push as a background worker, which backs off while the hub is unreachable and handshakes again after each
   outage.

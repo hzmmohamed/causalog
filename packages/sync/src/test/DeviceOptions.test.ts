@@ -199,12 +199,11 @@ const assembled = (hub: Layer.Layer<Hub>) =>
 	})
 
 describe("#535: the device's options", () => {
-	it.effect.fails("#535: a push drain stops at a deadline given as an instant", () =>
+	it.effect("#535: a push drain stops at a deadline given as an instant", () =>
 		Effect.gen(function* () {
 			yield* Effect.gen(function* () {
 				yield* note("a")
 				yield* TestClock.adjust(Duration.seconds(10))
-				// @ts-expect-error #535: not built yet
 				const drained = yield* PushWorker.drainPending({ ...budget, deadline: DateTime.makeUnsafe(5_000) })
 				expect(drained).toEqual({ cycles: 0, acked: 0, stoppedBy: "DEADLINE" })
 				expect(yield* pendingEvents).toHaveLength(1)
@@ -212,7 +211,6 @@ describe("#535: the device's options", () => {
 
 			yield* Effect.gen(function* () {
 				yield* note("a")
-				// @ts-expect-error #535: not built yet
 				const drained = yield* PushWorker.drainPending({ ...budget, deadline: DateTime.makeUnsafe(60_000) })
 				expect(drained).toMatchObject({ acked: 1, stoppedBy: "DONE" })
 			}).pipe(Effect.provide(device(realHub())))
@@ -220,31 +218,25 @@ describe("#535: the device's options", () => {
 			yield* Effect.gen(function* () {
 				yield* note("a")
 				yield* note("b")
-				// @ts-expect-error #535: not built yet
 				const drained = yield* PushWorker.drainPending(budget)
 				expect(drained).toMatchObject({ acked: 2, stoppedBy: "DONE" })
 			}).pipe(Effect.provide(device(realHub())))
 		})
 	)
 
-	it.fails("#535: a selection's freshness is measured with a duration", () => {
-		// @ts-expect-error #535: not built yet
+	it("#535: a selection's freshness is measured with a duration", () => {
 		expect(StreamState.isFresh(convergedTwice, after(30), "1 minute")).toBe(true)
-		// @ts-expect-error #535: not built yet
 		expect(StreamState.isFresh(convergedTwice, after(90), "1 minute")).toBe(false)
 
-		// @ts-expect-error #535: not built yet
 		expect(StreamState.isFresh(convergedTwice, after(10), Duration.seconds(20))).toBe(true)
-		// @ts-expect-error #535: not built yet
 		expect(StreamState.isFresh(convergedTwice, after(30), Duration.seconds(20))).toBe(false)
 	})
 
-	it.effect.fails("#535: a run's duration is a Duration, and its record keeps the stored form", () =>
+	it.effect("#535: a run's duration is a Duration, and its record keeps the stored form", () =>
 		Effect.gen(function* () {
 			for (const millis of [120, 250]) {
 				const { data, kv } = memoryKv()
 				const store = yield* storeOver(kv)
-				// @ts-expect-error #535: not built yet
 				yield* store.recordRun({ ...movedFive, duration: Duration.millis(millis) })
 				const keys = [...data.keys()].filter((key) => key.startsWith("ges:ss:"))
 				expect(keys).toHaveLength(1)
@@ -252,7 +244,6 @@ describe("#535: the device's options", () => {
 				expect(run.durationMs).toBe(millis)
 				expect("duration" in run).toBe(false)
 				const read = yield* store.get(SELECTION)
-				// @ts-expect-error #535: not built yet
 				expect(Duration.equals(read.runs[0]!.duration, Duration.millis(millis))).toBe(true)
 			}
 
@@ -261,7 +252,6 @@ describe("#535: the device's options", () => {
 			storeRaw(data, [storedRun(5, 75)])
 			const read = yield* (yield* storeOver(kv)).get(SELECTION)
 			expect(read.runs).toHaveLength(1)
-			// @ts-expect-error #535: not built yet
 			expect(Duration.equals(read.runs[0]!.duration, Duration.millis(75))).toBe(true)
 
 			// A replicator's run answers its duration as a Duration.
@@ -277,14 +267,13 @@ describe("#535: the device's options", () => {
 				)
 			)
 			expect(stats.fetched).toBe(5)
-			// @ts-expect-error #535: not built yet
 			expect(Duration.isDuration(stats.duration)).toBe(true)
 			expect("durationMs" in stats).toBe(false)
 		}).pipe(Effect.scoped),
 		30_000
 	)
 
-	it.effect.fails("#535: a failing link is reported in the stop reasons' casing", () =>
+	it.effect("#535: a failing link is reported in the stop reasons' casing", () =>
 		Effect.gen(function* () {
 			const workerHealth = Effect.gen(function* () {
 				const context = yield* Layer.build(PushWorker.layer({ ...budget, idleInterval: Duration.seconds(5) }))
@@ -343,7 +332,7 @@ describe("#535: the device's options", () => {
 		})
 	)
 
-	it.effect.fails("#535: a push batch names its rung in one casing, and a window's tag is Pascal", () =>
+	it.effect("#535: a push batch names its rung in one casing, and a window's tag is Pascal", () =>
 		Effect.gen(function* () {
 			yield* note("a")
 			yield* note("b")

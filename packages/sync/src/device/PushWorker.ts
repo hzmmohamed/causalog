@@ -1,12 +1,31 @@
 /**
- * The outbound side of sync: pushing through the {@link Hub}, and the worker
- * that drains.
+ * PushWorker pushes a device's pending events through the hub:
+ * {@link pushOnce} sends one batch the {@link PushScheduler} picks and records
+ * the hub's verdicts, {@link drainPending} repeats it until nothing is eligible
+ * or an optional deadline passes, and {@link layer} runs it as a background
+ * worker whose {@link SyncHealth} a UI can follow.
  *
- * {@link pushOnce} and the worker ({@link PushWorker}, built by {@link layer})
- * ask the {@link PushScheduler} what to send, send it
- * through the {@link Hub} port (`SyncPorts.ts`, so the stores need not load
- * this module) and mark what came back. The byte-capped batching a hub
- * implementation's `submit` uses, `submitWithinBytes`, is `HubClient.ts`'s.
+ * ```ts
+ * import { DateTime, Duration, Effect } from "effect"
+ * import { PushWorker } from "@causalog/sync/device"
+ *
+ * // Push until nothing is eligible, the link fails, or 25 seconds from now.
+ * export const drain = Effect.gen(function* () {
+ *   const deadline = DateTime.add(yield* DateTime.now, { seconds: 25 })
+ *   const drained = yield* PushWorker.drainPending({ batchSize: 100, maxEventsPerBatch: 500, deadline })
+ *   return drained.stoppedBy // "DONE", "UNREACHABLE", "STORAGE_FAILED", "RETRY_LATER" or "DEADLINE"
+ * })
+ *
+ * // The same push as a worker, which backs off while the hub does not answer.
+ * export const worker = PushWorker.layer({ ...PushWorker.defaultConfig, idleInterval: Duration.seconds(10) })
+ * ```
+ *
+ * Both send through the {@link Hub} port (`causalog/sync-ports`), so the
+ * stores need not load this module. A drain never fails: a hub that does not
+ * answer and a store that fails end it, and its `stoppedBy` says which; the
+ * worker records them in its health's `failureKind` in the same words. The
+ * byte-capped batching a hub implementation's `submit` uses,
+ * `submitWithinBytes`, is `HubClient.ts`'s.
  *
  * @module
  */
@@ -98,10 +117,12 @@ export interface SyncHealth {
 	/** The most recent failure's message. */
 	readonly lastFailure: Option.Option<string>
 	/**
-	 * What failed: `Unreachable` (no answer from the hub) or `Storage` (the
-	 * device's own store could not be read or written, so nothing is known
-	 * about what is pending: never reported as idle). `undefined` while healthy:
-	 * a plain union, so a check reads `health.failureKind === "Unreachable"`;
+	 * What failed: `UNREACHABLE` (no answer from the hub) or `STORAGE_FAILED`
+	 * (the device's own store could not be read or written, so nothing is known
+	 * about what is pending: never reported as idle), the words a drain's
+	 * {@link DrainStop} uses for the same two conditions. `undefined` while
+	 * healthy: a plain union, so a check reads
+	 * `health.failureKind === "UNREACHABLE"`;
 	 * the times and the message are `Option`s, like every value the record
 	 * may not have yet.
 	 */
@@ -109,7 +130,7 @@ export interface SyncHealth {
 }
 
 /** What {@link SyncHealth.failureKind} names. */
-export type SyncFailureKind = "Unreachable" | "Storage"
+export type SyncFailureKind = "UNREACHABLE" | "STORAGE_FAILED"
 
 export const initialSyncHealth: SyncHealth = {
 	lastContactAt: Option.none(),
@@ -471,14 +492,15 @@ export interface DrainResult {
  * Push cycles back to back until nothing is eligible, the hub stops answering,
  * the store fails, the hub defers everything, or the deadline passes: for a
  * caller with a fixed window, like an OS background task, rather than a
- * lifetime. `deadline` is epoch ms on the Effect clock.
+ * lifetime. `deadline` is an instant on the Effect clock; without one the
+ * drain runs until one of the others stops it.
  *
  * The deadline is checked BEFORE each cycle, so a drain overruns it by at most
  * one submit: size the budget to what fits in the margin.
  */
 export const drainPending = (
 	options: PushBudget & {
-		readonly deadline: number
+		readonly deadline?: DateTime.Utc | undefined
 		/**
 		 * The handshake to send first ({@link handshake}); none when absent.
 		 * The chain budgets its answer announces (version 9) replace
@@ -506,7 +528,10 @@ export const drainPending = (
 			chainBudgets = opened.success.response.budgets
 		}
 		for (;;) {
-			if ((yield* Clock.currentTimeMillis) >= options.deadline) {
+			if (
+				options.deadline !== undefined &&
+				(yield* Clock.currentTimeMillis) >= DateTime.toEpochMillis(options.deadline)
+			) {
 				return { cycles, acked, stoppedBy: "DEADLINE" } satisfies DrainResult
 			}
 			const cycle = yield* pushOnce({ ...options, chainBudgets })
@@ -536,9 +561,8 @@ export const drainPending = (
  *
  * The worker is deliberately dumb: it asks the {@link PushScheduler} what to
  * send next, sends it, and marks the results. **All of the "what goes first"
- * judgement lives in the scheduler** — the worker used to hold that decision
- * implicitly (drain everything, oldest-first, always on), which is what made it
- * impossible to say "this survey, now" without rewriting the loop.
+ * judgement lives in the scheduler**, so "this delivery's scans, now" is a
+ * request to the scheduler, never a change to the loop.
  *
  * `None` from the scheduler means nothing anywhere is eligible right now — not
  * that nothing is pending. With background backlog sync off, a device can idle
@@ -563,7 +587,7 @@ export const layer = (
 					const now = yield* DateTime.now
 					const n = yield* Ref.updateAndGet(failures, (k) => k + 1)
 					yield* SubscriptionRef.update(health, (h) => healthFailed(h, kind, message, now))
-					yield* Effect.logWarning(`[PushWorker] ${kind === "Storage" ? "storage" : "submission"} failed (${n} in a row): ${message}`)
+					yield* Effect.logWarning(`[PushWorker] ${kind === "STORAGE_FAILED" ? "storage" : "submission"} failed (${n} in a row): ${message}`)
 					yield* Effect.sleep(backoffFor(n))
 				})
 
@@ -604,7 +628,7 @@ export const layer = (
 							if (opened._tag === "Failure") {
 								const failure = opened.failure
 								return yield* failed(
-									isStorageFailure(failure) ? "Storage" : "Unreachable",
+									isStorageFailure(failure) ? "STORAGE_FAILED" : "UNREACHABLE",
 									failureMessage(failure)
 								)
 							}
@@ -624,9 +648,9 @@ export const layer = (
 							// every 100 ms is a battery drain that tells nobody anything.
 							case "Unreachable":
 								yield* Ref.set(sessionOpen, false)
-								return yield* failed("Unreachable", cycle.message)
+								return yield* failed("UNREACHABLE", cycle.message)
 							case "StorageFailed":
-								return yield* failed("Storage", cycle.message)
+								return yield* failed("STORAGE_FAILED", cycle.message)
 							// The hub answered and deferred every chain: wait as long as
 							// it asked, else back off, rather than resend at once.
 							case "Retry": {
@@ -665,7 +689,7 @@ export const layer = (
 				Effect.forkScoped
 			)
 
-			// Teardown is routine — every runtime swap (training in or out) does it,
+			// Teardown is routine: every swap of the application's runtime does it,
 			// and the swap is already told by the runtime's own log line. Debug.
 			yield* Effect.addFinalizer(() =>
 				Effect.sync(() => workerFiber.pollUnsafe()).pipe(

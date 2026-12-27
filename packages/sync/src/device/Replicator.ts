@@ -1,31 +1,47 @@
 /**
- * Replicator — executes a {@link ReplicationStreamDescriptor} against a remote.
+ * Replicator runs a selection's descriptor against the hub: `run` converges it,
+ * its seeds and every ancestor they backlink, into the device's store page by
+ * page, and `probe` asks whether the remote changed since the counts the
+ * {@link StreamStateStore} recorded at the last convergence.
  *
- * The descriptor describes a selection; this interprets it. The split is the point:
- * a descriptor never learns *how* replication happens, so swapping the RPC
- * substrate for a connection-based protocol later replaces only the
- * {@link Hub} implementation and leaves every selection definition untouched.
+ * ```ts
+ * import { Duration, Effect, Layer, Schema as S } from "effect"
+ * import { Model, Registry } from "causalog"
+ * import { ReplicationStream, Replicator, StreamState } from "@causalog/sync/device"
  *
- * ## What "converged" guarantees
+ * const registry = Registry.define({
+ *   Shipping: {
+ *     PackageScanned: { payload: { hub: S.String }, oneFactPer: "occurrence", authoring: "device" },
+ *   },
+ * })
+ * const { Filter } = Model.kit(registry)
+ * const scansAt = ReplicationStream.make("scansAt", (p: { readonly hub: string }) =>
+ *   Filter.tag("PackageScanned").where({ hub: p.hub })
+ * )
  *
- * > Every backlink of every locally-present event in the selection resolves locally.
+ * // Pull the scans at Cairo: how many events moved, and how long it took.
+ * export const pull = Effect.gen(function* () {
+ *   const stats = yield* (yield* Replicator.Replicator).run(scansAt({ hub: "cairo" }))
+ *   return `${stats.fetched} fetched in ${Duration.format(stats.duration)}`
+ * })
  *
- * That is stronger than what the imperative call sites it replaces provided.
- * `replicateFromRemote` fetches exactly one event and does not walk ancestors,
- * so hand-written replication sequences guaranteed closure only insofar as
- * whoever wrote them enumerated every ancestor by hand — which, in practice,
- * they did not.
+ * // The replicator over the hub and the device's store in context, its state in memory.
+ * export const replicator = Replicator.layer.pipe(Layer.provide(StreamState.layerMemory))
+ * ```
  *
- * Closure is affordable here because `FetchByFilter` already returns each
- * event's `flatIds` — **the transitive ancestor set is already on the wire**.
- * Filling it costs one extra batched round trip on a cold selection and nothing
- * afterwards, since membership is a single indexed lookup per id.
+ * Converged means that every backlink of every event of the selection the
+ * device holds resolves locally. A hub that does not answer fails a run with
+ * {@link ReplicationUnavailable}, refused credentials with
+ * {@link ReplicationDenied}, and events that break their own ids with
+ * {@link ReplicatedEventRejected}; an interrupted or failed run records no
+ * watermark.
  *
  * @module
  */
 import {
 	Context,
 	DateTime,
+	Duration,
 	Effect,
 	Layer,
 	Option,
@@ -140,7 +156,8 @@ export interface RunStats {
 	/** Events actually transferred — the rest were already local. */
 	readonly fetched: number
 	readonly alreadyLocal: number
-	readonly durationMs: number
+	/** How long the run took, on the Effect clock. */
+	readonly duration: Duration.Duration
 	/** Feeds the watermark, which is what makes {@link probe} sound. */
 	readonly remoteCounts: RemoteCounts
 	readonly convergedAt: DateTime.Utc
@@ -412,7 +429,7 @@ export const make = Effect.gen(function* () {
 				ancestorsSeen: total("ancestorsSeen"),
 				fetched: total("fetched"),
 				alreadyLocal: total("alreadyLocal"),
-				durationMs: DateTime.toEpochMillis(convergedAt) - DateTime.toEpochMillis(startedAt),
+				duration: DateTime.distance(startedAt, convergedAt),
 				remoteCounts: Object.fromEntries(
 					descriptor.seeds.map((seed, i) => [deriveSeedKey(seed), seeds[i]?.remoteCount ?? 0])
 				),
@@ -425,7 +442,7 @@ export const make = Effect.gen(function* () {
 
 			yield* Effect.logDebug(
 				`[Replicator] ${descriptor.toString()} converged — ` +
-					`${stats.fetched} fetched, ${stats.alreadyLocal} already local, ${stats.durationMs}ms`
+					`${stats.fetched} fetched, ${stats.alreadyLocal} already local, ${Duration.format(stats.duration)}`
 			)
 
 			return stats

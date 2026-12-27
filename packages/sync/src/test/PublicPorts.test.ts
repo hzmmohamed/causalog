@@ -109,7 +109,6 @@ describe("#368: the sync ports' entry", () => {
 			const drained = yield* PushWorker.drainPending({
 				batchSize: 10,
 				maxEventsPerBatch: 100,
-				deadline: Number.POSITIVE_INFINITY,
 				handshake: request,
 			}).pipe(Effect.provide(device(rpcHub({ token: "token-eve" }))))
 			expect(drained.stoppedBy).toBe("UNREACHABLE")

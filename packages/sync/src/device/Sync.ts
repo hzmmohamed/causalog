@@ -3,16 +3,35 @@
  * registry given once.
  *
  * ```ts
- * const device = Sync.layerDevice(registry, {
+ * import { Effect, Schema as S } from "effect"
+ * import { Model, Registry } from "causalog"
+ * import { ReplicationStream, Sync } from "@causalog/sync/device"
+ *
+ * const registry = Registry.define({
+ *   Shipping: {
+ *     PackageScanned: { payload: { hub: S.String }, oneFactPer: "occurrence", authoring: "device" },
+ *   },
+ * })
+ * const { Filter } = Model.kit(registry)
+ * const scansAt = ReplicationStream.make("scansAt", (p: { readonly hub: string }) =>
+ *   Filter.tag("PackageScanned").where({ hub: p.hub })
+ * )
+ *
+ * declare const token: string
+ *
+ * export const device = Sync.layerDevice(registry, {
  *   origin: "courier-phone-17",
  *   hub: Sync.http("https://events.example.com/rpc", { bearer: token }), // or Sync.rpc(makeClient, { bearer }) in a test
  *   push: { selectors: [], holdBack: "2 hours" },
  *   pull: [scansAt({ hub: "cairo" })],
- *   state: Sync.layerStateInBacking(streamStateBacking(backing)), // or Sync.layerStateInMemory
- * }) // Layer<Sync.Device, never, Store.Device>, with HttpClient for Sync.http
+ *   state: Sync.layerStateInMemory, // or Sync.layerStateInBacking(streamStateBacking(backing)) of @causalog/kv
+ * }) // Layer<Sync.Device, never, Store.Device | HttpClient>
  *
- * yield* Sync.drain({ within: "25 seconds" }) // pushes what is pending, then pulls each selection
- * const health = yield* Sync.health // Option<DateTime.Utc> times
+ * export const sync = Effect.gen(function* () {
+ *   const report = yield* Sync.drain({ within: "25 seconds" }) // pushes what is pending, then pulls each selection
+ *   const health = yield* Sync.health // its failureKind is "UNREACHABLE" or "STORAGE_FAILED" after a failure
+ *   return { report, health }
+ * })
  * ```
  *
  * The parts it assembles (`PushWorker`, `PushScheduler`, `Replicator`,
@@ -309,12 +328,12 @@ export const layerDevice = <E = never, R = never>(
 							case "ReplicationDenied":
 								return yield* new SyncAuthDenied()
 							case "ReplicationUnavailable":
-								yield* failed("Unreachable", error.message)
+								yield* failed("UNREACHABLE", error.message)
 								return { runs, stoppedBy: "UNREACHABLE", failure: error.message } satisfies PullResult
 							case "StorageUnreachable":
 							case "StorageBusy":
 							case "StorageRejected":
-								yield* failed("Storage", errorMessage(error))
+								yield* failed("STORAGE_FAILED", errorMessage(error))
 								return { runs, stoppedBy: "STORAGE_FAILED", failure: errorMessage(error) } satisfies PullResult
 							default:
 								return yield* Effect.fail(error)
@@ -335,12 +354,12 @@ export const layerDevice = <E = never, R = never>(
 						const error = opened.failure
 						switch (error._tag) {
 							case "HubUnreachable":
-								yield* failed("Unreachable", errorMessage(error))
+								yield* failed("UNREACHABLE", errorMessage(error))
 								return { pushed: noPush("UNREACHABLE", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							case "StorageUnreachable":
 							case "StorageBusy":
 							case "StorageRejected":
-								yield* failed("Storage", errorMessage(error))
+								yield* failed("STORAGE_FAILED", errorMessage(error))
 								return { pushed: noPush("STORAGE_FAILED", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							default:
 								return yield* Effect.fail(error)
@@ -353,14 +372,14 @@ export const layerDevice = <E = never, R = never>(
 						batchSize: defaultWorkerConfig.batchSize,
 						maxEventsPerBatch: defaultWorkerConfig.maxEventsPerBatch,
 						chainBudgets: opened.success.response.budgets,
-						deadline,
+						deadline: DateTime.makeUnsafe(deadline),
 					})
 					switch (pushed.stoppedBy) {
 						case "UNREACHABLE":
-							yield* failed("Unreachable", pushed.failure ?? "no answer from the hub")
+							yield* failed("UNREACHABLE", pushed.failure ?? "no answer from the hub")
 							return { pushed, pulled: notPulled } satisfies DrainReport
 						case "STORAGE_FAILED":
-							yield* failed("Storage", pushed.failure ?? "the device's store failed")
+							yield* failed("STORAGE_FAILED", pushed.failure ?? "the device's store failed")
 							return { pushed, pulled: notPulled } satisfies DrainReport
 						case "DEADLINE":
 							yield* contacted

@@ -264,7 +264,6 @@ export const evolutionAcrossReplicas = <R>(
 			const drained = yield* PushWorker.drainPending({
 				batchSize: 16,
 				maxEventsPerBatch: 256,
-				deadline: Number.POSITIVE_INFINITY,
 			})
 			if (drained.stoppedBy !== "DONE") {
 				return yield* violation(`${where}: the push stopped by ${drained.stoppedBy}: ${drained.failure ?? ""}`)

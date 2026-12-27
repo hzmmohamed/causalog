@@ -1,55 +1,34 @@
 /**
- * StreamState — what a store remembers about a replication selection.
+ * StreamState is what a device remembers about the selections it pulls: a
+ * watermark per seed (when it last converged, and the remote's count then),
+ * which the `Replicator`'s probe compares against, and a record per selection,
+ * its last probe and the last runs that moved events.
  *
- * Two kinds of record, deliberately **not** a history table:
+ * ```ts
+ * import { DateTime, Effect } from "effect"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
  *
- * - **a watermark per seed** (`convergedAt`, `remoteCount`) — this is
- *   load-bearing, not a cache. {@link Replicator.probe} compares the remote's
- *   current cardinality to the cardinality recorded here at last convergence;
- *   without it there is nothing sound to compare against, because local counts
- *   drift independently as the device authors its own events. It also buys a
- *   freshness TTL, so a cold start does not fire a probe per selection before
- *   anything renders, and an honest offline "reference data as of 14:32".
+ * declare const scans: ReplicationStream.ReplicationStreamDescriptor
  *
- * - **a record per selection** — `lastProbeAt`, and a capped ring of runs that
- *   actually transferred. Pure observability, and it earns its place because
- *   there are no remote logs on a phone in the field. Runs that moved nothing
- *   are not recorded; `lastProbeAt` already says "we looked and there was
- *   nothing."
+ * // Whether the selection converged within the last 5 minutes, so its probe can wait.
+ * export const fresh = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(scans)
+ *   return StreamState.isFresh(state, yield* DateTime.now, "5 minutes")
+ * })
  *
- * ## Why the watermark is per seed
- *
- * A selection is a union of seeds, and what a watermark certifies — "this seed's
- * remote set, and its closure, were local as of T" — is a fact about one seed.
- * It used to be filed under the selection's key, which is a hash of the selection's
- * whole definition, so every change to that definition discarded what the
- * device knew about the seeds that had not changed. Adding one seed to
- * `myWork` left a device holding every assignment it had ever pulled reporting
- * that the selection had never converged — and failing, offline, where it should
- * have served stale. Parameterized selections lost it the same way every time
- * their parameters moved.
- *
- * Keyed by seed, a definition change leaves exactly the new seeds unconfirmed,
- * which is what a consumer can then reason about: see {@link isCold} and
- * {@link unconfirmedSeeds}.
- *
- * Probe *history* is deliberately absent. "Nothing new" is the overwhelmingly
- * common outcome and there would be thousands of them.
- *
- * ## The namespacing rule
- *
- * Stream state is **local, per-store, ephemeral** — the same category as
- * `is_synced`, and it must never enter an event's hash. More sharply: a
- * persisted watermark MUST be namespaced by the same identity as the event
- * store it describes. A watermark that outlives its database asserts
- * convergence over events that are no longer there.
- *
- * ## Giving it to the replicator
+ * // In memory; a device that keeps its state across restarts takes StreamState.layerKv over its backing.
+ * export const state = StreamState.layerMemory
+ * ```
  *
  * The `Replicator` requires a {@link StreamStateStore}: {@link layerMemory} for
- * a device that keeps no state across restarts (tests, training mode), or
- * {@link layerKv} over the device's key-value backing, so a restart while
- * offline can still serve what converged before.
+ * a device that keeps no state across restarts (each restart then probes every
+ * selection once), or {@link layerKv} over the device's key-value backing
+ * (`streamStateBacking(backing)` of `@causalog/kv`), so a restart while offline
+ * can still serve what converged before. A selection no seed of which has
+ * converged reads as {@link isCold}; one whose definition gained seeds lists
+ * them in {@link unconfirmedSeeds}. The state is the device store's own, never
+ * in an event's hash: it lives beside the events it describes, and goes with
+ * them.
  *
  * @module
  */
@@ -57,6 +36,7 @@ import {
 	Array as Arr,
 	Context,
 	DateTime,
+	Duration,
 	Effect,
 	HashMap,
 	Layer,
@@ -76,13 +56,17 @@ import type { RemoteCounts, RunStats } from "./Replicator.js"
 /** How many transferring runs to keep per selection. */
 export const RUN_HISTORY_LIMIT = 20
 
+/**
+ * One run that moved events. Its `duration` is a `Duration`, stored as
+ * `durationMs`, in milliseconds, the form every device has stored.
+ */
 export const RunRecordSchema = S.Struct({
 	at: S.DateTimeUtcFromString,
 	seedsSeen: S.Number,
 	ancestorsSeen: S.Number,
 	fetched: S.Number,
-	durationMs: S.Number,
-})
+	duration: S.DurationFromMillis,
+}).pipe(S.encodeKeys({ duration: "durationMs" }))
 
 export type RunRecord = typeof RunRecordSchema.Type
 
@@ -164,15 +148,17 @@ export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> 
 	Arr.isReadonlyArrayEmpty(unconfirmedSeeds(state)) ? oldestSeedConvergedAt(state) : Option.none()
 
 /**
- * Is a selection's last convergence recent enough to skip the liveness probe?
+ * Is a selection's last convergence younger than `ttl` (a number is
+ * milliseconds), recent enough to skip the liveness probe?
  *
  * Correctness never depends on this — a stale answer costs one probe, and an
  * unconfirmed seed reports "not fresh", which is the right fallback.
  */
-export const isFresh = (state: SelectionState, now: DateTime.Utc, ttlMillis: number): boolean =>
+export const isFresh = (state: SelectionState, now: DateTime.Utc, ttl: Duration.Input): boolean =>
 	Option.match(convergedAt(state), {
 		onNone: () => false,
-		onSome: (at) => DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < ttlMillis,
+		onSome: (at) =>
+			DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < Duration.toMillis(Duration.fromInputUnsafe(ttl)),
 	})
 
 /**
@@ -313,7 +299,7 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 										seedsSeen: stats.seedsSeen,
 										ancestorsSeen: stats.ancestorsSeen,
 										fetched: stats.fetched,
-										durationMs: stats.durationMs,
+										duration: stats.duration,
 									}),
 									Arr.take(RUN_HISTORY_LIMIT)
 								),
@@ -346,8 +332,8 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 /**
  * The in-memory implementation.
  *
- * Not a placeholder: this is what tests and training mode use permanently, and
- * what a durable implementation is checked against.
+ * Not a placeholder: a device that keeps no state across restarts uses it,
+ * and a durable implementation is checked against it.
  */
 const makeMemoryStreamStateStore = Effect.sync(() => {
 	let selections = HashMap.empty<StreamKey, StreamState>()
@@ -464,10 +450,10 @@ const makeKVStreamStateStore = (kv: StreamStateKV) =>
 // ============================================================================
 
 /**
- * A {@link StreamStateStore} in memory, for the `Replicator`: what tests and
- * training mode use, and a device that keeps no replication state across
- * restarts (each restart then probes every selection once, and a selection
- * that converged before reads as cold until it runs again).
+ * A {@link StreamStateStore} in memory, for the `Replicator`: for a test, or
+ * a device that keeps no replication state across restarts (each restart
+ * then probes every selection once, and a selection that converged before
+ * reads as cold until it runs again).
  */
 export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
 

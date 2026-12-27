@@ -1,12 +1,23 @@
 /**
- * A device catching up with the hub's history rewrites
+ * Rewrites catches a device up with the hub's history rewrites
  * (`docs/architecture/evolution.md` §5, `docs/spec/sync-protocol.md` §4 and
  * §15): {@link follow} opens a session (`Handshake`), and when the hub's
  * alias-map version is ahead of the device's it fetches the rewrites it lacks
  * (`FetchAliases`) and swaps each into the device's store, oldest first.
- * Run it before the session's push and pull: events the device authored
- * below a rewritten event are rewritten too, and then pushed under their new
- * ids.
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { PushWorker, Rewrites } from "@causalog/sync/device"
+ *
+ * declare const transforms: ReadonlyArray<Rewrites.RegisteredTransform>
+ *
+ * // Follow the hub's rewrites before the push, so what the device wrote below a rewritten event goes under its new id.
+ * export const session = Effect.gen(function* () {
+ *   const followed = yield* Rewrites.follow({ transforms, origin: "courier-phone-17" })
+ *   yield* PushWorker.pushOnce({ batchSize: 100, maxEventsPerBatch: 500 })
+ *   return followed.applied.map((rewrite) => rewrite.by) // "transform" or "hub", for each rewrite
+ * })
+ * ```
  *
  * For each rewrite the device either
  *
@@ -21,9 +32,6 @@
  *
  * Either way the rewrite is recorded under the hub's id, so the device's
  * alias-map version then equals the hub's and a second run does nothing.
- *
- *     yield* Rewrites.follow({ transforms: [{ transform: dropNoteAuthor, rewriteKey }] })
- *     yield* PushWorker.pushOnce(budget)
  *
  * @module
  */

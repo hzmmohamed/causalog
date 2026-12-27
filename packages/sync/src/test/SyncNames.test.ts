@@ -44,7 +44,7 @@ const scan = (hub: string) =>
 		store.append(DraftEventChain.make(registry).add("scan", { tag: "PackageScanned", payload: { hub }, backlinks: {} }))
 	).pipe(Effect.map((result) => result.ids.scan))
 
-const BUDGET = { batchSize: 10, maxEventsPerBatch: 100, deadline: Number.MAX_SAFE_INTEGER }
+const BUDGET = { batchSize: 10, maxEventsPerBatch: 100 }
 
 const handshakeRequest = () => Root.SyncProtocol.handshakeRequest(registry, "phone-1")
 

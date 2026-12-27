@@ -235,7 +235,8 @@ describe("pushOnce", () => {
 })
 
 describe("drainPending", () => {
-	const drain = (deadline = Number.POSITIVE_INFINITY) => drainPending({ ...budget, deadline })
+	const drain = (deadline?: number) =>
+		drainPending(deadline === undefined ? budget : { ...budget, deadline: DateTime.makeUnsafe(deadline) })
 
 	it.effect("stops DONE once nothing is eligible", () =>
 		Effect.gen(function* () {
@@ -345,7 +346,7 @@ describe("PushWorker.layer", () => {
 			)
 			yield* settle
 			const health = yield* SubscriptionRef.get((yield* Effect.provide(PushWorker, context)).health)
-			expect(health.failureKind).toBe("Storage")
+			expect(health.failureKind).toBe("STORAGE_FAILED")
 			expect(health.lastFailure).toEqual(Option.some("disk I/O error"))
 			expect(Option.map(health.failingSince, DateTime.toEpochMillis)).toEqual(Option.some(0))
 		}).pipe(Effect.scoped)
@@ -492,7 +493,6 @@ const drainRuns = (withHandshake: boolean) =>
 	drainPending({
 		batchSize: 10,
 		maxEventsPerBatch: 10_000,
-		deadline: Number.POSITIVE_INFINITY,
 		...(withHandshake ? { handshake: handshakeRequest(runs, "device-1") } : {}),
 	})
 
