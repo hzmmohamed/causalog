@@ -10,6 +10,7 @@ import * as fc from "fast-check"
 
 import { foldKit } from "../Fold.js"
 import { compareCodePoints, ReducerKeyUnresolved, ReducerValueNotInteger, runBatched, stateOf, tripleOf } from "../Reducer.js"
+import * as Reducers from "../Reducers.js"
 
 import type { FoldContext } from "../Fold.js"
 import type { ReducerEvent, Triple } from "../Reducer.js"
@@ -91,6 +92,16 @@ const plain = (value: unknown): unknown => {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the laws run over every reducer, untyped
 const f = foldKit<any>() as any
+
+/** What `thunk` throws; a test failure when it throws nothing. */
+const thrown = (thunk: () => unknown): unknown => {
+	try {
+		thunk()
+	} catch (error) {
+		return error
+	}
+	throw new Error("expected a throw")
+}
 
 /** Every reducer of the kit, by name: each alone, under `exclude`, in `all` and under `groupBy`. */
 const reducers: ReadonlyArray<readonly [string, unknown]> = (() => {
@@ -219,6 +230,27 @@ describe("reducers: answers", () => {
 		expect(() => f.groupBy("K", { R: "a.k" }, f.count()).run([ev("R", "r", 0, { b: true }, { a: "nowhere" })])).toThrow(
 			ReducerKeyUnresolved
 		)
+	})
+
+	it.fails("#499: the reducers' defects are named without the namespace's name", () => {
+		const keys = Object.keys(Reducers)
+		expect(["ValueNotInteger", "KeyUnresolved", "ReducerValueNotInteger", "ReducerKeyUnresolved"].filter((name) => keys.includes(name))).toEqual([
+			"ValueNotInteger",
+			"KeyUnresolved",
+		])
+		for (const [n, value] of [
+			[1.5, 1.5],
+			[2 ** 53, 9007199254740992],
+		] as const) {
+			const defect = thrown(() => f.sum("A", "payload.n").run([ev("A", "x", 0, { n, b: true })]))
+			// @ts-expect-error #499: not built yet
+			expect(defect).toBeInstanceOf(Reducers.ValueNotInteger)
+			expect(defect).toMatchObject({ _tag: "ValueNotInteger", event: "x", value })
+		}
+		const unresolved = thrown(() => f.groupBy("K", { R: "a.k" }, f.count()).run([ev("R", "r", 0, { b: true }, { a: "nowhere" })]))
+		// @ts-expect-error #499: not built yet
+		expect(unresolved).toBeInstanceOf(Reducers.KeyUnresolved)
+		expect(unresolved).toMatchObject({ _tag: "KeyUnresolved", path: "a.k" })
 	})
 
 	it("refuses selectors that are not data, and folds that are not reducers inside all or groupBy", () => {
