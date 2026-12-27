@@ -8,7 +8,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Context, Effect, Exit, Layer, Result, Schema as S, Stream } from "effect"
 
-import { EventStore, Model, Rule } from "causalog"
+import { EventStore, Model } from "causalog"
 import { Memory } from "causalog/memory"
 import * as Explore from "../laws/Explore.js"
 import * as Report from "../laws/Report.js"
@@ -144,7 +144,7 @@ const sectionsOf = (summary: Report.Summary): ReadonlyArray<string> => [...new S
 const subjectsIn = (summary: Report.Summary, section: string): ReadonlyArray<string> =>
 	summary.lines.filter((line) => line.section === section).map((line) => line.subject)
 
-const { Command, Filter, Id, Query } = Model.kit(registry)
+const { Command, Filter, Id, Query, Rule } = Model.kit(registry)
 
 /** LoanBook with its requirement removed: a second loan of a lent book is no longer refused. */
 const weakLoanBook = Command.make("LoanBook", {

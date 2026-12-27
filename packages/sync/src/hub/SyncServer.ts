@@ -9,7 +9,7 @@
 import {
 	EventNotFound,
 	EventStore,
-	Filter,
+	Model,
 	BacklinkTagInvalid,
 	PathAgreementViolated,
 	StorageBusy,
@@ -1690,7 +1690,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 
 			// 3. Count matching events
 			const totalCount = yield* eventStore
-				.count(Filter.or(...(filters as unknown as AnyLineageFilters)), bounds)
+				.count(Model.kit(eventStore.registry).Filter.or(...(filters as unknown as AnyLineageFilters)), bounds)
 				.pipe(
 					Effect.catch((e) =>
 						Effect.fail(
@@ -1703,7 +1703,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 
 			// 4. Stream matching events up to limit
 			const stream = yield* eventStore
-				.query(Filter.or(...(filters as unknown as AnyLineageFilters)), { ...bounds, decode: false })
+				.query(Model.kit(eventStore.registry).Filter.or(...(filters as unknown as AnyLineageFilters)), { ...bounds, decode: false })
 				.pipe(
 					Effect.catch((e) =>
 						Effect.fail(

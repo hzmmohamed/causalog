@@ -13,10 +13,12 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { Rule } from "causalog"
+import { Model } from "causalog"
 import * as Lock from "../laws/Lock.js"
 import * as Verify from "../Verify.js"
-import { ABookCanBeLoaned, AReturnedLoanStaysReturned, library, Library, OpenLoans, options } from "./libraryModel.js"
+import { ABookCanBeLoaned, AReturnedLoanStaysReturned, library, Library, OpenLoans, options, registry } from "./libraryModel.js"
+
+const { Rule } = Model.kit(registry)
 
 const lockPath = fileURLToPath(new URL("./Library.lock.json", import.meta.url))
 /** No environment: neither an update nor CI, whatever the test runner's environment holds. */

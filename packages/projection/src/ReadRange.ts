@@ -18,7 +18,7 @@ import type { Context } from "effect"
 import type { RangeItem, RangeRead, RangeReadOptions } from "causalog/store/authoring"
 import type { ReadFailure } from "causalog"
 import { EventStoreReader, Sequenced, makeLineageEventFilter, type UndecodableEvent } from "causalog/store"
-import { Filter } from "causalog"
+import { Model } from "causalog"
 import { ownPositions, sequenceOf, sequenceRange } from "causalog/internal"
 
 /** The size a fallback read estimates for a row's JSON columns beyond its payload, in bytes. */
@@ -50,7 +50,7 @@ export const readRangeOf = (
 			const filters = Arr.map(tags, (tag) => makeLineageEventFilter(store.registry, tag, { lineage: {} }))
 			const undecodable = yield* Ref.make<ReadonlyArray<UndecodableEvent>>([])
 			const stream = yield* ownPositions(
-				store.query(Filter.or(...filters), {
+				store.query(Model.kit(store.registry).Filter.or(...filters), {
 					...sequenceRange({ after: options.after, upTo: options.upTo }),
 					onUndecodable: (u) => Ref.update(undecodable, Arr.append(u)),
 				})

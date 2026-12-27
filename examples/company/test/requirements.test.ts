@@ -4,7 +4,7 @@
 import { Effect } from "effect"
 import type { Option } from "effect"
 import { Actor, Commands } from "causalog"
-import type { AnswerOf, ErrorsOf, InputOf } from "causalog"
+import type { AnswerOf } from "causalog"
 import { Memory } from "causalog/memory"
 import { describe, expect, it } from "vitest"
 
@@ -23,11 +23,11 @@ import type { AssignmentId, CourierId, PackageId } from "../src/Company.ts"
 type Exactly<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 
 /** Compiles only while `AssignPackage` refuses with exactly `PackageAlreadyAssigned`. */
-const assignErrors: Exactly<ErrorsOf<typeof Company.commands, "AssignPackage">, "PackageAlreadyAssigned"> = true
+const assignErrors: Exactly<Commands.RefusalsOf<typeof Company.commands.AssignPackage>, "PackageAlreadyAssigned"> = true
 
 /** The model built from lists keeps each command's input and each query's answer by name, one level down (AE07). */
 const assignInput: Exactly<
-	InputOf<typeof Company.commands, "AssignPackage">,
+	Commands.InputOf<typeof Company.commands.AssignPackage>,
 	{ readonly package: PackageId; readonly courier: CourierId }
 > = true
 const assignment: Exactly<

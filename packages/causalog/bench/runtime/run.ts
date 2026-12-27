@@ -24,7 +24,7 @@ import { parseArgs } from "node:util"
 import { Context, Effect, Stream } from "effect"
 import type { Layer } from "effect"
 
-import { EventStore, Filter } from "causalog"
+import { EventStore, Model } from "causalog"
 import { Sequenced, makeLineageEventFilter } from "causalog/store"
 import { ListenableKeyValueStore } from "@causalog/kv"
 import pg from "pg"
@@ -214,7 +214,7 @@ const allTags = (["BookAdded", "MemberRegistered", "BookLoaned", "BookReturned"]
 /** The memory store's snapshot: every event, encoded, in sequence order (a read's order). */
 const snapshot = Effect.gen(function* () {
 	const store = yield* EventStore
-	const rows = yield* Stream.runCollect(yield* store.query(Filter.or(...allTags), { decode: false }))
+	const rows = yield* Stream.runCollect(yield* store.query(Model.kit(registry).Filter.or(...allTags), { decode: false }))
 	return [...rows].map((e) => ({
 		id: e.id,
 		tag: e.tag,

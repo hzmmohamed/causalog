@@ -10,7 +10,8 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit } from "effect"
 
-import { EventStore, Model, Registry, Rule } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
+import type { Rule as RuleTypes } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import { Footprint } from "../internal/coreSource.js"
 import { libraryDomains } from "../libraryRegistry.js"
@@ -25,7 +26,7 @@ const registry = Registry.define({
 		BookReviewed: { payload: {}, backlinks: { book: "BookAdded" }, oneFactPer: "occurrence" },
 	},
 })
-const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
+const { Command, Requirement, Query, Filter, Id, refuse, Rule } = Model.kit(registry)
 
 // ============================================================================
 // The fixture: one book, two members; loans, returns and reviews
@@ -167,7 +168,7 @@ const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
 })
 
 /** The library, with LoanBook's pin advisory when `advisory`, and `rules`. */
-const library = (advisory: boolean, rules: ReadonlyArray<Rule.AnyRule>) =>
+const library = (advisory: boolean, rules: ReadonlyArray<RuleTypes.AnyRule>) =>
 	Model.make("Library", {
 		events: registry,
 		commands: [loanBook(advisory), returnBook, reviewBook],

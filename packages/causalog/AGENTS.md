@@ -17,7 +17,7 @@ is most of what a model has seen: read `node_modules/effect/AGENTS.md` before wr
 
 | Import | What it is for |
 |---|---|
-| `causalog` | the model (`Registry`, `Model`, `Rule`), running it (`Commands`, `Queries`), the `Actor`, the `EventStore` service |
+| `causalog` | the model (`Registry`, `Model` and its kit), running it (`Commands`, `Queries`), the `Actor`, the `EventStore` service |
 | `causalog/memory` | the memory store, `Memory.layer(registry)`: tests, and a program on one machine |
 | `causalog/store` | what a user of a store needs: the reader and writer services, positions, filters as data, `DraftEventChain`, `Export` and `Import`, the store errors; an application rarely needs it |
 | `causalog/store/authoring` | the store author's kit: what only a store or sync author calls (`projectLayer`, `readerOf`, hashing, the reference matcher, the alias table, pending chains, `withAncestors`) |
@@ -41,7 +41,7 @@ In a project `npm create causalog` made, the files follow the guide's steps:
 
 ```ts example
 import { Effect, Schema as S } from "effect"
-import { Actor, Commands, Model, Queries, Registry, Rule } from "causalog"
+import { Actor, Commands, Model, Queries, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 
 // The events, one literal grouped by domain. A backlink names a parent event by tag.
@@ -60,7 +60,7 @@ export const library = Registry.define({
 })
 
 // Definitions come from the kit, typed by the registry once.
-const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(library)
+const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(library)
 
 export const BookId = Id("BookAdded")
 export type BookId = typeof BookId.Type
@@ -130,10 +130,11 @@ for the store laws on a store package's `layerTest` (`Sqlite.layerTest`, `Kv.lay
 
 Each rule is a trap the library's own API review found, with the right call.
 
-1. **Definitions come from the kit.** `const { Command, Query, Requirement, Filter, Id, refuse } = Model.kit(events)`.
-   `Command` and `Query` are not exported as values by `causalog` (only the `Query` type is, so
-   `import { Query } from "causalog"` compiles and `Query.make` then fails); the root's `Filter.tag(registry, …)` and
-   `Requirement.make(registry, …)` take the registry first and are not the kit's.
+1. **Definitions come from the kit.** `const { Command, Query, Requirement, Rule, Filter, Id, refuse } = Model.kit(events)`.
+   `causalog` exports none of them as a value, only their types (`Rule.AnyRule`, `Filter.TagFilter`,
+   `Requirement.Bound`, `Command.Make`, the `Query` type), so `import { Rule } from "causalog"` compiles and
+   `Rule.always` then fails. A command's types are read from the command: `Commands.InputOf<typeof LoanBook>`,
+   `Commands.SuccessOf` and `Commands.FailureOf`.
 2. **One literal for the registry.** `Registry.define({ Domain: { Tag: { … } } })`. There is no `.add`, no
    `.seal()`, no `Domain.make`, no `withInput`; those are older shapes.
 3. **A backlink is `backlinks` everywhere**: declared and written as `backlinks`, read on a stored event as
@@ -153,7 +154,7 @@ Each rule is a trap the library's own API review found, with the right call.
 7. **A refusal is an error tagged by the name given to `refuse(…)`**, here `"BookAlreadyLoaned"`: catch it by that
    name (`Effect.catchTag("BookAlreadyLoaned", …)`), in process and over a client alike. Its `requirement` names the
    requirement and `message` says why; `others` lists every other requirement that refused the same run. `detail:
-   (answer, params) => …` gives the message, or `Requirement.Refused({ name })` names one of `or: [refuse(…)]`. A
+   (answer, params) => …` gives the message, or `new Requirement.Refused({ name })` names one of `or: [refuse(…)]`. A
    conflict that outlives the command's retries is `AppendConflicted`: run the command again.
 8. **Use the typed store:** `yield* EventStore.for(events)`, not `yield* EventStore`, when code reads the store.
 9. **Every command says `offline: true | false`.** `false` when two replicas deciding alone could break a rule;

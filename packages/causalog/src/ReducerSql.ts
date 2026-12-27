@@ -16,7 +16,7 @@
 import { Context, DateTime, Option, Schema as S, SchemaAST } from "effect"
 
 import { backlinkTargets, isUnionBacklink } from "./EventRegistry.js"
-import { compareCodePoints, compareValues, ReducerValueNotInteger } from "./Reducer.js"
+import { compareCodePoints, compareValues, ValueNotInteger } from "./Reducer.js"
 
 import type { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
@@ -256,9 +256,9 @@ const plan = (spec: ReducerSpec, registry: SealedEventRegistry): ReducerPlan => 
 				const nonInteger = fresh()
 				columns.push({ name, op: "sum", ...base, select }, { name: nonInteger, op: "nonInteger", ...base, select })
 				return (row) => {
-					if (count(row[nonInteger]) > 0) throw new ReducerValueNotInteger("(a source event)", "a non-integer")
+					if (count(row[nonInteger]) > 0) throw new ValueNotInteger("(a source event)", "a non-integer")
 					const n = Number(row[name] ?? 0)
-					if (!Number.isSafeInteger(n)) throw new ReducerValueNotInteger("(the total)", n)
+					if (!Number.isSafeInteger(n)) throw new ValueNotInteger("(the total)", n)
 					return n
 				}
 			}

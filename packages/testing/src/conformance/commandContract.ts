@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Result, Schema as S, Stream } from "effect"
 
-import { EventStore, Model, Registry, Requirement } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import type { EventIdBrand } from "causalog"
 
@@ -23,7 +23,7 @@ const commandRegistry = Registry.define({
 	},
 })
 
-const { Command, Filter, Id, Query } = Model.kit(commandRegistry)
+const { Command, Filter, Id, Query, Requirement, refuse } = Model.kit(commandRegistry)
 
 /** An account's reports: what the always-refusing requirement is over. */
 const AccountReports = Query.make("AccountReports", {
@@ -185,10 +185,10 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 				Effect.gen(function* () {
 					const store = yield* EventStore
 					const account = yield* seed
-					const closed = Requirement.make(commandRegistry, "Closed", {
+					const closed = Requirement.make("Closed", {
 						over: AccountReports,
 						holds: () => false,
-						otherwise: Requirement.refuse("AccountClosed", "Closed refused."),
+						otherwise: refuse("AccountClosed", "Closed refused."),
 						description: "Always refuses.",
 					})
 					const cmd = Command.make("AssignWhenOpen", {

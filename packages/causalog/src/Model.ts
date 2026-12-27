@@ -5,7 +5,7 @@
  * Definitions come from a kit typed by the registry they belong to, never from
  * free functions that would need one global registry:
  *
- *     const { Query, Command, Requirement, Filter, Id, refuse } = Model.kit(library)
+ *     const { Query, Command, Requirement, Rule, Filter, Id, refuse } = Model.kit(library)
  *
  *     export const OpenLoans = Query.make("OpenLoans", {
  *       description: "The book's open loans.",
@@ -46,6 +46,7 @@ import { queryKit } from "./Query.js"
 import { sourceTags } from "./QueryProbe.js"
 import { keyPathSteps } from "./ReducerSql.js"
 import * as Requirement from "./Requirement.js"
+import * as Rule from "./Rule.js"
 import { bindingOf } from "./RuleParams.js"
 import { existingId } from "./StoreSchemas.js"
 
@@ -61,7 +62,6 @@ import type { EventIdBrand } from "./GraphNode.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
 import type { Query, QueryKit } from "./Query.js"
 import type { AnyQuery } from "./QueryRegistry.js"
-import type { AnyRule } from "./Rule.js"
 
 // ============================================================================
 // Kit
@@ -69,7 +69,8 @@ import type { AnyRule } from "./Rule.js"
 
 /**
  * Everything a domain defines, typed by its registry: `Query`, `Filter` and
- * `Id` (the query kit), `Command` and `Requirement`.
+ * `Id` (the query kit), `Command`, `Requirement` and `Rule`. The root exports
+ * none of them as a value: definitions come from the kit, running from the root.
  */
 export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>, "Id"> {
 	/**
@@ -121,7 +122,22 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 				Requirement.MetadataOf<Name, E, Or>,
 				A
 			>
+		/** A requirement's refusal, as the kit's `refuse`. */
+		readonly refuse: typeof Requirement.refuse
+		/** A `detail` result naming which of a requirement's refusals applies: `new Requirement.Refused({ name })`. */
+		readonly Refused: typeof Requirement.Refused
+		/** Whether a value is a refusal `refuse` made (a command's domain failure). */
+		readonly isRefusal: typeof Requirement.isRefusal
+		/** The schema of a refusal's `others` entry: the other requirements that failed with it. */
+		readonly OtherRefusal: typeof Requirement.OtherRefusal
+		/** Any refusal as it travels, whatever its name: for a surface that does not know which command failed. */
+		readonly AnyRefusal: typeof Requirement.AnyRefusal
 	}
+	/**
+	 * A rule over the registry (`Rule.ts`): `Rule.always(name, { over, forEach,
+	 * holds })`, `Rule.stable` or `Rule.sometimes`. `Model.make` checks it.
+	 */
+	readonly Rule: Rule.Kit<Reg>
 	/** A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookOnLoan", "The book is on loan.")`. */
 	readonly refuse: typeof Requirement.refuse
 }
@@ -141,7 +157,13 @@ export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> =>
 		Requirement: {
 			make: ((name: string, definition: Requirement.Refuses<string, string>) =>
 				Requirement.make(registry, name, definition as never)) as never,
+			refuse: Requirement.refuse,
+			Refused: Requirement.Refused,
+			isRefusal: Requirement.isRefusal,
+			OtherRefusal: Requirement.OtherRefusal,
+			AnyRefusal: Requirement.AnyRefusal,
 		},
+		Rule: Rule.kit<Reg>(),
 		refuse: Requirement.refuse,
 	}
 }
@@ -295,7 +317,7 @@ export interface Model<
 	Reg extends SealedEventRegistry = SealedEventRegistry,
 	Commands extends AnyCommands = AnyCommands,
 	Queries extends ReadonlyArray<AnyQuery> = ReadonlyArray<AnyQuery>,
-	Rules extends ReadonlyArray<AnyRule> = ReadonlyArray<AnyRule>,
+	Rules extends ReadonlyArray<Rule.AnyRule> = ReadonlyArray<Rule.AnyRule>,
 > {
 	readonly _tag: "Model"
 	readonly name: Name
@@ -339,7 +361,7 @@ export const make = <
 	Reg extends SealedEventRegistry,
 	const Commands extends ReadonlyArray<AnyCommandDefinition>,
 	const Queries extends ReadonlyArray<AnyQuery>,
-	const Rules extends ReadonlyArray<AnyRule> = readonly [],
+	const Rules extends ReadonlyArray<Rule.AnyRule> = readonly [],
 >(
 	name: Name,
 	definition: {
@@ -408,7 +430,7 @@ export const make = <
 	}
 
 	const ruleNames = new Set<string>()
-	for (const rule of (definition.rules ?? []) as ReadonlyArray<AnyRule>) {
+	for (const rule of (definition.rules ?? []) as ReadonlyArray<Rule.AnyRule>) {
 		if (ruleNames.has(rule.name)) problems.push({ _tag: "DuplicateRuleName", rule: rule.name })
 		ruleNames.add(rule.name)
 

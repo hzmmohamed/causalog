@@ -81,7 +81,7 @@ export {
 export {
 	backlinkMigrationsOf,
 	type BacklinkMigrationSpec,
-	type ClosureBacklinks,
+	type ClosureFollow,
 	type ClosureNode,
 	type ClosureNodeSingle,
 } from "./BacklinkMigration.js"

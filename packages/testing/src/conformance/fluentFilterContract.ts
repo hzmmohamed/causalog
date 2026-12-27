@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import type { EventIdBrand } from "causalog"
 import type { FilterExpr } from "causalog/store"
@@ -65,19 +65,19 @@ export const describeFluentFilterContract = (subject: ConformanceStore) =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const first = yield* seed
-				const scans = Filter.tag(fluentRegistry, "Scan").tracesTo(first, { via: "assignment.package" })
-				expect(yield* refs(Filter.tag(fluentRegistry, "Scan"))).toEqual(["Scan:first", "Scan:second"])
+				const scans = Model.kit(fluentRegistry).Filter.tag("Scan").tracesTo(first, { via: "assignment.package" })
+				expect(yield* refs(Model.kit(fluentRegistry).Filter.tag("Scan"))).toEqual(["Scan:first", "Scan:second"])
 				expect(yield* refs(scans)).toEqual(["Scan:first"])
 				expect(yield* store.count(scans)).toBe(1)
 				expect(
 					yield* refs(
-						Filter.tag(fluentRegistry, ["Assignment", "Scan"]).tracesTo(first, { anyRole: "Package" })
+						Model.kit(fluentRegistry).Filter.tag(["Assignment", "Scan"]).tracesTo(first, { anyRole: "Package" })
 					)
 				).toEqual(["Assignment:first", "Scan:first"])
 				expect(
-					yield* refs(Filter.tag(fluentRegistry, ["Package", "Scan"]).where({ ref: "second" }))
+					yield* refs(Model.kit(fluentRegistry).Filter.tag(["Package", "Scan"]).where({ ref: "second" }))
 				).toEqual(["Package:second", "Scan:second"])
-				expect(yield* refs(Filter.tag(fluentRegistry, "Package").only(first))).toEqual(["Package:first"])
+				expect(yield* refs(Model.kit(fluentRegistry).Filter.tag("Package").only(first))).toEqual(["Package:first"])
 			}).pipe(Effect.provide(subject.layer(fluentRegistry)))
 		)
 	})

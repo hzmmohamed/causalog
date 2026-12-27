@@ -3,7 +3,7 @@ import { Model } from "causalog"
 
 import { events } from "./events.ts"
 
-export const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(events)
+export const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(events)
 
 /** A fact recorded from elsewhere: its input is the event's payload, and it appends that one event. */
 export const ItemAdded = Command.record("ItemAdded", { offline: true })

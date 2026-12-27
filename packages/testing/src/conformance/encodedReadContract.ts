@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, SchemaTransformation, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { sequenceRange } from "../internal/coreSource.js"
@@ -9,8 +9,6 @@ import type { EventIdBrand } from "causalog"
 import type { LineageEventFilter, QueryBounds } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
-
-const { or } = Filter
 
 /**
  * `query` with `decode: false`, the same in every store: for the same filters and
@@ -47,6 +45,8 @@ export const encodedRegistry = Registry.define({
 		Note: { payload: { name: S.String }, oneFactPer: ["name"] },
 	},
 })
+
+const { or } = Model.kit(encodedRegistry).Filter
 
 type Reg = typeof encodedRegistry
 

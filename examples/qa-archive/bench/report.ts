@@ -91,7 +91,7 @@ export const write = (out: string, report: Report): void => {
 	mkdirSync(out, { recursive: true })
 	writeFileSync(join(out, `${report.header.store}.json`), `${JSON.stringify(report, null, 2)}\n`)
 	const readme = join(out, "README.md")
-	const title = `# Stage ${report.header.stage}: benchmarks\n\nWritten by \`node bench/run.ts\`; times are milliseconds. Cold is the first run on a new store layer, warm the p50 and p99 of the runs after it, cached the runs after one priming run with \`Queries.FoldCache.memory()\` provided. A tag's feed in stage 1 reads every question and tests the tag in process: the SQL stores can't test a substring, and stage 2 makes tags a list.\n`
+	const title = `# Stage ${report.header.stage}: benchmarks\n\nWritten by \`node bench/run.ts\`; times are milliseconds. Cold is the first run on a new store layer, warm the p50 and p99 of the runs after it, cached the runs after one priming run with \`Queries.FoldCache.layerMemory()\` provided. A tag's feed in stage 1 reads every question and tests the tag in process: the SQL stores can't test a substring, and stage 2 makes tags a list.\n`
 	const old = existsSync(readme) ? readFileSync(readme, "utf8") : title
 	const store = report.header.store
 	const pattern = new RegExp(`<!-- store:${store} -->[\\s\\S]*?<!-- /store:${store} -->`)

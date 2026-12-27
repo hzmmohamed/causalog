@@ -283,7 +283,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						expect(node.backlinks.previousDirection).toBe(ids.r1)
 						expect((yield* storedFormOf(old.id)).parents).toEqual({ route: ids.r1 })
 
-						const ghosts = withAncestors(store.registry as typeof registry, node).backlinks
+						const ghosts = withAncestors(store.registry as typeof registry, node).follow
 						const branch = yield* ghosts.direction.match({
 							RouteDocumented: (route) => Effect.succeed<string>(route.tag),
 							RouteReturnDirectionDocumented: (direction) => Effect.succeed(direction.tag),

@@ -6,7 +6,7 @@
  * the `LibraryActor`.
  */
 import { Effect, Schema as S } from "effect"
-import { Actor, Model, Requirement, Registry } from "causalog"
+import { Actor, Model, Registry } from "causalog"
 
 import type { EventIdBrand } from "causalog"
 
@@ -26,7 +26,7 @@ export const libraryRegistry = Registry.define({
 /** Who runs a command of the library: a member, by name. */
 export const LibraryActor = Actor.Service<{ readonly name: string }>()
 
-const { Command, Query, Filter, Id } = Model.kit(libraryRegistry)
+const { Command, Query, Filter, Id, Requirement, refuse } = Model.kit(libraryRegistry)
 
 /** A book's loans that have not been returned. */
 export const OpenLoans = Query.make("OpenLoans", {
@@ -42,10 +42,10 @@ export const OpenLoans = Query.make("OpenLoans", {
 })
 
 /** One open loan per book: a condition on `OpenLoans` (Q04). */
-const BookOnShelf = Requirement.make(libraryRegistry, "Book on the shelf", {
+const BookOnShelf = Requirement.make("Book on the shelf", {
 	over: OpenLoans,
 	holds: (loans) => loans.length === 0,
-	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is on loan."),
+	otherwise: refuse("BookAlreadyLoaned", "This book is on loan."),
 	description: "The book has no open loan.",
 })
 

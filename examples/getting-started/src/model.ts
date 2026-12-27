@@ -1,8 +1,8 @@
 // Step 5 of the guide (docs-site/guide/verify.md): the model, its rule, and what `Verify.model` checks.
 import { Effect } from "effect"
-import { Commands, Model, Rule } from "causalog"
+import { Commands, Model } from "causalog"
 
-import { BookAdded, commands, LoanBook, LoansOfBook, MemberRegistered, openLoans } from "./commands.ts"
+import { BookAdded, commands, LoanBook, LoansOfBook, MemberRegistered, openLoans, Rule } from "./commands.ts"
 import { library } from "./events.ts"
 import { queries } from "./queries.ts"
 

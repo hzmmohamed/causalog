@@ -7,7 +7,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Exit, Layer, Stream } from "effect"
 import * as fc from "fast-check"
 import * as Store from "causalog/store"
-import { EventStore, Filter } from "causalog"
+import { EventStore, Model } from "causalog"
 import { toWireEventId } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { DraftEventChain } from "causalog/store"
@@ -95,7 +95,7 @@ const libraryHistory = (count: number) =>
 /** A fresh memory store of the library, built in the test's scope. */
 const memoryStore = Layer.build(Layer.fresh(Memory.layer(libraryRegistry)))
 
-const everything = Filter.tag(libraryRegistry, Object.keys(libraryRegistry.events) as never)
+const everything = Model.kit(libraryRegistry).Filter.tag(Object.keys(libraryRegistry.events) as never)
 
 /** Every event the store holds, as stored, in its read's (position) order. */
 const readNodes = Effect.flatMap(EventStore, (store) =>

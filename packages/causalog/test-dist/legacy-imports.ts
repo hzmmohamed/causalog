@@ -11,6 +11,8 @@
  * entries are gone: the stores are the packages @causalog/postgres and @causalog/sqlite. The `.add` chain is
  * gone from every entry: `Registry.define` is the only way to write a registry (DR-65). The `./store/authoring`
  * entry holds what only a store or sync author calls (ST-5, #435); `causalog/store` no longer exports it.
+ * The root's `Filter`, `Requirement`, `Rule` and `Command` name types only: their values come from the kit
+ * (`Model.kit(registry)`), and a value use fails to compile against the published declarations too.
  */
 import { Actor, AppendConflicted, Deployment, Registry } from "causalog"
 import { Memory } from "causalog/memory"
@@ -21,6 +23,8 @@ import type { Store } from "causalog/store"
 import { AliasTable, hashEvent, readerOf, withAncestors } from "causalog/store/authoring"
 import type { AncestorNode, EncodedEventNode } from "causalog/store/authoring"
 import type { HandshakeRequest } from "causalog/sync-ports"
+import * as Root from "causalog"
+import type { Command, Filter, Requirement, Rule } from "causalog"
 
 export const resolved = [Registry.fingerprint, AppendConflicted, Memory.layer, hashDdl, DraftEventChain.make]
 
@@ -49,6 +53,17 @@ export const schemas = [
 	Deployment.StoreManifest,
 ]
 export type Held = { readonly digest: Actor.Digest; readonly strength: Actor.Strength; readonly manifest: Deployment.Manifest }
+
+// The root names the definitions' types; each value comes from the kit, so none is a value of the root.
+export type RootTypes = [Rule.AnyRule, Requirement.AnyBound, Command.InputFields, Filter.TagFilter<never, never>]
+// @ts-expect-error -- the root's Rule is a type: a rule is made with the kit's Rule
+const _Rule_value = Root.Rule.always
+// @ts-expect-error -- the root's Filter is a type: a filter is made with the kit's Filter
+const _Filter_value = Root.Filter.tag
+// @ts-expect-error -- the root's Requirement is a type: a requirement is made with the kit's Requirement
+const _Requirement_value = Root.Requirement.make
+// @ts-expect-error -- the root's Command is a type: a command is made with the kit's Command
+const _Command_value = Root.Command.make
 
 // @ts-expect-error -- the store contract is causalog/store, not the root (DR-71, AE10)
 import { DraftEventChain as _DraftEventChain_root } from "causalog"

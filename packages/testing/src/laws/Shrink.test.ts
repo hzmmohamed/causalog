@@ -7,14 +7,14 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
 
-import { Model, Rule } from "causalog"
+import { Model } from "causalog"
 import * as Story from "../Story.js"
 import { commands, registry, setup } from "../test/libraryModel.js"
 import * as Explore from "./Explore.js"
 import * as Rules from "./Rules.js"
 import * as Shrink from "./Shrink.js"
 
-const { Query, Filter, Id } = Model.kit(registry)
+const { Query, Filter, Id, Rule } = Model.kit(registry)
 
 const show = (history: ReadonlyArray<Explore.Step>) => history.map(Explore.formatStep)
 

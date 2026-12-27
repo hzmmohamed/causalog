@@ -8,7 +8,7 @@
  * without it, accepts an earlier one (or one without `rev`) either way, and
  * keeps one of a newer `rev` encoded until the registry learns the key.
  */
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, EventStoreReader } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
@@ -61,7 +61,7 @@ const newWithout = remoteEvent("Onboarded", { name: "di" }, { depot: depot.id },
 /** Revision 1 with the key: a new event. */
 const newWith = remoteEvent("Onboarded", { name: "ed" }, { depot: depot.id, device: device.id }, 1)
 
-const onboardings = Filter.tag(registry, "Onboarded")
+const onboardings = Model.kit(registry).Filter.tag("Onboarded")
 
 type Services = EventStore | EventStoreReader | Capability
 
@@ -103,7 +103,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						rev: 1,
 						requiredFrom: 1,
 					})
-					expect(yield* store.count(Filter.tag(registry, ["Depot", "Device", "Onboarded"]))).toBe(0)
+					expect(yield* store.count(Model.kit(registry).Filter.tag(["Depot", "Device", "Onboarded"]))).toBe(0)
 				})
 			)
 		)
@@ -196,14 +196,14 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							for (const event of [depot, device, newWith]) yield* inbox.insertReplicatedEvent(event)
 							const reports: Array<UndecodableEvent> = []
 							const decoded = yield* store
-								.query(Filter.tag(before, "Onboarded"), {
+								.query(Model.kit(before).Filter.tag("Onboarded"), {
 									onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
 								})
 								.pipe(Effect.flatMap(Stream.runCollect))
 							expect(Array.from(decoded)).toEqual([])
 							expect(reports.map((r) => [r.eventId, r.reason])).toEqual([[newWith.id, "NEWER_REVISION"]])
 							const encoded = yield* store
-								.query(Filter.tag(before, ["Depot", "Device", "Onboarded"]), { decode: false })
+								.query(Model.kit(before).Filter.tag(["Depot", "Device", "Onboarded"]), { decode: false })
 								.pipe(Effect.flatMap(Stream.runCollect))
 							return Array.from(encoded, asSent)
 						})

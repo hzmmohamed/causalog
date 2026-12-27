@@ -48,7 +48,7 @@
  *
  * @module
  */
-import { EventStore, Filter } from "causalog"
+import { EventStore, Model } from "causalog"
 import { Sequenced } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
@@ -61,8 +61,6 @@ import * as Explore from "./Explore.js"
 import * as Rules from "./Rules.js"
 
 import type { Scope } from "effect"
-
-const { tag: tagFilter } = Filter
 
 
 // ============================================================================
@@ -275,7 +273,7 @@ interface Held {
 const heldEvents = (registry: SealedEventRegistry) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const stream = yield* store.query(tagFilter(registry, Object.keys(registry.events)), { decode: false })
+		const stream = yield* store.query(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { decode: false })
 		const nodes = Array.from(yield* Stream.runCollect(stream))
 		return nodes
 			.map(

@@ -45,7 +45,7 @@ refused. `n` is a whole number of events; `Query.make` throws on any other.
 A policy, `materialize` in `Query.make`, lifts the bound and says how the answer is kept:
 
 - `materialize: Materialize.lazy()` keeps nothing ahead of a read; a fold cache in context
-  (`Queries.FoldCache.memory()`) keeps the fold's state between reads.
+  (`Queries.FoldCache.layerMemory()`) keeps the fold's state between reads.
 - `materialize: Materialize.alwaysWarm()` asks for the query's warm table (a reducer fold's state in Postgres
   tables) to be kept up to date for as long as the host runs.
 - `materialize: Materialize.warmOnActivity({ idle: "15 minutes" })` asks for the warm table to be kept from the

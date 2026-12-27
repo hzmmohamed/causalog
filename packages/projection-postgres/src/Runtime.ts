@@ -63,7 +63,7 @@ import * as Undecodable from "./Undecodable.js"
 import type { EventNotFound, ReadFailure, StorageFailure } from "causalog"
 import { Combine, Freshness, ReadRange, type Ddl, type LeaseLost } from "@causalog/projection"
 import { EventStoreReader, Sequenced, UndecodableEvent, makeLineageEventFilter, sequencePosition, type SealedEventRegistry } from "causalog/store"
-import { Filter } from "causalog"
+import { Model } from "causalog"
 import { SqlText } from "@causalog/projection/internal"
 import { isTransientError, ownPositions, retryTransient, sequenceOf, sequenceRange } from "causalog/internal"
 
@@ -81,7 +81,7 @@ export interface HandlerContext {
 	readonly sql: SqlClient.SqlClient
 }
 
-/** A handler's writes, as intents; it may read the event DAG (`backlinks.x.fetch`) through the store. */
+/** A handler's writes, as intents; it may walk the event DAG (`withAncestors(registry, event).follow.x.fetch`) through the store. */
 export type Handler = (
 	event: AnyEvent,
 	ctx: HandlerContext
@@ -445,6 +445,7 @@ export const make = <const Id extends string = string>(
 	const eventTags = Object.keys(spec.handlers)
 	const batchSize = spec.batchSize ?? DEFAULT_BATCH_SIZE
 	const idleTick = Duration.fromInputUnsafe(spec.idleTick ?? "1 second")
+	const { Filter } = Model.kit(spec.registry)
 	const filters = Arr.map(eventTags, (tag) =>
 		makeLineageEventFilter(spec.registry, tag, { lineage: {} })
 	)

@@ -21,7 +21,7 @@
  *
  * @module
  */
-import { Actor, EventStore, Filter, Registry } from "causalog"
+import { Actor, EventStore, Model, Registry } from "causalog"
 import { DeviceClock, DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { EventIdSchema } from "causalog/store/authoring"
 import { SyncProtocol } from "@causalog/sync"
@@ -34,8 +34,6 @@ import { Hub, SyncInbox, SyncQueue } from "../internal/coreSource.js"
 import type { SealedEventRegistry } from "causalog/store"
 import * as History from "../laws/History.js"
 import { StoreLawViolated } from "../laws/StoreLaws.js"
-
-const { tag: tagFilter } = Filter
 
 // ============================================================================
 // Inputs
@@ -203,7 +201,7 @@ export const evolutionAcrossReplicas = <R>(
 		return new Set(ids)
 	}
 	const allTags = Object.keys(after.events)
-	const everything = tagFilter(after, allTags)
+	const everything = Model.kit(after).Filter.tag(allTags)
 	const deprecated = new Set(allTags.filter((tag) => after.events[tag].deprecation !== undefined))
 	const pullAll = ReplicationStream.constant(
 		"everything",

@@ -345,7 +345,7 @@ describePg("runtime: Postgres", () => {
 					Effect.gen(function* () {
 						seen.push(e)
 						const thing = yield* withAncestors(registry, e as StoredEvent<typeof registry, "ThingAudited">)
-							.backlinks.thing.fetch
+							.follow.thing.fetch
 						return [
 							upsert(
 								"audits",

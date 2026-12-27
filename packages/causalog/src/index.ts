@@ -8,13 +8,20 @@
  * @module
  */
 
-// Writing a model: the registry, the model and its kit, rules, requirements,
-// filters, and the actor a command runs as.
+// Writing a model: the registry, the model and its kit, and the actor a command
+// runs as. Definitions come from the kit, running from the root: the kit of a
+// registry (`Model.kit(registry)`) makes every command, query, requirement,
+// rule and filter, and the root names their types only.
 export * as Registry from "./Registry.js"
 export * as Model from "./Model.js"
-export * as Rule from "./Rule.js"
-export * as Requirement from "./Requirement.js"
-export * as Filter from "./Filter.js"
+/** A rule's types (`Rule.AnyRule`); a rule is made with the kit's `Rule.always`, `stable` or `sometimes`. */
+export type * as Rule from "./Rule.js"
+/** A requirement's types (`Requirement.Bound`); a requirement is made with the kit's `Requirement.make`. */
+export type * as Requirement from "./Requirement.js"
+/** A filter's types (`Filter.TagFilter`); a filter is made with the kit's `Filter.tag`. */
+export type * as Filter from "./Filter.js"
+/** A command's types (`Command.Make`); a command is made with the kit's `Command.make` or `Command.record`. */
+export type * as Command from "./Command.js"
 export * as Actor from "./Actor.js"
 export * as Authentication from "./Authentication.js"
 // The type of a registry `Registry.define` returns, named at the root so a
@@ -46,15 +53,8 @@ export {
 	AppendConflicted,
 	UndeclaredEventEmitted,
 } from "./CommandBuilder.js"
-export type {
-	AnyCommandDefinition,
-	CommandName,
-	DefinitionOf,
-	ErrorsOf,
-	InputEncodedOf,
-	InputOf,
-	ReplyOf,
-} from "./CommandRegistry.js"
+// A command's own types are read from it under `Commands`: `Commands.InputOf<typeof LoanBook>`.
+export type { AnyCommandDefinition } from "./CommandRegistry.js"
 
 // The errors a caller handles: a command's refusals, its infrastructure
 // failures, and the handler defects it dies with.

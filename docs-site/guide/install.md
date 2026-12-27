@@ -40,7 +40,7 @@ does not install. Deploying with Alchemy adds its own packages, named on [its pa
 
 | Package | What it holds | Page |
 |---|---|---|
-| `causalog` | The model (`Registry`, `Command`, `Query`, `Fold`, `Requirement`, `Rule`, `Model`), running it (`Commands`, `Queries`), the `Actor`, the `Authentication` port and the `Clock`; `causalog/memory` is the memory store, `causalog/store` the store contract a store implements | steps 2 to 4 |
+| `causalog` | The model (`Registry`, `Model` and its kit, which makes every `Command`, `Query`, `Requirement` and `Rule`; the types `Fold`, `Query`, `Rule`), running it (`Commands`, `Queries`), the `Actor`, the `Authentication` port and the `Clock`; `causalog/memory` is the memory store, `causalog/store` the store contract a store implements | steps 2 to 4 |
 | `@causalog/testing` | `Verify.model` and the store laws; `@causalog/testing/sync` runs a hub and devices in one process | [Verify](./verify) |
 | `@causalog/api` | `Api.make`: the exposed commands and queries over HTTP (with OpenAPI), RPC and MCP, and typed clients. It also ships the `causalog` command | [Serve](./serve), [Command line](./cli) |
 | `@causalog/postgres` | The Postgres store, over `@effect/sql-pg` | [Deploying](./deploying) |

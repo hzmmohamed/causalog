@@ -66,7 +66,7 @@ export const backlinkPathEntry = (
 		: { _id: parentId, ...parentPaths }
 
 /**
- * The backlinks a read event's `parents` sets, as a record of ids (an unset
+ * The ids a read event's `backlinks` sets, as a record (an unset
  * optional key is absent; an `Option` is read as set or not).
  */
 export const presentBacklinks = (parents: unknown): Record<string, string> =>

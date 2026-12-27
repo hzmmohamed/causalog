@@ -10,8 +10,10 @@ import { DraftEventChain } from "causalog/store"
 import { Api, Http, httpStatusOf } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
-import { Actor, AppendConflicted, Commands, EventStore, InputInvalid, Model, Requirement } from "causalog"
+import { Actor, AppendConflicted, Commands, EventStore, InputInvalid, Model } from "causalog"
 import type { EventIdBrand } from "causalog"
+
+const { Requirement } = Model.kit(libraryRegistry)
 
 /** The actor is the member the request names in `x-member`. */
 const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
@@ -199,7 +201,7 @@ const RacingLoan = Model.kit(libraryRegistry).Command.make("RacingLoan", {
 	offline: false,
 	input: { book: LoanBook.inputSchema.fields.book, member: LoanBook.inputSchema.fields.member },
 	requires: (input) => [
-		Requirement.make(libraryRegistry, "Book on the shelf", {
+		Requirement.make("Book on the shelf", {
 			over: OpenLoans,
 			holds: (loans) => loans.length === 0,
 			otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is on loan."),
@@ -306,7 +308,7 @@ describe("A command's failures over a client (#496)", () => {
  * yet: its `LoanBook` refuses a withdrawn book, with a name the older
  * client's `LoanBook` never lists.
  */
-const Withdrawn = Requirement.make(libraryRegistry, "Book not withdrawn", {
+const Withdrawn = Requirement.make("Book not withdrawn", {
 	over: OpenLoans,
 	holds: () => false,
 	otherwise: Requirement.refuse("BookWithdrawn", "This book was withdrawn."),

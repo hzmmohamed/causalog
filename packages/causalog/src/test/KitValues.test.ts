@@ -28,7 +28,7 @@ const reportSection = (heading: string): string => {
 }
 
 describe("#499: the kit's values", () => {
-	it.fails("#499: the root exports no value a model is defined with, and the kit has every one", async () => {
+	it("#499: the root exports no value a model is defined with, and the kit has every one", async () => {
 		const root = Object.keys(await import("../index.js"))
 		const kit = Object.keys(Model.kit(libraryRegistry))
 		expect({
@@ -44,10 +44,8 @@ describe("#499: the kit's values", () => {
 		})
 	})
 
-	it.fails("#499: a rule made from the kit is a rule Model.make takes and checks", () => {
-		// @ts-expect-error #499: not built yet
+	it("#499: a rule made from the kit is a rule Model.make takes and checks", () => {
 		const { Rule } = Model.kit(libraryRegistry)
-		// @ts-expect-error #499: not built yet
 		const always = Rule.always("OneOpenLoanPerBook", { over: OpenLoans, forEach: "BookAdded", holds: (loans) => loans.length <= 1 })
 		expect({ _tag: always._tag, kind: always.kind, name: always.name }).toEqual({
 			_tag: "Rule",
@@ -56,10 +54,8 @@ describe("#499: the kit's values", () => {
 		})
 		expect(always.over).toBe(OpenLoans)
 
-		// @ts-expect-error #499: not built yet
 		const stable = Rule.stable("LoansOnlyClose", { over: OpenLoans, forEach: "BookAdded", holds: ({ before, after }) => after.length <= before.length + 1 })
 		expect(stable.kind).toBe("stable")
-		// @ts-expect-error #499: not built yet
 		const sometimes = Rule.sometimes("SomeBookOnLoan", { over: OpenLoans, forEach: "BookAdded", holds: (loans) => loans.length > 0 })
 		expect(sometimes.kind).toBe("sometimes")
 
@@ -72,7 +68,6 @@ describe("#499: the kit's values", () => {
 		expect(model.rules[0]).toBe(always)
 		expect(model.rules[1]).toBe(stable)
 
-		// @ts-expect-error #499: not built yet
 		const unknown = Rule.always("NopeLoans", { over: OpenLoans, forEach: "Nope" as never, holds: (loans) => loans.length <= 1 })
 		let refused: unknown
 		try {
@@ -88,7 +83,7 @@ describe("#499: the kit's values", () => {
 		})
 	})
 
-	it.fails("#499: a command's types are read from the command under Commands, not by a registry and a name", () => {
+	it("#499: a command's types are read from the command under Commands, not by a registry and a name", () => {
 		const root = reportSection("## `.`")
 		const rows = ["InputOf", "ReplyOf", "ErrorsOf", "CommandName", "DefinitionOf", "InputEncodedOf"].filter((name) =>
 			root.split("\n").some((line) => line.startsWith(`| \`${name}\` |`))

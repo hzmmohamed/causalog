@@ -27,7 +27,7 @@
  * @causalog/testing's `laws/Rules.ts` checks them over the command explorer's histories.
  * `underMerge` is read by the under-merge check (`laws/Replicas.ts`).
  *
- * Imported as a namespace: `Rule.always(name, …)`.
+ * Made from the kit, `const { Rule } = Model.kit(registry)`: `Rule.always(name, …)`.
  *
  * @module
  */
@@ -81,7 +81,7 @@ export type AnyRule = Rule<Kind, string, any, any, any>
 type Tags<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
 
 /** What every kind's definition shares. */
-interface Definition<P, A, Reg extends SealedEventRegistry> {
+export interface Definition<P, A, Reg extends SealedEventRegistry> {
 	readonly over: Query<string, P, A, Reg>
 	readonly forEach?: Tags<Reg>
 	readonly param?: keyof P & string
@@ -135,3 +135,37 @@ export const sometimes = <const Name extends string, P, A, Reg extends SealedEve
 		readonly holds: (answer: A, params: P) => boolean
 	}
 ): Rule<"sometimes", Name, P, A, Reg> => make("sometimes", name, definition)
+
+/**
+ * The kit's `Rule` (`Model.kit(registry).Rule`): {@link always}, {@link stable}
+ * and {@link sometimes}, typed by the kit's registry, so `forEach` names one of
+ * its tags.
+ */
+export interface Kit<Reg extends SealedEventRegistry> {
+	/** The answer satisfies `holds` in every reachable history, for every `forEach` event. */
+	readonly always: <const Name extends string, P, A>(
+		name: Name,
+		definition: Definition<P, A, Reg> & {
+			readonly holds: (answer: A, params: P) => boolean
+			readonly underMerge?: UnderMerge
+		}
+	) => Rule<"always", Name, P, A, Reg>
+	/** `holds({ before, after })` of the answers at every downward-closed subset of a history and a larger one. */
+	readonly stable: <const Name extends string, P, A>(
+		name: Name,
+		definition: Definition<P, A, Reg> & {
+			readonly holds: (transition: Transition<A>, params: P) => boolean
+			readonly underMerge?: UnderMerge
+		}
+	) => Rule<"stable", Name, P, A, Reg>
+	/** Some reachable history has a `forEach` event whose answer satisfies `holds`. */
+	readonly sometimes: <const Name extends string, P, A>(
+		name: Name,
+		definition: Definition<P, A, Reg> & {
+			readonly holds: (answer: A, params: P) => boolean
+		}
+	) => Rule<"sometimes", Name, P, A, Reg>
+}
+
+/** The {@link Kit} of a registry: the three kinds, which read the registry from the query they are over. */
+export const kit = <Reg extends SealedEventRegistry>(): Kit<Reg> => ({ always, stable, sometimes })

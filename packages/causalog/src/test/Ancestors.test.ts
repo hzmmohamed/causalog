@@ -73,15 +73,15 @@ describe("withAncestors", () => {
 			expect(walked.id).toBe(first.id)
 			expect(walked.ancestors).toEqual(first.ancestors)
 
-			const org = yield* walked.backlinks.parent.backlinks.org.fetch
+			const org = yield* walked.follow.parent.follow.org.fetch
 			expect(org.tag).toBe("Organization")
 			expect(org.id).toBe(ids.org)
 			expect(org.payload.name).toBe("Acme")
-			expect(yield* walked.backlinks.parent.backlinks.org.id).toBe(ids.org)
+			expect(yield* walked.follow.parent.follow.org.id).toBe(ids.org)
 
-			const post = yield* walked.backlinks.parent.narrow("Post")
+			const post = yield* walked.follow.parent.narrow("Post")
 			expect((yield* post.fetch).payload.title).toBe("Hello")
-			const kind = yield* walked.backlinks.parent.match({
+			const kind = yield* walked.follow.parent.match({
 				Post: (p) => Effect.succeed(`post ${p.payload.title}`),
 				Video: (v) => Effect.succeed(`video ${v.payload.url}`),
 			})
@@ -92,52 +92,47 @@ describe("withAncestors", () => {
 	it.effect("an optional parent is an Option: none when unset, a ghost when set", () =>
 		Effect.gen(function* () {
 			const { ids, first, reply } = yield* seed
-			expect(Option.isNone(yield* withAncestors(registry, first).backlinks.quotes)).toBe(true)
-			const quoted = Option.getOrThrow(yield* withAncestors(registry, reply).backlinks.quotes)
+			expect(Option.isNone(yield* withAncestors(registry, first).follow.quotes)).toBe(true)
+			const quoted = Option.getOrThrow(yield* withAncestors(registry, reply).follow.quotes)
 			expect((yield* quoted.fetch).payload.title).toBe("Hello")
-			expect(yield* quoted.backlinks.org.id).toBe(ids.org)
+			expect(yield* quoted.follow.org.id).toBe(ids.org)
 		}).pipe(Effect.provide(layer()))
 	)
 
-	it.effect("unknown key: backlinks holds exactly the declared keys, at every level", () =>
+	it.effect("unknown key: follow holds exactly the declared keys, at every level", () =>
 		Effect.gen(function* () {
 			const { first } = yield* seed
-			const backlinks = withAncestors(registry, first).backlinks
-			expect(Object.keys(backlinks).sort()).toEqual(["parent", "quotes"])
-			expect("nope" in backlinks).toBe(false)
+			const follow = withAncestors(registry, first).follow
+			expect(Object.keys(follow).sort()).toEqual(["parent", "quotes"])
+			expect("nope" in follow).toBe(false)
 			// @ts-expect-error -- Comment declares no backlink `nope`
-			expect(backlinks.nope).toBeUndefined()
+			expect(follow.nope).toBeUndefined()
 			// A union ghost holds the keys every member declares.
-			expect(Object.keys(backlinks.parent.backlinks)).toEqual(["org"])
+			expect(Object.keys(follow.parent.follow)).toEqual(["org"])
 			// @ts-expect-error -- neither Post nor Video declares `parent`
-			expect(backlinks.parent.backlinks.parent).toBeUndefined()
+			expect(follow.parent.follow.parent).toBeUndefined()
 			// And an ancestor with no backlinks has none.
-			expect(Object.keys(backlinks.parent.backlinks.org.backlinks)).toEqual([])
+			expect(Object.keys(follow.parent.follow.org.follow)).toEqual([])
 		}).pipe(Effect.provide(layer()))
 	)
 
-	it.effect.fails("#499: the ancestor walk is follow, and a walked event's backlinks are still its ids", () =>
+	it.effect("#499: the ancestor walk is follow, and a walked event's backlinks are still its ids", () =>
 		Effect.gen(function* () {
 			const { ids, first, reply } = yield* seed
 			const walked = withAncestors(registry, first)
 			expect(walked.backlinks).toEqual(first.backlinks)
 			expect(walked.backlinks).toEqual({ parent: ids.post })
 			expect(typeof walked.backlinks.parent).toBe("string")
-			// @ts-expect-error #499: not built yet
 			expect(Object.keys(walked.follow).sort()).toEqual(["parent", "quotes"])
-			// @ts-expect-error #499: not built yet
 			const post = yield* (walked.follow.parent.fetch as Read<{ readonly tag: string; readonly id: string }>)
 			expect({ tag: post.tag, id: post.id }).toEqual({ tag: "Post", id: ids.post })
-			// @ts-expect-error #499: not built yet
 			expect(yield* (walked.follow.parent.follow.org.id as Read<string>)).toBe(ids.org)
-			// @ts-expect-error #499: not built yet
 			expect(Option.isNone(yield* (walked.follow.quotes as Read<Option.Option<unknown>>))).toBe(true)
 
 			const quoting = withAncestors(registry, reply)
 			expect(quoting.backlinks).toEqual(reply.backlinks)
 			expect(quoting.backlinks).toEqual({ parent: ids.post, quotes: ids.post })
 			expect(typeof quoting.backlinks.parent).toBe("string")
-			// @ts-expect-error #499: not built yet
 			const quoted = yield* (quoting.follow.quotes as Read<Option.Option<Walked>>)
 			expect(Option.isSome(quoted)).toBe(true)
 			expect(yield* Option.getOrThrow(quoted).follow.org.id).toBe(ids.org)
@@ -149,15 +144,15 @@ describe("withAncestors", () => {
 			const { ids, first } = yield* seed
 			// `parent` names Post | Video; point it at the organization.
 			const walked = withAncestors(registry, withParent(first, ids.org))
-			expect(yield* Effect.flip(walked.backlinks.parent.fetch)).toEqual(
+			expect(yield* Effect.flip(walked.follow.parent.fetch)).toEqual(
 				new EventTagMismatched({ id: ids.org, expectedTag: "Post | Video", actualTag: "Organization" })
 			)
 			// A step past the wrong ancestor fails the same way, before reading further.
-			expect(yield* Effect.flip(walked.backlinks.parent.backlinks.org.id)).toEqual(
+			expect(yield* Effect.flip(walked.follow.parent.follow.org.id)).toEqual(
 				new EventTagMismatched({ id: ids.org, expectedTag: "Post | Video", actualTag: "Organization" })
 			)
 			// narrow to the member the ancestor is not.
-			expect(yield* Effect.flip(withAncestors(registry, first).backlinks.parent.narrow("Video"))).toEqual(
+			expect(yield* Effect.flip(withAncestors(registry, first).follow.parent.narrow("Video"))).toEqual(
 				new EventTagMismatched({ id: ids.post, expectedTag: "Video", actualTag: "Post" })
 			)
 		}).pipe(Effect.provide(layer()))
@@ -168,10 +163,10 @@ describe("withAncestors", () => {
 			const { first } = yield* seed
 			const walked = withAncestors(registry, withParent(first, "missing"))
 			// Building the walk and reading a known id read nothing.
-			expect(yield* walked.backlinks.parent.id).toBe("missing")
-			expect(yield* Effect.flip(walked.backlinks.parent.fetch)).toEqual(new EventNotFound({ id: "missing" }))
+			expect(yield* walked.follow.parent.id).toBe("missing")
+			expect(yield* Effect.flip(walked.follow.parent.fetch)).toEqual(new EventNotFound({ id: "missing" }))
 			// An id that needs the missing ancestor read fails with the same error, as its type says.
-			const grandparent = walked.backlinks.parent.backlinks.org.id
+			const grandparent = walked.follow.parent.follow.org.id
 			expectTypeOf(grandparent).toEqualTypeOf<
 				Effect.Effect<Effect.Success<typeof grandparent>, AncestorError, EventStoreReader>
 			>()

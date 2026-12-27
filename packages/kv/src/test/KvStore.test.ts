@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
 import * as Store from "causalog/store"
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
 import type { RetentionOptions, SealedEventRegistry } from "causalog/store"
@@ -435,7 +435,7 @@ const libraryHistory = Effect.flatMap(EventStore, (store) =>
 	Effect.forEach(Array.from({ length: 10 }, (_, i) => i), (i) => store.append(returnedLoan(i)), { discard: true })
 )
 
-const everyLibraryTag = Filter.tag(libraryRegistry, Object.keys(libraryRegistry.events) as never)
+const everyLibraryTag = Model.kit(libraryRegistry).Filter.tag(Object.keys(libraryRegistry.events) as never)
 
 const canonicalJson = (value: unknown): string =>
 	JSON.stringify(value, (_, v: unknown) =>
@@ -547,7 +547,7 @@ const selectedIds = (filter: Parameters<EventStore["Service"]["query"]>[0]) =>
 describe("#241: the traces-to-any leaf on the key-value store", () => {
 	it.effect("#241: KV: a traces-to-any leaf selects what the or of its traces-to leaves selects", () =>
 		Effect.gen(function* () {
-			const cases = Filter.tag(depotRegistry, "Case")
+			const cases = Model.kit(depotRegistry).Filter.tag("Case")
 			// Three depots, any of the first two; five depots, any of the second, fourth and fifth.
 			for (const [depots, picked] of [
 				[3, [0, 1]],
@@ -560,7 +560,7 @@ describe("#241: the traces-to-any leaf on the key-value store", () => {
 					const expected = picked.flatMap((i) => seeded[i]!.cases).sort()
 					const others = seeded.filter((_, i) => !(picked as ReadonlyArray<number>).includes(i)).flatMap((d) => d.cases)
 					const anyOf = cases.tracesToAny(ids, { via: "depot" })
-					const rewrite = Filter.or(...ids.map((id) => cases.tracesTo(id, { via: "depot" })))
+					const rewrite = Model.kit(depotRegistry).Filter.or(...ids.map((id) => cases.tracesTo(id, { via: "depot" })))
 
 					const selected = yield* selectedIds(anyOf)
 					expect({ depots, picked, selected }).toEqual({ depots, picked, selected: expected })

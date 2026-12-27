@@ -22,7 +22,7 @@
  *
  * @module
  */
-import { EventStore, Filter, Rewrite } from "causalog"
+import { EventStore, Model, Rewrite } from "causalog"
 import { Memory } from "causalog/memory"
 import type { Query } from "causalog"
 import type { SealedEventRegistry } from "causalog/store"
@@ -96,7 +96,7 @@ export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Ef
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* Effect.flatMap(
-					store.query(Filter.tag(registry, Object.keys(registry.events)), { decode: false }),
+					store.query(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { decode: false }),
 					Stream.runCollect
 				)
 			}),

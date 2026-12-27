@@ -7,7 +7,7 @@
  * that names it, served as stored, and decoded once the registry learns it.
  * Rule 3: a payload member its schema does not declare makes it undecodable.
  */
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { EventStoreReader, makeLineageEventFilter, StoredPayloadUndecodable } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
@@ -67,7 +67,7 @@ const newerRoot = remoteEvent("Root", { name: "n", area: "north" }, {}, 3)
 const byTag = (registry: SealedEventRegistry, tag: string): LineageEventFilter<SealedEventRegistry, string> =>
 	makeLineageEventFilter(registry, tag as never)
 
-const known = Filter.tag(narrow, ["Root", "Child"])
+const known = Model.kit(narrow).Filter.tag(["Root", "Child"])
 
 /** What a read's exit died with: the undecodable reason, or what else it was. */
 const undecodableReason = (exit: Exit.Exit<unknown, unknown>) => {
@@ -276,7 +276,7 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 							const reader = yield* EventStore
 							const byId = yield* reader.getById(later.id)
 							const all = yield* reader
-								.query(Filter.tag(wider, ["Root", "Later"]))
+								.query(Model.kit(wider).Filter.tag(["Root", "Later"]))
 								.pipe(Effect.flatMap(Stream.runCollect))
 							return { byId: byId.payload, all: Array.from(all).map((e) => e.id) }
 						})

@@ -117,8 +117,8 @@ legacy.addBacklink("Legacy", {
 
 // Readers get a polymorphic ghost (`narrow`, `match`), writers may link any member.
 declare const node: StoredEventSingle<typeof evolved, "Legacy">
-withAncestors(evolved, node).backlinks.direction.narrow("RouteReturnDirectionDocumented")
-withAncestors(evolved, node).backlinks.maybeDirection.pipe(
+withAncestors(evolved, node).follow.direction.narrow("RouteReturnDirectionDocumented")
+withAncestors(evolved, node).follow.maybeDirection.pipe(
 	Effect.flatMap(
 		Option.match({ onNone: () => Effect.void, onSome: (ghost) => ghost.narrow("RouteDocumented") })
 	)

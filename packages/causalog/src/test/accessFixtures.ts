@@ -6,7 +6,7 @@
  */
 import { Effect, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "../index.js"
+import { EventStore, Model, Registry } from "../index.js"
 
 export const accessRegistry = Registry.define({
 	Access: {
@@ -16,11 +16,13 @@ export const accessRegistry = Registry.define({
 	},
 })
 
+const { Filter } = Model.kit(accessRegistry)
+
 export const NEGATING = ["Revoked"]
 
 const idsOfTag = (tag: "Granted" | "Revoked") =>
 	Effect.flatMap(EventStore, (store) =>
-		store.query(Filter.tag(accessRegistry, [tag]), { decode: false }).pipe(
+		store.query(Filter.tag([tag]), { decode: false }).pipe(
 			Effect.flatMap(Stream.runCollect),
 			Effect.map((nodes) => Array.from(nodes))
 		)
