@@ -122,7 +122,7 @@ const entries = {
 	),
 	SelectionNotCarried: defect(
 		"definition",
-		"`ReplicationStream.define` refused a selection when its parameters were given: its filter has a part the sync wire cannot carry (a role path, `ids`, an `and` or an `occurredAt` window), so it would fetch more than it names.",
+		"`ReplicationStream.make` refused a selection when its parameters were given: its filter has a part the sync wire cannot carry (a role path, `ids`, an `and` or an `occurredAt` window), so it would fetch more than it names.",
 	),
 	RegistryInvalid: defect(
 		"definition",

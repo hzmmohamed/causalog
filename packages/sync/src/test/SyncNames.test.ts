@@ -185,7 +185,7 @@ const liveNames = (source: string): Array<string> => {
 }
 
 describe("#533: sync's names", () => {
-	it.fails("#533: the sync entries name each part for what it holds, and the old names are gone", async () => {
+	it("#533: the sync entries name each part for what it holds, and the old names are gone", async () => {
 		const device = (await import("../device.js")) as Readonly<Record<string, unknown>>
 		const root = (await import("../index.js")) as Readonly<Record<string, unknown>>
 		const hub = (await import("../hub.js")) as Readonly<Record<string, unknown>>
@@ -250,22 +250,16 @@ describe("#533: sync's names", () => {
 		})
 	})
 
-	it.effect.fails("#533: a trusted hub is built one way, and answers the watermark it declares", () =>
+	it.effect("#533: a trusted hub is built one way, and answers the watermark it declares", () =>
 		Effect.gen(function* () {
 			/** `chains` scans pushed by a phone to a fresh trusted hub declaring `backupSafe`, and its next handshake. */
 			const pushed = (backupSafe: HubEntry.BackupSafe.BackupSafe, chains: number) =>
 				Effect.gen(function* () {
-					// @ts-expect-error #533: not built yet
 					const trusted = HubEntry.Sync.layerHubTrusted({ backupSafe })
-					// @ts-expect-error #533: not built yet
 					const authentication = Root.SyncRpcMiddleware.layerAuthentication().pipe(Layer.provide(Authentication.layer(provider)))
-					// @ts-expect-error #533: not built yet
 					const credentials = Root.SyncRpcMiddleware.layerBearerClient("phone-token")
-					// @ts-expect-error #533: not built yet
 					const protocol = Root.SyncRpcMiddleware.layerProtocolClient()
-					// @ts-expect-error #533: not built yet
 					const toHub = (client: Device.Sync.SyncRpcClient) => Root.HubClient.rpc(client, { origin: "phone-1" })
-					// @ts-expect-error #533: not built yet
 					const scheduler = Device.PushScheduler.layer("phone-1")
 
 					const hubStore = Layer.fresh(Layer.mergeAll(trusted, authentication).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry)))))
@@ -276,9 +270,7 @@ describe("#533: sync's names", () => {
 
 					return yield* Effect.gen(function* () {
 						for (let i = 0; i < chains; i++) yield* scan("cairo")
-						// @ts-expect-error #533: not built yet
 						const drained = yield* Device.PushWorker.drainPending({ ...BUDGET, handshake: handshakeRequest() })
-						// @ts-expect-error #533: not built yet
 						const opened = yield* Device.PushWorker.handshake(handshakeRequest())
 						return { acked: drained.acked, stoppedBy: drained.stoppedBy, backupSafe: opened.response.backupSafe }
 					}).pipe(Effect.provide(phone))
@@ -304,7 +296,7 @@ describe("#533: sync's names", () => {
 		})
 	)
 
-	it.fails(
+	it(
 		"#533: every Layer the sync entries export is named layer…, none ends in Live, and no two names differ by case alone",
 		async () => {
 			// The planted space: the check lists what it should.
@@ -338,7 +330,7 @@ describe("#533: sync's names", () => {
 		}
 	)
 
-	it.fails("#533: no package declares a layer named …Live", () => {
+	it("#533: no package declares a layer named …Live", () => {
 		// The matcher lists what it should.
 		expect(liveNames("export const ThingLive = Layer.empty\nconst a = 1\nexport { a as BLive }\n// export const CommentLive = 1\n")).toEqual([
 			"ThingLive",
@@ -359,23 +351,15 @@ describe("#533: sync's names", () => {
 		])
 	})
 
-	it.effect.fails("#533: a device assembled from the parts by their new names pushes, and another pulls a selection", () =>
+	it.effect("#533: a device assembled from the parts by their new names pushes, and another pulls a selection", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #533: not built yet
 			const trusted = HubEntry.Sync.layerHubTrusted({ backupSafe: HubEntry.BackupSafe.atHead })
-			// @ts-expect-error #533: not built yet
 			const authentication = Root.SyncRpcMiddleware.layerAuthentication().pipe(Layer.provide(Authentication.layer(provider)))
-			// @ts-expect-error #533: not built yet
 			const credentials = Root.SyncRpcMiddleware.layerBearerClient("phone-token")
-			// @ts-expect-error #533: not built yet
 			const protocol = Root.SyncRpcMiddleware.layerProtocolClient()
-			// @ts-expect-error #533: not built yet
 			const toHub = (client: Device.Sync.SyncRpcClient) => Root.HubClient.layerRpc(client, { origin: "phone-1" })
-			// @ts-expect-error #533: not built yet
 			const scheduler = Device.PushScheduler.layer("phone-1", Device.PushScheduler.defaultConfig)
-			// @ts-expect-error #533: not built yet
 			const replicator = Device.Replicator.layer
-			// @ts-expect-error #533: not built yet
 			const scansAt = Device.ReplicationStream.make("scansAt", (p: { readonly hub: string }) => Filter.tag("PackageScanned").where({ hub: p.hub }))
 
 			// One hub for every device, as the trusted hub serves it over the RPCs.
@@ -390,7 +374,6 @@ describe("#533: sync's names", () => {
 			const phone = Layer.mergeAll(scheduler, hubPort()).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 			const drained = yield* Effect.gen(function* () {
 				for (const hub of ["cairo", "cairo", "giza", "cairo", "giza"]) yield* scan(hub)
-				// @ts-expect-error #533: not built yet
 				return yield* Device.PushWorker.drainPending(BUDGET)
 			}).pipe(Effect.provide(phone))
 			expect({ acked: drained.acked, stoppedBy: drained.stoppedBy }).toEqual({ acked: 5, stoppedBy: "DONE" })
@@ -417,11 +400,9 @@ describe("#533: sync's names", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#533: the hub's authentication and the device's credentials and protocol version are layers", () =>
+	it.effect("#533: the hub's authentication and the device's credentials and protocol version are layers", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #533: not built yet
 			const trusted = HubEntry.Sync.layerHubTrusted({ backupSafe: HubEntry.BackupSafe.atHead })
-			// @ts-expect-error #533: not built yet
 			const authentication = Root.SyncRpcMiddleware.layerAuthentication().pipe(Layer.provide(Authentication.layer(provider)))
 			const hubContext = yield* Layer.build(Layer.mergeAll(trusted, authentication).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry)))))
 
@@ -432,11 +413,8 @@ describe("#533: sync's names", () => {
 				options: { readonly version?: number; readonly headers?: boolean } = {}
 			) =>
 				Effect.gen(function* () {
-					// @ts-expect-error #533: not built yet
 					const credentials = options.headers === true ? Root.SyncRpcMiddleware.layerCredentialsClient({ authorization: `Bearer ${token}` }) : Root.SyncRpcMiddleware.layerBearerClient(token)
-					// @ts-expect-error #533: not built yet
 					const protocol = Root.SyncRpcMiddleware.layerProtocolClient(options.version)
-					// @ts-expect-error #533: not built yet
 					const toHub = (client: Device.Sync.SyncRpcClient) => Root.HubClient.rpc(client, { origin: "phone-1" })
 					const hubPort = Layer.effect(Root.Hub, Effect.map(RpcTest.makeClient(Root.SyncRpc.EventSyncRpcs), toHub)).pipe(
 						Layer.provide(Layer.mergeAll(Layer.succeedContext(hubContext), credentials, protocol))
@@ -455,14 +433,12 @@ describe("#533: sync's names", () => {
 			expect(yield* through(aliases, "phone-token", { version: 9 }).pipe(Effect.flip)).toBeInstanceOf(Root.ProtocolTooOld)
 			expect(yield* through(aliases, "phone-token", { version: 11 }).pipe(Effect.flip)).toBeInstanceOf(Root.ProtocolTooNew)
 			expect(yield* through(aliases, "phone-token", { version: 10 })).toEqual({ version: 0, rewrites: [] })
-			// @ts-expect-error #533: not built yet
 			expect(Layer.isLayer(Root.SyncRpcMiddleware.layerProtocol)).toBe(true)
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#533: a selection is made with ReplicationStream.make", () =>
+	it.effect("#533: a selection is made with ReplicationStream.make", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #533: not built yet
 			const scansAt = Device.ReplicationStream.make("scansAt", (p: { readonly hub: string }) => Filter.tag("PackageScanned").where({ hub: p.hub }))
 
 			const cairo = scansAt({ hub: "cairo" })
@@ -476,7 +452,6 @@ describe("#533: sync's names", () => {
 
 			// A filter by ids: made without throwing, refused when called.
 			const id = yield* scan("cairo").pipe(Effect.provide(Layer.fresh(Memory.layer(registry))))
-			// @ts-expect-error #533: not built yet
 			const byId = Device.ReplicationStream.make("scanById", (p: { readonly id: typeof id }) => Filter.tag("PackageScanned").only(p.id))
 			const refused = thrownBy(() => byId({ id }))
 			expect(refused).toBeInstanceOf(Device.ReplicationStream.SelectionNotCarried)

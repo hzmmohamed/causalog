@@ -7,7 +7,7 @@ import type { EventChain } from "../../../causalog/src/EventChain.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { submitWithinBytes } from "../protocol/SyncHub.js"
+import { submitWithinBytes } from "../protocol/HubClient.js"
 import { BatchTooLarge } from "../../../causalog/src/SyncPorts.js"
 import {
 	encodedBatchBytes,
@@ -17,12 +17,13 @@ import {
 } from "../protocol/SyncProtocol.js"
 import type { ChainResult } from "../../../causalog/src/SyncPorts.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
-import { EventSyncHandlers, SyncMaxBatchBytes } from "../hub/SyncRpcServer.js"
-import { SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { layer as rpcHandlers, SyncMaxBatchBytes } from "../hub/SyncRpcServer.js"
+import { layer as hubServer } from "../hub/SyncServer.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
+import { trustedServer } from "./trustedServer.js"
 import * as Receive from "../hub/Receive.js"
 
 const registry = Registry.define({
@@ -86,10 +87,10 @@ describe("splitByBytes", () => {
 
 
 const rpcLayer = (maxBytes: number) =>
-	EventSyncHandlers.pipe(
+	rpcHandlers.pipe(
 		Layer.provideMerge(TestAuthClient),
-		Layer.provideMerge(SyncProtocolClient),
-		Layer.provideMerge(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))),
+		Layer.provideMerge(layerProtocolClient()),
+		Layer.provideMerge(trustedServer.pipe(Layer.provideMerge(Memory.layer(registry)))),
 		Layer.provideMerge(TestAuth),
 		Layer.provide(Layer.succeed(SyncMaxBatchBytes, maxBytes))
 	)
@@ -190,9 +191,9 @@ describe("submitWithinBytes", () => {
 
 /** A hub over RPC whose admission allows `chainEvents` events a chain, under the default byte cap. */
 const budgetedRpcLayer = (chainEvents: number) =>
-	EventSyncHandlers.pipe(
+	rpcHandlers.pipe(
 		Layer.provideMerge(TestAuthClient),
-		Layer.provideMerge(SyncProtocolClient),
+		Layer.provideMerge(layerProtocolClient()),
 		Layer.provideMerge(
 			Layer.fresh(
 				hubServer({

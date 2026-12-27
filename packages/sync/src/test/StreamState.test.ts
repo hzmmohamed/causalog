@@ -18,7 +18,8 @@ import {
 	convergedAt,
 	isCold,
 	isFresh,
-	makeKVStreamStateStore,
+	layerKv,
+	StreamStateStore,
 	oldestSeedConvergedAt,
 	recordedCounts,
 	RUN_HISTORY_LIMIT,
@@ -30,13 +31,13 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Hub } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
-import { Replicator, ReplicatorLive } from "../device/Replicator.js"
+import { Replicator, layer as replicatorLayer } from "../device/Replicator.js"
 import * as StreamState from "../device/StreamState.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 
 import type { StreamStateKV } from "../../../causalog/src/SyncPorts.js"
 import type { StreamSeed } from "../device/ReplicationStream.js"
+import { trustedServer } from "./trustedServer.js"
 import type { RunStats } from "../device/Replicator.js"
 
 const seed = (eventTag: string): StreamSeed => ({
@@ -82,19 +83,19 @@ const makeMemoryKV = (): StreamStateKV => {
 	}
 }
 
-describe("makeKVStreamStateStore", () => {
+describe("StreamState.layerKv", () => {
 	it.effect("a watermark survives the store being rebuilt", () =>
 		Effect.gen(function* () {
 			const kv: StreamStateKV = makeMemoryKV()
 
-			const first = yield* makeKVStreamStateStore(kv)
+			const first = yield* Effect.provide(StreamStateStore, layerKv(kv))
 			yield* first.recordRun(runStats())
 
 			// A new store over the same key-value store — what an app restart looks
 			// like. Without this, an offline restart turns every converged scope
 			// back into a hard failure: blocked because the process died, not
 			// because anything changed.
-			const second = yield* makeKVStreamStateStore(kv)
+			const second = yield* Effect.provide(StreamStateStore, layerKv(kv))
 			const state = yield* second.get(SCOPE)
 
 			expect(recordedCounts(state)).toEqual({
@@ -109,7 +110,7 @@ describe("makeKVStreamStateStore", () => {
 
 	it.effect("a seed added to a converged scope leaves the others converged", () =>
 		Effect.gen(function* () {
-			const store = yield* makeKVStreamStateStore(makeMemoryKV())
+			const store = yield* Effect.provide(StreamStateStore, layerKv(makeMemoryKV()))
 			yield* store.recordRun(runStats())
 
 			// The same scope with one more seed — a new key, as any definition
@@ -131,7 +132,7 @@ describe("makeKVStreamStateStore", () => {
 
 	it.effect("an unknown scope reads as cold, with nothing to probe against", () =>
 		Effect.gen(function* () {
-			const store = yield* makeKVStreamStateStore(makeMemoryKV())
+			const store = yield* Effect.provide(StreamStateStore, layerKv(makeMemoryKV()))
 			const state = yield* store.get(SCOPE)
 			// Cold has to stay distinguishable from "converged with no counts": the
 			// probe treats no recorded counts as stale, so a store that
@@ -147,7 +148,7 @@ describe("makeKVStreamStateStore", () => {
 			const kv = makeMemoryKV()
 			kv.set(`ges:sw:${deriveSeedKey(A)}`, "{ not json at all")
 
-			const store = yield* makeKVStreamStateStore(kv)
+			const store = yield* Effect.provide(StreamStateStore, layerKv(kv))
 			// Refusing to start because a cache entry changed shape would be a
 			// self-inflicted outage; the only real cost of ignoring it is a probe.
 			expect(isCold(yield* store.get(SCOPE))).toBe(true)
@@ -156,7 +157,7 @@ describe("makeKVStreamStateStore", () => {
 
 	it.effect("the run ring is capped and newest-first", () =>
 		Effect.gen(function* () {
-			const store = yield* makeKVStreamStateStore(makeMemoryKV())
+			const store = yield* Effect.provide(StreamStateStore, layerKv(makeMemoryKV()))
 
 			for (let i = 0; i < RUN_HISTORY_LIMIT + 5; i++) {
 				yield* store.recordRun(
@@ -175,7 +176,7 @@ describe("makeKVStreamStateStore", () => {
 
 	it.effect("a run that moved nothing leaves no ring entry", () =>
 		Effect.gen(function* () {
-			const store = yield* makeKVStreamStateStore(makeMemoryKV())
+			const store = yield* Effect.provide(StreamStateStore, layerKv(makeMemoryKV()))
 			yield* store.recordRun(runStats({ fetched: 0 }))
 
 			const state = yield* store.get(SCOPE)
@@ -192,7 +193,7 @@ describe("makeKVStreamStateStore", () => {
 			const kv = makeMemoryKV()
 			kv.set("ges:m:some-event", '{"tag":"X"}')
 
-			const store = yield* makeKVStreamStateStore(kv)
+			const store = yield* Effect.provide(StreamStateStore, layerKv(kv))
 			yield* store.recordRun(runStats())
 			expect((yield* store.all).length).toBe(1)
 
@@ -212,7 +213,7 @@ describe("makeKVStreamStateStore", () => {
 
 /** The library's hub, holding no events yet; `addBooks(from, n)` appends n books, numbered from `from`. */
 const catalogHub = Effect.gen(function* () {
-	const ctx = yield* Layer.build(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+	const ctx = yield* Layer.build(trustedServer.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 	const addBooks = (from: number, n: number) =>
 		Effect.forEach(Array.from({ length: n }, (_, i) => from + i), (i) =>
 			Effect.flatMap(EventStore, (store) =>
@@ -241,7 +242,7 @@ const threeRuns = (state: Layer.Layer<StreamState.StreamStateStore>) =>
 	Effect.gen(function* () {
 		const { addBooks, hub } = yield* catalogHub
 		yield* addBooks(0, 5)
-		const device = ReplicatorLive.pipe(Layer.provideMerge(state), Layer.provideMerge(Layer.mergeAll(Memory.layer(libraryRegistry), hub)))
+		const device = replicatorLayer.pipe(Layer.provideMerge(state), Layer.provideMerge(Layer.mergeAll(Memory.layer(libraryRegistry), hub)))
 		return yield* Effect.gen(function* () {
 			const replicator = yield* Replicator
 			const given = yield* StreamState.StreamStateStore
@@ -296,7 +297,7 @@ describe("#368: StreamState.layerKv keeps the state in its key-value store", () 
 				expect(yield* threeRuns(StreamState.layerKv(kv))).toEqual(RECORDED_RUNS)
 
 				// What a restart sees: a new store over the same backing, not the layer's own instance.
-				const afterRestart = yield* makeKVStreamStateStore(kv)
+				const afterRestart = yield* Effect.provide(StreamStateStore, layerKv(kv))
 				const record = yield* afterRestart.get(BOOKS)
 				expect(recordedCounts(record)).toEqual({ [deriveSeedKey(seed("BookAdded"))]: 8 })
 				expect(record.runs.map((run) => run.fetched)).toEqual([3, 5])

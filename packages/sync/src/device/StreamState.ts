@@ -349,7 +349,7 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
  * Not a placeholder: this is what tests and training mode use permanently, and
  * what a durable implementation is checked against.
  */
-export const makeMemoryStreamStateStore = Effect.sync(() => {
+const makeMemoryStreamStateStore = Effect.sync(() => {
 	let selections = HashMap.empty<StreamKey, StreamState>()
 	let seeds = HashMap.empty<string, SeedWatermark>()
 	let cursors = HashMap.empty<string, string>()
@@ -428,7 +428,7 @@ const encodeSeed = S.encodeSync(SeedWatermarkSchema)
  * Reads and writes are synchronous, so there is no coherence window to reason
  * about — unlike the event index, nothing here is derived from a scan.
  */
-export const makeKVStreamStateStore = (kv: StreamStateKV) =>
+const makeKVStreamStateStore = (kv: StreamStateKV) =>
 	Effect.sync(
 		(): StreamStateStoreService =>
 			serviceOver({
@@ -472,7 +472,7 @@ export const makeKVStreamStateStore = (kv: StreamStateKV) =>
 export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
 
 /**
- * A {@link StreamStateStore} kept in `kv` ({@link makeKVStreamStateStore}), for
+ * A {@link StreamStateStore} kept in `kv`, for
  * the `Replicator`: `@causalog/kv`'s `streamStateBacking(backing)` adapts a
  * key-value store's backing to it, so the state lives beside the events it
  * describes.

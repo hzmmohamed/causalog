@@ -21,9 +21,9 @@ import { Memory } from "../../../causalog/src/memory.js"
 import { parseProtocolHeader, SYNC_PROTOCOL_HEADER } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
-import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { layer as rpcHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
+import { trustedServer } from "./trustedServer.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
 export const TRAFFIC_DIR = join(import.meta.dirname, "sync-traffic")
@@ -81,8 +81,8 @@ const AsRecordedClient = RpcMiddleware.layerClient(SyncProtocolMiddleware, ({ re
 
 /** A fresh hub on a memory store of the library registry. */
 const freshHub = () =>
-	Layer.fresh(EventSyncHandlers).pipe(
-		Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+	Layer.fresh(rpcHandlers).pipe(
+		Layer.provideMerge(Layer.fresh(trustedServer).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(AuthClient),
 		Layer.provideMerge(AsRecordedClient),

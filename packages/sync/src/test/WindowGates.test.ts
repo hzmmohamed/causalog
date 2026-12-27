@@ -10,11 +10,11 @@ import { Effect, Layer } from "effect"
 
 import { Memory } from "../../../causalog/src/memory.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
-import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { layer as rpcHandlers } from "../hub/SyncRpcServer.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { trustedServer } from "./trustedServer.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
 const gate = /[<>]=?\s*(ALIASES|WATERMARK|AUTHORSHIP|ADMISSION|CLOCK|BUDGETS)_PROTOCOL_VERSION/
@@ -24,7 +24,7 @@ const sources = [
 	...readdirSync(hubDir)
 		.filter((name) => name.endsWith(".ts"))
 		.map((name) => new URL(name, hubDir)),
-	new URL("../protocol/SyncHub.ts", import.meta.url),
+	new URL("../protocol/HubClient.ts", import.meta.url),
 	new URL("./hubInProcess.ts", import.meta.url),
 ]
 
@@ -44,11 +44,11 @@ describe("#494: the version gates", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(
-				EventSyncHandlers.pipe(
-					Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+				rpcHandlers.pipe(
+					Layer.provideMerge(Layer.fresh(trustedServer).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 					Layer.provideMerge(TestAuth),
 					Layer.provideMerge(TestAuthClient),
-					Layer.provideMerge(syncProtocolClient(10))
+					Layer.provideMerge(layerProtocolClient(10))
 				)
 			)
 		)

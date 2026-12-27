@@ -232,7 +232,7 @@ export class Replicator extends Context.Service<Replicator, ReplicatorService>()
 	"causalog/Replicator"
 ) {}
 
-export const makeReplicator = Effect.gen(function* () {
+export const make = Effect.gen(function* () {
 	const inbox = yield* SyncInbox
 	const source = yield* Hub
 
@@ -481,4 +481,4 @@ export const makeReplicator = Effect.gen(function* () {
  * seed's pull and records its runs, probes and watermarks
  * (`StreamState.layerMemory`, `StreamState.layerKv(backing)`).
  */
-export const ReplicatorLive = Layer.effect(Replicator, makeReplicator)
+export const layer = Layer.effect(Replicator, make)

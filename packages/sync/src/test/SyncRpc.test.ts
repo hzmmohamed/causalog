@@ -10,19 +10,20 @@ import { Memory } from "../../../causalog/src/memory.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import type { Position } from "../../../causalog/src/Position.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncCredentialsClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerCredentialsClient, layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import type { Actor } from "../../../causalog/src/index.js"
 import { TestAuth, TestAuthClient, testAuthClient } from "./testAuthentication.js"
-import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { layer as rpcHandlers } from "../hub/SyncRpcServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Sync from "../hub/Hub.js"
 import { libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { QuarantineStore, SyncInbox } from "../../../causalog/src/SyncPorts.js"
-import * as SyncHub from "../protocol/SyncHub.js"
+import * as HubClient from "../protocol/HubClient.js"
 import { isRetryable, SubmitBatchResponseSchema } from "../protocol/SyncProtocol.js"
 import { StorageBusy, StorageRejected, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
+import { trustedServer } from "./trustedServer.js"
 
 // ============================================================================
 // Layer Factories
@@ -39,12 +40,12 @@ import { StorageBusy, StorageRejected, StorageUnreachable } from "../../../causa
  */
 const makeRpcTestLayer = (version?: number, token?: string) => {
 	const eventStoreLayer = Memory.layer(libraryRegistry)
-	const syncServerLayer = SyncServerLive.pipe(Layer.provideMerge(eventStoreLayer))
-	return EventSyncHandlers.pipe(
+	const syncServerLayer = trustedServer.pipe(Layer.provideMerge(eventStoreLayer))
+	return rpcHandlers.pipe(
 		Layer.provideMerge(syncServerLayer),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(testAuthClient(token)),
-		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
+		Layer.provideMerge(version === undefined ? layerProtocolClient() : layerProtocolClient(version))
 	)
 }
 
@@ -245,16 +246,16 @@ const makeFailingStoreRpcLayer = (failure: unknown) => {
 			query: (() => Effect.fail(failure as never)) as never,
 		}))
 	)
-	return EventSyncHandlers.pipe(
+	return rpcHandlers.pipe(
 		Layer.provideMerge(
-			Layer.fresh(SyncServerLive).pipe(
+			Layer.fresh(trustedServer).pipe(
 				Layer.provide(failingReads),
 				Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
 			)
 		),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(TestAuthClient),
-		Layer.provideMerge(SyncProtocolClient)
+		Layer.provideMerge(layerProtocolClient())
 	)
 }
 
@@ -309,7 +310,7 @@ describe("EventSyncRpcs — a hub whose store fails", () => {
 })
 
 // ============================================================================
-// Sync.hub: the hub judges each caller by the application's functions (SEC04)
+// Sync.layerHub: the hub judges each caller by the application's functions (SEC04)
 // ============================================================================
 
 /**
@@ -319,7 +320,7 @@ describe("EventSyncRpcs — a hub whose store fails", () => {
  */
 const judgedActors: Array<string> = []
 const accountOf = (actor: Actor.Value) => `${actor.kind}:${actor.principals.account}`
-const testHub = Sync.hub({
+const testHub = Sync.layerHub({
 	admit: Admission.make(libraryRegistry, {
 		standing: (actor) =>
 			Effect.sync(() => {
@@ -342,7 +343,7 @@ const makeGatedRpcTestLayer = () =>
 		Layer.provideMerge(Memory.layer(libraryRegistry)),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(TestAuthClient),
-		Layer.provideMerge(SyncProtocolClient)
+		Layer.provideMerge(layerProtocolClient())
 	)
 
 /** A member registering: a root event that carries a name for the gate to read. */
@@ -534,11 +535,11 @@ describe("EventSyncRpcs — authentication through the Authentication port", () 
 		Effect.gen(function* () {
 			const error = yield* fetchMembers.pipe(
 				Effect.provide(
-					Layer.fresh(EventSyncHandlers).pipe(
-						Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+					Layer.fresh(rpcHandlers).pipe(
+						Layer.provideMerge(Layer.fresh(trustedServer).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 						Layer.provideMerge(TestAuth),
-						Layer.provideMerge(syncCredentialsClient({})),
-						Layer.provideMerge(SyncProtocolClient)
+						Layer.provideMerge(layerCredentialsClient({})),
+						Layer.provideMerge(layerProtocolClient())
 					)
 				),
 				Effect.flip
@@ -564,16 +565,16 @@ const makeFailingInboxRpcLayer = (failure: unknown) => {
 			insertReplicatedEvents: (() => Effect.fail(failure as never)) as never,
 		}))
 	)
-	return EventSyncHandlers.pipe(
+	return rpcHandlers.pipe(
 		Layer.provideMerge(
-			Layer.fresh(SyncServerLive).pipe(
+			Layer.fresh(trustedServer).pipe(
 				Layer.provide(failingInbox),
 				Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
 			)
 		),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(TestAuthClient),
-		Layer.provideMerge(SyncProtocolClient)
+		Layer.provideMerge(layerProtocolClient())
 	)
 }
 
@@ -628,7 +629,7 @@ describe("#494: the hub's answers", () => {
 			}
 
 			// The device's hub over the same client.
-			const hub = SyncHub.rpc(client, { origin: "test-device" })
+			const hub = HubClient.rpc(client, { origin: "test-device" })
 			const viaHub = yield* hub.fetchByFilter([], 10).pipe(Effect.flip)
 			expect(viaHub._tag).toBe("FetchFilterMissing")
 			expect(viaHub._tag).not.toBe("HubUnreachable")

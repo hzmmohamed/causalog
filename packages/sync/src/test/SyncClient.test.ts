@@ -1,6 +1,6 @@
 /**
  * The device's push worker (T13): `pushOnce`, `drainPending` and
- * `SyncWorkerLive` against `Hub.inProcess` or a stub hub, the memory store and
+ * `PushWorker.layer` against `Hub.inProcess` or a stub hub, the memory store and
  * the test clock.
  *
  * - an admitted event is recorded `Synced`, with the hub's token;
@@ -25,8 +25,8 @@ import { StorageBusy, StorageUnreachable } from "../../../causalog/src/StoreErro
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
-import { backoffFor, drainPending, pushOnce, SyncWorker, SyncWorkerLive } from "../device/SyncClient.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
+import { backoffFor, drainPending, pushOnce, PushWorker, layer as pushWorkerLayer } from "../device/PushWorker.js"
 import {
 	ChainRefused,
 	DependencyPending,
@@ -36,12 +36,13 @@ import {
 	SyncStatus,
 } from "../../../causalog/src/SyncPorts.js"
 import { ADMISSION_BUDGETS, handshakeRequest } from "../protocol/SyncProtocol.js"
-import { SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { layer as hubServer } from "../hub/SyncServer.js"
 import { inProcess, stubHub } from "./hubInProcess.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
 import type { ChainReply, HubService } from "../../../causalog/src/SyncPorts.js"
 import type { EventChain } from "../../../causalog/src/EventChain.js"
+import { trustedServer } from "./trustedServer.js"
 
 const registry = Registry.define({
 	Notes: {
@@ -58,11 +59,11 @@ const note = (text: string) =>
 
 /** The device: its memory store and push scheduler, talking to `hub`. */
 const device = (hub: Layer.Layer<Hub>) =>
-	Layer.mergeAll(PushSchedulerLive("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+	Layer.mergeAll(schedulerLayer("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 
 /** A hub in process, on its own memory store. */
 const realHub = inProcess("device-1").pipe(
-	Layer.provide(Layer.fresh(SyncServerLive).pipe(Layer.provide(Layer.fresh(Memory.layer(registry)))))
+	Layer.provide(Layer.fresh(trustedServer).pipe(Layer.provide(Layer.fresh(Memory.layer(registry)))))
 )
 
 /** A stub hub answering every chain with `reply`, counting the submits in `submits`. */
@@ -227,7 +228,7 @@ describe("pushOnce", () => {
 			expect(yield* pushOnce(budget)).toEqual({ _tag: "StorageFailed", message: "disk I/O error" })
 		}).pipe(
 			Effect.provide(
-				Layer.mergeAll(PushSchedulerLive("device-1"), stubHub({})).pipe(Layer.provideMerge(brokenQueue))
+				Layer.mergeAll(schedulerLayer("device-1"), stubHub({})).pipe(Layer.provideMerge(brokenQueue))
 			)
 		)
 	)
@@ -258,7 +259,7 @@ describe("drainPending", () => {
 			expect(yield* drain()).toEqual({ cycles: 1, acked: 0, stoppedBy: "STORAGE_FAILED", failure: "disk I/O error" })
 		}).pipe(
 			Effect.provide(
-				Layer.mergeAll(PushSchedulerLive("device-1"), stubHub({})).pipe(Layer.provideMerge(brokenQueue))
+				Layer.mergeAll(schedulerLayer("device-1"), stubHub({})).pipe(Layer.provideMerge(brokenQueue))
 			)
 		)
 	)
@@ -286,16 +287,16 @@ describe("drainPending", () => {
 	)
 })
 
-describe("SyncWorkerLive", () => {
+describe("PushWorker.layer", () => {
 	const worker = (hub: Layer.Layer<Hub>) =>
-		SyncWorkerLive({ ...budget, idleInterval: Duration.seconds(5) }).pipe(Layer.provideMerge(device(hub)))
+		pushWorkerLayer({ ...budget, idleInterval: Duration.seconds(5) }).pipe(Layer.provideMerge(device(hub)))
 
 	it.effect("waits the hub's retryAfterMs before resending a deferred cycle", () =>
 		Effect.gen(function* () {
 			const submits = yield* Ref.make(0)
 			yield* Effect.gen(function* () {
 				yield* note("a")
-				yield* Layer.build(SyncWorkerLive({ ...budget, idleInterval: Duration.seconds(5) }))
+				yield* Layer.build(pushWorkerLayer({ ...budget, idleInterval: Duration.seconds(5) }))
 				yield* settle
 				expect(yield* Ref.get(submits)).toBe(1)
 				yield* TestClock.adjust(Duration.millis(6_999))
@@ -313,7 +314,7 @@ describe("SyncWorkerLive", () => {
 			const submits = yield* Ref.make(0)
 			yield* Effect.gen(function* () {
 				yield* note("a")
-				yield* Layer.build(SyncWorkerLive({ ...budget, idleInterval: Duration.seconds(5) }))
+				yield* Layer.build(pushWorkerLayer({ ...budget, idleInterval: Duration.seconds(5) }))
 				yield* settle
 				expect(yield* Ref.get(submits)).toBe(1)
 				// 2 s, then 4 s: never straight back.
@@ -338,12 +339,12 @@ describe("SyncWorkerLive", () => {
 	it.effect("reports a storage failure in its health, not idle, and backs off", () =>
 		Effect.gen(function* () {
 			const context = yield* Layer.build(
-				SyncWorkerLive({ ...budget, idleInterval: Duration.seconds(5) }).pipe(
-					Layer.provide(Layer.mergeAll(PushSchedulerLive("device-1"), stubHub({})).pipe(Layer.provideMerge(brokenQueue)))
+				pushWorkerLayer({ ...budget, idleInterval: Duration.seconds(5) }).pipe(
+					Layer.provide(Layer.mergeAll(schedulerLayer("device-1"), stubHub({})).pipe(Layer.provideMerge(brokenQueue)))
 				)
 			)
 			yield* settle
-			const health = yield* SubscriptionRef.get((yield* Effect.provide(SyncWorker, context)).health)
+			const health = yield* SubscriptionRef.get((yield* Effect.provide(PushWorker, context)).health)
 			expect(health.failureKind).toBe("Storage")
 			expect(health.lastFailure).toEqual(Option.some("disk I/O error"))
 			expect(Option.map(health.failingSince, DateTime.toEpochMillis)).toEqual(Option.some(0))
@@ -357,7 +358,7 @@ describe("SyncWorkerLive", () => {
 			// event leaves within one idle interval.
 			yield* TestClock.adjust(Duration.seconds(5))
 			yield* settle
-			const health = yield* SubscriptionRef.get((yield* SyncWorker).health)
+			const health = yield* SubscriptionRef.get((yield* PushWorker).health)
 			expect(health.failureKind).toBeUndefined()
 			expect(Option.isNone(health.failingSince)).toBe(true)
 			expect(Option.isNone(health.lastFailure)).toBe(true)
@@ -484,7 +485,7 @@ const hubOf = (options: {
 
 /** A device on its own memory store of {@link runs}, talking to `hub`. */
 const runsDevice = (hub: Layer.Layer<Hub>) =>
-	Layer.mergeAll(PushSchedulerLive("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(runs))))
+	Layer.mergeAll(schedulerLayer("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(runs))))
 
 /** A drain whose batch budget is no constraint here, so only the chain budgets shape what is sent. */
 const drainRuns = (withHandshake: boolean) =>

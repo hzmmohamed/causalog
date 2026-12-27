@@ -8,7 +8,7 @@ import { SyncQueue } from "causalog/sync-ports"
 import { makeLineageEventFilter } from "causalog/store"
 import { Clock, Context, Effect, Fiber, Layer, Result, Scope, Semaphore, SubscriptionRef } from "effect"
 import { SyncProtocol } from "@causalog/sync"
-import { Replicator, ReplicationStream, StreamState, SyncClient } from "@causalog/sync/device"
+import { Replicator, ReplicationStream, StreamState, PushWorker } from "@causalog/sync/device"
 
 import { company, courier } from "../Company.ts"
 import { timeOf } from "../Day.ts"
@@ -159,8 +159,8 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 		const contexts = {} as Record<DeviceId, Context.Context<any>>
 		for (const id of deviceIds) {
 			contexts[id] = (yield* Layer.build(
-				Replicator.ReplicatorLive.pipe(
-					Layer.provideMerge(Layer.effect(StreamState.StreamStateStore, StreamState.makeMemoryStreamStateStore)),
+				Replicator.layer.pipe(
+					Layer.provideMerge(Layer.fresh(StreamState.layerMemory)),
 					Layer.provideMerge(Layer.fresh(deviceLayer(model, origins[id], () => meta[id].online, options.wrap?.[id]))),
 					Layer.provide(Layer.succeedContext(hub))
 				)
@@ -294,7 +294,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 				options.onSync?.(device)
 				const drained = yield* on(
 					device,
-					SyncClient.drainPending({
+					PushWorker.drainPending({
 						batchSize: 16,
 						maxEventsPerBatch: 256,
 						deadline: Number.POSITIVE_INFINITY,

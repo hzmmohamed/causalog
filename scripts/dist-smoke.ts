@@ -121,7 +121,7 @@ const stores = [
 /** @causalog/sync: its entries load, and its hub fails with the core's own sync errors. */
 const syncScenario = (load: string) => `
 const sync = ${load}("@causalog/sync")
-const { SyncServer } = ${load}("@causalog/sync/hub")
+const { BackupSafe, Sync, SyncServer } = ${load}("@causalog/sync/hub")
 const device = ${load}("@causalog/sync/device")
 for (const [name, m] of [["@causalog/sync", sync], ["@causalog/sync/device", device]])
 	if (Object.keys(m).length === 0) throw new Error(name + " exports nothing")
@@ -137,7 +137,7 @@ const program = Effect.gen(function* () {
 	return yield* Effect.flip(hub.fetchEvent({ eventId }))
 })
 const failure = await Effect.runPromise(
-	program.pipe(Effect.provide(SyncServer.SyncServerLive.pipe(Layer.provide(Memory.layer(registry)))))
+	program.pipe(Effect.provide(Sync.layerHubTrusted({ backupSafe: BackupSafe.atHead }).pipe(Layer.provide(Memory.layer(registry)))))
 )
 if (!(failure instanceof EventNotFound))
 	throw new Error("the sync hub's failure is not the core's EventNotFound: " + String(failure?._tag))

@@ -20,15 +20,16 @@ import {
 import { ProtocolTooNew, ProtocolTooOld } from "../../../causalog/src/SyncPorts.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import {
-	syncProtocolClient,
+	layerProtocolClient,
 	SyncProtocolMiddleware,
 } from "../protocol/SyncRpcMiddleware.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
-import { EventSyncHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
-import { SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { layer as rpcHandlers, SyncHubInstance } from "../hub/SyncRpcServer.js"
+import { layer as hubServer } from "../hub/SyncServer.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
+import { trustedServer } from "./trustedServer.js"
 import { TestAuth, TestAuthClient } from "./testAuthentication.js"
 
 
@@ -38,9 +39,9 @@ const NoHeaderClient = RpcMiddleware.layerClient(SyncProtocolMiddleware, ({ requ
 /** A hub on a fresh memory store, called by a device whose header layer is `client`; `server` is its sync server. */
 const hub = (
 	client: Layer.Layer<RpcMiddleware.ForClient<SyncProtocolMiddleware>>,
-	server: Layer.Layer<Layer.Success<typeof SyncServerLive>, never, Layer.Services<typeof SyncServerLive>> = SyncServerLive
+	server: Layer.Layer<Layer.Success<typeof trustedServer>, never, Layer.Services<typeof trustedServer>> = trustedServer
 ) =>
-	Layer.fresh(EventSyncHandlers).pipe(
+	Layer.fresh(rpcHandlers).pipe(
 		Layer.provideMerge(Layer.fresh(server).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 		Layer.provideMerge(TestAuth),
 		Layer.provideMerge(TestAuthClient),
@@ -89,19 +90,19 @@ describe("Handshake", () => {
 			})
 			expect(response.serverTime).toBeDefined()
 			expect(response.backupSafe).toBeDefined()
-		}).pipe(Effect.provide(hub(syncProtocolClient())))
+		}).pipe(Effect.provide(hub(layerProtocolClient())))
 	)
 
 	it.effect("#350: the handshake answer carries the hub's admission budgets", () =>
 		Effect.gen(function* () {
 			const configured = yield* handshakeAt(10).pipe(
-				Effect.provide(hub(syncProtocolClient(), admitting({ chainEvents: 50, chainDepth: 8 })))
+				Effect.provide(hub(layerProtocolClient(), admitting({ chainEvents: 50, chainDepth: 8 })))
 			)
 			expect(configured).toMatchObject({ protocolVersion: 10, budgets: { chainEvents: 50, chainDepth: 8 } })
 
 			// A hub given no budgets announces DR-22's defaults, with admission and without it.
-			for (const server of [admitting(), SyncServerLive]) {
-				const defaults = yield* handshakeAt(10).pipe(Effect.provide(hub(syncProtocolClient(), server)))
+			for (const server of [admitting(), trustedServer]) {
+				const defaults = yield* handshakeAt(10).pipe(Effect.provide(hub(layerProtocolClient(), server)))
 				expect(defaults).toMatchObject({ protocolVersion: 10, budgets: { chainEvents: 2_000, chainDepth: 64 } })
 			}
 		})
@@ -127,7 +128,7 @@ describe("The version header on every other RPC", () => {
 
 	it.effect("answers SubmitBatch at version 10, with the hub instance and its watermark", () =>
 		Effect.gen(function* () {
-			const answer = yield* submit.pipe(Effect.provide(hub(syncProtocolClient(10))))
+			const answer = yield* submit.pipe(Effect.provide(hub(layerProtocolClient(10))))
 			expect(answer.results).toEqual([])
 			expect(answer.hubInstance).toBe("hub-test")
 			expect(answer.backupSafe).toBeDefined()
@@ -144,11 +145,11 @@ describe("The version header on every other RPC", () => {
 
 	it.effect("refuses SubmitBatch at version 9 with ProtocolTooOld, and at version 11 with ProtocolTooNew", () =>
 		Effect.gen(function* () {
-			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(syncProtocolClient(9))))).toMatchObject({
+			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(layerProtocolClient(9))))).toMatchObject({
 				_tag: "ProtocolTooOld",
 				minimum: 10,
 			})
-			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(syncProtocolClient(11))))).toMatchObject({
+			expect(yield* submit.pipe(Effect.flip, Effect.provide(hub(layerProtocolClient(11))))).toMatchObject({
 				_tag: "ProtocolTooNew",
 				maximum: 10,
 			})
@@ -161,7 +162,7 @@ describe("The protocol window (#366)", () => {
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(EventSyncRpcs)
 			return yield* client.SubmitBatch({ chains: [], origin: "phone-1" })
-		}).pipe(Effect.scoped, Effect.provide(hub(syncProtocolClient(version))))
+		}).pipe(Effect.scoped, Effect.provide(hub(layerProtocolClient(version))))
 
 	it.effect("#366: the window is version 10 alone", () =>
 		Effect.gen(function* () {
@@ -179,6 +180,6 @@ describe("The protocol window (#366)", () => {
 			expect(tooNew).toMatchObject({ _tag: "ProtocolTooNew", maximum: 10 })
 
 			expect(yield* submitAt(9).pipe(Effect.flip)).toMatchObject({ _tag: "ProtocolTooOld", minimum: 10 })
-		}).pipe(Effect.provide(hub(syncProtocolClient())))
+		}).pipe(Effect.provide(hub(layerProtocolClient())))
 	)
 })

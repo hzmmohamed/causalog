@@ -19,11 +19,12 @@ import { Postgres } from "../index.js"
 import { Sqlite } from "@causalog/sqlite"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { decodeStoredPayload } from "../../../causalog/src/Event.js"
-import { SyncServer, SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
+import { SyncServer } from "../../../sync/src/hub/SyncServer.js"
 import { pgEnabled, pgSkipReason, TestSqlLayer } from "./postgresFixtures.js"
 import { DeviceLedger, QuarantineStore, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import { trustedServer } from "../../../sync/src/test/trustedServer.js"
 
 const registry = Registry.define({
 	Things: {
@@ -176,7 +177,7 @@ for (const subject of stores) {
 				const served = yield* (yield* SyncServer).fetchEvent({ eventId: oldId })
 				expect(served.payload).toEqual(old.payload)
 				expect(hashEvent(served)).toBe(oldId)
-			}).pipe(Effect.provide(SyncServerLive.pipe(Layer.provideMerge(subject.layer(registry)))))
+			}).pipe(Effect.provide(trustedServer.pipe(Layer.provideMerge(subject.layer(registry)))))
 		)
 	})
 }

@@ -12,8 +12,8 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { SyncStatus } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
-import { pushOnce } from "../device/SyncClient.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
+import { pushOnce } from "../device/PushWorker.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
@@ -52,7 +52,7 @@ const quarantiningHub: Layer.Layer<Hub> = inProcess("phone-d", {
 	Layer.provide(Layer.fresh(Memory.layer(quarantineRegistry)))
 )
 
-const device = Layer.mergeAll(PushSchedulerLive("phone-d"), quarantiningHub).pipe(
+const device = Layer.mergeAll(schedulerLayer("phone-d"), quarantiningHub).pipe(
 	Layer.provideMerge(Layer.fresh(Memory.layer(quarantineRegistry)))
 )
 

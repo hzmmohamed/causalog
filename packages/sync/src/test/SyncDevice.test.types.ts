@@ -1,5 +1,5 @@
 /** @effect-diagnostics floatingEffect:skip-file */
-// Type tests for `Sync.device` (#432, SY-4): the device is one layer, `Layer<Sync.Device, never, Store.Device>`,
+// Type tests for `Sync.layerDevice` (#432, SY-4): the device is one layer, `Layer<Sync.Device, never, Store.Device>`,
 // over the device store; reaching its hub over HTTP adds the `HttpClient` it takes from context. `Sync.rpc` takes
 // the Effect that makes the client and provides the device's middlewares itself, so they are no requirement.
 // Checked by `pnpm typecheck`.
@@ -31,21 +31,21 @@ const inProcess = RpcTest.makeClient(EventSyncRpcs).pipe(Effect.provide(hubSide)
 declare const kv: StreamStateKV
 
 // In process: the device's layer requires the device store, and nothing else.
-export const phone: Layer.Layer<Sync.Device, never, Store.Device> = Sync.device(libraryRegistry, {
+export const phone: Layer.Layer<Sync.Device, never, Store.Device> = Sync.layerDevice(libraryRegistry, {
 	origin: "phone-17",
 	hub: Sync.rpc(inProcess, { bearer: "phone-token" }),
 	push: { selectors: [], holdBack: "2 hours" },
 	pull: [],
-	state: Sync.stateInBacking(kv),
+	state: Sync.layerStateInBacking(kv),
 })
 
 // Over HTTP: the HttpClient it takes from context, too.
-const overHttp = Sync.device(libraryRegistry, {
+const overHttp = Sync.layerDevice(libraryRegistry, {
 	origin: "phone-17",
 	hub: Sync.http("https://hub.example/rpc", { bearer: "phone-token" }),
 	push: { selectors: [] },
 	pull: [],
-	state: Sync.stateInMemory,
+	state: Sync.layerStateInMemory,
 })
 holds<Equals<Layer.Success<typeof overHttp>, Sync.Device>>()
 holds<Equals<Layer.Error<typeof overHttp>, never>>()

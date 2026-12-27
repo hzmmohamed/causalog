@@ -19,7 +19,7 @@ import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter
 import * as Filter from "../../../causalog/src/Filter.js"
 import {
 	constant,
-	define,
+	make as makeStream,
 	deriveSeedKey,
 	deriveStreamKey,
 	isUnfiltered,
@@ -31,14 +31,13 @@ import {
 	isCold,
 	isFresh,
 	layerMemory,
-	makeMemoryStreamStateStore,
 	recordedCounts,
 	StreamStateStore,
 } from "../device/StreamState.js"
-import { makeReplicator, Replicator, ReplicatorLive } from "../device/Replicator.js"
+import { make as makeReplicator, Replicator, layer as replicatorLayer } from "../device/Replicator.js"
 import { Hub, HubUnreachable } from "../../../causalog/src/SyncPorts.js"
 import { inProcess } from "./hubInProcess.js"
-import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 
 import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 import type { StreamKey, StreamSeed } from "../device/ReplicationStream.js"
@@ -46,6 +45,7 @@ import { withAncestors } from "../../../causalog/src/Ancestors.js"
 import * as Model from "../../../causalog/src/Model.js"
 import { libraryRegistry, type LibraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 import type { FilterExpr } from "../../../causalog/src/LineageEventFilter.js"
+import { trustedServer } from "./trustedServer.js"
 import * as ReplicationStream from "../device/ReplicationStream.js"
 
 // ============================================================================
@@ -96,7 +96,7 @@ const registry = Registry.define({
 // ============================================================================
 
 /** The remote: a store plus the SyncServer that serves it. */
-const remoteLayer = SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))
+const remoteLayer = trustedServer.pipe(Layer.provideMerge(Memory.layer(registry)))
 
 /**
  * Build a `Hub` from an isolated remote store, seed it, and return
@@ -207,7 +207,7 @@ describe("stream key derivation", () => {
 	it("gives equal descriptors equal keys across distinct id arrays", () => {
 		// The Data.Class equality footgun this derivation exists to avoid: two
 		// structurally-equal-but-distinct arrays must not produce two keys.
-		const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+		const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 			makeLineageEventFilter(registry, "TerminalDocumented", {
 				lineage: { NetworkCreated: [p.network] },
 			})
@@ -316,7 +316,7 @@ describe("convergence", () => {
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
 
-			const assignmentScope = define(
+			const assignmentScope = makeStream(
 				"myWork",
 				(p: { user: EventIdBrand<"PersonHired"> }) =>
 					makeLineageEventFilter(registry, "SurveyAssigned", {
@@ -364,7 +364,7 @@ describe("convergence", () => {
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
 
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -442,7 +442,7 @@ describe("convergence", () => {
 					},
 				})
 
-			const descriptor = define(
+			const descriptor = makeStream(
 				"terminals",
 				(p: { network: EventIdBrand<"NetworkCreated"> }) =>
 					makeLineageEventFilter(registry, "TerminalDocumented", {
@@ -450,7 +450,7 @@ describe("convergence", () => {
 					})
 			)({ network: seeded.network })
 
-			const stateLayer = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
+			const stateLayer = Layer.fresh(layerMemory)
 			const localTerminals = Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* store.count(makeLineageEventFilter(registry, "TerminalDocumented"))
@@ -499,7 +499,7 @@ describe("convergence", () => {
 	it.effect("a completed run leaves a watermark and a run record; a probe that finds nothing confirms it", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const descriptor = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const descriptor = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -515,8 +515,8 @@ describe("convergence", () => {
 				return { stats, afterRun, changed, afterProbe }
 			}).pipe(
 				Effect.provide(
-					ReplicatorLive.pipe(
-						Layer.provideMerge(Layer.effect(StreamStateStore, makeMemoryStreamStateStore)),
+					replicatorLayer.pipe(
+						Layer.provideMerge(Layer.fresh(layerMemory)),
 						Layer.provideMerge(Layer.mergeAll(localLayer, sourceLayer))
 					)
 				)
@@ -580,7 +580,7 @@ describe("convergence", () => {
 				fetchAliases: () => Effect.die("unused"),
 			})
 
-			const scope = define("myWork", (p: { user: EventIdBrand<"PersonHired"> }) =>
+			const scope = makeStream("myWork", (p: { user: EventIdBrand<"PersonHired"> }) =>
 				makeLineageEventFilter(registry, "SurveyAssigned", {
 					lineage: { PersonHired: { ids: [p.user], anyRole: true } },
 				})
@@ -685,7 +685,7 @@ describe("stream state", () => {
 
 	it.effect("treats a confirmed no-op as convergence, so an unchanging scope stays fresh", () =>
 		Effect.gen(function* () {
-			const store = yield* makeMemoryStreamStateStore
+			const store = yield* Effect.provide(StreamStateStore, Layer.fresh(layerMemory))
 			const t1 = DateTime.makeUnsafe(10_000)
 			const t2 = DateTime.makeUnsafe(70_000)
 
@@ -702,7 +702,7 @@ describe("stream state", () => {
 
 	it.effect("confirming a seed that never converged invents nothing", () =>
 		Effect.gen(function* () {
-			const store = yield* makeMemoryStreamStateStore
+			const store = yield* Effect.provide(StreamStateStore, Layer.fresh(layerMemory))
 			yield* store.recordConfirmed(scope, DateTime.makeUnsafe(0))
 
 			// There is no count to confirm against. Writing one would have the
@@ -713,7 +713,7 @@ describe("stream state", () => {
 
 	it.effect("a bare probe does not claim convergence", () =>
 		Effect.gen(function* () {
-			const store = yield* makeMemoryStreamStateStore
+			const store = yield* Effect.provide(StreamStateStore, Layer.fresh(layerMemory))
 			yield* store.recordProbe(scope.key, DateTime.makeUnsafe(0))
 
 			// "We looked" is not "we agree" — an unreachable remote records a
@@ -727,7 +727,7 @@ describe("stream state", () => {
 
 	it.effect("keeps only transferring runs, newest first, capped", () =>
 		Effect.gen(function* () {
-			const store = yield* makeMemoryStreamStateStore
+			const store = yield* Effect.provide(StreamStateStore, Layer.fresh(layerMemory))
 
 			yield* store.recordRun(stats(0, 1)) // no-op: not worth a row
 			yield* store.recordRun(stats(3, 2))
@@ -740,7 +740,7 @@ describe("stream state", () => {
 
 	it.effect("clear drops everything — the purge / account-switch path", () =>
 		Effect.gen(function* () {
-			const store = yield* makeMemoryStreamStateStore
+			const store = yield* Effect.provide(StreamStateStore, Layer.fresh(layerMemory))
 			yield* store.recordRun(stats(1, 0))
 			yield* store.clear
 			expect(isCold(yield* store.get(scope))).toBe(true)
@@ -758,7 +758,7 @@ describe("probe", () => {
 	it.effect("reports stale with no watermark — the cold-start fallback", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -776,7 +776,7 @@ describe("probe", () => {
 	it.effect("reports fresh when the remote has not grown since last convergence", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -796,7 +796,7 @@ describe("probe", () => {
 	it.effect("stays fresh after a LOCAL append — local counts must not enter the test", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = define("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -842,7 +842,7 @@ type MemberId = typeof MemberId.Type
  * A's first loan and of B's. `query` is the hub's own read of a filter: the ids it matches.
  */
 const libraryHub = Effect.gen(function* () {
-	const ctx = yield* Layer.build(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+	const ctx = yield* Layer.build(trustedServer.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 	const ids = yield* Effect.flatMap(EventStore, (store) =>
 		store.append(
 			DraftEventChain.make(libraryRegistry)
@@ -882,7 +882,7 @@ const pulledBy = (hub: Layer.Layer<Hub>, descriptor: ReplicationStreamDescriptor
 		return yield* idsMatching(Library.Filter.tag(["BookLoaned", "BookReturned"]))
 	}).pipe(
 		Effect.provide(
-			Layer.mergeAll(Memory.layer(libraryRegistry), hub, Layer.effect(StreamStateStore, makeMemoryStreamStateStore))
+			Layer.mergeAll(Memory.layer(libraryRegistry), hub, Layer.fresh(layerMemory))
 		)
 	)
 
@@ -904,7 +904,7 @@ describe("#368: replication selections", () => {
 				const { ids, hub, query } = yield* libraryHub
 				const loansOf = (p: { member: MemberId }) =>
 					Library.Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
-				const loans = ReplicationStream.define("loans", loansOf)
+				const loans = ReplicationStream.make("loans", loansOf)
 
 				// Member A: exactly A's loans, as the hub's own query of the same filter answers them.
 				const hubA = yield* query(loansOf({ member: ids.memberA }))
@@ -922,7 +922,7 @@ describe("#368: replication selections", () => {
 						Library.Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" }),
 						Library.Filter.tag("BookReturned").tracesTo(p.member, { anyRole: "MemberRegistered" })
 					)
-				const loansAndReturns = ReplicationStream.define("loansAndReturns", loansAndReturnsOf)
+				const loansAndReturns = ReplicationStream.make("loansAndReturns", loansAndReturnsOf)
 				const hubOr = yield* query(loansAndReturnsOf({ member: ids.memberA }))
 				expect(hubOr).toEqual([String(ids.loanA1), String(ids.loanA2), String(ids.returnA1)].sort())
 				expect(yield* pulledBy(hub, loansAndReturns({ member: ids.memberA }))).toEqual(hubOr)
@@ -937,14 +937,14 @@ describe("#368: replication selections", () => {
 			// A leaf with a role path.
 			const returnsByPath = (p: { member: MemberId }) =>
 				Library.Filter.tag("BookReturned").tracesTo(p.member, { via: "loan.member" })
-			const byPath = ReplicationStream.define("returnsByPath", returnsByPath)
+			const byPath = ReplicationStream.make("returnsByPath", returnsByPath)
 			const pathRefused = thrownBy(() => byPath({ member: ids.memberA }))
 			expect(pathRefused).toMatchObject({ _tag: "SelectionNotCarried", part: "role path" })
 			expect((pathRefused as { readonly message?: unknown }).message).toContain("BookReturned")
 
 			// A filter by ids.
 			const loansById = (p: { loan: typeof ids.loanA1 }) => Library.Filter.tag("BookLoaned").only(p.loan)
-			const byIds = ReplicationStream.define("loansById", loansById)
+			const byIds = ReplicationStream.make("loansById", loansById)
 			const idsRefused = thrownBy(() => byIds({ loan: ids.loanA1 }))
 			expect(idsRefused).toMatchObject({ _tag: "SelectionNotCarried", part: "ids" })
 			expect((idsRefused as { readonly message?: unknown }).message).toContain("BookLoaned")
@@ -952,7 +952,7 @@ describe("#368: replication selections", () => {
 			// The control: a path-free leaf on the same tag is accepted.
 			const returnsOf = (p: { member: MemberId }) =>
 				Library.Filter.tag("BookReturned").tracesTo(p.member, { anyRole: "MemberRegistered" })
-			const pathFree = ReplicationStream.define("returns", returnsOf)
+			const pathFree = ReplicationStream.make("returns", returnsOf)
 			expect(thrownBy(() => pathFree({ member: ids.memberA }))).toBeUndefined()
 		}).pipe(Effect.scoped)
 	)

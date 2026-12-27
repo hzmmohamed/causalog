@@ -20,13 +20,14 @@ import { Hub, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { aliasRegistry, dropAuthor, seedNotes } from "../../../causalog/src/test/aliasTableContract.js"
 import * as Rewrites from "../device/Rewrites.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
-import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import { Actor } from "causalog"
 import { inProcess } from "./hubInProcess.js"
 
 import type { RegisteredTransform } from "../device/Rewrites.js"
+import { trustedServer } from "./trustedServer.js"
 
 const ORIGIN = "phone"
 
@@ -53,7 +54,7 @@ const heldIds = Effect.gen(function* () {
 
 /** The hub (a store with its server) and a device (a store, and the hub through the in-process port). */
 const setup = Effect.gen(function* () {
-	const hub = yield* Layer.build(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(aliasRegistry))))
+	const hub = yield* Layer.build(Layer.fresh(trustedServer).pipe(Layer.provideMerge(Memory.layer(aliasRegistry))))
 	const device = yield* Layer.build(Memory.layer(aliasRegistry))
 	const port = yield* Layer.build(inProcess(ORIGIN).pipe(Layer.provide(Layer.succeedContext(hub))))
 	const onDevice = Context.merge(device, port)

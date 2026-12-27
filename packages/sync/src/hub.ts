@@ -1,5 +1,5 @@
 /**
- * `@causalog/sync/hub`: the hub side of sync. `Sync.hub({ admit, receive, backupSafe })`
+ * `@causalog/sync/hub`: the hub side of sync. `Sync.layerHub({ admit, receive, backupSafe })`
  * builds a hub judging its devices by the application's functions
  * (`Admission`), serving what `Receive` lets each device see, with the
  * backup-safe watermark `BackupSafe` declares; `Quarantine` lists the events admission held back and

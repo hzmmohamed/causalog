@@ -12,11 +12,11 @@ import { Memory } from "../../../causalog/src/memory.js"
 import { ContentAddressMismatched, StorageBusy } from "../../../causalog/src/StoreErrors.js"
 import { Hub, HubUnreachable, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
-import { makeReplicator } from "../device/Replicator.js"
+import { make as makeReplicator } from "../device/Replicator.js"
 import { constant } from "../device/ReplicationStream.js"
 import { layerMemory } from "../device/StreamState.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
 import { inProcess, stubHub } from "./hubInProcess.js"
+import { trustedServer } from "./trustedServer.js"
 
 import type { FetchEventResponse, HubService } from "../../../causalog/src/SyncPorts.js"
 
@@ -39,7 +39,7 @@ const served = (name: string): FetchEventResponse => {
 const deviceStore = Layer.fresh(Memory.layer(libraryRegistry))
 
 /** A hub in process on its own memory store, which holds nothing. */
-const emptyHub = inProcess().pipe(Layer.provide(Layer.fresh(SyncServerLive).pipe(Layer.provide(deviceStore))))
+const emptyHub = inProcess().pipe(Layer.provide(Layer.fresh(trustedServer).pipe(Layer.provide(deviceStore))))
 
 /** The device's `replicateFromRemote` of `eventId`, over `hub`: its failure. */
 const replicateOver = (hub: Layer.Layer<Hub>, eventId: string) =>

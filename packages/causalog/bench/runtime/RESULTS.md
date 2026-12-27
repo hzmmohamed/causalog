@@ -50,10 +50,10 @@ Numbers are medians of 3 runs unless marked ¹ (one run). Each cell shows the bu
   the store's way of taking in existing events, then reads.
 - **Sync throughput** (PF02, `sync.ts`): a device on the key-value store (`@causalog/kv`, its memory backing)
   holding N pending events (the fixture above, in chains of 100) drains them to a local hub: a handshake, then
-  push cycles (`SyncClient.drainPending` with the worker's default budget: 100 chains, 500 events per submit)
-  until nothing is pending; every event must be acknowledged. The hub is the trusted hub (`SyncServerLive`)
+  push cycles (`PushWorker.drainPending` with the worker's default budget: 100 chains, 500 events per submit)
+  until nothing is pending; every event must be acknowledged. The hub is the trusted hub (`Sync.layerHubTrusted`)
   behind the sync RPC handlers, on the memory or the Postgres store (one new hub per run); the device reaches it
-  through `SyncHub.rpc` over an in-process RPC client (`RpcTest`: no sockets, no serialisation), with the
+  through `HubClient.rpc` over an in-process RPC client (`RpcTest`: no sockets, no serialisation), with the
   bearer middleware on both sides. Events/s = N ÷ the drain's time; seeding the device is not timed.
 - **Device start-up** (PF02): a key-value store over a backing (memory) already holding N events, from building
   the layer to the end of the first read (as the stores' start-up above).

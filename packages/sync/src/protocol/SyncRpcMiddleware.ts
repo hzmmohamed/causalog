@@ -1,9 +1,9 @@
 /**
  * The sync RPCs' middlewares: the protocol version check (both halves) and
  * the authentication middleware: the hub half drives it from the
- * library's `Authentication` port ({@link syncAuthentication}), providing the
+ * library's `Authentication` port ({@link layerAuthentication}), providing the
  * caller as `Authenticated` ({@link SyncCaller}) and as the library's `Actor`;
- * the device half sends the credentials ({@link syncCredentialsClient}).
+ * the device half sends the credentials ({@link layerCredentialsClient}).
  *
  * @module
  */
@@ -47,7 +47,7 @@ export const SyncAuthErrorSchema: S.Union<
 /**
  * The authentication middleware of every sync RPC. It provides the caller
  * twice: as `Authenticated` ({@link SyncCaller}) and as the library's `Actor`,
- * which the hub hands to the host's functions (`Sync.hub`'s `admit` and
+ * which the hub hands to the host's functions (`Sync.layerHub`'s `admit` and
  * `receive`).
  */
 export class SyncAuthMiddleware extends RpcMiddleware.Service<
@@ -58,7 +58,7 @@ export class SyncAuthMiddleware extends RpcMiddleware.Service<
 	requiredForClient: true,
 }) {}
 
-/** What {@link syncAuthentication} takes. */
+/** What {@link layerAuthentication} takes. */
 export interface SyncAuthenticationOptions {
 	/** Where the credential is read from the request's headers (a bearer token unless told otherwise). */
 	readonly credential?: Authentication.CredentialOptions
@@ -77,7 +77,7 @@ export interface SyncAuthenticationOptions {
  * is `SyncAuthDenied`; a provider that could not be reached is
  * `AuthenticationUnavailable`.
  */
-export const syncAuthentication = (
+export const layerAuthentication = (
 	options: SyncAuthenticationOptions = {}
 ): Layer.Layer<SyncAuthMiddleware, never, Authentication.Service> =>
 	Layer.effect(
@@ -105,14 +105,14 @@ export const syncAuthentication = (
  * The device half of {@link SyncAuthMiddleware}: sends `headers` (the host's
  * credentials) with every RPC.
  */
-export const syncCredentialsClient = (headers: Readonly<Record<string, string>>) =>
+export const layerCredentialsClient = (headers: Readonly<Record<string, string>>) =>
 	RpcMiddleware.layerClient(SyncAuthMiddleware, ({ request, next }) =>
 		next({ ...request, headers: Headers.setAll(request.headers, headers) })
 	)
 
-/** {@link syncCredentialsClient} sending `token` as `authorization: Bearer <token>`. */
-export const syncBearerClient = (token: string | Redacted.Redacted<string>) =>
-	syncCredentialsClient({ authorization: `Bearer ${Redacted.isRedacted(token) ? Redacted.value(token) : token}` })
+/** {@link layerCredentialsClient} sending `token` as `authorization: Bearer <token>`. */
+export const layerBearerClient = (token: string | Redacted.Redacted<string>) =>
+	layerCredentialsClient({ authorization: `Bearer ${Redacted.isRedacted(token) ? Redacted.value(token) : token}` })
 
 // ─── Protocol version middleware ────────────────────────────────────────────
 
@@ -127,8 +127,8 @@ export class SyncProtocolMiddleware extends RpcMiddleware.Service<SyncProtocolMi
 	{ error: ProtocolVersionErrorSchema, requiredForClient: true }
 ) {}
 
-/** The hub half of {@link SyncProtocolMiddleware}; `EventSyncHandlers` provides it. */
-export const SyncProtocolCheck = Layer.succeed(SyncProtocolMiddleware, (effect, { headers }) => {
+/** The hub half of {@link SyncProtocolMiddleware}; `SyncRpcServer.layer` provides it. */
+export const layerProtocol = Layer.succeed(SyncProtocolMiddleware, (effect, { headers }) => {
 	const refused = checkProtocolVersion(parseProtocolHeader(headers[SYNC_PROTOCOL_HEADER]))
 	return refused === undefined ? effect : Effect.fail(refused)
 })
@@ -137,10 +137,8 @@ export const SyncProtocolCheck = Layer.succeed(SyncProtocolMiddleware, (effect, 
  * The device half of {@link SyncProtocolMiddleware}: sends `version` (this
  * code's `PROTOCOL_VERSION` by default) in the header of every RPC that needs it.
  */
-export const syncProtocolClient = (version: number = PROTOCOL_VERSION) =>
+export const layerProtocolClient = (version: number = PROTOCOL_VERSION) =>
 	RpcMiddleware.layerClient(SyncProtocolMiddleware, ({ request, next }) =>
 		next({ ...request, headers: Headers.set(request.headers, SYNC_PROTOCOL_HEADER, String(version)) })
 	)
 
-/** {@link syncProtocolClient} at this code's version. */
-export const SyncProtocolClient = syncProtocolClient()

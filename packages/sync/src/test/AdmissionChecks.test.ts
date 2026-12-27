@@ -31,16 +31,17 @@ import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { ChainResultSchema, ParentUnavailable, QuarantineStore } from "../../../causalog/src/SyncPorts.js"
 import { ADMISSION_BUDGETS, isRetryable } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncAuthentication, syncBearerClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerAuthentication, layerBearerClient, layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
-import { chainResult, EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { chainResult, layer as rpcHandlers } from "../hub/SyncRpcServer.js"
+import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
 import type { SubmitBatchRequest } from "../protocol/SyncProtocol.js"
+import { trustedServer } from "./trustedServer.js"
 
 // ============================================================================
 // A courier fleet: the hub assigns parcels; a courier's phone records shifts,
@@ -434,15 +435,15 @@ describe("admission's budgets (DR-22)", () => {
 // ============================================================================
 
 const rpcHub = (version?: number) =>
-	EventSyncHandlers.pipe(
-		Layer.provideMerge(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))),
+	rpcHandlers.pipe(
+		Layer.provideMerge(trustedServer.pipe(Layer.provideMerge(Memory.layer(registry)))),
 		Layer.provideMerge(
-			syncAuthentication({
+			layerAuthentication({
 				actor: (authenticated) => Authentication.toActor(authenticated, { principals: ({ subject }) => ({ account: subject.id }) }),
 			}).pipe(Layer.provide(Authentication.layer(Authentication.test({ "token-ana": { subject: "ana" } }))))
 		),
-		Layer.provideMerge(syncBearerClient("token-ana")),
-		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
+		Layer.provideMerge(layerBearerClient("token-ana")),
+		Layer.provideMerge(version === undefined ? layerProtocolClient() : layerProtocolClient(version))
 	)
 
 describe("budget refusals and admission errors on the wire", () => {

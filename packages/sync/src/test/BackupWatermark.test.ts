@@ -24,10 +24,11 @@ import * as Queries from "../../../causalog/src/Queries.js"
 import { sequencePosition } from "../../../causalog/src/Position.js"
 import { Prunable, Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { Hub, SyncInbox, SyncStatus, SyncWatermark } from "../../../causalog/src/SyncPorts.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
-import { handshake, pushOnce } from "../device/SyncClient.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
+import { handshake, pushOnce } from "../device/PushWorker.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
-import { layerTrusted, SyncServer } from "../hub/SyncServer.js"
+import { layerHubTrusted } from "../hub/Hub.js"
+import { SyncServer } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 
 import type { Scope } from "effect"
@@ -91,7 +92,7 @@ describe("the backup-safe watermark (T51)", () => {
 				const buildHub = (events: ReadonlyArray<FetchEventResponse>) =>
 					Effect.gen(function* () {
 						const context: HubContext = yield* Layer.build(
-							Layer.fresh(layerTrusted({ backupSafe })).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+							Layer.fresh(layerHubTrusted({ backupSafe })).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 						)
 						if (events.length > 0) {
 							yield* Effect.flatMap(SyncInbox, (inbox) => inbox.insertReplicatedEvents(events)).pipe(
@@ -135,7 +136,7 @@ describe("the backup-safe watermark (T51)", () => {
 
 				const deviceContext = (origin: string) =>
 					Layer.build(
-						Layer.mergeAll(PushSchedulerLive(origin), hubFor(origin)).pipe(
+						Layer.mergeAll(schedulerLayer(origin), hubFor(origin)).pipe(
 							Layer.provideMerge(Layer.fresh(Memory.layer(registry)))
 						)
 					)
@@ -235,7 +236,7 @@ const drillWorld = (backedUpTo: Ref.Ref<number>) =>
 		const backupSafe = () => Effect.map(Ref.get(backedUpTo), sequencePosition)
 		/** An empty hub on a fresh memory store: a new instance id. */
 		const emptyHub: Effect.Effect<HubContext, never, Scope.Scope> = Layer.build(
-			Layer.fresh(layerTrusted({ backupSafe })).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+			Layer.fresh(layerHubTrusted({ backupSafe })).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 		)
 		const hubs = yield* Ref.make(yield* emptyHub)
 		const onHub = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -259,7 +260,7 @@ const drillWorld = (backedUpTo: Ref.Ref<number>) =>
 		const device = (origin: string) =>
 			Effect.map(
 				Layer.build(
-					Layer.mergeAll(PushSchedulerLive(origin), hubFor(origin)).pipe(
+					Layer.mergeAll(schedulerLayer(origin), hubFor(origin)).pipe(
 						Layer.provideMerge(Layer.fresh(Memory.layer(registry)))
 					)
 				),

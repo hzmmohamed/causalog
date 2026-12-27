@@ -4,7 +4,7 @@
  * every backup of the store holds. Devices delete synced events only below it.
  *
  * ```ts
- * const hub = Sync.hub({ admit, receive, backupSafe: BackupSafe.behind({ events: 10_000 }) })
+ * const hub = Sync.layerHub({ admit, receive, backupSafe: BackupSafe.behind({ events: 10_000 }) })
  * ```
  *
  * @module

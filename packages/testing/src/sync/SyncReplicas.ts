@@ -2,7 +2,7 @@
  * Replicas over the real sync path: the `"sync"` {@link Transport} of
  * `Replicas` (`@causalog/testing/internal`), each replica a device of one hub.
  *
- * - **The hub.** One memory store served by `Sync.hub`, admission on
+ * - **The hub.** One memory store served by `Sync.layerHub`, admission on
  *   (`Admission.make`: authentication by the in-process port, budgets, write
  *   authority, standing, path agreements, canonical form). By default
  *   (`devicesMayWrite: "everything"`) the hub's registry is the model's with
@@ -11,7 +11,7 @@
  *   `"as declared"` it is the model's own, and a `"hub"` tag a replica writes
  *   is refused (`AuthoringClassRefused`).
  * - **The devices.** Replica `r` is a memory store with the device's push
- *   worker (`PushScheduler`, `SyncClient`) and its own port to the hub
+ *   worker (`PushScheduler`, `PushWorker`) and its own port to the hub
  *   (origin `replica-r`, a test actor whose account is the origin). It shakes
  *   hands once, when the cluster is made.
  * - **Time.** The cluster's commands run at logical times (`Explore.EPOCH`
@@ -20,7 +20,7 @@
  *   clock (`ClockAhead`) and the run is the same under a test clock and
  *   the wall clock. Clock skew is not what this transport explores.
  * - **A sync step** from `from` to `to` pushes everything `from` has pending
- *   (`SyncClient.drainPending`: the device cuts its history into chains within
+ *   (`PushWorker.drainPending`: the device cuts its history into chains within
  *   the hub's budgets, the hub admits, refuses or quarantines each event and
  *   the device records the verdicts), then `to` fetches the chosen events from
  *   the hub (`FetchEvent`, as `to`'s caller) in the step's delivery order. The
@@ -44,7 +44,7 @@ import { Memory } from "causalog/memory"
 import { writeRelationOf } from "causalog/internal"
 import { SyncProtocol } from "@causalog/sync"
 import { Admission, BackupSafe, Receive, Sync, SyncServer } from "@causalog/sync/hub"
-import { PushScheduler, SyncClient } from "@causalog/sync/device"
+import { PushScheduler, PushWorker } from "@causalog/sync/device"
 import { Clock, Context, Effect, Layer } from "effect"
 
 import { Hub } from "../internal/coreSource.js"
@@ -126,7 +126,7 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 			)
 			const hubContext = yield* Layer.build(
 				Layer.fresh(
-					Sync.hub({
+					Sync.layerHub({
 						admit: Admission.make(hubRegistry, {
 							relations,
 							standing: () => Effect.succeed(Admission.everything),
@@ -165,10 +165,10 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 					const context = yield* Layer.build(
 						Layer.mergeAll(
 							Layer.succeed(Hub, Hub.of(port)),
-							PushScheduler.PushSchedulerLive(origin).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(Memory.layer(registry)))))
+							PushScheduler.layer(origin).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(Memory.layer(registry)))))
 						)
 					)
-					yield* SyncClient.handshake(SyncProtocol.handshakeRequest(registry, origin)).pipe(
+					yield* PushWorker.handshake(SyncProtocol.handshakeRequest(registry, origin)).pipe(
 						Effect.provide(context),
 						Effect.orDie,
 						onHubTime
@@ -179,7 +179,7 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 
 			const push = (replica: number) =>
 				Effect.gen(function* () {
-					const drained = yield* SyncClient.drainPending({
+					const drained = yield* PushWorker.drainPending({
 						batchSize: 16,
 						maxEventsPerBatch: options.maxEventsPerBatch ?? 256,
 						deadline: Number.POSITIVE_INFINITY,

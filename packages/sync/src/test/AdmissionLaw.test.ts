@@ -11,7 +11,7 @@
  * > revoked-after-recording and a modified device; in 0.2 against the
  * > application-supplied functions of SEC04.
  *
- * Here, against the application's `standing` given to `Sync.hub`'s `admit`,
+ * Here, against the application's `standing` given to `Sync.layerHub`'s `admit`,
  * judged as of the position the hub last acknowledged to each device (its
  * `DeviceLedger` record, by origin). An event outside the standing is
  * quarantined (PR140): held in the hub's quarantine, in no fold, and the

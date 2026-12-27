@@ -8,7 +8,7 @@ import { hashCanonical, hashEvent, toWireEventId } from "../../../causalog/src/E
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
@@ -16,6 +16,7 @@ import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 import { ContentAddressMismatched } from "../../../causalog/src/StoreErrors.js"
 
 import type { FetchEventResponse } from "../../../causalog/src/SyncPorts.js"
+import { trustedServer } from "./trustedServer.js"
 
 // ============================================================================
 // Layer Factories — each call creates a fresh in-memory SQLite store
@@ -27,15 +28,15 @@ import type { FetchEventResponse } from "../../../causalog/src/SyncPorts.js"
  * this once per node to get independent "devices". The tableName argument is
  * retained only to label a node; the memory store needs no table.
  *
- * SyncServerLive is provided the same eventStoreLayer instance so the test and
+ * trustedServer is provided the same eventStoreLayer instance so the test and
  * the SyncServer share the exact same store.
  */
 const makeNodeLayer = (_node: string = "events") => {
 	const eventStoreLayer = Memory.layer(libraryRegistry)
 	// `fresh`: v4 memoizes a layer already built by an enclosing provide, and
-	// `SyncServerLive` is one module-level value; each node must get its own
+	// `trustedServer` is one module-level value; each node must get its own
 	// server over its own store.
-	return Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(eventStoreLayer))
+	return Layer.fresh(trustedServer).pipe(Layer.provideMerge(eventStoreLayer))
 }
 
 /**

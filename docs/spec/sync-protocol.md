@@ -52,7 +52,7 @@ The key words **must**, **must not** and **may** are used as in RFC 2119.
   |---|---|---|---|
   | `x-causalog-protocol` | the protocol version, decimal (`"9"`) | every RPC but `Handshake` | the version the device speaks; refused outside the window (section 3) |
   | `x-causalog-rpc` | `"effect4"` | every RPC (application clients) | asks a hub that also serves Effect 3 clients for the Effect 4 failure envelope; this library's hub does not read it. The default name (`RPC_PROTOCOL_HEADER`, DR-25); a host whose server reads another name sends that one. Not part of the version: renaming it changed no shape |
-  | the host's credentials | the host's (`authorization: Bearer <token>` with `syncAuthentication()`) | every RPC | read by the hub's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied`, and one whose credentials could not be checked (the identity provider out of reach) with `AuthenticationUnavailable` |
+  | the host's credentials | the host's (`authorization: Bearer <token>` with `layerAuthentication()`) | every RPC | read by the hub's authentication middleware; a caller without valid credentials is refused with `SyncAuthDenied`, and one whose credentials could not be checked (the identity provider out of reach) with `AuthenticationUnavailable` |
 
 - Every RPC is behind the authentication middleware. Which refusal a request gets when both authentication and
   the version would refuse it is not specified (versions 1 to 3).
@@ -321,7 +321,7 @@ them, and only the devices that wrote them still hold them (`architecture/operat
 
 - **The hub** declares, in every version 5 `Handshake` and `SubmitBatch` answer, its instance (`hubInstance`) and
   its watermark (`backupSafe`): a position at or below the hub store's head that every backup holds (at least the
-  point-in-time-recovery window behind the head). It is the host's to say (`Sync.hub`'s required `backupSafe`
+  point-in-time-recovery window behind the head). It is the host's to say (`Sync.layerHub`'s required `backupSafe`
   option; `BackupSafe.behind({ events })` is the head minus that many sequence numbers). A restore gives the hub a
   new `hubInstance` (the store's instance id changes).
 - **A device** records, per synced event, the hub commit token's position it was acknowledged with, and the
@@ -375,7 +375,7 @@ An event's `occurredAt` is its **claimed time** (the writer's clock, hashed); th
 clock when it stored the event (`persistedAt`), never hashed (`architecture/threat-model.md` §5).
 
 - **`ClockAhead`.** An event the admission checks admitted whose claimed time is more than the hub's window
-  (default 5 minutes; `Sync.hub`'s `clockAhead` option, `false` for none) ahead of the hub's clock is
+  (default 5 minutes; `Sync.layerHub`'s `clockAhead` option, `false` for none) ahead of the hub's clock is
   **quarantined**, `reason` `"ClockAhead"`, never refused: `occurredAt` is in the id, so a refused event could
   never be sent again with a corrected time. An event backlinking one held for `ClockAhead` is not a follower: its
   own checks run, and if they admit it, it is held for `ClockAhead` too. The hub **releases** them, parents first,
@@ -568,9 +568,9 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   verdicts and a retryable `error`** is reported as failed, so that the queue redelivers it. An error of the whole
   call (`BatchTooLarge`, the middlewares' errors) fails every message of the batch: `BatchTooLarge` and
   a store failure are retried (a batch too large split first), the version and authentication refusals are not.
-- **The caller and telemetry.** The hub's authentication middleware (`syncAuthentication()`, over the core's
+- **The caller and telemetry.** The hub's authentication middleware (`layerAuthentication()`, over the core's
   `Authentication` port; I03) provides the caller as `Authenticated` (`SyncCaller`) and as the library's `Actor`;
-  the hub hands the actor only to the host's own functions (`Sync.hub`'s `admit` and `receive`, SEC04). After each
+  the hub hands the actor only to the host's own functions (`Sync.layerHub`'s `admit` and `receive`, SEC04). After each
   `SubmitBatch` the hub records, per `origin`, the highest position it acknowledged; admission judges the device's
   next batch as of it. A `SubmitBatch` span
   carries the batch's attributes under a prefix, `causalog.sync` by default (`SyncSpanPrefix`; DR-25), and
@@ -593,12 +593,12 @@ What a host that serves or calls the sync RPCs must know beyond the shapes above
   append lock serialises their commits whatever the pool's size.
 - **Devices.** This library's device side calls the hub through one port, `Hub` (`handshake`, `submit`,
   `fetchEvent`, `fetchByFilter`, `fetchAliases`); `Rewrites.follow` (`@causalog/sync/device`) is the session
-  opening of section 4 (the handshake, then the alias map); `SyncHub.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
+  opening of section 4 (the handshake, then the alias map); `HubClient.rpc(client, { origin })` (`@causalog/sync`) implements it over an RPC client of
   `EventSyncRpcs` whose middlewares send the version header and the host's credentials. `submit` splits chains
   into batches under the byte limit (section 5) and treats an answer that does not decode as no answer; it
   returns the last answered batch's watermark with the results. `handshake(request)` (`@causalog/sync/device`)
   sends `Handshake` and records the watermark on the device's store (`SyncWatermark`: memory, key-value and
-  SQLite stores); `SyncWorker` sends it before its first push and after each outage when its config names a
+  SQLite stores); `PushWorker` sends it before its first push and after each outage when its config names a
   handshake. A Postgres store keeps no watermark: it is a hub's store, and deletes synced events as before.
 
 ## 15. `FetchAliases` (version 4)
@@ -632,7 +632,7 @@ Response:
 | `rewrites[].appliedAt` | when the hub applied it, in epoch milliseconds |
 | `rewrites[].aliases` | `[old id, new id]` for every id the rewrite changed. A rewrite's aliases name ids of the history it rewrote: an id two rewrites changed appears in both, and resolves through both |
 
-A hub that judges its callers (`Sync.hub`'s `receive`) leaves out an alias whose event (the event its new id
+A hub that judges its callers (`Sync.layerHub`'s `receive`) leaves out an alias whose event (the event its new id
 stands for now) the caller may not receive, as `FetchEvent` answers such an event as absent.
 
 Errors: `StorageUnreachable`, `StorageBusy`, `ProtocolTooOld`, `ProtocolTooNew`, `SyncAuthDenied`.

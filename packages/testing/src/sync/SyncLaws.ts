@@ -26,7 +26,7 @@ import { DeviceClock, DraftEventChain, makeLineageEventFilter } from "causalog/s
 import { EventIdSchema } from "causalog/store/authoring"
 import { SyncProtocol } from "@causalog/sync"
 import { Admission, BackupSafe, Quarantine, Receive, Sync, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
-import { PushScheduler, ReplicationStream, Replicator, StreamState, SyncClient } from "@causalog/sync/device"
+import { PushScheduler, ReplicationStream, Replicator, StreamState, PushWorker } from "@causalog/sync/device"
 import { Context, DateTime, Duration, Effect, Layer, Schema as S, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -165,14 +165,14 @@ const describeFailure = (error: unknown): string =>
  * superset: rule 1 of `evolution.md` §2) sync both ways through
  * `@causalog/sync`, every event kept on both.
  *
- * 1. The hub's store is built under `after`, served by `Sync.hub` with
+ * 1. The hub's store is built under `after`, served by `Sync.layerHub` with
  *    `before` among its published builds; the device's storage is opened
  *    under `before`, and it presents `before` in its handshake.
  * 2. The device appends `plans.device` (realised under `before`: its tags
  *    must be of authoring class `"device"`, or the hub refuses them); the hub
  *    appends `plans.hub` (realised under `after`: tags the device does not
  *    know, payload revisions newer than its own).
- * 3. The device pushes with `SyncClient.drainPending` and pulls every tag of
+ * 3. The device pushes with `PushWorker.drainPending` and pulls every tag of
  *    `after` with the `Replicator`.
  * 4. Both stores hold every event of both plans, as written (tag, encoded
  *    payload, backlinks); the device's read reports the events it cannot
@@ -263,7 +263,7 @@ export const evolutionAcrossReplicas = <R>(
 			yield* hub
 				.handshake(SyncProtocol.handshakeRequest(registry, ORIGIN))
 				.pipe(Effect.mapError((e) => violation(`${where}: the handshake failed: ${describeFailure(e)}`)))
-			const drained = yield* SyncClient.drainPending({
+			const drained = yield* PushWorker.drainPending({
 				batchSize: 16,
 				maxEventsPerBatch: 256,
 				deadline: Number.POSITIVE_INFINITY,
@@ -271,7 +271,7 @@ export const evolutionAcrossReplicas = <R>(
 			if (drained.stoppedBy !== "DONE") {
 				return yield* violation(`${where}: the push stopped by ${drained.stoppedBy}: ${drained.failure ?? ""}`)
 			}
-			const replicator = yield* Replicator.makeReplicator.pipe(Effect.provide(StreamState.layerMemory))
+			const replicator = yield* Replicator.make.pipe(Effect.provide(StreamState.layerMemory))
 			yield* replicator.run(pullAll).pipe(Effect.mapError((e) => violation(`${where}: the pull failed: ${describeFailure(e)}`)))
 		})
 
@@ -280,7 +280,7 @@ export const evolutionAcrossReplicas = <R>(
 			// The hub: built once, kept across the device's update.
 			const hubContext = yield* Layer.build(
 				Layer.fresh(
-					Sync.hub({
+					Sync.layerHub({
 						admit: Admission.make(after, {
 							standing: () => Effect.succeed(Admission.everything),
 							published: [Registry.describe(before)],
@@ -296,7 +296,7 @@ export const evolutionAcrossReplicas = <R>(
 			const onHub = <A, E>(effect: Effect.Effect<A, E, EventStore>) => Effect.provide(effect, hubContext)
 			const storage = sides.device()
 			const deviceLayer = (registry: SealedEventRegistry) =>
-				Layer.mergeAll(port, PushScheduler.PushSchedulerLive(ORIGIN).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(storage.open(registry))))))
+				Layer.mergeAll(port, PushScheduler.layer(ORIGIN).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(storage.open(registry))))))
 
 			// 2. Both sides write.
 			const hubAppended = yield* onHub(History.append(pulledChains)).pipe(
@@ -419,7 +419,7 @@ const START = DateTime.makeUnsafe("2026-06-01T00:00:00.000Z")
 /**
  * Three devices, one with a correct clock, one 10 minutes fast, one a day slow
  * (each a `DeviceClock` offset over the test clock), write `writes` in turn
- * against a hub on `Sync.hub` (its `ClockAhead` window the default, 5
+ * against a hub on `Sync.layerHub` (its `ClockAhead` window the default, 5
  * minutes), each pushing its write at once; the hub's clock moves on by a day
  * and an hour between writes.
  *
@@ -474,7 +474,7 @@ export const skewedClocks = <R>(
 			yield* TestClock.setTime(DateTime.toEpochMillis(START))
 			const hubContext = yield* Layer.build(
 				Layer.fresh(
-					Sync.hub({
+					Sync.layerHub({
 						admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
 						receive: Receive.everything,
 						backupSafe: BackupSafe.atHead,
@@ -497,7 +497,7 @@ export const skewedClocks = <R>(
 				devices.set(
 					name,
 					yield* Layer.build(
-						Layer.mergeAll(port, PushScheduler.PushSchedulerLive(origin)).pipe(
+						Layer.mergeAll(port, PushScheduler.layer(origin)).pipe(
 							Layer.provideMerge(Layer.orDie(Layer.fresh(sides.device().open(registry))))
 						)
 					)
@@ -532,7 +532,7 @@ export const skewedClocks = <R>(
 				written.push(id)
 
 				// It pushes at once: every event admitted or quarantined, none refused.
-				const cycle = yield* SyncClient.pushOnce({ batchSize: 16, maxEventsPerBatch: 256 }).pipe(Effect.provide(writer))
+				const cycle = yield* PushWorker.pushOnce({ batchSize: 16, maxEventsPerBatch: 256 }).pipe(Effect.provide(writer))
 				if (cycle._tag !== "Sent") return yield* violation(`write ${n} (${write.device}): the push ended ${JSON.stringify(cycle)}`)
 				if (cycle.refused > 0) return yield* violation(`write ${n} (${write.device}): the hub refused ${cycle.refused} event(s)`)
 				heldForClockAhead += cycle.quarantined

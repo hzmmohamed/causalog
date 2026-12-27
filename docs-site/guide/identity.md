@@ -210,7 +210,7 @@ the application's fields in a payload, but it cannot fail: its error type is `ne
 derived from relations the registry declares) is planned for milestone 0.4; today the library exports no policy,
 and nothing in the pipeline reads one. Until then, what a caller may reach is decided by what the `Api`
 exposes and by the provider, which refuses a credential it does not accept; on a hub, admission's write relations
-and standing are functions the application gives `Sync.hub`
+and standing are functions the application gives `Sync.layerHub`
 ([sync](./sync#admission)). The design is in
 [`authentication.md`](https://github.com/hzmmohamed/causalog/blob/main/docs/architecture/authentication.md) and
 [`authorization.md`](https://github.com/hzmmohamed/causalog/blob/main/docs/architecture/authorization.md).

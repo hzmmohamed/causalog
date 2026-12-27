@@ -4,9 +4,9 @@
  *
  * - **Sync throughput**: a device on the key-value store (its memory backing) holding N pending events
  *   (the library fixture, in chains of 100) drains them to a local hub: a handshake, then push cycles
- *   (`SyncClient.drainPending`, the worker's default budget) until nothing is pending. The hub is the
- *   trusted hub (`SyncServerLive`, admitting by structure) behind the sync RPC handlers, on the memory
- *   or the Postgres store; the device reaches it through `SyncHub.rpc` over an in-process RPC client
+ *   (`PushWorker.drainPending`, the worker's default budget) until nothing is pending. The hub is the
+ *   trusted hub (`Sync.layerHubTrusted`, admitting by structure, no clock check) with the sync RPC handlers, on the memory
+ *   or the Postgres store; the device reaches it through `HubClient.rpc` over an in-process RPC client
  *   (`RpcTest`: no sockets, no serialisation), with the bearer middleware on both sides. Events per
  *   second = N ÷ the drain's time; seeding the device and building the hub are not timed.
  * - **Device start-up**: a key-value store over a backing already holding N events, from building the
@@ -17,9 +17,9 @@ import { Effect, Layer } from "effect"
 
 import { Authentication } from "causalog"
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
-import { SyncHub, SyncProtocol, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
-import { PushScheduler, SyncClient } from "@causalog/sync/device"
-import { SyncRpcServer, SyncServer } from "@causalog/sync/hub"
+import { HubClient, SyncProtocol, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
+import { PushScheduler, PushWorker } from "@causalog/sync/device"
+import { BackupSafe, Sync, SyncServer } from "@causalog/sync/hub"
 
 import { registry, seed } from "./fixture.ts"
 import type { Place } from "./stores.ts"
@@ -33,17 +33,16 @@ export const kvLayer = (backing: ListenableKeyValueStore) => Kv.layer(registry, 
 
 /** The hub on the store at `place`, serving the sync RPCs to a device authenticated by `token`. */
 const hubLayer = (place: Place) =>
-	SyncRpcServer.EventSyncHandlers.pipe(
-		Layer.provideMerge(SyncServer.SyncServerLive),
+	Sync.layerHubTrusted({ backupSafe: BackupSafe.atHead, clockAhead: false }).pipe(
 		// `any`: the store layers differ in their error types; each provides the hub's store services
 		Layer.provideMerge(storeLayer(place) as Layer.Layer<SyncServer.HubStore, any, never>),
 		Layer.provideMerge(
-			SyncRpcMiddleware.syncAuthentication().pipe(
+			SyncRpcMiddleware.layerAuthentication().pipe(
 				Layer.provide(Authentication.layer(Authentication.test({ [token]: { subject: origin } })))
 			)
 		),
-		Layer.provideMerge(SyncRpcMiddleware.syncBearerClient(token)),
-		Layer.provideMerge(SyncRpcMiddleware.SyncProtocolClient)
+		Layer.provideMerge(SyncRpcMiddleware.layerBearerClient(token)),
+		Layer.provideMerge(SyncRpcMiddleware.layerProtocolClient())
 	)
 
 /** A key-value device holding `n` pending events; returns its backing (seeding is not timed). */
@@ -62,13 +61,13 @@ export const drainToHub = (backing: ListenableKeyValueStore, place: Place, n: nu
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(SyncRpc.EventSyncRpcs)
 			const device = Layer.mergeAll(
-				PushScheduler.PushSchedulerLive(origin),
-				SyncHub.layerRpc(client, { origin })
+				PushScheduler.layer(origin),
+				HubClient.layerRpc(client, { origin })
 			).pipe(Layer.provideMerge(kvLayer(backing)))
 			return yield* Effect.gen(function* () {
 				const t0 = performance.now()
-				const result = yield* SyncClient.drainPending({
-					...SyncClient.defaultWorkerConfig,
+				const result = yield* PushWorker.drainPending({
+					...PushWorker.defaultConfig,
 					deadline: Number.POSITIVE_INFINITY,
 					handshake: SyncProtocol.handshakeRequest(registry, origin),
 				})
