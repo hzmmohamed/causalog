@@ -451,8 +451,9 @@ const makeKVStreamStateStore = (kv: StreamStateKV) =>
 
 /**
  * A {@link StreamStateStore} in memory, for the `Replicator`: for a test, or
- * a device that keeps no replication state across restarts (each restart then probes every selection once, and a selection
- * that converged before reads as cold until it runs again).
+ * a device that keeps no replication state across restarts (each restart
+ * then probes every selection once, and a selection that converged before
+ * reads as cold until it runs again).
  */
 export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
 

@@ -7,7 +7,7 @@
  * ids.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Context, Effect, Exit, Layer, Schema as S, Stream } from "effect"
+import { Context, DateTime, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
 import { Memory } from "causalog/memory"
@@ -153,7 +153,11 @@ const syncToHub = (store: ListenableKeyValueStore) =>
 			inProcess("device-1").pipe(Layer.provide(Layer.succeedContext(hubContext)))
 		).pipe(Layer.provideMerge(Kv.layer(registry, { store })))
 		const { drained, pendingLeft } = yield* Effect.gen(function* () {
-			const drained = yield* drainPending({ batchSize: 50, maxEventsPerBatch: 500 })
+			const drained = yield* drainPending({
+				batchSize: 50,
+				maxEventsPerBatch: 500,
+				deadline: DateTime.add(yield* DateTime.now, { minutes: 1 }),
+			})
 			const progress = yield* Effect.flatMap(SyncStatus, (status) => status.syncProgress())
 			return { drained, pendingLeft: progress.reduce((n, s) => n + s.pending, 0) }
 		}).pipe(Effect.provide(device))
