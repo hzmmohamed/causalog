@@ -346,7 +346,7 @@ one process.
 
 ### 11.1 Fold-state caches (Q06)
 
-A `Queries.FoldCache` in context (`Effect.provide(Queries.FoldCache.memory())`) makes `Queries.run` keep the fold's **state**, never its answer, at the frontier it answered
+A `Queries.FoldCache` in context (`Effect.provide(Queries.FoldCache.layerMemory())`) makes `Queries.run` keep the fold's **state**, never its answer, at the frontier it answered
 at, and advance it next time: it reads only `query(sources, { from: frontier, upTo: head })` and folds those events
 in. An entry is a function of the log up to its frontier and of its key, nothing else
 (`docs/history/2026-10-28-read-side-without-postgres-and-plan-algebra.md` §4): there is no invalidation, only
@@ -372,7 +372,7 @@ advancement, and authorisation, when it lands, is applied to the answer after th
 - **Observability**: each cached run annotates its span with `foldCache.outcome` (`miss`, `advanced`, `refold`,
   `dropped`, `behind`) and counts it in `causalog_fold_cache_total{outcome}`.
 - **The port**: `FoldCacheShape` (`get`, `set`, `delete`, `clear`) never fails, so a missing or unreadable entry
-  costs a read, never a wrong answer. `FoldCache.memory({ capacity })` keeps entries in process, least recently used
+  costs a read, never a wrong answer. `FoldCache.layerMemory({ capacity })` keeps entries in process, least recently used
   evicted first. A store-kept cache needs states that serialise and keys without the process-local fold number:
   the reducers' keys have none (QL03a); their states serialising is QL03b's.
 - **Not seen by advancement**: pruning (`Prunable.deleteEvents`) changes the log under a frontier; a host that

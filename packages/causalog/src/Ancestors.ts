@@ -1,12 +1,12 @@
 /**
  * The opt-in ancestor walk. A read returns a plain
- * {@link StoredEvent}; {@link withAncestors} puts in place of its `backlinks`
- * (the ids) a lazy typed walk over its parents (`backlinks.x.fetch`, `.id`, `.backlinks`, and
+ * {@link StoredEvent}; {@link withAncestors} adds beside its `backlinks`
+ * (the ids) `follow`, a lazy typed walk over its parents (`follow.x.fetch`, `.id`, `.follow`, and
  * `narrow` / `match` on a union parent). It is the only part of an event that
  * needs {@link EventStoreReader}: each step reads the store when run, never
  * when built.
  *
- * The walk refuses what the registry does not declare: `backlinks` holds
+ * The walk refuses what the registry does not declare: `follow` holds
  * exactly the keys the event's tag declares (a union ghost: the keys every
  * member declares), with no catch-all; each fetch checks the event it read
  * carries one of the tags the backlink declares; and every error a step can
@@ -69,8 +69,8 @@ type IsUnion<T, U = T> = T extends U ? ([U] extends [T] ? false : true) : never
 interface BaseAncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
 	/** The ancestor's id; reads the store only when an earlier step has to be read to know it. */
 	readonly id: Effect.Effect<DistributedEventIdBrand<Tag>, AncestorError, EventStoreReader>
-	/** The ancestor's own parents, one level further up. */
-	readonly backlinks: Ancestors<Reg, Tag>
+	/** The walk to the ancestor's own parents, one level further up. */
+	readonly follow: Ancestors<Reg, Tag>
 	/** Reads this ancestor from the store, as plain data, checking its tag is one of `Tag`. */
 	readonly fetch: Effect.Effect<StoredEvent<Reg, Tag>, AncestorError, EventStoreReader>
 }
@@ -98,14 +98,14 @@ export type AncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg[
 	(IsUnion<Tag> extends true ? PolymorphicGhostMethods<Reg, Tag> : unknown)
 
 /**
- * A stored event with its opt-in ancestor walk, `backlinks`: in place of the
- * ids a read event's `backlinks` holds, each key's ghost (its `id` reads it).
+ * A stored event with its opt-in ancestor walk, `follow`: beside the ids its
+ * `backlinks` holds, each key's ghost (its `id` reads it).
  */
 export type WithAncestors<
 	Reg extends SealedEventRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > = {
-	[K in Tag]: Omit<StoredEventSingle<Reg, K>, "backlinks"> & { readonly backlinks: Ancestors<Reg, K> }
+	[K in Tag]: StoredEventSingle<Reg, K> & { readonly follow: Ancestors<Reg, K> }
 }[Tag]
 
 // ============================================================================
@@ -207,7 +207,7 @@ const makeGhost = (
 	const ghost: Record<string, unknown> = {
 		id: idSource,
 		fetch,
-		backlinks: ancestorsOf(
+		follow: ancestorsOf(
 			registry,
 			tags,
 			Effect.map(fetch, (event) => event.backlinks as Readonly<Record<string, string | undefined>>)
@@ -233,15 +233,15 @@ const makeGhost = (
 }
 
 /**
- * The event with its ancestor walk: the same plain fields, plus `backlinks`,
- * one ghost per backlink key its tag declares (an optional key as an effect of
+ * The event with its ancestor walk: the same plain fields, `backlinks` still
+ * its ids, plus `follow`, one ghost per backlink key its tag declares (an optional key as an effect of
  * an optional ghost). Building it reads nothing; running a step reads the
  * store through {@link EventStoreReader}.
  *
  * @example
  * ```ts
  * const comment = yield* store.getById(commentId, "Comment")
- * const org = yield* withAncestors(registry, comment).backlinks.parent.backlinks.org.fetch
+ * const org = yield* withAncestors(registry, comment).follow.parent.follow.org.fetch
  * ```
  */
 export const withAncestors = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
@@ -249,13 +249,13 @@ export const withAncestors = <Reg extends SealedEventRegistry, Tag extends keyof
 	event: StoredEvent<Reg, Tag>
 ): WithAncestors<Reg, Tag> => {
 	const erased = event as unknown as AnyEvent
-	const backlinks = ancestorsOf(
+	const follow = ancestorsOf(
 		registry,
 		[erased.tag],
 		Effect.succeed(erased.backlinks as Readonly<Record<string, string | undefined>>)
 	)
-	// TS limitation: `backlinks` is built by a runtime walk over the registry's
+	// TS limitation: `follow` is built by a runtime walk over the registry's
 	// declared keys; no type in this generic function proves it matches
 	// `Ancestors<Reg, Tag>` (the registry's sealing does).
-	return { ...erased, backlinks } as unknown as WithAncestors<Reg, Tag>
+	return { ...erased, follow } as unknown as WithAncestors<Reg, Tag>
 }

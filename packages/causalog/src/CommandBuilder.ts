@@ -212,7 +212,7 @@ export interface CommandDefinition<
 	readonly emits: ReadonlyArray<Emits>
 	/** The schema the command's `reply` declares, if any. */
 	readonly replySchema: S.Top | undefined
-	/** The refusals the command's requirements give (`ErrorsOf` names them), in declaration order. */
+	/** The refusals the command's requirements give (`Commands.FailureOf` names them), in declaration order. */
 	readonly requirementErrors: ReadonlyArray<Requirement.RefusalClass<Errors>>
 	/** The orchestrated execution logic.
 	 *

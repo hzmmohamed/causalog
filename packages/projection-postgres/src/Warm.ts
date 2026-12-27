@@ -589,9 +589,9 @@ const fieldAnswer = (f: WarmField, row: Row, rowsOf: (index: number, kind: "sets
 		case "Count":
 			return Number(row[c] ?? 0)
 		case "Sum": {
-			if (Number(row[`${c}__x`] ?? 0) > 0) throw new Reducers.ReducerValueNotInteger("(a source event)", "a non-integer")
+			if (Number(row[`${c}__x`] ?? 0) > 0) throw new Reducers.ValueNotInteger("(a source event)", "a non-integer")
 			const n = Number(row[c] ?? 0)
-			if (!Number.isSafeInteger(n)) throw new Reducers.ReducerValueNotInteger("(the total)", n)
+			if (!Number.isSafeInteger(n)) throw new Reducers.ValueNotInteger("(the total)", n)
 			return n
 		}
 		case "Latest":

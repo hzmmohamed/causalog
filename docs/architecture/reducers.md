@@ -175,7 +175,7 @@ Decisions on the shapes:
   the inner record per query.
 - **`sum` is over integers.** Floating-point addition is not associative, so a sum of non-integers depends on the
   order of addition and is not a monoid. A selected value or a running total that is not a safe integer fails the
-  answer (`ReducerValueNotInteger`, a defect: the schema let a non-integer through), on every store alike.
+  answer (`Reducers.ValueNotInteger`, a defect: the schema let a non-integer through), on every store alike.
 - **Answers are JSON-shaped.** `set` is a sorted array and `groupBy` a record, not a `ReadonlySet` and a
   `ReadonlyMap` as the study sketched, because an answer crosses the wire as JSON today
   (`packages/api/src/Rpc.ts:15-17`: "A query carries no schema for its answer yet, so the answer
@@ -850,12 +850,12 @@ Changed or settled while building:
   keeps JSON booleans, where `json_extract` gives `0`/`1`), so one decoder serves both. A JSON `null` is no value:
   Postgres `NULLIF(…, 'null'::jsonb)`, SQLite `json_extract(…) IS NOT NULL`.
 - **`sum`'s non-integer check is a column** (`nonInteger`: how many selected values are not integers) rather than
-  `::bigint`, so both stores refuse alike with `ReducerValueNotInteger` instead of Postgres failing the statement.
+  `::bigint`, so both stores refuse alike with `Reducers.ValueNotInteger` instead of Postgres failing the statement.
 - **`exclude` in Postgres** uses the outer alias `e` and the subquery alias `r`; the compiled WHERE names columns
   unqualified and resolves to `r` inside, as §4.3 said (checked on Postgres 16 and 17).
 - **`groupBy` in the reference engine** reads the ancestors a multi-hop path passes through with `getById` before
   folding (`FoldContext.lookup`), on every store (open point O11 settled that way; `backlink_paths` are not read).
-  A requirement over a `groupBy` with a multi-hop path has no such read and fails `ReducerKeyUnresolved`.
+  A requirement over a `groupBy` with a multi-hop path has no such read and fails `Reducers.KeyUnresolved`.
 - **Printing** (§7.1): a single reducer prints with no alias; `latest`/`first` add the legend line; a `groupBy`
   over one tag puts the key leg in the `MATCH`, over several an `OPTIONAL MATCH` per tag and a `coalesce`; a
   revoker's own leaf conditions are not printed inside `NOT EXISTS { … }` (they are implied in every company

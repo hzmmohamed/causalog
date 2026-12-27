@@ -70,6 +70,12 @@ export class PlanChanged extends Schema.TaggedError<PlanChanged>()("PlanChanged"
 	}
 }
 
+/**
+ * The input `run` takes for the command `D`: its decoded input, each id typed
+ * by its tag (`Commands.InputOf<typeof LoanBook>`).
+ */
+export type InputOf<D extends AnyCommandDefinition> = Schema.Schema.Type<D["inputSchema"]>
+
 /** What `run` succeeds with for the command `D`: its chain's ids, position and reply. */
 export type SuccessOf<D> =
 	D extends CommandDefinition<infer Reg, any, infer Named, infer Reply, any, any, any, any>
@@ -93,7 +99,7 @@ export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infe
  */
 export const run = <D extends AnyCommandDefinition>(
 	command: D,
-	input: Schema.Schema.Type<D["inputSchema"]>
+	input: InputOf<D>
 ): Effect.Effect<
 	SuccessOf<D>,
 	FailureOf<D> | CommandInfrastructureError,
@@ -114,7 +120,7 @@ export const run = <D extends AnyCommandDefinition>(
  */
 export const plan = <D extends AnyCommandDefinition>(
 	command: D,
-	input: Schema.Schema.Type<D["inputSchema"]>
+	input: InputOf<D>
 ): Effect.Effect<
 	Plan,
 	FailureOf<D> | CommandInfrastructureError,
@@ -134,7 +140,7 @@ export const plan = <D extends AnyCommandDefinition>(
  */
 export const runPlan = <D extends AnyCommandDefinition>(
 	command: D,
-	input: Schema.Schema.Type<D["inputSchema"]>,
+	input: InputOf<D>,
 	plan: Plan,
 	options?: PlanRunOptions
 ): Effect.Effect<

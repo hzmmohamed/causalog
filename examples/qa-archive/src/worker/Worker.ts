@@ -30,7 +30,7 @@ export default class Site extends Cloudflare.Worker<Site>()(
 		const store = yield* CausalogCloudflare.layerPostgres(registryAt(stage), yield* QaDb, { tableName: TABLE })
 		const api = yield* CausalogCloudflare.serve(apiAt(stage), { store, rpc: false, mcp: false })
 		// Built on the first request and kept: workerd never closes an isolate's scope.
-		const cache = yield* Effect.cached(Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Queries.FoldCache.memory(), scope)))
+		const cache = yield* Effect.cached(Effect.flatMap(Scope.make(), (scope) => Layer.buildWithScope(Queries.FoldCache.layerMemory(), scope)))
 		const fetch = Effect.gen(function* () {
 			const request = yield* HttpServerRequest.HttpServerRequest
 			const page = yield* route(request, { stage, site }).pipe(

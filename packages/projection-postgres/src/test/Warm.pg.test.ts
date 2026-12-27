@@ -222,7 +222,7 @@ const endToEnd = (
 						)
 					const referenceAnswer = yield* ask(undefined, true)
 					const sqlAnswer = yield* ask(undefined)
-					const cachedAnswer = yield* ask(FoldCache.memory() as never)
+					const cachedAnswer = yield* ask(FoldCache.layerMemory() as never)
 					const warmRead = yield* Effect.provide(
 						Effect.flatMap(WarmFolds, (w) => w.read(query, params, referenceAnswer.frontier)),
 						reads

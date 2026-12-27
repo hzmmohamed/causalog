@@ -49,7 +49,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
 		StoredEventSingle<EReg, T>,
 		EventNotFound | EventTagMismatched | ReadFailure
 	>
-	/** Follows a required backlink: the event `event.parents[key]` names. */
+	/** Follows a required backlink: the event `event.backlinks[key]` names. */
 	readonly follow: <
 		T extends keyof EReg["events"] & string,
 		K extends ReadRequiredBacklinkKeys<EReg["events"][T]["backlinks"]> & string,
@@ -178,7 +178,7 @@ export type AnyCommands = Readonly<Record<string, AnyCommandDefinition>>
 /**
  * The commands of a list, by name: a flat mapped type, so a model's
  * `commands` is `{ AssignPackage: typeof AssignPackage, … }` and
- * `InputOf<typeof Company.commands, "AssignPackage">` reads one level.
+ * `Commands.InputOf<typeof Company.commands.AssignPackage>` reads one level.
  */
 export type CommandsByName<Cs extends ReadonlyArray<AnyCommandDefinition>> = {
 	readonly [D in Cs[number] as D["name"]]: D

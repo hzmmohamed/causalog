@@ -9,7 +9,7 @@ import { DateTime, Option } from "effect"
 import * as fc from "fast-check"
 
 import { foldKit } from "../Fold.js"
-import { compareCodePoints, ReducerKeyUnresolved, ReducerValueNotInteger, runBatched, stateOf, tripleOf } from "../Reducer.js"
+import { compareCodePoints, KeyUnresolved, ValueNotInteger, runBatched, stateOf, tripleOf } from "../Reducer.js"
 import * as Reducers from "../Reducers.js"
 
 import type { FoldContext } from "../Fold.js"
@@ -113,7 +113,7 @@ const reducers: ReadonlyArray<readonly [string, unknown]> = (() => {
 		["max(A, s)", () => f.max("A", "payload.s")],
 		["min(A, occurredAt)", () => f.min("A", "occurredAt")],
 		["latest(A, s)", () => f.latest("A", "payload.s")],
-		["first(A, parents.k)", () => f.first("A", "backlinks.k")],
+		["first(A, backlinks.k)", () => f.first("A", "backlinks.k")],
 		["latest(A, id)", () => f.latest("A", "id")],
 		["set(A, s)", () => f.set("A", "payload.s")],
 		["set(A, b)", () => f.set("A", "payload.b")],
@@ -226,13 +226,13 @@ describe("reducers: answers", () => {
 	})
 
 	it("a sum over a non-integer is a defect; a groupBy path with an unknown ancestor too", () => {
-		expect(() => f.sum("A", "payload.n").run([ev("A", "x", 0, { n: 1.5, b: true })])).toThrow(ReducerValueNotInteger)
+		expect(() => f.sum("A", "payload.n").run([ev("A", "x", 0, { n: 1.5, b: true })])).toThrow(ValueNotInteger)
 		expect(() => f.groupBy("K", { R: "a.k" }, f.count()).run([ev("R", "r", 0, { b: true }, { a: "nowhere" })])).toThrow(
-			ReducerKeyUnresolved
+			KeyUnresolved
 		)
 	})
 
-	it.fails("#499: the reducers' defects are named without the namespace's name", () => {
+	it("#499: the reducers' defects are named without the namespace's name", () => {
 		const keys = Object.keys(Reducers)
 		expect(["ValueNotInteger", "KeyUnresolved", "ReducerValueNotInteger", "ReducerKeyUnresolved"].filter((name) => keys.includes(name))).toEqual([
 			"ValueNotInteger",
@@ -243,12 +243,10 @@ describe("reducers: answers", () => {
 			[2 ** 53, 9007199254740992],
 		] as const) {
 			const defect = thrown(() => f.sum("A", "payload.n").run([ev("A", "x", 0, { n, b: true })]))
-			// @ts-expect-error #499: not built yet
 			expect(defect).toBeInstanceOf(Reducers.ValueNotInteger)
 			expect(defect).toMatchObject({ _tag: "ValueNotInteger", event: "x", value })
 		}
 		const unresolved = thrown(() => f.groupBy("K", { R: "a.k" }, f.count()).run([ev("R", "r", 0, { b: true }, { a: "nowhere" })]))
-		// @ts-expect-error #499: not built yet
 		expect(unresolved).toBeInstanceOf(Reducers.KeyUnresolved)
 		expect(unresolved).toMatchObject({ _tag: "KeyUnresolved", path: "a.k" })
 	})

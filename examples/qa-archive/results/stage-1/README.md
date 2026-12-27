@@ -1,6 +1,6 @@
 # Stage 1: benchmarks
 
-Written by `node bench/run.ts`; times are milliseconds. Cold is the first run on a new store layer, warm the p50 and p99 of the runs after it, cached the runs after one priming run with `Queries.FoldCache.memory()` provided. A tag's feed in stage 1 reads every question and tests the tag in process: the SQL stores can't test a substring, and stage 2 makes tags a list.
+Written by `node bench/run.ts`; times are milliseconds. Cold is the first run on a new store layer, warm the p50 and p99 of the runs after it, cached the runs after one priming run with `Queries.FoldCache.layerMemory()` provided. A tag's feed in stage 1 reads every question and tests the tag in process: the SQL stores can't test a substring, and stage 2 makes tags a list.
 
 <!-- store:memory -->
 ## memory (filled fresh)

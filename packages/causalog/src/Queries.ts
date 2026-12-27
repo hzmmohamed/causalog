@@ -16,7 +16,7 @@
  * store's `subscribe`, never `Sequenced.head`, so it works on any store.
  *
  * With a {@link FoldCache} in context (`queries.md` §11.1:
- * `Effect.provide(Queries.FoldCache.memory())`), `run` keeps the
+ * `Effect.provide(Queries.FoldCache.layerMemory())`), `run` keeps the
  * fold's state at the frontier it answered at and, next time, reads only the
  * sources' events after it. The answer is the same as without the cache.
  *

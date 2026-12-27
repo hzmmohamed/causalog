@@ -88,14 +88,14 @@ export type WritePayloadSchema<Definition> = Definition extends {
 export type WritePayloadEncoded<Definition> = Schema.Codec.Encoded<WritePayloadSchema<Definition>>
 
 /**
- * The keys a reader always finds in `parents`: not wrapped in OptionalBacklink.
+ * The keys a reader always finds in a read event's `backlinks`: not wrapped in OptionalBacklink.
  * A `"from-now"` key is not among them: old events lack it.
  */
 export type ReadRequiredBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? never : K
 }[keyof Backlinks]
 
-/** The keys a reader may find absent from `parents`: optional and `"from-now"` keys. */
+/** The keys a reader may find absent from a read event's `backlinks`: optional and `"from-now"` keys. */
 export type ReadOptionalBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? K : never
 }[keyof Backlinks]
@@ -845,11 +845,11 @@ export class EventRegistry<
 	 * Events written from now on carry the key (the type level requires it for
 	 * `required: true`). Events stored BEFORE — whose bytes and content-addressed
 	 * ids can never change — get it at read time from `migrate`, in every store:
-	 * a read event's `parents` presents it as if stored, while the stored form
+	 * a read event's `backlinks` presents it as if stored, while the stored form
 	 * (`EncodedEventNode.parents`) keeps the record for re-hashing and sync.
 	 *
 	 * `migrate` sees ONLY the event's causal past: a {@link ClosureNodeSingle}
-	 * whose `backlinks` follow the event's own backlinks, ancestor to ancestor.
+	 * whose `follow` walks the event's own backlinks, ancestor to ancestor.
 	 * Its environment is empty — no `EventStoreReader`, no other service — so it
 	 * cannot look sideways, and every replica holding the event (which always
 	 * holds its closure) derives the same backlink. It never writes. The result
@@ -862,9 +862,9 @@ export class EventRegistry<
 	 * the store reads which member it is from the event it names.
 	 *
 	 * - `required: true` — `migrate` returns the id for every pre-existing event.
-	 *   Readers get the id in `parents`; writers must supply the key.
+	 *   Readers get the id in `backlinks`; writers must supply the key.
 	 * - `required: false` (default) — `migrate` returns `Option`; `none` leaves
-	 *   the backlink absent from `parents`.
+	 *   the backlink absent from `backlinks`.
 	 * - `required: "from-now"` — required of events written from now on, absent
 	 *   on old ones, with no `migrate` (`docs/architecture/required-backlinks.md`).
 	 *   The tag's revision goes up by one, and the new revision is the backlink's
@@ -888,8 +888,8 @@ export class EventRegistry<
 	 *     required: true,
 	 *     // The trip's network: reached through the event's own backlinks.
 	 *     migrate: (event) =>
-	 *       event.backlinks.tripAddition.pipe(
-	 *         Effect.map((trip) => trip.parents.network)
+	 *       event.follow.tripAddition.pipe(
+	 *         Effect.map((trip) => trip.backlinks.network)
 	 *       ),
 	 *   })
 	 * ```

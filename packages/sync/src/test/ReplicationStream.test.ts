@@ -339,7 +339,7 @@ describe("convergence", () => {
 				// named. That IS the closure property, asserted structurally.
 				const assignment = yield* store.getById(String(seeded.assignment))
 				const user =
-					yield* withAncestors(store.registry, assignment).backlinks.terminal.backlinks.networkCreation.backlinks.createdBy
+					yield* withAncestors(store.registry, assignment).follow.terminal.follow.networkCreation.follow.createdBy
 						.fetch
 
 				expect(String(user.id)).toBe(String(seeded.user))

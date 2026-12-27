@@ -348,7 +348,7 @@ describe("#461: the shadow read over every engine, and the accelerator's edges (
 					const answer = yield* Queries.run(SkusListed, { store: ids[store] })
 					expect(answer.value).toEqual(store === "north" ? ["a-half", "a-smile", "b-mug"] : ["c-cup"])
 				}
-			}).pipe(Effect.provide(shadow), Effect.provide(Queries.FoldCache.memory()))
+			}).pipe(Effect.provide(shadow), Effect.provide(Queries.FoldCache.layerMemory()))
 
 			// A fold cache of one slot: south's run advances north's entry and answers north's skus.
 			const wrong = yield* Effect.gen(function* () {

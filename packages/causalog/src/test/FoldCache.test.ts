@@ -153,7 +153,7 @@ describe("FoldCache keys (Q06)", () => {
 	})
 })
 
-describe("FoldCache.memory (Q06)", () => {
+describe("FoldCache.layerMemory (Q06)", () => {
 	const entry = (n: number) => ({ state: n, frontier: `p${n}` as Position })
 
 	it.effect("keeps at most `capacity` entries, the least recently used evicted first", () =>
@@ -225,11 +225,9 @@ describe("#499: FoldCache.layerMemory", () => {
 			}).pipe(Effect.provide(Layer.fresh(layer)))
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 
-	it.effect.fails("#499: the memory fold cache is a layer named layerMemory", () =>
+	it.effect("#499: the memory fold cache is a layer named layerMemory", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #499: not built yet
 			expect(yield* runBoth(Queries.FoldCache.layerMemory({ capacity: 1 }))).toEqual({ seeded: false, dune: true })
-			// @ts-expect-error #499: not built yet
 			expect(yield* runBoth(Queries.FoldCache.layerMemory())).toEqual({ seeded: true, dune: true })
 			expect((Queries.FoldCache as unknown as { readonly memory?: unknown }).memory).toBeUndefined()
 			expect(typeof Queries.FoldCache.makeMemory).toBe("function")

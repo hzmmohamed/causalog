@@ -19,7 +19,7 @@ A query's `fold` is a function of the kit, `fold: (f) => …`. Its members:
 |---|---|---|
 | `f.exists()`, `f.exists(tag)` | whether any event (of that tag) was selected | `false` |
 | `f.count()`, `f.count(tag)` | how many | `0` |
-| `f.sum(tag, selector)` | the sum of a field of integers (a value that is not a safe integer is a defect, `ReducerValueNotInteger`) | `0` |
+| `f.sum(tag, selector)` | the sum of a field of integers (a value that is not a safe integer is a defect, `Reducers.ValueNotInteger`) | `0` |
 | `f.min(tag, selector)`, `f.max(tag, selector)` | the least or greatest value of a number, string or date field | `Option.none()` |
 | `f.latest(tag, selector)`, `f.first(tag, selector)` | the value at the event with the greatest or least `(occurredAt, id)` | `Option.none()` |
 | `f.set(tag, selector)` | the distinct values of a string, number or boolean field, sorted | `[]` |
@@ -102,7 +102,7 @@ export const LoansPerBook = Query.make("LoansPerBook", {
 export const openLoans = (book: BookId) =>
 	Queries.run(BookLoans, { book }).pipe(
 		Effect.map((answer) => answer.value.open),
-		Effect.provide(Queries.FoldCache.memory())
+		Effect.provide(Queries.FoldCache.layerMemory())
 	)
 ```
 
@@ -131,7 +131,7 @@ every event a `count` counted, the events an `exclude` left out with the revoker
 
 `Queries.run` chooses how to answer, and every way gives the same value:
 
-1. **From a fold-state cache.** With `Queries.FoldCache.memory({ capacity? })` provided (10,000 entries by default,
+1. **From a fold-state cache.** With `Queries.FoldCache.layerMemory({ capacity? })` provided (10,000 entries by default,
    the least recently used evicted first), a run keeps the fold's state at the frontier it read up to, and the
    next run of the same query and parameters folds only the events after it. The cache holds fold states, never
    answers, keyed by the query's fingerprint, its fold and its parameters. A host that deletes events clears it.

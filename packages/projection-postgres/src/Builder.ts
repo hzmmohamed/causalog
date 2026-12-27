@@ -25,7 +25,7 @@ import type { StoredEvent } from "causalog"
 
 type TagOf<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
 
-/** A handler's writes, as intents; it may read the event DAG (`backlinks.x.fetch`): the runtime provides the store. */
+/** A handler's writes, as intents; it may walk the event DAG (`withAncestors(registry, event).follow.x.fetch`): the runtime provides the store. */
 export type ProjectorHandler<Reg extends SealedEventRegistry, Tag extends TagOf<Reg>> = (
 	event: StoredEvent<Reg, Tag>,
 	ctx: HandlerContext

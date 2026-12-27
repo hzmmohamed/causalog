@@ -10,7 +10,7 @@
 import type * as Fold from "./Fold.js"
 import type * as R from "./Reducer.js"
 
-export { ReducerKeyUnresolved, ReducerValueNotInteger } from "./Reducer.js"
+export { KeyUnresolved, ValueNotInteger } from "./Reducer.js"
 
 /** A reducer: a fold whose description is data, usable in `all` and as a `groupBy`'s inner. */
 export type Reducer<A, Ev = never> = R.Reducer<A, Ev>

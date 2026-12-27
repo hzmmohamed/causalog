@@ -10,9 +10,9 @@
  * never invalidated, only advanced: `Queries.run` with a cache in context reads
  * only the sources' events after the entry's frontier and folds them in.
  *
- *     Queries.run(OpenLoans, { book }).pipe(Effect.provide(Queries.FoldCache.memory()))
+ *     Queries.run(OpenLoans, { book }).pipe(Effect.provide(Queries.FoldCache.layerMemory()))
  *
- * `FoldCache` is a port: {@link FoldCache.memory} keeps entries in process; a
+ * `FoldCache` is a port: {@link FoldCache.layerMemory} keeps entries in process; a
  * store may keep them elsewhere by implementing {@link FoldCacheShape}.
  *
  * @module
@@ -52,7 +52,7 @@ export interface FoldCacheShape {
 	readonly clear: Effect.Effect<void>
 }
 
-/** Options of {@link FoldCache.memory}. */
+/** Options of {@link FoldCache.layerMemory}. */
 export interface MemoryFoldCacheOptions {
 	/** The most entries kept; the least recently used goes first. Default 10 000. */
 	readonly capacity?: number
@@ -89,7 +89,7 @@ const makeMemory = (options: MemoryFoldCacheOptions = {}): FoldCacheShape => {
  */
 export class FoldCache extends Context.Service<FoldCache, FoldCacheShape>()("causalog/FoldCache") {
 	/** A fresh in-process fold cache. */
-	static readonly memory = (options?: MemoryFoldCacheOptions): Layer.Layer<FoldCache> =>
+	static readonly layerMemory = (options?: MemoryFoldCacheOptions): Layer.Layer<FoldCache> =>
 		Layer.sync(FoldCache, () => makeMemory(options))
 
 	/** A fresh in-process fold cache, as a value (to share or inspect it). */

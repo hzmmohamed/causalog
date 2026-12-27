@@ -172,7 +172,7 @@ describe("#202: the bound on every in-process read (round 1)", () => {
 			yield* addBooks(0, 4)
 			expect(yield* outcome(Queries.run(query, {}))).toEqual({ refused: { query: "BooksCounted", bound: 3 } })
 			expect(yield* outcome(Queries.run(query, {}))).toEqual({ refused: { query: "BooksCounted", bound: 3 } })
-		}).pipe(Effect.provide(Layer.merge(memory(), Layer.fresh(Queries.FoldCache.memory()))))
+		}).pipe(Effect.provide(Layer.merge(memory(), Layer.fresh(Queries.FoldCache.layerMemory()))))
 	)
 
 	it.effect("with a fold cache, answers within the bound, then advances its entry past it (Q07-2: a cached advance is exempt)", () =>
@@ -186,7 +186,7 @@ describe("#202: the bound on every in-process read (round 1)", () => {
 			const cache = yield* FoldCache
 			yield* cache.clear
 			expect(yield* outcome(Queries.run(query, {}))).toEqual({ refused: { query: "BooksCounted", bound: 3 } })
-		}).pipe(Effect.provide(Layer.merge(memory(), Layer.fresh(Queries.FoldCache.memory()))))
+		}).pipe(Effect.provide(Layer.merge(memory(), Layer.fresh(Queries.FoldCache.layerMemory()))))
 	)
 
 	it("refuses a bound that is not a whole number of events where the query is made", () => {

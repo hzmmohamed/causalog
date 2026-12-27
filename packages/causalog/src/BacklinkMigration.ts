@@ -108,12 +108,12 @@ export interface ClosureNodeSingle<
 	 * `returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book))`. An
 	 * optional key gives an `Option`.
 	 */
-	readonly follow: ClosureBacklinks<Events, Tag>
+	readonly follow: ClosureFollow<Events, Tag>
 }
 
 /** The events `follow` reaches from a closure node of `Tag`: an Effect per backlink key. */
 
-export type ClosureBacklinks<Events extends ClosureEvents, Tag extends keyof Events & string> = {
+export type ClosureFollow<Events extends ClosureEvents, Tag extends keyof Events & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
 		ClosureNode<Events, BacklinkTargets<Events[Tag]["backlinks"][K]> & keyof Events & string>,
 		BacklinkMigrationFailure

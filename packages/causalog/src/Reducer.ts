@@ -99,8 +99,8 @@ export type Witness =
  * A selected value or a running total that is not a safe integer reached `sum` (§2.2): a defect, as the event's
  * schema let a non-integer through. Thrown by every engine alike, so it fails the run as a defect.
  */
-export class ReducerValueNotInteger extends Error {
-	readonly _tag = "ReducerValueNotInteger"
+export class ValueNotInteger extends Error {
+	readonly _tag = "ValueNotInteger"
 	constructor(
 		readonly event: string,
 		readonly value: unknown
@@ -114,8 +114,8 @@ export class ReducerValueNotInteger extends Error {
  * ancestors a path passes through before folding; a caller folding by hand passes them as the context's
  * `lookup`. A defect.
  */
-export class ReducerKeyUnresolved extends Error {
-	readonly _tag = "ReducerKeyUnresolved"
+export class KeyUnresolved extends Error {
+	readonly _tag = "KeyUnresolved"
 	constructor(
 		readonly event: string,
 		readonly path: string
@@ -345,7 +345,7 @@ interface Total {
 }
 
 const checked = (n: number, event: string): number => {
-	if (!Number.isSafeInteger(n)) throw new ReducerValueNotInteger(event, n)
+	if (!Number.isSafeInteger(n)) throw new ValueNotInteger(event, n)
 	return n
 }
 
@@ -372,7 +372,7 @@ const sumValue =
 	(e: ReducerEvent): number | undefined => {
 		const v = select(e, selector)
 		if (v === undefined) return undefined
-		if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new ReducerValueNotInteger(e.id, v)
+		if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new ValueNotInteger(e.id, v)
 		return v
 	}
 
@@ -571,7 +571,7 @@ export const keyAlong = (event: ReducerEvent, path: string, context: FoldContext
 		if (typeof next !== "string") return undefined
 		if (i === steps.length - 1) return next
 		const parent = context.lookup?.(next)
-		if (parent === undefined) throw new ReducerKeyUnresolved(event.id, path)
+		if (parent === undefined) throw new KeyUnresolved(event.id, path)
 		at = parent
 	}
 	return undefined

@@ -491,6 +491,6 @@ describe("QL02: the reducer kit", () => {
 				backlinks: { courier: "c" },
 			}) as unknown as Ev<"ShiftStarted">
 		expect(R.run(sum, [shift(2), shift(3)])).toBe(5)
-		expect(() => R.run(sum, [shift(1.5)])).toThrow(Reducers.ReducerValueNotInteger)
+		expect(() => R.run(sum, [shift(1.5)])).toThrow(Reducers.ValueNotInteger)
 	})
 })

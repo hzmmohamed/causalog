@@ -134,7 +134,7 @@ export const runBench = (options: BenchOptions) =>
 				for (let i = 0; i < runs; i++) warm.push(yield* once(c.run, shared))
 				rows.push(modeRow(c, "warm", warm))
 				// Cached: one fold cache for the case, primed once.
-				const cache = Layer.succeedContext(yield* Layer.build(Queries.FoldCache.memory()))
+				const cache = Layer.succeedContext(yield* Layer.build(Queries.FoldCache.layerMemory()))
 				const withCache = Layer.merge(shared, cache)
 				yield* once(c.run, withCache)
 				const cached = []

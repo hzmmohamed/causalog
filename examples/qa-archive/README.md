@@ -82,7 +82,7 @@ once. The importer:
   deleted, counting both.
 
 `bench/run.ts` writes `results/stage-<n>/<store>.json` and the store's section of `results/stage-<n>/README.md`. It
-times every case cold, warm (p50 and p99 of 20 runs) and with `Queries.FoldCache.memory()`.
+times every case cold, warm (p50 and p99 of 20 runs) and with `Queries.FoldCache.layerMemory()`.
 
 Stage 1's report is [`results/stage-1/README.md`](results/stage-1/README.md). The headline, as warm p50 over coffee
 up to 2017, is:
