@@ -20,7 +20,7 @@
 - **`CausalogCloudflare.layerPostgres(registry, connection, options?)`** replaces
   `CausalogCloudflare.postgres(connection, { registry, … })`, and **`CausalogAws.layerPostgres(registry, cluster,
   options?)`** replaces `CausalogAws.postgres(cluster, { registry, … })`. `WorkerPostgresOptions` and
-  `AwsPostgresOptions` hold no `registry`, `live` or `migrate`: the store runs with both `false`, as before.
+  `AwsPostgresOptions` hold no `registry`, `live` or `migrate`: the store runs with both `false`, as before. Neither takes a type parameter any more: drop the `<Reg>` argument where you passed one (`WorkerPostgresOptions<Reg>` becomes `WorkerPostgresOptions`); nothing changes at run time.
 - The subpaths `./Cloudflare` and `./Aws` keep Alchemy's casing; every other subpath of causalog's packages is
   lowercase. The README states the rule.
 
