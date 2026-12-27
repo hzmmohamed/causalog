@@ -2,7 +2,7 @@
  * Replicas over the real sync path: the `"sync"` {@link Transport} of
  * `Replicas` (`@causalog/testing/internal`), each replica a device of one hub.
  *
- * - **The hub.** One memory store served by `Sync.hub`, admission on
+ * - **The hub.** One memory store served by `Sync.layerHub`, admission on
  *   (`Admission.make`: authentication by the in-process port, budgets, write
  *   authority, standing, path agreements, canonical form). By default
  *   (`devicesMayWrite: "everything"`) the hub's registry is the model's with
@@ -11,7 +11,7 @@
  *   `"as declared"` it is the model's own, and a `"hub"` tag a replica writes
  *   is refused (`AuthoringClassRefused`).
  * - **The devices.** Replica `r` is a memory store with the device's push
- *   worker (`PushScheduler`, `SyncClient`) and its own port to the hub
+ *   worker (`PushScheduler`, `PushWorker`) and its own port to the hub
  *   (origin `replica-r`, a test actor whose account is the origin). It shakes
  *   hands once, when the cluster is made.
  * - **Time.** The cluster's commands run at logical times (`Explore.EPOCH`

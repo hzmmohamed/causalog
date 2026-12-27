@@ -598,7 +598,7 @@ export type HubFetchError = EventNotFound | StorageFailure | HubCallError
 
 /**
  * The hub, as a device sees it: the one port through which a device talks to
- * its hub (`docs/spec/sync-protocol.md`). `SyncHub.rpc` implements it over the
+ * its hub (`docs/spec/sync-protocol.md`). `HubClient.rpc` implements it over the
  * sync RPCs; tests implement it in process over a `SyncServer`.
  *
  * Lives here, with the store contract, because a store's

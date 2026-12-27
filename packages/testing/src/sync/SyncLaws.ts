@@ -165,7 +165,7 @@ const describeFailure = (error: unknown): string =>
  * superset: rule 1 of `evolution.md` §2) sync both ways through
  * `@causalog/sync`, every event kept on both.
  *
- * 1. The hub's store is built under `after`, served by `Sync.hub` with
+ * 1. The hub's store is built under `after`, served by `Sync.layerHub` with
  *    `before` among its published builds; the device's storage is opened
  *    under `before`, and it presents `before` in its handshake.
  * 2. The device appends `plans.device` (realised under `before`: its tags
@@ -419,7 +419,7 @@ const START = DateTime.makeUnsafe("2026-06-01T00:00:00.000Z")
 /**
  * Three devices, one with a correct clock, one 10 minutes fast, one a day slow
  * (each a `DeviceClock` offset over the test clock), write `writes` in turn
- * against a hub on `Sync.hub` (its `ClockAhead` window the default, 5
+ * against a hub on `Sync.layerHub` (its `ClockAhead` window the default, 5
  * minutes), each pushing its write at once; the hub's clock moves on by a day
  * and an hour between writes.
  *

@@ -1,5 +1,5 @@
 /** @effect-diagnostics floatingEffect:skip-file */
-// Type tests for the replicator's stream state (#368, SY-11): `replicatorLayer` requires a `StreamStateStore`
+// Type tests for the replicator's stream state (#368, SY-11): `Replicator.layer` requires a `StreamStateStore`
 // beside the `Hub` and the `SyncInbox`, so a device that forgets one does not compile (it used to restart every
 // selection from the beginning, silently). `StreamState.layerMemory` and `StreamState.layerKv(kv)` provide it.
 // Checked by `pnpm typecheck`.

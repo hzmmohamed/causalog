@@ -310,7 +310,7 @@ describe("EventSyncRpcs — a hub whose store fails", () => {
 })
 
 // ============================================================================
-// Sync.hub: the hub judges each caller by the application's functions (SEC04)
+// Sync.layerHub: the hub judges each caller by the application's functions (SEC04)
 // ============================================================================
 
 /**

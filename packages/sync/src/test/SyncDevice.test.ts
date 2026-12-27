@@ -1,5 +1,5 @@
 /**
- * `Sync.device` (#432, SY-4): the device assembled in one call, with its
+ * `Sync.layerDevice` (#432, SY-4): the device assembled in one call, with its
  * origin and registry given once, against the guide's hub served for real:
  * in process through `RpcTest`, or over HTTP through the sync RPC group's
  * HTTP handler and a `fetch` that calls it.
@@ -259,7 +259,7 @@ describe("Sync.device (#432)", () => {
 			const slowState = Device.Sync.layerStateInMemory
 			const slow = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toSlowHub, push: { selectors: [] }, pull: [], state: slowState })
 			// 250 events are more than two batches only while a batch is at most 125 chains: the
-			// device's default batch (Sync.device takes no batch option). A larger default fails here.
+			// device's default batch (Sync.layerDevice takes no batch option). A larger default fails here.
 			expect(
 				Device.PushWorker.defaultConfig.batchSize,
 				"C2's slow half needs more than two batches of its 250 events: the default batch is above 125 chains"

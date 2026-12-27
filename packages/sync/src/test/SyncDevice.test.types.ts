@@ -1,5 +1,5 @@
 /** @effect-diagnostics floatingEffect:skip-file */
-// Type tests for `Sync.device` (#432, SY-4): the device is one layer, `Layer<Sync.Device, never, Store.Device>`,
+// Type tests for `Sync.layerDevice` (#432, SY-4): the device is one layer, `Layer<Sync.Device, never, Store.Device>`,
 // over the device store; reaching its hub over HTTP adds the `HttpClient` it takes from context. `Sync.rpc` takes
 // the Effect that makes the client and provides the device's middlewares itself, so they are no requirement.
 // Checked by `pnpm typecheck`.

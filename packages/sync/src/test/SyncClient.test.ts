@@ -1,6 +1,6 @@
 /**
  * The device's push worker (T13): `pushOnce`, `drainPending` and
- * `pushWorkerLayer` against `Hub.inProcess` or a stub hub, the memory store and
+ * `PushWorker.layer` against `Hub.inProcess` or a stub hub, the memory store and
  * the test clock.
  *
  * - an admitted event is recorded `Synced`, with the hub's token;

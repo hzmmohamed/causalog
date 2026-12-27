@@ -37,7 +37,7 @@ const registry = Registry.define({
 const origin = "courier-phone-17"
 
 /** The hub: admission's functions, what a device may receive, and the backup-safe watermark. */
-const hub = HubSync.hub({
+const hub = HubSync.layerHub({
 	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
 	receive: Receive.everything,
 	backupSafe: BackupSafe.behind({ events: 10_000 }),
@@ -45,7 +45,7 @@ const hub = HubSync.hub({
 	Layer.provideMerge(Memory.layer(registry)),
 	// Every sync RPC is authenticated through the core's Authentication port.
 	Layer.provideMerge(
-		SyncRpcMiddleware.syncAuthentication().pipe(
+		SyncRpcMiddleware.layerAuthentication().pipe(
 			Layer.provide(Authentication.layer(Authentication.test({ "phone-token": { subject: origin } })))
 		)
 	)
@@ -53,7 +53,7 @@ const hub = HubSync.hub({
 
 /** What the phone pulls: the packages scanned at one hub, a selection built from the kit's filters. */
 const { Filter } = Model.kit(registry)
-const scansAt = ReplicationStream.define("scansAt", (p: { readonly hub: string }) =>
+const scansAt = ReplicationStream.make("scansAt", (p: { readonly hub: string }) =>
 	Filter.tag("PackageScanned").where({ hub: p.hub })
 )
 
@@ -66,12 +66,12 @@ const backing = ListenableKeyValueStore.memory()
  * with `Sync.http("https://events.example.com/rpc", { bearer })` and a `FetchHttpClient.layer`.
  */
 const deviceWith = (bearer: string) =>
-	Sync.device(registry, {
+	Sync.layerDevice(registry, {
 		origin,
 		hub: Sync.rpc(RpcTest.makeClient(SyncRpc.EventSyncRpcs), { bearer }),
 		push: { selectors: [] },
 		pull: [scansAt({ hub: "cairo" })],
-		state: Sync.stateInBacking(streamStateBacking(backing)),
+		state: Sync.layerStateInBacking(streamStateBacking(backing)),
 	}).pipe(Layer.provideMerge(Kv.layer(registry, { store: backing })))
 
 /** Pushes what the device holds, then pulls its selections: whether both ran to their end. */
@@ -110,27 +110,28 @@ export const reached = (): Promise<boolean> =>
 	).then((health) => Option.isSome(health.lastContactAt) && Option.isNone(health.failingSince))
 ```
 
-- **The hub** is `Sync.hub({ admit, receive, backupSafe, clockAhead? })` over any store layer: every store
+- **The hub** is `Sync.layerHub({ admit, receive, backupSafe, clockAhead? })` over any store layer: every store
   provides what a hub needs (its log, the device ledger, the alias table and the quarantine). `admit` is
   [admission](#admission), `receive` says which of the events about to be served a device may see (one boolean per
   event, in order; an event it may not see is answered as not found), and `backupSafe` is the
-  [watermark](#the-backup-safe-watermark). `SyncServer.layerTrusted` is a hub that judges no caller, for a hub
-  whose devices are all trusted.
-- **Authentication** is `SyncRpcMiddleware.syncAuthentication()` over the host's `Authentication` provider
+  [watermark](#the-backup-safe-watermark). `Sync.layerHubTrusted({ backupSafe, clockAhead? })` is a hub that judges
+  no caller, for a hub whose devices are all trusted: it admits by structure and serves every event, and still
+  says its watermark.
+- **Authentication** is `SyncRpcMiddleware.layerAuthentication()` over the host's `Authentication` provider
   ([identity](./identity)): it provides the caller as the library's `Actor`, which admission and `receive` are
   given. A missing or refused credential is `SyncAuthDenied`; a provider that cannot be reached is
   `AuthenticationUnavailable`, which a device reads as no answer. The errors a hub answers with
   (`SyncAuthDenied`, `ProtocolTooOld`, `ProtocolTooNew`, `HubUnreachable`, …) and the ports a store implements for
   sync are `causalog/sync-ports`, which `@causalog/sync` re-exports: a device catches them by the class it imports
   from there.
-- **The device** is `Sync.device(registry, { origin, hub, push, pull, state })`, a layer over the device's store
+- **The device** is `Sync.layerDevice(registry, { origin, hub, push, pull, state })`, a layer over the device's store
   (`Layer<Sync.Device, never, Store.Device>`), with the origin and the registry given once. `hub` is
   `Sync.http(url, { bearer })`, over the `HttpClient` in context, or `Sync.rpc(makeClient, { bearer })`, the
   Effect that makes an RPC client (`RpcTest.makeClient(SyncRpc.EventSyncRpcs)` in a test): the device sends its
   token and its protocol version itself, so the hub's layer carries neither. `push` takes the push selectors and
   `holdBack`, which keeps events younger than it back (they leave only through a selector). `pull` lists the
-  selections, and `state` keeps their cursors and watermarks: `Sync.stateInMemory`, or
-  `Sync.stateInBacking(streamStateBacking(backing))` beside the device's events (`streamStateBacking` is a root
+  selections, and `state` keeps their cursors and watermarks: `Sync.layerStateInMemory`, or
+  `Sync.layerStateInBacking(streamStateBacking(backing))` beside the device's events (`streamStateBacking` is a root
   export of `@causalog/kv`), so a restart while offline still serves what converged before.
 - **`Sync.drain({ within })`** opens a session (the handshake), pushes what is pending, then pulls each selection,
   and stops at its window. The push checks the window before each cycle, so it overruns it by at most one cycle
@@ -143,15 +144,15 @@ export const reached = (): Promise<boolean> =>
   `ReplicationUnsupported` (the hub served events that break their own ids, or that the device's store cannot
   hold). A hub that does not answer and a store that fails end the drain early, and `Sync.health` reports them: `lastContactAt` and `failingSince` are `Option<DateTime.Utc>`, and
   `failureKind` is `"Unreachable"` or `"Storage"`. The parts stay for a device that needs them apart:
-  `SyncHub.layerRpc(client, { origin })`, `SyncClient.drainPending`, and `SyncClient.SyncWorkerLive(config)`, the
+  `HubClient.layerRpc(client, { origin })`, `PushWorker.drainPending`, and `PushWorker.layer(config)`, the
   same push as a background worker, which backs off while the hub is unreachable and handshakes again after each
   outage.
-- **A selection** is what a device pulls: `ReplicationStream.define(name, (params) => filter)`, the filter built
+- **A selection** is what a device pulls: `ReplicationStream.make(name, (params) => filter)`, the filter built
   with the kit's `Filter` (a leaf, or an `or` of leaves). The wire carries each leaf's tag, its payload predicate
   and the ids it traces to by any path, so a filter with a role path (`tracesTo(id, { via })`), with `ids`, with
   an `and` or with an `occurredAt` window is refused when the selection is made (`SelectionNotCarried`, naming
   the part), never widened. The device pulls each selection's events and their ancestors (`Replicator`, which
-  `Sync.device` builds over its `state`).
+  `Sync.layerDevice` builds over its `state`).
 
 `@causalog/testing/sync` runs the same pieces inside `Verify.model`: `SyncReplicas.transport()` replaces
 `Verify`'s in-memory merges with this hub and device, so rules under merge are checked through the real sync
@@ -248,7 +249,7 @@ backup would lose events that now exist nowhere. The hub declares a **backup-saf
 below its head that every backup holds, and sends it with every handshake and push:
 `BackupSafe.behind({ events })` is the head minus that many positions (at least the database's point-in-time
 recovery window), and `BackupSafe.atHead` is the head itself, for a hub with no backups to
-restore, as in tests. `Sync.hub` requires one, so no production hub gets a silent default.
+restore, as in tests. `Sync.layerHub` requires one, so no production hub gets a silent default.
 
 A device deletes only below the watermark: `Prunable.deleteEvents` refuses with `ABOVE_BACKUP_WATERMARK` above it.
 The watermark never moves back while the hub stays the same instance. A restored hub is a new instance (its
@@ -266,7 +267,7 @@ one.
 
 The hub never refuses an event for its time, since a refused event could never be sent again with a corrected
 time without changing its id. An event claiming a time more than five minutes ahead of the hub's clock is
-quarantined as `ClockAhead` instead (`clockAhead` on `Sync.hub` changes the window, `false` turns it off), with
+quarantined as `ClockAhead` instead (`clockAhead` on `Sync.layerHub` changes the window, `false` turns it off), with
 every event of the push that backlinks it, and is released into the log once the hub's clock passes the claimed
 time: at the start of each push, or by `Quarantine.releaseDue()` from a fiber of the host's. An admitted event
 that claims a time before the device's last acknowledged sync carries the flag `"older than last sync"` in its
