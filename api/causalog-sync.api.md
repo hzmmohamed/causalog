@@ -24,6 +24,7 @@ Source: `src/index.ts` · 33 exports
 | `FetchFilterMissing` | class | `../causalog/src/SyncPorts.ts` |
 | `HandshakeRequest` | type | `../causalog/src/SyncPorts.ts` |
 | `Hub` | class | `../causalog/src/SyncPorts.ts` |
+| `HubClient` | namespace | `src/protocol/HubClient.ts` |
 | `HubService` | interface | `../causalog/src/SyncPorts.ts` |
 | `HubUnreachable` | class | `../causalog/src/SyncPorts.ts` |
 | `LocalTagStats` | interface | `../causalog/src/SyncPorts.ts` |
@@ -34,7 +35,6 @@ Source: `src/index.ts` · 33 exports
 | `ReplicatedEventRejected` | class | `src/device/Replicator.ts` |
 | `StreamSeed` | type | `../causalog/src/SyncPorts.ts` |
 | `SyncAuthDenied` | class | `../causalog/src/SyncPorts.ts` |
-| `SyncHub` | namespace | `src/protocol/SyncHub.ts` |
 | `SyncInbox` | class | `../causalog/src/SyncPorts.ts` |
 | `SyncProtocol` | namespace | `src/protocol/SyncProtocol.ts` |
 | `SyncQueue` | class | `../causalog/src/SyncPorts.ts` |
@@ -51,12 +51,12 @@ Source: `src/device.ts` · 7 exports
 | Name | Kind | Source |
 |---|---|---|
 | `PushScheduler` | namespace | `src/device/PushScheduler.ts` |
+| `PushWorker` | namespace | `src/device/PushWorker.ts` |
 | `ReplicationStream` | namespace | `src/device/ReplicationStream.ts` |
 | `Replicator` | namespace | `src/device/Replicator.ts` |
 | `Rewrites` | namespace | `src/device/Rewrites.ts` |
 | `StreamState` | namespace | `src/device/StreamState.ts` |
 | `Sync` | namespace | `src/device/Sync.ts` |
-| `SyncClient` | namespace | `src/device/SyncClient.ts` |
 
 ## `./hub`
 
