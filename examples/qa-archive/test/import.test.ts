@@ -129,7 +129,71 @@ const dyingAfter = (n: number): ReadonlyArray<TableImporter> => {
 		toCommand: (row, lookup) => {
 			const command = importer.toCommand(row, lookup)
 			if ("skip" in command || ++calls < n) return command
-			return { ...command, run: Effect.die(new Error("killed")) }
+			return { run: Effect.die(new Error("killed")) }
 		},
 	}))
 }
+
+describe("references the dump resolves, whatever the import order", () => {
+	/** The fixtures, plus a user who registered after their question, and an answer dated before its question. */
+	const reordered = (): string => {
+		const dir = mkdtempSync(join(tmpdir(), "qa-reordered-"))
+		const users = readFileSync(join(fixtures, "Users.xml"), "utf8").replace(
+			"</users>",
+			'  <row Id="4" Reputation="1" CreationDate="2016-02-06T00:37:00.000" DisplayName="Late Lee" Views="0" UpVotes="0" DownVotes="0" AccountId="1004" />\n</users>'
+		)
+		const posts = readFileSync(join(fixtures, "Posts.xml"), "utf8").replace(
+			"</posts>",
+			[
+				'  <row Id="40" PostTypeId="1" CreationDate="2016-02-05T22:49:00.000" Score="0" Body="&lt;p&gt;Asked before registering.&lt;/p&gt;" OwnerUserId="4" Title="Asked before registering" Tags="&lt;beans&gt;" AnswerCount="0" CommentCount="0" ContentLicense="CC BY-SA 4.0" />',
+				'  <row Id="41" PostTypeId="2" ParentId="42" CreationDate="2016-02-05T10:00:00.000" Score="0" Body="&lt;p&gt;Older than its question.&lt;/p&gt;" OwnerUserId="1" CommentCount="0" ContentLicense="CC BY-SA 4.0" />',
+				'  <row Id="42" PostTypeId="1" CreationDate="2016-02-05T11:00:00.000" Score="0" Body="&lt;p&gt;A merged question.&lt;/p&gt;" OwnerUserId="2" Title="A merged question" Tags="&lt;beans&gt;" AnswerCount="1" CommentCount="0" ContentLicense="CC BY-SA 4.0" />',
+				"</posts>",
+			].join("\n")
+		)
+		writeFileSync(join(dir, "Users.xml"), users)
+		writeFileSync(join(dir, "Posts.xml"), posts)
+		copyFileSync(join(fixtures, "PostHistory.xml"), join(dir, "PostHistory.xml"))
+		return dir
+	}
+
+	it("a post whose owner registered after it keeps its owner", async () => {
+		const dir = reordered()
+		const [report, questions, users] = await run(
+			Effect.gen(function* () {
+				const report = yield* importSite({ dir, stage: 1, cutoff: after, cursors: Cursors.memory() })
+				return [report, yield* eventsOf("QuestionAsked"), yield* eventsOf("UserRegistered")] as const
+			})
+		)
+		const late = users.find((u) => u.payload.seId === 4)
+		expect(questions.find((q) => q.payload.seId === 40)?.backlinks.owner).toBe(late?.id)
+		expect(report.appended["UserRegistered"]).toBe(5)
+	})
+
+	it("an answer older than its question is skipped, on every run", async () => {
+		const dir = reordered()
+		const [first, again] = await run(
+			Effect.gen(function* () {
+				const first = yield* importSite({ dir, stage: 1, cutoff: after, cursors: Cursors.memory() })
+				const again = yield* importSite({ dir, stage: 1, cutoff: after, cursors: Cursors.memory() })
+				return [first, again] as const
+			})
+		)
+		expect(first.skipped["AnswerPosted"]).toBe(2)
+		expect(again.appended).toEqual({})
+	})
+
+	it("an import run again from lost cursors appends nothing and changes nothing", async () => {
+		const dir = reordered()
+		const [once, twice] = await run(
+			Effect.gen(function* () {
+				yield* importSite({ dir, stage: 1, cutoff: after, cursors: Cursors.memory() })
+				const once = yield* snapshot
+				const again = yield* importSite({ dir, stage: 1, cutoff: after, cursors: Cursors.memory() })
+				expect(again.appended).toEqual({})
+				return [once, yield* snapshot] as const
+			})
+		)
+		expect(twice).toEqual(once)
+	})
+})

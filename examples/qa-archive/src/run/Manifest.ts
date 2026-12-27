@@ -1,4 +1,4 @@
-/** What the last run deployed, kept beside the store (`data/<store>.manifest.json`): what the next stage's gate reads. */
+/** What the last run deployed, kept beside the store (`data/<target>.manifest.json`): what the next stage's gate reads. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname } from "node:path"
 import { Registry, type Model } from "causalog"

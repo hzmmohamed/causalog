@@ -62,18 +62,22 @@ pnpm dev                                                                       #
 
 `scripts/stage.ts` does what a deploy does, in order:
 
-1. It runs the gate (`Deployment.check`) against the store's last manifest (`data/<store>.manifest.json`). A
-   refusal prints its findings and exits 1, before anything else runs.
+1. It runs the gate (`Deployment.check`) against the store's last manifest (`data/<target>.manifest.json`). A
+   refusal prints its findings and exits 1, before anything else runs. The target is `sqlite`, `memory`, or
+   `postgres-<hash>` of the database and table, so a local database and Neon keep their own files.
 2. It applies the schema: `applyStoreSchema` for Postgres; SQLite migrates its own file.
 3. It imports up to the stage's cutoff, or `--cutoff <iso>`.
 4. It writes the manifest and prints the import's report.
 
-The import is resumable. Each table's cursor is kept in `data/<store>.cursors.json`, and a stopped import goes on
-from where each table stopped. Every event names its row's `Id` as its fact key, so a row imported twice is appended
+The import is resumable. Each table's cursor is kept in `data/<target>.cursors.json`, and a stopped import goes on
+from where each table stopped. A store emptied outside the runner has its cursors reset, and is imported again. Every event names its row's `Id` as its fact key, so a row imported twice is appended
 once. The importer:
 
 - reads each table in date order (the dump's files aren't), without loading a file;
 - takes a post's text from its first revisions in `PostHistory`, not from `Posts`, which holds it as of the dump;
+- resolves a post's owner and question from the dump, not from how far the import has got, so every run appends
+  the same events. An owner who registered after their post is imported just before it, and an answer older than
+  its question is left out;
 - skips the known "watermark" rows (`src/import/Watermark.ts`, with its sources), and answers whose question was
   deleted, counting both.
 
@@ -85,10 +89,10 @@ up to 2017, is:
 
 | Kind | Query | memory | SQLite | Postgres 16 |
 |---|---|---|---|---|
-| lineage | `QuestionThread` | 1.73 ms | 3.01 ms | 1.95 ms |
-| tag | `NewestQuestions` (newest 30) | 4.8 ms | 18.6 ms | 17.6 ms |
-| tag + payload | `NewestQuestions` and the tag, in process | 4.44 ms | 15.1 ms | 16.1 ms |
-| fold | `UserActivity` | 1.44 ms | 6.47 ms | 1.93 ms |
+| lineage | `QuestionThread` | 0.778 ms | 2.14 ms | 1.68 ms |
+| tag | `NewestQuestions` (newest 30) | 3.45 ms | 14.4 ms | 12.1 ms |
+| tag + payload | `NewestQuestions` and the tag, in process | 3.13 ms | 12.1 ms | 11 ms |
+| fold | `UserActivity` | 0.76 ms | 4.65 ms | 1.2 ms |
 
 With the fold cache, every case answers in under a millisecond.
 

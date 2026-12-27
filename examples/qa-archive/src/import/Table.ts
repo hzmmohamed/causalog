@@ -7,12 +7,20 @@ import type { Row } from "./Rows.ts"
 /** Each imported tag's events by their dump `Id` (`seId`): how a row names the event of another row. */
 export type Lookup = ReadonlyMap<string, Map<number, string>>
 
-/** What one row asks of the store: a command run, appending one event of `tag` for the row's `seId`. */
-export interface CommandCall {
+/** An event a row's commands appended: its tag, its dump `Id` and its id. */
+export interface Appended {
 	readonly tag: string
 	readonly seId: number
-	/** Runs the command; succeeds with the appended event's id. */
-	readonly run: Effect.Effect<string, unknown, EventStore | EventStoreReader | Actor.Identifier>
+	readonly id: string
+}
+
+/**
+ * What one row asks of the store: its command, and before it any row of another table it names that isn't imported
+ * yet (a post's owner who registered after it), so a row's references never depend on the order of the import.
+ */
+export interface CommandCall {
+	/** Runs the commands; succeeds with every event they appended, the row's own last. */
+	readonly run: Effect.Effect<ReadonlyArray<Appended>, unknown, EventStore | EventStoreReader | Actor.Identifier>
 }
 
 /** A row the import leaves out, counted under `skipped[counted]`. */

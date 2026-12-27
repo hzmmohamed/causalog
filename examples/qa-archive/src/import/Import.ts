@@ -120,13 +120,15 @@ export const importSite = (
 						const command = next.importer.toCommand(row, lookup)
 						if ("skip" in command) skipped[command.skip] = (skipped[command.skip] ?? 0) + 1
 						else {
-							const id = yield* command.run.pipe(
+							const events = yield* command.run.pipe(
 								Effect.mapError((error) => new ImportFailure({ table, row: row["Id"] ?? "", reason: reasonOf(error) })),
 								Effect.catchDefect((defect) => Effect.fail(new ImportFailure({ table, row: row["Id"] ?? "", reason: reasonOf(defect) })))
 							)
-							const known = lookup.get(command.tag)
-							if (known?.has(command.seId) !== true) appended[command.tag] = (appended[command.tag] ?? 0) + 1
-							known?.set(command.seId, id)
+							for (const event of events) {
+								const known = lookup.get(event.tag)
+								if (known?.has(event.seId) !== true) appended[event.tag] = (appended[event.tag] ?? 0) + 1
+								known?.set(event.seId, event.id)
+							}
 						}
 					}
 					options.cursors.set(table, at)

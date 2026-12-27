@@ -4,7 +4,7 @@
  *
  *   node bench/run.ts --stage 1 --store postgres|sqlite|memory [--site data/coffee] [--out results/stage-1/]
  *
- * Postgres and SQLite read what `scripts/stage.ts` imported (and its report, `data/<store>.import.json`); memory
+ * Postgres and SQLite read what `scripts/stage.ts` imported (and its report, `data/<target>.import.json`); memory
  * imports the site itself first.
  */
 import { execSync } from "node:child_process"
@@ -18,7 +18,7 @@ import { Actor, Queries } from "causalog"
 import { DateTime, Effect, Exit, Layer, Scope } from "effect"
 import { Cursors } from "../src/import/Cursors.ts"
 import { importSite, type ImportReport } from "../src/import/Import.ts"
-import { cutoffOf } from "../src/run/Run.ts"
+import { cutoffOf, targetOf } from "../src/run/Run.ts"
 import { pgClient, storeLayer, TABLE, type StoreName } from "../src/run/Stores.ts"
 import { withQueryRuns, type CacheOutcome } from "../src/Spans.ts"
 import { cases as casesOf, sampleOf, type Case, type CaseQueries } from "./cases.ts"
@@ -105,7 +105,7 @@ export const runBench = (options: BenchOptions) =>
 					Effect.provide(shared)
 				)
 			else {
-				const file = join(data, `${store}.import.json`)
+				const file = join(data, `${targetOf(store, { pgUrl, tableName: TABLE })}.import.json`)
 				imported = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as ImportReport) : undefined
 			}
 			const postgres =

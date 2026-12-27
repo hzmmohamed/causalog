@@ -2,7 +2,8 @@
  * One stage's run, as a deploy does it: the gate against what the store holds, the schema, the import up to the
  * stage's cutoff, then the manifest. `scripts/stage.ts` is its command line.
  */
-import { rmSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { existsSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { NodeFileSystem } from "@effect/platform-node"
 import { PgClient } from "@effect/sql-pg"
@@ -51,6 +52,18 @@ export class RunRefused extends S.TaggedError<RunRefused>()("RunRefused", {
 	described: S.Array(S.String),
 }) {}
 
+/**
+ * The name of the store a run writes to, which its cursors, manifest and import report are kept under: `memory`,
+ * `sqlite`, or `postgres-<hash>` of the database's host, port, name and table (never its password). Two databases,
+ * a local one and Neon's, keep their own.
+ */
+export const targetOf = (store: StoreName, options: { readonly pgUrl?: string | undefined; readonly tableName?: string | undefined } = {}): string => {
+	if (store !== "postgres") return store
+	const url = new URL(options.pgUrl ?? "postgres://localhost")
+	const where = `${url.hostname}:${url.port || "5432"}${url.pathname}#${options.tableName ?? TABLE}`
+	return `postgres-${createHash("sha256").update(where).digest("hex").slice(0, 10)}`
+}
+
 /** The stage's own cutoff. */
 export const cutoffOf = (n: number): string => STAGES[Math.min(n, STAGES.length) - 1]!.cutoff
 
@@ -72,12 +85,14 @@ export const runStage = (options: RunOptions) =>
 		const n = options.stage
 		const built = Math.min(n, STAGES.length)
 		const cutoff = options.cutoff ?? cutoffOf(n)
+		const stores = { pgUrl: options.pgUrl ?? process.env["GES_PG_URL"], tableName: options.tableName ?? TABLE, sqliteFile: join(data, "sqlite.db") }
+		const target = targetOf(store, stores)
 		const files = {
-			manifest: join(data, `${store}.manifest.json`),
-			cursors: join(data, `${store}.cursors.json`),
-			sqlite: join(data, "sqlite.db"),
+			manifest: join(data, `${target}.manifest.json`),
+			cursors: join(data, `${target}.cursors.json`),
+			report: join(data, `${target}.import.json`),
+			sqlite: stores.sqliteFile,
 		}
-		const stores = { pgUrl: options.pgUrl ?? process.env["GES_PG_URL"], tableName: options.tableName ?? TABLE, sqliteFile: files.sqlite }
 		const layer = storeLayer(store, built, stores)
 		if (options.countOnly === true) {
 			const count = yield* countAll(built).pipe(Effect.provide(layer))
@@ -111,7 +126,12 @@ export const runStage = (options: RunOptions) =>
 				}
 			}).pipe(Effect.provide(pgClient(stores.pgUrl!)))
 
-		// 3. The import, up to the cutoff, from each table's cursor.
+		// 3. The import, up to the cutoff, from each table's cursor. A store emptied outside the runner (a volume
+		// removed) starts over: its cursors would pass over every row.
+		if (existsSync(files.cursors) && (yield* countAll(built).pipe(Effect.provide(layer))) === 0) {
+			yield* Effect.logWarning(`the store is empty: its cursors (${files.cursors}) are reset`)
+			rmSync(files.cursors, { force: true })
+		}
 		const cursors = store === "memory" ? Cursors.memory() : Cursors.file(files.cursors)
 		const { report, count } = yield* Effect.gen(function* () {
 			const report = yield* importSite({ dir: options.site, stage: built, cutoff: DateTime.makeUnsafe(cutoff), cursors })
@@ -120,6 +140,6 @@ export const runStage = (options: RunOptions) =>
 
 		// 4. The manifest the next stage's gate reads, and the import's report for the benchmarks.
 		Manifest.write(files.manifest, model, n)
-		writeFileSync(join(data, `${store}.import.json`), `${JSON.stringify(report, null, 2)}\n`)
+		writeFileSync(files.report, `${JSON.stringify(report, null, 2)}\n`)
 		return { stage: n, store, cutoff, report, count } satisfies RunOutcome
 	})

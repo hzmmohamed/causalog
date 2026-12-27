@@ -1,7 +1,7 @@
 /**
  * A table's rows in date order. A dump file is not in `CreationDate` order (a site's `Posts.xml` is far from it), so
- * a first pass streams the file and keeps, per row it wants, its date, `Id` and place in the file: about 30 bytes a
- * row, never the rows. The index is sorted by `(CreationDate, Id)`, and a second pass reads each row from its place.
+ * a first pass streams the file and keeps, per row it wants, its date and `Id` as numbers and its place in the file:
+ * four numbers a row, never the rows' text. The index is sorted by `(CreationDate, Id)`, and a second pass reads each row from its place.
  */
 import { createReadStream } from "node:fs"
 import { open } from "node:fs/promises"
@@ -11,7 +11,7 @@ const NEWLINE = 0x0a
 
 /** The rows of `file` that `keep` accepts, in `(CreationDate, Id)` order, read lazily. */
 export async function* sortedRows(file: string, keep: (row: Row) => boolean = () => true): AsyncGenerator<Row> {
-	const dates: Array<string> = []
+	const dates: Array<number> = []
 	const ids: Array<number> = []
 	const offsets: Array<number> = []
 	const lengths: Array<number> = []
@@ -28,8 +28,10 @@ export async function* sortedRows(file: string, keep: (row: Row) => boolean = ()
 		if (!keep(row)) return
 		const date = row["CreationDate"]
 		if (date === undefined) throw new RowsUnreadable({ file, line, reason: "a row without a CreationDate" })
-		dates.push(date)
-		ids.push(Number(row["Id"]))
+		const time = Date.parse(`${date}Z`)
+		if (Number.isNaN(time)) throw new RowsUnreadable({ file, line, reason: `a CreationDate that isn't a date: ${date}` })
+		dates.push(time)
+		ids.push(Number(row["Id"] ?? 0) || 0)
 		offsets.push(at)
 		lengths.push(bytes.length)
 	}
@@ -55,9 +57,7 @@ export async function* sortedRows(file: string, keep: (row: Row) => boolean = ()
 		if (error instanceof RowsUnreadable) throw error
 		throw new RowsUnreadable({ file, line, reason: error instanceof Error ? error.message : String(error) })
 	}
-	const order = Array.from(dates.keys()).sort((a, b) =>
-		dates[a]! < dates[b]! ? -1 : dates[a]! > dates[b]! ? 1 : ids[a]! - ids[b]!
-	)
+	const order = Array.from(dates.keys()).sort((a, b) => dates[a]! - dates[b]! || ids[a]! - ids[b]!)
 	const handle = await open(file, "r")
 	try {
 		for (const i of order) {
