@@ -131,7 +131,7 @@ export const describeIdsReadContract = (subject: ConformanceStore) =>
 					.append(note("stale"), { validatedAgainst: second })
 					.pipe(Effect.result)
 				expect(result._tag).toBe("Failure")
-				if (result._tag === "Failure") expect(result.failure._tag).toBe("OptimisticLockError")
+				if (result._tag === "Failure") expect(result.failure._tag).toBe("ContextChanged")
 			}).pipe(Effect.provide(subject.layer(idsRegistry)))
 		)
 	})

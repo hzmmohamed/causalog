@@ -3,7 +3,8 @@
  * Worker's endpoint takes, and as the MCP tool call its MCP server takes. The route, the tool and the status come
  * from `CompanyApi` and the error catalogue, the same the Worker serves; nothing is sent, the call runs here.
  */
-import { httpStatusOf, Http } from "@causalog/api"
+import { Http } from "@causalog/api"
+import { ErrorCatalogue } from "causalog/store"
 
 import { CompanyApi } from "./Company.ts"
 import type { Outcome } from "./Story.ts"
@@ -39,9 +40,9 @@ const resultLine = (outcome: Outcome, surface: "HTTP" | "MCP"): Line => {
 		return surface === "HTTP"
 			? [{ text: `→ 200  causalog-commit-token: <position ${outcome.position}>`, kind: "muted" }]
 			: [{ text: `→ result: { ids, all, appended, position: <position ${outcome.position}> }`, kind: "muted" }]
-	const failure = `{"_tag":"RequirementFailed","errorTypeName":"${outcome.errorTypeName}"}`
+	const failure = `{"_tag":"${outcome.errorTypeName}","requirement":"${outcome.requirementName}"}`
 	return surface === "HTTP"
-		? [{ text: `→ ${httpStatusOf({ _tag: "RequirementFailed" })}  ${failure}`, kind: "muted" }]
+		? [{ text: `→ ${ErrorCatalogue.CommandRefused.http}  ${failure}`, kind: "muted" }]
 		: [{ text: `→ result: isError, ${failure}`, kind: "muted" }]
 }
 

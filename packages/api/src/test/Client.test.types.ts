@@ -50,7 +50,7 @@ type Join = ReturnType<typeof local.JoinLibrary>
 expectTypeOf<Effect.Success<Join>["reply"]>().toEqualTypeOf<{ readonly name: string }>()
 expectTypeOf<Effect.Services<Join>>().toEqualTypeOf<EventStore | EventStoreReader>()
 type LoanError = Effect.Error<ReturnType<typeof local.LoanBook>>
-expectTypeOf<Extract<LoanError, { readonly _tag: "RequirementFailed" }>>().toEqualTypeOf<
+expectTypeOf<Extract<LoanError, { readonly _tag: "BookAlreadyLoaned" }>>().toEqualTypeOf<
 	Refusal<"BookAlreadyLoaned">
 >()
 expectTypeOf<Effect.Success<ReturnType<typeof local.Titles>>["value"]>().toEqualTypeOf<ReadonlyArray<string>>()

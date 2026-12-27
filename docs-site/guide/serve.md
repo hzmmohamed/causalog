@@ -64,11 +64,11 @@ An agent gets the same commands and queries as tools (`Ai.toToolkit`, `Ai.mcpToo
 - `mode: "catalogue"`: two tools whatever the `Api`'s size, `find_operations` (each operation's name,
   description and input schema) and `run_operation` (by name, input as JSON text), so the tool list and a
   model's prompt cache don't change as the model grows. `confirm` applies to it too, and a failure is the same
-  tagged result as a per-operation tool's (`RequirementFailed`, `InputInvalid`, …), plus `OperationUnknown` for a
+  tagged result as a per-operation tool's (a refusal by its name, `InputInvalid`, …), plus `OperationUnknown` for a
   name the `Api` does not expose.
 
 A proposal lasts 30 minutes (`Ai.PROPOSAL_TTL_MILLIS`). A confirm that appends uses it up, and so does one
-refused for good (`PlanChanged` `"moved"`, `RequirementFailed`): ask the agent again. So does any failure once the
+refused for good (`PlanChanged` `"moved"`, a refusal): ask the agent again. So does any failure once the
 append has started (storage out of reach, a defect, a cancelled request): the events may have been stored, and a
 second confirm would store them twice. Check what was appended, then ask the agent again if it wasn't. Only a
 failure known to come before the append keeps the proposal, for the right person to confirm again until it

@@ -21,13 +21,13 @@ expectTypeOf<Parameters<typeof client.AddBook>[0]>().toEqualTypeOf<{
 	readonly member: string
 }>()
 type LoanError = Effect.Error<ReturnType<typeof client.LoanBook>>
-expectTypeOf<Extract<LoanError, { readonly _tag: "RequirementFailed" }>>().toEqualTypeOf<
+expectTypeOf<Extract<LoanError, { readonly _tag: "BookAlreadyLoaned" }>>().toEqualTypeOf<
 	Refusal<"BookAlreadyLoaned">
 >()
 expectTypeOf<InputInvalid>().toExtend<LoanError>()
 // AddBook declares no requirement, so it has no refusal.
 type AddError = Effect.Error<ReturnType<typeof client.AddBook>>
-expectTypeOf<Extract<AddError, { readonly _tag: "RequirementFailed" }>>().toEqualTypeOf<never>()
+expectTypeOf<Extract<AddError, { readonly _tag: "BookAlreadyLoaned" }>>().toEqualTypeOf<never>()
 
 expectTypeOf<Effect.Success<ReturnType<typeof client.LoansOf>>["value"]>().toEqualTypeOf<number>()
 expectTypeOf<Effect.Success<ReturnType<typeof client.Titles>>["value"]>().toEqualTypeOf<

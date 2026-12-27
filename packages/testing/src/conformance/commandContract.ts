@@ -10,9 +10,9 @@ import type { ConformanceStore } from "./store.js"
 /**
  * The command pipeline on the store: a command's reads come from the
  * context it captured, its append is checked against that context, a writer
- * that lands in between is an `OptimisticLockError` (retried when the command
- * asks), an advisory read never conflicts, and a refused command appends
- * nothing. `CommandBuilder.test.ts` covers the pipeline on the memory store;
+ * that lands in between is a conflict (the store's `ContextChanged`, retried
+ * when the command asks; past its retries the command's `AppendConflicted`),
+ * an advisory read never conflicts, and a refused command appends nothing. `CommandBuilder.test.ts` covers the pipeline on the memory store;
  * these are its store-facing cases, run on every store.
  */
 const commandRegistry = Registry.define({
@@ -127,14 +127,14 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 			)
 		)
 
-		it.effect("a writer landing between the capture and the append is an OptimisticLockError", () =>
+		it.effect("a writer landing between the capture and the append is an AppendConflicted", () =>
 			provide(
 				Effect.gen(function* () {
 					const store = yield* EventStore
 					const account = yield* seed
 					const runs = { count: 0, seen: [] as Array<number> }
 					const error = failureOf(yield* assigning(runs, 1).execute({ account }))
-					expect(error._tag).toBe("OptimisticLockError")
+					expect(error).toMatchObject({ _tag: "AppendConflicted", attempts: 1 })
 					expect(runs.count).toBe(1)
 					expect(yield* store.count(worksOf(account))).toBe(0)
 				})
@@ -162,7 +162,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 					const account = yield* seed
 					const runs = { count: 0, seen: [] as Array<number> }
 					const error = failureOf(yield* assigning(runs, 3, { retryOnConflict: 2 }).execute({ account }))
-					expect(error._tag).toBe("OptimisticLockError")
+					expect(error).toMatchObject({ _tag: "AppendConflicted", attempts: 3 })
 					expect(runs.count).toBe(3)
 				})
 			)
@@ -188,7 +188,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 					const closed = Requirement.make(commandRegistry, "Closed", {
 						over: AccountReports,
 						holds: () => false,
-						otherwise: Requirement.refuse("ClosedError", "Closed refused."),
+						otherwise: Requirement.refuse("AccountClosed", "Closed refused."),
 						description: "Always refuses.",
 					})
 					const cmd = Command.make("AssignWhenOpen", {
@@ -205,7 +205,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 							}),
 					})
 					const error = failureOf(yield* cmd.execute({ account }))
-					expect(error).toMatchObject({ requirementName: "Closed", errorTypeName: "ClosedError" })
+					expect(error).toMatchObject({ _tag: "AccountClosed", requirement: "Closed", others: [] })
 					expect(yield* store.count(worksOf(account))).toBe(0)
 				})
 			)

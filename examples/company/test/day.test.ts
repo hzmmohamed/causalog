@@ -29,7 +29,7 @@ const day = Effect.gen(function* () {
 				if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(result.success.ids)[0]!
 				outcomes.push({ command: call.command })
 			} else {
-				outcomes.push({ command: call.command, refused: (result.failure as { errorTypeName?: string }).errorTypeName })
+				outcomes.push({ command: call.command, refused: (result.failure as { _tag: string })._tag })
 			}
 		}
 		const cases = yield* Queries.run(CasesByDepot, { depot: ids["depot"] as never })

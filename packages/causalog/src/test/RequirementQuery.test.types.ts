@@ -1,5 +1,5 @@
 // Type tests for Q04: a requirement over a query takes the query's parameters
-// as its input and sees the query's answer in `holds` and `fails`. Checked by
+// as its input and sees the query's answer in `holds` and `detail`. Checked by
 // `pnpm typecheck`.
 
 import { Schema as S } from "effect"
@@ -19,7 +19,7 @@ const LoanCount = Query.make("LoanCount", {
 	fold: (f) => f.count(),
 })
 
-// `holds` and `fails` see the answer and the parameters, typed.
+// `holds` and `detail` see the answer and the parameters, typed.
 export const NeverLoaned = Requirements.make("NeverLoaned", {
 	over: LoanCount,
 	holds: (count, { book }) => {
@@ -29,12 +29,28 @@ export const NeverLoaned = Requirements.make("NeverLoaned", {
 	},
 	otherwise: refuse("BookLoanedBefore", "This book was loaned before."),
 	description: "The book was never loaned.",
-	fails: ({ book }) => new Requirement.Refused({ subjectId: book }),
+	detail: (count, { book }) => (count > 1 ? `${count} loans of ${book}` : new Requirement.Refused({ subjectId: book })),
+})
+
+// `fails` and `alsoRefusesWith` are gone: `detail` and `or` replace them.
+Requirements.make("Old", {
+	over: LoanCount,
+	holds: (count) => count === 0,
+	otherwise: refuse("BookLoanedBefore", "This book was loaned before."),
+	// @ts-expect-error -- `fails` is `detail`, which takes the answer, then the parameters
+	fails: () => new Requirement.Refused({}),
+})
+Requirements.make("Older", {
+	over: LoanCount,
+	holds: (count) => count === 0,
+	otherwise: refuse("BookLoanedBefore", "This book was loaned before."),
+	// @ts-expect-error -- `alsoRefusesWith` is `or`
+	alsoRefusesWith: [refuse("BookReserved", "This book is reserved.")],
 })
 
 // The name and the refusal's error name stay literals.
 export const neverLoanedName: "NeverLoaned" = NeverLoaned.name
-export const neverLoanedError: "BookLoanedBefore" = NeverLoaned.metadata.errorTypeName
+export const neverLoanedError: "BookLoanedBefore" = NeverLoaned.metadata.otherwise.tag
 
 // @ts-expect-error -- the answer is a number, not a list
 Requirements.make("Wrong", { over: LoanCount, holds: (count) => count.length === 0, otherwise: refuse("E", "e") })

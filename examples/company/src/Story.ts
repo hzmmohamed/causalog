@@ -266,13 +266,13 @@ export const snapshots: Effect.Effect<ReadonlyArray<Snapshot>> = Effect.gen(func
 				if (call.saveAs !== undefined) ids[call.saveAs] = Object.values(run.success.ids)[0]!
 				outcomes.push({ _tag: "Appended", call, input, appended: run.success.appended, position: positions.size })
 			} else {
-				const failure = run.failure as { requirementName?: string; errorTypeName?: string; message?: string; _tag?: string }
+				const failure = run.failure as { requirement?: string; message?: string; _tag?: string }
 				outcomes.push({
 					_tag: "Refused",
 					call,
 					input,
-					requirementName: failure.requirementName ?? failure._tag ?? "unknown",
-					errorTypeName: failure.errorTypeName ?? failure._tag ?? "unknown",
+					requirementName: failure.requirement ?? failure._tag ?? "unknown",
+					errorTypeName: failure._tag ?? "unknown",
 					message: failure.message ?? "",
 				})
 			}

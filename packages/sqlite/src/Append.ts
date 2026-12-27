@@ -6,7 +6,7 @@ import { storageFailureOf } from "causalog/store/authoring"
 import { DateTime, Duration, Effect, Metric, PubSub, Ref } from "effect"
 import { planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
-import { OptimisticLockError, type StorageFailure } from "causalog"
+import type { StorageFailure } from "causalog"
 import type { EventIdBrand } from "causalog"
 import type { AppendResult, SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
@@ -140,7 +140,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 								at: options.validatedAgainst.at,
 							}).pipe(
 								Effect.andThen(checkConflicts(options.validatedAgainst, ids)),
-								Effect.catchTag("OptimisticLockError", (error) =>
+								Effect.catchTag("ContextChanged", (error) =>
 									Metric.update(appendConflictsTotal, 1).pipe(
 										Effect.andThen(
 											Effect.annotateCurrentSpan({

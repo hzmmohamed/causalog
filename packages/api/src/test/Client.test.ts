@@ -47,11 +47,8 @@ const scenario = (client: Client) =>
 			refused: {
 				tag: refused._tag,
 				status: httpStatusOf(refused),
-				errorTypeName: refused._tag === "RequirementFailed" ? refused.errorTypeName : undefined,
-				violations:
-					refused._tag === "RequirementFailed"
-						? refused.violations.map((v) => [v.requirementName, v.errorTypeName])
-						: [],
+				requirement: refused._tag === "BookAlreadyLoaned" ? refused.requirement : undefined,
+				others: refused._tag === "BookAlreadyLoaned" ? refused.others : [],
 			},
 			invalid: { isInvalidInput: invalid instanceof InputInvalid, status: httpStatusOf(invalid) },
 			joined: joined.reply,
@@ -92,10 +89,10 @@ describe("Api clients (U01)", () => {
 				added: { ids: 2, inserted: 2, reply: undefined },
 				loaned: { ids: 1, position: "string", reply: undefined },
 				refused: {
-					tag: "RequirementFailed",
+					tag: "BookAlreadyLoaned",
 					status: 409,
-					errorTypeName: "BookAlreadyLoaned",
-					violations: [["Book on the shelf", "BookAlreadyLoaned"]],
+					requirement: "Book on the shelf",
+					others: [],
 				},
 				invalid: { isInvalidInput: true, status: 400 },
 				joined: { name: "Ada" },
@@ -112,8 +109,9 @@ describe("Api clients (U01)", () => {
 			const { ids: byName } = yield* client.AddBook({ title: "Metis", member: "Mary" })
 			yield* client.LoanBook({ book: byName.book, member: byName.member })
 			const refused = yield* Effect.flip(client.LoanBook({ book: byName.book, member: byName.member }))
-			expect(refused.constructor.name).toBe("RequirementFailed")
-			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
+			expect(refused.constructor.name).toBe("BookAlreadyLoaned")
+			expect(Requirement.isRefusal(refused)).toBe(true)
+			expect(refused).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
 		}).pipe(Effect.scoped)
 	)
 })

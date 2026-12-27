@@ -22,7 +22,7 @@
  * outputs file (`--outputs <file>`, read as JSON: no Alchemy here, DR-09), else
  * `CAUSALOG_URL`. `--token` (or `CAUSALOG_TOKEN`) is sent as `Authorization: Bearer <token>`.
  *
- * Exit codes: 0 success; 2 a refusal (a `RequirementFailed`: its tag and
+ * Exit codes: 0 success; 2 a refusal (an error with a `requirement`: its tag and
  * message on standard error); 1 any other error.
  *
  * Its own entry (`@causalog/api/cli`) so that a server importing
@@ -60,16 +60,15 @@ class Failure extends Data.TaggedError("CliFailure")<{ readonly message: string;
 
 const fail = (message: string) => Effect.fail(new Failure({ message, exitCode: 1 }))
 
-/** An error the `Api` answered with (tagged JSON), as a failure; a `RequirementFailed` is a refusal. */
+/** An error the `Api` answered with (tagged JSON), as a failure; one that names its `requirement` is a refusal. */
 const answeredError = (status: number, body: unknown): Failure => {
 	const error = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {}
 	const tag = typeof error["_tag"] === "string" ? error["_tag"] : undefined
 	const message = typeof error["message"] === "string" ? error["message"] : undefined
-	if (tag === "RequirementFailed") {
-		const refusal = typeof error["errorTypeName"] === "string" ? error["errorTypeName"] : tag
-		const requirement = typeof error["requirementName"] === "string" ? ` (${error["requirementName"]})` : ""
+	if (tag !== undefined && typeof error["requirement"] === "string" && Array.isArray(error["others"])) {
+		const requirement = ` (${error["requirement"]})`
 		return new Failure({
-			message: `refused: ${refusal}${requirement}${message === undefined ? "" : `: ${message}`}`,
+			message: `refused: ${tag}${requirement}${message === undefined ? "" : `: ${message}`}`,
 			exitCode: 2,
 		})
 	}

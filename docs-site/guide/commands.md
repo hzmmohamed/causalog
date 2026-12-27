@@ -26,8 +26,11 @@ trace back to it, through the backlinks (`loan.book`: the return's loan, then th
 
 <<< @/../examples/getting-started/src/commands.ts#requirement
 
-`refuse` names the error a refused command fails with; it stays a literal in the type, so a command's errors say
-which requirements can refuse it.
+`refuse` names the error a refused command fails with: the refusal is tagged by that name, so a caller catches it
+with `Effect.catchTag("BookAlreadyLoaned", …)`, in process and over a client alike. The name stays a literal in the
+type, so a command's errors say which requirements can refuse it. `holds` takes the answer, then the parameters,
+and so does the optional `detail`, which answers the refusal's message, or a `Requirement.Refused({ name })` naming
+one of the further refusals `or: [refuse(…)]` lists, for a requirement that checks several rules over one read.
 
 ## Decisions
 
@@ -135,7 +138,11 @@ carries the ids it appended, by the names the handler gave them (`loan`), or by 
 
 <<< @/../examples/getting-started/test/commands.test.ts#run
 
-The refusal is a typed failure: `BookAlreadyLoaned`, with the requirement's message. Nothing was appended.
+The refusal is a typed failure: `BookAlreadyLoaned`, with the requirement's name (`requirement`) and message.
+Nothing was appended. When several requirements refuse one run, the first in `requires`' order gives the tag, and
+`others` lists the rest. A command whose reads changed before its append (another append landed an event its
+requirements read) fails with `AppendConflicted`, whose message names the reads and says to run the command again;
+`retryOnConflict: n` re-runs it that many times first.
 
 `Commands.run` takes the command's decoded input: each id typed by its tag, as a result's `ids` hold it, so a
 member's id where a book's is expected does not compile. It still checks the input when it runs, as a server does

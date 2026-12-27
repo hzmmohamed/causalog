@@ -30,7 +30,7 @@ describe("commands", () => {
 		const { loan, refused, again } = await Effect.runPromise(lending)
 		expect(Result.isFailure(refused)).toBe(true)
 		if (Result.isFailure(refused)) {
-			expect(refused.failure).toMatchObject({ errorTypeName: "BookAlreadyLoaned", message: "This book is on loan." })
+			expect(refused.failure).toMatchObject({ _tag: "BookAlreadyLoaned", message: "This book is on loan." })
 		}
 		expect(again.ids.loan).not.toBe(loan)
 	})

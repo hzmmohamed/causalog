@@ -5,10 +5,10 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Queue, Stream } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { RpcClient, RpcClientError, RpcSerialization, RpcTest } from "effect/rpc"
-import { InputInvalid, Queries } from "causalog"
+import { AppendConflicted, InputInvalid, Queries } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Api, ConflictRetryExhausted, httpStatusOf } from "../index.js"
+import { Api, httpStatusOf } from "../index.js"
 import { AddBook, library, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
 import type { EventIdBrand } from "causalog"
@@ -70,9 +70,9 @@ const expectScenario = (result: Effect.Success<ReturnType<typeof scenario>>) => 
 	expect(result.loaned.ids).toBe(1)
 	expect(result.loaned.position).toBe("string")
 	expect(result.refused).toMatchObject({
-		_tag: "RequirementFailed",
-		errorTypeName: "BookAlreadyLoaned",
-		violations: [{ requirementName: "Book on the shelf", errorTypeName: "BookAlreadyLoaned" }],
+		_tag: "BookAlreadyLoaned",
+		requirement: "Book on the shelf",
+		others: [],
 	})
 	expect(httpStatusOf(result.refused)).toBe(409)
 	expect(result.invalid).toBeInstanceOf(InputInvalid)
@@ -121,7 +121,7 @@ describe("Api.make (U01)", () => {
 	})
 
 	it("maps each wire error to its catalogue status", () => {
-		expect(httpStatusOf(new ConflictRetryExhausted({ message: "" }))).toBe(409)
+		expect(httpStatusOf(new AppendConflicted({ command: "LoanBook", attempts: 1, reads: [] }))).toBe(409)
 		expect(httpStatusOf({ _tag: "StorageUnreachable" })).toBe(503)
 		expect(httpStatusOf({ _tag: "StorageBusy" })).toBe(503)
 		expect(httpStatusOf({ _tag: "NoSuchTag" })).toBe(500)
@@ -155,7 +155,7 @@ describe("Api.make (U01)", () => {
 			const { book, member } = (yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })).ids
 			const loaned = yield* client.LoanBook({ book, member })
 			const refused = yield* Effect.flip(client.LoanBook({ book, member }))
-			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
+			expect(refused).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
 			const open = yield* Queries.run(OpenLoans, { book: book as EventIdBrand<"BookAdded"> })
 			expect(open.value).toEqual([loaned.ids.loan])
 		}).pipe(
@@ -182,7 +182,7 @@ describe("Api.make (U01)", () => {
 			const result = yield* scenario(client).pipe(Effect.provideService(FetchHttpClient.Fetch, viaHandler))
 			expectScenario(result)
 			// The refusal crossed the wire as tagged JSON and decoded to its class.
-			expect(result.refused.constructor.name).toBe("RequirementFailed")
+			expect(result.refused.constructor.name).toBe("BookAlreadyLoaned")
 		}).pipe(Effect.scoped)
 	)
 

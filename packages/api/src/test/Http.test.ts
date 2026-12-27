@@ -199,9 +199,9 @@ describe("Http (U02)", () => {
 			const refused = yield* post("/commands/LoanBook", { book, member })
 			expect(refused.status).toBe(409)
 			expect(refused.body).toMatchObject({
-				_tag: "RequirementFailed",
-				errorTypeName: "BookAlreadyLoaned",
-				violations: [{ requirementName: "Book on the shelf", errorTypeName: "BookAlreadyLoaned" }],
+				_tag: "BookAlreadyLoaned",
+				requirement: "Book on the shelf",
+				others: [],
 			})
 
 			const invalid = yield* post("/commands/LoanBook", { book: 42, member })

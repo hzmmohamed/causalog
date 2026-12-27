@@ -195,9 +195,9 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 			}).pipe(Effect.provide(after))
 		)
 		expect(failure._tag).toBe("Failure")
-		const error = (failure as unknown as { readonly failure: { readonly _tag: string; readonly violations: ReadonlyArray<{ readonly errorTypeName: string }> } }).failure
-		expect(error._tag).toBe("RequirementFailed")
-		expect(error.violations.map((v) => v.errorTypeName)).toEqual(["DeviceNotReceived", "UniformNotIssued", "AccessIdNotIssued"])
+		const error = (failure as unknown as { readonly failure: { readonly _tag: string; readonly others: ReadonlyArray<{ readonly _tag: string }> } }).failure
+		// The first refusal's tag, the others beside it, in declaration order.
+		expect([error._tag, ...error.others.map((other) => other._tag)]).toEqual(["DeviceNotReceived", "UniformNotIssued", "AccessIdNotIssued"])
 	})
 
 	it("backlinks a new onboarding's three parts, found in its requirements' answers, at the new rev", async () => {

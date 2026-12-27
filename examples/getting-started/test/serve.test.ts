@@ -29,18 +29,18 @@ describe("serve", () => {
 		const loaned = await post("/commands/LoanBook", { book, member: mary, day: "2026-12-14" })
 		// 200 { "ids": { "loan": "bciq…" }, "appended": ["bciq…"], "position": "…", … }
 		const refused = await post("/commands/LoanBook", { book, member: ali, day: "2026-12-14" })
-		// 409 { "_tag": "RequirementFailed", "requirementName": "BookIsAvailable",
-		//       "errorTypeName": "BookAlreadyLoaned", "message": "This book is on loan.", … }
+		// 409 { "_tag": "BookAlreadyLoaned", "requirement": "BookIsAvailable",
+		//       "message": "This book is on loan.", "others": [] }
 		const loans = await post("/queries/LoansOfMember", { member: mary })
 		// 200 { "value": [{ "loan": "bciq…", "book": "bciq…" }], "frontier": "…" }
 		// #endregion http
 		expect(loaned.status).toBe(200)
 		expect(refused.status).toBe(409)
 		expect(refused.body).toMatchObject({
-			_tag: "RequirementFailed",
-			requirementName: "BookIsAvailable",
-			errorTypeName: "BookAlreadyLoaned",
+			_tag: "BookAlreadyLoaned",
+			requirement: "BookIsAvailable",
 			message: "This book is on loan.",
+			others: [],
 		})
 		expect(loans.body.value).toEqual([{ loan: loaned.body.ids.loan, book }])
 	})

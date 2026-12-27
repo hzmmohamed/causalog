@@ -7,9 +7,9 @@
  * 1. Every `exports` path loads by its package name, as ESM (`import`) and as CommonJS (`require`),
  *    in a fresh Node process inside the package (so `causalog/...` resolves through `exports`).
  * 2. In each format, an append against a stale context on the memory store fails with an error that is
- *    `instanceof` the root entry's `OptimisticLockError`: shared classes exist once across entry points.
+ *    `instanceof` the store entry's `ContextChanged`: shared classes exist once across entry points.
  * 3. The built @causalog/sqlite (T44a) and @causalog/kv (T31), each loaded the same two ways from its own
- *    package directory, fail a stale append with the core's own `OptimisticLockError`: a store package uses the
+ *    package directory, fail a stale append with the core's own `ContextChanged`: a store package uses the
  *    core's classes, not copies.
  * 4. The built @causalog/sync (T44b), loaded the same two ways from its own directory: its three entries load,
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
@@ -56,8 +56,8 @@ for (const s of specifiers) {
 	modules[s] = ${load}(s)
 	if (Object.keys(modules[s]).length === 0) throw new Error(s + " exports nothing")
 }
-const { Registry, EventStore, OptimisticLockError } = modules[${JSON.stringify(pkg.name)}]
-const { DraftEventChain, makeLineageEventFilter } = modules[${JSON.stringify(`${pkg.name}/store`)}]
+const { Registry, EventStore } = modules[${JSON.stringify(pkg.name)}]
+const { ContextChanged, DraftEventChain, makeLineageEventFilter } = modules[${JSON.stringify(`${pkg.name}/store`)}]
 const { Memory } = modules[${JSON.stringify(`${pkg.name}/memory`)}]
 const { Effect, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
@@ -69,15 +69,15 @@ const program = Effect.gen(function* () {
 	return yield* Effect.flip(store.append(note("second"), { validatedAgainst: context }))
 })
 const failure = await Effect.runPromise(program.pipe(Effect.provide(Memory.layer(registry))))
-if (!(failure instanceof OptimisticLockError))
-	throw new Error("the memory store's failure is not the root's OptimisticLockError: " + String(failure?._tag))
-console.log("  " + specifiers.length + " entries load; the memory store throws the root's OptimisticLockError")
+if (!(failure instanceof ContextChanged))
+	throw new Error("the memory store's failure is not the store entry's ContextChanged: " + String(failure?._tag))
+console.log("  " + specifiers.length + " entries load; the memory store throws the store entry's ContextChanged")
 `;
 
 /** A store package's scenario: its failure is the core's class (one copy of the core across packages). */
 const staleAppend = (load: string, name: string, imports: string, layer: string) => `
-const { Registry, EventStore, OptimisticLockError } = ${load}("causalog")
-const { DraftEventChain, makeLineageEventFilter } = ${load}("causalog/store")
+const { Registry, EventStore } = ${load}("causalog")
+const { ContextChanged, DraftEventChain, makeLineageEventFilter } = ${load}("causalog/store")
 ${imports}
 const { Effect, Layer, Schema } = ${load}("effect")
 const registry = Registry.define({ Notes: { Note: { payload: { text: Schema.String }, oneFactPer: ["text"] } } })
@@ -89,9 +89,9 @@ const program = Effect.gen(function* () {
 	return yield* Effect.flip(store.append(note("second"), { validatedAgainst: context }))
 })
 const failure = await Effect.runPromise(program.pipe(Effect.provide(${layer})))
-if (!(failure instanceof OptimisticLockError))
-	throw new Error("the ${name} store's failure is not the core's OptimisticLockError: " + String(failure?._tag))
-console.log("  ${name} throws the core's OptimisticLockError")
+if (!(failure instanceof ContextChanged))
+	throw new Error("the ${name} store's failure is not the core's ContextChanged: " + String(failure?._tag))
+console.log("  ${name} throws the core's ContextChanged")
 `;
 
 /** The store packages: each loaded from its own directory. */

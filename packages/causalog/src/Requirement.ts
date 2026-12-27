@@ -109,6 +109,19 @@ export interface Refusal<E extends string = string> extends Cause.YieldableError
 	readonly link: string
 }
 
+/**
+ * Any refusal as it travels, whatever its name: a schema for a surface that
+ * does not know which command failed (an agent's `run_operation`). A
+ * command's own surface decodes its refusals with their classes instead.
+ */
+export const AnyRefusal = S.Struct({
+	_tag: S.String,
+	requirement: S.String,
+	message: S.String,
+	subjectId: S.optional(S.String),
+	others: S.Array(OtherRefusal),
+})
+
 /** One {@link Refusal} per name of `E`: a union a caller narrows with `catchTag`. */
 export type RefusalOf<E extends string> = E extends string ? Refusal<E> : never
 
@@ -167,6 +180,8 @@ export const refuse = <const E extends string>(tag: E, message: string): Refusal
 			return true
 		}
 	}
+	// Named as its tag, so a stack trace or a log names the refusal.
+	Object.defineProperty(Refusal, "name", { value: tag })
 	return Refusal as unknown as RefusalClass<E>
 }
 

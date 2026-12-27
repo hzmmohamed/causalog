@@ -115,7 +115,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 					).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1))
 					expect(
 						results.map((r) => (Result.isFailure(r) ? r.failure._tag : "Success")).sort()
-					).toEqual(["OptimisticLockError", "Success"])
+					).toEqual(["ContextChanged", "Success"])
 				}).pipe(Effect.provide(subject.layer(tickRegistry)))
 		)
 
@@ -178,7 +178,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 					.append(tick(6), { validatedAgainst: context })
 					.pipe(Effect.result)
 				expect(Result.isFailure(result) ? result.failure._tag : "Success").toBe(
-					"OptimisticLockError"
+					"ContextChanged"
 				)
 			}).pipe(Effect.provide(subject.layer(tickRegistry)))
 		)
