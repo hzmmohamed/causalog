@@ -1,5 +1,5 @@
 import { DateTime, Predicate, Schema } from "effect"
-import { matchesUnsafe } from "json-logic-effect"
+import { JsonLogic } from "json-logic-effect"
 
 import { lineageConditions } from "./FilterLeaves.js"
 
@@ -41,7 +41,7 @@ export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("Predic
 export const matchesPayload = (payload: unknown, predicate: unknown): boolean => {
 	if (predicate === true) return true
 	try {
-		return matchesUnsafe(predicate as never, payload)
+		return JsonLogic.matchesUnsafe(predicate as never, payload)
 	} catch (cause) {
 		throw new PredicateThrew({ predicate, cause })
 	}

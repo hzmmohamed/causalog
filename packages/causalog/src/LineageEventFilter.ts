@@ -3,7 +3,7 @@ import { isIdList } from "./FilterLeaves.js"
 import type { OptionalBacklink, SealedEventRegistry } from "./EventRegistry.js"
 import type { EventIdBrand } from "./GraphNode.js"
 import type { DateTime, Schema } from "effect"
-import { validateJsonLogic } from "json-logic-effect"
+import { JsonLogic } from "json-logic-effect"
 import type { TypedRulesLogic } from "json-logic-effect"
 
 /**
@@ -208,7 +208,7 @@ export const makeLineageEventFilter = <
 	checkRolePaths(registry, tag, lineage)
 	// The predicate's operators are the SQL compilers' set (T25): another
 	// operator in untyped input is a `JsonLogicOperatorUnsupported` here, not at the read.
-	if (options?.payload !== undefined) validateJsonLogic(options.payload)
+	if (options?.payload !== undefined) JsonLogic.validate(options.payload)
 	return {
 		_tag: "LineageEventFilter",
 		eventTag: tag,

@@ -2,7 +2,7 @@
  * The predicate conformance table (T25, DR-02): every supported operator over
  * a table of values — a missing field, an explicit null, numeric strings
  * against numbers, dates as ISO strings, booleans, arrays — through the
- * in-memory engine (`matchesJsonLogic` over the encoded payload, and the
+ * in-memory engine (`JsonLogic.matchesUnsafe` over the encoded payload, and the
  * memory store), SQLite and, when `GES_PG_URL` is set, Postgres. Every
  * engine must give the same answer.
  *
@@ -20,7 +20,7 @@ import { SqliteClient } from "@effect/sql-sqlite-node"
 import { SqlClient } from "effect/sql"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Schema as S, Stream } from "effect"
-import { matchesJsonLogic } from "json-logic-effect"
+import { JsonLogic } from "json-logic-effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
@@ -212,7 +212,7 @@ const GRID: ReadonlyArray<JsonLogicValue> = (() => {
 
 /** What the in-memory engine selects. */
 const reference = (rule: JsonLogicValue): ReadonlyArray<Label> =>
-	LABELS.filter((l) => matchesJsonLogic(rule, encoded[l]))
+	LABELS.filter((l) => JsonLogic.matchesUnsafe(rule, encoded[l]))
 
 const sorted = (ls: ReadonlyArray<string>) => [...ls].sort()
 

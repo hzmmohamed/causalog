@@ -33,14 +33,13 @@ const databaseWith = (table: string, column: string): DatabaseSync => {
 }
 
 describe("JsonLogic's names (#536)", () => {
-	it.fails("#536: the package's functions are under one JsonLogic namespace, with no prefix", () => {
+	it("#536: the package's functions are under one JsonLogic namespace, with no prefix", () => {
 		expect(Object.keys(Package).sort()).toEqual([
 			"JsonLogic",
 			"JsonLogicFieldUndeclared",
 			"JsonLogicOperatorUnsupported",
 			"JsonLogicRuleMalformed",
 		])
-		// @ts-expect-error #536: not built yet
 		const JsonLogic: Record<string, unknown> = Package.JsonLogic
 		expect(Object.keys(JsonLogic).sort()).toEqual([
 			"compileFragment",
@@ -59,8 +58,7 @@ describe("JsonLogic's names (#536)", () => {
 		expect(Package.JsonLogicRuleMalformed).toBe(Errors.JsonLogicRuleMalformed)
 	})
 
-	it.fails("#536: toPostgres compiles a rule against the column it is given", () => {
-		// @ts-expect-error #536: not built yet
+	it("#536: toPostgres compiles a rule against the column it is given", () => {
 		const JsonLogic = Package.JsonLogic
 		const fields = JsonLogic.introspect(PayloadSchema)
 
@@ -95,8 +93,7 @@ describe("JsonLogic's names (#536)", () => {
 		}
 	})
 
-	it.fails("#536: toSqlite compiles a rule against the column it is given", () => {
-		// @ts-expect-error #536: not built yet
+	it("#536: toSqlite compiles a rule against the column it is given", () => {
 		const JsonLogic = Package.JsonLogic
 		const fields = JsonLogic.introspect(PayloadSchema)
 
@@ -117,9 +114,8 @@ describe("JsonLogic's names (#536)", () => {
 		expect(u.prepare(`SELECT id FROM u WHERE ${onBody.sql}`).all(...(onBody.params as ReadonlyArray<SQLInputValue>)).map((row) => row.id)).toEqual([1])
 	})
 
-	it.effect.fails("#536: a rule is matched, evaluated and validated through JsonLogic", () =>
+	it.effect("#536: a rule is matched, evaluated and validated through JsonLogic", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #536: not built yet
 			const JsonLogic = Package.JsonLogic
 			const equal: JsonLogicValue = { "==": [{ var: "a.b" }, 1] }
 			const nonsense: JsonLogicValue = { nonsense: [1] }

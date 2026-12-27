@@ -2,7 +2,7 @@ import { SchemaAST as AST } from "effect"
 import * as Stmt from "effect/sql/Statement"
 
 import { fieldUndeclared, operatorUnsupported, ruleMalformed } from "./errors.js"
-import { isOperation, isSafePath, validateJsonLogic } from "./operators.js"
+import { isOperation, isSafePath, validate } from "./operators.js"
 
 import type { JsonLogicOperation, JsonLogicValue, TypedRulesLogic } from "./jsonlogic-types.js"
 import type { Schema as S } from "effect"
@@ -19,7 +19,7 @@ export type FieldType = "string" | "number" | "boolean" | "date" | "array"
 /**
  * Maps a field path (e.g., 'details.price') to its derived simple type.
  */
-export type FieldTypeMap = Map<string, FieldType>
+export type FieldTypeMap = ReadonlyMap<string, FieldType>
 
 /**
  * A SQL fragment made of low-level segments (`effect/sql/Statement`): raw
@@ -130,7 +130,7 @@ function getBaseType(ast: AST.AST): FieldType | null {
  * @param currentPath The path built up so far (dot-separated).
  * @param map The map to store the results.
  */
-function traverseAST(ast: AST.AST, currentPath: string, map: FieldTypeMap): void {
+function traverseAST(ast: AST.AST, currentPath: string, map: Map<string, FieldType>): void {
 	const baseType = getBaseType(ast)
 
 	// 1. Check if the current AST node resolves to a primitive type
@@ -195,11 +195,11 @@ function traverseAST(ast: AST.AST, currentPath: string, map: FieldTypeMap): void
  * implementation actually supports (every schema carries an `.ast`,
  * including classes, `StructWithRest`, and transformed/encoded structs).
  * @param schema The Effect Schema object.
- * @returns A Map containing all dot-separated paths and their simple FieldType.
+ * @returns A read-only map of every dot-separated path to its simple FieldType.
  */
-export function introspectSchema(schema: S.Top): FieldTypeMap {
+export function introspect(schema: S.Top): FieldTypeMap {
 	const ast = schema.ast
-	const map: FieldTypeMap = new Map()
+	const map = new Map<string, FieldType>()
 	traverseAST(ast, "", map)
 	return map
 }
@@ -232,7 +232,7 @@ const SQL_OP_MAP: Record<string, string> = {
  * SQL, in two independent layers:
  *   1. Every dot-separated segment must pass `isSafePath` (operators.ts).
  *   2. The path as a whole must be one the payload schema declares
- *      (`introspectSchema`'s map) — checked for every path a rule mentions,
+ *      (`introspect`'s map) — checked for every path a rule mentions,
  *      not just the left-hand operand of a comparison (a field-to-field
  *      comparison's right-hand path, and the scalar field in
  *      `in: [{var}, [...]]` form, must be checked too).
@@ -776,8 +776,20 @@ function convert(
 // SECTION 5: Public API
 // ====================================================================
 
-/** Options of {@link jsonLogicToPostgresWhere}. */
-export interface PostgresWhereOptions {
+/** Options of {@link toSqlite}. */
+export interface ToSqliteOptions {
+	/**
+	 * The payload's field paths and their types, from {@link introspect}. A
+	 * rule naming a path this map does not hold is refused
+	 * (`JsonLogicFieldUndeclared`).
+	 */
+	readonly fields: FieldTypeMap
+	/** The column that holds the JSON payload, written into the SQL as is (`payload`). */
+	readonly column: string
+}
+
+/** Options of {@link toPostgres}. */
+export interface ToPostgresOptions extends ToSqliteOptions {
 	/**
 	 * Inline each JSON key as literal SQL text (`payload->>'name'`) instead of
 	 * binding it (`payload->>$1`), so an expression index on a payload field
@@ -803,61 +815,35 @@ export interface PostgresWhereOptions {
 
 /**
  * Converts a JSONLogic rule into a Postgres JSONB WHERE-clause `Fragment`
- * (`payload -> $1 ->> $2`, with `::NUMERIC`/`::TIMESTAMP`/`::TEXT` casts
- * from the introspected schema). Every field path and literal value is a
- * bound parameter, unless `options.literalKeys` inlines the keys
- * (`payload -> 'a' ->> 'b'`) so an expression index on a payload field
- * matches; interpolate the result directly into an `effect/sql`
- * template (`${fragment}`) or `sql.and([...fragments])`, or compile it with
+ * over `options.column` (`payload -> $1 ->> $2`, with
+ * `::NUMERIC`/`::TIMESTAMP`/`::TEXT` casts from `options.fields`). Every
+ * field path and literal value is a bound parameter, unless
+ * `options.literalKeys` inlines the keys (`payload -> 'a' ->> 'b'`) so an
+ * expression index on a payload field matches; interpolate the result
+ * directly into an `effect/sql` template (`${fragment}`) or
+ * `sql.and([...fragments])`, or compile it with
  * `compileFragment(fragment, "pg")`.
  */
-export function jsonLogicToPostgresWhere<TData>(
-	logic: TypedRulesLogic<TData>,
-	typeMap: FieldTypeMap,
-	columnName?: string,
-	options?: PostgresWhereOptions
-): Stmt.Fragment
-export function jsonLogicToPostgresWhere(
-	logic: JsonLogicValue,
-	typeMap: FieldTypeMap,
-	columnName?: string,
-	options?: PostgresWhereOptions
-): Stmt.Fragment
-export function jsonLogicToPostgresWhere(
-	logic: unknown,
-	typeMap: FieldTypeMap,
-	columnName: string = "data",
-	options: PostgresWhereOptions = {}
-): Stmt.Fragment {
-	validateJsonLogic(logic)
-	return convert(logic, typeMap, columnName, postgresOps(options.literalKeys === true))
+export function toPostgres<TData>(rule: TypedRulesLogic<TData>, options: ToPostgresOptions): Stmt.Fragment
+export function toPostgres(rule: JsonLogicValue, options: ToPostgresOptions): Stmt.Fragment
+export function toPostgres(rule: unknown, options: ToPostgresOptions): Stmt.Fragment {
+	validate(rule)
+	return convert(rule, options.fields, options.column, postgresOps(options.literalKeys === true))
 }
 
 /**
- * Converts a JSONLogic rule into a SQLite WHERE-clause `Fragment`
- * (`json_extract(payload, '$.a.b')`, array containment via
- * `EXISTS (... json_each ...)`). Every field path and literal value is a
- * bound parameter (SQLite's `?` placeholder has no fixed numbering, so
+ * Converts a JSONLogic rule into a SQLite WHERE-clause `Fragment` over
+ * `options.column` (`json_extract(payload, '$.a.b')`, array containment
+ * via `EXISTS (... json_each ...)`). Every field path and literal value is
+ * a bound parameter (SQLite's `?` placeholder has no fixed numbering, so
  * fragments compiled with `compileFragment(fragment, "sqlite")` can simply
  * be concatenated in text order).
  */
-export function jsonLogicToSqliteWhere<TData>(
-	logic: TypedRulesLogic<TData>,
-	typeMap: FieldTypeMap,
-	columnName?: string
-): Stmt.Fragment
-export function jsonLogicToSqliteWhere(
-	logic: JsonLogicValue,
-	typeMap: FieldTypeMap,
-	columnName?: string
-): Stmt.Fragment
-export function jsonLogicToSqliteWhere(
-	logic: unknown,
-	typeMap: FieldTypeMap,
-	columnName: string = "payload"
-): Stmt.Fragment {
-	validateJsonLogic(logic)
-	return convert(logic, typeMap, columnName, sqliteOps)
+export function toSqlite<TData>(rule: TypedRulesLogic<TData>, options: ToSqliteOptions): Stmt.Fragment
+export function toSqlite(rule: JsonLogicValue, options: ToSqliteOptions): Stmt.Fragment
+export function toSqlite(rule: unknown, options: ToSqliteOptions): Stmt.Fragment {
+	validate(rule)
+	return convert(rule, options.fields, options.column, sqliteOps)
 }
 
 // --- Standalone compilation ----------------------------------------------

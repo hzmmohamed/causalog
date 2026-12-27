@@ -6,17 +6,17 @@
 import { describe, expect, it } from "vitest"
 import { Effect, Schema as S } from "effect"
 
-import * as JsonLogic from "../index.js"
+import { JsonLogic } from "../index.js"
 
 import type { JsonLogicValue } from "../jsonlogic-types.js"
 
 /** The payload schema the rules are compiled against. */
-const fields = JsonLogic.introspectSchema(S.Struct({ n: S.Number, name: S.String, a: S.Struct({ b: S.Number }) }))
+const fields = JsonLogic.introspect(S.Struct({ n: S.Number, name: S.String, a: S.Struct({ b: S.Number }) }))
 
 /** The two SQL compilers: each builds a predicate from a rule and the payload's fields. */
 const compilers = [
-	["Postgres", (rule: JsonLogicValue) => JsonLogic.jsonLogicToPostgresWhere(rule, fields, "payload")],
-	["SQLite", (rule: JsonLogicValue) => JsonLogic.jsonLogicToSqliteWhere(rule, fields, "payload")],
+	["Postgres", (rule: JsonLogicValue) => JsonLogic.toPostgres(rule, { fields, column: "payload" })],
+	["SQLite", (rule: JsonLogicValue) => JsonLogic.toSqlite(rule, { fields, column: "payload" })],
 ] as const
 
 /** What building a predicate from `rule` throws. */
