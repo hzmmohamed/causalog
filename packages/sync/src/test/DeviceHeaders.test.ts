@@ -113,7 +113,7 @@ const historyLines = (text: string): ReadonlyArray<string> =>
 		.filter((line) => /\bused to\b|\bsurveys?\b|phone in the field|training mode|call sites it replaces/i.test(line))
 
 describe("#535: the device modules' headers", () => {
-	it.fails("#535: every device module's header opens with one paragraph and an example", () => {
+	it("#535: every device module's header opens with one paragraph and an example", () => {
 		const modules = deviceModules()
 		expect(modules.length).toBeGreaterThanOrEqual(7)
 		const problems = Object.fromEntries(
@@ -125,7 +125,7 @@ describe("#535: the device modules' headers", () => {
 		expect(problems).toEqual({})
 	})
 
-	it.fails(
+	it(
 		"#535: every device module's header example type-checks as an application's module",
 		() => {
 			const modules = deviceModules()
@@ -169,7 +169,7 @@ describe("#535: the device modules' headers", () => {
 		60_000
 	)
 
-	it.fails("#535: the device modules' comments say what the code does, not what it used to do", () => {
+	it("#535: the device modules' comments say what the code does, not what it used to do", () => {
 		// The scan, on a planted text: both lines are found.
 		const planted = [
 			"/**",

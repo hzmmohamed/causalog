@@ -1,12 +1,31 @@
 /**
- * The outbound side of sync: pushing through the {@link Hub}, and the worker
- * that drains.
+ * PushWorker pushes a device's pending events through the hub:
+ * {@link pushOnce} sends one batch the {@link PushScheduler} picks and records
+ * the hub's verdicts, {@link drainPending} repeats it until nothing is eligible
+ * or an optional deadline passes, and {@link layer} runs it as a background
+ * worker whose {@link SyncHealth} a UI can follow.
  *
- * {@link pushOnce} and the worker ({@link PushWorker}, built by {@link layer})
- * ask the {@link PushScheduler} what to send, send it
- * through the {@link Hub} port (`SyncPorts.ts`, so the stores need not load
- * this module) and mark what came back. The byte-capped batching a hub
- * implementation's `submit` uses, `submitWithinBytes`, is `HubClient.ts`'s.
+ * ```ts
+ * import { DateTime, Duration, Effect } from "effect"
+ * import { PushWorker } from "@causalog/sync/device"
+ *
+ * // Push until nothing is eligible, the link fails, or 25 seconds from now.
+ * export const drain = Effect.gen(function* () {
+ *   const deadline = DateTime.add(yield* DateTime.now, { seconds: 25 })
+ *   const drained = yield* PushWorker.drainPending({ batchSize: 100, maxEventsPerBatch: 500, deadline })
+ *   return drained.stoppedBy // "DONE", "UNREACHABLE", "STORAGE_FAILED", "RETRY_LATER" or "DEADLINE"
+ * })
+ *
+ * // The same push as a worker, which backs off while the hub does not answer.
+ * export const worker = PushWorker.layer({ ...PushWorker.defaultConfig, idleInterval: Duration.seconds(10) })
+ * ```
+ *
+ * Both send through the {@link Hub} port (`causalog/sync-ports`), so the
+ * stores need not load this module. A drain never fails: a hub that does not
+ * answer and a store that fails end it, and its `stoppedBy` says which; the
+ * worker records them in its health's `failureKind` in the same words. The
+ * byte-capped batching a hub implementation's `submit` uses,
+ * `submitWithinBytes`, is `HubClient.ts`'s.
  *
  * @module
  */

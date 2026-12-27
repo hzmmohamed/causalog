@@ -3,16 +3,35 @@
  * registry given once.
  *
  * ```ts
- * const device = Sync.layerDevice(registry, {
+ * import { Effect, Schema as S } from "effect"
+ * import { Model, Registry } from "causalog"
+ * import { ReplicationStream, Sync } from "@causalog/sync/device"
+ *
+ * const registry = Registry.define({
+ *   Shipping: {
+ *     PackageScanned: { payload: { hub: S.String }, oneFactPer: "occurrence", authoring: "device" },
+ *   },
+ * })
+ * const { Filter } = Model.kit(registry)
+ * const scansAt = ReplicationStream.make("scansAt", (p: { readonly hub: string }) =>
+ *   Filter.tag("PackageScanned").where({ hub: p.hub })
+ * )
+ *
+ * declare const token: string
+ *
+ * export const device = Sync.layerDevice(registry, {
  *   origin: "courier-phone-17",
  *   hub: Sync.http("https://events.example.com/rpc", { bearer: token }), // or Sync.rpc(makeClient, { bearer }) in a test
  *   push: { selectors: [], holdBack: "2 hours" },
  *   pull: [scansAt({ hub: "cairo" })],
- *   state: Sync.layerStateInBacking(streamStateBacking(backing)), // or Sync.layerStateInMemory
- * }) // Layer<Sync.Device, never, Store.Device>, with HttpClient for Sync.http
+ *   state: Sync.layerStateInMemory, // or Sync.layerStateInBacking(streamStateBacking(backing)) of @causalog/kv
+ * }) // Layer<Sync.Device, never, Store.Device | HttpClient>
  *
- * yield* Sync.drain({ within: "25 seconds" }) // pushes what is pending, then pulls each selection
- * const health = yield* Sync.health // Option<DateTime.Utc> times
+ * export const sync = Effect.gen(function* () {
+ *   const report = yield* Sync.drain({ within: "25 seconds" }) // pushes what is pending, then pulls each selection
+ *   const health = yield* Sync.health // its failureKind is "UNREACHABLE" or "STORAGE_FAILED" after a failure
+ *   return { report, health }
+ * })
  * ```
  *
  * The parts it assembles (`PushWorker`, `PushScheduler`, `Replicator`,

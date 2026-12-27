@@ -1,37 +1,40 @@
 /**
- * PushScheduler: which pending work goes next, and why.
+ * PushScheduler decides which pending events a device pushes next: the push
+ * selectors (DR-25) an application declares, each a name, a kit filter, a
+ * priority and an optional window, ranked above the residual, which takes
+ * everything still pending and which {@link make} always builds.
  *
- * Push is intentional: the application declares, as data, which pending
- * events matter more than others, and the scheduler sends those first. The
- * declarations are **push selectors** (DR-25): a name, a filter (the store's
- * own `Filter` expressions, evaluated by each store as its reads evaluate
- * them), a priority and an optional time window. The ladder, top first:
+ * ```ts
+ * import { Effect, Schema as S } from "effect"
+ * import { Model, Registry } from "causalog"
+ * import { PushScheduler } from "@causalog/sync/device"
  *
- * | | Rung | Kind |
- * |---|---|---|
- * | 1 | requests ({@link PushSchedulerService.requestSync}) | one-shot, preempts |
- * | 2 | selectors, by priority (highest first; ties in declaration order) | standing |
- * | 3 | the residual: everything still pending | standing |
+ * const registry = Registry.define({
+ *   Shipping: {
+ *     PackageScanned: { payload: { hub: S.String }, oneFactPer: "occurrence", authoring: "device" },
+ *   },
+ * })
+ * const { Filter } = Model.kit(registry)
  *
- * ## The residual is constructed, not configured
+ * // Scans at Cairo go first; the rest of the backlog follows through the residual.
+ * export const scheduler = PushScheduler.layer("courier-phone-17", {
+ *   selectors: [{ name: "cairo", filter: Filter.tag("PackageScanned").where({ hub: "cairo" }), priority: 1 }],
+ * })
  *
- * {@link make} builds the bottom rung itself and there is no way to remove it.
- * Without it, any event outside every declared selector never uploads, the
- * single most data-loss-shaped thing in the push design. What `deadline`
- * moves is the residual's *window*, not its existence:
+ * // "Sync this now": a request goes before every selector until it has nothing pending.
+ * export const now = Effect.flatMap(PushScheduler.PushScheduler, (pushes) =>
+ *   pushes.requestSync({ name: "giza", filter: Filter.tag("PackageScanned").where({ hub: "giza" }) })
+ * )
+ * ```
  *
- * - absent: `all`, the backlog drains whenever there is a connection;
- * - set: `olderThan(deadline)`, the floor: work older than the deadline
- *   uploads whenever there is a connection, the rest waits for a selector.
- *
- * ## Preemption is free
- *
- * Retry here is idempotent re-discovery: a chain not yet acknowledged is
- * still pending, so the next pass finds it again. There is no in-flight state
- * to cancel. The worker asks {@link PushSchedulerService.nextBatch} once per
- * iteration, so work a selector ranks first, produced mid-backlog-drain, waits
- * at most one submit. **Batch size is therefore a latency knob, not a
- * throughput one.**
+ * The ladder, top first: the requests ({@link PushSchedulerService.requestSync},
+ * one-shot), the selectors by priority (highest first, ties in the order
+ * declared), then the residual. Each batch names its rung ({@link PushTier}:
+ * `REQUESTED`, `SELECTOR` or `RESIDUAL`) and its source, the selector's or
+ * request's name, or `residual`. `deadline` gives the residual a floor: work
+ * older than it uploads whenever there is a connection, and the rest leaves
+ * only through a selector or a request. The scheduler is asked once per
+ * cycle, so new work a selector ranks first waits behind at most one submit.
  *
  * @module
  */

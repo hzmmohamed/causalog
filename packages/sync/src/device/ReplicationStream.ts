@@ -1,44 +1,33 @@
 /**
- * ReplicationStream — a declarative, parameterized replication selection.
- *
- * A selection is a kit filter (`Filter` from `Model.kit`) built from
- * parameters; its descriptor is **pure data**: a name, and the seeds the
- * filter's leaves give on the wire. It knows nothing about stores, transports,
- * or effects. Executing one against a remote is the {@link Replicator}'s job —
- * the descriptor is the *description*, and the same description runs over any
- * transport that can implement the `Hub` port.
+ * A ReplicationStream is a selection a device pulls: {@link make} names a kit
+ * filter (`Filter` from `Model.kit`) built from parameters, and calling it
+ * gives a descriptor, pure data (a name, and the seeds the filter's leaves give
+ * on the wire) that the {@link Replicator} runs over any `Hub`.
  *
  * ```ts
- * import { Model } from "causalog"
+ * import { Schema as S } from "effect"
+ * import { Model, Registry } from "causalog"
  * import { ReplicationStream } from "@causalog/sync/device"
  *
- * const { Filter, Id } = Model.kit(library)
- * const MemberId = Id("MemberRegistered")
+ * const registry = Registry.define({
+ *   Shipping: {
+ *     PackageScanned: { payload: { hub: S.String }, oneFactPer: "occurrence", authoring: "device" },
+ *   },
+ * })
+ * const { Filter } = Model.kit(registry)
  *
- * const memberLoans = ReplicationStream.make("memberLoans", (p: { member: typeof MemberId.Type }) =>
- *   Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
+ * export const scansAt = ReplicationStream.make("scansAt", (p: { readonly hub: string }) =>
+ *   Filter.tag("PackageScanned").where({ hub: p.hub })
  * )
  *
- * const d = memberLoans({ member })   // inert value
+ * export const cairo = scansAt({ hub: "cairo" }) // an inert value; its key is the same for equal parameters
  * ```
  *
  * The wire carries a union of leaves, each a tag, a payload predicate and the
  * ids its events trace to by any path. A filter it cannot carry is refused when
- * the selection is made ({@link SelectionNotCarried}), never widened.
- *
- * ## Why the key is derived rather than structural
- *
- * `Data.struct`/`Data.Class` give structural `Equal`, but **field-wise via
- * `Equal.equals`** — a plain `readonly string[]` compares by reference. Seeds
- * are full of id arrays (`tracesTo: { MemberRegistered: [id] }`), so two
- * descriptors built from equal-but-distinct arrays would not be `Equal`, which
- * is exactly the `Atom.family` refetch-loop footgun.
- *
- * So identity is a **content address of the canonical seed set** instead. One
- * derivation, three uses: the `Atom.family` key (a plain string, always
- * structurally equal), the stream-state persistence key, and `filterKey` as the
- * p2p replication design defines it — the same value a future connection-based
- * implementation would put on the wire.
+ * the selection is made ({@link SelectionNotCarried}), never widened. A
+ * descriptor's key is a content address of its seeds ({@link deriveStreamKey}),
+ * so two descriptors built from equal parameters share it.
  *
  * @module
  */
