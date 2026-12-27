@@ -293,7 +293,7 @@ describe("key-value store: instance id", () => {
 						validatedAgainst: issued.context,
 					})
 					.pipe(Effect.flip)
-				expect(conflict._tag).toBe("OptimisticLockError")
+				expect(conflict._tag).toBe("ContextChanged")
 			}).pipe(Effect.provide(Kv.layer(registry, { store })))
 			expect(store.get("causalog:meta:instance")).toBe(instance)
 		})
