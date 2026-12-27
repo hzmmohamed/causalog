@@ -3,7 +3,7 @@
 // and the types at the top level; the SQL compilers take an options object
 // with a required `column`.
 
-import { DatabaseSync } from "node:sqlite"
+import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
@@ -107,14 +107,14 @@ describe("JsonLogic's names (#536)", () => {
 		})
 		const t = databaseWith("t", "payload")
 		expect(
-			t.prepare(`SELECT id FROM t WHERE ${onPayload.sql}`).all(...onPayload.params).map((row) => row.id)
+			t.prepare(`SELECT id FROM t WHERE ${onPayload.sql}`).all(...(onPayload.params as ReadonlyArray<SQLInputValue>)).map((row) => row.id)
 		).toEqual([1])
 
 		// A second column, so the column cannot be the compiler's own.
 		const onBody = JsonLogic.compileFragment(JsonLogic.toSqlite(rule, { fields, column: "body" }), "sqlite")
 		expect(onBody.sql).toBe("(json_extract(body, ?) = ? AND json_extract(body, ?) > ?)")
 		const u = databaseWith("u", "body")
-		expect(u.prepare(`SELECT id FROM u WHERE ${onBody.sql}`).all(...onBody.params).map((row) => row.id)).toEqual([1])
+		expect(u.prepare(`SELECT id FROM u WHERE ${onBody.sql}`).all(...(onBody.params as ReadonlyArray<SQLInputValue>)).map((row) => row.id)).toEqual([1])
 	})
 
 	it.effect.fails("#536: a rule is matched, evaluated and validated through JsonLogic", () =>
