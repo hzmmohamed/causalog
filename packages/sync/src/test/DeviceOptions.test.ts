@@ -65,10 +65,19 @@ const brokenQueue = Layer.succeed(SyncQueue, {
 	recordSyncOutcome: () => Effect.void,
 })
 
-/** Lets forked fibers run up to the test clock's current time. */
-const settle = Effect.gen(function* () {
-	for (let i = 0; i < 20; i++) yield* Effect.yieldNow
-})
+/**
+ * The first health of `health` that names a failure kind. The worker's fiber runs while this yields, with the test
+ * clock still, so it waits on the worker, never on time; after `bound` yields with no failure kind it fails, saying so.
+ */
+const firstFailure = (health: SubscriptionRef.SubscriptionRef<Device.PushWorker.SyncHealth>, bound = 10_000) =>
+	Effect.gen(function* () {
+		for (let i = 0; i < bound; i++) {
+			const current = yield* SubscriptionRef.get(health)
+			if (current.failureKind !== undefined) return current
+			yield* Effect.yieldNow
+		}
+		return yield* Effect.die(new Error(`the worker's health named no failure kind after ${bound} yields`))
+	})
 
 /** The instant the stream-state records are stamped with. */
 const AT = DateTime.makeUnsafe("2026-09-21T14:32:00Z")
@@ -279,8 +288,7 @@ describe("#535: the device's options", () => {
 		Effect.gen(function* () {
 			const workerHealth = Effect.gen(function* () {
 				const context = yield* Layer.build(PushWorker.layer({ ...budget, idleInterval: Duration.seconds(5) }))
-				yield* settle
-				return yield* SubscriptionRef.get((yield* Effect.provide(PushWorker.PushWorker, context)).health)
+				return yield* firstFailure((yield* Effect.provide(PushWorker.PushWorker, context)).health)
 			})
 
 			// The worker, over a hub that does not answer.
