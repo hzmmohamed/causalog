@@ -1,7 +1,7 @@
 // U02 (second half): the `Api` as MCP tools. An MCP client lists the exposed
 // commands and queries, with their descriptions, and calls a command and a
 // query; a refusal arrives as a tagged JSON result. Once in memory
-// (`McpTest`), once over HTTP (`McpClient`) against the endpoint `toMcp`
+// (`McpTest`), once over HTTP (`McpClient`) against the endpoint `Api.layerMcp`
 // mounts beside the RPC group on the same app.
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer, Option, Schema as S } from "effect"

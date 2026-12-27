@@ -24,7 +24,7 @@ void catalogue.tools.LoanBook
 type CatalogueHandlers = Layer.Success<ReturnType<typeof Api.layerToolkit<typeof LibraryApi, { readonly mode: "catalogue" }>>>
 expectTypeOf<CatalogueHandlers>().toEqualTypeOf<Tool.HandlersFor<Api.CatalogueTools>>()
 
-type ConfirmError = Effect.Error<ReturnType<typeof Api.confirm<typeof LibraryApi>>>
-expectTypeOf<ConfirmError>().toEqualTypeOf<Api.ConfirmFailure>()
-expectTypeOf<Extract<ConfirmError, { readonly _tag: "PlanChanged" }>["reason"]>().toEqualTypeOf<"events" | "moved">()
-expectTypeOf<Api.ProposalNotFound>().toExtend<ConfirmError>()
+type ConfirmFailureOf = Effect.Error<ReturnType<typeof Api.confirm<typeof LibraryApi>>>
+expectTypeOf<ConfirmFailureOf>().toEqualTypeOf<Api.ConfirmFailure>()
+expectTypeOf<Extract<ConfirmFailureOf, { readonly _tag: "PlanChanged" }>["reason"]>().toEqualTypeOf<"events" | "moved">()
+expectTypeOf<Api.ProposalNotFound>().toExtend<ConfirmFailureOf>()

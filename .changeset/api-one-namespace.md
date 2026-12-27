@@ -58,6 +58,7 @@ and the `Api`'s tools.
 | `Http.commandsGroup`, `Http.queriesGroup`, `Http.answerEvent` | internal: write `/commands/`, `/queries/` |
 | `Api.defaultPath`, `Ai.defaultMcpPath` | `Api.rpcPath`, `Api.mcpPath` |
 | `Ai.toToolkit(api, options)` | `Api.toToolkit(api, options)` |
+| `Ai.defaultMcpProtocols` | gone from the entry: `Api.layerMcp` accepts the same revisions unless `protocols` says otherwise; to pass them yourself (`McpTest.makeClient`, `McpServer.layerStdio`), list them from `effect/ai`'s `McpProtocol` (`[McpProtocol.v2026_07_28, McpProtocol.v2025_11_25, McpProtocol.v2025_06_18, McpProtocol.v2025_03_26]`) |
 | `Ai.toolkitHandlers(api, options)` | `Api.layerToolkit(api, options)` |
 | `Ai.mcpTools(api, options)` | `Api.layerMcp(api, { tools: options })`, or `McpServer.toolkit(Api.toToolkit(api, options))` with `Api.layerToolkit(api, options)` for stdio |
 | `Ai.confirm`, `Ai.Proposals`, `Ai.Proposal`, `Ai.ProposalNotFound`, `Ai.PROPOSAL_TTL_MILLIS` | `Api.confirm`, `Api.Proposals`, `Api.Proposal`, `Api.ProposalNotFound`, `Api.PROPOSAL_TTL_MILLIS` |
