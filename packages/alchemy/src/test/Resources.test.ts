@@ -32,13 +32,11 @@ const tagsOf = (error: unknown): ReadonlyArray<string> => {
 }
 
 describe("Causalog.Gate", () => {
-	it.effect.fails("#534: a gate is a resource under the id it is given", () =>
+	it.effect("#534: a gate is a resource under the id it is given", () =>
 		Effect.gen(function* () {
 			// Two gates of one model in one stack are two resources, each under its id.
 			const stack = testStack()
-			// @ts-expect-error #534: not built yet
 			const first: Deployable = Causalog.Gate("FirstGate", { model: library() })
-			// @ts-expect-error #534: not built yet
 			const second: Deployable = Causalog.Gate("SecondGate", { model: library() })
 			const program = Effect.all([first, second])
 			expect((yield* stack.deploy(program)).actions).toEqual({ FirstGate: "create", SecondGate: "create" })
@@ -47,23 +45,19 @@ describe("Causalog.Gate", () => {
 
 			// The evolution is checked against the registry recorded under the same id.
 			const deployed = testStack()
-			// @ts-expect-error #534: not built yet
 			const onRevised: Deployable = Causalog.Gate("LibraryGate", { model: bare(revised) })
 			yield* deployed.deploy(onRevised)
-			// @ts-expect-error #534: not built yet
 			const older: Deployable = Causalog.Gate("LibraryGate", { model: bare(libraryRegistry) })
 			expect(tagsOf(yield* Effect.flip(deployed.plan(older)))).toEqual(["RegistryIncompatible"])
-			// @ts-expect-error #534: not built yet
 			const other: Deployable = Causalog.Gate("OtherGate", { model: bare(libraryRegistry) })
 			expect(yield* deployed.plan(other)).toEqual({ OtherGate: "create" })
 		})
 	)
 
-	it.effect.fails("#534: a gate's checks are given beside its model", () =>
+	it.effect("#534: a gate's checks are given beside its model", () =>
 		withGateFiles((files) =>
 			Effect.gen(function* () {
 				// The domain lint: a cross-domain link the baseline lacks.
-				// @ts-expect-error #534: not built yet
 				const reviews: Deployable = Causalog.Gate("ReviewsGate", { model: bare(withReviews), domains: { baseline: files.baseline } })
 				const refused = yield* Effect.flip(testStack().deploy(reviews))
 				expect(tagsOf(refused)).toEqual(["DomainLintUnaccepted"])
@@ -71,10 +65,8 @@ describe("Causalog.Gate", () => {
 
 				// The rule lock: a locked rule weakened.
 				const stack = testStack()
-				// @ts-expect-error #534: not built yet
 				const locked: Deployable = Causalog.Gate("LockedGate", { model: library(), lock: files.lock })
 				yield* stack.deploy(locked)
-				// @ts-expect-error #534: not built yet
 				const weakened: Deployable = Causalog.Gate("LockedGate", { model: library(Weakened), lock: files.lock })
 				expect(tagsOf(yield* Effect.flip(stack.plan(weakened)))).toEqual(["RuleLockBroken"])
 			})
@@ -83,7 +75,7 @@ describe("Causalog.Gate", () => {
 })
 
 describe("the root entry", () => {
-	it.fails("#534: the root entry names each resource once, beside its provider", async () => {
+	it("#534: the root entry names each resource once, beside its provider", async () => {
 		const entry: Record<string, unknown> = await import("../index.js")
 		const keys = Object.keys(entry)
 		expect(keys).toEqual(expect.arrayContaining(["Gate", "GateProvider", "StoreSchema", "StoreSchemaProvider", "providers"]))
@@ -116,7 +108,7 @@ const isShipped = (path: string): boolean => {
 }
 
 describe("the old names in shipped text", () => {
-	it.fails("#534: no shipped text names the gate or the Postgres Layers by their old names", () => {
+	it("#534: no shipped text names the gate or the Postgres Layers by their old names", () => {
 		// Controls: the pattern matches what it claims to.
 		expect(oldNames.test("yield* Causalog.gate(Company)")).toBe(true)
 		expect(oldNames.test("CausalogAws.postgres(cluster, { registry })")).toBe(true)

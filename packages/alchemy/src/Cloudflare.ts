@@ -1,7 +1,7 @@
 /**
  * @causalog/alchemy/Cloudflare: the Cloudflare Layers.
  *
- * This entry holds the Worker's Postgres Layer ({@link postgres}) and {@link serve}, the generated surfaces of an
+ * This entry holds the Worker's Postgres Layer ({@link layerPostgres}) and {@link serve}, the generated surfaces of an
  * `Api` on one Worker `fetch`; units, wake, drain, archive, blobs and identity come later
  * (`docs/architecture/alchemy-integration.md` §3.2).
  */
@@ -18,53 +18,43 @@ import { Hyperdrive } from "./internal/alchemy.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
 
 /**
- * The options of {@link postgres}: the Postgres store's, without the live machinery. A Worker is a short-lived
- * host: it neither listens, polls, migrates nor backfills, so `live` and `migrate` can only
- * be `false`, and the options that tune the live machinery or the backfill are not offered. The store's schema is
- * the deploy step's.
+ * The options of {@link layerPostgres}: the Postgres store's, without the live machinery. A Worker is a short-lived
+ * host: it neither listens, polls, migrates nor backfills, so `live` and `migrate` are not offered (the store runs
+ * with both `false`), and neither are the options that tune the live machinery or the backfill. The store's schema
+ * is the deploy step's. The registry is {@link layerPostgres}'s first argument.
  */
-export interface WorkerPostgresOptions<Reg extends SealedEventRegistry = SealedEventRegistry>
-	extends Omit<
-		PostgresStoreOptions,
-		| "live"
-		| "migrate"
-		| "listenCycleInterval"
-		| "livePollInterval"
-		| "gapTimeout"
-		| "stallWarnAfter"
-		| "backfillBacklinkMigrations"
-		| "trackPending"
-	> {
-	/** The model's sealed registry. */
-	readonly registry: Reg
-	/** Always `false`: a Worker runs no LISTEN session, frontier poll or subscription. */
-	readonly live?: false
-	/** Always `false`: a Worker never runs DDL; the deploy step owns the schema. */
-	readonly migrate?: false
-}
+export type WorkerPostgresOptions = Omit<
+	PostgresStoreOptions,
+	| "live"
+	| "migrate"
+	| "listenCycleInterval"
+	| "livePollInterval"
+	| "gapTimeout"
+	| "stallWarnAfter"
+	| "backfillBacklinkMigrations"
+	| "trackPending"
+>
 
-/** The services {@link postgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
+/** The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
 export type WorkerPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
 /**
- * Why {@link postgres}'s Layer fails to build: a storage failure (`StorageUnreachable` when the database cannot be
+ * Why {@link layerPostgres}'s Layer fails to build: a storage failure (`StorageUnreachable` when the database cannot be
  * reached), the schema not applied yet, or a newer layout.
  */
 export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
-const storeLayerOf = (options: WorkerPostgresOptions) => {
-	const { registry, ...rest } = options
-	return Postgres.layer(registry, {
-		...rest,
+const storeLayerOf = (registry: SealedEventRegistry, options: WorkerPostgresOptions) =>
+	Postgres.layer(registry, {
+		...options,
 		live: false,
 		migrate: false,
 		backfillBacklinkMigrations: false,
 		trackPending: false,
 	})
-}
 
 /**
- * The Postgres store in a Cloudflare Worker, over Hyperdrive: `@effect/sql-pg` runs unchanged over
+ * The Postgres store of `registry` in a Cloudflare Worker, over Hyperdrive: `@effect/sql-pg` runs unchanged over
  * the Workers TCP socket that Hyperdrive's binding opens.
  *
  * Run it in the Worker's construction phase: it binds `connection` to the Worker (so the deploy writes the
@@ -76,7 +66,7 @@ const storeLayerOf = (options: WorkerPostgresOptions) => {
  *
  * ```ts
  * Effect.gen(function* () {
- *   const store = yield* CausalogCloudflare.postgres(CompanyDb, { registry: company })
+ *   const store = yield* CausalogCloudflare.layerPostgres(company, CompanyDb)
  *   return { fetch: handler.pipe(Effect.provide(store)) }
  * }).pipe(Effect.provide(Hyperdrive.ConnectBinding))
  * ```
@@ -85,16 +75,17 @@ const storeLayerOf = (options: WorkerPostgresOptions) => {
  * poll, no DDL, no backfill; `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its
  * build fails with `StoreLayoutNotMigrated` until the deploy step has applied the schema.
  */
-export const postgres = <Reg extends SealedEventRegistry>(
+export const layerPostgres = (
+	registry: SealedEventRegistry,
 	connection: Hyperdrive.Connection,
-	options: WorkerPostgresOptions<Reg>
+	options: WorkerPostgresOptions = {}
 ): Effect.Effect<
 	Layer.Layer<WorkerPostgresServices, WorkerPostgresError, RuntimeContext>,
 	never,
 	Hyperdrive.Connect
 > =>
 	Effect.map(Hyperdrive.Connect(connection), (hyperdrive) =>
-		storeLayerOf(options).pipe(
+		storeLayerOf(registry, options).pipe(
 			Layer.provide(
 				Layer.unwrap(
 					// The pool opens its connections on first use; Hyperdrive pools the ones to the origin.
@@ -172,7 +163,7 @@ export interface ServeOptions<P = never, R = never, S = never, SE = never, SR = 
 	/** The request context built from each Worker request; none unless given. */
 	readonly context?: WorkerRequestContext<P, R>
 	/**
-	 * The store's Layer ({@link postgres}'s), built per request. If it fails to build, the cause is logged and the
+	 * The store's Layer ({@link layerPostgres}'s), built per request. If it fails to build, the cause is logged and the
 	 * request answers by it: `StorageUnreachable` or `StorageBusy` answer 503 with their tag (retryable); anything
 	 * else answers 500 with no body. Without it, `fetch` needs
 	 * the store's services from the Worker.
@@ -184,7 +175,7 @@ export interface ServeOptions<P = never, R = never, S = never, SE = never, SR = 
 export interface Served<R> {
 	/**
 	 * The Worker's `fetch`: every enabled surface of the `Api` on one router. It needs `R` per request: the store's
-	 * services (provide {@link postgres}'s Layer to it) and what the request context needs.
+	 * services (provide {@link layerPostgres}'s Layer to it) and what the request context needs.
 	 */
 	readonly fetch: Effect.Effect<
 		HttpServerResponse.HttpServerResponse,
@@ -244,7 +235,7 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
  *
  * ```ts
  * Effect.gen(function* () {
- *   const store = yield* CausalogCloudflare.postgres(yield* CompanyDb, { registry: company })
+ *   const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
  *   const api = yield* CausalogCloudflare.serve(CompanyApi, { context: actorFromHeaders })
  *   return { fetch: api.fetch.pipe(Effect.provide(store)) }
  * })
@@ -253,7 +244,7 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
  * Run it in the Worker's construction phase. The router is built once per isolate, on the first request, and
  * kept (workerd never tears an isolate down, so its scope is never closed); MCP sessions live in it, so a
  * sessionful MCP client reaches the same isolate or opens a new session. The store is not part of it: `fetch`
- * needs the store's services per request, so the Layer {@link postgres} returns is provided to `fetch` and opens
+ * needs the store's services per request, so the Layer {@link layerPostgres} returns is provided to `fetch` and opens
  * its connection per request.
  *
  * `context` is the Worker's request-context adapter: per call, it builds the services the exposed commands'

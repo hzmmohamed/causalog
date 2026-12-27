@@ -37,7 +37,8 @@ Worker.
 
 ### The Worker
 
-`examples/company/src/Api.ts`: `CausalogCloudflare.postgres` binds the store to the Hyperdrive connection;
+`examples/company/src/Api.ts`: `CausalogCloudflare.layerPostgres(registry, connection, options)` binds the store to the
+Hyperdrive connection;
 `CausalogCloudflare.serve` serves the `Api` (HTTP with OpenAPI, RPC and MCP) on one `fetch`, with the store built per
 request (`live: false`, `migrate: false`: the schema is the deploy's) and a request context from a header.
 
@@ -81,7 +82,7 @@ and an MCP client.
 
 **AWS** (RDS and a Lambda function, the second stack of `docs/architecture/alchemy-integration.md` §3.3) has its
 writer side: `@causalog/alchemy/Aws` gives the Postgres store on a function over `RDS.Connect`
-(`CausalogAws.postgres`) and the wake as one SQS queue per class (`CausalogAws.wake`, `CausalogAws.wakeQueues`), and
+(`CausalogAws.layerPostgres`) and the wake as one SQS queue per class (`CausalogAws.wake`, `CausalogAws.wakeQueues`), and
 `examples/aws` deploys a writer over an Aurora cluster with them, reading no environment variable. The drain that
 consumes the queues is still to come (todo L06), and so is applying the store's schema inside the VPC (L07).
 
@@ -140,7 +141,9 @@ over HTTP.
 
 The pre-deploy gate is the core's: `Deployment.check(model, options)` reports what fails a deploy, and
 `Deployment.gate(model, options)` fails with `Deployment.DeployRefused`, which holds the same findings, when it reports
-anything. `Causalog.gate` in `@causalog/alchemy` is a Resource over the same function. `migrate.ts` above runs
+anything. `Causalog.Gate(id, { model, … })` in `@causalog/alchemy` is a Resource over the same function. Its id is
+where the stack keeps the registry the next deploy is checked against, so it stays the same from one deploy to the
+next (`"CompanyGate"` in the stack above). `migrate.ts` above runs
 `Deployment.gate` before it applies the schema, so a deploy the gate refuses writes nothing.
 
 Each check runs only when its option is given:
@@ -184,7 +187,7 @@ export const findings: Effect.Effect<
 The lock and the baseline are read by path through Effect's `FileSystem`. A file that is absent or does not parse
 fails the check with `LockUnreadable` or `BaselineUnreadable`, naming its `path`, rather than passing: the gate
 never passes on what it could not read. A failure of `devices.recorded` fails it too. Inside an Alchemy stack,
-`Causalog.gate` cannot fail with a typed error while it computes its inputs, so each of these fails the deploy as a
+`Causalog.Gate` cannot fail with a typed error while it computes its inputs, so each of these fails the deploy as a
 defect, not as a `DeployRefused`, and the stack records nothing.
 
 The manifest is the boundary between a deploy and the next (`version: 2`): its `registry` holds the fingerprint and

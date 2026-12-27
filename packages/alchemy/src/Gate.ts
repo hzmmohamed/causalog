@@ -1,5 +1,5 @@
 /**
- * `Causalog.gate`: the pre-deploy checks in a stack, owned by the deploy
+ * `Causalog.Gate`: the pre-deploy checks in a stack, owned by the deploy
  * (`docs/architecture/alchemy-integration.md` §3.2). The checks are the
  * core's `Deployment.check` (DR-09: the function first, the resource a thin
  * wrapper), and the gate fails the plan, before anything is applied, with the
@@ -33,10 +33,13 @@ import { Provider, Resource } from "./internal/alchemy.js"
 
 import type { Model } from "causalog"
 
-/** What {@link gate} takes beside the model: `Deployment.check`'s options; the previous registry is the stack's. */
-export type GateOptions<E = never, R = never> = Omit<Deployment.CheckOptions<E, R>, "previous">
+/** What {@link Gate} takes beside its id: the model, and `Deployment.check`'s options; the previous registry is the stack's. */
+export interface GateOptions<E = never, R = never> extends Omit<Deployment.CheckOptions<E, R>, "previous"> {
+	/** The model whose deploy the gate checks. */
+	readonly model: Model.Model
+}
 
-/** The props of a {@link GateResource}: what the checks found, as data. */
+/** The props of a {@link Gate}: what the checks found, as data. */
 export interface GateProps {
 	readonly model: string
 	/** The deployment manifest's registry part: its fingerprint and description. */
@@ -49,16 +52,18 @@ export interface GateProps {
 	readonly findings: ReadonlyArray<Deployment.Finding>
 }
 
-/** What a {@link GateResource} reports once passed: the inputs it passed with. */
+/** What a {@link Gate} reports once passed: the inputs it passed with. */
 export interface GateAttributes {
 	readonly model: string
 	readonly fingerprint: string
 	readonly lockHash: string | null
 }
 
-export type GateResource = Resource<"Causalog.Gate", GateProps, GateAttributes>
+/** The gate resource, as a stack holds it (its type, `Causalog.Gate`, is recorded in the stack's state). */
+export type Gate = Resource<"Causalog.Gate", GateProps, GateAttributes>
 
-export const GateResource = Resource<GateResource>("Causalog.Gate")
+/** The resource itself; {@link Gate} builds its props from a model. */
+const GateResource = Resource<Gate>("Causalog.Gate")
 
 /** A file system that reads with `node:fs`, for a stack that provides none. */
 const nodeFiles = FileSystem.layerNoop({
@@ -96,7 +101,7 @@ const lockHash = (path: string) =>
  * The gate's props: `Deployment.check`'s findings, with the registry and the lock's hash. A file that cannot be
  * read, or a failing `devices.recorded`, fails the deploy as a defect: props are computed with no typed error.
  */
-const propsOf = <E, R>(model: Model.Model, options: GateOptions<E, R>) =>
+const propsOf = <E, R>({ model, ...options }: GateOptions<E, R>) =>
 	withFiles(
 		Effect.gen(function* () {
 			const findings = yield* Deployment.check(model, options)
@@ -111,18 +116,21 @@ const propsOf = <E, R>(model: Model.Model, options: GateOptions<E, R>) =>
 	)
 
 /**
- * The model's gate in a stack. Pass it to `StoreSchema` (`gate`) so the
+ * A model's gate in a stack, under the logical id `id`. Pass it to `StoreSchema` (`gate`) so the
  * schema is applied only once it passed:
  *
- *     const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json",
- *                                               domains: { baseline: "./Company.domains.txt" } })
+ *     const gate = yield* Causalog.Gate("CompanyGate", { model: Company, lock: "./Company.lock.json",
+ *                                                       domains: { baseline: "./Company.domains.txt" } })
+ *
+ * The id is the gate's name in the stack's state, and the registry evolution is checked against the registry the
+ * last deploy recorded under the same id: keep it from one deploy to the next. A stack that deployed the gate of
+ * an earlier release recorded it as `${model.name}Gate` (`"CompanyGate"` for a model named `Company`).
  *
  * A lock or baseline that cannot be read fails the deploy with the core's
  * `Deployment.LockUnreadable` or `Deployment.BaselineUnreadable` as its defect,
  * and so does a failure of `devices.recorded`.
  */
-export const gate = <E = never, R = never>(model: Model.Model, options: GateOptions<E, R> = {}) =>
-	GateResource(`${model.name}Gate`, propsOf(model, options))
+export const Gate = <E = never, R = never>(id: string, options: GateOptions<E, R>) => GateResource(id, propsOf(options))
 
 /** What fails a deploy from `olds` (deployed, if any) to `news`: the findings, then the registry's evolution. */
 const refuse = (olds: GateProps | undefined, news: GateProps) => {
@@ -133,8 +141,8 @@ const refuse = (olds: GateProps | undefined, news: GateProps) => {
 	return found.length === 0 ? Effect.void : Effect.fail(new Deployment.DeployRefused({ model: news.model, findings: found }))
 }
 
-/** `Causalog.gate`'s provider: the same in `alchemy deploy` and `alchemy dev` (it touches nothing remote). */
-export const GateProvider = (): Layer.Layer<Provider.Provider<GateResource>> =>
+/** `Causalog.Gate`'s provider: the same in `alchemy deploy` and `alchemy dev` (it touches nothing remote). */
+export const GateProvider = (): Layer.Layer<Provider.Provider<Gate>> =>
 	Provider.succeed(GateResource, {
 		// Plan time: a failing gate fails the plan, before anything is applied.
 		diff: ({ olds, news }) => refuse(olds, news as GateProps),
@@ -144,4 +152,4 @@ export const GateProvider = (): Layer.Layer<Provider.Provider<GateResource>> =>
 				Effect.as({ model: news.model, fingerprint: news.registry.fingerprint, lockHash: news.lock?.hash ?? null })
 			),
 		delete: () => Effect.void,
-	}) as Layer.Layer<Provider.Provider<GateResource>>
+	}) as Layer.Layer<Provider.Provider<Gate>>

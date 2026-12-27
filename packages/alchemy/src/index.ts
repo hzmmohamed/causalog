@@ -5,11 +5,12 @@
  *     import * as Causalog from "@causalog/alchemy"
  *
  *     Alchemy.Stack("Company", { providers: Layer.mergeAll(…, Causalog.providers()), state }, Effect.gen(function* () {
- *       const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json" })
+ *       const gate = yield* Causalog.Gate("CompanyGate", { model: Company, lock: "./Company.lock.json" })
  *       yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
  *     }))
  *
- * In 0.1: `StoreSchema` and `gate`. The gate's checks are the core's `Deployment.check`, and a refused deploy
+ * The resources: `StoreSchema` and `Gate`, each a value (its constructor, which takes the logical id) and a type
+ * (the resource), beside its provider. The gate's checks are the core's `Deployment.check`, and a refused deploy
  * fails with the core's `Deployment.DeployRefused`. Alchemy is reached only through `./internal/alchemy.ts` (DR-09).
  *
  * @module
@@ -22,16 +23,14 @@ import { StoreSchemaProvider } from "./StoreSchema.js"
 export {
 	StoreSchema,
 	StoreSchemaProvider,
-	StoreSchemaResource,
 	type ConnectionString,
 	type StoreSchemaAttributes,
 	type StoreSchemaOptions,
 	type StoreSchemaProps,
 } from "./StoreSchema.js"
 export {
-	gate,
+	Gate,
 	GateProvider,
-	GateResource,
 	type GateAttributes,
 	type GateOptions,
 	type GateProps,

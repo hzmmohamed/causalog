@@ -10,7 +10,7 @@ cluster's address and login secret, the queues) and grants the function exactly 
 | `alchemy.run.ts` | the stack: the model's gate, the network and the cluster, the wake's queues (`CausalogAws.wakeQueues`, called once here), the writer |
 | `src/Shipping.ts` | the model: a package registered, then scanned; a scan is INTERACTIVE |
 | `src/Database.ts` | the VPC, the security groups and the Aurora cluster, yielded by the stack and the writer alike |
-| `src/Writer.ts` | the function: `CausalogAws.postgres` per execution, `CausalogAws.wake` once per instance |
+| `src/Writer.ts` | the function: `CausalogAws.layerPostgres` per execution, `CausalogAws.wake` once per instance |
 | `src/schema.ts` | the store's schema, applied by hand until the stack applies it inside the VPC (todo L07), with the cluster's secret and, to verify TLS, the RDS CA bundle |
 
 The drain that consumes the queues is todo L06. The package's tests prove the Layers with stand-in bindings over a
@@ -20,10 +20,10 @@ local Postgres (`packages/alchemy/src/test/Aws*.test.ts`); a run in an AWS accou
 
 The writer's store connects to Aurora over TLS. By default the connection is encrypted but the cluster's certificate
 is not verified, which is what `RDS.Connect`'s own `sslmode=no-verify` means: it keeps out an eavesdropper inside the
-VPC, not an impersonated server. To verify the certificate, give `CausalogAws.postgres` the RDS CA bundle:
+VPC, not an impersonated server. To verify the certificate, give `CausalogAws.layerPostgres` the RDS CA bundle:
 
 ```text
-CausalogAws.postgres(events.cluster, { registry, tableName, connect, tls: { ca: rdsBundlePem } })
+CausalogAws.layerPostgres(registry, events.cluster, { tableName, connect, tls: { ca: rdsBundlePem } })
 ```
 
 The bundle is `https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem` (or the region's). `src/schema.ts`

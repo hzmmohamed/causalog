@@ -29,7 +29,7 @@
  * `UPDATE_VERIFY_LOCK=1` rewrites the lock from the model on purpose. It is
  * refused when `CI` or `ALCHEMY_PHASE` is set (the Alchemy amendment): a
  * lock is changed by a person and reviewed, never by the pipeline that
- * checks it. {@link hash} is the lock's hash, an input of `Causalog.gate`, and
+ * checks it. {@link hash} is the lock's hash, an input of `Causalog.Gate`, and
  * `Deployment.check` compares the file with the model.
  *
  * {@link check} reads and writes the file with `node:fs`, imported when it

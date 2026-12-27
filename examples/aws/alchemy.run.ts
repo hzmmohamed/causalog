@@ -21,7 +21,7 @@ export default Alchemy.Stack(
 	"Shipping",
 	{ providers: Layer.mergeAll(AWS.providers(), Causalog.providers()), state: Alchemy.localState() },
 	Effect.gen(function* () {
-		yield* Causalog.gate(Shipping)
+		yield* Causalog.Gate("ShippingGate", { model: Shipping })
 		const { events } = yield* Database
 		const queues = yield* CausalogAws.wakeQueues(Shipping)
 		const writer = yield* Writer

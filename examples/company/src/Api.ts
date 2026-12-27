@@ -26,7 +26,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 	{ main: import.meta.url, compatibility: { flags: ["nodejs_compat"] } },
 	Effect.gen(function* () {
 		// Construction: bind the database and build the router; the store itself is built per request.
-		const store = yield* CausalogCloudflare.postgres(yield* CompanyDb, { registry: company, tableName })
+		const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb, { tableName })
 		const api = yield* CausalogCloudflare.serve(CompanyApi, { store, context: courierFromHeader })
 		return { fetch: api.fetch }
 	}).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding))

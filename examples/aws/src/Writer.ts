@@ -1,6 +1,6 @@
 /**
  * The writer: a Lambda function that records a package's registration (`POST /?ref=…`) or a scan
- * (`POST /?package=…&at=…`) through the Postgres store's Layer (`CausalogAws.postgres`, over `RDS.Connect`), and
+ * (`POST /?package=…&at=…`) through the Postgres store's Layer (`CausalogAws.layerPostgres`, over `RDS.Connect`), and
  * wakes the drains through the wake's queues (`CausalogAws.wake`). It reads no environment variable: the deploy
  * writes the bindings (the database's address and login, the queues), and grants the function exactly those.
  */
@@ -35,8 +35,7 @@ export default class Writer extends AWS.Lambda.Function<Writer>()(
 		// Construction: bind the cluster (its secret, the VPC attachment) and keep the store's Layer; the store
 		// itself, and its pool, are built per execution. Its TLS is encrypted but unverified unless `tls: { ca }`
 		// gives the RDS CA bundle to verify the cluster's certificate against.
-		const store = yield* CausalogAws.postgres(events.cluster, {
-			registry: shipping,
+		const store = yield* CausalogAws.layerPostgres(shipping, events.cluster, {
 			tableName,
 			connect: {
 				secret: events.secret,

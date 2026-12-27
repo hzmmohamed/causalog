@@ -88,7 +88,7 @@ const bySecret = () => {
 const cluster = {} as never
 
 describePg("layerPostgres", () => {
-	it.effect.fails("#534: a Worker's Postgres Layer takes the registry first", () =>
+	it.effect("#534: a Worker's Postgres Layer takes the registry first", () =>
 		Effect.gen(function* () {
 			const CausalogCloudflare = yield* Effect.promise(() => import("../Cloudflare.js"))
 			expect(Object.keys(CausalogCloudflare)).toContain("layerPostgres")
@@ -97,7 +97,6 @@ describePg("layerPostgres", () => {
 			// The library's registry: seeded, then read back by id.
 			const tableName = "worker_layer_postgres_events"
 			yield* migrated(libraryRegistry, tableName)
-			// @ts-expect-error #534: not built yet
 			const layer: WorkerLayer = CausalogCloudflare.layerPostgres(libraryRegistry, connection, { tableName })
 			const store = Layer.unwrap(layer).pipe(Layer.provide(LocalHyperdrive), Layer.provide(RuntimeContext.phantom))
 			const tags = yield* Effect.flatMap(seedLibrary, readBack).pipe(Effect.provide(store), Effect.scoped)
@@ -106,7 +105,6 @@ describePg("layerPostgres", () => {
 			// Another registry, read from the first argument: one Organization event.
 			const stressTable = "worker_layer_postgres_stress_events"
 			yield* migrated(stressRegistry, stressTable)
-			// @ts-expect-error #534: not built yet
 			const stressLayer: WorkerLayer = CausalogCloudflare.layerPostgres(stressRegistry, connection, { tableName: stressTable })
 			const stressStore = Layer.unwrap(stressLayer).pipe(Layer.provide(LocalHyperdrive), Layer.provide(RuntimeContext.phantom))
 			const { appended, head } = yield* Effect.gen(function* () {
@@ -121,7 +119,7 @@ describePg("layerPostgres", () => {
 		})
 	)
 
-	it.effect.fails("#534: a function's Postgres Layer takes the registry first", () =>
+	it.effect("#534: a function's Postgres Layer takes the registry first", () =>
 		Effect.gen(function* () {
 			const CausalogAws = yield* Effect.promise(() => import("../Aws.js"))
 			expect(Object.keys(CausalogAws)).toEqual(expect.arrayContaining(["layerPostgres", "wake", "wakeQueues", "fromSqs"]))
@@ -137,7 +135,6 @@ describePg("layerPostgres", () => {
 			const tableName = "aws_layer_postgres_events"
 			yield* migrated(libraryRegistry, tableName)
 			const first = bySecret()
-			// @ts-expect-error #534: not built yet
 			const built: FunctionLayer = CausalogAws.layerPostgres(libraryRegistry, cluster, { tableName })
 			// The construction phase: bind the cluster once and keep the store's Layer.
 			const store = yield* built.pipe(Effect.provide(Layer.mergeAll(first.binding, Wake.layerNone)))
@@ -147,7 +144,6 @@ describePg("layerPostgres", () => {
 			const secondTable = "aws_layer_postgres_second_events"
 			yield* migrated(libraryRegistry, secondTable)
 			const second = bySecret()
-			// @ts-expect-error #534: not built yet
 			const builtAgain: FunctionLayer = CausalogAws.layerPostgres(libraryRegistry, cluster, { tableName: secondTable })
 			const again = yield* builtAgain.pipe(Effect.provide(Layer.mergeAll(second.binding, Wake.layerNone)))
 			const ids = yield* execution(again)(seedLibrary)

@@ -1,4 +1,4 @@
-// #208 (L05b): the Postgres store on an AWS function, through `CausalogAws.postgres`'s Layer. The RDS.Connect binding
+// #208 (L05b): the Postgres store on an AWS function, through `CausalogAws.layerPostgres`'s Layer. The RDS.Connect binding
 // is the only stand-in (L05b-2): its `ConnectionInfo` reads the local Postgres (`GES_PG_URL`), as
 // `WorkerPostgres.test.ts` stands in Hyperdrive. By secret it hands back the same login each time; by IAM token it
 // mints a new password on each call, as the binding's runtime half does per execution. The run in an AWS account is
@@ -165,7 +165,7 @@ describePg("CausalogAws.postgres (#208)", () => {
 
 				// The construction phase: bind the cluster once and keep the store's Layer.
 				const store = yield* typed<StoreLayer>()(
-					CausalogAws.postgres({} as never, { registry: libraryRegistry, tableName: c.tableName }).pipe(
+					CausalogAws.layerPostgres(libraryRegistry, {} as never, { tableName: c.tableName }).pipe(
 						Effect.provide(Layer.mergeAll(binding, Wake.layerNone))
 					)
 				)
@@ -214,7 +214,7 @@ describePg("CausalogAws.postgres (#208)", () => {
 			const binding = Layer.succeed(Internal.RDS.Connect, connect.service)
 			const layerFor = (tableName: string) =>
 				typed<StoreLayer>()(
-					CausalogAws.postgres({} as never, { registry: libraryRegistry, tableName }).pipe(
+					CausalogAws.layerPostgres(libraryRegistry, {} as never, { tableName }).pipe(
 						Effect.provide(Layer.mergeAll(binding, Wake.layerNone))
 					)
 				)
@@ -285,7 +285,7 @@ describePg("CausalogAws.postgres (#208)", () => {
 			expect(head).toBe(stored?.max)
 
 			// The options type offers neither key (checked by typecheck).
-			type Options = Parameters<typeof CausalogAws.postgres>[1]
+			type Options = NonNullable<Parameters<typeof CausalogAws.layerPostgres>[2]>
 			expectTypeOf<Extract<keyof Options, "live">>().toBeNever()
 			expectTypeOf<Extract<keyof Options, "migrate">>().toBeNever()
 		})
@@ -399,8 +399,7 @@ describePg("CausalogAws.postgres over RDS.Connect's ConnectionInfo (#516)", () =
 				const binding = Layer.succeed(Internal.RDS.Connect, connect.service as never)
 				const run = (tls: { readonly ca: string } | undefined) =>
 					Effect.gen(function* () {
-						const store = yield* CausalogAws.postgres({} as never, {
-							registry: libraryRegistry,
+						const store = yield* CausalogAws.layerPostgres(libraryRegistry, {} as never, {
 							tableName,
 							...(tls !== undefined ? { tls } : {}),
 						}).pipe(Effect.provide(Layer.mergeAll(binding, Wake.layerNone)))

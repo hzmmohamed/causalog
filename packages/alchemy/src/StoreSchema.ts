@@ -37,7 +37,7 @@ import type { Input } from "./internal/alchemy.js"
 /** A Postgres connection string, plain or redacted. */
 export type ConnectionString = string | Redacted.Redacted<string>
 
-/** The props of a {@link StoreSchemaResource}: what is diffed between deploys. */
+/** The props of a {@link StoreSchema}: what is diffed between deploys. */
 export interface StoreSchemaProps {
 	/** The events table (the manifest's `store.table`). */
 	readonly table: string
@@ -59,7 +59,7 @@ export interface StoreSchemaProps {
 	readonly gate?: string | undefined
 }
 
-/** What a {@link StoreSchemaResource} reports once applied. */
+/** What a {@link StoreSchema} reports once applied. */
 export interface StoreSchemaAttributes {
 	readonly table: string
 	/** The layout the database records after the apply. */
@@ -72,10 +72,11 @@ export interface StoreSchemaAttributes {
 	readonly applied: ReadonlyArray<string>
 }
 
-export type StoreSchemaResource = Resource<"Causalog.StoreSchema", StoreSchemaProps, StoreSchemaAttributes>
+/** The store schema resource, as a stack holds it (its type, `Causalog.StoreSchema`, is recorded in the stack's state). */
+export type StoreSchema = Resource<"Causalog.StoreSchema", StoreSchemaProps, StoreSchemaAttributes>
 
 /** The resource itself; {@link StoreSchema} builds its props from a model. */
-export const StoreSchemaResource = Resource<StoreSchemaResource>("Causalog.StoreSchema")
+const StoreSchemaResource = Resource<StoreSchema>("Causalog.StoreSchema")
 
 /** What {@link StoreSchema} takes beside its id. */
 export interface StoreSchemaOptions {
@@ -86,14 +87,14 @@ export interface StoreSchemaOptions {
 	readonly devUrl?: Input<ConnectionString>
 	/** The store options that decide its structure, as the services are built with (`tableName`, …). */
 	readonly store?: PostgresStoreSchemaOptions
-	/** The model's gate ({@link gate}): the schema is applied only after it passed. */
+	/** The model's gate ({@link Gate}): the schema is applied only after it passed. */
 	readonly gate?: { readonly fingerprint: Input<string> }
 }
 
 /**
  * The store's schema in a stack:
  *
- *     const gate = yield* Causalog.gate(Company, { lock: "./Company.lock.json" })
+ *     const gate = yield* Causalog.Gate("CompanyGate", { model: Company, lock: "./Company.lock.json" })
  *     yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
  */
 export const StoreSchema = (id: string, options: StoreSchemaOptions) => {
@@ -156,8 +157,8 @@ const provider = (connection: (props: StoreSchemaProps) => ConnectionString) =>
 	})
 
 /** `Causalog.StoreSchema`'s provider: live over `url`, local (`alchemy dev`) over `devUrl ?? url`. */
-export const StoreSchemaProvider = (): Layer.Layer<Provider.Provider<StoreSchemaResource>> =>
+export const StoreSchemaProvider = (): Layer.Layer<Provider.Provider<StoreSchema>> =>
 	ProviderLayer.dual(StoreSchemaResource, {
 		live: () => provider((props) => props.url),
 		local: () => provider((props) => props.devUrl ?? props.url),
-	}) as Layer.Layer<Provider.Provider<StoreSchemaResource>>
+	}) as Layer.Layer<Provider.Provider<StoreSchema>>

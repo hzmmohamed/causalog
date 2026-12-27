@@ -13,9 +13,13 @@ import { StoreLayoutTooNew } from "causalog/store"
 import { postgresStoreSchema, readStoreSchema } from "@causalog/postgres"
 
 import * as Graph from "../index.js"
+import { Resource } from "../internal/alchemy.js"
 import { bare, library, OpenLoans, withGateFiles, withReviews } from "./fixtures.js"
 import { libraryRegistry } from "@causalog/testing/store"
 import { describePg, pgUrl, retype, testStack, typesOf } from "./harness.js"
+
+/** The resource under `StoreSchema`, by its type: what a newer library would deploy under the same type. */
+const StoreSchemaResource = Resource<Graph.StoreSchema>("Causalog.StoreSchema")
 
 const table = "alchemy_store_schema_events"
 const store = { tableName: table, trackPending: true }
@@ -60,7 +64,7 @@ describePg("Graph.StoreSchema", () => {
 			const stack = testStack()
 			// What a newer library deployed: the same store at layout n+1.
 			yield* stack.deploy(
-				Graph.StoreSchemaResource("Events", {
+				StoreSchemaResource("Events", {
 					table,
 					ddlHash: "a newer library's",
 					layout: POSTGRES_LAYOUT_VERSION + 1,
@@ -105,7 +109,7 @@ describePg("Graph.StoreSchema", () => {
 				const error = yield* Effect.flip(
 					testStack().deploy(
 						Effect.gen(function* () {
-							const gate = yield* Graph.gate(model, { domains: { baseline: files.baseline } })
+							const gate = yield* Graph.Gate("LibraryGate", { model, domains: { baseline: files.baseline } })
 							return yield* schemaOf({ model, gate })
 						})
 					)

@@ -3,19 +3,19 @@
 The 0.1 example of [`docs/architecture/alchemy-integration.md`](../../docs/architecture/alchemy-integration.md) §3.4,
 as DEP01 deploys it: one Cloudflare Worker serving the model's generated API (HTTP with OpenAPI, RPC and MCP, through
 `CausalogCloudflare.serve`) over the Postgres store on Neon, reached through Hyperdrive and wired by Alchemy, with the
-model's `Causalog.gate` (the core's `Deployment.check` as a Resource) and the store's `Causalog.StoreSchema`
+model's `Causalog.Gate` (the core's `Deployment.check` as a Resource) and the store's `Causalog.StoreSchema`
 applied before it.
 
 | File | What |
 |---|---|
-| `alchemy.run.ts` | The stack: `Causalog.gate`, `Causalog.StoreSchema` and the Worker, with Alchemy's local state |
+| `alchemy.run.ts` | The stack: `Causalog.Gate`, `Causalog.StoreSchema` and the Worker, with Alchemy's local state |
 | `src/Company.ts` | The model and `CompanyApi`, what the Worker exposes (below) |
 | `src/Day.ts` | A day at the Cairo East depot: the calls the in-browser demo runs, step by step |
 | `src/Story.ts` | The demo's state after each step: the DAG's events, each call's outcome, the queries' answers |
 | `src/Requests.ts` | The demo's command card: a call as TypeScript, as the HTTP request and as the MCP tool call |
 | `src/Checks.ts` | What `Verify.model` checks the model with, and `OfflineCases`, the model the demo's last step breaks |
 | `src/Db.ts` | The Hyperdrive connection: deployed over `GES_DATABASE_URL` (Neon), its `dev` origin `compose.yaml`'s Postgres 16 |
-| `src/Api.ts` | The Worker: `CausalogCloudflare.postgres` binds the connection; `CausalogCloudflare.serve` serves `CompanyApi` on one `fetch`, with the store per request and the courier from a header |
+| `src/Api.ts` | The Worker: `CausalogCloudflare.layerPostgres` binds the connection; `CausalogCloudflare.serve` serves `CompanyApi` on one `fetch`, with the store per request and the courier from a header |
 | `src/live/Gate.ts` | The offline switch of a device in the live demo: its port to the hub, shut while the device is "offline" |
 | `src/live/Link.ts` | The live demo's wiring: the hub, and the devices' stores with the RPC link to the hub behind an offline gate |
 | `src/live/Network.ts` | The live demo's network: a dispatcher console and two courier phones, each with its own store, syncing through the hub |

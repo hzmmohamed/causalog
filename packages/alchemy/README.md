@@ -11,6 +11,10 @@ and `./Aws` (the Postgres store on a Lambda function and the wake's queues, L05b
 `@alchemy.run/cloudflare`, for `./Aws`, `@alchemy.run/aws`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md)
 lists as tested. Each of the two is needed only by its entry.
 
+The subpaths follow Alchemy's casing, as its own do (`alchemy/State`, `@alchemy.run/cloudflare/Access`):
+`./Cloudflare` and `./Aws`, imported beside Alchemy's `Cloudflare` and `AWS`. Every other subpath of causalog's
+packages is lowercase (`causalog/store`, `@causalog/testing/laws`).
+
 ```sh
 npm install causalog @causalog/alchemy @causalog/postgres @causalog/api effect @effect/sql-pg pg alchemy
 npm install @alchemy.run/cloudflare        # for ./Cloudflare
@@ -20,7 +24,7 @@ npm install @alchemy.run/aws               # for ./Aws
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
 mistakes it prevents).
 
-## The root entry: `Causalog.StoreSchema` and `Causalog.gate`
+## The root entry: `Causalog.StoreSchema` and `Causalog.Gate`
 
 ```ts example
 // alchemy.run.ts
@@ -41,7 +45,8 @@ export default Alchemy.Stack(
 	"Company",
 	{ providers: Causalog.providers(), state: Alchemy.localState() },
 	Effect.gen(function* () {
-		const gate = yield* Causalog.gate(Company, {
+		const gate = yield* Causalog.Gate("CompanyGate", {
+			model: Company,
 			lock: "./Company.lock.json", // the rule lock (Verify.model's `lock`)
 			domains: { baseline: "./Company.domains.txt" }, // the domain lint's baseline
 		})
@@ -50,7 +55,7 @@ export default Alchemy.Stack(
 )
 ```
 
-- **`Causalog.gate(model, { lock?, domains?, devices? })`** fails the plan, before anything is applied, with the
+- **`Causalog.Gate(id, { model, lock?, domains?, devices? })`** fails the plan, before anything is applied, with the
   core's `Deployment.DeployRefused` and its tagged findings: a locked rule deleted, weakened or downgraded
   (`RuleLockBroken`); a domain-lint finding the baseline does not accept (`DomainLintUnaccepted`); a registry that cannot
   read what the last deploy's registry wrote (`RegistryIncompatible`: a tag removed, a revision lowered, a backlink key
@@ -59,6 +64,9 @@ export default Alchemy.Stack(
   which runs them without Alchemy (`docs-site/guide/deploying.md`, "The gate without Alchemy"). Inside a stack, a
   lock or baseline file that cannot be read, or a failing `devices.recorded`, fails the deploy as a defect (its
   `LockUnreadable`, `BaselineUnreadable` or the hub's error), not as a `DeployRefused`, and nothing is recorded.
+  The id is where the stack keeps the registry the next deploy is checked against: keep it from one deploy to the
+  next, since a gate under a new id has no previous registry and skips the evolution check once. A stack deployed
+  before the gate took an id recorded it as `` `${model.name}Gate` `` (`"CompanyGate"` here): pass that id to keep it.
 - **`Causalog.StoreSchema(id, { model, url, devUrl?, store?, gate? })`** applies the Postgres store's layout
   (`applyStoreSchema` from `@causalog/postgres`) over the migration connection, from the deploying machine;
   the services then run with `migrate: false`. Its props are the deployment manifest's store fields and the registry
@@ -68,17 +76,19 @@ export default Alchemy.Stack(
 
 ## `./Cloudflare`
 
-`postgres(connection, { registry, ... })` (L05a): the Postgres store in a Worker over Hyperdrive (DR-19). Run it in
+`layerPostgres(registry, connection, options?)` (L05a): the Postgres store of `registry` in a Worker over Hyperdrive
+(DR-19). Run it in
 the Worker's construction phase: it binds the Hyperdrive connection and returns the store's Layer; provide that
 Layer to each handler. The store is built per event (a workerd socket belongs to the event that opened it) with
-`live: false` and `migrate: false`: no LISTEN, no poll, no DDL; the schema is the deploy step's.
+`live: false` and `migrate: false`, and the options offer neither: no LISTEN, no poll, no DDL; the schema is the
+deploy step's.
 
 ```ts
 export default class Api extends Cloudflare.Worker<Api>()(
 	"Api",
 	{ main: import.meta.url, compatibility: { flags: ["nodejs_compat"] } },
 	Effect.gen(function* () {
-		const store = yield* CausalogCloudflare.postgres(yield* CompanyDb, { registry: company })
+		const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
 		return { fetch: routes.pipe(Effect.provide(store)) }
 	}).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding))
 ) {}
@@ -87,7 +97,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 `serve(api, { store, context })` (L13): the generated surfaces of a `@causalog/api` `Api` on one Worker
 `fetch`: the HTTP endpoints and `/openapi.json`, the RPC group at `/rpc` (what `Api.clientHttp` calls) and the MCP
 tools at `/mcp`; `http`, `rpc` and `mcp` move or turn off each one. The router is built once per isolate; `store`
-(the Layer `postgres` returns) is built per request, and a store that cannot be built answers by its cause: 503 with
+(the Layer `layerPostgres` returns) is built per request, and a store that cannot be built answers by its cause: 503 with
 `StorageUnreachable` or `StorageBusy` (retryable), 500 with no body otherwise. `context` is the
 Worker's request-context adapter: per call, it builds the services the commands' handlers read (the `Actor`) from the
 Worker request. A command's response carries its commit token in the `causalog-commit-token` header.
@@ -97,7 +107,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 	"Api",
 	{ main: import.meta.url, compatibility: { flags: ["nodejs_compat"] } },
 	Effect.gen(function* () {
-		const store = yield* CausalogCloudflare.postgres(yield* CompanyDb, { registry: company })
+		const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
 		const api = yield* CausalogCloudflare.serve(CompanyApi, { store, context: courierFromHeader })
 		return { fetch: api.fetch }
 	}).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding))
@@ -108,7 +118,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 
 ## `./Aws`
 
-`postgres(cluster, { registry, connect?, ... })`: the Postgres store on a Lambda function, over `RDS.Connect`. Run it
+`layerPostgres(registry, cluster, { connect?, ... })`: the Postgres store of `registry` on a Lambda function, over `RDS.Connect`. Run it
 in the function's construction phase: it binds the cluster (an Aurora cluster, an RDS instance or a proxy; by its
 secret unless `connect` says `{ auth: "iam", username }`) and returns the store's Layer; provide that Layer to each
 handler. Each execution resolves the login once (an IAM token is minted per execution), opens its pool with it and
@@ -133,7 +143,7 @@ export default class Writer extends AWS.Lambda.Function<Writer>()(
 	{ main: import.meta.url, functionUrl: true },
 	Effect.gen(function* () {
 		const { events } = yield* Database
-		const store = yield* CausalogAws.postgres(events.cluster, { registry: shipping, connect: { secret: events.secret } })
+		const store = yield* CausalogAws.layerPostgres(shipping, events.cluster, { connect: { secret: events.secret } })
 		const wake = yield* Layer.buildWithScope(CausalogAws.wake(Shipping, { interactiveTags }), yield* Scope.make())
 		return { fetch: record.pipe(Effect.provide(store), Effect.provideContext(wake)) }
 	}).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.SQS.QueueSinkHttp.pipe(Layer.provideMerge(AWS.SQS.SendMessageBatchHttp)))))
