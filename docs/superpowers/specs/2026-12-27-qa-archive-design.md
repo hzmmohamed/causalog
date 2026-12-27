@@ -1,6 +1,6 @@
 # The Q&A archive: a data-heavy example, built in stages over real data
 
-Status: draft for the owner's approval (2026-12-27). The screens are decided by mockups before any UI code.
+Status: approved by the owner (2026-12-27); the screens are decided by mockups before any UI code.
 
 ## Intent
 
