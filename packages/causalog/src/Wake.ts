@@ -1,6 +1,6 @@
 /**
  * The `Wake` port (L03): how a host without a listener tells its drains that
- * an append committed. A Postgres store on a function host (`live: false`)
+ * an append committed. A Postgres store on a function host (`Postgres.layerServerless`)
  * hands each append's signal to `onAppended: wake.notify`; the wake sends it
  * on to a queue per class, and the queue's consumer runs the drain.
  *

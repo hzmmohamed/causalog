@@ -8,11 +8,11 @@ import { Effect, Logger } from "effect"
 import * as fc from "fast-check"
 
 import { SyncLaws } from "@causalog/testing/sync"
-import { Kv, ListenableKeyValueStore } from "../index.js"
+import { Kv } from "../index.js"
 
 const sides: SyncLaws.SkewedSides = {
-	hub: (registry) => Kv.layer(registry, { store: ListenableKeyValueStore.memory() }),
-	device: () => ({ open: (registry) => Kv.layer(registry, { store: ListenableKeyValueStore.memory() }) }),
+	hub: (registry) => Kv.layer(registry, { backing: Kv.Backing.memory() }),
+	device: () => ({ open: (registry) => Kv.layer(registry, { backing: Kv.Backing.memory() }) }),
 }
 
 describe("SyncLaws.skewedClocks on key-value stores (TM02)", () => {

@@ -64,7 +64,7 @@ it.effect(
 
 			const reader = yield* Effect.flip(
 				Effect.flatMap(EventStoreReader, (store) => store.getById(ANY_ID)).pipe(
-					Effect.provide(Postgres.readerLayer(stressRegistry).pipe(Layer.provide(unreachable)))
+					Effect.provide(Postgres.layerReader(stressRegistry).pipe(Layer.provide(unreachable)))
 				)
 			)
 			expect(reader._tag).toBe("StorageUnreachable")

@@ -46,8 +46,8 @@ export interface ConformanceStore {
 	/** Separately built reader and writer views, when the store has them. */
 	readonly views?: ConformanceViewsFactory
 	/**
-	 * `false` for a store built without its live machinery (a short-lived host: the Postgres store with
-	 * `live: false`, as a Cloudflare Worker builds it), whose `subscribe` is unavailable by
+	 * `false` for a store built without its live machinery (a short-lived host: `Postgres.layerServerless`,
+	 * as a Cloudflare Worker builds it), whose `subscribe` is unavailable by
 	 * configuration: the subscribe and delivery contracts and every other case that subscribes are skipped,
 	 * visibly. Defaults to `true`.
 	 */

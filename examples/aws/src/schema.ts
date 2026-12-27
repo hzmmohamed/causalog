@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Redacted } from "effect"
-import { applyStoreSchema } from "@causalog/postgres"
+import { Postgres } from "@causalog/postgres"
 
 import { tableName } from "./Shipping.ts"
 
@@ -25,7 +25,7 @@ export interface Target {
 
 /** Applies the store's layout on `target`; answers the table and the steps it applied. */
 export const apply = (target: Target) =>
-	applyStoreSchema({ tableName }).pipe(
+	Postgres.migrate({ tableName }).pipe(
 		Effect.provide(
 			PgClient.layer({
 				host: target.host,

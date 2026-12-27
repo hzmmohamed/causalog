@@ -94,31 +94,27 @@ const metaKeys = (table: string, prefix: string) =>
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
 
 describe("Postgres.describe and the package's exports (#504)", () => {
-	it.fails("#504: Postgres.describe gives the structure and hash today's deployed stores were stamped with", () => {
-		// @ts-expect-error #504: not built yet
+	it("#504: Postgres.describe gives the structure and hash today's deployed stores were stamped with", () => {
 		const plain = Postgres.describe(Postgres.options({ tableName: "a_events" }))
 		expect(plain.table).toBe("a_events")
 		expect(plain.ddlHash).toBe("4b6dcf1fe0255a58666a0c438c04a9cda6103551f8159a7424bc0b1b4cc55d82")
 		expect(plain.objects).toHaveLength(19)
 		expect(plain.syncTable).toBe(false)
 
-		// @ts-expect-error #504: not built yet
 		const queued = Postgres.describe(Postgres.options({ tableName: "a_events", syncQueue: true }))
 		expect(queued.ddlHash).toBe("78e255c700dce8252b15488e8f27edaa2cf08f95e6bebefd4a92248da5e457e1")
 		expect(queued.objects).toHaveLength(21)
 		expect(queued.syncTable).toBe(true)
 
-		// @ts-expect-error #504: not built yet
 		const indexed = Postgres.describe(Postgres.options({ tableName: "b_events", payloadIndexes: [{ tag: "Thing", field: "name" }] }))
 		expect(indexed.ddlHash).toBe("91643ed4c79c77c0f24e74a42ba917890cce0df738edb15e5162a63fc08b90c8")
 
-		// @ts-expect-error #504: not built yet
 		const defaults = Postgres.describe()
 		expect(defaults.table).toBe("events")
 		expect(defaults.ddlHash).toBe("89b7a55098d52433b788c36ef385e6d4c0bc90015e96caae9d8660d0eec40fb1")
 	})
 
-	it.fails("#504: the Postgres package exports its layers and layout steps in its namespace, and no loose schema functions", async () => {
+	it("#504: the Postgres package exports its layers and layout steps in its namespace, and no loose schema functions", async () => {
 		const pkg: Record<string, unknown> = await import("../index.js")
 		const keys = Object.keys(pkg)
 		expect(keys).toContain("Postgres")
@@ -150,12 +146,11 @@ describe("Postgres.describe and the package's exports (#504)", () => {
 })
 
 describePg("Postgres store options as layers (#504)", () => {
-	it.effect.fails("#504: Postgres.layerQueue keeps the outbound queue, and Postgres.layer keeps none", () =>
+	it.effect("#504: Postgres.layerQueue keeps the outbound queue, and Postgres.layer keeps none", () =>
 		Effect.gen(function* () {
 			// The queue's layer: SyncQueue lists what is pending until it is marked synced.
 			const queuedTable = "g6c_queue_events"
 			yield* fresh(queuedTable)
-			// @ts-expect-error #504: not built yet
 			const queued: StoreLayer<SyncQueue> = Postgres.layerQueue(layoutRegistry, Postgres.options({ tableName: queuedTable, syncQueue: true }))
 			const pending = yield* Effect.gen(function* () {
 				const ids = yield* appendThings("queued", 3)
@@ -184,7 +179,6 @@ describePg("Postgres store options as layers (#504)", () => {
 			// The plain layer over options that describe the queue: the layout has the side table, the layer no queue.
 			const describedTable = "g6c_described_events"
 			yield* fresh(describedTable)
-			// @ts-expect-error #504: not built yet
 			const described: StoreLayer = Postgres.layer(layoutRegistry, Postgres.options({ tableName: describedTable, syncQueue: true }))
 			const describedQueue = yield* Effect.serviceOption(SyncQueue).pipe(Effect.provide(described))
 			expect(Option.isNone(describedQueue)).toBe(true)
@@ -193,30 +187,24 @@ describePg("Postgres store options as layers (#504)", () => {
 		60_000
 	)
 
-	it.effect.fails("#504: Postgres.migrate applies the layout Postgres.describe computes, and Postgres.layout reads it back", () =>
+	it.effect("#504: Postgres.migrate applies the layout Postgres.describe computes, and Postgres.layout reads it back", () =>
 		Effect.gen(function* () {
 			for (const [tableName, syncQueue] of [["g6c_layout_a_events", false], ["g6c_layout_b_events", true]] as const) {
 				yield* fresh(tableName)
-				// @ts-expect-error #504: not built yet
 				const options = syncQueue ? Postgres.options({ tableName, syncQueue: true }) : Postgres.options({ tableName })
-				// @ts-expect-error #504: not built yet
 				const described: { readonly layout: number; readonly ddlHash: string } = Postgres.describe(options)
 
-				// @ts-expect-error #504: not built yet
 				const before: Step<Stored> = Postgres.layout(options)
 				expect(yield* before).toEqual({ table: tableName, layout: 0, ddlHash: undefined })
 
-				// @ts-expect-error #504: not built yet
 				const first: Migrated = yield* (Postgres.migrate(options) as Step<Migrated>)
 				expect(first.from).toBe(0)
 				expect(first.applied.map((step) => step.id)).toEqual(range(1, described.layout))
 				expect(first.ddlHash).toBe(described.ddlHash)
 
-				// @ts-expect-error #504: not built yet
 				const after: Step<Stored> = Postgres.layout(options)
 				expect(yield* after).toEqual({ table: tableName, layout: described.layout, ddlHash: described.ddlHash })
 
-				// @ts-expect-error #504: not built yet
 				const second: Migrated = yield* (Postgres.migrate(options) as Step<Migrated>)
 				expect(second.applied).toEqual([])
 
@@ -228,18 +216,15 @@ describePg("Postgres store options as layers (#504)", () => {
 		60_000
 	)
 
-	it.live.fails("#504: a layer that checks the layout waits for the deploy's migration and runs no DDL", () =>
+	it.live("#504: a layer that checks the layout waits for the deploy's migration and runs no DDL", () =>
 		Effect.gen(function* () {
 			for (const [tableName, syncQueue] of [["g6c_check_a_events", false], ["g6c_check_b_events", true]] as const) {
 				yield* fresh(tableName)
-				// @ts-expect-error #504: not built yet
 				const options = syncQueue ? Postgres.options({ tableName, syncQueue: true }) : { tableName }
 				let checking: StoreLayer
 				if (syncQueue) {
-					// @ts-expect-error #504: not built yet
 					checking = Postgres.layerQueue(layoutRegistry, { ...options, layout: "check" })
 				} else {
-					// @ts-expect-error #504: not built yet
 					checking = Postgres.layer(layoutRegistry, { tableName, layout: "check" })
 				}
 
@@ -255,7 +240,6 @@ describePg("Postgres store options as layers (#504)", () => {
 				expect(fiber.pollUnsafe()).toBeUndefined()
 				expect(yield* tablesOf(tableName)).toEqual([])
 
-				// @ts-expect-error #504: not built yet
 				yield* (Postgres.migrate(options) as Step<Migrated>)
 				const built = yield* Fiber.join(fiber)
 				expect(built.count).toBe(1)
@@ -265,11 +249,10 @@ describePg("Postgres store options as layers (#504)", () => {
 		60_000
 	)
 
-	it.live.fails("#504: Postgres.layerServerless appends and reads without DDL, listening or subscriptions", () =>
+	it.live("#504: Postgres.layerServerless appends and reads without DDL, listening or subscriptions", () =>
 		Effect.gen(function* () {
 			for (const [tableName, size] of [["g6c_serverless_a_events", 2], ["g6c_serverless_b_events", 7]] as const) {
 				yield* fresh(tableName)
-				// @ts-expect-error #504: not built yet
 				const serverless: StoreLayer = Postgres.layerServerless(layoutRegistry, { tableName })
 
 				const before = yield* Effect.exit(Layer.build(serverless).pipe(Effect.scoped)).pipe(Effect.timeoutOption("2 seconds"))
@@ -283,7 +266,6 @@ describePg("Postgres store options as layers (#504)", () => {
 				}
 				expect(yield* tablesOf(tableName)).toEqual([])
 
-				// @ts-expect-error #504: not built yet
 				yield* (Postgres.migrate({ tableName }) as Step<Migrated>)
 				const read = yield* Effect.gen(function* () {
 					yield* appendThings(tableName, size)
@@ -300,7 +282,7 @@ describePg("Postgres store options as layers (#504)", () => {
 		60_000
 	)
 
-	it.effect.fails("#504: the backlink backfill runs in Postgres.migrate when it is given the registry", () =>
+	it.effect("#504: the backlink backfill runs in Postgres.migrate when it is given the registry", () =>
 		Effect.gen(function* () {
 			const seeded = (tableName: string) =>
 				Effect.asVoid(Evolution.seed).pipe(Effect.provide(Postgres.layer(Evolution.base, { tableName })))
@@ -310,17 +292,13 @@ describePg("Postgres store options as layers (#504)", () => {
 			const first = "g6c_backfill_a_events"
 			yield* fresh(first)
 			yield* seeded(first)
-			// @ts-expect-error #504: not built yet
 			yield* (Postgres.migrate({ tableName: first }) as Step<Migrated>)
 			expect(yield* backlinkRows(first)).toEqual([])
-			// @ts-expect-error #504: not built yet
 			yield* Effect.scoped(Layer.build(Postgres.layerServerless(Evolution.registry, { tableName: first }) as StoreLayer))
 			expect(yield* backlinkRows(first)).toEqual([])
-			// @ts-expect-error #504: not built yet
 			yield* Effect.scoped(Layer.build(Postgres.layer(Evolution.registry, { tableName: first, layout: "check" })))
 			expect(yield* backlinkRows(first)).toEqual([])
 
-			// @ts-expect-error #504: not built yet
 			yield* (Postgres.migrate({ tableName: first }, { backfill: Evolution.registry }) as Step<Migrated>)
 			expect(yield* backlinkRows(first)).toEqual(expected)
 			const watermarks = yield* metaKeys(first, "backlink_migrations:")
@@ -330,7 +308,6 @@ describePg("Postgres store options as layers (#504)", () => {
 			const second = "g6c_backfill_b_events"
 			yield* fresh(second)
 			yield* seeded(second)
-			// @ts-expect-error #504: not built yet
 			yield* (Postgres.migrate({ tableName: second }, { backfill: Evolution.registry }) as Step<Migrated>)
 			expect(yield* backlinkRows(second)).toEqual(expected)
 		}).pipe(Effect.provide(TestSqlLayer)),

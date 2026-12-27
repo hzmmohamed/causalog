@@ -1,4 +1,4 @@
-// Step 7, without Alchemy: gate the deploy, then apply the store's schema once, from the deploying machine, before
+// Step 7, without Alchemy: gate the deploy, then apply the store's layout once, from the deploying machine, before
 // the server starts.
 //
 //   DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts
@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url"
 import { NodeFileSystem } from "@effect/platform-node"
 import { Cause, Config, Data, Effect, Exit, FileSystem, Option, Schema } from "effect"
 import { Deployment } from "causalog"
-import { applyStoreSchema, postgresStoreSchema } from "@causalog/postgres"
+import { Postgres } from "@causalog/postgres"
 
 import { Database, tableName } from "./database.ts"
 import { Library } from "./model.ts"
@@ -42,7 +42,7 @@ const kept = (fs: FileSystem.FileSystem, path: string) =>
  * Checks the deploy with `Deployment.gate`, then brings the database to this build's layout; running it again
  * applies nothing. `DEPLOYED_MANIFEST` is required: the path where the deploys keep their manifest. The registry must
  * read what the manifest kept there describes (the last deploy's); with no file there, this is a first deploy and the
- * gate has no registry to compare with. Once the schema is applied, the new manifest replaces the kept one.
+ * gate has no registry to compare with. Once the layout is applied, the new manifest replaces the kept one.
  */
 export const migrate = Effect.gen(function* () {
 	const fs = yield* FileSystem.FileSystem
@@ -56,9 +56,9 @@ export const migrate = Effect.gen(function* () {
 
 	// Fails with `DeployRefused`, naming each finding, before anything is written.
 	yield* Deployment.gate(Library, previous === undefined ? {} : { previous })
-	const applied = yield* applyStoreSchema({ tableName })
+	const applied = yield* Postgres.migrate({ tableName })
 
-	const manifest = Deployment.manifest(Library, { store: postgresStoreSchema({ tableName }) })
+	const manifest = Deployment.manifest(Library, { store: Postgres.describe({ tableName }) })
 	yield* fs.writeFileString(path, `${yield* Schema.encodeEffect(ManifestJson)(manifest)}\n`)
 	return applied
 }).pipe(Effect.provide([Database, NodeFileSystem.layer]))

@@ -18,7 +18,7 @@ import { company, companyDomains } from "./modelFixtures.js"
 
 import type { Layer } from "effect"
 
-/** A store's structure, as `postgresStoreSchema` reports it. */
+/** A store's structure, as `Postgres.describe` reports it. */
 const store = { table: "events", ddlHash: "sha256:ddl", layout: 7, syncTable: false }
 
 /**

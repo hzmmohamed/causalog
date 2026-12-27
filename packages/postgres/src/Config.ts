@@ -9,9 +9,35 @@ import type { SealedEventRegistry } from "causalog/store"
 import { Duration, Effect, Metric } from "effect"
 import type { PostgresStoreOptions } from "./Options.js"
 
+/**
+ * How a store starts, as its layer decides: whether it runs the live
+ * machinery (the LISTEN connection and the frontier's poll), what it does with
+ * the layout, and whether it backfills the added backlinks.
+ */
+export interface StoreStart {
+	/** The LISTEN connection and the safe frontier's poll; without them `subscribe` is unavailable. */
+	readonly liveMachinery: boolean
+	/**
+	 * `"migrate"`: bring the database to this build's layout. `"check"`: wait
+	 * until it holds it. `"trust"`: neither; a store that has not migrated
+	 * fails at its first read of the meta table.
+	 */
+	readonly layout: "migrate" | "check" | "trust"
+	/** Backfill the added backlinks of older events: in the background when live, to the end otherwise. */
+	readonly backfill: boolean
+}
+
+/** The start of `Postgres.layer` and the layers beside it, for its `layout` option. */
+export const longRunning = (layout: "migrate" | "check" | undefined): StoreStart => ({
+	liveMachinery: true,
+	layout: layout ?? "migrate",
+	backfill: (layout ?? "migrate") === "migrate",
+})
+
 export const makeConfig = <Reg extends SealedEventRegistry>(
 	eventRegistry: Reg,
-	options?: PostgresStoreOptions
+	options: PostgresStoreOptions | undefined,
+	start: StoreStart
 ) =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
@@ -32,8 +58,8 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 		 * and its readers (projectors, replication) rely on that.
 		 */
 		const syncStatusTable = `${table}_sync_status`
-		/** Whether {@link syncStatusTable} exists and is written: {@link PostgresStoreOptions.trackPending}. */
-		const trackPending = options?.trackPending ?? false
+		/** Whether {@link syncStatusTable} exists and is written: {@link PostgresStoreOptions.syncQueue}. */
+		const syncQueue = options?.syncQueue ?? false
 		/**
 		 * Kept here, never sent: see {@link LocalOnlyOptions}. Never enqueued
 		 * in the sidecar, and filtered from its reads too, so a store that
@@ -57,13 +83,17 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 		const livePollInterval = Duration.fromInputUnsafe(options?.livePollInterval ?? "5 seconds")
 		const gapTimeout = Duration.fromInputUnsafe(options?.gapTimeout ?? "10 seconds")
 		const stallWarnAfter = Duration.fromInputUnsafe(options?.stallWarnAfter ?? "2 minutes")
-		const live = options?.live ?? true
+		const live = start.liveMachinery
 		const onAppended = options?.onAppended
-		// Without the live machinery, the schema step and the backfill run only when asked for.
-		const runMigrate = live ? (options?.migrate ?? true) : options?.migrate === true
-		const runBacklinkBackfill = live
-			? (options?.migrate ?? true) && (options?.backfillBacklinkMigrations ?? true)
-			: runMigrate && options?.backfillBacklinkMigrations === true
+		const runMigrate = start.layout === "migrate"
+		const awaitLayout = start.layout === "check"
+		const runBacklinkBackfill = start.backfill
+		/**
+		 * Whether the store writes `migrationsTable`: a store that migrates or
+		 * backfills owns it; one that checks or trusts the layout holds SELECT
+		 * only, and derives what is not there.
+		 */
+		const writesMigrations = runMigrate || runBacklinkBackfill
 
 		// Metrics
 		const appendsTotal = Metric.counter("causalog_appends_total", {
@@ -114,7 +144,7 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 			schema,
 			schemaLiteral,
 			syncStatusTable,
-			trackPending,
+			syncQueue,
 			localOnly,
 			negating,
 			migrationsTable,
@@ -126,7 +156,9 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 			live,
 			onAppended,
 			runMigrate,
+			awaitLayout,
 			runBacklinkBackfill,
+			writesMigrations,
 			appendsTotal,
 			appendLatency,
 			eventsAppendedTotal,

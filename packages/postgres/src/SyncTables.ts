@@ -1,6 +1,6 @@
 /**
  * The Postgres store's sync ports: replicated inserts, the sync-status side
- * table (`trackPending`), pending chains, sync progress and event deletion.
+ * table (`syncQueue`), pending chains, sync progress and event deletion.
  */
 import { storageFailureOf } from "causalog/store/authoring"
 import {
@@ -53,7 +53,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 		readonly schemaMetaTable: string
 	}
 ) => {
-	const { eventRegistry, sql, table, syncStatusTable, trackPending, localOnly, negating, migrationsTable } = config
+	const { eventRegistry, sql, table, syncStatusTable, syncQueue, localOnly, negating, migrationsTable } = config
 	const { materialiseMigrations, cache, parentMetaCache, compileFilter, schemaMetaTable } = deps
 
 	// ================================================================
@@ -164,7 +164,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 					// already held keeps its state.
 					const authored = options?.authored
 					const queued =
-						trackPending && authored !== undefined
+						syncQueue && authored !== undefined
 							? inserted.flatMap((row): Array<{ event_id: string; verdict: string | null; reason: string | null }> => {
 									const state = localOnly.has(row.tag) ? undefined : authored.get(row.id)
 									switch (state?.state) {
@@ -211,10 +211,10 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	/**
 	 * The sync state of every event authored here that the sidecar keeps one for (`SyncQueue.authoredStates`,
 	 * BK01): pending, refused, quarantined, or uploaded with the hub's flag. An uploaded event without a flag
-	 * has no row, so it is absent. Nothing without `trackPending`.
+	 * has no row, so it is absent. Nothing without `syncQueue`.
 	 */
 	const authoredStates = (): Effect.Effect<ReadonlyMap<string, AuthoredSyncState>, StorageFailure> =>
-		trackPending
+		syncQueue
 			? sql<{ event_id: string; verdict: string | null; reason: string | null }>`
 					SELECT event_id, verdict, reason FROM ${sql(syncStatusTable)}
 				`.withoutTransform.pipe(
@@ -272,7 +272,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 		eventIds: ReadonlyArray<string>,
 		outcome: SyncOutcome
 	): Effect.Effect<void, StorageFailure> => {
-		const ids = Arr.dedupe(eventIds).filter(() => trackPending)
+		const ids = Arr.dedupe(eventIds).filter(() => syncQueue)
 		return Effect.gen(function* () {
 			if (ids.length > 0) {
 				const localOnlyTags = [...localOnly]
@@ -336,7 +336,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 		origin: string,
 		options?: PendingChainsOptions
 	): Effect.Effect<ReadonlyArray<EventChain>, StorageFailure> =>
-		!trackPending
+		!syncQueue
 				? Effect.succeed([])
 				: Effect.gen(function* () {
 					const rows = yield* sql`
@@ -429,7 +429,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 				readonly verdict?: string | null
 				readonly backlinks: unknown
 			}>(
-				trackPending
+				syncQueue
 					? `SELECT e.id, e.tag, e.backlinks, (s.event_id IS NOT NULL) AS unsynced, s.verdict
 						 FROM ${quoted} e
 						 LEFT JOIN ${quoteIdentifier(syncStatusTable)} s ON s.event_id = e.id
@@ -529,9 +529,9 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 	// note above), so a settled event's provenance is gone: this store
 	// cannot tell uploaded from received and reports it as received —
 	// on the hub, that is what nearly all of it is. No parking either.
-	// Without `trackPending` nothing is pending: every event counts as received.
+	// Without `syncQueue` nothing is pending: every event counts as received.
 	const syncProgress = () =>
-		(trackPending
+		(syncQueue
 			? sql`
 						SELECT e.tag,
 						       COUNT(s.event_id) FILTER (WHERE s.verdict IS NULL)::int AS pending,
@@ -552,7 +552,7 @@ export const makeSyncTables = <Reg extends SealedEventRegistry>(
 					`
 		).withoutTransform.pipe(
 			Effect.flatMap((rows) =>
-				(trackPending
+				(syncQueue
 					? sql`
 						SELECT e.tag, s.verdict AS outcome, COALESCE(s.reason, '') AS reason, COUNT(*)::int AS n
 						FROM ${sql(table)} e

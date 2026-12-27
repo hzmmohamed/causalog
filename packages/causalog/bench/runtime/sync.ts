@@ -16,7 +16,7 @@ import { RpcTest } from "effect/rpc"
 import { Effect, Layer } from "effect"
 
 import { Authentication } from "causalog"
-import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 import { HubClient, SyncProtocol, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
 import { PushScheduler, PushWorker } from "@causalog/sync/device"
 import { BackupSafe, Sync, SyncServer } from "@causalog/sync/hub"
@@ -29,7 +29,7 @@ const origin = "bench-device"
 const token = "bench-token"
 
 /** A key-value store layer over `backing`; every build is a new store instance (a start-up). */
-export const kvLayer = (backing: ListenableKeyValueStore) => Kv.layer(registry, { store: backing })
+export const kvLayer = (backing: Kv.Backing) => Kv.layer(registry, { backing })
 
 /** The hub on the store at `place`, serving the sync RPCs to a device authenticated by `token`. */
 const hubLayer = (place: Place) =>
@@ -46,8 +46,8 @@ const hubLayer = (place: Place) =>
 	)
 
 /** A key-value device holding `n` pending events; returns its backing (seeding is not timed). */
-export const pendingDevice = async (n: number): Promise<ListenableKeyValueStore> => {
-	const backing = ListenableKeyValueStore.memory()
+export const pendingDevice = async (n: number): Promise<Kv.Backing> => {
+	const backing = Kv.Backing.memory()
 	await Effect.runPromise(seed(n).pipe(Effect.provide(kvLayer(backing))) as Effect.Effect<unknown>)
 	return backing
 }
@@ -56,7 +56,7 @@ export const pendingDevice = async (n: number): Promise<ListenableKeyValueStore>
  * Drains the device over `backing` to a new hub on `place`; returns the drain's time in ms.
  * Fails unless every one of the `n` events is acknowledged.
  */
-export const drainToHub = (backing: ListenableKeyValueStore, place: Place, n: number): Promise<number> =>
+export const drainToHub = (backing: Kv.Backing, place: Place, n: number): Promise<number> =>
 	Effect.runPromise(
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(SyncRpc.EventSyncRpcs)

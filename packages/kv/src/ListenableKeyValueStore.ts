@@ -1,13 +1,13 @@
 /**
  * The backing the key-value store runs on: a synchronous, listenable map of
  * strings. An application adapts its own storage to it; this package ships a
- * memory one ({@link ListenableKeyValueStore.memory}) and no driver.
+ * memory one (`Kv.Backing.memory()`) and no driver. `Kv.Backing` names it.
  */
 
-/** One write of {@link ListenableKeyValueStore.setMany}: a key and its new value. */
+/** One write of `Kv.Backing`'s `setMany`: a key and its new value. */
 export type KeyValueEntry = readonly [key: string, value: string]
 
-/** Removes a listener {@link ListenableKeyValueStore.listen} registered. */
+/** Removes a listener `Kv.Backing`'s `listen` registered. */
 export type StopListening = () => void
 
 /**
@@ -45,7 +45,7 @@ export interface ListenableKeyValueStore {
  * with an atomic `setMany`. Two event stores opened over one instance see
  * each other's writes, as two handles over one storage file would.
  */
-const memory = (): ListenableKeyValueStore => {
+export const memory = (): ListenableKeyValueStore => {
 	const data = new Map<string, string>()
 	const listeners = new Set<(key: string) => void>()
 	const notify = (key: string) => {
@@ -76,9 +76,3 @@ const memory = (): ListenableKeyValueStore => {
 		},
 	}
 }
-
-/** Backings of the key-value store. */
-export const ListenableKeyValueStore = {
-	/** A fresh {@link ListenableKeyValueStore} in memory. */
-	memory,
-} as const

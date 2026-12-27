@@ -15,7 +15,7 @@ import type { EventIdBrand } from "causalog"
 import { layerKv, StreamStateStore } from "../../../sync/src/device/StreamState.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
 
-import { Kv, ListenableKeyValueStore, streamStateBacking } from "../index.js"
+import { Kv, streamStateBacking } from "../index.js"
 import type { EventNode } from "../Layout.js"
 import { pendingNodes, syncProgressOf, syncStateOf } from "../SyncState.js"
 
@@ -66,7 +66,7 @@ const pendingCount = Effect.flatMap(SyncStatus, (status) => status.syncProgress(
  * says so, so the appends before it go through.
  */
 const failingOnSecondEventWrite = (withSetMany: boolean) => {
-	const inner = ListenableKeyValueStore.memory()
+	const inner = Kv.Backing.memory()
 	let armed = false
 	let eventWrites = 0
 	const count = (key: string) => {
@@ -74,7 +74,7 @@ const failingOnSecondEventWrite = (withSetMany: boolean) => {
 		eventWrites += 1
 		if (eventWrites === 2) throw new Error("disk full")
 	}
-	const store: ListenableKeyValueStore = {
+	const store: Kv.Backing = {
 		...inner,
 		set: (key, value) => {
 			count(key)
@@ -103,14 +103,14 @@ describe("key-value store: recording a sync outcome", () => {
 				arm()
 				const exit = yield* Effect.exit(queue.recordSyncOutcome([a, b], { _tag: "Synced" }))
 				return { failed: Exit.isFailure(exit), pending: yield* pendingIds, counted: yield* pendingCount, a, b }
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			expect(during.failed).toBe(true)
 			expect(during.pending).toEqual([during.a, during.b].sort())
 			expect(during.counted).toBe(2)
 
 			// Reopened over the same backing: both still pending.
 			const reopened = yield* Effect.all({ pending: pendingIds, counted: pendingCount }).pipe(
-				Effect.provide(Kv.layer(registry, { store: inner }))
+				Effect.provide(Kv.layer(registry, { backing: inner }))
 			)
 			expect(reopened).toEqual({ pending: during.pending, counted: 2 })
 		})
@@ -126,11 +126,11 @@ describe("key-value store: recording a sync outcome", () => {
 				arm()
 				const exit = yield* Effect.exit(queue.recordSyncOutcome([a, b], { _tag: "Synced" }))
 				return { failed: Exit.isFailure(exit), pending: yield* pendingIds, counted: yield* pendingCount, b }
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			expect(during).toMatchObject({ failed: true, pending: [during.b], counted: 1 })
 
 			const reopened = yield* Effect.all({ pending: pendingIds, counted: pendingCount }).pipe(
-				Effect.provide(Kv.layer(registry, { store: inner }))
+				Effect.provide(Kv.layer(registry, { backing: inner }))
 			)
 			expect(reopened).toEqual({ pending: [during.b], counted: 1 })
 		})
@@ -138,10 +138,10 @@ describe("key-value store: recording a sync outcome", () => {
 
 	it.effect("a live second handle hears an outcome the first records", () =>
 		Effect.gen(function* () {
-			const backing = ListenableKeyValueStore.memory()
+			const backing = Kv.Backing.memory()
 			yield* Effect.gen(function* () {
 				// Built in this scope, so it keeps listening while the first writes.
-				const services = yield* Layer.build(Kv.layer(registry, { store: backing }))
+				const services = yield* Layer.build(Kv.layer(registry, { backing: backing }))
 				const second = { status: Context.get(services, SyncStatus), queue: Context.get(services, SyncQueue) }
 				const queue = yield* SyncQueue
 				const a = yield* appendThing("a", at("2026-01-01T00:00:00Z"))
@@ -164,7 +164,7 @@ describe("key-value store: recording a sync outcome", () => {
 				])
 				const chains = yield* second.queue.getPendingChains("device-1")
 				expect(chains.flatMap((chain) => chain.events.map((event) => String(event.id)))).not.toContain(a)
-			}).pipe(Effect.provide(Kv.layer(registry, { store: backing })), Effect.scoped)
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: backing })), Effect.scoped)
 		})
 	)
 })
@@ -188,7 +188,7 @@ describe("key-value store: syncProgress", () => {
 			expect(yield* floor("Thing")).toBeNull()
 			expect(yield* floor("Part")).toBeNull()
 			expect(yield* Effect.flatMap(EventStore, (store) => store.count(things))).toBe(2)
-		}).pipe(Effect.provide(Kv.layer(registry, { store: ListenableKeyValueStore.memory() })))
+		}).pipe(Effect.provide(Kv.layer(registry, { backing: Kv.Backing.memory() })))
 	)
 })
 
@@ -253,8 +253,8 @@ describe("key-value store: one sync classification", () => {
 describe("key-value store: replication state in the same backing", () => {
 	it.effect("stream state persists across a reopen, beside the events, and clearing it keeps them", () =>
 		Effect.gen(function* () {
-			const backing = ListenableKeyValueStore.memory()
-			yield* appendThing("a", at("2026-01-01T00:00:00Z")).pipe(Effect.provide(Kv.layer(registry, { store: backing })))
+			const backing = Kv.Backing.memory()
+			yield* appendThing("a", at("2026-01-01T00:00:00Z")).pipe(Effect.provide(Kv.layer(registry, { backing: backing })))
 
 			const first = yield* Effect.provide(StreamStateStore, layerKv(streamStateBacking(backing)))
 			yield* first.writeCursor("seed-1", "cursor-42")
@@ -267,7 +267,7 @@ describe("key-value store: replication state in the same backing", () => {
 			expect(yield* second.readCursor("seed-1")).toEqual(Option.none())
 			expect(backing.keys("causalog:stream:")).toEqual([])
 			const count = yield* Effect.flatMap(EventStore, (store) => store.count(things)).pipe(
-				Effect.provide(Kv.layer(registry, { store: backing }))
+				Effect.provide(Kv.layer(registry, { backing: backing }))
 			)
 			expect(count).toBe(1)
 		})

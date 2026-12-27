@@ -8,7 +8,7 @@ import { Memory } from "causalog/memory"
 import { Hub } from "causalog/sync-ports"
 import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
-import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 import { HubClient, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
 import { PushScheduler } from "@causalog/sync/device"
 import { BackupSafe, Sync } from "@causalog/sync/hub"
@@ -76,4 +76,4 @@ export const deviceLayer = (
 			Hub,
 			Effect.map(RpcTest.makeClient(SyncRpc.EventSyncRpcs), (client) => gated(wrap(HubClient.rpc(client, { origin })), online))
 		)
-	).pipe(Layer.provideMerge(Kv.layer(model.registry, { store: ListenableKeyValueStore.memory() })))
+	).pipe(Layer.provideMerge(Kv.layer(model.registry, { backing: Kv.Backing.memory() })))

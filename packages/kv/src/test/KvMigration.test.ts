@@ -19,7 +19,7 @@ import { drainPending } from "../../../sync/src/device/PushWorker.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
 import { inProcess } from "../../../sync/src/test/hubInProcess.js"
 
-import { Kv, ListenableKeyValueStore } from "../index.js"
+import { Kv } from "../index.js"
 import { KV_LAYOUT_VERSION } from "../Layout.js"
 import { kvMigrationSteps, runKvMigrations } from "../Migrations.js"
 import { trustedServer } from "../../../sync/src/test/trustedServer.js"
@@ -58,11 +58,11 @@ const appendThings = (from: number, count: number) =>
 	)
 
 /** Every key and value of a memory backing under `prefix`. */
-const snapshotOf = (store: ListenableKeyValueStore): ReadonlyArray<readonly [string, string]> =>
+const snapshotOf = (store: Kv.Backing): ReadonlyArray<readonly [string, string]> =>
 	store.keys(prefix).map((key) => [key, store.get(key)!] as const)
 
 const restore = (entries: ReadonlyArray<readonly [string, string]>) => {
-	const store = ListenableKeyValueStore.memory()
+	const store = Kv.Backing.memory()
 	for (const [key, value] of entries) store.set(key, value)
 	return store
 }
@@ -73,13 +73,13 @@ const restore = (entries: ReadonlyArray<readonly [string, string]>) => {
  * build and turned back into layout 1 key by key.
  */
 const layoutOne = Effect.gen(function* () {
-	const store = ListenableKeyValueStore.memory()
+	const store = Kv.Backing.memory()
 	const { synced, pending } = yield* Effect.gen(function* () {
 		const synced = yield* appendThings(0, SYNCED)
 		yield* Effect.flatMap(SyncQueue, (queue) => queue.recordSyncOutcome(synced, { _tag: "Synced" }))
 		const pending = yield* appendThings(SYNCED, PENDING)
 		return { synced, pending }
-	}).pipe(Effect.provide(Kv.layer(registry, { store })))
+	}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 	for (const key of store.keys(`${prefix}event:`)) {
 		const id = key.slice(`${prefix}event:`.length)
 		const isSynced = store.delete(`${prefix}synced:${id}`)
@@ -96,7 +96,7 @@ const layoutOne = Effect.gen(function* () {
  * one after (`set`, `setMany` absent, `delete`), as a process killed at that
  * point writes nothing more; it logs the writes it let through.
  */
-const crashingAfter = (inner: ListenableKeyValueStore, allowed: number) => {
+const crashingAfter = (inner: Kv.Backing, allowed: number) => {
 	const log: Array<readonly [key: string, value: string | undefined]> = []
 	const write = <A>(key: string, value: string | undefined, f: () => A): A => {
 		if (log.length >= allowed) throw new Error("crashed")
@@ -104,7 +104,7 @@ const crashingAfter = (inner: ListenableKeyValueStore, allowed: number) => {
 		log.push([key, value])
 		return result
 	}
-	const store: ListenableKeyValueStore = {
+	const store: Kv.Backing = {
 		get: inner.get,
 		keys: inner.keys,
 		listen: inner.listen,
@@ -145,13 +145,13 @@ const crashPoints = (log: ReadonlyArray<readonly [string, string | undefined]>) 
 }
 
 /** Opens the store over `store` (at layout 2 or finishing it), drains its queue into a fresh memory hub; the hub's ids. */
-const syncToHub = (store: ListenableKeyValueStore) =>
+const syncToHub = (store: Kv.Backing) =>
 	Effect.gen(function* () {
 		const hubContext = yield* Layer.build(trustedServer.pipe(Layer.provideMerge(Memory.layer(registry))))
 		const device = Layer.mergeAll(
 			schedulerLayer("device-1"),
 			inProcess("device-1").pipe(Layer.provide(Layer.succeedContext(hubContext)))
-		).pipe(Layer.provideMerge(Kv.layer(registry, { store })))
+		).pipe(Layer.provideMerge(Kv.layer(registry, { backing: store })))
 		const { drained, pendingLeft } = yield* Effect.gen(function* () {
 			const drained = yield* drainPending({
 				batchSize: 50,
@@ -178,11 +178,11 @@ describe("key-value store: layout migrations (MG02)", () => {
 			Effect.gen(function* () {
 				const fixture = yield* layoutOne
 				const dryRun = crashingAfter(restore(fixture.entries), Number.POSITIVE_INFINITY)
-				yield* Layer.build(Kv.layer(registry, { store: dryRun.store })).pipe(Effect.scoped)
+				yield* Layer.build(Kv.layer(registry, { backing: dryRun.store })).pipe(Effect.scoped)
 				for (const boundary of crashPoints(dryRun.log)) {
 					const inner = restore(fixture.entries)
 					const first = yield* Effect.exit(
-						Layer.build(Kv.layer(registry, { store: crashingAfter(inner, boundary.allowed).store })).pipe(
+						Layer.build(Kv.layer(registry, { backing: crashingAfter(inner, boundary.allowed).store })).pipe(
 							Effect.scoped
 						)
 					)
@@ -223,20 +223,20 @@ describe("key-value store: layout migrations (MG02)", () => {
 
 	it.effect("a layout newer than the code is refused, naming both versions", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			store.set(`${prefix}meta:layout`, "7")
 			const error = yield* Effect.flip(runKvMigrations(store, prefix))
 			expect(error).toMatchObject({ _tag: "StoreLayoutTooNew", recorded: 7, known: KV_LAYOUT_VERSION })
 			expect(error.message).toContain("7")
 			expect(error.message).toContain(String(KV_LAYOUT_VERSION))
-			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { store })).pipe(Effect.scoped))
+			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { backing: store })).pipe(Effect.scoped))
 			expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("StoreLayoutTooNew")
 		})
 	)
 
 	it.effect("a new store is recorded at the newest layout with no step run; a second run does nothing", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			expect(yield* runKvMigrations(store, prefix)).toEqual({ applied: [], version: KV_LAYOUT_VERSION })
 			expect(store.get(`${prefix}meta:layout`)).toBe(String(KV_LAYOUT_VERSION))
 			expect(yield* runKvMigrations(store, prefix)).toEqual({ applied: [], version: KV_LAYOUT_VERSION })
@@ -245,7 +245,7 @@ describe("key-value store: layout migrations (MG02)", () => {
 
 	it.effect("each step is recorded with its phase, and re-running applies nothing", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			store.set(`${prefix}meta:layout`, "1")
 			store.set(`${prefix}old:a`, "1")
 			const step: KvMigrationStep = {

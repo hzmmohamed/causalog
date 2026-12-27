@@ -10,12 +10,12 @@ import { SqlClient } from "effect/sql"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
-import { notifyChannelOf, notifyFunctionOf, notifyTriggerOf, POSTGRES_LAYOUT_VERSION, postgresStoreSchema } from "../Schema.js"
+import { notifyChannelOf, notifyFunctionOf, notifyTriggerOf, POSTGRES_LAYOUT_VERSION } from "../Schema.js"
 import { Postgres } from "../index.js"
 import { layoutRegistry } from "../../../causalog/src/test/layoutContract.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 
-import type { PostgresStoreObject } from "../Schema.js"
+import type { LayoutObject } from "../Schema.js"
 
 const dropStore = (table: string) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
@@ -52,7 +52,7 @@ const watchSequence = (store: Context.Service.Shape<typeof Sequenced>) =>
 	})
 
 /** Whether each object of a store's schema is in the database. */
-const missingObjects = (objects: ReadonlyArray<PostgresStoreObject>) =>
+const missingObjects = (objects: ReadonlyArray<LayoutObject>) =>
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
 		const missing: Array<string> = []
@@ -74,10 +74,10 @@ const missingObjects = (objects: ReadonlyArray<PostgresStoreObject>) =>
 		return missing
 	})
 
-describe("postgresStoreSchema (T06)", () => {
+describe("Postgres.describe (T06)", () => {
 	it("names every object for its table, so two stores share none", () => {
-		const a = postgresStoreSchema({ tableName: "a_events" })
-		const b = postgresStoreSchema({ tableName: "b_events" })
+		const a = Postgres.describe({ tableName: "a_events" })
+		const b = Postgres.describe({ tableName: "b_events" })
 		const names = (s: typeof a) => s.objects.map((o) => o.name)
 		expect(names(a).filter((name) => names(b).includes(name))).toEqual([])
 		expect(names(a).every((name) => name.startsWith("a_events"))).toBe(true)
@@ -86,16 +86,16 @@ describe("postgresStoreSchema (T06)", () => {
 	})
 
 	it("hashes the structure: payload indexes and the table change it, nothing else does", () => {
-		const plain = postgresStoreSchema({ tableName: "a_events" })
-		expect(postgresStoreSchema({ tableName: "a_events" }).ddlHash).toBe(plain.ddlHash)
-		expect(postgresStoreSchema({ tableName: "b_events" }).ddlHash).not.toBe(plain.ddlHash)
-		const indexed = postgresStoreSchema({
+		const plain = Postgres.describe({ tableName: "a_events" })
+		expect(Postgres.describe({ tableName: "a_events" }).ddlHash).toBe(plain.ddlHash)
+		expect(Postgres.describe({ tableName: "b_events" }).ddlHash).not.toBe(plain.ddlHash)
+		const indexed = Postgres.describe({
 			tableName: "a_events",
 			payloadIndexes: [{ tag: "Thing", field: "name" }],
 		})
 		expect(indexed.ddlHash).not.toBe(plain.ddlHash)
 		expect(indexed.objects).toContainEqual({ kind: "index", name: "a_events_thing_name_idx", on: "a_events" })
-		expect(postgresStoreSchema().table).toBe("events")
+		expect(Postgres.describe().table).toBe("events")
 	})
 })
 
@@ -127,8 +127,8 @@ describePg("Postgres: two stores in one database (T06, B6)", () => {
 				yield* Fiber.interrupt(onA.fiber)
 				yield* Fiber.interrupt(onB.fiber)
 
-				expect(yield* missingObjects(postgresStoreSchema({ tableName: tableA }).objects)).toEqual([])
-				expect(yield* missingObjects(postgresStoreSchema({ tableName: tableB }).objects)).toEqual([])
+				expect(yield* missingObjects(Postgres.describe({ tableName: tableA }).objects)).toEqual([])
+				expect(yield* missingObjects(Postgres.describe({ tableName: tableB }).objects)).toEqual([])
 			}).pipe(Effect.scoped, Effect.provide(TestSqlLayer)),
 		120_000
 	)
@@ -236,7 +236,7 @@ describePg("Postgres: layout 2 migrates a layout-1 table (T06)", () => {
 						const indexes = yield* indexesOn(tableA)
 						for (const gone of ["idx_tag", "idx_synced_at", "idx_lineage"])
 							expect(indexes).not.toContain(gone)
-						expect(yield* missingObjects(postgresStoreSchema({ tableName: tableA }).objects)).toEqual([])
+						expect(yield* missingObjects(Postgres.describe({ tableName: tableA }).objects)).toEqual([])
 						const [view] = yield* sql<{ view: string | null }>`
 							SELECT to_regclass(${`${tableA}_effective_backlinks`})::text AS view`
 						expect(view?.view).toBeNull()
@@ -261,7 +261,7 @@ describePg("Postgres: layout 2 migrates a layout-1 table (T06)", () => {
 				// layout-1 tables in this database may still).
 				yield* Effect.scoped(openStore(tableB))
 				expect(yield* triggersOn(tableB)).toEqual([notifyTriggerOf(tableB)])
-				expect(yield* missingObjects(postgresStoreSchema({ tableName: tableB }).objects)).toEqual([])
+				expect(yield* missingObjects(Postgres.describe({ tableName: tableB }).objects)).toEqual([])
 				const shared = yield* sharedFunction
 				expect(shared.fn === null).toBe(shared.users === 0)
 

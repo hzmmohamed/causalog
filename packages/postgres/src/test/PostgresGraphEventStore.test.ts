@@ -57,7 +57,7 @@ const postgresTestLayer =
 		// Bound before returning: a contextually typed return narrows the tap's
 		// context to EventStore, and SqlClient then looks unprovided.
 		// The conformance suite tests the outbound queue: keep it (T07).
-		const layer = Postgres.layer(registry, { tableName, trackPending: true, ...localOnly }).pipe(
+		const layer = Postgres.layerQueue(registry, { tableName, syncQueue: true, ...localOnly }).pipe(
 			Layer.provideMerge(sqlLayer),
 			Layer.tap((context) =>
 				Effect.gen(function* () {
@@ -80,8 +80,8 @@ const postgresTestLayer =
 const postgresViews =
 	(tableName: string): ConformanceViewsFactory =>
 	(registry) => {
-		const layer = Postgres.writerLayer(registry, { tableName, trackPending: true }).pipe(
-			Layer.provideMerge(Postgres.readerLayer(registry, { tableName, trackPending: true })),
+		const layer = Postgres.layerWriter(registry, { tableName, syncQueue: true }).pipe(
+			Layer.provideMerge(Postgres.layerReader(registry, { tableName, syncQueue: true })),
 			Layer.provideMerge(TestSqlLayer),
 			Layer.tap((context) =>
 				Effect.gen(function* () {
@@ -403,7 +403,7 @@ describePg("Postgres store contracts", () => {
 						opened = true
 						return postgresTestLayer("reopen_events")(registry)
 					}
-					return Postgres.layer(registry, { tableName: "reopen_events", trackPending: true }).pipe(
+					return Postgres.layerQueue(registry, { tableName: "reopen_events", syncQueue: true }).pipe(
 						Layer.provideMerge(TestSqlLayer)
 					)
 				}
@@ -647,9 +647,9 @@ describePg("payload field index (decode-time lookups)", () => {
 	})
 })
 
-// Serverless leapfrog §2: `live: false` builds a store with none of the live
-// machinery — no LISTEN session, no frontier poll, no schema step, no backfill.
-describePg("live: false", () => {
+// Serverless leapfrog §2: `Postgres.layerServerless` builds a store with none of
+// the live machinery — no LISTEN session, no frontier poll, no schema step, no backfill.
+describePg("Postgres.layerServerless", () => {
 	const table = "live_false_events"
 	const listenSessions = Effect.flatMap(SqlClient.SqlClient, (sql) =>
 		sql<{ n: number }>`
@@ -661,15 +661,11 @@ describePg("live: false", () => {
 	it.layer(TestSqlLayer)((it) => {
 		it.effect("appends and reads by sequence without LISTEN, frontier or subscriptions", () =>
 			Effect.gen(function* () {
-				// The deploy step's store: it migrates (explicitly), still without the live machinery.
-				yield* Effect.scoped(
-					Layer.build(
-						Postgres.layer(stressRegistry, { tableName: table, live: false, migrate: true })
-					)
-				)
+				// The deploy step: it migrates, without the live machinery.
+				yield* Postgres.migrate({ tableName: table })
 				const before = yield* listenSessions
 				const context = yield* Layer.build(
-					Postgres.layer(stressRegistry, { tableName: table, live: false })
+					Postgres.layerServerless(stressRegistry, { tableName: table })
 				)
 				const store = Context.get(context, EventStore)
 				const sequenced = Context.get(context, Sequenced)
@@ -717,8 +713,9 @@ describePg("readRange per tag", () => {
 	it.layer(TestSqlLayer)((it) => {
 		it.effect("merges the tags' reads in sequence order, cut at the limit", () =>
 			Effect.gen(function* () {
+				yield* Postgres.migrate({ tableName: table })
 				const context = yield* Layer.build(
-					Postgres.layer(stressRegistry, { tableName: table, live: false, migrate: true })
+					Postgres.layerServerless(stressRegistry, { tableName: table })
 				)
 				const sql = yield* SqlClient.SqlClient
 				yield* sql`DELETE FROM ${sql(table)}`
@@ -797,12 +794,14 @@ describePg("Postgres smaller defects (T08)", () => {
 				yield* sql.unsafe(`DROP TABLE IF EXISTS "${table}${suffix}" CASCADE`)
 			}
 			const context = yield* Layer.build(
-				Postgres.layer(stressRegistry, { tableName: table, ...options })
+				options.syncQueue === true
+					? Postgres.layerQueue(stressRegistry, { tableName: table, ...options, syncQueue: true })
+					: Postgres.layer(stressRegistry, { tableName: table, ...options })
 			)
 			return {
 				...Context.get(context, EventStore),
 				...Context.get(context, Sequenced),
-				/** Provided only with `trackPending`. */
+				/** Provided only by `Postgres.layerQueue`. */
 				queue: Context.getOption(context, SyncQueue),
 			}
 		})
@@ -812,7 +811,7 @@ describePg("Postgres smaller defects (T08)", () => {
 			Effect.gen(function* () {
 				const table = "t08_cause_events"
 				const sql = yield* SqlClient.SqlClient
-				const store = yield* freshStore(table, { trackPending: true })
+				const store = yield* freshStore(table, { syncQueue: true })
 				yield* store.append(orgChain())
 
 				yield* sql.unsafe(`ALTER TABLE "${table}_sync_status" RENAME TO "${table}_sync_status_gone"`)
@@ -838,7 +837,7 @@ describePg("Postgres smaller defects (T08)", () => {
 			}).pipe(Effect.scoped)
 		)
 
-		it.effect("a live: false reader on a database without the store fails as schema pending", () =>
+		it.effect("a serverless store on a database without the store fails as not migrated", () =>
 			Effect.gen(function* () {
 				const table = "t08_never_migrated_events"
 				const sql = yield* SqlClient.SqlClient
@@ -846,7 +845,7 @@ describePg("Postgres smaller defects (T08)", () => {
 					yield* sql.unsafe(`DROP TABLE IF EXISTS "${table}${suffix}" CASCADE`)
 				}
 				const exit = yield* Effect.exit(
-					Layer.build(Postgres.layer(stressRegistry, { tableName: table, live: false }))
+					Layer.build(Postgres.layerServerless(stressRegistry, { tableName: table }))
 				)
 				expect(Exit.isFailure(exit)).toBe(true)
 				if (Exit.isFailure(exit)) {

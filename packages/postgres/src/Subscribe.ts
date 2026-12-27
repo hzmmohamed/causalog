@@ -144,7 +144,7 @@ export const startLiveDelivery = <Reg extends SealedEventRegistry>(config: PgSto
 			onNone: () =>
 				Effect.die(
 					new Error(
-						`eventstore ${table}: live subscriptions need the live machinery (PostgresStoreOptions.live is false)`
+						`eventstore ${table}: live subscriptions need the live machinery, which Postgres.layerServerless does not run`
 					)
 				),
 		})

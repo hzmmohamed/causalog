@@ -7,7 +7,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { NodeFileSystem } from "@effect/platform-node"
 import { PgClient } from "@effect/sql-pg"
-import { applyStoreSchema } from "@causalog/postgres"
+import { Postgres } from "@causalog/postgres"
 import { Actor, Deployment, EventStore, type Model } from "causalog"
 import { DateTime, Effect, Schema as S } from "effect"
 import { Filter } from "../kit.ts"
@@ -116,10 +116,10 @@ export const runStage = (options: RunOptions) =>
 			if (store === "sqlite") for (const suffix of ["", "-wal", "-shm"]) rmSync(`${files.sqlite}${suffix}`, { force: true })
 		}
 
-		// 2. The schema: Postgres's applied as a deploy step; SQLite migrates its own file; memory needs none.
+		// 2. The layout: Postgres's applied as a deploy step; SQLite migrates its own file; memory needs none.
 		if (store === "postgres")
 			yield* Effect.gen(function* () {
-				yield* applyStoreSchema({ tableName: stores.tableName })
+				yield* Postgres.migrate({ tableName: stores.tableName })
 				if (fresh) {
 					const sql = yield* PgClient.PgClient
 					yield* sql`DELETE FROM ${sql(stores.tableName)}`

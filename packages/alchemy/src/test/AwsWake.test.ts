@@ -124,7 +124,8 @@ describePg("CausalogAws.wake (#208)", () => {
 					const sentTo = (fqn: string) => sinks.sent[fqn] ?? []
 					const notify = (yield* Wake).notify
 					const store = yield* Layer.build(
-						Postgres.layer(lending, { tableName, live: false, migrate: true, onAppended: notify }).pipe(
+						Postgres.layerServerless(lending, { tableName, onAppended: notify }).pipe(
+							Layer.provide(Layer.effectDiscard(Postgres.migrate({ tableName }))),
 							Layer.provide(pgLayer({ maxConnections: 2 }))
 						)
 					).pipe(Effect.map((context) => Layer.succeedContext(context)))

@@ -26,7 +26,7 @@ import type { Layer } from "effect"
 
 import { EventStore, Model } from "causalog"
 import { Sequenced, makeLineageEventFilter } from "causalog/store"
-import { ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 import pg from "pg"
 
 import { measureBundles } from "./bundle.ts"
@@ -282,7 +282,7 @@ const syncScenario = async (hub: StoreName, n: number) => {
 // ---------------------------------------------------------------------------
 
 const kvStartupScenario = async (n: number) => {
-	const backing = ListenableKeyValueStore.memory()
+	const backing = Kv.Backing.memory()
 	const run = <A>(program: Effect.Effect<A, unknown, EventStore | Sequenced>): Promise<A> =>
 		Effect.runPromise(program.pipe(Effect.provide(kvLayer(backing))) as Effect.Effect<A>)
 	const seeded = await run(seed(n))

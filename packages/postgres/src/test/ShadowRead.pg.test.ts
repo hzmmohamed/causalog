@@ -86,7 +86,7 @@ describePg("#461: a query's own accelerator (Postgres)", () => {
 		() =>
 			Effect.gen(function* () {
 				const sql = yield* SqlClient.SqlClient
-				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table, migrate: true }))
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
 				yield* sql.unsafe(`DELETE FROM "${table}"`)
 				yield* Effect.gen(function* () {
 					const ids = yield* seed

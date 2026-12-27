@@ -19,20 +19,13 @@ import type { RuntimeContext } from "./internal/alchemy.js"
 
 /**
  * The options of {@link layerPostgres}: the Postgres store's, without the live machinery. A Worker is a short-lived
- * host: it neither listens, polls, migrates nor backfills, so `live` and `migrate` are not offered (the store runs
- * with both `false`), and neither are the options that tune the live machinery or the backfill. The store's schema
+ * host: it neither listens, polls, migrates nor backfills (the store is `Postgres.layerServerless`), so the options
+ * that tune the live machinery are not offered, and neither is the outbound queue (`syncQueue`). The store's layout
  * is the deploy step's. The registry is {@link layerPostgres}'s first argument.
  */
 export type WorkerPostgresOptions = Omit<
 	PostgresStoreOptions,
-	| "live"
-	| "migrate"
-	| "listenCycleInterval"
-	| "livePollInterval"
-	| "gapTimeout"
-	| "stallWarnAfter"
-	| "backfillBacklinkMigrations"
-	| "trackPending"
+	"listenCycleInterval" | "livePollInterval" | "gapTimeout" | "stallWarnAfter" | "syncQueue"
 >
 
 /** The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
@@ -45,13 +38,7 @@ export type WorkerPostgresServices = Layer.Success<ReturnType<typeof storeLayerO
 export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
 const storeLayerOf = (registry: SealedEventRegistry, options: WorkerPostgresOptions) =>
-	Postgres.layer(registry, {
-		...options,
-		live: false,
-		migrate: false,
-		backfillBacklinkMigrations: false,
-		trackPending: false,
-	})
+	Postgres.layerServerless(registry, { ...options, syncQueue: false })
 
 /**
  * The Postgres store of `registry` in a Cloudflare Worker, over Hyperdrive: `@effect/sql-pg` runs unchanged over
@@ -71,9 +58,9 @@ const storeLayerOf = (registry: SealedEventRegistry, options: WorkerPostgresOpti
  * }).pipe(Effect.provide(Hyperdrive.ConnectBinding))
  * ```
  *
- * The store is built with `live: false` and `migrate: false`, whatever the options say: no LISTEN, no frontier
- * poll, no DDL, no backfill; `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its
- * build fails with `StoreLayoutNotMigrated` until the deploy step has applied the schema.
+ * The store is `Postgres.layerServerless`: no LISTEN, no frontier poll, no DDL, no backfill; `subscribe` is
+ * unavailable and `Sequenced.head` is the highest sequence number. Its build fails with `StoreLayoutNotMigrated`
+ * until the deploy step has applied the layout (`Causalog.StoreSchema`, or `Postgres.migrate`).
  */
 export const layerPostgres = (
 	registry: SealedEventRegistry,

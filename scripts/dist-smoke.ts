@@ -112,8 +112,8 @@ const stores = [
 			staleAppend(
 				load,
 				"@causalog/kv",
-				`const { Kv, ListenableKeyValueStore } = ${load}("@causalog/kv")`,
-				`Kv.layer(registry, { store: ListenableKeyValueStore.memory() })`
+				`const { Kv } = ${load}("@causalog/kv")`,
+				`Kv.layer(registry, { backing: Kv.Backing.memory() })`
 			),
 	},
 ];

@@ -34,7 +34,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 		raw,
 		table,
 		syncStatusTable,
-		trackPending,
+		syncQueue,
 		localOnly,
 		onAppended,
 		appendsTotal,
@@ -209,7 +209,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 				// is skipped rather than rejected. RETURNING then yields only
 				// the rows this call actually wrote.
 				//
-				// With `trackPending` (T07), locally originated events are
+				// With `syncQueue` (T07), locally originated events are
 				// pending sync: the `pending` CTE enqueues them in the sync-status sidecar in the same
 				// statement, keeping the events table itself strictly
 				// append-only. Only newly inserted events are enqueued: a
@@ -230,7 +230,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 									ON CONFLICT (id) DO NOTHING
 									RETURNING id, sequence_number, tag
 								)${
-						trackPending
+						syncQueue
 							? raw`, pending AS (
 									INSERT INTO ${raw(syncStatusTable)} (event_id)
 									SELECT id FROM inserted

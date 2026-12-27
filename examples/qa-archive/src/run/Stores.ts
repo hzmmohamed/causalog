@@ -26,8 +26,8 @@ export interface StoreOptions {
 export const pgClient = (url: string) => PgClient.layer({ url: Redacted.make(url) })
 
 /**
- * The store at stage `n`. Postgres runs with `migrate: false`: the runner applies its schema first, as a deploy
- * does. SQLite migrates its own file.
+ * The store at stage `n`. Postgres is the serverless store, which runs no DDL: the runner applies its layout
+ * first (`Postgres.migrate`), as a deploy does. SQLite migrates its own file.
  */
 export const storeLayer = (store: StoreName, n: number, options: StoreOptions = {}) => {
 	const registry = registryAt(n)
@@ -38,7 +38,7 @@ export const storeLayer = (store: StoreName, n: number, options: StoreOptions = 
 			return Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename: options.sqliteFile ?? ":memory:" })))
 		case "postgres": {
 			if (options.pgUrl === undefined) throw new Error("the Postgres store needs a connection string (GES_PG_URL)")
-			return Postgres.layer(registry, { tableName: options.tableName ?? TABLE, migrate: false, live: false }).pipe(
+			return Postgres.layerServerless(registry, { tableName: options.tableName ?? TABLE }).pipe(
 				Layer.provide(pgClient(options.pgUrl))
 			)
 		}

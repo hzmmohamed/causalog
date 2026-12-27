@@ -126,13 +126,11 @@ const ensureIamRole = asAdmin(
 	})
 )
 
-/** The deploy step's part: the schema, applied by a migrating store on its own pool, then the table emptied. */
+/** The deploy step's part: the layout, applied by `Postgres.migrate` on its own pool, then the table emptied. */
 const migrated = (tableName: string) =>
 	asAdmin(
 		Effect.gen(function* () {
-			yield* Effect.scoped(
-				Layer.build(Postgres.layer(libraryRegistry, { tableName, live: false, migrate: true }))
-			)
+			yield* Postgres.migrate({ tableName })
 			const sql = yield* SqlClient.SqlClient
 			yield* sql`DELETE FROM ${sql(tableName)}`
 		})
@@ -243,7 +241,7 @@ describePg("CausalogAws.postgres (#208)", () => {
 			expect(Exit.isFailure(refused), "the append fails").toBe(true)
 			expect(yield* tableExists(neverMigrated), "no DDL ran").toBe(false)
 
-			// A migrated table: subscribe has the outcome it has on a Postgres store with live: false.
+			// A migrated table: subscribe has the outcome it has on Postgres.layerServerless.
 			const tableName = "aws_head_events"
 			yield* migrated(tableName)
 			const subscribe = Effect.gen(function* () {
@@ -253,12 +251,12 @@ describePg("CausalogAws.postgres (#208)", () => {
 			const onAws = yield* Effect.exit(execution(yield* layerFor(tableName), subscribe))
 			const onPostgres = yield* Effect.exit(
 				subscribe.pipe(
-					Effect.provide(Postgres.layer(libraryRegistry, { tableName, live: false })),
+					Effect.provide(Postgres.layerServerless(libraryRegistry, { tableName })),
 					Effect.provide(pgLayer({ maxConnections: 1 })),
 					Effect.scoped
 				)
 			)
-			expect(Exit.hasDies(onPostgres), "control: unavailable on Postgres.layer with live: false").toBe(true)
+			expect(Exit.hasDies(onPostgres), "control: unavailable on Postgres.layerServerless").toBe(true)
 			expect(Exit.hasDies(onAws), "unavailable on the AWS Layer").toBe(true)
 			const message = (exit: Exit.Exit<unknown, unknown>) =>
 				Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : "succeeded"

@@ -37,7 +37,7 @@ export const makeAliases = <Reg extends SealedEventRegistry>(
 		) => Effect.Effect<void, StorageFailure | ReplicatedEventRefused>
 	}
 ): AliasTable["Service"] => {
-	const { sql, table, syncStatusTable, trackPending, migrationsTable } = config
+	const { sql, table, syncStatusTable, syncQueue, migrationsTable } = config
 	const { cache, parentMetaCache, schemaMetaTable, insertReplicatedEvents } = deps
 	const aliases = aliasesTableOf(table)
 	const storageError = (e: unknown) =>
@@ -84,7 +84,7 @@ export const makeAliases = <Reg extends SealedEventRegistry>(
 			)
 			const steps = swapSteps(rewrite, (id) => heldIds.has(id))
 			yield* insertReplicatedEvents(steps.insert)
-			if (trackPending && steps.inherits.size > 0) {
+			if (syncQueue && steps.inherits.size > 0) {
 				const pairs = [...steps.inherits]
 				yield* sql.unsafe(
 					`INSERT INTO ${quoteIdentifier(syncStatusTable)} (event_id, verdict, reason)

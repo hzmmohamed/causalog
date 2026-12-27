@@ -5,7 +5,7 @@
  * service, and a deploy tool diffs two of them, so "nothing changed" plans
  * nothing.
  *
- *     const manifest = Deployment.manifest(Company, { store: postgresStoreSchema(options) })
+ *     const manifest = Deployment.manifest(Company, { store: Postgres.describe(options) })
  *     Deployment.diff(deployed, manifest) // [{ _tag: "QueryChanged", query: "OpenLoans", … }]
  *
  * The manifest carries the registry's fingerprint and description, the
@@ -62,7 +62,7 @@ export {
 // The manifest
 // ============================================================================
 
-/** The store a model is deployed to: its tables' structure, as `postgresStoreSchema` reports it. */
+/** The store a model is deployed to: its tables' structure, as `Postgres.describe` reports it. */
 export const StoreManifest = Schema.Struct({
 	/** The events table; every other object's name derives from it. */
 	table: Schema.String,
@@ -131,7 +131,7 @@ export type Manifest = typeof Manifest.Type
 /** What `manifest` needs beside the model. */
 export interface ManifestOptions {
 	/**
-	 * The store's structure: `postgresStoreSchema(options)` from
+	 * The store's structure: `Postgres.describe(options)` from
 	 * `@causalog/postgres` with the options the store is made with (any
 	 * value with these fields will do).
 	 */

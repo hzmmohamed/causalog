@@ -65,7 +65,7 @@ pnpm dev                                                                       #
 1. It runs the gate (`Deployment.check`) against the store's last manifest (`data/<target>.manifest.json`). A
    refusal prints its findings and exits 1, before anything else runs. The target is `sqlite`, `memory`, or
    `postgres-<hash>` of the database and table, so a local database and Neon keep their own files.
-2. It applies the schema: `applyStoreSchema` for Postgres; SQLite migrates its own file.
+2. It applies the layout: `Postgres.migrate` for Postgres; SQLite migrates its own file.
 3. It imports up to the stage's cutoff, or `--cutoff <iso>`.
 4. It writes the manifest and prints the import's report.
 

@@ -286,7 +286,6 @@ const applyLatency = Effect.gen(function* () {
 // ============================================================================
 
 const storeLayer = Postgres.layer(registry, {
-	migrate: true,
 	...(path === "feed" ? { gapTimeout: "60 seconds" } : {}),
 }).pipe(Layer.provide(connection(database, app("eventstore"), path === "feed" ? 16 : 62)))
 

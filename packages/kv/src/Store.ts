@@ -196,7 +196,7 @@ export const make = <Reg extends SealedEventRegistry>(
 	options: KvStoreOptions
 ) =>
 	Effect.gen(function* () {
-		const kv = options.store
+		const kv = options.backing
 		const prefix = options.prefix ?? "causalog:"
 		const keys = keysFor(prefix)
 		const onMetric = options.onMetric

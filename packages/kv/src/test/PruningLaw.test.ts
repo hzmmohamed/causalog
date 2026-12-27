@@ -11,12 +11,12 @@ import * as fc from "fast-check"
 import { History, StoreLaws } from "@causalog/testing/internal"
 import { accessRegistry, allowedSubjects, NEGATING } from "../../../causalog/src/test/accessFixtures.js"
 
-import { Kv, ListenableKeyValueStore } from "../index.js"
+import { Kv } from "../index.js"
 
 describe("pruning law: key-value store (T50)", () => {
 	it("deleting any set the store accepts never turns a refused check into an allowed one", async () => {
 		const layer: StoreLaws.PruningStoreLayer = (registry, options) =>
-			Kv.layer(registry, { store: ListenableKeyValueStore.memory(), ...options })
+			Kv.layer(registry, { backing: Kv.Backing.memory(), ...options })
 		const runtime = ManagedRuntime.make(Layer.empty)
 		const tally = StoreLaws.emptyTally()
 		try {

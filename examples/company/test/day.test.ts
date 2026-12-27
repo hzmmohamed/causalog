@@ -4,7 +4,7 @@
 import { DateTime, Effect, Option, Result } from "effect"
 import { Queries } from "causalog"
 import { Memory } from "causalog/memory"
-import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -53,7 +53,7 @@ const stores = [
 	{
 		name: "the key-value store",
 		run: () =>
-			Effect.runPromise(day.pipe(Effect.provide(Kv.layer(company, { store: ListenableKeyValueStore.memory() })))),
+			Effect.runPromise(day.pipe(Effect.provide(Kv.layer(company, { backing: Kv.Backing.memory() })))),
 	},
 ] as const
 

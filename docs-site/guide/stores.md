@@ -14,7 +14,7 @@ unchanged on the others.
 | Memory | `causalog/memory` | tests, a browser tab, a demo | `Memory.layer(registry, options?)` |
 | SQLite | `@causalog/sqlite` | a Node process, a Cloudflare Durable Object | `Sqlite.layer(registry, options?)`, or `Sqlite.layerDurableObject(registry, options?)` in a Durable Object, given a `SqlClient` |
 | Postgres | `@causalog/postgres` | a server or a Worker over Neon (the hub) | `Postgres.layer(registry, options?)`, given a `PgClient` ([Deploying](./deploying)) |
-| Key-value | `@causalog/kv` | a phone, a browser, anything with a synchronous key-value storage | `Kv.layer(registry, { store })` |
+| Key-value | `@causalog/kv` | a phone, a browser, anything with a synchronous key-value storage | `Kv.layer(registry, { backing })` |
 
 Every layer provides the same services from one instance: the `EventStore` (and its reader and writer views),
 `Sequenced` (positions, so that queries can wait for a command's writes), `Prunable` (deleting events it holds, below what sync allows), and
@@ -50,13 +50,13 @@ parameter, never spliced into the query text.
 ## Key-value
 
 The key-value store runs over any synchronous storage that can list keys by prefix and tell its listeners which
-key changed (`ListenableKeyValueStore`). The package ships a memory backing and no driver: an application adapts
+key changed (`Kv.Backing`). The package ships a memory backing (`Kv.Backing.memory()`) and no driver: an application adapts
 its own storage (a phone's key-value store, say) to the port, which has six members.
 
 ```ts example
 import { Schema as S } from "effect"
 import { Registry } from "causalog"
-import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 
 const registry = Registry.define({
 	Shipping: {
@@ -65,9 +65,9 @@ const registry = Registry.define({
 })
 
 /** The port an application implements over its own storage; `memory()` is the one the package ships. */
-const backing: ListenableKeyValueStore = ListenableKeyValueStore.memory()
+const backing: Kv.Backing = Kv.Backing.memory()
 
-export const Store = Kv.layer(registry, { store: backing, prefix: "shipping:" })
+export const Store = Kv.layer(registry, { backing, prefix: "shipping:" })
 ```
 
 - **`get`, `set`, `delete`, `keys(prefix)` and `listen(listener)`** are required. Each may throw. To say the storage

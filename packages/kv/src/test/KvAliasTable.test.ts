@@ -2,12 +2,12 @@
 import { Layer } from "effect"
 
 import { aliasRegistry, aliasTableContract } from "../../../causalog/src/test/aliasTableContract.js"
-import { Kv, ListenableKeyValueStore } from "../index.js"
+import { Kv } from "../index.js"
 
 aliasTableContract("key-value store", {
-	fresh: () => Layer.fresh(Kv.layer(aliasRegistry, { store: ListenableKeyValueStore.memory() })),
+	fresh: () => Layer.fresh(Kv.layer(aliasRegistry, { backing: Kv.Backing.memory() })),
 	reopened: () => {
-		const store = ListenableKeyValueStore.memory()
-		return [Layer.fresh(Kv.layer(aliasRegistry, { store })), Layer.fresh(Kv.layer(aliasRegistry, { store }))]
+		const store = Kv.Backing.memory()
+		return [Layer.fresh(Kv.layer(aliasRegistry, { backing: store })), Layer.fresh(Kv.layer(aliasRegistry, { backing: store }))]
 	},
 })

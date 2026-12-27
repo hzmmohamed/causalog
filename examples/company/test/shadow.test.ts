@@ -114,10 +114,10 @@ const postgres = (plan: History.HistoryPlan, shadow: Layer.Layer<never>) =>
 	Effect.runPromise(
 		Effect.gen(function* () {
 			const sql = yield* SqlClient.SqlClient
-			yield* Effect.scoped(Layer.build(Postgres.layer(company, { tableName: pgTable, live: false, migrate: true })))
+			yield* Postgres.migrate({ tableName: pgTable })
 			yield* sql`DELETE FROM ${sql(pgTable)}`
 			return yield* shadowRunsOf(plan, shadow).pipe(
-				Effect.provide(Postgres.layer(company, { tableName: pgTable, live: false }))
+				Effect.provide(Postgres.layerServerless(company, { tableName: pgTable }))
 			)
 		}).pipe(Effect.provide(PgClient.layer({ url: Redacted.make(pgUrl!) })), Effect.scoped) as Effect.Effect<
 			ReadonlyArray<ShadowRun>

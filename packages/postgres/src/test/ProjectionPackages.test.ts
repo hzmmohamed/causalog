@@ -10,7 +10,7 @@
  * C1 loads the five entries and reads their exports. C2 reads the packages' `package.json` files and the pure
  * package's sources, C3 the core's `package.json` and sources, C4 the API reports under `api/`. No test needs a
  * database. Controls show each reader reads what it claims to: the namespace check tells `@causalog/postgres`'s
- * `Postgres` namespace from its `applyStoreSchema` function, the import scan finds the forms an import is written in
+ * `Postgres` namespace from that namespace's `layer` function, the import scan finds the forms an import is written in
  * and skips comments and look-alike packages, and the report reader finds the core's and `@causalog/postgres`'s
  * entries.
  */
@@ -217,8 +217,8 @@ describe("The four projection packages (#511)", () => {
 	it("#511: each projection package loads alone and exports its namespaces", async () => {
 		// The namespace check's control: a namespace export passes it and a function does not.
 		expect(isNamespace(PostgresEntry.Postgres)).toBe(true)
-		expect(isNamespace(PostgresEntry.applyStoreSchema)).toBe(false)
-		expect(notNamespaces(PostgresEntry as unknown as Record<string, unknown>)).toContain("applyStoreSchema")
+		expect(isNamespace(PostgresEntry.Postgres.layer)).toBe(false)
+		expect(notNamespaces({ ...PostgresEntry, layer: PostgresEntry.Postgres.layer })).toContain("layer")
 
 		// Variables, so vite does not resolve the entries when it transforms this file (batch 2's N5). Each is a
 		// file URL: a relative specifier that leaves this package is read from vite's root, not from this file.

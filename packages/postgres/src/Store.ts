@@ -16,6 +16,7 @@ import { makePostgresFilterCompiler } from "./FilterSql.js"
 import type * as SqlError from "effect/sql/SqlError"
 import type { PostgresStoreOptions } from "./Options.js"
 import { makeConfig } from "./Config.js"
+import type { StoreStart } from "./Config.js"
 import { makeMigrations } from "./Migrate.js"
 import { makeDeviceLedger } from "./DeviceLedger.js"
 import { makeAliases } from "./Aliases.js"
@@ -31,7 +32,8 @@ import { makePostgresReducerSql } from "./ReducerSql.js"
 
 export const make = <Reg extends SealedEventRegistry>(
 	eventRegistry: Reg,
-	options?: PostgresStoreOptions
+	options: PostgresStoreOptions | undefined,
+	start: StoreStart
 ): Effect.Effect<
 	StoreInstance,
 	StorageFailure | StoreLayoutNotMigrated | StoreLayoutTooNew,
@@ -40,16 +42,16 @@ export const make = <Reg extends SealedEventRegistry>(
 > =>
 	Effect.withSpan("causalog.client.make", { root: true })(
 		Effect.gen(function* () {
-			const config = yield* makeConfig(eventRegistry, options)
-			const { sql, table, live, runMigrate } = config
+			const config = yield* makeConfig(eventRegistry, options, start)
+			const { sql, table, runMigrate, awaitLayout } = config
 			const { schemaMetaTable, knownLayout, indexState, migrateSchema, awaitMigrated } = makeMigrations(config)
 
 			if (runMigrate) yield* migrateSchema
-			else if (live) yield* awaitMigrated
+			else if (awaitLayout) yield* awaitMigrated
 
 			// A store that has not migrated yet has no meta table or no instance
-			// id: for a reader that does not migrate (`live: false` waits for
-			// nothing) that is the schema still pending, not a raw SqlError.
+			// id: for a store that does not migrate (the serverless one waits for
+			// nothing) that is the layout still pending, not a raw SqlError.
 			const schemaPending = new StoreLayoutNotMigrated({ table, expectedLayout: knownLayout })
 			const instanceId =
 				yield* sql`SELECT value FROM ${sql(schemaMetaTable)} WHERE key = 'instance_id'`.withoutTransform.pipe(

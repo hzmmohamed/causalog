@@ -11,8 +11,7 @@ import { EventStore } from "causalog"
 import { DraftEventChain } from "causalog/store"
 
 import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
-import { Kv, ListenableKeyValueStore } from "../index.js"
-import type { ListenableKeyValueStore as Backing } from "../index.js"
+import { Kv } from "../index.js"
 import { keysFor } from "../Layout.js"
 
 const oneOrg = DraftEventChain.make(stressRegistry).add("org", {
@@ -23,18 +22,18 @@ const oneOrg = DraftEventChain.make(stressRegistry).add("org", {
 })
 
 /** A backing whose every `get` throws `thrown`. */
-const throwingOnGet = (thrown: unknown): Backing => ({
-	...ListenableKeyValueStore.memory(),
+const throwingOnGet = (thrown: unknown): Kv.Backing => ({
+	...Kv.Backing.memory(),
 	get: () => {
 		throw thrown
 	},
 })
 
 /** A store over `backing`, built, then one `getById`: its failure, whether at the build or at the read. */
-const failureOfGetById = (backing: Backing, id: string) =>
+const failureOfGetById = (backing: Kv.Backing, id: string) =>
 	Effect.flip(
 		Effect.flatMap(EventStore, (store) => store.getById(id)).pipe(
-			Effect.provide(Kv.layer(stressRegistry, { store: backing }))
+			Effect.provide(Kv.layer(stressRegistry, { backing: backing }))
 		)
 	)
 
@@ -47,9 +46,9 @@ const stringsOf = (error: object): ReadonlyArray<string> =>
 it.effect("#366: a KV store tells a row it cannot read from a backing it cannot reach", () =>
 	Effect.gen(function* () {
 		// A row that does not decode.
-		const backing = ListenableKeyValueStore.memory()
+		const backing = Kv.Backing.memory()
 		const { ids } = yield* Effect.flatMap(EventStore, (store) => store.append(oneOrg)).pipe(
-			Effect.provide(Kv.layer(stressRegistry, { store: backing }))
+			Effect.provide(Kv.layer(stressRegistry, { backing: backing }))
 		)
 		const key = keysFor("causalog:").event(ids.org)
 		expect(backing.get(key)).toBeDefined()

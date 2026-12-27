@@ -4,10 +4,11 @@
  * are the deployment manifest's store fields (`ddlHash`, `layout`, `table`,
  * `syncTable`) and the registry fingerprint, read from
  * `Deployment.manifest(model, { store })`, so a deploy with nothing changed
- * plans nothing. Its reconcile is `applyStoreSchema` from
+ * plans nothing. Its reconcile is `Postgres.migrate` from
  * `@causalog/postgres` over the migration connection, from the
  * deploying machine (DR-09: the function first, the resource a thin wrapper);
- * the services then run with `migrate: false`.
+ * the services then check the layout (`layout: "check"`) or trust it
+ * (`Postgres.layerServerless`).
  *
  * A newer layout is refused twice: at plan time, when the deployed props
  * carry a newer layout than this library's (an older library deploying over
@@ -26,12 +27,11 @@ import { PgClient } from "@effect/sql-pg"
 import { Effect, Layer, Redacted } from "effect"
 import { Deployment } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
-import { applyStoreSchema, postgresStoreSchema } from "@causalog/postgres"
+import { Postgres } from "@causalog/postgres"
 
 import { Provider, ProviderLayer, Resource } from "./internal/alchemy.js"
 
 import type { Model } from "causalog"
-import type { PostgresStoreSchemaOptions } from "@causalog/postgres"
 import type { Input } from "./internal/alchemy.js"
 
 /** A Postgres connection string, plain or redacted. */
@@ -41,7 +41,7 @@ export type ConnectionString = string | Redacted.Redacted<string>
 export interface StoreSchemaProps {
 	/** The events table (the manifest's `store.table`). */
 	readonly table: string
-	/** `postgresStoreSchema(options).ddlHash` (the manifest's `store.ddlHash`). */
+	/** `Postgres.describe(options).ddlHash` (the manifest's `store.ddlHash`). */
 	readonly ddlHash: string
 	/** The layout this library writes (the manifest's `store.layout`). */
 	readonly layout: number
@@ -50,7 +50,7 @@ export interface StoreSchemaProps {
 	/** `Registry.fingerprint` of the model's registry (the manifest's `registry.fingerprint`). */
 	readonly registry: string
 	/** The store options that decide its structure, as the services are built with. */
-	readonly options: PostgresStoreSchemaOptions
+	readonly options: Postgres.LayoutOptions
 	/** The migration connection, from the deploying machine. */
 	readonly url: ConnectionString
 	/** The database `alchemy dev` applies to; `url` when absent. */
@@ -86,7 +86,7 @@ export interface StoreSchemaOptions {
 	/** The database `alchemy dev` applies to; `url` when absent. */
 	readonly devUrl?: Input<ConnectionString>
 	/** The store options that decide its structure, as the services are built with (`tableName`, …). */
-	readonly store?: PostgresStoreSchemaOptions
+	readonly store?: Postgres.LayoutOptions
 	/** The model's gate ({@link Gate}): the schema is applied only after it passed. */
 	readonly gate?: { readonly fingerprint: Input<string> }
 }
@@ -99,7 +99,7 @@ export interface StoreSchemaOptions {
  */
 export const StoreSchema = (id: string, options: StoreSchemaOptions) => {
 	const store = options.store ?? {}
-	const manifest = Deployment.manifest(options.model, { store: postgresStoreSchema(store) })
+	const manifest = Deployment.manifest(options.model, { store: Postgres.describe(store) })
 	return StoreSchemaResource(id, {
 		table: manifest.store.table,
 		ddlHash: manifest.store.ddlHash,
@@ -114,13 +114,13 @@ export const StoreSchema = (id: string, options: StoreSchemaOptions) => {
 }
 
 /** The structural options as plain data (the props are stored in the stack's state). */
-const plainOptions = (store: PostgresStoreSchemaOptions): PostgresStoreSchemaOptions => ({
+const plainOptions = (store: Postgres.LayoutOptions): Postgres.LayoutOptions => ({
 	...(store.tableName === undefined ? {} : { tableName: store.tableName }),
 	...(store.schema === undefined ? {} : { schema: store.schema }),
 	...(store.payloadIndexes === undefined
 		? {}
 		: { payloadIndexes: store.payloadIndexes.map(({ tag, field }) => ({ tag, field })) }),
-	...(store.trackPending === undefined ? {} : { trackPending: store.trackPending }),
+	...(store.syncQueue === undefined ? {} : { syncQueue: store.syncQueue }),
 })
 
 const redacted = (url: ConnectionString): Redacted.Redacted<string> =>
@@ -138,7 +138,7 @@ const provider = (connection: (props: StoreSchemaProps) => ConnectionString) =>
 				: Effect.void
 		},
 		reconcile: ({ news }) =>
-			applyStoreSchema(news.options).pipe(
+			Postgres.migrate(news.options).pipe(
 				Effect.map(
 					(applied): StoreSchemaAttributes => ({
 						table: applied.table,
