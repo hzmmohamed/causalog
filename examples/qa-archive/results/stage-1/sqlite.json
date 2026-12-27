@@ -1,0 +1,1208 @@
+{
+  "header": {
+    "stage": 1,
+    "store": "sqlite",
+    "fresh": true,
+    "site": "coffee",
+    "cutoff": "2017-12-31T23:59:59.999Z",
+    "commit": "7bd5d294ab49f044d6da2ed52864d5dd7c59e173",
+    "machine": {
+      "os": "Linux 6.18.66",
+      "cpus": "20× 12th Gen Intel(R) Core(TM) i7-12700H",
+      "node": "v24.22.3"
+    },
+    "import": {
+      "appended": {
+        "UserRegistered": 4710,
+        "QuestionAsked": 835,
+        "AnswerPosted": 1699
+      },
+      "skipped": {},
+      "seconds": 25.399,
+      "eventsPerSecond": 285.2080790582306
+    },
+    "at": "2026-12-27T01:49:37.804Z"
+  },
+  "cases": [
+    {
+      "label": "question 70 (10 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 81 (10 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 1982 (9 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 2186 (9 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 3198 (9 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 366 (1 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 1749 (8 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 3715 (2 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 3212 (0 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "question 2429 (0 answers)",
+      "kind": "lineage"
+    },
+    {
+      "label": "the newest 30 questions",
+      "kind": "tag"
+    },
+    {
+      "label": "tag brewing-process (99 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag espresso (94 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag flavor (77 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag beans (61 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag ground-coffee (59 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag steamed-milk (11 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag induction (3 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag technique (2 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag quality (7 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "tag freshness (1 questions)",
+      "kind": "tag + payload"
+    },
+    {
+      "label": "user 1848 (136 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 262 (101 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 76 (95 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 127 (73 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 4114 (42 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 2363 (1 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 2899 (1 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 2367 (4 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 1343 (1 posts)",
+      "kind": "fold"
+    },
+    {
+      "label": "user 3678 (2 posts)",
+      "kind": "fold"
+    }
+  ],
+  "rows": [
+    {
+      "label": "question 70 (10 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.670761000000084,
+      "p99": 5.670761000000084,
+      "outcome": "ok",
+      "events": 11
+    },
+    {
+      "label": "question 70 (10 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.417876999999976,
+      "p99": 3.108135999999945,
+      "outcome": "ok",
+      "events": 11
+    },
+    {
+      "label": "question 70 (10 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.25192600000002585,
+      "p99": 0.598117000000002,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 11
+    },
+    {
+      "label": "question 81 (10 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.9565130000000863,
+      "p99": 2.9565130000000863,
+      "outcome": "ok",
+      "events": 11
+    },
+    {
+      "label": "question 81 (10 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.2724230000000034,
+      "p99": 4.686595000000011,
+      "outcome": "ok",
+      "events": 11
+    },
+    {
+      "label": "question 81 (10 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.15951800000004823,
+      "p99": 0.26119500000004336,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 11
+    },
+    {
+      "label": "question 1982 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.5280570000001035,
+      "p99": 2.5280570000001035,
+      "outcome": "ok",
+      "events": 10
+    },
+    {
+      "label": "question 1982 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.228719999999953,
+      "p99": 2.4463719999999967,
+      "outcome": "ok",
+      "events": 10
+    },
+    {
+      "label": "question 1982 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.20610400000009577,
+      "p99": 0.34170499999993353,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 10
+    },
+    {
+      "label": "question 2186 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.7750489999999672,
+      "p99": 2.7750489999999672,
+      "outcome": "ok",
+      "events": 10
+    },
+    {
+      "label": "question 2186 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.4214869999999564,
+      "p99": 3.094425000000001,
+      "outcome": "ok",
+      "events": 10
+    },
+    {
+      "label": "question 2186 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.1539869999999155,
+      "p99": 0.2613929999999982,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 10
+    },
+    {
+      "label": "question 3198 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.6989580000000615,
+      "p99": 2.6989580000000615,
+      "outcome": "ok",
+      "events": 10
+    },
+    {
+      "label": "question 3198 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.0408730000000332,
+      "p99": 2.447775999999976,
+      "outcome": "ok",
+      "events": 10
+    },
+    {
+      "label": "question 3198 (9 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.19925499999999374,
+      "p99": 0.3774100000000544,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 10
+    },
+    {
+      "label": "question 366 (1 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.389968000000067,
+      "p99": 2.389968000000067,
+      "outcome": "ok",
+      "events": 2
+    },
+    {
+      "label": "question 366 (1 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.1601539999999204,
+      "p99": 2.5613990000000513,
+      "outcome": "ok",
+      "events": 2
+    },
+    {
+      "label": "question 366 (1 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.20479899999986628,
+      "p99": 0.3078140000000076,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 2
+    },
+    {
+      "label": "question 1749 (8 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.6024179999999433,
+      "p99": 2.6024179999999433,
+      "outcome": "ok",
+      "events": 9
+    },
+    {
+      "label": "question 1749 (8 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 1.9290149999999358,
+      "p99": 2.5534010000001217,
+      "outcome": "ok",
+      "events": 9
+    },
+    {
+      "label": "question 1749 (8 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.16837699999996403,
+      "p99": 0.3902969999999186,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 9
+    },
+    {
+      "label": "question 3715 (2 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.208174999999983,
+      "p99": 2.208174999999983,
+      "outcome": "ok",
+      "events": 3
+    },
+    {
+      "label": "question 3715 (2 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 1.9428139999999985,
+      "p99": 2.518737000000101,
+      "outcome": "ok",
+      "events": 3
+    },
+    {
+      "label": "question 3715 (2 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.14760400000000118,
+      "p99": 2.7571100000000115,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 3
+    },
+    {
+      "label": "question 3212 (0 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.455214000000069,
+      "p99": 2.455214000000069,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "question 3212 (0 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 2.137122999999974,
+      "p99": 2.4955190000000584,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "question 3212 (0 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.12662500000010368,
+      "p99": 0.2813499999999749,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 1
+    },
+    {
+      "label": "question 2429 (0 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 2.3159200000000055,
+      "p99": 2.3159200000000055,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "question 2429 (0 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 1.844904999999926,
+      "p99": 2.370296000000053,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "question 2429 (0 answers)",
+      "query": "QuestionThread",
+      "kind": "lineage",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.14473799999996118,
+      "p99": 0.20273299999985284,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 1
+    },
+    {
+      "label": "the newest 30 questions",
+      "query": "NewestQuestions",
+      "kind": "tag",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 14.164629000000104,
+      "p99": 14.164629000000104,
+      "outcome": "ok",
+      "events": 30
+    },
+    {
+      "label": "the newest 30 questions",
+      "query": "NewestQuestions",
+      "kind": "tag",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 14.36263699999995,
+      "p99": 17.848361000000068,
+      "outcome": "ok",
+      "events": 30
+    },
+    {
+      "label": "the newest 30 questions",
+      "query": "NewestQuestions",
+      "kind": "tag",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.11812700000018594,
+      "p99": 0.3716789999998582,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 30
+    },
+    {
+      "label": "tag brewing-process (99 questions)",
+      "query": "NewestQuestions + <brewing-process>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 12.893550999999889,
+      "p99": 12.893550999999889,
+      "outcome": "ok",
+      "events": 99
+    },
+    {
+      "label": "tag brewing-process (99 questions)",
+      "query": "NewestQuestions + <brewing-process>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.689345000000003,
+      "p99": 18.40675699999997,
+      "outcome": "ok",
+      "events": 99
+    },
+    {
+      "label": "tag brewing-process (99 questions)",
+      "query": "NewestQuestions + <brewing-process>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.1380739999999605,
+      "p99": 0.4529179999999542,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 99
+    },
+    {
+      "label": "tag espresso (94 questions)",
+      "query": "NewestQuestions + <espresso>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 14.642939999999953,
+      "p99": 14.642939999999953,
+      "outcome": "ok",
+      "events": 94
+    },
+    {
+      "label": "tag espresso (94 questions)",
+      "query": "NewestQuestions + <espresso>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.733518999999887,
+      "p99": 26.56358299999988,
+      "outcome": "ok",
+      "events": 94
+    },
+    {
+      "label": "tag espresso (94 questions)",
+      "query": "NewestQuestions + <espresso>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.1572889999997642,
+      "p99": 0.36441500000000815,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 94
+    },
+    {
+      "label": "tag flavor (77 questions)",
+      "query": "NewestQuestions + <flavor>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 14.114472000000205,
+      "p99": 14.114472000000205,
+      "outcome": "ok",
+      "events": 77
+    },
+    {
+      "label": "tag flavor (77 questions)",
+      "query": "NewestQuestions + <flavor>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.084623000000192,
+      "p99": 14.834585999999945,
+      "outcome": "ok",
+      "events": 77
+    },
+    {
+      "label": "tag flavor (77 questions)",
+      "query": "NewestQuestions + <flavor>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.13695199999983743,
+      "p99": 0.31771000000026106,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 77
+    },
+    {
+      "label": "tag beans (61 questions)",
+      "query": "NewestQuestions + <beans>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 14.57691100000011,
+      "p99": 14.57691100000011,
+      "outcome": "ok",
+      "events": 61
+    },
+    {
+      "label": "tag beans (61 questions)",
+      "query": "NewestQuestions + <beans>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 13.02683799999977,
+      "p99": 16.047027999999955,
+      "outcome": "ok",
+      "events": 61
+    },
+    {
+      "label": "tag beans (61 questions)",
+      "query": "NewestQuestions + <beans>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.1916519999999764,
+      "p99": 3.3160210000000916,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 61
+    },
+    {
+      "label": "tag ground-coffee (59 questions)",
+      "query": "NewestQuestions + <ground-coffee>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 12.680941000000075,
+      "p99": 12.680941000000075,
+      "outcome": "ok",
+      "events": 59
+    },
+    {
+      "label": "tag ground-coffee (59 questions)",
+      "query": "NewestQuestions + <ground-coffee>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 11.985665999999583,
+      "p99": 27.47596199999998,
+      "outcome": "ok",
+      "events": 59
+    },
+    {
+      "label": "tag ground-coffee (59 questions)",
+      "query": "NewestQuestions + <ground-coffee>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.12626799999998184,
+      "p99": 0.43468499999971755,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 59
+    },
+    {
+      "label": "tag steamed-milk (11 questions)",
+      "query": "NewestQuestions + <steamed-milk>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 14.16850599999998,
+      "p99": 14.16850599999998,
+      "outcome": "ok",
+      "events": 11
+    },
+    {
+      "label": "tag steamed-milk (11 questions)",
+      "query": "NewestQuestions + <steamed-milk>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.183101000000079,
+      "p99": 15.591597999999976,
+      "outcome": "ok",
+      "events": 11
+    },
+    {
+      "label": "tag steamed-milk (11 questions)",
+      "query": "NewestQuestions + <steamed-milk>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.1598389999999199,
+      "p99": 2.904547999999977,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 11
+    },
+    {
+      "label": "tag induction (3 questions)",
+      "query": "NewestQuestions + <induction>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 11.873109999999997,
+      "p99": 11.873109999999997,
+      "outcome": "ok",
+      "events": 3
+    },
+    {
+      "label": "tag induction (3 questions)",
+      "query": "NewestQuestions + <induction>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.096843000000263,
+      "p99": 14.437776000000213,
+      "outcome": "ok",
+      "events": 3
+    },
+    {
+      "label": "tag induction (3 questions)",
+      "query": "NewestQuestions + <induction>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.13942599999973027,
+      "p99": 0.37262799999962226,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 3
+    },
+    {
+      "label": "tag technique (2 questions)",
+      "query": "NewestQuestions + <technique>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 11.91963399999986,
+      "p99": 11.91963399999986,
+      "outcome": "ok",
+      "events": 2
+    },
+    {
+      "label": "tag technique (2 questions)",
+      "query": "NewestQuestions + <technique>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.119688999999653,
+      "p99": 18.748062000000118,
+      "outcome": "ok",
+      "events": 2
+    },
+    {
+      "label": "tag technique (2 questions)",
+      "query": "NewestQuestions + <technique>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.14660600000024715,
+      "p99": 0.3504870000001574,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 2
+    },
+    {
+      "label": "tag quality (7 questions)",
+      "query": "NewestQuestions + <quality>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 13.877316999999948,
+      "p99": 13.877316999999948,
+      "outcome": "ok",
+      "events": 7
+    },
+    {
+      "label": "tag quality (7 questions)",
+      "query": "NewestQuestions + <quality>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.134054999999535,
+      "p99": 15.054176999999981,
+      "outcome": "ok",
+      "events": 7
+    },
+    {
+      "label": "tag quality (7 questions)",
+      "query": "NewestQuestions + <quality>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.12535200000002078,
+      "p99": 0.2924190000003364,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 7
+    },
+    {
+      "label": "tag freshness (1 questions)",
+      "query": "NewestQuestions + <freshness>",
+      "kind": "tag + payload",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 14.268823000000339,
+      "p99": 14.268823000000339,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "tag freshness (1 questions)",
+      "query": "NewestQuestions + <freshness>",
+      "kind": "tag + payload",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 12.176601999999548,
+      "p99": 14.589844000000085,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "tag freshness (1 questions)",
+      "query": "NewestQuestions + <freshness>",
+      "kind": "tag + payload",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.12430499999936728,
+      "p99": 0.4176399999996647,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 1
+    },
+    {
+      "label": "user 1848 (136 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 6.964725000000726,
+      "p99": 6.964725000000726,
+      "outcome": "ok",
+      "events": 136
+    },
+    {
+      "label": "user 1848 (136 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.874652999999853,
+      "p99": 5.744872000000214,
+      "outcome": "ok",
+      "events": 136
+    },
+    {
+      "label": "user 1848 (136 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.09593600000061997,
+      "p99": 0.2293150000004971,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 136
+    },
+    {
+      "label": "user 262 (101 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.357111000000259,
+      "p99": 5.357111000000259,
+      "outcome": "ok",
+      "events": 101
+    },
+    {
+      "label": "user 262 (101 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.910589000000073,
+      "p99": 5.8298070000000735,
+      "outcome": "ok",
+      "events": 101
+    },
+    {
+      "label": "user 262 (101 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.10814099999970495,
+      "p99": 0.21226500000011583,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 101
+    },
+    {
+      "label": "user 76 (95 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.100703999999496,
+      "p99": 5.100703999999496,
+      "outcome": "ok",
+      "events": 95
+    },
+    {
+      "label": "user 76 (95 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.828688000000511,
+      "p99": 5.731575999999222,
+      "outcome": "ok",
+      "events": 95
+    },
+    {
+      "label": "user 76 (95 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.10120399999959773,
+      "p99": 0.30095000000073924,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 95
+    },
+    {
+      "label": "user 127 (73 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.271095000000059,
+      "p99": 5.271095000000059,
+      "outcome": "ok",
+      "events": 73
+    },
+    {
+      "label": "user 127 (73 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.646268000000418,
+      "p99": 5.3257250000006024,
+      "outcome": "ok",
+      "events": 73
+    },
+    {
+      "label": "user 127 (73 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.10997899999983929,
+      "p99": 0.3276949999999488,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 73
+    },
+    {
+      "label": "user 4114 (42 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.490622000000258,
+      "p99": 5.490622000000258,
+      "outcome": "ok",
+      "events": 42
+    },
+    {
+      "label": "user 4114 (42 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.462854999999763,
+      "p99": 5.049389000000701,
+      "outcome": "ok",
+      "events": 42
+    },
+    {
+      "label": "user 4114 (42 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.09743200000048091,
+      "p99": 0.26491600000008475,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 42
+    },
+    {
+      "label": "user 2363 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.09519199999977,
+      "p99": 5.09519199999977,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "user 2363 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.713326999999481,
+      "p99": 5.976707000000715,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "user 2363 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.10414899999977933,
+      "p99": 0.2023830000007365,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 1
+    },
+    {
+      "label": "user 2899 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.991739999999481,
+      "p99": 5.991739999999481,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "user 2899 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.822309000000132,
+      "p99": 6.33109499999955,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "user 2899 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.08807199999955628,
+      "p99": 0.2228449999993245,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 1
+    },
+    {
+      "label": "user 2367 (4 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 4.934275999999954,
+      "p99": 4.934275999999954,
+      "outcome": "ok",
+      "events": 4
+    },
+    {
+      "label": "user 2367 (4 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.20948799999951,
+      "p99": 4.555297999999311,
+      "outcome": "ok",
+      "events": 4
+    },
+    {
+      "label": "user 2367 (4 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.09980499999983294,
+      "p99": 2.0977890000003754,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 4
+    },
+    {
+      "label": "user 1343 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 4.936733999999888,
+      "p99": 4.936733999999888,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "user 1343 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.180376000000251,
+      "p99": 4.379606000000422,
+      "outcome": "ok",
+      "events": 1
+    },
+    {
+      "label": "user 1343 (1 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.08630499999981112,
+      "p99": 0.1793760000000475,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 1
+    },
+    {
+      "label": "user 3678 (2 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cold",
+      "runs": 1,
+      "p50": 5.537219999999252,
+      "p99": 5.537219999999252,
+      "outcome": "ok",
+      "events": 2
+    },
+    {
+      "label": "user 3678 (2 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "warm",
+      "runs": 20,
+      "p50": 4.337720000000445,
+      "p99": 5.913666999999805,
+      "outcome": "ok",
+      "events": 2
+    },
+    {
+      "label": "user 3678 (2 posts)",
+      "query": "UserActivity",
+      "kind": "fold",
+      "mode": "cached",
+      "runs": 20,
+      "p50": 0.08227799999986019,
+      "p99": 0.16793800000050396,
+      "outcome": "ok",
+      "cache": "advanced",
+      "events": 2
+    }
+  ]
+}

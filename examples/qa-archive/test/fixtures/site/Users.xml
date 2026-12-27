@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invented for the tests: no row comes from a real dump. -->
+<users>
+  <row Id="-1" Reputation="1" CreationDate="2016-01-01T00:00:00.000" DisplayName="Community" LastAccessDate="2016-01-01T00:00:00.000" AboutMe="&lt;p&gt;A background process.&lt;/p&gt;" Views="0" UpVotes="0" DownVotes="0" AccountId="-1" />
+  <row Id="1" Reputation="120" CreationDate="2016-01-02T10:00:00.000" DisplayName="Ada Roaster" LastAccessDate="2016-03-01T08:00:00.000" Views="12" UpVotes="3" DownVotes="0" AccountId="1001" />
+  <row Id="2" Reputation="45" CreationDate="2016-01-02T11:30:00.250" DisplayName="Bashir &amp; Co" LastAccessDate="2016-03-01T08:00:00.000" Views="4" UpVotes="1" DownVotes="0" AccountId="1002" />
+  <row Id="3" Reputation="7" CreationDate="2016-01-03T09:15:00.000" DisplayName="مرحبا Chen" LastAccessDate="2016-03-01T08:00:00.000" Views="1" UpVotes="0" DownVotes="0" AccountId="1003" />
+</users>

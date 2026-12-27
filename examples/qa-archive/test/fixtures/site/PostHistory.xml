@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Invented for the tests: no row comes from a real dump. Types 1, 2 and 3 are a post's initial title, body and tags. -->
+<posthistory>
+  <row Id="100" PostHistoryTypeId="2" PostId="10" RevisionGUID="00000000-0000-0000-0000-000000000010" CreationDate="2016-02-01T10:00:00.000" UserId="1" Text="The body as first asked.&#xA;&#xA;    a code line" ContentLicense="CC BY-SA 4.0" />
+  <row Id="101" PostHistoryTypeId="1" PostId="10" RevisionGUID="00000000-0000-0000-0000-000000000010" CreationDate="2016-02-01T10:00:00.000" UserId="1" Text="How fine should I grind for a moka pot?" ContentLicense="CC BY-SA 4.0" />
+  <row Id="102" PostHistoryTypeId="3" PostId="10" RevisionGUID="00000000-0000-0000-0000-000000000010" CreationDate="2016-02-01T10:00:00.000" UserId="1" Text="&lt;grinding&gt;&lt;moka-pot&gt;" ContentLicense="CC BY-SA 4.0" />
+  <row Id="103" PostHistoryTypeId="2" PostId="11" RevisionGUID="00000000-0000-0000-0000-000000000011" CreationDate="2016-02-01T12:00:00.000" UserId="2" Text="Use `fine` &amp; even.&#xA;&#xA;مرحبا" ContentLicense="CC BY-SA 4.0" />
+  <row Id="104" PostHistoryTypeId="2" PostId="12" RevisionGUID="00000000-0000-0000-0000-000000000012" CreationDate="2016-02-02T09:00:00.000" UserId="3" Text="Slightly coarser than espresso." ContentLicense="CC BY-SA 4.0" />
+  <row Id="105" PostHistoryTypeId="5" PostId="10" RevisionGUID="00000000-0000-0000-0000-000000000105" CreationDate="2016-02-02T10:00:00.000" UserId="1" Comment="clarified" Text="The body as edited later." ContentLicense="CC BY-SA 4.0" />
+  <row Id="106" PostHistoryTypeId="2" PostId="20" RevisionGUID="00000000-0000-0000-0000-000000000020" CreationDate="2016-02-03T08:00:00.000" UserDisplayName="user99" Text="Does a title keep its tags?" ContentLicense="CC BY-SA 4.0" />
+  <row Id="107" PostHistoryTypeId="1" PostId="20" RevisionGUID="00000000-0000-0000-0000-000000000020" CreationDate="2016-02-03T08:00:00.000" UserDisplayName="user99" Text="Is &lt;script&gt; in a title shown as text?" ContentLicense="CC BY-SA 4.0" />
+  <row Id="108" PostHistoryTypeId="3" PostId="20" RevisionGUID="00000000-0000-0000-0000-000000000020" CreationDate="2016-02-03T08:00:00.000" UserDisplayName="user99" Text="&lt;espresso&gt;" ContentLicense="CC BY-SA 4.0" />
+  <row Id="109" PostHistoryTypeId="2" PostId="21" RevisionGUID="00000000-0000-0000-0000-000000000021" CreationDate="2016-02-03T09:00:00.000" UserId="-1" Text="Write &quot;/&gt; and it still reads." ContentLicense="CC BY-SA 4.0" />
+  <row Id="110" PostHistoryTypeId="2" PostId="30" RevisionGUID="00000000-0000-0000-0000-000000000030" CreationDate="2016-02-04T07:00:00.000" UserId="2" Text="Which grinder for both?" ContentLicense="CC BY-SA 4.0" />
+  <row Id="111" PostHistoryTypeId="1" PostId="30" RevisionGUID="00000000-0000-0000-0000-000000000030" CreationDate="2016-02-04T07:00:00.000" UserId="2" Text="One grinder for espresso and filter?" ContentLicense="CC BY-SA 4.0" />
+  <row Id="112" PostHistoryTypeId="3" PostId="30" RevisionGUID="00000000-0000-0000-0000-000000000030" CreationDate="2016-02-04T07:00:00.000" UserId="2" Text="&lt;espresso&gt;&lt;grinding&gt;" ContentLicense="CC BY-SA 4.0" />
+  <row Id="113" PostHistoryTypeId="2" PostId="31" RevisionGUID="00000000-0000-0000-0000-000000000031" CreationDate="2016-02-04T08:00:00.000" UserId="1" Text="An answer to a deleted question." ContentLicense="CC BY-SA 4.0" />
+</posthistory>

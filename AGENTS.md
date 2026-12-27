@@ -12,6 +12,7 @@ This file is for work on this repository. An agent writing an application *with*
 | `packages/*` | the other published packages (`@causalog/postgres`, `sqlite`, `kv`, `sync`, `api`, `atom`, `testing`, `alchemy`, `auth-oidc`), `json-logic-effect` and `create-causalog` |
 | `examples/getting-started` | the guide's code, included by its pages and copied into `create-causalog`'s template |
 | `examples/company` | the reference example: a shipping company, its Api, its sync, its Alchemy stack |
+| `examples/qa-archive` | a Q&A site's public dump replayed as events, in stages: benchmarks on real history, a read-only site on Cloudflare |
 | `docs-site/` | the docs site (VitePress); `docs-site/reference/` is generated |
 | `api/` | the API report of each package and the error catalogue, generated and checked |
 | `docs/` | designs, the decision register (`docs/decisions/README.md`), plans, specs, evaluations, the factory's rules |
