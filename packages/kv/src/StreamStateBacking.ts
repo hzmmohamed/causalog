@@ -8,13 +8,13 @@ import { Option } from "effect"
 import type { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"
 
 /**
- * `store` as the key-value surface of the replicator's stream state, its keys
+ * `backing` as the key-value surface of the replicator's stream state, its keys
  * under `options.prefix`: reads, writes and listings see only those keys, so
  * the event store and the stream state share one backing without touching
  * each other's keys.
  */
 export const streamStateBacking = (
-	store: ListenableKeyValueStore,
+	backing: ListenableKeyValueStore,
 	options?: {
 		/**
 		 * The prefix of every key it writes (default `"causalog:stream:"`),
@@ -25,9 +25,9 @@ export const streamStateBacking = (
 ): StreamStateKV => {
 	const prefix = options?.prefix ?? "causalog:stream:"
 	return {
-		getString: (key) => Option.fromNullishOr(store.get(prefix + key)),
-		set: (key, value) => store.set(prefix + key, value),
-		remove: (key) => store.delete(prefix + key),
-		getAllKeys: () => store.keys(prefix).map((key) => key.slice(prefix.length)),
+		getString: (key) => Option.fromNullishOr(backing.get(prefix + key)),
+		set: (key, value) => backing.set(prefix + key, value),
+		remove: (key) => backing.delete(prefix + key),
+		getAllKeys: () => backing.keys(prefix).map((key) => key.slice(prefix.length)),
 	}
 }

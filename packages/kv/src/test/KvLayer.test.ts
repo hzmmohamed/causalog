@@ -47,13 +47,10 @@ const threeEvents = () =>
 		.add("p2", (ctx) => ({ tag: "Part", payload: { name: "p2" }, backlinks: { thing: ctx.refs.thing } }))
 
 describe("key-value store options (#504)", () => {
-	it.effect.fails("#504: Kv.layer takes its backing, and two prefixes over one backing stay apart", () =>
+	it.effect("#504: Kv.layer takes its backing, and two prefixes over one backing stay apart", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #504: not built yet
 			const backing = Kv.Backing.memory()
-			// @ts-expect-error #504: not built yet
 			const shipping: StoreLayer = Kv.layer(registry, { backing, prefix: "shipping:" })
-			// @ts-expect-error #504: not built yet
 			const billing: StoreLayer = Kv.layer(registry, { backing, prefix: "billing:" })
 
 			expect(yield* appendAndCount("shipping", 2).pipe(Effect.provide(shipping))).toBe(2)
@@ -65,9 +62,7 @@ describe("key-value store options (#504)", () => {
 			expect(backing.get("shipping:meta:instance")).toBeDefined()
 
 			// The default prefix: the stored keys do not move.
-			// @ts-expect-error #504: not built yet
 			const plain = Kv.Backing.memory()
-			// @ts-expect-error #504: not built yet
 			const plainLayer: StoreLayer = Kv.layer(registry, { backing: plain })
 			expect(yield* appendAndCount("plain", 1).pipe(Effect.provide(plainLayer))).toBe(1)
 			expect(plain.get("causalog:meta:instance")).toBeDefined()
@@ -75,11 +70,9 @@ describe("key-value store options (#504)", () => {
 		})
 	)
 
-	it.effect.fails("#504: the key-value store's call metrics are labelled through Kv.Metrics", () =>
+	it.effect("#504: the key-value store's call metrics are labelled through Kv.Metrics", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #504: not built yet
 			const withLabel: (label: string) => <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> = Kv.Metrics.withLabel
-			// @ts-expect-error #504: not built yet
 			const unlabelled: string = Kv.Metrics.UNLABELLED
 			expect(unlabelled).toBe("UNLABELLED")
 
@@ -87,7 +80,6 @@ describe("key-value store options (#504)", () => {
 				Effect.gen(function* () {
 					const metrics: Array<Metric> = []
 					const label = (name: string) => <A, E, R>(self: Effect.Effect<A, E, R>) => (labelled ? withLabel(name)(self) : self)
-					// @ts-expect-error #504: not built yet
 					const layer: StoreLayer = Kv.layer(registry, { backing: Kv.Backing.memory(), onMetric: (m: Metric) => metrics.push(m) })
 					yield* Effect.gen(function* () {
 						const events = yield* EventStore
@@ -110,7 +102,7 @@ describe("key-value store options (#504)", () => {
 		})
 	)
 
-	it.fails("#504: the key-value package exports its backing and metrics in the Kv namespace", async () => {
+	it("#504: the key-value package exports its backing and metrics in the Kv namespace", async () => {
 		const pkg: Record<string, unknown> = await import("../index.js")
 		const keys = Object.keys(pkg)
 		expect(keys).toContain("Kv")

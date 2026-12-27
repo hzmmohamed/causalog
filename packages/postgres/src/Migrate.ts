@@ -25,7 +25,7 @@ import { quarantineTableDdl, quarantineTableOf } from "./Quarantine.js"
 /** What the schema migration reads of a store's config: its client, table names and DDL options. */
 export type MigrationConfig = Pick<
 	PgStoreConfig<SealedEventRegistry>,
-	"sql" | "table" | "schemaLiteral" | "syncStatusTable" | "trackPending" | "migrationsTable" | "payloadIndexes"
+	"sql" | "table" | "schemaLiteral" | "syncStatusTable" | "syncQueue" | "migrationsTable" | "payloadIndexes"
 >
 
 export const makeMigrations = (config: MigrationConfig) => {
@@ -34,7 +34,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 		table,
 		schemaLiteral,
 		syncStatusTable,
-		trackPending,
+		syncQueue,
 		migrationsTable,
 		payloadIndexes,
 	} = config
@@ -300,7 +300,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 			// Layout 4: the sync-status sidecar keeps the hub's verdict on an
 			// event it refused or quarantined, and why (`SyncOutcome`, PR133);
 			// NULL while the event is pending. A store without the sidecar
-			// (no `trackPending`) has nothing to alter: the sidecar is created
+			// (no `syncQueue`) has nothing to alter: the sidecar is created
 			// with the columns below.
 			id: 4,
 			name: "sync_verdicts",
@@ -602,9 +602,9 @@ export const makeMigrations = (config: MigrationConfig) => {
 		// (getPendingChains), never independently.
 		// ON DELETE CASCADE keeps dev/test truncation of the events table
 		// working; production events are append-only and never deleted.
-		// Only with `trackPending` (T07): a store that pushes nothing keeps
+		// Only with `syncQueue` (T07): a store that pushes nothing keeps
 		// no queue, and pays no row per append.
-		if (trackPending) {
+		if (syncQueue) {
 			yield* sql`
 						CREATE TABLE IF NOT EXISTS ${sql(syncStatusTable)} (
 							event_id TEXT PRIMARY KEY REFERENCES ${sql(table)} (id) ON DELETE CASCADE,
@@ -660,7 +660,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 			e._tag === "StoreLayoutTooNew"
 				? Effect.void
 				: Effect.logInfo(
-						`eventstore init: waiting for ${table} layout ${knownLayout} (migrate: false)`
+						`eventstore init: waiting for ${table} layout ${knownLayout} (layout: "check")`
 					)
 		),
 		Effect.retry({

@@ -11,13 +11,13 @@ import { Memory } from "causalog/memory"
 import { History } from "@causalog/testing/internal"
 import { SyncLaws } from "@causalog/testing/sync"
 import { after, before } from "../../../testing/src/sync/revisions.js"
-import { Kv, ListenableKeyValueStore } from "../index.js"
+import { Kv } from "../index.js"
 
 const sides: SyncLaws.Sides = {
 	hub: (registry) => Memory.layer(registry),
 	device: () => {
-		const store = ListenableKeyValueStore.memory()
-		return { open: (registry) => Kv.layer(registry, { store }) }
+		const store = Kv.Backing.memory()
+		return { open: (registry) => Kv.layer(registry, { backing: store }) }
 	},
 	persistent: true,
 }

@@ -1,7 +1,7 @@
 /**
- * Store-call metrics of the key-value store: what one call cost and how much
- * of the index it visited. Reported only to the `onMetric` option; without it
- * each measured site costs one `undefined` check.
+ * Store-call metrics of the key-value store (`Kv.Metrics`): what one call cost
+ * and how much of the index it visited. Reported only to the `onMetric`
+ * option; without it each measured site costs one `undefined` check.
  *
  * Per op:
  * - INDEX_BUILD, once when the store opens: `scanned` = keys read, `hits` = events indexed.
@@ -37,8 +37,8 @@ export const StoreCallLabel = Context.Reference<string>("causalog/kv/StoreCallLa
 	defaultValue: () => UNLABELLED,
 })
 
-/** Labels every store call `self` makes (see {@link StoreCallLabel}). */
-export const withStoreCallLabel =
+/** Labels every store call `self` makes; the label beats the span name. */
+export const withLabel =
 	(label: string) =>
 	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 		Effect.provideService(self, StoreCallLabel, label)

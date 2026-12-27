@@ -1,6 +1,6 @@
 /** @effect-diagnostics floatingEffect:skip-file */
 // Type tests for what the Postgres store's layers provide (#368, G5-2): a hub's store (`Store.Hub`), and with
-// `trackPending: true` also `SyncQueue` (`Store.Hub | SyncQueue`; a `Store.Device` from Postgres is a later
+// `Postgres.layerQueue` also `SyncQueue` (`Store.Hub | SyncQueue`; a `Store.Device` from Postgres is a later
 // layer's). Each fails with `Postgres.LayerError` and needs a `PgClient`. Checked by `pnpm typecheck`.
 
 import { Schema as S } from "effect"
@@ -16,15 +16,16 @@ import type { SyncQueue } from "causalog/sync-ports"
 const registry = Registry.define({ Test: { Thing: { payload: { name: S.String }, oneFactPer: ["name"] } } })
 
 export const hub: Layer.Layer<Store.Hub, Postgres.LayerError, PgClient.PgClient> = Postgres.layer(registry)
-export const tracking: Layer.Layer<Store.Hub | SyncQueue, Postgres.LayerError, PgClient.PgClient> = Postgres.layer(registry, {
-	trackPending: true,
+export const tracking: Layer.Layer<Store.Hub | SyncQueue, Postgres.LayerError, PgClient.PgClient> = Postgres.layerQueue(registry, {
+	syncQueue: true,
 })
+export const serverless: Layer.Layer<Store.Hub, Postgres.LayerError, PgClient.PgClient> = Postgres.layerServerless(registry)
 export const reader: Layer.Layer<EventStoreReader | Sequenced, Postgres.LayerError, PgClient.PgClient> =
-	Postgres.readerLayer(registry)
-export const writer: Layer.Layer<EventStoreWriter, Postgres.LayerError, PgClient.PgClient> = Postgres.writerLayer(registry)
+	Postgres.layerReader(registry)
+export const writer: Layer.Layer<EventStoreWriter, Postgres.LayerError, PgClient.PgClient> = Postgres.layerWriter(registry)
 
-// Not a device's store: no `SyncWatermark`, with or without `trackPending`.
+// Not a device's store: no `SyncWatermark`, with or without the queue.
 // @ts-expect-error a Postgres layer is not a Store.Device
-export const device: Layer.Layer<Store.Device, Postgres.LayerError, PgClient.PgClient> = Postgres.layer(registry, {
-	trackPending: true,
+export const device: Layer.Layer<Store.Device, Postgres.LayerError, PgClient.PgClient> = Postgres.layerQueue(registry, {
+	syncQueue: true,
 })

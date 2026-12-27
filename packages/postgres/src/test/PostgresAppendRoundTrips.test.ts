@@ -32,7 +32,7 @@ const seqOf = (position: Position) => Option.getOrThrow(decodePosition(position)
 const TABLE = "append_round_trip_events"
 
 /** A Postgres store on its own table, emptied every time the layer builds. */
-const store = Postgres.layer(stressRegistry, { tableName: TABLE, trackPending: true }).pipe(
+const store = Postgres.layerQueue(stressRegistry, { tableName: TABLE, syncQueue: true }).pipe(
 	Layer.provideMerge(TestSqlLayer),
 	Layer.tap((context) =>
 		Effect.gen(function* () {

@@ -11,15 +11,14 @@ import { everyCapability, libraryRegistry, runConformance, runDifferential } fro
 import type { CapabilitiesOf } from "@causalog/testing/store"
 import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/sync-ports"
 
-import { Kv, ListenableKeyValueStore, withStoreCallLabel } from "../index.js"
-import type { KvStoreMetric } from "../index.js"
+import { Kv } from "../index.js"
 import { Verify } from "@causalog/testing"
 import type { Report } from "@causalog/testing/internal"
 import { Library } from "../../../testing/src/test/libraryModel.js"
 
 /** A fresh memory backing per layer build. */
 const kvTestLayer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
-	Kv.layer(registry, { store: ListenableKeyValueStore.memory(), ...options })
+	Kv.layer(registry, { backing: Kv.Backing.memory(), ...options })
 
 const kvCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncQueue | SyncInbox | SyncStatus> = everyCapability
 
@@ -33,8 +32,8 @@ runConformance(
 	{
 		// One memory backing, opened under each registry in turn.
 		reopen: () => {
-			const store = ListenableKeyValueStore.memory()
-			return (registry) => Kv.layer(registry, { store })
+			const store = Kv.Backing.memory()
+			return (registry) => Kv.layer(registry, { backing: store })
 		},
 	}
 )
@@ -66,14 +65,14 @@ const threeEvents = () =>
  * after two events are written.
  */
 const failingOnThirdEvent = (withSetMany: boolean) => {
-	const inner = ListenableKeyValueStore.memory()
+	const inner = Kv.Backing.memory()
 	let eventWrites = 0
 	const count = (key: string) => {
 		if (!key.includes("event:")) return
 		eventWrites += 1
 		if (eventWrites === 3) throw new Error("disk full")
 	}
-	const store: ListenableKeyValueStore = {
+	const store: Kv.Backing = {
 		...inner,
 		set: (key, value) => {
 			count(key)
@@ -91,7 +90,7 @@ const failingOnThirdEvent = (withSetMany: boolean) => {
 	return { store, inner }
 }
 
-const eventKeysOf = (store: ListenableKeyValueStore) => store.keys("causalog:event:")
+const eventKeysOf = (store: Kv.Backing) => store.keys("causalog:event:")
 
 describe("key-value store: atomic chains", () => {
 	it.effect("a chain whose third write fails leaves nothing written, with setMany", () =>
@@ -100,7 +99,7 @@ describe("key-value store: atomic chains", () => {
 			const exit = yield* Effect.gen(function* () {
 				const events = yield* EventStore
 				return yield* events.append(threeEvents())
-			}).pipe(Effect.provide(Kv.layer(registry, { store })), Effect.exit)
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })), Effect.exit)
 			expect(Exit.isFailure(exit)).toBe(true)
 			expect(eventKeysOf(inner)).toEqual([])
 
@@ -109,7 +108,7 @@ describe("key-value store: atomic chains", () => {
 				const events = yield* EventStore
 				const sequenced = yield* Sequenced
 				return { count: yield* events.count(things), head: yield* sequenced.head.current }
-			}).pipe(Effect.provide(Kv.layer(registry, { store: inner })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: inner })))
 			expect(reopened).toEqual({ count: 0, head: 0 })
 		})
 	)
@@ -125,7 +124,7 @@ describe("key-value store: atomic chains", () => {
 					things: yield* events.count(things),
 					parts: yield* events.count(parts),
 				}
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			// The thing and its first part: every written event's parent is written.
 			expect(during).toEqual({ failed: true, things: 1, parts: 1 })
 			expect(eventKeysOf(inner)).toHaveLength(2)
@@ -142,7 +141,7 @@ describe("key-value store: atomic chains", () => {
 					parts: yield* events.count(parts),
 					head: yield* sequenced.head.current,
 				}
-			}).pipe(Effect.provide(Kv.layer(registry, { store: inner })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: inner })))
 			expect(reopened).toEqual({ before: 2, appended: 1, parts: 2, head: 3 })
 		})
 	)
@@ -151,24 +150,24 @@ describe("key-value store: atomic chains", () => {
 describe("key-value store: layout and reopening", () => {
 	it.effect("a reopened store holds what was written, at the same positions", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			const first = yield* Effect.gen(function* () {
 				const events = yield* EventStore
 				return yield* events.append(threeEvents())
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			const read = yield* Effect.gen(function* () {
 				const events = yield* EventStore
 				const all = yield* Stream.runCollect(yield* events.query(parts))
 				const count = yield* events.count(parts, { upTo: first.position })
 				return { names: all.map((e) => e.payload.name), count }
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			expect(read).toEqual({ names: ["p1", "p2"], count: 2 })
 		})
 	)
 
 	it.effect("a deleted event's number is not reused after reopening", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			yield* Effect.gen(function* () {
 				const events = yield* EventStore
 				const prunable = yield* Prunable
@@ -176,30 +175,30 @@ describe("key-value store: layout and reopening", () => {
 				// Authored here and never synced: local-only tags may go.
 				return yield* prunable.deleteEvents([all[2]!])
 			}).pipe(
-				Effect.provide(Kv.layer(registry, { store, localOnlyTags: ["Part"] }))
+				Effect.provide(Kv.layer(registry, { backing: store, localOnlyTags: ["Part"] }))
 			)
 			const head = yield* Effect.gen(function* () {
 				const sequenced = yield* Sequenced
 				return yield* sequenced.head.current
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			expect(head).toBe(3)
 		})
 	)
 
 	it.effect("a backing at a newer layout is refused", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			store.set("causalog:meta:layout", "6")
-			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { store })).pipe(Effect.scoped))
+			const exit = yield* Effect.exit(Layer.build(Kv.layer(registry, { backing: store })).pipe(Effect.scoped))
 			expect(Exit.isFailure(exit) && JSON.stringify(exit.cause)).toContain("StoreLayoutTooNew")
 		})
 	)
 
 	it.effect("two stores over one backing: the second hears the first's appends", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
-			const reader = yield* Layer.build(Kv.layer(registry, { store, prefix: "shared:" }))
-			const writer = yield* Layer.build(Kv.layer(registry, { store, prefix: "shared:" }))
+			const store = Kv.Backing.memory()
+			const reader = yield* Layer.build(Kv.layer(registry, { backing: store, prefix: "shared:" }))
+			const writer = yield* Layer.build(Kv.layer(registry, { backing: store, prefix: "shared:" }))
 			const readStore = Context.get(reader, EventStore)
 			const writeStore = Context.get(writer, EventStore)
 			yield* writeStore.append(threeEvents())
@@ -214,8 +213,8 @@ describe("key-value store: layout and reopening", () => {
 // and context issued before it is foreign to the restored store (T27d).
 describe("key-value store: instance id", () => {
 	/** The backing's every key, copied into a fresh memory backing: a snapshot restored. */
-	const restore = (from: ListenableKeyValueStore, newInstance: boolean) => {
-		const to = ListenableKeyValueStore.memory()
+	const restore = (from: Kv.Backing, newInstance: boolean) => {
+		const to = Kv.Backing.memory()
 		for (const key of from.keys("")) to.set(key, from.get(key)!)
 		if (newInstance) to.set("causalog:meta:instance", "restored-0123456789abcdef")
 		return to
@@ -225,7 +224,7 @@ describe("key-value store: instance id", () => {
 			store.append(DraftEventChain.make(registry).add({ tag: "Thing", payload: { name }, backlinks: {} }))
 		)
 
-	const before = (store: ListenableKeyValueStore) =>
+	const before = (store: Kv.Backing) =>
 		Effect.gen(function* () {
 			const events = yield* EventStore
 			const appended = yield* events.append(
@@ -234,11 +233,11 @@ describe("key-value store: instance id", () => {
 			const filters = { things }
 			const context = yield* events.captureContext(filters)
 			return { appended, context }
-		}).pipe(Effect.provide(Kv.layer(registry, { store })))
+		}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 
 	it.effect("a restore under a new instance id refuses the positions and contexts issued before it", () =>
 		Effect.gen(function* () {
-			const original = ListenableKeyValueStore.memory()
+			const original = Kv.Backing.memory()
 			const issued = yield* before(original)
 			const restored = restore(original, true)
 
@@ -267,13 +266,13 @@ describe("key-value store: instance id", () => {
 					(e) => e.payload.name
 				)
 				expect(names).toEqual(["before", "after"])
-			}).pipe(Effect.provide(Kv.layer(registry, { store: restored })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: restored })))
 		})
 	)
 
 	it.effect("the same backing reopened keeps its instance id: its positions and contexts still hold", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			const issued = yield* before(store)
 			const instance = store.get("causalog:meta:instance")
 			expect(instance).toMatch(/^[0-9a-f]{32}$/)
@@ -294,21 +293,21 @@ describe("key-value store: instance id", () => {
 					})
 					.pipe(Effect.flip)
 				expect(conflict._tag).toBe("ContextChanged")
-			}).pipe(Effect.provide(Kv.layer(registry, { store })))
+			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			expect(store.get("causalog:meta:instance")).toBe(instance)
 		})
 	)
 
 	it.effect("two fresh backings mint different instance ids", () =>
 		Effect.gen(function* () {
-			const a = ListenableKeyValueStore.memory()
+			const a = Kv.Backing.memory()
 			const issued = yield* before(a)
-			const b = ListenableKeyValueStore.memory()
-			yield* Layer.build(Kv.layer(registry, { store: b })).pipe(Effect.scoped)
+			const b = Kv.Backing.memory()
+			yield* Layer.build(Kv.layer(registry, { backing: b })).pipe(Effect.scoped)
 			expect(b.get("causalog:meta:instance")).not.toBe(a.get("causalog:meta:instance"))
 			const read = yield* Effect.flatMap(EventStore, (events) =>
 				Effect.flip(events.count(things, { upTo: issued.appended.position }))
-			).pipe(Effect.provide(Kv.layer(registry, { store: b })))
+			).pipe(Effect.provide(Kv.layer(registry, { backing: b })))
 			expect(read._tag).toBe("PositionFromAnotherInstance")
 		})
 	)
@@ -317,14 +316,14 @@ describe("key-value store: instance id", () => {
 describe("key-value store: metrics", () => {
 	it.effect("reports a measured call, labelled", () =>
 		Effect.gen(function* () {
-			const metrics: Array<KvStoreMetric> = []
+			const metrics: Array<Kv.Metrics.Metric> = []
 			yield* Effect.gen(function* () {
 				const events = yield* EventStore
 				yield* events.append(threeEvents())
-				yield* events.count(parts).pipe(withStoreCallLabel("parts"))
+				yield* events.count(parts).pipe(Kv.Metrics.withLabel("parts"))
 			}).pipe(
 				Effect.provide(
-					Kv.layer(registry, { store: ListenableKeyValueStore.memory(), onMetric: (m) => metrics.push(m) })
+					Kv.layer(registry, { backing: Kv.Backing.memory(), onMetric: (m) => metrics.push(m) })
 				)
 			)
 			expect(metrics.map((m) => m.op)).toEqual(["INDEX_BUILD", "PUBLISH", "APPEND", "QUERY_COUNT"])
@@ -341,13 +340,13 @@ describe("key-value store: deleteEvents", () => {
 	 * unless `synced` is false, reopens the store and runs `f`.
 	 */
 	const withThree = <A, E>(
-		store: ListenableKeyValueStore,
+		store: Kv.Backing,
 		f: (ids: ReadonlyArray<string>, prunable: Prunable["Service"]) => Effect.Effect<A, E, EventStore>,
 		synced = true
 	) =>
 		Effect.gen(function* () {
 			const { all } = yield* Effect.flatMap(EventStore, (events) => events.append(threeEvents())).pipe(
-				Effect.provide(Kv.layer(registry, { store }))
+				Effect.provide(Kv.layer(registry, { backing: store }))
 			)
 			if (synced) {
 				for (const key of eventKeysOf(store)) {
@@ -359,13 +358,13 @@ describe("key-value store: deleteEvents", () => {
 				)
 			}
 			return yield* Effect.flatMap(Prunable, (prunable) => f(all, prunable)).pipe(
-				Effect.provide(Kv.layer(registry, { store }))
+				Effect.provide(Kv.layer(registry, { backing: store }))
 			)
 		})
 
 	it.effect("refuses an event with a stored descendant, and deletes it with its descendants", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			const result = yield* withThree(store, (ids, prunable) =>
 				Effect.gen(function* () {
 					const refused = yield* Effect.flip(prunable.deleteEvents([ids[0]!]))
@@ -380,7 +379,7 @@ describe("key-value store: deleteEvents", () => {
 
 	it.effect("refuses a pending event and deletes nothing", () =>
 		Effect.gen(function* () {
-			const store = ListenableKeyValueStore.memory()
+			const store = Kv.Backing.memory()
 			const refused = yield* withThree(store, (ids, prunable) => Effect.flip(prunable.deleteEvents([ids[2]!])), false)
 			expect(refused).toMatchObject({ _tag: "EventDeletionRefused", refused: [{ reason: "PENDING" }] })
 			expect(eventKeysOf(store)).toHaveLength(3)
@@ -389,9 +388,9 @@ describe("key-value store: deleteEvents", () => {
 
 	it.effect("a deletion that fails midway leaves no event without its parent", () =>
 		Effect.gen(function* () {
-			const inner = ListenableKeyValueStore.memory()
+			const inner = Kv.Backing.memory()
 			let deletes = 0
-			const store: ListenableKeyValueStore = {
+			const store: Kv.Backing = {
 				...inner,
 				delete: (key) => {
 					// The second event record's deletion fails (a sync mark's deletion is not counted).

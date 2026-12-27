@@ -4,9 +4,9 @@ import { describe, expect, it } from "@effect/vitest"
 import { Schema as S } from "effect"
 
 import * as Deployment from "../../../causalog/src/Deployment.js"
-import { postgresStoreSchema } from "../Schema.js"
 import * as Model from "../../../causalog/src/Model.js"
 import * as Registry from "../../../causalog/src/Registry.js"
+import { Postgres } from "../index.js"
 import { assets, assetsKit, company, companyDomains, shipping, shippingKit } from "../../../causalog/src/test/modelFixtures.js"
 
 // The shipping company of `target-api.md`, at the size of `modelFixtures.ts`:
@@ -41,7 +41,7 @@ const ScansAt = shippingKit.Query.make("ScansAt", {
 })
 
 const commands = [] as const
-const store = postgresStoreSchema({ tableName: "company_events" })
+const store = Postgres.describe({ tableName: "company_events" })
 
 const companyOf = (registry: Pick<typeof company, "events">, queries: ReadonlyArray<Model.Model["queries"][number]>) =>
 	Model.make("Company", { events: registry, commands, queries })
@@ -221,7 +221,7 @@ describe("Deployment.diff (L02)", () => {
 		})
 		const next = Deployment.manifest(
 			Model.make("Company", { events: grown, commands, queries: [DeviceHolder, ScansAt] }),
-			{ store: postgresStoreSchema({ tableName: "company_events", trackPending: true }) }
+			{ store: Postgres.describe({ tableName: "company_events", syncQueue: true }) }
 		)
 		expect(Deployment.diff(base, next)).toEqual([
 			{ _tag: "RegistryChanged", from: base.registry.fingerprint, to: next.registry.fingerprint },

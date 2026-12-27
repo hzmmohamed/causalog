@@ -1,7 +1,7 @@
 /**
  * T07 (B7): the Postgres store's sync side table is opt-in. By default a store
  * keeps no `<table>_sync_status` table and writes no row per append; with
- * `trackPending: true` it keeps the outbound queue, and a second boot leaves
+ * `syncQueue: true` and `Postgres.layerQueue` it keeps the outbound queue, and a second boot leaves
  * the pending set as it was (no legacy-column re-queue).
  */
 import { describe, expect, it } from "@effect/vitest"
@@ -11,7 +11,6 @@ import { SqlClient } from "effect/sql"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Postgres } from "../index.js"
-import { postgresStoreSchema } from "../Schema.js"
 import { layoutRegistry } from "../../../causalog/src/test/layoutContract.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
@@ -27,7 +26,11 @@ const dropStore = (table: string) =>
 
 /** Builds a store on `table` in the current scope: its core, and the sync ports its layer provides. */
 const openStore = (table: string, options: Omit<PostgresStoreOptions, "tableName"> = {}) =>
-	Layer.build(Postgres.layer(layoutRegistry, { tableName: table, ...options })).pipe(
+	Layer.build(
+		options.syncQueue === true
+			? Postgres.layerQueue(layoutRegistry, { tableName: table, ...options, syncQueue: true })
+			: Postgres.layer(layoutRegistry, { tableName: table, ...options })
+	).pipe(
 		Effect.map((context) => ({
 			...Context.get(context, EventStore),
 			queue: Context.getOption(context, SyncQueue),
@@ -63,7 +66,7 @@ const tableExists = (name: string) =>
 		)
 	)
 
-/** The store's queue: its layer provides one only with `trackPending`. */
+/** The store's queue: only `Postgres.layerQueue` provides one. */
 const queueOf = (store: OpenStore) => Option.getOrThrow(store.queue)
 
 const pendingIds = (store: OpenStore) =>
@@ -71,10 +74,10 @@ const pendingIds = (store: OpenStore) =>
 		chains.flatMap((chain) => chain.events.map((e) => e.id as string)).sort()
 	)
 
-describe("postgresStoreSchema: the sync side table (T07)", () => {
-	it("lists no sync table by default, and lists it with trackPending", () => {
-		const plain = postgresStoreSchema({ tableName: "a_events" })
-		const tracked = postgresStoreSchema({ tableName: "a_events", trackPending: true })
+describe("Postgres.describe: the sync side table (T07)", () => {
+	it("lists no sync table by default, and lists it with syncQueue", () => {
+		const plain = Postgres.describe({ tableName: "a_events" })
+		const tracked = Postgres.describe({ tableName: "a_events", syncQueue: true })
 		expect(plain.syncTable).toBe(false)
 		expect(tracked.syncTable).toBe(true)
 		expect(plain.objects.map((o) => o.name)).not.toContain("a_events_sync_status")
@@ -109,14 +112,14 @@ describePg("Postgres sync side table is opt-in (T07)", () => {
 			120_000
 		)
 
-		it.effect("with trackPending, a second boot does not change the pending set", () =>
+		it.effect("with syncQueue, a second boot does not change the pending set", () =>
 			Effect.gen(function* () {
 				const table = "t07_reboot_events"
 				const sql = yield* SqlClient.SqlClient
 				yield* dropStore(table)
 				const first = yield* Effect.scoped(
 					Effect.gen(function* () {
-						const store = yield* openStore(table, { trackPending: true })
+						const store = yield* openStore(table, { syncQueue: true })
 						yield* appendThings(store, "reboot", 4)
 						expect(yield* tableExists(`${table}_sync_status`)).toBe(true)
 						const all = yield* pendingIds(store)
@@ -134,7 +137,7 @@ describePg("Postgres sync side table is opt-in (T07)", () => {
 				)
 				for (let boot = 0; boot < 2; boot++) {
 					const again = yield* Effect.scoped(
-						Effect.flatMap(openStore(table, { trackPending: true }), pendingIds)
+						Effect.flatMap(openStore(table, { syncQueue: true }), pendingIds)
 					)
 					expect(again).toEqual(first)
 				}

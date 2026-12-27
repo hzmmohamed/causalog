@@ -42,8 +42,17 @@ const appendChain = (items: ReadonlyArray<readonly [Tag, number]>) =>
 	Effect.flatMap(EventStore, (store) => store.append(chainOf(items)))
 
 /** The store on a table of its own, emptied first. */
-const storeLayer = (table: string, options: Omit<PostgresStoreOptions, "tableName">) =>
-	Postgres.layer(registry, { tableName: table, ...options }).pipe(
+/**
+ * A store on `table`, emptied as it builds: the serverless one over the layout `Postgres.migrate` applied first,
+ * or, with `live`, `Postgres.layer`.
+ */
+const storeLayer = (table: string, options: Omit<PostgresStoreOptions, "tableName">, live = false) =>
+	(live
+		? Postgres.layer(registry, { tableName: table, ...options })
+		: Postgres.layerServerless(registry, { tableName: table, ...options }).pipe(
+				Layer.provide(Layer.effectDiscard(Postgres.migrate({ tableName: table })))
+			)
+	).pipe(
 		Layer.provideMerge(TestSqlLayer),
 		Layer.tap((context) =>
 			Effect.gen(function* () {
@@ -99,7 +108,7 @@ describePg("Postgres store: the Wake port (#207)", () => {
 					debounce: "2 seconds",
 					interactiveTags: ["Scan"],
 				})
-				const failsLayer = storeLayer("wake_fails_events", { live: false, migrate: true, onAppended: wake.notify })
+				const failsLayer = storeLayer("wake_fails_events", { onAppended: wake.notify })
 				const fails = yield* Effect.gen(function* () {
 					const exit = yield* Effect.exit(appendChain(chain))
 					yield* eventually(() => nearSends > 0)
@@ -118,9 +127,7 @@ describePg("Postgres store: the Wake port (#207)", () => {
 				}).pipe(
 					Effect.provide(
 						storeLayer("wake_dies_events", {
-							live: false,
-							migrate: true,
-							onAppended: () => Effect.die(new Error("the hook dies")),
+														onAppended: () => Effect.die(new Error("the hook dies")),
 						})
 					)
 				)
@@ -151,9 +158,7 @@ describePg("Postgres store: the Wake port (#207)", () => {
 				}).pipe(
 					Effect.provide(
 						storeLayer("wake_records_events", {
-							live: false,
-							migrate: true,
-							onAppended: record,
+														onAppended: record,
 						})
 					)
 				)
@@ -178,7 +183,7 @@ describePg("Postgres store: the Wake port (#207)", () => {
 						yield* appendChain([["Note", 30]])
 						return yield* Queue.take(seen).pipe(Effect.timeout("3 seconds"))
 					})
-				).pipe(Effect.provide(storeLayer("wake_live_events", { live: true })))
+				).pipe(Effect.provide(storeLayer("wake_live_events", {}, true)))
 				expect(delivered).toBe(30)
 			}),
 		30_000
@@ -202,7 +207,7 @@ describePg("Postgres store: the Wake port (#207)", () => {
 					const exit = yield* Effect.exit(appendChain(chain))
 					return { exit: exit._tag, held: (yield* held("wake_throws_events")).events }
 				}).pipe(
-					Effect.provide(storeLayer("wake_throws_events", { live: false, migrate: true, onAppended: throwing }))
+					Effect.provide(storeLayer("wake_throws_events", { onAppended: throwing }))
 				)
 				expect(outcome).toEqual({ exit: "Success", held: chain })
 				// It was called, after the commit.

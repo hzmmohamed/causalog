@@ -5,7 +5,7 @@
 import { Schema as S } from "effect"
 
 import * as Registry from "../../../causalog/src/Registry.js"
-import { Kv, ListenableKeyValueStore } from "../index.js"
+import { Kv } from "../index.js"
 
 import type { Layer } from "effect"
 import type { StorageFailure, StoredRowUndecodable } from "causalog"
@@ -19,6 +19,6 @@ const holds = <T extends true>(): T | undefined => undefined
 
 const registry = Registry.define({ Test: { Thing: { payload: { name: S.String }, oneFactPer: ["name"] } } })
 
-export const device: Layer.Layer<Store.Device, Kv.LayerError> = Kv.layer(registry, { store: ListenableKeyValueStore.memory() })
+export const device: Layer.Layer<Store.Device, Kv.LayerError> = Kv.layer(registry, { backing: Kv.Backing.memory() })
 holds<Equals<ReturnType<typeof Kv.layer>, Layer.Layer<Store.Device, Kv.LayerError>>>()
 holds<Equals<Kv.LayerError, StorageFailure | StoredRowUndecodable | StoreLayoutTooNew>>()

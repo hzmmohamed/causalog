@@ -41,7 +41,7 @@ export const notifyTriggerOf = (table: string) => `${table}_inserted_trg`
 export const POSTGRES_LAYOUT_VERSION = 8
 
 /** One database object a Postgres store owns. */
-export interface PostgresStoreObject {
+export interface LayoutObject {
 	readonly kind: "table" | "index" | "sequence" | "function" | "trigger" | "channel"
 	/** As Postgres stores it (an identifier longer than 63 bytes is truncated there). */
 	readonly name: string
@@ -49,16 +49,16 @@ export interface PostgresStoreObject {
 	readonly on?: string
 }
 
-/** What a Postgres store with given options puts in its database, as data. */
-export interface PostgresStoreSchema {
+/** What a Postgres store with given options puts in its database, as data (`Postgres.describe`). */
+export interface Layout {
 	readonly table: string
 	/** The layout these objects are at ({@link POSTGRES_LAYOUT_VERSION}). */
 	readonly layout: number
 	/** Every object the store owns; each name is derived from `table`, so two stores never share one. */
-	readonly objects: ReadonlyArray<PostgresStoreObject>
+	readonly objects: ReadonlyArray<LayoutObject>
 	/**
 	 * Whether the store keeps the `<table>_sync_status` side table (the
-	 * manifest's `store.syncTable`; the store option `trackPending`).
+	 * manifest's `store.syncTable`; the store option `syncQueue`).
 	 */
 	readonly syncTable: boolean
 	/** sha256 of the layout, the objects and the payload indexes: equal hashes, equal structure. */
@@ -71,17 +71,17 @@ export interface PostgresStoreSchema {
  * manifest and `Causalog.StoreSchema` can host several stores in one database
  * and diff their structure). Every name is derived from the table name.
  */
-export const postgresStoreSchema = (
-	options?: Pick<PostgresStoreOptions, "tableName" | "payloadIndexes" | "trackPending">
-): PostgresStoreSchema => {
+export const describeLayout = (
+	options?: Pick<PostgresStoreOptions, "tableName" | "payloadIndexes" | "syncQueue">
+): Layout => {
 	const table = options?.tableName ?? "events"
 	const payloadIndexes = options?.payloadIndexes ?? []
-	const syncTable = options?.trackPending ?? false
-	const sideTable = (suffix: string): ReadonlyArray<PostgresStoreObject> => [
+	const syncTable = options?.syncQueue ?? false
+	const sideTable = (suffix: string): ReadonlyArray<LayoutObject> => [
 		{ kind: "table", name: `${table}_${suffix}` },
 		{ kind: "index", name: `${table}_${suffix}_pkey`, on: `${table}_${suffix}` },
 	]
-	const objects: ReadonlyArray<PostgresStoreObject> = [
+	const objects: ReadonlyArray<LayoutObject> = [
 		{ kind: "table", name: table },
 		{ kind: "index", name: `${table}_pkey`, on: table },
 		{ kind: "sequence", name: `${table}_sequence_number_seq` },
@@ -89,7 +89,7 @@ export const postgresStoreSchema = (
 		{ kind: "index", name: tagSequenceIndexOf(table), on: table },
 		{ kind: "index", name: tagLineageIndexOf(table), on: table },
 		...payloadIndexes.map(
-			({ tag, field }): PostgresStoreObject => ({
+			({ tag, field }): LayoutObject => ({
 				kind: "index",
 				name: payloadFieldIndexOf(table, tag, field),
 				on: table,

@@ -19,7 +19,7 @@ const clean = Effect.gen(function* () {
 	)
 })
 
-const store = (options?: { readonly migrate?: boolean }) =>
+const store = (options?: { readonly layout?: "migrate" | "check" }) =>
 	Postgres.layer(layoutRegistry, { tableName: table, ...options }).pipe(Layer.provideMerge(TestSqlLayer))
 
 describePg("Postgres store", () => {
@@ -44,14 +44,14 @@ describePg("Postgres store", () => {
 		},
 	})
 
-	it.live("a reader (migrate: false) refuses a newer layout at once, and waits for an older one", () =>
+	it.live("a reader (layout: \"check\") refuses a newer layout at once, and waits for an older one", () =>
 		Effect.gen(function* () {
 			yield* clean.pipe(Effect.provide(TestSqlLayer))
 			yield* Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store()))
 			const sql = yield* SqlClient.SqlClient
 			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '9' WHERE key = 'layout_version'`
 
-			const tooNew = yield* Effect.flip(Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store({ migrate: false }))))
+			const tooNew = yield* Effect.flip(Effect.gen(function* () { return yield* EventStore }).pipe(Effect.provide(store({ layout: "check" }))))
 			expect(tooNew).toBeInstanceOf(StoreLayoutTooNew)
 			expect(tooNew).toMatchObject({ recorded: 9, known: 8 })
 
@@ -59,7 +59,7 @@ describePg("Postgres store", () => {
 			yield* sql`UPDATE ${sql(`${table}_schema_meta`)} SET value = '0' WHERE key = 'layout_version'`
 			const waited = yield* Effect.gen(function* () {
 				return yield* EventStore
-			}).pipe(Effect.provide(store({ migrate: false })), Effect.timeoutOption("3 seconds"))
+			}).pipe(Effect.provide(store({ layout: "check" })), Effect.timeoutOption("3 seconds"))
 			expect(waited._tag).toBe("None")
 		}).pipe(Effect.provide(TestSqlLayer)),
 		30_000

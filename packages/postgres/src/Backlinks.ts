@@ -32,7 +32,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 	deps: { readonly getCached: Caches["getCached"] }
 ) =>
 	Effect.gen(function* () {
-		const { eventRegistry, options, sql, table, migrationsTable } = config
+		const { eventRegistry, options, sql, table, migrationsTable, writesMigrations } = config
 		const { getCached } = deps
 
 		// ================================================================
@@ -100,7 +100,7 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 				// Only the owner writes the side table; readers (projectors,
 				// read APIs) hold SELECT only and just derive what isn't there.
 				save: (eventId, tag, migrated) =>
-					!(options?.migrate ?? true)
+					!writesMigrations
 						? Effect.void
 						: Effect.forEach(
 								[...HashMap.entries(migrated)],

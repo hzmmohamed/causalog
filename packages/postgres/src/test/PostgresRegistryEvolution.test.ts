@@ -41,7 +41,7 @@ const clean = Effect.gen(function* () {
 const storeLayer = (
 	reg: SealedEventRegistry,
 	options?: {
-		readonly backfillBacklinkMigrations?: boolean
+		readonly layout?: "migrate" | "check"
 		readonly backlinkMigrationCacheCapacity?: number
 	}
 ) =>
@@ -198,16 +198,16 @@ describePg("Postgres: addBacklink migrations", () => {
 						Stream.runCollect
 					)
 				)
-			}).pipe(Effect.provide(storeLayer(registry, { backfillBacklinkMigrations: false })))
+			}).pipe(Effect.provide(storeLayer(registry, { layout: "check" })))
 
 			// A read migrates its nodes in groups of MIGRATION_CONCURRENCY, all of a
 			// group's side-table reads one statement: one read per group, not per trip.
 			const batches = Math.ceil(500 / MIGRATION_CONCURRENCY)
-			// First read: nothing materialised, every trip derived and saved.
+			// First read: nothing materialised, every trip derived (a store that checks the layout runs no backfill and writes no side table).
 			const first = yield* readAll
 			expect(first.result.length).toBe(500)
 			expect(first.reads).toBe(batches)
-			// Second read: every trip loaded from the side table.
+			// Second read: the same, one side-table read per group.
 			const second = yield* readAll
 			expect(second.reads).toBe(batches)
 
@@ -215,7 +215,7 @@ describePg("Postgres: addBacklink migrations", () => {
 			const oneByOne = yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* Effect.forEach(first.result, (trip) => store.getById(trip.id))
-			}).pipe(Effect.provide(storeLayer(registry, { backfillBacklinkMigrations: false })))
+			}).pipe(Effect.provide(storeLayer(registry, { layout: "check" })))
 			const expected = Arr.map(oneByOne, (t) => view(t as unknown as Trip))
 			expect(Arr.map(first.result, (t) => view(t as unknown as Trip))).toEqual(expected)
 			expect(Arr.map(second.result, (t) => view(t as unknown as Trip))).toEqual(expected)
@@ -237,7 +237,7 @@ describePg("Postgres: addBacklink migrations", () => {
 				}).pipe(
 					Effect.provide(
 						storeLayer(registry, {
-							backfillBacklinkMigrations: false,
+							layout: "check",
 							...(capacity === undefined ? {} : { backlinkMigrationCacheCapacity: capacity }),
 						})
 					)

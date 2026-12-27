@@ -1,10 +1,11 @@
 /**
- * The Postgres store's structure as a deploy step: `readStoreSchema`
- * reads what a database holds, `applyStoreSchema` brings it to this build's
- * layout. They are the store's own migration (`Migrate.ts`), callable without
- * building a store, so a deploy tool (`@causalog/alchemy`'s
- * `Causalog.StoreSchema`) or a CLI owns the DDL and the services run with
- * `migrate: false` (DR-09: the function first, the resource a thin wrapper).
+ * The Postgres store's layout as a deploy step: `Postgres.layout` reads what a
+ * database holds, `Postgres.migrate` brings it to this build's layout. They are
+ * the store's own migration (`Migrate.ts`), callable without building a store,
+ * so a deploy tool (`@causalog/alchemy`'s `Causalog.StoreSchema`) or a CLI owns
+ * the DDL and the services check the layout (`layout: "check"`) or trust it
+ * (`Postgres.layerServerless`) (DR-09: the function first, the resource a thin
+ * wrapper).
  */
 import { PgClient } from "@effect/sql-pg"
 import { Effect, Option } from "effect"
@@ -12,33 +13,30 @@ import { readLayoutVersion } from "causalog/internal"
 import { StoreLayoutTooNew } from "causalog/store"
 import type * as SqlError from "effect/sql/SqlError"
 import { makeMigrations } from "./Migrate.js"
-import { POSTGRES_LAYOUT_VERSION, postgresStoreSchema, quoteIdentifier } from "./Schema.js"
+import { POSTGRES_LAYOUT_VERSION, describeLayout, quoteIdentifier } from "./Schema.js"
 import type { PostgresStoreOptions } from "./Options.js"
 
-/** The store options that decide its structure (the rest are runtime options). */
-export type PostgresStoreSchemaOptions = Pick<
-	PostgresStoreOptions,
-	"tableName" | "schema" | "payloadIndexes" | "trackPending"
->
+/** The store options that decide its layout (the rest are runtime options). */
+export type LayoutOptions = Pick<PostgresStoreOptions, "tableName" | "schema" | "payloadIndexes" | "syncQueue">
 
-/** What a database holds of a store, as `readStoreSchema` finds it. */
-export interface StoredStoreSchema {
+/** What a database holds of a store, as `Postgres.layout` finds it. */
+export interface StoredLayout {
 	readonly table: string
 	/** The recorded layout version; 0 when the store has no layout record (a fresh database). */
 	readonly layout: number
-	/** The DDL hash `applyStoreSchema` stamped last, if any (`postgresStoreSchema(options).ddlHash`). */
+	/** The DDL hash `Postgres.migrate` stamped last, if any (`Postgres.describe(options).ddlHash`). */
 	readonly ddlHash: string | undefined
 }
 
-/** What `applyStoreSchema` did. */
-export interface AppliedStoreSchema extends StoredStoreSchema {
+/** What `Postgres.migrate` did. */
+export interface Migrated extends StoredLayout {
 	/** The layout the store was at before: 0 for a fresh database. */
 	readonly from: number
 	/** The numbered steps this run applied, in order; empty when the layout was current. */
 	readonly applied: ReadonlyArray<{ readonly id: number; readonly name: string }>
 }
 
-/** The meta-table key `applyStoreSchema` stamps the DDL hash under. */
+/** The meta-table key `Postgres.migrate` stamps the DDL hash under. */
 const DDL_HASH_KEY = "store_ddl_hash"
 
 const metaTableOf = (table: string) => `${table}_schema_meta`
@@ -48,9 +46,9 @@ const metaTableOf = (table: string) => `${table}_schema_meta`
  * layout and the DDL hash last applied. Reads only; a database with no store
  * reads as layout 0.
  */
-export const readStoreSchema = (
-	options?: PostgresStoreSchemaOptions
-): Effect.Effect<StoredStoreSchema, SqlError.SqlError, PgClient.PgClient> =>
+export const readLayout = (
+	options?: LayoutOptions
+): Effect.Effect<StoredLayout, SqlError.SqlError, PgClient.PgClient> =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
 		const table = options?.tableName ?? "events"
@@ -69,20 +67,20 @@ export const readStoreSchema = (
 
 /**
  * Brings the database to this build's layout for the store with these
- * options, as an owner service's start does (`migrate: true`): the numbered
- * steps, the indexes, the side tables. Refuses a newer recorded layout
+ * options, as a layer that migrates does at its start: the numbered steps, the
+ * indexes, the side tables. Refuses a newer recorded layout
  * ({@link StoreLayoutTooNew}, naming both versions) before writing anything.
- * Then stamps `postgresStoreSchema(options).ddlHash`. Running it again
- * applies nothing.
+ * Then stamps `describeLayout(options).ddlHash`. Running it again applies
+ * nothing.
  */
-export const applyStoreSchema = (
-	options?: PostgresStoreSchemaOptions
-): Effect.Effect<AppliedStoreSchema, SqlError.SqlError | StoreLayoutTooNew, PgClient.PgClient> =>
+export const applyLayout = (
+	options?: LayoutOptions
+): Effect.Effect<Migrated, SqlError.SqlError | StoreLayoutTooNew, PgClient.PgClient> =>
 	Effect.gen(function* () {
 		const sql = yield* PgClient.PgClient
 		const table = options?.tableName ?? "events"
 		const schema = options?.schema ?? "public"
-		const before = yield* readStoreSchema(options)
+		const before = yield* readLayout(options)
 		if (before.layout > POSTGRES_LAYOUT_VERSION)
 			return yield* new StoreLayoutTooNew({ table, recorded: before.layout, known: POSTGRES_LAYOUT_VERSION })
 		const { migrateSchema, schemaMetaTable } = makeMigrations({
@@ -90,16 +88,16 @@ export const applyStoreSchema = (
 			table,
 			schemaLiteral: `'${schema.replaceAll("'", "''")}'`,
 			syncStatusTable: `${table}_sync_status`,
-			trackPending: options?.trackPending ?? false,
+			syncQueue: options?.syncQueue ?? false,
 			migrationsTable: `${table}_backlink_migrations`,
 			payloadIndexes: options?.payloadIndexes ?? [],
 		})
 		const run = yield* migrateSchema
-		const ddlHash = postgresStoreSchema(options).ddlHash
+		const ddlHash = describeLayout(options).ddlHash
 		yield* sql`
 			INSERT INTO ${sql(schemaMetaTable)} (key, value) VALUES (${DDL_HASH_KEY}, ${ddlHash})
 			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
 		`.withoutTransform
-		const after = yield* readStoreSchema(options)
+		const after = yield* readLayout(options)
 		return { ...after, from: before.layout, applied: run.applied }
 	}).pipe(Effect.withSpan("causalog.schema.apply"))

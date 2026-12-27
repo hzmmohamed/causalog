@@ -41,7 +41,7 @@ const isShipped = (path: string): boolean => {
 }
 
 describe("the store options in what ships (#504)", () => {
-	it.fails("#504: no shipped source, template, example or guide names the old store options or schema functions", () => {
+	it("#504: no shipped source, template, example or guide names the old store options or schema functions", () => {
 		for (const line of [
 			"Postgres.layer(registry, { tableName, trackPending: true })",
 			"Postgres.layer(registry, { migrate: false })",

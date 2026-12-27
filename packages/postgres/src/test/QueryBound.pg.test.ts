@@ -117,7 +117,7 @@ describePg("#202: the bound on SQL answers (Postgres)", () => {
 			Effect.gen(function* () {
 				const table = "events_query_bound"
 				const sql = yield* SqlClient.SqlClient
-				const store = yield* Layer.build(Postgres.layer(libraryRegistry, { tableName: table, migrate: true }))
+				const store = yield* Layer.build(Postgres.layer(libraryRegistry, { tableName: table }))
 				for (const bound of [3, 1]) {
 					yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
 					expectBounded(yield* atAndPastBound(bound).pipe(Effect.provide(store)), bound)
