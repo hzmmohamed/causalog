@@ -1,6 +1,7 @@
 import {
 	Array as Arr,
 	Context,
+	Data,
 	DateTime,
 	Duration,
 	Effect,
@@ -40,7 +41,7 @@ import type {
 	EventNotFound,
 	BacklinkTagInvalid,
 	CausalParentMissing,
-	OptimisticLockError,
+	ContextChanged,
 	ReadFailure,
 	StorageFailure,
 } from "./StoreErrors.js"
@@ -53,15 +54,17 @@ import type { Position } from "./Position.js"
  * for business or input reasons. These are returned as Either.Left in the
  * success channel so OTEL spans stay UNSET (not ERROR).
  *
- * - RequirementFailed: business rules rejected the command (every
- *   failed one, in declaration order)
- * - OptimisticLockError: concurrent modification, client should refresh and retry (HTTP 409)
+ * - a refusal, tagged by the name its requirement gave `refuse` (one of
+ *   `Errors`): the first failed requirement's, the others in its `others`
+ *   (HTTP 409)
+ * - AppendConflicted: the command's reads changed before its append on every
+ *   attempt its retries allow; run it again (HTTP 409, retryable)
  * - InputInvalid: an input that does not decode with the command's schema
  *   (HTTP 400), an `Id.existing` id that names no event of its tag among them
  */
-export type CommandDomainError =
-	| RequirementFailed
-	| OptimisticLockError
+export type CommandDomainError<Errors extends string = string> =
+	| Requirement.RefusalOf<Errors>
+	| AppendConflicted
 	| InputInvalid
 
 /**
@@ -104,33 +107,25 @@ export type CommandHandlerDefect =
 	| UndeclaredEventEmitted
 	| ActorBacklinkMismatched
 
-/** One failed requirement: which, the error it refused with, and why. */
-export const RequirementViolation = S.Struct({
-	requirementName: S.NonEmptyString,
-	errorTypeName: S.NonEmptyString,
-	message: S.String.pipe(S.optional),
-	/** The entity the rule ran into, when the rule names one. */
-	subjectId: S.String.pipe(S.optional),
-})
-export type RequirementViolation = S.Schema.Type<typeof RequirementViolation>
-
 /**
- * The command's requirements refused it. Every requirement is evaluated, so
- * `violations` holds each one that failed, in declaration order; the fields
- * beside it are the first's.
+ * A command's append found its reads changed (the store's `ContextChanged`)
+ * on every attempt its retries allow (`retryOnConflict`, plus the first):
+ * another append landed an event one of its pinned reads matches between its
+ * read and its append. Nothing was appended; running the command again can
+ * succeed. `command` names it, `attempts` is how many runs it made and
+ * `reads` the reads it had pinned (a requirement's query by its name, a
+ * `reads` key by its key). Its row:
+ * https://hzmmohamed.github.io/causalog/reference/errors#appendconflicted
  */
-export class RequirementFailed extends S.TaggedError<RequirementFailed>()(
-	"RequirementFailed",
-	{
-		requirementName: S.NonEmptyString,
-		errorTypeName: S.NonEmptyString,
-		message: S.String.pipe(S.optional),
-		/** The entity the rule ran into, when the rule names one. */
-		subjectId: S.String.pipe(S.optional),
-		/** Every failed requirement, in declaration order (at least one). */
-		violations: S.Array(RequirementViolation),
+export class AppendConflicted extends S.TaggedError<AppendConflicted>()("AppendConflicted", {
+	command: S.String,
+	attempts: S.Number,
+	reads: S.Array(S.String),
+}) {
+	override get message(): string {
+		return `${this.command}: what it read (${this.reads.join(", ") || "its reads"}) changed before its append, on ${this.attempts === 1 ? "its one attempt" : `each of its ${this.attempts} attempts`}; nothing was appended, run the command again`
 	}
-) {}
+}
 
 /**
  * A handler built a chain holding a tag its command does not declare in
@@ -201,11 +196,6 @@ export interface CommandSuccess<
 	readonly reply: Reply
 }
 
-export interface RequirementErrorInfo<ErrorTypeName extends string = string> {
-	readonly errorTypeName: ErrorTypeName
-	readonly defaultMessage: string
-}
-
 export interface CommandDefinition<
 	EReg extends SealedEventRegistry,
 	Input extends S.Top = S.Top,
@@ -222,8 +212,8 @@ export interface CommandDefinition<
 	readonly emits: ReadonlyArray<Emits>
 	/** The schema the command's `reply` declares, if any. */
 	readonly replySchema: S.Top | undefined
-	/** The errors the command's requirements refuse with (`ErrorsOf`), in declaration order. */
-	readonly requirementErrors: ReadonlyArray<RequirementErrorInfo<Errors>>
+	/** The refusals the command's requirements give (`ErrorsOf` names them), in declaration order. */
+	readonly requirementErrors: ReadonlyArray<Requirement.RefusalClass<Errors>>
 	/** The orchestrated execution logic.
 	 *
 	 * Returns Result.succeed(CommandSuccess) on success, Result.fail(CommandDomainError)
@@ -239,7 +229,7 @@ export interface CommandDefinition<
 	readonly execute: (
 		input: unknown
 	) => Effect.Effect<
-		Result.Result<CommandSuccess<EReg, Named, Reply>, CommandDomainError>,
+		Result.Result<CommandSuccess<EReg, Named, Reply>, CommandDomainError<Errors>>,
 		CommandInfrastructureError,
 		EventStore | R
 	>
@@ -250,7 +240,7 @@ export interface CommandDefinition<
 	 */
 	readonly plan: (
 		input: unknown
-	) => Effect.Effect<Result.Result<CommandPlan, CommandDomainError>, CommandInfrastructureError, EventStore | R>
+	) => Effect.Effect<Result.Result<CommandPlan, CommandDomainError<Errors>>, CommandInfrastructureError, EventStore | R>
 	/**
 	 * Appends exactly the events of `plan` (one `plan` answered for this
 	 * `input`), or nothing (DR-80). The run is `execute`'s up to its append,
@@ -271,7 +261,7 @@ export interface CommandDefinition<
 		plan: CommandPlan,
 		options?: RunPlanOptions
 	) => Effect.Effect<
-		Result.Result<CommandSuccess<EReg, Named, Reply>, CommandDomainError | PlanChanged>,
+		Result.Result<CommandSuccess<EReg, Named, Reply>, CommandDomainError<Errors> | PlanChanged>,
 		CommandInfrastructureError,
 		EventStore | R
 	>
@@ -365,9 +355,15 @@ export interface CommandLimits {
 }
 
 interface ExecutionSettings extends CommandLimits {
-	/** Re-runs of the whole pipeline on an `OptimisticLockError`. */
+	/** Re-runs of the whole pipeline on a `ContextChanged`. */
 	readonly retryOnConflict: number
 }
+
+/** A run's `ContextChanged`, with the reads it pinned by name: retried, then an `AppendConflicted`. */
+class ContextChangedIn extends Data.TaggedError("ContextChangedIn")<{
+	readonly changed: ContextChanged
+	readonly reads: ReadonlyArray<string>
+}> {}
 
 const positiveInteger = (command: string, option: string, value: number, min: number): number => {
 	if (!Number.isInteger(value) || value < min)
@@ -507,7 +503,7 @@ export interface CommandSpec<EReg extends SealedEventRegistry> {
 	readonly readAdvisory: Readonly<Record<string, AdvisoryRead>>
 	readonly handler: PipelineHandler<EReg>
 	readonly replySchema: S.Top | undefined
-	/** Re-runs of the whole pipeline on an `OptimisticLockError` (default 0). */
+	/** Re-runs of the whole pipeline on a `ContextChanged` (default 0). */
 	readonly retryOnConflict?: number
 	readonly limits?: CommandLimits
 }
@@ -552,15 +548,12 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 	const requirementConcurrency =
 		execution.requirementConcurrency ?? DEFAULT_REQUIREMENT_CONCURRENCY
 
-	// Erased here; the metadata's `errorTypeName`s are the literals
-	// `ErrorsOfRequires` reads (`Command.ts`).
+	// Erased here; the refusals' tags are the literals `ErrorsOfRequires`
+	// reads (`Command.ts`).
 	const requirementErrors = Object.values(requirements).flatMap(
-		(bound): ReadonlyArray<RequirementErrorInfo> => [
-			{
-				errorTypeName: bound.description.metadata.errorTypeName,
-				defaultMessage: bound.description.metadata.defaultMessage,
-			},
-			...(bound.description.metadata.alsoRefusesWith ?? []),
+		(bound): ReadonlyArray<Requirement.RefusalClass> => [
+			bound.description.metadata.otherwise,
+			...bound.description.metadata.or,
 		]
 	)
 
@@ -645,6 +638,13 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			// A command that pins nothing is checked against nothing: no
 			// `validatedAgainst`, and with no reads at all no capture (B4).
 			const pinsSomething = reads.some(({ advisory }) => advisory === undefined)
+			// The context is captured by position; a conflict names the reads
+			// it pinned as the command declares them: a requirement's query by
+			// its name, a `reads` key by its key.
+			const readName = (index: string): string => {
+				const read = reads[Number(index)]
+				return read === undefined ? index : read.slot.key
+			}
 
 			yield* Effect.annotateCurrentSpan({
 				"command.filter_count": reads.length,
@@ -717,47 +717,58 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 						checkedAnswers[index] = answer
 						if (outcome === true) {
 							yield* Effect.logTrace("Requirement validated", { requirement: key })
-							return Option.none<RequirementViolation>()
+							return Option.none<{
+								readonly refusal: Requirement.RefusalClass
+								readonly fields: Omit<Requirement.RefusalFields, "others">
+							}>()
 						}
 						yield* Effect.logTrace("Requirement validation failed", {
 							requirement: key,
 						})
 						const named = outcome === false ? undefined : outcome
-						// The refusal names one of the errors the requirement declares.
-						const refusal = yield* Option.match(Option.fromNullishOr(named?.errorTypeName), {
-							onNone: () => Effect.succeed(metadata),
-							onSome: (errorTypeName) =>
+						// The refusal is one the requirement declares: `otherwise`, or one of `or`.
+						const refusal = yield* Option.match(Option.fromNullishOr(named?.name), {
+							onNone: () => Effect.succeed(metadata.otherwise),
+							onSome: (refusalName) =>
 								Option.match(
-									Arr.findFirst(
-										[metadata, ...(metadata.alsoRefusesWith ?? [])],
-										(error) => error.errorTypeName === errorTypeName
-									),
+									Arr.findFirst([metadata.otherwise, ...metadata.or], (declared) => declared.tag === refusalName),
 									{
 										onNone: () =>
 											Effect.die(
 												new Error(
-													`Requirement "${key}" refused with ${errorTypeName}, which it does not declare.`
+													`Requirement "${key}" refused with ${refusalName}, which it does not declare (its otherwise or one of its or).`
 												)
 											),
 										onSome: Effect.succeed,
 									}
 								),
 						})
-						return Option.some<RequirementViolation>({
-							requirementName: key,
-							errorTypeName: refusal.errorTypeName,
-							message: named?.message ?? refusal.defaultMessage,
-							...(named?.subjectId === undefined ? {} : { subjectId: named.subjectId }),
+						return Option.some({
+							refusal,
+							fields: {
+								requirement: key,
+								message: named?.message ?? refusal.defaultMessage,
+								...(named?.subjectId === undefined ? {} : { subjectId: named.subjectId }),
+							},
 						})
 					}),
 				{ concurrency: requirementConcurrency }
 			).pipe(withoutActor)
 
-			const violations = Arr.getSomes(outcomes)
-			if (Arr.isReadonlyArrayNonEmpty(violations)) {
-				return yield* Effect.fail(
-					new RequirementFailed({ ...violations[0], violations })
-				)
+			// The first failed requirement's refusal, in declaration order, with the others beside it.
+			const [first, ...others] = Arr.getSomes(outcomes)
+			if (first !== undefined) {
+				const refused = new first.refusal({
+					...first.fields,
+					others: others.map(({ refusal, fields }) => ({ _tag: refusal.tag, ...fields })),
+				})
+				yield* Effect.annotateCurrentSpan({
+					"command.success": false,
+					"command.outcome": "requirement_failed",
+					"command.requirement_error": refused._tag,
+					"command.requirement_message": refused.message,
+				})
+				return Result.fail<Requirement.Refusal>(refused)
 			}
 
 			yield* Effect.annotateCurrentSpan({
@@ -893,12 +904,21 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			const appended = yield* mode._tag === "runPlan"
 				? append.pipe(
 						Effect.catchTags({
-							OptimisticLockError: () => Effect.fail(new PlanChanged({ command: name, reason: "moved" })),
+							ContextChanged: () => Effect.fail(new PlanChanged({ command: name, reason: "moved" })),
 							PositionFromAnotherInstance: () =>
 								Effect.fail(new PlanChanged({ command: name, reason: "moved" })),
 						})
 					)
-				: append
+				: append.pipe(
+						Effect.catchTag("ContextChanged", (changed) =>
+							Effect.fail(
+								new ContextChangedIn({
+									changed,
+									reads: Arr.dedupe(changed.reads.map(readName)),
+								})
+							)
+						)
+					)
 			const resolvedIds = appended.all
 
 			const durationMs = Duration.toMillis(DateTime.distance(startTime, yield* DateTime.now))
@@ -933,27 +953,20 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 						? self
 						: Effect.retry(self, {
 								times: execution.retryOnConflict,
-								while: (e) => Predicate.isTagged(e, "OptimisticLockError"),
+								while: (e) => Predicate.isTagged(e, "ContextChangedIn"),
 							}),
-				// 1. Domain errors → Either.left (span stays UNSET)
-				Effect.catchTag("RequirementFailed", (e) =>
-					Effect.gen(function* () {
-						yield* Effect.annotateCurrentSpan({
-							"command.success": false,
-							"command.outcome": "requirement_failed",
-							"command.requirement_error": e.errorTypeName,
-							"command.requirement_message": e.message ?? "",
-						})
-						return Result.fail(e as CommandDomainError)
-					})
-				),
-				Effect.catchTag("OptimisticLockError", (e) =>
+				// 1. Domain errors → Either.left (span stays UNSET); a refusal
+				// is already one.
+				Effect.catchTag("ContextChangedIn", (e) =>
 					Effect.gen(function* () {
 						yield* Effect.annotateCurrentSpan({
 							"command.success": false,
 							"command.outcome": "optimistic_lock",
+							"command.conflict_reads": e.reads.join(","),
 						})
-						return Result.fail(e as CommandDomainError)
+						return Result.fail(
+							new AppendConflicted({ command: name, attempts: execution.retryOnConflict + 1, reads: [...e.reads] })
+						)
 					})
 				),
 				Effect.catchTag("PlanChanged", (e) =>
@@ -963,7 +976,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 							"command.outcome": "plan_changed",
 							"command.plan_changed": e.reason,
 						})
-						return Result.fail(e as CommandDomainError | PlanChanged)
+						return Result.fail(e)
 					})
 				),
 				Effect.catchTag("InputInvalid", (e) =>
@@ -973,7 +986,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 							"command.outcome": "parse_error",
 							"command.parse_error": e.message,
 						})
-						return Result.fail(e as CommandDomainError)
+						return Result.fail(e)
 					})
 				),
 				// 2. Developer bugs → defects (span ERROR — correct, it's a bug)
@@ -1026,7 +1039,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			let seed: Uint8Array | undefined
 			return execute(payload, () => (seed ??= drawCommandSeed()), { _tag: "execute" }).pipe(
 				Effect.flatMap(
-					(result): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError>> =>
+					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError>> =>
 						Result.isFailure(result)
 							? Effect.succeed(Result.fail(result.failure as CommandDomainError))
 							: result.success._tag === "Appended"
@@ -1038,7 +1051,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 		plan: (payload: unknown) =>
 			planRun(payload, drawCommandSeed, { _tag: "plan" }).pipe(
 				Effect.flatMap(
-					(result): Effect.Effect<Result.Result<CommandPlan, CommandDomainError>> =>
+					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandPlan, CommandDomainError>> =>
 						Result.isFailure(result)
 							? Effect.succeed(Result.fail(result.failure as CommandDomainError))
 							: result.success._tag === "Planned"
@@ -1049,7 +1062,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 		runPlan: (payload: unknown, plan: CommandPlan, options?: RunPlanOptions) =>
 			runPlanRun(payload, drawCommandSeed, { _tag: "runPlan", plan, onAppend: options?.onAppend ?? Effect.void }).pipe(
 				Effect.flatMap(
-					(result): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError | PlanChanged>> =>
+					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError | PlanChanged>> =>
 						Result.isFailure(result)
 							? Effect.succeed(Result.fail(result.failure))
 							: result.success._tag === "Appended"

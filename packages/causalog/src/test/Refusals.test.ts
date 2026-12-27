@@ -63,7 +63,7 @@ const run = <A, E>(effect: Effect.Effect<A, E, EventStore | Actor.Identifier>) =
 	effect.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 
 describe("A command's refusals (#496)", () => {
-	it.effect.fails("#496: a refusal is an error tagged by the name given to refuse", () =>
+	it.effect("#496: a refusal is an error tagged by the name given to refuse", () =>
 		run(
 			Effect.gen(function* () {
 				const { book, member } = yield* seed
@@ -83,7 +83,6 @@ describe("A command's refusals (#496)", () => {
 				expect(yield* loans).toBe(before)
 
 				const again = Commands.run(LoanBook, { book, member })
-				// @ts-expect-error #496: not built yet
 				const recovered: Effect.Effect<unknown, unknown, Effect.Services<typeof again>> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
 				expect(yield* recovered).toBe("BookIsAvailable")
 
@@ -93,7 +92,7 @@ describe("A command's refusals (#496)", () => {
 		)
 	)
 
-	it.effect.fails("#496: two requirements that fail give the first's tag, the others beside it", () =>
+	it.effect("#496: two requirements that fail give the first's tag, the others beside it", () =>
 		run(
 			Effect.gen(function* () {
 				const { book, other, member } = yield* seed
@@ -120,22 +119,19 @@ describe("A command's refusals (#496)", () => {
 		)
 	)
 
-	it.effect.fails("#496: a requirement's functions take the answer, then the parameters", () =>
+	it.effect("#496: a requirement's functions take the answer, then the parameters", () =>
 		run(
 			Effect.gen(function* () {
 				const { book, member } = yield* seed
 				yield* Commands.run(LoanBook, { book, member })
 
 				// `detail` answers a message built from the answer (the open loans) and the parameters (the book).
-				// @ts-expect-error #496: not built yet
 				const Explained = Requirements.make("Explained", { over: OpenLoans, holds: (open, params) => open.length === 0 && params.book !== undefined, detail: (open, params) => `${open.length} open loan(s) of ${params.book}`, otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."), or: [refuse("BookReserved", "This book is reserved.")] })
 				// `detail` answers a Refused naming one of `or`'s refusals.
-				// @ts-expect-error #496: not built yet
 				const Reserved = Requirements.make("Reserved", { over: OpenLoans, holds: (open) => open.length === 0, detail: () => new Requirement.Refused({ name: "BookReserved" }), otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."), or: [refuse("BookReserved", "This book is reserved.")] })
 
 				// `make`'s options (its `condition` parameter) name no `fails` and no `alsoRefusesWith`: `detail` and `or` replace them.
 				type OldOptions = Extract<keyof Parameters<typeof Requirements.make>[1], "fails" | "alsoRefusesWith">
-				// @ts-expect-error #496: not built yet
 				const noOldOptions: [OldOptions] extends [never] ? true : false = true
 				expect(noOldOptions).toBe(true)
 

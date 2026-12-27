@@ -5,7 +5,7 @@ import * as Arr from "effect/Array"
 import { lacksMigratedKey, planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
 import { describeSqlError } from "./SqlErrors.js"
-import { OptimisticLockError, type StorageFailure } from "causalog"
+import type { StorageFailure } from "causalog"
 import type { EventIdBrand } from "causalog"
 import { sequencePosition, type AppendResult, type SealedEventRegistry } from "causalog/store"
 import type { SequenceNumber } from "causalog/store/authoring"
@@ -109,7 +109,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 							at: options.validatedAgainst.at,
 						})
 						yield* checkConflicts(options.validatedAgainst, ids, lockedFirst).pipe(
-							Effect.catchTag("OptimisticLockError", (error) =>
+							Effect.catchTag("ContextChanged", (error) =>
 								Metric.update(appendConflictsTotal, 1).pipe(
 									Effect.andThen(
 										Effect.annotateCurrentSpan({
@@ -338,7 +338,7 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 			Effect.tapError((e) =>
 				Effect.all([
 					// A conflict is an expected outcome, already logged as a warning above.
-					e._tag === "OptimisticLockError"
+					e._tag === "ContextChanged"
 						? Effect.logDebug("Append refused: optimistic lock conflict", {
 								errorType: e._tag,
 							})

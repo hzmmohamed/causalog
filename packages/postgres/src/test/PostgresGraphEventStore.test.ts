@@ -330,7 +330,7 @@ describePg("PostgresGraphEventStore concurrency", () => {
 				})
 				const failures = results.filter(Result.isFailure)
 				expect(failures).toHaveLength(1)
-				expect(failures[0]?.failure._tag).toBe("OptimisticLockError")
+				expect(failures[0]?.failure._tag).toBe("ContextChanged")
 			})
 		)
 	)
@@ -926,7 +926,7 @@ describePg("Postgres smaller defects (T08)", () => {
 				const conflict = yield* Effect.flip(appendPost("second")).pipe(
 					Effect.provide(Logger.layer([capturing]))
 				)
-				expect(conflict._tag).toBe("OptimisticLockError")
+				expect(conflict._tag).toBe("ContextChanged")
 				expect(errors).toEqual([])
 			}).pipe(Effect.scoped)
 		)
@@ -1143,10 +1143,10 @@ describePg("#241: a context read through the traces-to-any leaf on Postgres", ()
 				// A case under one of the ids read conflicts: under either of them.
 				const underB = yield* appendAfter([depotA, depotB], depotB)
 				expect(Exit.isFailure(underB)).toBe(true)
-				expect(JSON.stringify(underB)).toContain("OptimisticLockError")
+				expect(JSON.stringify(underB)).toContain("ContextChanged")
 				const underA = yield* appendAfter([depotA, depotB], depotA)
 				expect(Exit.isFailure(underA)).toBe(true)
-				expect(JSON.stringify(underA)).toContain("OptimisticLockError")
+				expect(JSON.stringify(underA)).toContain("ContextChanged")
 				// A case under another id does not.
 				expect(Exit.isSuccess(yield* appendAfter([depotA, depotB], depotC))).toBe(true)
 				// One key per id: read under depotA only, a case under depotB does not conflict.

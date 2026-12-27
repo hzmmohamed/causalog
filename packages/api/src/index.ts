@@ -16,7 +16,6 @@ export * as Ai from "./Ai.js"
 export * as Api from "./Api.js"
 export * as Http from "./Http.js"
 export {
-	ConflictRetryExhausted,
 	httpStatusOf,
 	type CommandFailure,
 	type CommandResult,

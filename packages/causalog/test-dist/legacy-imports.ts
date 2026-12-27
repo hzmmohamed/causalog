@@ -12,7 +12,7 @@
  * gone from every entry: `Registry.define` is the only way to write a registry (DR-65). The `./store/authoring`
  * entry holds what only a store or sync author calls (ST-5, #435); `causalog/store` no longer exports it.
  */
-import { Actor, Deployment, OptimisticLockError, Registry } from "causalog"
+import { Actor, AppendConflicted, Deployment, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { hashDdl } from "causalog/internal"
 import { DraftEventChain, ErrorCatalogue, Footprint, QueryRegistry, describeQuery } from "causalog/store"
@@ -22,7 +22,7 @@ import { AliasTable, hashEvent, readerOf, withAncestors } from "causalog/store/a
 import type { AncestorNode, EncodedEventNode } from "causalog/store/authoring"
 import type { HandshakeRequest } from "causalog/sync-ports"
 
-export const resolved = [Registry.fingerprint, OptimisticLockError, Memory.layer, hashDdl, DraftEventChain.create]
+export const resolved = [Registry.fingerprint, AppendConflicted, Memory.layer, hashDdl, DraftEventChain.create]
 
 // The store author's kit (ST-5, #435).
 export const authoring = [AliasTable, hashEvent, readerOf, withAncestors]

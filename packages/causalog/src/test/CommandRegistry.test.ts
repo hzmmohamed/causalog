@@ -151,8 +151,7 @@ describe("A requirement of another registry (R04)", () => {
 				const refused = yield* scan.execute({ deviceIssue, at: "door" })
 				if (Result.isSuccess(refused)) return expect.fail("scan accepted after the return")
 				expect(refused.failure).toMatchObject({
-					_tag: "RequirementFailed",
-					errorTypeName: "DeviceReturned",
+					_tag: "DeviceReturned",
 				})
 			})
 		)

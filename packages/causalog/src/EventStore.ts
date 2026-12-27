@@ -17,7 +17,7 @@ import type {
 	StoreError,
 	BacklinkTagInvalid,
 	CausalParentMissing,
-	OptimisticLockError,
+	ContextChanged,
 	ReadFailure,
 	StorageFailure,
 } from "./StoreErrors.js"
@@ -250,7 +250,7 @@ export interface AppendOptions<Reg extends SealedEventRegistry = SealedEventRegi
 
 /** What `append` can fail with. */
 export type AppendError =
-	| OptimisticLockError
+	| ContextChanged
 	| PositionFromAnotherInstance
 	| StoreError
 	| ChainResolutionFailure
@@ -288,7 +288,7 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 	 *
 	 * Ids are content addresses ({@link AppendResult}): an event the store
 	 * already holds is skipped, not written again. With `validatedAgainst`,
-	 * fails {@link OptimisticLockError} when an event a pinned filter of
+	 * fails {@link ContextChanged} when an event a pinned filter of
 	 * that context matches was stored after the context's position, and
 	 * {@link PositionFromAnotherInstance} when another store instance
 	 * captured the context. Every backlink names a stored event or an

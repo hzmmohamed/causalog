@@ -28,8 +28,9 @@
  * - `GET /openapi.json`: the document (`openApi`).
  *
  * A failure answers with the error catalogue's status (DR-10) and the
- * error as tagged JSON (`{ "_tag": "RequirementFailed", ... }`): a refusal
- * 409, an input or body that does not decode `InputInvalid` 400, a query
+ * error as tagged JSON (`{ "_tag": "BookOnLoan", ... }`): a refusal, tagged by
+ * the name its requirement gave `refuse`, 409 (as `AppendConflicted`, a
+ * conflict that outlived the command's retries), an input or body that does not decode `InputInvalid` 400, a query
  * refused beyond its bound `QueryBoundExceeded` 422, a storage failure 503.
  * A defect answers 500 with no detail; its cause is logged on the server. An
  * `Api` made with `debug: true` answers it 500 with its text instead
@@ -53,6 +54,7 @@ import { Effect, Layer, Schema as S, SchemaAST, Stream } from "effect"
 import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
+	AppendConflicted,
 	AuthenticationUnavailable,
 	ChainRefUnresolved,
 	DraftPayloadInvalid,
@@ -60,17 +62,16 @@ import {
 	StorageUnreachable,
 	StorageBusy,
 	QueryBoundExceeded,
-	RequirementFailed,
 	Unauthenticated,
 } from "causalog"
 import { PayloadNotCanonical, PositionAhead, PositionFromAnotherInstance } from "causalog/store"
 
 import {
 	commandSuccess,
-	ConflictRetryExhausted,
 	httpStatusOf,
 	queryDescription,
 	querySuccess,
+	refusalsOf,
 	watchName,
 } from "./Rpc.js"
 
@@ -101,10 +102,10 @@ export const queriesGroup = "queries" as const
 const withCatalogueStatus = <Schema extends S.Top>(tag: string, schema: Schema) =>
 	schema.pipe(HttpApiSchema.status(httpStatusOf({ _tag: tag })))
 
+/** Every command's failures besides its refusals. */
 const commandErrors = [
-	withCatalogueStatus("RequirementFailed", RequirementFailed),
 	withCatalogueStatus("InputInvalid", InputInvalid),
-	withCatalogueStatus("ConflictRetryExhausted", ConflictRetryExhausted),
+	withCatalogueStatus("AppendConflicted", AppendConflicted),
 	withCatalogueStatus("DraftPayloadInvalid", DraftPayloadInvalid),
 	withCatalogueStatus("ChainRefUnresolved", ChainRefUnresolved),
 	withCatalogueStatus("PayloadNotCanonical", PayloadNotCanonical),
@@ -165,7 +166,11 @@ const commandEndpoint = (definition: AnyCommandDefinition): HttpApiEndpoint.Top 
 		HttpApiEndpoint.post(definition.name, `/commands/${definition.name}`, {
 			payload: definition.inputSchema as S.Top as S.Codec<unknown>,
 			success: commandSuccess(definition),
-			error: commandErrors,
+			// Its refusals first, each with the refusals' status (`CommandRefused`).
+			error: [
+				...refusalsOf(definition).map((refusal) => withCatalogueStatus("CommandRefused", refusal)),
+				...commandErrors,
+			] as never,
 		}) as unknown as HttpApiEndpoint.Top,
 		SchemaAST.resolveDescription(definition.inputSchema.ast)
 	)

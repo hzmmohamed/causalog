@@ -71,8 +71,8 @@ describe("Command.make(name, { … }) (AE05)", () => {
 		expect(LoanBook.metadata.offline).toBe(false)
 		expect(LoanBook.emits).toEqual(["BookLoaned"])
 		expect(SchemaAST.resolveDescription(LoanBook.inputSchema.ast)).toBe("Loans a book to a member; refused if it is on loan.")
-		expect(LoanBook.requirementErrors).toEqual([
-			{ errorTypeName: "BookOnLoan", defaultMessage: "The book is on loan." },
+		expect(LoanBook.requirementErrors.map((refusal) => [refusal.tag, refusal.defaultMessage])).toEqual([
+			["BookOnLoan", "The book is on loan."],
 		])
 	})
 
@@ -83,9 +83,8 @@ describe("Command.make(name, { … }) (AE05)", () => {
 			expect(first._tag).toBe("Success")
 			const second = yield* LoanBook.execute({ book, member: mary })
 			expect(second._tag === "Failure" ? second.failure : undefined).toMatchObject({
-				_tag: "RequirementFailed",
-				requirementName: "NotOnLoan",
-				errorTypeName: "BookOnLoan",
+				_tag: "BookOnLoan",
+				requirement: "NotOnLoan",
 			})
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
@@ -116,7 +115,7 @@ describe("Command.make(name, { … }) (AE05)", () => {
 					chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
 			})
 			// The stand-in input is not `true`: the list read at definition is NotOnLoan's.
-			expect(Branching.requirementErrors.map((error) => error.errorTypeName)).toEqual(["BookOnLoan"])
+			expect(Branching.requirementErrors.map((refusal) => refusal.tag)).toEqual(["BookOnLoan"])
 			const same = yield* Branching.execute({ book, member: mary, strict: false })
 			expect(same._tag).toBe("Success")
 			const other = yield* Effect.exit(Branching.execute({ book, member: mary, strict: true }))
@@ -277,7 +276,7 @@ describe("handle(input, chain, { answers }) (AE12)", () => {
 			})
 			expect((yield* Loaned.execute({ book, member: mary }))._tag).toBe("Success")
 			const again = yield* Loaned.execute({ book, member: mary })
-			expect(again._tag === "Failure" ? again.failure._tag : again._tag).toBe("RequirementFailed")
+			expect(again._tag === "Failure" ? again.failure._tag : again._tag).toBe("BookOnLoan")
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

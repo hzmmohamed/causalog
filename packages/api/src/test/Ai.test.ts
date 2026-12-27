@@ -109,11 +109,11 @@ const expected = (joinedAs: string) => ({
 	loaned: { isError: false, all: 1, ids: ["loan"] },
 	refused: {
 		isError: true,
-		info: { kind: "failure", tag: "RequirementFailed" },
+		info: { kind: "failure", tag: "BookAlreadyLoaned" },
 		json: expect.objectContaining({
-			_tag: "RequirementFailed",
-			errorTypeName: "BookAlreadyLoaned",
-			violations: [expect.objectContaining({ requirementName: "Book on the shelf", errorTypeName: "BookAlreadyLoaned" })],
+			_tag: "BookAlreadyLoaned",
+			requirement: "Book on the shelf",
+			others: [],
 		}),
 	},
 	malformed: { isError: true, info: { kind: "invalidInput" } },
@@ -305,7 +305,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				const second = (yield* client.callTool({ name: "LoanBook", arguments: ids })).structuredContent as Proposed
 				yield* Ai.confirm(LibraryApi, first.proposal.id)
 				const refused = yield* Effect.flip(Ai.confirm(LibraryApi, second.proposal.id))
-				expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
+				expect(refused).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
 				expect(yield* Effect.flip(Ai.confirm(LibraryApi, second.proposal.id))).toMatchObject({
 					_tag: "ProposalNotFound",
 				})
@@ -451,7 +451,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				yield* Ai.confirm(LibraryApi, proposal.id)
 				const refused = yield* client.callTool({ name: "LoanBook", arguments: ids })
 				expect(refused.isError).toBe(true)
-				expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "RequirementFailed" })
+				expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "BookAlreadyLoaned" })
 			})
 		)
 	)
@@ -507,8 +507,8 @@ describe("Ai: catalogue mode", () => {
 
 			const refused = yield* run("LoanBook", ids)
 			expect(refused.isError).toBe(true)
-			expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "RequirementFailed" })
-			expect(jsonOf(refused)).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
+			expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "BookAlreadyLoaned" })
+			expect(jsonOf(refused)).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
 
 			// An input the command's schema refuses.
 			const malformed = yield* run("LoanBook", { book: 42, member: ids.member })
@@ -535,8 +535,8 @@ describe("Ai: catalogue mode", () => {
 			const { proposal } = (yield* run("LoanBook", ids)).structuredContent as Proposed
 			yield* Ai.confirm(LibraryApi, proposal.id)
 			const refused = yield* run("LoanBook", ids)
-			expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "RequirementFailed" })
-			expect(jsonOf(refused)).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
+			expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "BookAlreadyLoaned" })
+			expect(jsonOf(refused)).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
 		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
 	)
 

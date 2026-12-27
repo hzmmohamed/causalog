@@ -7,9 +7,11 @@
  *
  * `run` succeeds with what the command appended ({@link CommandSuccess}: `ids`
  * by name, `all` in chain order, `appended` what this call stored, the
- * `position` and the `reply`) and fails with its refusal
- * (`RequirementFailed`, `OptimisticLockError`, `InputInvalid` for an input
- * that does not decode) or an infrastructure error, all typed. Each takes the
+ * `position` and the `reply`) and fails with its refusal, tagged by the name
+ * its requirement gave `refuse` (so `Effect.catchTag("BookOnLoan", …)`
+ * catches it), `AppendConflicted` when its reads changed before its append
+ * on every attempt, `InputInvalid` for an input that does not decode, or an
+ * infrastructure error, all typed. Each takes the
  * command's decoded input (its ids typed by their tags, as a result's `ids`
  * hold them) and still checks it when it runs: the input is encoded with the
  * command's schema and decoded again, so a cast id that names no event of its
@@ -74,6 +76,12 @@ export type SuccessOf<D> =
 		? CommandSuccess<Reg, Named, Reply>
 		: never
 
+/** The names the command `D`'s requirements refuse it with (its refusals' tags). */
+export type RefusalsOf<D> = D extends CommandDefinition<any, any, any, any, any, any, any, infer Errors> ? Errors : never
+
+/** How running the command `D` fails short of its infrastructure: its refusals, `AppendConflicted`, `InputInvalid`. */
+export type FailureOf<D> = CommandDomainError<RefusalsOf<D>>
+
 /** The services the command `D`'s `handle` reads, which the caller provides besides the store. */
 export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infer R, any, any, any> ? R : never
 
@@ -88,11 +96,13 @@ export const run = <D extends AnyCommandDefinition>(
 	input: Schema.Schema.Type<D["inputSchema"]>
 ): Effect.Effect<
 	SuccessOf<D>,
-	CommandDomainError | CommandInfrastructureError,
+	FailureOf<D> | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
 	Effect.flatMap(Effect.flatMap(encodeInput(command, input), command.execute), (result) =>
-		Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
+		Result.isSuccess(result)
+			? Effect.succeed(result.success as SuccessOf<D>)
+			: Effect.fail(result.failure as FailureOf<D>)
 	)
 
 /**
@@ -107,11 +117,11 @@ export const plan = <D extends AnyCommandDefinition>(
 	input: Schema.Schema.Type<D["inputSchema"]>
 ): Effect.Effect<
 	Plan,
-	CommandDomainError | CommandInfrastructureError,
+	FailureOf<D> | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
 	Effect.flatMap(Effect.flatMap(encodeInput(command, input), command.plan), (result) =>
-		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure)
+		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure as FailureOf<D>)
 	)
 
 /**
@@ -129,11 +139,13 @@ export const runPlan = <D extends AnyCommandDefinition>(
 	options?: PlanRunOptions
 ): Effect.Effect<
 	SuccessOf<D>,
-	CommandDomainError | PlanChanged | CommandInfrastructureError,
+	FailureOf<D> | PlanChanged | CommandInfrastructureError,
 	EventStore | Actor.Identifier | ServicesOf<D>
 > =>
 	Effect.flatMap(
 		Effect.flatMap(encodeInput(command, input), (encoded) => command.runPlan(encoded, plan, options)),
 		(result) =>
-			Result.isSuccess(result) ? Effect.succeed(result.success as SuccessOf<D>) : Effect.fail(result.failure)
+			Result.isSuccess(result)
+				? Effect.succeed(result.success as SuccessOf<D>)
+				: Effect.fail(result.failure as FailureOf<D> | PlanChanged)
 	)

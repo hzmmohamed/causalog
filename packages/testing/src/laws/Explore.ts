@@ -42,13 +42,12 @@
  *
  * @module
  */
-import { EventStore } from "causalog"
+import { EventStore, Requirement } from "causalog"
 import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
 import { filterMatcher } from "causalog/store/authoring"
 import { ownPositions, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
-import type { RequirementViolation } from "causalog"
 import type { FilterExpr, SealedEventRegistry } from "causalog/store"
 import type { CaptureOptions, MatchableEvent, ReadContext } from "causalog/store/authoring"
 import type { AnyCommandDefinition } from "causalog"
@@ -70,6 +69,16 @@ export interface CommandPlan {
 	readonly picks: Readonly<Record<string, number>>
 	/** How many commands back the snapshot is: 0 decides against the current store. */
 	readonly lag: number
+}
+
+/** One requirement that refused a command: which, the name it refused with, and why. */
+export interface RequirementViolation {
+	readonly requirementName: string
+	/** The refusal's tag: the name its requirement gave `refuse`. */
+	readonly errorTypeName: string
+	readonly message?: string | undefined
+	/** The entity the rule ran into, when the rule names one. */
+	readonly subjectId?: string | undefined
 }
 
 /** What one command did. */
@@ -122,7 +131,7 @@ export interface Exploration {
 
 /** One row of the outcomes table: an event or a refusal, and the shortest sequence reaching it. */
 export interface Reached {
-	/** The event tag or the refusal's `errorTypeName`. */
+	/** The event tag or the refusal's tag. */
 	readonly name: string
 	/** The fewest commands ending in it (the first found among equals); `undefined` when none did. */
 	readonly shortest: ReadonlyArray<Step> | undefined
@@ -133,7 +142,7 @@ export interface CommandOutcomes {
 	readonly command: string
 	/** Each tag the command declares in `emits`. */
 	readonly events: ReadonlyArray<Reached>
-	/** Each refusal its requirements declare (`errorTypeName`), in declaration order. */
+	/** Each refusal its requirements declare (by its tag), in declaration order. */
 	readonly refusals: ReadonlyArray<Reached>
 	/** The shortest sequence ending in this command's `Conflict`, if any. */
 	readonly conflict: ReadonlyArray<Step> | undefined
@@ -208,11 +217,24 @@ type AnyFilters = Readonly<Record<string, FilterExpr<SealedEventRegistry>>>
  * The store, with every `captureContext` taken at `sequence` (as the store
  * would have captured it then) and its filters passed to `onCapture`.
  */
-const snapshotStore = (sequence: number, onCapture: (filters: AnyFilters) => void) =>
+const snapshotStore = (
+	sequence: number,
+	onCapture: (filters: AnyFilters) => void,
+	onConflict: (conflict: { readonly expectedSequence: number; readonly actualSequence: number }) => void
+) =>
 	Layer.effect(
 		EventStore,
 		Effect.map(Effect.service(EventStore), (store) => ({
 			...store,
+			// The store's own conflict carries the sequences the command's `AppendConflicted` leaves out.
+			append: ((chain: never, options?: never) =>
+				store.append(chain, options).pipe(
+					Effect.tapError((error) =>
+						Effect.sync(() => {
+							if (error._tag === "ContextChanged") onConflict(error)
+						})
+					)
+				)) as typeof store.append,
 			captureContext: ((filters: AnyFilters, options?: CaptureOptions<AnyFilters>) => {
 				onCapture(filters)
 				return Effect.map(
@@ -380,6 +402,7 @@ export const runDecision = (
 ) =>
 	Effect.gen(function* () {
 		const filters: Array<FilterExpr<SealedEventRegistry>> = []
+		let conflict = { expectedSequence: 0, actualSequence: 0 }
 		const result = yield* (
 			decision.model.command.execute(decision.input) as Effect.Effect<
 				Result.Result<{ readonly appended: ReadonlyArray<string> }, { readonly _tag: string }>,
@@ -387,7 +410,13 @@ export const runDecision = (
 				EventStore
 			>
 		).pipe(
-			Effect.provide(snapshotStore(decision.snapshot, (captured) => filters.push(...Object.values(captured)))),
+			Effect.provide(
+				snapshotStore(
+					decision.snapshot,
+					(captured) => filters.push(...Object.values(captured)),
+					({ expectedSequence, actualSequence }) => (conflict = { expectedSequence, actualSequence })
+				)
+			),
 			// The clock the store stamps `occurredAt` from.
 			Effect.provideService(Clock.Clock, fixedClock(time)),
 			Effect.orDie
@@ -399,20 +428,22 @@ export const runDecision = (
 			)
 			return { outcome: { _tag: "Accepted", events } as Outcome, filters }
 		}
-		const failure = result.failure as
-			| { readonly _tag: "RequirementFailed"; readonly violations: ReadonlyArray<RequirementViolation> }
-			| { readonly _tag: "OptimisticLockError"; readonly expectedSequence: number; readonly actualSequence: number }
-			| { readonly _tag: string }
-		switch (failure._tag) {
-			case "RequirementFailed":
-				return {
-					outcome: { _tag: "Refused", violations: (failure as { violations: ReadonlyArray<RequirementViolation> }).violations } as Outcome,
-					filters,
-				}
-			case "OptimisticLockError": {
-				const { expectedSequence, actualSequence } = failure as { expectedSequence: number; actualSequence: number }
-				return { outcome: { _tag: "Conflict", expectedSequence, actualSequence } as Outcome, filters }
+		const failure = result.failure
+		if (Requirement.isRefusal(failure)) {
+			const violation = (refusal: Requirement.OtherRefusal): RequirementViolation => ({
+				requirementName: refusal.requirement,
+				errorTypeName: refusal._tag,
+				message: refusal.message,
+				...(refusal.subjectId === undefined ? {} : { subjectId: refusal.subjectId }),
+			})
+			return {
+				outcome: { _tag: "Refused", violations: [failure, ...failure.others].map(violation) } as Outcome,
+				filters,
 			}
+		}
+		switch (failure._tag) {
+			case "AppendConflicted":
+				return { outcome: { _tag: "Conflict", ...conflict } as Outcome, filters }
 			default:
 				return yield* Effect.die(
 					new Error(`Command "${decision.model.command.name}" did not decide on input ${JSON.stringify(decision.input)}: ${String(failure)}`)
@@ -777,7 +808,7 @@ const outcomesOf = (
 				(outcome) => outcome._tag === "Accepted" && outcome.events.some((event) => event.tag === tag)
 			),
 		})),
-		refusals: [...new Set(command.requirementErrors.map((error: { errorTypeName: string }) => error.errorTypeName))].map(
+		refusals: [...new Set(command.requirementErrors.map((refusal: { readonly tag: string }) => refusal.tag))].map(
 			(name) => ({
 				name,
 				shortest: shortest(

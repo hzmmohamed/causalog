@@ -57,7 +57,8 @@ import type {
 	StoreInstance,
 } from "causalog/internal"
 import type { AuthoredSyncState, EventChain, HubWatermark, LocalTagStats, PersistedEvent } from "causalog/sync-ports"
-import { EventNotFound, OptimisticLockError, StoredRowUndecodable, type ReadFailure, type StorageFailure } from "causalog"
+import { EventNotFound, StoredRowUndecodable, type ReadFailure, type StorageFailure } from "causalog"
+import { ContextChanged } from "causalog/store"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import type { EventStore, StoredEvent } from "causalog"
 import { backingFailureOf, filterMatcher, resolveLocalOnlyTags } from "causalog/store/authoring"
@@ -588,7 +589,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const checkConflicts = <F extends Record<string, FilterExpr<Reg>>>(
 			context: ReadContext<Reg, F>,
 			chainIds: ReadonlySet<string>
-		): Effect.Effect<void, OptimisticLockError | PositionFromAnotherInstance> => {
+		): Effect.Effect<void, ContextChanged | PositionFromAnotherInstance> => {
 			const at = positionSequence(context.at, instanceId)
 			if (at._tag === "Failure") return Effect.fail(at.failure)
 			const atSequence = at.success
@@ -601,7 +602,11 @@ export const make = <Reg extends SealedEventRegistry>(
 				})
 				.reduce((max, node) => Math.max(max, node.sequenceNumber), 0)
 			return latest > 0
-				? Effect.fail(new OptimisticLockError({ expectedSequence: atSequence, actualSequence: latest }))
+				? Effect.fail(new ContextChanged({
+						reads: Object.keys(context.filters).filter((key) => context.advisory?.[key] === undefined),
+						expectedSequence: atSequence,
+						actualSequence: latest,
+					}))
 				: Effect.void
 		}
 

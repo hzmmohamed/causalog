@@ -98,7 +98,7 @@ const program = Effect.gen(function* () {
 	// Tom tries to borrow the same (still out) book — a genuinely different
 	// fact (a different member), so it is not deduplicated by content address;
 	// the "Book is available" requirement refuses it: `run` fails with the
-	// refusal (`RequirementFailed`), typed.
+	// refusal, tagged by the name given to `refuse`, typed.
 	const secondAttempt = yield* Effect.flip(Commands.run(LoanBook, { book: ids.book, member: ids.tom }))
 
 	console.log("Mary's loan:", `succeeded, loan ${marysLoan.ids.loan}`)

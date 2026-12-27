@@ -164,7 +164,7 @@ its id is the hash of its tag, payload, time and its parents' ids ([event ids](/
   to directly or indirectly. "The assignments of package 41" is the set of `PackageAssigned` events whose
   `package` backlink reaches package 41's creation event.
 - **Consistency is decided per command, at append.** A command's requirements read queries. The store captures
-  them at a position, the requirements decide, and the append fails with `OptimisticLockError` if an event any of
+  them at a position, the requirements decide, and the append fails with `ContextChanged` if an event any of
   those queries would select was stored after that position. Nothing about the boundary is stored or declared on
   the events; it is the queries the command happened to read this time.
 
@@ -272,11 +272,12 @@ What runs when `AssignPackage` is called, in order:
 1. The input decodes; each id must name a stored event of its tag.
 2. The store captures a context: its current position and the events `CurrentAssignment`'s sources select.
 3. The requirement folds them and checks `assignments.length === 0`; if not, the command returns
-   `RequirementFailed` (`PackageAlreadyAssigned`) and nothing is written.
+   the refusal its requirement names, `PackageAlreadyAssigned`, and nothing is written.
 4. The handler builds the chain, and the store appends it with the context. The append fails with
-   `OptimisticLockError` if a `PackageAssigned` that traces to this package was stored after the captured
-   position. A command defined with `retryOnConflict: n` re-runs from step 1 instead; the generated API reports a
-   conflict that outlived the retries as `ConflictRetryExhausted`, HTTP 409 ([error catalogue](/reference/errors)).
+   `ContextChanged` if a `PackageAssigned` that traces to this package was stored after the captured
+   position. A command defined with `retryOnConflict: n` re-runs from step 1 instead; a conflict that outlived the
+   retries fails the command with `AppendConflicted`, in process and over the generated API alike, HTTP 409
+   ([error catalogue](/reference/errors)).
 5. The append also refuses a backlink to an event the store does not hold (`CausalParentMissing`, contract rule 1).
 
 At the store, step 4 is the same mechanism as DCB's append condition, and Westphal's "ensure context stability":

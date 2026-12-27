@@ -144,16 +144,15 @@ describe("Command.record(tag, { offline }) (AE06)", () => {
 				offline: false,
 				requires: (input) => [RoomForACourier.for({ depot: input.depot })],
 			})
-			expect(OneCourier.requirementErrors).toEqual([
-				{ errorTypeName: "DepotFull", defaultMessage: "The depot has its courier." },
+			expect(OneCourier.requirementErrors.map((refusal) => [refusal.tag, refusal.defaultMessage])).toEqual([
+				["DepotFull", "The depot has its courier."],
 			])
 			const first = yield* OneCourier.execute({ name: "Ada", depot, base: hub })
 			expect(first._tag).toBe("Success")
 			const second = yield* OneCourier.execute({ name: "Bo", depot, base: hub })
 			expect(second._tag === "Failure" ? second.failure : undefined).toMatchObject({
-				_tag: "RequirementFailed",
-				requirementName: "RoomForACourier",
-				errorTypeName: "DepotFull",
+				_tag: "DepotFull",
+				requirement: "RoomForACourier",
 			})
 		}).pipe(Effect.provide(Memory.layer(depots)))
 	)

@@ -9,7 +9,7 @@ import { TestClock } from "effect/testing"
 
 import * as Actor from "../Actor.js"
 import * as Commands from "../Commands.js"
-import type { CommandDomainError, CommandInfrastructureError, RequirementFailed } from "../CommandBuilder.js"
+import type { CommandDomainError, CommandInfrastructureError } from "../CommandBuilder.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
 import type { EventIdBrand } from "../GraphNode.js"
@@ -92,9 +92,12 @@ describe("Commands.run (AE08)", () => {
 
 			const refused = yield* Effect.flip(Commands.run(LoanBook, { book, member: mary }))
 			const typed: CommandDomainError | CommandInfrastructureError = refused
-			expect(typed).toMatchObject({ _tag: "RequirementFailed", requirementName: "NotOnLoan", errorTypeName: "BookOnLoan" })
-			const failed = refused as RequirementFailed
-			expect(failed.violations.map((violation) => violation.errorTypeName)).toEqual(["BookOnLoan"])
+			expect(typed).toMatchObject({ _tag: "BookOnLoan", requirement: "NotOnLoan", others: [] })
+			// Typed by the command's refusals: caught by its name.
+			const caught = yield* Effect.catchTag(Commands.run(LoanBook, { book, member: mary }), "BookOnLoan", (error) =>
+				Effect.succeed(error.requirement)
+			)
+			expect(caught).toBe("NotOnLoan")
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
@@ -248,7 +251,7 @@ describe("Commands.plan", () => {
 			const { book, mary } = yield* seed
 			yield* Commands.run(LoanBook, { book, member: mary })
 			const refused = yield* Effect.flip(Commands.plan(LoanBook, { book, member: mary }))
-			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookOnLoan" })
+			expect(refused).toMatchObject({ _tag: "BookOnLoan", requirement: "NotOnLoan" })
 			// @ts-expect-error a member's id is not a book's (CM-3)
 			expect((yield* Effect.flip(Commands.plan(LoanBook, { book: mary, member: mary })))._tag).toBe("InputInvalid")
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
@@ -349,7 +352,7 @@ describe("Commands.runPlan (DR-80)", () => {
 			const planned = yield* Commands.plan(LoanBook, { book, member: mary })
 			yield* Commands.run(LoanBook, { book, member: mary })
 			const refused = yield* Effect.flip(Commands.runPlan(LoanBook, { book, member: mary }, planned))
-			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookOnLoan" })
+			expect(refused).toMatchObject({ _tag: "BookOnLoan", requirement: "NotOnLoan" })
 		}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

@@ -2,7 +2,8 @@
 import { storageFailureOf } from "causalog/store/authoring"
 import { Cache, Effect, Filter, identity, Metric, Stream } from "effect"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, reportUndecodable, sequenceBounds } from "causalog/internal"
-import { EventNotFound, OptimisticLockError, type StorageFailure } from "causalog"
+import { EventNotFound, type StorageFailure } from "causalog"
+import { ContextChanged } from "causalog/store"
 import type { StoredEvent } from "causalog"
 import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
 import type { ReadContext } from "causalog/store/authoring"
@@ -98,7 +99,8 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const max_seq = row?.max_seq ?? null
 
 		if (count > 0) {
-			return yield* new OptimisticLockError({
+			return yield* new ContextChanged({
+				reads: Object.keys(context.filters).filter((key) => context.advisory?.[key] === undefined),
 				expectedSequence: atSequence,
 				actualSequence: Number(max_seq),
 			})

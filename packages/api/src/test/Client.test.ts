@@ -10,7 +10,7 @@ import { DraftEventChain } from "causalog/store"
 import { Api, Http, httpStatusOf } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
-import { Actor, Commands, EventStore, InputInvalid, Model, Requirement } from "causalog"
+import { Actor, AppendConflicted, Commands, EventStore, InputInvalid, Model, Requirement } from "causalog"
 import type { EventIdBrand } from "causalog"
 
 /** The actor is the member the request names in `x-member`. */
@@ -47,11 +47,8 @@ const scenario = (client: Client) =>
 			refused: {
 				tag: refused._tag,
 				status: httpStatusOf(refused),
-				errorTypeName: refused._tag === "RequirementFailed" ? refused.errorTypeName : undefined,
-				violations:
-					refused._tag === "RequirementFailed"
-						? refused.violations.map((v) => [v.requirementName, v.errorTypeName])
-						: [],
+				requirement: refused._tag === "BookAlreadyLoaned" ? refused.requirement : undefined,
+				others: refused._tag === "BookAlreadyLoaned" ? refused.others : [],
 			},
 			invalid: { isInvalidInput: invalid instanceof InputInvalid, status: httpStatusOf(invalid) },
 			joined: joined.reply,
@@ -92,10 +89,10 @@ describe("Api clients (U01)", () => {
 				added: { ids: 2, inserted: 2, reply: undefined },
 				loaned: { ids: 1, position: "string", reply: undefined },
 				refused: {
-					tag: "RequirementFailed",
+					tag: "BookAlreadyLoaned",
 					status: 409,
-					errorTypeName: "BookAlreadyLoaned",
-					violations: [["Book on the shelf", "BookAlreadyLoaned"]],
+					requirement: "Book on the shelf",
+					others: [],
 				},
 				invalid: { isInvalidInput: true, status: 400 },
 				joined: { name: "Ada" },
@@ -112,8 +109,9 @@ describe("Api clients (U01)", () => {
 			const { ids: byName } = yield* client.AddBook({ title: "Metis", member: "Mary" })
 			yield* client.LoanBook({ book: byName.book, member: byName.member })
 			const refused = yield* Effect.flip(client.LoanBook({ book: byName.book, member: byName.member }))
-			expect(refused.constructor.name).toBe("RequirementFailed")
-			expect(refused).toMatchObject({ _tag: "RequirementFailed", errorTypeName: "BookAlreadyLoaned" })
+			expect(refused.constructor.name).toBe("BookAlreadyLoaned")
+			expect(Requirement.isRefusal(refused)).toBe(true)
+			expect(refused).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
 		}).pipe(Effect.scoped)
 	)
 })
@@ -238,7 +236,7 @@ const RacingApi = Api.withRequestContext(
 )
 
 describe("A command's failures over a client (#496)", () => {
-	it.effect.fails("#496: a refusal and a conflict fail over a client as they fail in process", () =>
+	it.effect("#496: a refusal and a conflict fail over a client as they fail in process", () =>
 		Effect.gen(function* () {
 			const refusal = { _tag: "BookAlreadyLoaned", requirement: "Book on the shelf", message: "This book is on loan.", others: [] }
 
@@ -262,7 +260,6 @@ describe("A command's failures over a client (#496)", () => {
 				yield* client.LoanBook(ids)
 				expect(yield* Effect.flip(client.LoanBook(ids))).toMatchObject(refusal)
 				const again = client.LoanBook(ids)
-				// @ts-expect-error #496: not built yet
 				const recovered: Effect.Effect<unknown, unknown, Effect.Services<typeof again>> = Effect.catchTag(again, "BookAlreadyLoaned", (error) => Effect.succeed(error.requirement))
 				expect(yield* recovered).toBe("Book on the shelf")
 				const other = (yield* client.AddBook({ title: "Metis", member: "Mary" })).ids
@@ -301,5 +298,76 @@ describe("A command's failures over a client (#496)", () => {
 			expect(Object.keys(api)).not.toContain("ConflictRetryExhausted")
 			expect(Object.keys(api)).not.toContain("RequirementFailed")
 		})
+	)
+})
+
+/**
+ * A server whose model grew a refusal its clients' model does not declare
+ * yet: its `LoanBook` refuses a withdrawn book, with a name the older
+ * client's `LoanBook` never lists.
+ */
+const Withdrawn = Requirement.make(libraryRegistry, "Book not withdrawn", {
+	over: OpenLoans,
+	holds: () => false,
+	otherwise: Requirement.refuse("BookWithdrawn", "This book was withdrawn."),
+})
+const NewerLoanBook = Model.kit(libraryRegistry).Command.make("LoanBook", {
+	description: "Loan a book to a member, unless it was withdrawn.",
+	offline: false,
+	input: { book: LoanBook.inputSchema.fields.book, member: LoanBook.inputSchema.fields.member },
+	requires: (input) => [Withdrawn.for({ book: input.book as EventIdBrand<"BookAdded"> })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) =>
+		chain.add("loan", {
+			tag: "BookLoaned",
+			payload: {},
+			backlinks: {
+				book: input.book as EventIdBrand<"BookAdded">,
+				member: input.member as EventIdBrand<"MemberRegistered">,
+			},
+		}),
+})
+const NewerApi = Api.withRequestContext(
+	Api.make(Model.make("NewerLibrary", { events: libraryRegistry, commands: [AddBook, NewerLoanBook], queries: [] }), {
+		expose: { commands: [AddBook, NewerLoanBook] },
+	}),
+	memberFromHeader
+)
+
+/** `api`'s typed HTTP client, its requests served by `server` against a fresh store. */
+const clientOf = <A extends Api.Any>(api: A, server: Api.Any) =>
+	Effect.gen(function* () {
+		const web = Api.toWebHandler(server, Memory.layer(libraryRegistry))
+		yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
+		const fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+			web.fetch(new Request(input, init))) as typeof globalThis.fetch
+		return yield* Api.clientHttp(api, { baseUrl: "http://library.test/", headers: { "x-member": "Ada" }, fetch })
+	})
+
+describe("a command's failures over the RPC client (#496)", () => {
+	it.effect("a refusal the client's model does not declare still arrives as a refusal", () =>
+		Effect.gen(function* () {
+			const client = yield* clientOf(LibraryApi, NewerApi)
+			const { ids } = yield* client.AddBook({ title: "Seeing Like a State", member: "Mary" })
+			const refused = yield* Effect.flip(client.LoanBook(ids))
+			expect(refused).toMatchObject({
+				_tag: "BookWithdrawn",
+				requirement: "Book not withdrawn",
+				message: "This book was withdrawn.",
+				others: [],
+			})
+			expect(httpStatusOf(refused)).toBe(409)
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a conflict past the retries arrives as AppendConflicted", () =>
+		Effect.gen(function* () {
+			const client = yield* clientOf(RacingApi, RacingApi)
+			const other = (yield* client.AddBook({ title: "Metis", member: "Mary" })).ids
+			const conflict = yield* Effect.flip(client.RacingLoan({ book: other.book, member: other.member }))
+			expect(conflict).toBeInstanceOf(AppendConflicted)
+			expect(conflict).toMatchObject({ _tag: "AppendConflicted", command: "RacingLoan", attempts: 3, reads: ["OpenLoans"] })
+			expect(httpStatusOf(conflict)).toBe(409)
+		}).pipe(Effect.scoped)
 	)
 })

@@ -163,7 +163,7 @@ describe("the command card's tabs", () => {
 
 	it("shows the refusal with the error catalogue's status", () => {
 		const http = text(render(story[6]!.outcomes[0]!, "HTTP"))
-		expect(http).toContain('→ 409  {"_tag":"RequirementFailed","errorTypeName":"PackageAlreadyAssigned"}')
+		expect(http).toContain('→ 409  {"_tag":"PackageAlreadyAssigned","requirement":"PackageIsUnassigned"}')
 	})
 
 	it("sends the courier as the Worker reads it, for a scan", () => {

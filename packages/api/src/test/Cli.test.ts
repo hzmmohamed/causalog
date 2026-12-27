@@ -155,6 +155,23 @@ describe("causalog CLI", () => {
 		}).pipe(Effect.scoped)
 	)
 
+	it.effect("a refusal without a message exits 2 with its tag and requirement", () =>
+		Effect.gen(function* () {
+			const { cli } = yield* serve
+			// A server whose refusal carries no message: the tool says what it has.
+			const refusing: typeof globalThis.fetch = async () =>
+				new Response(JSON.stringify({ _tag: "BookWithdrawn", requirement: "Book not withdrawn", others: [] }), {
+					status: 409,
+					headers: { "content-type": "application/json" },
+				})
+			const refused = yield* cli(["run", "LoanBook", "--input", '{"book":"b","member":"m"}', "--url", url], {
+				fetch: refusing,
+			})
+			expect(refused.code).toBe(2)
+			expect(refused.err).toBe("refused: BookWithdrawn (Book not withdrawn)")
+		}).pipe(Effect.scoped)
+	)
+
 	it.effect("other errors exit 1: an input that does not decode, an unknown command, input that is not JSON", () =>
 		Effect.gen(function* () {
 			const { cli } = yield* serve

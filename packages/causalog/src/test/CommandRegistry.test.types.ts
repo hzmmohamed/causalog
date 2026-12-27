@@ -46,7 +46,7 @@ const NotOnLoan = Requirement.make(stressRegistry, "Not on loan", {
 	holds: () => true,
 	otherwise: Requirement.refuse("BookOnLoan", "This copy is on loan."),
 	description: "The copy is on the shelf.",
-	alsoRefusesWith: [Requirement.refuse("MemberSuspended", "Suspended.")],
+	or: [Requirement.refuse("MemberSuspended", "Suspended.")],
 })
 
 const loanBook = Command.make("LoanBook", {

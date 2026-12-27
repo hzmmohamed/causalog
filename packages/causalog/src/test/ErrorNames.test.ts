@@ -89,7 +89,7 @@ const anchorsOf = (page: string): ReadonlySet<string> => {
 }
 
 describe("The error catalogue's checks (#496)", () => {
-	it.effect.fails(
+	it.effect(
 		"#496: no error's name breaks the rule, and every one can travel",
 		() =>
 			Effect.gen(function* () {
@@ -121,10 +121,9 @@ describe("The error catalogue's checks (#496)", () => {
 		60_000
 	)
 
-	it.effect.fails("#496: every error links its row of the catalogue", () =>
+	it.effect("#496: every error links its row of the catalogue", () =>
 		Effect.gen(function* () {
 			const tags = Object.keys(ErrorCatalogue)
-			// @ts-expect-error #496: not built yet
 			const links = new Map(Object.entries(ErrorCatalogue).map(([tag, entry]) => [tag, String(entry.link)]))
 			expect(tags.filter((tag) => !links.get(tag)!.endsWith(`/reference/errors#${tag.toLowerCase()}`))).toEqual([])
 

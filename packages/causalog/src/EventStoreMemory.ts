@@ -49,7 +49,7 @@ import {
 	EventNotFound,
 	BacklinkTagInvalid,
 	CausalParentMissing,
-	OptimisticLockError,
+	ContextChanged,
 	type ReadFailure,
 	type StorageFailure,
 } from "./StoreErrors.js"
@@ -927,7 +927,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			 * writes by *other* actors have different ids and still conflict.
 			 */
 			chainIds: ReadonlySet<string>
-		): Effect.Effect<void, OptimisticLockError | PositionFromAnotherInstance> => {
+		): Effect.Effect<void, ContextChanged | PositionFromAnotherInstance> => {
 			const at = positionSequence(context.at, String(instanceId))
 			if (at._tag === "Failure") return Effect.fail(at.failure)
 			const atSequence = at.success
@@ -947,7 +947,8 @@ export const make = <Reg extends SealedEventRegistry>(
 
 			return latest > 0
 				? Effect.fail(
-						new OptimisticLockError({
+						new ContextChanged({
+							reads: Object.keys(context.filters).filter((key) => context.advisory?.[key] === undefined),
 							expectedSequence: atSequence,
 							actualSequence: latest,
 						})

@@ -48,7 +48,7 @@
  * @module
  */
 import { Clock, Data, Effect, Result, Stream } from "effect"
-import { EventStore } from "causalog"
+import { EventStore, Requirement } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Sequenced } from "causalog/store"
 import { encodeInput, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
@@ -140,7 +140,7 @@ export type InputOf<C extends AnyCommandDefinition> = WithRefs<Schema.Schema.Typ
 export type EmitsOf<C extends AnyCommandDefinition> = C["emits"][number]
 
 /** The errors `command`'s requirements refuse with. */
-export type RefusalsOf<C extends AnyCommandDefinition> = C["requirementErrors"][number]["errorTypeName"]
+export type RefusalsOf<C extends AnyCommandDefinition> = C["requirementErrors"][number]["tag"]
 
 /** The names `command`'s chain gives the events it appends. */
 export type NodesOf<C extends AnyCommandDefinition> =
@@ -568,9 +568,11 @@ const runGiven = (
 			)
 		)
 		if (Result.isFailure(result)) {
-			const failure = result.failure as { readonly _tag: string; readonly violations?: ReadonlyArray<{ readonly errorTypeName: string }> }
+			const failure = result.failure
 			return yield* fail(
-				failure.violations === undefined ? failure._tag : `refused ${failure.violations.map((v) => v.errorTypeName).join(", ")}`
+				Requirement.isRefusal(failure)
+					? `refused ${[failure._tag, ...failure.others.map((other) => other._tag)].join(", ")}`
+					: failure._tag
 			)
 		}
 		const { ids, all } = result.success

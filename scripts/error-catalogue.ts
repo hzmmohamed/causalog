@@ -9,6 +9,10 @@
  *                                             when a `legacy` entry's error is exported (T43: legacy
  *                                             errors stay catalogued, outside every published entry)
  *
+ * Each row's meaning starts with an anchor, `id="<tag lower-cased>"`: the docs site's errors page has one per tag,
+ * and every entry's `link` (and every refusal's) points at it. The refusals' row (`refusals: true`) names no class:
+ * each refusal is the class `refuse` makes for the name it is given.
+ *
  * The exported error classes come from the API reports' "Error catalogue" sections (`api/*.api.md`,
  * written by `scripts/api-report.ts`), so both use the same walk. Run `pnpm api-report` first; CI runs
  * `pnpm api-report:check` before this, so the reports it reads are current.
@@ -58,8 +62,15 @@ const sections = layers.flatMap((layer) => {
 		const e = catalogue[name]!;
 		const where = exported.filter((x) => x.name === name);
 		const source =
-			where.length > 0 ? where.map((x) => `\`${x.source}\` (${x.entries})`).join(", ") : e.legacy ? "unpublished (DR-15)" : "—";
-		return `| \`${name}\` | ${e.kind} | ${yes(e.retryable)} | ${yes(e.public)}${e.legacy ? ", legacy" : ""} | ${e.http} | ${e.mcp} | ${e.sync ?? "—"} | ${md(e.meaning)} | ${source} |`;
+			where.length > 0
+				? where.map((x) => `\`${x.source}\` (${x.entries})`).join(", ")
+				: e.legacy
+					? "unpublished (DR-15)"
+					: e.refusals
+						? "made by `refuse` (`src/Requirement.ts`)"
+						: "—";
+		const anchor = `<a id="${name.toLowerCase()}"></a>`;
+		return `| \`${name}\` | ${e.kind} | ${yes(e.retryable)} | ${yes(e.public)}${e.legacy ? ", legacy" : ""} | ${e.http} | ${e.mcp} | ${e.sync ?? "—"} | ${anchor}${md(e.meaning)} | ${source} |`;
 	});
 	return [
 		`## ${layer}`,
@@ -99,7 +110,9 @@ for (const name of Object.keys(catalogue)) {
 	const isExported = exported.some((x) => x.name === name);
 	if (catalogue[name]!.legacy && isExported)
 		problems.push(`ErrorCatalogue marks ${name} legacy, but an API report lists it as exported (DR-15: no entry exports it)`);
-	else if (!catalogue[name]!.legacy && !isExported)
+	else if (catalogue[name]!.refusals && isExported)
+		problems.push(`ErrorCatalogue marks ${name} the refusals' row, but an API report lists a class of that name`);
+	else if (!catalogue[name]!.legacy && !catalogue[name]!.refusals && !isExported)
 		problems.push(`ErrorCatalogue names ${name}, which no API report lists as an exported error`);
 }
 

@@ -6,21 +6,22 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Schema } from "effect"
 
-import { RequirementFailed } from "../CommandBuilder.js"
+import { AppendConflicted } from "../CommandBuilder.js"
 import { ErrorCatalogue, type ErrorCatalogueEntry } from "../ErrorCatalogue.js"
-import { EventNotFound, OptimisticLockError } from "../StoreErrors.js"
+import { ContextChanged, EventNotFound } from "../StoreErrors.js"
 
 describe("ErrorCatalogue", () => {
-	it("maps a conflict to 409, retryable, and keeps OptimisticLockError internal", () => {
-		const error = new OptimisticLockError({ expectedSequence: 1, actualSequence: 2 })
-		const entry = ErrorCatalogue[error._tag]
-		expect(entry.http).toBe(409)
-		expect(entry.retryable).toBe(true)
-		expect(entry.public).toBe(false)
+	it("maps a conflict to 409, retryable: a command's AppendConflicted and the store's ContextChanged", () => {
+		const conflict = new AppendConflicted({ command: "LoanBook", attempts: 1, reads: ["OpenLoans"] })
+		expect(ErrorCatalogue[conflict._tag]).toMatchObject({ layer: "command", http: 409, retryable: true })
+		const changed = new ContextChanged({ reads: ["OpenLoans"], expectedSequence: 1, actualSequence: 2 })
+		expect(ErrorCatalogue[changed._tag]).toMatchObject({ layer: "append", http: 409, retryable: true })
+		expect(changed.message).toContain("OpenLoans")
 	})
 
 	it("maps a requirement's refusal to 409, not retryable", () => {
-		const entry = ErrorCatalogue[RequirementFailed.name as "RequirementFailed"]
+		// Every refusal's row: its tag is the name its requirement gave `refuse`.
+		const entry = ErrorCatalogue.CommandRefused
 		expect(entry).toMatchObject({ layer: "command", kind: "expected", http: 409, retryable: false, mcp: "tool-error" })
 	})
 

@@ -90,7 +90,7 @@ const conflictOf = (retryOnConflict?: number) =>
 	}).pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 
 describe("A command's conflicts (#496)", () => {
-	it.effect.fails("#496: a conflict is AppendConflicted at the root and ContextChanged in the store", () =>
+	it.effect("#496: a conflict is AppendConflicted at the root and ContextChanged in the store", () =>
 		Effect.gen(function* () {
 			// No retries: one attempt. Two retries: three.
 			for (const [retries, attempts] of [
@@ -108,15 +108,13 @@ describe("A command's conflicts (#496)", () => {
 			expect(Object.keys(root)).not.toContain("OptimisticLockError")
 			expect(Object.keys(root)).not.toContain("ContextChanged")
 			expect(Object.keys(Store)).toContain("ContextChanged")
-			// @ts-expect-error #496: not built yet
 			expect(Schema.isSchema(Store.ContextChanged)).toBe(true)
 
-			// @ts-expect-error #496: not built yet
 			expect(ErrorCatalogue.AppendConflicted).toMatchObject({ http: 409, retryable: true })
 		})
 	)
 
-	it.effect.fails("#496: a conflict says which read changed and to run the command again", () =>
+	it.effect("#496: a conflict says which read changed and to run the command again", () =>
 		Effect.gen(function* () {
 			const { error } = yield* conflictOf(2)
 			expect(error._tag).toBe("AppendConflicted")

@@ -288,7 +288,7 @@ describe("In-Memory Graph Event Store", () => {
 
 				expect(result._tag).toBe("Failure")
 				if (result._tag === "Failure") {
-					expect(result.failure._tag).toBe("OptimisticLockError")
+					expect(result.failure._tag).toBe("ContextChanged")
 				}
 			})
 		)
@@ -321,7 +321,7 @@ describe("In-Memory Graph Event Store", () => {
 				const outcomes = results.map((r) => (Result.isFailure(r) ? r.failure._tag : "Success"))
 				expect({
 					succeeded: outcomes.filter((o) => o === "Success").length,
-					refused: outcomes.filter((o) => o === "OptimisticLockError").length,
+					refused: outcomes.filter((o) => o === "ContextChanged").length,
 					stored: yield* store.count(filters.members),
 				}).toEqual({ succeeded: 1, refused: 49, stored: 1 })
 			})

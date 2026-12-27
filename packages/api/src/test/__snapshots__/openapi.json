@@ -98,18 +98,11 @@
 						}
 					},
 					"409": {
-						"description": "RequirementFailed | ConflictRetryExhausted",
+						"description": "AppendConflicted",
 						"content": {
 							"application/json": {
 								"schema": {
-									"anyOf": [
-										{
-											"$ref": "#/components/schemas/RequirementFailedEncoded"
-										},
-										{
-											"$ref": "#/components/schemas/ConflictRetryExhaustedEncoded"
-										}
-									]
+									"$ref": "#/components/schemas/AppendConflictedEncoded"
 								}
 							}
 						}
@@ -255,16 +248,16 @@
 						}
 					},
 					"409": {
-						"description": "RequirementFailed | ConflictRetryExhausted",
+						"description": "BookAlreadyLoaned | AppendConflicted",
 						"content": {
 							"application/json": {
 								"schema": {
 									"anyOf": [
 										{
-											"$ref": "#/components/schemas/RequirementFailedEncoded"
+											"$ref": "#/components/schemas/BookAlreadyLoanedEncoded"
 										},
 										{
-											"$ref": "#/components/schemas/ConflictRetryExhaustedEncoded"
+											"$ref": "#/components/schemas/AppendConflictedEncoded"
 										}
 									]
 								}
@@ -415,18 +408,11 @@
 						}
 					},
 					"409": {
-						"description": "RequirementFailed | ConflictRetryExhausted",
+						"description": "AppendConflicted",
 						"content": {
 							"application/json": {
 								"schema": {
-									"anyOf": [
-										{
-											"$ref": "#/components/schemas/RequirementFailedEncoded"
-										},
-										{
-											"$ref": "#/components/schemas/ConflictRetryExhaustedEncoded"
-										}
-									]
+									"$ref": "#/components/schemas/AppendConflictedEncoded"
 								}
 							}
 						}
@@ -1704,6 +1690,48 @@
 				"type": "string",
 				"description": "Multibase-base32 (b-prefixed) content-addressed event id"
 			},
+			"AppendConflictedEncoded": {
+				"type": "object",
+				"properties": {
+					"_tag": {
+						"type": "string",
+						"enum": [
+							"AppendConflicted"
+						]
+					},
+					"command": {
+						"type": "string"
+					},
+					"attempts": {
+						"anyOf": [
+							{
+								"type": "number"
+							},
+							{
+								"type": "string",
+								"enum": [
+									"Infinity",
+									"-Infinity",
+									"NaN"
+								]
+							}
+						]
+					},
+					"reads": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"_tag",
+					"command",
+					"attempts",
+					"reads"
+				],
+				"additionalProperties": false
+			},
 			"PayloadNotCanonicalEncoded": {
 				"type": "object",
 				"properties": {
@@ -1796,51 +1824,20 @@
 				],
 				"additionalProperties": false
 			},
-			"ConflictRetryExhaustedEncoded": {
+			"BookAlreadyLoanedEncoded": {
 				"type": "object",
 				"properties": {
 					"_tag": {
 						"type": "string",
 						"enum": [
-							"ConflictRetryExhausted"
+							"BookAlreadyLoaned"
 						]
+					},
+					"requirement": {
+						"type": "string"
 					},
 					"message": {
 						"type": "string"
-					}
-				},
-				"required": [
-					"_tag",
-					"message"
-				],
-				"additionalProperties": false
-			},
-			"RequirementFailedEncoded": {
-				"type": "object",
-				"properties": {
-					"_tag": {
-						"type": "string",
-						"enum": [
-							"RequirementFailed"
-						]
-					},
-					"requirementName": {
-						"type": "string",
-						"minLength": 1
-					},
-					"errorTypeName": {
-						"type": "string",
-						"minLength": 1
-					},
-					"message": {
-						"anyOf": [
-							{
-								"type": "string"
-							},
-							{
-								"type": "null"
-							}
-						]
 					},
 					"subjectId": {
 						"anyOf": [
@@ -1852,28 +1849,19 @@
 							}
 						]
 					},
-					"violations": {
+					"others": {
 						"type": "array",
 						"items": {
 							"type": "object",
 							"properties": {
-								"requirementName": {
-									"type": "string",
-									"minLength": 1
+								"_tag": {
+									"type": "string"
 								},
-								"errorTypeName": {
-									"type": "string",
-									"minLength": 1
+								"requirement": {
+									"type": "string"
 								},
 								"message": {
-									"anyOf": [
-										{
-											"type": "string"
-										},
-										{
-											"type": "null"
-										}
-									]
+									"type": "string"
 								},
 								"subjectId": {
 									"anyOf": [
@@ -1887,8 +1875,9 @@
 								}
 							},
 							"required": [
-								"requirementName",
-								"errorTypeName"
+								"_tag",
+								"requirement",
+								"message"
 							],
 							"additionalProperties": false
 						}
@@ -1896,9 +1885,9 @@
 				},
 				"required": [
 					"_tag",
-					"requirementName",
-					"errorTypeName",
-					"violations"
+					"requirement",
+					"message",
+					"others"
 				],
 				"additionalProperties": false
 			}

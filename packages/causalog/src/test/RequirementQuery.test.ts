@@ -42,7 +42,7 @@ const BookNotOnLoan = Requirements.make("BookNotOnLoan", {
 	holds: (loans) => loans.length === 0,
 	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
 	description: "A book has at most one open loan.",
-	fails: (_params, loans) => new Requirement.Refused({ subjectId: loans[0]! }),
+	detail: (loans) => new Requirement.Refused({ subjectId: loans[0]! }),
 })
 
 const LoanBook = Command.make("LoanBook", {
@@ -104,10 +104,10 @@ describe("Requirements are queries (Q04)", () => {
 			const second = yield* loan(book, tom)
 			expect(second._tag).toBe("Failure")
 			expect(second._tag === "Failure" ? second.failure : undefined).toMatchObject({
-				_tag: "RequirementFailed",
-				errorTypeName: "BookAlreadyLoaned",
+				_tag: "BookAlreadyLoaned",
+				requirement: "BookNotOnLoan",
 				subjectId: marysLoan,
-				violations: [{ requirementName: "BookNotOnLoan", errorTypeName: "BookAlreadyLoaned" }],
+				others: [],
 			})
 
 			const open = yield* Queries.run(OpenLoans, { book })
@@ -149,8 +149,7 @@ describe("Requirements are queries (Q04)", () => {
 				Effect.provideService(EventStoreReader, contextOnly)
 			)
 			expect(second._tag === "Failure" ? second.failure : undefined).toMatchObject({
-				_tag: "RequirementFailed",
-				errorTypeName: "BookAlreadyLoaned",
+				_tag: "BookAlreadyLoaned",
 			})
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)

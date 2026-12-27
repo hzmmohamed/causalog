@@ -331,7 +331,7 @@ describe("readContext", () => {
 			Effect.gen(function* () {
 				const exit = yield* appendAfter(true)
 				expect(Exit.isFailure(exit)).toBe(true)
-				expect(JSON.stringify(exit)).toContain("OptimisticLockError")
+				expect(JSON.stringify(exit)).toContain("ContextChanged")
 			})
 		)
 
@@ -460,10 +460,10 @@ describe("#241: a context read through the traces-to-any leaf", () => {
 				// A case under one of the ids read conflicts: under either of them.
 				const underB = yield* appendAfter([depotA, depotB], depotB)
 				expect(Exit.isFailure(underB)).toBe(true)
-				expect(JSON.stringify(underB)).toContain("OptimisticLockError")
+				expect(JSON.stringify(underB)).toContain("ContextChanged")
 				const underA = yield* appendAfter([depotA, depotB], depotA)
 				expect(Exit.isFailure(underA)).toBe(true)
-				expect(JSON.stringify(underA)).toContain("OptimisticLockError")
+				expect(JSON.stringify(underA)).toContain("ContextChanged")
 				// A case under another id does not.
 				expect(Exit.isSuccess(yield* appendAfter([depotA, depotB], depotC))).toBe(true)
 				// One key per id: read under depotA only, a case under depotB does not conflict.

@@ -84,12 +84,14 @@ export { describe as describeQuery } from "./Pattern.js"
 export * as Footprint from "./Footprint.js"
 export { ErrorCatalogue, type ErrorCatalogueEntry, type ErrorLayer } from "./ErrorCatalogue.js"
 
-// Store errors (those a command caller handles are the root's).
+// Store errors (those a command caller handles are the root's): `ContextChanged` is an append's
+// conflict, which a command turns into the root's `AppendConflicted`.
 export {
 	BacklinkMigrationAnswerRejected,
 	type BacklinkMigrationFailure,
 	BacklinkMigrationThrew,
 	ContentAddressMismatched,
+	ContextChanged,
 	DeletionRefusalReason,
 	EventDeletionRefused,
 	StoreLayoutNotMigrated,

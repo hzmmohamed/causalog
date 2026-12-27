@@ -21,8 +21,8 @@
  *
  * A failure is the tool's result, not an error of the call: over MCP, a
  * result with `isError: true`, its text the failure as tagged JSON (a refusal
- * is `{ "_tag": "RequirementFailed", "errorTypeName": …, … }`, as the error
- * catalogue names it) and its `_meta` classification `{ kind: "failure", tag }`.
+ * is `{ "_tag": "BookOnLoan", "requirement": …, "message": …, "others": […] }`,
+ * tagged by the name its requirement gave `refuse`) and its `_meta` classification `{ kind: "failure", tag }`.
  * Arguments that do not match the tool's input schema are refused by the MCP
  * server before the command runs (`invalidInput`); an input its schema then
  * refuses is the core's `InputInvalid`. A defect is an internal error with no detail,
@@ -49,11 +49,12 @@ import { Cause, Clock, Context, Effect, Exit, Layer, Option, Predicate, Ref, Sch
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai"
 import { Headers, HttpServerRequest } from "effect/http"
 import {
+	AppendConflicted,
 	AuthenticationUnavailable,
 	ChainRefUnresolved,
 	DraftPayloadInvalid,
 	InputInvalid,
-	RequirementFailed,
+	Requirement,
 	StorageBusy,
 	StorageUnreachable,
 	Unauthenticated,
@@ -61,9 +62,8 @@ import {
 import { PayloadNotCanonical } from "causalog/store"
 
 import {
-	commandFailure,
+	commandFailureOf,
 	commandSuccess,
-	ConflictRetryExhausted,
 	queryDescription,
 	querySuccess,
 } from "./Rpc.js"
@@ -210,7 +210,7 @@ const toolsOf = (api: Any, options?: ToolkitOptions): ReadonlyArray<Tool.Any> =>
 				: descriptionOf(definition.inputSchema, `Runs the command ${name}.`),
 			parameters: parametersOf(definition.inputSchema),
 			success: confirmed ? ProposalAnswer : commandSuccess(definition),
-			failure: commandFailure,
+			failure: commandFailureOf(definition),
 			failureMode: "return",
 		})
 			.annotate(Tool.Readonly, false)
@@ -331,7 +331,7 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>, appending: boolean): boolean 
 	Option.match(Cause.findErrorOption(exit.cause), {
 		onNone: () => false,
 		onSome: (error) =>
-			Predicate.isTagged(error, "RequirementFailed") ||
+			Requirement.isRefusal(error) ||
 			(Predicate.isTagged(error, "PlanChanged") && (error as Commands.PlanChanged).reason === "moved"),
 	})
 
@@ -348,7 +348,7 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>, appending: boolean): boolean 
  *
  * The proposal is used up when it appends, when its append started and then
  * failed (it may have committed), and when it never can append (`PlanChanged`
- * `"moved"`, `RequirementFailed`). Only a failure known to come before the
+ * `"moved"`, a refusal). Only a failure known to come before the
  * append puts it back, to be confirmed again until it expires.
  *
  * Not a tool: an app calls it from the person's own request (a button),
@@ -399,9 +399,8 @@ export const FindOperations = Tool.make("find_operations", {
  */
 export const runOperationFailure: S.Union<
 	readonly [
-		typeof RequirementFailed,
 		typeof InputInvalid,
-		typeof ConflictRetryExhausted,
+		typeof AppendConflicted,
 		typeof DraftPayloadInvalid,
 		typeof ChainRefUnresolved,
 		typeof PayloadNotCanonical,
@@ -410,11 +409,11 @@ export const runOperationFailure: S.Union<
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 		typeof OperationUnknown,
+		typeof Requirement.AnyRefusal,
 	]
 > = S.Union([
-	RequirementFailed,
 	InputInvalid,
-	ConflictRetryExhausted,
+	AppendConflicted,
 	DraftPayloadInvalid,
 	ChainRefUnresolved,
 	PayloadNotCanonical,
@@ -423,6 +422,8 @@ export const runOperationFailure: S.Union<
 	Unauthenticated,
 	AuthenticationUnavailable,
 	OperationUnknown,
+	// Last: any refusal, whatever the operation's name.
+	Requirement.AnyRefusal,
 ])
 
 /** `run_operation`: one operation by name, its input as JSON text. */

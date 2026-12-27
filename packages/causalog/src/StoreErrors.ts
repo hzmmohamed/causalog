@@ -189,29 +189,29 @@ export class EventDeletionRefused extends Schema.TaggedError<EventDeletionRefuse
 }
 
 /**
- * OptimisticLockError - Context changed during append
+ * An append given `validatedAgainst` found an event that one of the context's
+ * pinned reads matches stored after the context was captured: what the
+ * caller decided on changed. `reads` names the context's pinned reads (the
+ * keys it was captured under), `expectedSequence` is the context's sequence
+ * and `actualSequence` the newest such event's. Nothing was appended. A
+ * command retries on it (`retryOnConflict`); one that outlives its retries
+ * fails with `AppendConflicted`. Its row:
+ * https://hzmmohamed.github.io/causalog/reference/errors#contextchanged
  *
- * This error is thrown when CCC validation detects that the event stream
- * has changed between context capture and append, indicating a concurrent
- * modification.
- *
- * @example
- * try {
- *   yield* store.append(events, { validatedAgainst: context })
- * } catch (error) {
- *   if (error instanceof OptimisticLockError) {
- *     // Handle concurrent modification
- *   }
- * }
+ *     store.append(chain, { validatedAgainst: context }).pipe(
+ *       Effect.catchTag("ContextChanged", (changed) => …)
+ *     )
  */
-export class OptimisticLockError extends Data.TaggedError("OptimisticLockError")<{
-	readonly expectedSequence: number
-	readonly actualSequence: number
-}> {
-	get message() {
-		return `Expected ${this.expectedSequence} sequence number but got ${this.actualSequence}`
+export class ContextChanged extends Schema.TaggedError<ContextChanged>()("ContextChanged", {
+	reads: Schema.Array(Schema.String),
+	expectedSequence: Schema.Number,
+	actualSequence: Schema.Number,
+}) {
+	override get message(): string {
+		return `The context captured for ${this.reads.join(", ") || "its reads"} changed before the append: an event it pins was stored at sequence ${this.actualSequence}, after ${this.expectedSequence}`
 	}
 }
+
 
 /**
  * A store opened with `migrate: false` found the event table's layout missing

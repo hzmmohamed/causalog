@@ -10,8 +10,8 @@ import { Cause, Effect, Exit, Option, Result, Schema as S, Stream } from "effect
 
 import * as Actor from "../Actor.js"
 import {
+	AppendConflicted,
 	DEFAULT_REQUIREMENT_CONCURRENCY,
-	RequirementFailed,
 	UndeclaredEventEmitted,
 } from "../CommandBuilder.js"
 import * as Model from "../Model.js"
@@ -24,6 +24,7 @@ import {
 	EventNotFound,
 	BacklinkTagInvalid,
 	CausalParentMissing,
+	ContextChanged,
 	StorageUnreachable,
 } from "../StoreErrors.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
@@ -40,25 +41,17 @@ const { Command, Filter, Id } = Model.kit(stressRegistry)
  * pipeline's scheduling and environment. `Requirement.make` makes a
  * requirement over a query only; this reaches under it, for these tests.
  */
-const described = <const Name extends string, const E extends string, const Also extends string = never>(
+const described = <const Name extends string, const E extends string, const Or extends string = never>(
 	name: Name,
-	refuses: Requirement.Refuses<E, Also>,
+	refuses: Requirement.Refuses<E, Or>,
 	check: () => Effect.Effect<Requirement.Outcome>
 ) => {
-	const metadata = {
+	const metadata: Requirement.MetadataOf<Name, E, Or> = {
 		name,
 		description: refuses.description ?? name,
-		errorTypeName: refuses.otherwise.error,
-		defaultMessage: refuses.otherwise.message,
-		...(refuses.alsoRefusesWith === undefined
-			? {}
-			: {
-					alsoRefusesWith: refuses.alsoRefusesWith.map((refusal) => ({
-						errorTypeName: refusal.error,
-						defaultMessage: refusal.message,
-					})),
-				}),
-	} as unknown as Requirement.MetadataOf<Name, E, Also>
+		otherwise: refuses.otherwise,
+		or: refuses.or ?? [],
+	}
 	const definition = {
 		_tag: "Requirement" as const,
 		name,
@@ -302,17 +295,15 @@ describe("The command pipeline - execution (T34)", () => {
 		options?: {
 			readonly yields?: number
 			readonly seen?: Array<string>
-			readonly alsoRefusesWith?: ReadonlyArray<Requirement.Refusal>
+			readonly or?: ReadonlyArray<Requirement.RefusalClass>
 		}
 	) =>
 		described(
 			name,
 			{
-				otherwise: Requirement.refuse(`${name}Error`, `${name} refused.`),
+				otherwise: Requirement.refuse(`${name}Refused`, `${name} refused.`),
 				description: `Returns ${String(outcome)}.`,
-				...(options?.alsoRefusesWith === undefined
-					? {}
-					: { alsoRefusesWith: options.alsoRefusesWith }),
+				...(options?.or === undefined ? {} : { or: options.or }),
 			},
 			() =>
 				Effect.gen(function* () {
@@ -372,14 +363,12 @@ describe("The command pipeline - execution (T34)", () => {
 				const cmd = opening("Rejected", () => [closed.for({})])
 
 				const error = failureOf(yield* cmd.execute({}))
-				expect(error).toBeInstanceOf(RequirementFailed)
+				expect(Requirement.isRefusal(error)).toBe(true)
 				expect(error).toMatchObject({
-					requirementName: "Closed",
-					errorTypeName: "ClosedError",
+					_tag: "ClosedRefused",
+					requirement: "Closed",
 					message: "Closed refused.",
-					violations: [
-						{ requirementName: "Closed", errorTypeName: "ClosedError", message: "Closed refused." },
-					],
+					others: [],
 				})
 				expect(yield* sequenced.head.current).toBe(before)
 			})
@@ -396,43 +385,35 @@ describe("The command pipeline - execution (T34)", () => {
 				const error = failureOf(yield* cmd.execute({}))
 				// The slow one finished last; it is still reported first.
 				expect(seen).toEqual(["Passes", "Fast", "Slow"])
-				expect(error).toMatchObject({ requirementName: "Slow", errorTypeName: "SlowError" })
-				expect((error as RequirementFailed).violations).toEqual([
-					{ requirementName: "Slow", errorTypeName: "SlowError", message: "Slow refused." },
-					{
-						requirementName: "Fast",
-						errorTypeName: "FastError",
-						message: "Fast refused.",
-						subjectId: "s-1",
-					},
+				expect(error).toMatchObject({ _tag: "SlowRefused", requirement: "Slow", message: "Slow refused." })
+				expect((error as Requirement.Refusal).others).toEqual([
+					{ _tag: "FastRefused", requirement: "Fast", message: "Fast refused.", subjectId: "s-1" },
 				])
 			})
 		)
 
-		it.effect("a refusal names one of alsoRefusesWith; an undeclared one is a defect", () =>
+		it.effect("a refusal names one of or, with detail's message; an undeclared one is a defect", () =>
 			Effect.gen(function* () {
-				const alsoRefusesWith = [Requirement.refuse("Overbooked", "Too many.")]
+				const or = [Requirement.refuse("Overbooked", "Too many.")]
 				const command = (outcome: Requirement.Outcome) => {
-					const capacity = rule("Capacity", outcome, { alsoRefusesWith })
-					return opening("AlsoRefuses", () => [capacity.for({})])
+					const capacity = rule("Capacity", outcome, { or })
+					return opening("OrRefuses", () => [capacity.for({})])
 				}
 
-				const named = failureOf(
-					yield* command(new Requirement.Refused({ errorTypeName: "Overbooked" })).execute({})
+				const named = failureOf(yield* command(new Requirement.Refused({ name: "Overbooked" })).execute({}))
+				expect(named).toMatchObject({ _tag: "Overbooked", requirement: "Capacity", message: "Too many." })
+				const said = failureOf(
+					yield* command(new Requirement.Refused({ name: "Overbooked", message: "Twelve, of ten." })).execute({})
 				)
-				expect(named).toMatchObject({
-					requirementName: "Capacity",
-					errorTypeName: "Overbooked",
-					message: "Too many.",
-				})
-				expect(command(false).requirementErrors).toEqual([
-					{ errorTypeName: "CapacityError", defaultMessage: "Capacity refused." },
-					{ errorTypeName: "Overbooked", defaultMessage: "Too many." },
+				expect(said).toMatchObject({ _tag: "Overbooked", message: "Twelve, of ten." })
+				const unnamed = failureOf(yield* command(new Requirement.Refused({ message: "Closed today." })).execute({}))
+				expect(unnamed).toMatchObject({ _tag: "CapacityRefused", message: "Closed today." })
+				expect(command(false).requirementErrors.map((refusal) => [refusal.tag, refusal.defaultMessage])).toEqual([
+					["CapacityRefused", "Capacity refused."],
+					["Overbooked", "Too many."],
 				])
 
-				const exit = yield* Effect.exit(
-					command(new Requirement.Refused({ errorTypeName: "Undeclared" })).execute({})
-				)
+				const exit = yield* Effect.exit(command(new Requirement.Refused({ name: "Undeclared" })).execute({}))
 				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true)
 				expect(String(Cause.squash((exit as Exit.Failure<unknown, unknown>).cause))).toContain(
 					"refused with Undeclared"
@@ -644,13 +625,36 @@ describe("The command pipeline - execution (T34)", () => {
 		})
 
 	it.layer(MemoryTestLayer())("test layer", (it) => {
-		it.effect("a conflict is an OptimisticLockError", () =>
+		it.effect("a conflict is an AppendConflicted that names the command and its reads", () =>
 			Effect.gen(function* () {
 				const org = yield* seedOrg
 				const runs = { count: 0 }
 				const error = failureOf(yield* racing(1, runs).execute({ org }))
-				expect(error._tag).toBe("OptimisticLockError")
+				expect(error).toBeInstanceOf(AppendConflicted)
+				expect(error).toMatchObject({ _tag: "AppendConflicted", command: "Racing", attempts: 1, reads: ["posts"] })
+				expect(error.message).toContain("run the command again")
 				expect(runs.count).toBe(1)
+			})
+		)
+
+		it.effect("a conflict names a read the command did not declare by the key the store gave", () =>
+			Effect.gen(function* () {
+				const org = yield* seedOrg
+				const store = yield* EventStore
+				// A store whose conflict names the command's one read (by its position) and a key the command never
+				// captured: the first is named as the command declares it, the second as the store gave it.
+				const conflicting: typeof store = {
+					...store,
+					append: (() =>
+						Effect.fail(
+							new ContextChanged({ reads: ["0", "unknown"], expectedSequence: 1, actualSequence: 2 })
+						)) as unknown as typeof store.append,
+				}
+				const runs = { count: 0 }
+				const error = failureOf(
+					yield* racing(0, runs).execute({ org }).pipe(Effect.provideService(EventStore, conflicting))
+				)
+				expect(error).toMatchObject({ _tag: "AppendConflicted", attempts: 1, reads: ["posts", "unknown"] })
 			})
 		)
 
@@ -669,7 +673,7 @@ describe("The command pipeline - execution (T34)", () => {
 				const org = yield* seedOrg
 				const runs = { count: 0 }
 				const error = failureOf(yield* racing(3, runs, 2).execute({ org }))
-				expect(error._tag).toBe("OptimisticLockError")
+				expect(error).toMatchObject({ _tag: "AppendConflicted", attempts: 3 })
 				expect(runs.count).toBe(3)
 			})
 		)

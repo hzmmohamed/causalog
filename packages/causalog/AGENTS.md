@@ -150,8 +150,11 @@ Each rule is a trap the library's own API review found, with the right call.
    one that does not decode (an id of another tag, a missing field) fails with `InputInvalid`, whose `path` is the
    field and whose message names the command and what the field should be. `Queries.run(query, params)` takes
    decoded parameters, checks them the same way, and needs only the store.
-7. **A refusal is a `RequirementFailed`** whose `errorTypeName` is the name given to `refuse(…)`, here
-   `"BookAlreadyLoaned"`. Match on `errorTypeName`; `Effect.catchTag("BookAlreadyLoaned")` does not compile.
+7. **A refusal is an error tagged by the name given to `refuse(…)`**, here `"BookAlreadyLoaned"`: catch it by that
+   name (`Effect.catchTag("BookAlreadyLoaned", …)`), in process and over a client alike. Its `requirement` names the
+   requirement and `message` says why; `others` lists every other requirement that refused the same run. `detail:
+   (answer, params) => …` gives the message, or `Requirement.Refused({ name })` names one of `or: [refuse(…)]`. A
+   conflict that outlives the command's retries is `AppendConflicted`: run the command again.
 8. **Use the typed store:** `yield* EventStore.for(events)`, not `yield* EventStore`, when code reads the store.
 9. **Every command says `offline: true | false`.** `false` when two replicas deciding alone could break a rule;
    `Verify.model` finds the merge that breaks it.

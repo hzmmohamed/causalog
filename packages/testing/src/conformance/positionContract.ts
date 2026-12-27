@@ -140,7 +140,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 						{ validatedAgainst: stale }
 					)
 					.pipe(Effect.result)
-				expect(result._tag === "Failure" ? result.failure._tag : "Success").toBe("OptimisticLockError")
+				expect(result._tag === "Failure" ? result.failure._tag : "Success").toBe("ContextChanged")
 			}).pipe(Effect.provide(subject.layer(positionRegistry)))
 		)
 

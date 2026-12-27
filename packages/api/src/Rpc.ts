@@ -6,9 +6,10 @@
  * takes) and decodes it in the handler, at the server's boundary, so every
  * decode failure of the input reaches the caller as the core's `InputInvalid`
  * (400 in the error catalogue), the same error `Commands.run` gives in
- * process. Its failures are the catalogue's tags: `RequirementFailed` (its
- * `errorTypeName` typed by the refusals the command declares), `InputInvalid`,
- * `ConflictRetryExhausted`, `DraftPayloadInvalid`, `ChainRefUnresolved`,
+ * process. Its failures are what `Commands.run` fails with: a refusal, tagged
+ * by the name its requirement gave `refuse` (one the command declares, so a
+ * client catches it by that name), `InputInvalid`, `AppendConflicted`,
+ * `DraftPayloadInvalid`, `ChainRefUnresolved`,
  * `PayloadNotCanonical`, and `StorageUnreachable` or
  * `StorageBusy` (503, retryable) when the store cannot do the work now. A
  * statement the store rejected (`StorageRejected`) and any defect reach the
@@ -39,13 +40,14 @@
 import { Effect, Result, Schema as S, Stream } from "effect"
 import { Rpc } from "effect/rpc"
 import {
+	AppendConflicted,
 	AuthenticationUnavailable,
 	ChainRefUnresolved,
 	DraftPayloadInvalid,
 	InputInvalid,
 	Queries,
 	QueryBoundExceeded,
-	RequirementFailed,
+	Requirement,
 	StorageBusy,
 	StorageUnreachable,
 	Unauthenticated,
@@ -87,18 +89,8 @@ export const queryDescription = (query: AnyQuery): string =>
 
 // --- Errors of the surface ---
 
-/**
- * A command's append conflicted with a concurrent one more often than its
- * retries allow (the public name of the internal `OptimisticLockError`).
- * Repeating the request can succeed.
- */
-export class ConflictRetryExhausted extends S.TaggedError<ConflictRetryExhausted>()(
-	"ConflictRetryExhausted",
-	{ message: S.String }
-) {}
-
-/** A requirement's refusal, its `errorTypeName` one of `E`. */
-export type Refusal<E extends string> = RequirementFailed & { readonly errorTypeName: E }
+/** A requirement's refusal tagged by one of the names `E`: the same error as in process (`Requirement.RefusalOf`). */
+export type Refusal<E extends string> = Requirement.RefusalOf<E>
 
 /**
  * How the request-context middleware may refuse a request: the
@@ -116,9 +108,9 @@ export const requestErrors: readonly [
 
 /** Every error tag an `Api`'s procedures can fail with. */
 export type WireError =
-	| RequirementFailed
+	| Requirement.Refusal
 	| InputInvalid
-	| ConflictRetryExhausted
+	| AppendConflicted
 	| DraftPayloadInvalid
 	| ChainRefUnresolved
 	| PayloadNotCanonical
@@ -126,12 +118,25 @@ export type WireError =
 	| StorageBusy
 	| RequestError
 
+/** A refusal as tagged JSON decodes it: a tag the catalogue does not list, with a `requirement` and `others`. */
+const looksRefused = (error: { readonly _tag: string }): boolean => {
+	const fields = error as { readonly requirement?: unknown; readonly others?: unknown }
+	return typeof fields.requirement === "string" && Array.isArray(fields.others)
+}
+
 /**
  * The HTTP status the error catalogue (DR-10) gives an error tag, for a
- * surface that answers with HTTP statuses; 500 for a tag it does not list.
+ * surface that answers with HTTP statuses: a requirement's refusal the
+ * refusals' row's (`CommandRefused`, 409), whether it is a refusal's class
+ * or the plain object a client decoded for a refusal its model does not
+ * declare; 500 for a tag it does not list.
  */
-export const httpStatusOf = (error: { readonly _tag: string }): number =>
-	(ErrorCatalogue as Record<string, { readonly http: number } | undefined>)[error._tag]?.http ?? 500
+export const httpStatusOf = (error: { readonly _tag: string }): number => {
+	const listed = (ErrorCatalogue as Record<string, { readonly http: number } | undefined>)[error._tag]
+	if (Requirement.isRefusal(error) || (listed === undefined && looksRefused(error)))
+		return ErrorCatalogue.CommandRefused.http
+	return listed?.http ?? 500
+}
 
 // --- Types of the procedures ---
 
@@ -156,7 +161,7 @@ export type CommandResult<CR, N extends CommandName<CR>> =
 export type CommandFailure<CR, N extends CommandName<CR>> =
 	| ([ErrorsOf<CR, N>] extends [never] ? never : Refusal<ErrorsOf<CR, N>>)
 	| InputInvalid
-	| ConflictRetryExhausted
+	| AppendConflicted
 	| DraftPayloadInvalid
 	| ChainRefUnresolved
 	| PayloadNotCanonical
@@ -227,12 +232,11 @@ export type QueryWatchRpc<Q extends AnyQuery> = Rpc.Rpc<
 
 // --- Procedures ---
 
-/** How a command fails on the wire: the catalogue's tags it can answer with. */
+/** How any command fails on the wire besides its refusals: the catalogue's tags it can answer with. */
 export const commandFailure: S.Union<
 	readonly [
-		typeof RequirementFailed,
 		typeof InputInvalid,
-		typeof ConflictRetryExhausted,
+		typeof AppendConflicted,
 		typeof DraftPayloadInvalid,
 		typeof ChainRefUnresolved,
 		typeof PayloadNotCanonical,
@@ -242,9 +246,8 @@ export const commandFailure: S.Union<
 		typeof AuthenticationUnavailable,
 	]
 > = S.Union([
-	RequirementFailed,
 	InputInvalid,
-	ConflictRetryExhausted,
+	AppendConflicted,
 	DraftPayloadInvalid,
 	ChainRefUnresolved,
 	PayloadNotCanonical,
@@ -253,6 +256,27 @@ export const commandFailure: S.Union<
 	Unauthenticated,
 	AuthenticationUnavailable,
 ])
+
+/**
+ * The refusals command `definition`'s requirements give, one schema class per
+ * name (the first `refuse` made for it), in declaration order.
+ */
+export const refusalsOf = (definition: AnyCommandDefinition): ReadonlyArray<S.Top> => {
+	const byTag = new Map<string, S.Top>()
+	for (const refusal of definition.requirementErrors)
+		if (!byTag.has(refusal.tag)) byTag.set(refusal.tag, refusal as unknown as S.Top)
+	return [...byTag.values()]
+}
+
+/**
+ * How command `definition` fails on the wire: its refusals, then
+ * {@link commandFailure}'s tags, then any other refusal
+ * (`Requirement.AnyRefusal`). So a client whose model is older than the
+ * server's still decodes a refusal it does not declare, as a plain object
+ * with the refusal's tag and fields, never as a defect.
+ */
+export const commandFailureOf = (definition: AnyCommandDefinition): S.Top =>
+	S.Union([...refusalsOf(definition), ...commandFailure.members, Requirement.AnyRefusal])
 
 /** How a query fails on the wire. */
 export const queryFailure: S.Union<
@@ -299,7 +323,7 @@ export const commandRpc = (definition: AnyCommandDefinition): Rpc.Any =>
 	Rpc.make(definition.name, {
 		payload: S.Unknown,
 		success: commandSuccess(definition),
-		error: commandFailure,
+		error: commandFailureOf(definition),
 	})
 
 /** The procedure of a query (runtime; `QueryRpc` is its type). */
@@ -416,16 +440,8 @@ export const commandHandler =
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
-					onFailure: (error): Effect.Effect<never, WireError> => {
-						switch (error._tag) {
-							case "RequirementFailed":
-								return Effect.fail(error)
-							case "OptimisticLockError":
-								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
-							case "InputInvalid":
-								return Effect.fail(error)
-						}
-					},
+					// A refusal, `AppendConflicted` and `InputInvalid` reach the caller as they are.
+					onFailure: (error): Effect.Effect<never, WireError> => Effect.fail(error),
 				})
 			),
 			withoutDefectDetail(debug)
@@ -445,16 +461,8 @@ export const planHandler =
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (plan) => Effect.succeed(plan),
-					onFailure: (error): Effect.Effect<never, WireError> => {
-						switch (error._tag) {
-							case "RequirementFailed":
-								return Effect.fail(error)
-							case "OptimisticLockError":
-								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
-							case "InputInvalid":
-								return Effect.fail(error)
-						}
-					},
+					// A refusal, `AppendConflicted` and `InputInvalid` reach the caller as they are.
+					onFailure: (error): Effect.Effect<never, WireError> => Effect.fail(error),
 				})
 			),
 			withoutDefectDetail(debug)
@@ -481,17 +489,8 @@ export const planRunHandler =
 			Effect.flatMap(
 				Result.match({
 					onSuccess: (success) => Effect.succeed(success),
-					onFailure: (error): Effect.Effect<never, WireError | Commands.PlanChanged> => {
-						switch (error._tag) {
-							case "RequirementFailed":
-							case "PlanChanged":
-								return Effect.fail(error)
-							case "OptimisticLockError":
-								return Effect.fail(new ConflictRetryExhausted({ message: error.message }))
-							case "InputInvalid":
-								return Effect.fail(error)
-						}
-					},
+					// `PlanChanged`, a refusal, `AppendConflicted` and `InputInvalid` reach the caller as they are.
+					onFailure: (error): Effect.Effect<never, WireError | Commands.PlanChanged> => Effect.fail(error),
 				})
 			),
 			withoutDefectDetail(debug)
