@@ -3,8 +3,8 @@
 The predicate language of [causalog](../causalog#readme): a typed subset of
 [JSONLogic](https://jsonlogic.com) (`and`, `or`, `!`, `==`, `===`, `!=`, `!==`, `>`, `>=`, `<`, `<=`, `in`,
 `var`) with one semantics in three engines: `JsonLogic.matches` in memory, and `JsonLogic.toPostgres` and
-`JsonLogic.toSqlite`, compilers to Postgres and SQLite `WHERE` clauses. A missing field equals `null`, a comparison with `null` never matches, nothing is coerced, and
-strings order by code point (`docs/decisions` DR-02).
+`JsonLogic.toSqlite`, compilers to Postgres and SQLite `WHERE` clauses. A missing field equals `null`, a
+comparison with `null` never matches, nothing is coerced, and strings order by code point (`docs/decisions` DR-02).
 
 ```sh
 npm install json-logic-effect effect

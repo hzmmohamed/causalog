@@ -17,6 +17,10 @@ const fields: FieldTypeMap = JsonLogic.introspect(Payload)
 export const asReadonlyMap: ReadonlyMap<string, FieldType> = fields
 // @ts-expect-error a FieldTypeMap is read-only: it has no `set`
 fields.set("name", "string")
+// What `introspect` itself returns, not annotated: read-only too.
+const introspected = JsonLogic.introspect(Payload)
+// @ts-expect-error `introspect` returns a read-only map: it has no `set`
+introspected.set("name", "string")
 
 const rule = { "==": [{ var: "name" }, "Ada"] } as const
 
