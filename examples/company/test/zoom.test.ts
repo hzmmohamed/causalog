@@ -5,7 +5,7 @@
 // in its requirements' answers, and refuses until they are there. The stored onboardings keep their ids: the
 // key-value store below is written by the example's model and reopened by the zoomed one.
 import { Effect, Result, Schema as S, Stream } from "effect"
-import { EventStore, Filter as CoreFilter, Model, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
 import { describe, expect, it } from "vitest"
 
@@ -157,7 +157,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 				const store = yield* EventStore
 				const onboarding = yield* store.getById(ids.amira)
 				const encoded = yield* store
-					.query(CoreFilter.tag(zoomed, "CourierOnboarded"), { decode: false })
+					.query(Filter.tag("CourierOnboarded"), { decode: false })
 					.pipe(Effect.flatMap(Stream.runCollect))
 				return { tag: onboarding.tag, id: onboarding.id, backlinks: onboarding.backlinks, revs: Array.from(encoded, (e) => e.rev) }
 			}).pipe(Effect.provide(after))
@@ -214,7 +214,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 				const store = yield* EventStore
 				const read = yield* store.getById(onboarding)
 				const encoded = yield* store
-					.query(CoreFilter.tag(zoomed, "CourierOnboarded"), { decode: false })
+					.query(Filter.tag("CourierOnboarded"), { decode: false })
 					.pipe(Effect.flatMap(Stream.runCollect))
 				return { backlinks: read.backlinks, expected: { depot, device, uniform, accessId }, revs: Array.from(encoded, (e) => e.rev) }
 			}).pipe(Effect.provide(after))

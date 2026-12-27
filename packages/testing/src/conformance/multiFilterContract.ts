@@ -8,15 +8,13 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import type { EventIdBrand } from "causalog"
 import type { FilterExpr } from "causalog/store"
 import { itEffectUnless, itLiveSubscribingUnless } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"
-
-const { and, or } = Filter
 
 const Named = S.Struct({ name: S.String })
 
@@ -33,6 +31,8 @@ const multiRegistry = Registry.define({
 		},
 	},
 })
+
+const { and, or } = Model.kit(multiRegistry).Filter
 
 type Reg = typeof multiRegistry
 

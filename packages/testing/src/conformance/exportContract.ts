@@ -12,7 +12,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Context as Ctx, DateTime, Effect, Layer, Option, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, Export, Import, Prunable, sequencePosition } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, SyncQueue, SyncStatus, SyncWatermark, toWireEventId } from "../internal/coreSource.js"
@@ -40,7 +40,7 @@ const before = (() => {
 	return { id, tag: "Measured", payload, backlinks: {}, occurredAt: at, persistedAt: at }
 })()
 
-const everything = Filter.tag(registry, ["Measured", "Noted"])
+const everything = Model.kit(registry).Filter.tag(["Measured", "Noted"])
 
 /** Every event the store holds, as stored, in its read's order. */
 const stored = Effect.flatMap(EventStore, (store) =>

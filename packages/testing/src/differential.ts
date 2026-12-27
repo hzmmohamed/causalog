@@ -11,7 +11,7 @@
 import { it } from "@effect/vitest"
 import { Data, Effect, Layer, ManagedRuntime, Stream } from "effect"
 import * as fc from "fast-check"
-import { EventStore, Filter } from "causalog"
+import { EventStore, Model } from "causalog"
 import { Memory } from "causalog/memory"
 
 import * as History from "./laws/History.js"
@@ -64,7 +64,7 @@ const canonical = (value: unknown): string =>
 const readAll = (registry: SealedEventRegistry) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const stream = yield* store.query(Filter.tag(registry, Object.keys(registry.events)), { decode: false })
+		const stream = yield* store.query(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { decode: false })
 		const nodes = yield* Stream.runCollect(stream)
 		return Array.from(
 			nodes,

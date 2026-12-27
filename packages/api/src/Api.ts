@@ -48,10 +48,10 @@ import type {
 	RequestContext,
 	StreamHandler,
 } from "./Middleware.js"
-import type { CommandRpc, CommandServices, QueryRpc, QueryWatchRpc } from "./Rpc.js"
+import type { CommandName, CommandRpc, CommandServices, QueryRpc, QueryWatchRpc } from "./Rpc.js"
 import type { Rpc } from "effect/rpc"
 import type { AnyQuery } from "./Rpc.js"
-import type { Actor, Authentication, CommandName, EventStore, Model } from "causalog"
+import type { Actor, Authentication, EventStore, Model } from "causalog"
 import type { EventStoreReader } from "causalog/store"
 
 /** What an `Api` is made from: any `Model`. */

@@ -46,7 +46,7 @@
  */
 import { Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 
-import { EventStore, Filter } from "causalog"
+import { EventStore, Model } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/store"
 import { backlinkTargets, filterMatcher } from "causalog/store/authoring"
 import { backlinkPathEntry } from "causalog/internal"
@@ -57,8 +57,6 @@ import type { MatchableEvent } from "causalog/store/authoring"
 import type { ResolvedEvent } from "../internal/coreSource.js"
 import * as History from "./History.js"
 import * as Orders from "./Orders.js"
-
-const { and, or, tag: tagFilter } = Filter
 
 
 // ============================================================================
@@ -167,7 +165,7 @@ const sortById = (events: ReadonlyArray<StoredEvent>): ReadonlyArray<StoredEvent
 const snapshot = (registry: SealedEventRegistry) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const stream = yield* store.query(tagFilter(registry, Object.keys(registry.events)), { decode: false })
+		const stream = yield* store.query(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { decode: false })
 		const nodes = yield* Stream.runCollect(stream)
 		return sortById(
 			Array.from(nodes, (node) => ({
@@ -631,7 +629,7 @@ const randomLeaf = (registry: SealedEventRegistry, rng: Rng, events: ReadonlyArr
 const randomExpr = (registry: SealedEventRegistry, rng: Rng, events: ReadonlyArray<MatchableEvent>, depth: number): Expr => {
 	if (depth <= 0 || rng.chance(0.4)) return randomLeaf(registry, rng, events)
 	const parts = Array.from({ length: 2 + rng.int(2) }, () => randomExpr(registry, rng, events, depth - 1))
-	return (rng.chance(0.6) ? or(...parts) : and(...parts)) as Expr
+	return (rng.chance(0.6) ? Model.kit(registry).Filter.or(...parts) : Model.kit(registry).Filter.and(...parts)) as Expr
 }
 
 /** An expression as plain JSON, for a violation's message. */
@@ -703,9 +701,14 @@ export interface FilterCoverage {
 	readonly identities: number
 }
 
-/** Identities of `or`/`and` over `a`, `b`, `c`: each pair of sides must read the same. */
-const identities = (a: Expr, b: Expr, c: Expr): ReadonlyArray<{ readonly name: string; readonly sides: ReadonlyArray<Expr> }> =>
-	([["or", or], ["and", and]] as const).flatMap(([name, op]) => {
+/** Identities of `or`/`and` over `a`, `b`, `c` (filters of `registry`): each pair of sides must read the same. */
+const identities = (
+	registry: SealedEventRegistry,
+	a: Expr,
+	b: Expr,
+	c: Expr
+): ReadonlyArray<{ readonly name: string; readonly sides: ReadonlyArray<Expr> }> =>
+	([["or", Model.kit(registry).Filter.or], ["and", Model.kit(registry).Filter.and]] as const).flatMap(([name, op]) => {
 		const f = op as (...parts: ReadonlyArray<Expr>) => Expr
 		return [
 			{ name: `${name} is order-free`, sides: [f(a, b), f(b, a)] },
@@ -747,7 +750,7 @@ export const filters = <R>(
 
 	const exprs =
 		check === "algebra"
-			? identities(...([0, 1, 2].map(() => randomExpr(registry, rng, events, depth - 1)) as [Expr, Expr, Expr]))
+			? identities(registry, ...([0, 1, 2].map(() => randomExpr(registry, rng, events, depth - 1)) as [Expr, Expr, Expr]))
 			: Array.from({ length: options.expressions ?? 4 }, () => ({ name: "", sides: [randomExpr(registry, rng, events, depth)] }))
 	const full = check !== "algebra"
 
@@ -1032,7 +1035,7 @@ export const positions = <R>(
 						const last = ids[lastNew(ids.slice(0, cut))]
 						const out = yield* delivered(
 							reference,
-							yield* store.subscribe(tagFilter(registry, Object.keys(registry.events)), { from: "beginning", until: last }),
+							yield* store.subscribe(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { from: "beginning", until: last }),
 							[held]
 						)
 						out.forEach(({ position }, k) =>
@@ -1044,7 +1047,7 @@ export const positions = <R>(
 						)
 					}
 					const streams = yield* Effect.forEach(resumes, (resume) =>
-						store.subscribe(tagFilter(registry, Object.keys(registry.events)), { from: resume.from, until })
+						store.subscribe(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { from: resume.from, until })
 					)
 					for (let k = cut; k < arrival.length; k++) yield* append(k)
 					yield* Effect.forEach(
@@ -1140,7 +1143,7 @@ export const evolution = <R>(
 	const history = resolve(before, plan)
 	const want = expected(history, plan.events.keys())
 	const violation = (message: string) => new StoreLawViolated({ law: "evolution", message })
-	const filter = tagFilter(after, Object.keys(after.events))
+	const filter = Model.kit(after).Filter.tag(Object.keys(after.events))
 
 	interface Node {
 		readonly id: string
@@ -1256,7 +1259,7 @@ export const evolution = <R>(
 						? []
 						: Array.from(
 								yield* store
-									.query(tagFilter(narrowed, knownTags), {
+									.query(Model.kit(narrowed).Filter.tag(knownTags), {
 										onUndecodable: (e) => Effect.sync(() => void reports.push(`${e.eventId} (${e.tag}): ${e.reason}`)),
 									})
 									.pipe(

@@ -7,12 +7,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { Deployment, DomainLint, DomainMap, Model, Registry, Rule } from "causalog"
+import { Deployment, DomainLint, DomainMap, Model, Registry } from "causalog"
 import { libraryRegistry } from "@causalog/testing/store"
 
 import type { SealedEventRegistry } from "causalog/store"
 
-const { Query, Filter, Id } = Model.kit(libraryRegistry)
+const { Query, Filter, Id, Rule } = Model.kit(libraryRegistry)
 
 /** The open loans of a book: its loans less those returned. */
 export const OpenLoans = Query.make("OpenLoans", {

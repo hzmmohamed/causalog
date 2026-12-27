@@ -42,7 +42,8 @@
  *
  * @module
  */
-import { EventStore, Requirement } from "causalog"
+import { EventStore, Model } from "causalog"
+import type { Requirement } from "causalog"
 import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
 import { filterMatcher } from "causalog/store/authoring"
 import { ownPositions, sequenceOf } from "causalog/internal"
@@ -429,7 +430,8 @@ export const runDecision = (
 			return { outcome: { _tag: "Accepted", events } as Outcome, filters }
 		}
 		const failure = result.failure
-		if (Requirement.isRefusal(failure)) {
+		const { Requirement: Refusals } = Model.kit((yield* EventStore).registry)
+		if (Refusals.isRefusal(failure)) {
 			const violation = (refusal: Requirement.OtherRefusal): RequirementViolation => ({
 				requirementName: refusal.requirement,
 				errorTypeName: refusal._tag,

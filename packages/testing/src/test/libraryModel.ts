@@ -4,14 +4,15 @@
  */
 import { Effect, Schema as S } from "effect"
 
-import { EventStore, Model, Rule } from "causalog"
+import { EventStore, Model } from "causalog"
+import type { Rule as RuleTypes } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import { libraryRegistry } from "../libraryRegistry.js"
 
 import type * as Verify from "../Verify.js"
 
 export const registry = libraryRegistry
-const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
+const { Command, Requirement, Query, Filter, Id, refuse, Rule } = Model.kit(registry)
 
 // ============================================================================
 // The fixture: one book, two members; loans and returns
@@ -151,7 +152,7 @@ export const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
 })
 
 export const library = (
-	rules: ReadonlyArray<Rule.AnyRule>,
+	rules: ReadonlyArray<RuleTypes.AnyRule>,
 	queries: ReadonlyArray<typeof OpenLoans | typeof LoanStatus | typeof MemberCount> = [OpenLoans, LoanStatus, MemberCount]
 ) => Model.make("Library", { events: registry, commands, queries, rules })
 

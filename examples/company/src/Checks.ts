@@ -2,7 +2,7 @@
  * What `Verify.model` checks the company with (`test/verify.test.ts`), and the model the demo's last step breaks
  * on purpose. Nothing here needs Node: the demo runs `Verify.model` in the browser, on the memory store.
  */
-import { Actor, Commands, Model, Rule } from "causalog"
+import { Actor, Commands, Model } from "causalog"
 import { Effect, Result } from "effect"
 import { Verify } from "@causalog/testing"
 
@@ -51,7 +51,7 @@ export const OfflineCases = Model.make("Company", {
 	queries,
 	rules: [
 		OneAssignmentPerPackage,
-		Rule.always("OneOpenCasePerScan", {
+		Model.kit(company).Rule.always("OneOpenCasePerScan", {
 			over: CasesAboutScan,
 			forEach: "PackageScanned",
 			holds: (open) => open.length <= 1,

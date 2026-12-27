@@ -54,7 +54,6 @@ import {
 	ChainRefUnresolved,
 	DraftPayloadInvalid,
 	InputInvalid,
-	Requirement,
 	StorageBusy,
 	StorageUnreachable,
 	Unauthenticated,
@@ -66,6 +65,7 @@ import {
 	commandSuccess,
 	queryDescription,
 	querySuccess,
+	refusals,
 } from "./Rpc.js"
 
 import type { Any, Requirements } from "./Api.js"
@@ -331,7 +331,7 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>, appending: boolean): boolean 
 	Option.match(Cause.findErrorOption(exit.cause), {
 		onNone: () => false,
 		onSome: (error) =>
-			Requirement.isRefusal(error) ||
+			refusals.isRefusal(error) ||
 			(Predicate.isTagged(error, "PlanChanged") && (error as Commands.PlanChanged).reason === "moved"),
 	})
 
@@ -409,7 +409,7 @@ export const runOperationFailure: S.Union<
 		typeof Unauthenticated,
 		typeof AuthenticationUnavailable,
 		typeof OperationUnknown,
-		typeof Requirement.AnyRefusal,
+		typeof refusals.AnyRefusal,
 	]
 > = S.Union([
 	InputInvalid,
@@ -423,7 +423,7 @@ export const runOperationFailure: S.Union<
 	AuthenticationUnavailable,
 	OperationUnknown,
 	// Last: any refusal, whatever the operation's name.
-	Requirement.AnyRefusal,
+	refusals.AnyRefusal,
 ])
 
 /** `run_operation`: one operation by name, its input as JSON text. */

@@ -1,4 +1,4 @@
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncQueue } from "../internal/coreSource.js"
@@ -12,8 +12,6 @@ import type { ConformanceStore } from "./store.js"
 import { syncedBelowWatermark } from "./deleteContract.js"
 import type { Capability } from "./capabilities.js"
 
-const { or } = Filter
-
 /** A login and the location fixes under it: siblings, the widest shape in the real DAG. */
 export const subscribeRegistry = Registry.define({
 	Test: {
@@ -21,6 +19,8 @@ export const subscribeRegistry = Registry.define({
 		Fix: { payload: { n: S.Number }, backlinks: { login: "Login" }, oneFactPer: ["n", "login"] },
 	},
 })
+
+const { or } = Model.kit(subscribeRegistry).Filter
 
 const T0 = 1_700_000_000_000
 const at = (ms: number) => DateTime.makeUnsafe(ms)

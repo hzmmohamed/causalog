@@ -7,7 +7,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, StoredPayloadUndecodable } from "causalog/store"
 import { stored, SyncInbox } from "../internal/coreSource.js"
 import type { UndecodableEvent } from "causalog/store"
@@ -16,7 +16,7 @@ import { itEffectUnless, itSubscribingUnless } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"
 
-const { or } = Filter
+const { or } = Model.kit(libraryRegistry).Filter
 
 const T0 = 1_700_000_000_000
 const at = (ms: number) => DateTime.makeUnsafe(ms)

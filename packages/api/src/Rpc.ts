@@ -46,8 +46,9 @@ import {
 	DraftPayloadInvalid,
 	InputInvalid,
 	Queries,
+	Model,
 	QueryBoundExceeded,
-	Requirement,
+	Registry,
 	StorageBusy,
 	StorageUnreachable,
 	Unauthenticated,
@@ -62,18 +63,17 @@ import { describeQuery, ErrorCatalogue, PayloadNotCanonical } from "causalog/sto
 import type {
 	StorageFailure,
 	CommandDefinition,
-	CommandName,
 	Commands,
 	CommandSuccess,
-	ErrorsOf,
 	EventStore,
+	Requirement,
 } from "causalog"
 import type { RpcSchema } from "effect/rpc"
 import type {
 	EventStoreReader,
 } from "causalog/store"
-import type { QueryRegistry } from "causalog/store"
-import type { AnyCommandDefinition, DefinitionOf, InputEncodedOf } from "causalog"
+import type { QueryRegistry, SealedEventRegistry } from "causalog/store"
+import type { AnyCommandDefinition } from "causalog"
 
 /** Any query of a model. */
 export type AnyQuery = QueryRegistry.AnyQuery
@@ -118,6 +118,13 @@ export type WireError =
 	| StorageBusy
 	| RequestError
 
+/**
+ * The kit's refusals (`isRefusal`, `AnyRefusal`), which read no registry: the
+ * wire meets the refusals of any model.
+ */
+export const refusals: Pick<Model.Kit<SealedEventRegistry>["Requirement"], "isRefusal" | "AnyRefusal"> =
+	Model.kit(Registry.define({})).Requirement
+
 /** A refusal as tagged JSON decodes it: a tag the catalogue does not list, with a `requirement` and `others`. */
 const looksRefused = (error: { readonly _tag: string }): boolean => {
 	const fields = error as { readonly requirement?: unknown; readonly others?: unknown }
@@ -133,14 +140,24 @@ const looksRefused = (error: { readonly _tag: string }): boolean => {
  */
 export const httpStatusOf = (error: { readonly _tag: string }): number => {
 	const listed = (ErrorCatalogue as Record<string, { readonly http: number } | undefined>)[error._tag]
-	if (Requirement.isRefusal(error) || (listed === undefined && looksRefused(error)))
+	if (refusals.isRefusal(error) || (listed === undefined && looksRefused(error)))
 		return ErrorCatalogue.CommandRefused.http
 	return listed?.http ?? 500
 }
 
 // --- Types of the procedures ---
 
-type DefinitionIn<CR, N extends CommandName<CR>> = DefinitionOf<CR, N>
+/** The names of the commands in `CR` (a model's `commands`, by name). */
+export type CommandName<CR> = keyof CR & string
+
+/** Command `N` of `CR`. */
+type DefinitionIn<CR, N extends CommandName<CR>> = CR[N] extends AnyCommandDefinition ? CR[N] : never
+
+/** The names command `N`'s requirements refuse it with. */
+type RefusalsIn<CR, N extends CommandName<CR>> = Commands.RefusalsOf<DefinitionIn<CR, N>>
+
+/** The encoded input of command `N`: what a client sends. */
+type InputEncodedIn<CR, N extends CommandName<CR>> = S.Codec.Encoded<DefinitionIn<CR, N>["inputSchema"]>
 
 /** What command `N` answers: the ids it appended, its position and its reply. */
 export type CommandResult<CR, N extends CommandName<CR>> =
@@ -159,7 +176,7 @@ export type CommandResult<CR, N extends CommandName<CR>> =
 
 /** How command `N` fails: its declared refusals and the surface's errors. */
 export type CommandFailure<CR, N extends CommandName<CR>> =
-	| ([ErrorsOf<CR, N>] extends [never] ? never : Refusal<ErrorsOf<CR, N>>)
+	| ([RefusalsIn<CR, N>] extends [never] ? never : Refusal<RefusalsIn<CR, N>>)
 	| InputInvalid
 	| AppendConflicted
 	| DraftPayloadInvalid
@@ -181,7 +198,7 @@ export type Typed<T> = S.Codec<T, unknown> & { readonly "~type.make.in": T }
 /** The procedure of command `N`: its encoded input in, its result or failure out. */
 export type CommandRpc<CR, N extends CommandName<CR>> = Rpc.Rpc<
 	N,
-	Typed<InputEncodedOf<CR, N>>,
+	Typed<InputEncodedIn<CR, N>>,
 	S.Codec<CommandResult<CR, N>, unknown>,
 	S.Codec<CommandFailure<CR, N>, unknown>
 >
@@ -276,7 +293,7 @@ export const refusalsOf = (definition: AnyCommandDefinition): ReadonlyArray<S.To
  * with the refusal's tag and fields, never as a defect.
  */
 export const commandFailureOf = (definition: AnyCommandDefinition): S.Top =>
-	S.Union([...refusalsOf(definition), ...commandFailure.members, Requirement.AnyRefusal])
+	S.Union([...refusalsOf(definition), ...commandFailure.members, refusals.AnyRefusal])
 
 /** How a query fails on the wire. */
 export const queryFailure: S.Union<

@@ -48,7 +48,7 @@
  * @module
  */
 import { Clock, Data, Effect, Result, Stream } from "effect"
-import { EventStore, Requirement } from "causalog"
+import { EventStore, Model } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Sequenced } from "causalog/store"
 import { encodeInput, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
@@ -569,6 +569,7 @@ const runGiven = (
 		)
 		if (Result.isFailure(result)) {
 			const failure = result.failure
+			const { Requirement } = Model.kit((yield* EventStore).registry)
 			return yield* fail(
 				Requirement.isRefusal(failure)
 					? `refused ${[failure._tag, ...failure.others.map((other) => other._tag)].join(", ")}`

@@ -10,7 +10,6 @@ import { Api } from "@causalog/api"
 
 import { CompanyApi, courier } from "./Company.ts"
 import { Actor } from "causalog"
-import type { CommandName } from "causalog"
 import type { Company } from "./Company.ts"
 
 /** The date of the day: every call runs on it. */
@@ -21,7 +20,7 @@ export type Ids = Readonly<Record<string, string>>
 
 /** One command call of the day. */
 export interface Call {
-	readonly command: CommandName<typeof Company.commands>
+	readonly command: keyof typeof Company.commands & string
 	/** The time of day it runs at, `HH:MM` (UTC): its events' `occurredAt`. */
 	readonly at: string
 	/** Its input, from the ids earlier calls returned. */

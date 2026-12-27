@@ -17,7 +17,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Option, Schema as S } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Position } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, SyncQueue, SyncStatus, toWireEventId } from "../internal/coreSource.js"
@@ -321,7 +321,7 @@ export const describePendingChainsContract = (subject: ConformanceStore) =>
 					const named = (name: string) =>
 						makeLineageEventFilter(registry, "Root", { payload: { "==": [{ var: "name" }, name] } })
 					expect(idsOf(yield* chains({ filter: named("c") }))).toEqual([[c]])
-					expect(idsOf(yield* chains({ filter: Filter.or(named("a"), named("c")) }))).toEqual([[a], [c]])
+					expect(idsOf(yield* chains({ filter: Model.kit(registry).Filter.or(named("a"), named("c")) }))).toEqual([[a], [c]])
 				})
 			)
 		)

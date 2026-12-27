@@ -5,7 +5,7 @@ import { Model } from "causalog"
 import { library } from "./events.ts"
 
 // #region kit
-export const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(library)
+export const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(library)
 // #endregion kit
 
 // #region records

@@ -8,7 +8,7 @@
  */
 import { Effect, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 
 // Every tag device-authored (I05): the sync scenario pushes them to a hub, which admits only those.
@@ -159,7 +159,7 @@ export const runQuery = (kind: QueryKind, s: Seeded) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		// `any`: filters of several shapes
-		const stream = yield* store.query(Filter.or(...queries[kind](s)) as any)
+		const stream = yield* store.query(Model.kit(registry).Filter.or(...queries[kind](s)) as any)
 		const rows = yield* Stream.runCollect(stream)
 		return rows.length
 	})

@@ -17,7 +17,7 @@ const matching = (files: ReadonlyArray<string>, pattern: RegExp): ReadonlyArray<
 	)
 
 describe("#499: backlinks and follow in the comments", () => {
-	it.fails("#499: the registry's comments name the read event's ids backlinks, and the walk follow", () => {
+	it("#499: the registry's comments name the read event's ids backlinks, and the walk follow", () => {
 		expect({
 			parents: matching(["EventRegistry.ts", "CommandRegistry.ts", "AppendChecks.ts"], /`parents`|\w\.parents[.[]/),
 			walks: matching(["EventRegistry.ts", "Ancestors.ts"], /\bbacklinks\.\w+\.(fetch|backlinks|id|narrow|match|pipe)\b/),

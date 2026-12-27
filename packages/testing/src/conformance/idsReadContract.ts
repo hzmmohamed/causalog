@@ -1,15 +1,13 @@
 import { describe, expect, it } from "@effect/vitest"
 import { DateTime, Effect, Schema as S, Stream } from "effect"
 
-import { EventStore, Filter, Registry } from "causalog"
+import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import type { EventIdBrand } from "causalog"
 import type { LineageEventFilter } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
-
-const { or } = Filter
 
 /**
  * `ids` filters, the same in every store (chained lineage filters §3e3): a
@@ -25,6 +23,8 @@ export const idsRegistry = Registry.define({
 		Note: { payload: { name: S.String }, oneFactPer: ["name"] },
 	},
 })
+
+const { or } = Model.kit(idsRegistry).Filter
 
 type Reg = typeof idsRegistry
 

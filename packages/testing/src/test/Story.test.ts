@@ -7,7 +7,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect } from "effect"
 
-import { Model, Rule } from "causalog"
+import { Model } from "causalog"
 import { Schema as S } from "effect"
 import * as Story from "../Story.js"
 import * as Verify from "../Verify.js"
@@ -26,6 +26,8 @@ const given = Story.make(Library).given((chain) =>
  * A command that appends two events, a book and a member, which no command of the library does: `given`'s `as`
  * names them with a record.
  */
+const { Rule } = Model.kit(registry)
+
 const enrol = Model.kit(registry).Command.make("Enrol", {
 	description: "Adds a book and registers its first reader.",
 	offline: true,

@@ -11,7 +11,7 @@
  * the Worker (`src/Api.ts`) serves and what the in-browser demo runs on the memory store.
  */
 import { DateTime, Effect, Schema as S } from "effect"
-import { Actor, Model, Registry, Rule } from "causalog"
+import { Actor, Model, Registry } from "causalog"
 import { Api } from "@causalog/api"
 
 // ============================================================================
@@ -103,7 +103,7 @@ export const courier = (name: string | undefined): Actor.Value<{ readonly name: 
 export const courierName = (actor: Actor.Value<{ readonly name: string }>): string =>
 	actor.kind === "person" || actor.kind === "break-glass" ? actor.app.name : "unknown"
 
-const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(company)
+const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(company)
 
 /** The ids other code names by type, from the kit: the tag is completed and checked against the registry. */
 export const PackageId = Id("PackageRegistered")

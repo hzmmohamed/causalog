@@ -9,7 +9,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S } from "effect"
 
-import { EventStore, Model, Requirement } from "causalog"
+import { EventStore, Model } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import type { AnyCommandDefinition } from "causalog"
 import { libraryRegistry } from "../libraryRegistry.js"
@@ -20,7 +20,7 @@ const registry = libraryRegistry
 /** A model of the library's registry with `commands`: what the explorer reads. */
 const commands = (...list: ReadonlyArray<AnyCommandDefinition>) => Model.make("Library", { events: registry, commands: list, queries: [] })
 
-const { Command, Filter, Id, Query } = Model.kit(registry)
+const { Command, Filter, Id, Query, Requirement, refuse } = Model.kit(registry)
 
 /** A book's loans, counted. */
 const BookLoans = Query.make("BookLoans", {
@@ -47,24 +47,24 @@ const LoanReturns = Query.make("LoanReturns", {
 })
 
 /** "The book has no loan". */
-const bookIsAvailable = Requirement.make(registry, "Book is available", {
+const bookIsAvailable = Requirement.make("Book is available", {
 	over: BookLoans,
 	holds: (loans) => loans === 0,
-	otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is already on loan."),
+	otherwise: refuse("BookAlreadyLoaned", "This book is already on loan."),
 	description: "The book has no loan.",
 })
 
-const MemberHasNoLoan = Requirement.make(registry, "Member has no loan", {
+const MemberHasNoLoan = Requirement.make("Member has no loan", {
 	over: MemberLoans,
 	holds: (loans) => loans === 0,
-	otherwise: Requirement.refuse("MemberHasALoan", "This member already has a book."),
+	otherwise: refuse("MemberHasALoan", "This member already has a book."),
 	description: "A member borrows one book at a time.",
 })
 
-const LoanIsOpen = Requirement.make(registry, "Loan is open", {
+const LoanIsOpen = Requirement.make("Loan is open", {
 	over: LoanReturns,
 	holds: (returns) => returns === 0,
-	otherwise: Requirement.refuse("LoanAlreadyReturned", "This loan was already returned."),
+	otherwise: refuse("LoanAlreadyReturned", "This loan was already returned."),
 	description: "The loan has not been returned.",
 })
 

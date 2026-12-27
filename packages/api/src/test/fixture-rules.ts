@@ -7,12 +7,12 @@
  * lets a second loan through and breaks it.
  */
 import { Effect } from "effect"
-import { EventStore, Model, Requirement, Rule } from "causalog"
+import { EventStore, Model } from "causalog"
 import { DraftEventChain } from "causalog/store"
 
 import { libraryRegistry } from "./fixture.js"
 
-const { Command, Query, Filter, Id } = Model.kit(libraryRegistry)
+const { Command, Query, Filter, Id, Requirement, Rule, refuse } = Model.kit(libraryRegistry)
 
 /** A book's open loans: its loans less those returned. */
 export const OpenLoans = Query.make("OpenLoans", {
@@ -29,10 +29,10 @@ export const OpenLoans = Query.make("OpenLoans", {
 
 /** The shelf rule `LoanBook` requires, at most `open` open loans before a loan: 0 keeps the rule, 1 weakens it. */
 const shelfRule = (open: number) =>
-	Requirement.make(libraryRegistry, "Book on the shelf", {
+	Requirement.make("Book on the shelf", {
 		over: OpenLoans,
 		holds: (loans) => loans <= open,
-		otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is on loan."),
+		otherwise: refuse("BookAlreadyLoaned", "This book is on loan."),
 		description: "The book has no open loan.",
 	})
 

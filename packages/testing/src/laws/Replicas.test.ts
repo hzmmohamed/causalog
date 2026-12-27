@@ -15,13 +15,14 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Exit } from "effect"
 
-import { EventStore, Model, Rule } from "causalog"
+import { EventStore, Model } from "causalog"
+import type { Rule as RuleTypes } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import { libraryRegistry } from "../libraryRegistry.js"
 import * as Replicas from "./Replicas.js"
 
 const registry = libraryRegistry
-const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
+const { Command, Requirement, Query, Filter, Id, refuse, Rule } = Model.kit(registry)
 
 // ============================================================================
 // The fixture: one book, two members; loans and returns
@@ -123,7 +124,7 @@ const LoanStatus = Query.make("LoanStatus", {
 	bound: { events: 10 },
 })
 
-const oneOpenLoanPerBook = (underMerge?: Rule.UnderMerge) =>
+const oneOpenLoanPerBook = (underMerge?: RuleTypes.UnderMerge) =>
 	Rule.always("OneOpenLoanPerBook", {
 		over: OpenLoans,
 		forEach: "BookAdded",
@@ -146,7 +147,7 @@ const ABookCanBeLoaned = Rule.sometimes("ABookCanBeLoaned", {
 
 /** The library with `loan` and `ret` as its commands, and `rules`. */
 const library = (
-	rules: ReadonlyArray<Rule.AnyRule>,
+	rules: ReadonlyArray<RuleTypes.AnyRule>,
 	loan: typeof loanBook = loanBook,
 	ret: typeof returnBook = returnBook
 ) =>

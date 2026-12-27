@@ -8,7 +8,7 @@
  * condition on a query's answer, checked by `Verify.model`.
  */
 import { Effect, Schema as S } from "effect"
-import { Commands, Model, Registry, Rule } from "causalog"
+import { Commands, Model, Registry } from "causalog"
 import { Api } from "@causalog/api"
 
 // #region events
@@ -44,7 +44,7 @@ export const registry = Registry.define({
 // #endregion events
 
 // #region commands
-const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(registry)
+const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(registry)
 
 // ============================================================================
 // Queries: sources computed from parameters, and a fold over them
