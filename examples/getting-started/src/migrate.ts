@@ -65,7 +65,7 @@ export const migrate = Effect.gen(function* () {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const exit = await Effect.runPromiseExit(migrate)
-	if (Exit.isSuccess(exit)) console.log(`store layout applied to ${exit.value.table}`)
+	if (Exit.isSuccess(exit)) console.log(`store schema applied to ${exit.value.table}`)
 	else {
 		const error = Cause.squash(exit.cause)
 		console.error(error instanceof Error ? `${error.name}: ${error.message}` : String(error))

@@ -129,7 +129,7 @@ layout is newer than the build is refused before anything is written.
 <<< @/../examples/getting-started/src/server.ts
 
 ```sh
-DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts   # store layout applied to library_events
+DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts   # store schema applied to library_events
 DATABASE_URL=postgres://… PORT=3000 node src/server.ts
 curl -X POST localhost:3000/commands/BookAdded -d '{"title":"Seeing Like a State","isbn":"978-0300078152"}'
 ```
