@@ -316,7 +316,7 @@ describe("key-value store: instance id", () => {
 describe("key-value store: metrics", () => {
 	it.effect("reports a measured call, labelled", () =>
 		Effect.gen(function* () {
-			const metrics: Array<Kv.Metrics.Metric> = []
+			const metrics: Array<Kv.Metric> = []
 			yield* Effect.gen(function* () {
 				const events = yield* EventStore
 				yield* events.append(threeEvents())

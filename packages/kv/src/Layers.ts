@@ -8,7 +8,7 @@ import { allSyncPorts, storeLayer } from "causalog/internal"
 import { Layer } from "effect"
 import type { Scope } from "effect"
 import { memory } from "./ListenableKeyValueStore.js"
-import type { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"
+import type { KeyValueEntry, ListenableKeyValueStore, StopListening } from "./ListenableKeyValueStore.js"
 import { UNLABELLED, withLabel } from "./Metrics.js"
 import type { KvStoreMetric, KvStoreOp } from "./Metrics.js"
 import type { KvStoreOptions } from "./Options.js"
@@ -19,31 +19,46 @@ import { make } from "./Store.js"
  * the storage cannot be reached now, or is busy, a member throws the core's `StorageUnreachable` or `StorageBusy`
  * (from `causalog`), and the event store fails with that same error, which a caller may retry; anything else a
  * member throws, the event store reports as `StorageRejected`, with the thrown value as its `cause`. An application
- * adapts its own storage to it; this package ships a memory one ({@link Backing.memory}) and no driver.
+ * adapts its own storage to it, as any object with these members; this package ships a memory one
+ * ({@link Backing.memory}) and no driver.
  */
-export type Backing = ListenableKeyValueStore
-
-/** The backings this package ships. */
-export const Backing = {
+export abstract class Backing implements ListenableKeyValueStore {
+	/** The value of `key`, or `undefined` when it has none. */
+	abstract readonly get: (key: string) => string | undefined
+	abstract readonly set: (key: string, value: string) => void
+	/**
+	 * Writes every entry, all or none: when it throws, none of them is written. Optional: without it the store
+	 * writes a chain's events one by one, parents first, so a failure midway leaves a valid prefix of the chain
+	 * (every written event's parents are written) and the append fails.
+	 */
+	abstract readonly setMany?: (entries: ReadonlyArray<KeyValueEntry>) => void
+	/** Removes `key`; whether it had a value. */
+	abstract readonly delete: (key: string) => boolean
+	/** Every key that starts with `prefix`, in any order. */
+	abstract readonly keys: (prefix: string) => ReadonlyArray<string>
+	/**
+	 * Calls `listener` with each key that is set or deleted afterwards, by this handle or by any other over the
+	 * same storage, until stopped.
+	 */
+	abstract readonly listen: (listener: (key: string) => void) => StopListening
 	/**
 	 * A fresh backing held in memory: a map and its listeners, with an atomic `setMany`. Two event stores opened
 	 * over one instance see each other's writes, as two handles over one storage file would.
 	 */
-	memory,
-} as const
+	static readonly memory: () => Backing = memory
+}
 
 /**
- * The key-value store's call metrics, which its `onMetric` option receives: `withLabel` labels the calls under it,
- * and a call with no label and no span is labelled `UNLABELLED`.
+ * The key-value store's call metrics, which its `onMetric` option receives ({@link Metric}): `withLabel` labels
+ * the calls under it, and a call with no label and no span is labelled `UNLABELLED`.
  */
 export const Metrics = { withLabel, UNLABELLED } as const
 
-export declare namespace Metrics {
-	/** One measured store call. */
-	export type Metric = KvStoreMetric
-	/** What a metric measured. */
-	export type Op = KvStoreOp
-}
+/** One measured store call, as `onMetric` receives it. */
+export type Metric = KvStoreMetric
+
+/** What a {@link Metric} measured. */
+export type MetricOp = KvStoreOp
 
 /**
  * Why the key-value store's layer fails to build: the backing holds a newer layout (`StoreLayoutTooNew`), a

@@ -12,7 +12,7 @@ export interface KvStoreOptions extends RetentionOptions {
 	 */
 	readonly prefix?: string
 	/**
-	 * Called once per measured store call (`Kv.Metrics.Metric`), labelled by
+	 * Called once per measured store call (`Kv.Metric`), labelled by
 	 * `Kv.Metrics.withLabel` or the current span. Absent by default, and then
 	 * each measured site costs one `undefined` check.
 	 */
