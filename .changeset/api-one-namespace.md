@@ -64,6 +64,8 @@ and the `Api`'s tools.
 | `Ai.confirm`, `Ai.Proposals`, `Ai.Proposal`, `Ai.ProposalNotFound`, `Ai.PROPOSAL_TTL_MILLIS` | `Api.confirm`, `Api.Proposals`, `Api.Proposal`, `Api.ProposalNotFound`, `Api.PROPOSAL_TTL_MILLIS` |
 | `Ai.ConfirmError` | `Api.ConfirmFailure` |
 | `Ai.OperationUnknown`, `Ai.ToolkitOptions`, `Ai.McpOptions` | `Api.OperationUnknown`, `Api.ToolkitOptions`, `Api.McpOptions` |
+| `Ai.ToolName`, `Ai.Tools`, `Ai.ToolsOf`, `Ai.CatalogueTools`, `Ai.ProposalsOf` | `Api.ToolName`, `Api.Tools`, `Api.ToolsOf`, `Api.CatalogueTools`, `Api.ProposalsOf` |
+| `Ai.FindOperations`, `Ai.RunOperation`, `Ai.FIND_LIMIT`, `Ai.runOperationFailure` | gone from the entry: `Api.toToolkit(api, { mode: "catalogue" })` builds the catalogue's find and run tools |
 | `Api.Requirements<A>` | `Api.Services<A>` |
 | `Api.Services<CR, CN>` | no longer exported: `Api.Services<A>` of the `Api` |
 | `RpcClient.RpcClient<Api.RpcsOf<A>, RpcClientError>` | `Api.Client<A>` |
