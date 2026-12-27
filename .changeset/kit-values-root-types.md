@@ -10,7 +10,7 @@
 
 Definitions come from the kit, running from the root (FL-1, CM-6, CM-7, QR-6).
 
-- **Breaking:** the root's `Filter`, `Requirement` and `Rule` are types only (`Filter.TagFilter`, `Requirement.Bound`, `Rule.AnyRule`), and a type-only `Command` joins them (`Command.Make`). Every value comes from the kit of a registry: `const { Command, Query, Requirement, Rule, Filter, Id, refuse } = Model.kit(registry)`.
+- **Breaking:** the root's `Filter`, `Requirement` and `Rule` are types only (`Filter.TagFilter`, `Requirement.Bound`, `Rule.AnyRule`), and a type-only `Command` joins them (`Command.Make`). Every value comes from the kit of a registry: `const { Command, Query, Requirement, Rule, Filter, Id, refuse } = Model.kit(registry)`. The published declarations keep them types too, so a value use fails to compile against the built package as it does against the source.
 - `Rule` is in the kit: `Rule.always`, `Rule.stable` and `Rule.sometimes`, typed by the kit's registry, so `forEach` names one of its tags.
 - The kit's `Requirement` holds `make`, `refuse`, `Refused`, `isRefusal`, `OtherRefusal` and `AnyRefusal`, so `Requirement.Refused({ name })` and `Requirement.isRefusal(error)` read from the kit as they read from the root.
 - **Breaking:** the root no longer exports `CommandName`, `DefinitionOf`, `InputOf`, `InputEncodedOf`, `ErrorsOf` and `ReplyOf`, the helpers that took a registry and a name. A command's types are read from the command: `Commands.InputOf<typeof LoanBook>` (new: the input `Commands.run` takes), `Commands.SuccessOf`, `Commands.FailureOf` and `Commands.RefusalsOf`.
