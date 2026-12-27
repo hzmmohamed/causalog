@@ -81,7 +81,7 @@ export interface HandlerContext {
 	readonly sql: SqlClient.SqlClient
 }
 
-/** A handler's writes, as intents; it may read the event DAG (`backlinks.x.fetch`) through the store. */
+/** A handler's writes, as intents; it may walk the event DAG (`withAncestors(registry, event).follow.x.fetch`) through the store. */
 export type Handler = (
 	event: AnyEvent,
 	ctx: HandlerContext
