@@ -3,7 +3,7 @@ import { isIdList } from "./FilterLeaves.js"
 import type { OptionalBacklink, SealedEventRegistry } from "./EventRegistry.js"
 import type { EventIdBrand } from "./GraphNode.js"
 import type { DateTime, Schema } from "effect"
-import { JsonLogic } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
 import type { TypedRulesLogic } from "json-logic-effect"
 
 /**

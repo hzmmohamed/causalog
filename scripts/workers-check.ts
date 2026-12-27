@@ -104,7 +104,7 @@ const ENTRIES: EntryTable = {
 		"./sync-ports": { kind: "clean" },
 		"./internal": { kind: "clean" },
 	},
-	"json-logic-effect": { ".": { kind: "clean" } },
+	"json-logic-effect": { ".": { kind: "clean" }, "./JsonLogic": { kind: "clean" } },
 	sync: { ".": { kind: "clean" }, "./hub": { kind: "clean" }, "./device": { kind: "clean" } },
 	kv: { ".": { kind: "clean" } },
 	atom: { ".": { kind: "clean" } },

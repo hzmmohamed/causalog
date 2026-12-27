@@ -8,7 +8,7 @@
  * with another leaf's.
  */
 import { DateTime } from "effect"
-import { JsonLogic } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
 
 import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"
 import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"

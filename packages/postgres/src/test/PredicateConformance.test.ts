@@ -20,7 +20,7 @@ import { SqliteClient } from "@effect/sql-sqlite-node"
 import { SqlClient } from "effect/sql"
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Schema as S, Stream } from "effect"
-import { JsonLogic } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"

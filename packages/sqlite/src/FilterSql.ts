@@ -15,7 +15,7 @@
  * the public surface.
  */
 import { DateTime } from "effect"
-import { JsonLogic } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
 import type { FieldTypeMap } from "json-logic-effect"
 
 import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"

@@ -1,5 +1,5 @@
 import { DateTime, Predicate, Schema } from "effect"
-import { JsonLogic } from "json-logic-effect"
+import * as JsonLogic from "json-logic-effect/JsonLogic"
 
 import { lineageConditions } from "./FilterLeaves.js"
 

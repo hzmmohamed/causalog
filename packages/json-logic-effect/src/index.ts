@@ -1,4 +1,4 @@
-export * as JsonLogic from "./JsonLogic.js"
+export * as JsonLogic from "./namespace.js"
 export {
 	JsonLogicFieldUndeclared,
 	JsonLogicOperatorUnsupported,

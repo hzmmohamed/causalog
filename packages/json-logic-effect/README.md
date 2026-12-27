@@ -42,4 +42,8 @@ The functions are under `JsonLogic`: `matches` and `matchesUnsafe` (the same, sy
 error classes (`JsonLogicOperatorUnsupported`, `JsonLogicRuleMalformed`,
 `JsonLogicFieldUndeclared`) and the types sit beside it.
 
+The same functions are the entry `json-logic-effect/JsonLogic`: `import * as JsonLogic from
+"json-logic-effect/JsonLogic"` lets a bundler keep only the ones you call (a Worker that only matches rules leaves
+the SQL compilers out), which the root's `JsonLogic` object cannot.
+
 MIT — see [LICENSE](./LICENSE).
