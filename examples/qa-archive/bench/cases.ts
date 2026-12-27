@@ -10,7 +10,9 @@ import { registryAt } from "../src/model.ts"
 import { newest, NewestQuestions, QuestionThread, tagsOf, UserActivity } from "../src/stages/1-qa/queries.ts"
 import { seeded } from "./stats.ts"
 
-export type Kind = "lineage" | "tag" | "tag + payload" | "fold"
+import type { Kind } from "../src/site/Cost.ts"
+
+export type { Kind }
 
 /** One timed case: a query kind over one parameter. */
 export interface Case {

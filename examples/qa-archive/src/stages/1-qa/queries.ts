@@ -7,7 +7,9 @@
  *   since the SQL stores can't test a substring of a string. Stage 2 makes tags a list, and a tag's feed a query.
  * - `UserActivity`, a fold: how many questions and answers a user posted.
  *
- * And two the pages read besides: `UsersById` (authors' names) and `UserPosts` (a user's posts).
+ * And the ones the pages read besides: a post or user by its dump id (`QuestionBySeId`, `UserBySeId`: an equality on
+ * the payload, which every store answers itself), authors' names (`UsersById`), questions by id (`QuestionsById`),
+ * answer counts (`AnswerCounts`) and a user's posts (`UserPosts`).
  */
 import { DateTime, Option, Schema as S } from "effect"
 import { Filter, Query, QuestionId, UserId } from "../../kit.ts"
@@ -136,4 +138,53 @@ export const UserPosts = Query.make("UserPosts", {
 	bound: { events: 100_000 },
 })
 
-export const queries = [QuestionThread, NewestQuestions, UserActivity, UsersById, UserPosts] as const
+/** A question by its dump id: what `/q/:id` reads first. */
+export const QuestionBySeId = Query.make("QuestionBySeId", {
+	description: "The question with this dump id, if it was imported.",
+	params: { seId: S.Int },
+	sources: ({ seId }) => Filter.tag("QuestionAsked").where({ seId }),
+	fold: (f) => f.list((event) => ({ id: event.id as QuestionId })),
+	bound: { events: 10 },
+})
+
+/** A user by their dump id: what `/users/:id` reads first. */
+export const UserBySeId = Query.make("UserBySeId", {
+	description: "The user with this dump id, if they were imported.",
+	params: { seId: S.Int },
+	sources: ({ seId }) => Filter.tag("UserRegistered").where({ seId }),
+	fold: (f) => f.list((event): UserName => ({ id: event.id, seId: event.payload.seId, displayName: event.payload.displayName })),
+	bound: { events: 10 },
+})
+
+/** Questions by their ids, as a list shows them. */
+export const QuestionsById = Query.make("QuestionsById", {
+	description: "Questions by their ids, as a list shows them.",
+	params: { questions: S.Array(QuestionId) },
+	sources: ({ questions }) => Filter.tag("QuestionAsked").only(...questions),
+	fold: (f) =>
+		f.list(
+			(event): QuestionSummary => ({ id: event.id, seId: event.payload.seId, title: event.payload.title, tagsRaw: event.payload.tagsRaw, at: DateTime.formatIso(event.occurredAt) })
+		),
+	bound: { events: 1_000 },
+})
+
+/** How many answers each of these questions has, by the question's id (a question with none is absent). */
+export const AnswerCounts = Query.make("AnswerCounts", {
+	description: "How many answers each of these questions has.",
+	params: { questions: S.Array(QuestionId) },
+	sources: ({ questions }) => Filter.tag("AnswerPosted").tracesToAny(questions, { via: "question" }),
+	fold: (f) => f.groupBy("QuestionAsked", { AnswerPosted: "question" }, f.count()),
+	bound: { events: 100_000 },
+})
+
+export const queries = [
+	QuestionThread,
+	NewestQuestions,
+	UserActivity,
+	UsersById,
+	UserPosts,
+	QuestionBySeId,
+	UserBySeId,
+	QuestionsById,
+	AnswerCounts,
+] as const
