@@ -15,7 +15,7 @@
  * const { Filter, Id } = Model.kit(library)
  * const MemberId = Id("MemberRegistered")
  *
- * const memberLoans = ReplicationStream.define("memberLoans", (p: { member: typeof MemberId.Type }) =>
+ * const memberLoans = ReplicationStream.make("memberLoans", (p: { member: typeof MemberId.Type }) =>
  *   Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
  * )
  *
@@ -217,19 +217,19 @@ const descriptorOf = (
  *
  * @example
  * ```ts
- * const memberLoans = ReplicationStream.define("memberLoans", (p: { member: typeof MemberId.Type }) =>
+ * const memberLoans = ReplicationStream.make("memberLoans", (p: { member: typeof MemberId.Type }) =>
  *   Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
  * )
  * ```
  */
-export const define =
+export const make =
 	<P, Reg extends SealedEventRegistry = SealedEventRegistry>(name: string, build: (params: P) => FilterExpr<Reg>) =>
 	(params: P): ReplicationStreamDescriptor =>
 		descriptorOf(name, [build(params) as FilterExpr<SealedEventRegistry>])
 
 /**
  * Define a selection that takes no parameters: the union of `filters`, each
- * checked as {@link define} checks its filter.
+ * checked as {@link make} checks its filter.
  *
  * The degenerate-but-important case is the **residual** push stream: no
  * filters at all, meaning "every pending event." It is deliberately

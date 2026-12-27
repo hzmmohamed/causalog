@@ -1,5 +1,5 @@
 /**
- * The `Hub` port over the sync RPCs (`SyncHub.rpc`, PR128): a device pushes,
+ * The `Hub` port over the sync RPCs (`HubClient.rpc`, PR128): a device pushes,
  * fetches and handshakes through it against a hub on another store, and the
  * hub's typed refusals reach the device as such.
  */
@@ -10,42 +10,42 @@ import { Effect, Layer } from "effect"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
-import { pushOnce } from "../device/SyncClient.js"
-import * as SyncHub from "../protocol/SyncHub.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
+import { pushOnce } from "../device/PushWorker.js"
+import * as HubClient from "../protocol/HubClient.js"
 import { Hub, SyncAuthDenied } from "../../../causalog/src/SyncPorts.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { TestAuth, testAuthClient } from "./testAuthentication.js"
-import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { layer as rpcHandlers } from "../hub/SyncRpcServer.js"
 import { libraryRegistry, MARY } from "../../../causalog/src/test/libraryFixture.js"
+import { trustedServer } from "./trustedServer.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
 
 /**
- * A device's `Hub`: `SyncHub.rpc` over an RPC client of a hub on its own memory
+ * A device's `Hub`: `HubClient.rpc` over an RPC client of a hub on its own memory
  * store, the client speaking `version` (this code's by default).
  */
 const rpcHub = (options: { readonly version?: number; readonly token?: string } = {}) =>
 	Layer.effect(
 		Hub,
-		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => SyncHub.rpc(client, { origin: "phone-1" }))
+		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => HubClient.rpc(client, { origin: "phone-1" }))
 	).pipe(
 		Layer.provide(
-			Layer.fresh(EventSyncHandlers).pipe(
-				Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+			Layer.fresh(rpcHandlers).pipe(
+				Layer.provideMerge(Layer.fresh(trustedServer).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 				Layer.provideMerge(TestAuth),
 				Layer.provideMerge(testAuthClient(options.token)),
-				Layer.provideMerge(syncProtocolClient(options.version))
+				Layer.provideMerge(layerProtocolClient(options.version))
 			)
 		)
 	)
 
 /** The device: its own store and push scheduler, and `hub`. */
 const device = (hub: Layer.Layer<Hub>) =>
-	Layer.mergeAll(PushSchedulerLive("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry))))
+	Layer.mergeAll(schedulerLayer("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry))))
 
 const registerMary = Effect.flatMap(EventStore, (store) =>
 	store.append(
@@ -53,7 +53,7 @@ const registerMary = Effect.flatMap(EventStore, (store) =>
 	)
 )
 
-describe("SyncHub.rpc", () => {
+describe("HubClient.rpc", () => {
 	it.effect("handshakes at this code's protocol version", () =>
 		Effect.gen(function* () {
 			const hub = yield* Hub

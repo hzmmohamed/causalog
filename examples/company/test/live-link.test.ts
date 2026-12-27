@@ -4,7 +4,7 @@ import { Actor, Commands } from "causalog"
 import { SyncQueue } from "causalog/sync-ports"
 import { Context, Effect, Layer, Logger } from "effect"
 import { SyncProtocol } from "@causalog/sync"
-import { SyncClient } from "@causalog/sync/device"
+import { PushWorker } from "@causalog/sync/device"
 import { SyncServer } from "@causalog/sync/hub"
 import { describe, expect, it } from "vitest"
 
@@ -20,7 +20,7 @@ const withDevice = <A>(
 	online: () => boolean,
 	body: (tools: {
 		readonly write: (...refs: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>
-		readonly drain: (batchSize?: number) => Effect.Effect<SyncClient.DrainResult>
+		readonly drain: (batchSize?: number) => Effect.Effect<PushWorker.DrainResult>
 		readonly pending: Effect.Effect<ReadonlyArray<string>>
 		readonly hubHolds: (ids: ReadonlyArray<string>) => Effect.Effect<boolean>
 	}) => Effect.Effect<A, unknown, never>,
@@ -45,7 +45,7 @@ const withDevice = <A>(
 					write,
 					drain: (batchSize = 16) =>
 						onDevice(
-							SyncClient.drainPending({
+							PushWorker.drainPending({
 								batchSize,
 								maxEventsPerBatch: 256,
 								deadline: Number.POSITIVE_INFINITY,

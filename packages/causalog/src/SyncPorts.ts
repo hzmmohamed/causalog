@@ -1160,7 +1160,7 @@ export class QuarantineStore extends /*#__PURE__*/ Context.Service<
 >()("causalog/QuarantineStore") {}
 
 /**
- * The key-value surface `makeKVStreamStateStore` (`@causalog/sync/device`) reads and writes.
+ * The key-value surface `StreamState.layerKv` (`@causalog/sync/device`) reads and writes.
  * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
  * on the key-value store keeps replication state in the same backing.
  */

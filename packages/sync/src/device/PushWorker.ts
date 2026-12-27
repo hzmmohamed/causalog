@@ -2,20 +2,11 @@
  * The outbound side of sync: pushing through the {@link Hub}, and the worker
  * that drains.
  *
- * This module used to host a `SyncClient` that tracked chains through a
- * submitting/acknowledged/failed lifecycle, with its own retry schedule and an
- * ACK stream for reactive UI. **Nothing ever enqueued into it.** The store's
- * `is_synced` flag plus `getPendingChains` is the queue — discovery is
- * idempotent re-discovery, so a rejected chain is simply found again — and that
- * left the tracker permanently empty, its retry logic unreachable, and its ACK
- * stream silent. Deleted rather than left as a second, wrong answer to "what is
- * pending".
- *
- * What remains is what is actually used: {@link pushOnce} and
- * {@link SyncWorker}, which ask the {@link PushScheduler} what to send, send it
+ * {@link pushOnce} and the worker ({@link PushWorker}, built by {@link layer})
+ * ask the {@link PushScheduler} what to send, send it
  * through the {@link Hub} port (`SyncPorts.ts`, so the stores need not load
  * this module) and mark what came back. The byte-capped batching a hub
- * implementation's `submit` uses, `submitWithinBytes`, is `SyncHub.ts`'s.
+ * implementation's `submit` uses, `submitWithinBytes`, is `HubClient.ts`'s.
  *
  * @module
  */
@@ -41,7 +32,7 @@ import type { StorageFailure } from "causalog"
 import type { PushBatch } from "./PushScheduler.js"
 
 // ============================================================================
-// SyncWorker Service
+// PushWorker Service
 // ============================================================================
 
 /**
@@ -83,7 +74,7 @@ export interface WorkerConfig {
 /**
  * Default worker configuration.
  */
-export const defaultWorkerConfig: WorkerConfig = {
+export const defaultConfig: WorkerConfig = {
 	batchSize: 100,
 	maxEventsPerBatch: 500,
 	idleInterval: Duration.seconds(5),
@@ -147,7 +138,7 @@ const healthContacted = (now: DateTime.Utc): SyncHealth => ({
  * Sync worker service interface.
  * The worker runs automatically; only config updates are exposed.
  */
-export interface SyncWorkerService {
+export interface PushWorkerService {
 	/**
 	 * Outbound link health. A `SubscriptionRef`, so a UI can follow `changes`
 	 * rather than poll.
@@ -168,7 +159,7 @@ export interface SyncWorkerService {
 /**
  * Context tag for the sync worker service.
  */
-export class SyncWorker extends Context.Service<SyncWorker, SyncWorkerService>()(
+export class PushWorker extends Context.Service<PushWorker, PushWorkerService>()(
 	"causalog/SyncWorker"
 ) {}
 
@@ -340,7 +331,7 @@ export const pushOnce = (
 			.nextBatch(budget.batchSize, budget.maxEventsPerBatch, budget.chainBudgets)
 			.pipe(Effect.result)
 		if (next._tag === "Failure") {
-			yield* Effect.logWarning(`[SyncWorker] reading the pending chains failed: ${next.failure.message}`)
+			yield* Effect.logWarning(`[PushWorker] reading the pending chains failed: ${next.failure.message}`)
 			return { _tag: "StorageFailed", message: next.failure.message } satisfies PushCycle
 		}
 		if (Option.isNone(next.success)) return idle
@@ -348,7 +339,7 @@ export const pushOnce = (
 		const batch = next.success.value.chains
 
 		yield* Effect.logDebug(
-			`[SyncWorker] submitting ${batch.length} chains from ${next.success.value.tier} (${next.success.value.source})`
+			`[PushWorker] submitting ${batch.length} chains from ${next.success.value.tier} (${next.success.value.source})`
 		)
 		const outcome = yield* hub.submit(batch).pipe(Effect.result)
 
@@ -364,7 +355,7 @@ export const pushOnce = (
 		if (outcome.success.watermark !== undefined) {
 			const noted = yield* recordWatermark(outcome.success.watermark).pipe(Effect.result)
 			if (noted._tag === "Failure") {
-				yield* Effect.logWarning(`[SyncWorker] recording the hub's watermark failed: ${noted.failure.message}`)
+				yield* Effect.logWarning(`[PushWorker] recording the hub's watermark failed: ${noted.failure.message}`)
 				return { _tag: "StorageFailed", message: noted.failure.message } satisfies PushCycle
 			}
 		}
@@ -382,7 +373,7 @@ export const pushOnce = (
 			{ discard: true }
 		).pipe(Effect.result)
 		if (recorded._tag === "Failure") {
-			yield* Effect.logWarning(`[SyncWorker] recording sync outcomes failed: ${recorded.failure.message}`)
+			yield* Effect.logWarning(`[PushWorker] recording sync outcomes failed: ${recorded.failure.message}`)
 			return { _tag: "StorageFailed", message: recorded.failure.message } satisfies PushCycle
 		}
 
@@ -394,7 +385,7 @@ export const pushOnce = (
 		const rejectedChains = perChain.filter((c) => c.refused + c.quarantined > 0).length
 
 		yield* Effect.logDebug(
-			`[SyncWorker] batch result: ${acked} admitted, ${refused} refused, ${quarantined} quarantined, ${retryableChains} of ${batch.length} chains to retry`
+			`[PushWorker] batch result: ${acked} admitted, ${refused} refused, ${quarantined} quarantined, ${retryableChains} of ${batch.length} chains to retry`
 		)
 
 		// Nothing settled: sending the same chains straight back would spin.
@@ -553,11 +544,11 @@ export const drainPending = (
  * that nothing is pending. With background backlog sync off, a device can idle
  * with work in hand until the deadline window opens.
  */
-export const SyncWorkerLive = (
-	initialConfig: WorkerConfig = defaultWorkerConfig
-): Layer.Layer<SyncWorker, never, SyncQueue | Hub | PushScheduler> =>
+export const layer = (
+	initialConfig: WorkerConfig = defaultConfig
+): Layer.Layer<PushWorker, never, SyncQueue | Hub | PushScheduler> =>
 	Layer.effect(
-		SyncWorker,
+		PushWorker,
 		Effect.gen(function* () {
 			const configRef = yield* Ref.make<WorkerConfig>(initialConfig)
 			const health = yield* SubscriptionRef.make(initialSyncHealth)
@@ -572,7 +563,7 @@ export const SyncWorkerLive = (
 					const now = yield* DateTime.now
 					const n = yield* Ref.updateAndGet(failures, (k) => k + 1)
 					yield* SubscriptionRef.update(health, (h) => healthFailed(h, kind, message, now))
-					yield* Effect.logWarning(`[SyncWorker] ${kind === "Storage" ? "storage" : "submission"} failed (${n} in a row): ${message}`)
+					yield* Effect.logWarning(`[PushWorker] ${kind === "Storage" ? "storage" : "submission"} failed (${n} in a row): ${message}`)
 					yield* Effect.sleep(backoffFor(n))
 				})
 
@@ -603,7 +594,7 @@ export const SyncWorkerLive = (
 			const chainBudgets = yield* Ref.make<ChainBudgets | undefined>(undefined)
 
 			const workerFiber = yield* Effect.gen(function* () {
-				yield* Effect.logDebug("[SyncWorker] started")
+				yield* Effect.logDebug("[PushWorker] started")
 
 				return yield* Effect.forever(
 					Effect.gen(function* () {
@@ -643,7 +634,7 @@ export const SyncWorkerLive = (
 								const n = yield* Ref.updateAndGet(failures, (k) => k + 1)
 								const wait = Option.getOrElse(cycle.retryAfter, () => backoffFor(n))
 								yield* Effect.logDebug(
-									`[SyncWorker] hub deferred all ${cycle.chains} chains; retrying in ${Duration.format(wait)}`
+									`[PushWorker] hub deferred all ${cycle.chains} chains; retrying in ${Duration.format(wait)}`
 								)
 								yield* Effect.sleep(wait)
 								return
@@ -662,14 +653,14 @@ export const SyncWorkerLive = (
 				Effect.onExit((exit) => {
 					if (exit._tag === "Success") {
 						return Effect.logInfo(
-							"[SyncWorker] stopped (success — should not happen with Effect.forever)"
+							"[PushWorker] stopped (success — should not happen with Effect.forever)"
 						)
 					}
 					const isInterrupted = Cause.hasInterruptsOnly(exit.cause)
 					const pretty = Cause.pretty(exit.cause)
 					return isInterrupted
-						? Effect.logDebug(`[SyncWorker] stopped (interrupted): ${pretty}`)
-						: Effect.logWarning(`[SyncWorker] stopped (error/defect): ${pretty}`)
+						? Effect.logDebug(`[PushWorker] stopped (interrupted): ${pretty}`)
+						: Effect.logWarning(`[PushWorker] stopped (error/defect): ${pretty}`)
 				}),
 				Effect.forkScoped
 			)
@@ -680,11 +671,11 @@ export const SyncWorkerLive = (
 				Effect.sync(() => workerFiber.pollUnsafe()).pipe(
 					Effect.tap((exit) =>
 						Effect.logDebug(
-							`[SyncWorker] finalizer: fiber status before interrupt = ${exit === undefined ? "running" : JSON.stringify(exit)}`
+							`[PushWorker] finalizer: fiber status before interrupt = ${exit === undefined ? "running" : JSON.stringify(exit)}`
 						)
 					),
 					Effect.flatMap(() => Fiber.interrupt(workerFiber)),
-					Effect.tap(() => Effect.logDebug("[SyncWorker] fiber interrupted via layer teardown"))
+					Effect.tap(() => Effect.logDebug("[PushWorker] fiber interrupted via layer teardown"))
 				)
 			)
 

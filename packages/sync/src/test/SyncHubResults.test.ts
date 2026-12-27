@@ -13,19 +13,20 @@ import { WireChainSchema } from "../protocol/WireChain.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { ContentAddressMismatched, StorageUnreachable } from "../../../causalog/src/StoreErrors.js"
-import { pushOnce } from "../device/SyncClient.js"
+import { pushOnce } from "../device/PushWorker.js"
 import { Hub, HubUnreachable, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 import { isRetryable } from "../protocol/SyncProtocol.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 import { inProcess } from "./hubInProcess.js"
 
 import type { EventChain } from "../../../causalog/src/EventChain.js"
+import { trustedServer } from "./trustedServer.js"
 import type { ChainOutcome } from "../hub/SyncServer.js"
 
 // ============================================================================
@@ -64,7 +65,7 @@ const tags = (outcomes: ReadonlyArray<ChainOutcome>) =>
 
 /** A hub on a fresh memory store; `around` replaces services the hub reads. */
 const hubLayer = <A = never>(around: Layer.Layer<A, never, EventStore | Sequenced> = Layer.empty as never) =>
-	Layer.fresh(SyncServerLive).pipe(
+	Layer.fresh(trustedServer).pipe(
 		Layer.provide(around),
 		Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
 	)
@@ -286,7 +287,7 @@ describe("a device pushing to the hub", () => {
 			expect(yield* pendingEvents).toHaveLength(0)
 		}).pipe(
 			Effect.provide(
-				Layer.mergeAll(PushSchedulerLive("device-1"), lossySender).pipe(
+				Layer.mergeAll(schedulerLayer("device-1"), lossySender).pipe(
 					Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
 				)
 			)
@@ -418,7 +419,7 @@ describe("#494: the hub's own refusals", () => {
 				}
 			})
 		)
-		const hubWithFailingInbox = Layer.fresh(SyncServerLive).pipe(
+		const hubWithFailingInbox = Layer.fresh(trustedServer).pipe(
 			Layer.provide(failingOnce),
 			Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
 		)
@@ -441,7 +442,7 @@ describe("#494: the hub's own refusals", () => {
 			expect(yield* pendingEvents).toHaveLength(0)
 		}).pipe(
 			Effect.provide(
-				Layer.mergeAll(PushSchedulerLive("device-1"), inProcess().pipe(Layer.provide(hubWithFailingInbox))).pipe(
+				Layer.mergeAll(schedulerLayer("device-1"), inProcess().pipe(Layer.provide(hubWithFailingInbox))).pipe(
 					Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
 				)
 			)

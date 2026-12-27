@@ -19,7 +19,7 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncAuthentication, syncBearerClient, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerAuthentication, layerBearerClient, layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import * as Hub from "../hub.js"
 
 import type { Actor, StorageFailure } from "../../../causalog/src/index.js"
@@ -27,19 +27,19 @@ import type { Position } from "../../../causalog/src/Position.js"
 
 /** The devices' tokens: one authenticated as "ada", one as "bob". */
 const provider = Authentication.test({ "token-ada": { subject: "ada" }, "token-bob": { subject: "bob" } })
-const auth = syncAuthentication().pipe(Layer.provide(Authentication.layer(provider)))
+const auth = layerAuthentication().pipe(Layer.provide(Authentication.layer(provider)))
 
 /**
  * A hub in process over a fresh `Memory.layer(libraryRegistry)`, built as
- * `SyncRpc.test.ts` builds its hub (`Sync.hub`, fresh), called by a device
+ * `SyncRpc.test.ts` builds its hub (`Sync.layerHub`, fresh), called by a device
  * sending `token`.
  */
-const hubFor = (options: Parameters<typeof Hub.Sync.hub>[0], token = "token-ada") =>
-	Layer.fresh(Hub.Sync.hub(options)).pipe(
+const hubFor = (options: Parameters<typeof Hub.Sync.layerHub>[0], token = "token-ada") =>
+	Layer.fresh(Hub.Sync.layerHub(options)).pipe(
 		Layer.provideMerge(Memory.layer(libraryRegistry)),
 		Layer.provideMerge(auth),
-		Layer.provideMerge(syncBearerClient(token)),
-		Layer.provideMerge(SyncProtocolClient)
+		Layer.provideMerge(layerBearerClient(token)),
+		Layer.provideMerge(layerProtocolClient())
 	)
 
 /** Admission that admits every event: the library registry declares no write relations. */
@@ -162,7 +162,7 @@ describe("the hub's options (SY-8)", () => {
 		const server = Object.keys(hub.SyncServer)
 		expect(server).not.toContain("backupSafeBehind")
 		expect(server).not.toContain("backupSafeAtHead")
-		expect(server).toContain("layerTrusted")
+		expect(Object.keys(hub.Sync)).toContain("layerHubTrusted")
 		const admission = Object.keys(hub.Admission)
 		expect(admission).not.toContain("receiveAll")
 		expect(admission).toEqual(expect.arrayContaining(["make", "everything"]))

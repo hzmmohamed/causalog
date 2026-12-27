@@ -13,17 +13,17 @@ import { ErrorCatalogue } from "../../../causalog/src/ErrorCatalogue.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { ChainErrorSchema, Hub } from "../../../causalog/src/SyncPorts.js"
 import { libraryRegistry } from "../../../causalog/src/test/libraryFixture.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
-import * as SyncClient from "../device/SyncClient.js"
-import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
-import * as SyncHub from "../protocol/SyncHub.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
+import * as PushWorker from "../device/PushWorker.js"
+import { layer as rpcHandlers } from "../hub/SyncRpcServer.js"
+import * as HubClient from "../protocol/HubClient.js"
 import { handshakeRequest, isRetryable } from "../protocol/SyncProtocol.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import { TestAuth, testAuthClient } from "./testAuthentication.js"
 
 import type { ErrorCatalogueEntry } from "../../../causalog/src/ErrorCatalogue.js"
+import { trustedServer } from "./trustedServer.js"
 
 /** The fourteen values: the ports, and the errors a device catches. */
 const VALUES = [
@@ -48,27 +48,27 @@ type ValueName = (typeof VALUES)[number]
 const valueOf = (module: object, name: string): unknown => (module as Record<string, unknown>)[name]
 
 /**
- * A device's `Hub`, as `SyncHub.test.ts` builds it: `SyncHub.rpc` over an RPC client of a hub in process on its own
+ * A device's `Hub`, as `HubClient.test.ts` builds it: `HubClient.rpc` over an RPC client of a hub in process on its own
  * memory store, with the hub's authentication (`TestAuth`); the device sends `token` and speaks `version`.
  */
 const rpcHub = (options: { readonly version?: number; readonly token?: string } = {}) =>
 	Layer.effect(
 		Hub,
-		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => SyncHub.rpc(client, { origin: "phone-1" }))
+		Effect.map(RpcTest.makeClient(EventSyncRpcs), (client) => HubClient.rpc(client, { origin: "phone-1" }))
 	).pipe(
 		Layer.provide(
-			Layer.fresh(EventSyncHandlers).pipe(
-				Layer.provideMerge(Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
+			Layer.fresh(rpcHandlers).pipe(
+				Layer.provideMerge(Layer.fresh(trustedServer).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))),
 				Layer.provideMerge(TestAuth),
 				Layer.provideMerge(testAuthClient(options.token)),
-				Layer.provideMerge(syncProtocolClient(options.version))
+				Layer.provideMerge(layerProtocolClient(options.version))
 			)
 		)
 	)
 
 /** The device: its own store and push scheduler, and `hub`. */
 const device = (hub: Layer.Layer<Hub>) =>
-	Layer.mergeAll(PushSchedulerLive("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry))))
+	Layer.mergeAll(schedulerLayer("device-1"), hub).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry))))
 
 describe("#368: the sync ports' entry", () => {
 	it("#368: the sync ports, their errors and their signature types come from causalog/sync-ports", async () => {
@@ -94,9 +94,9 @@ describe("#368: the sync ports' entry", () => {
 
 			// A hub that refuses the device's token: the handshake fails with the class the package exports.
 			const request = handshakeRequest(libraryRegistry, "phone-1")
-			const denied = yield* SyncClient.handshake(request).pipe(Effect.flip, Effect.provide(device(rpcHub({ token: "token-eve" }))))
+			const denied = yield* PushWorker.handshake(request).pipe(Effect.flip, Effect.provide(device(rpcHub({ token: "token-eve" }))))
 			expect(denied).toBeInstanceOf(SyncAuthDenied)
-			const recovered = yield* SyncClient.handshake(request).pipe(
+			const recovered = yield* PushWorker.handshake(request).pipe(
 				Effect.as("opened"),
 				Effect.catchIf(
 					(error) => error instanceof SyncAuthDenied,
@@ -106,7 +106,7 @@ describe("#368: the sync ports' entry", () => {
 			)
 			expect(recovered).toBe("recovered")
 			// drainPending reports that handshake as no answer.
-			const drained = yield* SyncClient.drainPending({
+			const drained = yield* PushWorker.drainPending({
 				batchSize: 10,
 				maxEventsPerBatch: 100,
 				deadline: Number.POSITIVE_INFINITY,
@@ -115,7 +115,7 @@ describe("#368: the sync ports' entry", () => {
 			expect(drained.stoppedBy).toBe("UNREACHABLE")
 
 			// A version 7 handshake against the [8, 9] window.
-			const tooOld = yield* SyncClient.handshake({ ...request, protocolVersion: 7 }).pipe(
+			const tooOld = yield* PushWorker.handshake({ ...request, protocolVersion: 7 }).pipe(
 				Effect.flip,
 				Effect.provide(device(rpcHub({ version: 7 })))
 			)

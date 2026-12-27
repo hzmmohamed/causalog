@@ -1,22 +1,22 @@
 /**
- * `Sync.device`: a device assembled in one call, with its origin and its
+ * `Sync.layerDevice`: a device assembled in one call, with its origin and its
  * registry given once.
  *
  * ```ts
- * const device = Sync.device(registry, {
+ * const device = Sync.layerDevice(registry, {
  *   origin: "courier-phone-17",
  *   hub: Sync.http("https://events.example.com/rpc", { bearer: token }), // or Sync.rpc(makeClient, { bearer }) in a test
  *   push: { selectors: [], holdBack: "2 hours" },
  *   pull: [scansAt({ hub: "cairo" })],
- *   state: Sync.stateInBacking(streamStateBacking(backing)), // or Sync.stateInMemory
+ *   state: Sync.layerStateInBacking(streamStateBacking(backing)), // or Sync.layerStateInMemory
  * }) // Layer<Sync.Device, never, Store.Device>, with HttpClient for Sync.http
  *
  * yield* Sync.drain({ within: "25 seconds" }) // pushes what is pending, then pulls each selection
  * const health = yield* Sync.health // Option<DateTime.Utc> times
  * ```
  *
- * The parts it assembles (`SyncClient`, `PushScheduler`, `Replicator`,
- * `StreamState` and `SyncHub`) stay for a device that needs them apart.
+ * The parts it assembles (`PushWorker`, `PushScheduler`, `Replicator`,
+ * `StreamState` and `HubClient`) stay for a device that needs them apart.
  *
  * Errors: `Sync.drain` fails only with what the device has to act on: the
  * hub refused its credentials (`SyncAuthDenied`: sign in again), the hub and
@@ -35,14 +35,14 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Hub, SyncAuthDenied, SyncQueue } from "causalog/sync-ports"
 
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
-import { rpc as rpcHub } from "../protocol/SyncHub.js"
+import { rpc as rpcHub } from "../protocol/HubClient.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncBearerClient, SyncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerBearerClient, layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
 import type { SyncAuthMiddleware, SyncProtocolMiddleware } from "../protocol/SyncRpcMiddleware.js"
-import { PushScheduler, PushSchedulerLive } from "./PushScheduler.js"
-import { Replicator, ReplicatorLive } from "./Replicator.js"
+import { PushScheduler, layer as pushSchedulerLayer } from "./PushScheduler.js"
+import { Replicator, layer as replicatorLayer } from "./Replicator.js"
 import { layerKv, layerMemory } from "./StreamState.js"
-import { defaultWorkerConfig, drainPending, handshake } from "./SyncClient.js"
+import { defaultConfig as defaultWorkerConfig, drainPending, handshake } from "./PushWorker.js"
 
 import type { Scope } from "effect"
 import type { HttpClient } from "effect/http"
@@ -54,9 +54,9 @@ import type { PushSelector } from "./PushScheduler.js"
 import type { ReplicationStreamDescriptor } from "./ReplicationStream.js"
 import type { ReplicatedEventRejected, ReplicationUnsupported, RunStats } from "./Replicator.js"
 import type { StreamStateStore } from "./StreamState.js"
-import type { DrainResult, SyncFailureKind, SyncHealth } from "./SyncClient.js"
+import type { DrainResult, SyncFailureKind, SyncHealth } from "./PushWorker.js"
 
-export type { SyncFailureKind, SyncHealth } from "./SyncClient.js"
+export type { SyncFailureKind, SyncHealth } from "./PushWorker.js"
 
 // ============================================================================
 // The hub
@@ -100,7 +100,7 @@ export const rpc = <E, R>(
 ): HubConnection<E, Exclude<R, DeviceMiddlewares | Scope.Scope>> => ({
 	connect: (origin) =>
 		makeClient.pipe(
-			Effect.provide(Layer.mergeAll(syncBearerClient(options.bearer), SyncProtocolClient)),
+			Effect.provide(Layer.mergeAll(layerBearerClient(options.bearer), layerProtocolClient())),
 			Effect.map((client) =>
 				rpcHub(client, { origin, ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }) })
 			)
@@ -127,14 +127,14 @@ export const http = (url: string, options: HubOptions): HubConnection<never, Htt
  * Where the device keeps the state of its selections (cursors and
  * watermarks), in memory: each restart probes every selection once.
  */
-export const stateInMemory: Layer.Layer<StreamStateStore> = layerMemory
+export const layerStateInMemory: Layer.Layer<StreamStateStore> = layerMemory
 
 /**
  * Where the device keeps the state of its selections, in a key-value
  * backing (`streamStateBacking(backing)` of `@causalog/kv`), beside the
  * events it describes: a restart while offline still serves what converged.
  */
-export const stateInBacking = (backing: StreamStateKV): Layer.Layer<StreamStateStore> => layerKv(backing)
+export const layerStateInBacking = (backing: StreamStateKV): Layer.Layer<StreamStateStore> => layerKv(backing)
 
 // ============================================================================
 // The device
@@ -151,7 +151,7 @@ export interface PushOptions {
 	readonly holdBack?: Duration.Input | undefined
 }
 
-/** What {@link device} takes besides the registry. */
+/** What {@link layerDevice} takes besides the registry. */
 export interface DeviceOptions<E, R> {
 	/** The device's name, which every push names (DR-25) and the hub's device ledger records. */
 	readonly origin: string
@@ -159,7 +159,7 @@ export interface DeviceOptions<E, R> {
 	readonly push: PushOptions
 	/** The selections the device pulls, each run once per {@link drain}, in order. */
 	readonly pull: ReadonlyArray<ReplicationStreamDescriptor>
-	/** {@link stateInMemory} or {@link stateInBacking}. */
+	/** {@link layerStateInMemory} or {@link layerStateInBacking}. */
 	readonly state: Layer.Layer<StreamStateStore>
 }
 
@@ -201,14 +201,14 @@ export type DrainError =
 	| ReplicatedEventRejected
 	| ReplicationUnsupported
 
-/** The device {@link device} assembles. */
+/** The device {@link layerDevice} assembles. */
 export interface DeviceService {
 	readonly drain: (options: { readonly within: Duration.Input }) => Effect.Effect<DrainReport, DrainError>
 	/** The link's health; a UI can follow its `changes`. */
 	readonly health: SubscriptionRef.SubscriptionRef<SyncHealth>
 }
 
-/** The device, as {@link device} provides it. */
+/** The device, as {@link layerDevice} provides it. */
 export class Device extends Context.Service<Device, DeviceService>()("causalog/sync/Device") {}
 
 /** A push that stopped before its first cycle. */
@@ -226,17 +226,17 @@ const errorMessage = (error: { readonly _tag: string }): string =>
  * The device: its hub, its push scheduler, a replicator for its selections
  * with their state in `options.state`, over the device store in context.
  */
-export const device = <E = never, R = never>(
+export const layerDevice = <E = never, R = never>(
 	registry: SealedEventRegistry,
 	options: DeviceOptions<E, R>
 ): Layer.Layer<Device, E, Store.Device | R> => {
 	const { origin } = options
 	const holdBack = options.push.holdBack
-	const parts = ReplicatorLive.pipe(
+	const parts = replicatorLayer.pipe(
 		Layer.provideMerge(options.state),
 		Layer.provideMerge(
 			Layer.mergeAll(
-				PushSchedulerLive(origin, {
+				pushSchedulerLayer(origin, {
 					selectors: options.push.selectors,
 					deadline: holdBack === undefined ? undefined : Duration.fromInputUnsafe(holdBack),
 				}),

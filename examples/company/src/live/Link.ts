@@ -9,9 +9,9 @@ import { Hub } from "causalog/sync-ports"
 import { Effect, Layer } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Kv, ListenableKeyValueStore } from "@causalog/kv"
-import { SyncHub, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
+import { HubClient, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
 import { PushScheduler } from "@causalog/sync/device"
-import { BackupSafe, SyncRpcServer, SyncServer } from "@causalog/sync/hub"
+import { BackupSafe, Sync } from "@causalog/sync/hub"
 
 import { gated } from "./Gate.ts"
 
@@ -46,18 +46,17 @@ const token = "demo-device"
  * sync RPC handlers, and what an in-process RPC client needs to call them.
  */
 export const hubLayer = (model: AnyModel) =>
-	SyncRpcServer.EventSyncHandlers.pipe(
-		Layer.provideMerge(SyncServer.layerTrusted({ backupSafe: BackupSafe.atHead })),
+	Sync.layerHubTrusted({ backupSafe: BackupSafe.atHead }).pipe(
 		Layer.provideMerge(Memory.layer(deviceAuthored(model.registry))),
 		// Every sync RPC is authenticated through the core's Authentication port.
 		Layer.provideMerge(
-			SyncRpcMiddleware.syncAuthentication().pipe(
+			SyncRpcMiddleware.layerAuthentication().pipe(
 				Layer.provide(Authentication.layer(Authentication.test({ [token]: { subject: "demo" } })))
 			)
 		),
 		// The device's side of the middlewares: its credential and its protocol version.
-		Layer.provideMerge(SyncRpcMiddleware.syncBearerClient(token)),
-		Layer.provideMerge(SyncRpcMiddleware.SyncProtocolClient)
+		Layer.provideMerge(SyncRpcMiddleware.layerBearerClient(token)),
+		Layer.provideMerge(SyncRpcMiddleware.layerProtocolClient())
 	)
 
 /**
@@ -72,9 +71,9 @@ export const deviceLayer = (
 	wrap: (port: HubService) => HubService = (port) => port
 ) =>
 	Layer.mergeAll(
-		PushScheduler.PushSchedulerLive(origin),
+		PushScheduler.layer(origin),
 		Layer.effect(
 			Hub,
-			Effect.map(RpcTest.makeClient(SyncRpc.EventSyncRpcs), (client) => gated(wrap(SyncHub.rpc(client, { origin })), online))
+			Effect.map(RpcTest.makeClient(SyncRpc.EventSyncRpcs), (client) => gated(wrap(HubClient.rpc(client, { origin })), online))
 		)
 	).pipe(Layer.provideMerge(Kv.layer(model.registry, { store: ListenableKeyValueStore.memory() })))

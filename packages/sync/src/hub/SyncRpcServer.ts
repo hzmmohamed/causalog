@@ -20,7 +20,7 @@ import {
 } from "../protocol/SyncProtocol.js"
 import { BatchTooLarge, ProtocolTooNew } from "causalog/sync-ports"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { SyncProtocolCheck } from "../protocol/SyncRpcMiddleware.js"
+import { layerProtocol } from "../protocol/SyncRpcMiddleware.js"
 import { SyncServer } from "./SyncServer.js"
 
 import type { ChainResult } from "causalog/sync-ports"
@@ -100,7 +100,7 @@ const requestVersion = (headers: Readonly<Record<string, string | undefined>>): 
 /**
  * Every SubmitBatch, FetchEvent and FetchByFilter is admitted or served for
  * the signed-in caller (its `Actor`, from the authentication middleware), by the hub's
- * options (`Sync.hub`); a `SyncServerLive` hub judges no caller.
+ * options (`Sync.layerHub`); a trusted hub (`Sync.layerHubTrusted`) judges no caller.
  */
 const handlers = EventSyncRpcs.toLayer(
 	Effect.gen(function* () {
@@ -247,6 +247,6 @@ const handlers = EventSyncRpcs.toLayer(
 /**
  * The sync RPC handlers, with the hub half of the protocol version check
  * (`SyncProtocolMiddleware`). The host provides the authentication middleware
- * (`syncAuthentication()` with its `Authentication` provider, or its own).
+ * (`SyncRpcMiddleware.layerAuthentication()` with its `Authentication` provider, or its own).
  */
-export const EventSyncHandlers = Layer.merge(handlers, SyncProtocolCheck)
+export const layer = Layer.merge(handlers, layerProtocol)

@@ -5,7 +5,7 @@
  * supplies until the policy derives them (0.4).
  *
  * ```ts
- * const hub = Sync.hub({
+ * const hub = Sync.layerHub({
  *   admit: Admission.make(registry, {
  *     relations: { assignedCourier: (actor, assignment, asOf) => … },
  *     standing: (actor, asOf) => …,   // what the actor could read at `asOf`

@@ -40,7 +40,7 @@ const registry = Registry.define({
 const { Filter } = Model.kit(registry)
 
 /** The guide's selection: the packages scanned at one hub. */
-const scansAt = Device.ReplicationStream.define("scansAt", (p: { readonly hub: string }) =>
+const scansAt = Device.ReplicationStream.make("scansAt", (p: { readonly hub: string }) =>
 	Filter.tag("PackageScanned").where({ hub: p.hub })
 )
 
@@ -54,14 +54,14 @@ const tokens = Authentication.test({
  * The guide's hub, over `Memory.layer`, authenticated through the test
  * provider. No device middleware is on its layer: the device brings its own.
  */
-const hubLayer = HubSync.hub({
+const hubLayer = HubSync.layerHub({
 	admit: Admission.make(registry, { standing: () => Effect.succeed(Admission.everything) }),
 	receive: Receive.everything,
 	backupSafe: BackupSafe.behind({ events: 10_000 }),
 }).pipe(
 	Layer.provideMerge(Memory.layer(registry)),
 	Layer.provideMerge(
-		SyncRpcMiddleware.syncAuthentication().pipe(Layer.provide(Authentication.layer(tokens)))
+		SyncRpcMiddleware.layerAuthentication().pipe(Layer.provide(Authentication.layer(tokens)))
 	)
 )
 
@@ -193,8 +193,8 @@ describe("Sync.device (#432)", () => {
 			const hub = yield* startHub
 
 			const phoneHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-			const phoneState = Device.Sync.stateInMemory
-			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: phoneHub, push: { selectors: [] }, pull: [], state: phoneState })
+			const phoneState = Device.Sync.layerStateInMemory
+			const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: phoneHub, push: { selectors: [] }, pull: [], state: phoneState })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
 				yield* Device.Sync.drain({ within: "10 seconds" })
@@ -205,8 +205,8 @@ describe("Sync.device (#432)", () => {
 			expect(yield* acknowledgedTo(hub, "phone-17")).toBe(3)
 
 			const tabletHub = Device.Sync.rpc(clientOf(hub), { bearer: "tablet-token" })
-			const tabletState = Device.Sync.stateInMemory
-			const tablet = Device.Sync.device(registry, { origin: "tablet-2", hub: tabletHub, push: { selectors: [] }, pull: [], state: tabletState })
+			const tabletState = Device.Sync.layerStateInMemory
+			const tablet = Device.Sync.layerDevice(registry, { origin: "tablet-2", hub: tabletHub, push: { selectors: [] }, pull: [], state: tabletState })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
 				yield* Device.Sync.drain({ within: "10 seconds" })
@@ -223,8 +223,8 @@ describe("Sync.device (#432)", () => {
 			// C1's device.
 			const hub = yield* startHub
 			const phoneHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-			const phoneState = Device.Sync.stateInMemory
-			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: phoneHub, push: { selectors: [] }, pull: [], state: phoneState })
+			const phoneState = Device.Sync.layerStateInMemory
+			const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: phoneHub, push: { selectors: [] }, pull: [], state: phoneState })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
 				yield* Device.Sync.drain({ within: "0 millis" })
@@ -256,12 +256,12 @@ describe("Sync.device (#432)", () => {
 					}) as typeof client
 			)
 			const toSlowHub = Device.Sync.rpc(slowClient, { bearer: "phone-token" })
-			const slowState = Device.Sync.stateInMemory
-			const slow = Device.Sync.device(registry, { origin: "phone-17", hub: toSlowHub, push: { selectors: [] }, pull: [], state: slowState })
+			const slowState = Device.Sync.layerStateInMemory
+			const slow = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toSlowHub, push: { selectors: [] }, pull: [], state: slowState })
 			// 250 events are more than two batches only while a batch is at most 125 chains: the
 			// device's default batch (Sync.device takes no batch option). A larger default fails here.
 			expect(
-				Device.SyncClient.defaultWorkerConfig.batchSize,
+				Device.PushWorker.defaultConfig.batchSize,
 				"C2's slow half needs more than two batches of its 250 events: the default batch is above 125 chains"
 			).toBeLessThanOrEqual(125)
 			yield* Effect.gen(function* () {
@@ -300,8 +300,8 @@ describe("Sync.device (#432)", () => {
 			yield* TestClock.setTime(T)
 
 			const toHub = Device.Sync.rpc(httpClientOf(http.fetch), { bearer: "phone-token" })
-			const state = Device.Sync.stateInMemory
-			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [], state })
+			const state = Device.Sync.layerStateInMemory
+			const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [], state })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
 				yield* Device.Sync.drain({ within: "10 seconds" })
@@ -340,8 +340,8 @@ describe("Sync.device (#432)", () => {
 					yield* onHub(hub, Effect.andThen(scans(4, "cairo"), scans(2, "giza")))
 					const backing = ListenableKeyValueStore.memory()
 					const toHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-					const state = kept === "inBacking" ? Device.Sync.stateInBacking(streamStateBacking(backing)) : Device.Sync.stateInMemory
-					const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [scansAt({ hub: "cairo" })], state })
+					const state = kept === "inBacking" ? Device.Sync.layerStateInBacking(streamStateBacking(backing)) : Device.Sync.layerStateInMemory
+					const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [scansAt({ hub: "cairo" })], state })
 					yield* Effect.gen(function* () {
 						yield* Device.Sync.drain({ within: "10 seconds" })
 						expect(yield* scanCount("cairo")).toBe(4)
@@ -368,8 +368,8 @@ describe("Sync.device (#432)", () => {
 			const http = yield* servedOverHttp(hub)
 
 			const toHub = Device.Sync.http("http://hub.test/rpc", { bearer: "phone-token" })
-			const state = Device.Sync.stateInMemory
-			const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [], state })
+			const state = Device.Sync.layerStateInMemory
+			const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [], state })
 			yield* Effect.gen(function* () {
 				const ids = yield* scans(3)
 				yield* Device.Sync.drain({ within: "10 seconds" })
@@ -382,8 +382,8 @@ describe("Sync.device (#432)", () => {
 			)
 
 			const toHubRefused = Device.Sync.http("http://hub.test/rpc", { bearer: "wrong" })
-			const refusedState = Device.Sync.stateInMemory
-			const refused = Device.Sync.device(registry, { origin: "phone-17", hub: toHubRefused, push: { selectors: [] }, pull: [], state: refusedState })
+			const refusedState = Device.Sync.layerStateInMemory
+			const refused = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toHubRefused, push: { selectors: [] }, pull: [], state: refusedState })
 			const exit = yield* Effect.exit(
 				Effect.gen(function* () {
 					yield* scans(3)
@@ -406,8 +406,8 @@ describe("Sync.device (#432)", () => {
 				Effect.gen(function* () {
 					const hub = yield* startHub
 					const toHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
-					const state = Device.Sync.stateInMemory
-					const phone = Device.Sync.device(registry, { origin: "phone-17", hub: toHub, push: holdBack === undefined ? { selectors: [] } : { selectors: [], holdBack }, pull: [], state })
+					const state = Device.Sync.layerStateInMemory
+					const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toHub, push: holdBack === undefined ? { selectors: [] } : { selectors: [], holdBack }, pull: [], state })
 					return yield* Effect.gen(function* () {
 						yield* TestClock.setTime(T - Duration.toMillis(Duration.hours(3)))
 						const old = yield* scan("cairo")
@@ -456,12 +456,12 @@ describe("Sync.drain's order (G5b-1)", () => {
 							),
 					}) as typeof client
 			)
-			const phone = Device.Sync.device(registry, {
+			const phone = Device.Sync.layerDevice(registry, {
 				origin: "phone-17",
 				hub: Device.Sync.rpc(logged, { bearer: "phone-token" }),
 				push: { selectors: [] },
 				pull: [scansAt({ hub: "cairo" })],
-				state: Device.Sync.stateInMemory,
+				state: Device.Sync.layerStateInMemory,
 			})
 			yield* Effect.gen(function* () {
 				// The device holds 2 pending events its own selection matches.
@@ -505,12 +505,12 @@ const deviceThrough = (
 	client: Effect.Effect<Effect.Success<ReturnType<typeof clientOf>>, never, Effect.Services<ReturnType<typeof clientOf>>>,
 	pull: ReadonlyArray<ReturnType<typeof scansAt>>
 ) =>
-	Device.Sync.device(registry, {
+	Device.Sync.layerDevice(registry, {
 		origin: "phone-17",
 		hub: Device.Sync.rpc(client, { bearer: "phone-token" }),
 		push: { selectors: [] },
 		pull,
-		state: Device.Sync.stateInMemory,
+		state: Device.Sync.layerStateInMemory,
 	})
 
 /** The device store's `SyncQueue`, whose pending chains cannot be read. */

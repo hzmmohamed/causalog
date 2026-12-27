@@ -57,7 +57,6 @@ import {
 	quarantined,
 	refused,
 } from "./Admission.js"
-import { atHead as backupSafeAtHead } from "./BackupSafe.js"
 import { releaseDue } from "./Quarantine.js"
 import { knownBuilds, knowsDeprecation, toRecord } from "./Skew.js"
 import type {
@@ -112,7 +111,7 @@ import {
 // ============================================================================
 
 /**
- * What a hub judges its devices by (`Sync.hub`): `admit`, the application's
+ * What a hub judges its devices by (`Sync.layerHub`): `admit`, the application's
  * write relations and standing, judged as of the device's last acknowledged
  * position, and `receive`, what a device may receive. Both take the caller's
  * `Actor` as the authentication middleware provides it, with the
@@ -170,7 +169,7 @@ const sequenceOfPosition = (position: Position): number => {
 }
 
 /**
- * A trusted hub's options ({@link layerTrusted}): it judges no caller, and
+ * A trusted hub's options (`Sync.layerHubTrusted`): it judges no caller, and
  * declares its backup-safe watermark by `backupSafe`.
  */
 export interface TrustedHubOptions {
@@ -564,14 +563,14 @@ const submittedNodes = (chains: ReadonlyArray<EventChainType>): ReadonlyMap<stri
 type ServedNode = EncodedEventNode
 
 /**
- * Create the SyncServer service. Without `options` the hub admits by
- * structure only (no `ClockAhead` either) and serves every event to every
- * caller.
+ * Create the SyncServer service. With {@link HubOptions} the hub judges its
+ * callers by them; with {@link TrustedHubOptions} it admits by structure only
+ * and serves every event to every caller. Either way it declares its
+ * backup-safe watermark by `options.backupSafe`.
  */
-export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(function* () {
-	const backupSafeOption = options?.backupSafe
-	// The hub's judgement of callers, when it has one (`Sync.hub`); a trusted hub has none.
-	const judged: HubOptions | undefined = options !== undefined && "admit" in options ? options : undefined
+export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(function* () {
+	// The hub's judgement of callers, when it has one (`Sync.layerHub`); a trusted hub has none.
+	const judged: HubOptions | undefined = "admit" in options ? options : undefined
 	const eventStore = yield* EventStore
 	const inbox = yield* SyncInbox
 	const sequenced = yield* Sequenced
@@ -580,16 +579,15 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 	// The registry builds a device's recorded fingerprint is looked up in (rule 4).
 	const known = knownBuilds(eventStore.registry, judged?.admit.published)
 	const aliasTable = yield* AliasTable
-	// The `ClockAhead` window, in milliseconds; none when the check is off, and
-	// on a hub built without options (`SyncServerLive`: structure only).
+	// The `ClockAhead` window, in milliseconds; none when the check is off.
 	const clockAheadMillis =
-		options === undefined || options.clockAhead === false
+		options.clockAhead === false
 			? undefined
-			: Duration.toMillis(Duration.fromInputUnsafe(options?.clockAhead ?? DEFAULT_CLOCK_AHEAD))
+			: Duration.toMillis(Duration.fromInputUnsafe(options.clockAhead ?? DEFAULT_CLOCK_AHEAD))
 
 	/**
-	 * Of the events about to be served, which the caller may receive. With
-	 * no options, all; with options and no caller, none (fail closed).
+	 * Of the events about to be served, which the caller may receive. On a
+	 * trusted hub, all; on a judging hub with no caller, none (fail closed).
 	 */
 	const receivable = (
 		caller: Caller | undefined,
@@ -1826,7 +1824,7 @@ export const make = (options?: HubOptions | TrustedHubOptions) => Effect.gen(fun
 			return { version: records.length, rewrites }
 		}).pipe(answeredToDevice, Effect.withSpan("sync_server.fetch_aliases", { attributes: { "request.after": request.after } }))
 
-	const declareBackupSafe = backupSafeOption ?? backupSafeAtHead
+	const declareBackupSafe = options.backupSafe
 
 	/** The store's instance (from a context's position) and the watermark, clamped to the head. */
 	const watermark = (): Effect.Effect<HubWatermarkNow, StorageFailure> =>
@@ -1866,23 +1864,7 @@ export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger | Alias
 
 /**
  * The {@link SyncServer} of a hub judging its devices by `options` (what
- * `Sync.hub` builds the hub from).
+ * `Sync.layerHub` builds the hub from).
  */
 export const layer = <App = unknown>(options: HubOptions<App>): Layer.Layer<SyncServer, never, HubStore> =>
 	Layer.effect(SyncServer, make(options as HubOptions))
-
-/**
- * The {@link SyncServer} of a trusted hub (as {@link SyncServerLive}: it
- * admits by structure only and serves every event to every caller) that
- * declares its backup-safe watermark by `options.backupSafe`.
- */
-export const layerTrusted = (options: TrustedHubOptions): Layer.Layer<SyncServer, never, HubStore> =>
-	Layer.effect(SyncServer, make(options))
-
-/**
- * The {@link SyncServer} of a hub that admits by structure only and serves
- * every event to every caller: a trusted hub, or a test's. It still records
- * each device's acknowledged position. Its backup-safe watermark is the head
- * (`BackupSafe.atHead`).
- */
-export const SyncServerLive: Layer.Layer<SyncServer, never, HubStore> = Layer.effect(SyncServer, make())

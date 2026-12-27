@@ -23,7 +23,7 @@
  * alias-map version then equals the hub's and a second run does nothing.
  *
  *     yield* Rewrites.follow({ transforms: [{ transform: dropNoteAuthor, rewriteKey }] })
- *     yield* SyncClient.pushOnce(budget)
+ *     yield* PushWorker.pushOnce(budget)
  *
  * @module
  */

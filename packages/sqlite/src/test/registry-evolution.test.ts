@@ -19,7 +19,7 @@ import { EventStoreReader } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import { Sqlite } from "../index.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { SyncServer, SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
+import { SyncServer } from "../../../sync/src/hub/SyncServer.js"
 import {
 	base,
 	brand,
@@ -36,6 +36,7 @@ import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js
 import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
 import type { Trip } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
+import { trustedServer } from "../../../sync/src/test/trustedServer.js"
 import { storedFormOf } from "../../../causalog/src/test/storedForm.js"
 
 // ============================================================================
@@ -185,7 +186,7 @@ describe("addBacklink: read-time migration", () => {
 			})
 			expect(served.backlinks).toEqual({ route: route.id })
 			expect(hashEvent(served)).toBe(oldTrip.id)
-		}).pipe(Effect.provide(SyncServerLive.pipe(Layer.provideMerge(memoryLayer(registry)))))
+		}).pipe(Effect.provide(trustedServer.pipe(Layer.provideMerge(memoryLayer(registry)))))
 	)
 
 	it.effect("a migrate result outside the causal past fails the read", () => {

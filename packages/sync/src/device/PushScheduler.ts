@@ -134,7 +134,7 @@ export interface PushSchedulerConfig {
 	readonly deadline?: Duration.Duration | undefined
 }
 
-export const defaultPushSchedulerConfig: PushSchedulerConfig = { selectors: [] }
+export const defaultConfig: PushSchedulerConfig = { selectors: [] }
 
 /** Which rung a batch came from: for logs and the sync screen. */
 export type PushTier = "requested" | "selector" | "residual"
@@ -242,7 +242,7 @@ const byPriority = (selectors: ReadonlyArray<PushSelector>): ReadonlyArray<PushS
 
 export const make = (
 	origin: string,
-	config: PushSchedulerConfig = defaultPushSchedulerConfig
+	config: PushSchedulerConfig = defaultConfig
 ): Effect.Effect<PushSchedulerService, never, SyncQueue> =>
 	Effect.gen(function* () {
 		const queue = yield* SyncQueue
@@ -332,7 +332,7 @@ export const make = (
 		}
 	})
 
-export const PushSchedulerLive = (
+export const layer = (
 	origin: string,
-	config: PushSchedulerConfig = defaultPushSchedulerConfig
+	config: PushSchedulerConfig = defaultConfig
 ): Layer.Layer<PushScheduler, never, SyncQueue> => Layer.effect(PushScheduler, make(origin, config))

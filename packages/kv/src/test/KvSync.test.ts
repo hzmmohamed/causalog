@@ -12,7 +12,7 @@ import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import type { EventIdBrand } from "causalog"
 // The sync ports' keys and the stream state store are in no published entry yet (DR-15; they move with the
 // sync package, PR132): read from the core's sources, as the SQLite tests do.
-import { makeKVStreamStateStore } from "../../../sync/src/device/StreamState.js"
+import { layerKv, StreamStateStore } from "../../../sync/src/device/StreamState.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
 
 import { Kv, ListenableKeyValueStore, streamStateBacking } from "../index.js"
@@ -256,11 +256,11 @@ describe("key-value store: replication state in the same backing", () => {
 			const backing = ListenableKeyValueStore.memory()
 			yield* appendThing("a", at("2026-01-01T00:00:00Z")).pipe(Effect.provide(Kv.layer(registry, { store: backing })))
 
-			const first = yield* makeKVStreamStateStore(streamStateBacking(backing))
+			const first = yield* Effect.provide(StreamStateStore, layerKv(streamStateBacking(backing)))
 			yield* first.writeCursor("seed-1", "cursor-42")
 			expect(backing.keys("causalog:stream:")).toHaveLength(1)
 
-			const second = yield* makeKVStreamStateStore(streamStateBacking(backing))
+			const second = yield* Effect.provide(StreamStateStore, layerKv(streamStateBacking(backing)))
 			expect(yield* second.readCursor("seed-1")).toEqual(Option.some("cursor-42"))
 
 			yield* second.clear

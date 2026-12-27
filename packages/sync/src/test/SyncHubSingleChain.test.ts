@@ -9,7 +9,7 @@ import { DateTime, Effect, Schema as S } from "effect"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { BatchTooLarge } from "../../../causalog/src/SyncPorts.js"
 import type { AdmissionBudget } from "../../../causalog/src/SyncPorts.js"
-import { submitWithinBytes } from "../protocol/SyncHub.js"
+import { submitWithinBytes } from "../protocol/HubClient.js"
 import { encodedChainBytes, isRetryable } from "../protocol/SyncProtocol.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 

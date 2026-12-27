@@ -23,7 +23,8 @@ import * as BackupSafe from "../hub/BackupSafe.js"
 import * as Receive from "../hub/Receive.js"
 import { recentRegistries } from "../hub/Skew.js"
 import { chainResult } from "../hub/SyncRpcServer.js"
-import { SyncServer, SyncServerLive, layer as hubServer } from "../hub/SyncServer.js"
+import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
+import { trustedServer } from "./trustedServer.js"
 
 import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 

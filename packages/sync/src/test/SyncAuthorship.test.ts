@@ -14,10 +14,10 @@ import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import * as Registry from "../../../causalog/src/Registry.js"
-import { EventSyncHandlers } from "../hub/SyncRpcServer.js"
-import { SyncServerLive } from "../hub/SyncServer.js"
+import { layer as rpcHandlers } from "../hub/SyncRpcServer.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
-import { syncAuthentication, syncBearerClient, SyncProtocolClient, syncProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { layerAuthentication, layerBearerClient, layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
+import { trustedServer } from "./trustedServer.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 
 const registry = Registry.define({
@@ -40,18 +40,18 @@ const registry = Registry.define({
 const accounts = new Map<string, string>()
 
 const hub = (version?: number) =>
-	EventSyncHandlers.pipe(
-		Layer.provideMerge(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry)))),
+	rpcHandlers.pipe(
+		Layer.provideMerge(trustedServer.pipe(Layer.provideMerge(Memory.layer(registry)))),
 		Layer.provideMerge(
-			syncAuthentication({
+			layerAuthentication({
 				actor: (authenticated) =>
 					Authentication.toActor(authenticated, {
 						principals: ({ subject }) => ({ account: accounts.get(subject.id) ?? subject.id }),
 					}),
 			}).pipe(Layer.provide(Authentication.layer(Authentication.test({ "token-alice": { subject: "alice" } }))))
 		),
-		Layer.provideMerge(syncBearerClient("token-alice")),
-		Layer.provideMerge(version === undefined ? SyncProtocolClient : syncProtocolClient(version))
+		Layer.provideMerge(layerBearerClient("token-alice")),
+		Layer.provideMerge(version === undefined ? layerProtocolClient() : layerProtocolClient(version))
 	)
 
 /** Alice's and Bob's accounts, opened on the hub. */

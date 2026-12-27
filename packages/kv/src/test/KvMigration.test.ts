@@ -14,15 +14,15 @@ import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 // The push cycle, the hub's server and the in-process hub are read from @causalog/sync's sources, and the
 // sync ports from the core's, as KvSync.test.ts does.
-import { PushSchedulerLive } from "../../../sync/src/device/PushScheduler.js"
-import { drainPending } from "../../../sync/src/device/SyncClient.js"
+import { layer as schedulerLayer } from "../../../sync/src/device/PushScheduler.js"
+import { drainPending } from "../../../sync/src/device/PushWorker.js"
 import { SyncQueue, SyncStatus } from "../../../causalog/src/SyncPorts.js"
-import { SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
 import { inProcess } from "../../../sync/src/test/hubInProcess.js"
 
 import { Kv, ListenableKeyValueStore } from "../index.js"
 import { KV_LAYOUT_VERSION } from "../Layout.js"
 import { kvMigrationSteps, runKvMigrations } from "../Migrations.js"
+import { trustedServer } from "../../../sync/src/test/trustedServer.js"
 import type { KvMigrationStep } from "../Migrations.js"
 
 const registry = Registry.define({
@@ -147,9 +147,9 @@ const crashPoints = (log: ReadonlyArray<readonly [string, string | undefined]>) 
 /** Opens the store over `store` (at layout 2 or finishing it), drains its queue into a fresh memory hub; the hub's ids. */
 const syncToHub = (store: ListenableKeyValueStore) =>
 	Effect.gen(function* () {
-		const hubContext = yield* Layer.build(SyncServerLive.pipe(Layer.provideMerge(Memory.layer(registry))))
+		const hubContext = yield* Layer.build(trustedServer.pipe(Layer.provideMerge(Memory.layer(registry))))
 		const device = Layer.mergeAll(
-			PushSchedulerLive("device-1"),
+			schedulerLayer("device-1"),
 			inProcess("device-1").pipe(Layer.provide(Layer.succeedContext(hubContext)))
 		).pipe(Layer.provideMerge(Kv.layer(registry, { store })))
 		const { drained, pendingLeft } = yield* Effect.gen(function* () {

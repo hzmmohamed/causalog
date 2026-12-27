@@ -18,8 +18,8 @@ import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter
 import { Memory } from "../../../causalog/src/memory.js"
 import { SyncStatus } from "../../../causalog/src/SyncPorts.js"
 import { BOOK, MARY } from "../../../causalog/src/test/libraryFixture.js"
-import { PushSchedulerLive } from "../device/PushScheduler.js"
-import { pushOnce } from "../device/SyncClient.js"
+import { layer as schedulerLayer } from "../device/PushScheduler.js"
+import { pushOnce } from "../device/PushWorker.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
 import * as Admission from "../hub/Admission.js"
 import * as BackupSafe from "../hub/BackupSafe.js"
@@ -260,7 +260,7 @@ describe("events older than the device's last sync (TM02)", () => {
 describe("the device and the hub's clock (TM02)", () => {
 	/** A device on its own memory store, pushing to a hub in process (5 minutes' window). */
 	const device = Layer.mergeAll(
-		PushSchedulerLive("phone-c"),
+		schedulerLayer("phone-c"),
 		inProcess("phone-c", courier).pipe(Layer.provide(hubWith()))
 	).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(quarantineRegistry))))
 

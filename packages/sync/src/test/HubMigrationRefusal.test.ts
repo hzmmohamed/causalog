@@ -10,9 +10,10 @@ import { WireChainSchema } from "../protocol/WireChain.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import * as Registry from "../../../causalog/src/Registry.js"
-import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 
 import type { EventChain } from "../../../causalog/src/EventChain.js"
+import { trustedServer } from "./trustedServer.js"
 import type { ChainOutcome } from "../hub/SyncServer.js"
 
 /** Whether the shelf list the migration reads is gone: it is there when the return is first admitted. */
@@ -52,7 +53,7 @@ const book = event("BookAdded", { title: "Dune" })
 const oldReturn = event("BookReturned", { note: "worn" }, { copy: book.id })
 const member = event("MemberRegistered", { name: "ada" })
 
-const hubLayer = () => Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+const hubLayer = () => Layer.fresh(trustedServer).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 
 const verdicts = (outcomes: ReadonlyArray<ChainOutcome>) =>
 	outcomes.map((o) => (Result.isSuccess(o.result) ? "admitted" : o.result.failure._tag))

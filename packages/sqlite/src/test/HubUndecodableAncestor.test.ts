@@ -10,11 +10,12 @@ import { Cause, Effect, Exit, Layer } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 
 import { Sqlite } from "../index.js"
-import { SyncServer, SyncServerLive } from "../../../sync/src/hub/SyncServer.js"
+import { SyncServer } from "../../../sync/src/hub/SyncServer.js"
+import { trustedServer } from "../../../sync/src/test/trustedServer.js"
 import { oldTrip, registry, route, seed } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
 const hubLayer = () =>
-	Layer.fresh(SyncServerLive).pipe(
+	Layer.fresh(trustedServer).pipe(
 		Layer.provideMerge(Sqlite.layer(registry)),
 		Layer.provideMerge(SqliteClient.layer({ filename: ":memory:" }))
 	)

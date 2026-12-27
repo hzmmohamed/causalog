@@ -4,7 +4,7 @@
  * to serve.
  *
  * ```ts
- * const hub = Sync.hub({
+ * const hub = Sync.layerHub({
  *   admit,
  *   receive: Receive.where((actor, node) => node.tag !== "SalaryPaid"),
  *   backupSafe: BackupSafe.behind({ events: 10_000 }),

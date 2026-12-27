@@ -17,9 +17,10 @@ import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
 import * as Registry from "../../../causalog/src/Registry.js"
-import { SyncServer, SyncServerLive } from "../hub/SyncServer.js"
+import { SyncServer } from "../hub/SyncServer.js"
 
 import type { EventChain } from "../../../causalog/src/EventChain.js"
+import { trustedServer } from "./trustedServer.js"
 import type { ChainOutcome } from "../hub/SyncServer.js"
 
 const registry = Registry.define({
@@ -53,7 +54,7 @@ const oldOnboarding = (name: string) => event("CourierOnboarded", { name }, { de
 /** Recorded on build n+1 (revision 1), with the key. */
 const newOnboarding = (name: string) => event("CourierOnboarded", { name }, { depot: depot.id, device: device.id }, 1)
 
-const hubLayer = () => Layer.fresh(SyncServerLive).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
+const hubLayer = () => Layer.fresh(trustedServer).pipe(Layer.provideMerge(Layer.fresh(Memory.layer(registry))))
 
 const verdicts = (outcomes: ReadonlyArray<ChainOutcome>) =>
 	outcomes.map((o) => (Result.isSuccess(o.result) ? "admitted" : o.result.failure._tag))
