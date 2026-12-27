@@ -2,7 +2,7 @@
  * One stage's run, as a deploy does it: the gate against what the store holds, the schema, the import up to the
  * stage's cutoff, then the manifest. `scripts/stage.ts` is its command line.
  */
-import { rmSync } from "node:fs"
+import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { NodeFileSystem } from "@effect/platform-node"
 import { PgClient } from "@effect/sql-pg"
@@ -118,7 +118,8 @@ export const runStage = (options: RunOptions) =>
 			return { report, count: yield* countAll(built) }
 		}).pipe(Actor.asSystem("import"), Effect.provide(layer))
 
-		// 4. The manifest the next stage's gate reads.
+		// 4. The manifest the next stage's gate reads, and the import's report for the benchmarks.
 		Manifest.write(files.manifest, model, n)
+		writeFileSync(join(data, `${store}.import.json`), `${JSON.stringify(report, null, 2)}\n`)
 		return { stage: n, store, cutoff, report, count } satisfies RunOutcome
 	})
