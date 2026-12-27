@@ -139,7 +139,11 @@ carries the ids it appended, by the names the handler gave them (`loan`), or by 
 <<< @/../examples/getting-started/test/commands.test.ts#run
 
 The refusal is a typed failure: `BookAlreadyLoaned`, with the requirement's name (`requirement`) and message.
-Nothing was appended. When several requirements refuse one run, the first in `requires`' order gives the tag, and
+Nothing was appended. A caller recovers it by that name, `Effect.catchTag("BookAlreadyLoaned", …)`, and the
+compiler checks the name is one the command can refuse with:
+
+<<< @/../examples/getting-started/test/commands.test.ts#catch
+ When several requirements refuse one run, the first in `requires`' order gives the tag, and
 `others` lists the rest. A command whose reads changed before its append (another append landed an event its
 requirements read) fails with `AppendConflicted`, whose message names the reads and says to run the command again;
 `retryOnConflict: n` re-runs it that many times first.

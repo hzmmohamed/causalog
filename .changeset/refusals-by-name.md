@@ -27,3 +27,15 @@ Breaking: `RequirementFailed`, `RequirementViolation`, `RequirementErrorInfo` an
 `@causalog/postgres`, `@causalog/sqlite`, `@causalog/kv` (breaking): a stale append fails with `ContextChanged`.
 
 `create-causalog`: the template's `AGENTS.md` teaches rule 7's new shape.
+
+Migration:
+
+- `RequirementFailed` → the refusal's own tag: `Effect.catchTag("BookAlreadyLoaned", …)` where code matched `_tag === "RequirementFailed"` and then its `errorTypeName`.
+- `errorTypeName` is gone: `_tag` is the name given to `refuse`.
+- `requirementName` → `requirement`.
+- `violations` → `others`, which leaves out the first refusal (the error itself is the first): `[error, ...error.others]` is the old `violations`, each with `_tag` for `errorTypeName` and `requirement` for `requirementName`.
+- `fails: (params, answer) => Refused` → `detail: (answer, params) => string | Refused`; `alsoRefusesWith` → `or`; `Refused({ errorTypeName })` → `Refused({ name })`.
+- `requirementErrors[i].errorTypeName` → `.tag`, `.defaultMessage` stays; `metadata.errorTypeName` → `metadata.otherwise.tag`.
+- `OptimisticLockError` → `ContextChanged` from `causalog/store` for a store's own append (its sequence numbers stay), or `AppendConflicted` from the root for a command's run (`attempts`, `reads`, no sequence numbers).
+- `ConflictRetryExhausted` (`@causalog/api`) → `AppendConflicted`.
+- On the wire, for a client not written in TypeScript: a refusal's JSON was `{ "_tag": "RequirementFailed", "requirementName", "errorTypeName", "message", "subjectId"?, "violations": [{ "requirementName", "errorTypeName", "message", "subjectId"? }] }` and is now `{ "_tag": "<the refusal's name>", "requirement", "message", "subjectId"?, "others": [{ "_tag", "requirement", "message", "subjectId"? }] }`, still HTTP 409; a refusal is any 409 whose body has `requirement` and `others`. `{ "_tag": "ConflictRetryExhausted", "message" }` is now `{ "_tag": "AppendConflicted", "command", "attempts", "reads": [...] }`, still 409 and retryable. A client whose model is older than the server's decodes a refusal it does not declare as a plain object with those fields.

@@ -24,6 +24,7 @@ import {
 	EventNotFound,
 	BacklinkTagInvalid,
 	CausalParentMissing,
+	ContextChanged,
 	StorageUnreachable,
 } from "../StoreErrors.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
@@ -633,6 +634,27 @@ describe("The command pipeline - execution (T34)", () => {
 				expect(error).toMatchObject({ _tag: "AppendConflicted", command: "Racing", attempts: 1, reads: ["posts"] })
 				expect(error.message).toContain("run the command again")
 				expect(runs.count).toBe(1)
+			})
+		)
+
+		it.effect("a conflict names a read the command did not declare by the key the store gave", () =>
+			Effect.gen(function* () {
+				const org = yield* seedOrg
+				const store = yield* EventStore
+				// A store whose conflict names the command's one read (by its position) and a key the command never
+				// captured: the first is named as the command declares it, the second as the store gave it.
+				const conflicting: typeof store = {
+					...store,
+					append: (() =>
+						Effect.fail(
+							new ContextChanged({ reads: ["0", "unknown"], expectedSequence: 1, actualSequence: 2 })
+						)) as unknown as typeof store.append,
+				}
+				const runs = { count: 0 }
+				const error = failureOf(
+					yield* racing(0, runs).execute({ org }).pipe(Effect.provideService(EventStore, conflicting))
+				)
+				expect(error).toMatchObject({ _tag: "AppendConflicted", attempts: 1, reads: ["posts", "unknown"] })
 			})
 		)
 

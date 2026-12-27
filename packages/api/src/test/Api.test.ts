@@ -127,6 +127,14 @@ describe("Api.make (U01)", () => {
 		expect(httpStatusOf({ _tag: "NoSuchTag" })).toBe(500)
 	})
 
+	it("gives a refusal 409, whether its class or the plain object a client decoded", () => {
+		const plain = { _tag: "BookWithdrawn", requirement: "Book not withdrawn", message: "Withdrawn.", others: [] }
+		expect(httpStatusOf(plain)).toBe(409)
+		// A catalogue tag keeps its own status, and an unknown tag without a refusal's fields is still 500.
+		expect(httpStatusOf({ _tag: "InputInvalid", requirement: "x", others: [] })).toBe(400)
+		expect(httpStatusOf({ _tag: "BookWithdrawn", message: "no requirement" })).toBe(500)
+	})
+
 	it.effect("in process: runs commands and queries; a refusal arrives as its catalogue tag", () =>
 		Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(LibraryApi.group)

@@ -118,15 +118,25 @@ export type WireError =
 	| StorageBusy
 	| RequestError
 
+/** A refusal as tagged JSON decodes it: a tag the catalogue does not list, with a `requirement` and `others`. */
+const looksRefused = (error: { readonly _tag: string }): boolean => {
+	const fields = error as { readonly requirement?: unknown; readonly others?: unknown }
+	return typeof fields.requirement === "string" && Array.isArray(fields.others)
+}
+
 /**
  * The HTTP status the error catalogue (DR-10) gives an error tag, for a
  * surface that answers with HTTP statuses: a requirement's refusal the
- * refusals' row's (`CommandRefused`, 409); 500 for a tag it does not list.
+ * refusals' row's (`CommandRefused`, 409), whether it is a refusal's class
+ * or the plain object a client decoded for a refusal its model does not
+ * declare; 500 for a tag it does not list.
  */
-export const httpStatusOf = (error: { readonly _tag: string }): number =>
-	Requirement.isRefusal(error)
-		? ErrorCatalogue.CommandRefused.http
-		: ((ErrorCatalogue as Record<string, { readonly http: number } | undefined>)[error._tag]?.http ?? 500)
+export const httpStatusOf = (error: { readonly _tag: string }): number => {
+	const listed = (ErrorCatalogue as Record<string, { readonly http: number } | undefined>)[error._tag]
+	if (Requirement.isRefusal(error) || (listed === undefined && looksRefused(error)))
+		return ErrorCatalogue.CommandRefused.http
+	return listed?.http ?? 500
+}
 
 // --- Types of the procedures ---
 
@@ -258,9 +268,15 @@ export const refusalsOf = (definition: AnyCommandDefinition): ReadonlyArray<S.To
 	return [...byTag.values()]
 }
 
-/** How command `definition` fails on the wire: its refusals, then {@link commandFailure}'s tags. */
+/**
+ * How command `definition` fails on the wire: its refusals, then
+ * {@link commandFailure}'s tags, then any other refusal
+ * (`Requirement.AnyRefusal`). So a client whose model is older than the
+ * server's still decodes a refusal it does not declare, as a plain object
+ * with the refusal's tag and fields, never as a defect.
+ */
 export const commandFailureOf = (definition: AnyCommandDefinition): S.Top =>
-	S.Union([...refusalsOf(definition), ...commandFailure.members])
+	S.Union([...refusalsOf(definition), ...commandFailure.members, Requirement.AnyRefusal])
 
 /** How a query fails on the wire. */
 export const queryFailure: S.Union<
