@@ -10,7 +10,7 @@ import { namesOf, type Page, type SiteOptions } from "../Page.ts"
 /** The author, linked to their profile on the source site, or "a deleted user". */
 export const author = (owner: UserId | undefined, names: ReadonlyMap<string, UserName>, site: string): string => {
 	const user = owner === undefined ? undefined : names.get(owner)
-	if (user === undefined) return "<b>a deleted user</b>"
+	if (user === undefined) return `<span class="faint">a deleted user</span>`
 	return `<b><a href="https://${escape(site)}/users/${user.seId}">${escape(user.displayName)}</a></b> · <a href="/users/${user.seId}">posts here</a>`
 }
 

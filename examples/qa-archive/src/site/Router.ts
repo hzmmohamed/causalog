@@ -9,6 +9,7 @@
  *   /users/:id    a user's counts and posts
  *   /built        the stages
  */
+import type { EventStoreReader } from "causalog/store"
 import { Cause, Effect, Option } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { escape } from "./Html.ts"
@@ -53,7 +54,7 @@ export const route = (request: HttpServerRequest.HttpServerRequest, options: Sit
 	const path = new URL(request.url, "http://site").pathname
 	const page = pageOf(path, options)
 	if (Option.isNone(page)) return Effect.succeed(Option.none())
-	return (page.value as Effect.Effect<Page, unknown, any>).pipe(
+	return (page.value as Effect.Effect<Page, unknown, EventStoreReader>).pipe(
 		Effect.map((p) => Option.some(html(p.status, layout({ ...p, stage: options.stage, site: options.site })))),
 		Effect.catchCause((cause) =>
 			Effect.as(
