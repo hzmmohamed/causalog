@@ -13,7 +13,7 @@ lists as tested. Each of the two is needed only by its entry.
 
 The subpaths follow Alchemy's casing, as its own do (`alchemy/State`, `@alchemy.run/cloudflare/Access`):
 `./Cloudflare` and `./Aws`, imported beside Alchemy's `Cloudflare` and `AWS`. Every other subpath of causalog's
-packages is lowercase (`causalog/store`, `@causalog/testing/laws`).
+packages is lowercase (`causalog/store`, `@causalog/testing/store`).
 
 ```sh
 npm install causalog @causalog/alchemy @causalog/postgres @causalog/api effect @effect/sql-pg pg alchemy
