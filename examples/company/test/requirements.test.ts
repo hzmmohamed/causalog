@@ -45,7 +45,8 @@ describe("the company's requirements and queries (AE04)", () => {
 		expect([assignInput, assignment]).toEqual([true, true])
 		expect(PackageIsUnassigned.name).toBe("PackageIsUnassigned")
 		expect(PackageIsUnassigned.metadata).toMatchObject({ name: "PackageIsUnassigned", description: "PackageIsUnassigned", or: [] })
-		expect(PackageIsUnassigned.metadata.otherwise).toMatchObject({
+		const { tag, defaultMessage } = PackageIsUnassigned.metadata.otherwise
+		expect({ tag, defaultMessage }).toEqual({
 			tag: "PackageAlreadyAssigned",
 			defaultMessage: "This package is already assigned to a courier.",
 		})
