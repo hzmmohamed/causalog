@@ -357,3 +357,38 @@ describe("Http (U02)", () => {
 		expect(Object.keys(Api.openApi(Api.make(library, { expose: {} }) as unknown as Api.Any).paths)).toEqual([])
 	})
 })
+
+describe("#500: the query's answer over HTTP", () => {
+	it.effect.fails("#500: a query's answer travels as its value and its position", () =>
+		Effect.gen(function* () {
+			const { post, get } = yield* serve
+			const added = yield* post("/commands/AddBook", { title: "Seeing Like a State", member: "Mary" })
+			const { book, member } = added.body.ids
+
+			// The watch, opened before the loan: its first answer is at the head.
+			const params = new URLSearchParams({ params: JSON.stringify({ book }) })
+			const stream = events(yield* get(`/queries/LoansOf/watch?${params.toString()}`))
+			const first = yield* stream.next
+			expect(Object.keys(first.data).sort()).toEqual(["position", "value"])
+			expect(first.data.value).toBe(0)
+			expect(typeof first.data.position).toBe("string")
+			expect(first.id).toBe(first.data.position)
+
+			const loaned = yield* post("/commands/LoanBook", { book, member })
+			expect(loaned.status).toBe(200)
+			expect((yield* stream.next).data).toEqual({ value: 1, position: loaned.body.position })
+			yield* stream.close
+
+			const loans = yield* post("/queries/LoansOf", { book })
+			expect(loans.status).toBe(200)
+			expect(loans.body).toEqual({ value: 1, position: loaned.body.position })
+			expect("frontier" in loans.body).toBe(false)
+
+			// The document says the same.
+			const document = Api.openApi(LibraryApi) as unknown as Json
+			const answer = resolve(document, document.paths["/queries/LoansOf"].post.responses["200"].content["application/json"].schema)
+			expect(Object.keys(answer.properties)).toContain("position")
+			expect(Object.keys(answer.properties)).not.toContain("frontier")
+		}).pipe(Effect.scoped)
+	)
+})

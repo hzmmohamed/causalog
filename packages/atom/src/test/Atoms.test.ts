@@ -170,3 +170,32 @@ describe("QueryAtom and CommandAtom over Api.clientInProcess", () => {
 		})
 	)
 })
+
+describe("#500: the query atom's position", () => {
+	it.effect.fails("#500: a query atom's answer carries the position it read up to", () =>
+		Effect.gen(function* () {
+			const local = AtomRegistry.make()
+			const notes = QueryAtom.make(Notes, {}, { source: "local", runtime: Atom.runtime(readerOnly()) })
+			const unmountLocal = local.mount(notes)
+			const first = yield* until(local, notes, () => true)
+			// @ts-expect-error #500: not built yet
+			expect(typeof first.position).toBe("string")
+			expect("frontier" in first).toBe(false)
+			unmountLocal()
+			local.dispose()
+
+			const registry = AtomRegistry.make()
+			const runtime = Atom.runtime(services())
+			const written = QueryAtom.make(Notes, {}, { source: "local", runtime })
+			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
+			const unmount = registry.mount(written)
+			yield* until(registry, written, () => true)
+			const success = yield* run(registry, addNote, { text: "first" })
+			const after = yield* until(registry, written, (answer) => answer.value.length === 1)
+			// @ts-expect-error #500: not built yet
+			expect(after.position).toBe(success.position)
+			unmount()
+			registry.dispose()
+		})
+	)
+})
