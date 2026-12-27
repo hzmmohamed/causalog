@@ -11,12 +11,18 @@
  * `declare const X`, gains `declare const NS_X: typeof X`, and the namespace's `type NS_X as X` loses its `type`
  * modifier. A member that is only a type has no `declare const`, so it is left alone.
  *
+ * The bundler loses the other direction too. An entry's `export type * as Rule from "./Rule.js"` names the
+ * module's types only, but the bundler writes one namespace per module, values included (another module imports it
+ * as a value), and re-exports it from the entry without `type`: `export { a2 as Rule }`, so `Rule.always` would
+ * compile against the published declarations and be `undefined` at run time. {@link markTypeOnlyNamespaces} puts
+ * the `type` back on each name the entry's source re-exports with `export type * as`, and only on those.
+ *
  * The declarations are written by a worker that takes no plugin or hook, and tsup's `onSuccess` can run before it
  * is done, so a package's `tsup.config.ts` calls {@link restoreOnExit}: the pass runs when the build's process
  * exits, after every file is written (a watch build never exits: run `pnpm build` to check the declarations).
  */
-import { readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join, relative } from "node:path"
 
 /** The declarations of `text` with every type-only namespace member that has a value restored to both. */
 export const restoreNamespaceValues = (text: string): string => {
@@ -33,6 +39,38 @@ export const restoreNamespaceValues = (text: string): string => {
 	return restored.reduce((out, alias) => out.replaceAll(`type ${alias} as `, `${alias} as `), declared)
 }
 
+/** The names `source` (an entry's TypeScript) re-exports as type-only namespaces: `export type * as Name from "…"`. */
+export const typeOnlyNamespacesOf = (source: string): ReadonlyArray<string> =>
+	[...source.matchAll(/^export type \* as ([\w$]+) from /gm)].map((m) => m[1]!)
+
+/**
+ * The declarations of an entry with each of `names` re-exported as a type: in every `export { … }` list, an
+ * element `Name` or `local as Name` without `type` gains it. Nothing else changes.
+ */
+export const markTypeOnlyNamespaces = (text: string, names: ReadonlyArray<string>): string => {
+	if (names.length === 0) return text
+	const typeOnly = new Set(names)
+	return text.replace(/^export \{([^}]*)\}/gm, (list, body: string) => {
+		let changed = false
+		const elements = body.split(",").map((element) => {
+			const m = /^(\s*)(?:([\w$]+) as )?([\w$]+)(\s*)$/.exec(element)
+			if (m === null || !typeOnly.has(m[3]!)) return element
+			changed = true
+			return `${m[1]}type ${element.slice(m[1]!.length)}`
+		})
+		return changed ? `export {${elements.join(",")}}` : list
+	})
+}
+
+/**
+ * The source of the entry a declaration file under `dist` was built from: `dist/index.d.ts` from `src/index.ts`,
+ * `dist/internal/index.d.cts` from `src/internal/index.ts`; undefined for a shared chunk.
+ */
+const entrySourceOf = (dist: string, file: string): string | undefined => {
+	const source = join(dirname(dist), "src", relative(dist, file).replace(/\.d\.c?ts$/, ".ts"))
+	return existsSync(source) ? source : undefined
+}
+
 const declarationFiles = (dir: string): Array<string> =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory()
@@ -42,7 +80,10 @@ const declarationFiles = (dir: string): Array<string> =>
 				: []
 	)
 
-/** Runs {@link restoreNamespaceValues} over every `.d.ts` and `.d.cts` under `dist`, rewriting the ones it changes. */
+/**
+ * Runs {@link restoreNamespaceValues} over every `.d.ts` and `.d.cts` under `dist`, and
+ * {@link markTypeOnlyNamespaces} over each entry's, rewriting the ones they change.
+ */
 export const restoreDeclarationValues = (dist: string): void => {
 	let files: Array<string> = []
 	try {
@@ -52,7 +93,10 @@ export const restoreDeclarationValues = (dist: string): void => {
 	}
 	for (const file of files) {
 		const text = readFileSync(file, "utf8")
-		const fixed = restoreNamespaceValues(text)
+		const source = entrySourceOf(dist, file)
+		const restored = restoreNamespaceValues(text)
+		const fixed =
+			source === undefined ? restored : markTypeOnlyNamespaces(restored, typeOnlyNamespacesOf(readFileSync(source, "utf8")))
 		if (fixed !== text) writeFileSync(file, fixed)
 	}
 }
