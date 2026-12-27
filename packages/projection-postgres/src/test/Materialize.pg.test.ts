@@ -117,7 +117,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 				const sql = yield* SqlClient.SqlClient
 				const table = "events_materialize_warm"
 				const schema = "zz_projtest_materialize_warm"
-				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table, migrate: true }))
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
 				const warmQueries: ReadonlyArray<AnyQuery> = shopQueries.map((q) => Query.make(q.name, { description: q.description, params: q.params, sources: q.sources as never, fold: () => q.fold as never, bound: q.bound!, materialize: Causalog.Materialize.alwaysWarm() }) as unknown as AnyQuery)
 				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: warmQueries })
 				const histories = fc.sample(History.accepted(shop, { maxEvents: 30, maxRootsPerTag: 2, sharing: 0.7 }).arbitrary, {
@@ -165,7 +165,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 			Effect.gen(function* () {
 				const table = "events_materialize_activity"
 				const schema = "zz_projtest_materialize_activity"
-				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table, migrate: true }))
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
 				yield* scratch(schema)
 				const items = shopQueries.find((q) => q.name === "AllItems")!
 				const query: AnyQuery = Query.make("AllItems", { description: items.description, params: {}, sources: items.sources as never, fold: () => items.fold as never, materialize: Causalog.Materialize.warmOnActivity({ idle: "300 millis" }) }) as unknown as AnyQuery

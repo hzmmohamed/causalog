@@ -62,8 +62,8 @@ export const gate = Effect.gen(function* () {
 
 /**
  * Keeps this build's manifest at `path`, once the store has brought the file to its layout. The SQLite store
- * applies its layout itself when it opens the file, and has no schema description to record (Postgres's is
- * `postgresStoreSchema`): the manifest names the table, and its layout and hash are left empty. The gate reads only
+ * applies its layout itself when it opens the file, and has no layout description to record (Postgres's is
+ * `Postgres.describe`): the manifest names the table, and its layout and hash are left empty. The gate reads only
  * the registry. It is written beside the kept one and renamed over it, so a start that stops midway leaves the last
  * manifest whole.
  */

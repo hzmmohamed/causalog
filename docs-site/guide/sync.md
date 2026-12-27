@@ -21,7 +21,7 @@ import { Effect, Layer, Option, Schema as S } from "effect"
 import { RpcTest } from "effect/rpc"
 import { Authentication, Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
-import { Kv, ListenableKeyValueStore, streamStateBacking } from "@causalog/kv"
+import { Kv, streamStateBacking } from "@causalog/kv"
 import { SyncAuthDenied, SyncRpc, SyncRpcMiddleware } from "@causalog/sync"
 import { ReplicationStream, Sync } from "@causalog/sync/device"
 import { Admission, BackupSafe, Quarantine, Receive, Sync as HubSync } from "@causalog/sync/hub"
@@ -58,7 +58,7 @@ const scansAt = ReplicationStream.make("scansAt", (p: { readonly hub: string }) 
 )
 
 /** The device's key-value backing: its events, and the state of what it pulls. */
-const backing = ListenableKeyValueStore.memory()
+const backing = Kv.Backing.memory()
 
 /**
  * The device, in one call: its origin, its hub, what it pushes and pulls, and where it keeps the state of
@@ -72,7 +72,7 @@ const deviceWith = (bearer: string) =>
 		push: { selectors: [] },
 		pull: [scansAt({ hub: "cairo" })],
 		state: Sync.layerStateInBacking(streamStateBacking(backing)),
-	}).pipe(Layer.provideMerge(Kv.layer(registry, { store: backing })))
+	}).pipe(Layer.provideMerge(Kv.layer(registry, { backing })))
 
 /** Pushes what the device holds, then pulls its selections: whether both ran to their end. */
 export const drainAll = (): Promise<boolean> =>

@@ -165,8 +165,8 @@ const endToEnd = (
 	Effect.gen(function* () {
 		const sql = yield* SqlClient.SqlClient
 		const table = `events_${name}`
-		const storeLayer = Postgres.layer(registry, { tableName: table, live: false, migrate: true })
-		const store = yield* Layer.build(storeLayer)
+		yield* Postgres.migrate({ tableName: table })
+		const store = yield* Layer.build(Postgres.layerServerless(registry, { tableName: table }))
 		const schema = `zz_projtest_warm_${name}`
 		yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
 		yield* sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`)
@@ -273,7 +273,8 @@ describePg("reducers kept warm: end to end on a Postgres store (QL03b)", () => {
 		Effect.gen(function* () {
 			const sql = yield* SqlClient.SqlClient
 			const table = "events_spec"
-			const store = yield* Layer.build(Postgres.layer(shop, { tableName: table, live: false, migrate: true }))
+			yield* Postgres.migrate({ tableName: table })
+			const store = yield* Layer.build(Postgres.layerServerless(shop, { tableName: table }))
 			const schema = "zz_projtest_warm_spec"
 			yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
 			yield* sql.unsafe(`CREATE SCHEMA ${quoteIdent(schema)}`)

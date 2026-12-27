@@ -13,8 +13,8 @@ import { LibraryApi } from "./api.ts"
 import { Database, tableName } from "./database.ts"
 import { library } from "./events.ts"
 
-/** The store: the schema is `migrate.ts`'s, so the server only checks it (`migrate: false`). */
-export const Store = Postgres.layer(library, { tableName, migrate: false }).pipe(Layer.provide(Database))
+/** The store: the layout is `migrate.ts`'s, so the server only checks it (`layout: "check"`). */
+export const Store = Postgres.layer(library, { tableName, layout: "check" }).pipe(Layer.provide(Database))
 
 /** The Api's HTTP endpoints over the store, on whatever `HttpServer` the layer is given. */
 export const App = HttpRouter.serve(Http.layer(LibraryApi)).pipe(Layer.provide(Store))

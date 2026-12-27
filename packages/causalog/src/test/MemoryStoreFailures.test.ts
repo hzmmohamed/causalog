@@ -46,9 +46,9 @@ const diesWithPredicateThrew = (exit: Exit.Exit<unknown, unknown>) => {
  */
 interface KvEntry {
 	readonly Kv: {
-		readonly layer: (registry: typeof libraryRegistry, options: { readonly store: unknown }) => Layer.Layer<EventStore>
+		readonly layer: (registry: typeof libraryRegistry, options: { readonly backing: unknown }) => Layer.Layer<EventStore>
+		readonly Backing: { readonly memory: () => unknown }
 	}
-	readonly ListenableKeyValueStore: { readonly memory: () => unknown }
 }
 const kvSource = new URL("../../../kv/src/index.ts", import.meta.url).href
 const loadKv = Effect.promise(() => import(/* @vite-ignore */ kvSource) as Promise<KvEntry>)
@@ -103,9 +103,9 @@ describe("#495: the memory store's error channel", () => {
 			}
 
 			// Second set: a KV store wraps the same predicate the same way.
-			const { Kv, ListenableKeyValueStore } = yield* loadKv
+			const { Kv } = yield* loadKv
 			diesWithPredicateThrew(
-				yield* queryExit.pipe(Effect.provide(Kv.layer(libraryRegistry, { store: ListenableKeyValueStore.memory() })))
+				yield* queryExit.pipe(Effect.provide(Kv.layer(libraryRegistry, { backing: Kv.Backing.memory() })))
 			)
 		})
 	)

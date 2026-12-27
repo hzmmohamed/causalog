@@ -16,7 +16,7 @@ import type { PostgresStoreOptions } from "./Options.js"
  */
 export interface StoreStart {
 	/** The LISTEN connection and the safe frontier's poll; without them `subscribe` is unavailable. */
-	readonly live: boolean
+	readonly liveMachinery: boolean
 	/**
 	 * `"migrate"`: bring the database to this build's layout. `"check"`: wait
 	 * until it holds it. `"trust"`: neither; a store that has not migrated
@@ -29,7 +29,7 @@ export interface StoreStart {
 
 /** The start of `Postgres.layer` and the layers beside it, for its `layout` option. */
 export const longRunning = (layout: "migrate" | "check" | undefined): StoreStart => ({
-	live: true,
+	liveMachinery: true,
 	layout: layout ?? "migrate",
 	backfill: (layout ?? "migrate") === "migrate",
 })
@@ -83,7 +83,7 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 		const livePollInterval = Duration.fromInputUnsafe(options?.livePollInterval ?? "5 seconds")
 		const gapTimeout = Duration.fromInputUnsafe(options?.gapTimeout ?? "10 seconds")
 		const stallWarnAfter = Duration.fromInputUnsafe(options?.stallWarnAfter ?? "2 minutes")
-		const live = start.live
+		const live = start.liveMachinery
 		const onAppended = options?.onAppended
 		const runMigrate = start.layout === "migrate"
 		const awaitLayout = start.layout === "check"

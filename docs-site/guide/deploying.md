@@ -40,7 +40,8 @@ Worker.
 `examples/company/src/Api.ts`: `CausalogCloudflare.layerPostgres(registry, connection, options)` binds the store to the
 Hyperdrive connection;
 `CausalogCloudflare.serve` serves the `Api` (HTTP with OpenAPI, RPC and MCP) on one `fetch`, with the store built per
-request (`live: false`, `migrate: false`: the schema is the deploy's) and a request context from a header.
+request (`Postgres.layerServerless`: no DDL and no LISTEN, the layout is the deploy's) and a request context from a
+header.
 
 <<< @/../examples/company/src/Api.ts
 
@@ -123,12 +124,12 @@ layout is newer than the build is refused before anything is written.
 
 <<< @/../examples/getting-started/src/migrate.ts
 
-**2. Start the server.** The store only checks the schema (`migrate: false`), so a server never runs DDL:
+**2. Start the server.** The store only checks the layout (`layout: "check"`), so a server never runs DDL:
 
 <<< @/../examples/getting-started/src/server.ts
 
 ```sh
-DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts   # store schema applied to library_events
+DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json node src/migrate.ts   # store layout applied to library_events
 DATABASE_URL=postgres://… PORT=3000 node src/server.ts
 curl -X POST localhost:3000/commands/BookAdded -d '{"title":"Seeing Like a State","isbn":"978-0300078152"}'
 ```

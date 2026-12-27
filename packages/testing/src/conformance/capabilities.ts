@@ -40,7 +40,7 @@ export type CapabilitiesOf<Caps> = Capabilities & {
 
 /**
  * Every capability and sync port: the flags of a store whose layer provides all of {@link Capability}
- * (in 0.1, memory, SQLite, and Postgres with `trackPending: true`).
+ * (in 0.1, memory, SQLite, and Postgres through `Postgres.layerQueue`).
  */
 export const everyCapability: CapabilitiesOf<Capability> = {
 	sequenced: true,

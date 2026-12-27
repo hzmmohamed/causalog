@@ -11,7 +11,6 @@ import { Postgres } from "@causalog/postgres"
 import * as Internal from "../internal/alchemy.js"
 import { Hyperdrive, RuntimeContext } from "../internal/alchemy.js"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Sequenced } from "../../../causalog/src/StoreCapabilities.js"
 import { Wake } from "../../../causalog/src/Wake.js"
@@ -19,10 +18,10 @@ import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
 import { libraryRegistry, seedLibrary } from "../../../causalog/src/test/libraryFixture.js"
 import { describePg, pgLayer, pgUrl } from "../../../postgres/src/test/postgresFixtures.js"
 
-/** The deploy step's part: the schema, applied by a migrating store on its own pool, then the table emptied. */
-const migrated = (registry: SealedEventRegistry, tableName: string) =>
+/** The deploy step's part: the layout, applied by `Postgres.migrate` on its own pool, then the table emptied. */
+const migrated = (tableName: string) =>
 	Effect.gen(function* () {
-		yield* Effect.scoped(Layer.build(Postgres.layer(registry, { tableName, live: false, migrate: true })))
+		yield* Postgres.migrate({ tableName })
 		const sql = yield* SqlClient.SqlClient
 		yield* sql`DELETE FROM ${sql(tableName)}`
 	}).pipe(Effect.provide(pgLayer({ maxConnections: 1 })), Effect.orDie)
@@ -96,7 +95,7 @@ describePg("layerPostgres", () => {
 
 			// The library's registry: seeded, then read back by id.
 			const tableName = "worker_layer_postgres_events"
-			yield* migrated(libraryRegistry, tableName)
+			yield* migrated(tableName)
 			const layer: WorkerLayer = CausalogCloudflare.layerPostgres(libraryRegistry, connection, { tableName })
 			const store = Layer.unwrap(layer).pipe(Layer.provide(LocalHyperdrive), Layer.provide(RuntimeContext.phantom))
 			const tags = yield* Effect.flatMap(seedLibrary, readBack).pipe(Effect.provide(store), Effect.scoped)
@@ -104,7 +103,7 @@ describePg("layerPostgres", () => {
 
 			// Another registry, read from the first argument: one Organization event.
 			const stressTable = "worker_layer_postgres_stress_events"
-			yield* migrated(stressRegistry, stressTable)
+			yield* migrated(stressTable)
 			const stressLayer: WorkerLayer = CausalogCloudflare.layerPostgres(stressRegistry, connection, { tableName: stressTable })
 			const stressStore = Layer.unwrap(stressLayer).pipe(Layer.provide(LocalHyperdrive), Layer.provide(RuntimeContext.phantom))
 			const { appended, head } = yield* Effect.gen(function* () {
@@ -133,7 +132,7 @@ describePg("layerPostgres", () => {
 
 			// One execution seeds the library and reads it back.
 			const tableName = "aws_layer_postgres_events"
-			yield* migrated(libraryRegistry, tableName)
+			yield* migrated(tableName)
 			const first = bySecret()
 			const built: FunctionLayer = CausalogAws.layerPostgres(libraryRegistry, cluster, { tableName })
 			// The construction phase: bind the cluster once and keep the store's Layer.
@@ -142,7 +141,7 @@ describePg("layerPostgres", () => {
 
 			// Another table: a second execution reads the first's events back, and the binding is asked once per execution.
 			const secondTable = "aws_layer_postgres_second_events"
-			yield* migrated(libraryRegistry, secondTable)
+			yield* migrated(secondTable)
 			const second = bySecret()
 			const builtAgain: FunctionLayer = CausalogAws.layerPostgres(libraryRegistry, cluster, { tableName: secondTable })
 			const again = yield* builtAgain.pipe(Effect.provide(Layer.mergeAll(second.binding, Wake.layerNone)))

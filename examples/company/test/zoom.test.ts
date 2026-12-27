@@ -6,7 +6,7 @@
 // key-value store below is written by the example's model and reopened by the zoomed one.
 import { Effect, Result, Schema as S, Stream } from "effect"
 import { EventStore, Model, Registry } from "causalog"
-import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 import { describe, expect, it } from "vitest"
 
 import { company, CourierOnboarded as CoarseOnboarded, DepotOpened as CoarseDepot } from "../src/Company.ts"
@@ -133,10 +133,10 @@ const succeeded = <Ids>(result: Result.Result<{ readonly ids: Ids }, unknown>): 
 
 /** A store written by the example's model, then reopened by the zoomed one. */
 const upgraded = () => {
-	const store = ListenableKeyValueStore.memory()
+	const store = Kv.Backing.memory()
 	return {
-		coarse: Kv.layer(company, { store }),
-		zoomed: Kv.layer(zoomed, { store }),
+		coarse: Kv.layer(company, { backing: store }),
+		zoomed: Kv.layer(zoomed, { backing: store }),
 	}
 }
 

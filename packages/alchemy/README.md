@@ -68,8 +68,8 @@ export default Alchemy.Stack(
   next, since a gate under a new id has no previous registry and skips the evolution check once. A stack deployed
   before the gate took an id recorded it as `` `${model.name}Gate` `` (`"CompanyGate"` here): pass that id to keep it.
 - **`Causalog.StoreSchema(id, { model, url, devUrl?, store?, gate? })`** applies the Postgres store's layout
-  (`applyStoreSchema` from `@causalog/postgres`) over the migration connection, from the deploying machine;
-  the services then run with `migrate: false`. Its props are the deployment manifest's store fields and the registry
+  (`Postgres.migrate` from `@causalog/postgres`) over the migration connection, from the deploying machine;
+  the services then check the layout (`layout: "check"`) or trust it (`Postgres.layerServerless`). Its props are the deployment manifest's store fields and the registry
   fingerprint, so a deploy with nothing changed plans nothing. A deploy by an older library over a newer layout fails
   with `StoreLayoutTooNew`, naming both versions. Deleting it keeps the tables. Under `alchemy dev` (the local
   provider) it applies over `devUrl` when given, else `url`.
@@ -79,9 +79,8 @@ export default Alchemy.Stack(
 `layerPostgres(registry, connection, options?)` (L05a): the Postgres store of `registry` in a Worker over Hyperdrive
 (DR-19). Run it in
 the Worker's construction phase: it binds the Hyperdrive connection and returns the store's Layer; provide that
-Layer to each handler. The store is built per event (a workerd socket belongs to the event that opened it) with
-`live: false` and `migrate: false`, and the options offer neither: no LISTEN, no poll, no DDL; the schema is the
-deploy step's.
+Layer to each handler. The store is built per event (a workerd socket belongs to the event that opened it) as
+`Postgres.layerServerless`: no LISTEN, no poll, no DDL; the layout is the deploy step's.
 
 ```ts
 export default class Api extends Cloudflare.Worker<Api>()(
@@ -122,8 +121,8 @@ export default class Api extends Cloudflare.Worker<Api>()(
 in the function's construction phase: it binds the cluster (an Aurora cluster, an RDS instance or a proxy; by its
 secret unless `connect` says `{ auth: "iam", username }`) and returns the store's Layer; provide that Layer to each
 handler. Each execution resolves the login once (an IAM token is minted per execution), opens its pool with it and
-closes it at the end. The store runs with `live: false` and `migrate: false`, and the options offer neither: no
-LISTEN, no poll, no DDL; the schema is the deploy step's. Each append's signal goes to the `Wake` it is provided. Its
+closes it at the end. The store is `Postgres.layerServerless`: no LISTEN, no poll, no DDL; the layout is the deploy
+step's. Each append's signal goes to the `Wake` it is provided. Its
 TLS is encrypted but does not verify the server's certificate (what `RDS.Connect`'s `sslmode=no-verify` means) unless
 `tls: { ca }` gives the bundle to verify it against, the RDS one
 (`https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem`). The client is built from the binding's

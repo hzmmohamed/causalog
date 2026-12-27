@@ -74,7 +74,10 @@ describe.skipIf(url === undefined)(`round trips per command (DR-19)${url === und
 			maxConnections: 1,
 			minConnections: 1,
 		})
-		const store = Postgres.layer(company, { tableName, live: false, migrate: true }).pipe(Layer.provideMerge(pg))
+		const store = Postgres.layerServerless(company, { tableName }).pipe(
+			Layer.provide(Layer.effectDiscard(Postgres.migrate({ tableName }))),
+			Layer.provideMerge(pg)
+		)
 
 		/** Runs `effect` with the wire's counters reset after a warm-up, answering its round trips and statements. */
 		const measured = <A, E, R>(effect: Effect.Effect<A, E, R>) =>

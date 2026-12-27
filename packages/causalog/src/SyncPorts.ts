@@ -858,8 +858,8 @@ export type SyncOutcome =
 /**
  * The outbound queue: the events authored here that are still to be sent, as
  * chains, and the record of what became of those sent. A store's layer
- * provides it when the store keeps such a queue (Postgres only with
- * `trackPending: true`).
+ * provides it when the store keeps such a queue (Postgres only through
+ * `Postgres.layerQueue`).
  */
 export class SyncQueue extends /*#__PURE__*/ Context.Service<
 	SyncQueue,
@@ -978,7 +978,7 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
 		 * uploaded one is synced with its hub position unknown, a refused or
 		 * quarantined one keeps its verdict and reason. An event of a local-only
 		 * tag stays local-only, and an event already held keeps its state. A
-		 * store that keeps no outbound queue (Postgres without `trackPending`)
+		 * store that keeps no outbound queue (Postgres without `syncQueue`)
 		 * ignores it; Postgres keeps no state for an uploaded event without a
 		 * flag, so it holds that one as it holds a received one.
 		 */

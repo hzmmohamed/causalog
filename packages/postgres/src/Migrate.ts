@@ -375,7 +375,7 @@ export const makeMigrations = (config: MigrationConfig) => {
 					  AND c.relname = ${name}
 				`.withoutTransform.pipe(Effect.map((rows) => Option.map(Arr.head(rows), (r) => r.valid)))
 
-	// Owner services migrate; readers (migrate: false) wait for them.
+	// Owner services migrate; readers (layout: "check") wait for them.
 	const migrateSchema: Effect.Effect<MigrationRun, SqlError.SqlError | StoreLayoutTooNew> = Effect.gen(function* () {
 		yield* ensureMetaTable(sql, schemaMetaTable).pipe(
 			Effect.withSpan("causalog.init.create_schema_meta_table", {

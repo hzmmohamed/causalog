@@ -74,7 +74,7 @@ pnpm dev                     # alchemy dev: workerd at http://localhost:1337
 GES_ALCHEMY_DEV=1 pnpm test  # the same, driven by the test (it applies the store's schema first)
 ```
 
-The store in a Worker runs with `live: false` and `migrate: false`: the schema is the deploy step's, so before the
+The store in a Worker is `Postgres.layerServerless`: no DDL and no LISTEN, the layout is the deploy step's, so before the
 first request the stack's `Causalog.StoreSchema` applies it (`alchemy dev` too, over the `dev` origin). What the Worker serves:
 
 | Route | Surface |

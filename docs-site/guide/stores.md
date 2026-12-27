@@ -50,13 +50,13 @@ parameter, never spliced into the query text.
 ## Key-value
 
 The key-value store runs over any synchronous storage that can list keys by prefix and tell its listeners which
-key changed (`ListenableKeyValueStore`). The package ships a memory backing and no driver: an application adapts
+key changed (`Kv.Backing`). The package ships a memory backing (`Kv.Backing.memory()`) and no driver: an application adapts
 its own storage (a phone's key-value store, say) to the port, which has six members.
 
 ```ts example
 import { Schema as S } from "effect"
 import { Registry } from "causalog"
-import { Kv, ListenableKeyValueStore } from "@causalog/kv"
+import { Kv } from "@causalog/kv"
 
 const registry = Registry.define({
 	Shipping: {
@@ -65,9 +65,9 @@ const registry = Registry.define({
 })
 
 /** The port an application implements over its own storage; `memory()` is the one the package ships. */
-const backing: ListenableKeyValueStore = ListenableKeyValueStore.memory()
+const backing: Kv.Backing = Kv.Backing.memory()
 
-export const Store = Kv.layer(registry, { store: backing, prefix: "shipping:" })
+export const Store = Kv.layer(registry, { backing, prefix: "shipping:" })
 ```
 
 - **`get`, `set`, `delete`, `keys(prefix)` and `listen(listener)`** are required. Each may throw. To say the storage

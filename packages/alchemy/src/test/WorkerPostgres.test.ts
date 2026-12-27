@@ -48,13 +48,13 @@ const workerLayer = ({ registry, ...options }: WorkerPostgresOptions & { readonl
 	)
 
 /**
- * The deploy step's part: the schema, applied by a migrating store on its own pool, then the
+ * The deploy step's part: the layout, applied by `Postgres.migrate` on its own pool, then the
  * table emptied so every case starts from nothing.
  */
-const deployed = (registry: SealedEventRegistry, tableName: string) =>
+const deployed = (tableName: string) =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
-			yield* Effect.scoped(Layer.build(Postgres.layer(registry, { tableName, live: false, migrate: true })))
+			yield* Postgres.migrate({ tableName })
 			const sql = yield* SqlClient.SqlClient
 			yield* sql`DELETE FROM ${sql(tableName)}`
 		}).pipe(Effect.orDie)
@@ -64,9 +64,9 @@ const deployed = (registry: SealedEventRegistry, tableName: string) =>
 const workerStore =
 	(tableName: string) =>
 	(registry: SealedEventRegistry, localOnly: RetentionOptions = {}) =>
-		workerLayer({ registry, tableName, ...localOnly }).pipe(Layer.provide(deployed(registry, tableName)))
+		workerLayer({ registry, tableName, ...localOnly }).pipe(Layer.provide(deployed(tableName)))
 
-/** What the Worker's store provides: no outbound queue (`trackPending` is a long-lived host's). */
+/** What the Worker's store provides: no outbound queue (`Postgres.layerQueue` is a long-lived host's). */
 const workerCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncInbox | SyncStatus> = {
 	sequenced: true,
 	prunable: true,
@@ -86,13 +86,13 @@ describePg("GraphCloudflare.postgres", () => {
 		{ live: false }
 	)
 
-	describe("live: false and migrate: false, whatever the options say", () => {
+	describe("Postgres.layerServerless, whatever the options say", () => {
 		it.effect("runs no DDL: on a database without the store, the build fails as schema pending", () =>
 			Effect.gen(function* () {
 				const options = { registry: stressRegistry, tableName: "worker_never_migrated_events" }
 				// The type refuses them; a cast past the type is still refused at run time.
 				const exit = yield* Effect.exit(
-					Layer.build(workerLayer({ ...options, live: true, migrate: true } as unknown as WorkerPostgresOptions & { readonly registry: SealedEventRegistry }))
+					Layer.build(workerLayer({ ...options, layout: "migrate" } as unknown as WorkerPostgresOptions & { readonly registry: SealedEventRegistry }))
 				)
 				expect(Exit.isFailure(exit) && Option.getOrUndefined(Exit.findErrorOption(exit))).toMatchObject({
 					_tag: "StoreLayoutNotMigrated",

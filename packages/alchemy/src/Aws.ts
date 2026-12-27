@@ -26,23 +26,15 @@ import type { RuntimeContext } from "./internal/alchemy.js"
 
 /**
  * The options of {@link layerPostgres}: the Postgres store's, without the live machinery. A function is a short-lived
- * host: it neither listens, polls, migrates nor backfills, so `live` and `migrate` are not offered (the store runs
- * with both `false`), and neither are the options that tune the live machinery or the backfill. The store's schema
+ * host: it neither listens, polls, migrates nor backfills (the store is `Postgres.layerServerless`), so the options
+ * that tune the live machinery are not offered, and neither is the outbound queue (`syncQueue`). The store's layout
  * is the deploy step's. `onAppended` is not offered either: the store hands each append to the {@link Wake} it is
  * provided ({@link wake}'s, or `Wake.layerNone`). The registry is {@link layerPostgres}'s first argument.
  */
 export interface AwsPostgresOptions
 	extends Omit<
 		PostgresStoreOptions,
-		| "live"
-		| "migrate"
-		| "onAppended"
-		| "listenCycleInterval"
-		| "livePollInterval"
-		| "gapTimeout"
-		| "stallWarnAfter"
-		| "backfillBacklinkMigrations"
-		| "trackPending"
+		"onAppended" | "listenCycleInterval" | "livePollInterval" | "gapTimeout" | "stallWarnAfter" | "syncQueue"
 	> {
 	/**
 	 * How the function logs in: `RDS.Connect`'s options. By secret unless given (the database's managed master user
@@ -76,14 +68,7 @@ const storeLayerOf = (
 	options: Omit<AwsPostgresOptions, "connect" | "tls">,
 	onAppended: Wake["Service"]["notify"]
 ) =>
-	Postgres.layer(registry, {
-		...options,
-		live: false,
-		migrate: false,
-		backfillBacklinkMigrations: false,
-		trackPending: false,
-		onAppended,
-	})
+	Postgres.layerServerless(registry, { ...options, syncQueue: false, onAppended })
 
 /**
  * The Postgres store of `registry` on an AWS function (Lambda), over `RDS.Connect`: `@effect/sql-pg`'s client, opened per
@@ -108,9 +93,9 @@ const storeLayerOf = (
  * `tls: { ca }` names the bundle to verify it against (the RDS one). The client is built from the `ConnectionInfo`'s
  * host, port, database, username and password.
  *
- * The store is built with `live: false` and `migrate: false`: no LISTEN, no frontier poll, no DDL, no backfill;
- * `subscribe` is unavailable and `Sequenced.head` is the highest sequence number. Its build fails with
- * `StoreLayoutNotMigrated` until the deploy step has applied the schema. Each append's signal goes to the
+ * The store is `Postgres.layerServerless`: no LISTEN, no frontier poll, no DDL, no backfill; `subscribe` is
+ * unavailable and `Sequenced.head` is the highest sequence number. Its build fails with `StoreLayoutNotMigrated`
+ * until the deploy step has applied the layout (`Causalog.StoreSchema`, or `Postgres.migrate`). Each append's signal goes to the
  * {@link Wake} the Layer is provided.
  */
 export const layerPostgres = (

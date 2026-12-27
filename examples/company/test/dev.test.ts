@@ -30,9 +30,9 @@ const enabled = process.env["GES_ALCHEMY_DEV"] === "1"
 /** The stack's `dev` origin (`src/Db.ts`). */
 const devOrigin = "postgres://postgres:password@localhost:5416/ges"
 
-/** The deploy step's part (L07 will own it): the schema, then an empty table. */
+/** The deploy step's part (L07 will own it): the layout, then an empty table. */
 const deploySchema = Effect.gen(function* () {
-	yield* Effect.scoped(Layer.build(Postgres.layer(company, { tableName, live: false, migrate: true })))
+	yield* Postgres.migrate({ tableName })
 	const sql = yield* SqlClient.SqlClient
 	yield* sql`DELETE FROM ${sql(tableName)}`
 }).pipe(Effect.provide(PgClient.layer({ url: Redacted.make(devOrigin) })))

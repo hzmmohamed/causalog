@@ -10,7 +10,7 @@ import { Effect, Redacted, Schema as S } from "effect"
 
 import { Deployment, Model } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
-import { postgresStoreSchema, readStoreSchema } from "@causalog/postgres"
+import { Postgres } from "@causalog/postgres"
 
 import * as Graph from "../index.js"
 import { Resource } from "../internal/alchemy.js"
@@ -22,9 +22,9 @@ import { describePg, pgUrl, retype, testStack, typesOf } from "./harness.js"
 const StoreSchemaResource = Resource<Graph.StoreSchema>("Causalog.StoreSchema")
 
 const table = "alchemy_store_schema_events"
-const store = { tableName: table, trackPending: true }
+const store = Postgres.options({ tableName: table, syncQueue: true })
 /** The layout this library writes. */
-const POSTGRES_LAYOUT_VERSION = postgresStoreSchema().layout
+const POSTGRES_LAYOUT_VERSION = Postgres.describe().layout
 
 const db = <A, E>(effect: Effect.Effect<A, E, PgClient.PgClient>) =>
 	effect.pipe(Effect.provide(PgClient.layer({ url: Redacted.make(pgUrl!) })), Effect.scoped)
@@ -49,7 +49,7 @@ describePg("Graph.StoreSchema", () => {
 			const first = yield* stack.deploy(Effect.map(schemaOf(), (s) => ({ layout: s.layout, applied: s.applied })))
 			expect(first.actions).toEqual({ Events: "create" })
 			expect(first.output).toEqual({ layout: POSTGRES_LAYOUT_VERSION, applied: ["1 baseline", "2 per-table object names", "3 payload_revision", "4 sync_verdicts", "5 device_ledger", "6 device_registries", "7 aliases", "8 quarantine"] })
-			expect(yield* db(readStoreSchema(store))).toEqual({ table, layout: POSTGRES_LAYOUT_VERSION, ddlHash: postgresStoreSchema(store).ddlHash })
+			expect(yield* db(Postgres.layout(store))).toEqual({ table, layout: POSTGRES_LAYOUT_VERSION, ddlHash: Postgres.describe(store).ddlHash })
 
 			expect(yield* stack.plan(schemaOf())).toEqual({ Events: "noop" })
 			expect((yield* stack.deploy(schemaOf())).actions).toEqual({ Events: "noop" })
@@ -115,7 +115,7 @@ describePg("Graph.StoreSchema", () => {
 					)
 				)
 				expect(error).toBeInstanceOf(Deployment.DeployRefused)
-				expect((yield* db(readStoreSchema(store))).layout).toBe(0)
+				expect((yield* db(Postgres.layout(store))).layout).toBe(0)
 			})
 		)
 	)
@@ -149,7 +149,7 @@ describePg("state written under the old resource types", () => {
 
 			expect((yield* stack.deploy(schemaOf())).actions).toEqual({ Events: "noop" })
 			expect(typesOf(stack)).toEqual({ Events: "Causalog.StoreSchema" })
-			expect((yield* db(readStoreSchema(store))).layout).toBe(POSTGRES_LAYOUT_VERSION)
+			expect((yield* db(Postgres.layout(store))).layout).toBe(POSTGRES_LAYOUT_VERSION)
 		})
 	)
 })

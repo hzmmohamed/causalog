@@ -23,7 +23,7 @@ import * as Model from "../../../causalog/src/Model.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { DeviceLedger } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
-import { Kv, ListenableKeyValueStore, streamStateBacking } from "../../../kv/src/index.js"
+import { Kv, streamStateBacking } from "../../../kv/src/index.js"
 import * as Device from "../device.js"
 import { Admission, BackupSafe, Quarantine, Receive, Sync as HubSync } from "../hub.js"
 import { HubUnreachable, SyncAuthDenied, SyncInbox, SyncQueue, SyncRpc, SyncRpcMiddleware } from "../index.js"
@@ -78,7 +78,7 @@ const onHub = <A, E>(hub: HubContext, effect: Effect.Effect<A, E, EventStore | D
 const clientOf = (hub: HubContext) => RpcTest.makeClient(SyncRpc.EventSyncRpcs).pipe(Effect.provide(hub))
 
 /** A device's store: the key-value store on `backing`. */
-const storeOn = (backing: ListenableKeyValueStore) => Kv.layer(registry, { store: backing })
+const storeOn = (backing: Kv.Backing) => Kv.layer(registry, { backing })
 
 /** Appends one PackageScanned at `hub` to the store in context; its id. */
 const scan = (hub: string) =>
@@ -200,7 +200,7 @@ describe("Sync.device (#432)", () => {
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
-			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 			// Its pushes were acknowledged to "phone-17": the 3 events, the first the hub held.
 			expect(yield* acknowledgedTo(hub, "phone-17")).toBe(3)
 
@@ -212,7 +212,7 @@ describe("Sync.device (#432)", () => {
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
-			}).pipe(Effect.provide(tablet.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+			}).pipe(Effect.provide(tablet.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 			expect(yield* acknowledgedTo(hub, "tablet-2")).toBe(6)
 			expect(yield* onHub(hub, scanCount())).toBe(6)
 		}).pipe(Effect.scoped)
@@ -234,7 +234,7 @@ describe("Sync.device (#432)", () => {
 				yield* Device.Sync.drain({ within: "10 seconds" })
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
-			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 
 			// A hub that answers each submit 40 seconds after it is sent, and a
 			// device holding more than two batches.
@@ -289,7 +289,7 @@ describe("Sync.device (#432)", () => {
 				const neverSent = ids.filter((id) => !sentAtAll.has(id))
 				expect(neverSent.length).toBeGreaterThan(0)
 				expect(neverSent.every((id) => pending.includes(id))).toBe(true)
-			}).pipe(Effect.provide(slow.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+			}).pipe(Effect.provide(slow.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 		}).pipe(Effect.scoped)
 	)
 
@@ -327,7 +327,7 @@ describe("Sync.device (#432)", () => {
 				expect(DateTime.isDateTime(since) && DateTime.isUtc(since)).toBe(true)
 				expect(DateTime.toEpochMillis(since)).toBe(T2)
 				expect(failing.failureKind).toBe("UNREACHABLE")
-			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 		}).pipe(Effect.scoped)
 	)
 
@@ -338,7 +338,7 @@ describe("Sync.device (#432)", () => {
 				Effect.gen(function* () {
 					const hub = yield* startHub
 					yield* onHub(hub, Effect.andThen(scans(4, "cairo"), scans(2, "giza")))
-					const backing = ListenableKeyValueStore.memory()
+					const backing = Kv.Backing.memory()
 					const toHub = Device.Sync.rpc(clientOf(hub), { bearer: "phone-token" })
 					const state = kept === "inBacking" ? Device.Sync.layerStateInBacking(streamStateBacking(backing)) : Device.Sync.layerStateInMemory
 					const phone = Device.Sync.layerDevice(registry, { origin: "phone-17", hub: toHub, push: { selectors: [] }, pull: [scansAt({ hub: "cairo" })], state })
@@ -377,7 +377,7 @@ describe("Sync.device (#432)", () => {
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true, true])
 			}).pipe(
 				Effect.provide(
-					phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())), Layer.provide(http.httpClient))
+					phone.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())), Layer.provide(http.httpClient))
 				)
 			)
 
@@ -390,7 +390,7 @@ describe("Sync.device (#432)", () => {
 					return yield* Device.Sync.drain({ within: "10 seconds" })
 				}).pipe(
 					Effect.provide(
-						refused.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())), Layer.provide(http.httpClient))
+						refused.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())), Layer.provide(http.httpClient))
 					)
 				)
 			)
@@ -421,7 +421,7 @@ describe("Sync.device (#432)", () => {
 							old,
 							recent,
 						}
-					}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+					}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 				}).pipe(Effect.scoped)
 
 			const held = yield* pushedAtT("2 hours")
@@ -473,7 +473,7 @@ describe("Sync.drain's order (G5b-1)", () => {
 				expect(yield* pendingIds).toEqual([])
 				expect(yield* hubHolds(hub, ids)).toEqual([true, true])
 				expect(yield* scanCount("cairo")).toBe(6)
-			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
+			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))))
 
 			const sent = yield* Ref.get(calls)
 			expect(sent).toContain("SubmitBatch")
@@ -558,7 +558,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(yield* pendingIds).toHaveLength(2)
 			}).pipe(
 				Effect.provide(
-					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))
 				)
 			)
 			expect(yield* Ref.get(calls)).toEqual(["SubmitBatch"])
@@ -584,7 +584,7 @@ describe("Sync.drain's failures and window", () => {
 				Effect.provide(
 					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(
 						Layer.provide(brokenQueue),
-						Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+						Layer.provideMerge(storeOn(Kv.Backing.memory()))
 					)
 				)
 			)
@@ -610,7 +610,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(health.failingSince).toEqual(Option.some(T))
 			}).pipe(
 				Effect.provide(
-					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))
 				)
 			)
 		}).pipe(Effect.scoped)
@@ -634,7 +634,7 @@ describe("Sync.drain's failures and window", () => {
 				Effect.provide(
 					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(
 						Layer.provide(brokenInbox),
-						Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+						Layer.provideMerge(storeOn(Kv.Backing.memory()))
 					)
 				)
 			)
@@ -652,7 +652,7 @@ describe("Sync.drain's failures and window", () => {
 				Device.Sync.drain({ within: "10 seconds" }).pipe(
 					Effect.provide(
 						deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(
-							Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+							Layer.provideMerge(storeOn(Kv.Backing.memory()))
 						)
 					)
 				)
@@ -684,7 +684,7 @@ describe("Sync.drain's failures and window", () => {
 			}).pipe(
 				Effect.provide(
 					deviceThrough(client, [scansAt({ hub: "cairo" }), scansAt({ hub: "giza" })]).pipe(
-						Layer.provideMerge(storeOn(ListenableKeyValueStore.memory()))
+						Layer.provideMerge(storeOn(Kv.Backing.memory()))
 					)
 				)
 			)
@@ -717,7 +717,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(yield* pendingIds).toHaveLength(50)
 			}).pipe(
 				Effect.provide(
-					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))
 				)
 			)
 			expect(yield* Ref.get(calls)).toEqual(["SubmitBatch"])
@@ -741,7 +741,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(yield* scanCount("cairo")).toBe(2)
 			}).pipe(
 				Effect.provide(
-					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))
 				)
 			)
 			expect(yield* Ref.get(calls)).toEqual([])
@@ -785,7 +785,7 @@ describe("Sync.drain's failures and window", () => {
 				expect((yield* Ref.get(calls)).length - before).toBe(3)
 			}).pipe(
 				Effect.provide(
-					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))
+					deviceThrough(client, [scansAt({ hub: "cairo" })]).pipe(Layer.provideMerge(storeOn(Kv.Backing.memory())))
 				)
 			)
 		}).pipe(Effect.scoped)

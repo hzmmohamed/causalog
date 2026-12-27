@@ -214,10 +214,11 @@ export class ContextChanged extends Schema.TaggedError<ContextChanged>()("Contex
 
 
 /**
- * A store opened with `migrate: false` found the event table's layout missing
- * or older than its code's, and no owner service migrated it in time. Start
- * the service that owns the store's layout (or open this one with
- * `migrate: true`), then retry.
+ * A store that does not migrate (opened with `layout: "check"`, or Postgres's
+ * serverless store) found the event table's layout missing or older than its
+ * code's, and the deploy step had not migrated it in time. Run the deploy
+ * step's migration (`Postgres.migrate`), or start the service that owns the
+ * store's layout, then retry.
  */
 export class StoreLayoutNotMigrated extends Schema.TaggedError<StoreLayoutNotMigrated>()(
 	"StoreLayoutNotMigrated",

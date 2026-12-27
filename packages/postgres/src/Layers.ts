@@ -106,7 +106,7 @@ export const layerServerless = (
 	registry: SealedEventRegistry,
 	options?: PostgresStoreOptions & { readonly layout?: never }
 ): Layer.Layer<Store.Hub, LayerError, PgClient.PgClient> =>
-	hubLayer(registry, options, { live: false, layout: "trust", backfill: false })
+	hubLayer(registry, options, { liveMachinery: false, layout: "trust", backfill: false })
 
 /**
  * Standalone read-side layer: `EventStoreReader` and `Sequenced` over an event
@@ -203,7 +203,7 @@ export const migrate = (
 		const migrated = yield* applyLayout(options)
 		const registry = steps?.backfill
 		if (registry !== undefined) {
-			yield* Effect.scoped(Effect.asVoid(make(registry, options, { live: false, layout: "trust", backfill: true })))
+			yield* Effect.scoped(Effect.asVoid(make(registry, options, { liveMachinery: false, layout: "trust", backfill: true })))
 		}
 		return migrated
 	})

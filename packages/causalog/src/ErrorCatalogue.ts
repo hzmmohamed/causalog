@@ -165,7 +165,7 @@ const entries = {
 	StoreLayoutNotMigrated: expected(
 		"definition",
 		503,
-		"A store opened with `migrate: false` found its layout missing or older than its code's, and no owner migrated it in time.",
+		"A store that does not migrate (`layout: \"check\"`, or Postgres's serverless store) found its layout missing or older than its code's, and the deploy step had not migrated it in time.",
 		{ retryable: true },
 	),
 
