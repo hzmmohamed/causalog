@@ -207,7 +207,9 @@ describePg("Postgres: addBacklink migrations", () => {
 			const first = yield* readAll
 			expect(first.result.length).toBe(500)
 			expect(first.reads).toBe(batches)
-			// Second read: the same, one side-table read per group.
+			// The deploy step's backfill materialises every trip's added backlinks.
+			yield* Postgres.migrate({ tableName: table }, { backfill: registry }).pipe(Effect.provide(TestSqlLayer))
+			// Second read: every trip loaded from the side table.
 			const second = yield* readAll
 			expect(second.reads).toBe(batches)
 

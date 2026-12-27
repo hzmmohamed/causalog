@@ -84,6 +84,11 @@ type KeepsQueue<O> = O extends { readonly syncQueue: true } ? unknown : never
  * The Postgres store with its outbound queue: {@link layer}'s services and `SyncQueue`, for a store that pushes
  * its own appends somewhere. Its options say `syncQueue: true` (as {@link options} keeps it), the layout that
  * holds the `<table>_sync_status` side table.
+ *
+ * The parameter accepts any union of options in which one member keeps `syncQueue: true` (a value picked between
+ * two options values, say), and refuses a single value without it. The layer always keeps the queue: given a value
+ * without it and `layout: "check"`, over a table migrated without the queue, its build succeeds and an append
+ * fails, since the `<table>_sync_status` side table it writes is missing.
  */
 export const layerQueue = <const O extends PostgresLayerOptions>(
 	registry: SealedEventRegistry,

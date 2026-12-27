@@ -1,11 +1,10 @@
 /** The key-value store's options. */
 import type { RetentionOptions } from "causalog/store"
-import type { ListenableKeyValueStore } from "./ListenableKeyValueStore.js"
-import type { KvStoreMetric } from "./Metrics.js"
+import type { Backing, Metric } from "./Layers.js"
 
 export interface KvStoreOptions extends RetentionOptions {
 	/** The backing the store reads and writes (`Kv.Backing.memory()`, or an application's own `Kv.Backing`). */
-	readonly backing: ListenableKeyValueStore
+	readonly backing: Backing
 	/**
 	 * The prefix of every key the store writes (default `"causalog:"`), so
 	 * one backing can hold several stores, or other data beside one.
@@ -16,5 +15,5 @@ export interface KvStoreOptions extends RetentionOptions {
 	 * `Kv.Metrics.withLabel` or the current span. Absent by default, and then
 	 * each measured site costs one `undefined` check.
 	 */
-	readonly onMetric?: (metric: KvStoreMetric) => void
+	readonly onMetric?: (metric: Metric) => void
 }
