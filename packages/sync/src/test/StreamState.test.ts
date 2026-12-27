@@ -7,7 +7,7 @@
  * this store is a cache whose loss costs one probe.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Layer, Option } from "effect"
+import { DateTime, Duration, Effect, Layer, Option } from "effect"
 
 import {
 	deriveSeedKey,
@@ -66,7 +66,7 @@ const runStats = (over: Partial<RunStats> = {}): RunStats => ({
 	ancestorsSeen: 7,
 	fetched: 5,
 	alreadyLocal: 1,
-	durationMs: 120,
+	duration: Duration.millis(120),
 	remoteCounts: { [deriveSeedKey(A)]: 42, [deriveSeedKey(B)]: 7 },
 	convergedAt: AT,
 	...over,

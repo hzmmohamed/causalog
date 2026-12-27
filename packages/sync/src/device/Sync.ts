@@ -309,12 +309,12 @@ export const layerDevice = <E = never, R = never>(
 							case "ReplicationDenied":
 								return yield* new SyncAuthDenied()
 							case "ReplicationUnavailable":
-								yield* failed("Unreachable", error.message)
+								yield* failed("UNREACHABLE", error.message)
 								return { runs, stoppedBy: "UNREACHABLE", failure: error.message } satisfies PullResult
 							case "StorageUnreachable":
 							case "StorageBusy":
 							case "StorageRejected":
-								yield* failed("Storage", errorMessage(error))
+								yield* failed("STORAGE_FAILED", errorMessage(error))
 								return { runs, stoppedBy: "STORAGE_FAILED", failure: errorMessage(error) } satisfies PullResult
 							default:
 								return yield* Effect.fail(error)
@@ -335,12 +335,12 @@ export const layerDevice = <E = never, R = never>(
 						const error = opened.failure
 						switch (error._tag) {
 							case "HubUnreachable":
-								yield* failed("Unreachable", errorMessage(error))
+								yield* failed("UNREACHABLE", errorMessage(error))
 								return { pushed: noPush("UNREACHABLE", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							case "StorageUnreachable":
 							case "StorageBusy":
 							case "StorageRejected":
-								yield* failed("Storage", errorMessage(error))
+								yield* failed("STORAGE_FAILED", errorMessage(error))
 								return { pushed: noPush("STORAGE_FAILED", errorMessage(error)), pulled: notPulled } satisfies DrainReport
 							default:
 								return yield* Effect.fail(error)
@@ -353,14 +353,14 @@ export const layerDevice = <E = never, R = never>(
 						batchSize: defaultWorkerConfig.batchSize,
 						maxEventsPerBatch: defaultWorkerConfig.maxEventsPerBatch,
 						chainBudgets: opened.success.response.budgets,
-						deadline,
+						deadline: DateTime.makeUnsafe(deadline),
 					})
 					switch (pushed.stoppedBy) {
 						case "UNREACHABLE":
-							yield* failed("Unreachable", pushed.failure ?? "no answer from the hub")
+							yield* failed("UNREACHABLE", pushed.failure ?? "no answer from the hub")
 							return { pushed, pulled: notPulled } satisfies DrainReport
 						case "STORAGE_FAILED":
-							yield* failed("Storage", pushed.failure ?? "the device's store failed")
+							yield* failed("STORAGE_FAILED", pushed.failure ?? "the device's store failed")
 							return { pushed, pulled: notPulled } satisfies DrainReport
 						case "DEADLINE":
 							yield* contacted

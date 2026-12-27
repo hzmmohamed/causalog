@@ -153,7 +153,7 @@ const syncToHub = (store: ListenableKeyValueStore) =>
 			inProcess("device-1").pipe(Layer.provide(Layer.succeedContext(hubContext)))
 		).pipe(Layer.provideMerge(Kv.layer(registry, { store })))
 		const { drained, pendingLeft } = yield* Effect.gen(function* () {
-			const drained = yield* drainPending({ batchSize: 50, maxEventsPerBatch: 500, deadline: Date.now() + 60_000 })
+			const drained = yield* drainPending({ batchSize: 50, maxEventsPerBatch: 500 })
 			const progress = yield* Effect.flatMap(SyncStatus, (status) => status.syncProgress())
 			return { drained, pendingLeft: progress.reduce((n, s) => n + s.pending, 0) }
 		}).pipe(Effect.provide(device))

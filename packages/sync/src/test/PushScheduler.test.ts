@@ -160,7 +160,7 @@ describe("PushScheduler", () => {
 			expect(Option.isSome(batch)).toBe(true)
 			if (Option.isNone(batch)) return
 
-			expect(batch.value.tier).toBe("residual")
+			expect(batch.value.tier).toBe("RESIDUAL")
 			// Everything pending, both surveys: the residual has no filter.
 			expect(idsIn(batch.value.chains).has(String(ids.obsA))).toBe(true)
 			expect(idsIn(batch.value.chains).has(String(ids.obsB))).toBe(true)
@@ -178,7 +178,7 @@ describe("PushScheduler", () => {
 			const batch = yield* scheduler.nextBatch(10)
 			if (Option.isNone(batch)) throw new Error("expected a batch")
 
-			expect(batch.value.tier).toBe("selector")
+			expect(batch.value.tier).toBe("SELECTOR")
 			expect(batch.value.source).toBe("survey B")
 			const selected = idsIn(batch.value.chains)
 			expect(selected.has(String(ids.obsB))).toBe(true)
@@ -245,7 +245,7 @@ describe("PushScheduler", () => {
 
 			const batch = yield* scheduler.nextBatch(10)
 			if (Option.isNone(batch)) throw new Error("expected a batch")
-			expect(batch.value.tier).toBe("residual")
+			expect(batch.value.tier).toBe("RESIDUAL")
 		})
 	)
 
@@ -261,7 +261,7 @@ describe("PushScheduler", () => {
 			const batch = yield* scheduler.nextBatch(10)
 			if (Option.isNone(batch)) throw new Error("expected a batch")
 
-			expect(batch.value.tier).toBe("requested")
+			expect(batch.value.tier).toBe("REQUESTED")
 			expect(batch.value.source).toBe("sync survey A")
 			expect(idsIn(batch.value.chains).has(String(ids.obsA))).toBe(true)
 		})
@@ -286,7 +286,7 @@ describe("PushScheduler", () => {
 			if (Option.isNone(batch)) throw new Error("expected a batch")
 
 			// It stepped aside rather than pinning the top rung on an empty request.
-			expect(batch.value.tier).not.toBe("requested")
+			expect(batch.value.tier).not.toBe("REQUESTED")
 			expect((yield* scheduler.getRequested).length).toBe(0)
 		})
 	)
@@ -308,7 +308,7 @@ describe("PushScheduler", () => {
 					window: between(DateTime.subtractDuration(now, Duration.hours(1)), now),
 				},
 			])
-			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("residual"))
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("RESIDUAL"))
 
 			// Widen the span to cover it and the selector claims it back.
 			yield* scheduler.setSelectors([
@@ -319,7 +319,7 @@ describe("PushScheduler", () => {
 					window: between(DateTime.subtractDuration(now, Duration.hours(12)), now),
 				},
 			])
-			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("selector"))
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("SELECTOR"))
 		})
 	)
 
@@ -338,7 +338,7 @@ describe("PushScheduler", () => {
 
 			const batch = yield* scheduler.nextBatch(10)
 			if (Option.isNone(batch)) throw new Error("expected a batch")
-			expect(batch.value.tier).toBe("selector")
+			expect(batch.value.tier).toBe("SELECTOR")
 		})
 	)
 
@@ -353,7 +353,7 @@ describe("PushScheduler", () => {
 
 			// Ten hours old, past a four-hour floor: it leaves regardless. This
 			// is the promise the floor exists to make.
-			expect(batch.value.tier).toBe("residual")
+			expect(batch.value.tier).toBe("RESIDUAL")
 			expect(idsIn(batch.value.chains).has(String(ids.obsA))).toBe(true)
 		})
 	)
@@ -374,7 +374,7 @@ describe("PushScheduler", () => {
 			// Clearing the deadline lets the residual take the rest.
 			yield* scheduler.setSelectors([])
 			yield* scheduler.setDeadline(undefined)
-			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("residual"))
+			expect(Option.map(yield* scheduler.nextBatch(10), (b) => b.tier)).toEqual(Option.some("RESIDUAL"))
 		})
 	)
 

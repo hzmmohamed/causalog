@@ -182,7 +182,6 @@ export const transport = (options: SyncTransportOptions = {}): Transport => ({
 					const drained = yield* PushWorker.drainPending({
 						batchSize: 16,
 						maxEventsPerBatch: options.maxEventsPerBatch ?? 256,
-						deadline: Number.POSITIVE_INFINITY,
 					}).pipe(Effect.provide(devices[replica]!.context), onHubTime)
 					if (drained.stoppedBy !== "DONE")
 						return yield* Effect.die(

@@ -297,7 +297,6 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 					PushWorker.drainPending({
 						batchSize: 16,
 						maxEventsPerBatch: 256,
-						deadline: Number.POSITIVE_INFINITY,
 						handshake: SyncProtocol.handshakeRequest(model.registry, origins[device]),
 					})
 				)

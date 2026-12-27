@@ -59,11 +59,11 @@ import type { StorageFailure } from "causalog"
  * closure in `getPendingChains` repairs whatever the selector cuts.
  */
 export type PushWindow =
-	| { readonly _tag: "all" }
+	| { readonly _tag: "All" }
 	/** Recent work only — older events demote to the residual automatically. */
-	| { readonly _tag: "since"; readonly age: Duration.Duration }
+	| { readonly _tag: "Since"; readonly age: Duration.Duration }
 	/** Old work only — the deadline floor. */
-	| { readonly _tag: "olderThan"; readonly age: Duration.Duration }
+	| { readonly _tag: "OlderThan"; readonly age: Duration.Duration }
 	/**
 	 * A fixed span — the one window that is absolute rather than relative.
 	 *
@@ -72,27 +72,28 @@ export type PushWindow =
 	 * are different in kind, which is why this is a variant rather than a
 	 * reinterpretation of the other two.
 	 *
-	 * Exists for a unit of work with a *span*: a survey's GPS trail cannot be
-	 * reached by lineage (a fix backlinks the login, not the survey), so the
-	 * only thing that identifies "this survey's trail" is when it happened.
+	 * Exists for a unit of work with a *span*: a courier's location fixes
+	 * during a delivery round cannot be reached by lineage (a fix backlinks
+	 * the courier's shift, not the round), so the only thing that identifies
+	 * "this round's fixes" is when they happened.
 	 */
 	| {
-			readonly _tag: "between"
+			readonly _tag: "Between"
 			readonly from: DateTime.Utc
 			readonly to: DateTime.Utc
 	  }
 
-export const allWindow: PushWindow = { _tag: "all" }
+export const allWindow: PushWindow = { _tag: "All" }
 export const since = (age: Duration.Duration): PushWindow => ({
-	_tag: "since",
+	_tag: "Since",
 	age,
 })
 export const olderThan = (age: Duration.Duration): PushWindow => ({
-	_tag: "olderThan",
+	_tag: "OlderThan",
 	age,
 })
 export const between = (from: DateTime.Utc, to: DateTime.Utc): PushWindow => ({
-	_tag: "between",
+	_tag: "Between",
 	from,
 	to,
 })
@@ -113,7 +114,7 @@ export interface PushSelector {
 	readonly filter: FilterExpr<SealedEventRegistry, string>
 	/** Higher first; selectors of equal priority in the order declared. */
 	readonly priority: number
-	/** Absent: `all`. */
+	/** Absent: {@link allWindow}. */
 	readonly window?: PushWindow
 }
 
@@ -137,7 +138,7 @@ export interface PushSchedulerConfig {
 export const defaultConfig: PushSchedulerConfig = { selectors: [] }
 
 /** Which rung a batch came from: for logs and the sync screen. */
-export type PushTier = "requested" | "selector" | "residual"
+export type PushTier = "REQUESTED" | "SELECTOR" | "RESIDUAL"
 
 /** What the worker submits, plus where it came from. */
 export interface PushBatch {
@@ -214,12 +215,12 @@ export class PushScheduler extends Context.Service<PushScheduler, PushSchedulerS
  */
 const inWindow = (window: PushWindow, now: number, bounds: ChainBounds): boolean =>
 	Match.value(window).pipe(
-		Match.tag("all", () => true),
-		Match.tag("since", (w) => bounds.last >= now - Duration.toMillis(w.age)),
-		Match.tag("olderThan", (w) => bounds.first <= now - Duration.toMillis(w.age)),
+		Match.tag("All", () => true),
+		Match.tag("Since", (w) => bounds.last >= now - Duration.toMillis(w.age)),
+		Match.tag("OlderThan", (w) => bounds.first <= now - Duration.toMillis(w.age)),
 		// Any event inside the span, for the same reason `since` uses `last`: a
 		// chain that reaches back to an older ancestor is still this span's work.
-		Match.tag("between", (w) => {
+		Match.tag("Between", (w) => {
 			return (
 				bounds.last >= DateTime.toEpochMillis(w.from) &&
 				bounds.first <= DateTime.toEpochMillis(w.to)
@@ -264,13 +265,13 @@ export const make = (
 			const requested = yield* Ref.get(requestedRef)
 			return [
 				...requested.map(
-					(r): Candidate => ({ tier: "requested", name: r.name, filter: r.filter, window: r.window ?? allWindow })
+					(r): Candidate => ({ tier: "REQUESTED", name: r.name, filter: r.filter, window: r.window ?? allWindow })
 				),
 				...byPriority(selectors).map(
-					(s): Candidate => ({ tier: "selector", name: s.name, filter: s.filter, window: s.window ?? allWindow })
+					(s): Candidate => ({ tier: "SELECTOR", name: s.name, filter: s.filter, window: s.window ?? allWindow })
 				),
 				{
-					tier: "residual" as const,
+					tier: "RESIDUAL" as const,
 					name: "residual",
 					filter: undefined,
 					window: deadline === undefined ? allWindow : olderThan(deadline),
@@ -306,7 +307,7 @@ export const make = (
 								// A one-shot request with nothing left has done its job.
 								// Retiring it here rather than on a timer is what keeps
 								// "sync this now" a request and not a mode.
-								candidate.tier === "requested" && chains.length === 0
+								candidate.tier === "REQUESTED" && chains.length === 0
 									? Ref.update(requestedRef, (rs) => rs.filter((r) => r.name !== candidate.name))
 									: Effect.void
 							),

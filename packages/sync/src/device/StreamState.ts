@@ -57,6 +57,7 @@ import {
 	Array as Arr,
 	Context,
 	DateTime,
+	Duration,
 	Effect,
 	HashMap,
 	Layer,
@@ -76,13 +77,17 @@ import type { RemoteCounts, RunStats } from "./Replicator.js"
 /** How many transferring runs to keep per selection. */
 export const RUN_HISTORY_LIMIT = 20
 
+/**
+ * One run that moved events. Its `duration` is a `Duration`, stored as
+ * `durationMs`, in milliseconds, the form every device has stored.
+ */
 export const RunRecordSchema = S.Struct({
 	at: S.DateTimeUtcFromString,
 	seedsSeen: S.Number,
 	ancestorsSeen: S.Number,
 	fetched: S.Number,
-	durationMs: S.Number,
-})
+	duration: S.DurationFromMillis,
+}).pipe(S.encodeKeys({ duration: "durationMs" }))
 
 export type RunRecord = typeof RunRecordSchema.Type
 
@@ -164,15 +169,17 @@ export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> 
 	Arr.isReadonlyArrayEmpty(unconfirmedSeeds(state)) ? oldestSeedConvergedAt(state) : Option.none()
 
 /**
- * Is a selection's last convergence recent enough to skip the liveness probe?
+ * Is a selection's last convergence younger than `ttl` (a number is
+ * milliseconds), recent enough to skip the liveness probe?
  *
  * Correctness never depends on this — a stale answer costs one probe, and an
  * unconfirmed seed reports "not fresh", which is the right fallback.
  */
-export const isFresh = (state: SelectionState, now: DateTime.Utc, ttlMillis: number): boolean =>
+export const isFresh = (state: SelectionState, now: DateTime.Utc, ttl: Duration.Input): boolean =>
 	Option.match(convergedAt(state), {
 		onNone: () => false,
-		onSome: (at) => DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < ttlMillis,
+		onSome: (at) =>
+			DateTime.toEpochMillis(now) - DateTime.toEpochMillis(at) < Duration.toMillis(Duration.fromInputUnsafe(ttl)),
 	})
 
 /**
@@ -313,7 +320,7 @@ const serviceOver = (backend: Backend): StreamStateStoreService => {
 										seedsSeen: stats.seedsSeen,
 										ancestorsSeen: stats.ancestorsSeen,
 										fetched: stats.fetched,
-										durationMs: stats.durationMs,
+										duration: stats.duration,
 									}),
 									Arr.take(RUN_HISTORY_LIMIT)
 								),

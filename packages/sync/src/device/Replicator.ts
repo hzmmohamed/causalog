@@ -26,6 +26,7 @@
 import {
 	Context,
 	DateTime,
+	Duration,
 	Effect,
 	Layer,
 	Option,
@@ -140,7 +141,8 @@ export interface RunStats {
 	/** Events actually transferred — the rest were already local. */
 	readonly fetched: number
 	readonly alreadyLocal: number
-	readonly durationMs: number
+	/** How long the run took, on the Effect clock. */
+	readonly duration: Duration.Duration
 	/** Feeds the watermark, which is what makes {@link probe} sound. */
 	readonly remoteCounts: RemoteCounts
 	readonly convergedAt: DateTime.Utc
@@ -412,7 +414,7 @@ export const make = Effect.gen(function* () {
 				ancestorsSeen: total("ancestorsSeen"),
 				fetched: total("fetched"),
 				alreadyLocal: total("alreadyLocal"),
-				durationMs: DateTime.toEpochMillis(convergedAt) - DateTime.toEpochMillis(startedAt),
+				duration: DateTime.distance(startedAt, convergedAt),
 				remoteCounts: Object.fromEntries(
 					descriptor.seeds.map((seed, i) => [deriveSeedKey(seed), seeds[i]?.remoteCount ?? 0])
 				),
@@ -425,7 +427,7 @@ export const make = Effect.gen(function* () {
 
 			yield* Effect.logDebug(
 				`[Replicator] ${descriptor.toString()} converged — ` +
-					`${stats.fetched} fetched, ${stats.alreadyLocal} already local, ${stats.durationMs}ms`
+					`${stats.fetched} fetched, ${stats.alreadyLocal} already local, ${Duration.format(stats.duration)}`
 			)
 
 			return stats

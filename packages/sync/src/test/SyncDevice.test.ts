@@ -326,7 +326,7 @@ describe("Sync.device (#432)", () => {
 				const since = Option.getOrThrow<DateTime.DateTime>(failing.failingSince)
 				expect(DateTime.isDateTime(since) && DateTime.isUtc(since)).toBe(true)
 				expect(DateTime.toEpochMillis(since)).toBe(T2)
-				expect(failing.failureKind).toBe("Unreachable")
+				expect(failing.failureKind).toBe("UNREACHABLE")
 			}).pipe(Effect.provide(phone.pipe(Layer.provideMerge(storeOn(ListenableKeyValueStore.memory())))))
 		}).pipe(Effect.scoped)
 	)
@@ -553,7 +553,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(report.pushed.stoppedBy).toBe("UNREACHABLE")
 				expect(report.pulled).toEqual({ runs: [], stoppedBy: "NOT_RUN" })
 				const health = yield* failure
-				expect(health.failureKind).toBe("Unreachable")
+				expect(health.failureKind).toBe("UNREACHABLE")
 				expect(health.failingSince).toEqual(Option.some(T))
 				expect(yield* pendingIds).toHaveLength(2)
 			}).pipe(
@@ -565,7 +565,7 @@ describe("Sync.drain's failures and window", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect("a push whose store fails is recorded in health as Storage", () =>
+	it.effect("a push whose store fails is recorded in health as STORAGE_FAILED", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(T)
 			const hub = yield* startHub
@@ -576,7 +576,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(report.pushed.stoppedBy).toBe("STORAGE_FAILED")
 				expect(report.pulled.stoppedBy).toBe("NOT_RUN")
 				expect(yield* failure).toEqual({
-					failureKind: "Storage",
+					failureKind: "STORAGE_FAILED",
 					failingSince: Option.some(T),
 					lastFailure: Option.some("disk I/O error"),
 				})
@@ -606,7 +606,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(report.pushed).toMatchObject({ stoppedBy: "DONE", acked: 2 })
 				expect(report.pulled).toMatchObject({ runs: [], stoppedBy: "UNREACHABLE" })
 				const health = yield* failure
-				expect(health.failureKind).toBe("Unreachable")
+				expect(health.failureKind).toBe("UNREACHABLE")
 				expect(health.failingSince).toEqual(Option.some(T))
 			}).pipe(
 				Effect.provide(
@@ -616,7 +616,7 @@ describe("Sync.drain's failures and window", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect("a pull whose store fails is recorded in health as Storage", () =>
+	it.effect("a pull whose store fails is recorded in health as STORAGE_FAILED", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(T)
 			const hub = yield* startHub
@@ -628,7 +628,7 @@ describe("Sync.drain's failures and window", () => {
 				expect(report.pushed.stoppedBy).toBe("DONE")
 				expect(report.pulled).toMatchObject({ runs: [], stoppedBy: "STORAGE_FAILED" })
 				const health = yield* failure
-				expect(health.failureKind).toBe("Storage")
+				expect(health.failureKind).toBe("STORAGE_FAILED")
 				expect(health.failingSince).toEqual(Option.some(T))
 			}).pipe(
 				Effect.provide(

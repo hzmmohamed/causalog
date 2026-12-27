@@ -9,7 +9,7 @@
  * have been pulled.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { DateTime, Effect, Fiber, Layer, Logger, Option, Schema as S, Stream } from "effect"
+import { DateTime, Duration, Effect, Fiber, Layer, Logger, Option, Schema as S, Stream } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import * as Registry from "../../../causalog/src/Registry.js"
@@ -678,7 +678,7 @@ describe("stream state", () => {
 		ancestorsSeen: 0,
 		fetched,
 		alreadyLocal: 0,
-		durationMs: 1,
+		duration: Duration.millis(1),
 		remoteCounts: { [deriveSeedKey(watermarkSeed)]: 1 },
 		convergedAt: DateTime.makeUnsafe(at),
 	})
