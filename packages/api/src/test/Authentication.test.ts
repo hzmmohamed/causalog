@@ -9,7 +9,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Authentication } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { JoinLibrary, library, libraryRegistry, Titles } from "./fixture.js"
 
 const provider = Authentication.test({
@@ -83,7 +83,7 @@ describe("Api.withAuthentication (I03)", () => {
 
 	it.effect("over HTTP: 401 for a bad credential, 503 for an unreachable provider", () =>
 		Effect.gen(function* () {
-			const web = Http.toWebHandler(LibraryApi, services)
+			const web = Api.toWebHandler(LibraryApi, services)
 			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 			const post = (path: string, headers: Record<string, string>) =>
 				Effect.promise(async () => {

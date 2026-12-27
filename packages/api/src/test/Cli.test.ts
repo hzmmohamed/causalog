@@ -1,5 +1,5 @@
 // U03 (second half): the `causalog` command-line tool against an `Api` served
-// in process (`Http.toWebHandler`, no network): `describe`, `run`, `query` and
+// in process (`Api.toWebHandler`, no network): `describe`, `run`, `query` and
 // `watch`, the URL from a flag, `CAUSALOG_URL` or a stack's outputs, and the exit
 // codes (0, 2 for a refusal, 1 otherwise).
 import { describe, expect, it, vi } from "@effect/vitest"
@@ -11,7 +11,7 @@ import { DraftEventChain, EventStoreReader } from "causalog/store"
 import { readerOf } from "causalog/store/authoring"
 
 import { layerNode, main, urlFromOutputs, type MainOptions } from "../cli/Cli.js"
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, library, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 import * as Sound from "./fixture-rules.js"
 import * as Weakened from "./fixture-rules-weakened.js"
@@ -65,7 +65,7 @@ const fixtureModule = modulePath("./fixture.ts")
 /** The tool against `api` (of the library's events) on a fresh store: each call's exit code, and what it printed. */
 const serveApi = (api: typeof LibraryApi | typeof ProbeApi) =>
 	Effect.gen(function* () {
-		const web = Http.toWebHandler(api as typeof LibraryApi, Memory.layer(libraryRegistry))
+		const web = Api.toWebHandler(api as typeof LibraryApi, Memory.layer(libraryRegistry))
 		yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 		const requests: Array<Request> = []
 		const fetch: typeof globalThis.fetch = (input, init) => {

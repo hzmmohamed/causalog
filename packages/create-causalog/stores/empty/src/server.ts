@@ -7,14 +7,14 @@ import { fileURLToPath } from "node:url"
 import { NodeHttpServer, NodeRuntime } from "@effect/platform-node"
 import { Config, Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
-import { Http } from "@causalog/api"
+import { Api } from "@causalog/api"
 import { Memory } from "causalog/memory"
 
 import { AppApi } from "./api.ts"
 import { events } from "./events.ts"
 
-/** The Api's HTTP endpoints over the memory store, on whatever `HttpServer` the layer is given. */
-export const App = HttpRouter.serve(Http.layer(AppApi)).pipe(Layer.provide(Memory.layer(events)))
+/** The Api's three surfaces (HTTP with `/openapi.json`, RPC at `/rpc`, MCP at `/mcp`) over the memory store, on whatever `HttpServer` the layer is given. */
+export const App = HttpRouter.serve(Api.layer(AppApi)).pipe(Layer.provide(Memory.layer(events)))
 
 /** A Node HTTP server on `PORT` (default 3000). */
 export const NodeServer = Layer.unwrap(

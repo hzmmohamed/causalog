@@ -8,7 +8,7 @@
 import { PgClient } from "@effect/sql-pg"
 import { Cause, Context, Effect, Layer, Option, Predicate, Ref, Scope } from "effect"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
-import { Ai, Api, Http, httpStatusOf } from "@causalog/api"
+import { Api, httpStatusOf } from "@causalog/api"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
 import type { Position, SealedEventRegistry } from "causalog/store"
@@ -155,11 +155,11 @@ export type WorkerRequestContext<P, R = never> = (
  */
 export interface ServeOptions<P = never, R = never, S = never, SE = never, SR = never> {
 	/** The HTTP endpoints (`POST /commands/{name}`, `POST /queries/{name}`) and `GET /openapi.json`; `false` leaves them out. */
-	readonly http?: false | Http.Options
+	readonly http?: false | Api.HttpOptions
 	/** Where the RPC group is served (what `Api.clientHttp` calls); `/rpc` unless given; `false` leaves it out. */
 	readonly rpc?: false | HttpRouter.PathInput
 	/** The MCP endpoint's options (`/mcp` unless `path` says otherwise); `false` leaves it out. */
-	readonly mcp?: false | Ai.McpOptions
+	readonly mcp?: false | Api.McpOptions
 	/** The request context built from each Worker request; none unless given. */
 	readonly context?: WorkerRequestContext<P, R>
 	/**
@@ -185,7 +185,7 @@ export interface Served<R> {
 }
 
 /** The services the `fetch` of `serve(api, { context })` needs per request. */
-export type ServeRequirements<A extends Api.Any, P, R> = Api.Requirements<Api.WithRequestContext<A, P, R>>
+export type ServeServices<A extends Api.Any, P, R> = Api.Services<Api.WithRequestContext<A, P, R>>
 
 /** A procedure's handler, as an `Api` keeps it. */
 type Handler = Api.Any["procedures"][string]
@@ -230,8 +230,8 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
 }
 
 /**
- * The generated surfaces of `api` on one Worker `fetch`: the HTTP endpoints with their OpenAPI document
- * (`Http.layer`), the RPC group (`Api.layerHttp`, at `/rpc`) and the MCP tools (`Ai.toMcp`, at `/mcp`).
+ * The generated surfaces of `api` on one Worker `fetch` (`Api.layer`): the HTTP endpoints with their OpenAPI
+ * document (`Api.layerHttp`), the RPC group (`Api.layerRpc`, at `/rpc`) and the MCP tools (`Api.layerMcp`, at `/mcp`).
  *
  * ```ts
  * Effect.gen(function* () {
@@ -255,7 +255,7 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
 export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = never, SR = never>(
 	api: A,
 	options?: ServeOptions<P, R, S, SE, SR>
-): Effect.Effect<Served<Exclude<ServeRequirements<A, P, R>, S> | SR>> =>
+): Effect.Effect<Served<Exclude<ServeServices<A, P, R>, S> | SR>> =>
 	Effect.gen(function* () {
 		const context = options?.context
 		const withContext: Api.Any =
@@ -268,11 +268,11 @@ export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = n
 					)
 		const served = recordingCommitTokens(withContext)
 
-		const surfaces: Array<Layer.Layer<never, unknown, any>> = []
-		if (options?.http !== false) surfaces.push(Http.layer(served, options?.http))
-		if (options?.rpc !== false) surfaces.push(Api.layerHttp(served, { path: options?.rpc ?? Api.defaultPath }))
-		if (options?.mcp !== false) surfaces.push(Ai.toMcp(served, options?.mcp))
-		const app = Layer.mergeAll(Layer.empty, ...surfaces).pipe(Layer.provide(HttpRouter.disableLogger))
+		const app = Api.layer(served, {
+			...(options?.http === undefined ? {} : { http: options.http }),
+			rpc: options?.rpc === false ? false : { path: options?.rpc ?? Api.rpcPath },
+			...(options?.mcp === undefined ? {} : { mcp: options.mcp }),
+		}).pipe(Layer.provide(HttpRouter.disableLogger))
 
 		// Built in an empty context, so that nothing of the first request (its store, its Worker request) is
 		// captured by the handlers: each request's services come from that request's fiber.
@@ -304,5 +304,5 @@ export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = n
 				? HttpServerResponse.setHeader(response, commitTokenHeader, token.value)
 				: response
 		})
-		return { fetch } as unknown as Served<Exclude<ServeRequirements<A, P, R>, S> | SR>
+		return { fetch } as unknown as Served<Exclude<ServeServices<A, P, R>, S> | SR>
 	})

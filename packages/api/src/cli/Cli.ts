@@ -1,6 +1,6 @@
 /**
  * The `causalog` command-line tool: a served `Api`, over
- * its plain HTTP surface (`Http`), from a terminal or a script.
+ * its plain HTTP surface (`Api.layerHttp`), from a terminal or a script.
  *
  *     causalog describe                                   the commands and queries, from /openapi.json
  *     causalog run <Command> --input '<json>'             POST /commands/<Command>
@@ -41,7 +41,7 @@ import type { Verify } from "@causalog/testing"
 
 /** What the tool reaches outside itself: the network, the environment, files. */
 export interface MainOptions {
-	/** The `fetch` to call: the global one unless given (a test's `Http.toWebHandler(…).fetch`). */
+	/** The `fetch` to call: the global one unless given (a test's `Api.toWebHandler(…).fetch`). */
 	readonly fetch?: typeof globalThis.fetch
 	/** The environment variables (`CAUSALOG_URL`, `CAUSALOG_TOKEN`): `process.env` unless given. */
 	readonly env?: Readonly<Record<string, string | undefined>>
@@ -331,7 +331,7 @@ const inputFromFields = (connection: Connection, name: string, fields: ReadonlyA
 		return input
 	})
 
-/** The commands and queries of an OpenAPI document of an `Api` (`Http.openApi`): name, input fields, description. */
+/** The commands and queries of an OpenAPI document of an `Api` (`Api.openApi`): name, input fields, description. */
 const describeDocument = (document: Json): string => {
 	const sections = { commands: [] as Array<string>, queries: [] as Array<string> }
 	for (const [path, item] of Object.entries((document["paths"] ?? {}) as Json)) {

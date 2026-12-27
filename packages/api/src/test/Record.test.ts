@@ -7,7 +7,7 @@ import { RpcTest } from "effect/rpc"
 import { Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Ai, Api, Http } from "../index.js"
+import { Api } from "../index.js"
 
 const depots = Registry.define({
 	Org: {
@@ -39,7 +39,7 @@ type Json = { readonly [key: string]: any }
 
 describe("Command.record in the Api (AE06)", () => {
 	it("is an operation under /commands named by the tag, with the derived description and body", () => {
-		const document = Http.openApi(DepotsApi) as unknown as Json
+		const document = Api.openApi(DepotsApi) as unknown as Json
 		expect(Object.keys(document.paths).sort()).toEqual(["/commands/CourierOnboarded", "/commands/DepotOpened"])
 		const operation = document.paths["/commands/CourierOnboarded"].post
 		expect(operation.description).toBe("Records a courier's onboarding at a depot.")
@@ -52,7 +52,7 @@ describe("Command.record in the Api (AE06)", () => {
 	})
 
 	it("is an MCP tool named by the tag, with the same description", () => {
-		const tools = Ai.toToolkit(DepotsApi).tools as unknown as Record<string, { readonly description?: string }>
+		const tools = Api.toToolkit(DepotsApi).tools as unknown as Record<string, { readonly description?: string }>
 		expect(Object.keys(tools)).toEqual(["DepotOpened", "CourierOnboarded"])
 		expect(tools["CourierOnboarded"]?.description).toBe("Records a courier's onboarding at a depot.")
 	})

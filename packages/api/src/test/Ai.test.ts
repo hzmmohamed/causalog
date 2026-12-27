@@ -10,7 +10,8 @@ import { McpClient, McpProtocol, McpSchema, McpTest } from "effect/ai"
 import { FetchHttpClient, Headers, HttpRouter } from "effect/http"
 import { Memory } from "causalog/memory"
 
-import { Ai, Api } from "../index.js"
+import { Api } from "../index.js"
+import { defaultMcpProtocols, mcpTools } from "../Ai.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, Titles } from "./fixture.js"
 
 import { Actor, EventStore, Model, Registry, StorageUnreachable } from "causalog"
@@ -124,7 +125,7 @@ const expected = (joinedAs: string) => ({
 
 describe("Api as MCP tools (U02)", () => {
 	it("toToolkit has one tool per exposed command and query, and nothing else", () => {
-		const toolkit = Ai.toToolkit(LibraryApi)
+		const toolkit = Api.toToolkit(LibraryApi)
 		expect(Object.keys(toolkit.tools)).toEqual(["AddBook", "LoanBook", "JoinLibrary", "LoansOf", "Titles"])
 		expect(toolkit.tools.LoanBook.description).toBe("Loan a book to a member.")
 		expect(toolkit.tools.LoanBook.failureMode).toBe("return")
@@ -132,8 +133,8 @@ describe("Api as MCP tools (U02)", () => {
 
 	it.effect("in memory (McpTest): lists, calls a command and a query; a refusal is a tagged result", () =>
 		Effect.gen(function* () {
-			const client = yield* McpTest.makeClient(Ai.mcpTools(LibraryApi), {
-				protocols: Ai.defaultMcpProtocols,
+			const client = yield* McpTest.makeClient(mcpTools(LibraryApi), {
+				protocols: defaultMcpProtocols,
 			})
 			const result = yield* scenario({
 				list: Effect.map(client.listTools(), (listed) => listed.tools),
@@ -146,7 +147,7 @@ describe("Api as MCP tools (U02)", () => {
 
 	it.effect("over HTTP (McpClient): the endpoint beside the RPC group answers the same, with the request's headers", () => {
 		const web = HttpRouter.toWebHandler(
-			Layer.mergeAll(Api.layerHttp(LibraryApi), Ai.toMcp(LibraryApi)).pipe(
+			Layer.mergeAll(Api.layerRpc(LibraryApi), Api.layerMcp(LibraryApi)).pipe(
 				Layer.provide(Memory.layer(libraryRegistry))
 			),
 			{ disableLogger: true }
@@ -237,12 +238,12 @@ const CountingApi = Api.withRequestContext(
 describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 	const confirming = { confirm: ["LoanBook", "JoinLibrary"] as const }
 	const provided = <A, E, R>(self: Effect.Effect<A, E, R>) =>
-		self.pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+		self.pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Api.Proposals.layerMemory]))
 	const mcp = (api: typeof LibraryApi | typeof CountingApi = LibraryApi) =>
-		McpTest.makeClient(Ai.mcpTools(api, confirming as never), { protocols: Ai.defaultMcpProtocols })
+		McpTest.makeClient(mcpTools(api, confirming as never), { protocols: defaultMcpProtocols })
 
 	it("marks the confirmed command's tool, and leaves the others as they are", () => {
-		const toolkit = Ai.toToolkit(LibraryApi, confirming)
+		const toolkit = Api.toToolkit(LibraryApi, confirming)
 		expect(toolkit.tools.LoanBook.description).toMatch(/Needs a person's confirmation/)
 		expect(toolkit.tools.AddBook.description).toBe("Add a book, with the member who brought it.")
 	})
@@ -261,11 +262,11 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				])
 				expect(yield* count("BookLoaned")).toBe(0)
 
-				const ran = (yield* Ai.confirm(LibraryApi, proposal.id)) as { ids: Record<string, string> }
+				const ran = (yield* Api.confirm(LibraryApi, proposal.id)) as { ids: Record<string, string> }
 				expect(yield* storedAsPlanned(ran.ids)).toEqual(proposal.plan.events)
 				expect(yield* count("BookLoaned")).toBe(1)
 				// Used up.
-				const again = yield* Effect.flip(Ai.confirm(LibraryApi, proposal.id))
+				const again = yield* Effect.flip(Api.confirm(LibraryApi, proposal.id))
 				expect(again).toMatchObject({ _tag: "ProposalNotFound", id: proposal.id })
 			})
 		)
@@ -283,12 +284,12 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				])
 				expect(proposal.plan.reply).toEqual({ name: "nobody" })
 
-				const refused = yield* Effect.flip(Ai.confirm(LibraryApi, proposal.id, { headers: Headers.fromInput({ "x-member": "Ada" }) }))
+				const refused = yield* Effect.flip(Api.confirm(LibraryApi, proposal.id, { headers: Headers.fromInput({ "x-member": "Ada" }) }))
 				expect(refused).toMatchObject({ _tag: "PlanChanged", command: "JoinLibrary", reason: "events" })
 				expect(yield* count("MemberRegistered")).toBe(0)
 
 				// Not used up: confirmed as the member it was planned as, it appends the plan.
-				const ran = (yield* Ai.confirm(LibraryApi, proposal.id)) as { ids: Record<string, string>; reply: unknown }
+				const ran = (yield* Api.confirm(LibraryApi, proposal.id)) as { ids: Record<string, string>; reply: unknown }
 				expect(yield* storedAsPlanned(ran.ids)).toEqual(proposal.plan.events)
 				expect(ran.reply).toEqual({ name: "nobody" })
 			})
@@ -303,10 +304,10 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				const { ids } = added.structuredContent as { ids: { book: string; member: string } }
 				const first = (yield* client.callTool({ name: "LoanBook", arguments: ids })).structuredContent as Proposed
 				const second = (yield* client.callTool({ name: "LoanBook", arguments: ids })).structuredContent as Proposed
-				yield* Ai.confirm(LibraryApi, first.proposal.id)
-				const refused = yield* Effect.flip(Ai.confirm(LibraryApi, second.proposal.id))
+				yield* Api.confirm(LibraryApi, first.proposal.id)
+				const refused = yield* Effect.flip(Api.confirm(LibraryApi, second.proposal.id))
 				expect(refused).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
-				expect(yield* Effect.flip(Ai.confirm(LibraryApi, second.proposal.id))).toMatchObject({
+				expect(yield* Effect.flip(Api.confirm(LibraryApi, second.proposal.id))).toMatchObject({
 					_tag: "ProposalNotFound",
 				})
 				expect(yield* count("BookLoaned")).toBe(1)
@@ -347,18 +348,18 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 		return Effect.gen(function* () {
 			const store = yield* EventStore
 			const stored = store.count(Model.kit(notes).Filter.tag("NoteTaken"))
-			const client = yield* McpTest.makeClient(Ai.mcpTools(NotesApi, { confirm: "all" }), {
-				protocols: Ai.defaultMcpProtocols,
+			const client = yield* McpTest.makeClient(mcpTools(NotesApi, { confirm: "all" }), {
+				protocols: defaultMcpProtocols,
 			})
 			const { proposal } = (yield* client.callTool({ name: "TakeNote", arguments: { text: "milk" } }))
 				.structuredContent as Proposed
-			const failed = yield* Effect.flip(Ai.confirm(NotesApi, proposal.id))
+			const failed = yield* Effect.flip(Api.confirm(NotesApi, proposal.id))
 			expect(failed).toMatchObject({ _tag: "StorageUnreachable" })
 			expect(yield* stored).toBe(1)
 			// Used up: the append may have committed (it did), so no second confirm runs it.
-			expect(yield* Effect.flip(Ai.confirm(NotesApi, proposal.id))).toMatchObject({ _tag: "ProposalNotFound" })
+			expect(yield* Effect.flip(Api.confirm(NotesApi, proposal.id))).toMatchObject({ _tag: "ProposalNotFound" })
 			expect(yield* stored).toBe(1)
-		}).pipe(Effect.scoped, Effect.provide([lostAck, Ai.Proposals.layerMemory]))
+		}).pipe(Effect.scoped, Effect.provide([lostAck, Api.Proposals.layerMemory]))
 	})
 
 	it.effect("storage out of reach before the append (while the run reads) keeps the proposal", () => {
@@ -384,11 +385,11 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				const added = yield* client.callTool({ name: "AddBook", arguments: { title: "Metis", member: "Mary" } })
 				const { ids } = added.structuredContent as { ids: { book: string; member: string } }
 				const { proposal } = (yield* client.callTool({ name: "LoanBook", arguments: ids })).structuredContent as Proposed
-				const failed = yield* Effect.flip(Ai.confirm(LibraryApi, proposal.id).pipe(Effect.provide(readFailsOnce)))
+				const failed = yield* Effect.flip(Api.confirm(LibraryApi, proposal.id).pipe(Effect.provide(readFailsOnce)))
 				expect(failed).toMatchObject({ _tag: "StorageUnreachable" })
 				expect(yield* count("BookLoaned")).toBe(0)
 				// Nothing was appended, so it is kept: confirmed again, it appends.
-				yield* Ai.confirm(LibraryApi, proposal.id)
+				yield* Api.confirm(LibraryApi, proposal.id)
 				expect(yield* count("BookLoaned")).toBe(1)
 			})
 		)
@@ -399,9 +400,9 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 			Effect.gen(function* () {
 				const client = yield* mcp()
 				const { proposal } = (yield* client.callTool({ name: "JoinLibrary", arguments: {} })).structuredContent as Proposed
-				expect(proposal.expiresAt).toBe(Ai.PROPOSAL_TTL_MILLIS)
-				yield* TestClock.adjust(Ai.PROPOSAL_TTL_MILLIS)
-				expect(yield* Effect.flip(Ai.confirm(LibraryApi, proposal.id))).toMatchObject({
+				expect(proposal.expiresAt).toBe(Api.PROPOSAL_TTL_MILLIS)
+				yield* TestClock.adjust(Api.PROPOSAL_TTL_MILLIS)
+				expect(yield* Effect.flip(Api.confirm(LibraryApi, proposal.id))).toMatchObject({
 					_tag: "ProposalNotFound",
 					id: proposal.id,
 				})
@@ -412,7 +413,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 
 	it.effect("the memory store drops an expired proposal, not only hides it", () =>
 		Effect.gen(function* () {
-			const proposals = yield* Ai.Proposals
+			const proposals = yield* Api.Proposals
 			const plan = { events: [], requirements: [] }
 			yield* proposals.put({ id: "old", command: "JoinLibrary", input: {}, plan, expiresAt: 100 })
 			expect(Option.isSome(yield* proposals.get("old"))).toBe(true)
@@ -423,21 +424,21 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 			yield* TestClock.setTime(0)
 			expect(Option.isNone(yield* proposals.get("old"))).toBe(true)
 			expect(Option.isSome(yield* proposals.get("new"))).toBe(true)
-		}).pipe(Effect.provide(Ai.Proposals.layerMemory))
+		}).pipe(Effect.provide(Api.Proposals.layerMemory))
 	)
 
 	it.effect("a plan's reply is encoded with the command's reply schema (a bigint, a date)", () =>
 		Effect.gen(function* () {
-			const client = yield* McpTest.makeClient(Ai.mcpTools(CountingApi, { confirm: "all" }), {
-				protocols: Ai.defaultMcpProtocols,
+			const client = yield* McpTest.makeClient(mcpTools(CountingApi, { confirm: "all" }), {
+				protocols: defaultMcpProtocols,
 			})
 			const proposed = yield* client.callTool({ name: "CountBooks", arguments: {} })
 			expect(proposed.isError).toBeFalsy()
 			const { proposal } = proposed.structuredContent as Proposed
 			expect(proposal.plan.reply).toEqual({ copies: "3", since: "2026-12-17T00:00:00.000Z" })
-			const ran = (yield* Ai.confirm(CountingApi, proposal.id)) as { reply: unknown }
+			const ran = (yield* Api.confirm(CountingApi, proposal.id)) as { reply: unknown }
 			expect(ran.reply).toEqual({ copies: 3n, since: new Date("2026-12-17T00:00:00.000Z") })
-		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Api.Proposals.layerMemory]))
 	)
 
 	it.effect("a refused plan is the tool's tagged result, and nothing is proposed", () =>
@@ -448,7 +449,7 @@ describe("Ai: confirmation (a proposal, then a person's confirm)", () => {
 				const { ids } = added.structuredContent as { ids: { book: string; member: string } }
 				const proposed = yield* client.callTool({ name: "LoanBook", arguments: ids })
 				const { proposal } = proposed.structuredContent as Proposed
-				yield* Ai.confirm(LibraryApi, proposal.id)
+				yield* Api.confirm(LibraryApi, proposal.id)
 				const refused = yield* client.callTool({ name: "LoanBook", arguments: ids })
 				expect(refused.isError).toBe(true)
 				expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "BookAlreadyLoaned" })
@@ -461,12 +462,12 @@ describe("Ai: catalogue mode", () => {
 	const catalogue = { mode: "catalogue", confirm: ["LoanBook"] } as const
 
 	it("is two tools, whatever the Api exposes", () => {
-		expect(Object.keys(Ai.toToolkit(LibraryApi, catalogue).tools)).toEqual(["find_operations", "run_operation"])
+		expect(Object.keys(Api.toToolkit(LibraryApi, catalogue).tools)).toEqual(["find_operations", "run_operation"])
 	})
 
-	const catalogueClient = (options: Ai.ToolkitOptions) =>
+	const catalogueClient = (options: Api.ToolkitOptions) =>
 		Effect.map(
-			McpTest.makeClient(Ai.mcpTools(LibraryApi, options as never), { protocols: Ai.defaultMcpProtocols }),
+			McpTest.makeClient(mcpTools(LibraryApi, options as never), { protocols: defaultMcpProtocols }),
 			(client) => ({
 				find: (query: string) => client.callTool({ name: "find_operations", arguments: { query } }),
 				run: (name: string, input: unknown) =>
@@ -495,7 +496,7 @@ describe("Ai: catalogue mode", () => {
 			expect((proposed.structuredContent as Proposed).proposal.command).toBe("LoanBook")
 			const loans = yield* run("LoansOf", { book: ids.book })
 			expect((loans.structuredContent as { value: number }).value).toBe(0)
-		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Api.Proposals.layerMemory]))
 	)
 
 	it.effect("answers each failure as its tag, as the per-operation tools do", () =>
@@ -533,16 +534,16 @@ describe("Ai: catalogue mode", () => {
 			const added = yield* run("AddBook", { title: "Metis", member: "Mary" })
 			const { ids } = added.structuredContent as { ids: { book: string; member: string } }
 			const { proposal } = (yield* run("LoanBook", ids)).structuredContent as Proposed
-			yield* Ai.confirm(LibraryApi, proposal.id)
+			yield* Api.confirm(LibraryApi, proposal.id)
 			const refused = yield* run("LoanBook", ids)
 			expect(errorInfo(refused)).toEqual({ kind: "failure", tag: "BookAlreadyLoaned" })
 			expect(jsonOf(refused)).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
-		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Ai.Proposals.layerMemory]))
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Api.Proposals.layerMemory]))
 	)
 
-	it.effect("toMcp takes the same options as `tools`", () => {
+	it.effect("layerMcp takes the same options as `tools`", () => {
 		const web = HttpRouter.toWebHandler(
-			Ai.toMcp(LibraryApi, { tools: { mode: "catalogue" } }).pipe(Layer.provide(Memory.layer(libraryRegistry))),
+			Api.layerMcp(LibraryApi, { tools: { mode: "catalogue" } }).pipe(Layer.provide(Memory.layer(libraryRegistry))),
 			{ disableLogger: true }
 		)
 		const fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
@@ -566,8 +567,8 @@ describe("Ai: catalogue mode", () => {
 describe("#495: the Api's tags named by the rule", () => {
 	it.effect("#495: a tool call to an operation the Api does not hold is OperationUnknown", () =>
 		Effect.gen(function* () {
-			const client = yield* McpTest.makeClient(Ai.mcpTools(LibraryApi, { mode: "catalogue" }), {
-				protocols: Ai.defaultMcpProtocols,
+			const client = yield* McpTest.makeClient(mcpTools(LibraryApi, { mode: "catalogue" }), {
+				protocols: defaultMcpProtocols,
 			})
 			/** `run_operation` of `name`, as the file's catalogue client calls it. */
 			const run = (name: string) =>

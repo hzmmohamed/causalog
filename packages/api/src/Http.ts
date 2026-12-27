@@ -4,10 +4,9 @@
  * `/openapi.json` generated from it, for scripts and tools that speak HTTP
  * rather than Effect RPC.
  *
- *     const LibraryHttp = Http.toHttpApi(LibraryApi)   // the `HttpApi`
- *     const document = Http.openApi(LibraryApi)         // the OpenAPI document, as a value
- *     Http.layer(LibraryApi)                            // its routes on a host's HttpRouter
- *     Http.toWebHandler(LibraryApi, storeLayer)         // one `fetch` serving them
+ *     const LibraryHttp = Api.toHttpApi(LibraryApi)   // the `HttpApi`
+ *     const document = Api.openApi(LibraryApi)         // the OpenAPI document, as a value
+ *     Api.layerHttp(LibraryApi)                        // its routes on a host's HttpRouter
  *
  * Endpoints (all `POST`, JSON in and out):
  *
@@ -51,7 +50,7 @@
  * @module
  */
 import { Effect, Layer, Schema as S, SchemaAST, Stream } from "effect"
-import { HttpRouter, HttpServer, HttpServerResponse } from "effect/http"
+import { HttpServer, HttpServerResponse } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 import {
 	AppendConflicted,
@@ -75,14 +74,14 @@ import {
 	watchName,
 } from "./Rpc.js"
 
-import type { Any, Requirements } from "./Api.js"
+import type { Any, Services } from "./Api.js"
 import type { Request as RequestInfo } from "./Middleware.js"
 import type { AnyQuery } from "./Rpc.js"
-import type { HttpServerRequest } from "effect/http"
+import type { HttpRouter, HttpServerRequest } from "effect/http"
 import type { AnyCommandDefinition } from "causalog"
 
-/** Options of the `HttpApi` and its OpenAPI document. */
-export interface Options {
+/** Options of the `HttpApi` and its OpenAPI document (`toHttpApi`, `openApi`, `layerHttp`). */
+export interface HttpOptions {
 	/** The document's title; the model's name unless given. */
 	readonly title?: string
 	/** The document's version (of the `Api`, not of the library); `0.1.0` unless given. */
@@ -91,7 +90,7 @@ export interface Options {
 	readonly description?: string
 }
 
-/** Where `layer` serves the OpenAPI document. */
+/** Where `layerHttp` serves the OpenAPI document. */
 export const openApiPath = "/openapi.json" as const
 
 /** The groups of endpoints: commands and queries. */
@@ -212,7 +211,7 @@ const cache = new WeakMap<Any, Map<string, HttpApi.Top>>()
  * group with no endpoint is left out).
  * The same `Api` and options give the same value.
  */
-export const toHttpApi = (api: Any, options?: Options): HttpApi.Top => {
+export const toHttpApi = (api: Any, options?: HttpOptions): HttpApi.Top => {
 	const key = JSON.stringify(options ?? {})
 	let byOptions = cache.get(api)
 	if (byOptions === undefined) {
@@ -244,10 +243,10 @@ export const toHttpApi = (api: Any, options?: Options): HttpApi.Top => {
 }
 
 /**
- * The OpenAPI 3.1 document of the `Api` (what `layer` serves at
+ * The OpenAPI 3.1 document of the `Api` (what `layerHttp` serves at
  * `/openapi.json`), as a JSON value: a stack can publish it as an Output.
  */
-export const openApi = (api: Any, options?: Options): OpenApi.OpenAPISpec => OpenApi.fromApi(toHttpApi(api, options))
+export const openApi = (api: Any, options?: HttpOptions): OpenApi.OpenAPISpec => OpenApi.fromApi(toHttpApi(api, options))
 
 /** The body of a request to the endpoint of `at` as JSON; a body that is not JSON is `InputInvalid`, naming it. */
 const bodyOf = (
@@ -368,12 +367,12 @@ const groupLayer = (
 /**
  * The `Api`'s endpoints and `/openapi.json` on a host's `HttpRouter`, their
  * handlers included: a host mounts it beside its other routes (the RPC group
- * of `Api.layerHttp`, say).
+ * of `Api.layerRpc` and the MCP endpoint of `Api.layerMcp`, say).
  */
-export const layer = <A extends Any>(
+export const layerHttp = <A extends Any>(
 	api: A,
-	options?: Options
-): Layer.Layer<never, never, HttpRouter.HttpRouter | Requirements<A>> => {
+	options?: HttpOptions
+): Layer.Layer<never, never, HttpRouter.HttpRouter | Services<A>> => {
 	const http = toHttpApi(api, options)
 	const { commands, queries } = definitionsOf(api)
 	const groups: Array<Layer.Layer<never, never, any>> = []
@@ -402,26 +401,4 @@ export const layer = <A extends Any>(
 		Layer.provide(Layer.mergeAll(Layer.empty, ...groups)),
 		Layer.provide(HttpServer.layerServices)
 	) as never
-}
-
-/**
- * One web `fetch` serving the `Api`'s endpoints and `/openapi.json`
- * (`layer`), its services from `storeLayer`. `dispose` releases them.
- */
-export const toWebHandler = <A extends Any, E>(
-	api: A,
-	storeLayer: Layer.Layer<Requirements<A>, E>,
-	options?: Options
-): {
-	readonly fetch: (request: Request) => Promise<Response>
-	readonly ready: () => Promise<void>
-	readonly dispose: () => Promise<void>
-} => {
-	const web = HttpRouter.toWebHandler(
-		(layer(api, options) as Layer.Layer<never, never, HttpRouter.HttpRouter>).pipe(
-			Layer.provide(storeLayer as unknown as Layer.Layer<never>)
-		),
-		{ disableLogger: true }
-	)
-	return { fetch: (request) => web.handler(request), ready: web.ready, dispose: web.dispose }
 }

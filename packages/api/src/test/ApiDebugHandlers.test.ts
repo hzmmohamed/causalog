@@ -10,7 +10,7 @@ import { StorageRejected } from "causalog"
 import { EventStoreReader } from "causalog/store"
 import { Memory } from "causalog/memory"
 
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, library, libraryRegistry, Titles } from "./fixture.js"
 
 /** A memory store whose every read fails with a statement the store rejected. */
@@ -38,7 +38,7 @@ const defectOf = (exit: Exit.Exit<unknown, unknown>): string => {
 /** POSTs `body` to `path` of the Api's HTTP endpoints over `layer`: the status and the body's text. */
 const post = (api: Api.Any, layer: Layer.Layer<any>, path: string, body: unknown) =>
 	Effect.promise(async () => {
-		const web = Http.toWebHandler(api, layer as never)
+		const web = Api.toWebHandler(api, layer as never)
 		try {
 			const response = await web.fetch(
 				new Request(`http://library.test${path}`, {

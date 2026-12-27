@@ -26,7 +26,7 @@ import type { AnyCommandDefinition } from "causalog"
 import type { Position } from "causalog/store"
 
 import { keyOf, tokenAtom } from "./Source.js"
-import type { Client, ClientError, ClientRuntime } from "./Source.js"
+import type { Client, ClientError, ClientRuntime, ClientWith } from "./Source.js"
 
 /** `source: "local"`: `Commands.run` in `runtime`. */
 export interface LocalOptions<D extends AnyCommandDefinition, ER> {
@@ -37,7 +37,8 @@ export interface LocalOptions<D extends AnyCommandDefinition, ER> {
 
 /** `source: client`: the client's procedure of the command's name, run in `runtime` when it needs services. */
 export type ClientOptions<C extends Client, N extends string, ER> = {
-	readonly source: C
+	/** A client holding the command's procedure: one of an `Api` that exposes the command. */
+	readonly source: C & ClientWith<N>
 } & ClientRuntime<C, N, ER>
 
 /** The input a client's procedure `N` takes. */

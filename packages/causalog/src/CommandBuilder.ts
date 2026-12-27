@@ -253,7 +253,7 @@ export interface CommandDefinition<
 	 * never retried on a conflict.
 	 *
 	 * `options.onAppend` runs just before the append starts: a caller that
-	 * must know whether a failure may have followed a commit (`Ai.confirm`)
+	 * must know whether a failure may have followed a commit (`Api.confirm` of `@causalog/api`)
 	 * marks it there. A failure before it appended nothing.
 	 */
 	readonly runPlan: (

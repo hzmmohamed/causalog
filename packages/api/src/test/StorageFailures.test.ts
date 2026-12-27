@@ -10,7 +10,7 @@ import * as Causalog from "causalog"
 import { EventStore } from "causalog"
 import { Memory } from "causalog/memory"
 
-import { Api, Http } from "../index.js"
+import { Api } from "../index.js"
 import { AddBook, library, libraryRegistry } from "./fixture.js"
 
 const LibraryApi = Api.make(library, { expose: { commands: [AddBook] } })
@@ -40,7 +40,7 @@ const overRpc = (failure: unknown) =>
 /** `AddBook` posted over plain HTTP while append fails with `failure`: the status and the body's text. */
 const overHttp = (failure: unknown) =>
 	Effect.promise(async () => {
-		const web = Http.toWebHandler(LibraryApi, failingAppend(failure))
+		const web = Api.toWebHandler(LibraryApi, failingAppend(failure))
 		try {
 			const response = await web.fetch(
 				new Request("http://library.test/commands/AddBook", {
