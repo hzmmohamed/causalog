@@ -316,9 +316,12 @@ describe("#498: one namespace at the root", () => {
 /** The repository's root. */
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: import.meta.dirname, encoding: "utf8" }).trim()
 
-/** A line that serves or names the `Http` or `Ai` namespace: `Http.x`, `Ai.x`, an import of either, `` `Ai` ``. */
+/**
+ * A line that serves or names the `Http` or `Ai` namespace: `Http.x`, `Ai.x`, an import of either, `` `Ai` ``. A
+ * module's path or file name (`./Ai.js`, `Ai.test.ts`) is not the namespace.
+ */
 const namesHttpOrAi = (line: string): boolean =>
-	/(?<![\w.$])(?:Http|Ai)\.\w/.test(line) ||
+	/(?<![\w.$/])(?:Http|Ai)\.(?!(?:test|types|ts|js)\b)\w/.test(line) ||
 	/\bimport\s+(?:type\s+)?\{[^}]*\b(?:Http|Ai)\b[^}]*\}\s*from\s*["']@causalog\/api["']/.test(line) ||
 	/`(?:Http|Ai)`/.test(line)
 
@@ -348,6 +351,8 @@ describe("#498: every caller moves with the namespace", () => {
 		])
 			expect(namesHttpOrAi(planted), planted).toBe(true)
 		for (const control of [
+			'import { confirm } from "./Ai.js"',
+			"the tests in `packages/api/src/test/Ai.test.ts` and `Http.ts`",
 			"HttpRouter.serve(app)",
 			"Api.layerHttp(api)",
 			'import { McpServer } from "effect/ai"',
