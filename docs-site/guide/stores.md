@@ -14,7 +14,7 @@ unchanged on the others.
 | Memory | `causalog/memory` | tests, a browser tab, a demo | `Memory.layer(registry, options?)` |
 | SQLite | `@causalog/sqlite` | a Node process, a Cloudflare Durable Object | `Sqlite.layer(registry, options?)`, or `Sqlite.layerDurableObject(registry, options?)` in a Durable Object, given a `SqlClient` |
 | Postgres | `@causalog/postgres` | a server or a Worker over Neon (the hub) | `Postgres.layer(registry, options?)`, given a `PgClient` ([Deploying](./deploying)) |
-| Key-value | `@causalog/kv` | a phone, a browser, anything with a synchronous key-value storage | `Kv.layer(registry, { store })` |
+| Key-value | `@causalog/kv` | a phone, a browser, anything with a synchronous key-value storage | `Kv.layer(registry, { backing })` |
 
 Every layer provides the same services from one instance: the `EventStore` (and its reader and writer views),
 `Sequenced` (positions, so that queries can wait for a command's writes), `Prunable` (deleting events it holds, below what sync allows), and
