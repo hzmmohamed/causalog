@@ -131,8 +131,10 @@ describe("Api.make (U01)", () => {
 		const plain = { _tag: "BookWithdrawn", requirement: "Book not withdrawn", message: "Withdrawn.", others: [] }
 		expect(httpStatusOf(plain)).toBe(409)
 		// A catalogue tag keeps its own status, and an unknown tag without a refusal's fields is still 500.
-		expect(httpStatusOf({ _tag: "InputInvalid", requirement: "x", others: [] })).toBe(400)
-		expect(httpStatusOf({ _tag: "BookWithdrawn", message: "no requirement" })).toBe(500)
+		const listed = { _tag: "InputInvalid", requirement: "x", others: [] }
+		expect(httpStatusOf(listed)).toBe(400)
+		const notRefused = { _tag: "BookWithdrawn", message: "no requirement" }
+		expect(httpStatusOf(notRefused)).toBe(500)
 	})
 
 	it.effect("in process: runs commands and queries; a refusal arrives as its catalogue tag", () =>
