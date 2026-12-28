@@ -1698,28 +1698,21 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 				)
 
 			// 4. Stream matching events up to limit
-			const stream = eventStore
+			// A cursor another instance issued fails the read as it fails the count: passed on as is.
+			const matched: ReadonlyArray<ServedNode> = yield* eventStore
 				.queryEncoded(Model.kit(eventStore.registry).Filter.or(...(filters as unknown as AnyLineageFilters)), bounds)
 				.pipe(
-					Stream.catch((e) =>
-						Stream.fail(
+					Stream.take(limit),
+					Stream.runCollect,
+					Effect.map((chunk) => Array.from(chunk)),
+					Effect.catch((e) =>
+						Effect.fail(
 							e._tag === "PositionFromAnotherInstance"
 								? e
 								: storageFailureOf(e, `query failed for tags=[${filterTags.join(", ")}]: ${String(e)}`)
 						)
 					)
 				)
-
-			const matched: ReadonlyArray<ServedNode> = yield* stream.pipe(
-				Stream.take(limit),
-				Stream.runCollect,
-				Effect.map((chunk) => Array.from(chunk)),
-				Effect.catch((e) =>
-					Effect.fail(
-						storageFailureOf(e, `Stream collection failed for tags=[${filterTags.join(", ")}]: ${String(e)}`)
-					)
-				)
-			)
 
 			// 5. Leave out what the caller may not receive. The cursor below still
 			// follows `matched`, so a page thinned by `receive` doesn't end the

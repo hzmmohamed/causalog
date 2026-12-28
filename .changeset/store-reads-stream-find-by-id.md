@@ -17,4 +17,5 @@ Breaking, and how to move:
 - **`findById` is new**: use it where a missing event is an answer (`getById(id).pipe(Effect.catchTag("EventNotFound", …))` becomes `findById(id)`). A store implemented outside this repository adds the member (`findByIdOf(getById)` from `causalog/internal` builds it), and so does a test double that replaces `getById`.
 - **The decode flag is gone.** `store.query(f, { decode: false })` is `store.queryEncoded(f)`, and `{ ...bounds, decode: false }` is `queryEncoded(f, bounds)`. `QueryOptions` has no `decode` member.
 - **`EncodedQueryOptions` is gone** from `causalog/store/authoring`: `queryEncoded` takes `QueryBounds`. The store kit adds `FindById` (`findById`'s type).
-- **`queryOf`** (`causalog/internal`) returns both members, `{ query, queryEncoded }`, for a store to spread into its service.
+- **A store implemented outside this repository** that builds `query` by hand returns a `Stream` from it now (`Stream.unwrap` over a read that was an Effect of a stream), and adds `queryEncoded` for the stored form. `queryOf(decoded, encoded)` (`causalog/internal`) builds both from the store's two reads, `{ query, queryEncoded }`, for the store to spread into its service.
+- **`BoundsFailure<From, UpTo>`** (`causalog/store`) names what a read's bounds add to its error: `PositionFromAnotherInstance` when they may hold one, nothing otherwise.

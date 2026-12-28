@@ -130,25 +130,11 @@ export interface QueryOptions extends QueryBounds {
 	readonly onUndecodable?: OnUndecodable
 }
 
-/** Read options that carry no bound: the read cannot fail {@link PositionFromAnotherInstance}. */
-export interface Unbounded {
-	readonly from?: undefined
-	readonly upTo?: undefined
-}
-
-/**
- * A read's bounds as its caller passes them: `From` and `UpTo` are inferred
- * from the call, and stay `undefined` for a bound it leaves out.
- */
-export interface BoundsOf<From extends Position | undefined, UpTo extends Position | undefined> {
-	readonly from?: From
-	readonly upTo?: UpTo
-}
-
 /**
  * What a read's bounds add to its failures: {@link PositionFromAnotherInstance}
- * when it may carry one (`from` or `upTo`), which another store instance may
- * have issued, and nothing when it carries none.
+ * when they may hold one (`from` or `upTo`; `From` and `UpTo` are the types of
+ * the bounds a call passes, inferred), which another store instance may have
+ * issued, and nothing when they hold none.
  */
 export type BoundsFailure<From, UpTo> = [Exclude<From | UpTo, undefined>] extends [never]
 	? never
@@ -394,7 +380,7 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
 	>(
 		filter: F,
-		options?: QueryOptions & BoundsOf<From, UpTo>
+		options?: QueryOptions & { readonly from?: From; readonly upTo?: UpTo }
 	) => Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure | BoundsFailure<From, UpTo>>
 
 	/**
@@ -407,7 +393,7 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
 	>(
 		filter: F,
-		options?: QueryBounds & BoundsOf<From, UpTo>
+		options?: QueryBounds & { readonly from?: From; readonly upTo?: UpTo }
 	) => Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure | BoundsFailure<From, UpTo>>
 
 	/**
@@ -419,7 +405,7 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
 	>(
 		filter: F,
-		options?: QueryBounds & BoundsOf<From, UpTo>
+		options?: QueryBounds & { readonly from?: From; readonly upTo?: UpTo }
 	) => Effect.Effect<number, StorageFailure | BoundsFailure<From, UpTo>>
 }
 
@@ -622,8 +608,8 @@ export const getByIdWithTag = (
 }
 
 /**
- * `findById` over a store's `getById`: the same lookup by id (and in the
- * alias table), with an id the store does not hold answered as
+ * @internal. `findById` over a store's `getById`: the same lookup by id
+ * (and in the alias table), with an id the store does not hold answered as
  * `Option.none()`; a wrong tag fails as `getById` fails.
  */
 export const findByIdOf = (getById: GetById): FindById =>
