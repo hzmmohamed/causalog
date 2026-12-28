@@ -45,5 +45,9 @@ Migration (no aliases, DR-15):
 - `yield* Oidc.bearer(options)` → `Oidc.provider(options)`, with no `yield*` and no `Scope`; give its
   `authenticate` an `HttpClient` (for a remote key set) where it runs, for instance with `FetchHttpClient.layer`
   beside the Api's other services.
+- A layer built around `Oidc.bearer`'s result (`Layer.effect(Authentication.Service, Oidc.bearer(options))`) →
+  `Authentication.layer(Oidc.provider(options))`.
+- An `Authentication.Provider<Claims>` annotation on a provider with a remote key set →
+  `Authentication.Provider<Claims, HttpClient.HttpClient>`: the provider's `authenticate` now needs the client.
 - A cast of the claims in `actor` (`authenticated as Authentication.Authenticated<Claims>`) → pass the provider:
   `Api.withAuthentication(api, { provider, actor: (a) => … a.claims … })`, typed with no cast.
