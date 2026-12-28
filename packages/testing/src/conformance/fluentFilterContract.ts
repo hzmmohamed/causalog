@@ -55,7 +55,7 @@ const seed = Effect.gen(function* () {
 const refs = (filter: FilterExpr<Reg>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const read = yield* store.query(filter).pipe(Effect.flatMap(Stream.runCollect))
+		const read = yield* Stream.runCollect(store.query(filter))
 		return Array.from(read, (e) => `${e.tag}:${(e.payload as { ref: string }).ref}`).sort()
 	})
 

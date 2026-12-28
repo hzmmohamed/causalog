@@ -87,7 +87,7 @@ const sqliteLayer = (options?: { readonly maxBoundParameters?: number }) =>
 const namesOf = (filter: FilterExpr<Reg>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const events = yield* store.query(filter).pipe(Effect.flatMap(Stream.runCollect))
+		const events = yield* Stream.runCollect(store.query(filter))
 		return Array.from(events).map((e) => (e.payload as { name: string }).name)
 	})
 

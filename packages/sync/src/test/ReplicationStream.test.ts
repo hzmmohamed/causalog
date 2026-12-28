@@ -870,7 +870,7 @@ const libraryHub = Effect.gen(function* () {
 const idsMatching = (filter: FilterExpr<LibraryRegistry>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const events = yield* Stream.runCollect(yield* store.query(filter))
+		const events = yield* Stream.runCollect(store.query(filter))
 		return events.map((event) => String(event.id)).sort()
 	}).pipe(Effect.orDie)
 

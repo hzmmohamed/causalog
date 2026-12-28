@@ -214,7 +214,7 @@ const allTags = (["BookAdded", "MemberRegistered", "BookLoaned", "BookReturned"]
 /** The memory store's snapshot: every event, encoded, in sequence order (a read's order). */
 const snapshot = Effect.gen(function* () {
 	const store = yield* EventStore
-	const rows = yield* Stream.runCollect(yield* store.query(Model.kit(registry).Filter.or(...allTags), { decode: false }))
+	const rows = yield* Stream.runCollect(store.queryEncoded(Model.kit(registry).Filter.or(...allTags)))
 	return [...rows].map((e) => ({
 		id: e.id,
 		tag: e.tag,

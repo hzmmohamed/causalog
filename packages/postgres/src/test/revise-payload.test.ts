@@ -155,14 +155,10 @@ for (const subject of stores) {
 		it.effect("reads an old-shape event upcast, keeping the stored bytes", () =>
 			Effect.gen(function* () {
 				const store = yield* insertOld
-				const [read] = yield* store
-					.query(makeLineageEventFilter(registry, "ThingCreated"))
-					.pipe(Effect.flatMap(Stream.runCollect))
+				const [read] = yield* Stream.runCollect(store.query(makeLineageEventFilter(registry, "ThingCreated")))
 				const byId = yield* store.getById(oldId)
 				const upcast = { ...old.payload, area: { _tag: "LegacyCity", city: "Cairo" } }
-				const [stored] = yield* store
-					.query(makeLineageEventFilter(registry, "ThingCreated"), { decode: false })
-					.pipe(Effect.flatMap(Stream.runCollect))
+				const [stored] = yield* Stream.runCollect(store.queryEncoded(makeLineageEventFilter(registry, "ThingCreated")))
 				expect([read?.payload, byId.payload, stored?.encodedPayload]).toEqual([
 					upcast,
 					upcast,

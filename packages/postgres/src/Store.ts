@@ -5,7 +5,7 @@
  */
 import { PgClient } from "@effect/sql-pg"
 import { Context, Effect, Scope } from "effect"
-import { getByIdWithTag, ID_FORMAT_VERSION, queryOf, seqPositionFor } from "causalog/internal"
+import { findByIdOf, getByIdWithTag, ID_FORMAT_VERSION, queryOf, seqPositionFor } from "causalog/internal"
 import type { StoreInstance } from "causalog/internal"
 import { storageFailureOf } from "causalog/store/authoring"
 import { describeSqlError } from "./SqlErrors.js"
@@ -138,14 +138,14 @@ export const make = <Reg extends Registry.Any>(
 				getPendingChains: sync.getPendingChains,
 				authoredStates: sync.authoredStates,
 				append,
-				// Each read fails with `PositionFromAnotherInstance` only in its position form.
-				query: queryOf(reads.queryDecoded, reads.queryEncoded),
+				...queryOf(reads.queryDecoded, reads.queryEncoded),
 				count: reads.countMatching as Context.Service.Shape<typeof EventStore>["count"],
 				subscribe,
 				head,
 				readRange,
 				unregisteredTagsBetween: reads.unregisteredTagsBetween,
 				getById: getByIdWithTag(reads.lookupById, aliasTable.resolve),
+				findById: findByIdOf(getByIdWithTag(reads.lookupById, aliasTable.resolve)),
 				captureContext,
 				deviceLedger: makeDeviceLedger(sql, table),
 				reducerSql: makePostgresReducerSql(sql, table, compileFilter, instanceId),

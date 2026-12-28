@@ -37,7 +37,7 @@ export type { DeprecationInfo } from "../EventRegistry.js"
 export { aboveBackupWatermark, backlinkIdsOf, descendantsFirst, refusalOf } from "../EventDeletion.js"
 export { resolveNegatingTags } from "../Retention.js"
 export { checkCanonical, isCanonicalValue, toWireBacklinks, toWireEventId, toWireEventIds } from "../EventHash.js"
-export { coreOf, getByIdWithTag, queryOf } from "../EventStore.js"
+export { coreOf, findByIdOf, getByIdWithTag, queryOf } from "../EventStore.js"
 export type { AppendableChain, AppendError, AppendOptions } from "../EventStore.js"
 export type { FoldKind } from "../Fold.js"
 export {

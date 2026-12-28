@@ -73,7 +73,7 @@ const selectsById = (sql: string, table: string) =>
 const ns = (events: Iterable<{ readonly payload: { readonly n: number } }>) => Array.from(events, (e) => e.payload.n)
 
 describe("#537: the SQLite store's reads", () => {
-	it.effect.fails("#537: a SQLite query reads when its stream runs, once a run", () =>
+	it.effect("#537: a SQLite query reads when its stream runs, once a run", () =>
 		Effect.gen(function* () {
 			yield* Effect.gen(function* () {
 				const store = yield* EventStore
@@ -82,7 +82,6 @@ describe("#537: the SQLite store's reads", () => {
 
 				const built = yield* spied(
 					Effect.sync(() => {
-						// @ts-expect-error #537: not built yet
 						const read: Stream.Stream<StoredEvent<Reg, "Ping">, ReadFailure | PositionFromAnotherInstance> = store.query(pings)
 						return read
 					})
@@ -108,7 +107,6 @@ describe("#537: the SQLite store's reads", () => {
 
 				const built = yield* spied(
 					Effect.sync(() => {
-						// @ts-expect-error #537: not built yet
 						const read: Stream.Stream<EncodedEventNode<"Ping">, StorageFailure | PositionFromAnotherInstance> = store.queryEncoded(pings, { upTo: second.position })
 						return read
 					})
@@ -125,14 +123,13 @@ describe("#537: the SQLite store's reads", () => {
 		})
 	)
 
-	it.effect.fails("#537: a SQLite findById looks up by id, and never scans", () =>
+	it.effect("#537: a SQLite findById looks up by id, and never scans", () =>
 		Effect.gen(function* () {
 			yield* Effect.gen(function* () {
 				const store = yield* EventStore
 				const pingId = (yield* append("Ping", 1)).ids.event
 				yield* append("Pong", 2)
 
-				// @ts-expect-error #537: not built yet
 				const absentRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld")
 				const absent = yield* spied(absentRead)
 				expect(absent.result).toEqual(Option.none())
@@ -140,13 +137,11 @@ describe("#537: the SQLite store's reads", () => {
 				expect(absent.statements.filter((sql) => !selectsById(sql, "events") && !readsTable(sql, "events_aliases"))).toEqual([])
 				expect(absent.statements.filter((sql) => selectsById(sql, "events"))).toHaveLength(1)
 
-				// @ts-expect-error #537: not built yet
 				const heldRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pingId)
 				expect(Option.getOrThrow(yield* heldRead).payload).toEqual({ n: 1 })
 
 				const getFailure = yield* Effect.flip(store.getById(pingId, "Pong"))
 				expect(getFailure).toMatchObject({ _tag: "EventTagMismatched", id: pingId, expectedTag: "Pong", actualTag: "Ping" })
-				// @ts-expect-error #537: not built yet
 				const mismatched: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pingId, "Pong")
 				expect(yield* Effect.flip(mismatched)).toEqual(getFailure)
 			}).pipe(Effect.provide(sqlite()))
@@ -155,7 +150,6 @@ describe("#537: the SQLite store's reads", () => {
 				const store = yield* EventStore
 				yield* append("Ping", 1)
 
-				// @ts-expect-error #537: not built yet
 				const absentRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld")
 				const absent = yield* spied(absentRead)
 				expect(absent.result).toEqual(Option.none())

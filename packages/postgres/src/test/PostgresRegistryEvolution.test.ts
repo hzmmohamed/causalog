@@ -193,10 +193,7 @@ describePg("Postgres: addBacklink migrations", () => {
 			const readAll = Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* sideTableReads(
-					Effect.flatMap(
-						store.query(makeLineageEventFilter(registry, "TripObserved")),
-						Stream.runCollect
-					)
+					Stream.runCollect(store.query(makeLineageEventFilter(registry, "TripObserved")))
 				)
 			}).pipe(Effect.provide(storeLayer(registry, { layout: "check" })))
 
@@ -229,10 +226,7 @@ describePg("Postgres: addBacklink migrations", () => {
 				Effect.gen(function* () {
 					const store = yield* EventStore
 					const read = sideTableReads(
-						Effect.flatMap(
-							store.query(makeLineageEventFilter(registry, "TripObserved")),
-							Stream.runCollect
-						)
+						Stream.runCollect(store.query(makeLineageEventFilter(registry, "TripObserved")))
 					)
 					yield* read
 					return (yield* read).reads

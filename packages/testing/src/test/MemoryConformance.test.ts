@@ -44,9 +44,11 @@ const divergent = (change: <A>(read: ReadonlyArray<A>) => ReadonlyArray<A>) => (
 		Effect.map(EventStore, (store) => ({
 			...store,
 			query: ((filter: Parameters<typeof store.query>[0], options: Parameters<typeof store.query>[1]) =>
-				Effect.map(store.query(filter, options), (stream: Stream.Stream<unknown, unknown>) =>
-					Stream.fromIterableEffect(Effect.map(Stream.runCollect(stream), (all) => change(all)))
-				)) as unknown as typeof store.query,
+				Stream.fromIterableEffect(Effect.map(Stream.runCollect(store.query(filter, options)), (all) => change(all)))
+			) as unknown as typeof store.query,
+			queryEncoded: ((filter: Parameters<typeof store.queryEncoded>[0], options: Parameters<typeof store.queryEncoded>[1]) =>
+				Stream.fromIterableEffect(Effect.map(Stream.runCollect(store.queryEncoded(filter, options)), (all) => change(all)))
+			) as unknown as typeof store.queryEncoded,
 		}))
 	).pipe(Layer.provide(Memory.layer(registry)))
 
@@ -132,7 +134,7 @@ const everything = Model.kit(libraryRegistry).Filter.tag(...(Object.keys(library
 
 /** Every event the store holds, as stored, in its read's (position) order. */
 const readNodes = Effect.flatMap(EventStore, (store) =>
-	Effect.flatMap(store.query(everything, { decode: false }), Stream.runCollect)
+	Stream.runCollect(store.queryEncoded(everything))
 ).pipe(Effect.map((nodes): ReadonlyArray<EncodedEventNode> => Array.from(nodes)))
 
 const canonical = (value: unknown): string =>

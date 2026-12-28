@@ -102,11 +102,11 @@ describe("#499: the kit's values", () => {
 			const ids = yield* seedLibrary
 			const store = yield* EventStore
 			const loans = Array.from(
-				yield* Stream.runCollect(yield* store.query(Filter.tag("BookLoaned").tracesTo(ids.book, { via: "book" })))
+				yield* Stream.runCollect(store.query(Filter.tag("BookLoaned").tracesTo(ids.book, { via: "book" })))
 			)
 			expect(loans.map((event) => event.id)).toEqual([ids.loan])
 			const roots = Array.from(
-				yield* Stream.runCollect(yield* store.query(Filter.or(Filter.tag("BookAdded"), Filter.tag("MemberRegistered"))))
+				yield* Stream.runCollect(store.query(Filter.or(Filter.tag("BookAdded"), Filter.tag("MemberRegistered"))))
 			)
 			expect(roots.map((event) => event.tag).sort()).toEqual(["BookAdded", "MemberRegistered"])
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))

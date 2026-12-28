@@ -157,10 +157,7 @@ describe("ClockAhead (TM02)", () => {
 
 				// In the folds: a query of the tag sees it, by its claimed time.
 				const store = yield* EventStore
-				const names = yield* Effect.flatMap(
-					store.query(makeLineageEventFilter(quarantineRegistry, "MemberRegistered")),
-					Stream.runCollect
-				).pipe(Effect.map((events) => Array.from(events, (event) => (event.payload as { name: string }).name)))
+				const names = yield* Stream.runCollect(store.query(makeLineageEventFilter(quarantineRegistry, "MemberRegistered"))).pipe(Effect.map((events) => Array.from(events, (event) => (event.payload as { name: string }).name)))
 				expect(names).toEqual(["Nearly Nia", "Future Fay"])
 			})
 		)

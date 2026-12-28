@@ -109,7 +109,7 @@ describe("addBacklink: read-time migration", () => {
 			Effect.gen(function* () {
 				const store = yield* seed
 				const filter = makeLineageEventFilter(registry, "TripObserved")
-				const queried = yield* (yield* store.query(filter)).pipe(Stream.runCollect)
+				const queried = yield* (store.query(filter)).pipe(Stream.runCollect)
 				const subscribed = yield* Effect.scoped(
 					Effect.flatMap(
 						store.subscribe(makeLineageEventFilter(registry, "TripObserved"), {

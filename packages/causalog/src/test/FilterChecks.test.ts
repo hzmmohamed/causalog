@@ -58,8 +58,8 @@ it.effect("#497: a spread copy of a filter reads the same events as the filter",
 		const filter = Filter.tag("BookLoaned").tracesTo(book, { via: "book" })
 		const copy = { ...filter }
 
-		const read = Array.from(yield* Stream.runCollect(yield* store.query(filter)))
-		const readCopy = Array.from(yield* Stream.runCollect(yield* store.query(copy)))
+		const read = Array.from(yield* Stream.runCollect(store.query(filter)))
+		const readCopy = Array.from(yield* Stream.runCollect(store.query(copy)))
 		expect(read.map((event) => event.id)).toEqual([loan])
 		expect(readCopy.map((event) => event.id)).toEqual([loan])
 	}).pipe(Effect.provide(Memory.layer(libraryRegistry)))

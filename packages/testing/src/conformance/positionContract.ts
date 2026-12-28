@@ -5,7 +5,7 @@ import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
 import type { EventId, ReadFailure } from "causalog"
-import type { Position } from "causalog/store"
+import type { Position, PositionFromAnotherInstance } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -65,7 +65,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 			makeLineageEventFilter(positionRegistry, "Entry", { lineage: { Ledger: [ledgerId] } })
 
 		const amounts = (
-			stream: Stream.Stream<{ readonly payload: unknown }, ReadFailure>
+			stream: Stream.Stream<{ readonly payload: unknown }, ReadFailure | PositionFromAnotherInstance>
 		) =>
 			Stream.runCollect(stream).pipe(
 				Effect.map((all) => Array.from(all).map((e) => (e.payload as { amount: number }).amount))
@@ -85,13 +85,13 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				const upTo = { upTo: context.at }
 				const after = { from: context.at }
 				const between = { from: first.position, upTo: context.at }
-				expect(yield* amounts(yield* store.query(entries(ledgerId), upTo))).toEqual([1, 2])
-				expect(yield* amounts(yield* store.query(entries(ledgerId), after))).toEqual([3])
-				expect(yield* amounts(yield* store.query(entries(ledgerId), between))).toEqual([2])
+				expect(yield* amounts(store.query(entries(ledgerId), upTo))).toEqual([1, 2])
+				expect(yield* amounts(store.query(entries(ledgerId), after))).toEqual([3])
+				expect(yield* amounts(store.query(entries(ledgerId), between))).toEqual([2])
 				expect(yield* store.count(entries(ledgerId), upTo)).toBe(2)
 				expect(yield* store.count(entries(ledgerId), after)).toBe(1)
 				const encoded = yield* Stream.runCollect(
-					yield* store.query(entries(ledgerId), { ...between, decode: false })
+					store.queryEncoded(entries(ledgerId), { ...between })
 				)
 				expect(Array.from(encoded).map((e) => e.encodedPayload)).toEqual([{ amount: 2 }])
 			}).pipe(Effect.provide(subject.layer(positionRegistry)))
@@ -104,17 +104,17 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				const first = yield* entry(ledgerId, 1)
 				const second = yield* entry(ledgerId, 2)
 				yield* entry(ledgerId, 3)
-				const read = Array.from(yield* Stream.runCollect(yield* store.query(entries(ledgerId))))
+				const read = Array.from(yield* Stream.runCollect(store.query(entries(ledgerId))))
 				const byId = yield* store.getById(String(second.all[0]))
 				// The same event, read two ways, at the same place in the store.
 				expect(byId.stored.position).toBe(read[1]!.stored.position)
 				// The position of the event an append wrote is the append's position.
 				expect(read[0]!.stored.position).toBe(first.position)
 				const between = { from: read[0]!.stored.position, upTo: read[1]!.stored.position }
-				expect(yield* amounts(yield* store.query(entries(ledgerId), between))).toEqual([2])
-				expect(yield* amounts(yield* store.query(entries(ledgerId), { from: read[1]!.stored.position }))).toEqual([3])
+				expect(yield* amounts(store.query(entries(ledgerId), between))).toEqual([2])
+				expect(yield* amounts(store.query(entries(ledgerId), { from: read[1]!.stored.position }))).toEqual([3])
 				const encoded = Array.from(
-					yield* Stream.runCollect(yield* store.query(entries(ledgerId), { decode: false }))
+					yield* Stream.runCollect(store.queryEncoded(entries(ledgerId)))
 				)
 				expect(encoded.map((e) => e.stored)).toEqual(read.map((e) => e.stored))
 				for (const event of read) expect(DateTime.isDateTime(event.stored.persistedAt)).toBe(true)
@@ -175,8 +175,8 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				const appended = yield* entry(ledgerId, 1)
 				const foreign = { upTo: fromAnotherInstance(appended.position) }
 				const tags = [
-					yield* store.query(entries(ledgerId), foreign).pipe(Effect.flip),
-					yield* store.query(entries(ledgerId), { ...foreign, decode: false }).pipe(Effect.flip),
+					yield* Stream.runCollect(store.query(entries(ledgerId), foreign)).pipe(Effect.flip),
+					yield* Stream.runCollect(store.queryEncoded(entries(ledgerId), { ...foreign })).pipe(Effect.flip),
 					yield* store.count(entries(ledgerId), foreign).pipe(Effect.flip),
 				].map((e) => e._tag)
 				expect(tags).toEqual([

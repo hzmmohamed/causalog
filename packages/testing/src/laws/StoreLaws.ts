@@ -166,7 +166,7 @@ const sortById = (events: ReadonlyArray<StoredEvent>): ReadonlyArray<StoredEvent
 const snapshot = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })
+		const stream = store.queryEncoded(Model.kit(registry).Filter.tag(...Object.keys(registry.events)))
 		const nodes = yield* Stream.runCollect(stream)
 		return sortById(
 			Array.from(nodes, (node) => ({
@@ -663,7 +663,7 @@ interface Answer {
 const answer = (expr: Expr, full: boolean, until: string | undefined) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const read = Array.from(yield* Stream.runCollect(yield* store.query(expr)), (node) => String(node.id)).sort()
+		const read = Array.from(yield* Stream.runCollect(store.query(expr)), (node) => String(node.id)).sort()
 		if (!full) return { read } satisfies Answer
 		const count = yield* store.count(expr)
 		const subscribed =
@@ -1201,8 +1201,7 @@ export const evolution = <R>(
 					return yield* violation(`storing event ${i} (${event.tag}) as revision n wrote it failed: ${describeFailure(result.failure)}`)
 				}
 			}
-			const read = yield* store.query(filter).pipe(
-				Effect.flatMap(Stream.runCollect),
+			const read = yield* Stream.runCollect(store.query(filter)).pipe(
 				Effect.mapError((e) => violation(`reading under revision n+1 failed: ${describeFailure(e)}`))
 			)
 			const diff = differ(yield* snapshot(after), want)
@@ -1259,12 +1258,11 @@ export const evolution = <R>(
 					knownTags.length === 0
 						? []
 						: Array.from(
-								yield* store
-									.query(Model.kit(narrowed).Filter.tag(...knownTags), {
+								yield* Stream.runCollect(
+									store.query(Model.kit(narrowed).Filter.tag(...knownTags), {
 										onUndecodable: (e) => Effect.sync(() => void reports.push(`${e.eventId} (${e.tag}): ${e.reason}`)),
 									})
-									.pipe(
-										Effect.flatMap(Stream.runCollect),
+								).pipe(
 										Effect.mapError((e) => violation(`a store without ${unknown}: reading failed: ${describeFailure(e)}`))
 									)
 							)

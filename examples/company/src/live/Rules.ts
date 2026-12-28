@@ -36,7 +36,7 @@ export const ruleBreaks = (
 		const store = yield* EventStore
 		const read = (filter: unknown) =>
 			Effect.map(
-				Effect.orDie(Effect.flatMap(store.query(filter as never), Stream.runCollect)),
+				Effect.orDie(Stream.runCollect(store.query(filter as never))),
 				(events) => Array.from(events) as unknown as ReadonlyArray<Node>
 			)
 		const breaks: Array<RuleBreak> = []

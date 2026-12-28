@@ -5,11 +5,12 @@
  * caller that asks and skipped, the same way on every store (B20).
  */
 import { describe, expect, it } from "./vitest.js"
-import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"
+import { Cause, Context, DateTime, Effect, Exit, Layer, Option, Schema as S, Stream } from "effect"
 
-import { EventStore, Model, Registry } from "causalog"
+import { EventStore, Model, Registry, Rewrite } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, StoredPayloadUndecodable } from "causalog/store"
 import { stored, SyncInbox } from "../internal/coreSource.js"
+import type { AliasTable } from "causalog/store/authoring"
 import type { UndecodableEvent } from "causalog/store"
 import { BOOK, libraryRegistry, MARY } from "../libraryRegistry.js"
 import { itSubscribing } from "./store.js"
@@ -32,10 +33,104 @@ const revisedRegistry = Registry.define({
 		upcast: (old) => ({ ...old, area: "unknown" }),
 	})
 
+/** Notes in a project, by an optional author: a rewrite that drops the author gives the note a new id. */
+const notesRegistry = Registry.define({
+	Notes: {
+		ProjectOpened: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
+		AuthorJoined: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
+		NoteWritten: {
+			payload: { text: S.String },
+			backlinks: { project: "ProjectOpened", by: Registry.optional("AuthorJoined") },
+			oneFactPer: ["text"],
+			authoring: "device",
+		},
+	},
+})
+
+/** Drops `by` from every note that has it. */
+const dropAuthor = Rewrite.transform("DropNoteAuthor", {
+	registry: notesRegistry,
+	tags: ["NoteWritten"],
+	map: (event) => {
+		if (event.backlinks.by === undefined) return undefined
+		const { by: _, ...rest } = event.backlinks
+		return { backlinks: rest }
+	},
+})
+
 export const describeReadContract = (subject: ConformanceStore) => {
 	describeReadOrder(subject)
 	describeStoredRows(subject)
+	describeFindById(subject)
 }
+
+const describeFindById = (subject: ConformanceStore) =>
+	describe(`${subject.name}: findById`, () => {
+		it.effect("findById answers an absent id as none, a held one as some, and another tag fails as getById does", () =>
+			Effect.gen(function* () {
+				const store = yield* EventStore
+				const { ids } = yield* store.append(
+					DraftEventChain.make(libraryRegistry)
+						.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {} })
+						.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} })
+				)
+
+				expect(yield* store.findById("bafkreinotheld")).toEqual(Option.none())
+				expect(yield* store.findById("bafkreinotheld", "BookAdded")).toEqual(Option.none())
+
+				const found = Option.getOrThrow(yield* store.findById(ids.book))
+				const got = yield* store.getById(ids.book)
+				expect({ id: found.id, tag: found.tag, payload: found.payload }).toEqual({
+					id: got.id,
+					tag: got.tag,
+					payload: got.payload,
+				})
+				expect(Option.getOrThrow(yield* store.findById(ids.member, "MemberRegistered")).payload).toEqual(MARY)
+
+				const getFailure = yield* Effect.flip(store.getById(ids.book, "MemberRegistered"))
+				expect(getFailure).toMatchObject({
+					_tag: "EventTagMismatched",
+					id: ids.book,
+					expectedTag: "MemberRegistered",
+					actualTag: "BookAdded",
+				})
+				expect(yield* Effect.flip(store.findById(ids.book, "MemberRegistered"))).toEqual(getFailure)
+			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
+		)
+
+		it.effect("findById answers an id a rewrite replaced with the event that replaced it, marked aliasOf", () =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const context = yield* Layer.build(subject.layer(notesRegistry))
+					const store = Context.get(context, EventStore)
+					// Ids of their own, so an alias a store kept from an earlier run (a fixture that empties only
+					// the events table) names none of them.
+					const project = `Bridge ${crypto.randomUUID()}`
+					const { ids } = yield* store.append(
+						DraftEventChain.make(notesRegistry)
+							.add("project", { tag: "ProjectOpened", payload: { name: project }, backlinks: {} })
+							.add("author", { tag: "AuthorJoined", payload: { name: "Ada" }, backlinks: {} })
+							.add("n1", (ctx) => ({
+								tag: "NoteWritten",
+								payload: { text: "cables" },
+								backlinks: { project: ctx.refs.project, by: ctx.refs.author },
+							}))
+							.add("n2", (ctx) => ({ tag: "NoteWritten", payload: { text: "piers" }, backlinks: { project: ctx.refs.project } }))
+					)
+					const plan = yield* Rewrite.plan(context, dropAuthor)
+					// Every store's layer provides its alias table beside the store (`StoreCapabilities`), untyped here.
+					yield* Rewrite.swap(context as unknown as Context.Context<AliasTable>, plan, { appliedAt: 1_000 })
+
+					const replaced = Option.getOrThrow(yield* store.findById(ids.n1, "NoteWritten"))
+					expect(replaced.id).toBe(plan.aliases.get(ids.n1))
+					expect(replaced.aliasOf).toBe(ids.n1)
+					const unchanged = Option.getOrThrow(yield* store.findById(ids.n2))
+					expect(unchanged.id).toBe(ids.n2)
+					expect(unchanged.aliasOf).toBeUndefined()
+				})
+			)
+		)
+	})
 
 const describeReadOrder = (subject: ConformanceStore) =>
 	describe(`${subject.name}: read order`, () => {
@@ -64,14 +159,14 @@ const describeReadOrder = (subject: ConformanceStore) =>
 							occurredAt: at(T0),
 						}))
 				)
-				const events = yield* store
-					.query(
+				const events = yield* Stream.runCollect(
+					store.query(
 						or(
 							makeLineageEventFilter(libraryRegistry, "BookLoaned"),
 							makeLineageEventFilter(libraryRegistry, "BookAdded")
 						)
 					)
-					.pipe(Effect.flatMap(Stream.runCollect))
+				)
 				expect(Array.from(events).map((e) => e.tag)).toEqual(["BookAdded", "BookLoaned"])
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
@@ -90,9 +185,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					const inbox = yield* SyncInbox
 					const old = stored("Thing", { name: "kept" }, {})
 					yield* inbox.insertReplicatedEvent(old)
-					const events = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"))
-						.pipe(Effect.flatMap(Stream.runCollect))
+					const events = yield* Stream.runCollect(store.query(makeLineageEventFilter(revisedRegistry, "Thing")))
 					const byId = yield* store.getById(old.id)
 					expect([...Array.from(events).map((e) => e.payload), byId.payload]).toEqual([
 						{ name: "kept", area: "unknown" },
@@ -113,11 +206,11 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					yield* inbox.insertReplicatedEvent(bad)
 					yield* inbox.insertReplicatedEvent(good)
 					const reports: Array<UndecodableEvent> = []
-					const events = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
+					const events = yield* Stream.runCollect(
+						store.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
 							onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
 						})
-						.pipe(Effect.flatMap(Stream.runCollect))
+					)
 					expect({
 						read: Array.from(events).map((e) => e.id),
 						reports: reports.map((r) => [r.eventId, r.reason]),
@@ -162,11 +255,11 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					yield* inbox.insertReplicatedEvent(newer)
 					yield* inbox.insertReplicatedEvent(good)
 					const reports: Array<UndecodableEvent> = []
-					const events = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
+					const events = yield* Stream.runCollect(
+						store.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
 							onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
 						})
-						.pipe(Effect.flatMap(Stream.runCollect))
+					)
 					expect({
 						read: Array.from(events).map((e) => e.id),
 						reports: reports.map((r) => [r.eventId, r.reason]),
@@ -183,9 +276,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					const inbox = yield* SyncInbox
 					const bad = stored("Thing", { name: 42 }, {})
 					yield* inbox.insertReplicatedEvent(bad)
-					const read = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"))
-						.pipe(Effect.flatMap(Stream.runCollect), Effect.exit)
+					const read = yield* Stream.runCollect(store.query(makeLineageEventFilter(revisedRegistry, "Thing"))).pipe(Effect.exit)
 					const byId = yield* store.getById(bad.id).pipe(Effect.exit)
 					expect([defectOf(read), defectOf(byId)]).toEqual([
 						"StoredPayloadUndecodable",

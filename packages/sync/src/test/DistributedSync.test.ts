@@ -68,7 +68,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 				const filter = makeLineageEventFilter(libraryRegistry, "BookLoaned", {
 					lineage: { BookAdded: [ids.book] },
 				})
-				const stream = yield* store.query(filter)
+				const stream = store.query(filter)
 				const results = yield* stream.pipe(Stream.runCollect)
 				expect(results.length).toBe(1)
 			})
@@ -344,7 +344,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 							MemberRegistered: [remoteResponses.ids.member],
 						},
 					})
-					const stream = yield* store.query(filter)
+					const stream = store.query(filter)
 					const results = yield* stream.pipe(Stream.runCollect)
 					expect(results.length).toBe(1)
 				}).pipe(Effect.provide(storeBLayer))
@@ -443,7 +443,7 @@ describe("Distributed Sync — In-Memory Stores", () => {
 							BookAdded: [storeAIds.book],
 						},
 					})
-					const stream = yield* store.query(filter)
+					const stream = store.query(filter)
 					const results = yield* stream.pipe(Stream.runCollect)
 					expect(results.length).toBe(1)
 				}).pipe(Effect.provide(storeALayer))

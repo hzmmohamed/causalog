@@ -11,7 +11,7 @@ import type { LineageEventFilter, QueryBounds } from "causalog/store"
 import type { ConformanceStore } from "./store.js"
 
 /**
- * `query` with `decode: false`, the same in every store: for the same filters and
+ * `queryEncoded`, the same in every store: for the same filters and
  * bounds it returns the same events in the same order as `query`, each
  * with the payload exactly as stored (the encoded form) and the same metadata,
  * and it never runs the payload's decode.
@@ -105,15 +105,11 @@ const bothReads = (
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const live = Array.from(
-			yield* store
-				.query(or(...filters), bounds as QueryBounds)
-				.pipe(Effect.flatMap(Stream.runCollect))
+			yield* Stream.runCollect(store.query(or(...filters), bounds as QueryBounds))
 		)
 		const before = decodes.count
 		const encoded = Array.from(
-			yield* store
-				.query(or(...filters), { ...(bounds as QueryBounds), decode: false })
-				.pipe(Effect.flatMap(Stream.runCollect))
+			yield* Stream.runCollect(store.queryEncoded(or(...filters), { ...(bounds as QueryBounds) }))
 		)
 		return { live, encoded, decodesDuringEncodedRead: decodes.count - before }
 	})

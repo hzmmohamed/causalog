@@ -162,7 +162,7 @@ const syncToHub = (store: Kv.Backing) =>
 			return { drained, pendingLeft: progress.reduce((n, s) => n + s.pending, 0) }
 		}).pipe(Effect.provide(device))
 		const hub = Context.get(hubContext, EventStore)
-		const held = Array.from(yield* Stream.runCollect(yield* hub.query(things))).map((event) => String(event.id))
+		const held = Array.from(yield* Stream.runCollect(hub.query(things))).map((event) => String(event.id))
 		return { drained, pendingLeft, held }
 	}).pipe(Effect.scoped)
 

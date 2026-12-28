@@ -62,10 +62,7 @@ const seedRetracted = Effect.gen(function* () {
 })
 
 const retractions = Effect.flatMap(EventStore, (store) =>
-	store
-		.query(makeLineageEventFilter(deleteRegistry, "Retraction", {}))
-		.pipe(
-			Effect.flatMap(Stream.runCollect),
+	Stream.runCollect(store.query(makeLineageEventFilter(deleteRegistry, "Retraction", {}))).pipe(
 			Effect.map((events) => Array.from(events, (e) => String(e.id)))
 		)
 )
@@ -101,10 +98,7 @@ const seed = Effect.gen(function* () {
 
 const idsOf = (tag: "Fix" | "Draft" | "Item", network: EventId<"Network">) =>
 	Effect.flatMap(EventStore, (store) =>
-		store
-			.query(makeLineageEventFilter(deleteRegistry, tag, { lineage: { Network: [network] } }))
-			.pipe(
-				Effect.flatMap(Stream.runCollect),
+		Stream.runCollect(store.query(makeLineageEventFilter(deleteRegistry, tag, { lineage: { Network: [network] } }))).pipe(
 				Effect.map((events) => Array.from(events, (e) => String(e.id)).sort())
 			)
 	)

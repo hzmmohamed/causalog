@@ -364,8 +364,8 @@ describe("Verify (#372)", () => {
 							const context = yield* Layer.build(memoryTest(events))
 							const store = Context.get(context, EventStore)
 							const query = ((filter: never, queryOptions: never) =>
-								Effect.map(store.query(filter, queryOptions), (stream) =>
-									Stream.unwrap(Effect.map(Stream.runCollect(stream), (all) => Stream.fromIterable(all.slice(0, -1))))
+								Stream.unwrap(
+									Effect.map(Stream.runCollect(store.query(filter, queryOptions)), (all) => Stream.fromIterable(all.slice(0, -1)))
 								)) as unknown as typeof store.query
 							return Context.add(context, EventStore, { ...store, query })
 						})

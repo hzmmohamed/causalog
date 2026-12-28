@@ -190,7 +190,7 @@ const realise = (plan: History.HistoryPlan): Realised =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const ids = yield* History.append(History.realise(company, plan))
-			const all = Array.from(yield* Stream.runCollect(yield* store.query(Filter.tag(...allTags)))) as Array<Ev>
+			const all = Array.from(yield* Stream.runCollect(store.query(Filter.tag(...allTags)))) as Array<Ev>
 			const byId = new Map(all.map((e) => [e.id as string, e]))
 			const events = ids.map((id) => byId.get(id) as Ev)
 			const runs: Array<QueryRun> = []
@@ -200,7 +200,7 @@ const realise = (plan: History.HistoryPlan): Realised =>
 					const params = { [param]: event.id } as never
 					const value = (yield* Queries.run(query as never, params)).value
 					const reducer = (yield* Queries.run(current as never, params)).value
-					const read = yield* store.query((query.sources as (p: unknown) => never)(params))
+					const read = store.query((query.sources as (p: unknown) => never)(params))
 					const sources = Array.from(yield* Stream.runCollect(read)) as Array<Ev>
 					runs.push({ query: query.name, params, value, reducer, sources })
 				}

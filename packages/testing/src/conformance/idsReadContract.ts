@@ -60,7 +60,7 @@ const seed = Effect.gen(function* () {
 const names = (filters: ReadonlyArray<LineageEventFilter<Reg>>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const read = yield* store.query(or(...filters)).pipe(Effect.flatMap(Stream.runCollect))
+		const read = yield* Stream.runCollect(store.query(or(...filters)))
 		return Array.from(read)
 			.map((e) => (e.payload as { name: string }).name)
 			.sort()

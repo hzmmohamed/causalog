@@ -25,7 +25,7 @@ const throwingFilter = {
 const queryExit = Effect.gen(function* () {
 	const store = yield* EventStore
 	yield* seedLibrary
-	return yield* Effect.exit(Effect.flatMap(store.query(throwingFilter), Stream.runCollect))
+	return yield* Effect.exit(Stream.runCollect(store.query(throwingFilter)))
 })
 
 /** Whether `exit` died with a `PredicateThrew` and its cause holds no `StorageRejected`. */

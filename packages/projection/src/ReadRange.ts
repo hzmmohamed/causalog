@@ -49,13 +49,11 @@ export const readRangeOf = (
 				return { items: [], complete: Math.max(options.after, options.upTo) }
 			const filters = Arr.map(tags, (tag) => makeLineageEventFilter(store.registry, tag, { lineage: {} }))
 			const undecodable = yield* Ref.make<ReadonlyArray<UndecodableEvent>>([])
-			const stream = yield* ownPositions(
-				store.query(Model.kit(store.registry).Filter.or(...filters), {
-					...sequenceRange({ after: options.after, upTo: options.upTo }),
-					onUndecodable: (u) => Ref.update(undecodable, Arr.append(u)),
-				})
-			)
-			const events = yield* Stream.runCollect(Stream.take(stream, limit))
+			const stream = store.query(Model.kit(store.registry).Filter.or(...filters), {
+				...sequenceRange({ after: options.after, upTo: options.upTo }),
+				onUndecodable: (u) => Ref.update(undecodable, Arr.append(u)),
+			})
+			const events = yield* ownPositions(Stream.runCollect(Stream.take(stream, limit)))
 			const all = Arr.sort(
 				[
 					...Arr.map(

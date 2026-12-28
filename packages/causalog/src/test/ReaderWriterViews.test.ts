@@ -21,8 +21,10 @@ type ReaderMembers =
 	| "registry"
 	| "subscribe"
 	| "getById"
+	| "findById"
 	| "captureContext"
 	| "query"
+	| "queryEncoded"
 	| "count"
 
 type WriterMembers =

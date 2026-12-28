@@ -67,7 +67,7 @@ const canonical = (value: unknown): string =>
 const readAll = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })
+		const stream = store.queryEncoded(Model.kit(registry).Filter.tag(...Object.keys(registry.events)))
 		const nodes = yield* Stream.runCollect(stream)
 		return Array.from(
 			nodes,

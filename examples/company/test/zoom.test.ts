@@ -156,9 +156,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				const onboarding = yield* store.getById(ids.amira)
-				const encoded = yield* store
-					.query(Filter.tag("CourierOnboarded"), { decode: false })
-					.pipe(Effect.flatMap(Stream.runCollect))
+				const encoded = yield* Stream.runCollect(store.queryEncoded(Filter.tag("CourierOnboarded")))
 				return { tag: onboarding.tag, id: onboarding.id, backlinks: onboarding.backlinks, revs: Array.from(encoded, (e) => e.rev) }
 			}).pipe(Effect.provide(after))
 		)
@@ -213,9 +211,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 				const onboarding = succeeded(yield* CourierOnboarded.execute({ name: "Amira", depot })).courierOnboarded!
 				const store = yield* EventStore
 				const read = yield* store.getById(onboarding)
-				const encoded = yield* store
-					.query(Filter.tag("CourierOnboarded"), { decode: false })
-					.pipe(Effect.flatMap(Stream.runCollect))
+				const encoded = yield* Stream.runCollect(store.queryEncoded(Filter.tag("CourierOnboarded")))
 				return { backlinks: read.backlinks, expected: { depot, device, uniform, accessId }, revs: Array.from(encoded, (e) => e.rev) }
 			}).pipe(Effect.provide(after))
 		)

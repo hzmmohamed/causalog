@@ -17,7 +17,7 @@ export const onMemory = <A, E>(effect: Effect.Effect<A, E, any>): Promise<A> =>
 export const eventsOf = <const T extends (typeof tags)[number]>(tag: T) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore.for(registryAt(1))
-		return yield* Stream.runCollect(yield* store.query(Filter.tag(tag)))
+		return yield* Stream.runCollect(store.query(Filter.tag(tag)))
 	})
 
 /** The ids of every event, by tag, sorted. */

@@ -52,7 +52,7 @@ export const sampleOf = (n: number) =>
 		const questions = new Map<string, { id: QuestionId; seId: number; answers: number }>()
 		const tags = new Map<string, number>()
 		const users = new Map<string, { posts: number }>()
-		yield* Stream.runForEach(yield* store.query(Filter.tag("QuestionAsked")), (q) =>
+		yield* Stream.runForEach(store.query(Filter.tag("QuestionAsked")), (q) =>
 			Effect.sync(() => {
 				questions.set(q.id, { id: q.id as QuestionId, seId: q.payload.seId, answers: 0 })
 				for (const tag of tagsOf(q.payload.tagsRaw)) tags.set(tag, (tags.get(tag) ?? 0) + 1)
@@ -60,7 +60,7 @@ export const sampleOf = (n: number) =>
 				if (owner !== undefined) users.set(owner, { posts: (users.get(owner)?.posts ?? 0) + 1 })
 			})
 		)
-		yield* Stream.runForEach(yield* store.query(Filter.tag("AnswerPosted")), (a) =>
+		yield* Stream.runForEach(store.query(Filter.tag("AnswerPosted")), (a) =>
 			Effect.sync(() => {
 				const question = questions.get(a.backlinks.question as string)
 				if (question !== undefined) question.answers++
@@ -69,7 +69,7 @@ export const sampleOf = (n: number) =>
 			})
 		)
 		const seIds = new Map<string, number>()
-		yield* Stream.runForEach(yield* store.query(Filter.tag("UserRegistered")), (u) => Effect.sync(() => seIds.set(u.id, u.payload.seId)))
+		yield* Stream.runForEach(store.query(Filter.tag("UserRegistered")), (u) => Effect.sync(() => seIds.set(u.id, u.payload.seId)))
 		const random = seeded(1)
 		return {
 			questions: pick([...questions.values()], (q) => q.answers, random),

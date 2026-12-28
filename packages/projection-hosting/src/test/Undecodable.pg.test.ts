@@ -232,7 +232,7 @@ describePg("unreadable stored rows", () => {
 
 					// Not asked: the read fails, naming the row.
 					const failed = yield* Effect.exit(
-						Effect.flatMap(store.query(or(...filters)), Stream.runCollect)
+						Stream.runCollect(store.query(or(...filters)))
 					)
 					const defect = Exit.isFailure(failed) ? Cause.squash(failed.cause) : undefined
 					expect(Predicate.isTagged(defect, "StoredPayloadUndecodable")).toBe(true)
@@ -240,11 +240,10 @@ describePg("unreadable stored rows", () => {
 
 					// Asked: reported per event, left out, the read goes on.
 					const query = yield* collector
-					const read = yield* Effect.flatMap(
+					const read = yield* Stream.runCollect(
 						store.query(or(...filters), {
 							onUndecodable: query.report,
-						}),
-						Stream.runCollect
+						})
 					)
 					expect(Arr.map(Array.from(read), (e) => e.id)).toEqual([w.ids.org, w.ids.ok1, w.ids.ok2])
 					expect(yield* query.reported).toEqual([badReport(w)])

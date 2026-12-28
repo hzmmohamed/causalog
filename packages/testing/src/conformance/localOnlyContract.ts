@@ -36,9 +36,7 @@ const LOCAL_ONLY = { localOnlyTags: ["Draft"] } as const
 /** Every draft's answer, read back by tag: what a fold over local-only events sees. */
 const draftAnswers = Effect.gen(function* () {
 	const store = yield* EventStore
-	const drafts = yield* store
-		.query(makeLineageEventFilter(localOnlyRegistry, "Draft"))
-		.pipe(Effect.flatMap(Stream.runCollect))
+	const drafts = yield* Stream.runCollect(store.query(makeLineageEventFilter(localOnlyRegistry, "Draft")))
 	return Array.from(drafts, (event) => event.payload.answer)
 })
 
@@ -89,9 +87,7 @@ export const describeLocalOnlyContract = (subject: ConformanceStore) =>
 				const read = yield* store.getById(draft)
 				expect(read.tag).toBe("Draft")
 				const queried = Array.from(
-					yield* store
-						.query(makeLineageEventFilter(localOnlyRegistry, "Draft", { lineage: { Item: [item] } }))
-						.pipe(Effect.flatMap(Stream.runCollect))
+					yield* Stream.runCollect(store.query(makeLineageEventFilter(localOnlyRegistry, "Draft", { lineage: { Item: [item] } })))
 				)
 				expect(queried.map((e) => e.id)).toEqual([draft])
 				expect(yield* draftAnswers).toEqual(["first"])

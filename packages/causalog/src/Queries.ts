@@ -312,7 +312,7 @@ const read = <Q extends Query<string, never, unknown, any>>(
 	query: Q,
 	params: ParamsOf<Q>,
 	bounds: QueryBounds
-) => Effect.flatMap(store.query(sourcesOf(store, query, params), bounds), Stream.runCollect)
+) => Stream.runCollect(store.query(sourcesOf(store, query, params), bounds))
 
 /**
  * Fails with `QueryBoundExceeded` when an answer read more than `bound` events: the events explain or the reference
@@ -548,9 +548,8 @@ const contextFor = (
 	const fetch = (id: string): Effect.Effect<ReducerEvent | undefined, ReadFailure> =>
 		known.has(id)
 			? Effect.succeed(known.get(id))
-			: store.getById(id).pipe(
-					Effect.map((event) => event as unknown as ReducerEvent),
-					Effect.catchTag("EventNotFound", () => Effect.succeed(undefined)),
+			: store.findById(id).pipe(
+					Effect.map((event) => Option.getOrUndefined(event) as unknown as ReducerEvent | undefined),
 					Effect.tap((event) => Effect.sync(() => known.set(id, event)))
 				)
 	const byTag = new Map<string, Array<ReadonlyArray<string>>>()
