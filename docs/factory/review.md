@@ -85,7 +85,9 @@ Each item becomes an entry of `checklist` in the verdict, `pass`, `fail` or `n/a
    explained.
 4. **`scope`: the diff stays in its lane.** Every path is within the block's `scope` and the brief's likely files,
    or the deviation is explained in the PR body and is necessary. Nothing on the block's `out_of_scope` list or the
-   brief's is done. No drive-by refactor, rename or reformat of code the issue does not need.
+   brief's is done. No drive-by refactor, rename or reformat of code the issue does not need. A path a follow-on
+   amendment added ([questions.md](questions.md), "Not asked") carries only the rename, move or removal that
+   the amendment names.
 5. **`plan_done_in`: the plan records the work.** When the brief names a plan entry
    (`docs/plans/2026-12-11-rebuild-plan.md`), it gains its `**Done in PRnn:**` line saying what landed and what
    did not; the thread's progress row is set when the milestone keeps one. `n/a` for a change with no plan entry.
