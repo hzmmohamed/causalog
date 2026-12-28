@@ -14,4 +14,4 @@ One form for a query's sources, for several ancestors, and for a `requires` list
 
 1. `sources: { template: (p) => F(p.x) }` becomes `sources: ({ x }) => F(x)`.
 2. `.tracesTo([a, b], path)` becomes `.tracesToAll([a, b], path)`; `.tracesTo(ids, path)` over an array parameter becomes `.tracesToAll(ids, path)`.
-3. A `requires` that picks its requirements by an input field lists each of them, and lets each hold or not from its own parameters.
+3. A `requires` that picks its requirements by an input field (`input.urgent ? [A] : [B]`) lists each of them, and passes that field on: a requirement's parameters are its query's, so add the field (`urgent: S.Boolean`) to the `params` of the query each requirement is over, and let each requirement's `holds` answer for it (hold when it does not apply).

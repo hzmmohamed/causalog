@@ -284,12 +284,25 @@ describe("Footprint of a template (QL05)", () => {
 				fold: (f) => f.count(),
 			})
 			expect(Where.template).toBeUndefined()
+			// So is a struct parameter spread into a window: its fields cannot be listed.
+			const Spread = Query.make("LoansInWindow", {
+				description: "A book's loans in a window.",
+				params: { book: Id("BookAdded"), window: S.Struct({ from: S.optional(S.DateTimeUtc) }) },
+				sources: ({ book, window }) =>
+					Filter.tag("BookLoaned")
+						.tracesTo(book, { via: "book" })
+						.within({ ...window }),
+				fold: (f) => f.count(),
+			})
+			expect(Spread.template).toBeUndefined()
 
 			const { book } = yield* seedLibrary
 			const shadow = Effect.provide(Queries.shadow())
 			expect((yield* Queries.run(Since, { book }).pipe(shadow)).value).toBe(1)
 			const later = DateTime.makeUnsafe("2999-01-01T00:00:00Z")
 			expect((yield* Queries.run(Since, { book, since: later }).pipe(shadow)).value).toBe(0)
+			expect((yield* Queries.run(Spread, { book, window: {} }).pipe(shadow)).value).toBe(1)
+			expect((yield* Queries.run(Spread, { book, window: { from: later } }).pipe(shadow)).value).toBe(0)
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 })

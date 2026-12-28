@@ -8,9 +8,9 @@
  * {@link fill} puts the ids in.
  *
  * A slot stands only where an id goes (`tracesTo`, `tracesToAll`, `only`).
- * Anything else (reading a property, building a string, a payload predicate)
- * throws, and the sources then have no template: they depend on the
- * parameters' values and are probed. A comparison (`===`, `typeof`, a test of
+ * Reading it (a property, a spread of its fields, a string) throws, and a
+ * slot placed anywhere else (a window's bound, a predicate's value) would
+ * stay unfilled: either way the sources have no template, and are probed. A comparison (`===`, `typeof`, a test of
  * truth) reads nothing, so the slots cannot see it: the template is one
  * branch, and `Queries.shadow()` checks that the sources and the filled
  * template agree on every run.
@@ -51,6 +51,13 @@ export const slots = (_query: string, names: ReadonlyArray<string>): Readonly<Re
 				get: (_, key) => {
 					if (key === SLOT) return name
 					// The sources read the parameter's value: they have no template (`detect`).
+					throw new Error(name)
+				},
+				// Listing or spreading its fields (`{ ...window }`) reads it too.
+				ownKeys: () => {
+					throw new Error(name)
+				},
+				getOwnPropertyDescriptor: () => {
 					throw new Error(name)
 				},
 			}) as Slot,

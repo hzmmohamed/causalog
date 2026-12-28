@@ -42,8 +42,9 @@ parameters. `Query.make` calls it once with a slot per parameter (typed as the p
 sources: ({ scan }) => Filter.tag("CaseResolved").tracesTo(scan, { via: "case.about" }),
 ```
 
-Sources that read a slot (a property, a string, a payload value) throw on it and have no template: they are
-probed, as before. Every run calls the function; its watch shapes are read from the template: `Footprint.of`
+Sources that read a slot (a property, a string, a payload value, a spread of its fields) throw on it, and sources
+that pass a slot anywhere but an id (a window's bound, `.within({ from: since })`) would leave it unfilled: either
+way they have no template, and are probed, as before. Every run calls the function; its watch shapes are read from the template: `Footprint.of`
 neither calls its sources nor runs a command whose reads are all requirements over queries with templates. A
 comparison (`===`, `typeof`, a test of truth) reads nothing, so the template of branching sources is one branch;
 under `Queries.shadow()` each run checks the function's filter against the filled template and dies naming the
