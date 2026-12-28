@@ -89,7 +89,7 @@ interface Grant {
 }
 
 const accountOf = (actor: Actor.Value) => actor.principals.account ?? ""
-const as = (name: string) => ({ actor: Actor.test(undefined, { principals: { account: name } }) as Actor.Value })
+const as = (name: string) => ({ actor: Actor.test({ principals: { account: name } }) as Actor.Value })
 
 /** The hub: write relations from `grants`, standing everything but `hidden`; `asked` logs each relation lookup. */
 const makeHub = (

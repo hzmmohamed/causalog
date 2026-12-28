@@ -109,7 +109,7 @@ export class CompanyActor extends Actor.Class<CompanyActor>()("CompanyActor", {
 | Field | Meaning | Set by | Used by authorization for |
 |---|---|---|---|
 | principal ids (declared above) | *Who*: ids the holder legs of relations end at | `Principals.resolve` | every relation check and the standing (authorization §5.3, §5.4) |
-| `authentication` | *How it was proved*: `{ method, strength, at, session?, key? }` | the provider | step-up conditions ("a passkey within five minutes") |
+| `authentication` | *How it was proved*: `{ method, strength, at, session?, key? }`; `at` is an `Option`, `None` for an actor that never authenticated (anonymous, system) | the provider | step-up conditions ("a passkey within five minutes") |
 | `presented` | Digests of bearer tokens sent with this request | the transport | link shares and invitations (its AC07) |
 | `identity` | Identity facts about the principal, as a lazily evaluated query result | `Principals`, at the check's position | conditions such as `actor.identity.verified` |
 | `actingFor` | A second set of principal ids, when one principal acts as another | `Principals`, from a session that says so | impersonation (its AC24) |

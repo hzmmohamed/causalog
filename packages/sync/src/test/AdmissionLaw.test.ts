@@ -126,7 +126,7 @@ const loan = (origin: string, now: DateTime.Utc, book: string, member: string) =
 const ownMember = (origin: string, now: DateTime.Utc, name: string) =>
 	wireChain(origin, now, { tag: "MemberRegistered", payload: { name }, backlinks: {} })
 
-const courier = { actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value }
+const courier = { actor: Actor.test({ principals: { account: "courier" } }) as Actor.Value }
 
 /** The verdicts of a chain's outcome: each event's, or the chain's error tag when it failed whole. */
 const verdictsOf = (result: Result.Result<{ readonly verdicts: ReadonlyArray<{ readonly verdict: string }> }, { readonly _tag: string }>) =>

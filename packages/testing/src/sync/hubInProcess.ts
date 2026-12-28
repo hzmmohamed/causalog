@@ -20,7 +20,7 @@ export type HubPort = Parameters<typeof Hub.of>[0]
 
 /** A device's caller, as the hub's authentication would give it: a test actor whose account is `origin`. */
 export const callerOf = (origin: string) => ({
-	actor: Actor.test(undefined, { principals: { account: origin } }) as Actor.Value,
+	actor: Actor.test({ principals: { account: origin } }) as Actor.Value,
 })
 
 /** The `Hub` port over a `SyncServer` in the same process; the device's batches are `origin`'s, judged for `caller`. */

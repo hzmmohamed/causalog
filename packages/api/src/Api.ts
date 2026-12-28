@@ -368,7 +368,7 @@ export type WithRequestContext<A extends Any, P, R> =
 export const withAuthentication = <A extends Any, App = undefined>(
 	api: A,
 	options?: AuthenticatedOptions<App>
-): WithRequestContext<A, Actor.Identifier, Authentication.Service> => withRequestContext(api, authenticated(options))
+): WithRequestContext<A, Actor.Actor, Authentication.Service> => withRequestContext(api, authenticated(options))
 
 /** Where `layerRpc` serves the RPC group unless told otherwise. */
 export const rpcPath = "/rpc" as const

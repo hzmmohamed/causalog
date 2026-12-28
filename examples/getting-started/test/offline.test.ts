@@ -22,7 +22,7 @@ const until = <A, E>(registry: AtomRegistry.AtomRegistry, atom: Atom.Atom<AsyncR
 const phone = Effect.gen(function* () {
 	// #region atom
 	// The phone's store (memory here; SQLite or key-value on a device) and the courier the commands run as.
-	const runtime = Atom.runtime(Layer.mergeAll(Memory.layer(leave), Layer.succeed(Actor.Any, Actor.test())))
+	const runtime = Atom.runtime(Layer.mergeAll(Memory.layer(leave), Layer.succeed(Actor.Host.Any, Actor.test())))
 	const registry = AtomRegistry.make()
 	const onboard = CommandAtom.make(CourierOnboarded, { source: "local", runtime })
 	const request = CommandAtom.make(RequestDayOff, { source: "local", runtime })

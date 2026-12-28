@@ -17,12 +17,12 @@ import type { EventStoreReader } from "causalog/store"
 const bare = Api.make(library, {
 	expose: { commands: [LoanBook, JoinLibrary], queries: [Titles] },
 })
-declare const fromRequest: Api.RequestContext<Actor.Identifier>
+declare const fromRequest: Api.RequestContext<Actor.Actor>
 const served = Api.withRequestContext(bare, fromRequest)
 
 // Without middleware the handlers need the Actor; with it, only the store.
 expectTypeOf<Api.Services<typeof bare>>().toEqualTypeOf<
-	EventStore | EventStoreReader | Actor.Identifier
+	EventStore | EventStoreReader | Actor.Actor
 >()
 expectTypeOf<Api.Services<typeof served>>().toEqualTypeOf<EventStore | EventStoreReader>()
 
@@ -33,12 +33,12 @@ Api.toWebHandler(served, Memory.layer(libraryRegistry))
 
 // Middleware needing a service of its own passes the need on.
 declare const Verifier: Context.Service<"Verifier", { readonly verify: (token: string) => string }>
-declare const verified: Api.RequestContext<Actor.Identifier, Context.Service.Identifier<typeof Verifier>>
-expectTypeOf<Api.Services<Api.WithRequestContext<typeof bare, Actor.Identifier, "Verifier">>>().toEqualTypeOf<
+declare const verified: Api.RequestContext<Actor.Actor, Context.Service.Identifier<typeof Verifier>>
+expectTypeOf<Api.Services<Api.WithRequestContext<typeof bare, Actor.Actor, "Verifier">>>().toEqualTypeOf<
 	EventStore | EventStoreReader | "Verifier"
 >()
 expectTypeOf(Api.withRequestContext(bare, verified)).toEqualTypeOf<
-	Api.WithRequestContext<typeof bare, Actor.Identifier, "Verifier">
+	Api.WithRequestContext<typeof bare, Actor.Actor, "Verifier">
 >()
 
 // In process: the declaration's inputs, answers and refusals; the handlers' needs.
@@ -58,7 +58,7 @@ expectTypeOf<Extract<LoanError, { readonly _tag: "BookAlreadyLoaned" }>>().toEqu
 expectTypeOf<Effect.Success<ReturnType<typeof local.Titles>>["value"]>().toEqualTypeOf<ReadonlyArray<string>>()
 const bareLocal = Api.clientInProcess(bare)
 expectTypeOf<Effect.Services<ReturnType<typeof bareLocal.JoinLibrary>>>().toEqualTypeOf<
-	Actor.Identifier | EventStore | EventStoreReader
+	Actor.Actor | EventStore | EventStoreReader
 >()
 
 // Over HTTP: the same procedures, needing nothing but a scope to make.

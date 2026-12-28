@@ -123,7 +123,7 @@ const Join = Command.make("Join", {
 		Effect.map(Effect.service(Member), (actor) =>
 			chain.add("member", {
 				tag: "MemberRegistered",
-				payload: { name: actor.kind === "person" ? actor.app.name : actor.kind },
+				payload: { name: actor.kind === "PERSON" ? actor.app.name : actor.kind },
 				backlinks: {},
 			})
 		),
@@ -263,19 +263,19 @@ describe("Commands.runPlan (DR-80)", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const members = store.count(Filter.tag("MemberRegistered"))
-			const planned = yield* Commands.plan(Join, {}).pipe(Actor.provide(Actor.test({ name: "nobody" })))
+			const planned = yield* Commands.plan(Join, {}).pipe(Actor.provide(Actor.test({ app: { name: "nobody" } })))
 			expect(planned.events).toEqual([
 				{ name: "member", tag: "MemberRegistered", payload: { name: "nobody" }, backlinks: {} },
 			])
 			const refused = yield* Effect.flip(
-				Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ name: "Ada" })))
+				Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ app: { name: "Ada" } })))
 			)
 			expect(refused).toBeInstanceOf(Commands.PlanChanged)
 			expect(refused).toMatchObject({ _tag: "PlanChanged", command: "Join", reason: "events" })
 			expect(yield* members).toBe(0)
 
 			// As the actor who planned it, it appends.
-			yield* Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ name: "nobody" })))
+			yield* Commands.runPlan(Join, {}, planned).pipe(Actor.provide(Actor.test({ app: { name: "nobody" } })))
 			expect(yield* members).toBe(1)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)

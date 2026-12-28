@@ -101,7 +101,7 @@ export const courier = (name: string | undefined): Actor.Value<{ readonly name: 
 
 /** The name a scan records: the courier's, or "unknown" for an actor that is not a courier. */
 export const courierName = (actor: Actor.Value<{ readonly name: string }>): string =>
-	actor.kind === "person" || actor.kind === "break-glass" ? actor.app.name : "unknown"
+	actor.kind === "PERSON" || actor.kind === "BREAK_GLASS" ? actor.app.name : "unknown"
 
 const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(company)
 

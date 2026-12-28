@@ -86,7 +86,7 @@ export const WhoAmI = Command.make("WhoAmI", {
 	reply: S.Struct({ account: S.String, issuer: S.String, email: S.optional(S.String) }),
 	handle: (_input, chain) =>
 		Effect.map(Effect.service(TestActor), (actor) => {
-			if (actor.kind === "anonymous") return { chain, reply: { account: "anonymous", issuer: "" } }
+			if (actor.kind === "ANONYMOUS") return { chain, reply: { account: "anonymous", issuer: "" } }
 			const app = actor.app!
 			const account = String(actor.principals.account)
 			const reply = {

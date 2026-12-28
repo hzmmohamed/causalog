@@ -27,7 +27,7 @@ quarantineHubContract("memory store", { store: (registry) => Memory.layer(regist
 
 /** The device's hub: in process, over a hub whose application check quarantines suspect members. */
 const quarantiningHub: Layer.Layer<Hub> = inProcess("phone-d", {
-	actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value,
+	actor: Actor.test({ principals: { account: "courier" } }) as Actor.Value,
 }).pipe(
 	Layer.provide(
 		hubServer({

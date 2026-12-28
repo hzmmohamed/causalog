@@ -18,7 +18,7 @@ import { CompanyDb } from "./Db.ts"
 import type { Actor } from "causalog"
 
 /** The Worker's request context: the courier, by the header a client sends (the `Authentication` port is PR136). */
-const courierFromHeader: CausalogCloudflare.WorkerRequestContext<Actor.Identifier> = ({ headers }) =>
+const courierFromHeader: CausalogCloudflare.WorkerRequestContext<Actor.Actor> = ({ headers }) =>
 	Effect.succeed(Context.make(Courier, courier(headers["x-courier"])))
 
 export default class Api extends Cloudflare.Worker<Api>()(

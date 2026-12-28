@@ -445,7 +445,7 @@ type ContextStream<EReg extends SealedEventRegistry> = Stream.Stream<StoredEvent
  * requirements never read it, not even through `Effect.serviceOption`.
  */
 const withoutActor = <A, E>(self: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-	Effect.updateContext(self, (context: Context.Context<never>) => Context.omit(Actor.Any)(context))
+	Effect.updateContext(self, (context: Context.Context<never>) => Context.omit(Actor.Host.Any)(context))
 
 /** A chain with every input slot filled: one a handler may return. */
 export type SatisfiedChain<EReg extends SealedEventRegistry> = DraftEventChain<
@@ -778,7 +778,7 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 			// 4. Build EventChain from handler, with the streams of its reads
 			yield* Effect.logTrace("Building event chain from handler")
 			// The actor's principals pre-fill the chain's actor backlinks (I05).
-			const principals = Option.match(yield* Effect.serviceOption(Actor.Any), {
+			const principals = Option.match(yield* Effect.serviceOption(Actor.Host.Any), {
 				onNone: () => ({}),
 				onSome: (actor) => actor.principals,
 			})

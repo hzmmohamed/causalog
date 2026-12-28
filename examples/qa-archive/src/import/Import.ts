@@ -89,7 +89,7 @@ const positionOf = (row: Row): Position => ({ date: row["CreationDate"]!, id: Nu
 /** Imports the site's dump in `dir` for `stage`, up to `cutoff`, continuing from `cursors`. */
 export const importSite = (
 	options: ImportOptions
-): Effect.Effect<ImportReport, ImportFailure, EventStore | EventStoreReader | Actor.Identifier> =>
+): Effect.Effect<ImportReport, ImportFailure, EventStore | EventStoreReader | Actor.Actor> =>
 	Effect.gen(function* () {
 		const started = Date.now()
 		const importers = options.importers ?? IMPORTERS[options.stage]

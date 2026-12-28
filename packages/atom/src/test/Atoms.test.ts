@@ -15,7 +15,7 @@ import { CommandAtom, QueryAtom } from "../index.js"
 import { actor, AddNote, NotebookApi, notebookRegistry, Notes } from "./fixture.js"
 
 /** The memory store (with its sync ports) and the actor commands run as. */
-const services = () => Layer.mergeAll(Memory.layer(notebookRegistry), Layer.succeed(Actor.Any, actor))
+const services = () => Layer.mergeAll(Memory.layer(notebookRegistry), Layer.succeed(Actor.Host.Any, actor))
 
 /** A store without sync ports: the memory store's reader alone. */
 const readerOnly = () =>

@@ -76,7 +76,7 @@ describe("Api.withAuthentication (I03)", () => {
 	it.effect("over RPC: with `anonymous`, a request without a credential runs as the anonymous actor", () =>
 		Effect.gen(function* () {
 			const client = yield* rpcClient(OpenApi)
-			expect((yield* client.join({})).reply).toEqual({ name: "anonymous" })
+			expect((yield* client.join({})).reply).toEqual({ name: "ANONYMOUS" })
 			expect((yield* Effect.flip(client.join(bearer("token-eve"))))._tag).toBe("Unauthenticated")
 		}).pipe(Effect.scoped)
 	)

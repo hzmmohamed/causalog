@@ -5,8 +5,9 @@
  * service, and a deploy tool diffs two of them, so "nothing changed" plans
  * nothing.
  *
- *     const manifest = Deployment.manifest(Company, { store: Postgres.describe(options) })
- *     Deployment.diff(deployed, manifest) // [{ _tag: "QueryChanged", query: "OpenLoans", … }]
+ *     const previous = deployedManifest                  // what is deployed
+ *     const next = Deployment.manifest(Company, { store: Postgres.describe(options) })
+ *     Deployment.diff(previous, next) // [{ _tag: "QueryChanged", query: "OpenLoans", … }]
  *
  * The manifest carries the registry's fingerprint and description, the
  * store's DDL hash and layout version, and one fingerprint per query. Wake
@@ -318,7 +319,7 @@ const tagsOfExpr = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<string
 // Diff
 // ============================================================================
 
-/** One thing a deploy from manifest `a` to manifest `b` would change. */
+/** One thing a deploy from manifest `previous` to manifest `next` would change. */
 export type Change =
 	| { readonly _tag: "RegistryChanged"; readonly from: string; readonly to: string }
 	| {
@@ -334,20 +335,20 @@ export type Change =
 const STORE_FIELDS = ["table", "ddlHash", "layout", "syncTable"] as const
 
 /**
- * What a deploy from `a` (deployed) to `b` (wanted) would change: the
- * registry, then each store field, then the queries by name. Empty when the
- * two describe the same deployment. The model's name is a label and is not
- * compared.
+ * What a deploy from `previous` (deployed) to `next` (wanted) would change:
+ * the registry, then each store field, then the queries by name. Empty when
+ * the two describe the same deployment. The model's name is a label and is
+ * not compared.
  */
-export const diff = (a: Manifest, b: Manifest): ReadonlyArray<Change> => {
+export const diff = (previous: Manifest, next: Manifest): ReadonlyArray<Change> => {
 	const changes: Array<Change> = []
-	if (a.registry.fingerprint !== b.registry.fingerprint)
-		changes.push({ _tag: "RegistryChanged", from: a.registry.fingerprint, to: b.registry.fingerprint })
+	if (previous.registry.fingerprint !== next.registry.fingerprint)
+		changes.push({ _tag: "RegistryChanged", from: previous.registry.fingerprint, to: next.registry.fingerprint })
 	for (const field of STORE_FIELDS)
-		if (a.store[field] !== b.store[field])
-			changes.push({ _tag: "StoreChanged", field, from: a.store[field], to: b.store[field] })
-	const before = new Map(a.queries.map((q) => [q.name, q.fingerprint]))
-	const after = new Map(b.queries.map((q) => [q.name, q.fingerprint]))
+		if (previous.store[field] !== next.store[field])
+			changes.push({ _tag: "StoreChanged", field, from: previous.store[field], to: next.store[field] })
+	const before = new Map(previous.queries.map((q) => [q.name, q.fingerprint]))
+	const after = new Map(next.queries.map((q) => [q.name, q.fingerprint]))
 	for (const name of [...new Set([...before.keys(), ...after.keys()])].sort()) {
 		const from = before.get(name)
 		const to = after.get(name)

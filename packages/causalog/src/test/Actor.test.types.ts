@@ -4,10 +4,12 @@
 // `Actor.asSystem` remove the requirement; a policy is typed by the subject's
 // attributes. Checked by `pnpm typecheck`.
 
-import { Effect } from "effect"
+import { DateTime, Effect } from "effect"
+import { expectTypeOf } from "vitest"
 
 import * as Access from "../access/Access.js"
 import * as Actor from "../Actor.js"
+import * as Authentication from "../Authentication.js"
 import * as Commands from "../Commands.js"
 import * as Model from "../Model.js"
 import { libraryRegistry, MARY } from "./libraryFixture.js"
@@ -49,7 +51,7 @@ const byDepot: Access.Policy<{ readonly depot: string }> = {
 }
 const courier = Actor.make({
 	principals: { account: "acc-1" },
-	authentication: { method: "PASSWORD", strength: "SINGLE", at: Actor.anonymous.authentication.at },
+	authentication: { method: "PASSWORD", strength: "SINGLE", at: DateTime.makeUnsafe(0) },
 	app: { name: "Ada" },
 })
 // @ts-expect-error -- the courier's app has no `depot`
@@ -58,5 +60,31 @@ Access.allowAll.allows({ command: "Register", subject: courier })
 
 // A system actor is not built from a literal: it needs the module's symbol.
 // @ts-expect-error -- a plain object is not an actor value
-const forged: Actor.System = { kind: "system", name: "job" }
+const forged: Actor.System = { kind: "SYSTEM", name: "job" }
 void forged
+
+// #502: the slot's name in what `Commands.run` requires is `Actor`.
+expectTypeOf<Effect.Services<ReturnType<typeof Commands.run<typeof Register>>>>().toEqualTypeOf<EventStore | Actor.Actor>()
+
+// #502: `Actor.make` and `Actor.test` return a person unless `kind` is given; `Authentication.toActor` a person.
+expectTypeOf(courier).toEqualTypeOf<Actor.Person<{ name: string }>>()
+expectTypeOf(Actor.test()).toEqualTypeOf<Actor.Person<undefined>>()
+expectTypeOf(Actor.test({ app: { name: "Ada" } })).toEqualTypeOf<Actor.Person<{ name: string }>>()
+expectTypeOf(Actor.test({ kind: "BREAK_GLASS" })).toEqualTypeOf<Actor.BreakGlass<undefined>>()
+expectTypeOf(
+	Actor.make({
+		kind: "BREAK_GLASS",
+		principals: {},
+		authentication: { method: "PASSWORD", strength: "SINGLE", at: DateTime.makeUnsafe(0) },
+		app: { name: "Ada" },
+	})
+).toEqualTypeOf<Actor.BreakGlass<{ name: string }>>()
+declare const authenticated: Authentication.Authenticated
+expectTypeOf(Authentication.toActor(authenticated)).toEqualTypeOf<Actor.Person<undefined>>()
+expectTypeOf(Authentication.toActor(authenticated, { app: () => ({ name: "Ada" }) })).toEqualTypeOf<
+	Actor.Person<{ name: string }>
+>()
+
+// #502: `Actor.test` takes one options object, so a bare app is refused.
+// @ts-expect-error -- the app goes under `app`
+Actor.test({ name: "Ada" })

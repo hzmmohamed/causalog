@@ -190,7 +190,7 @@ describe("A device follows the hub's history rewrite (RW02, protocol 4)", () => 
 				const plan = yield* Rewrite.plan(hub, dropAuthor)
 				yield* Rewrite.swap(hub, plan, { id: "rewrite-1", appliedAt: 1 })
 				const server = yield* Effect.provide(SyncServer, hub)
-				const caller = { actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value }
+				const caller = { actor: Actor.test({ principals: { account: "courier" } }) as Actor.Value }
 				const served = yield* server.fetchAliases({ after: 0 }, caller)
 				expect(served.version).toBe(1)
 				expect(served.rewrites[0]!.aliases).toEqual([[ids.n1, plan.aliases.get(ids.n1)]])

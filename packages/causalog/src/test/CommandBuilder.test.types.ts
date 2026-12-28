@@ -140,7 +140,7 @@ const asActor = Command.make("AsActor", {
 			// I02: the application's type is the `app` field of a person; the
 			// command reads how the actor authenticated.
 			const strength: Actor.Strength = actor.authentication.strength
-			const userId: string | undefined = actor.kind === "person" ? actor.app.userId : undefined
+			const userId: string | undefined = actor.kind === "PERSON" ? actor.app.userId : undefined
 			// @ts-expect-error -- `app` is the application's type only on a person
 			const unnarrowed: string = actor.app.userId
 			void strength
@@ -154,7 +154,7 @@ const asActor = Command.make("AsActor", {
 const withoutActor: Effect.Effect<unknown, unknown, EventStore> = asActor.execute({})
 const withActor: Effect.Effect<unknown, unknown, EventStore> = asActor
 	.execute({})
-	.pipe(Actor.provide(Actor.test({ userId: "u-1" })))
+	.pipe(Actor.provide(Actor.test({ app: { userId: "u-1" } })))
 void withoutActor
 void withActor
 

@@ -100,7 +100,7 @@ export interface ReplicaEvolutionCoverage {
 const ORIGIN = "device-under-law"
 
 /** The device's caller, as the hub's authentication would give it. */
-const deviceCaller = { actor: Actor.test(undefined, { principals: { account: ORIGIN } }) as Actor.Value }
+const deviceCaller = { actor: Actor.test({ principals: { account: ORIGIN } }) as Actor.Value }
 
 /** The `Hub` port over a `SyncServer` in the same process: no sockets, no RPC; the device's batches are `origin`'s. */
 const inProcess = (server: SyncServer.SyncServerService, origin: string, caller = deviceCaller) =>
@@ -489,7 +489,7 @@ export const skewedClocks = <R>(
 			const devices = new Map<SkewedDevice, Context.Context<DeviceStore | Hub | PushScheduler.PushScheduler>>()
 			for (const name of ["correct", "fast", "slow"] as const) {
 				const origin = `device-${name}`
-				const caller = { actor: Actor.test(undefined, { principals: { account: origin } }) as Actor.Value }
+				const caller = { actor: Actor.test({ principals: { account: origin } }) as Actor.Value }
 				const port = Layer.succeed(Hub, inProcess(server, origin, caller))
 				devices.set(
 					name,

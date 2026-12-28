@@ -59,7 +59,7 @@ const LoanTwice = Command.make("LoanTwice", {
 		chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
 })
 
-const run = <A, E>(effect: Effect.Effect<A, E, EventStore | Actor.Identifier>) =>
+const run = <A, E>(effect: Effect.Effect<A, E, EventStore | Actor.Actor>) =>
 	effect.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(libraryRegistry)))
 
 describe("A command's refusals (#496)", () => {
