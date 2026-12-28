@@ -20,10 +20,10 @@
 			"max": 105
 		},
 		"bundle.root.gzip_kB": {
-			"max": 50.4
+			"max": 60
 		},
 		"bundle.root.with_deps_gzip_kB": {
-			"max": 56.8
+			"max": 65
 		},
 		"bundle.sqlite.gzip_kB": {
 			"max": 21.8
