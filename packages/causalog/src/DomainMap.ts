@@ -13,7 +13,7 @@
  * Only backlinks are mapped. What a command *reads* (its filters) needs
  * `Footprint` probing and is a later edge kind.
  */
-import { backlinkTargets, type SealedEventRegistry } from "./EventRegistry.js"
+import { backlinkTargets, type AnyRegistry } from "./EventRegistry.js"
 
 /** One backlink key of a tag, with the tags it may point at (several for a union). */
 export interface DomainBacklink {
@@ -189,7 +189,7 @@ const breakCycle = (
  * `breakCycle`'s heuristic); and, given `options.commands`, the domains each
  * command emits into.
  */
-export const domainMap = (registry: SealedEventRegistry, options: DomainMapOptions = {}): DomainMap => {
+export const domainMap = (registry: AnyRegistry, options: DomainMapOptions = {}): DomainMap => {
 	const unassigned = options.unassigned ?? "(none)"
 	const domainOf = new Map<string, string>()
 	const tags: Array<DomainTag> = []

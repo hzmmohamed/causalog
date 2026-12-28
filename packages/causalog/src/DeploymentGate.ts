@@ -198,7 +198,7 @@ const lintFindings = (model: Model, domains: NonNullable<CheckOptions["domains"]
 	Effect.map(
 		readText(domains.baseline, (reason) => new BaselineUnreadable({ path: domains.baseline, reason })),
 		(text) =>
-			checkDomainMap(domainMap(model.registry, domains.map), text, domains.rules).map(
+			checkDomainMap(domainMap(model.events, domains.map), text, domains.rules).map(
 				(finding): DomainLintUnaccepted => ({ _tag: "DomainLintUnaccepted", finding })
 			)
 	)
@@ -225,7 +225,7 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 	Effect.gen(function* () {
 		const since = DateTime.subtractDuration(yield* DateTime.now, devices.seen?.within ?? RECENTLY_SEEN)
 		const recorded = yield* devices.recorded(since)
-		return skewOf(describeRegistry(model.registry), recorded, devices.published)
+		return skewOf(describeRegistry(model.events), recorded, devices.published)
 	})
 
 /** Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.evolution`), as a finding. */
@@ -248,7 +248,7 @@ export const check = <E = never, R = never>(
 	Effect.gen(function* () {
 		const lock = options.lock === undefined ? [] : yield* lockFindings(model, options.lock)
 		const lint = options.domains === undefined ? [] : yield* lintFindings(model, options.domains)
-		const evolved = options.previous === undefined ? [] : evolutionOf(options.previous.registry.description, describeRegistry(model.registry))
+		const evolved = options.previous === undefined ? [] : evolutionOf(options.previous.registry.description, describeRegistry(model.events))
 		const skew = options.devices === undefined ? [] : yield* skewFindings(model, options.devices)
 		return [...lock, ...lint, ...evolved, ...skew]
 	})

@@ -18,7 +18,7 @@ import * as Weakened from "./fixture-rules-weakened.js"
 import * as Defaults from "./fixture-rules-defaults.js"
 import * as Answers from "./fixture-answers.js"
 
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 const LibraryApi = Api.make(library, {
 	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
@@ -343,7 +343,7 @@ describe("causalog CLI", () => {
 
 			const sets: Array<ReadonlyArray<string>> = []
 			for (const name of ["dune", "emma"] as const) {
-				const book = seeded.ids[name] as EventIdBrand<"BookAdded">
+				const book = seeded.ids[name] as EventId<"BookAdded">
 				const folded = yield* Stream.runCollect(yield* store.query(LoansOf.sources({ book })))
 				expect(folded.length).toBeGreaterThan(0)
 				const listed = yield* cli(["inspect", fixtureModule, "LoansOf", "--params", JSON.stringify({ book })], { store: Layer.succeed(EventStore, store) })

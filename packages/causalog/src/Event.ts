@@ -6,11 +6,11 @@ import type {
 	OptionalBacklink,
 	ReadOptionalBacklinkKeys,
 	ReadRequiredBacklinkKeys,
-	SealedEventRegistry,
+	AnyRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
 import type { EncodedEventNode, OnUndecodable, UndecodableReason } from "./EventStore.js"
-import type { DistributedEventIdBrand, EventIdBrand } from "./GraphNode.js"
+import type { DistributedEventId, EventId } from "./GraphNode.js"
 import type { Position } from "./Position.js"
 
 /**
@@ -34,8 +34,8 @@ export type ParentTag<Target> =
 
 /** The id type one backlink declaration names: one tag, or a union's members. */
 type ParentId<Target> = Target extends readonly string[]
-	? DistributedEventIdBrand<Target[number] & string>
-	: EventIdBrand<Target & string>
+	? DistributedEventId<Target[number] & string>
+	: EventId<Target & string>
 
 /**
  * An event's backlinks, by key: the id of the parent each required key names,
@@ -43,13 +43,13 @@ type ParentId<Target> = Target extends readonly string[]
  * current view: a key `EventRegistry.addBacklink` added is derived for events
  * stored before it existed (the stored record is on {@link EncodedEventNode}).
  */
-export type Backlinks<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
+export type Backlinks<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: ParentId<
 		Reg["events"][Tag]["backlinks"][K]
 	>
 } & {
 	readonly [K in ReadOptionalBacklinkKeys<Reg["events"][Tag]["backlinks"]> &
-		string]?: DistributedEventIdBrand<UnwrapBacklinkTarget<Reg["events"][Tag]["backlinks"][K]> & string>
+		string]?: DistributedEventId<UnwrapBacklinkTarget<Reg["events"][Tag]["backlinks"][K]> & string>
 }
 
 /**
@@ -57,8 +57,8 @@ export type Backlinks<Reg extends SealedEventRegistry, Tag extends keyof Reg["ev
  * effects, no store and no lazy fields. Use {@link StoredEvent} for a union of
  * tags.
  */
-export interface StoredEventSingle<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
-	readonly id: EventIdBrand<Tag>
+export interface StoredEventSingle<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> {
+	readonly id: EventId<Tag>
 	readonly tag: Tag
 	/** The payload, decoded with the registry's schema (so a `revisePayload` upcast has run). */
 	readonly payload: Schema.Schema.Type<Reg["events"][Tag]["payload"]>
@@ -84,7 +84,7 @@ export interface StoredEventSingle<Reg extends SealedEventRegistry, Tag extends 
  * and `Extract<…, { tag: "A" }>` narrow it.
  */
 export type StoredEvent<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > = {
 	[K in Tag]: StoredEventSingle<Reg, K>
@@ -118,7 +118,7 @@ export interface RawEventRecord {
  * `addBacklink` is filled by the store's backlink migration after this.
  */
 export const buildStoredEvent = <
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -159,7 +159,7 @@ export const buildEncodedEventNode = <Tag extends string>(
 	// TS limitation: the tag (and the id's brand) is a runtime string; the
 	// filters the read ran with are what narrow it to `Tag`, which no guard can
 	// re-derive from the string.
-	id: raw.id as EventIdBrand<Tag>,
+	id: raw.id as EventId<Tag>,
 	tag: raw.tag as Tag,
 	encodedPayload,
 	parents: raw.backlinks,
@@ -196,7 +196,7 @@ export interface StoredPayloadRecord {
  * - `PAYLOAD`: the payload does not decode with the tag's schema.
  */
 export const decodeStoredPayload = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	row: StoredPayloadRecord
 ): Result.Result<unknown, UndecodableEvent> => {
 	const undecodable = (reason: UndecodableReason, detail: string) =>
@@ -209,7 +209,7 @@ export const decodeStoredPayload = (
 				detail,
 			})
 		)
-	const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[row.tag]
+	const definition = (registry.events as Partial<AnyRegistry["events"]>)[row.tag]
 	if (definition === undefined) {
 		return undecodable("UNKNOWN_TAG", `tag ${row.tag} is not in this build's registry`)
 	}

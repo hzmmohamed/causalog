@@ -8,12 +8,12 @@ import type {
 	OptionalBacklink,
 	WriteOptionalBacklinkKeys,
 	WriteRequiredBacklinkKeys,
-	SealedEventRegistry,
+	AnyRegistry,
 	UnwrapBacklinkTarget,
 	WritePayloadEncoded,
 	SchemaNoContext,
 } from "./EventRegistry.js"
-import type { DistributedEventIdBrand, EventIdBrand } from "./GraphNode.js"
+import type { DistributedEventId, EventId } from "./GraphNode.js"
 
 /**
  * The schema writer inputs are decoded with: the event's current shape, never
@@ -44,7 +44,7 @@ type NodeRef<Tag extends string = string> = {
 /**
  * An input slot that must be provided from outside the chain.
  * These are "holes" that need to be filled either by:
- * - Direct provision of an EventIdBrand
+ * - Direct provision of an EventId
  * - Composition with another chain that outputs a matching ref
  */
 type InputSlot<Tag extends string = string, Name extends string = string> = {
@@ -98,11 +98,11 @@ const inputSlot = <Name extends string, Tag extends string>(
 
 /**
  * A backlink value can be:
- * - An existing EventIdBrand (from the event store)
+ * - An existing EventId (from the event store)
  * - A NodeRef (reference to a node defined earlier in the same chain)
  * - An InputSlot (a hole that must be filled from outside)
  */
-type BacklinkValue<Tag extends string> = EventIdBrand<Tag> | NodeRef<Tag> | InputSlot<Tag>
+type BacklinkValue<Tag extends string> = EventId<Tag> | NodeRef<Tag> | InputSlot<Tag>
 
 /**
  * Backlinks for an event in a chain, allowing all three types. A registry
@@ -111,7 +111,7 @@ type BacklinkValue<Tag extends string> = EventIdBrand<Tag> | NodeRef<Tag> | Inpu
  * `ConstrainedBacklinks` allows.
  */
 export type ChainBacklinks<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Tag extends keyof EReg["events"] & string,
 > = {
 	readonly [K in WriteRequiredBacklinkKeys<EReg["events"][Tag]["backlinks"]> &
@@ -133,7 +133,7 @@ export type ChainBacklinks<
  * `name` is `null` for unnamed (anonymous) nodes added via `append()`.
  */
 interface DraftNode<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Tag extends keyof EReg["events"] & string = keyof EReg["events"] & string,
 > {
 	readonly name: string | null
@@ -161,7 +161,7 @@ interface DraftNode<
  * here instead of once per call site that appends a node.
  */
 function toDraftNode<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Tag extends keyof EReg["events"] & string,
 >(node: {
 	readonly name: string | null
@@ -180,7 +180,7 @@ function toDraftNode<
  * the node keeps the payload as given and carries the failure, which the
  * store reports as a `DraftPayloadInvalid` when the chain is appended.
  */
-function decodeNode<EReg extends SealedEventRegistry, Tag extends keyof EReg["events"] & string>(
+function decodeNode<EReg extends AnyRegistry, Tag extends keyof EReg["events"] & string>(
 	registry: EReg,
 	name: string | null,
 	event: {
@@ -221,7 +221,7 @@ export type ActorPrincipals = {
  * the node sets is kept (the command pipeline refuses a value that is not the
  * actor's, `ActorBacklinkMismatched`).
  */
-function fillActor<EReg extends SealedEventRegistry>(
+function fillActor<EReg extends AnyRegistry>(
 	registry: EReg,
 	node: DraftNode<EReg>,
 	principals: ActorPrincipals
@@ -288,7 +288,7 @@ type InputSlotForBacklink<RequiredTag extends string> = InputSlot<RequiredTag>
  * Backlinks constrained by what's available (defined nodes) and what can be requested (input slots).
  */
 type ConstrainedBacklinks<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Tag extends keyof EReg["events"] & string,
 	Defined extends DefinedNodes,
 > = {
@@ -299,16 +299,16 @@ type ConstrainedBacklinks<
 	> &
 		string]: EReg["events"][Tag]["backlinks"][K] extends readonly string[]
 		?
-				| DistributedEventIdBrand<EReg["events"][Tag]["backlinks"][K][number] & string>
+				| DistributedEventId<EReg["events"][Tag]["backlinks"][K][number] & string>
 				| ValidNodeRefForBacklink<EReg["events"][Tag]["backlinks"][K][number] & string, Defined>
 				| InputSlotForBacklink<EReg["events"][Tag]["backlinks"][K][number] & string>
 		: EReg["events"][Tag]["backlinks"][K] extends OptionalBacklink<infer Target extends string>
 			? // A `"from-now"` key: required of writers, its target unwrapped.
-				| DistributedEventIdBrand<Target>
+				| DistributedEventId<Target>
 				| ValidNodeRefForBacklink<Target, Defined>
 				| InputSlotForBacklink<Target>
 			:
-				| EventIdBrand<EReg["events"][Tag]["backlinks"][K] & string>
+				| EventId<EReg["events"][Tag]["backlinks"][K] & string>
 				| ValidNodeRefForBacklink<EReg["events"][Tag]["backlinks"][K] & string, Defined>
 				| InputSlotForBacklink<EReg["events"][Tag]["backlinks"][K] & string>
 } & {
@@ -318,7 +318,7 @@ type ConstrainedBacklinks<
 		ActorKeysOf<EReg["events"][Tag]>
 	> &
 		string]?:
-		| DistributedEventIdBrand<UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string>
+		| DistributedEventId<UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string>
 		| ValidNodeRefForBacklink<
 				UnwrapBacklinkTarget<EReg["events"][Tag]["backlinks"][K]> & string,
 				Defined
@@ -348,7 +348,7 @@ export type ActorKeysOf<Definition> = Definition extends { readonly actorBacklin
  * - refs: previously defined nodes
  * - input: function to create input slots
  */
-type BuilderContext<_EReg extends SealedEventRegistry, Defined extends DefinedNodes> = {
+type BuilderContext<_EReg extends AnyRegistry, Defined extends DefinedNodes> = {
 	readonly refs: {
 		readonly [N in keyof Defined & string]: NodeRef<Defined[N]>
 	}
@@ -387,7 +387,7 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {}
 // constraints: `DraftEventChain`'s type parameters are neither covariant nor contravariant (each
 // appears in both input and output positions across its methods — e.g.
 // `compose`'s `other` parameter), so `SomeChain extends
-// DraftEventChain<SealedEventRegistry, ...>` fails to match a chain whose
+// DraftEventChain<AnyRegistry, ...>` fails to match a chain whose
 // actual registry is a proper subtype, exactly the structural check these
 // four helpers need to work for every chain. Confirmed by substituting the
 // constraint types: tsgo TS2741/TS2345 across every call site that composes
@@ -443,7 +443,7 @@ type MappingCheck<Required, OtherRequired, Mapping> = [
 
 /** An event added to a chain: its tag, payload, backlinks and optional time. */
 type EventDefinition<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Tag extends keyof EReg["events"] & string,
 	Backlinks,
 > = {
@@ -455,7 +455,7 @@ type EventDefinition<
 
 /** `add`'s event argument: the definition, or a callback building it from `ctx`. */
 type EventOrFn<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Defined extends DefinedNodes,
 	Tag extends keyof EReg["events"] & string,
 	Backlinks,
@@ -497,7 +497,7 @@ type EventOrFn<
  * ```
  */
 export class DraftEventChain<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Defined extends DefinedNodes = {},
 	Required extends RequiredInputs = {},
 	Appended extends string = never,
@@ -516,7 +516,7 @@ export class DraftEventChain<
 	 * pre-filled from the principal of its kind (`Registry.define`'s `actor`);
 	 * the type does not let `add` set one.
 	 */
-	static make<EReg extends SealedEventRegistry>(
+	static make<EReg extends AnyRegistry>(
 		registry: EReg,
 		options?: { readonly principals?: ActorPrincipals }
 	): DraftEventChain<EReg, {}, {}, never> {
@@ -548,7 +548,7 @@ export class DraftEventChain<
 	 * The event definition, or a callback receiving `ctx`, can reference:
 	 * - previously named nodes via `ctx.refs`
 	 * - input slots to be filled later via `ctx.input(name, tag)`
-	 * - existing `EventIdBrand` values
+	 * - existing `EventId` values
 	 *
 	 * A named node can be referenced by later nodes and appears in the append
 	 * result's `ids`. An anonymous node is appended and persisted like any
@@ -727,11 +727,11 @@ export class DraftEventChain<
 	/**
 	 * Provides values for input slots, returning a chain with fewer requirements.
 	 *
-	 * @param inputs - Map of input slot names to EventIdBrand values
+	 * @param inputs - Map of input slot names to EventId values
 	 */
 	provide<
 		Inputs extends {
-			[K in keyof Required]?: DistributedEventIdBrand<Required[K] & string>
+			[K in keyof Required]?: DistributedEventId<Required[K] & string>
 		},
 	>(inputs: Inputs): DraftEventChain<EReg, Defined, Omit<Required, FilledKeys<Inputs>>, Appended> {
 		// Transform nodes: replace InputSlots with provided IDs. An input given as
@@ -880,7 +880,7 @@ type ConcatNames = "keep" | "indexed"
 // `any` for the same invariance reason as DefinedOf/RequiredOf/AppendedOf/
 // RegistryOf above: a concrete chain's `add`/`compose`/… use its
 // EReg/Defined/Required/Appended in parameter position, so a real chain is
-// not assignable to `DraftEventChain<SealedEventRegistry, DefinedNodes,
+// not assignable to `DraftEventChain<AnyRegistry, DefinedNodes,
 // RequiredInputs, string>` (confirmed: tsgo TS2345/TS2322 on every call site
 // passing an actual chain built from a concrete registry).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
@@ -971,7 +971,7 @@ type ConcatDefined<Chains extends readonly unknown[], Names extends ConcatNames>
  * method, so this is the one place that privacy is bridged.
  */
 function constructChain<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Defined extends DefinedNodes,
 	Required extends RequiredInputs,
 	Appended extends string,
@@ -986,7 +986,7 @@ function constructChain<
 }
 
 /** A node's name and its refs, renamed to chain #index's `"<index>:<name>"`. */
-function indexNode<EReg extends SealedEventRegistry>(
+function indexNode<EReg extends AnyRegistry>(
 	index: number,
 	node: DraftNode<EReg>
 ): DraftNode<EReg> {
@@ -1054,7 +1054,7 @@ const concatChains = <
 > => {
 	const label = "DraftEventChain.concat"
 	const list = chains as unknown as ReadonlyArray<
-		DraftEventChain<SealedEventRegistry, DefinedNodes, RequiredInputs, string>
+		DraftEventChain<AnyRegistry, DefinedNodes, RequiredInputs, string>
 	>
 	if (list.length === 0) throw new Error(`${label}: requires at least one chain`)
 	const registry = list[0].registry
@@ -1088,7 +1088,7 @@ const concatChains = <
 	// The precise `Defined`/`Appended` were proved from the list's type by
 	// `ConcatCheck`/`ConcatDefined`; a plain `ReadonlyArray` cannot recover
 	// them, so the result is asserted to that type (through `unknown`:
-	// `SealedEventRegistry` and `RegistryOf<…>` don't overlap enough, TS2352).
+	// `AnyRegistry` and `RegistryOf<…>` don't overlap enough, TS2352).
 	return constructChain(
 		registry,
 		nodes,
@@ -1114,7 +1114,7 @@ const idsOfChains = <
 	chains: ReadonlyArray<C>,
 	ids: ReadonlyArray<string>
 ): ReadonlyArray<{
-	readonly [K in keyof DefinedOf<C> & string]: EventIdBrand<DefinedOf<C>[K]>
+	readonly [K in keyof DefinedOf<C> & string]: EventId<DefinedOf<C>[K]>
 }> => {
 	const total = chains.reduce((n, chain) => n + chain.nodes.length, 0)
 	if (total !== ids.length) {
@@ -1183,14 +1183,14 @@ export namespace DraftEventChain {
 
 	/**
 	 * The return type of append()'s ids for a given Defined map.
-	 * Maps each node name to its resolved EventIdBrand.
+	 * Maps each node name to its resolved EventId.
 	 *
 	 * @example
 	 * type Result = DraftEventChain.ExecutionResult<typeof myChain>
-	 * // => { readonly org: EventIdBrand<"OrganizationCreated">; ... }
+	 * // => { readonly org: EventId<"OrganizationCreated">; ... }
 	 */
 	export type ExecutionResult<T> = {
-		readonly [K in keyof InferDefined<T> & string]: EventIdBrand<InferDefined<T>[K]>
+		readonly [K in keyof InferDefined<T> & string]: EventId<InferDefined<T>[K]>
 	}
 
 	/**

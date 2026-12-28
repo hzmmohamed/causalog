@@ -42,7 +42,7 @@ import * as Receive from "../hub/Receive.js"
 import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 
 import type { Position } from "../../../causalog/src/Position.js"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 /** The actor's account: who the application's grants name. */
 const accountOf = (actor: Actor.Value): string => actor.principals.account ?? ""
@@ -119,7 +119,7 @@ const loan = (origin: string, now: DateTime.Utc, book: string, member: string) =
 	wireChain(origin, now, {
 		tag: "BookLoaned",
 		payload: {},
-		backlinks: { book: toWireEventId(book as EventIdBrand), member: toWireEventId(member as EventIdBrand) },
+		backlinks: { book: toWireEventId(book as EventId), member: toWireEventId(member as EventId) },
 	})
 
 /** A device's own new member: a root, inside every standing; pushing it is a sync the hub acknowledges. */

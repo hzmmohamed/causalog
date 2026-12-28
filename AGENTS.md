@@ -64,9 +64,10 @@ So a test run needs no build, before or after an edit.
   that check. Write output and pseudo-code as `text`. A package README's ` ```ts example ` blocks are checked
   from the package itself.
 - **The guide, the template and `packages/causalog/AGENTS.md` teach one way.** Definitions come from the kit
-  (`Model.kit`), ids are named through it (`Id("Tag")`), never written as `EventIdBrand<…>` by hand (a test fails
-  on one in `docs-site/` or `examples/`). Keep the package's `AGENTS.md` true when the API it describes changes; a change to it
-  takes a `create-causalog` changeset too, since the template copies it at build time.
+  (`Model.kit`), ids are named through it (`Id("Tag")`, or `Registry.IdOf<typeof registry, "Tag">` in a type),
+  never written as `EventId<"Tag">` by hand nor cast to one (a test fails on one in `docs-site/` or `examples/`).
+  Keep the package's `AGENTS.md` true when the API it describes changes; a change to it takes a `create-causalog`
+  changeset too, since the template copies it at build time.
 - **Names of constructors, layers and services.** A value constructor is `make` (`DraftEventChain.make`,
   `Command.make`); `Registry.define` is the one exception. A new Layer is `layer`, or `layer<Variant>` for a
   variant (`Sqlite.layerDurableObject`, `Sqlite.layerTest`), not `…Live` or `to…`; sync's layers

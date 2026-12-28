@@ -146,8 +146,9 @@ Each rule is a trap the library's own API review found, with the right call.
    (`.where({ weight: { gt: 20 } })`), by time with `.within({ from, to })`; a query's answer says where it read up
    to as `answer.position`.
 5. **Name an id through the kit:** `const BookId = Id("BookAdded")` and `type BookId = typeof BookId.Type`. Never
-   write `EventIdBrand<"BookAdded">` by hand (a typo in it compiles) and never cast a string to an id: ids come
-   from a command's result (`.ids.<name>`).
+   write `EventId<"BookAdded">` by hand (a typo in it compiles) and never cast a string to an id: ids come
+   from a command's result (`.ids.<name>`), or from text with `BookId.parse(text)` (an `Effect` that fails with
+   `InputInvalid`; `BookId.parseSync(text)` throws it). Both check the id's form, not the store.
 6. **`Commands.run(command, input)` takes the decoded input** (each id typed by its tag, as a result's `.ids` hold
    it), as `Commands.plan` and `runPlan` do, and needs a store layer (`Memory.layer(events)`) and an actor
    (`Actor.provide(Actor.test())` in a test, `Actor.asSystem("job")` in a job). It still checks the input when it runs:

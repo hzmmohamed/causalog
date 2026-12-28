@@ -21,7 +21,7 @@ import { compareCodePoints, compareValues, ValueNotInteger } from "./Reducer.js"
 import type { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 import type { Dialect } from "./Accelerate.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { PositionFromAnotherInstance, QueryBounds } from "./Position.js"
 import type { Exclusion, FoldSpec, ReducerSpec } from "./Reducer.js"
@@ -103,7 +103,7 @@ export class ReducerSql extends Context.Service<
 		 */
 		readonly answer: (
 			statement: ReducerStatement,
-			sources: FilterExpr<SealedEventRegistry, string>,
+			sources: FilterExpr<AnyRegistry, string>,
 			bounds: QueryBounds
 		) => Effect.Effect<ReadonlyArray<ReducerRow>, StorageFailure | PositionFromAnotherInstance>
 	}
@@ -123,7 +123,7 @@ const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 /** The field schemas of a tag's current payload. */
 /** @internal */
-export const payloadFields = (registry: SealedEventRegistry, tag: string): Readonly<Record<string, S.Top>> | undefined => {
+export const payloadFields = (registry: AnyRegistry, tag: string): Readonly<Record<string, S.Top>> | undefined => {
 	const definition = registry.events[tag]
 	const schema = (definition?.currentPayload ?? definition?.payload) as { readonly fields?: unknown } | undefined
 	return typeof schema?.fields === "object" && schema.fields !== null
@@ -150,7 +150,7 @@ export const plainKind = (ast: SchemaAST.AST): ReducerValueKind => {
 }
 
 /** Every tag a key path passes through from `tag` (its own included). */
-const tagsAlong = (registry: SealedEventRegistry, tag: string, via: ReadonlyArray<string>): ReadonlyArray<string> => {
+const tagsAlong = (registry: AnyRegistry, tag: string, via: ReadonlyArray<string>): ReadonlyArray<string> => {
 	let current: ReadonlyArray<string> = [tag]
 	const seen = new Set(current)
 	for (const key of via) {
@@ -162,7 +162,7 @@ const tagsAlong = (registry: SealedEventRegistry, tag: string, via: ReadonlyArra
 
 /** The `backlink_paths` steps of a role path from `tag` that end at `target` (one per union member on the way). */
 export const keyPathSteps = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	via: ReadonlyArray<string>,
 	target: string
@@ -186,7 +186,7 @@ class NoPlan extends Error {}
  * The statement of a reducer spec over `registry`, and its decoder; `None` when the statement could not give
  * exactly the in-memory answer (see the module's comment).
  */
-export const planReducers = (spec: ReducerSpec, registry: SealedEventRegistry): Option.Option<ReducerPlan> => {
+export const planReducers = (spec: ReducerSpec, registry: AnyRegistry): Option.Option<ReducerPlan> => {
 	try {
 		return Option.some(plan(spec, registry))
 	} catch (e) {
@@ -195,7 +195,7 @@ export const planReducers = (spec: ReducerSpec, registry: SealedEventRegistry): 
 	}
 }
 
-const plan = (spec: ReducerSpec, registry: SealedEventRegistry): ReducerPlan => {
+const plan = (spec: ReducerSpec, registry: AnyRegistry): ReducerPlan => {
 	const columns: Array<ReducerColumn> = []
 	const migrated = (tag: string) => (registry.events[tag]?.backlinkMigrations?.length ?? 0) > 0
 	const require = (ok: boolean): void => {
@@ -333,7 +333,7 @@ const valueSchema = (field: S.Top): S.Top => {
 }
 
 /** The schema of the value `selector` reads from `tag`'s events (`String` when it cannot be told). */
-const selectedSchema = (registry: SealedEventRegistry, tags: ReadonlyArray<string>, selector: string): S.Top => {
+const selectedSchema = (registry: AnyRegistry, tags: ReadonlyArray<string>, selector: string): S.Top => {
 	if (selector === "id" || selector.startsWith("backlinks.")) return S.String
 	if (selector === "occurredAt") return S.DateTimeUtcFromString
 	const key = selector.slice(8)
@@ -349,7 +349,7 @@ const selectedSchema = (registry: SealedEventRegistry, tags: ReadonlyArray<strin
  * (`OptionFromNullOr`), `set` an array, `all` a struct, `groupBy` a record keyed by id, a `list` of selectors an
  * array of rows, an `occurredAt` as ISO text. The Api encodes a query's answer with it.
  */
-export const answerSchema = (spec: FoldSpec, registry: SealedEventRegistry): S.Top => {
+export const answerSchema = (spec: FoldSpec, registry: AnyRegistry): S.Top => {
 	switch (spec._tag) {
 		case "Exists":
 			return S.Boolean

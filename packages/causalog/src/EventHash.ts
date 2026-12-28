@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { randomBytes } from "@noble/hashes/utils.js"
 import { DateTime, Schema } from "effect"
 
-import type { EventIdBrand } from "./GraphNode.js"
+import type { EventId } from "./GraphNode.js"
 
 /**
  * Content-addressed event identity.
@@ -40,14 +40,9 @@ const MULTIHASH_LENGTH_32 = 0x20
 const BASE32_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
 
 /**
- * The string form of a content-addressed event ID: a multibase 'b' prefix
- * followed by lowercase RFC-4648 base32 (no padding) of the sha2-256 multihash.
- */
-/**
- * Runtime shape of a content-addressed event id — multibase 'b' + base32 — with
- * NO brand. Use this as the base when the caller supplies its own (tag) brand,
- * e.g. `Id.existing(tag)` returns `EventIdBrand<Tag>`, not a double
- * `Brand<"EventId"> & Brand<Tag>`. It still enforces the same runtime pattern.
+ * Runtime shape of a content-addressed event id: a multibase 'b' prefix followed by lowercase RFC-4648 base32
+ * (no padding) of the sha2-256 multihash. Its type is a plain string: the kit's `Id(tag)` and
+ * `Id.existing(tag)` build on it and give an `EventId<Tag>`.
  */
 export const EventIdString = Schema.String.check(Schema.isPattern(/^b[a-z2-7]+$/)).annotate({
 	identifier: "EventIdString",
@@ -55,17 +50,16 @@ export const EventIdString = Schema.String.check(Schema.isPattern(/^b[a-z2-7]+$/
 })
 
 /**
- * The wire/persistence event id: `EventIdString` branded `"EventId"`. This is the
- * validation-witness brand ("a string that passed the multibase shape check, tag
- * unknown"), kept distinct from the internal `EventIdBrand<Tag>` domain brand.
+ * The wire and persistence schema of an event id whose tag is not known: `EventIdString`, decoded as an
+ * {@link EventId}. The id's brand is a type only, so what it decodes and encodes is the string.
  */
-export const EventIdSchema = EventIdString.pipe(Schema.brand("EventId")).annotate({
+export const EventIdSchema: Schema.Codec<EventId, string> = EventIdString.pipe(Schema.brand("EventId")).annotate({
 	identifier: "EventId",
 	title: "Content-Addressed Event ID",
 	description: "Multibase-base32 (b-prefixed) SHA-256 multihash of the event's canonical content",
-})
+}) as unknown as Schema.Codec<EventId, string>
 
-export type EventId = Schema.Schema.Type<typeof EventIdSchema>
+export type { EventId }
 
 /**
  * Encode a byte array as lowercase RFC-4648 base32 (no padding).
@@ -437,7 +431,7 @@ export const hashEvent = <Tag extends string = string>(event: {
 	readonly payload: unknown
 	readonly occurredAt: DateTime.Utc
 	readonly backlinks: Record<string, string>
-}): EventIdBrand<Tag> => {
+}): EventId<Tag> => {
 	// Sort backlink entries so key order cannot affect the hash.
 	const sortedBacklinks = Object.keys(event.backlinks)
 		.sort()
@@ -466,7 +460,7 @@ export const hashEvent = <Tag extends string = string>(event: {
 	multihash[1] = MULTIHASH_LENGTH_32
 	multihash.set(digest, 2)
 
-	return (MULTIBASE_BASE32_PREFIX + base32LowerNoPad(multihash)) as EventIdBrand<Tag>
+	return (MULTIBASE_BASE32_PREFIX + base32LowerNoPad(multihash)) as EventId<Tag>
 }
 
 /**
@@ -489,41 +483,25 @@ export const hashCanonical = (value: unknown): string => {
 }
 
 // ============================================================================
-// Boundary bridge: internal tag-branded ids  <->  wire/validation EventId
+// Widenings: a tagged id to the untagged `EventId`, and back
 // ============================================================================
 //
-// `EventIdBrand<Tag>` (in GraphNode) and `EventId` (this module) are the same
-// concept with different phantoms:
-//   - EventIdBrand<Tag> — a COMPILE-TIME domain guarantee: this id names an
-//     event of tag `Tag`. Used throughout the type-level event graph.
-//   - EventId           — a RUNTIME-validation witness: this string passed the
-//     multibase shape check. Used on the wire and in persistence, where the tag
-//     is not statically known.
-//
-// They are deliberately distinct (Effect keeps validation-witness brands
-// separate from domain phantom-brands). Convert only at the sync boundary.
+// One id type: `EventId<Tag>` names an id of a `Tag` event, and the untagged
+// `EventId` (the wire's, the store's) is any event's. A tagged id is already an
+// `EventId`, so the helpers below need no cast; they stay for the sync boundary,
+// where they say which way an id goes.
+
+/** A tagged event id, as the untagged `EventId` of the wire. */
+export const toWireEventId = (id: EventId): EventId => id
+
+/** A record of backlink ids, as untagged `EventId`s. */
+export const toWireBacklinks = (backlinks: Record<string, EventId>): Record<string, EventId> => backlinks
+
+/** A list of ids (flat ancestor ids), as untagged `EventId`s. */
+export const toWireEventIds = (ids: Iterable<EventId>): ReadonlyArray<EventId> => [...ids]
 
 /**
- * Widen an internal, tag-branded event id to the wire `EventId` type.
- * Always safe: a content-addressed id already has the right shape.
+ * A decoded wire id, as an id of a tag not yet known. Its tag is recovered later by narrowing
+ * (`getByIdAndTag`).
  */
-export const toWireEventId = (id: EventIdBrand): EventId => id as unknown as EventId
-
-/**
- * Widen a record of internal backlink ids to wire `EventId` values.
- */
-export const toWireBacklinks = (backlinks: Record<string, EventIdBrand>): Record<string, EventId> =>
-	backlinks as unknown as Record<string, EventId>
-
-/**
- * Widen a list of internal ids (e.g. flat ancestor ids) to wire `EventId`s.
- */
-export const toWireEventIds = (ids: Iterable<EventIdBrand>): ReadonlyArray<EventId> =>
-	[...ids] as unknown as ReadonlyArray<EventId>
-
-/**
- * Re-brand a decoded wire string as an internal, tag-unknown `EventIdBrand`.
- * Use when a wire id must flow back into graph APIs that expect `EventIdBrand`.
- * The tag is recovered later by narrowing (e.g. `getByIdAndTag`).
- */
-export const fromWireEventId = (id: EventId): EventIdBrand => id as unknown as EventIdBrand
+export const fromWireEventId = (id: EventId): EventId => id

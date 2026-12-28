@@ -17,7 +17,7 @@ import { backlinkTagMismatch, backlinkTargets, deprecationOf, isUnionBacklink } 
 import { PathAgreementViolated, DeprecatedEventEmitted, BacklinkTagInvalid } from "./StoreErrors.js"
 
 import type { PathAgreement, PathStep } from "./PathAgreement.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 
 /** What rule checking needs to know about one event. */
 export interface PathAgreementNode {
@@ -84,7 +84,7 @@ export const presentBacklinks = (parents: unknown): Record<string, string> =>
 export const formatAgreementPath = (path: ReadonlyArray<PathStep>): string =>
 	path.map((s) => (typeof s === "string" ? s : `${s.key}[${s.narrow}]`)).join(".")
 
-const rulesOf = (registry: SealedEventRegistry, tag: string): ReadonlyArray<PathAgreement> => {
+const rulesOf = (registry: AnyRegistry, tag: string): ReadonlyArray<PathAgreement> => {
 	const definition: unknown = registry.events[tag]
 	return Predicate.hasProperty(definition, "agree") && Array.isArray(definition.agree)
 		? (definition.agree as ReadonlyArray<PathAgreement>)
@@ -115,7 +115,7 @@ const unionBranch = (entry: Paths): Option.Option<Cursor> => {
  * chain order); fails with all violations at once.
  */
 export const enforcePathAgreements = <E>(
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	chain: ReadonlyArray<PathAgreementNode>,
 	reader: PathAgreementReader<E>
 ): Effect.Effect<void, PathAgreementViolated | E> =>
@@ -132,14 +132,14 @@ export const enforcePathAgreements = <E>(
  * event it may be asked about, submitted or stored.
  */
 export const pathAgreementViolations = <E>(
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	node: PathAgreementNode,
 	reader: PathAgreementReader<E>
 ): Effect.Effect<ReadonlyArray<Violation>, E> => violationsOf(registry, [node], reader)
 
 /** The violations of every rule of every event in `chain`. */
 const violationsOf = <E>(
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	chain: ReadonlyArray<PathAgreementNode>,
 	reader: PathAgreementReader<E>
 ): Effect.Effect<ReadonlyArray<Violation>, E> => {
@@ -292,7 +292,7 @@ const violationsOf = <E>(
  * enforces this check unconditionally.
  */
 export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	chain: ReadonlyArray<PathAgreementNode>,
 	reader: PathAgreementReader<E>
 ): Effect.Effect<void, BacklinkTagInvalid | E> => {
@@ -351,7 +351,7 @@ export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
  * the first deprecated tag. Every store's `append` runs it before writing.
  */
 export const ensureEmittable = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tags: ReadonlyArray<string>
 ): Effect.Effect<void, DeprecatedEventEmitted> =>
 	Effect.forEach(

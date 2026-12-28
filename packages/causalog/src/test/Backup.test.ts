@@ -18,7 +18,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 import { stored } from "./registryEvolutionFixtures.js"
 
 import type { Context } from "effect"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { SegmentLine } from "../Segments.js"
 
 /** A fresh memory store of the library, built in the test's scope. */
@@ -433,7 +433,7 @@ describe("Export and Import", () => {
 							DraftEventChain.make(libraryRegistry).add("loan", {
 								tag: "BookLoaned",
 								payload: {},
-								backlinks: { book: book.ids.book, member: first as EventIdBrand<"MemberRegistered"> },
+								backlinks: { book: book.ids.book, member: first as EventId<"MemberRegistered"> },
 							})
 						)
 					).pipe(Effect.provide(source))

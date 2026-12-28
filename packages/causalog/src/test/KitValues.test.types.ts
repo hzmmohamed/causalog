@@ -10,7 +10,7 @@ import * as Root from "../index.js"
 import { libraryRegistry } from "./libraryFixture.js"
 
 import type { Command, Commands, Filter, Requirement, Rule } from "../index.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 /** `true` only when `A` and `B` are the same type. */
 type Equals<A, B> =
@@ -22,7 +22,7 @@ type Library = typeof libraryRegistry
 
 // The types are named through the root's namespaces.
 export const tagFilter: Filter.TagFilter<Library, "BookLoaned"> = Root.Model.kit(libraryRegistry).Filter.tag("BookLoaned")
-export const anyBound: Requirement.AnyBound = BookIsAvailable.for({ book: null as unknown as EventIdBrand<"BookAdded"> })
+export const anyBound: Requirement.AnyBound = BookIsAvailable.for({ book: null as unknown as EventId<"BookAdded"> })
 export const refused: Requirement.Refused = new (Root.Model.kit(libraryRegistry).Requirement.Refused)({ name: "BookAlreadyLoaned" })
 export const make: Command.Make<Library> = Root.Model.kit(libraryRegistry).Command.make
 
@@ -33,7 +33,7 @@ const oneOpenLoan = KitRule.always("OneOpenLoanPerBook", {
 	forEach: "BookAdded",
 	holds: (loans) => loans.length <= 1,
 })
-export const always: Rule.Rule<"always", "OneOpenLoanPerBook", { readonly book: EventIdBrand<"BookAdded"> }, ReadonlyArray<EventIdBrand<"BookLoaned">>, Library> =
+export const always: Rule.Rule<"always", "OneOpenLoanPerBook", { readonly book: EventId<"BookAdded"> }, ReadonlyArray<EventId<"BookLoaned">>, Library> =
 	oneOpenLoan
 export const anyRule: Rule.AnyRule = oneOpenLoan
 // The kit's `forEach` names a tag of the kit's registry.
@@ -57,7 +57,7 @@ export type Gone = Root.InputOf<typeof LoanBook, "LoanBook">
 type LoanInput = Commands.InputOf<typeof LoanBook>
 export const input: Equals<
 	LoanInput,
-	{ readonly book: EventIdBrand<"BookAdded">; readonly member: EventIdBrand<"MemberRegistered"> }
+	{ readonly book: EventId<"BookAdded">; readonly member: EventId<"MemberRegistered"> }
 > = true
 // `InputOf` is the input `Commands.run` takes.
 export const runs: Equals<Parameters<typeof Root.Commands.run<typeof LoanBook>>[1], LoanInput> = true
@@ -67,7 +67,7 @@ export const success: Equals<
 	LoanSuccess,
 	Effect.Success<ReturnType<typeof Root.Commands.run<typeof LoanBook>>>
 > = true
-export const loanId: Equals<LoanSuccess["ids"]["loan"], EventIdBrand<"BookLoaned">> = true
+export const loanId: Equals<LoanSuccess["ids"]["loan"], EventId<"BookLoaned">> = true
 
 type LoanFailure = Commands.FailureOf<typeof LoanBook>
 export const refusal: Equals<Extract<LoanFailure, { readonly _tag: "BookAlreadyLoaned" }>["_tag"], "BookAlreadyLoaned"> = true

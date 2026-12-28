@@ -31,7 +31,7 @@
  *
  * @module
  */
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { Query } from "./Query.js"
 
 /** Which statement a rule makes. */
@@ -57,7 +57,7 @@ export interface Rule<
 	Name extends string = string,
 	P = unknown,
 	A = unknown,
-	Reg extends SealedEventRegistry = SealedEventRegistry,
+	Reg extends AnyRegistry = AnyRegistry,
 > {
 	readonly _tag: "Rule"
 	readonly kind: K
@@ -78,16 +78,16 @@ export interface Rule<
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- parameters and answer vary per rule
 export type AnyRule = Rule<Kind, string, any, any, any>
 
-type Tags<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
+type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
 /** What every kind's definition shares. */
-export interface Definition<P, A, Reg extends SealedEventRegistry> {
+export interface Definition<P, A, Reg extends AnyRegistry> {
 	readonly over: Query<string, P, A, Reg>
 	readonly forEach?: Tags<Reg>
 	readonly param?: keyof P & string
 }
 
-const make = <K extends Kind, Name extends string, P, A, Reg extends SealedEventRegistry>(
+const make = <K extends Kind, Name extends string, P, A, Reg extends AnyRegistry>(
 	kind: K,
 	name: Name,
 	definition: Definition<P, A, Reg> & {
@@ -107,7 +107,7 @@ const make = <K extends Kind, Name extends string, P, A, Reg extends SealedEvent
 	}) as Rule<K, Name, P, A, Reg>
 
 /** The answer satisfies `holds` in every reachable history, for every `forEach` event. */
-export const always = <const Name extends string, P, A, Reg extends SealedEventRegistry>(
+export const always = <const Name extends string, P, A, Reg extends AnyRegistry>(
 	name: Name,
 	definition: Definition<P, A, Reg> & {
 		readonly holds: (answer: A, params: P) => boolean
@@ -120,7 +120,7 @@ export const always = <const Name extends string, P, A, Reg extends SealedEventR
  * one, `holds({ before, after })` of the answers there, for every `forEach`
  * event the smaller one holds.
  */
-export const stable = <const Name extends string, P, A, Reg extends SealedEventRegistry>(
+export const stable = <const Name extends string, P, A, Reg extends AnyRegistry>(
 	name: Name,
 	definition: Definition<P, A, Reg> & {
 		readonly holds: (transition: Transition<A>, params: P) => boolean
@@ -129,7 +129,7 @@ export const stable = <const Name extends string, P, A, Reg extends SealedEventR
 ): Rule<"stable", Name, P, A, Reg> => make("stable", name, definition)
 
 /** Some reachable history has a `forEach` event whose answer satisfies `holds`. */
-export const sometimes = <const Name extends string, P, A, Reg extends SealedEventRegistry>(
+export const sometimes = <const Name extends string, P, A, Reg extends AnyRegistry>(
 	name: Name,
 	definition: Definition<P, A, Reg> & {
 		readonly holds: (answer: A, params: P) => boolean
@@ -141,7 +141,7 @@ export const sometimes = <const Name extends string, P, A, Reg extends SealedEve
  * and {@link sometimes}, typed by the kit's registry, so `forEach` names one of
  * its tags.
  */
-export interface Kit<Reg extends SealedEventRegistry> {
+export interface Kit<Reg extends AnyRegistry> {
 	/** The answer satisfies `holds` in every reachable history, for every `forEach` event. */
 	readonly always: <const Name extends string, P, A>(
 		name: Name,
@@ -168,4 +168,4 @@ export interface Kit<Reg extends SealedEventRegistry> {
 }
 
 /** The {@link Kit} of a registry: the three kinds, which read the registry from the query they are over. */
-export const kit = <Reg extends SealedEventRegistry>(): Kit<Reg> => ({ always, stable, sometimes })
+export const kit = <Reg extends AnyRegistry>(): Kit<Reg> => ({ always, stable, sometimes })

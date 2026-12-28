@@ -27,7 +27,8 @@ import type {
 	SyncOutcome,
 } from "causalog/sync-ports"
 import { type StorageFailure } from "causalog"
-import type { EventDeletionRefused, SealedEventRegistry } from "causalog/store"
+import type { EventDeletionRefused } from "causalog/store"
+import type { Registry } from "causalog"
 import type { PendingChainsOptions } from "causalog/store/authoring"
 import { Cache, DateTime, Effect, Result, Option } from "effect"
 import * as Arr from "effect/Array"
@@ -43,7 +44,7 @@ import type { PostgresFilterCompiler } from "./FilterSql.js"
 /** The meta-table key of the last hub commit token recorded (`SyncOutcome`, layout 4). */
 const HUB_TOKEN_KEY = "hub_token"
 
-export const makeSyncTables = <Reg extends SealedEventRegistry>(
+export const makeSyncTables = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly materialiseMigrations: Backlinks<Reg>["materialiseMigrations"]

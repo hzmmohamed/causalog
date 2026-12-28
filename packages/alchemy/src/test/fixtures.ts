@@ -10,7 +10,6 @@ import { join } from "node:path"
 import { Deployment, DomainLint, DomainMap, Model, Registry } from "causalog"
 import { libraryRegistry } from "@causalog/testing/store"
 
-import type { SealedEventRegistry } from "causalog/store"
 
 const { Query, Filter, Id, Rule } = Model.kit(libraryRegistry)
 
@@ -49,7 +48,7 @@ export const library = (rule: typeof OneOpenLoanPerBook = OneOpenLoanPerBook) =>
 	})
 
 /** A model of a registry alone: no queries, no rules. */
-export const bare = (registry: SealedEventRegistry) =>
+export const bare = (registry: Registry.Any) =>
 	Model.make("Library", { events: registry, commands: [], queries: [], rules: [] })
 
 /**

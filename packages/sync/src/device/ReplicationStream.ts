@@ -36,7 +36,8 @@ import { Data, Schema as S } from "effect"
 import { hashCanonical } from "causalog/store/authoring"
 import { lineageConditions, lineageIds } from "causalog/internal"
 
-import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
+import type { FilterExpr, LineageEventFilter } from "causalog/store"
 import type { LineageIds } from "causalog/store/authoring"
 import type { StreamSeed } from "causalog/sync-ports"
 
@@ -156,7 +157,7 @@ export class SelectionNotCarried extends S.TaggedError<SelectionNotCarried>()("S
  * never widened: one by `ids`, one with a role path, one with an `occurredAt`
  * window.
  */
-export const seedOf = (filter: LineageEventFilter<SealedEventRegistry>, selection = "seed"): StreamSeed => {
+export const seedOf = (filter: LineageEventFilter<Registry.Any>, selection = "seed"): StreamSeed => {
 	const refuse = (part: SelectionPart) => {
 		throw new SelectionNotCarried({ selection, part, eventTag: filter.eventTag })
 	}
@@ -174,8 +175,8 @@ export const seedOf = (filter: LineageEventFilter<SealedEventRegistry>, selectio
 /** The leaves of a selection's filter: itself, or the parts of its `or`s; an `and` is refused. */
 const leavesOf = (
 	selection: string,
-	filter: FilterExpr<SealedEventRegistry>
-): ReadonlyArray<LineageEventFilter<SealedEventRegistry>> => {
+	filter: FilterExpr<Registry.Any>
+): ReadonlyArray<LineageEventFilter<Registry.Any>> => {
 	switch (filter._tag) {
 		case "LineageEventFilter":
 			return [filter]
@@ -189,7 +190,7 @@ const leavesOf = (
 /** The descriptor of `filters`' union under `name`; no filter selects everything (the residual push stream). */
 const descriptorOf = (
 	name: string,
-	filters: ReadonlyArray<FilterExpr<SealedEventRegistry>>
+	filters: ReadonlyArray<FilterExpr<Registry.Any>>
 ): ReplicationStreamDescriptor => {
 	const seeds = filters.flatMap((filter) => leavesOf(name, filter)).map((leaf) => seedOf(leaf, name))
 	return new ReplicationStreamDescriptor({ name, seeds, key: deriveStreamKey(name, seeds) })
@@ -212,9 +213,9 @@ const descriptorOf = (
  * ```
  */
 export const make =
-	<P, Reg extends SealedEventRegistry = SealedEventRegistry>(name: string, build: (params: P) => FilterExpr<Reg>) =>
+	<P, Reg extends Registry.Any = Registry.Any>(name: string, build: (params: P) => FilterExpr<Reg>) =>
 	(params: P): ReplicationStreamDescriptor =>
-		descriptorOf(name, [build(params) as FilterExpr<SealedEventRegistry>])
+		descriptorOf(name, [build(params) as FilterExpr<Registry.Any>])
 
 /**
  * Define a selection that takes no parameters: the union of `filters`, each
@@ -230,10 +231,10 @@ export const make =
  * export const allPending = ReplicationStream.constant("allPending", [])
  * ```
  */
-export const constant = <Reg extends SealedEventRegistry = SealedEventRegistry>(
+export const constant = <Reg extends Registry.Any = Registry.Any>(
 	name: string,
 	filters: ReadonlyArray<FilterExpr<Reg>>
-): ReplicationStreamDescriptor => descriptorOf(name, filters as ReadonlyArray<FilterExpr<SealedEventRegistry>>)
+): ReplicationStreamDescriptor => descriptorOf(name, filters as ReadonlyArray<FilterExpr<Registry.Any>>)
 
 /**
  * True when a descriptor selects everything — no seeds, no filter.

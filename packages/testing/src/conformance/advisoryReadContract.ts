@@ -3,7 +3,7 @@ import { Effect, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -42,7 +42,7 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 			return ids.account
 		})
 
-		const reportAfter = (account: EventIdBrand<"Account">, level: number) =>
+		const reportAfter = (account: EventId<"Account">, level: number) =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				yield* store.append(
@@ -54,10 +54,10 @@ export const describeAdvisoryReadContract = (subject: ConformanceStore) =>
 				)
 			})
 
-		const reportFilter = (account: EventIdBrand<"Account">) =>
+		const reportFilter = (account: EventId<"Account">) =>
 			makeLineageEventFilter(advisoryRegistry, "Report", { lineage: { Account: [account] } })
 
-		const work = (account: EventIdBrand<"Account">, name: string) =>
+		const work = (account: EventId<"Account">, name: string) =>
 			DraftEventChain.make(advisoryRegistry).add({
 				tag: "Work",
 				payload: { name },

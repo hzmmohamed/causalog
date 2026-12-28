@@ -71,14 +71,14 @@ import type {
 	PositionFromAnotherInstance,
 	QueryBounds,
 	QueryOptions,
-	SealedEventRegistry,
 	SubscribeOptions,
 	TagsOfFilter,
 	UndecodableEvent,
 } from "causalog/store"
+import type { Registry } from "causalog"
 import type {
 	CaptureOptions,
-	DistributedEventIdBrand,
+	DistributedEventId,
 	EncodedEventNode,
 	PendingChainsOptions,
 	ReadContext,
@@ -114,7 +114,7 @@ const storageError = (cause: unknown, message?: string) => backingFailureOf(caus
  * The tags an expression can select, or `undefined` when it can select any
  * (an `and` of nothing matches every event).
  */
-const tagBound = <Reg extends SealedEventRegistry>(filter: FilterExpr<Reg>): ReadonlySet<string> | undefined => {
+const tagBound = <Reg extends Registry.Any>(filter: FilterExpr<Reg>): ReadonlySet<string> | undefined => {
 	if (filter._tag === "LineageEventFilter") return new Set([filter.eventTag])
 	const parts = filter.filters.map(tagBound)
 	if (filter._tag === "FilterOr") {
@@ -131,7 +131,7 @@ const tagBound = <Reg extends SealedEventRegistry>(filter: FilterExpr<Reg>): Rea
 }
 
 /** The events a filter can select, in sequence order: its tags' lists, merged. */
-const candidates = <Reg extends SealedEventRegistry>(index: EventIndex, filter: FilterExpr<Reg>): Array<EventNode> => {
+const candidates = <Reg extends Registry.Any>(index: EventIndex, filter: FilterExpr<Reg>): Array<EventNode> => {
 	const bound = tagBound(filter)
 	if (bound === undefined) return [...index.inSequence]
 	const tags = [...bound]
@@ -169,7 +169,7 @@ const rawOf = (node: EventNode, positionOf: (seq: number) => Position): RawEvent
 })
 
 const decodeEventNode = <
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -191,7 +191,7 @@ const decodeEventNode = <
 // The store
 // ============================================================================
 
-export const make = <Reg extends SealedEventRegistry>(
+export const make = <Reg extends Registry.Any>(
 	eventRegistry: Reg,
 	options: KvStoreOptions
 ) =>
@@ -611,9 +611,9 @@ export const make = <Reg extends SealedEventRegistry>(
 		}
 
 		const append = <Defined extends Record<string, string>, Required extends Record<string, string>>(
-			chain: AppendableChain<SealedEventRegistry, Defined, Required>,
+			chain: AppendableChain<Registry.Any, Defined, Required>,
 			options?: AppendOptions
-		): Effect.Effect<AppendResult<SealedEventRegistry, Defined>, AppendError> =>
+		): Effect.Effect<AppendResult<Registry.Any, Defined>, AppendError> =>
 			Effect.gen(function* () {
 				const start = yield* startClock
 				const now = yield* DateTime.now
@@ -687,11 +687,11 @@ export const make = <Reg extends SealedEventRegistry>(
 
 				// Event ids are content-addressed strings; the brand is compile-time only.
 				return {
-					all: ids as unknown as ReadonlyArray<DistributedEventIdBrand<string>>,
-					ids: byName as { readonly [K in keyof Defined & string]: DistributedEventIdBrand<Defined[K]> },
-					appended: appended as unknown as ReadonlyArray<DistributedEventIdBrand<string>>,
+					all: ids as unknown as ReadonlyArray<DistributedEventId<string>>,
+					ids: byName as { readonly [K in keyof Defined & string]: DistributedEventId<Defined[K]> },
+					appended: appended as unknown as ReadonlyArray<DistributedEventId<string>>,
 					position: positionOf(lastSeq),
-				} as AppendResult<SealedEventRegistry, Defined>
+				} as AppendResult<Registry.Any, Defined>
 			})
 
 		// ------------------------------------------------------------

@@ -12,8 +12,8 @@ import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, EventStoreReader } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
-import type { EventId, EventIdBrand } from "causalog"
-import type { SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { EventId} from "causalog"
+import type { UndecodableEvent } from "causalog/store"
 import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"
@@ -77,7 +77,7 @@ const asSent = (node: EncodedEventNode): FetchEventResponse => ({
 
 export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: backlinks required from now on (AE13)`, () => {
-		const on = (reg: SealedEventRegistry) => <A, E>(self: Effect.Effect<A, E, Services>) =>
+		const on = (reg: Registry.Any) => <A, E>(self: Effect.Effect<A, E, Services>) =>
 			self.pipe(Effect.provideServiceEffect(EventStoreReader, EventStore), Effect.provide(subject.layer(reg)))
 		const run = on(registry)
 
@@ -119,7 +119,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							backlinks: { depot: ctx.refs.depot, device: ctx.refs.device },
 						}))
 					)
-					const read = yield* store.getById(ids.onboarded as EventIdBrand<"Onboarded">)
+					const read = yield* store.getById(ids.onboarded as EventId<"Onboarded">)
 					expect(read.backlinks.device).toBe(ids.device)
 					const encoded = yield* store
 						.query(onboardings, { decode: false })
@@ -157,7 +157,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						for (const event of [depot, device, withoutRev, oldRev, oldRevWithKey, newWith])
 							yield* inbox.insertReplicatedEvent(event)
 						const read = (id: EventId) =>
-							store.getById(id as unknown as EventIdBrand<"Onboarded">).pipe(Effect.map((e) => e.backlinks))
+							store.getById(id as unknown as EventId<"Onboarded">).pipe(Effect.map((e) => e.backlinks))
 						expect(yield* read(withoutRev.id)).toEqual({ depot: depot.id })
 						expect(yield* read(oldRev.id)).toEqual({ depot: depot.id })
 						expect(yield* read(oldRevWithKey.id)).toEqual({ depot: depot.id, device: device.id })
@@ -181,7 +181,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						// By closure (`anyRole`): Postgres's replicated insert writes no `backlink_paths` (B43), so a
 						// `via` read would miss both there, a divergence older than this case.
 						expect(
-							yield* ids(onboardings.tracesTo(device.id as unknown as EventIdBrand<"Device">, { anyRole: "Device" }))
+							yield* ids(onboardings.tracesTo(device.id as unknown as EventId<"Device">, { anyRole: "Device" }))
 						).toEqual([newWith.id])
 					})
 				)
@@ -213,7 +213,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							const store = yield* EventStore
 							const inbox = yield* SyncInbox
 							for (const event of sent) yield* inbox.insertReplicatedEvent(event)
-							return (yield* store.getById(newWith.id as unknown as EventIdBrand<"Onboarded">)).backlinks
+							return (yield* store.getById(newWith.id as unknown as EventId<"Onboarded">)).backlinks
 						})
 					)
 					expect(parents).toEqual({ depot: depot.id, device: device.id })

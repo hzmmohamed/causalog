@@ -13,7 +13,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 import type { ErrorsOf, InputOf, ReplyOf } from "../CommandRegistry.js"
 import type { CommandDefinition } from "../CommandBuilder.js"
 import type { EventStore, EventStoreReader } from "../EventStore.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Command, Query, Filter, Id, Requirement: Requirements } = Model.kit(libraryRegistry)
 
@@ -54,14 +54,14 @@ const commands = Model.make("Library", { events: libraryRegistry, commands: [Loa
 export const refusals: "BookAlreadyLoaned" = null as unknown as ErrorsOf<typeof commands, "LoanBook">
 export const none: never = null as unknown as ErrorsOf<typeof commands, "AddBook">
 // The input is the struct of the fields; `Id.existing` is a typed id.
-export const input: { readonly book: EventIdBrand<"BookAdded">; readonly member: EventIdBrand<"MemberRegistered"> } =
+export const input: { readonly book: EventId<"BookAdded">; readonly member: EventId<"MemberRegistered"> } =
 	null as unknown as InputOf<typeof commands, "LoanBook">
 // The chain's names are the definition's; running it needs the store and nothing else.
 export const named: CommandDefinition<typeof libraryRegistry, any, { readonly loan: "BookLoaned" }, undefined, never> =
 	LoanBook
 // `Id.existing` decodes through the store's reader; `Id` needs nothing.
-export const existing: S.Codec<EventIdBrand<"BookAdded">, string, EventStoreReader> = Id.existing("BookAdded")
-export const plain: S.Codec<EventIdBrand<"BookAdded">, string> = Id("BookAdded")
+export const existing: S.Codec<EventId<"BookAdded">, string, EventStoreReader> = Id.existing("BookAdded")
+export const plain: S.Codec<EventId<"BookAdded">, string> = Id("BookAdded")
 // @ts-expect-error -- a tag the registry does not hold
 Id.existing("BookBurned")
 
@@ -193,7 +193,7 @@ Command.make("ReturnBook", {
 	requires: (input) => [BookOnLoan.for({ book: input.book }), BookNotOnLoan.for({ book: input.book })],
 	emits: ["BookReturned"],
 	handle: (_input, chain, { answers }) => {
-		const loans: ReadonlyArray<EventIdBrand<"BookLoaned">> = answers.BookOnLoan
+		const loans: ReadonlyArray<EventId<"BookLoaned">> = answers.BookOnLoan
 		const open: number = answers.BookNotOnLoan
 		// @ts-expect-error -- a count is not a list
 		const notAList: ReadonlyArray<unknown> = answers.BookNotOnLoan
@@ -233,5 +233,5 @@ Command.make("Twice", {
 Command.record("BookReturned", {
 	offline: false,
 	// @ts-expect-error -- BookOnLoan is listed twice
-	requires: () => [BookOnLoan.for({ book: "" as EventIdBrand<"BookAdded"> }), BookOnLoan.for({ book: "" as EventIdBrand<"BookAdded"> })],
+	requires: () => [BookOnLoan.for({ book: "" as EventId<"BookAdded"> }), BookOnLoan.for({ book: "" as EventId<"BookAdded"> })],
 })

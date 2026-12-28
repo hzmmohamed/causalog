@@ -23,7 +23,7 @@ import { SyncServer } from "../../../sync/src/hub/SyncServer.js"
 import { pgEnabled, pgSkipReason, TestSqlLayer } from "./postgresFixtures.js"
 import { DeviceLedger, QuarantineStore, SyncInbox } from "../../../causalog/src/SyncPorts.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import { trustedServer } from "../../../sync/src/test/trustedServer.js"
 
 const registry = Registry.define({
@@ -107,7 +107,7 @@ describe("revisePayload", () => {
 const stores: ReadonlyArray<{
 	readonly name: string
 	readonly skip: boolean
-	readonly layer: (registry: SealedEventRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable | QuarantineStore, unknown>
+	readonly layer: (registry: AnyRegistry) => Layer.Layer<EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable | QuarantineStore, unknown>
 }> = [
 	{ name: "in-memory store", skip: false, layer: (r) => Memory.layer(r) },
 	{

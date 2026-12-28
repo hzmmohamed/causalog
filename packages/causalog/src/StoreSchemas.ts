@@ -8,13 +8,13 @@
  * defect of the decode, carrying the store's error (a schema decode can only
  * fail with a `SchemaIssue`, which has no place for one).
  */
-import { Effect, SchemaAST, SchemaGetter, SchemaIssue, Schema as S } from "effect"
+import { Effect, SchemaAST, SchemaGetter, SchemaIssue, Schema as S, type Brand } from "effect"
 
 import { EventIdString } from "./EventHash.js"
 import { EventStoreReader } from "./EventStore.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
-import type { EventIdBrand } from "./GraphNode.js"
+import type { AnyRegistry } from "./EventRegistry.js"
+import type { EventId } from "./GraphNode.js"
 import type { StoredEventSingle } from "./Event.js"
 
 /** The stored event `id`, or `undefined` when there is none; storage failures die. */
@@ -30,15 +30,15 @@ const lookUp = (id: string) =>
  *
  * Event ids are content-addressed (multibase base32). This builds on the
  * unbranded `EventIdString`, so the output carries a single tag brand
- * (`EventIdBrand<Tag>`). Where no store check is wanted (display types,
- * machine state), use `EventIdString.pipe(S.brand(tag))` instead.
+ * (`EventId<Tag>`). Where no store check is wanted (display types,
+ * machine state), use the kit's `Id(tag)` instead.
  *
  * @example
  * ```typescript
  * const input = { projectId: Id.existing("ProjectCreated") }
  * ```
  */
-export const existingId = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
+export const existingId = <Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string>(
 	_registry: Reg,
 	tag: Tag
 ) => existingIdOf<Tag>([tag])
@@ -48,14 +48,16 @@ export const existingId = <Reg extends SealedEventRegistry, Tag extends keyof Re
  * for one tag, and for a union backlink's members (`Command.record`'s input).
  * Its identifier names the tags joined by " | ".
  */
-export const existingIdOf = <Tag extends string>(tags: ReadonlyArray<Tag>) => {
+export const existingIdOf = <Tag extends string>(
+	tags: ReadonlyArray<Tag>
+): S.Codec<EventId<Tag>, string, EventStoreReader> => {
 	const named = tags.join(" | ")
 	return EventIdString.pipe(
 		// v4 checks the brand key is a single literal; a generic `Tag` cannot prove it.
 		S.brand<Tag>(named as never),
 		S.decode({
 			encode: SchemaGetter.passthrough(),
-			decode: SchemaGetter.checkEffect((id: EventIdBrand<Tag>) =>
+			decode: SchemaGetter.checkEffect((id: string & Brand.Brand<Tag>) =>
 				lookUp(id).pipe(
 					Effect.map((node) =>
 						node === undefined
@@ -74,7 +76,7 @@ export const existingIdOf = <Tag extends string>(tags: ReadonlyArray<Tag>) => {
 			message: `Referenced ${named} ID does not exist in the Event Store`,
 			identifier: `ExistsInStore(${named})`,
 		})
-	)
+	) as unknown as S.Codec<EventId<Tag>, string, EventStoreReader>
 }
 
 const ID_FIELD = /^ExistsInStore\((.+)\)$/
@@ -98,7 +100,7 @@ export const eventIdFields = (schema: S.Top): ReadonlyArray<readonly [field: str
  * An event id decoded to the stored event it names, which must be tagged
  * `tag`. Encodes back to the id.
  */
-export const liveEventNodeSchema = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
+export const liveEventNodeSchema = <Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string>(
 	_registry: Reg,
 	tag: Tag
 ) => {
@@ -131,7 +133,7 @@ export const liveEventNodeSchema = <Reg extends SealedEventRegistry, Tag extends
 					})
 				)
 			),
-			// node.id is a tag-branded EventIdBrand; the from-type is the
+			// node.id is a tag-branded EventId; the from-type is the
 			// multibase EventId string. Same underlying string.
 			encode: SchemaGetter.transform((node: StoredEventSingle<Reg, Tag>) => node.id as string),
 		}),

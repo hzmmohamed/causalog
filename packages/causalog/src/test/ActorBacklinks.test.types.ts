@@ -6,7 +6,7 @@ import { Schema as S } from "effect"
 
 import { DraftEventChain } from "../DraftEventChain.js"
 import type { InputOf } from "../CommandRegistry.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import * as Model from "../Model.js"
 import { define } from "../RegistryDefine.js"
 
@@ -29,8 +29,8 @@ const registry = define({
 	},
 })
 
-declare const account: EventIdBrand<"AccountOpened">
-declare const opened: EventIdBrand<"CaseOpened">
+declare const account: EventId<"AccountOpened">
+declare const opened: EventId<"CaseOpened">
 
 // The actor backlink is not given: the chain fills it.
 DraftEventChain.make(registry).add("case", { tag: "CaseOpened", payload: { title: "t" }, backlinks: {} })

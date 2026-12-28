@@ -49,7 +49,8 @@ import { filterMatcher } from "causalog/store/authoring"
 import { ownPositions, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
-import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr } from "causalog/store"
+import type { Registry } from "causalog"
 import type { CaptureOptions, MatchableEvent, ReadContext } from "causalog/store/authoring"
 import type { AnyCommandDefinition } from "causalog"
 import { Arbitrary, Clock, DateTime, Effect, Layer, Option, Result, Schema, Stream } from "effect"
@@ -193,7 +194,7 @@ export interface WalkOptions extends Omit<ExploreOptions, "budget"> {
 
 /** What the explorer reads of a model: its event registry and its commands by name (a `Model.Model` is one). */
 export interface ModelCommands {
-	readonly registry: SealedEventRegistry
+	readonly events: Registry.Any
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
@@ -212,7 +213,7 @@ export const EPOCH = Date.UTC(2026, 0, 1)
 export const snapshotAt = (positions: ReadonlyArray<number>, lag: number): number =>
 	positions[positions.length - 1 - lag]!
 
-type AnyFilters = Readonly<Record<string, FilterExpr<SealedEventRegistry>>>
+type AnyFilters = Readonly<Record<string, FilterExpr<Registry.Any>>>
 
 /**
  * The store, with every `captureContext` taken at `sequence` (as the store
@@ -250,7 +251,7 @@ const snapshotStore = (
 							at: sequencePosition(sequence),
 							filters,
 							...(options?.advisory === undefined ? {} : { advisory: options.advisory }),
-						}) as unknown as ReadContext<SealedEventRegistry>
+						}) as unknown as ReadContext<Registry.Any>
 				)
 			}) as typeof store.captureContext,
 		}))
@@ -346,7 +347,7 @@ interface StoredEvent {
 }
 
 /** Every event in the store, in sequence order, with its ancestor closure. */
-const eventsOf = (registry: SealedEventRegistry) =>
+const eventsOf = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const tags = Object.keys(registry.events)
@@ -390,7 +391,7 @@ interface Decision {
 /** What running a decision told the search, besides its outcome. */
 interface Effects {
 	readonly emitted: ReadonlyArray<MatchableEvent>
-	readonly filters: ReadonlyArray<FilterExpr<SealedEventRegistry>>
+	readonly filters: ReadonlyArray<FilterExpr<Registry.Any>>
 }
 
 /**
@@ -402,7 +403,7 @@ export const runDecision = (
 	time: number
 ) =>
 	Effect.gen(function* () {
-		const filters: Array<FilterExpr<SealedEventRegistry>> = []
+		const filters: Array<FilterExpr<Registry.Any>> = []
 		let conflict = { expectedSequence: 0, actualSequence: 0 }
 		const result = yield* (
 			decision.model.command.execute(decision.input) as Effect.Effect<
@@ -478,7 +479,7 @@ interface Done extends Effects {
 
 /** Neither's emitted events match the other's context filters (`filterMatcher`). */
 const independent = (a: Effects, b: Effects): boolean => {
-	const touches = (events: ReadonlyArray<MatchableEvent>, filters: ReadonlyArray<FilterExpr<SealedEventRegistry>>) =>
+	const touches = (events: ReadonlyArray<MatchableEvent>, filters: ReadonlyArray<FilterExpr<Registry.Any>>) =>
 		filters.some((filter) => {
 			const matches = filterMatcher(filter)
 			return events.some((event) => matches(event))
@@ -512,7 +513,7 @@ const stateKey = (view: StateView, sequence: ReadonlyArray<Taken>, staleness: nu
 const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 	Effect.gen(function* () {
 		const staleness = options.staleness ?? 1
-		const eventRegistry = model.registry
+		const eventRegistry = model.events
 		const names = options.commands ?? Object.keys(model.commands)
 		const models = yield* Effect.forEach(names, (name) => {
 			const command = model.commands[name]
@@ -700,7 +701,7 @@ export const replay = <A, E>(
 			)
 		}
 		return yield* then
-	}).pipe(Effect.provide(Memory.layer(model.registry)))
+	}).pipe(Effect.provide(Memory.layer(model.events)))
 
 // ============================================================================
 // Seeded walks

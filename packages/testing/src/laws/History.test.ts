@@ -12,7 +12,7 @@ import * as fc from "fast-check"
 import { EventStore } from "causalog"
 import { backlinkTargets, isOptionalBacklink } from "causalog/store/authoring"
 import { Memory } from "causalog/memory"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { PathAgreement, PathStep } from "causalog/store/authoring"
 import { libraryRegistry } from "../libraryRegistry.js"
 import { registry as unionRegistry } from "../conformance/unionPathAgreementContract.js"
@@ -252,7 +252,7 @@ const appendAndAgree = (registry: History.HistoryRegistry, plan: History.History
 					}
 				}
 			}
-		}).pipe(Effect.provide(Memory.layer(registry as SealedEventRegistry)))
+		}).pipe(Effect.provide(Memory.layer(registry as Registry.Any)))
 	)
 
 const realiseFixtures = fixtures.slice(0, 2)

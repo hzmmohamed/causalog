@@ -5,7 +5,7 @@ import { DateTime, Effect, Layer, Ref } from "effect"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Postgres } from "../index.js"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 
@@ -32,7 +32,7 @@ const orgAndProject = DraftEventChain.make(stressRegistry)
 		occurredAt: at(1),
 	}))
 
-const trip = (project: EventIdBrand<"Project">, minute: number) =>
+const trip = (project: EventId<"Project">, minute: number) =>
 	DraftEventChain.make(stressRegistry).add("trip", {
 		tag: "Trip",
 		payload: {},
@@ -140,7 +140,7 @@ describePg("Postgres append's parent cache", () => {
 					DraftEventChain.make(stressRegistry).add({
 						tag: "Survey",
 						payload: {},
-						backlinks: { trip: again.result.all[0] as EventIdBrand<"Trip"> },
+						backlinks: { trip: again.result.all[0] as EventId<"Trip"> },
 						occurredAt: at(3),
 					})
 				)

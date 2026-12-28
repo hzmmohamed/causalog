@@ -21,14 +21,13 @@ import { DeviceLedger } from "causalog/sync-ports"
 
 import type { StorageFailure } from "causalog"
 import type { DeviceRecord, DeviceRegistry } from "causalog/sync-ports"
-import type { SealedEventRegistry } from "causalog/store"
 
 /** The registry builds a hub knows, by fingerprint. */
 export type KnownBuilds = ReadonlyMap<string, Registry.RegistryDescription>
 
 /** The hub's own registry and the published descriptions, by fingerprint. */
 export const knownBuilds = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	published: ReadonlyArray<Registry.RegistryDescription> = []
 ): KnownBuilds =>
 	new Map([

@@ -53,7 +53,7 @@ import { Sequenced } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { SyncInbox } from "../internal/coreSource.js"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { AnyRule, FetchEventResponse, Kind, UnderMerge } from "../internal/coreSource.js"
 import { Clock, Data, DateTime, Effect, Layer, Stream } from "effect"
 
@@ -102,7 +102,7 @@ export interface Network {
 export interface Transport {
 	/** Names the transport in reports (`"merge"`, `"sync"`). */
 	readonly name: string
-	readonly connect: (registry: SealedEventRegistry, replicas: number) => Effect.Effect<Network, never, Scope.Scope>
+	readonly connect: (registry: Registry.Any, replicas: number) => Effect.Effect<Network, never, Scope.Scope>
 }
 
 /** In-memory merging: `k` memory stores, the events handed over in process, none withheld. */
@@ -270,7 +270,7 @@ interface Held {
 }
 
 /** Every event of the store in context, in sequence order. */
-const heldEvents = (registry: SealedEventRegistry) =>
+const heldEvents = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })
@@ -359,7 +359,7 @@ export const make = (
 	Effect.gen(function* () {
 		const k = options.replicas ?? 3
 		if (!Number.isInteger(k) || k < 1) return yield* Effect.die(new RangeError(`Replicas: ${k} replicas`))
-		const eventRegistry = model.registry
+		const eventRegistry = model.events
 		const network = yield* transportOf(options.transport).connect(eventRegistry, k)
 		const stores = network.stores
 		if (stores.length !== k) return yield* Effect.die(new RangeError(`Replicas: the transport built ${stores.length} stores of ${k}`))
@@ -915,7 +915,7 @@ const twoBranches = (
 ) =>
 	Effect.gen(function* () {
 		const found: Found = new Map()
-		const registry = model.registry
+		const registry = model.events
 		/** The setup and the transport every cluster of the search is made with. */
 		const placed = {
 			...(options.setup === undefined ? {} : { setup: options.setup }),
@@ -998,7 +998,7 @@ const sampled = (
 	Effect.gen(function* () {
 		const count = options.schedules ?? 20
 		if (count === 0 || found.size === rules.length) return 0
-		const registry = model.registry
+		const registry = model.events
 		const report = yield* converge(model, {
 			...options,
 			commands: names,

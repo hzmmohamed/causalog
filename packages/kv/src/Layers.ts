@@ -3,7 +3,8 @@
  * and its call metrics (`Kv.Metrics`).
  */
 import type { StorageFailure, StoredRowUndecodable } from "causalog"
-import type { SealedEventRegistry, Store, StoreLayoutTooNew } from "causalog/store"
+import type { Store, StoreLayoutTooNew } from "causalog/store"
+import type { Registry } from "causalog"
 import { allSyncPorts, storeLayer } from "causalog/internal"
 import { Layer } from "effect"
 import type { Scope } from "effect"
@@ -74,7 +75,7 @@ export type LayerError = StorageFailure | StoredRowUndecodable | StoreLayoutTooN
  * `SyncStatus`, the hub's `DeviceLedger` and `QuarantineStore`, and the hub's backup-safe watermark,
  * `SyncWatermark`), all from one instance.
  */
-export const layer = (registry: SealedEventRegistry, options: KvStoreOptions): Layer.Layer<Store.Device, LayerError> =>
+export const layer = (registry: Registry.Any, options: KvStoreOptions): Layer.Layer<Store.Device, LayerError> =>
 	storeLayer<Store.Device, LayerError, Scope.Scope>(make(registry, options), allSyncPorts)
 
 /**
@@ -82,8 +83,8 @@ export const layer = (registry: SealedEventRegistry, options: KvStoreOptions): L
  * fresh in-memory backing (`Kv.Backing.memory()`) every time it is built. `Verify.stores` and
  * `Verify.model`'s `stores` take it (`stores: [Kv.layerTest]`), and its `storeName` names it in their report.
  */
-export const layerTest: ((registry: SealedEventRegistry) => Layer.Layer<Store.Device, LayerError>) & { readonly storeName: "key-value" } =
+export const layerTest: ((registry: Registry.Any) => Layer.Layer<Store.Device, LayerError>) & { readonly storeName: "key-value" } =
 	Object.assign(
-		(registry: SealedEventRegistry) => Layer.suspend(() => layer(registry, { backing: memory() })),
+		(registry: Registry.Any) => Layer.suspend(() => layer(registry, { backing: memory() })),
 		{ storeName: "key-value" as const }
 	)

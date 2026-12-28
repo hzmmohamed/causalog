@@ -33,7 +33,7 @@ import {
 } from "./StoreErrors.js"
 import { Hub } from "./SyncPorts.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FetchEventResponse, HubFetchError, ReplicationResult } from "./SyncPorts.js"
 
 /** Why a store refuses a replicated event. */
@@ -62,10 +62,10 @@ export interface RecordedEvent {
  * every store's append and replicated insert, so they cannot diverge.
  */
 export const checkRequiredFrom = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	event: RecordedEvent
 ): BacklinkMissing | undefined => {
-	const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[event.tag]
+	const definition = (registry.events as Partial<AnyRegistry["events"]>)[event.tag]
 	if (definition === undefined) return undefined
 	const rev = event.rev ?? 0
 	if (rev > (definition.revision ?? 0)) return undefined
@@ -109,7 +109,7 @@ export interface ReplicatedParent {
  * inside its transaction.
  */
 export const checkReplicated = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	event: FetchEventResponse,
 	parents: ReadonlyMap<string, ReplicatedParent>
 ): Result.Result<ReadonlyArray<string>, ReplicatedEventRefused> => {
@@ -129,7 +129,7 @@ export const checkReplicated = (
 	if (computed !== event.id) {
 		return Result.fail(new ContentAddressMismatched({ requested: event.id, computed }))
 	}
-	const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[event.tag]
+	const definition = (registry.events as Partial<AnyRegistry["events"]>)[event.tag]
 	// Kept encoded, unread (rule 2): its backlinks are declared by a newer registry.
 	const backlinksKnown =
 		definition !== undefined && (event.rev === undefined || event.rev <= (definition.revision ?? 0))
@@ -172,7 +172,7 @@ export const checkReplicated = (
  * writes the whole chain or nothing.
  */
 export const checkReplicatedChain = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	events: ReadonlyArray<FetchEventResponse>,
 	stored: ReadonlyMap<string, ReplicatedParent>
 ): Result.Result<ReadonlyArray<ReadonlyArray<string>>, ReplicatedEventRefused> => {

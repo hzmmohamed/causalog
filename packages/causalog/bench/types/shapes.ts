@@ -6,7 +6,7 @@
 import { Schema } from "effect"
 import type { OptionalBacklink } from "../../src/EventRegistry.js"
 import type { GetLineageRecord } from "../../src/LineageEventFilter.js"
-import type { EventIdBrand } from "../../src/GraphNode.js"
+import type { EventId } from "../../src/GraphNode.js"
 import type { AnyReg as ChainedReg, EventsOf, U2I } from "./compose.js"
 
 /** A registry of any style: the chain's `EventRegistry`, or what `Registry.define` returns (AE02). */
@@ -17,7 +17,7 @@ type Events = Record<
 	string,
 	{ payload: Schema.Top; backlinks: Record<string, string | readonly string[] | OptionalBacklink<string>> }
 >
-export type Id<T extends string> = EventIdBrand<T>
+export type Id<T extends string> = EventId<T>
 type Inc<N extends number> = [1, 2, 3, 4, 5, 6, 7, 8, 8][N]
 
 /** One event of one tag, as a fold or a `where` sees it; distributes over a union of tags. */
@@ -89,7 +89,7 @@ export type PathProxy<E extends Events, T extends string, D extends number = 0> 
 				}
 			: {})
 /** A requirement's params as a command may fill them: an id or a path reference to one. */
-type WithRefs<P> = { [K in keyof P]: P[K] extends EventIdBrand<infer T> ? Id<T> | PathRef<T> : P[K] }
+type WithRefs<P> = { [K in keyof P]: P[K] extends EventId<infer T> ? Id<T> | PathRef<T> : P[K] }
 
 const pathProxy = (): any => new Proxy({}, { get: () => pathProxy() })
 

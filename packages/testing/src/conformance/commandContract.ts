@@ -3,7 +3,7 @@ import { Effect, Result, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -61,7 +61,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 			return ids.account
 		})
 
-		const report = (account: EventIdBrand<"Account">) =>
+		const report = (account: EventId<"Account">) =>
 			Effect.flatMap(EventStore, (store) =>
 				Effect.orDie(
 					store.append(
@@ -76,11 +76,11 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 
 		const reportsOf = (account: string) =>
 			makeLineageEventFilter(commandRegistry, "Report", {
-				lineage: { Account: [account as EventIdBrand<"Account">] },
+				lineage: { Account: [account as EventId<"Account">] },
 			})
 		const worksOf = (account: string) =>
 			makeLineageEventFilter(commandRegistry, "Work", {
-				lineage: { Account: [account as EventIdBrand<"Account">] },
+				lineage: { Account: [account as EventId<"Account">] },
 			})
 
 		/**
@@ -103,7 +103,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 					Effect.gen(function* () {
 						runs.count += 1
 						runs.seen.push((yield* Stream.runCollect(reads.reports)).length)
-						const account = input.account as EventIdBrand<"Account">
+						const account = input.account as EventId<"Account">
 						if (runs.count <= injections) yield* report(account)
 						return chain.add({ tag: "Work", payload: { name: unique("work") }, backlinks: { assignee: account } })
 					}),
@@ -195,13 +195,13 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 						description: "Assigns a work once the requirement holds.",
 						offline: true,
 						input: { account: S.String },
-						requires: (input) => [closed.for({ account: input.account as EventIdBrand<"Account"> })],
+						requires: (input) => [closed.for({ account: input.account as EventId<"Account"> })],
 						emits: ["Work"],
 						handle: (input, chain) =>
 							chain.add({
 								tag: "Work",
 								payload: { name: unique("refused") },
-								backlinks: { assignee: input.account as EventIdBrand<"Account"> },
+								backlinks: { assignee: input.account as EventId<"Account"> },
 							}),
 					})
 					const error = failureOf(yield* cmd.execute({ account }))

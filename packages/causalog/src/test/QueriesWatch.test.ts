@@ -15,13 +15,13 @@ import * as Model from "../Model.js"
 import * as Queries from "../Queries.js"
 import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Query, Filter, Id } = Model.kit(libraryRegistry)
 
-type BookId = EventIdBrand<"BookAdded">
-type MemberId = EventIdBrand<"MemberRegistered">
-type LoanId = EventIdBrand<"BookLoaned">
+type BookId = EventId<"BookAdded">
+type MemberId = EventId<"MemberRegistered">
+type LoanId = EventId<"BookLoaned">
 
 /** A book's loans that have not been returned. */
 const OpenLoans = Query.make("OpenLoans", {

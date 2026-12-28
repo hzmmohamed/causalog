@@ -12,7 +12,8 @@ import type { FeedItem } from "./Feed.js"
 import { FETCH_BOUND } from "./Lookup.js"
 import type { AnyEvent } from "./Lookup.js"
 import * as Undecodable from "./Undecodable.js"
-import { EventStoreReader, Sequenced, UndecodableEvent, type SealedEventRegistry } from "causalog/store"
+import { EventStoreReader, Sequenced, UndecodableEvent } from "causalog/store"
+import type { Registry } from "causalog"
 import { ReadRange, type Freshness } from "@causalog/projection"
 import { SqlText } from "@causalog/projection/internal"
 import { retryConflicts, sequenceOf } from "causalog/internal"
@@ -205,7 +206,7 @@ export interface UnitSpec<Id extends string> {
 	readonly id: Id
 	readonly name: string
 	readonly schema: string
-	readonly registry: SealedEventRegistry
+	readonly registry: Registry.Any
 	readonly tags: ReadonlyArray<string>
 	readonly freshness: Option.Option<Freshness.Freshness>
 	readonly setup: Effect.Effect<SetupExpectation, unknown>

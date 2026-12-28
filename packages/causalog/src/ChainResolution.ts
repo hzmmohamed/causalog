@@ -19,7 +19,7 @@ import { PayloadNotCanonical, deriveOccurrenceNonce, drawCommandSeed, hashEvent,
 import { identityOf } from "./EventRegistry.js"
 
 import type { DateTime } from "effect"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 
 /** What resolution reads of a draft chain's node (a `DraftEventChain`'s `nodes`). */
 export interface DraftChainNode {
@@ -65,7 +65,7 @@ export type ChainResolutionFailure = DraftPayloadInvalid | PayloadNotCanonical |
 
 /** Encodes one node's payload; a payload that failed to decode when the chain was built fails here (`add` does not throw on it). */
 const encodePayload = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	node: DraftChainNode
 ): Effect.Effect<unknown, DraftPayloadInvalid | PayloadNotCanonical> => {
 	const name = node.name ?? node.tag
@@ -100,7 +100,7 @@ const encodePayload = (
  * unsatisfied input slot or a null backlink.
  */
 export const resolveChain = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	chain: DraftChain,
 	now: DateTime.Utc,
 	seed?: Uint8Array

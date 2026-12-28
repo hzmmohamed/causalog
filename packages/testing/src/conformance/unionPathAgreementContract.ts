@@ -12,9 +12,9 @@ import { EventStore, Registry } from "causalog"
 import { DraftEventChain, EventStoreReader } from "causalog/store"
 import { withAncestors } from "causalog/store/authoring"
 import { stored, storedFormOf, SyncInbox, toWireEventId } from "../internal/coreSource.js"
-import type { PathAgreementViolated, EventIdBrand } from "causalog"
+import type { PathAgreementViolated, EventId } from "causalog"
 import type { StoredEventSingle } from "causalog/store"
-import type { DistributedEventIdBrand } from "causalog/store/authoring"
+import type { DistributedEventId } from "causalog/store/authoring"
 
 import type { ConformanceStore } from "./store.js"
 import type { Capability } from "./capabilities.js"
@@ -135,9 +135,9 @@ const setup = Effect.gen(function* () {
 	return { store, ids: byName }
 })
 
-type Direction = DistributedEventIdBrand<(typeof DIRECTION)[number]>
+type Direction = DistributedEventId<(typeof DIRECTION)[number]>
 
-const schedule = (route: EventIdBrand<"RouteDocumented">, direction: Direction, name: string) =>
+const schedule = (route: EventId<"RouteDocumented">, direction: Direction, name: string) =>
 	DraftEventChain.make(registry).add("scheduled", {
 		tag: "Scheduled",
 		payload: { name },
@@ -145,9 +145,9 @@ const schedule = (route: EventIdBrand<"RouteDocumented">, direction: Direction, 
 	})
 
 const reassign = (
-	scheduling: EventIdBrand<"Scheduled">,
+	scheduling: EventId<"Scheduled">,
 	direction: Direction,
-	earlierScheduling?: EventIdBrand<"Scheduled">
+	earlierScheduling?: EventId<"Scheduled">
 ) =>
 	DraftEventChain.make(registry).add("reassigned", {
 		tag: "Reassigned",
@@ -159,7 +159,7 @@ const reassign = (
 	})
 
 /** A Scheduled as a build before `direction` existed stored it. */
-const oldScheduled = (route: EventIdBrand<"RouteDocumented">) =>
+const oldScheduled = (route: EventId<"RouteDocumented">) =>
 	stored("Scheduled", { name: "old" }, { route: toWireEventId(route) })
 
 const violationsOf = (error: unknown) => (error as PathAgreementViolated).violations
@@ -168,7 +168,7 @@ const violationsOf = (error: unknown) => (error as PathAgreementViolated).violat
 // Tests
 // ============================================================================
 
-const evidence = (subject: Direction, elsewhere: EventIdBrand<"Elsewhere">) =>
+const evidence = (subject: Direction, elsewhere: EventId<"Elsewhere">) =>
 	DraftEventChain.make(registry).add("evidence", {
 		tag: "Evidence",
 		payload: {},
@@ -307,7 +307,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						const old = oldScheduled(ids.r1)
 						yield* (yield* SyncInbox).insertReplicatedEvent(old)
 						const result = yield* store.append(
-							reassign(old.id as unknown as EventIdBrand<"Scheduled">, ids.r1)
+							reassign(old.id as unknown as EventId<"Scheduled">, ids.r1)
 						)
 						expect(result.ids.reassigned).toBeDefined()
 					})
@@ -321,7 +321,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 						const old = oldScheduled(ids.r1)
 						yield* (yield* SyncInbox).insertReplicatedEvent(old)
 						const error = yield* store
-							.append(reassign(old.id as unknown as EventIdBrand<"Scheduled">, ids.d1))
+							.append(reassign(old.id as unknown as EventId<"Scheduled">, ids.d1))
 							.pipe(Effect.flip)
 						expect(violationsOf(error)).toEqual([
 							{
@@ -359,7 +359,7 @@ export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 		})
 
 		describe("omitted added backlinks", () => {
-			const followed = (scheduling: EventIdBrand<"Scheduled">, direction: Direction) =>
+			const followed = (scheduling: EventId<"Scheduled">, direction: Direction) =>
 				DraftEventChain.make(registry).add("followed", {
 					tag: "Followed",
 					payload: {},

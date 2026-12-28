@@ -7,13 +7,14 @@ import type * as SqlError from "effect/sql/SqlError"
 import type { TableModel } from "./Declaration.js"
 import { arrayCast, arrayParam } from "./Carriers.js"
 import type { EventNotFound, ReadFailure, StoredEvent } from "causalog"
-import { EventStoreReader, type SealedEventRegistry, type Sequenced } from "causalog/store"
+import { EventStoreReader, type Sequenced } from "causalog/store"
+import type { Registry } from "causalog"
 import { Intent } from "@causalog/projection"
 import { SqlText } from "@causalog/projection/internal"
 
 export type Row = Readonly<Record<string, unknown>>
 
-export type AnyEvent = StoredEvent<SealedEventRegistry, string>
+export type AnyEvent = StoredEvent<Registry.Any, string>
 
 export class LookupTableUndeclared extends Data.TaggedError("LookupTableUndeclared")<{
 	readonly reason: string

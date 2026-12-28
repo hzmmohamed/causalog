@@ -57,7 +57,7 @@ import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
 
 import type { AnyCommandDefinition, CommandDefinition } from "causalog"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { Schema } from "effect"
 import type { AnyRule } from "./internal/coreSource.js"
 
@@ -86,7 +86,7 @@ export const isRef = (value: unknown): value is Ref =>
 /** What a story reads of a model: its commands and its rules (a `Model.Model` is one). */
 export interface StoryModel {
 	readonly name?: string
-	readonly registry: Explore.ModelCommands["registry"]
+	readonly events: Explore.ModelCommands["events"]
 	readonly commands: Explore.ModelCommands["commands"]
 	readonly rules: ReadonlyArray<AnyRule>
 }
@@ -108,7 +108,7 @@ export interface GivenEvent {
 }
 
 export type Given =
-	| { readonly _tag: "Chain"; readonly build: (chain: DraftEventChain<SealedEventRegistry, {}, {}, never>) => unknown }
+	| { readonly _tag: "Chain"; readonly build: (chain: DraftEventChain<Registry.Any, {}, {}, never>) => unknown }
 	| { readonly _tag: "Setup"; readonly setup: Effect.Effect<unknown, unknown, EventStore> }
 	| { readonly _tag: "Events"; readonly events: ReadonlyArray<GivenEvent> }
 	| {
@@ -168,7 +168,7 @@ export interface When {
  * `Last` the one the last `when` ran, which types `then` and `refused`.
  */
 export class Story<
-	Reg extends SealedEventRegistry = SealedEventRegistry,
+	Reg extends Registry.Any = Registry.Any,
 	Commands extends AnyCommandDefinition = AnyCommandDefinition,
 	Last extends AnyCommandDefinition = never,
 > {
@@ -270,7 +270,7 @@ const nameOf = (model: StoryModel, command: AnyCommandDefinition, step: "given" 
 	return command.name
 }
 
-type ModelRegistry<M extends StoryModel> = M["registry"]
+type ModelRegistry<M extends StoryModel> = M["events"]
 type ModelCommands<M extends StoryModel> = M["commands"][keyof M["commands"]]
 
 /** A story of `model`, with nothing given yet. */
@@ -334,7 +334,7 @@ export const describeFailure = (rule: string, failure: Rules.Failure): string =>
 		: `${rule} broken (stable) at ${show(failure.params)}: ${show(failure.before.answer)} before, ${show(failure.after.answer)} after`
 
 /** Every event of the store in context, in sequence order, with its encoded payload and backlinks. */
-const storedEvents = (registry: SealedEventRegistry) =>
+const storedEvents = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const nodes = (yield* Effect.forEach(Object.keys(registry.events), (tag) =>
@@ -413,12 +413,12 @@ const mismatch = (expected: Expected | undefined, outcome: Explore.Outcome): str
  * rules broken at the end. It stops at the first step that cannot run (an
  * unknown command or ref, a snapshot further back than the story goes).
  */
-export const play = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
+export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>,
 	options: PlayOptions = {}
 ): Effect.Effect<Played> =>
 	Effect.gen(function* () {
-		const { registry, commands, rules } = story.model
+		const { events: registry, commands, rules } = story.model
 		const store = yield* EventStore
 		const sequenced = yield* Sequenced
 		const position = Effect.orDie(sequenced.head.current)
@@ -443,7 +443,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 						? given.build(DraftEventChain.make(registry))
 						: given.events.reduce(
 								(chain, event) =>
-									(chain as DraftEventChain<SealedEventRegistry, {}, {}, never>).add(event.name as never, ((ctx: { refs: Record<string, unknown> }) => ({
+									(chain as DraftEventChain<Registry.Any, {}, {}, never>).add(event.name as never, ((ctx: { refs: Record<string, unknown> }) => ({
 										tag: event.tag,
 										payload: event.payload,
 										backlinks: Object.fromEntries(
@@ -537,7 +537,7 @@ export const play = <Reg extends SealedEventRegistry, Commands extends AnyComman
 			: []
 		const broken = failures.flatMap((failure, i) => (failure === undefined ? [] : [{ rule: rules[i]!.name, failure }]))
 		return { steps, events, refs, problem, broken } satisfies Played
-	}).pipe(Effect.provide(Memory.layer(story.model.registry)))
+	}).pipe(Effect.provide(Memory.layer(story.model.events)))
 
 /**
  * Runs a given by command at logical time 0: the names its `as` binds, to
@@ -650,7 +650,7 @@ const bindGiven = (
 	})
 
 /** Plays `story` (see {@link play}); fails with {@link StoryDeviated} on the first step that differed, or a rule broken at the end. */
-export const run = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
+export const run = <Reg extends Registry.Any, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>,
 	options: PlayOptions = {}
 ): Effect.Effect<Played, StoryDeviated> =>
@@ -720,7 +720,7 @@ const source = (value: unknown): string => {
  * then each step. A given must be data (`Events`, as {@link fromCounterexample}
  * writes it); a chain or an effect cannot be printed back.
  */
-export const render = <Reg extends SealedEventRegistry, Commands extends AnyCommandDefinition>(
+export const render = <Reg extends Registry.Any, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>
 ): string => {
 	const model = story.model.name ?? "model"

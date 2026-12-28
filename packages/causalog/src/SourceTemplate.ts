@@ -21,7 +21,7 @@
  */
 import { isIdList } from "./FilterLeaves.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr, LineageEventFilter, LineageIds } from "./LineageEventFilter.js"
 
 const SLOT: unique symbol = Symbol.for("causalog/SourceTemplate/slot")
@@ -65,9 +65,9 @@ export const slots = (_query: string, names: ReadonlyArray<string>): Readonly<Re
 	)
 
 /** The parameter names `expr` holds slots for, sorted. */
-export const slotNames = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<string> => {
+export const slotNames = (expr: FilterExpr<AnyRegistry>): ReadonlyArray<string> => {
 	const names = new Set<string>()
-	const visit = (e: FilterExpr<SealedEventRegistry>): void => {
+	const visit = (e: FilterExpr<AnyRegistry>): void => {
 		if (e._tag !== "LineageEventFilter") return e.filters.forEach(visit)
 		for (const id of [...lineageIdsOf(e), ...(e.ids ?? [])]) if (isSlot(id)) names.add(slotName(id))
 	}
@@ -75,7 +75,7 @@ export const slotNames = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<
 	return [...names].sort()
 }
 
-const lineageIdsOf = (leaf: LineageEventFilter<SealedEventRegistry>): ReadonlyArray<unknown> =>
+const lineageIdsOf = (leaf: LineageEventFilter<AnyRegistry>): ReadonlyArray<unknown> =>
 	Object.values(leaf.lineage as Readonly<Record<string, LineageIds | undefined>>).flatMap((entry) =>
 		entry === undefined ? [] : isIdList(entry) ? entry : entry.ids
 	)
@@ -85,7 +85,7 @@ const lineageIdsOf = (leaf: LineageEventFilter<SealedEventRegistry>): ReadonlyAr
  * array of ids. The result has the shape of the template, and the fields a
  * filter the function form returns would have.
  */
-export const fill = <Reg extends SealedEventRegistry>(
+export const fill = <Reg extends AnyRegistry>(
 	query: string,
 	template: FilterExpr<Reg>,
 	params: unknown
@@ -121,7 +121,7 @@ export const fill = <Reg extends SealedEventRegistry>(
  * slots of `names`, or `undefined` when they throw (they read a parameter's
  * value), return no filter expression, or the parameters have no names.
  */
-export const detect = <Reg extends SealedEventRegistry>(
+export const detect = <Reg extends AnyRegistry>(
 	query: string,
 	names: ReadonlyArray<string> | undefined,
 	sources: (params: never) => unknown
@@ -137,7 +137,7 @@ export const detect = <Reg extends SealedEventRegistry>(
 }
 
 /** Whether `expr` holds a slot anywhere but where an id goes (a leaf's `ids`, a lineage entry's ids). */
-const strays = (expr: FilterExpr<SealedEventRegistry>): boolean => {
+const strays = (expr: FilterExpr<AnyRegistry>): boolean => {
 	if (expr._tag !== "LineageEventFilter") return expr.filters.some(strays)
 	const { ids: _ids, lineage, ...rest } = expr
 	return (

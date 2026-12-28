@@ -11,7 +11,6 @@ import { EventStore } from "../EventStore.js"
 import { SyncInbox } from "../SyncPorts.js"
 
 import type { EventId } from "../EventHash.js"
-import type { EventIdBrand } from "../GraphNode.js"
 import type { StoredEventSingle } from "../Event.js"
 
 // ============================================================================
@@ -78,7 +77,7 @@ export const stored = (tag: string, payload: unknown, backlinks: Record<string, 
 	return { id, tag, payload, backlinks, occurredAt: at, persistedAt: at }
 }
 
-export const brand = <T extends string>(id: string) => id as unknown as EventIdBrand<T>
+export const brand = <T extends string>(id: string) => id as unknown as EventId<T>
 
 export const network = stored("NetworkCreated", { name: "Cairo" }, {})
 export const otherNetwork = stored("NetworkCreated", { name: "Alex" }, {})

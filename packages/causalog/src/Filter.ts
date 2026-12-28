@@ -20,8 +20,8 @@ import { backlinkTargets } from "./EventRegistry.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import { isSlot } from "./SourceTemplate.js"
 
-import type { OptionalBacklink, SealedEventRegistry } from "./EventRegistry.js"
-import type { DistributedEventIdBrand, EventIdBrand } from "./GraphNode.js"
+import type { OptionalBacklink, AnyRegistry } from "./EventRegistry.js"
+import type { DistributedEventId, EventId } from "./GraphNode.js"
 import type {
 	FilterAnd,
 	FilterExpr,
@@ -34,24 +34,24 @@ import type {
 import type { Schema } from "effect"
 import type { TypedRulesLogic } from "json-logic-effect"
 
-const tagsOf = (filters: ReadonlyArray<FilterExpr<SealedEventRegistry, string>>) =>
+const tagsOf = (filters: ReadonlyArray<FilterExpr<AnyRegistry, string>>) =>
 	Array.from(
 		new Set(filters.flatMap((f) => (f._tag === "LineageEventFilter" ? [f.eventTag] : f.eventTags)))
 	)
 
 /** Any of the parts: an event matches when it matches at least one. */
-export const or = <const Fs extends ReadonlyArray<FilterExpr<SealedEventRegistry, string>>>(
+export const or = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string>>>(
 	...filters: Fs
 ): FilterOr<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> =>
 	({ _tag: "FilterOr", filters, eventTags: tagsOf(filters) }) as never
 
 /** Every part at once: an event matches when it matches each. */
-export const and = <const Fs extends ReadonlyArray<FilterExpr<SealedEventRegistry, string>>>(
+export const and = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string>>>(
 	...filters: Fs
 ): FilterAnd<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> =>
 	({ _tag: "FilterAnd", filters, eventTags: tagsOf(filters) }) as never
 
-type Tags<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
+type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
 /** The tag(s) one backlink definition points at: a tag, a union's members, or an optional backlink's target. */
 type BacklinkTagsOf<B> =
@@ -93,14 +93,14 @@ export type PathsTo<
  * The role paths from every one of `Tags` to `Target` (a path a filter over
  * several tags names must lead there from each of them).
  */
-type CommonPathsTo<Reg extends SealedEventRegistry, From extends Tags<Reg>, Target extends string> = (
+type CommonPathsTo<Reg extends AnyRegistry, From extends Tags<Reg>, Target extends string> = (
 	From extends string ? (path: PathsTo<Reg["events"], From, Target>) => void : never
 ) extends (path: infer Common) => void
 	? Common & string
 	: never
 
 /** `Target` when every one of `From` reaches it by some backlink path (depth 6), else `never`. */
-type ReachableFromEach<Reg extends SealedEventRegistry, From extends Tags<Reg>, Target extends string> =
+type ReachableFromEach<Reg extends AnyRegistry, From extends Tags<Reg>, Target extends string> =
 	false extends (From extends string ? ([PathsTo<Reg["events"], From, Target>] extends [never] ? false : true) : never)
 		? never
 		: Target
@@ -130,7 +130,7 @@ export type WhereFields<Payload> = {
  * The narrowings of a filter `Filter.tag` made, each returning a new filter
  * (the filter itself is data: `lineage`, `ids`, `payloadPredicate`).
  */
-export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> {
+export interface TagNarrowing<Reg extends AnyRegistry, Tag extends Tags<Reg>> {
 	/**
 	 * Only the events that trace to `ancestor`, one id. The ancestor's tag is
 	 * the id's own. `via` is the role path from the filter's tag to it,
@@ -146,7 +146,7 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 	 * here is refused.
 	 */
 	readonly tracesTo: <const Target extends Tags<Reg>>(
-		ancestor: EventIdBrand<Target>,
+		ancestor: EventId<Target>,
 		path:
 			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
 			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
@@ -161,7 +161,7 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 	 * Calls compose with every other narrowing: each lineage named must hold.
 	 */
 	readonly tracesToAll: <const Target extends Tags<Reg>>(
-		ancestors: ReadonlyArray<EventIdBrand<Target>>,
+		ancestors: ReadonlyArray<EventId<Target>>,
 		path:
 			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
 			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
@@ -180,13 +180,13 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 	 * a parameter has no template: it is probed.
 	 */
 	readonly tracesToAny: <const Target extends Tags<Reg>>(
-		ancestors: ReadonlyArray<EventIdBrand<Target>>,
+		ancestors: ReadonlyArray<EventId<Target>>,
 		path:
 			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
 			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
 	) => TagFilter<Reg, Tag>
 	/** Only these events of the tag, by their own ids (`LineageEventFilter.ids`). */
-	readonly only: (...ids: ReadonlyArray<DistributedEventIdBrand<Tag>>) => TagFilter<Reg, Tag>
+	readonly only: (...ids: ReadonlyArray<DistributedEventId<Tag>>) => TagFilter<Reg, Tag>
 	/**
 	 * Only the events whose encoded payload has these values: each field a
 	 * value (JSON Logic `==`) or a comparison (`{ gt: 20 }`, `{ in: [a, b] }`;
@@ -217,7 +217,7 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 }
 
 /** A filter `Filter.tag` made: a filter expression that can still be narrowed. */
-export type TagFilter<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = FilterExpr<Reg, Tag> &
+export type TagFilter<Reg extends AnyRegistry, Tag extends Tags<Reg>> = FilterExpr<Reg, Tag> &
 	TagNarrowing<Reg, Tag>
 
 /** One lineage a filter names, before it is keyed by the ancestor's tag for each leaf. */
@@ -227,7 +227,7 @@ type LineageStep =
 
 /** How a `Filter.tag` filter was made: rebuilt on each narrowing. */
 interface Recipe {
-	readonly registry: SealedEventRegistry
+	readonly registry: AnyRegistry
 	readonly tags: ReadonlyArray<string>
 	readonly payload?: unknown
 	readonly occurredAt?: OccurredAtWindow
@@ -250,7 +250,7 @@ const recipeOf = (filter: object): Recipe => {
  * The tags a role path from `tag` ends at: one, or a union's members (the
  * ancestor is whichever the backlink names). Throws when it ends nowhere.
  */
-const pathEnds = (registry: SealedEventRegistry, tag: string, via: string): ReadonlyArray<string> => {
+const pathEnds = (registry: AnyRegistry, tag: string, via: string): ReadonlyArray<string> => {
 	let current: ReadonlyArray<string> = [tag]
 	for (const key of via.split(".")) {
 		const before = current
@@ -271,7 +271,7 @@ const pathEnds = (registry: SealedEventRegistry, tag: string, via: string): Read
 
 /** A leaf's lineage record from the steps: keyed by the ancestor's tag, ids of one path merged. */
 const lineageFor = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	steps: ReadonlyArray<LineageStep>
 ): Record<string, LineageIds> => {
@@ -314,7 +314,7 @@ const lineageChoices = (recipe: Recipe): ReadonlyArray<ReadonlyArray<LineageStep
 		[recipe.lineage]
 	)
 
-const narrowing: TagNarrowing<SealedEventRegistry, string> = {
+const narrowing: TagNarrowing<AnyRegistry, string> = {
 	tracesTo(this: object, ancestor, path) {
 		// The type takes one id; a cast array is refused, not read as "all of them".
 		if (Array.isArray(ancestor)) throw new Error("Filter: tracesTo takes one id; several are tracesToAll or tracesToAny")
@@ -387,7 +387,7 @@ const withPredicates = (recipe: Recipe, tests: ReadonlyArray<unknown>): Recipe =
 const tighter = (pick: typeof DateTime.max, a: DateTime.Utc | undefined, b: DateTime.Utc | undefined) =>
 	a === undefined ? b : b === undefined ? a : (pick(a, b) as DateTime.Utc)
 
-const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
+const build = (recipe: Recipe): TagFilter<AnyRegistry, string> => {
 	const choices = lineageChoices(recipe)
 	const leaves = recipe.tags.flatMap((t) =>
 		choices.map((lineage) =>
@@ -414,7 +414,7 @@ const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
  * `.tracesTo(id, { via })`, `.tracesToAll(ids, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
  * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
  */
-export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>>(
+export const tag = <Reg extends AnyRegistry, const Tag extends Tags<Reg>>(
 	registry: Reg,
 	...tags: ReadonlyArray<Tag>
 ): TagFilter<Reg, Tag> => {

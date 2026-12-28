@@ -15,7 +15,7 @@ import * as Requirement from "../Requirement.js"
 import { MemoryTestLayer, stressRegistry } from "./fixtures.js"
 import { BOOK, libraryRegistry } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 describe("#500: unpinned", () => {
 	const { Command, Query, Filter, Id, Requirement: Requirements } = Model.kit(libraryRegistry)
@@ -34,7 +34,7 @@ describe("#500: unpinned", () => {
 	})
 
 	const input = { book: Id.existing("BookAdded"), isbn: S.String }
-	const reads = (input: { readonly book: EventIdBrand<"BookAdded"> }) => ({
+	const reads = (input: { readonly book: EventId<"BookAdded"> }) => ({
 		loans: Filter.tag("BookLoaned").tracesTo(input.book, { via: "book" }),
 	})
 	const handle = (input: { readonly isbn: string }, chain: DraftEventChain<typeof libraryRegistry, {}, {}>) =>
@@ -49,7 +49,7 @@ describe("#500: unpinned", () => {
 		handle,
 	} as const
 	/** The same, if the other book is not on loan. */
-	const requiring = { ...reading, requires: (input: { readonly book: EventIdBrand<"BookAdded"> }) => [NotOnLoan.for({ book: input.book })] }
+	const requiring = { ...reading, requires: (input: { readonly book: EventId<"BookAdded"> }) => [NotOnLoan.for({ book: input.book })] }
 
 	it.effect("#500: a command's unpinned reads are left out of the conflict check, each with a reason", () =>
 		Effect.gen(function* () {

@@ -12,7 +12,7 @@ import { Effect, Result, Schema as S } from "effect"
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, EventStoreReader } from "causalog/store"
 import { stored, SyncInbox, toWireEventId } from "../internal/coreSource.js"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 import type { ConformanceStore } from "./store.js"
 import type { Capability } from "./capabilities.js"
@@ -54,7 +54,7 @@ const setup = Effect.gen(function* () {
 })
 
 /** The wire shape an `asEventId`-style cast would have produced: a real id, the wrong brand. */
-const asWrongTag = <Tag extends string>(id: string) => id as unknown as EventIdBrand<Tag>
+const asWrongTag = <Tag extends string>(id: string) => id as unknown as EventId<Tag>
 
 export const describeBacklinkTagContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: backlink tag enforcement`, () => {

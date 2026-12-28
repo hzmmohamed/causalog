@@ -19,7 +19,8 @@ import * as JsonLogic from "json-logic-effect/JsonLogic"
 import type { FieldTypeMap } from "json-logic-effect"
 
 import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"
-import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, LineageEventFilter } from "causalog/store"
+import type { Registry } from "causalog"
 import { lineageConditions } from "causalog/internal"
 import type { LineageCondition } from "causalog/internal"
 
@@ -75,7 +76,7 @@ const step = (key: string): string => `."${key}"`
  * taken as a plain backlink.
  */
 export const rolePathJsonPaths = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	tag: string,
 	via: ReadonlyArray<string>
 ): ReadonlyArray<string> => {
@@ -100,7 +101,7 @@ export const rolePathJsonPaths = (
  * Compiles filter expressions for one store's registry. Payload schemas are
  * introspected once per tag, not once per filter per query.
  */
-export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
+export const makeSqliteFilterCompiler = (registry: Registry.Any) => {
 	const fieldTypes = new Map<string, FieldTypeMap>()
 	const fieldTypesOf = (tag: string) => {
 		let types = fieldTypes.get(tag)
@@ -111,7 +112,7 @@ export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
 		return types
 	}
 
-	const payloadCondition = (leaf: LineageEventFilter<SealedEventRegistry, string>): SqlWithParams =>
+	const payloadCondition = (leaf: LineageEventFilter<Registry.Any, string>): SqlWithParams =>
 		leaf.payloadPredicate === true
 			? TRUE
 			: JsonLogic.compileFragment(
@@ -124,7 +125,7 @@ export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
 	 * comparison orders it; `from` inclusive, `to` exclusive (`windowContains`).
 	 */
 	const windowCondition = (
-		leaf: LineageEventFilter<SealedEventRegistry, string>
+		leaf: LineageEventFilter<Registry.Any, string>
 	): ReadonlyArray<SqlWithParams> => [
 		...(leaf.occurredAt?.from === undefined
 			? []
@@ -156,7 +157,7 @@ export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
 					]),
 		])
 
-	const leafCondition = (leaf: LineageEventFilter<SealedEventRegistry, string>): SqlWithParams =>
+	const leafCondition = (leaf: LineageEventFilter<Registry.Any, string>): SqlWithParams =>
 		allOf([
 			{ sql: "tag = ?", params: [leaf.eventTag] },
 			...windowCondition(leaf),
@@ -165,7 +166,7 @@ export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
 			payloadCondition(leaf),
 		].filter((p) => p !== TRUE))
 
-	const exprCondition = (expr: FilterExpr<SealedEventRegistry, string>): SqlWithParams =>
+	const exprCondition = (expr: FilterExpr<Registry.Any, string>): SqlWithParams =>
 		expr._tag === "LineageEventFilter"
 			? leafCondition(expr)
 			: expr._tag === "FilterOr"
@@ -177,7 +178,7 @@ export const makeSqliteFilterCompiler = (registry: SealedEventRegistry) => {
 	 * context's pinned reads) are one `Filter.or` of them.
 	 */
 	const compileFilter = (
-		expr: FilterExpr<SealedEventRegistry, string>,
+		expr: FilterExpr<Registry.Any, string>,
 		bounds: SequenceBounds = {}
 	): SqlWithParams => {
 		const condition = allOf([

@@ -8,7 +8,7 @@
 import { Effect, Schema as S } from "effect"
 import { Actor, Model, Registry } from "causalog"
 
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 export const libraryRegistry = Registry.define({
 	Test: {
@@ -34,7 +34,7 @@ export const OpenLoans = Query.make("OpenLoans", {
 	params: { book: Id("BookAdded") },
 	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
-		f.reduce<ReadonlyArray<EventIdBrand<"BookLoaned">>>([], (open, event) =>
+		f.reduce<ReadonlyArray<EventId<"BookLoaned">>>([], (open, event) =>
 			event.tag === "BookLoaned"
 				? [...open, event.id]
 				: open.filter((loan) => loan !== event.backlinks.loan)
@@ -64,15 +64,15 @@ export const LoanBook = Command.make("LoanBook", {
 	description: "Loan a book to a member.",
 	offline: false,
 	input: { book: S.String, member: S.String },
-	requires: (input) => [BookOnShelf.for({ book: input.book as EventIdBrand<"BookAdded"> })],
+	requires: (input) => [BookOnShelf.for({ book: input.book as EventId<"BookAdded"> })],
 	emits: ["BookLoaned"],
 	handle: (input, chain) =>
 		chain.add("loan", {
 			tag: "BookLoaned",
 			payload: {},
 			backlinks: {
-				book: input.book as EventIdBrand<"BookAdded">,
-				member: input.member as EventIdBrand<"MemberRegistered">,
+				book: input.book as EventId<"BookAdded">,
+				member: input.member as EventId<"MemberRegistered">,
 			},
 		}),
 })
@@ -86,7 +86,7 @@ export const ReturnBook = Command.make("ReturnBook", {
 		chain.add("return", {
 			tag: "BookReturned",
 			payload: {},
-			backlinks: { loan: input.loan as EventIdBrand<"BookLoaned"> },
+			backlinks: { loan: input.loan as EventId<"BookLoaned"> },
 		}),
 })
 

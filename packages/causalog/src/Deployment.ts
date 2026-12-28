@@ -38,7 +38,7 @@ import { describe as describeRegistry, fingerprint as registryFingerprint } from
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { Model } from "./Model.js"
 import type { AnyQuery } from "./QueryRegistry.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { RegistryDescription } from "./Registry.js"
 
 export * as Lock from "./DeploymentLock.js"
@@ -173,7 +173,7 @@ export const manifest = (model: Model, options: ManifestOptions): Manifest => {
 const manifestOf = (model: Model, options: ManifestOptions): Manifest => ({
 	version: 2,
 	model: model.name,
-	registry: { fingerprint: registryFingerprint(model.registry), description: describeRegistry(model.registry) },
+	registry: { fingerprint: registryFingerprint(model.events), description: describeRegistry(model.events) },
 	store: {
 		table: options.store.table,
 		ddlHash: options.store.ddlHash,
@@ -219,7 +219,7 @@ const abstracted = (value: unknown, params: Set<unknown>): unknown => {
 }
 
 /** The shape of one filter expression: its tree and leaves, parameter values abstracted. */
-const shapeOf = (expr: FilterExpr<SealedEventRegistry>, params: Set<unknown>): unknown => {
+const shapeOf = (expr: FilterExpr<AnyRegistry>, params: Set<unknown>): unknown => {
 	switch (expr._tag) {
 		case "FilterOr":
 			return { or: expr.filters.map((f) => shapeOf(f, params)) }
@@ -312,7 +312,7 @@ const foldDescription = (query: AnyQuery): { readonly fold: unknown; readonly re
 	return { fold: fold.spec, revisions }
 }
 
-const tagsOfExpr = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<string> =>
+const tagsOfExpr = (expr: FilterExpr<AnyRegistry>): ReadonlyArray<string> =>
 	expr._tag === "LineageEventFilter" ? [expr.eventTag] : expr.filters.flatMap(tagsOfExpr)
 
 // ============================================================================

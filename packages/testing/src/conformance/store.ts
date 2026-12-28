@@ -2,7 +2,8 @@ import { it } from "@effect/vitest"
 
 import type { Layer } from "effect"
 import type { EventStore } from "causalog"
-import type { EventStoreReader, EventStoreWriter, RetentionOptions, SealedEventRegistry } from "causalog/store"
+import type { EventStoreReader, EventStoreWriter, RetentionOptions } from "causalog/store"
+import type { Registry } from "causalog"
 import type { Capabilities, Capability, KnownGap } from "./capabilities.js"
 
 /**
@@ -11,7 +12,7 @@ import type { Capabilities, Capability, KnownGap } from "./capabilities.js"
  * `ConfigError`.
  */
 export type ConformanceLayerFactory = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: RetentionOptions
 ) => Layer.Layer<EventStore | EventStoreReader | Capability, unknown>
 
@@ -21,7 +22,7 @@ export type ConformanceLayerFactory = (
  * writer layers over one database, each its own instance. A fresh store per call.
  */
 export type ConformanceViewsFactory = (
-	registry: SealedEventRegistry
+	registry: Registry.Any
 ) => Layer.Layer<EventStoreReader | EventStoreWriter, unknown>
 
 /**
@@ -30,7 +31,7 @@ export type ConformanceViewsFactory = (
  * returned function builds opens that same backing under its registry.
  */
 export type ConformanceReopenFactory = () => (
-	registry: SealedEventRegistry
+	registry: Registry.Any
 ) => Layer.Layer<EventStore | EventStoreReader | Capability, unknown>
 
 /** One store under the conformance suite. */

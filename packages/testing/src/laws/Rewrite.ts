@@ -25,7 +25,7 @@
 import { EventStore, Model, Rewrite } from "causalog"
 import { Memory } from "causalog/memory"
 import type { Query } from "causalog"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { Effect, Layer, Stream } from "effect"
 import * as fc from "fast-check"
 
@@ -82,14 +82,14 @@ export type Outcome =
 	  }
 	| { readonly _tag: "Broken"; readonly reason: string }
 
-const memory = (registry: History.HistoryRegistry) => Layer.build(Memory.layer(registry as SealedEventRegistry))
+const memory = (registry: History.HistoryRegistry) => Layer.build(Memory.layer(registry as Registry.Any))
 
 const paramsOf = (events: ReadonlyArray<HeldEvent>) => (q: LawQuery) => Rewrite.check(q.query, q.params(events) as never)
 
 /** The law on one history plan (see the module comment). */
 export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Effect<Outcome, never, Scope.Scope> =>
 	Effect.gen(function* () {
-		const registry = options.registry as SealedEventRegistry
+		const registry = options.registry as Registry.Any
 		const original = yield* memory(options.registry)
 		yield* Effect.provide(History.append(History.realise(options.registry, plan)), original)
 		const events = yield* Effect.provide(

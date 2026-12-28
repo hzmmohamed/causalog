@@ -13,7 +13,7 @@
  * A duplicate name does not compile: the compile error names the kind
  * ("query name already registered").
  */
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { Query } from "./Query.js"
 
 export type { AnswerOf, ParamsOf } from "./Query.js"
@@ -38,7 +38,7 @@ export type NewQueryName<Name extends string, Taken> = string extends Name
  * was called on is unchanged.
  */
 export class QueryRegistry<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Queries extends Record<string, AnyQuery> = {},
 > {
 	readonly _tag = "QueryRegistry" as const
@@ -73,7 +73,7 @@ export class QueryRegistry<
 }
 
 /** An empty query registry typed by `eventRegistry`; `add` queries to it. */
-export const make = <EReg extends SealedEventRegistry>(eventRegistry: EReg): QueryRegistry<EReg> =>
+export const make = <EReg extends AnyRegistry>(eventRegistry: EReg): QueryRegistry<EReg> =>
 	new QueryRegistry(eventRegistry)
 
 /** The queries of a query registry, by name. */

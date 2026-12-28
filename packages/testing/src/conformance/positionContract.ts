@@ -4,7 +4,7 @@ import { DateTime, Effect, Option, Schema as S, Stream } from "effect"
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
-import type { EventIdBrand, ReadFailure } from "causalog"
+import type { EventId, ReadFailure } from "causalog"
 import type { Position } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
@@ -49,7 +49,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 			return ids.ledger
 		})
 
-		const entry = (ledgerId: EventIdBrand<"Ledger">, amount: number) =>
+		const entry = (ledgerId: EventId<"Ledger">, amount: number) =>
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* store.append(
@@ -61,7 +61,7 @@ export const describePositionContract = (subject: ConformanceStore) =>
 				)
 			})
 
-		const entries = (ledgerId: EventIdBrand<"Ledger">) =>
+		const entries = (ledgerId: EventId<"Ledger">) =>
 			makeLineageEventFilter(positionRegistry, "Entry", { lineage: { Ledger: [ledgerId] } })
 
 		const amounts = (

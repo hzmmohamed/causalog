@@ -27,7 +27,7 @@ import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter
 import { between, make as makeScheduler, olderThan, since } from "../device/PushScheduler.js"
 import { SyncQueue } from "../../../causalog/src/SyncPorts.js"
 
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 
 // ============================================================================
 // Registry — a survey shaped like the real one
@@ -52,7 +52,7 @@ const registry = Registry.define({
 })
 
 /** The observations of one survey: a selector's filter. */
-const surveyFilter = (survey: EventIdBrand<"SurveyStarted">) =>
+const surveyFilter = (survey: EventId<"SurveyStarted">) =>
 	makeLineageEventFilter(registry, "ObservationRecorded", {
 		lineage: { SurveyStarted: [survey] },
 	})

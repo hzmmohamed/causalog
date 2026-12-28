@@ -59,7 +59,7 @@ export { PredicateThrew } from "./FilterMatch.js"
 export { PayloadNotCanonical } from "./EventHash.js"
 
 // The registry, as a store is given it.
-export type { IdentityMode, SealedEventRegistry } from "./EventRegistry.js"
+export type { IdentityMode } from "./EventRegistry.js"
 
 // Retention and the store layout.
 export type { RetentionOptions } from "./Retention.js"

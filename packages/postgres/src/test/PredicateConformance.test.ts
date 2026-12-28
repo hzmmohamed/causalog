@@ -31,7 +31,7 @@ import { Sqlite } from "@causalog/sqlite"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { pgEnabled, TestSqlLayer } from "./postgresFixtures.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import type { JsonLogicValue } from "json-logic-effect"
 
 const Row = S.Struct({
@@ -240,15 +240,15 @@ const throughStore = (rules: ReadonlyArray<JsonLogicValue>) =>
 		return answers
 	})
 
-const memoryLayer = () => Memory.layer(registry as unknown as SealedEventRegistry)
+const memoryLayer = () => Memory.layer(registry as unknown as AnyRegistry)
 
 const sqliteLayer = () =>
-	Sqlite.layer(registry as unknown as SealedEventRegistry).pipe(
+	Sqlite.layer(registry as unknown as AnyRegistry).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
 
 const postgresLayer = () =>
-	Postgres.layer(registry as unknown as SealedEventRegistry, {
+	Postgres.layer(registry as unknown as AnyRegistry, {
 		tableName: "predicate_conformance_events",
 	}).pipe(
 		Layer.provideMerge(TestSqlLayer),

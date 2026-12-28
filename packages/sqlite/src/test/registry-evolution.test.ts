@@ -32,8 +32,8 @@ import {
 	seed,
 } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 import type { Trip } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
 import { trustedServer } from "../../../sync/src/test/trustedServer.js"
@@ -43,8 +43,8 @@ import { storedFormOf } from "../../../causalog/src/test/storedForm.js"
 // Store layers
 // ============================================================================
 
-const memoryLayer = (reg: SealedEventRegistry) => Memory.layer(reg)
-const sqliteLayer = (reg: SealedEventRegistry) =>
+const memoryLayer = (reg: AnyRegistry) => Memory.layer(reg)
+const sqliteLayer = (reg: AnyRegistry) =>
 	Sqlite.layer(reg).pipe(Layer.provide(SqliteClient.layer({ filename: ":memory:" })))
 
 const stores = [
@@ -140,7 +140,7 @@ describe("addBacklink: read-time migration", () => {
 							lineage: {
 								// Reachable directly and through the route (DR-06): any role.
 								NetworkCreated: {
-									ids: ids as ReadonlyArray<EventIdBrand<"NetworkCreated">>,
+									ids: ids as ReadonlyArray<EventId<"NetworkCreated">>,
 									anyRole: true,
 								},
 							},
@@ -215,7 +215,7 @@ describe("addBacklink: read-time migration", () => {
 				required: true,
 				migrate: (event) =>
 					Effect.succeed(
-						event.backlinks.route as unknown as EventIdBrand<"NetworkCreated">
+						event.backlinks.route as unknown as EventId<"NetworkCreated">
 					),
 			})
 		return Effect.gen(function* () {
@@ -230,10 +230,10 @@ describe("addBacklink: read-time migration", () => {
 describe("addBacklink: types", () => {
 	it("required added backlinks are required, optional ones may be absent", () => {
 		const check = (trip: Trip) => {
-			const required: EventIdBrand<"NetworkCreated"> = trip.backlinks.network
-			const optional: EventIdBrand<"RouteAdded"> | undefined = trip.backlinks.originRoute
+			const required: EventId<"NetworkCreated"> = trip.backlinks.network
+			const optional: EventId<"RouteAdded"> | undefined = trip.backlinks.originRoute
 			// @ts-expect-error -- an optional added backlink may be absent
-			const notBare: EventIdBrand<"NoteWritten"> = trip.backlinks.note
+			const notBare: EventId<"NoteWritten"> = trip.backlinks.note
 			return [required, optional, notBare]
 		}
 		expect(check).toBeTypeOf("function")
@@ -261,7 +261,7 @@ describe("addBacklink: types", () => {
 					Effect.flatMap(EventStoreReader, (reader) =>
 						reader
 							.getById("x")
-							.pipe(Effect.map((node) => node.id as EventIdBrand<"NetworkCreated">))
+							.pipe(Effect.map((node) => node.id as EventId<"NetworkCreated">))
 					),
 			}),
 			base.addBacklink("TripObserved", {
@@ -286,7 +286,7 @@ describe("addBacklink: types", () => {
 						Effect.map((r) => {
 							// @ts-expect-error -- a closure node offers no descendants
 							const children: unknown = r.children
-							return children as EventIdBrand<"NetworkCreated">
+							return children as EventId<"NetworkCreated">
 						})
 					),
 			}),

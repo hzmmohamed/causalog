@@ -16,7 +16,7 @@ import { EventStore, Queries, Registry } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import { ReducerSql } from "causalog/store/authoring"
 import { planReducers, queryKit } from "causalog/internal"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -70,7 +70,7 @@ export const Items = Query.make("Items", {
 	bound: { events: 100 },
 })
 
-const salesOf = (store: EventIdBrand<"StoreOpened">) =>
+const salesOf = (store: EventId<"StoreOpened">) =>
 	Filter.or(
 		Filter.tag("ItemSold").tracesTo(store, { via: "item.store" }),
 		Filter.tag("SaleRefunded").tracesTo(store, { via: "sale.item.store" })

@@ -56,8 +56,8 @@ describe("#364: shipped text", () => {
 	})
 })
 
-/** A hand-written id brand: a type named by `EventIdBrand<…>`, or a cast to one (DX-13, RG-11). */
-const HAND_BRAND = /EventIdBrand<|as EventIdBrand/
+/** A hand-written id brand: an id's type written with a literal tag, `EventId<"…">`, or a cast to one (DX-13, RG-11). */
+const HAND_BRAND = /\bEventId<\s*["'`]|\bas EventId\b/
 
 /** Each line of `files` that writes an id brand by hand, as `path:line: text`. */
 const handBrands = (files: ReadonlyArray<{ readonly path: string; readonly text: string }>): Array<string> =>
@@ -93,8 +93,8 @@ describe("#365: agent-facing files and docs", () => {
 
 	it("#365: no guide page or example writes an id brand by hand", () => {
 		// The matcher reports a planted cast, so an empty result below is not a matcher that matches nothing.
-		expect(handBrands([{ path: "planted.ts", text: "first line\nconst id = raw as EventIdBrand<\"BookAdded\">" }])).toEqual([
-			'planted.ts:2: const id = raw as EventIdBrand<"BookAdded">',
+		expect(handBrands([{ path: "planted.ts", text: "first line\nconst id = raw as EventId<\"BookAdded\">" }])).toEqual([
+			'planted.ts:2: const id = raw as EventId<"BookAdded">',
 		])
 
 		const tracked = execFileSync("git", ["ls-files", "-z", "--", "docs-site", "examples"], {

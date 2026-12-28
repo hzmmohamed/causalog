@@ -47,7 +47,7 @@ const token = "demo-device"
  */
 export const hubLayer = (model: AnyModel) =>
 	Sync.layerHubTrusted({ backupSafe: BackupSafe.atHead }).pipe(
-		Layer.provideMerge(Memory.layer(deviceAuthored(model.registry))),
+		Layer.provideMerge(Memory.layer(deviceAuthored(model.events))),
 		// Every sync RPC is authenticated through the core's Authentication port.
 		Layer.provideMerge(
 			SyncRpcMiddleware.layerAuthentication().pipe(
@@ -76,4 +76,4 @@ export const deviceLayer = (
 			Hub,
 			Effect.map(RpcTest.makeClient(SyncRpc.EventSyncRpcs), (client) => gated(wrap(HubClient.rpc(client, { origin })), online))
 		)
-	).pipe(Layer.provideMerge(Kv.layer(model.registry, { backing: Kv.Backing.memory() })))
+	).pipe(Layer.provideMerge(Kv.layer(model.events, { backing: Kv.Backing.memory() })))

@@ -14,7 +14,7 @@ import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Command, Query, Filter, Id, Requirement: Requirements } = Model.kit(libraryRegistry)
 

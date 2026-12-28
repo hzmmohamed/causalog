@@ -11,7 +11,7 @@ import { Memory } from "causalog/memory"
 import { Api, httpStatusOf } from "../index.js"
 import { AddBook, library, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 const LibraryApi = Api.make(library, {
 	expose: { commands: [AddBook, LoanBook], queries: [LoansOf, Titles] },
@@ -166,7 +166,7 @@ describe("Api.make (U01)", () => {
 			const loaned = yield* client.LoanBook({ book, member })
 			const refused = yield* Effect.flip(client.LoanBook({ book, member }))
 			expect(refused).toMatchObject({ _tag: "BookAlreadyLoaned", requirement: "Book on the shelf" })
-			const open = yield* Queries.run(OpenLoans, { book: book as EventIdBrand<"BookAdded"> })
+			const open = yield* Queries.run(OpenLoans, { book: book as EventId<"BookAdded"> })
 			expect(open.value).toEqual([loaned.ids.loan])
 		}).pipe(
 			Effect.scoped,

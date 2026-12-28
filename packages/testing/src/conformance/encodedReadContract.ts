@@ -5,7 +5,7 @@ import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { sequenceRange } from "../internal/coreSource.js"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import type { LineageEventFilter, QueryBounds } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
@@ -67,7 +67,7 @@ const seed = Effect.gen(function* () {
 		)
 	)
 	const [n1, n2] = [networks[0]!, networks[1]!]
-	const placed: ReadonlyArray<readonly [EventIdBrand<"Network">, string, number]> = [
+	const placed: ReadonlyArray<readonly [EventId<"Network">, string, number]> = [
 		[n1, "a", 1],
 		[n2, "b", 2],
 		[n1, "c", 3],

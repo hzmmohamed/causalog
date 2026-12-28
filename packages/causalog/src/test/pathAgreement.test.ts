@@ -10,7 +10,7 @@ import { Memory } from "../memory.js"
 import { stored } from "./registryEvolutionFixtures.js"
 import { SyncInbox } from "../SyncPorts.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 // --- Test Registry ---
 // NOTE: events carry an optional `name` discriminator. Under content-addressed
@@ -430,9 +430,9 @@ describe("Path agreement enforcement", () => {
 					tag: "Trip",
 					payload: {},
 					backlinks: {
-						origin: t1.id as unknown as EventIdBrand<"Terminal">,
-						destination: t2.id as unknown as EventIdBrand<"Terminal">,
-						agency: agency.id as unknown as EventIdBrand<"Agency">,
+						origin: t1.id as unknown as EventId<"Terminal">,
+						destination: t2.id as unknown as EventId<"Terminal">,
+						agency: agency.id as unknown as EventId<"Agency">,
 					},
 				})
 

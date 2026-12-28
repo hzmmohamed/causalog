@@ -22,7 +22,7 @@
 import * as Arr from "effect/Array"
 import * as Order from "effect/Order"
 import type { TableName } from "./Intent.js"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { backlinkTargets, isOptionalBacklink } from "causalog/store/authoring"
 
 /** Which tags create a table's rows (intents carrying `insert`) and which only write them. */
@@ -49,7 +49,7 @@ export interface CreatingEventViolation {
  * Optional backlinks never count. Cycles in the tag graph count as no.
  */
 export const alwaysDescendsFrom = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	tag: string,
 	targets: ReadonlyArray<string>
 ): boolean => {
@@ -79,7 +79,7 @@ export const alwaysDescendsFrom = (
  * table's result is order-independent by construction.
  */
 export const check = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	tables: ReadonlyArray<TableWriters>
 ): ReadonlyArray<CreatingEventViolation> =>
 	Arr.flatMap(tables, ({ table, creates, writes }) =>
@@ -110,6 +110,6 @@ export const check = (
 
 /** Whether the declared tables are order-independent by construction. */
 export const byConstruction = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	tables: ReadonlyArray<TableWriters>
 ): boolean => check(registry, tables).length === 0

@@ -13,7 +13,7 @@ import * as Queries from "../Queries.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const registry = libraryRegistry
 
@@ -30,7 +30,7 @@ const BookLoans = Query.make("BookLoans", {
 	description: "How many times a book was loaned.",
 	params: { book: S.String },
 	sources: ({ book }) =>
-		makeLineageEventFilter(registry, "BookLoaned", { lineage: { BookAdded: [book as EventIdBrand<"BookAdded">] } }),
+		makeLineageEventFilter(registry, "BookLoaned", { lineage: { BookAdded: [book as EventId<"BookAdded">] } }),
 	fold: (f) => f.reduce(0, (count) => count + 1),
 })
 
@@ -38,7 +38,7 @@ const LoanReturns = Query.make("LoanReturns", {
 	description: "How many times a loan was returned.",
 	params: { loan: S.String },
 	sources: ({ loan }) =>
-		makeLineageEventFilter(registry, "BookReturned", { lineage: { BookLoaned: [loan as EventIdBrand<"BookLoaned">] } }),
+		makeLineageEventFilter(registry, "BookReturned", { lineage: { BookLoaned: [loan as EventId<"BookLoaned">] } }),
 	fold: (f) => f.reduce(0, (count) => count + 1),
 })
 
@@ -88,7 +88,7 @@ const loanBook = Command.make("LoanBook", {
 	// Read, not pinned: the member's other loans do not decide this one.
 	reads: (input) => ({
 		memberLoans: makeLineageEventFilter(registry, "BookLoaned", {
-			lineage: { MemberRegistered: [input.member as EventIdBrand<"MemberRegistered">] },
+			lineage: { MemberRegistered: [input.member as EventId<"MemberRegistered">] },
 		}),
 	}),
 	unpinned: { memberLoans: { reason: "shown to the librarian only" } },
@@ -108,7 +108,7 @@ const returnBook = Command.make("ReturnBook", {
 	requires: (input) => [LoanIsOpen.for({ loan: input.loan })],
 	// The loan by its own id.
 	reads: (input) => ({
-		loan: makeLineageEventFilter(registry, "BookLoaned", { ids: [input.loan as EventIdBrand<"BookLoaned">] }),
+		loan: makeLineageEventFilter(registry, "BookLoaned", { ids: [input.loan as EventId<"BookLoaned">] }),
 	}),
 	emits: ["BookReturned"],
 	handle: (input, chain) =>
@@ -255,8 +255,8 @@ describe("Footprint of a template (QL05)", () => {
 	})
 
 	it("a template answers with the function form's filter", () => {
-		const book = "0190e0b5-0000-7000-8000-000000000001" as EventIdBrand<"BookAdded">
-		const loan = "0190e0b5-0000-7000-8000-000000000002" as EventIdBrand<"BookLoaned">
+		const book = "0190e0b5-0000-7000-8000-000000000001" as EventId<"BookAdded">
+		const loan = "0190e0b5-0000-7000-8000-000000000002" as EventId<"BookLoaned">
 		expect(LoanState.sources({ book, loan })).toEqual(LoanStateFn.sources({ book, loan }))
 		expect(OnLoan.sources({ book })).toEqual(OnLoanFn.sources({ book }))
 	})

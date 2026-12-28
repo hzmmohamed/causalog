@@ -7,7 +7,7 @@ import { and, or, tag } from "../Filter.js"
 import { filterMatcher, PredicateThrew, windowContains } from "../FilterMatch.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { MatchableEvent } from "../FilterMatch.js"
 import type { FilterExpr } from "../LineageEventFilter.js"
 
@@ -31,10 +31,10 @@ const registry = Registry.define({
 type Reg = typeof registry
 
 const at = (ms: number) => DateTime.makeUnsafe(ms)
-const root1 = "root-1" as EventIdBrand<"Root">
-const root2 = "root-2" as EventIdBrand<"Root">
-const alice = "alice" as EventIdBrand<"Account">
-const bob = "bob" as EventIdBrand<"Account">
+const root1 = "root-1" as EventId<"Root">
+const root2 = "root-2" as EventId<"Root">
+const alice = "alice" as EventId<"Account">
+const bob = "bob" as EventId<"Account">
 
 const leaf = (
 	n: number,
@@ -84,7 +84,7 @@ describe("filterMatcher: the reference semantics (contract rule 3)", () => {
 		makeLineageEventFilter(registry, "Note", { payload: n(2) })
 	)
 	const both = and(leafWith({ lineage: { Root: [root1] } }), leafWith({ payload: n(1) }))
-	const leafIdA = ["leaf-a" as EventIdBrand<"Leaf">]
+	const leafIdA = ["leaf-a" as EventId<"Leaf">]
 
 	const cases: ReadonlyArray<
 		readonly [name: string, expr: FilterExpr<Reg>, event: MatchableEvent, expected: boolean]
@@ -183,7 +183,7 @@ describe("filterMatcher: the reference semantics (contract rule 3)", () => {
 		[
 			"anyRole: not an ancestor at all",
 			makeLineageEventFilter(registry, "Shift", {
-				lineage: { Account: { ids: ["carol" as EventIdBrand<"Account">], anyRole: true } },
+				lineage: { Account: { ids: ["carol" as EventId<"Account">], anyRole: true } },
 			}),
 			shift("alice", "bob"),
 			false,
@@ -303,7 +303,7 @@ describe("#241: the traces-to-any leaf in the reference semantics", () => {
 		]
 		for (const { depots, ids, expected } of examples) {
 			const events = depotCases(depots)
-			const matches = filterMatcher(cases.tracesToAny(ids as unknown as ReadonlyArray<EventIdBrand<"Depot">>, { via: "depot" }))
+			const matches = filterMatcher(cases.tracesToAny(ids as unknown as ReadonlyArray<EventId<"Depot">>, { via: "depot" }))
 			expect({ depots, ids, selected: events.filter((e) => matches(e)).map((e) => e.id) }).toEqual({
 				depots,
 				ids,

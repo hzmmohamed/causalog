@@ -8,7 +8,7 @@ import * as Queries from "../Queries.js"
 import { Filter } from "./fluentFixture.js"
 import { libraryRegistry } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { Position } from "../Position.js"
 import type { Answer } from "../Queries.js"
 import type { DateTime } from "effect"
@@ -60,7 +60,7 @@ const Loans = library.Query.make("Loans", {
 	sources: ({ book }) => library.Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
 	fold: (f) => f.count(),
 })
-declare const book: EventIdBrand<"BookAdded">
+declare const book: EventId<"BookAdded">
 declare const answer: Answer<number>
 declare const position: Position
 export const upToAnswer = Queries.run(Loans, { book }, { upTo: answer })

@@ -5,10 +5,10 @@ import { EventTagMismatched, StoredPayloadUndecodable, StoreRegistryMismatched }
 import type { Delivered, Position, PositionFromAnotherInstance, QueryBounds, SubscribeOptions } from "./Position.js"
 import type { ChainResolutionFailure } from "./ChainResolution.js"
 import type { DraftEventChain } from "./DraftEventChain.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { CaptureOptions, ReadContext } from "./ReadContext.js"
 import type { StoreLayout } from "./Migrations.js"
-import type { EventIdBrand } from "./GraphNode.js"
+import type { EventId } from "./GraphNode.js"
 import type { StoredAt, StoredEvent, StoredEventSingle } from "./Event.js"
 import type { FilterExpr, RegistryOfFilter, TagsOfFilter } from "./LineageEventFilter.js"
 import type {
@@ -47,7 +47,7 @@ import type { DateTime, Scope, Stream } from "effect"
  * there would mean the hash itself is broken.
  */
 export type AppendResult<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Defined extends Record<string, string> = Record<string, never>,
 > = {
 	/**
@@ -55,19 +55,19 @@ export type AppendResult<
 	 * (only populated when appending a DraftEventChain).
 	 */
 	readonly ids: {
-		readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
+		readonly [K in keyof Defined & string]: EventId<Defined[K]>
 	}
 	/**
 	 * All content-addressed event IDs in chain (topological) order, whether or
 	 * not this call is what wrote them.
 	 */
-	readonly all: ReadonlyArray<EventIdBrand<keyof Reg["events"] & string>>
+	readonly all: ReadonlyArray<EventId<keyof Reg["events"] & string>>
 	/**
 	 * The subset of `all` this call actually persisted, in chain order. IDs in
 	 * `all` but absent here already existed in the store and were skipped.
 	 * An empty array means the entire chain had already converged.
 	 */
-	readonly appended: ReadonlyArray<EventIdBrand<keyof Reg["events"] & string>>
+	readonly appended: ReadonlyArray<EventId<keyof Reg["events"] & string>>
 	/**
 	 * The store position after the chain: past *all* of its events — newly
 	 * inserted and pre-existing alike. Reading it as "the store is at least
@@ -156,7 +156,7 @@ export interface Unbounded {
  * event to a peer or recomputes its id reads this form.
  */
 export interface EncodedEventNode<Tag extends string = string> {
-	readonly id: EventIdBrand<Tag>
+	readonly id: EventId<Tag>
 	readonly tag: Tag
 	readonly encodedPayload: unknown
 	readonly parents: Readonly<Record<string, string>>
@@ -198,7 +198,7 @@ export type Resolved<E> = E & { readonly aliasOf?: string | undefined }
  * caller expects. An id a rewrite replaced answers the event that replaced
  * it, with `aliasOf` ({@link Resolved}).
  */
-export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> {
+export interface GetById<Reg extends AnyRegistry = AnyRegistry> {
 	/** The stored event with this id, of any tag; fails {@link EventNotFound} when the store holds none. */
 	(id: string): Effect.Effect<Resolved<StoredEvent<Reg>>, EventNotFound | ReadFailure>
 	/**
@@ -221,7 +221,7 @@ export interface GetById<Reg extends SealedEventRegistry = SealedEventRegistry> 
  * argument, naming the slots.
  */
 export type AppendableChain<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Defined extends Record<string, string>,
 	Required extends Record<string, string>,
 > = DraftEventChain<ChainRegistry<Reg>, Defined, Required> &
@@ -230,15 +230,15 @@ export type AppendableChain<
 /**
  * The registry an appended chain is typed by: the store's, or, on a store
  * not typed by a registry (`yield* EventStore`), any: relating a chain of a
- * concrete registry to one of `SealedEventRegistry` is a structural check
+ * concrete registry to one of `AnyRegistry` is a structural check
  * that roughly doubles the program's type instantiations, and the store
  * refuses a tag it does not declare when it runs.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see above
-type ChainRegistry<Reg extends SealedEventRegistry> = SealedEventRegistry extends Reg ? any : Reg
+type ChainRegistry<Reg extends AnyRegistry> = AnyRegistry extends Reg ? any : Reg
 
 /** Options of `append`. */
-export interface AppendOptions<Reg extends SealedEventRegistry = SealedEventRegistry> {
+export interface AppendOptions<Reg extends AnyRegistry = AnyRegistry> {
 	readonly validatedAgainst?: ReadContext<Reg>
 	/**
 	 * The command run's 32-byte seed (`docs/spec/event-id.md` §4.1): an
@@ -260,7 +260,7 @@ export type AppendError =
  * The registry a decoding read types its events by: the store's, or, on a
  * store not typed by a registry (`yield* EventStore`), the filter's.
  */
-export type ReadRegistry<Reg extends SealedEventRegistry, F> = SealedEventRegistry extends Reg
+export type ReadRegistry<Reg extends AnyRegistry, F> = AnyRegistry extends Reg
 	? RegistryOfFilter<F>
 	: Reg
 
@@ -268,10 +268,10 @@ export type ReadRegistry<Reg extends SealedEventRegistry, F> = SealedEventRegist
  * The core store service, typed by the registry `Reg` the store was opened
  * with: every member's events, tags and filters are `Reg`'s, so no method
  * takes a registry type argument. `EventStore` provides it untyped
- * (`Reg` = {@link SealedEventRegistry}); `EventStore.for(registry)` gives the
+ * (`Reg` = {@link AnyRegistry}); `EventStore.for(registry)` gives the
  * same instance typed by `registry` (DR-03).
  */
-export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRegistry> {
+export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	/** The registry the store was opened with: it decodes every read, and the store refuses tags it does not declare. */
 	readonly registry: Reg
 
@@ -402,13 +402,13 @@ export interface EventStoreShape<Reg extends SealedEventRegistry = SealedEventRe
 }
 
 /** The members of {@link EventStoreShape} a reader sees: reads and subscriptions. */
-export type EventStoreReaderShape<Reg extends SealedEventRegistry = SealedEventRegistry> = Pick<
+export type EventStoreReaderShape<Reg extends AnyRegistry = AnyRegistry> = Pick<
 	EventStoreShape<Reg>,
 	(typeof readerMembers)[number]
 >
 
 /** The members of {@link EventStoreShape} a writer sees: append. */
-export type EventStoreWriterShape<Reg extends SealedEventRegistry = SealedEventRegistry> = Pick<
+export type EventStoreWriterShape<Reg extends AnyRegistry = AnyRegistry> = Pick<
 	EventStoreShape<Reg>,
 	(typeof writerMembers)[number]
 >
@@ -419,7 +419,7 @@ export type EventStoreWriterShape<Reg extends SealedEventRegistry = SealedEventR
  * it decodes those tags as `registry` would). `registry` may be the store's
  * own, an `{ events }` view of it, or a module the store's registry merges.
  */
-const declaresAll = (opened: SealedEventRegistry, registry: SealedEventRegistry): boolean =>
+const declaresAll = (opened: AnyRegistry, registry: AnyRegistry): boolean =>
 	opened === registry ||
 	opened.events === registry.events ||
 	Object.keys(registry.events).every((tag) => opened.events[tag] === registry.events[tag])
@@ -431,9 +431,9 @@ const declaresAll = (opened: SealedEventRegistry, registry: SealedEventRegistry)
  * ({@link StoreRegistryMismatched}): the typed store's reads would not be what
  * its types say.
  */
-const typedBy = <Id, S extends { readonly registry: SealedEventRegistry }, Typed>(
+const typedBy = <Id, S extends { readonly registry: AnyRegistry }, Typed>(
 	key: Context.Key<Id, S>,
-	registry: SealedEventRegistry
+	registry: AnyRegistry
 ): Effect.Effect<Typed, never, Id> =>
 	Effect.flatMap(key, (store: S) =>
 		declaresAll(store.registry, registry)
@@ -459,7 +459,7 @@ const typedBy = <Id, S extends { readonly registry: SealedEventRegistry }, Typed
  */
 export class EventStore extends Context.Service<EventStore, EventStoreShape>()("causalog/EventStore") {
 	/** The store, typed by the registry it was opened with ({@link EventStoreShape}). */
-	static for<Reg extends SealedEventRegistry>(
+	static for<Reg extends AnyRegistry>(
 		registry: Reg
 	): Effect.Effect<EventStoreShape<Reg>, never, EventStore> {
 		return typedBy(EventStore, registry)
@@ -507,7 +507,7 @@ export class EventStoreReader extends Context.Service<EventStoreReader, EventSto
 	"causalog/EventStoreReader"
 ) {
 	/** The reader view, typed by the registry the store was opened with. */
-	static for<Reg extends SealedEventRegistry>(
+	static for<Reg extends AnyRegistry>(
 		registry: Reg
 	): Effect.Effect<EventStoreReaderShape<Reg>, never, EventStoreReader> {
 		return typedBy(EventStoreReader, registry)
@@ -523,7 +523,7 @@ export class EventStoreWriter extends Context.Service<EventStoreWriter, EventSto
 	"causalog/EventStoreWriter"
 ) {
 	/** The writer view, typed by the registry the store was opened with. */
-	static for<Reg extends SealedEventRegistry>(
+	static for<Reg extends AnyRegistry>(
 		registry: Reg
 	): Effect.Effect<EventStoreWriterShape<Reg>, never, EventStoreWriter> {
 		return typedBy(EventStoreWriter, registry)
@@ -565,7 +565,7 @@ export const getByIdWithTag = (
 	lookup: (
 		id: string
 	) => Effect.Effect<
-		StoredEvent<SealedEventRegistry, string>,
+		StoredEvent<AnyRegistry, string>,
 		EventNotFound | ReadFailure
 	>,
 	resolve?: (id: string) => Effect.Effect<Option.Option<string>, StorageFailure>
@@ -573,7 +573,7 @@ export const getByIdWithTag = (
 	const read =
 		resolve === undefined
 			? lookup
-			: (id: string): Effect.Effect<Resolved<StoredEvent<SealedEventRegistry, string>>, EventNotFound | ReadFailure> =>
+			: (id: string): Effect.Effect<Resolved<StoredEvent<AnyRegistry, string>>, EventNotFound | ReadFailure> =>
 					Effect.catchTag(lookup(id), "EventNotFound", (notFound) =>
 						Effect.flatMap(resolve(id), (target) =>
 							Option.isNone(target)

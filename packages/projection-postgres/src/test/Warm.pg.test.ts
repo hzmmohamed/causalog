@@ -42,7 +42,7 @@ import { queryKit } from "../../../causalog/src/Query.js"
 import { sequencePosition } from "../../../causalog/src/Position.js"
 import { WarmFolds } from "../../../causalog/src/WarmFolds.js"
 import type { AnyQuery } from "../../../causalog/src/QueryRegistry.js"
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import type { StoredEvent } from "../../../causalog/src/Event.js"
 import {
 	arrivals,
@@ -133,7 +133,7 @@ const connection = pgLayer({ maxConnections: 8, applicationName: "warm-it" })
 /** The parameter values a query is asked at: every event of the parameter's tag (and none). */
 const paramValues = (
 	query: AnyQuery,
-	events: ReadonlyArray<StoredEvent<SealedEventRegistry, string>>
+	events: ReadonlyArray<StoredEvent<AnyRegistry, string>>
 ): ReadonlyArray<Readonly<Record<string, string>>> => {
 	const fields = (query.params as { readonly fields?: Readonly<Record<string, unknown>> }).fields ?? {}
 	const names = Object.keys(fields)
@@ -158,7 +158,7 @@ const companyParams: Readonly<Record<string, string>> = {
  */
 const endToEnd = (
 	name: string,
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	queries: ReadonlyArray<AnyQuery>,
 	histories: number
 ) =>
@@ -263,7 +263,7 @@ describePg("reducers kept warm: end to end on a Postgres store (QL03b)", () => {
 			Effect.gen(function* () {
 				const reducerQueries = (companyQueries as unknown as ReadonlyArray<AnyQuery>).filter((q) => q.name in companyParams)
 				expect(reducerQueries.map((q) => q.name).sort()).toEqual(Object.keys(companyParams).sort())
-				const n = yield* endToEnd("company", company as unknown as SealedEventRegistry, reducerQueries, RUNS)
+				const n = yield* endToEnd("company", company as unknown as AnyRegistry, reducerQueries, RUNS)
 				expect(n).toBeGreaterThan(RUNS)
 			}).pipe(Effect.provide(connection)),
 		900_000

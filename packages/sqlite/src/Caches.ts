@@ -4,7 +4,8 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { Cache, DateTime, Duration, Effect, Exit, Metric } from "effect"
 import * as Schema from "effect/Schema"
 import { EventNotFound, type ReadFailure, type StorageFailure } from "causalog"
-import type { Position, SealedEventRegistry } from "causalog/store"
+import type { Position } from "causalog/store"
+import type { Registry } from "causalog"
 import { makeBacklinkMigrator, presentBacklinks } from "causalog/internal"
 import type { PathAgreementReader } from "causalog/internal"
 import { EntrySql, parseJsonFields, toStoredEvent } from "./Decode.js"
@@ -13,7 +14,7 @@ import type { SqliteStoreConfig } from "./Config.js"
 /**
  * Creates the Cached Lookup logic for SQLite.
  */
-const makeCachedLookup = <Reg extends SealedEventRegistry>(
+const makeCachedLookup = <Reg extends Registry.Any>(
 	registry: Reg,
 	sql: SqlClient.SqlClient,
 	table: string,
@@ -81,7 +82,7 @@ const makeCachedLookup = <Reg extends SealedEventRegistry>(
 	}).pipe(Effect.map((cache) => ({ cache, fetchStored })))
 }
 
-export const makeCaches = <Reg extends SealedEventRegistry>(
+export const makeCaches = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: { readonly eventPosition: (seq: number) => Position }
 ) =>
@@ -151,4 +152,4 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 	})
 
 /** A store's {@link makeCaches}. */
-export type Caches<Reg extends SealedEventRegistry> = Effect.Success<ReturnType<typeof makeCaches<Reg>>>
+export type Caches<Reg extends Registry.Any> = Effect.Success<ReturnType<typeof makeCaches<Reg>>>

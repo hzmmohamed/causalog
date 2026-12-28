@@ -52,7 +52,6 @@ import * as Explore from "../laws/Explore.js"
 import { callerOf, inProcess } from "./hubInProcess.js"
 
 import type { Actor } from "causalog"
-import type { SealedEventRegistry } from "causalog/store"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import type { Carried, ReplicaStore, Transport, Withheld } from "../laws/Replicas.js"
 import type { HubPort } from "./hubInProcess.js"
@@ -82,7 +81,7 @@ export interface SyncTransportOptions {
  * `registry` with every tag of authoring class `"device"` (a tag already
  * `"device"` keeps its write relation).
  */
-export const deviceAuthored = (registry: SealedEventRegistry): SealedEventRegistry =>
+export const deviceAuthored = (registry: Registry.Any): Registry.Any =>
 	Object.freeze({
 		events: Object.freeze(
 			Object.fromEntries(
@@ -92,7 +91,7 @@ export const deviceAuthored = (registry: SealedEventRegistry): SealedEventRegist
 				])
 			)
 		),
-	}) as SealedEventRegistry
+	}) as Registry.Any
 
 /** The hub's clock, in seconds after `Explore.EPOCH`: a year, past any logical time a cluster reaches. */
 export const HUB_TIME = 365 * 24 * 60 * 60

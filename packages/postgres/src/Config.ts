@@ -5,7 +5,7 @@
 import { PgClient } from "@effect/sql-pg"
 import { resolveNegatingTags } from "causalog/internal"
 import { resolveLocalOnlyTags } from "causalog/store/authoring"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { Duration, Effect, Metric } from "effect"
 import type { PostgresStoreOptions } from "./Options.js"
 
@@ -34,7 +34,7 @@ export const longRunning = (layout: "migrate" | "check" | undefined): StoreStart
 	backfill: (layout ?? "migrate") === "migrate",
 })
 
-export const makeConfig = <Reg extends SealedEventRegistry>(
+export const makeConfig = <Reg extends Registry.Any>(
 	eventRegistry: Reg,
 	options: PostgresStoreOptions | undefined,
 	start: StoreStart
@@ -170,4 +170,4 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 	})
 
 /** A store's {@link makeConfig}. */
-export type PgStoreConfig<Reg extends SealedEventRegistry> = Effect.Success<ReturnType<typeof makeConfig<Reg>>>
+export type PgStoreConfig<Reg extends Registry.Any> = Effect.Success<ReturnType<typeof makeConfig<Reg>>>

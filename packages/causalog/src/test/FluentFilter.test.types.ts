@@ -4,14 +4,14 @@
 // tag, does not compile. `tsgo --noEmit` over this file is the test.
 import { Filter } from "./fluentFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { PathsTo } from "../Filter.js"
 import type { shipping } from "./fluentFixture.js"
 
-declare const pkg: EventIdBrand<"PackageRegistered">
-declare const depot: EventIdBrand<"DepotOpened">
-declare const account: EventIdBrand<"AccountOpened">
-declare const scan: EventIdBrand<"PackageScanned">
+declare const pkg: EventId<"PackageRegistered">
+declare const depot: EventId<"DepotOpened">
+declare const account: EventId<"AccountOpened">
+declare const scan: EventId<"PackageScanned">
 
 type Events = (typeof shipping)["events"]
 

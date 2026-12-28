@@ -20,13 +20,14 @@ import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, Handler, HandlerContext, HandlerSpec } from "./Runtime.js"
 import type { Escape, Migration } from "./Setup.js"
 import type { Ddl, Freshness } from "@causalog/projection"
-import type { EventStoreReader, SealedEventRegistry } from "causalog/store"
+import type { EventStoreReader } from "causalog/store"
+import type { Registry } from "causalog"
 import type { StoredEvent } from "causalog"
 
-type TagOf<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
+type TagOf<Reg extends Registry.Any> = keyof Reg["events"] & string
 
 /** A handler's writes, as intents; it may walk the event DAG (`withAncestors(registry, event).follow.x.fetch`): the runtime provides the store. */
-export type ProjectorHandler<Reg extends SealedEventRegistry, Tag extends TagOf<Reg>> = (
+export type ProjectorHandler<Reg extends Registry.Any, Tag extends TagOf<Reg>> = (
 	event: StoredEvent<Reg, Tag>,
 	ctx: HandlerContext
 ) => Effect.Effect<ReadonlyArray<Intent>, unknown, EventStoreReader>
@@ -53,7 +54,7 @@ interface Config<Id extends string = string> {
 }
 
 export class ProjectorBuilder<
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tags extends TagOf<Reg> = never,
 	R extends RowsShape<R> = Untyped,
 	HasId extends boolean = false,
@@ -67,7 +68,7 @@ export class ProjectorBuilder<
 		private readonly config: Config<Id>
 	) {}
 
-	static for<Reg extends SealedEventRegistry>(registry: Reg): ProjectorBuilder<Reg> {
+	static for<Reg extends Registry.Any>(registry: Reg): ProjectorBuilder<Reg> {
 		return new ProjectorBuilder(registry, {
 			id: undefined,
 			name: undefined,
@@ -133,8 +134,8 @@ export class ProjectorBuilder<
 		return this.with({
 			// TS limitation, confirmed by removing the cast (TS2322): `Config["wideEventContext"]`
 			// is stored once per builder instance over the erased `AnyEvent =
-			// StoredEvent<SealedEventRegistry, string>`, but `context` is typed over this
-			// builder's own `Reg`/`Tag`. `StoredEventSingle<SealedEventRegistry, string>` is not
+			// StoredEvent<Registry.Any, string>`, but `context` is typed over this
+			// builder's own `Reg`/`Tag`. `StoredEventSingle<Registry.Any, string>` is not
 			// assignable to `StoredEvent<Reg, TagOf<Reg>>` ("the types of 'id[TypeId]' are
 			// incompatible… Type '{ readonly [x: string]: string }' is not assignable to type
 			// '{ readonly [K in TagOf<Reg>]: TagOf<Reg>] }'"). Safe at runtime: `Runtime.ts` only
@@ -326,8 +327,8 @@ export class ProjectorBuilder<
 					// `withWideEventContext` above): `HandlerSpec.run: Handler` is the erased
 					// `(event: AnyEvent) => ...` stored once per tag in a homogeneous
 					// `Record<string, HandlerSpec>`, while `handler` is typed over this call's own
-					// `Tag`. Not assignable ("Type 'EventIdBrand<string>' is not assignable to type
-					// 'EventIdBrand<Tag>'"). Safe at runtime: `Runtime.ts` only dispatches a handler
+					// `Tag`. Not assignable ("Type 'EventId<string>' is not assignable to type
+					// 'EventId<Tag>'"). Safe at runtime: `Runtime.ts` only dispatches a handler
 					// to events whose `tag` equals the key it was registered under.
 					run: handler as unknown as Handler,
 					...(options.sequential === true ? { sequential: true } : {}),

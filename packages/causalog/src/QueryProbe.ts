@@ -9,7 +9,7 @@ import { Arbitrary, Effect, Exit, Option, Schema } from "effect"
 
 import { leavesOf } from "./FilterLeaves.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 
@@ -19,7 +19,7 @@ export const PROBES = 8
 /** One probe: the parameters generated and the filter the sources returned for them. */
 export interface Probe {
 	readonly params: unknown
-	readonly sources: FilterExpr<SealedEventRegistry>
+	readonly sources: FilterExpr<AnyRegistry>
 }
 
 /**
@@ -50,7 +50,7 @@ export const probeSources = (query: AnyQuery): Option.Option<ReadonlyArray<Probe
  * reached them.
  */
 export const sourceTags = (query: AnyQuery): Option.Option<ReadonlyArray<string>> => {
-	const template = query.template as FilterExpr<SealedEventRegistry> | undefined
+	const template = query.template as FilterExpr<AnyRegistry> | undefined
 	if (template !== undefined)
 		return Option.some([...new Set(leavesOf(template).map((leaf) => leaf.eventTag))].sort())
 	return Option.map(probeSources(query), (probes) =>

@@ -5,7 +5,7 @@ import type { DateTime, Option } from "effect"
 import { queryKit } from "../Query.js"
 import { shipping } from "./fluentFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { AnswerOf } from "../Query.js"
 
 const { Query, Filter, Id } = queryKit(shipping)
@@ -13,7 +13,7 @@ const { Query, Filter, Id } = queryKit(shipping)
 type Exactly<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const check = <T extends true>(t: T) => t
 
-const scans = (pkg: EventIdBrand<"PackageRegistered">) =>
+const scans = (pkg: EventId<"PackageRegistered">) =>
 	Filter.or(
 		Filter.tag("PackageAssigned").tracesTo(pkg, { via: "package" }),
 		Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })
@@ -38,10 +38,10 @@ check<
 		AnswerOf<typeof Record>,
 		{
 			readonly n: number
-			readonly courier: Option.Option<EventIdBrand<"CourierOnboarded">>
+			readonly courier: Option.Option<EventId<"CourierOnboarded">>
 			readonly places: ReadonlyArray<string>
 			readonly last: Option.Option<DateTime.Utc>
-			readonly open: ReadonlyArray<EventIdBrand<"PackageAssigned">>
+			readonly open: ReadonlyArray<EventId<"PackageAssigned">>
 			readonly any: boolean
 		}
 	>
@@ -54,7 +54,7 @@ const Grouped = Query.make("Grouped", {
 	fold: (f) =>
 		f.groupBy("PackageRegistered", { PackageAssigned: "package", PackageScanned: "assignment.package" }, { scans: f.count("PackageScanned") }),
 })
-check<Exactly<AnswerOf<typeof Grouped>, Readonly<Record<EventIdBrand<"PackageRegistered">, { readonly scans: number }>>>>(true)
+check<Exactly<AnswerOf<typeof Grouped>, Readonly<Record<EventId<"PackageRegistered">, { readonly scans: number }>>>>(true)
 
 const Rows = Query.make("Rows", {
 	description: "l",
@@ -62,7 +62,7 @@ const Rows = Query.make("Rows", {
 	sources: () => Filter.tag("PackageScanned"),
 	fold: (f) => f.list({ at: "payload.at", shift: "backlinks.shift" }),
 })
-check<Exactly<AnswerOf<typeof Rows>, ReadonlyArray<{ readonly at: string; readonly shift: EventIdBrand<"ShiftStarted"> }>>>(true)
+check<Exactly<AnswerOf<typeof Rows>, ReadonlyArray<{ readonly at: string; readonly shift: EventId<"ShiftStarted"> }>>>(true)
 
 // The refusals.
 Query.make("Refused", {

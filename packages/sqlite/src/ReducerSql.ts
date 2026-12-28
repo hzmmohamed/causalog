@@ -13,7 +13,8 @@ import { storageFailureOf } from "causalog/store/authoring"
 import { Effect } from "effect"
 import { type StorageFailure } from "causalog"
 import { sequenceBounds } from "causalog/internal"
-import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr } from "causalog/store"
+import type { Registry } from "causalog"
 import type { ReducerSql, ReducerStatement } from "causalog/store/authoring"
 
 type ReducerColumn = ReducerStatement["columns"][number]
@@ -82,7 +83,7 @@ export const makeSqliteReducerSql = (
 		dialect: "sqlite",
 		table,
 		client: sql,
-		answer: (statement: ReducerStatement, sources: FilterExpr<SealedEventRegistry, string>, bounds) =>
+		answer: (statement: ReducerStatement, sources: FilterExpr<Registry.Any, string>, bounds) =>
 			Effect.gen(function* () {
 				const { to } = yield* Effect.fromResult(sequenceBounds(bounds, instanceId))
 				const where = () => compileFilter(sources, to === undefined ? {} : { to })

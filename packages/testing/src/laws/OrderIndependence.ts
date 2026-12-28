@@ -45,7 +45,7 @@ import * as fc from "fast-check"
 import { EventStore } from "causalog"
 import { Memory } from "causalog/memory"
 import type { AnswerOf, Fold, Query, StoredEvent } from "causalog"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { FoldKind, ParamsOf } from "../internal/coreSource.js"
 import * as History from "./History.js"
 import * as Orders from "./Orders.js"
@@ -457,13 +457,13 @@ export interface GeneratedHistory {
 }
 
 /** An event a query folds, as the options see it. */
-export type QueryEvent = StoredEvent<SealedEventRegistry>
+export type QueryEvent = StoredEvent<Registry.Any>
 
 /** Options of {@link orderIndependent}. */
 export interface QueryLawOptions<P, A>
 	extends Omit<CheckOptions<QueryEvent, A>, "sees" | "batchOrder" | "seed"> {
 	/** The registry the histories are generated from (the query's). */
-	readonly registry: SealedEventRegistry
+	readonly registry: Registry.Any
 	/** The parameter values to check each history at. Default: `{}` alone. */
 	readonly params?: (history: GeneratedHistory) => ReadonlyArray<P>
 	/** How many histories (default 30). */

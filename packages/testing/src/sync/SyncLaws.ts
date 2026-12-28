@@ -31,7 +31,6 @@ import { Context, DateTime, Duration, Effect, Layer, Schema as S, Stream } from 
 import { TestClock } from "effect/testing"
 
 import { Hub, SyncInbox, SyncQueue } from "../internal/coreSource.js"
-import type { SealedEventRegistry } from "causalog/store"
 import * as History from "../laws/History.js"
 import { StoreLawViolated } from "../laws/StoreLaws.js"
 
@@ -45,7 +44,7 @@ import { StoreLawViolated } from "../laws/StoreLaws.js"
  * store, its sequence, the sync inbox, the device ledger and the alias
  * table).
  */
-export type HubStoreLayer<R = never> = (registry: SealedEventRegistry) => Layer.Layer<Sync.HubStore, unknown, R>
+export type HubStoreLayer<R = never> = (registry: Registry.Any) => Layer.Layer<Sync.HubStore, unknown, R>
 
 /** What a device needs of its store: the event store and the two sync ports the push worker and the replicator use. */
 export type DeviceStore = EventStore | SyncInbox | SyncQueue
@@ -55,7 +54,7 @@ export type DeviceStore = EventStore | SyncInbox | SyncQueue
  * again under another registry is the app updating on the same device.
  */
 export interface DeviceStorage<R = never> {
-	readonly open: (registry: SealedEventRegistry) => Layer.Layer<DeviceStore, unknown, R>
+	readonly open: (registry: Registry.Any) => Layer.Layer<DeviceStore, unknown, R>
 }
 
 /** The two sides of {@link evolutionAcrossReplicas}. */
@@ -186,8 +185,8 @@ const describeFailure = (error: unknown): string =>
  * returns what it covered.
  */
 export const evolutionAcrossReplicas = <R>(
-	before: SealedEventRegistry,
-	after: SealedEventRegistry,
+	before: Registry.Any,
+	after: Registry.Any,
 	sides: Sides<R>,
 	plans: ReplicaPlans
 ): Effect.Effect<ReplicaEvolutionCoverage, StoreLawViolated, R> => {
@@ -255,7 +254,7 @@ export const evolutionAcrossReplicas = <R>(
 		}).pipe(Effect.mapError((e) => violation(`${where}: reading failed: ${describeFailure(e)}`)))
 
 	/** The device's sync with the hub, as its worker runs it: handshake, push everything, pull every tag. */
-	const sync = (registry: SealedEventRegistry, where: string) =>
+	const sync = (registry: Registry.Any, where: string) =>
 		Effect.gen(function* () {
 			const hub = yield* Hub
 			yield* hub
@@ -292,7 +291,7 @@ export const evolutionAcrossReplicas = <R>(
 			const port = Layer.succeed(Hub, inProcess(server, ORIGIN))
 			const onHub = <A, E>(effect: Effect.Effect<A, E, EventStore>) => Effect.provide(effect, hubContext)
 			const storage = sides.device()
-			const deviceLayer = (registry: SealedEventRegistry) =>
+			const deviceLayer = (registry: Registry.Any) =>
 				Layer.mergeAll(port, PushScheduler.layer(ORIGIN).pipe(Layer.provideMerge(Layer.orDie(Layer.fresh(storage.open(registry))))))
 
 			// 2. Both sides write.

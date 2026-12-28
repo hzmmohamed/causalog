@@ -8,7 +8,7 @@ import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { libraryRegistry } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Query, Filter, Id, Command, Requirement: Requirements, refuse } = Model.kit(libraryRegistry)
 
@@ -24,7 +24,7 @@ export const NeverLoaned = Requirements.make("NeverLoaned", {
 	over: LoanCount,
 	holds: (count, { book }) => {
 		const n: number = count
-		const id: EventIdBrand<"BookAdded"> = book
+		const id: EventId<"BookAdded"> = book
 		return n === 0 && id.length > 0
 	},
 	otherwise: refuse("BookLoanedBefore", "This book was loaned before."),
@@ -66,10 +66,10 @@ export const ViaRegistry = Requirement.make(libraryRegistry, "ViaRegistry", {
 })
 
 // `.for(params)` binds it to the query's parameters: an id of the wrong tag does not compile.
-declare const book: EventIdBrand<"BookAdded">
-declare const member: EventIdBrand<"MemberRegistered">
+declare const book: EventId<"BookAdded">
+declare const member: EventId<"MemberRegistered">
 export const bound: Requirement.Bound<
-	{ readonly book: EventIdBrand<"BookAdded"> },
+	{ readonly book: EventId<"BookAdded"> },
 	typeof libraryRegistry,
 	Requirement.OverFilters<"LoanCount", typeof libraryRegistry>,
 	Requirement.MetadataOf<"NeverLoaned", "BookLoanedBefore">,

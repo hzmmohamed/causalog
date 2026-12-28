@@ -9,7 +9,7 @@ import { CourierOnboarded, depots } from "./CommandRecord.test.js"
 
 import type { ErrorsOf, InputOf } from "../CommandRegistry.js"
 import type { CommandDefinition } from "../CommandBuilder.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Command, Query, Filter, Id, Requirement: Requirements } = Model.kit(depots)
 
@@ -18,13 +18,13 @@ const commands = Model.make("Depots", { events: depots, commands: [CourierOnboar
 // The input: the payload's fields, a required backlink's id, a union's id of either member, an optional backlink.
 export const input: {
 	readonly name: string
-	readonly depot: EventIdBrand<"DepotOpened">
-	readonly base: EventIdBrand<"DepotOpened"> | EventIdBrand<"HubOpened">
-	readonly trainedAt?: EventIdBrand<"HubOpened">
+	readonly depot: EventId<"DepotOpened">
+	readonly base: EventId<"DepotOpened"> | EventId<"HubOpened">
+	readonly trainedAt?: EventId<"HubOpened">
 } = null as unknown as InputOf<typeof commands, "CourierOnboarded">
-export const hubBase: InputOf<typeof commands, "CourierOnboarded">["base"] = null as unknown as EventIdBrand<"HubOpened">
+export const hubBase: InputOf<typeof commands, "CourierOnboarded">["base"] = null as unknown as EventId<"HubOpened">
 // @ts-expect-error -- the depot is required
-export const noDepot: InputOf<typeof commands, "CourierOnboarded"> = { name: "Ada", base: null as unknown as EventIdBrand<"HubOpened"> }
+export const noDepot: InputOf<typeof commands, "CourierOnboarded"> = { name: "Ada", base: null as unknown as EventId<"HubOpened"> }
 
 // Named by the tag; the event it appends is named by the tag in camel case; it refuses nothing.
 export const named: CommandDefinition<

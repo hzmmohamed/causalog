@@ -7,14 +7,14 @@ import { filterMatcher } from "../FilterMatch.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { Filter, shipping } from "./fluentFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { MatchableEvent } from "../FilterMatch.js"
 import type { FilterExpr, LineageEventFilter } from "../LineageEventFilter.js"
 
-const pkg1 = "pkg-1" as EventIdBrand<"PackageRegistered">
-const pkg2 = "pkg-2" as EventIdBrand<"PackageRegistered">
-const depot = "depot-1" as EventIdBrand<"DepotOpened">
-const ann = "ann" as EventIdBrand<"AccountOpened">
+const pkg1 = "pkg-1" as EventId<"PackageRegistered">
+const pkg2 = "pkg-2" as EventId<"PackageRegistered">
+const depot = "depot-1" as EventId<"DepotOpened">
+const ann = "ann" as EventId<"AccountOpened">
 
 /** The leaf a one-tag filter is. */
 const leafOf = <F extends FilterExpr<typeof shipping>>(filter: F): LineageEventFilter<typeof shipping> => {

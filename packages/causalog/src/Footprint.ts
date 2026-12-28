@@ -51,7 +51,7 @@ import { PROBES, probeSources, sourceTags } from "./QueryProbe.js"
 import { eventIdFields } from "./StoreSchemas.js"
 
 import type { AnyCommandDefinition } from "./CommandRegistry.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr, LineageEventFilter } from "./LineageEventFilter.js"
 import type { CaptureOptions } from "./ReadContext.js"
 import type { AnyQuery } from "./QueryRegistry.js"
@@ -98,7 +98,7 @@ const normalise = (shapes: Iterable<WatchShape>): ReadonlyArray<WatchShape> => {
  * The shapes one leaf pins: one per `lineage` key it names ids under, `self`
  * when it names its own ids, ⊤ when it names neither.
  */
-const leafShapes = (leaf: LineageEventFilter<SealedEventRegistry>): ReadonlyArray<WatchShape> => {
+const leafShapes = (leaf: LineageEventFilter<AnyRegistry>): ReadonlyArray<WatchShape> => {
 	const lineage = leaf.lineage as Readonly<Record<string, unknown>>
 	const shapes: Array<WatchShape> = Object.entries(lineage)
 		.filter(([, entry]) => entry !== undefined)
@@ -113,7 +113,7 @@ const leafShapes = (leaf: LineageEventFilter<SealedEventRegistry>): ReadonlyArra
  * filter the context does not read advisory (`CaptureOptions.advisory`).
  */
 export const shapesOfFilters = (
-	filters: Readonly<Record<string, FilterExpr<SealedEventRegistry>>>,
+	filters: Readonly<Record<string, FilterExpr<AnyRegistry>>>,
 	options?: CaptureOptions<AnyFilters>
 ): ReadonlyArray<WatchShape> =>
 	normalise(
@@ -123,14 +123,14 @@ export const shapesOfFilters = (
 	)
 
 /** Every tag a context's filters read, pinned or advisory, sorted. */
-const tagsRead = (filters: Readonly<Record<string, FilterExpr<SealedEventRegistry>>>): ReadonlyArray<string> =>
+const tagsRead = (filters: Readonly<Record<string, FilterExpr<AnyRegistry>>>): ReadonlyArray<string> =>
 	[...new Set(Object.values(filters).flatMap((f) => leavesOf(f).map((leaf) => leaf.eventTag)))].sort()
 
 // ============================================================================
 // Recorder
 // ============================================================================
 
-type AnyFilters = Readonly<Record<string, FilterExpr<SealedEventRegistry>>>
+type AnyFilters = Readonly<Record<string, FilterExpr<AnyRegistry>>>
 
 /**
  * The run-time backstop for what probing misses: `layer` wraps the
@@ -311,11 +311,11 @@ export interface QueryFootprint {
 	readonly probes: number
 }
 
-const tagsOfExpr = (expr: FilterExpr<SealedEventRegistry>): ReadonlyArray<string> =>
+const tagsOfExpr = (expr: FilterExpr<AnyRegistry>): ReadonlyArray<string> =>
 	[...new Set(leavesOf(expr).map((leaf) => leaf.eventTag))].sort()
 
 const queryFootprint = (query: AnyQuery): QueryFootprint => {
-	const template = query.template as FilterExpr<SealedEventRegistry> | undefined
+	const template = query.template as FilterExpr<AnyRegistry> | undefined
 	if (template !== undefined)
 		return {
 			query: query.name,
@@ -343,9 +343,9 @@ const queryFootprint = (query: AnyQuery): QueryFootprint => {
 const templateFootprint = (command: AnyCommandDefinition): CommandFootprint | undefined => {
 	const declared = declaredReads(command)
 	if (declared === undefined || declared.reads) return undefined
-	const templates: Array<{ readonly template: FilterExpr<SealedEventRegistry>; readonly advisory: boolean }> = []
+	const templates: Array<{ readonly template: FilterExpr<AnyRegistry>; readonly advisory: boolean }> = []
 	for (const { requirement, advisory } of declared.requirements) {
-		const template = requirement.over?.template as FilterExpr<SealedEventRegistry> | undefined
+		const template = requirement.over?.template as FilterExpr<AnyRegistry> | undefined
 		if (template === undefined) return undefined
 		templates.push({ template, advisory })
 	}
@@ -390,7 +390,7 @@ const fillIds = (
 }
 
 /** The ids of each of `tags` in the store, in sequence order. */
-const idPools = (eventRegistry: SealedEventRegistry, tags: ReadonlyArray<string>) =>
+const idPools = (eventRegistry: AnyRegistry, tags: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const pools = new Map<string, ReadonlyArray<string>>()
@@ -419,12 +419,12 @@ export function of(rule: AnyRule): Effect.Effect<RuleFootprint>
 export function of(query: AnyQuery): Effect.Effect<QueryFootprint>
 export function of(
 	command: AnyCommandDefinition,
-	eventRegistry: SealedEventRegistry,
+	eventRegistry: AnyRegistry,
 	options?: ProbeOptions
 ): Effect.Effect<CommandFootprint>
 export function of(
 	subject: AnyRule | AnyQuery | AnyCommandDefinition,
-	eventRegistry?: SealedEventRegistry,
+	eventRegistry?: AnyRegistry,
 	options: ProbeOptions = {}
 ): Effect.Effect<RuleFootprint | QueryFootprint | CommandFootprint> {
 	switch (tagOf(subject)) {
@@ -442,7 +442,7 @@ export function of(
 
 const commandFootprint = (
 	command: AnyCommandDefinition,
-	eventRegistry: SealedEventRegistry,
+	eventRegistry: AnyRegistry,
 	options: ProbeOptions
 ): Effect.Effect<CommandFootprint> =>
 	Effect.gen(function* () {
@@ -495,7 +495,7 @@ const commandFootprint = (
 
 /** What footprints read of a model: its event registry and its commands by name. */
 export interface ModelCommands {
-	readonly registry: SealedEventRegistry
+	readonly events: AnyRegistry
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
@@ -504,7 +504,7 @@ export const all = (
 	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<ReadonlyArray<CommandFootprint>> =>
-	Effect.forEach(Object.values(model.commands), (command) => of(command, model.registry, options))
+	Effect.forEach(Object.values(model.commands), (command) => of(command, model.events, options))
 
 /** The watch-shape set of a model's commands: every shape some command pins. */
 export const shapes = (
@@ -514,7 +514,7 @@ export const shapes = (
 	Effect.map(all(model, options), (footprints) => normalise(footprints.flatMap((f) => f.pins)))
 
 /** The registry's tags that no shape in `watched` has as its event tag, sorted. */
-const freeOf = (eventRegistry: SealedEventRegistry, watched: ReadonlyArray<WatchShape>): ReadonlyArray<string> => {
+const freeOf = (eventRegistry: AnyRegistry, watched: ReadonlyArray<WatchShape>): ReadonlyArray<string> => {
 	const pinned = new Set(watched.map((shape) => shape.tag))
 	return Object.keys(eventRegistry.events)
 		.filter((tag) => !pinned.has(tag))
@@ -530,7 +530,7 @@ export const freeTags = (
 	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<ReadonlyArray<string>> =>
-	Effect.map(shapes(model, options), (watched) => freeOf(model.registry, watched))
+	Effect.map(shapes(model, options), (watched) => freeOf(model.events, watched))
 
 /**
  * The printed report: one footprint record per command, then the watch-shape
@@ -570,6 +570,6 @@ export const report = (
 		}
 		lines.push("")
 		lines.push(`watch shapes  ${list(watched.map(formatShape))}`)
-		lines.push(`free tags     ${list(freeOf(model.registry, watched))}`)
+		lines.push(`free tags     ${list(freeOf(model.events, watched))}`)
 		return lines.join("\n")
 	})

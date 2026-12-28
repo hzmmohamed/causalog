@@ -2,7 +2,7 @@ import { Effect } from "effect"
 
 import { backlinkTargets } from "./EventRegistry.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 
 /**
  * Local-only tags: events this store keeps and never sends.
@@ -31,7 +31,7 @@ export interface LocalOnlyOptions {
  * `ParentUnavailable` on every attempt.
  */
 export const resolveLocalOnlyTags = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	options: LocalOnlyOptions | undefined
 ): Effect.Effect<ReadonlySet<string>> => {
 	const tags = new Set(options?.localOnlyTags ?? [])

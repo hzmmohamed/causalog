@@ -45,7 +45,7 @@ import type {
 	RequirementDescription,
 	RequirementMetadata,
 } from "./CommandRegistry.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { Query } from "./Query.js"
 import type { Cause } from "effect"
@@ -224,7 +224,7 @@ const metadataOf = (name: string, refuses: Refuses<string, string>): Requirement
  */
 export interface Definition<
 	I,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	F extends Record<string, FilterExpr<EReg>>,
 	M extends RequirementMetadata,
 	A = unknown,
@@ -241,7 +241,7 @@ export interface Definition<
 /** A requirement with its parameters filled in: `Requirement.for(params)`. */
 export interface Bound<
 	I,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	F extends Record<string, FilterExpr<EReg>>,
 	M extends RequirementMetadata,
 	A = unknown,
@@ -257,7 +257,7 @@ export type AnyBound = Bound<any, any, any, RequirementMetadata, any>
 
 const named = <
 	I,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	F extends Record<string, FilterExpr<EReg>>,
 	M extends RequirementMetadata,
 	A,
@@ -279,7 +279,7 @@ export interface Over<
 	Name extends string,
 	P,
 	A,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	E extends string = string,
 	Or extends string = never,
 > extends Refuses<E, Or> {
@@ -297,7 +297,7 @@ export interface Over<
 }
 
 /** The one filter a requirement over query `Name` reads: the query's sources, keyed by its name. */
-export type OverFilters<Name extends string, EReg extends SealedEventRegistry> = {
+export type OverFilters<Name extends string, EReg extends AnyRegistry> = {
 	readonly [K in Name]: FilterExpr<EReg>
 }
 
@@ -305,7 +305,7 @@ const overQuery = <
 	Name extends string,
 	P,
 	A,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	M extends RequirementMetadata,
 >(
 	metadata: M,
@@ -343,7 +343,7 @@ const overQuery = <
  * required; a call without it throws.
  */
 export function make<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	const Name extends string,
 	const QueryName extends string,
 	P,
@@ -355,7 +355,7 @@ export function make<
 	name: Name,
 	condition: Over<QueryName, P, A, EReg, E, Or>
 ): Definition<P, EReg, OverFilters<QueryName, EReg>, MetadataOf<Name, E, Or>, A>
-export function make<EReg extends SealedEventRegistry>(
+export function make<EReg extends AnyRegistry>(
 	_registry: EReg,
 	name: string,
 	definition: Refuses<string, string> & { readonly over?: unknown }

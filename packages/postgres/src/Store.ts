@@ -11,7 +11,7 @@ import { storageFailureOf } from "causalog/store/authoring"
 import { describeSqlError } from "./SqlErrors.js"
 import { EventStore, type StorageFailure } from "causalog"
 import { StoreLayoutNotMigrated, StoreLayoutTooNew } from "causalog/store"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { makePostgresFilterCompiler } from "./FilterSql.js"
 import type * as SqlError from "effect/sql/SqlError"
 import type { PostgresStoreOptions } from "./Options.js"
@@ -30,7 +30,7 @@ import { makeAppend } from "./Append.js"
 import { makeCaptureContext } from "./CaptureContext.js"
 import { makePostgresReducerSql } from "./ReducerSql.js"
 
-export const make = <Reg extends SealedEventRegistry>(
+export const make = <Reg extends Registry.Any>(
 	eventRegistry: Reg,
 	options: PostgresStoreOptions | undefined,
 	start: StoreStart

@@ -4,7 +4,7 @@ import * as Arr from "effect/Array"
 import { aliasesTableDdl, aliasesTableOf, ensureMetaTable, hashDdl, knownLayoutVersion, readLayoutVersion, runMigrations } from "causalog/internal"
 import type { MigrationRun, MigrationStep } from "causalog/internal"
 import { StoreLayoutNotMigrated, StoreLayoutTooNew } from "causalog/store"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { TAG_LINEAGE } from "./FilterSql.js"
 import type * as SqlError from "effect/sql/SqlError"
 import {
@@ -24,7 +24,7 @@ import { quarantineTableDdl, quarantineTableOf } from "./Quarantine.js"
 
 /** What the schema migration reads of a store's config: its client, table names and DDL options. */
 export type MigrationConfig = Pick<
-	PgStoreConfig<SealedEventRegistry>,
+	PgStoreConfig<Registry.Any>,
 	"sql" | "table" | "schemaLiteral" | "syncStatusTable" | "syncQueue" | "migrationsTable" | "payloadIndexes"
 >
 

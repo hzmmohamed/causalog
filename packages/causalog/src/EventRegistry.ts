@@ -7,7 +7,7 @@ import { secretsOf } from "./access/Secret.js"
 
 import type { BacklinkMigrationSpec, ClosureNodeSingle } from "./BacklinkMigration.js"
 import type { PathAgreement, AgreeOption } from "./PathAgreement.js"
-import type { DistributedEventIdBrand } from "./GraphNode.js"
+import type { DistributedEventId } from "./GraphNode.js"
 
 /**
  * A schema with no service requirements (v3's `SchemaNoContext`).
@@ -164,7 +164,7 @@ export const ghostTagOf = (definition: unknown): string => backlinkTargets(defin
  * the declared tags.
  */
 export const backlinkTagMismatch = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	key: string,
 	actualTag: string
@@ -299,7 +299,7 @@ const withOccurrenceNonce = <Payload extends Schema.Struct<Schema.Struct.Fields>
 		: payload
 
 /** The identity mode of `tag` (`"content"` when it declares none). */
-export const identityOf = (registry: SealedEventRegistry, tag: string): IdentityMode =>
+export const identityOf = (registry: AnyRegistry, tag: string): IdentityMode =>
 	registry.events[tag]?.identity ?? "content"
 
 /**
@@ -346,7 +346,7 @@ function withEntry<T, R>(record: T, key: string, value: unknown): R {
 
 /**
  * What a registry holds per tag: the constraint of {@link EventRegistry} and
- * {@link SealedEventRegistry} (and the default of the latter).
+ * {@link AnyRegistry} (and the default of the latter).
  */
 export type RegistryEvents = Record<
 	string,
@@ -516,8 +516,8 @@ export type AddBacklinkOptions<
 	required?: Req
 	migrate: (event: ClosureNodeSingle<Events, Tag>) => Effect.Effect<
 		Req extends true
-			? DistributedEventIdBrand<TargetTags<Target>>
-			: Option.Option<DistributedEventIdBrand<TargetTags<Target>>>,
+			? DistributedEventId<TargetTags<Target>>
+			: Option.Option<DistributedEventId<TargetTags<Target>>>,
 		unknown,
 		// Closure-only: no services. Following `event.backlinks` needs none.
 		never
@@ -582,7 +582,7 @@ export type WithDeprecation<Events extends RegistryEvents, Tag extends string, S
  */
 export class EventRegistry<
 	// `{}`, so `new EventRegistry()` starts with no tags (and `.add` narrows
-	// from there); `SealedEventRegistry`'s default is the wide record.
+	// from there); `AnyRegistry`'s default is the wide record.
 	RegisteredEvents extends RegistryEvents = {},
 > {
 	constructor(readonly events: RegisteredEvents = {} as RegisteredEvents) {}
@@ -999,7 +999,7 @@ export class EventRegistry<
  */
 export const sealRegistry = <RegisteredEvents extends RegistryEvents>(
 	registry: EventRegistry<RegisteredEvents>
-): SealedEventRegistry<RegisteredEvents> => {
+): AnyRegistry<RegisteredEvents> => {
 	for (const definition of Object.values(registry.events)) {
 		Object.freeze(definition.backlinks)
 		if (definition.actorBacklinks !== undefined) Object.freeze(definition.actorBacklinks)
@@ -1013,7 +1013,7 @@ export const sealRegistry = <RegisteredEvents extends RegistryEvents>(
 		}
 		Object.freeze(definition)
 	}
-	const sealed: SealedEventRegistry<RegisteredEvents> = { events: Object.freeze(registry.events) }
+	const sealed: AnyRegistry<RegisteredEvents> = { events: Object.freeze(registry.events) }
 	return Object.freeze(sealed)
 }
 
@@ -1128,14 +1128,15 @@ export const optionalBacklink = <const T extends string>(target: T | ReadonlyArr
 	mkOptional(target)
 
 /**
- * A registry's read-only surface: its `events` and nothing else.
+ * A registry's read-only surface: its `events` and nothing else. It is public as `Registry.Any`, the bound of
+ * every function that takes a registry.
  *
  * All downstream consumers (Model, DraftEventChain, store clients,
- * GraphNode) use `EReg extends SealedEventRegistry` as their constraint, so
+ * GraphNode) use `EReg extends AnyRegistry` as their constraint, so
  * they accept what `Registry.define` returns (and a plain `{ events }` object,
  * such as a domain's slice of a model's registry).
  */
-export type SealedEventRegistry<
+export type AnyRegistry<
 	RegisteredEvents extends RegistryEvents = RegistryEvents,
 > = Pick<EventRegistry<RegisteredEvents>, "events">
 
@@ -1154,7 +1155,7 @@ export interface DeprecationInfo<SupersededBy extends string = string> {
  * ones. Writers (`DraftEventChain`, `emits`) are constrained to it;
  * readers (filters, subscriptions, decoding) use every tag.
  */
-export type EmittableTag<Reg extends SealedEventRegistry> = {
+export type EmittableTag<Reg extends AnyRegistry> = {
 	[K in keyof Reg["events"] & string]: Reg["events"][K] extends {
 		readonly deprecation: DeprecationInfo
 	}
@@ -1164,7 +1165,7 @@ export type EmittableTag<Reg extends SealedEventRegistry> = {
 
 /** The deprecation of `tag`, if the registry has deprecated it. */
 export const deprecationOf = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string
 ): Option.Option<DeprecationInfo> => Option.fromUndefinedOr(registry.events[tag]?.deprecation)
 
@@ -1193,7 +1194,7 @@ export const deprecationOf = (
  * them: the answer is the set of tags with a path DOWN to `anchor`.
  */
 export const tagsReaching = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	anchor: string
 ): ReadonlyArray<string> => {
 	// The backlink graph as an adjacency map: each tag to the tags it backlinks to.

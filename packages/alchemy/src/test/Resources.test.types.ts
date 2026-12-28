@@ -6,7 +6,7 @@ import { expectTypeOf } from "vitest"
 
 import type { Layer } from "effect"
 import type { Model } from "causalog"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 
 import * as Causalog from "../index.js"
 import * as CausalogAws from "../Aws.js"
@@ -33,11 +33,11 @@ expectTypeOf<Extract<keyof CausalogCloudflare.WorkerPostgresOptions, Removed>>()
 expectTypeOf<Extract<keyof CausalogAws.AwsPostgresOptions, Removed>>().toBeNever()
 
 // The registry first, and the options optional.
-declare const registry: SealedEventRegistry
+declare const registry: Registry.Any
 declare const connection: Hyperdrive.Connection
 declare const cluster: RDS.ConnectResource
-expectTypeOf<Parameters<typeof CausalogCloudflare.layerPostgres>[0]>().toEqualTypeOf<SealedEventRegistry>()
-expectTypeOf<Parameters<typeof CausalogAws.layerPostgres>[0]>().toEqualTypeOf<SealedEventRegistry>()
+expectTypeOf<Parameters<typeof CausalogCloudflare.layerPostgres>[0]>().toEqualTypeOf<Registry.Any>()
+expectTypeOf<Parameters<typeof CausalogAws.layerPostgres>[0]>().toEqualTypeOf<Registry.Any>()
 expectTypeOf(CausalogCloudflare.layerPostgres).toBeCallableWith(registry, connection)
 expectTypeOf(CausalogAws.layerPostgres).toBeCallableWith(registry, cluster)
 expectTypeOf(CausalogCloudflare.layerPostgres).toBeCallableWith(registry, connection, { tableName: "events" })

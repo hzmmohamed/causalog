@@ -21,14 +21,14 @@ import { EventStore, Model, Queries } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import { queryKit } from "causalog/internal"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import { BOOK, libraryRegistry, MARY } from "../libraryRegistry.js"
 
 import type { ConformanceStore } from "./store.js"
 
 const { Query, Filter, Id } = queryKit(libraryRegistry)
 
-type LoanId = EventIdBrand<"BookLoaned">
+type LoanId = EventId<"BookLoaned">
 
 const LoanBook = Model.kit(libraryRegistry).Command.make("LoanBook", {
 	description: "Loans a book to a member.",
@@ -117,7 +117,7 @@ const seed = Effect.gen(function* () {
 				occurredAt: at(T0),
 			})
 	)
-	const loan = (book: EventIdBrand<"BookAdded">, ms: number) =>
+	const loan = (book: EventId<"BookAdded">, ms: number) =>
 		Effect.map(
 			store.append(
 				DraftEventChain.make(libraryRegistry).add("loan", {
@@ -180,7 +180,7 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 		it.effect("a query whose sources are a template answers exactly as its function form (QL05)", () =>
 			Effect.gen(function* () {
 				const s = yield* seed
-				for (const book of [s.book1, s.book2, s.member as unknown as EventIdBrand<"BookAdded">]) {
+				for (const book of [s.book1, s.book2, s.member as unknown as EventId<"BookAdded">]) {
 					for (const upTo of [undefined, s.beforeReturn]) {
 						const options = upTo === undefined ? {} : { upTo: { position: upTo } }
 						const open = yield* Queries.run(OpenLoans, { book }, options)

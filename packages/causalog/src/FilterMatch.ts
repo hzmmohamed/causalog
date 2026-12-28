@@ -3,7 +3,7 @@ import * as JsonLogic from "json-logic-effect/JsonLogic"
 
 import { lineageConditions } from "./FilterLeaves.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr, LineageEventFilter, OccurredAtWindow } from "./LineageEventFilter.js"
 import type { LineageCondition } from "./FilterLeaves.js"
 
@@ -99,12 +99,12 @@ type Compiled =
 	| CompiledLeaf
 	| { readonly _tag: "Or" | "And"; readonly parts: ReadonlyArray<Compiled> }
 
-const compile = (expr: FilterExpr<SealedEventRegistry, string>): Compiled =>
+const compile = (expr: FilterExpr<AnyRegistry, string>): Compiled =>
 	expr._tag === "LineageEventFilter"
 		? compileLeaf(expr)
 		: { _tag: expr._tag === "FilterOr" ? "Or" : "And", parts: expr.filters.map(compile) }
 
-const compileLeaf = (f: LineageEventFilter<SealedEventRegistry, string>): CompiledLeaf => ({
+const compileLeaf = (f: LineageEventFilter<AnyRegistry, string>): CompiledLeaf => ({
 	_tag: "Leaf",
 	tag: f.eventTag,
 	inWindow: windowContains(f.occurredAt),
@@ -160,8 +160,8 @@ const evaluate = (
  * with every payload predicate taken as true, so a store can skip payload
  * reads for events no leaf could accept (with no `not`, it is a superset).
  */
-export const filterMatcher = <Reg extends SealedEventRegistry>(expr: FilterExpr<Reg>) => {
-	const compiled = compile(expr as FilterExpr<SealedEventRegistry, string>)
+export const filterMatcher = <Reg extends AnyRegistry>(expr: FilterExpr<Reg>) => {
+	const compiled = compile(expr as FilterExpr<AnyRegistry, string>)
 
 	const admitsWithoutPayload = (event: Omit<MatchableEvent, "payload">): boolean =>
 		evaluate(compiled, event, () => true)

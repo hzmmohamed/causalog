@@ -69,7 +69,7 @@ import {
 	normalizePayload,
 	PayloadNotCanonical,
 } from "./EventHash.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import { EventStoreReader } from "./EventStore.js"
 import { tag as tagFilter } from "./Filter.js"
 import type { InputInvalid } from "./InputInvalid.js"
@@ -172,7 +172,7 @@ export interface Change<Payload> {
 }
 
 /** A named transform of the events of some tags ({@link transform}). */
-export interface Transform<Reg extends SealedEventRegistry = SealedEventRegistry, Tag extends string = string> {
+export interface Transform<Reg extends AnyRegistry = AnyRegistry, Tag extends string = string> {
 	readonly _tag: "RewriteTransform"
 	/** Recorded with the rewrite (the store's layout record) and in its errors. */
 	readonly name: string
@@ -191,7 +191,7 @@ export interface Transform<Reg extends SealedEventRegistry = SealedEventRegistry
  * `undefined` to leave it as it is. Events of other tags are rewritten only
  * when a parent's id changed.
  */
-export const transform = <Reg extends SealedEventRegistry, const Tag extends keyof Reg["events"] & string>(
+export const transform = <Reg extends AnyRegistry, const Tag extends keyof Reg["events"] & string>(
 	name: string,
 	options: {
 		readonly registry: Reg
@@ -244,7 +244,7 @@ const sameBacklinks = (a: Readonly<Record<string, string>>, b: Readonly<Record<s
  * Events of tags the store's registry does not declare are not read, so not
  * planned.
  */
-export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
+export const plan = <Reg extends AnyRegistry, Tag extends string>(
 	original: Context.Context<EventStoreReader>,
 	rewrite: Transform<Reg, Tag>,
 	options: PlanOptions = {}
@@ -253,7 +253,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 		const store = Context.get(original, EventStoreReader)
 		const registry = store.registry
 		const nodes = yield* readAll(store)
-		const decoded = new Map<string, StoredEvent<SealedEventRegistry, string>>()
+		const decoded = new Map<string, StoredEvent<AnyRegistry, string>>()
 		if (rewrite.tags.length > 0) {
 			const events = yield* Effect.flatMap(
 				store.query(tagFilter(registry, ...(rewrite.tags as ReadonlyArray<string>))),

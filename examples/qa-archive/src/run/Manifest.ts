@@ -17,7 +17,7 @@ export const read = (path: string): Manifest | undefined =>
 
 /** Writes the manifest of `model`, deployed at `stage`, to `path`. */
 export const write = (path: string, model: AnyModel, stage: number): Manifest => {
-	const manifest: Manifest = { stage, writtenAt: new Date().toISOString(), registry: { description: Registry.describe(model.registry) } }
+	const manifest: Manifest = { stage, writtenAt: new Date().toISOString(), registry: { description: Registry.describe(model.events) } }
 	mkdirSync(dirname(path), { recursive: true })
 	writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`)
 	return manifest

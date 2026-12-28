@@ -496,7 +496,7 @@ const inspectQuery = (
 ) =>
 	Effect.gen(function* () {
 		const query = yield* queryOf(model, name)
-		const pattern = Model.kit(model.registry).Query.toCypher(query as never)
+		const pattern = Model.kit(model.events).Query.toCypher(query as never)
 		if (Option.isNone(params)) return yield* Console.log(pattern)
 		const json = yield* parseJson("params", params)
 		const values = yield* Effect.mapError(

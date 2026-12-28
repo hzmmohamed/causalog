@@ -4,7 +4,7 @@ import type {
 	EmittableTag,
 	ReadOptionalBacklinkKeys,
 	ReadRequiredBacklinkKeys,
-	SealedEventRegistry,
+	AnyRegistry,
 } from "./EventRegistry.js"
 import type {
 	EventNotFound,
@@ -40,7 +40,7 @@ export interface RequirementMetadata {
  * built from them need no pin; a read of a mutable answer must be one of the
  * requirement's own (pinned) filters instead.
  */
-export interface FactReader<EReg extends SealedEventRegistry> {
+export interface FactReader<EReg extends AnyRegistry> {
 	/** The event `id`, which must be tagged `tag`. */
 	readonly getById: <T extends keyof EReg["events"] & string>(
 		id: string,
@@ -85,7 +85,7 @@ export interface FactReader<EReg extends SealedEventRegistry> {
  */
 export interface RequirementDescription<
 	I,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Filters extends Record<string, FilterExpr<EReg>>,
 	Metadata extends RequirementMetadata = RequirementMetadata,
 > {
@@ -130,7 +130,7 @@ export interface RequirementDescription<
 export interface BoundRequirement<
 	Payload,
 	I,
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Filters extends Record<string, FilterExpr<EReg>>,
 	Metadata extends RequirementMetadata = RequirementMetadata,
 > {
@@ -157,7 +157,7 @@ export type ErrorTypeNamesOf<M extends RequirementMetadata> = M["otherwise"]["ta
  * By indexing Filters[K], we preserve the specific Tag and Payload for each key.
  */
 export type MaterializedContext<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Filters extends Record<string, FilterExpr<EReg>>,
 > = {
 	readonly [K in keyof Filters]: Stream.Stream<

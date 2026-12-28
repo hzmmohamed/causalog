@@ -36,7 +36,7 @@ import { backlinkMigrationsOf } from "./BacklinkMigration.js"
 import { backlinkTargets } from "./EventRegistry.js"
 import { EventDeletionRefused } from "./StoreErrors.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { DeletionRefusalReason } from "./StoreErrors.js"
 
 /**
@@ -50,7 +50,7 @@ import type { DeletionRefusalReason } from "./StoreErrors.js"
  * Bound: one pass over the registry (~260 tags), once per store.
  */
 export const childTagsByParent = (
-	registry: SealedEventRegistry
+	registry: AnyRegistry
 ): ReadonlyMap<string, ReadonlySet<string>> =>
 	Object.entries(registry.events).reduce((byParent, [childTag, definition]) => {
 		const targets = [

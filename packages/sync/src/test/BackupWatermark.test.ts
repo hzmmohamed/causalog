@@ -32,7 +32,7 @@ import { SyncServer } from "../hub/SyncServer.js"
 import { inProcess } from "./hubInProcess.js"
 
 import type { Scope } from "effect"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 import type { FetchEventResponse, HubService } from "../../../causalog/src/SyncPorts.js"
 
 const registry = Registry.define({
@@ -55,7 +55,7 @@ const answer = (text: string, noteId: string) =>
 			DraftEventChain.make(registry).add("answer", {
 				tag: "Answered",
 				payload: { text },
-				backlinks: { note: noteId as EventIdBrand<"Noted"> },
+				backlinks: { note: noteId as EventId<"Noted"> },
 			})
 		)
 	).pipe(Effect.map((r) => String(r.ids.answer)))

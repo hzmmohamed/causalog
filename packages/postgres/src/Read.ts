@@ -8,7 +8,8 @@ import * as Arr from "effect/Array"
 import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilters, positionSequence, sequenceBounds } from "causalog/internal"
 import { EventNotFound, type StorageFailure } from "causalog"
 import { ContextChanged } from "causalog/store"
-import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
+import type { FilterExpr, Position, QueryBounds, QueryOptions, TagsOfFilter } from "causalog/store"
+import type { Registry } from "causalog"
 import type {
 	RangeItem,
 	RangeRead,
@@ -34,7 +35,7 @@ import type { PostgresFilterCompiler } from "./FilterSql.js"
  */
 const PER_TAG_READ_MAX_TAGS = 64
 
-export const makeReads = <Reg extends SealedEventRegistry>(
+export const makeReads = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
@@ -48,9 +49,9 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 	const { instanceId, eventPosition, compileFilter, migrator, getCached } = deps
 
 	const checkConflicts = Effect.fn("causalog.check_conflicts")(function* <
-		F extends Record<string, FilterExpr<SealedEventRegistry>>,
+		F extends Record<string, FilterExpr<Registry.Any>>,
 	>(
-		context: ReadContext<SealedEventRegistry, F>,
+		context: ReadContext<Registry.Any, F>,
 		/**
 		 * Content-addressed ids of the chain being appended, excluded from
 		 * the scan. If an earlier attempt of this same append already
@@ -84,12 +85,12 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		// snapshot: the same WHERE clause as the read (rule 3).
 		const conflict = compileFilter(
 			pinned.length === 1
-				? (pinned[0] as FilterExpr<SealedEventRegistry, string>)
+				? (pinned[0] as FilterExpr<Registry.Any, string>)
 				: ({
 						_tag: "FilterOr",
 						filters: pinned,
 						eventTags: [],
-					} as unknown as FilterExpr<SealedEventRegistry, string>),
+					} as unknown as FilterExpr<Registry.Any, string>),
 			{ from: atSequence + 1 }
 		)
 
@@ -121,7 +122,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const { to: maxSequenceNumber, from: fromSequenceNumber } = yield* Effect.fromResult(
 			sequenceBounds(bounds, instanceId)
 		)
-		const leaves = leavesOf(filter as FilterExpr<SealedEventRegistry, string>)
+		const leaves = leavesOf(filter as FilterExpr<Registry.Any, string>)
 		const allAncestors = leaves.flatMap((f) => lineageIds(f.lineage as never))
 		const allEventTags = leaves.map((f) => f.eventTag)
 
@@ -136,7 +137,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const query = sql`
 					SELECT COUNT(*)
 					FROM ${sql(table)}
-					WHERE ${compileFilter(filter as FilterExpr<SealedEventRegistry, string>, {
+					WHERE ${compileFilter(filter as FilterExpr<Registry.Any, string>, {
 				from: fromSequenceNumber,
 				to: maxSequenceNumber,
 			})}
@@ -162,7 +163,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 	 * compiled filter within the sequence bounds, in sequence order.
 	 */
 	const matchingRows = (
-		filter: FilterExpr<SealedEventRegistry, string>,
+		filter: FilterExpr<Registry.Any, string>,
 		maxSequenceNumber?: number,
 		fromSequenceNumber?: number
 	) => {
@@ -186,7 +187,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const { to: maxSequenceNumber, from: fromSequenceNumber } = yield* Effect.fromResult(
 			sequenceBounds(bounds, instanceId)
 		)
-		const leaves = leavesOf(filter as FilterExpr<SealedEventRegistry, string>)
+		const leaves = leavesOf(filter as FilterExpr<Registry.Any, string>)
 		const allAncestors = leaves.flatMap((f) => lineageIds(f.lineage as never))
 		const allEventTags = leaves.map((f) => f.eventTag)
 
@@ -199,7 +200,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		})
 
 		const query = matchingRows(
-			filter as FilterExpr<SealedEventRegistry, string>,
+			filter as FilterExpr<Registry.Any, string>,
 			maxSequenceNumber,
 			fromSequenceNumber
 		)
@@ -296,7 +297,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const { to: maxSequenceNumber, from: fromSequenceNumber } = yield* Effect.fromResult(
 			sequenceBounds(bounds, instanceId)
 		)
-		const expr = filter as FilterExpr<SealedEventRegistry, string>
+		const expr = filter as FilterExpr<Registry.Any, string>
 		yield* Effect.annotateCurrentSpan({
 			"eventstore.operation": "query",
 			"query.event_tag": leavesOf(expr).map((f) => f.eventTag),
@@ -408,10 +409,10 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 }
 
 /** A store's {@link makeReads}. */
-export type Reads<Reg extends SealedEventRegistry> = ReturnType<typeof makeReads<Reg>>
+export type Reads<Reg extends Registry.Any> = ReturnType<typeof makeReads<Reg>>
 
 /** The shared feed's range read; checks the (tag, sequence_number) index as it is built. */
-export const makeRangeRead = <Reg extends SealedEventRegistry>(
+export const makeRangeRead = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly indexState: (name: string) => Effect.Effect<Option.Option<boolean>, SqlError.SqlError>

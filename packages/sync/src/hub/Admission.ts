@@ -50,11 +50,11 @@ import { authoringOf, writeRelationOf } from "causalog/internal"
 
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
-import type { EventIdBrand, Actor as LibraryActor, StorageFailure, Registry } from "causalog"
+import type { EventId, Actor as LibraryActor, StorageFailure, Registry } from "causalog"
 import type { ChainError } from "causalog/sync-ports"
 import type { AdmissionBudget } from "../protocol/SyncProtocol.js"
 import type { DateTime } from "effect"
-import type { Position, SealedEventRegistry } from "causalog/store"
+import type { Position } from "causalog/store"
 
 /** What a hub function sees of a stored event: its id, tag and causal past. */
 export interface ReadableNode {
@@ -340,7 +340,7 @@ export const chainOverBudget = (
 
 /** The application's functions admission judges by, with the registry they are for. */
 export interface Admission<Actor> {
-	readonly registry: SealedEventRegistry
+	readonly registry: Registry.Any
 	/**
 	 * The descriptions of the published registry builds (`Registry.describe`
 	 * of each build devices may run, as the deploys recorded them): a device's
@@ -367,7 +367,7 @@ type TargetOf<Backlink> = Backlink extends { readonly target: infer Target }
 		: Backlink
 
 /** An event id of each tag of `Tag`. */
-type IdOf<Tag> = Tag extends string ? EventIdBrand<Tag> : never
+type IdOf<Tag> = Tag extends string ? EventId<Tag> : never
 
 /** The write relations the `"device"` tags of `Events` declare: each name, with the tag its anchor is. */
 type DeclaredRelations<Events> = {
@@ -385,7 +385,7 @@ type DeclaredRelations<Events> = {
  * The `relations` {@link make} takes for a registry whose events are `Events`:
  * each write relation its `"device"` tags declare, by name, judging the id of
  * the tag its `at` backlink names. A registry typed without its literal (a
- * `SealedEventRegistry`) takes any names.
+ * `Registry.Any`) takes any names.
  */
 export type RelationsOf<Events, Actor> = string extends keyof Events
 	? { readonly [name: string]: Relation<Actor> }
@@ -425,7 +425,7 @@ export type MakeOptions<Actor, Events> = RelationsOption<Events, Actor> & {
  * registry's type (`make<typeof registry, Actor.Value<App>>(registry, …)`);
  * `make<Actor.Value<App>>(…)` does not compile.
  */
-export const make = <R extends SealedEventRegistry, Actor = LibraryActor.Value>(
+export const make = <R extends Registry.Any, Actor = LibraryActor.Value>(
 	registry: R,
 	options: MakeOptions<Actor, R["events"]>
 ): Admission<Actor> => {

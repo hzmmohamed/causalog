@@ -23,7 +23,7 @@ import type {
 	MaterializedContext,
 	ReplyOf,
 } from "../CommandRegistry.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { StoredEvent } from "../Event.js"
 
 /** `true` only when `A` and `B` are the same type. */
@@ -159,7 +159,7 @@ const IssueReturns = Assets.Query.make("IssueReturns", {
 	params: { issue: S.String },
 	sources: ({ issue }) =>
 		makeLineageEventFilter(assets, "DeviceReturned", {
-			lineage: { DeviceIssued: [issue as EventIdBrand<"DeviceIssued">] },
+			lineage: { DeviceIssued: [issue as EventId<"DeviceIssued">] },
 		}),
 	fold: (f) => f.reduce(0, (count) => count + 1),
 })
@@ -183,8 +183,8 @@ const scan = Shipping.Command.make("ScanPackage", {
 			tag: "PackageScanned",
 			payload: { at: input.at },
 			backlinks: {
-				package: input.package as EventIdBrand<"PackageRegistered">,
-				deviceIssue: input.deviceIssue as EventIdBrand<"DeviceIssued">,
+				package: input.package as EventId<"PackageRegistered">,
+				deviceIssue: input.deviceIssue as EventId<"DeviceIssued">,
 			},
 		}),
 })

@@ -58,10 +58,10 @@ rule lock imports `node:fs` when it checks a lock file).
 import { describe } from "@effect/vitest"
 import { everyCapability, runConformance, runDifferential } from "@causalog/testing/store"
 import { Memory } from "causalog/memory"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 
 // An empty store of `registry` every time the layer is built: here the memory store, in a store package its own.
-const layer = (registry: SealedEventRegistry) => Memory.layer(registry)
+const layer = (registry: Registry.Any) => Memory.layer(registry)
 
 runConformance("my store", layer, everyCapability)
 describe("my store: differential", () => runDifferential("my store", layer))

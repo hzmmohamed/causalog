@@ -59,16 +59,16 @@ import type {
 	OptionalBacklink,
 	WriteOptionalBacklinkKeys,
 	WriteRequiredBacklinkKeys,
-	SealedEventRegistry,
+	AnyRegistry,
 	WritePayloadSchema,
 } from "./EventRegistry.js"
 import type { EventStoreReader } from "./EventStore.js"
-import type { DistributedEventIdBrand } from "./GraphNode.js"
+import type { DistributedEventId } from "./GraphNode.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { AdvisoryRead } from "./ReadContext.js"
 import type * as Requirement from "./Requirement.js"
 
-type Tags<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
+type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
 /** The input's fields: schemas the library makes the struct of (an id field may look the store up). */
 export type InputFields = S.Struct.Fields
@@ -80,7 +80,7 @@ export type InputType<In extends InputFields> = S.Struct<In>["Type"]
 export type ReplyType<RS> = RS extends S.Top ? S.Schema.Type<RS> : undefined
 
 /** The reads a command declares besides its requirements, by key. */
-export type Reads<Reg extends SealedEventRegistry> = Readonly<Record<string, FilterExpr<Reg>>>
+export type Reads<Reg extends AnyRegistry> = Readonly<Record<string, FilterExpr<Reg>>>
 
 /** The errors the requirements a `requires` list holds may refuse with. */
 export type ErrorsOfRequires<Rs extends ReadonlyArray<Requirement.AnyBound>> = Rs[number] extends infer B
@@ -90,7 +90,7 @@ export type ErrorsOfRequires<Rs extends ReadonlyArray<Requirement.AnyBound>> = R
 	: never
 
 /** What `handle` may return, before an Effect: a chain, or `{ chain, reply }`. */
-export type Output<Reg extends SealedEventRegistry> =
+export type Output<Reg extends AnyRegistry> =
 	| SatisfiedChain<Reg>
 	| { readonly chain: SatisfiedChain<Reg>; readonly reply: unknown }
 
@@ -149,7 +149,7 @@ export type NamedOnce<Rs> = [RepeatedNames<Rs>] extends [never]
 
 /** What `handle` is given besides the input and the chain. */
 export interface HandleContext<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Q extends Reads<Reg>,
 	Rs extends ReadonlyArray<Requirement.AnyBound> = readonly [],
 > {
@@ -173,7 +173,7 @@ export interface HandleContext<
  * reads.
  */
 export interface Definition<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	In extends InputFields,
 	Emits extends Tags<Reg>,
 	O,
@@ -267,7 +267,7 @@ export interface Definition<
  * `make` as a kit gives it, typed by the kit's registry. It builds today's
  * {@link CommandDefinition}, which the model, the Api, `Verify` and `Story` take.
  */
-export type Make<Reg extends SealedEventRegistry> = <
+export type Make<Reg extends AnyRegistry> = <
 	const Name extends string,
 	In extends InputFields,
 	const Emits extends EmittableTag<Reg> & Tags<Reg>,
@@ -306,7 +306,7 @@ const namesOf = (list: ReadonlyArray<Requirement.AnyBound>): ReadonlyArray<strin
  * The command `name`, typed by `registry`'s events (a kit's `Command.make`
  * passes its registry).
  */
-export const make = <Reg extends SealedEventRegistry>(
+export const make = <Reg extends AnyRegistry>(
 	registry: Reg,
 	name: string,
 	definition: Definition<Reg, InputFields, Tags<Reg>, unknown, ReadonlyArray<Requirement.AnyBound>, Reads<Reg>, S.Top | undefined, unknown>
@@ -411,12 +411,12 @@ export const make = <Reg extends SealedEventRegistry>(
 // Command.record: a command derived from a fact (AE06, DR-67)
 // ============================================================================
 
-type EventOf<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = Reg["events"][Tag]
+type EventOf<Reg extends AnyRegistry, Tag extends Tags<Reg>> = Reg["events"][Tag]
 
-type BacklinksOf<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = EventOf<Reg, Tag>["backlinks"]
+type BacklinksOf<Reg extends AnyRegistry, Tag extends Tags<Reg>> = EventOf<Reg, Tag>["backlinks"]
 
 /** The payload's fields as a writer gives them (the current revision's). */
-type PayloadFieldsOf<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> =
+type PayloadFieldsOf<Reg extends AnyRegistry, Tag extends Tags<Reg>> =
 	WritePayloadSchema<EventOf<Reg, Tag>> extends S.Struct<infer F extends InputFields> ? F : {}
 
 /** The tags a backlink definition may point at: one tag, a union's members, or an optional one's. */
@@ -427,7 +427,7 @@ type TargetsOf<B> = B extends OptionalBacklink<infer T>
 		: B & string
 
 /** An id field of a backlink: an id of a stored event of any of its tags (`Id.existing`). */
-type IdField<T extends string> = S.Codec<DistributedEventIdBrand<T>, string, EventStoreReader>
+type IdField<T extends string> = S.Codec<DistributedEventId<T>, string, EventStoreReader>
 
 /**
  * The input fields of the command derived from `Tag`: its payload fields and
@@ -437,7 +437,7 @@ type IdField<T extends string> = S.Codec<DistributedEventIdBrand<T>, string, Eve
  * from the running actor. (`Registry.define` refuses a tag whose payload field
  * and backlink share a name, so the record is unambiguous.)
  */
-export type RecordFields<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> = PayloadFieldsOf<Reg, Tag> & {
+export type RecordFields<Reg extends AnyRegistry, Tag extends Tags<Reg>> = PayloadFieldsOf<Reg, Tag> & {
 	readonly [K in Exclude<WriteRequiredBacklinkKeys<BacklinksOf<Reg, Tag>>, ActorKeysOf<EventOf<Reg, Tag>>> &
 		string]: IdField<TargetsOf<BacklinksOf<Reg, Tag>[K]>>
 } & {
@@ -449,7 +449,7 @@ export type RecordFields<Reg extends SealedEventRegistry, Tag extends Tags<Reg>>
 
 /** `Command.record`'s options. */
 export interface RecordOptions<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends Tags<Reg>,
 	Rs extends ReadonlyArray<Requirement.AnyBound>,
 > {
@@ -474,7 +474,7 @@ export interface RecordOptions<
  * `record` as a kit gives it, typed by the kit's registry: the command
  * derived from a fact, named by its tag, appending that one event.
  */
-export type RecordCommand<Reg extends SealedEventRegistry> = <
+export type RecordCommand<Reg extends AnyRegistry> = <
 	const Tag extends EmittableTag<Reg> & Tags<Reg>,
 	const Rs extends ReadonlyArray<Requirement.AnyBound> = readonly [],
 >(
@@ -515,7 +515,7 @@ export const recordDescription = (tag: string, eventDescription: string | undefi
  * backlinks (but its actor backlinks, which the pipeline fills), appending that
  * one event under the tag in camel case.
  */
-export const record = <Reg extends SealedEventRegistry>(
+export const record = <Reg extends AnyRegistry>(
 	registry: Reg,
 	tag: string,
 	options: RecordOptions<Reg, Tags<Reg>, ReadonlyArray<Requirement.AnyBound>>

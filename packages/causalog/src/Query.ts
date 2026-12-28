@@ -32,20 +32,21 @@
  * `Queries.run` answers one. `Model.kit` assembles this kit with the
  * command and requirement kits.
  */
-import { Schema as S } from "effect"
+import { Cause, Effect, Exit, Schema as S, SchemaIssue } from "effect"
 
 import { EventIdString } from "./EventHash.js"
 import * as FilterFns from "./Filter.js"
 import { foldKit } from "./Fold.js"
+import { InputInvalid } from "./InputInvalid.js"
 import { describe } from "./Pattern.js"
 import { answerSchema } from "./ReducerSql.js"
 import { detect } from "./SourceTemplate.js"
 
 import type { Accelerator } from "./Accelerate.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { Policy } from "./Materialize.js"
 import type { Fold, FoldKit } from "./Fold.js"
-import type { EventIdBrand } from "./GraphNode.js"
+import type { EventId } from "./GraphNode.js"
 import type { StoredEvent } from "./Event.js"
 import type {
 	FilterAnd,
@@ -55,7 +56,7 @@ import type {
 } from "./LineageEventFilter.js"
 
 /** The events a query over sources `F` folds, typed by the registry. */
-export type SourceEvent<Reg extends SealedEventRegistry, F> = StoredEvent<
+export type SourceEvent<Reg extends AnyRegistry, F> = StoredEvent<
 	Reg,
 	TagsOfFilter<F> & keyof Reg["events"] & string
 >
@@ -68,7 +69,7 @@ export interface Query<
 	Name extends string = string,
 	P = unknown,
 	A = unknown,
-	Reg extends SealedEventRegistry = SealedEventRegistry,
+	Reg extends AnyRegistry = AnyRegistry,
 > {
 	readonly _tag: "Query"
 	readonly name: Name
@@ -193,7 +194,7 @@ export type AnswerOf<Q, N extends QueryNamesIn<Q> = never> =
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `sources` takes the parameters, so `unknown` would not match
 	QueryAt<Q, N> extends Query<string, any, infer A, any> ? A : never
 
-type Tags<Reg extends SealedEventRegistry> = keyof Reg["events"] & string
+type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
 /** A query's parameters as `make` takes them: plain fields, or a schema (the escape hatch). */
 export type ParamsDefinition = S.Struct.Fields | S.Top
@@ -216,11 +217,51 @@ const paramNames = (params: ParamsDefinition): ReadonlyArray<string> | undefined
 	return fields === undefined ? undefined : Object.keys(fields)
 }
 
+/**
+ * The schema of an id of a tag, as the kit's `Id(tag)` gives it: an `EventId<Tag>` that decodes from its string,
+ * with `parse` and `parseSync`, which check the id's form only.
+ */
+export type IdSchema<Tag extends string> = S.Codec<EventId<Tag>, string> & {
+	/** `input` as an id of a `Tag` event, or `InputInvalid` (its `path` empty) when it is not an event id. */
+	readonly parse: (input: unknown) => Effect.Effect<EventId<Tag>, InputInvalid>
+	/** `input` as an id of a `Tag` event; throws `InputInvalid` when it is not an event id. */
+	readonly parseSync: (input: unknown) => EventId<Tag>
+}
+
+/**
+ * The schema of an id of `tag`: an event id branded by its tag, whose identifier is the tag (an `InputInvalid`
+ * names it), with `parse` and `parseSync`.
+ */
+const idSchema = <Tag extends string>(tag: Tag): IdSchema<Tag> => {
+	const schema = EventIdString.pipe(S.brand(tag as never))
+	const decode = S.decodeUnknownEffect(schema)
+	const parse = (input: unknown): Effect.Effect<EventId<Tag>, InputInvalid> =>
+		decode(input).pipe(
+			Effect.mapError((error) => {
+				const [first] = SchemaIssue.makeFormatterStandardSchemaV1()(error.issue).issues
+				return new InputInvalid({
+					message: `not an id of a ${tag} event: ${first?.message ?? error.message}`,
+					path: [],
+				})
+			})
+		) as unknown as Effect.Effect<EventId<Tag>, InputInvalid>
+	const parseSync = (input: unknown): EventId<Tag> => {
+		const exit = Effect.runSyncExit(parse(input))
+		if (Exit.isSuccess(exit)) return exit.value
+		throw Cause.squash(exit.cause)
+	}
+	return Object.assign(schema, { parse, parseSync }) as unknown as IdSchema<Tag>
+}
+
 /** The query kit of one registry: `Query`, `Filter` and `Id` typed by it. */
-export interface QueryKit<Reg extends SealedEventRegistry> {
+export interface QueryKit<Reg extends AnyRegistry> {
 	readonly registry: Reg
-	/** The schema of an id of a tag (a branded event id; no store lookup). */
-	readonly Id: <const T extends Tags<Reg>>(tag: T) => S.Codec<EventIdBrand<T>, string>
+	/**
+	 * The schema of an id of a tag, `EventId<T>`; it looks nothing up. `Id(tag).parse(text)` turns a string from a
+	 * request into an id, failing with `InputInvalid` when it is not an event id's form, and `parseSync` returns
+	 * it or throws that error. Neither checks the store: `Id.existing(tag)` does.
+	 */
+	readonly Id: <const T extends Tags<Reg>>(tag: T) => IdSchema<T>
 	readonly Filter: {
 		/**
 		 * One leaf per tag, all narrowed the same way (`Filter.tag`), the tags as
@@ -289,9 +330,9 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 }
 
 /** The query kit of `registry` (DR-03): definitions typed by it. */
-export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryKit<Reg> => ({
+export const queryKit = <Reg extends AnyRegistry>(registry: Reg): QueryKit<Reg> => ({
 	registry,
-	Id: (tag) => EventIdString.pipe(S.brand(tag as never)) as never,
+	Id: (tag) => idSchema(tag),
 	Filter: {
 		tag: (...tags) => FilterFns.tag(registry, ...tags),
 		or: (...filters) => FilterFns.or(...filters) as never,

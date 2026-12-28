@@ -4,7 +4,7 @@
  */
 import { Option } from "effect"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type {
 	FilterExpr,
 	LineageEventFilter,
@@ -41,7 +41,7 @@ export const lineageIds = (
 ): ReadonlyArray<string> => lineageConditions(lineage).map((c) => c.id)
 
 /** The leaves of an expression, in order. */
-export const leavesOf = <Reg extends SealedEventRegistry>(
+export const leavesOf = <Reg extends AnyRegistry>(
 	expr: FilterExpr<Reg>
 ): ReadonlyArray<LineageEventFilter<Reg>> =>
 	expr._tag === "LineageEventFilter" ? [expr] : expr.filters.flatMap((f) => leavesOf(f))
@@ -50,7 +50,7 @@ export const leavesOf = <Reg extends SealedEventRegistry>(
  * The leaves of an expression made of leaves and `or`s only (a union of
  * leaves), or none when it holds an `and`.
  */
-export const unionLeaves = <Reg extends SealedEventRegistry>(
+export const unionLeaves = <Reg extends AnyRegistry>(
 	expr: FilterExpr<Reg>
 ): Option.Option<ReadonlyArray<LineageEventFilter<Reg>>> => {
 	switch (expr._tag) {

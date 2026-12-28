@@ -43,7 +43,7 @@ export const ruleBreaks = (
 		for (const rule of model.rules as ReadonlyArray<Rule.AnyRule>) {
 			if (rule.kind !== "always" || rule.forEach === undefined) continue
 			const holds = rule.holds as (value: unknown, params: unknown) => boolean
-			const targets = yield* read(makeLineageEventFilter(model.registry, rule.forEach as never, {}))
+			const targets = yield* read(makeLineageEventFilter(model.events, rule.forEach as never, {}))
 			for (const target of targets) {
 				const params = paramsFor(rule, target.id)
 				const sources = [...(yield* read(rule.over.sources(params)))].sort(byOccurredAtThenId)

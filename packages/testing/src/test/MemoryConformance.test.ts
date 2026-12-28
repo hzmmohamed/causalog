@@ -16,7 +16,7 @@ import { hashEvent } from "causalog/store/authoring"
 import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../store.js"
 import * as History from "../laws/History.js"
 
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { EncodedEventNode } from "causalog/store/authoring"
 
 runConformance("in-memory store", Memory.layer, everyCapability, [], (registry) => Memory.layer(registry))
@@ -26,7 +26,7 @@ describe("in-memory store: differential", () => {
 })
 
 /** The memory store with its reads changed by `change`: a store that diverges, for the test to catch. */
-const divergent = (change: <A>(read: ReadonlyArray<A>) => ReadonlyArray<A>) => (registry: SealedEventRegistry) =>
+const divergent = (change: <A>(read: ReadonlyArray<A>) => ReadonlyArray<A>) => (registry: Registry.Any) =>
 	Layer.effect(
 		EventStore,
 		Effect.map(EventStore, (store) => ({

@@ -1,7 +1,7 @@
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/store"
 import { encodePosition, SyncQueue, SyncStatus, SyncWatermark } from "../internal/coreSource.js"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import { describe, expect, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Option, Schema as S, Stream } from "effect"
 
@@ -99,7 +99,7 @@ const seed = Effect.gen(function* () {
 	return byName
 })
 
-const idsOf = (tag: "Fix" | "Draft" | "Item", network: EventIdBrand<"Network">) =>
+const idsOf = (tag: "Fix" | "Draft" | "Item", network: EventId<"Network">) =>
 	Effect.flatMap(EventStore, (store) =>
 		store
 			.query(makeLineageEventFilter(deleteRegistry, tag, { lineage: { Network: [network] } }))
