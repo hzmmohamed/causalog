@@ -337,8 +337,8 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 	within(this: object, window) {
 		const recipe = recipeOf(this)
 		const before = recipe.occurredAt ?? {}
-		const from = later(before.from, window.from)
-		const to = earlier(before.to, window.to)
+		const from = tighter(DateTime.max, before.from, window.from)
+		const to = tighter(DateTime.min, before.to, window.to)
 		// No bound at all is no window: the filter stays as it was.
 		if (from === undefined && to === undefined) return build(recipe) as never
 		return build({
@@ -365,10 +365,9 @@ const withPredicates = (recipe: Recipe, tests: ReadonlyArray<unknown>): Recipe =
 	return { ...recipe, ...(all.length === 0 ? {} : { payload: all.length === 1 ? all[0] : { and: all } }) }
 }
 
-const later = (a: DateTime.Utc | undefined, b: DateTime.Utc | undefined) =>
-	a === undefined ? b : b === undefined ? a : DateTime.max(a, b)
-const earlier = (a: DateTime.Utc | undefined, b: DateTime.Utc | undefined) =>
-	a === undefined ? b : b === undefined ? a : DateTime.min(a, b)
+/** The bound of two that narrows more, by `pick` (`DateTime.max` for a `from`, `min` for a `to`); either may be absent. */
+const tighter = (pick: typeof DateTime.max, a: DateTime.Utc | undefined, b: DateTime.Utc | undefined) =>
+	a === undefined ? b : b === undefined ? a : (pick(a, b) as DateTime.Utc)
 
 const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
 	const choices = lineageChoices(recipe)
@@ -402,8 +401,12 @@ export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>
 	...tags: ReadonlyArray<Tag>
 ): TagFilter<Reg, Tag> => {
 	// The type refuses anything but the registry's tags as arguments (no array, no options); a cast one is refused here.
-	const bad = (tags as ReadonlyArray<unknown>).find((t) => typeof t !== "string" || !Object.hasOwn(registry.events, t))
-	if (bad !== undefined)
-		throw new Error(`Filter.tag takes tags as arguments: ${JSON.stringify(bad)} is not one; they are ${Object.keys(registry.events).join(", ")}`)
+	const bad = (tags as ReadonlyArray<unknown>).flatMap((t, i) =>
+		typeof t === "string" && Object.hasOwn(registry.events, t)
+			? []
+			: [`argument ${i + 1}, ${JSON.stringify(t)}, is not a tag${typeof t === "string" ? " of the registry" : ""}`]
+	)
+	if (bad.length > 0)
+		throw new Error(`Filter.tag: ${bad.join("; ")}; tags: ${Object.keys(registry.events)}`)
 	return build({ registry, tags, lineage: [], anyOf: [] }) as never
 }

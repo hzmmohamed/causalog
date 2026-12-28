@@ -217,7 +217,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 		const rev = revokerOf(dom, e)
 		const key = groupKey(e)
 		const field = setField(e)?.[0]
-		const tags = rev ? `["${e.tag}", "${rev.tag}"]` : `"${e.tag}"`
+		const tags = rev ? `"${e.tag}", "${rev.tag}"` : `"${e.tag}"`
 		const head = `export const g${id} = Query.make("G${e.tag}", {\n\tdescription: "The ${e.tag} events, grouped.",\n\tparams: {},\n\tsources: () => Filter.tag(${tags}),\n`
 		const tail = `\tbound: { events: 1000 },\n})`
 		if (cmd === "foldq") {

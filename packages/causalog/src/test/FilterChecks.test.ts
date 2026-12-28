@@ -33,6 +33,13 @@ it.effect("#497: Filter.tag checks its tags and paths when it runs, and says whi
 			expect(message).toContain("BookLoaned")
 		}
 
+		// Every argument that is not a tag of the registry is named, by its place: undefined, an array, an unknown tag.
+		const several = thrownBy(() => Filter.tag("BookLoaned", undefined as never, ["BookReturned"] as never, "Nope" as never))
+		expect(several).toContain("argument 2, undefined, is not a tag;")
+		expect(several).toContain('argument 3, ["BookReturned"], is not a tag;')
+		expect(several).toContain('argument 4, "Nope", is not a tag of the registry')
+		expect(thrownBy(() => Filter.tag(undefined as never))).toContain("argument 1, undefined, is not a tag")
+
 		const nowhere = thrownBy(() => Filter.tag("BookLoaned").tracesTo(book, { via: "nope.x" } as never))
 		expect(nowhere).toContain("nope.x")
 		expect(nowhere).toMatch(/\bbook\b/)
