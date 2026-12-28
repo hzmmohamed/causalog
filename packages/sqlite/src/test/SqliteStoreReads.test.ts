@@ -83,7 +83,7 @@ describe("#537: the SQLite store's reads", () => {
 				const built = yield* spied(
 					Effect.sync(() => {
 						// @ts-expect-error #537: not built yet
-						const read: Stream.Stream<StoredEvent<Reg, "Ping">, ReadFailure> = store.query(pings)
+						const read: Stream.Stream<StoredEvent<Reg, "Ping">, ReadFailure | PositionFromAnotherInstance> = store.query(pings)
 						return read
 					})
 				)
@@ -133,7 +133,7 @@ describe("#537: the SQLite store's reads", () => {
 				yield* append("Pong", 2)
 
 				// @ts-expect-error #537: not built yet
-				const absentRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg>>>, ReadFailure> = store.findById("bafkreinotheld")
+				const absentRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld")
 				const absent = yield* spied(absentRead)
 				expect(absent.result).toEqual(Option.none())
 				expect(absent.statements.length).toBeGreaterThan(0)
@@ -141,13 +141,13 @@ describe("#537: the SQLite store's reads", () => {
 				expect(absent.statements.filter((sql) => selectsById(sql, "events"))).toHaveLength(1)
 
 				// @ts-expect-error #537: not built yet
-				const heldRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg>>>, ReadFailure> = store.findById(pingId)
+				const heldRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pingId)
 				expect(Option.getOrThrow(yield* heldRead).payload).toEqual({ n: 1 })
 
 				const getFailure = yield* Effect.flip(store.getById(pingId, "Pong"))
 				expect(getFailure).toMatchObject({ _tag: "EventTagMismatched", id: pingId, expectedTag: "Pong", actualTag: "Ping" })
 				// @ts-expect-error #537: not built yet
-				const mismatched: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg, "Pong">>>, EventTagMismatched | ReadFailure> = store.findById(pingId, "Pong")
+				const mismatched: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pingId, "Pong")
 				expect(yield* Effect.flip(mismatched)).toEqual(getFailure)
 			}).pipe(Effect.provide(sqlite()))
 
@@ -156,7 +156,7 @@ describe("#537: the SQLite store's reads", () => {
 				yield* append("Ping", 1)
 
 				// @ts-expect-error #537: not built yet
-				const absentRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg>>>, ReadFailure> = store.findById("bafkreinotheld")
+				const absentRead: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld")
 				const absent = yield* spied(absentRead)
 				expect(absent.result).toEqual(Option.none())
 				expect(absent.statements.filter((sql) => !selectsById(sql, "ledger") && !readsTable(sql, "ledger_aliases"))).toEqual([])

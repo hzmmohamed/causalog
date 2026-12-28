@@ -83,7 +83,7 @@ describe("#537: the store's reads", () => {
 			const second = yield* append("Ping", 2)
 
 			// @ts-expect-error #537: not built yet
-			const read: Stream.Stream<StoredEvent<Reg, "Ping">, ReadFailure> = store.query(pings)
+			const read: Stream.Stream<StoredEvent<Reg, "Ping">, ReadFailure | PositionFromAnotherInstance> = store.query(pings)
 			expect(ns(yield* Stream.runCollect(read))).toEqual([1, 2])
 
 			// @ts-expect-error #537: not built yet
@@ -111,14 +111,14 @@ describe("#537: the store's reads", () => {
 			// Control: the decoded read runs the payload's decode, so the counter can see one.
 			const beforeDecoded = decodes.count
 			// @ts-expect-error #537: not built yet
-			const decodedRead: Stream.Stream<StoredEvent<typeof countedRegistry, "Ping">, ReadFailure> = store.query(filter)
+			const decodedRead: Stream.Stream<StoredEvent<typeof countedRegistry, "Ping">, ReadFailure | PositionFromAnotherInstance> = store.query(filter)
 			const decoded = Array.from(yield* Stream.runCollect(decodedRead))
 			expect(decodes.count - beforeDecoded).toBe(3)
 			expect(ns(decoded)).toEqual([1, 2, 3])
 
 			const before = decodes.count
 			// @ts-expect-error #537: not built yet
-			const all: Stream.Stream<EncodedEventNode<"Ping">, StorageFailure> = store.queryEncoded(filter)
+			const all: Stream.Stream<EncodedEventNode<"Ping">, StorageFailure | PositionFromAnotherInstance> = store.queryEncoded(filter)
 			const encoded = Array.from(yield* Stream.runCollect(all))
 			expect(decodes.count - before).toBe(0)
 			expect(encoded.map((e) => e.encodedPayload)).toEqual([{ n: "1" }, { n: "2" }, { n: "3" }])
@@ -142,14 +142,14 @@ describe("#537: the store's reads", () => {
 				const id = ping.ids.event
 
 				// @ts-expect-error #537: not built yet
-				const absent: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg>>>, ReadFailure> = store.findById("bafkreinotheld")
+				const absent: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld")
 				expect(yield* absent).toEqual(Option.none())
 				// @ts-expect-error #537: not built yet
-				const absentPing: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg, "Ping">>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld", "Ping")
+				const absentPing: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById("bafkreinotheld", "Ping")
 				expect(yield* absentPing).toEqual(Option.none())
 
 				// @ts-expect-error #537: not built yet
-				const held: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg>>>, ReadFailure> = store.findById(id)
+				const held: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(id)
 				const found = yield* held
 				const got = yield* store.getById(id)
 				expect(Option.isSome(found)).toBe(true)
@@ -171,12 +171,12 @@ describe("#537: the store's reads", () => {
 					yield* Effect.gen(function* () {
 						const store = yield* EventStore
 						// @ts-expect-error #537: not built yet
-						const replaced: Effect.Effect<Option.Option<Resolved<StoredEvent<typeof aliasRegistry>>>, ReadFailure> = store.findById(ids.n1)
+						const replaced: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(ids.n1)
 						const note = Option.getOrThrow(yield* replaced)
 						expect(note.id).toBe(plan.aliases.get(ids.n1))
 						expect(note.aliasOf).toBe(ids.n1)
 						// @ts-expect-error #537: not built yet
-						const unchanged: Effect.Effect<Option.Option<Resolved<StoredEvent<typeof aliasRegistry>>>, ReadFailure> = store.findById(ids.n2)
+						const unchanged: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(ids.n2)
 						const other = Option.getOrThrow(yield* unchanged)
 						expect(other.id).toBe(ids.n2)
 						expect(other.aliasOf).toBeUndefined()
@@ -195,17 +195,17 @@ describe("#537: the store's reads", () => {
 			const pingAsPong = yield* Effect.flip(store.getById(pingId, "Pong"))
 			expect(pingAsPong).toMatchObject({ _tag: "EventTagMismatched", id: pingId, expectedTag: "Pong", actualTag: "Ping" })
 			// @ts-expect-error #537: not built yet
-			const findPingAsPong: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg, "Pong">>>, EventTagMismatched | ReadFailure> = store.findById(pingId, "Pong")
+			const findPingAsPong: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pingId, "Pong")
 			expect(yield* Effect.flip(findPingAsPong)).toEqual(pingAsPong)
 
 			const pongAsPing = yield* Effect.flip(store.getById(pongId, "Ping"))
 			expect(pongAsPing).toMatchObject({ _tag: "EventTagMismatched", id: pongId, expectedTag: "Ping", actualTag: "Pong" })
 			// @ts-expect-error #537: not built yet
-			const findPongAsPing: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg, "Ping">>>, EventTagMismatched | ReadFailure> = store.findById(pongId, "Ping")
+			const findPongAsPing: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pongId, "Ping")
 			expect(yield* Effect.flip(findPongAsPing)).toEqual(pongAsPing)
 
 			// @ts-expect-error #537: not built yet
-			const findPong: Effect.Effect<Option.Option<Resolved<StoredEvent<Reg, "Pong">>>, EventTagMismatched | ReadFailure> = store.findById(pongId, "Pong")
+			const findPong: Effect.Effect<Option.Option<Resolved<StoredEvent<Registry.Any>>>, EventTagMismatched | ReadFailure> = store.findById(pongId, "Pong")
 			expect(Option.getOrThrow(yield* findPong).payload).toEqual({ n: 2 })
 		}).pipe(Effect.provide(memory()))
 	)
