@@ -202,7 +202,7 @@ const weeks = computed(() => {
 						<span>
 							{{ l.line.text }}
 							<span v-if="l.line.polish" class="rm-faint">(polish)</span>
-							<span v-if="l.count" class="rm-faint">· {{ l.count }}</span>
+							<span v-if="l.count" class="rm-faint"> · {{ l.count }}</span>
 						</span>
 					</li>
 				</ul>
