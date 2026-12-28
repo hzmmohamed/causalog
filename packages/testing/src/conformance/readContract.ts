@@ -4,7 +4,7 @@
  * (contract rule 4, B10); a stored row that does not decode reported to a
  * caller that asks and skipped, the same way on every store (B20).
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"
@@ -12,7 +12,7 @@ import { DraftEventChain, makeLineageEventFilter, StoredPayloadUndecodable } fro
 import { stored, SyncInbox } from "../internal/coreSource.js"
 import type { UndecodableEvent } from "causalog/store"
 import { BOOK, libraryRegistry, MARY } from "../libraryRegistry.js"
-import { itEffectUnless, itSubscribingUnless } from "./store.js"
+import { itSubscribing } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -28,7 +28,7 @@ const revisedRegistry = Registry.define({
 	},
 })
 	.revisePayload("Thing", {
-		payload: S.Struct({ name: S.String, area: S.String }),
+		payload: { name: S.String, area: S.String },
 		upcast: (old) => ({ ...old, area: "unknown" }),
 	})
 
@@ -82,7 +82,7 @@ const describeReadOrder = (subject: ConformanceStore) =>
 const describeStoredRows = (subject: ConformanceStore) =>
 	describe.skipIf(!subject.capabilities.syncInbox)(`${subject.name}: stored rows`, () => {
 		// Rule 4: every read decodes through the registry.
-		itEffectUnless(subject, "B10")(
+		it.effect(
 			"a payload stored in an older shape is read upcast, by query and getById (B10)",
 			() =>
 				Effect.gen(function* () {
@@ -102,7 +102,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 		)
 
 		// One report per undecodable row, the read going on.
-		itEffectUnless(subject, "B20")(
+		it.effect(
 			"a stored row whose payload does not decode is reported to a caller that asks, and skipped (B20)",
 			() =>
 				Effect.gen(function* () {
@@ -125,7 +125,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 				}).pipe(Effect.provide(subject.layer(revisedRegistry)))
 		)
 
-		itSubscribingUnless(subject, "B20")(
+		itSubscribing(subject)(
 			"subscribe reports a stored row that does not decode to a subscriber that asks, and skips it (B20)",
 			() =>
 				Effect.gen(function* () {
@@ -151,7 +151,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 
 		// `evolution.md` §2 rule 2: a row whose recorded revision is newer than
 		// the registry knows is kept unread and reported, never decoded by shape.
-		itEffectUnless(subject, "B20")(
+		it.effect(
 			"a stored row of a newer payload revision is reported as NEWER_REVISION, and skipped (B20)",
 			() =>
 				Effect.gen(function* () {
@@ -175,7 +175,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 		)
 
 		// Without a reporter the read cannot leave a hole: it dies, named.
-		itEffectUnless(subject, "B20")(
+		it.effect(
 			"a read that does not ask, and getById, die with StoredPayloadUndecodable (B20)",
 			() =>
 				Effect.gen(function* () {

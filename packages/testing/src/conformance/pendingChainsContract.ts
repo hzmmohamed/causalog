@@ -14,7 +14,7 @@
  * leaves the queue for good and is counted, with its reason; `Synced` outranks
  * both, and the last `Synced` token is the store's hub token.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Option, Schema as S } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"

@@ -14,7 +14,7 @@
  * past the head (`PositionAhead`) or from another store instance
  * (`PositionFromAnotherInstance`) fails at once.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Schema as S } from "effect"
 
 import { EventStore, Model, Queries } from "causalog"

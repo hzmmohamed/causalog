@@ -74,7 +74,7 @@ export const withReviews = Registry.define({
 
 /** The library's registry with BookAdded at payload revision 1. */
 export const revised = libraryRegistry.revisePayload("BookAdded", {
-	payload: S.Struct({ title: S.String, isbn: S.String, year: S.Number }),
+	payload: { title: S.String, isbn: S.String, year: S.Number },
 	upcast: (old) => ({ ...old, year: 0 }),
 })
 

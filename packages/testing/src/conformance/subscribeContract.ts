@@ -3,7 +3,7 @@ import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/stor
 import { hashEvent } from "causalog/store/authoring"
 import { SyncQueue } from "../internal/coreSource.js"
 import type { Position } from "causalog/store"
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Fiber, Schema as S, Stream } from "effect"
 
 

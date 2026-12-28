@@ -9,7 +9,7 @@
  * `ReducerSql` (Postgres, SQLite), the statement itself answers as the reference does, as of now and as of an
  * earlier position.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Option, Schema as S } from "effect"
 
 import { EventStore, Queries, Registry } from "causalog"

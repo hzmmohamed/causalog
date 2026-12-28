@@ -11,10 +11,11 @@ npm install -D vitest @effect/vitest    # for @causalog/testing/store, which reg
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
 mistakes it prevents).
 
-- **The conformance suite**, `runConformance` from `@causalog/testing/store`: every contract case of the store contract, run on one store
-  from its layer. A case that needs a capability the store lacks is skipped, visibly; which ones is fixed
+- **The conformance suite**, `Conformance.suite({ … })` from `@causalog/testing/store`: every contract case of the
+  store contract, run on one store from its layer. A case that needs a capability the store lacks is skipped, visibly; which ones is fixed
   by the layer's type.
-- **The differential test**, `runDifferential` (or `differential`, a promise, or `compare`, one history):
+- **The differential test**, `runDifferential` (or `differential`, an Effect failing with the smallest history the
+  store differs on, or `compare`, one history):
   random histories of a registry, payloads drawn from `Arbitrary.schema` of each event's schema, appended
   to the memory store and to the store under test; the two must hold the same events, each read listing
   every event after its parents.
@@ -56,25 +57,27 @@ rule lock imports `node:fs` when it checks a lock file).
 ```ts example
 // test/conformance.test.ts
 import { describe } from "@effect/vitest"
-import { everyCapability, runConformance, runDifferential } from "@causalog/testing/store"
+import { Conformance, runDifferential } from "@causalog/testing/store"
 import { Memory } from "causalog/memory"
 import type { Registry } from "causalog"
 
 // An empty store of `registry` every time the layer is built: here the memory store, in a store package its own.
 const layer = (registry: Registry.Any) => Memory.layer(registry)
 
-runConformance("my store", layer, everyCapability)
+Conformance.suite({ name: "my store", layer, capabilities: Conformance.everyCapability })
 describe("my store: differential", () => runDifferential("my store", layer))
 ```
 
-`everyCapability` claims every capability and sync port (`Sequenced`, `Prunable`, `SyncQueue`,
-`SyncInbox`, `SyncStatus`); `noCapability` claims none. The flags are typed `CapabilitiesOf<Caps>`, where
-`Caps` is what the layer provides, so a flag that disagrees with the layer does not compile, and the cases
-of a capability the store lacks are skipped.
+`Conformance.everyCapability` claims every capability and sync port (`Sequenced`, `Prunable`, `SyncQueue`,
+`SyncInbox`, `SyncStatus`); `Conformance.noCapability` claims none. The flags are typed
+`Conformance.CapabilitiesOf<Caps>`, where `Caps` is what the layer provides, so a flag that disagrees with the
+layer does not compile, and the cases of a capability the store lacks are skipped.
 
-`runConformance` takes two more arguments: the store's known divergences (`KnownGap`: a bug id from
-`docs/architecture/module-analysis.md` §2, or a todo the store waits on), whose cases run as `it.fails`; and
-a factory of the store's separately built reader and writer views, without which that case is skipped.
+The options take more: `knownGaps`, the cases the store fails today, each by its full title with why
+(`{ case: "…", because: "B20: …" }`), which run as `it.fails`, so fixing the store turns the case red until its
+gap comes off the list (a gap naming no case is an error); `views`, a factory of the store's separately built
+reader and writer views, without which that case is skipped; `live: false` for a store built without its live
+machinery; and `reopen`, the store's backing opened under several registries.
 
 The memory store runs both in this package's own tests (`src/test/MemoryConformance.test.ts`); the SQLite
 and Postgres stores in theirs.

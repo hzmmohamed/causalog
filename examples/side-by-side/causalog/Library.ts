@@ -185,7 +185,7 @@ export const setup = Effect.gen(function* () {
 })
 
 /** The setup and a loan, so ReturnBook, whose input names a loan, is probed too. */
-export const probeSetup = Effect.gen(function* () {
+export const footprintSetup = Effect.gen(function* () {
 	const book = (yield* Commands.run(AddBook, { title: "Seeing Like a State", isbn: "978-0300078152" })).ids.book
 	const mary = (yield* Commands.run(RegisterMember, { name: "Mary" })).ids.member
 	yield* Commands.run(LoanBook, { book, member: mary })

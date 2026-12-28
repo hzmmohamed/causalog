@@ -104,15 +104,15 @@ describe("#370: the entries of @causalog/testing", () => {
 		const meta = manifest().peerDependenciesMeta ?? {}
 		expect.soft({
 			storeEntry: Object.hasOwn(manifest().exports, "./store"),
-			rootRegistrars: ["runConformance", "runDifferential", "everyCapability"].filter((name) => root.includes(name)),
+			rootRegistrars: ["Conformance", "runDifferential", "differential"].filter((name) => root.includes(name)),
 			vitestOptional: meta["vitest"]?.optional === true,
 			effectVitestOptional: meta["@effect/vitest"]?.optional === true,
 		}).toEqual({ storeEntry: true, rootRegistrars: [], vitestOptional: true, effectVitestOptional: true })
 
 		const store = (await import(/* @vite-ignore */ "../store.js")) as typeof import("../store.js")
-		expect(typeof store.runConformance).toBe("function")
+		expect(typeof store.Conformance.suite).toBe("function")
 		expect(typeof store.runDifferential).toBe("function")
-		expect(store.everyCapability).toBeDefined()
+		expect(store.Conformance.everyCapability).toBeDefined()
 	})
 
 	it("#370: the testing root exports no fixtures", async () => {
@@ -159,7 +159,7 @@ describe("#370: the entries of @causalog/testing", () => {
 // ============================================================================
 
 describe("#505: @causalog/testing/store", () => {
-	it.fails("#505: @causalog/testing/store exports the Conformance namespace and no bug or todo id types", async () => {
+	it("#505: @causalog/testing/store exports the Conformance namespace and no bug or todo id types", async () => {
 		const store: Record<string, unknown> = await import("../store.js")
 		const keys = Object.keys(store)
 		for (const key of ["Conformance", "runDifferential", "differential", "compare"]) expect(keys).toContain(key)

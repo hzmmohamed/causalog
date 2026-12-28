@@ -9,7 +9,7 @@
  * The memory store is the reference: only histories it accepts are drawn (`History.accepted`).
  */
 import { it } from "@effect/vitest"
-import { Data, Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { Cause, Data, Effect, Exit, Layer, Stream } from "effect"
 import * as fc from "fast-check"
 import { EventStore, Model } from "causalog"
 import { Memory } from "causalog/memory"
@@ -33,7 +33,10 @@ export class StoreDifferedFromMemory extends Data.TaggedError("StoreDifferedFrom
 export interface DifferentialOptions<R = never> {
 	/** The registry the histories are drawn from (default: the library fixture). */
 	readonly registry?: Registry.Any
-	/** What the store layer needs from outside (a SQL client), built once for the whole run. */
+	/**
+	 * What the store layer needs from outside (a SQL client), built once for the whole run by {@link runDifferential};
+	 * {@link differential} takes it from its context instead.
+	 */
 	readonly outside?: Layer.Layer<R, unknown>
 	/** How many histories (default 50). */
 	readonly runs?: number
@@ -140,21 +143,56 @@ export const compare = <R>(
 const describe = (error: unknown): string =>
 	error !== null && typeof error === "object" && "_tag" in error ? `${String(error._tag)}: ${JSON.stringify(error)}` : String(error)
 
-/** Runs {@link compare} over random histories (fast-check); rejects with the smallest history that fails. */
-export const differential = async <R = never>(layer: DifferentialLayer<R>, options: DifferentialOptions<R> = {}): Promise<void> => {
-	const registry = options.registry ?? libraryRegistry
-	const histories = History.accepted(registry, { maxEvents: options.maxEvents ?? 12 }).arbitrary
-	const runtime = ManagedRuntime.make((options.outside ?? Layer.empty) as Layer.Layer<R, unknown>)
-	try {
-		await fc.assert(
-			fc.asyncProperty(histories, (plan) => runtime.runPromise(compare(layer, plan, registry))),
-			{ numRuns: options.runs ?? 50, ...(options.seed === undefined ? {} : { seed: options.seed }) }
+/**
+ * Runs {@link compare} over random histories (fast-check, `runs` of them, from `seed`), as an Effect: it fails
+ * with the {@link StoreDifferedFromMemory} of the smallest history the store differs on, shrunk by fast-check.
+ * The store layer's requirements (`R`) come from the Effect's context; {@link runDifferential} provides them from
+ * `outside`.
+ *
+ * ```ts
+ * yield* differential((registry) => Memory.layer(registry), { runs: 20, seed: 1 })
+ * ```
+ */
+export const differential = <R = never>(
+	layer: DifferentialLayer<R>,
+	options: DifferentialOptions<R> = {}
+): Effect.Effect<void, StoreDifferedFromMemory, R> =>
+	Effect.gen(function* () {
+		const registry = options.registry ?? libraryRegistry
+		const histories = History.accepted(registry, { maxEvents: options.maxEvents ?? 12 }).arbitrary
+		const context = yield* Effect.context<R>()
+		const run = (plan: History.HistoryPlan) =>
+			Effect.runPromiseExit(compare(layer, plan, registry).pipe(Effect.provideContext(context)))
+		const details = yield* Effect.promise(() =>
+			fc.check(
+				fc.asyncProperty(histories, async (plan) => {
+					const exit = await run(plan)
+					// A defect is the test's own failure, not a finding: fast-check reports it as thrown.
+					if (Exit.isFailure(exit) && Cause.hasDies(exit.cause)) throw Cause.squash(exit.cause)
+					return Exit.isSuccess(exit)
+				}),
+				{ numRuns: options.runs ?? 50, ...(options.seed === undefined ? {} : { seed: options.seed }) }
+			)
 		)
-	} finally {
-		await runtime.dispose()
-	}
-}
+		if (!details.failed) return
+		const [smallest] = details.counterexample ?? []
+		if (smallest === undefined) return yield* Effect.die(details.errorInstance ?? new Error("the differential test failed with no history"))
+		// The smallest history, run once more for its finding.
+		yield* compare(layer, smallest, registry)
+		return yield* Effect.die(new Error("the differential test's smallest history passed when run again"))
+	})
 
-/** Registers {@link differential} as one test named after the store. */
+/**
+ * Registers {@link differential} as one test named after the store; its layer's requirements are built once from
+ * `outside`.
+ */
 export const runDifferential = <R = never>(name: string, layer: DifferentialLayer<R>, options: DifferentialOptions<R> = {}) =>
-	it(`${name}: holds what the memory store holds for random histories, parents first`, () => differential(layer, options), options.timeout ?? 120_000)
+	it.effect(
+		`${name}: holds what the memory store holds for random histories, parents first`,
+		() =>
+			differential(layer, options).pipe(
+				Effect.provide((options.outside ?? Layer.empty) as Layer.Layer<R, unknown>),
+				Effect.orDie
+			) as Effect.Effect<void>,
+		options.timeout ?? 120_000
+	)

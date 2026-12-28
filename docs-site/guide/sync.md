@@ -207,13 +207,12 @@ Devices update late, so a hub and its devices run different registries for a whi
   once it updates, the events decode. A read that meets one reports it to `onUndecodable` (with
   `UNKNOWN_TAG` or `NEWER_REVISION`) when the caller passes one, and otherwise fails with
   `StoredPayloadUndecodable`; a query of known tags never selects one.
-- **A change must be compatible.** `Registry.evolution(previous, next)` lists what a new registry breaks:
+- **A change must be compatible.** `Registry.incompatibilities(previous, next)` lists what a new registry breaks:
   removing a tag, lowering a revision, removing a backlink or one of its targets, or moving the revision a backlink
   is required from. Adding tags, revisions (a payload revision with its `upcast`), backlinks and targets, making a
   required backlink optional, and deprecating a tag are compatible.
-- **A backlink can become required from now on.** `Registry.define({ … }).addBacklink(tag, { key, target,
-  required: "from-now" })` bumps
-  the tag's revision; every store then refuses an event recorded at that revision or later without the key
+- **A backlink can become required from now on.** `Registry.define({ … }).addBacklink(tag, { key: target },
+  { requiredFrom: "now" })` bumps the tag's revision; every store then refuses an event recorded at that revision or later without the key
   (`BacklinkMissing`), and keeps accepting the older ones without it.
 
 `SyncLaws.evolutionAcrossReplicas` (`@causalog/testing/sync`) checks a store against these rules through a real

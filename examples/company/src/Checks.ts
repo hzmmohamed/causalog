@@ -24,13 +24,13 @@ export const setup = Effect.gen(function* () {
 }).pipe(Actor.provide(courier("Amira")), Effect.orDie)
 
 /** The setup and an open case, so ResolveCase, whose input names a case, is probed too. */
-export const probeSetup = Effect.gen(function* () {
+export const footprintSetup = Effect.gen(function* () {
 	const scan = yield* setup
 	yield* Commands.run(OpenCase, { about: scan, reason: "LATE" })
 }).pipe(Effect.orDie)
 
 /** The budget the model is checked with, small enough to run in a browser tab in about a second, and its one seed. */
-export const verifyOptions = { setup, probeSetup, budget: Verify.budget.small, seed: 1 } as const
+export const verifyOptions = { setup, footprintSetup, budget: Verify.budget.small, seed: 1 } as const
 
 /**
  * The company with one mistake, made on purpose for the demo's last step: `OpenCase` decided offline, while

@@ -86,7 +86,7 @@ describe("warm tables: names and what is not warmable (QL03b)", () => {
 		expect(same.table).toBe(a.table)
 		expect(b.table).not.toBe(a.table)
 		const bumped = shop.revisePayload("ItemListed", {
-			payload: S.Struct({ sku: S.String, price: S.Int, label: S.optional(S.String), featured: S.Boolean, size: S.optional(S.Int) }),
+			payload: { sku: S.String, price: S.Int, label: S.optional(S.String), featured: S.Boolean, size: S.optional(S.Int) },
 			upcast: (old) => old,
 		})
 		const c = planOf(make(((f: { sum: (t: string, s: string) => unknown }) => f.sum("ItemListed", "payload.price")) as never, bumped as never))

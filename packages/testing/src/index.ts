@@ -5,7 +5,7 @@
  * - {@link Story}: given a chain, when a command, then events or a refusal; every counterexample is printed as one.
  * - {@link expectDomainMap}: the domain lint as a test, against a baseline file it rewrites on request.
  *
- * A store author's suites (`runConformance`, `runDifferential`) and the library fixture are
+ * A store author's suites (`Conformance.suite`, `runDifferential`) and the library fixture are
  * `@causalog/testing/store`; the laws `Verify` composes are `@causalog/testing/internal`.
  *
  * `expectDomainMap` and `Verify.model`'s rule lock import `node:fs` when they run.

@@ -116,7 +116,7 @@ describe("Verify.model", () => {
 // ============================================================================
 
 /** Library fails without its setups (a loan needs a book and a member), so every #372 run passes them. */
-const setups = { setup, probeSetup }
+const setups = { setup, footprintSetup: probeSetup }
 
 /** The report's eight sections: the header, the warnings and the verdict are not in them. */
 const SECTION_NAMES: ReadonlyArray<string> = [
@@ -602,9 +602,8 @@ describe("#505: footprintSetup", () => {
 		rules: LibraryFixture.rules,
 	})
 
-	it.effect.fails("#505: the store footprints are probed over is footprintSetup", () =>
+	it.effect("#505: the store footprints are probed over is footprintSetup", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #505: not built yet
 			const probed = yield* Verify.model(Library, { setup, footprintSetup: probeSetup, budget: Verify.budget.small, seed: 1 })
 			expect(probed.summary.passed).toBe(true)
 			expect(probed.text).not.toContain("no probe reached")
@@ -621,7 +620,6 @@ describe("#505: footprintSetup", () => {
 			}
 
 			// The rules lint.
-			// @ts-expect-error #505: not built yet
 			expect(yield* Rules.lint(Library, { setup, footprintSetup: probeSetup })).toEqual([])
 			const findings = yield* Rules.lint(Library, { setup })
 			expect(findings.map((finding) => [finding.command, finding.probed])).toEqual([

@@ -33,11 +33,11 @@ export const setup = Effect.gen(function* () {
 }).pipe(Effect.orDie)
 
 /** The setup and a loan, so `BookReturned`, whose input names a loan, is probed too. */
-export const probeSetup = Effect.gen(function* () {
+export const footprintSetup = Effect.gen(function* () {
 	const { book, member } = yield* setup
 	yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
 }).pipe(Effect.orDie)
 
 /** The small budget runs in about a second; one seed replays every sampled part. */
-export const verifyOptions = { setup, probeSetup, budget: "small", seed: 1 } as const
+export const verifyOptions = { setup, footprintSetup, budget: "small", seed: 1 } as const
 // #endregion verify

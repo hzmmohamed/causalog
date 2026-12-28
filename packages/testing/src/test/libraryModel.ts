@@ -161,7 +161,7 @@ export const Library = library([OneOpenLoanPerBook, AReturnedLoanStaysReturned, 
 /** Small bounds: the snapshot is about the report's shape and contents, not the run's size. */
 export const options = {
 	setup,
-	probeSetup,
+	footprintSetup: probeSetup,
 	seed: 1,
 	search: { depth: 3, staleness: 1 },
 	replicas: { count: 3, schedules: 4, steps: 8 },

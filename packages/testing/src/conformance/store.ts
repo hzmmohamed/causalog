@@ -1,10 +1,10 @@
-import { it } from "@effect/vitest"
+import { it } from "./vitest.js"
 
 import type { Layer } from "effect"
 import type { EventStore } from "causalog"
 import type { EventStoreReader, EventStoreWriter, RetentionOptions } from "causalog/store"
 import type { Registry } from "causalog"
-import type { Capabilities, Capability, KnownGap } from "./capabilities.js"
+import type { Capabilities, Capability } from "./capabilities.js"
 
 /**
  * A fresh store per call: every case provides its own, so no case sees another's
@@ -39,11 +39,6 @@ export interface ConformanceStore {
 	readonly name: string
 	readonly layer: ConformanceLayerFactory
 	readonly capabilities: Capabilities
-	/**
-	 * Divergences this store has today, and parts it waits on; cases written
-	 * to the rule are `it.fails` here.
-	 */
-	readonly knownBugs: ReadonlyArray<KnownGap>
 	/** Separately built reader and writer views, when the store has them. */
 	readonly views?: ConformanceViewsFactory
 	/**
@@ -67,24 +62,8 @@ export const subscribes = (store: ConformanceStore): boolean => store.live !== f
 /** The title suffix of a case skipped because the store does not subscribe. */
 export const notLive = "(skipped: built with live: false)"
 
-/**
- * `it.effect` for a case written to the contract, or `it.effect.fails` on a
- * store that lists `bug`. Name the bug in the case's title.
- */
-export const itEffectUnless = (store: ConformanceStore, bug: KnownGap) =>
-	store.knownBugs.includes(bug) ? it.effect.fails : it.effect
+/** `it.effect` for a case that subscribes: skipped on a store that does not ({@link ConformanceStore.live}). */
+export const itSubscribing = (store: ConformanceStore) => (subscribes(store) ? it.effect : it.effect.skip)
 
-/** {@link itEffectUnless} on the live clock, for cases that wait on a subscription. */
-export const itLiveUnless = (store: ConformanceStore, bug: KnownGap) =>
-	store.knownBugs.includes(bug) ? it.live.fails : it.live
-
-/**
- * {@link itEffectUnless} for a case that subscribes: skipped on a store that does not
- * ({@link ConformanceStore.live}).
- */
-export const itSubscribingUnless = (store: ConformanceStore, bug: KnownGap) =>
-	subscribes(store) ? itEffectUnless(store, bug) : it.effect.skip
-
-/** {@link itLiveUnless} for a case that subscribes: skipped on a store that does not. */
-export const itLiveSubscribingUnless = (store: ConformanceStore, bug: KnownGap) =>
-	subscribes(store) ? itLiveUnless(store, bug) : it.live.skip
+/** `it.live` for a case that subscribes: skipped on a store that does not. */
+export const itLiveSubscribing = (store: ConformanceStore) => (subscribes(store) ? it.live : it.live.skip)

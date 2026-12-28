@@ -147,13 +147,14 @@ where the stack keeps the registry the next deploy is checked against, so it sta
 next (`"CompanyGate"` in the stack above). `migrate.ts` above runs
 `Deployment.gate` before it applies the schema, so a deploy the gate refuses writes nothing.
 
-Each check runs only when its option is given:
+Each check runs only when its option is given, and each finding holds its `message`, the line `DeployRefused`
+prints for it:
 
 | Option | Finding | Fails on |
 |---|---|---|
 | `lock` | `RuleLockBroken` (`rule`, `problem`, `detail`) | a locked rule deleted, weakened or downgraded, against the lock file (`Deployment.Lock.render` of `Deployment.Lock.of(model)`, which `Verify.model`'s `lock` writes) |
 | `domains: { baseline }` | `DomainLintUnaccepted` (`finding`) | a cross-domain link, cycle or rule finding the baseline file (`DomainLint.baselineOf`) does not accept |
-| `previous` | `RegistryIncompatible` (`incompatibility`) | a registry that cannot read what the previous manifest's registry wrote (`Registry.evolution`) |
+| `previous` | `RegistryIncompatible` (`incompatibility`) | a registry that cannot read what the previous manifest's registry wrote (`Registry.incompatibilities`) |
 | `devices` | `DevicesStranded` (`fingerprint`, `tag`, `revision`, `reads`) | a device the hub recorded within `seen.within` (30 days by default), on a published build, that writes a tag or revision this registry cannot read |
 
 ```ts example
@@ -192,7 +193,7 @@ never passes on what it could not read. A failure of `devices.recorded` fails it
 defect, not as a `DeployRefused`, and the stack records nothing.
 
 The manifest is the boundary between a deploy and the next (`version: 2`): its `registry` holds the fingerprint and
-the description `Registry.evolution` compares. `migrate.ts` reads the manifest kept at `DEPLOYED_MANIFEST` as
+the description `Registry.incompatibilities` compares. `migrate.ts` reads the manifest kept at `DEPLOYED_MANIFEST` as
 `previous` (step 1 above), and writes the new one there once the schema is applied.
 
 What 0.1 does not have yet: a command line for this path. The `causalog` CLI (todo L16, release 0.3) will run the

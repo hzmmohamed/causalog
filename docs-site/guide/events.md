@@ -111,13 +111,15 @@ An event is stored for ever, so an event already stored is never edited in `Regi
 as it was stored, and each change is a method on the registry `define` returns. Each method returns a new
 registry and leaves the one it was called on as it was:
 
-- **`revisePayload(tag, { payload, upcast })`**: a new payload revision. Events stored before decode through
-  `upcast`, so every reader sees the new shape. The payload is a struct here (`S.Struct({ … })`), not the plain
-  fields `define` takes.
-- **`addBacklink(tag, { key, target, … })`**: a backlink added late. With `required: "from-now"` it is required of
-  events recorded from now on and absent on older ones (the tag's revision goes up by one). Otherwise old events
-  get it at read time from `migrate`, which sees only the event's own past (`event.backlinks.<key>` is a
-  backlink's id, and `event.follow.<key>` reads the event it names); `required: true` makes it required.
+- **`revisePayload(tag, { payload, upcast })`**: a new payload revision, its fields written as `define` writes
+  them (`{ title: S.String, pages: S.Int }`). Events stored before decode through `upcast`, so every reader sees
+  the new shape.
+- **`addBacklink(tag, { key: target }, options)`**: a backlink added late, one a call, written as `define` writes
+  it: a tag, a list of tags for a union, or `Registry.optional(…)`. With `{ requiredFrom: "now" }` it is required
+  of events recorded from now on and absent on older ones (the tag's revision goes up by one). With `{ migrate }`
+  old events get it at read time from `migrate`, which sees only the event's own past (`event.backlinks.<key>` is
+  a backlink's id, and `event.follow.<key>` reads the event it names); it is required unless its target is
+  `Registry.optional(…)`, when `migrate` answers an `Option`.
 - **`agree(tag, (path, same) => [same(a, b)])`**: two backlink paths from the tag that must reach the same event,
   checked on every append.
 - **`deprecate(tag, { reason, supersededBy })`**: no command may emit the tag any more; its events stay readable.
@@ -146,16 +148,13 @@ const stored = Registry.define({
 export const library = stored
   // Books now record their page count; a book added before has 0.
   .revisePayload("BookAdded", {
-    payload: S.Struct({ title: S.String, isbn: S.String, pages: S.Int }),
+    payload: { title: S.String, isbn: S.String, pages: S.Int },
     upcast: (old) => ({ ...old, pages: 0 }),
   })
   // A loan names the desk that made it, from now on; older loans have no desk.
-  .addBacklink("BookLoaned", { key: "desk", target: "DeskOpened", required: "from-now" })
+  .addBacklink("BookLoaned", { desk: "DeskOpened" }, { requiredFrom: "now" })
   // A return names its book too. Old returns get it from their loan, at read time.
-  .addBacklink("BookReturned", {
-    key: "book",
-    target: "BookAdded",
-    required: true,
+  .addBacklink("BookReturned", { book: "BookAdded" }, {
     migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
   })
   // A return's book is its loan's book.
@@ -164,12 +163,12 @@ export const library = stored
   .deprecate("MemberRegistered", { reason: "members now register with a card number" })
 
 // Every change above is compatible: the new registry reads everything the old one wrote.
-console.log(Registry.evolution(Registry.describe(stored), Registry.describe(library))) // []
+console.log(Registry.incompatibilities(stored, library)) // []
 ```
 
-`Registry.evolution(previous, next)` lists what a new registry would break for the events already stored:
-removing a tag, lowering a revision, removing a backlink or one of its targets. The deploy gate runs it against
-the registry last deployed ([deploying](./deploying)); [sync](./sync#evolving-the-registry-while-devices-lag)
+`Registry.incompatibilities(previous, next)` lists what a new registry would break for the events already stored:
+removing a tag, lowering a revision, removing a backlink or one of its targets. Each side is a registry or its
+description (`Registry.describe`), as a deploy keeps it. The deploy gate runs it against the registry last deployed ([deploying](./deploying)); [sync](./sync#evolving-the-registry-while-devices-lag)
 covers a hub and its devices running different revisions for a while.
 
 ## Naming the registry's type

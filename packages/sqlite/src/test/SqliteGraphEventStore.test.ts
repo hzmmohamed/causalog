@@ -18,7 +18,7 @@ import { Verify } from "@causalog/testing"
 import type { Report } from "@causalog/testing/internal"
 import { Library } from "../../../testing/src/test/libraryModel.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
-import { everyCapability, libraryRegistry, runConformance, runDifferential } from "@causalog/testing/store"
+import { Conformance, libraryRegistry, runDifferential } from "@causalog/testing/store"
 import * as Store from "../../../causalog/src/store.js"
 import * as Filter from "../../../causalog/src/Filter.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -219,15 +219,14 @@ describe("SQLite store", () => {
 	)
 })
 
-runConformance(
-	"SQLite store",
-	sqliteTestLayer,
-	everyCapability,
-	// SQLite's divergences from the contract (`docs/architecture/module-analysis.md` §2): none.
-	[],
-	sqliteViews,
-	{ reopen: sqliteReopen }
-)
+// SQLite's gaps against the contract (`docs/architecture/module-analysis.md` §2): none.
+Conformance.suite({
+	name: "SQLite store",
+	layer: sqliteTestLayer,
+	capabilities: Conformance.everyCapability,
+	views: sqliteViews,
+	reopen: sqliteReopen,
+})
 
 describe("SQLite store: differential", () => {
 	runDifferential("SQLite store", (registry) => sqliteTestLayer(registry))

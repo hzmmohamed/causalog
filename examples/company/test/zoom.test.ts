@@ -55,9 +55,9 @@ const zoomed = Registry.define({
 		CaseResolved: { payload: { outcome: S.String }, backlinks: { case: "CaseOpened" }, oneFactPer: ["case"] },
 	},
 })
-	.addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: "from-now" })
-	.addBacklink("CourierOnboarded", { key: "uniform", target: "UniformIssued", required: "from-now" })
-	.addBacklink("CourierOnboarded", { key: "accessId", target: "AccessIdIssued", required: "from-now" })
+	.addBacklink("CourierOnboarded", { device: "DeviceReceived" }, { requiredFrom: "now" })
+	.addBacklink("CourierOnboarded", { uniform: "UniformIssued" }, { requiredFrom: "now" })
+	.addBacklink("CourierOnboarded", { accessId: "AccessIdIssued" }, { requiredFrom: "now" })
 
 const { Command, Query, Requirement, Filter, Id, refuse } = Model.kit(zoomed)
 
@@ -165,7 +165,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 		expect(read).toEqual({ tag: "CourierOnboarded", id: ids.amira, backlinks: { depot: ids.depot }, revs: [0] })
 	})
 
-	it("adds three tags and three backlinks, and Registry.evolution reports nothing", () => {
+	it("adds three tags and three backlinks, and Registry.incompatibilities reports nothing", () => {
 		const added = Object.keys(zoomed.events).filter((tag) => !Object.hasOwn(company.events, tag))
 		expect(added.sort()).toEqual(["AccessIdIssued", "DeviceReceived", "UniformIssued"])
 		expect(Object.keys(zoomed.events.CourierOnboarded.backlinks).sort()).toEqual(["accessId", "depot", "device", "uniform"])
@@ -174,7 +174,7 @@ describe("zooming in on CourierOnboarded (AE13)", () => {
 		const was = Registry.describe(company)
 		const is = Registry.describe(zoomed)
 		for (const tag of Object.keys(was).filter((tag) => tag !== "CourierOnboarded")) expect(is[tag]).toEqual(was[tag])
-		expect(Registry.evolution(Registry.describe(company), Registry.describe(zoomed))).toEqual([])
+		expect(Registry.incompatibilities(Registry.describe(company), Registry.describe(zoomed))).toEqual([])
 	})
 
 	it("keeps the command's name and its input, { name, depot }", () => {

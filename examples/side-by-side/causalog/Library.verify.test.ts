@@ -8,7 +8,7 @@ import { expect, it } from "@effect/vitest"
 import { Effect } from "effect"
 import { Verify } from "@causalog/testing"
 
-import { Library, probeSetup, setup } from "./Library.ts"
+import { Library, footprintSetup, setup } from "./Library.ts"
 
 // #region verify
 it.effect(
@@ -17,7 +17,7 @@ it.effect(
 		Effect.gen(function* () {
 			const result = yield* Verify.model(Library, {
 				setup,
-				probeSetup,
+				footprintSetup,
 				seed: 1,
 				search: { depth: 3, staleness: 1 },
 				replicas: { count: 3, schedules: 4, steps: 8 },

@@ -6,7 +6,7 @@
  * `insertReplicatedEvent`, in every store. A contract every store runs, same
  * shape as `unionPathAgreementContract.ts`.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Effect, Result, Schema as S } from "effect"
 
 import { EventStore, Registry } from "causalog"

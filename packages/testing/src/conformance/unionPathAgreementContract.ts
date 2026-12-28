@@ -5,7 +5,7 @@
  * "Scheduled" gained a union `direction` (a route, or a route's return
  * direction) after events were stored; old ones derive it from their route.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Effect, Option, Schema as S } from "effect"
 
 import { EventStore, Registry } from "causalog"
@@ -60,16 +60,11 @@ const base = Registry.define({
 })
 
 export const registry = base
-	.addBacklink("Scheduled", {
-		key: "direction",
-		target: DIRECTION,
-		required: true,
+	.addBacklink("Scheduled", { direction: DIRECTION }, {
 		// Every old scheduling was of the route's first direction.
 		migrate: (event) => Effect.succeed(event.backlinks.route),
 	})
-	.addBacklink("Scheduled", {
-		key: "previousDirection",
-		target: DIRECTION,
+	.addBacklink("Scheduled", { previousDirection: Registry.optional(DIRECTION) }, {
 		migrate: (event) => Effect.succeed(Option.some(event.backlinks.direction)),
 	})
 	// A rule over the added key: the direction belongs to the scheduled route.
