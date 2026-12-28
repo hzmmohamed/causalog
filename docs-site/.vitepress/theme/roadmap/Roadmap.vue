@@ -2,7 +2,7 @@
 // The roadmap page (design/factory-map/decision.md, picks 1B and 2A): one card per area with its abilities, and the
 // issues closed each week by kind. Its issues come from GitHub at build time (scripts/roadmap-data.ts), so the page
 // is as fresh as the last build of main.
-import { computed, ref } from "vue"
+import { computed, onMounted, ref } from "vue"
 import { areas, waiting, type AbilityLine, type Area } from "../../../roadmap/abilities.ts"
 import { data, type RoadmapIssue } from "../../../roadmap/roadmap.data.ts"
 
@@ -70,10 +70,16 @@ const cards = computed<ReadonlyArray<CardView>>(() =>
 	})
 )
 
+// The open area is the page's hash (`/roadmap#identity`), so a link can open one.
 const open = ref<string>()
 const toggle = (key: string) => {
 	open.value = open.value === key ? undefined : key
+	history.replaceState(history.state, "", open.value === undefined ? location.pathname : `#${open.value}`)
 }
+onMounted(() => {
+	const key = decodeURIComponent(location.hash.slice(1))
+	if (areas.some((a) => a.key === key)) open.value = key
+})
 
 const building = computed(() =>
 	data.available
@@ -170,7 +176,7 @@ const weeks = computed(() => {
 		</div>
 
 		<div class="rm-cards">
-			<section v-for="c in cards" :key="c.area.key" class="rm-card" :class="{ open: open === c.area.key }">
+			<section v-for="c in cards" :id="c.area.key" :key="c.area.key" class="rm-card" :class="{ open: open === c.area.key }">
 				<button
 					type="button"
 					class="rm-card-head"
