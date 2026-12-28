@@ -299,16 +299,6 @@ const standIn: unknown = new Proxy(() => undefined, {
 	get: (_, key) => (typeof key === "symbol" ? undefined : standIn),
 })
 
-/**
- * Two more stand-ins, whose every property is `true`, then `undefined`: a
- * list that branches on a field (`input.urgent ? A : B`, `input.strict ===
- * true ? A : B`) differs across the three, and is refused when the command is
- * defined. A list one of them throws on is not compared.
- */
-const leafStandIns: ReadonlyArray<unknown> = [true, undefined].map(
-	(leaf) => new Proxy({}, { get: (_, key) => (typeof key === "symbol" ? undefined : leaf) })
-)
-
 const namesOf = (list: ReadonlyArray<Requirement.AnyBound>): ReadonlyArray<string> =>
 	list.map((bound) => bound.requirement.name)
 
@@ -331,19 +321,27 @@ export const make = <Reg extends SealedEventRegistry>(
 	const twice = names.filter((required, index) => names.indexOf(required) !== index)
 	if (twice.length > 0)
 		throw new Error(`Command "${name}": requires lists ${[...new Set(twice)].join(", ")} more than once`)
-	if (requires !== undefined)
-		for (const input of leafStandIns) {
-			let other: ReadonlyArray<string>
-			try {
-				other = namesOf(requires(input as never))
-			} catch {
-				continue
-			}
-			if (other.length !== names.length || other.some((required, index) => required !== names[index]))
-				throw new Error(
-					`Command "${name}": requires returns [${names.join(", ")}] for one input and [${other.join(", ")}] for another; the list must be the same for every input (the parameters may differ), so list each requirement and let it hold or not`
-				)
+	/** `list`, refused when its names are not the ones read at definition. */
+	const same = (list: ReadonlyArray<Requirement.AnyBound>) => {
+		const now = namesOf(list)
+		if (now.length !== names.length || now.some((required, index) => required !== names[index]))
+			throw new Error(
+				`Command "${name}": requires returned [${now.join(", ")}], not [${names.join(", ")}]; the list must be the same for every input`
+			)
+		return list
+	}
+	// Two more stand-ins, whose every property is `true`, then `undefined`: a list that branches on a field
+	// (`input.urgent ? [A] : [B]`, `input.strict === true ? …`) differs across the three, and is refused here.
+	// A list a stand-in throws on (or no `requires`) is not compared.
+	for (const leaf of [true, undefined]) {
+		let list = listed
+		try {
+			list = requires!(new Proxy({}, { get: () => leaf }) as never)
+		} catch {
+			// not compared
 		}
+		same(list)
+	}
 
 	// The run's list, read once per run (by the first requirement's map) and
 	// checked against the one read at definition.
@@ -352,12 +350,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const key = typeof input === "object" && input !== null ? input : undefined
 		const cached = key === undefined ? undefined : runList.get(key)
 		if (cached !== undefined) return cached
-		const list = requires!(input as never)
-		const now = namesOf(list)
-		if (now.length !== names.length || now.some((required, index) => required !== names[index]))
-			throw new Error(
-				`Command "${name}": requires returned [${now.join(", ")}] for this input, not [${names.join(", ")}] as when it was defined; the list must be the same for every input`
-			)
+		const list = same(requires!(input as never))
 		if (key !== undefined) runList.set(key, list)
 		return list
 	}

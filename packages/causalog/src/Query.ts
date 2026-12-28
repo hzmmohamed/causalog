@@ -306,7 +306,7 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 			// The type takes a function; a cast `{ template }` (the form before) is refused, not read.
 			if (typeof sources !== "function")
 				throw new Error(
-					`Query "${name}": sources must be a function of the parameters, ({ … }) => Filter…; its template is detected from it`
+					`Query "${name}": sources must be a function`
 				)
 			const template = detect<Reg>(name, paramNames(definition.params), sources as (params: never) => unknown)
 			const fold = definition.fold(foldKit())

@@ -316,13 +316,9 @@ const lineageChoices = (recipe: Recipe): ReadonlyArray<ReadonlyArray<LineageStep
 
 const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 	tracesTo(this: object, ancestor, path) {
-		const recipe = recipeOf(this)
 		// The type takes one id; a cast array is refused, not read as "all of them".
-		if (Array.isArray(ancestor))
-			throw new Error(
-				"Filter: tracesTo takes one id; for several, write tracesToAll (every one) or tracesToAny (one of them)"
-			)
-		return build({ ...recipe, lineage: [...recipe.lineage, stepOf([ancestor as string], path)] }) as never
+		if (Array.isArray(ancestor)) throw new Error("Filter: tracesTo takes one id; several are tracesToAll or tracesToAny")
+		return narrowing.tracesToAll.call(this, [ancestor], path as never)
 	},
 	tracesToAll(this: object, ancestors, path) {
 		const recipe = recipeOf(this)
@@ -335,9 +331,8 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 		// A slot filled with several ids would read as "all of them" in one leaf.
 		const ids: ReadonlyArray<unknown> = isSlot(ancestors) ? [ancestors] : [...ancestors]
 		if (ids.some(isSlot))
-			throw new Error(
-				"Filter: tracesToAny takes ids, not a template's parameter: the query's sources are probed instead"
-			)
+			// The query's sources then have no template, and are probed.
+			throw new Error("Filter: tracesToAny takes ids")
 		const steps = (ids as ReadonlyArray<string>).map((id) => stepOf([id], path))
 		return build({ ...recipe, anyOf: [...recipe.anyOf, steps] }) as never
 	},

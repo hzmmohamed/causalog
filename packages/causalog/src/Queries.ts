@@ -297,20 +297,10 @@ export const shadow = (): Layer.Layer<ShadowRead> => Layer.succeed(ShadowRead, {
 const sourcesAgree = <Q extends Query<string, never, unknown, any>>(query: Q, params: ParamsOf<Q>) =>
 	Effect.suspend(() => {
 		const template = query.template as FilterExpr<SealedEventRegistry> | undefined
-		if (template === undefined) return Effect.void
-		let filled: unknown
-		try {
-			filled = fill(query.name, template, params)
-		} catch {
-			filled = undefined
-		}
-		return sameFilter((query.sources as (p: ParamsOf<Q>) => unknown)(params), filled)
+		return template === undefined ||
+			sameFilter((query.sources as (p: ParamsOf<Q>) => unknown)(params), () => fill(query.name, template, params))
 			? Effect.void
-			: Effect.die(
-					new Error(
-						`Query "${query.name}": under the shadow read, its sources for these parameters are not the template detected from them when the query was made; sources that branch on a parameter (===, typeof, a test of truth) must read its value instead, so the query is probed, or select the same events' shape for every parameter`
-					)
-				)
+			: Effect.die(new Error(`Query "${query.name}": its sources differ from their template`))
 	})
 
 const sourcesOf = <Q extends Query<string, never, unknown, any>>(store: Reader, query: Q, params: ParamsOf<Q>) =>

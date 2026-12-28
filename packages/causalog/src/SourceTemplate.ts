@@ -42,7 +42,7 @@ export const slotName = (slot: Slot): string => slot[SLOT]
  * The slots of a query's parameters, by name: values that refuse every use
  * but being placed in a filter where an id goes.
  */
-export const slots = (query: string, names: ReadonlyArray<string>): Readonly<Record<string, Slot>> =>
+export const slots = (_query: string, names: ReadonlyArray<string>): Readonly<Record<string, Slot>> =>
 	Object.fromEntries(
 		names.map((name) => [
 			name,
@@ -50,9 +50,8 @@ export const slots = (query: string, names: ReadonlyArray<string>): Readonly<Rec
 				has: (_, key) => key === SLOT,
 				get: (_, key) => {
 					if (key === SLOT) return name
-					throw new Error(
-						`Query "${query}": its sources read the parameter "${name}" (${String(key)}), so they have no template and are probed`
-					)
+					// The sources read the parameter's value: they have no template (`detect`).
+					throw new Error(name)
 				},
 			}) as Slot,
 		])
@@ -120,41 +119,25 @@ export const detect = <Reg extends SealedEventRegistry>(
 	names: ReadonlyArray<string> | undefined,
 	sources: (params: never) => unknown
 ): FilterExpr<Reg> | undefined => {
-	if (names === undefined) return undefined
-	let expr: unknown
 	try {
-		expr = sources(slots(query, names) as never)
+		const expr = names && (sources(slots(query, names) as never) as FilterExpr<Reg> | undefined)
+		// Something else than a filter expression (a cast) is no template either.
+		return expr?._tag === undefined ? undefined : expr
 	} catch {
 		return undefined
 	}
-	return isFilterExpr(expr) ? (expr as FilterExpr<Reg>) : undefined
-}
-
-const isFilterExpr = (value: unknown): boolean => {
-	if (typeof value !== "object" || value === null) return false
-	const tag = (value as { readonly _tag?: unknown })._tag
-	if (tag === "LineageEventFilter") return true
-	if (tag !== "FilterOr" && tag !== "FilterAnd") return false
-	const filters = (value as { readonly filters?: unknown }).filters
-	return Array.isArray(filters) && filters.every(isFilterExpr)
 }
 
 /**
- * Whether two filter expressions are the same data: their own fields, deeply,
- * a field that is `undefined` read as absent. What the shadow read compares
- * the sources with the filled template by.
+ * Whether two filter expressions are the same data (the second a thunk: one that throws is not the same): their own fields, deeply,
+ * in order, a field that is `undefined` read as absent. What the shadow read
+ * compares the sources with the filled template by: `fill` keeps the
+ * template's order of fields, which is the order `Filter` builds them in.
  */
-export const sameFilter = (a: unknown, b: unknown): boolean => {
+export const sameFilter = (a: unknown, b: () => unknown): boolean => {
 	try {
-		return canonical(a) === canonical(b)
+		return JSON.stringify(a) === JSON.stringify(b())
 	} catch {
 		return false
 	}
 }
-
-const canonical = (value: unknown): string =>
-	JSON.stringify(value, (_, v: unknown) =>
-		typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as { toJSON?: unknown }).toJSON !== "function"
-			? Object.fromEntries(Object.keys(v).sort().map((key) => [key, (v as Record<string, unknown>)[key]]))
-			: v
-	) ?? "undefined"
