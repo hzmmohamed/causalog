@@ -287,7 +287,7 @@ export const ScanPackage = Command.make("ScanPackage", {
 	input: { assignment: Id.existing("PackageAssigned"), shift: Id.existing("ShiftStarted"), at: S.String },
 	emits: ["PackageScanned"],
 	handle: (input, chain) =>
-		Effect.map(Effect.service(Courier), (actor) =>
+		Effect.map(Courier.actor, (actor) =>
 			chain.add("scan", {
 				tag: "PackageScanned",
 				payload: { at: input.at, by: courierName(actor) },
@@ -379,6 +379,7 @@ export const Company = Model.make("Company", {
 	commands,
 	queries,
 	rules: [OneAssignmentPerPackage, OneOpenCasePerScan, AResolvedCaseStaysResolved],
+	actor: Courier,
 })
 
 /** Every command and query a client of the Worker may reach, by value (DR-10: nothing else). */

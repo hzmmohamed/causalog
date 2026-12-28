@@ -156,8 +156,9 @@ with a client's: an input that does not decode (an id that names no event of its
 Every command runs as an **actor**: who is acting and how they proved it. `Commands.run` requires one, so a
 program that forgets it does not compile; there is no implicit anonymous. A server's request context builds it per
 request; a job runs as `Actor.asSystem("name")`; a test provides `Actor.test()`, as above. The application's own
-type (a courier's name, say) is the actor's `app` field: declare it with `Actor.Service<{ … }>()` and read it in a
-handler with `yield*`. [Identity](./identity) covers the actor in full, and how an `Api` builds it from a
+value (a courier's name, say) is the actor's `app` field: declare it as a class,
+`class Courier extends Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}`, and read it
+in a handler with `yield* Courier.app` (an `Option`: `None` for an anonymous or system actor). [Identity](./identity) covers the actor in full, and how an `Api` builds it from a
 request's credential.
 
 Next: [queries](./queries).

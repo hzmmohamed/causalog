@@ -39,7 +39,7 @@
  */
 import { Data, Option } from "effect"
 
-import type { Schema as S } from "effect"
+import type { Effect, Schema as S } from "effect"
 
 import * as Command from "./Command.js"
 import { queryKit } from "./Query.js"
@@ -350,10 +350,12 @@ type ActorClassesOf<D> =
  * `unknown` when every command reads `actor` or no actor class; otherwise a
  * type the commands cannot meet, naming the other classes they read.
  */
-type OneActor<Commands extends ReadonlyArray<AnyCommandDefinition>, ActorClass> = ActorClass extends Actor.AnyClass
-	? [Exclude<ActorClassesOf<Commands[number]>, InstanceType<ActorClass>>] extends [never]
+type OneActor<Commands extends ReadonlyArray<AnyCommandDefinition>, ActorClass> = ActorClass extends {
+	readonly app: Effect.Effect<any, any, infer Self>
+}
+	? [Exclude<ActorClassesOf<Commands[number]>, Self>] extends [never]
 		? unknown
-		: { readonly "a command reads another actor class than the model's": Exclude<ActorClassesOf<Commands[number]>, InstanceType<ActorClass>> }
+		: { readonly "a command reads another actor class than the model's": Exclude<ActorClassesOf<Commands[number]>, Self> }
 	: unknown
 
 /**
