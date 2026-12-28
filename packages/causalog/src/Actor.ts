@@ -258,8 +258,9 @@ export interface TestOptions<App> extends Partial<Omit<MakeOptions<App>, "app">>
 
 /**
  * A person for tests and fixtures: account `"test-account"`, a password
- * sign-in (`SINGLE`) at the epoch, with any field of `options` overriding
- * those. With `kind: "BREAK_GLASS"`, a break-glass person.
+ * sign-in (`SINGLE`) whose `authentication.at` is `Option.some` of the epoch
+ * (1970-01-01T00:00:00Z), with any field of `options` overriding those. With
+ * `kind: "BREAK_GLASS"`, a break-glass person.
  */
 export function test<App = undefined>(options: TestOptions<App> & { readonly kind: "BREAK_GLASS" }): BreakGlass<App>
 export function test<App = undefined>(options?: TestOptions<App> & { readonly kind?: "PERSON" | undefined }): Person<App>

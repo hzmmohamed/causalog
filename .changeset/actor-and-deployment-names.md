@@ -52,6 +52,9 @@ The actor's names and the deployment pair (AU-1, AU-8, AU-9, AU-10, DP-4).
 | `Actor.test(app)` | `Actor.test({ app })` |
 | `Actor.test(app, { principals })` | `Actor.test({ app, principals })` |
 | `Actor.test(undefined, { principals })` | `Actor.test({ principals })` |
+| `Actor.test(app, { kind: "break-glass" })` | `Actor.test({ app, kind: "BREAK_GLASS" })` |
+| `Actor.test(app, { authentication: { method, strength, at } })` | `Actor.test({ app, authentication: { method, strength, at } })` |
+| `Actor.test(app, { presented, actingFor, identity })` | `Actor.test({ app, presented, actingFor, identity })`: every override is a field of the one options object |
 | `actor.authentication.at` (a `DateTime.Utc`) | `actor.authentication.at` (an `Option<DateTime.Utc>`): `Option.getOrUndefined(…)`, or match on it |
 | `Person<App> \| BreakGlass<App>` from `Actor.make`, `Actor.test`, `Authentication.toActor` | `Person<App>`, or `BreakGlass<App>` with `kind: "BREAK_GLASS"` |
 | `Deployment.diff(a, b)`, `Deployment.evolutionOf(previous, current)` | `Deployment.diff(previous, next)`, `Deployment.evolutionOf(previous, next)` (names only) |
