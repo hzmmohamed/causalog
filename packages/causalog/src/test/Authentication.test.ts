@@ -22,33 +22,33 @@ const tagOf = <A, E extends { readonly _tag: string }>(effect: Effect.Effect<A, 
 describe("Authentication.test", () => {
 	it.effect("authenticates a secret the table holds, with defaults", () =>
 		Effect.gen(function* () {
-			const mary = yield* table.authenticate(Authentication.bearer("token-mary"))
+			const mary = yield* table.authenticate(Authentication.Credential.bearer("token-mary"))
 			expect(mary.subject).toEqual({ issuer: "test", id: "mary" })
 			expect(mary.method).toBe("EXTERNAL")
 			expect(mary.strength).toBe("SINGLE")
 			expect(mary.claims).toEqual({})
-			const ops = yield* table.authenticate(Authentication.cookie("token-ops"))
+			const ops = yield* table.authenticate(Authentication.Credential.cookie("token-ops"))
 			expect(ops.subject.issuer).toBe("https://idp.example")
 			expect(ops.strength).toBe("HARDWARE")
-			const service = yield* table.authenticate(Authentication.serviceKey("svc", "s3cret"))
+			const service = yield* table.authenticate(Authentication.Credential.serviceKey("svc", "s3cret"))
 			expect(service.subject.id).toBe("service-a")
 		})
 	)
 
 	it.effect("refuses an unknown secret, and reports an unreachable provider apart", () =>
 		Effect.gen(function* () {
-			expect(yield* tagOf(table.authenticate(Authentication.bearer("token-eve")))).toBe("Unauthenticated")
-			expect(yield* tagOf(table.authenticate(Authentication.bearer("token-down")))).toBe(
+			expect(yield* tagOf(table.authenticate(Authentication.Credential.bearer("token-eve")))).toBe("Unauthenticated")
+			expect(yield* tagOf(table.authenticate(Authentication.Credential.bearer("token-down")))).toBe(
 				"AuthenticationUnavailable"
 			)
 			// Inherited keys are not rows of the table.
-			expect(yield* tagOf(table.authenticate(Authentication.bearer("constructor")))).toBe("Unauthenticated")
+			expect(yield* tagOf(table.authenticate(Authentication.Credential.bearer("constructor")))).toBe("Unauthenticated")
 		})
 	)
 
 	it.effect("is the service a layer provides", () =>
 		Effect.gen(function* () {
-			const mary = yield* Authentication.authenticate(Authentication.bearer("token-mary"))
+			const mary = yield* Authentication.authenticate(Authentication.Credential.bearer("token-mary"))
 			expect(mary.subject.id).toBe("mary")
 		}).pipe(Effect.provide(Authentication.layer(table)))
 	)
@@ -61,22 +61,22 @@ describe("Authentication.oneOf", () => {
 	it.effect("answers with the first provider that accepts the credential", () =>
 		Effect.gen(function* () {
 			const provider = Authentication.oneOf(Authentication.test({}), table, other)
-			expect((yield* provider.authenticate(Authentication.bearer("token-mary"))).subject.id).toBe("mary")
-			expect((yield* provider.authenticate(Authentication.bearer("token-bob"))).subject.id).toBe("bob")
+			expect((yield* provider.authenticate(Authentication.Credential.bearer("token-mary"))).subject.id).toBe("mary")
+			expect((yield* provider.authenticate(Authentication.Credential.bearer("token-bob"))).subject.id).toBe("bob")
 		})
 	)
 
 	it.effect("passes an unreachable provider by, and is unavailable only when nobody accepted", () =>
 		Effect.gen(function* () {
 			const provider = Authentication.oneOf(down, other)
-			expect((yield* provider.authenticate(Authentication.bearer("token-bob"))).subject.id).toBe("bob")
-			expect(yield* tagOf(provider.authenticate(Authentication.bearer("token-mary")))).toBe(
+			expect((yield* provider.authenticate(Authentication.Credential.bearer("token-bob"))).subject.id).toBe("bob")
+			expect(yield* tagOf(provider.authenticate(Authentication.Credential.bearer("token-mary")))).toBe(
 				"AuthenticationUnavailable"
 			)
-			expect(yield* tagOf(Authentication.oneOf(other).authenticate(Authentication.bearer("token-mary")))).toBe(
+			expect(yield* tagOf(Authentication.oneOf(other).authenticate(Authentication.Credential.bearer("token-mary")))).toBe(
 				"Unauthenticated"
 			)
-			expect(yield* tagOf(Authentication.oneOf().authenticate(Authentication.bearer("token-mary")))).toBe(
+			expect(yield* tagOf(Authentication.oneOf().authenticate(Authentication.Credential.bearer("token-mary")))).toBe(
 				"Unauthenticated"
 			)
 		})
@@ -115,7 +115,7 @@ describe("Authentication.toActor", () => {
 					key: "k-1",
 					actingFor: { issuer: "test", id: "bob" },
 				},
-			}).authenticate(Authentication.bearer("t"))
+			}).authenticate(Authentication.Credential.bearer("t"))
 			const actor = Authentication.toActor(authenticated)
 			expect(Actor.isActor(actor)).toBe(true)
 			expect(actor.kind).toBe("PERSON")
@@ -129,7 +129,7 @@ describe("Authentication.toActor", () => {
 
 	it.effect("takes the application's principals and attributes", () =>
 		Effect.gen(function* () {
-			const authenticated = yield* table.authenticate(Authentication.bearer("token-mary"))
+			const authenticated = yield* table.authenticate(Authentication.Credential.bearer("token-mary"))
 			const actor = Authentication.toActor(authenticated, {
 				principals: (a) => ({ account: `acct:${a.subject.id}`, person: "p-1" }),
 				app: (a) => ({ userId: a.subject.id }),

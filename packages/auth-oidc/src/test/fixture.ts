@@ -73,7 +73,9 @@ export const registry = Registry.define({
 	},
 })
 
-export const TestActor = Actor.Service<{ readonly issuer: string; readonly email: string | undefined }>()
+export class TestActor extends Actor.Service<TestActor>()("TestActor", {
+	app: S.Struct({ issuer: S.String, email: S.UndefinedOr(S.String) }),
+}) {}
 
 const { Command } = Model.kit(registry)
 

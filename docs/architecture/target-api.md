@@ -397,7 +397,7 @@ const device = Sync.device({
 
 // 0.2: write relations, standing and the receive gate are functions the application supplies (SEC04).
 const hub = Sync.hub({
-  authenticate: Authentication.bearer({ jwks }),                    // I06; a device key from I12
+  authenticate: Oidc.provider({ issuer, audience, jwks }),          // I06, a provider value; a device key from I12
   admit: Admission.make(registry, {
     relations: { assignedCourier: (actor, assignment, asOf) => …, isTheCourier: (actor, courier, asOf) => … },
     standing: (actor, asOf) => …,                                   // what the actor could read at `asOf`

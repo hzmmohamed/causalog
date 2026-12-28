@@ -51,26 +51,22 @@ const OLD_NAME = /\bOidc\.bearer\b|\bAuthentication\.(bearer|cookie|serviceKey)\
 const CAST = /as Authentication\.Authenticated\b/
 
 describe("#538: credentials", () => {
-	it.effect.fails("#538: credentials are built under Authentication.Credential", () =>
+	it.effect("#538: credentials are built under Authentication.Credential", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #538: not built yet
 			const mary: Authentication.BearerCredential = Authentication.Credential.bearer("token-mary")
 			expect(mary._tag).toBe("Bearer")
 			expect(Redacted.value(mary.token)).toBe("token-mary")
 
-			// @ts-expect-error #538: not built yet
 			const ops: Authentication.CookieCredential = Authentication.Credential.cookie("token-ops")
 			expect(ops._tag).toBe("Cookie")
 			expect(Redacted.value(ops.value)).toBe("token-ops")
 
-			// @ts-expect-error #538: not built yet
 			const service: Authentication.ServiceKeyCredential = Authentication.Credential.serviceKey("svc", "s3cret")
 			expect(service._tag).toBe("ServiceKey")
 			expect(service.id).toBe("svc")
 			expect(Redacted.value(service.secret)).toBe("s3cret")
 
 			const token = Redacted.make("token-kept")
-			// @ts-expect-error #538: not built yet
 			const kept: Authentication.BearerCredential = Authentication.Credential.bearer(token)
 			expect(kept.token).toBe(token)
 
@@ -93,7 +89,7 @@ describe("#538: credentials", () => {
 		})
 	)
 
-	it.fails("#538: no shipped text builds a credential or an OIDC provider by its old name, or casts the claims", () => {
+	it("#538: no shipped text builds a credential or an OIDC provider by its old name, or casts the claims", () => {
 		// Each check flags the old form and not the new one, so an empty result is not a check that flags nothing.
 		expect(OLD_NAME.test(`Authentication.bearer("t")`)).toBe(true)
 		expect(OLD_NAME.test("yield* Oidc.bearer(options)")).toBe(true)

@@ -15,7 +15,7 @@ import * as Model from "../Model.js"
 import { libraryRegistry, MARY } from "./libraryFixture.js"
 
 const { Command } = Model.kit(libraryRegistry)
-const Member = Actor.Service<{ readonly name: string }>()
+class Member extends Actor.Service<Member>()("Member", { app: S.Struct({ name: S.String }) }) {}
 
 const Join = Command.make("Join", {
 	description: "Registers the actor as a member; replies with how they signed in.",

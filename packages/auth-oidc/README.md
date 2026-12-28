@@ -13,24 +13,35 @@ Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the AP
 mistakes it prevents).
 
 ```ts
-import { Layer, Schema } from "effect"
+import { Schema } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Authentication } from "causalog"
+import { Api } from "@causalog/api"
 import { Oidc } from "@causalog/auth-oidc"
 
-const AuthLive = Oidc.layer({
+// The provider, a value: no effect builds it.
+const provider = Oidc.provider({
   issuer: "https://id.example.com/",
   audience: "https://api.example.com",
   jwks: "https://id.example.com/.well-known/jwks.json",   // or the keys themselves: { keys: [...] }
   claims: Schema.Struct({ email: Schema.optional(Schema.String) }),
-}).pipe(Layer.provide(FetchHttpClient.layer))
+})
 
-// Or a provider, composed with others:
-const provider = Authentication.oneOf(yield* Oidc.bearer(options), serviceKeys)
+// It travels with the Api, and its claims reach `actor` typed:
+const served = Api.withAuthentication(LibraryApi, {
+  provider,
+  actor: (a) => Authentication.toActor(a, { app: (x) => ({ email: x.claims.email }) }),
+})
+Api.toWebHandler(served, Layer.mergeAll(storeLayer, FetchHttpClient.layer))
+
+// Composed with others, or as the `Authentication` service:
+const both = Authentication.oneOf(provider, serviceKeys)
+const AuthLive = Oidc.layer(options)   // Authentication.layer(Oidc.provider(options))
 ```
 
-- **`Oidc.layer(options)`** is the `Authentication` service; **`Oidc.bearer(options)`** the provider (an Effect
-  that needs an `HttpClient` and a `Scope` for a remote key set, nothing for keys given in place).
+- **`Oidc.provider(options)`** is the provider, a value. Over a remote key set its `authenticate` needs an
+  `HttpClient`: the set is built on the first call, with that call's client, and lives as long as the provider.
+  Over keys given in place it needs nothing. **`Oidc.layer(options)`** is the `Authentication` service with it.
 - **A bad token** (malformed, longer than `maxTokenLength`, expired, not yet valid, another issuer or audience, a
   key the set does not hold, a bad signature, claims the schema refuses) is `Unauthenticated` (401). Any other
   credential (a cookie, a service key) is `Unauthenticated` too, so `Authentication.oneOf` passes it on.

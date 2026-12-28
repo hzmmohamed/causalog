@@ -31,7 +31,7 @@ const Join = Command.make("Join", {
 	emits: ["MemberRegistered"],
 	reply: S.String,
 	handle: (_input, chain) =>
-		Effect.map(Effect.service(Actor.Service<unknown>()), (actor) => ({
+		Effect.map(Effect.service(Actor.Host.Any), (actor) => ({
 			chain: chain.add("member", { tag: "MemberRegistered", payload: MARY, backlinks: {} }),
 			reply: actor.authentication.strength,
 		})),
@@ -111,7 +111,7 @@ describe("#502: the actor's names", () => {
 			expect(Actor.anonymous.kind).toBe("ANONYMOUS")
 			expect(Actor.system("nightly").kind).toBe("SYSTEM")
 			const provider = Authentication.test({ "token-mary": { subject: "mary" } })
-			const mary = yield* provider.authenticate(Authentication.bearer("token-mary"))
+			const mary = yield* provider.authenticate(Authentication.Credential.bearer("token-mary"))
 			expect(Authentication.toActor(mary).kind).toBe("PERSON")
 
 			for (const literals of [Subject.TransportKind.literals, Actor.Method.literals, Actor.Strength.literals])
@@ -159,7 +159,7 @@ describe("#502: the actor's names", () => {
 			})
 			expect(person.authentication.at).toEqual(Option.some(at))
 			const provider = Authentication.test({ "token-mary": { subject: "mary", at } })
-			const mary = Authentication.toActor(yield* provider.authenticate(Authentication.bearer("token-mary")))
+			const mary = Authentication.toActor(yield* provider.authenticate(Authentication.Credential.bearer("token-mary")))
 			expect(mary.authentication.at).toEqual(Option.some(at))
 
 			// The TestClock starts at 0, the epoch: an actor with no time is not within any window of it.

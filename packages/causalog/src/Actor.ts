@@ -6,12 +6,13 @@
  * ids (`account` is the default principal, DR-40), its authentication context
  * (`method`, `strength`, `at`), the digests it presented, whom it acts for, its
  * identity facts (a lazy effect, evaluated at most once per request) and `app`,
- * the application's own type (what 0.1's `Actor.Service<A>()` held directly).
+ * the application's own value, whose type the application declares.
  *
  * The value lives in one slot of an Effect's environment, whose type is
  * {@link Actor}: a command run without one reads `EventStore | Actor` in its
- * requirements. A command's `handle` reads it with `yield*` on the
- * application's typed key ({@link Service}), which declares it. `Commands.run`
+ * requirements. The application declares its actor as a class
+ * ({@link Service}), a typed view of that one slot, and a command's `handle`
+ * reads it through the class (`Courier.app`, `Courier.actor`). `Commands.run`
  * always requires it: there is no implicit anonymous, so running a command
  * without an actor does not compile. The pipeline removes it from the
  * environment of requirements, which never read the actor. {@link provide} and
@@ -27,7 +28,7 @@
  * ```ts
  * import { Actor, Commands } from "causalog"
  *
- * const AppActor = Actor.Service<{ readonly userId: string }>()
+ * class AppActor extends Actor.Service<AppActor>()("AppActor", { app: S.Struct({ userId: S.String }) }) {}
  *
  * const openCase = Command.make("OpenCase", {
  *   description: "Opens a case, by the actor.",
@@ -36,14 +37,13 @@
  *   emits: ["CaseOpened"],
  *   handle: (_input, chain) =>
  *     Effect.gen(function* () {
- *       const actor = yield* AppActor
  *       // `app` is there for a person and for a break-glass member, not for an anonymous or system actor.
- *       const by = actor.kind === "PERSON" || actor.kind === "BREAK_GLASS" ? actor.app.userId : actor.kind
+ *       const by = Option.match(yield* AppActor.app, { onNone: () => "nobody", onSome: (app) => app.userId })
  *       return chain.add("case", { tag: "CaseOpened", payload: { by }, backlinks: {} })
  *     }),
  * })
  *
- * Commands.run(openCase, { title: "…" }).pipe(Actor.provide(Actor.test({ app: { userId: "u-1" } })))
+ * Commands.run(openCase, { title: "…" }).pipe(AppActor.provide(Actor.test({ app: { userId: "u-1" } })))
  * nightlyArchive.pipe(Actor.asSystem("archive-job"))
  * ```
  *
@@ -133,14 +133,91 @@ export const isSystem = (actor: Value): actor is System => systemActors.has(acto
 
 // The service.
 
-/**
- * The typed key of the actor's slot, with the application's type `A` as the
- * type of `app`. Every call returns a key for the same slot.
- */
-export const Service = <A>(): Context.Service<Actor, Value<A>> => Context.Service<Actor, Value<A>>(key)
-
 /** The slot itself, whatever the application's type: what the pipeline removes. */
-const Any: Context.Service<Actor, Value<unknown>> = Service<unknown>()
+const Any: Context.Service<Actor, Value<unknown>> = Context.Service<Actor, Value<unknown>>(key)
+
+/**
+ * What an instance of an actor class is, as a type: a view of the slot
+ * ({@link Actor}), named by the class's name and its application's type, so
+ * two actor classes are two requirements while providing either removes both.
+ */
+export interface Instance<Name extends string, App> extends Actor {
+	readonly "causalog/Actor/Class": { readonly name: Name; readonly app: App }
+}
+
+/** Any actor class, whatever its name and application's type. */
+export type AnyClass = {
+	readonly key: typeof key
+	readonly actorName: string
+	readonly appSchema: S.Top
+	new (_: never): Instance<string, unknown>
+}
+
+/**
+ * An actor class, as {@link Service} makes it: a typed view of the one actor
+ * slot (its `key` is `"causalog/Actor"`, whatever the class), with the
+ * application's type `App` as the type of `app`.
+ *
+ * - `app`: the application's value of the actor running the effect: `Some`
+ *   for a person and a break-glass member, `None` for the anonymous and the
+ *   system actors;
+ * - `actor`: the whole actor value;
+ * - `provide(actor)`: runs an effect as `actor` (the same slot as
+ *   {@link provide}, so it removes every actor class from the requirements);
+ * - `actorName`: the name the class was declared with;
+ * - `appSchema`: the schema of `app`, which {@link Host}'s `schema` and
+ *   `decode` read when given the class.
+ *
+ * As a key (`yield* Courier`, `Context.make(Courier, value)`), the class names
+ * the slot itself ({@link Actor}), whatever the class. Only `app` and `actor`
+ * require the class, so only a read through them is what `Model.make`'s
+ * `actor` check sees: read the actor with `Courier.actor`, not `yield* Courier`.
+ */
+export interface Class<Self, Name extends string, App extends S.Top>
+	extends Context.Service<Actor, Value<App["Type"]>> {
+	new (_: never): Instance<Name, App["Type"]>
+	readonly key: typeof key
+	readonly actorName: Name
+	readonly appSchema: App
+	readonly app: Effect.Effect<Option.Option<App["Type"]>, never, Self>
+	readonly actor: Effect.Effect<Value<App["Type"]>, never, Self>
+	readonly provide: (
+		actor: Value<App["Type"]>
+	) => <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, Exclude<R, Actor>>
+}
+
+/** The application's value of `actor`: there for a person and a break-glass member only. */
+const appOf = <App>(actor: Value<App>): Option.Option<App> =>
+	actor.kind === "PERSON" || actor.kind === "BREAK_GLASS" ? Option.some(actor.app) : Option.none()
+
+/**
+ * Declares the application's actor: a class that is a typed view of the one
+ * actor slot, with `app` (a schema) as the type of the application's value.
+ * One application declares one class per model (`Model.make`'s `actor`).
+ *
+ * ```ts
+ * class Courier extends Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}
+ *
+ * const name = Effect.map(Courier.app, Option.match({ onNone: () => "unknown", onSome: (app) => app.name }))
+ * ```
+ */
+export const Service =
+	<Self>() =>
+	<const Name extends string, App extends S.Top>(
+		name: Name,
+		options: { readonly app: App }
+	): Class<Self, Name, App> => {
+		const Base = Context.Service<Actor, Value<App["Type"]>>()(key) as unknown as new (_: never) => object
+		const actor = Effect.service(Any)
+		class ActorClass extends Base {
+			static readonly actorName = name
+			static readonly appSchema = options.app
+			static readonly actor = actor
+			static readonly app = Effect.map(actor, appOf)
+			static readonly provide = provide
+		}
+		return ActorClass as never
+	}
 
 /** Provides `actor` to `self`: in process, in a test, or in a host's middleware. */
 export const provide =
@@ -281,27 +358,28 @@ export function test<App = undefined>(options: TestOptions<App> = {}): Person<Ap
  * a person or break-glass actor, or the anonymous one. There is no system
  * member, so decoding a system actor fails.
  */
-const schema = <App extends S.Top>(app: App) =>
-	S.Union([
+function schema<App extends S.Top>(app: App | { readonly appSchema: App }) {
+	return S.Union([
 		S.Struct({
 			kind: S.Literals(["PERSON", "BREAK_GLASS"]),
 			principals: Principals,
 			authentication: AuthenticationContext,
 			presented: S.optionalKey(S.Array(Digest)),
 			actingFor: S.optionalKey(Principals),
-			app,
+			app: "appSchema" in app ? app.appSchema : app,
 		}),
 		S.Struct({ kind: S.Literal("ANONYMOUS") }),
 	])
+}
 
 /**
  * Decodes an actor a transport carried (see {@link Host}'s `schema`). Its
  * `identity` is `None` until principal resolution.
  */
 const decode =
-	<App extends S.Top>(app: App) =>
+	<App extends S.Top>(app: App | { readonly appSchema: App }) =>
 	(input: unknown): Effect.Effect<Value<App["Type"]>, S.SchemaError, App["DecodingServices"]> =>
-		Effect.map(S.decodeUnknownEffect(schema(app))(input), (decoded): Value<App["Type"]> => {
+		Effect.map(S.decodeUnknownEffect(schema<App>(app))(input), (decoded): Value<App["Type"]> => {
 			// The union's members, named: TypeScript does not narrow the decoded type while `App` is generic.
 			const wire = decoded as
 				| { readonly kind: "ANONYMOUS" }
@@ -314,12 +392,12 @@ const decode =
  * The host's plumbing of the actor's slot, for code that carries an actor
  * between processes or reads the slot whatever the application's type (a
  * host's middleware, a sync hub, a test kit); an application names the slot by
- * {@link Actor} and reads it with {@link Service}:
+ * {@link Actor} and reads it through its actor class ({@link Service}):
  *
  * - `key`: the slot's key string, `"causalog/Actor"`;
  * - `Any`: the slot's untyped key, whatever the application's type;
  * - `schema(app)`: the encoded actor a transport may carry, `app` decoded by
- *   `app` (a person or break-glass actor, or the anonymous one; no system
+ *   `app`, a schema or an actor class (its `appSchema`) (a person or break-glass actor, or the anonymous one; no system
  *   member, so decoding a system actor fails);
  * - `decode(app)`: decodes such an actor; its `identity` is `None`.
  */

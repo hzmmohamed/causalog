@@ -430,7 +430,7 @@ export const CreateTerminal = Command.make("CreateTerminal", {
   emits: ["TerminalDocumented"],
   handle: (input, chain) =>
     Effect.gen(function* () {
-      const actor = yield* AppActor
+      const actor = Option.getOrThrow(yield* AppActor.app)
       return chain.add("terminal", {
         tag: "TerminalDocumented",
         payload: { nameEn: input.nameEn, ... },
@@ -472,18 +472,23 @@ emits: ["NetworkModelCreated", "NetworkSurveyProjectCreated"],
 
 #### 3. The Actor for Actor Backlinks
 
-The acting user comes from the `Actor` service, whose value type the
-application declares; the host provides it per request. A command's `handle`
-reads it with `yield*` (or `Effect.service`), which adds it to what running the
-command needs; requirements never see it.
+The acting user comes from the `Actor`, whose `app` value the application
+declares as a class; the host provides it per request. A command's `handle`
+reads it with `yield* AppActor.app` (an `Option`: `None` for an anonymous or
+system actor), which adds the class to what running the command needs;
+requirements never see it.
 
 ```typescript
-import { Actor, type Registry } from "causalog"
+import { Actor, Model } from "causalog"
 
-const AppActor = Actor.Service<{ readonly accountId: Registry.IdOf<typeof registry, "UserAccountCreated"> }>()
+const { Id } = Model.kit(registry)
+
+class AppActor extends Actor.Service<AppActor>()("AppActor", {
+  app: S.Struct({ accountId: Id("UserAccountCreated") }),
+}) {}
 
 // The host, per request:
-command.execute(input).pipe(Effect.provideService(AppActor, { accountId }))
+command.execute(input).pipe(AppActor.provide(Actor.make({ principals: { account: accountId }, authentication, app: { accountId } })))
 ```
 
 #### 4. Using DraftEventChain for Multi-Event Commands
@@ -493,7 +498,7 @@ When a command emits multiple related events, use the chain builder:
 ```typescript
 handle: (input, chain) =>
   Effect.gen(function* () {
-    const actor = yield* AppActor
+    const actor = Option.getOrThrow(yield* AppActor.app)
     return chain
       .add("networkModel", {
         tag: "NetworkModelCreated",

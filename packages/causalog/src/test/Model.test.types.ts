@@ -2,9 +2,12 @@
 // Type tests for MD01: a definition made from one domain's kit names only that
 // domain's tags (its own and those it imports). Checked by `pnpm typecheck`.
 
-import { Schema as S } from "effect"
+import { Effect, Option, Schema as S } from "effect"
+import { expectTypeOf } from "vitest"
 
+import * as Actor from "../Actor.js"
 import * as Model from "../Model.js"
+import { libraryRegistry } from "./libraryFixture.js"
 import { assetsKit, company, shippingKit } from "./modelFixtures.js"
 
 // A query from the shipping kit selects shipping's tags and the one it imports.
@@ -61,3 +64,65 @@ Model.make("Company", {
 	// @ts-expect-error -- a horizon-only tag must be in the registry
 	horizonOnly: ["Unknown"],
 })
+
+
+// #538 (AU-2): one application actor type per model. Given `actor: Courier`, a command that reads another actor
+// class does not compile; one that reads the model's class, or none, does, and the model keeps the class's type.
+class Courier extends Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}
+class Clerk extends Actor.Service<Clerk>()("Clerk", { app: S.Struct({ desk: S.Number }) }) {}
+
+const library = Model.kit(libraryRegistry)
+const byName = (app: Option.Option<{ readonly name: string }>) =>
+	Option.match(app, { onNone: () => "unknown", onSome: ({ name }) => name })
+
+const JoinAsCourier = library.Command.make("JoinAsCourier", {
+	description: "Registers the courier running it.",
+	offline: true,
+	input: {},
+	emits: ["MemberRegistered"],
+	handle: (_input, chain) =>
+		Effect.map(Courier.app, (app) =>
+			chain.add("member", { tag: "MemberRegistered", payload: { name: byName(app) }, backlinks: {} })
+		),
+})
+const JoinAsClerk = library.Command.make("JoinAsClerk", {
+	description: "Registers the clerk running it, by desk.",
+	offline: true,
+	input: {},
+	emits: ["MemberRegistered"],
+	handle: (_input, chain) =>
+		Effect.map(Clerk.app, (app) =>
+			chain.add("member", {
+				tag: "MemberRegistered",
+				payload: { name: Option.match(app, { onNone: () => "no desk", onSome: ({ desk }) => `desk ${desk}` }) },
+				backlinks: {},
+			})
+		),
+})
+const Plain = library.Command.make("Plain", {
+	description: "Registers a member, reading no actor class.",
+	offline: true,
+	input: {},
+	emits: ["MemberRegistered"],
+	handle: (_input, chain) => chain.add("member", { tag: "MemberRegistered", payload: { name: "plain" }, backlinks: {} }),
+})
+
+const couriers = Model.make("Couriers", {
+	events: libraryRegistry,
+	commands: [JoinAsCourier, Plain],
+	queries: [],
+	actor: Courier,
+})
+expectTypeOf(couriers.actor).toEqualTypeOf<typeof Courier>()
+expectTypeOf(Model.make("Plain", { events: libraryRegistry, commands: [Plain], queries: [] }).actor).toEqualTypeOf<undefined>()
+
+Model.make("Mixed", {
+	events: libraryRegistry,
+	// @ts-expect-error -- JoinAsClerk reads Clerk, and the model's actor is Courier
+	commands: [JoinAsCourier, JoinAsClerk],
+	queries: [],
+	actor: Courier,
+})
+
+// Without `actor`, nothing is checked: a model may hold commands of either class.
+Model.make("Unchecked", { events: libraryRegistry, commands: [JoinAsCourier, JoinAsClerk], queries: [] })

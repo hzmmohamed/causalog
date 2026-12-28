@@ -68,7 +68,7 @@ const described = <const Name extends string, const E extends string, const Or e
 }
 
 describe("The command pipeline - services and the Actor (T33)", () => {
-	const AppActor = Actor.Service<{ readonly userId: string }>()
+	class AppActor extends Actor.Service<AppActor>()("AppActor", { app: S.Struct({ userId: S.String }) }) {}
 
 	it.layer(MemoryTestLayer())("test layer", (it) =>
 		it.effect("a command without services runs with its input alone", () =>
