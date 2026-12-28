@@ -49,8 +49,8 @@ const plain = (value: unknown): unknown => {
 /** One run under the shadow: its answer, the reference's, and the engine its `Queries.run` span names. */
 interface ShadowRun {
 	readonly name: string
-	readonly answer: { readonly value: unknown; readonly frontier: unknown }
-	readonly reference: { readonly value: unknown; readonly frontier: unknown }
+	readonly answer: { readonly value: unknown; readonly position: unknown }
+	readonly reference: { readonly value: unknown; readonly position: unknown }
 	readonly engine: unknown
 }
 
@@ -84,8 +84,8 @@ const shadowRunsOf = (
 				const reference = yield* Queries.run(query as never, params, { explain: true })
 				runs.push({
 					name: `${query.name}(${event.id})`,
-					answer: { value: plain(answer.value), frontier: answer.frontier },
-					reference: { value: plain(reference.value), frontier: reference.frontier },
+					answer: { value: plain(answer.value), position: answer.position },
+					reference: { value: plain(reference.value), position: reference.position },
 					engine: spans[0]?.attributes.get("query.engine"),
 				})
 			}

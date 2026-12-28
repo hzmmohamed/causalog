@@ -71,11 +71,11 @@ export const describeFluentFilterContract = (subject: ConformanceStore) =>
 				expect(yield* store.count(scans)).toBe(1)
 				expect(
 					yield* refs(
-						Model.kit(fluentRegistry).Filter.tag(["Assignment", "Scan"]).tracesTo(first, { anyRole: "Package" })
+						Model.kit(fluentRegistry).Filter.tag("Assignment", "Scan").tracesTo(first, { anyRole: "Package" })
 					)
 				).toEqual(["Assignment:first", "Scan:first"])
 				expect(
-					yield* refs(Model.kit(fluentRegistry).Filter.tag(["Package", "Scan"]).where({ ref: "second" }))
+					yield* refs(Model.kit(fluentRegistry).Filter.tag("Package", "Scan").where({ ref: "second" }))
 				).toEqual(["Package:second", "Scan:second"])
 				expect(yield* refs(Model.kit(fluentRegistry).Filter.tag("Package").only(first))).toEqual(["Package:first"])
 			}).pipe(Effect.provide(subject.layer(fluentRegistry)))

@@ -46,7 +46,7 @@ const pushAll = Effect.gen(function* () {
 
 const heldIds = Effect.gen(function* () {
 	const store = yield* EventStore
-	const stream = yield* store.query(tagFilter(aliasRegistry, Object.keys(aliasRegistry.events) as never), {
+	const stream = yield* store.query(tagFilter(aliasRegistry, ...(Object.keys(aliasRegistry.events) as Array<never>)), {
 		decode: false,
 	})
 	return [...(yield* Stream.runCollect(stream))].map((event) => event.id as string).sort()

@@ -201,7 +201,7 @@ export const evolutionAcrossReplicas = <R>(
 		return new Set(ids)
 	}
 	const allTags = Object.keys(after.events)
-	const everything = Model.kit(after).Filter.tag(allTags)
+	const everything = Model.kit(after).Filter.tag(...allTags)
 	const deprecated = new Set(allTags.filter((tag) => after.events[tag].deprecation !== undefined))
 	const pullAll = ReplicationStream.constant(
 		"everything",

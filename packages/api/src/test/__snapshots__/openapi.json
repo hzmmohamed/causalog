@@ -475,13 +475,13 @@
 											"minimum": -9007199254740991,
 											"maximum": 9007199254740991
 										},
-										"frontier": {
+										"position": {
 											"type": "string"
 										}
 									},
 									"required": [
 										"value",
-										"frontier"
+										"position"
 									],
 									"additionalProperties": false
 								}
@@ -619,13 +619,13 @@
 														"minimum": -9007199254740991,
 														"maximum": 9007199254740991
 													},
-													"frontier": {
+													"position": {
 														"type": "string"
 													}
 												},
 												"required": [
 													"value",
-													"frontier"
+													"position"
 												],
 												"additionalProperties": false
 											}
@@ -966,13 +966,13 @@
 									"type": "object",
 									"properties": {
 										"value": {},
-										"frontier": {
+										"position": {
 											"type": "string"
 										}
 									},
 									"required": [
 										"value",
-										"frontier"
+										"position"
 									],
 									"additionalProperties": false
 								}
@@ -1099,13 +1099,13 @@
 												"type": "object",
 												"properties": {
 													"value": {},
-													"frontier": {
+													"position": {
 														"type": "string"
 													}
 												},
 												"required": [
 													"value",
-													"frontier"
+													"position"
 												],
 												"additionalProperties": false
 											}

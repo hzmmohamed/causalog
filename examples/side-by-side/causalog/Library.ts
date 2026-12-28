@@ -54,7 +54,7 @@ const { Command, Requirement, Rule, Query, Filter, Id, refuse } = Model.kit(regi
 export const OpenLoans = Query.make("OpenLoans", {
 	description: "How many loans of a book are open: its loans less its returns.",
 	params: { book: Id("BookAdded") },
-	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) => f.reduce(0, (open, event) => (event.tag === "BookLoaned" ? open + 1 : open - 1)),
 	bound: { events: 1_000 },
 })

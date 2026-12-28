@@ -108,7 +108,7 @@ export const describeCommandContract = (subject: ConformanceStore) =>
 						return chain.add({ tag: "Work", payload: { name: unique("work") }, backlinks: { assignee: account } })
 					}),
 				...(options.retryOnConflict === undefined ? {} : { retryOnConflict: options.retryOnConflict }),
-				...(options.advisory === true ? { advisory: { reports: { reason: "test: shown, never relied on" } } } : {}),
+				...(options.advisory === true ? { unpinned: { reports: { reason: "test: shown, never relied on" } } } : {}),
 			})
 
 		it.effect("a command appends its chain and answers with a position of this store", () =>

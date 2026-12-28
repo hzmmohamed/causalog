@@ -1,7 +1,7 @@
 /**
  * `@causalog/atom`: query and command atoms of `effect/reactivity`.
  * `QueryAtom.make(query, params, { source })` is a query's live answer with
- * its frontier, `pendingLocal` and `lastSyncedAt`; `CommandAtom.make(command,
+ * its position, `pendingLocal` and `lastSyncedAt`; `CommandAtom.make(command,
  * { source })` runs a command, and the query atoms of the same source read
  * after its commit token.
  *

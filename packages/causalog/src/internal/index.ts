@@ -86,7 +86,7 @@ export { hashDdl } from "./DdlHash.js"
 // Command and query plumbing: what the testing package reads to type a model's commands and queries (AE10; a
 // model author and the Api package read a command's types from the command, with the root's
 // `Commands.InputOf`, `SuccessOf` and `FailureOf`, `AnyCommandDefinition` and `ParamsOf`).
-export { DEFAULT_REQUIREMENT_CONCURRENCY, type CommandLimits } from "../CommandBuilder.js"
+export { DEFAULT_REQUIREMENT_CONCURRENCY, type CommandTuning } from "../CommandBuilder.js"
 export type {
 	AnyBoundRequirement,
 	AnyCommands,

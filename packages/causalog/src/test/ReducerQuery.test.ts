@@ -32,14 +32,14 @@ describe("Model.make on reducer folds", () => {
 		const noPath = Query.make("NoPath", {
 			description: "x",
 			params: {},
-			sources: () => Filter.tag(["PackageScanned", "PackageAssigned"]),
+			sources: () => Filter.tag("PackageScanned", "PackageAssigned"),
 			fold: (f) => f.groupBy("PackageRegistered", { PackageAssigned: "package" }, { scans: f.count("PackageScanned") }),
 			bound: { events: 1 },
 		})
 		const tagless = Query.make("Tagless", {
 			description: "x",
 			params: {},
-			sources: () => Filter.tag(["PackageScanned", "PackageAssigned"]),
+			sources: () => Filter.tag("PackageScanned", "PackageAssigned"),
 			fold: (f) => f.groupBy("PackageRegistered", { PackageAssigned: "package" }, f.count()),
 			bound: { events: 1 },
 		})
@@ -54,7 +54,7 @@ describe("Model.make on reducer folds", () => {
 		const fine = Query.make("Fine", {
 			description: "x",
 			params: {},
-			sources: () => Filter.tag(["PackageScanned", "PackageAssigned"]),
+			sources: () => Filter.tag("PackageScanned", "PackageAssigned"),
 			fold: (f) =>
 				f.groupBy("PackageRegistered", { PackageAssigned: "package", PackageScanned: "assignment.package" }, f.count()),
 			bound: { events: 1 },
@@ -115,7 +115,7 @@ describe("fingerprints of reducer folds (DR-76)", () => {
 	})
 })
 
-describe("Query.describe of reducers (§7.1)", () => {
+describe("Query.toCypher of reducers (§7.1)", () => {
 	it("prints a record with CASE per tag, exclude as NOT EXISTS, a parents leg, and the legend", () => {
 		const q = Query.make("Q", {
 			description: "q",
@@ -130,7 +130,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 					any: f.exists(),
 				}),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			[
 				"CALL {",
 				"  MATCH (e:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}) RETURN e",
@@ -151,7 +151,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 			sources: () => Filter.tag("PackageScanned"),
 			fold: (f) => f.groupBy("PackageRegistered", { PackageScanned: "assignment.package" }, f.max("PackageScanned", "payload.at")),
 		})
-		expect(Query.describe(one)).toBe(
+		expect(Query.toCypher(one)).toBe(
 			[
 				"MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(k:PackageRegistered)",
 				"RETURN k.id AS key, max(e.at) AS value",
@@ -160,7 +160,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 		const several = Query.make("Several", {
 			description: "q",
 			params: {},
-			sources: () => Filter.tag(["PackageScanned", "PackageAssigned"]),
+			sources: () => Filter.tag("PackageScanned", "PackageAssigned"),
 			fold: (f) =>
 				f.groupBy(
 					"PackageRegistered",
@@ -168,7 +168,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 					{ scans: f.count("PackageScanned"), assigned: f.exists("PackageAssigned") }
 				),
 		})
-		expect(Query.describe(several)).toBe(
+		expect(Query.toCypher(several)).toBe(
 			[
 				"CALL {",
 				"  MATCH (e:PackageScanned) RETURN e",
@@ -189,7 +189,7 @@ describe("Query.describe of reducers (§7.1)", () => {
 			sources: ({ pkg }) => scansOf(pkg as never),
 			fold: (f) => f.list({ at: "payload.at", shift: "backlinks.shift" }),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			[
 				"MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}), (e)-[:shift]->(shift)",
 				"RETURN e.at AS at, shift.id AS shift ORDER BY e.occurredAt, e.id",

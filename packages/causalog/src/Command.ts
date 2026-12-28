@@ -24,7 +24,7 @@
  *
  * **Required:** `description`, `offline`, `input`, `emits`, `handle`.
  * **Optional:** `requires` (default: none), `reads` (default: none),
- * `advisory`, `reply`, `retryOnConflict`, `limits`. Leaving a required one
+ * `unpinned`, `reply`, `retryOnConflict`, `tuning`. Leaving a required one
  * out does not compile.
  *
  * A command that only records a fact is derived from the event's tag
@@ -48,7 +48,7 @@ import { existingIdOf } from "./StoreSchemas.js"
 import type { DeclaredReads } from "./DeclaredReads.js"
 import type {
 	CommandDefinition,
-	CommandLimits,
+	CommandTuning,
 	EmitsWithin,
 	SatisfiedChain,
 } from "./CommandBuilder.js"
@@ -221,13 +221,14 @@ export interface Definition<
 	 */
 	readonly reads?: (input: InputType<In>) => Q
 	/**
-	 * Optional: the reads left out of the conflict check at append, by `reads`
-	 * key or requirement name, each with why (`AdvisoryRead`): an event they
-	 * match landing after the snapshot does not fail the command. Only for
-	 * facts a command cannot hold anyway (an app's version, a device's state);
-	 * misused, it turns a requirement into a check-then-act race.
+	 * Optional: the reads left out of the conflict check at append (unpinned),
+	 * by `reads` key or requirement name, each with why: `{ reason }`, a
+	 * non-empty string (`make` throws without one). An event they match
+	 * landing after the snapshot does not fail the command. Only for facts a
+	 * command cannot hold anyway (an app's version, a device's state); misused,
+	 * it turns a requirement into a check-then-act race.
 	 */
-	readonly advisory?: Readonly<Partial<Record<keyof Q | Rs[number]["requirement"]["name"], AdvisoryRead>>>
+	readonly unpinned?: Readonly<Partial<Record<keyof Q | Rs[number]["requirement"]["name"], AdvisoryRead>>>
 	/** Required: every tag the command may append. A deprecated tag does not compile. */
 	readonly emits: ReadonlyArray<Emits>
 	/**
@@ -257,7 +258,7 @@ export interface Definition<
 	 */
 	readonly retryOnConflict?: number
 	/** Optional: how many requirements run at once, and the row budget of the context's memo. */
-	readonly limits?: CommandLimits
+	readonly tuning?: CommandTuning
 }
 
 /**
@@ -308,7 +309,11 @@ export const make = <Reg extends SealedEventRegistry>(
 	name: string,
 	definition: Definition<Reg, InputFields, Tags<Reg>, unknown, ReadonlyArray<Requirement.AnyBound>, Reads<Reg>, S.Top | undefined, unknown>
 ): CommandDefinition<Reg> => {
-	const { requires, reads, advisory = {}, reply, retryOnConflict, limits } = definition
+	const { requires, reads, unpinned = {}, reply, retryOnConflict, tuning } = definition
+	// The keys these were named before: refused, not ignored, so a spread or a cast one does not go unnoticed.
+	for (const [before, now] of [["advisory", "unpinned"], ["limits", "tuning"]] as const)
+		if (Object.hasOwn(definition, before))
+			throw new Error(`Command "${name}": \`${before}\` is named \`${now}\` now`)
 	const listed = requires === undefined ? [] : requires(standIn as never)
 	const names = namesOf(listed)
 	const twice = names.filter((required, index) => names.indexOf(required) !== index)
@@ -331,7 +336,13 @@ export const make = <Reg extends SealedEventRegistry>(
 		if (key !== undefined) runList.set(key, list)
 		return list
 	}
-	const advised = advisory as Readonly<Record<string, AdvisoryRead | undefined>>
+	const advised = unpinned as Readonly<Record<string, AdvisoryRead | undefined>>
+	// The type requires a reason; a cast entry without one is refused here.
+	for (const [key, why] of Object.entries(advised))
+		if (why !== undefined && !(typeof why === "object" && why !== null && typeof why.reason === "string" && why.reason.trim() !== ""))
+			throw new Error(
+				`Command "${name}": unpinned.${key} needs a reason, a non-empty string saying why its reads may be left out of the conflict check`
+			)
 	// Each requirement under its name, in the order `requires` lists them.
 	const requirements: Record<string, AnyBoundRequirement> = {}
 	for (const [index, bound] of listed.entries()) {
@@ -376,7 +387,7 @@ export const make = <Reg extends SealedEventRegistry>(
 			)
 		},
 		...(retryOnConflict === undefined ? {} : { retryOnConflict }),
-		...(limits === undefined ? {} : { limits }),
+		...(tuning === undefined ? {} : { tuning }),
 	}), declaredReads)
 }
 

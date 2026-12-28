@@ -1,6 +1,6 @@
 /** @effect-diagnostics floatingEffect:skip-file */
 // Type tests for Q02: a query's fold takes a kit typed by its sources' events,
-// so a fold over `Filter.tag(["BookLoaned", "BookReturned"])` sees only those
+// so a fold over `Filter.tag("BookLoaned", "BookReturned")` sees only those
 // events and their payload and backlink types. Checked by `pnpm typecheck`.
 
 import { Effect, Match, Schema as S } from "effect"
@@ -27,7 +27,7 @@ Query.make("Tags", {
 	description: "Counts a book's loans and returns.",
 	params,
 	sources: ({ book }) =>
-		Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+		Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce(0, (n, event) => {
 			const tag: "BookLoaned" | "BookReturned" = event.tag
@@ -105,9 +105,9 @@ const run: Effect.Effect<
 	OpenCount,
 	{ book }
 )
-// The frontier is a store position (T27a).
-const frontier: Position = null as unknown as Answer<number>["frontier"]
-void frontier
+// The answer's position is a store position (T27a).
+const position: Position = null as unknown as Answer<number>["position"]
+void position
 void run
 
 // Read-your-writes (Q03): a command's result is a token; only `after` can fail with `PositionAhead`.
@@ -119,7 +119,7 @@ const afterRun: Effect.Effect<
 > = Queries.run(OpenCount, { book }, { after: token })
 void afterRun
 // @ts-expect-error -- `after` and `upTo` are exclusive: an answer as of a frontier may miss the write
-Queries.run(OpenCount, { book }, { after: token, upTo: frontier })
+Queries.run(OpenCount, { book }, { after: token, upTo: token })
 
 // @ts-expect-error -- the parameter is a book id, not a loan id
 Queries.run(OpenCount, { book: null as unknown as EventIdBrand<"BookLoaned"> })

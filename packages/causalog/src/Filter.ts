@@ -14,6 +14,8 @@
  * (`Filter.tag` here is the kit's, `Model.kit(registry).Filter`; the free
  * function takes the registry first.)
  */
+import { DateTime } from "effect"
+
 import { backlinkTargets } from "./EventRegistry.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
 import { isSlot } from "./SourceTemplate.js"
@@ -103,15 +105,25 @@ type ReachableFromEach<Reg extends SealedEventRegistry, From extends Tags<Reg>, 
 		? never
 		: Target
 
-/** What `Filter.tag` takes besides the tags: a JSON Logic predicate on the payload, and a window. */
-export interface TagOptions<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> {
-	/**
-	 * A JSON Logic predicate on the encoded payload, for what `.where({ field: value })`
-	 * (equality) does not say: `{ ">": [{ var: "weight" }, 20] }`.
-	 */
-	readonly payload?: TypedRulesLogic<Schema.Codec.Encoded<Reg["events"][Tag]["payload"]>>
-	/** Only events whose `occurredAt` falls in this window (`LineageEventFilter.occurredAt`). */
-	readonly occurredAt?: OccurredAtWindow
+/**
+ * A comparison on one field of the encoded payload, for `.where`: each operator
+ * given must hold (JSON Logic `>`, `>=`, `<`, `<=`, `!=` and `in`).
+ *
+ *     Filter.tag("PackageRegistered").where({ weight: { gt: 20 } })
+ *     Filter.tag("PackageRegistered").where({ weight: { gte: 2, lt: 10 }, ref: { in: ["P-1", "P-2"] } })
+ */
+export interface Comparison<V> {
+	readonly gt?: V
+	readonly gte?: V
+	readonly lt?: V
+	readonly lte?: V
+	readonly ne?: V
+	readonly in?: ReadonlyArray<V>
+}
+
+/** What `.where` takes: for each field of the encoded payload, a value (equality) or a {@link Comparison}. */
+export type WhereFields<Payload> = {
+	readonly [K in keyof Payload]?: Payload[K] | Comparison<Payload[K]>
 }
 
 /**
@@ -159,12 +171,32 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 	/** Only these events of the tag, by their own ids (`LineageEventFilter.ids`). */
 	readonly only: (...ids: ReadonlyArray<DistributedEventIdBrand<Tag>>) => TagFilter<Reg, Tag>
 	/**
-	 * Only the events whose encoded payload has these values (JSON Logic `==`,
-	 * every field at once). Anything else is the `payload` option of `Filter.tag`.
+	 * Only the events whose encoded payload has these values: each field a
+	 * value (JSON Logic `==`) or a comparison (`{ gt: 20 }`, `{ in: [a, b] }`;
+	 * several operators on one field all hold). Every field at once.
+	 *
+	 *     Filter.tag("PackageRegistered").where({ ref: "P-1", weight: { lte: 5 } })
+	 *
+	 * Calls compose with `wherePredicate`: every predicate given holds.
 	 */
 	readonly where: (
-		equals: Partial<Schema.Codec.Encoded<Reg["events"][Tag]["payload"]>>
+		fields: WhereFields<Schema.Codec.Encoded<Reg["events"][Tag]["payload"]>>
 	) => TagFilter<Reg, Tag>
+	/**
+	 * Only the events whose encoded payload satisfies this JSON Logic rule, for
+	 * what `.where` does not say (an `or` of two fields, say):
+	 * `{ or: [{ ">": [{ var: "weight" }, 20] }, { "==": [{ var: "ref" }, "P-1"] }] }`.
+	 * Calls compose with `where`, in either order: every predicate given holds.
+	 */
+	readonly wherePredicate: (
+		rule: TypedRulesLogic<Schema.Codec.Encoded<Reg["events"][Tag]["payload"]>>
+	) => TagFilter<Reg, Tag>
+	/**
+	 * Only the events whose `occurredAt` falls in this window
+	 * (`LineageEventFilter.occurredAt`). Calls compose: two windows are their
+	 * intersection, the later `from` and the earlier `to`.
+	 */
+	readonly within: (window: OccurredAtWindow) => TagFilter<Reg, Tag>
 }
 
 /** A filter `Filter.tag` made: a filter expression that can still be narrowed. */
@@ -290,18 +322,51 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 		const recipe = recipeOf(this)
 		return build({ ...recipe, ids: [...(recipe.ids ?? []), ...ids] }) as never
 	},
-	where(this: object, equals) {
+	where(this: object, fields) {
 		const recipe = recipeOf(this)
-		const tests = Object.entries(equals as Record<string, unknown>).map(([field, value]) => ({
-			"==": [{ var: field }, value],
-		}))
-		const all = [...(recipe.payload === undefined ? [] : [recipe.payload]), ...tests]
+		const tests = Object.entries(fields as Record<string, unknown>).flatMap(([field, value]) =>
+			isComparison(value)
+				? Object.entries(value).map(([op, operand]) => ({ [OPERATORS[op as keyof typeof OPERATORS]]: [{ var: field }, operand] }))
+				: [{ "==": [{ var: field }, value] }]
+		)
+		return build(withPredicates(recipe, tests)) as never
+	},
+	wherePredicate(this: object, rule) {
+		return build(withPredicates(recipeOf(this), [rule])) as never
+	},
+	within(this: object, window) {
+		const recipe = recipeOf(this)
+		const before = recipe.occurredAt ?? {}
+		const from = later(before.from, window.from)
+		const to = earlier(before.to, window.to)
 		return build({
 			...recipe,
-			...(all.length === 0 ? {} : { payload: all.length === 1 ? all[0] : { and: all } }),
+			occurredAt: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) },
 		}) as never
 	},
 }
+
+/** `.where`'s operators, as the JSON Logic the stores evaluate (DR-02). */
+const OPERATORS = { gt: ">", gte: ">=", lt: "<", lte: "<=", ne: "!=", in: "in" } as const
+
+/** A `.where` value that is a comparison: an object whose keys are all among the operators. */
+const isComparison = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" &&
+	value !== null &&
+	!Array.isArray(value) &&
+	Object.keys(value).length > 0 &&
+	Object.keys(value).every((key) => Object.hasOwn(OPERATORS, key))
+
+/** The recipe with `tests` added to its predicate: every one holds. */
+const withPredicates = (recipe: Recipe, tests: ReadonlyArray<unknown>): Recipe => {
+	const all = [...(recipe.payload === undefined ? [] : [recipe.payload]), ...tests]
+	return { ...recipe, ...(all.length === 0 ? {} : { payload: all.length === 1 ? all[0] : { and: all } }) }
+}
+
+const later = (a: DateTime.Utc | undefined, b: DateTime.Utc | undefined) =>
+	a === undefined ? b : b === undefined ? a : DateTime.max(a, b)
+const earlier = (a: DateTime.Utc | undefined, b: DateTime.Utc | undefined) =>
+	a === undefined ? b : b === undefined ? a : DateTime.min(a, b)
 
 const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
 	const choices = lineageChoices(recipe)
@@ -325,28 +390,29 @@ const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
 
 /**
  * One leaf per tag, all narrowed the same way (the shorthand of contract rule
- * 3): one tag gives the leaf itself, several their `or`. Narrow it with
- * `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)` and
- * `.where({ field: value })`.
+ * 3): one tag gives the leaf itself, several their `or`. The tags are
+ * arguments, `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
+ * `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
+ * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
  */
 export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>>(
 	registry: Reg,
-	tags: Tag | ReadonlyArray<Tag>,
-	options?: TagOptions<Reg, Tag>
+	...tags: ReadonlyArray<Tag>
 ): TagFilter<Reg, Tag> => {
-	const given: ReadonlyArray<string> = typeof tags === "string" ? [tags] : [...(tags as ReadonlyArray<Tag>)]
-	// The type refuses a tag the registry does not hold; a cast one is refused here, in the same words.
-	const unknown = given.filter((t) => !Object.hasOwn(registry.events, t))
+	const known = Object.keys(registry.events).join(", ")
+	// The type refuses anything but the registry's tags; a cast one is refused here, in the same words.
+	const given: ReadonlyArray<unknown> = tags
+	const notTag = given.find((t) => typeof t !== "string")
+	if (notTag !== undefined)
+		throw new Error(
+			Array.isArray(notTag)
+				? `Filter.tag takes its tags as arguments, not an array: write Filter.tag(${notTag.map((t) => JSON.stringify(t)).join(", ")}); its tags are ${known}`
+				: `Filter.tag takes only tags (narrow with .where, .wherePredicate and .within), not ${JSON.stringify(notTag)}; its tags are ${known}`
+		)
+	const unknown = tags.filter((t) => !Object.hasOwn(registry.events, t))
 	if (unknown.length > 0)
 		throw new Error(
-			`Filter.tag: ${unknown.map((t) => `"${t}"`).join(", ")} ${unknown.length === 1 ? "is not a tag" : "are not tags"} of the registry; its tags are ${Object.keys(registry.events).join(", ")}`
+			`Filter.tag: ${unknown.map((t) => `"${t}"`).join(", ")} ${unknown.length === 1 ? "is not a tag" : "are not tags"} of the registry; its tags are ${known}`
 		)
-	return build({
-		registry,
-		tags: given,
-		...(options?.payload === undefined ? {} : { payload: options.payload }),
-		...(options?.occurredAt === undefined ? {} : { occurredAt: options.occurredAt }),
-		lineage: [],
-		anyOf: [],
-	}) as never
+	return build({ registry, tags, lineage: [], anyOf: [] }) as never
 }

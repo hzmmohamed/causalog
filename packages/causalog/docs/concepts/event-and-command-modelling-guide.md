@@ -443,7 +443,7 @@ export const CreateTerminal = Command.make("CreateTerminal", {
 })
 ```
 
-**Required:** `description`, `offline`, `input`, `emits`, `handle`. **Optional:** `requires` (default: none), `reads`, `advisory`, `reply`, `retryOnConflict`, `limits`.
+**Required:** `description`, `offline`, `input`, `emits`, `handle`. **Optional:** `requires` (default: none), `reads`, `unpinned`, `reply`, `retryOnConflict`, `tuning`.
 
 ### Key Command Patterns
 

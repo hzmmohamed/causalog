@@ -39,7 +39,7 @@ it.effect("#497: Filter.tag checks its tags and paths when it runs, and says whi
 		expect(nowhere).toMatch(/\bmember\b/)
 
 		// "book" leads from BookLoaned, not from BookReturned.
-		const onOne = thrownBy(() => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { via: "book" } as never))
+		const onOne = thrownBy(() => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { via: "book" } as never))
 		expect(onOne).toContain("BookReturned")
 	}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 )

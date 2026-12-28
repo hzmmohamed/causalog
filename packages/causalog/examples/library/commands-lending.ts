@@ -18,7 +18,7 @@ const { Command, Requirement, Query, Filter, Id, refuse } = Model.kit(libraryReg
 export const OpenLoans = Query.make("OpenLoans", {
 	description: "A book's open loans: its loans not yet returned.",
 	params: { book: Id("BookAdded") },
-	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce<ReadonlyArray<EventIdBrand<"BookLoaned">>>([], (open, event) =>
 			event.tag === "BookLoaned"

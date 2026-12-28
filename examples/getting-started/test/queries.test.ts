@@ -35,7 +35,7 @@ const watching = Effect.gen(function* () {
 	const before = yield* Queue.take(answers)
 	const loaned = yield* Commands.run(LoanBook, { book, member: mary, day: "2026-12-14" })
 	const after = yield* Queue.take(answers)
-	return { before: before.value, after: after.value, frontier: after.frontier, token: loaned.position }
+	return { before: before.value, after: after.value, position: after.position, token: loaned.position }
 }).pipe(Effect.scoped, Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))
 // #endregion watch
 
@@ -52,6 +52,6 @@ describe("queries", () => {
 		const result = await Effect.runPromise(watching)
 		expect(result.before).toBe(false)
 		expect(result.after).toBe(true)
-		expect(result.frontier).toBe(result.token)
+		expect(result.position).toBe(result.token)
 	})
 })

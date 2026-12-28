@@ -72,8 +72,8 @@ const loanBook = (advisory: boolean) =>
 		offline: false,
 		input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
 		requires: (input) => [bookIsAvailable.for({ book: input.book })],
-		// Pinned unless `advisory`: the read declared advisory removes the pin.
-		...(advisory ? { advisory: { "Book is available": { reason: "the pin removed, for the test" } } } : {}),
+		// Pinned unless `advisory`: the read declared unpinned removes the pin.
+		...(advisory ? { unpinned: { "Book is available": { reason: "the pin removed, for the test" } } } : {}),
 		emits: ["BookLoaned"],
 		handle: (input, chain) => {
 			loanHandlerRuns++

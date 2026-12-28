@@ -192,8 +192,8 @@ describe("Queries.run with a FoldCache (Q06)", () => {
 				})
 			)
 			expect((yield* withCache(Queries.run(LoanCount, { book: ids.book }))).value).toBe(1)
-			const past = yield* withCache(Queries.run(LoanCount, { book: ids.book }, { upTo: before }))
-			expect(past).toEqual({ value: 0, frontier: before })
+			const past = yield* withCache(Queries.run(LoanCount, { book: ids.book }, { upTo: { position: before } }))
+			expect(past).toEqual({ value: 0, position: before })
 			// The entry still answers at the head.
 			const key = Option.getOrThrow(keyOf(LoanCount, { book: ids.book }))
 			const kept = Option.getOrThrow(yield* cache.get(key))

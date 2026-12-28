@@ -254,7 +254,7 @@ const libraryHistory = Effect.flatMap(EventStore, (store) =>
 	Effect.forEach(Array.from({ length: 10 }, (_, i) => i), (i) => store.append(returnedLoan(i)), { discard: true })
 )
 
-const everyLibraryTag = Filter.tag(libraryRegistry, Object.keys(libraryRegistry.events) as never)
+const everyLibraryTag = Filter.tag(libraryRegistry, ...(Object.keys(libraryRegistry.events) as Array<never>))
 
 const canonicalJson = (value: unknown): string =>
 	JSON.stringify(value, (_, v: unknown) =>

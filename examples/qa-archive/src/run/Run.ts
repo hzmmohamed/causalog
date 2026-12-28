@@ -74,7 +74,7 @@ const countAll = (n: number) =>
 	Effect.gen(function* () {
 		const registry = registryAt(n)
 		const store = yield* EventStore.for(registry)
-		return yield* store.count(Filter.tag(Object.keys(registry.events) as Array<keyof typeof registry.events & string>))
+		return yield* store.count(Filter.tag(...(Object.keys(registry.events) as Array<keyof typeof registry.events & string>)))
 	})
 
 /** Runs one stage on one store. */

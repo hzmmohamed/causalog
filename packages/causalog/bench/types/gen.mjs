@@ -530,7 +530,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			`// @ts-expect-error a reducer over a tag outside the sources`,
 			`export const q1 = R.make("Q1", { description: "", params: {}, sources: () => Filter.tag("${e.tag}"), fold: (f) => f.count("${rev.tag}") })`,
 			`// @ts-expect-error exclude through a backlink that does not point at the reduced tag`,
-			`export const q2 = R.make("Q2", { description: "", params: {}, sources: () => Filter.tag(["${e.tag}", "${rev.tag}"]), fold: (f) => f.latest("${e.tag}", "id").exclude("${rev.tag}", "nope") })`,
+			`export const q2 = R.make("Q2", { description: "", params: {}, sources: () => Filter.tag("${e.tag}", "${rev.tag}"), fold: (f) => f.latest("${e.tag}", "id").exclude("${rev.tag}", "nope") })`,
 			`// @ts-expect-error a path through a key that is not a backlink`,
 			`export const q3 = R.make("Q3", { description: "", params: {}, sources: () => Filter.tag("${e.tag}"), fold: (f) => f.groupBy("${single(e.links[key])}", { ${e.tag}: "nope" }, { n: f.count() }) })`,
 			`// @ts-expect-error a payload field that does not exist`,

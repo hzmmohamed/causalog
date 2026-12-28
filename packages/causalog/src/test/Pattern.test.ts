@@ -1,4 +1,4 @@
-// QL07: `Query.describe` prints a query's sources as a Cypher/GQL pattern and its fold as the `RETURN`, by the
+// QL07: `Query.toCypher` prints a query's sources as a Cypher/GQL pattern and its fold as the `RETURN`, by the
 // rules of `docs/architecture/reducers.md` §7.1. The company queries' printouts are pinned against the note
 // itself in `examples/company/test/describe.test.ts`; these cover the rules the company does not use.
 import { DateTime, Schema as S } from "effect"
@@ -11,7 +11,7 @@ const { Query, Filter, Id } = queryKit(shipping)
 
 const LIST = "RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript"
 
-describe("Query.describe (QL07)", () => {
+describe("Query.toCypher (QL07)", () => {
 	it("prints anyRole as -[*]-> and a union backlink's ends as a label disjunction", () => {
 		const q = Query.make("Q", {
 			description: "q",
@@ -23,7 +23,7 @@ describe("Query.describe (QL07)", () => {
 				),
 			fold: (f) => f.count(),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			[
 				"CALL {",
 				"  MATCH (e:ShiftStarted)-[*]->(:AccountOpened {id: $account}) RETURN e",
@@ -44,7 +44,7 @@ describe("Query.describe (QL07)", () => {
 					.tracesTo(depot, { via: "shift.courier.depot" }),
 			fold: (f) => f.exists(),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}), " +
 				"(e)-[:shift]->(:ShiftStarted)-[:courier]->(:CourierOnboarded)-[:depot]->(:DepotOpened {id: $depot})\n" +
 				"RETURN count(e) > 0"
@@ -56,14 +56,13 @@ describe("Query.describe (QL07)", () => {
 			description: "q",
 			params: { pkg: Id("PackageRegistered"), ref: S.String },
 			sources: ({ pkg, ref }) =>
-				Filter.tag("PackageRegistered", {
-					payload: { or: [{ ">": [{ var: "weight" }, 20] }, { "!": { in: [{ var: "ref" }, ["a", "b"]] } }] },
-				})
+				Filter.tag("PackageRegistered")
+					.wherePredicate({ or: [{ ">": [{ var: "weight" }, 20] }, { "!": { in: [{ var: "ref" }, ["a", "b"]] } }] })
 					.only(pkg)
 					.where({ ref }),
 			fold: (f) => f.list((e) => e.id),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:PackageRegistered {id: $pkg, ref: $ref}) WHERE e.weight > 20 OR NOT (e.ref IN ['a', 'b'])\n" + LIST
 		)
 	})
@@ -73,10 +72,10 @@ describe("Query.describe (QL07)", () => {
 		const q = Query.make("Q", {
 			description: "q",
 			params: { a: Id("PackageRegistered"), b: Id("PackageRegistered") },
-			sources: ({ a, b }) => Filter.tag("PackageRegistered", { occurredAt: { from } }).only(a, b),
+			sources: ({ a, b }) => Filter.tag("PackageRegistered").within({ from }).only(a, b),
 			fold: (f) => f.count(),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:PackageRegistered) WHERE e.id IN [$a, $b] AND e.occurredAt >= datetime('2026-01-01T00:00:00.000Z')\n" +
 				"RETURN count(e)"
 		)
@@ -86,10 +85,10 @@ describe("Query.describe (QL07)", () => {
 		const q = Query.make("Q", {
 			description: "q",
 			params: S.Struct({ from: S.DateTimeUtc, to: S.DateTimeUtc }),
-			sources: ({ from, to }) => Filter.tag("DepotOpened", { occurredAt: { from, to } }),
+			sources: ({ from, to }) => Filter.tag("DepotOpened").within({ from, to }),
 			fold: (f) => f.count(),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:DepotOpened) WHERE e.occurredAt >= $from AND e.occurredAt < $to\nRETURN count(e)"
 		)
 	})
@@ -100,12 +99,12 @@ describe("Query.describe (QL07)", () => {
 			params: { pkg: Id("PackageRegistered"), account: Id("AccountOpened") },
 			sources: ({ pkg, account }) =>
 				Filter.and(
-					Filter.tag(["PackageScanned", "ShiftStarted"]).tracesTo(account, { anyRole: "AccountOpened" }),
+					Filter.tag("PackageScanned", "ShiftStarted").tracesTo(account, { anyRole: "AccountOpened" }),
 					Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })
 				),
 			fold: (f) => f.count(),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:PackageScanned)-[*]->(:AccountOpened {id: $account}), " +
 				"(e)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg})\n" +
 				"RETURN count(e)"
@@ -123,7 +122,7 @@ describe("Query.describe (QL07)", () => {
 				),
 			fold: (f) => f.count(),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:PackageScanned {at: 'Hub'})-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg})\n" +
 				"RETURN count(e)"
 		)
@@ -136,7 +135,7 @@ describe("Query.describe (QL07)", () => {
 			sources: (params) => Filter.tag("CourierOnboarded").tracesTo(params.match, { via: "depot" }),
 			fold: (f) => f.reduce(0, (n) => n + 1),
 		})
-		expect(Query.describe(q)).toBe(
+		expect(Query.toCypher(q)).toBe(
 			"MATCH (e:CourierOnboarded)-[:depot]->(:DepotOpened {id: $`match`})\n" +
 				"WITH e ORDER BY e.occurredAt, e.id RETURN reduce(s = init, x IN collect(e) | step(s, x))   // reduce: opaque"
 		)
@@ -150,7 +149,7 @@ describe("Query.describe (QL07)", () => {
 			fold: (f) => f.count(),
 		})
 		// A string method on a stand-in still gives a string: what can be printed is printed.
-		expect(Query.describe(q)).toContain("MATCH (e:ShiftStarted {day: ")
+		expect(Query.toCypher(q)).toContain("MATCH (e:ShiftStarted {day: ")
 		const broken = Query.make("Broken", {
 			description: "q",
 			params: { n: S.Number },
@@ -160,7 +159,7 @@ describe("Query.describe (QL07)", () => {
 			},
 			fold: (f) => f.count(),
 		})
-		expect(Query.describe(broken)).toBe(
+		expect(Query.toCypher(broken)).toBe(
 			"// Broken: its sources compute with a parameter's value, so they print only for given parameters"
 		)
 	})

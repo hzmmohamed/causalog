@@ -40,9 +40,9 @@ Filter.tag("PackageScanned")
 	.tracesTo(depot, { via: "assignment.courier.depot" })
 	.where({ by: "ann" })
 // Over several tags: a path that leads there from each of them.
-Filter.tag(["PackageAssigned", "ShiftStarted"]).tracesTo(depot, { via: "courier.depot" })
+Filter.tag("PackageAssigned", "ShiftStarted").tracesTo(depot, { via: "courier.depot" })
 // A path from each, but not the same one: anyRole.
-Filter.tag(["PackageScanned", "PackageAssigned"]).tracesTo(pkg, { anyRole: "PackageRegistered" })
+Filter.tag("PackageScanned", "PackageAssigned").tracesTo(pkg, { anyRole: "PackageRegistered" })
 Filter.tag("PackageRegistered").only(pkg)
 // A path through a union backlink, to either member.
 Filter.tag("NoteAdded").tracesTo(pkg, { via: "subject" })
@@ -53,14 +53,14 @@ Filter.tag("PackageScanned")
 	.tracesToAny([pkg, pkg], { via: "assignment.package" })
 	.tracesToAny([depot], { via: "shift.courier.depot" })
 	.where({ by: "ann" })
-Filter.tag(["PackageScanned", "PackageAssigned"]).tracesToAny([pkg], { anyRole: "PackageRegistered" })
+Filter.tag("PackageScanned", "PackageAssigned").tracesToAny([pkg], { anyRole: "PackageRegistered" })
 
 // @ts-expect-error a misspelt path
 Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.pakage" })
 // @ts-expect-error a path that leads to another tag than the id's
 Filter.tag("PackageScanned").tracesTo(pkg, { via: "shift.courier" })
 // @ts-expect-error a path that is not one from every tag of the filter
-Filter.tag(["PackageScanned", "PackageAssigned"]).tracesTo(pkg, { via: "assignment.package" })
+Filter.tag("PackageScanned", "PackageAssigned").tracesTo(pkg, { via: "assignment.package" })
 // @ts-expect-error an ancestor the tag cannot reach, path-free
 Filter.tag("PackageRegistered").tracesTo(scan, { anyRole: "PackageScanned" })
 // @ts-expect-error anyRole names the id's own tag
@@ -72,7 +72,7 @@ Filter.tag("PackageScanned").tracesToAny([pkg], { via: "assignment.pakage" })
 // @ts-expect-error tracesToAny: a path that leads to another tag than the ids'
 Filter.tag("PackageScanned").tracesToAny([pkg], { via: "shift.courier" })
 // @ts-expect-error tracesToAny: a path that is not one from every tag of the filter
-Filter.tag(["PackageScanned", "PackageAssigned"]).tracesToAny([pkg], { via: "assignment.package" })
+Filter.tag("PackageScanned", "PackageAssigned").tracesToAny([pkg], { via: "assignment.package" })
 // @ts-expect-error tracesToAny: an ancestor the tag cannot reach, path-free
 Filter.tag("PackageRegistered").tracesToAny([scan], { anyRole: "PackageScanned" })
 // @ts-expect-error an id of another tag

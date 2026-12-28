@@ -82,7 +82,7 @@ Source: `src/internal/index.ts` · 138 exports · internal (not public API, not 
 | `AppendableChain` | type | `src/EventStore.ts` |
 | `BacklinkMigrator` | interface | `src/BacklinkMigration.ts` |
 | `BoundRequirement` | interface | `src/CommandRegistry.ts` |
-| `CommandLimits` | interface | `src/CommandBuilder.ts` |
+| `CommandTuning` | interface | `src/CommandBuilder.ts` |
 | `CommandsByName` | type | `src/CommandRegistry.ts` |
 | `CommandsOf` | type | `src/CommandRegistry.ts` |
 | `DEFAULT_REQUIREMENT_CONCURRENCY` | const | `src/CommandBuilder.ts` |

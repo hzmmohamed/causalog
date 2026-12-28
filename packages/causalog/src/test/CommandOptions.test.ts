@@ -51,7 +51,7 @@ describe("#500: unpinned", () => {
 	/** The same, if the other book is not on loan. */
 	const requiring = { ...reading, requires: (input: { readonly book: EventIdBrand<"BookAdded"> }) => [NotOnLoan.for({ book: input.book })] }
 
-	it.effect.fails("#500: a command's unpinned reads are left out of the conflict check, each with a reason", () =>
+	it.effect("#500: a command's unpinned reads are left out of the conflict check, each with a reason", () =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const { ids } = yield* store.append(
@@ -67,9 +67,7 @@ describe("#500: unpinned", () => {
 				}) as typeof store.append,
 			}
 			const pinned = Command.make("Pinned", reading)
-			// @ts-expect-error #500: not built yet
 			const unpinnedRead = Command.make("UnpinnedRead", { ...reading, unpinned: { loans: { reason: "display" } } })
-			// @ts-expect-error #500: not built yet
 			const unpinnedBoth = Command.make("UnpinnedBoth", { ...requiring, unpinned: { loans: { reason: "display" }, NotOnLoan: { reason: "the pin removed, for the test" } } })
 			for (const [command, isbn] of [[pinned, "1"], [unpinnedRead, "2"], [unpinnedBoth, "3"]] as const) {
 				const result = yield* command.execute({ book: ids.book, isbn }).pipe(Effect.provideService(EventStore, spy))
@@ -78,9 +76,7 @@ describe("#500: unpinned", () => {
 			expect(checked).toEqual([true, false, false])
 
 			// The reason is required, at run time too.
-			// @ts-expect-error #500: not built yet
 			expect(() => Command.make("NoReason", { ...reading, unpinned: { loans: { reason: "" } } })).toThrow(/loans[\s\S]*reason|reason[\s\S]*loans/)
-			// @ts-expect-error #500: not built yet
 			expect(() => Command.make("NoReasonAtAll", { ...reading, unpinned: { loans: {} as never } })).toThrow(/loans[\s\S]*reason|reason[\s\S]*loans/)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
@@ -90,7 +86,7 @@ describe("#500: tuning", () => {
 	const { Command } = Model.kit(stressRegistry)
 
 	it.layer(MemoryTestLayer())("test layer", (it) => {
-		it.effect.fails("#500: a command's tuning sets how many requirements run at once", () =>
+		it.effect("#500: a command's tuning sets how many requirements run at once", () =>
 			Effect.gen(function* () {
 				let running = 0
 				let max = 0
@@ -121,18 +117,14 @@ describe("#500: tuning", () => {
 						return max
 					})
 
-				// @ts-expect-error #500: not built yet
 				const one = Command.make("OneAtATime", { ...many, tuning: { requirementConcurrency: 1 } })
-				// @ts-expect-error #500: not built yet
 				const three = Command.make("ThreeAtATime", { ...many, tuning: { requirementConcurrency: 3 } })
 				const untuned = Command.make("Untuned", many)
 				expect(yield* peak(one as never)).toBe(1)
 				expect(yield* peak(three as never)).toBe(3)
 				expect(yield* peak(untuned as never)).toBe(DEFAULT_REQUIREMENT_CONCURRENCY)
 
-				// @ts-expect-error #500: not built yet
 				expect(() => Command.make("NoneAtATime", { ...many, tuning: { requirementConcurrency: 0 } })).toThrow(/requirementConcurrency/)
-				// @ts-expect-error #500: not built yet
 				expect(() => Command.make("NegativeBudget", { ...many, tuning: { contextRowBudget: -1 } })).toThrow(/contextRowBudget/)
 			})
 		)

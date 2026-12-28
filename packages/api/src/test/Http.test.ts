@@ -215,7 +215,7 @@ describe("Http (U02)", () => {
 			const loans = yield* post("/queries/LoansOf", { book })
 			expect(loans.status).toBe(200)
 			expect(loans.body.value).toBe(1)
-			expect(loans.body.frontier).toBeDefined()
+			expect(loans.body.position).toBeDefined()
 
 			const badParams = yield* post("/queries/LoansOf", { book: 42 })
 			expect(badParams.status).toBe(400)
@@ -228,7 +228,7 @@ describe("Http (U02)", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect("watches a query as Server-Sent Events: an answer per change, its id the frontier (U03)", () =>
+	it.effect("watches a query as Server-Sent Events: an answer per change, its id the position (U03)", () =>
 		Effect.gen(function* () {
 			const { post, get } = yield* serve
 			const added = yield* post("/commands/AddBook", { title: "Seeing Like a State", member: "Mary" })
@@ -244,13 +244,13 @@ describe("Http (U02)", () => {
 			// The default event type: an `EventSource`'s `onmessage` receives it.
 			expect(first.event ?? "message").toBe("message")
 			expect(first.data.value).toBe(0)
-			expect(first.id).toBe(first.data.frontier)
+			expect(first.id).toBe(first.data.position)
 
 			// An append the query does not read emits nothing; a loan does.
 			yield* post("/commands/AddBook", { title: "Metis", member: "Tom" })
 			const loaned = (yield* post("/commands/LoanBook", { book, member })).body
 			const second = yield* stream.next
-			expect(second.data).toEqual({ value: 1, frontier: loaned.position })
+			expect(second.data).toEqual({ value: 1, position: loaned.position })
 			expect(second.id).toBe(loaned.position)
 			yield* stream.close
 
@@ -258,7 +258,7 @@ describe("Http (U02)", () => {
 			// a change since it is answered at once.
 			const after = new URLSearchParams({ params: JSON.stringify({ book }) })
 			const caughtUp = events(yield* get(watchUrl(after.toString()), { "last-event-id": first.id! }))
-			expect((yield* caughtUp.next).data).toEqual({ value: 1, frontier: loaned.position })
+			expect((yield* caughtUp.next).data).toEqual({ value: 1, position: loaned.position })
 			yield* caughtUp.close
 			after.set("from", first.id!)
 			const byParam = events(yield* get(watchUrl(after.toString())))
@@ -359,7 +359,7 @@ describe("Http (U02)", () => {
 })
 
 describe("#500: the query's answer over HTTP", () => {
-	it.effect.fails("#500: a query's answer travels as its value and its position", () =>
+	it.effect("#500: a query's answer travels as its value and its position", () =>
 		Effect.gen(function* () {
 			const { post, get } = yield* serve
 			const added = yield* post("/commands/AddBook", { title: "Seeing Like a State", member: "Mary" })

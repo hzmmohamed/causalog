@@ -95,7 +95,7 @@ const libraryHistory = (count: number) =>
 /** A fresh memory store of the library, built in the test's scope. */
 const memoryStore = Layer.build(Layer.fresh(Memory.layer(libraryRegistry)))
 
-const everything = Model.kit(libraryRegistry).Filter.tag(Object.keys(libraryRegistry.events) as never)
+const everything = Model.kit(libraryRegistry).Filter.tag(...(Object.keys(libraryRegistry.events) as Array<never>))
 
 /** Every event the store holds, as stored, in its read's (position) order. */
 const readNodes = Effect.flatMap(EventStore, (store) =>

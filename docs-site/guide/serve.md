@@ -26,7 +26,7 @@ routes, `Api.layerHttp`, `Api.layerRpc` and `Api.layerMcp` mount one surface eac
 <<< @/../examples/getting-started/test/serve.test.ts#http
 
 `GET /queries/{name}/watch?params=<JSON>` answers with Server-Sent Events (`text/event-stream`): one event per
-answer as it changes, its data `{ value, frontier }` and its `id:` the frontier, so a browser's `EventSource`
+answer as it changes, its data `{ value, position }` and its `id:` the position, so a browser's `EventSource`
 resumes where it left off (it sends `Last-Event-ID` when it reconnects):
 
 ```ts example

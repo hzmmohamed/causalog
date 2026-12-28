@@ -228,7 +228,7 @@ const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
 const readAll = (store: EventStoreReader["Service"]) => {
 	const registry = store.registry
 	return Effect.flatMap(
-		store.query(tagFilter(registry, Object.keys(registry.events)), { decode: false }),
+		store.query(tagFilter(registry, ...Object.keys(registry.events)), { decode: false }),
 		Stream.runCollect
 	)
 }
@@ -256,7 +256,7 @@ export const plan = <Reg extends SealedEventRegistry, Tag extends string>(
 		const decoded = new Map<string, StoredEvent<SealedEventRegistry, string>>()
 		if (rewrite.tags.length > 0) {
 			const events = yield* Effect.flatMap(
-				store.query(tagFilter(registry, rewrite.tags as ReadonlyArray<string>)),
+				store.query(tagFilter(registry, ...(rewrite.tags as ReadonlyArray<string>))),
 				Stream.runCollect
 			)
 			for (const event of events) decoded.set(event.id, event)
@@ -348,7 +348,7 @@ export const apply = (
 	Effect.gen(function* () {
 		const store = Context.get(target, EventStoreReader)
 		const inbox = Context.get(target, SyncInbox)
-		const held = yield* store.count(tagFilter(store.registry, Object.keys(store.registry.events)))
+		const held = yield* store.count(tagFilter(store.registry, ...Object.keys(store.registry.events)))
 		if (held > 0) return yield* new RewriteTargetNotEmpty({ events: held })
 		for (const event of rewrite.events) yield* inbox.insertReplicatedEvent(event)
 		return rewrite.events.length

@@ -9,7 +9,7 @@
  *     export const OpenLoans = Query.make("OpenLoans", {
  *       description: "The book's open loans.",
  *       params: { book: Id("BookAdded") },
- *       sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+ *       sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
  *       fold: (f) => f.reduce(Loans.empty, Loans.apply),
  *       bound: { events: 10_000 },
  *     })
@@ -225,14 +225,12 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 	readonly Id: <const T extends Tags<Reg>>(tag: T) => S.Codec<EventIdBrand<T>, string>
 	readonly Filter: {
 		/**
-		 * One leaf per tag, all narrowed the same way (`Filter.tag`): narrow it
-		 * with `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
-		 * `.where({ field: value })`.
+		 * One leaf per tag, all narrowed the same way (`Filter.tag`), the tags as
+		 * arguments: `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
+		 * `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
+		 * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
 		 */
-		readonly tag: <const T extends Tags<Reg>>(
-			tags: T | ReadonlyArray<T>,
-			options?: FilterFns.TagOptions<Reg, T>
-		) => FilterFns.TagFilter<Reg, T>
+		readonly tag: <const T extends Tags<Reg>>(...tags: ReadonlyArray<T>) => FilterFns.TagFilter<Reg, T>
 		/** Any of the parts (`Filter.or`). */
 		readonly or: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
@@ -291,7 +289,7 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 		 * parameters as `$name`, its fold as the `RETURN`. The Api appends it to the query's description.
 		 */
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query of this registry
-		readonly describe: (query: Query<string, any, unknown, Reg>) => string
+		readonly toCypher: (query: Query<string, any, unknown, Reg>) => string
 	}
 }
 
@@ -300,7 +298,7 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 	registry,
 	Id: (tag) => EventIdString.pipe(S.brand(tag as never)) as never,
 	Filter: {
-		tag: (tags, options) => FilterFns.tag(registry, tags, options),
+		tag: (...tags) => FilterFns.tag(registry, ...tags),
 		or: (...filters) => FilterFns.or(...filters) as never,
 		and: (...filters) => FilterFns.and(...filters) as never,
 	},
@@ -338,6 +336,6 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 				...(definition.accelerate === undefined ? {} : { accelerate: definition.accelerate }),
 			}
 		},
-		describe,
+		toCypher: describe,
 	},
 })

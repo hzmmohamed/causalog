@@ -106,7 +106,7 @@ describe("Filter.tag(…).tracesTo", () => {
 	})
 
 	it("narrows each leaf of a filter over several tags", () => {
-		const filter = Filter.tag(["ShiftStarted", "CourierOnboarded"]).tracesTo(ann, { anyRole: "AccountOpened" })
+		const filter = Filter.tag("ShiftStarted", "CourierOnboarded").tracesTo(ann, { anyRole: "AccountOpened" })
 		expect(filter._tag).toBe("FilterOr")
 		if (filter._tag !== "FilterOr") return
 		expect(filter.filters.map((f) => (f._tag === "LineageEventFilter" ? f.lineage : undefined))).toEqual([
@@ -146,12 +146,5 @@ describe("Filter.tag(…).only and .where", () => {
 		})
 		expect(matches(registered("P-1", 2))).toBe(true)
 		expect(matches(registered("P-1", 3))).toBe(false)
-	})
-
-	it("where: joins the payload option's predicate", () => {
-		const filter = Filter.tag("PackageRegistered", { payload: { ">": [{ var: "weight" }, 1] } }).where({ ref: "P-1" })
-		expect(leafOf(filter).payloadPredicate).toEqual({
-			and: [{ ">": [{ var: "weight" }, 1] }, { "==": [{ var: "ref" }, "P-1"] }],
-		})
 	})
 })

@@ -103,7 +103,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						rev: 1,
 						requiredFrom: 1,
 					})
-					expect(yield* store.count(Model.kit(registry).Filter.tag(["Depot", "Device", "Onboarded"]))).toBe(0)
+					expect(yield* store.count(Model.kit(registry).Filter.tag("Depot", "Device", "Onboarded"))).toBe(0)
 				})
 			)
 		)
@@ -203,7 +203,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							expect(Array.from(decoded)).toEqual([])
 							expect(reports.map((r) => [r.eventId, r.reason])).toEqual([[newWith.id, "NEWER_REVISION"]])
 							const encoded = yield* store
-								.query(Model.kit(before).Filter.tag(["Depot", "Device", "Onboarded"]), { decode: false })
+								.query(Model.kit(before).Filter.tag("Depot", "Device", "Onboarded"), { decode: false })
 								.pipe(Effect.flatMap(Stream.runCollect))
 							return Array.from(encoded, asSent)
 						})

@@ -44,11 +44,11 @@ causalog run LoanBook --input '{"book":"bciq…","member":"bciq…","day":"2026-
 #   the same request
 
 causalog query LoansOfMember --params '{"member":"bciq…"}'
-#   { "value": [{ "loan": "bciq…", "book": "bciq…" }], "frontier": "…" }
+#   { "value": [{ "loan": "bciq…", "book": "bciq…" }], "position": "…" }
 
 causalog watch LoansOfMember --params '{"member":"bciq…"}'
-#   {"value":[],"frontier":"…"}
-#   {"value":[{"loan":"bciq…","book":"bciq…"}],"frontier":"…"}
+#   {"value":[],"position":"…"}
+#   {"value":[{"loan":"bciq…","book":"bciq…"}],"position":"…"}
 ```
 
 - `describe` reads `GET /openapi.json`: each exposed command and query, its input fields (`?` marks an optional
@@ -66,7 +66,7 @@ causalog watch LoansOfMember --params '{"member":"bciq…"}'
   with `--` inline, `--title=--draft`: a field flag followed by another flag fails, as one given twice does. A
   field named `url`, `outputs`, `token`, `input`, `help` or `version` is the tool's own flag: give that command's
   input as `--input`.
-- `query` posts `--params` (default `{}`) to `/queries/<Query>` and prints `{ value, frontier }`.
+- `query` posts `--params` (default `{}`) to `/queries/<Query>` and prints `{ value, position }`.
 - `watch` reads `GET /queries/<Query>/watch` (Server-Sent Events) and prints each answer as it changes, one JSON
   value per line, until the server closes the stream or you stop it: pipe it into `jq` or a script.
 
@@ -99,9 +99,9 @@ causalog inspect src/library.ts --verify
 
 Each run prints one view:
 
-- `inspect <module> <Query>` prints the query's sources as a GQL pattern (`Query.describe`).
+- `inspect <module> <Query>` prints the query's sources as a GQL pattern (`Query.toCypher`).
 - `inspect <module> <Query> --params '<json>'` also folds the query and prints the parameters, the answer (encoded
-  as `causalog query` prints it: an `Option` as `null` or its value), its frontier and the events it folded there,
+  as `causalog query` prints it: an `Option` as `null` or its value), its position and the events it folded there,
   one line each (id, tag, backlinks). `--params` goes only with a query: with `--footprints` or `--verify` it exits 1. It reads a store, so it runs from a
   program, not from the bin: `main(args, { store })`, where `store` is a Layer providing `EventStore` (see
   [In a program or a test](#in-a-program-or-a-test)). Without one it exits 1.

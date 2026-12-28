@@ -1,4 +1,4 @@
-// UI01: query atoms carry the answer with its frontier, `pendingLocal`,
+// UI01: query atoms carry the answer with its position, `pendingLocal`,
 // `lastSyncedAt` and `provisional`; a command atom returns the commit token,
 // and the query atoms of its source in the same registry read after it.
 // Over the memory store (`source: "local"`) and over `Api.clientInProcess`.
@@ -42,7 +42,7 @@ const run = <I, A, E>(registry: AtomRegistry.AtomRegistry, atom: Atom.AtomResult
 	})
 
 describe("QueryAtom and CommandAtom over the memory store (source: local)", () => {
-	it.effect("the answer carries its frontier; no sync ports: pendingLocal 0, lastSyncedAt none, not provisional", () =>
+	it.effect("the answer carries its position; no sync ports: pendingLocal 0, lastSyncedAt none, not provisional", () =>
 		Effect.gen(function* () {
 			const registry = AtomRegistry.make()
 			const runtime = Atom.runtime(readerOnly())
@@ -50,7 +50,7 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 			const unmount = registry.mount(notes)
 			const first = yield* until(registry, notes, () => true)
 			expect(first.value).toEqual([])
-			expect(typeof first.frontier).toBe("string")
+			expect(typeof first.position).toBe("string")
 			expect(first.pendingLocal).toBe(0)
 			expect(Option.isNone(first.lastSyncedAt)).toBe(true)
 			expect(first.provisional).toBe(false)
@@ -72,7 +72,7 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 			expect(success.ids.note).toBeDefined()
 			const after = yield* until(registry, notes, (answer) => answer.value.length === 1)
 			expect(after.value).toEqual(["first"])
-			expect(after.frontier).toBe(success.position)
+			expect(after.position).toBe(success.position)
 			unmount()
 			registry.dispose()
 		})
@@ -172,13 +172,12 @@ describe("QueryAtom and CommandAtom over Api.clientInProcess", () => {
 })
 
 describe("#500: the query atom's position", () => {
-	it.effect.fails("#500: a query atom's answer carries the position it read up to", () =>
+	it.effect("#500: a query atom's answer carries the position it read up to", () =>
 		Effect.gen(function* () {
 			const local = AtomRegistry.make()
 			const notes = QueryAtom.make(Notes, {}, { source: "local", runtime: Atom.runtime(readerOnly()) })
 			const unmountLocal = local.mount(notes)
 			const first = yield* until(local, notes, () => true)
-			// @ts-expect-error #500: not built yet
 			expect(typeof first.position).toBe("string")
 			expect("frontier" in first).toBe(false)
 			unmountLocal()
@@ -192,7 +191,6 @@ describe("#500: the query atom's position", () => {
 			yield* until(registry, written, () => true)
 			const success = yield* run(registry, addNote, { text: "first" })
 			const after = yield* until(registry, written, (answer) => answer.value.length === 1)
-			// @ts-expect-error #500: not built yet
 			expect(after.position).toBe(success.position)
 			unmount()
 			registry.dispose()
