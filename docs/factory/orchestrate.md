@@ -1,6 +1,6 @@
 # The orchestrator's rules
 
-**Status:** version 2, 2026-12-28 (questions follow [discuss.md](discuss.md)) · **Used by:** the thread that runs the factory: it starts the delegates, talks to
+**Status:** version 3, 2026-12-28 (questions follow [questions.md](questions.md)) · **Used by:** the thread that runs the factory: it starts the delegates, talks to
 the owner, and merges · **Why:** a review of batches 1 to 3 (2026-12-16 to 2026-12-22), which measured where an
 issue's time went
 
@@ -29,9 +29,12 @@ on the owner, on a limit, on a question asked at the wrong moment. These rules a
   #372 lost nine hours.
 - **No question for what a rule already answers.** A green fix for a red `main` merges ([review.md](review.md),
   "Who merges"). A low-risk `GO` merges. Say so afterwards.
-- **Every question follows [discuss.md](discuss.md).** It opens with what the answer changes for a user, gives the
-  roadmap area and why it is asked now, puts ids last, and offers "Talk it through first". When the owner picks
-  that, or types a question, a discussion thread takes the question, and this thread goes on with the rest.
+- **Every question follows [questions.md](questions.md).** It opens with what the answer changes for a user, says
+  whether it is a product or a process decision, gives the roadmap area and why it is asked now, puts ids last, and
+  offers "Talk it through first" ([discuss.md](discuss.md)). When the owner picks that, or types a question, a
+  discussion thread takes the question, and this thread goes on with the rest.
+- **Follow-on amendments are not asked** ([questions.md](questions.md), "Not asked"). They go in the digest, with
+  the merges a rule allowed, and the owner can undo any line of it.
 - **One question per decision, in a batch.** Gather what is open across threads into one ask: amendments, acks for
   medium risk, owner merges. Put the recommendation first.
 
