@@ -150,15 +150,24 @@ issuer that publishes a key set (JWKS). It verifies the token's signature with `
 stay with the provider.
 
 ```ts example
-import { Schema as S } from "effect"
+import { Layer, Schema as S } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Authentication, Model, Registry } from "causalog"
+import { Memory } from "causalog/memory"
 import { Api } from "@causalog/api"
 import { Oidc } from "@causalog/auth-oidc"
 
 const registry = Registry.define({ Members: { MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] } } })
-const Library = Model.make("Library", { events: registry, commands: [], queries: [] })
-const LibraryApi = Api.make(Library, { expose: { commands: [], queries: [] } })
+const { Command } = Model.kit(registry)
+const Register = Command.make("Register", {
+	description: "Register a member, by name.",
+	offline: true,
+	input: { name: S.String },
+	emits: ["MemberRegistered"],
+	handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: input, backlinks: {} }),
+})
+const Library = Model.make("Library", { events: registry, commands: [Register], queries: [] })
+const LibraryApi = Api.make(Library, { expose: { commands: [Register], queries: [] } })
 
 /** The provider, a value: it verifies tokens against the issuer's published key set, fetched on first use. */
 const provider = Oidc.provider({
@@ -169,14 +178,14 @@ const provider = Oidc.provider({
 })
 
 /** The actor's `app` carries the token's email claim: `actor` is given the claims typed by the provider's schema. */
-export const served = Api.withAuthentication(LibraryApi, {
+const served = Api.withAuthentication(LibraryApi, {
 	provider,
 	actor: (authenticated) =>
 		Authentication.toActor(authenticated, { app: (a) => ({ issuer: a.subject.issuer, email: a.claims.email }) }),
 })
 
-/** The key set is fetched with the client the host provides. */
-export const services = FetchHttpClient.layer
+/** The key set is fetched with the client the host provides: no `Authentication` layer. */
+export const handler = Api.toWebHandler(served, Layer.mergeAll(Memory.layer(registry), FetchHttpClient.layer))
 ```
 
 | Option | Meaning |

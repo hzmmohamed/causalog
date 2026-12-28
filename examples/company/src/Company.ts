@@ -379,7 +379,6 @@ export const Company = Model.make("Company", {
 	commands,
 	queries,
 	rules: [OneAssignmentPerPackage, OneOpenCasePerScan, AResolvedCaseStaysResolved],
-	actor: Courier,
 })
 
 /** Every command and query a client of the Worker may reach, by value (DR-10: nothing else). */
