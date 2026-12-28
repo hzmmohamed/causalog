@@ -13,6 +13,8 @@
  * a Worker.
  */
 export * as Conformance from "./conformance/Conformance.js"
+// The capability types, also `Conformance.Capabilities`, `Conformance.CapabilitiesOf` and `Conformance.Capability`.
+export type { Capabilities, CapabilitiesOf, Capability } from "./conformance/capabilities.js"
 export {
 	describeUnionPathAgreementContract,
 	type ConformanceLayerFactory,

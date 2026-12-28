@@ -29,8 +29,9 @@ suite takes one options object (RG-2, RG-4, TE-4, TE-8, TE-10).
 - **`@causalog/testing/store`: `Conformance.suite({ name, layer, capabilities, knownGaps, views, live, reopen })`**
   replaces `runConformance(name, layer, capabilities, knownBugs, views, options)`. A known gap names a case by its
   full title, with why: `knownGaps: [{ case: "…", because: "…" }]`; the case runs as failing, and a gap naming no
-  case is an error. `everyCapability`, `noCapability`, `Capabilities`, `CapabilitiesOf` and `Capability` are in the
-  `Conformance` namespace; the bug and todo id types are gone.
+  case is an error. `everyCapability` and `noCapability` are in the `Conformance` namespace, with the types a suite call names
+  (`Conformance.Options`, `Conformance.Capabilities`, `Conformance.CapabilitiesOf`, `Conformance.Capability`; the
+  three capability types stay loose too); the bug and todo id types are gone.
 - **`differential` is an Effect**, `Effect<void, StoreDifferedFromMemory, R>`, failing with the smallest history
   the store differs on (it returned a Promise). The store layer's requirements come from its context;
   `runDifferential` still builds them from `outside`.
@@ -50,7 +51,6 @@ Migration:
 | `runConformance(name, layer, caps, knownBugs, views, { live, reopen })` | `Conformance.suite({ name, layer, capabilities: caps, knownGaps, views, live, reopen })` |
 | `knownBugs: ["B20"]` | `knownGaps: [{ case: "<the case's full title>", because: "B20" }]` |
 | `everyCapability`, `noCapability` | `Conformance.everyCapability`, `Conformance.noCapability` |
-| `Capabilities`, `CapabilitiesOf<Caps>`, `Capability` | `Conformance.Capabilities`, `Conformance.CapabilitiesOf<Caps>`, `Conformance.Capability` |
 | `BugId`, `TodoId`, `KnownGap` | removed (a gap's `because` is free text) |
 | `ConformanceStore.knownBugs` | removed (`Conformance.suite`'s `knownGaps`) |
 | `await differential(layer, options)` | `yield* differential(layer, options)` (an Effect) |

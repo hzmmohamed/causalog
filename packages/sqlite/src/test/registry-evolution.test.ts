@@ -259,8 +259,8 @@ describe("addBacklink: types", () => {
 				// @ts-expect-error -- a required migration returns the id, not an Option
 				migrate: () => Effect.succeed(Option.none()),
 			}),
+			// @ts-expect-error -- an optional migration returns an Option
 			base.addBacklink("TripObserved", { network: Registry.optional("NetworkCreated") }, {
-				// @ts-expect-error -- an optional migration returns an Option
 				migrate: (event) => Effect.succeed(event.backlinks.route),
 			}),
 			base.addBacklink("TripObserved", { network: "NetworkCreated" }, {

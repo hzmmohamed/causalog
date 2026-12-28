@@ -183,11 +183,11 @@ export const differential = <R = never>(
 	})
 
 /**
- * Registers {@link differential} as one test named after the store; its layer's requirements are built once from
- * `outside`.
+ * Registers {@link differential} as one test named after the store, on the live clock; its layer's requirements
+ * are built once from `outside`.
  */
 export const runDifferential = <R = never>(name: string, layer: DifferentialLayer<R>, options: DifferentialOptions<R> = {}) =>
-	it.effect(
+	it.live(
 		`${name}: holds what the memory store holds for random histories, parents first`,
 		() =>
 			differential(layer, options).pipe(
