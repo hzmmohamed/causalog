@@ -45,8 +45,10 @@
  *
  * The shadow read (`Effect.provide(Queries.shadow())`, for tests): `run`
  * answers by its engine and by the reference fold at the same frontier, and
- * dies with {@link ShadowReadDiffered} when the two differ. Without it, `run`
- * trusts its engine and reads once.
+ * dies with {@link ShadowReadDiffered} when the two differ; and a query with
+ * a template (`Query.template`) dies when its sources for the parameters are
+ * not the template filled in with them. Without it, `run` trusts its engine
+ * and reads once.
  */
 import { Context, Effect, Equal, Layer, Metric, Option, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -66,6 +68,7 @@ import { EventStoreReader } from "./EventStore.js"
 import { groupPaths, tripleOf, witnessOf } from "./Reducer.js"
 import { planReducers, ReducerSql } from "./ReducerSql.js"
 import { WarmFolds } from "./WarmFolds.js"
+import { fill, sameFilter } from "./SourceTemplate.js"
 import type { InputInvalid } from "./InputInvalid.js"
 import type { ReadFailure } from "./StoreErrors.js"
 import { decodePosition, positionAtOrBefore } from "./Position.js"
@@ -76,6 +79,8 @@ import type { Accelerator } from "./Accelerate.js"
 import type { EventStoreReaderShape } from "./EventStore.js"
 import type { FoldCacheShape } from "./FoldCache.js"
 import type { AnyQuery } from "./QueryRegistry.js"
+import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { FilterExpr } from "./LineageEventFilter.js"
 import type { DateTime } from "effect"
 import type { Position, PositionAhead, PositionFromAnotherInstance, QueryBounds } from "./Position.js"
 import type { AnswerOf, ParamsOf, Query, QueryBound } from "./Query.js"
@@ -178,6 +183,10 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		// A bare position is a type error; a cast one would otherwise read at the head, unnoticed.
 		if (typeof options?.upTo === "string" || typeof options?.after === "string")
 			return yield* Effect.die(new Error("Queries.run: upTo and after take { position }"))
+		// Under the shadow, an engine's answer is checked against the reference fold's at the same frontier, and the
+		// sources against the template detected from them.
+		const shadowed = Option.isSome(yield* Effect.serviceOption(ShadowRead))
+		if (shadowed) yield* sourcesAgree(query, params)
 		const frontier = options?.upTo?.position ?? (yield* store.captureContext({})).at
 		// One store: the head is at or past every position it issued, so `after` is a check, not a wait.
 		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, frontier))
@@ -193,8 +202,6 @@ export function run<Q extends Query<string, never, unknown, any>>(
 			const value = fold.run(events as never, context)
 			return { value, position: frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
 		}
-		// Under the shadow, an engine's answer is checked against the reference fold's at the same frontier.
-		const shadowed = Option.isSome(yield* Effect.serviceOption(ShadowRead))
 		const checked = (engine: ShadowReadDiffered["engine"], value: AnswerOf<Q>) =>
 			shadowed
 				? Effect.flatMap(foldAt(store, query, params, frontier), (reference) =>
@@ -276,10 +283,35 @@ export class ShadowRead extends Context.Service<ShadowRead, { readonly _tag: "Sh
 /**
  * The shadow read, for tests (`queries.md` §11): under this layer `run` answers by its engine (the reducers' SQL, a
  * query's accelerator, a warm table or a fold cache) and by the reference fold at the same frontier, and dies with
- * {@link ShadowReadDiffered} naming the query and both answers when they differ (`Equal.equals`). Each run reads
+ * {@link ShadowReadDiffered} naming the query and both answers when they differ (`Equal.equals`); a query whose
+ * sources are not its template filled in dies naming it (`Query.template`). Each run reads
  * twice, so it is never on by default: production trusts the engine.
  */
 export const shadow = (): Layer.Layer<ShadowRead> => Layer.succeed(ShadowRead, { _tag: "ShadowRead" })
+
+/**
+ * Dies when the query has a template and its sources' filter for `params` is not the template filled in with them:
+ * the sources branch on something the slots cannot see (`===`, `typeof`, a test of truth), so the template read
+ * without parameters is one branch only.
+ */
+const sourcesAgree = <Q extends Query<string, never, unknown, any>>(query: Q, params: ParamsOf<Q>) =>
+	Effect.suspend(() => {
+		const template = query.template as FilterExpr<SealedEventRegistry> | undefined
+		if (template === undefined) return Effect.void
+		let filled: unknown
+		try {
+			filled = fill(query.name, template, params)
+		} catch {
+			filled = undefined
+		}
+		return sameFilter((query.sources as (p: ParamsOf<Q>) => unknown)(params), filled)
+			? Effect.void
+			: Effect.die(
+					new Error(
+						`Query "${query.name}": under the shadow read, its sources for these parameters are not the template detected from them when the query was made; sources that branch on a parameter (===, typeof, a test of truth) must read its value instead, so the query is probed, or select the same events' shape for every parameter`
+					)
+				)
+	})
 
 const sourcesOf = <Q extends Query<string, never, unknown, any>>(store: Reader, query: Q, params: ParamsOf<Q>) =>
 	(query.sources as (p: ParamsOf<Q>) => Parameters<typeof store.query>[0])(params)

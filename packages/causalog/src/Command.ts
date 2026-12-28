@@ -203,11 +203,13 @@ export interface Definition<
 	 * command's type.
 	 *
 	 * **The list is the same for every input; only the parameters differ**
-	 * (DR-69). The library calls `requires` once, when the command is defined,
-	 * with a stand-in input, to read the requirements' names (the Api's error
+	 * (DR-69). The library calls `requires` when the command is defined, with
+	 * stand-in inputs, to read the requirements' names (the Api's error
 	 * documentation and `Verify`'s declared outcomes read them); so it must not
-	 * branch on the input. A run whose list names other requirements, or names
-	 * them in another order, dies with a defect naming the command. A
+	 * branch on the input. A list that differs across the stand-ins
+	 * (`input.urgent ? [A] : [B]`) is refused there, naming the command and
+	 * both lists; a run whose list names other requirements, or names them in
+	 * another order, dies with a defect naming the command. A
 	 * requirement is listed at most once (a repeated one does not compile:
 	 * `handle` gets each one's answer by its name, `{ answers }`).
 	 */
@@ -297,6 +299,16 @@ const standIn: unknown = new Proxy(() => undefined, {
 	get: (_, key) => (typeof key === "symbol" ? undefined : standIn),
 })
 
+/**
+ * Two more stand-ins, whose every property is `true`, then `undefined`: a
+ * list that branches on a field (`input.urgent ? A : B`, `input.strict ===
+ * true ? A : B`) differs across the three, and is refused when the command is
+ * defined. A list one of them throws on is not compared.
+ */
+const leafStandIns: ReadonlyArray<unknown> = [true, undefined].map(
+	(leaf) => new Proxy({}, { get: (_, key) => (typeof key === "symbol" ? undefined : leaf) })
+)
+
 const namesOf = (list: ReadonlyArray<Requirement.AnyBound>): ReadonlyArray<string> =>
 	list.map((bound) => bound.requirement.name)
 
@@ -319,6 +331,19 @@ export const make = <Reg extends SealedEventRegistry>(
 	const twice = names.filter((required, index) => names.indexOf(required) !== index)
 	if (twice.length > 0)
 		throw new Error(`Command "${name}": requires lists ${[...new Set(twice)].join(", ")} more than once`)
+	if (requires !== undefined)
+		for (const input of leafStandIns) {
+			let other: ReadonlyArray<string>
+			try {
+				other = namesOf(requires(input as never))
+			} catch {
+				continue
+			}
+			if (other.length !== names.length || other.some((required, index) => required !== names[index]))
+				throw new Error(
+					`Command "${name}": requires returns [${names.join(", ")}] for one input and [${other.join(", ")}] for another; the list must be the same for every input (the parameters may differ), so list each requirement and let it hold or not`
+				)
+		}
 
 	// The run's list, read once per run (by the first requirement's map) and
 	// checked against the one read at definition.

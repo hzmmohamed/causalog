@@ -152,13 +152,12 @@ const ViaSchema = Query.make("ViaSchema", {
 })
 export const viaSchema: { readonly book: EventIdBrand<"BookAdded"> } = null as unknown as ParamsOf<typeof ViaSchema>
 
-// QL05: sources as a template. Its slots are typed as the parameters, so the
-// fold kit is typed by the template's events as by the function form's, and a
-// slot traces only to its own tag.
+// QL05 and #503 (QR-2): sources are a function, whose template is detected; the fold kit is typed by its
+// events, and a parameter traces only to its own tag.
 Query.make("Template", {
 	description: "Counts a book's loans.",
 	params,
-	sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+	sources: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }),
 	fold: (f) =>
 		f.reduce(0, (n, event) => {
 			const tag: "BookLoaned" = event.tag
@@ -172,20 +171,40 @@ Query.make("Template", {
 Query.make("TemplateWrongTag", {
 	description: "Traces a loan id along the path to a book.",
 	params: { loan: Id("BookLoaned") },
-	sources: {
-		// @ts-expect-error -- the slot is an id of BookLoaned, and "book" leads to BookAdded
-		template: (p) => Filter.tag("BookLoaned").tracesTo(p.loan, { via: "book" }),
-	},
+	// @ts-expect-error -- the parameter is an id of BookLoaned, and "book" leads to BookAdded
+	sources: (p) => Filter.tag("BookLoaned").tracesTo(p.loan, { via: "book" }),
 	fold: (f) => f.count(),
 })
 
 Query.make("TemplateUnknownParam", {
 	description: "Names a parameter it does not declare.",
 	params,
-	sources: {
-		// @ts-expect-error -- no parameter "loan"
-		template: (p) => Filter.tag("BookReturned").tracesTo(p.loan, { via: "loan" }),
-	},
+	// @ts-expect-error -- no parameter "loan"
+	sources: (p) => Filter.tag("BookReturned").tracesTo(p.loan, { via: "loan" }),
+	fold: (f) => f.count(),
+})
+
+Query.make("Templated", {
+	description: "Counts a book's loans, in the form before #503.",
+	params,
+	// @ts-expect-error #503: sources are a function; the { template } form is gone
+	sources: { template: (p: { readonly book: EventIdBrand<"BookAdded"> }) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+	fold: (f) => f.count(),
+})
+
+// #503 (FL-3): an array parameter is named with tracesToAll, and refused by tracesTo.
+Query.make("UnderEveryBook", {
+	description: "The loans under every one of these books.",
+	params: { books: S.Array(Id("BookAdded")) },
+	sources: ({ books }) => Filter.tag("BookLoaned").tracesToAll(books, { via: "book" }),
+	fold: (f) => f.count(),
+})
+
+Query.make("UnderBooks", {
+	description: "The loans under these books, through tracesTo.",
+	params: { books: S.Array(Id("BookAdded")) },
+	// @ts-expect-error #503: tracesTo takes one id; an array parameter is tracesToAll's
+	sources: ({ books }) => Filter.tag("BookLoaned").tracesTo(books, { via: "book" }),
 	fold: (f) => f.count(),
 })
 

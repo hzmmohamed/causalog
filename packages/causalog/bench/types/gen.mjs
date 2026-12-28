@@ -197,7 +197,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	//   list    the same program as builder (since PR108: the model from lists is the library's)
 	//   object  the same program as builder (since PR106 and PR108)
 	//   record  as object, each plain fact as the library's `Command.record(tag, { offline })` (since PR107)
-	//   template as object, each query's sources a template, `{ template: (p) => … }` (QL05)
+	//   template as object, each query's sources written over `p`, `(p) => …p.parent…`, the template detected (QL05, #503)
 	// QL04: one more query per plain-fact command, over its tag (and a revoker: a tag of the domain backlinking to
 	// it), in the shape of docs/architecture/query-language.md §3.2. `reducers` writes the fold as a record of
 	// the library's reducers (QL03a: `f.groupBy(target, via, { … })` or `f.all({ … })`, selectors as strings);
@@ -297,7 +297,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 			const made = (v) => `chain.add("made", { tag: "${e.tag}", payload: ${payloadValue(e)}, backlinks: ${linksFrom(e, v)} })`
 			// Queries and requirements are the library's in every style (AE04, PR104).
 			lines.push(
-				`export const q${id} = Query.make("Q${e.tag}", {\n\tdescription: "The ${e.tag} events under a parent.",\n\tparams: { parent: Id("${parent}") },\n\tsources: ${cmd === "template" ? `{ template: (p) => ${sources.replace("tracesTo(parent", "tracesTo(p.parent")} }` : `({ parent }) => ${sources}`},\n\tfold: (f) => f.list((event) => ({ id: event.id })),\n\tbound: { events: 100 },\n})`,
+				`export const q${id} = Query.make("Q${e.tag}", {\n\tdescription: "The ${e.tag} events under a parent.",\n\tparams: { parent: Id("${parent}") },\n\tsources: ${cmd === "template" ? `(p) => ${sources.replace("tracesTo(parent", "tracesTo(p.parent")}` : `({ parent }) => ${sources}`},\n\tfold: (f) => f.list((event) => ({ id: event.id })),\n\tbound: { events: 100 },\n})`,
 				`export const r${id} = Requirement.make("Unique${e.tag}", { over: q${id}, holds: (list) => list.length === 0, otherwise: refuse("Duplicate${e.tag}", "exists") })`
 			)
 			lines.push(

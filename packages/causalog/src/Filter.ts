@@ -132,19 +132,36 @@ export type WhereFields<Payload> = {
  */
 export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<Reg>> {
 	/**
-	 * Only the events that trace to `ancestor` (one id, or several: all of them).
-	 * The ancestor's tag is the id's own. `via` is the role path from the
-	 * filter's tag to it, completed and checked against the registry: a path
-	 * that does not lead there does not compile. `{ anyRole: "Tag" }` is
-	 * path-free lineage (DR-06): the ancestor through any backlink path.
+	 * Only the events that trace to `ancestor`, one id. The ancestor's tag is
+	 * the id's own. `via` is the role path from the filter's tag to it,
+	 * completed and checked against the registry: a path that does not lead
+	 * there does not compile. `{ anyRole: "Tag" }` is path-free lineage
+	 * (DR-06): the ancestor through any backlink path.
 	 *
 	 *     Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })
 	 *     Filter.tag("TaskDone").tracesTo(account, { anyRole: "AccountOpened" })
 	 *
-	 * Calls compose: every lineage named must hold.
+	 * Calls compose: every lineage named must hold. Several ancestors are
+	 * `tracesToAll` (every one) or `tracesToAny` (one of them); an array given
+	 * here is refused.
 	 */
 	readonly tracesTo: <const Target extends Tags<Reg>>(
-		ancestor: EventIdBrand<Target> | ReadonlyArray<EventIdBrand<Target>>,
+		ancestor: EventIdBrand<Target>,
+		path:
+			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
+			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
+	) => TagFilter<Reg, Tag>
+	/**
+	 * Only the events that trace to every one of `ancestors`, through the path
+	 * given (as `tracesTo`'s): one leaf whose lineage holds all the ids. A
+	 * query's array parameter goes here, and its template keeps the parameter.
+	 *
+	 *     Filter.tag("PackageScanned").tracesToAll([depotA, depotB], { anyRole: "DepotOpened" })
+	 *
+	 * Calls compose with every other narrowing: each lineage named must hold.
+	 */
+	readonly tracesToAll: <const Target extends Tags<Reg>>(
+		ancestors: ReadonlyArray<EventIdBrand<Target>>,
 		path:
 			| { readonly via: CommonPathsTo<Reg, Tag, Target> }
 			| { readonly anyRole: ReachableFromEach<Reg, Tag, Target> }
@@ -159,8 +176,8 @@ export interface TagNarrowing<Reg extends SealedEventRegistry, Tag extends Tags<
 	 *     Filter.tag("CaseOpened").tracesToAny([depotA, depotB], { via: "depot" })
 	 *
 	 * Calls compose with every other narrowing: each lineage named must hold,
-	 * and of each `tracesToAny`, one of its ids. Ids only, not a template's
-	 * parameter: write such sources as a function of the parameters.
+	 * and of each `tracesToAny`, one of its ids. A query whose sources pass it
+	 * a parameter has no template: it is probed.
 	 */
 	readonly tracesToAny: <const Target extends Tags<Reg>>(
 		ancestors: ReadonlyArray<EventIdBrand<Target>>,
@@ -300,11 +317,17 @@ const lineageChoices = (recipe: Recipe): ReadonlyArray<ReadonlyArray<LineageStep
 const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 	tracesTo(this: object, ancestor, path) {
 		const recipe = recipeOf(this)
-		// A template's slot (`SourceTemplate.ts`) stands for one id or several.
-		const ids =
-			typeof ancestor === "string" || isSlot(ancestor)
-				? [ancestor as string]
-				: [...(ancestor as ReadonlyArray<string>)]
+		// The type takes one id; a cast array is refused, not read as "all of them".
+		if (Array.isArray(ancestor))
+			throw new Error(
+				"Filter: tracesTo takes one id; for several, write tracesToAll (every one) or tracesToAny (one of them)"
+			)
+		return build({ ...recipe, lineage: [...recipe.lineage, stepOf([ancestor as string], path)] }) as never
+	},
+	tracesToAll(this: object, ancestors, path) {
+		const recipe = recipeOf(this)
+		// A template's slot (`SourceTemplate.ts`) stands for the parameter's ids, filled in on each run.
+		const ids = isSlot(ancestors) ? [ancestors as unknown as string] : [...ancestors]
 		return build({ ...recipe, lineage: [...recipe.lineage, stepOf(ids, path)] }) as never
 	},
 	tracesToAny(this: object, ancestors, path) {
@@ -313,7 +336,7 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 		const ids: ReadonlyArray<unknown> = isSlot(ancestors) ? [ancestors] : [...ancestors]
 		if (ids.some(isSlot))
 			throw new Error(
-				"Filter: tracesToAny takes ids, not a template's parameter; write the sources as a function of the parameters"
+				"Filter: tracesToAny takes ids, not a template's parameter: the query's sources are probed instead"
 			)
 		const steps = (ids as ReadonlyArray<string>).map((id) => stepOf([id], path))
 		return build({ ...recipe, anyOf: [...recipe.anyOf, steps] }) as never
@@ -393,7 +416,7 @@ const build = (recipe: Recipe): TagFilter<SealedEventRegistry, string> => {
  * One leaf per tag, all narrowed the same way (the shorthand of contract rule
  * 3): one tag gives the leaf itself, several their `or`. The tags are
  * arguments, `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
- * `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
+ * `.tracesTo(id, { via })`, `.tracesToAll(ids, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
  * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
  */
 export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>>(

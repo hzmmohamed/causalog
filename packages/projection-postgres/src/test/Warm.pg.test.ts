@@ -283,7 +283,7 @@ describePg("reducers kept warm: end to end on a Postgres store (QL03b)", () => {
 				Query.make("Prices", {
 					description: "",
 					params: { store: Id("StoreOpened") },
-					sources: { template: (p) => Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }) },
+					sources: (p) => Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }),
 					fold: (f) => (dearest ? f.max("ItemListed", "payload.price") : f.min("ItemListed", "payload.price")),
 				}) as unknown as AnyQuery
 			const [plan] = fc.sample(History.accepted(shop, { maxEvents: 20, maxRootsPerTag: 2 }).arbitrary, { numRuns: 1, seed: 5 })

@@ -54,12 +54,11 @@ const thrown = (f: () => unknown): string | undefined => {
 }
 
 describe("#503: several ancestors (FL-3)", () => {
-	it.fails("#503: tracesToAll selects the events that trace to every id, tracesToAny to one of them", () => {
+	it("#503: tracesToAll selects the events that trace to every id, tracesToAny to one of them", () => {
 		const scans = Filter.tag("PackageScanned")
 
 		// Depots: the first scan traces to both, the second to depot-1 only.
 		const depots = [scanUnder("both-depots", ["depot-1", "depot-2"]), scanUnder("depot-1-only", ["depot-1"])]
-		// @ts-expect-error #503: not built yet
 		const allDepots = scans.tracesToAll([depot1, depot2], { anyRole: "DepotOpened" })
 		expect(admitted(allDepots, depots)).toEqual(["both-depots"])
 		expect(admitted(scans.tracesToAny([depot1, depot2], { anyRole: "DepotOpened" }), depots)).toEqual([
@@ -72,7 +71,6 @@ describe("#503: several ancestors (FL-3)", () => {
 
 		// Second pair: packages.
 		const packages = [scanUnder("both-packages", ["pkg-1", "pkg-2"]), scanUnder("pkg-1-only", ["pkg-1"])]
-		// @ts-expect-error #503: not built yet
 		const allPackages = scans.tracesToAll([pkg1, pkg2], { anyRole: "PackageRegistered" })
 		expect(admitted(allPackages, packages)).toEqual(["both-packages"])
 		expect(admitted(scans.tracesToAny([pkg1, pkg2], { anyRole: "PackageRegistered" }), packages)).toEqual([
@@ -87,7 +85,6 @@ describe("#503: several ancestors (FL-3)", () => {
 		expect(leafOf(allPackages).lineage).toEqual({ PackageRegistered: { ids: [pkg1, pkg2], anyRole: true } })
 
 		// It composes with tracesTo: both lineages hold on the one leaf.
-		// @ts-expect-error #503: not built yet
 		const composed = scans.tracesToAll([depot1, depot2], { anyRole: "DepotOpened" }).tracesTo(pkg1, { via: "assignment.package" })
 		expect(leafOf(composed).lineage).toEqual({
 			DepotOpened: { ids: [depot1, depot2], anyRole: true },
@@ -95,13 +92,12 @@ describe("#503: several ancestors (FL-3)", () => {
 		})
 	})
 
-	it.fails("#503: a query's sources may name an array parameter with tracesToAll", () => {
+	it("#503: a query's sources may name an array parameter with tracesToAll", () => {
 		const { Query, Filter: KitFilter, Id } = Model.kit(shipping)
 		const Scans = Query.make("ScansUnderDepots", {
 			description: "The scans under every one of these depots.",
 			params: { depots: S.Array(Id("DepotOpened")) },
 			sources: ({ depots }) => {
-				// @ts-expect-error #503: not built yet
 				return KitFilter.tag("PackageScanned").tracesToAll(depots, { anyRole: "DepotOpened" })
 			},
 			fold: (f) => f.count(),
@@ -120,7 +116,7 @@ describe("#503: several ancestors (FL-3)", () => {
 		}
 	})
 
-	it.fails("#503: tracesTo takes one id, and an array is refused naming tracesToAll and tracesToAny", () => {
+	it("#503: tracesTo takes one id, and an array is refused naming tracesToAll and tracesToAny", () => {
 		const scans = Filter.tag("PackageScanned")
 		const untypedTracesTo = scans.tracesTo as unknown as (ids: unknown, path: { readonly via: string }) => unknown
 

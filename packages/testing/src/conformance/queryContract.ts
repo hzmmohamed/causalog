@@ -5,9 +5,9 @@
  * `(occurredAt, id)` order whatever order the store reads in, and an answer
  * carries the store head (or the `upTo` it was asked for) as its position.
  *
- * Sources as templates: `OpenLoansTemplate` and `LoanCountTemplate`
- * are `OpenLoans` and `LoanCount` with `sources: { template }`, and answer
- * exactly as they do, as of now and as of an earlier position.
+ * Sources and their template: `OpenLoansTemplate` and `LoanCountTemplate`
+ * are `OpenLoans` and `LoanCount` with sources whose template is detected,
+ * and answer exactly as they do, as of now and as of an earlier position.
  *
  * Read-your-writes (§4): `run(q, p, { after: token })` with a command's
  * result as the token answers including the write, without waiting; a token
@@ -55,13 +55,11 @@ export const OpenLoans = Query.make("OpenLoans", {
 		),
 })
 
-/** `OpenLoans`, its sources a template over the parameter's slot. */
+/** `OpenLoans` again, its sources written over `p`: the template detected is the same. */
 const OpenLoansTemplate = Query.make("OpenLoansTemplate", {
 	description: "A book's loans that have not been returned, in the order they were made.",
 	params: { book: Id("BookAdded") },
-	sources: {
-		template: (p) => Filter.tag("BookLoaned", "BookReturned").tracesTo(p.book, { anyRole: "BookAdded" }),
-	},
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned"
@@ -77,11 +75,11 @@ const LoanCount = Query.make("LoanCount", {
 	fold: (f) => f.count(),
 })
 
-/** `LoanCount`, its sources a template. */
+/** `LoanCount` again, its sources written over `p`. */
 const LoanCountTemplate = Query.make("LoanCountTemplate", {
 	description: "How many times a book was loaned.",
 	params: { book: Id("BookAdded") },
-	sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
 	fold: (f) => f.count(),
 })
 

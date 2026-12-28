@@ -21,13 +21,13 @@
  * accepted too, as the escape hatch for parameters that are not a plain
  * struct.
  *
- * `sources` may instead be a template (`query-language.md` §3.5):
- * `{ template: (p) => … }` is called once, with a slot in place of each
- * parameter, and may only place a parameter where an id goes (`tracesTo`,
- * `only`). Its watch shape is then read without running it (`Footprint.of`),
- * and it answers exactly as the function form:
- *
- *     sources: { template: (p) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+ * `sources` is a function of the parameters. `make` calls it once with a
+ * slot in place of each parameter (`query-language.md` §3.5): sources that
+ * place a parameter only where an id goes (`tracesTo`, `tracesToAll`,
+ * `only`) give the query a template, whose watch shape is read without
+ * parameters (`Footprint.of`); sources that read a parameter's value have
+ * none and are probed. A run always calls the function, and under
+ * `Queries.shadow()` checks it against the filled template.
  *
  * `Queries.run` answers one. `Model.kit` assembles this kit with the
  * command and requirement kits.
@@ -39,7 +39,7 @@ import * as FilterFns from "./Filter.js"
 import { foldKit } from "./Fold.js"
 import { describe } from "./Pattern.js"
 import { answerSchema } from "./ReducerSql.js"
-import { fill, slots } from "./SourceTemplate.js"
+import { detect } from "./SourceTemplate.js"
 
 import type { Accelerator } from "./Accelerate.js"
 import type { SealedEventRegistry } from "./EventRegistry.js"
@@ -80,9 +80,9 @@ export interface Query<
 	/** The filter expression the parameters select. */
 	readonly sources: (params: P) => FilterExpr<Reg, keyof Reg["events"] & string>
 	/**
-	 * The sources as a template, when `make` was given one: the filter
-	 * expression with a slot wherever a parameter's id goes. Its shape is read
-	 * without parameters; `sources` fills the slots in.
+	 * The sources as a template, when `make` detected one: the filter
+	 * expression the sources return for the parameters' slots, with a slot
+	 * wherever a parameter's id goes. Its shape is read without parameters.
 	 */
 	readonly template?: FilterExpr<Reg, keyof Reg["events"] & string>
 	/** How the sources' events, in `(occurredAt, id)` order, become the answer. */
@@ -209,13 +209,11 @@ export type ParamsType<P extends ParamsDefinition> = P extends S.Top
 const paramsSchema = (params: ParamsDefinition): S.Top =>
 	S.isSchema(params) ? params : S.Struct(params as S.Struct.Fields)
 
-/** The parameters' names, for a template's slots: plain fields, or a struct schema's. */
-const paramNames = (query: string, params: ParamsDefinition): ReadonlyArray<string> => {
+/** The parameters' names, for a template's slots: plain fields, or a struct schema's; none for another schema. */
+const paramNames = (params: ParamsDefinition): ReadonlyArray<string> | undefined => {
 	if (!S.isSchema(params)) return Object.keys(params)
 	const fields = (params as { readonly fields?: S.Struct.Fields }).fields
-	if (fields === undefined)
-		throw new Error(`Query "${query}": a template's parameters must be plain fields or a struct`)
-	return Object.keys(fields)
+	return fields === undefined ? undefined : Object.keys(fields)
 }
 
 /** The query kit of one registry: `Query`, `Filter` and `Id` typed by it. */
@@ -227,7 +225,7 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 		/**
 		 * One leaf per tag, all narrowed the same way (`Filter.tag`), the tags as
 		 * arguments: `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
-		 * `.tracesTo(id, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
+		 * `.tracesTo(id, { via })`, `.tracesToAll(ids, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
 		 * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
 		 */
 		readonly tag: <const T extends Tags<Reg>>(...tags: ReadonlyArray<T>) => FilterFns.TagFilter<Reg, T>
@@ -261,13 +259,10 @@ export interface QueryKit<Reg extends SealedEventRegistry> {
 				 */
 				readonly params: P
 				/**
-				 * Required: the events the answer is folded from, given the
-				 * parameters; or a template over the parameters' slots
-				 * (`{ template: (p) => … }`), whose shape is read without them.
+				 * Required: the events the answer is folded from, as a function of
+				 * the parameters. Its template is detected from it (see `template`).
 				 */
-				readonly sources:
-					| ((params: ParamsType<P>) => F)
-					| { readonly template: (params: ParamsType<P>) => F }
+				readonly sources: (params: ParamsType<P>) => F
 				/** Required: how they become the answer. */
 				readonly fold: (f: FoldKit<SourceEvent<Reg, F>, Reg["events"]>) => Fold<A, SourceEvent<Reg, F>>
 				/**
@@ -307,14 +302,13 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 			const events = definition.bound?.events
 			if (events !== undefined && !(Number.isInteger(events) && events >= 0))
 				throw new Error(`Query "${name}": bound.events must be a whole number of events (0 or more), not ${events}`)
-			const given = definition.sources
-			const template =
-				typeof given === "function"
-					? undefined
-					: (given.template(slots(name, paramNames(name, definition.params)) as never) as FilterExpr<
-							Reg,
-							Tags<Reg>
-						>)
+			const sources = definition.sources as unknown
+			// The type takes a function; a cast `{ template }` (the form before) is refused, not read.
+			if (typeof sources !== "function")
+				throw new Error(
+					`Query "${name}": sources must be a function of the parameters, ({ … }) => Filter…; its template is detected from it`
+				)
+			const template = detect<Reg>(name, paramNames(definition.params), sources as (params: never) => unknown)
 			const fold = definition.fold(foldKit())
 			if (definition.accelerate !== undefined && fold.spec !== undefined && fold.spec._tag !== "List")
 				throw new Error(`Query "${name}": only a list or reduce fold takes an accelerator; a reducer's SQL is the store's`)
@@ -324,10 +318,7 @@ export const queryKit = <Reg extends SealedEventRegistry>(registry: Reg): QueryK
 				description: definition.description,
 				registry,
 				params: paramsSchema(definition.params),
-				sources:
-					template === undefined
-						? (given as (params: ParamsType<typeof definition.params>) => FilterExpr<Reg, Tags<Reg>>)
-						: (params) => fill(name, template, params),
+				sources: sources as (params: ParamsType<typeof definition.params>) => FilterExpr<Reg, Tags<Reg>>,
 				...(template === undefined ? {} : { template }),
 				fold,
 				...(fold.spec === undefined ? {} : { answer: answerSchema(fold.spec, registry) }),

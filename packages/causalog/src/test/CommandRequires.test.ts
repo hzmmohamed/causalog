@@ -62,7 +62,7 @@ const thrown = (f: () => unknown): string | undefined => {
 }
 
 describe("#503: a requires list read at definition (CM-8)", () => {
-	it.fails("#503: a requires list that branches on the input is refused when the command is defined", () => {
+	it("#503: a requires list that branches on the input is refused when the command is defined", () => {
 		const urgent = thrown(() =>
 			Command.make("Urgent", {
 				description: "Lists another requirement for urgent loans: not allowed.",

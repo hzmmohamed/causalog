@@ -1,16 +1,19 @@
 /**
- * Sources as templates (`docs/architecture/query-language.md` §3.5): a
- * query's sources written once over *slots*, one per parameter, instead of
- * over parameter values. `Query.make` calls the template once with the slots
- * and keeps the filter expression it returns; the expression has a slot
+ * A query's sources as a template (`docs/architecture/query-language.md`
+ * §3.5): `Query.make` calls the sources once with *slots*, one per
+ * parameter, in place of the parameters' values, and keeps the filter
+ * expression they return when they return one. The expression has a slot
  * wherever an id of a parameter goes, so its shape (tags, roles, anchors) is
- * read without parameters, and `sources(params)` is the expression with each
- * slot filled in.
+ * read without parameters (`Footprint.of`, a command's footprint), and
+ * {@link fill} puts the ids in.
  *
- * A slot stands only where an id goes (`tracesTo`, `only`). Anything else
- * (reading a property, comparing, building a string, a payload predicate)
- * throws at definition: the sources then depend on the parameters' values,
- * and the function form is the one to write.
+ * A slot stands only where an id goes (`tracesTo`, `tracesToAll`, `only`).
+ * Anything else (reading a property, building a string, a payload predicate)
+ * throws, and the sources then have no template: they depend on the
+ * parameters' values and are probed. A comparison (`===`, `typeof`, a test of
+ * truth) reads nothing, so the slots cannot see it: the template is one
+ * branch, and `Queries.shadow()` checks that the sources and the filled
+ * template agree on every run.
  *
  * Not part of the public surface.
  *
@@ -48,7 +51,7 @@ export const slots = (query: string, names: ReadonlyArray<string>): Readonly<Rec
 				get: (_, key) => {
 					if (key === SLOT) return name
 					throw new Error(
-						`Query "${query}": the template reads its parameter "${name}" (${String(key)}); a template places a parameter where an id goes (tracesTo, only) and nothing else. Write sources as a function of the parameters instead`
+						`Query "${query}": its sources read the parameter "${name}" (${String(key)}), so they have no template and are probed`
 					)
 				},
 			}) as Slot,
@@ -106,3 +109,52 @@ export const fill = <Reg extends SealedEventRegistry>(
 	}
 	return visit(template)
 }
+
+/**
+ * The template of `sources`: the expression they return when called with the
+ * slots of `names`, or `undefined` when they throw (they read a parameter's
+ * value), return no filter expression, or the parameters have no names.
+ */
+export const detect = <Reg extends SealedEventRegistry>(
+	query: string,
+	names: ReadonlyArray<string> | undefined,
+	sources: (params: never) => unknown
+): FilterExpr<Reg> | undefined => {
+	if (names === undefined) return undefined
+	let expr: unknown
+	try {
+		expr = sources(slots(query, names) as never)
+	} catch {
+		return undefined
+	}
+	return isFilterExpr(expr) ? (expr as FilterExpr<Reg>) : undefined
+}
+
+const isFilterExpr = (value: unknown): boolean => {
+	if (typeof value !== "object" || value === null) return false
+	const tag = (value as { readonly _tag?: unknown })._tag
+	if (tag === "LineageEventFilter") return true
+	if (tag !== "FilterOr" && tag !== "FilterAnd") return false
+	const filters = (value as { readonly filters?: unknown }).filters
+	return Array.isArray(filters) && filters.every(isFilterExpr)
+}
+
+/**
+ * Whether two filter expressions are the same data: their own fields, deeply,
+ * a field that is `undefined` read as absent. What the shadow read compares
+ * the sources with the filled template by.
+ */
+export const sameFilter = (a: unknown, b: unknown): boolean => {
+	try {
+		return canonical(a) === canonical(b)
+	} catch {
+		return false
+	}
+}
+
+const canonical = (value: unknown): string =>
+	JSON.stringify(value, (_, v: unknown) =>
+		typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as { toJSON?: unknown }).toJSON !== "function"
+			? Object.fromEntries(Object.keys(v).sort().map((key) => [key, (v as Record<string, unknown>)[key]]))
+			: v
+	) ?? "undefined"

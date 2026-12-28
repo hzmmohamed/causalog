@@ -48,7 +48,7 @@ const { Query, Filter, Id } = queryKit(shop)
 export const Items = Query.make("Items", {
 	description: "What a store lists.",
 	params: { store: Id("StoreOpened") },
-	sources: { template: (p) => Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }) },
+	sources: ({ store }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" }),
 	fold: (f) =>
 		f.all({
 			any: f.exists(),
@@ -141,7 +141,7 @@ export const KeptByStore = Query.make("KeptByStore", {
 export const SaleRows = Query.make("SaleRows", {
 	description: "A store's sales, as rows.",
 	params: { store: Id("StoreOpened") },
-	sources: { template: (p) => Filter.tag("ItemSold").tracesTo(p.store, { via: "item.store" }) },
+	sources: ({ store }) => Filter.tag("ItemSold").tracesTo(store, { via: "item.store" }),
 	fold: (f) => f.list({ qty: "payload.qty", item: "backlinks.item", note: "payload.note" }),
 	bound: { events: 100 },
 })
