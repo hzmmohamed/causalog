@@ -147,4 +147,16 @@ describe("Filter.tag(…).only and .where", () => {
 		expect(matches(registered("P-1", 2))).toBe(true)
 		expect(matches(registered("P-1", 3))).toBe(false)
 	})
+
+	it("wherePredicate after where adds to its predicate, as where after wherePredicate does", () => {
+		const rule = { ">": [{ var: "weight" }, 1] } as const
+		const after = Filter.tag("PackageRegistered").where({ ref: "P-1" }).wherePredicate(rule)
+		expect(leafOf(after).payloadPredicate).toEqual({ and: [{ "==": [{ var: "ref" }, "P-1"] }, rule] })
+		const before = Filter.tag("PackageRegistered").wherePredicate(rule).where({ ref: "P-1" })
+		expect(leafOf(before).payloadPredicate).toEqual({ and: [rule, { "==": [{ var: "ref" }, "P-1"] }] })
+	})
+
+	it("within: a window with no bound leaves the filter without one", () => {
+		expect(Filter.tag("PackageRegistered").within({})).toEqual(makeLineageEventFilter(shipping, "PackageRegistered"))
+	})
 })

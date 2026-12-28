@@ -339,6 +339,8 @@ const narrowing: TagNarrowing<SealedEventRegistry, string> = {
 		const before = recipe.occurredAt ?? {}
 		const from = later(before.from, window.from)
 		const to = earlier(before.to, window.to)
+		// No bound at all is no window: the filter stays as it was.
+		if (from === undefined && to === undefined) return build(recipe) as never
 		return build({
 			...recipe,
 			occurredAt: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) },
