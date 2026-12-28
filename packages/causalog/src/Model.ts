@@ -379,8 +379,11 @@ type OneActor<Commands extends ReadonlyArray<AnyCommandDefinition>, ActorClass> 
  * - `horizonOnly`: the tags a copy holds only as stubs; a query that can
  *   select one is warned about (`BeyondHorizon`).
  * - `actor`: the application's actor class (`Actor.Service`), kept as
- *   `model.actor`. Given, a command that reads another actor class does not
- *   compile: one application actor type per model.
+ *   `model.actor`. Given, a command that reads another actor class through
+ *   its `app` or `actor` (`Clerk.app`, `Clerk.actor`) does not compile. Only
+ *   those reads are checked: a command that reads the slot itself
+ *   (`yield* Clerk`, `Effect.service(Clerk)`) is not, so commands read the
+ *   actor through `app` or `actor`.
  */
 export const make = <
 	const Name extends string,

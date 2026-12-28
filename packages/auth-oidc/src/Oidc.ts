@@ -164,10 +164,11 @@ const once = <A, R>(build: Effect.Effect<A, never, R>): Effect.Effect<A, never, 
  * `Api.withAuthentication`'s `provider`, or put it in the environment with
  * `Authentication.layer` ({@link layer}).
  *
- * A remote key set is built on the first `authenticate`, with that call's
- * `HttpClient`, and lives as long as the provider: it is fetched then, and
- * cached and refreshed as `remote` says. So the provider's `authenticate`
- * needs an `HttpClient`. A key set given in place needs nothing.
+ * A remote key set is built by the first `authenticate`, with the `HttpClient`
+ * that call is given: every later fetch of the set (a refresh, a rotated key)
+ * goes through that first client, not the later calls'. The set lives as long
+ * as the provider, cached and refreshed as `remote` says. So the provider's
+ * `authenticate` needs an `HttpClient`. A key set given in place needs nothing.
  *
  * Every other credential (a cookie, a service key) is `Unauthenticated`, so
  * `oneOf` passes it on.
@@ -241,7 +242,9 @@ export function provider<Claims = {}>(options: Options<Claims>): Authentication.
 /**
  * The `Authentication` service with {@link provider}'s provider:
  * `Authentication.layer(Oidc.provider(options))`. A remote key set needs an
- * `HttpClient` (`FetchHttpClient.layer`).
+ * `HttpClient` (`FetchHttpClient.layer`). The provider is made once, when
+ * `layer` is called, so its key set lives as long as it does: every build of
+ * the layer shares one set, built with the client of the first request.
  */
 export function layer<Claims = {}>(
 	options: Options<Claims> & { readonly jwks: KeySet }

@@ -40,7 +40,9 @@ typed view of the one actor slot, not a slot of its own: `Member.app` reads the 
 (`Some` for a person and a break-glass member, `None` for the anonymous and system actors), `Member.actor` reads the
 whole actor, and `Member.provide(actor)` runs an effect as `actor`, as `Actor.provide` does. `app`'s schema is what a
 transport decodes the value with (`Actor.Host.schema(Member)`). `Model.make(name, { …, actor: Member })` records the
-class, and then a command that reads another actor class does not compile.
+class, and then a command that reads another actor class through its `app` or `actor` does not compile. Only those
+two reads are checked: as a key, the class names the slot itself, so a command that reads it with `yield* Member` or
+`Effect.service(Member)` is not checked. Read the actor through `Member.app` or `Member.actor`.
 `Actor.atLeast(actor, "MULTI")` and `Actor.within(actor, Duration.minutes(5))` are the helpers for a command that
 wants a stronger or a more recent sign-in (`within` reads the `Clock`, and is false for an actor that never
 authenticated).
@@ -72,8 +74,9 @@ is not the provider's business.
 | `Authentication.toActor(authenticated, { principals?, app? })` | a person actor from the provider's answer; its principals default to `{ account: subject.id }` |
 
 Credentials are built under `Authentication.Credential`: `Credential.bearer(token)`, `Credential.cookie(value)` and
-`Credential.serviceKey(id, secret)`. A provider is a value, `Authentication.Provider<Claims>`, typed by the claims it
-delivers: `oneOf`'s claims are the union of its providers', and `test`'s are those its table gives.
+`Credential.serviceKey(id, secret)`. A credential's type is `Authentication.AnyCredential` (a cookie, a bearer token or
+a service key). A provider is a value, `Authentication.Provider<Claims>`, typed by the claims it delivers: `oneOf`'s
+claims are the union of its providers', and `test`'s are those its table gives.
 
 `Api.withAuthentication(api, { provider, actor, credential?, anonymous? })` puts the port in front of every exposed
 command and query, over HTTP, RPC and MCP alike. The provider travels with the Api, so the host provides no

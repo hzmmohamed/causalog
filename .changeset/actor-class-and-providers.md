@@ -12,9 +12,11 @@ The application's actor as a class, providers as values, and claims typed to the
   for the anonymous and system actors), `Courier.actor` the whole actor, and `Courier.provide(actor)` runs an effect
   as `actor`, as `Actor.provide` does. `Actor.Host.schema` and `Actor.Host.decode` take the class (its `appSchema`)
   as well as a schema. `Model.make(name, { …, actor: Courier })` records the class as `model.actor`, and a command
-  that reads another actor class then does not compile.
+  that reads another actor class through its `app` or `actor` then does not compile. Only those reads are checked:
+  `yield* Clerk` and `Effect.service(Clerk)` read the slot itself and are not.
 - **Credentials are built under `Authentication.Credential`**: `Credential.bearer(token)`,
-  `Credential.cookie(value)` and `Credential.serviceKey(id, secret)`.
+  `Credential.cookie(value)` and `Credential.serviceKey(id, secret)`. A credential's type is
+  `Authentication.AnyCredential`.
 - **A provider is typed by its claims**: `Authentication.Provider<Claims = unknown, R = never>`, where `R` is what
   its `authenticate` needs. `Authentication.test` gives its table's claims, `Authentication.oneOf` the union of its
   providers' claims and what each needs, and `Authentication.layer(provider)` needs what the provider needs.
@@ -31,8 +33,13 @@ Nothing changes on the wire: no header, token claim or stored form.
 Migration (no aliases, DR-15):
 
 - `const Courier = Actor.Service<{ readonly name: string }>()` → `class Courier extends
-  Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}`. `yield* Courier` and
-  `Effect.service(Courier)` still read the actor value; `Courier.app` reads the application's value as an `Option`.
+  Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}`. A `handle` that read
+  `yield* Courier` or `Effect.service(Courier)` reads `Courier.actor` (the actor value) or `Courier.app` (the
+  application's value, an `Option`): those reads are the ones `Model.make`'s `actor` check sees.
+- `Authentication.Credential` as a type (`credential: Authentication.Credential`) → `Authentication.AnyCredential`,
+  the union `Authentication.CookieCredential | Authentication.BearerCredential | Authentication.ServiceKeyCredential`.
+  `Authentication.Credential` is now the value that builds credentials, and the published declarations keep it
+  only as that value.
 - `Authentication.bearer(token)`, `Authentication.cookie(value)`, `Authentication.serviceKey(id, secret)` →
   `Authentication.Credential.bearer(token)`, `.cookie(value)`, `.serviceKey(id, secret)`.
 - `yield* Oidc.bearer(options)` → `Oidc.provider(options)`, with no `yield*` and no `Scope`; give its

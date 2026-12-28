@@ -430,7 +430,7 @@ export const CreateTerminal = Command.make("CreateTerminal", {
   emits: ["TerminalDocumented"],
   handle: (input, chain) =>
     Effect.gen(function* () {
-      const actor = yield* AppActor
+      const actor = Option.getOrThrow(yield* AppActor.app)
       return chain.add("terminal", {
         tag: "TerminalDocumented",
         payload: { nameEn: input.nameEn, ... },

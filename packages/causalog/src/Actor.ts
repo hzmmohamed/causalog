@@ -169,8 +169,9 @@ export type AnyClass = {
  *   `decode` read when given the class.
  *
  * As a key (`yield* Courier`, `Context.make(Courier, value)`), the class names
- * the slot itself ({@link Actor}); `app` and `actor` require the class, so a
- * model can check which class its commands read.
+ * the slot itself ({@link Actor}), whatever the class. Only `app` and `actor`
+ * require the class, so only a read through them is what `Model.make`'s
+ * `actor` check sees: read the actor with `Courier.actor`, not `yield* Courier`.
  */
 export interface Class<Self, Name extends string, App extends S.Top>
 	extends Context.Service<Actor, Value<App["Type"]>> {

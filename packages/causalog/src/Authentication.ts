@@ -66,9 +66,14 @@ export interface ServiceKeyCredential {
  * What a request presents to prove who it is: a {@link CookieCredential}, a
  * {@link BearerCredential} or a {@link ServiceKeyCredential}. A signed
  * challenge from a device key joins these with device keys (milestone 0.4).
- * The functions that take one name its three members.
+ * The same union as {@link Credential}'s type; write a credential's type as
+ * `Authentication.AnyCredential`, since `Authentication.Credential` is also
+ * the value that builds them.
  */
-export type Credential = CookieCredential | BearerCredential | ServiceKeyCredential
+export type AnyCredential = CookieCredential | BearerCredential | ServiceKeyCredential
+
+/** {@link AnyCredential}, under the name of the value that builds them. */
+export type Credential = AnyCredential
 
 const redacted = (value: string | Redacted.Redacted<string>): Redacted.Redacted<string> =>
 	Redacted.isRedacted(value) ? value : Redacted.make(value)
@@ -126,7 +131,7 @@ const cookieNamed = (header: string, name: string): string | undefined => {
 export const credentialOf = (
 	headers: Headers,
 	options: CredentialOptions = {}
-): Option.Option<CookieCredential | BearerCredential | ServiceKeyCredential> => {
+): Option.Option<AnyCredential> => {
 	const authorization = headers["authorization"]
 	if (authorization !== undefined) {
 		const match = /^Bearer\s+(.+)$/i.exec(authorization.trim())
@@ -191,7 +196,7 @@ export type AuthenticationError = Unauthenticated | AuthenticationUnavailable
  */
 export interface Provider<Claims = unknown, R = never> {
 	readonly authenticate: (
-		credential: CookieCredential | BearerCredential | ServiceKeyCredential
+		credential: AnyCredential
 	) => Effect.Effect<Authenticated<Claims>, AuthenticationError, R>
 }
 
@@ -224,7 +229,7 @@ export const layer = <Claims, R = never>(provider: Provider<Claims, R>): Layer.L
 
 /** Authenticates `credential` with the provider in the environment. */
 export const authenticate = (
-	credential: CookieCredential | BearerCredential | ServiceKeyCredential
+	credential: AnyCredential
 ): Effect.Effect<Authenticated<unknown>, AuthenticationError, Service> =>
 	Effect.flatMap(Service, (provider) => provider.authenticate(credential))
 
@@ -281,7 +286,7 @@ export type TestClaims<Table> = {
 }[keyof Table]
 
 /** The secret a credential presents: the token, the cookie's value, or the service key as `<id>:<secret>`. */
-const secretOf = (credential: CookieCredential | BearerCredential | ServiceKeyCredential): string => {
+const secretOf = (credential: AnyCredential): string => {
 	switch (credential._tag) {
 		case "Bearer":
 			return Redacted.value(credential.token)

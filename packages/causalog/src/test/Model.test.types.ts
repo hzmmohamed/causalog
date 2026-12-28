@@ -126,4 +126,3 @@ Model.make("Mixed", {
 
 // Without `actor`, nothing is checked: a model may hold commands of either class.
 Model.make("Unchecked", { events: libraryRegistry, commands: [JoinAsCourier, JoinAsClerk], queries: [] })
-type __E = typeof JoinAsClerk extends { execute: (...a: any) => Effect.Effect<any, any, infer R> } ? R : "no"
