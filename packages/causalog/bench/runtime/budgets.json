@@ -20,7 +20,7 @@
 			"max": 105
 		},
 		"bundle.root.gzip_kB": {
-			"max": 60.2
+			"max": 60
 		},
 		"bundle.root.with_deps_gzip_kB": {
 			"max": 65
