@@ -103,9 +103,12 @@ const describeFindById = (subject: ConformanceStore) =>
 				Effect.gen(function* () {
 					const context = yield* Layer.build(subject.layer(notesRegistry))
 					const store = Context.get(context, EventStore)
+					// Ids of their own, so an alias a store kept from an earlier run (a fixture that empties only
+					// the events table) names none of them.
+					const project = `Bridge ${crypto.randomUUID()}`
 					const { ids } = yield* store.append(
 						DraftEventChain.make(notesRegistry)
-							.add("project", { tag: "ProjectOpened", payload: { name: "Bridge" }, backlinks: {} })
+							.add("project", { tag: "ProjectOpened", payload: { name: project }, backlinks: {} })
 							.add("author", { tag: "AuthorJoined", payload: { name: "Ada" }, backlinks: {} })
 							.add("n1", (ctx) => ({
 								tag: "NoteWritten",
@@ -116,7 +119,7 @@ const describeFindById = (subject: ConformanceStore) =>
 					)
 					const plan = yield* Rewrite.plan(context, dropAuthor)
 					// Every store's layer provides its alias table beside the store (`StoreCapabilities`), untyped here.
-					yield* Rewrite.swap(context as unknown as Context.Context<AliasTable>, plan, { id: "rewrite-1", appliedAt: 1_000 })
+					yield* Rewrite.swap(context as unknown as Context.Context<AliasTable>, plan, { appliedAt: 1_000 })
 
 					const replaced = Option.getOrThrow(yield* store.findById(ids.n1, "NoteWritten"))
 					expect(replaced.id).toBe(plan.aliases.get(ids.n1))
