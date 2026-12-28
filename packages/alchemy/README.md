@@ -101,12 +101,14 @@ tools at `/mcp`; `http`, `rpc` and `mcp` move or turn off each one. The router i
 context (`Api.withRequestContext`), built per call; one that needs the Worker request reads `HttpServerRequest`. A command's response carries its commit token in the `causalog-commit-token` header.
 
 ```ts
+// `Api` is the Worker class here, so `@causalog/api`'s namespace is imported as `CausalogApi`
+// (`import { Api as CausalogApi } from "@causalog/api"`), as in examples/company.
 export default class Api extends Cloudflare.Worker<Api>()(
 	"Api",
 	{ main: import.meta.url, compatibility: { flags: ["nodejs_compat"] } },
 	Effect.gen(function* () {
 		const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
-		const api = yield* CausalogCloudflare.serve(Api.withRequestContext(CompanyApi, courierFromHeader), { store })
+		const api = yield* CausalogCloudflare.serve(CausalogApi.withRequestContext(CompanyApi, courierFromHeader), { store })
 		return { fetch: api.fetch }
 	}).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding))
 ) {}

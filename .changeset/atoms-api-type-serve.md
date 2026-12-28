@@ -57,6 +57,8 @@ The wire does not change: the same RPC tags, HTTP paths, MCP tools and fields.
 | `api.procedures`, `api.watchers` | `Api.clientInProcess(api)` (each procedure and `<name>.watch`) |
 | `api.planners`, `api.planRunners` | `Api.layerMcp(api, { tools: { confirm } })` and `Api.confirm(api, id)` |
 | `{ ...api, procedures: wrapped, handlers: rebuilt }` (a host's hook on commands) | `Api.tap(api, { command: (name, success) => … })` |
+| a wrapper that read headers, refused or changed an answer, wrapped queries, or used services in its hook | no `Api.tap` form: a tap only observes a committed command. Read headers in `Api.withRequestContext`, and refuse in the command's requirements |
+| headers passed per call to an in-process procedure | `Api.clientInProcess(api, { headers })` |
 | `serve(api, { store, context })` | `serve(Api.withRequestContext(api, context), { store })` |
 | `WorkerRequestContext<P, R>` (`({ headers, request }) => …`) | `Api.RequestContext<P, R \| HttpServerRequest>` (`({ headers }) => Effect.service(HttpServerRequest)…`) |
 | `ServeOptions<P, R, S, SE, SR>`, `ServeServices<A, P, R>` | `ServeOptions<S, SE, SR>`, `ServeServices<A>` |
