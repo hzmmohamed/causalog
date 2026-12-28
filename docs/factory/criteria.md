@@ -80,6 +80,14 @@ stops.
    thread is not held for hours.
 4. **Split a bundle.** An issue of more than about ten separate items becomes several issues. #365's 20 items took
    407 turns in one thread.
+5. **Label the issue and name its ability.** The drafter sets the issue's two labels: one `area:*` (`model`,
+   `stores`, `sync`, `projections`, `serverless`, `identity`, `agents`, `publishing`, or `factory` for the
+   factory's own work) and one `kind:*` (`ability`, `polish`, `perf`, `tooling`, `docs`). CI, criteria, factory and
+   flaky-test work is `area:factory` and `kind:tooling`; an issue of the API clean-up is `kind:polish`. For a
+   `kind:ability` issue it also proposes the ability line the issue adds or completes in
+   `docs-site/roadmap/abilities.ts`: plain words for a user of the library, no issue codes, and the issue's number
+   in the line's `issues`. The owner sees both labels and the line with the criteria batch, and the line lands with
+   the issue's implementation. The site's roadmap page reads both (`scripts/roadmap-data.ts`).
 
 ## The block
 
