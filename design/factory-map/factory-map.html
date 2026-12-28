@@ -263,7 +263,7 @@ details[open] > summary { color: var(--rv-ink); }
 <body>
 
 <header class="rv-top"><div class="rv-wrap">
-  <div class="rv-title"><h1>Factory map: where causalog stands</h1><span>Round 1 · 4 decisions open · design system: design/_kit/kit.css (VitePress)</span></div>
+  <div class="rv-title"><h1>Factory map: where causalog stands</h1><span>Round 1 · all 4 decided: 1B 2A 3B 4:yes · design system: design/_kit/kit.css (VitePress)</span></div>
   <nav class="rv-nav">
     <a href="#decide">Decide</a><a href="#compare">Compare</a>
     <a href="#Now">Now</a><a href="#1A">1A Grid</a><a href="#1B" class="rec">1B Ability cards</a><a href="#1C">1C Milestones</a>
@@ -276,11 +276,11 @@ details[open] > summary { color: var(--rv-ink); }
 <section class="rv-view" id="decide">
   <p class="rv-lede">One page that answers "where are we?" without asking the factory thread. It is rebuilt after every merge.</p>
 
-  <article class="rv-q" data-q="1" data-status="open">
+  <article class="rv-q" data-q="1" data-status="decided">
     <h3><b>1</b>How is progress shown?</h3>
     <div class="rv-opts">
       <label><input type="radio" name="q1" value="A"><span><b>1A</b> Grid <small>· half a day</small></span></label>
-      <label class="rec"><input type="radio" name="q1" value="B"><span><b>1B</b> Ability cards <small>· 1 day</small></span><span class="rv-tag">Recommended</span></label>
+      <label class="rec"><input type="radio" name="q1" value="B" checked><span><b>1B</b> Ability cards <small>· 1 day</small></span><span class="rv-tag">Recommended</span></label>
       <label><input type="radio" name="q1" value="C"><span><b>1C</b> Milestones <small>· half a day</small></span></label>
     </div>
     <p class="rv-why" data-why><b>Why 1B:</b> each card asks your question ("can people sign in?") and answers it in plain words, with no issue codes to decode.
@@ -294,10 +294,10 @@ details[open] > summary { color: var(--rv-ink); }
     </details>
   </article>
 
-  <article class="rv-q" data-q="2" data-status="open">
+  <article class="rv-q" data-q="2" data-status="decided">
     <h3><b>2</b>How is the mix of work shown?</h3>
     <div class="rv-opts">
-      <label class="rec"><input type="radio" name="q2" value="A"><span><b>2A</b> Weekly bars <small>· half a day</small></span><span class="rv-tag">Recommended</span></label>
+      <label class="rec"><input type="radio" name="q2" value="A" checked><span><b>2A</b> Weekly bars <small>· half a day</small></span><span class="rv-tag">Recommended</span></label>
       <label><input type="radio" name="q2" value="B"><span><b>2B</b> One sentence <small>· an hour</small></span></label>
     </div>
     <p class="rv-why" data-why><b>Why 2A:</b> the shift from new abilities to polish shows up as a trend at a glance (15 to 5 a week).
@@ -308,11 +308,11 @@ details[open] > summary { color: var(--rv-ink); }
     </details>
   </article>
 
-  <article class="rv-q" data-q="3" data-status="open">
+  <article class="rv-q" data-q="3" data-status="decided">
     <h3><b>3</b>Where does the map live?</h3>
     <div class="rv-opts">
       <label class="rec"><input type="radio" name="q3" value="A"><span><b>3A</b> Private page, link pinned in the factory thread</span><span class="rv-tag">Recommended</span></label>
-      <label><input type="radio" name="q3" value="B"><span><b>3B</b> Public roadmap page on the docs site</span></label>
+      <label><input type="radio" name="q3" value="B" checked><span><b>3B</b> Public roadmap page on the docs site</span></label>
       <label><input type="radio" name="q3" value="C"><span><b>3C</b> A card posted in the thread each day</span></label>
     </div>
     <p class="rv-why" data-why><b>Why 3A:</b> one link that is always current and opens on a phone. Nothing is public before you choose.
@@ -322,10 +322,10 @@ details[open] > summary { color: var(--rv-ink); }
       <li><b>Not 3C:</b> each card goes stale and scrolls away in a thread of 5,000 items.</li></ul></details>
   </article>
 
-  <article class="rv-q" data-q="4" data-status="open">
+  <article class="rv-q" data-q="4" data-status="decided">
     <h3><b>4</b>Confirm: label every issue with an area and a kind?</h3>
     <div class="rv-opts">
-      <label class="rec"><input type="radio" name="q4" value="yes"><span>Yes: the drafter sets them, you see them on each criteria batch</span><span class="rv-tag">Recommended</span></label>
+      <label class="rec"><input type="radio" name="q4" value="yes" checked><span>Yes: the drafter sets them, you see them on each criteria batch</span><span class="rv-tag">Recommended</span></label>
       <label><input type="radio" name="q4" value="no"><span>No: guess from titles</span></label>
     </div>
     <p class="rv-why" data-why><b>Why yes:</b> guessing from titles left 54 of 225 issues without an area. Labels make the map and the bars exact.
