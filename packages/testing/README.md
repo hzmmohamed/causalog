@@ -76,7 +76,7 @@ layer does not compile, and the cases of a capability the store lacks are skippe
 The options take more: `knownGaps`, the cases the store fails today, each by its full title with why
 (`{ case: "…", because: "B20: …" }`), which run as `it.fails`, so fixing the store turns the case red until its
 gap comes off the list (a gap naming no case is an error); `views`, a factory of the store's separately built
-reader and writer views, without which that case is skipped; `live: false` for a store built without its live
+reader and writer views, without which that case is skipped; `live`, false for a store built without its live
 machinery; and `reopen`, the store's backing opened under several registries.
 
 The memory store runs both in this package's own tests (`src/test/MemoryConformance.test.ts`); the SQLite

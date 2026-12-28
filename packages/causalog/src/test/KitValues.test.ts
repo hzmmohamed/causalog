@@ -80,6 +80,7 @@ describe("#499: the kit's values", () => {
 			_tag: "RuleForEachUnknownTag",
 			rule: "NopeLoans",
 			tag: "Nope",
+			message: 'rule "NopeLoans": forEach "Nope" is not in the registry',
 		})
 	})
 
