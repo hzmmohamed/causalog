@@ -103,7 +103,7 @@ export const run = <D extends AnyCommandDefinition>(
 ): Effect.Effect<
 	SuccessOf<D>,
 	FailureOf<D> | CommandInfrastructureError,
-	EventStore | Actor.Identifier | ServicesOf<D>
+	EventStore | Actor.Actor | ServicesOf<D>
 > =>
 	Effect.flatMap(Effect.flatMap(encodeInput(command, input), command.execute), (result) =>
 		Result.isSuccess(result)
@@ -124,7 +124,7 @@ export const plan = <D extends AnyCommandDefinition>(
 ): Effect.Effect<
 	Plan,
 	FailureOf<D> | CommandInfrastructureError,
-	EventStore | Actor.Identifier | ServicesOf<D>
+	EventStore | Actor.Actor | ServicesOf<D>
 > =>
 	Effect.flatMap(Effect.flatMap(encodeInput(command, input), command.plan), (result) =>
 		Result.isSuccess(result) ? Effect.succeed(result.success) : Effect.fail(result.failure as FailureOf<D>)
@@ -146,7 +146,7 @@ export const runPlan = <D extends AnyCommandDefinition>(
 ): Effect.Effect<
 	SuccessOf<D>,
 	FailureOf<D> | PlanChanged | CommandInfrastructureError,
-	EventStore | Actor.Identifier | ServicesOf<D>
+	EventStore | Actor.Actor | ServicesOf<D>
 > =>
 	Effect.flatMap(
 		Effect.flatMap(encodeInput(command, input), (encoded) => command.runPlan(encoded, plan, options)),

@@ -39,7 +39,7 @@ const suspectMembers: Admission.Check<Actor.Value> = (event) =>
 			: undefined
 	)
 
-const courier = { actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value }
+const courier = { actor: Actor.test({ principals: { account: "courier" } }) as Actor.Value }
 
 interface WireEvent {
 	readonly tag: string

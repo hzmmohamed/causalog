@@ -21,19 +21,19 @@ import type { DateTime, Effect, Option } from "effect"
 import { MARKER } from "./Secret.js"
 
 /**
- * The kinds of actor:
+ * The kinds of actor, in the casing of {@link Method} and {@link Strength}:
  *
- * - `person`: a principal that authenticated through a transport (an account,
+ * - `PERSON`: a principal that authenticated through a transport (an account,
  *   a device, a service key);
- * - `break-glass`: a person acting under an emergency grant, recorded as such;
- * - `anonymous`: nobody proved anything; no principal;
- * - `system`: in-process code (a job, a projector, a migration), never built
+ * - `BREAK_GLASS`: a person acting under an emergency grant, recorded as such;
+ * - `ANONYMOUS`: nobody proved anything; no principal;
+ * - `SYSTEM`: in-process code (a job, a projector, a migration), never built
  *   from a transport.
  */
-export type Kind = "person" | "break-glass" | "anonymous" | "system"
+export type Kind = "PERSON" | "BREAK_GLASS" | "ANONYMOUS" | "SYSTEM"
 
-/** The kinds a transport may carry: every kind but `system`. */
-export const TransportKind = S.Literals(["person", "break-glass", "anonymous"])
+/** The kinds a transport may carry: every kind but `SYSTEM`. */
+export const TransportKind = S.Literals(["PERSON", "BREAK_GLASS", "ANONYMOUS"])
 
 /**
  * How the actor proved who it is. Policies should name a {@link Strength},
@@ -94,8 +94,9 @@ export type Principals = typeof Principals.Type
 
 /**
  * How it was proved, for this session and this request (not an identity
- * fact, authentication.md §2.3): the method, the strength, when, and the
- * session and key it was proved with when there is one.
+ * fact, authentication.md §2.3), as a transport carries it: the method, the
+ * strength, when, and the session and key it was proved with when there is
+ * one. A decoded actor holds `at` as `Option.some` of it ({@link Subject}).
  */
 export const AuthenticationContext = S.Struct({
 	method: Method,
@@ -124,7 +125,8 @@ export interface Subject<Attributes = unknown> {
 	readonly authentication: {
 		readonly method: Method
 		readonly strength: Strength
-		readonly at: DateTime.Utc
+		/** When the actor authenticated; `None` for an actor that never did (anonymous, system). */
+		readonly at: Option.Option<DateTime.Utc>
 		readonly session?: string | undefined
 		readonly key?: string | undefined
 	}

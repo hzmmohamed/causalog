@@ -59,7 +59,7 @@ const OpenCase = Command.make("OpenCase", {
 	handle: (input, chain) => chain.add("case", { tag: "CaseOpened", payload: { title: input.title }, backlinks: {} }),
 })
 
-const actorOf = (principals: Actor.Principals) => Actor.test(undefined, { principals })
+const actorOf = (principals: Actor.Principals) => Actor.test({ principals })
 
 describe("Actor backlinks in the registry", () => {
 	it("keeps the principal kind of each, account unless named", () => {

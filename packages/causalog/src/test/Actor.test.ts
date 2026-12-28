@@ -27,7 +27,7 @@ const Join = Command.make("Join", {
 		Effect.map(Effect.service(Member), (actor) => ({
 			chain: chain.add("member", {
 				tag: "MemberRegistered",
-				payload: { ...MARY, name: actor.kind === "person" ? actor.app.name : actor.kind },
+				payload: { ...MARY, name: actor.kind === "PERSON" ? actor.app.name : actor.kind },
 				backlinks: {},
 			}),
 			reply: actor.authentication.strength,
@@ -91,30 +91,30 @@ describe("Actor (I02)", () => {
 
 	it.effect("decodes a person and the anonymous actor from a transport", () =>
 		Effect.gen(function* () {
-			const decode = Actor.decode(S.Struct({ name: S.String }))
+			const decode = Actor.Host.decode(S.Struct({ name: S.String }))
 			const person = yield* decode({
-				kind: "person",
+				kind: "PERSON",
 				principals: { account: "acc-1" },
 				authentication: { method: "PASSWORD", strength: "SINGLE", at: "2026-12-13T10:00:00Z" },
 				app: { name: "Mary" },
 			})
-			expect(person.kind).toBe("person")
+			expect(person.kind).toBe("PERSON")
 			expect(person.app).toEqual({ name: "Mary" })
 			expect(person.presented).toEqual([])
 			expect(yield* person.identity).toEqual(Option.none())
 			expect(Actor.isActor(person)).toBe(true)
-			expect(yield* decode({ kind: "anonymous" })).toBe(Actor.anonymous)
+			expect(yield* decode({ kind: "ANONYMOUS" })).toBe(Actor.anonymous)
 		})
 	)
 
 	it.effect("decoding a system actor from JSON fails", () =>
 		Effect.gen(function* () {
-			const decode = Actor.decode(S.Unknown)
+			const decode = Actor.Host.decode(S.Unknown)
 			const exit = yield* Effect.exit(decode(JSON.parse(JSON.stringify(Actor.system("nightly")))))
 			expect(Exit.isFailure(exit)).toBe(true)
 			const forged = yield* Effect.exit(
 				decode({
-					kind: "system",
+					kind: "SYSTEM",
 					name: "nightly",
 					principals: {},
 					authentication: { method: "NONE", strength: "NONE", at: "1970-01-01T00:00:00Z" },
@@ -134,8 +134,8 @@ describe("Actor (I02)", () => {
 	})
 
 	it("Actor.test builds a person for fixtures; Access.allowAll allows it", () => {
-		const actor = Actor.test({ name: "Mary" }, { kind: "break-glass" })
-		expect(actor.kind).toBe("break-glass")
+		const actor = Actor.test({ app: { name: "Mary" }, kind: "BREAK_GLASS" })
+		expect(actor.kind).toBe("BREAK_GLASS")
 		expect(actor.principals).toEqual({ account: "test-account" })
 		expect(Access.allowAll.allows({ command: "Join", subject: actor })).toBe(true)
 		expect(Access.allowAll.allows({ command: "Join", subject: Actor.anonymous })).toBe(true)

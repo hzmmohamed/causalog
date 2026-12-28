@@ -289,8 +289,8 @@ export interface ToActorOptions<Claims, App> {
 export const toActor = <Claims, App = undefined>(
 	authenticated: Authenticated<Claims>,
 	options: ToActorOptions<Claims, App> = {}
-): Actor.Person<App> | Actor.BreakGlass<App> =>
-	Actor.make({
+): Actor.Person<App> =>
+	Actor.make<App>({
 		principals: options.principals?.(authenticated) ?? { account: authenticated.subject.id },
 		authentication: {
 			method: authenticated.method,

@@ -52,7 +52,7 @@ export const SyncAuthErrorSchema: S.Union<
  */
 export class SyncAuthMiddleware extends RpcMiddleware.Service<
 	SyncAuthMiddleware,
-	{ provides: SyncCaller | Actor.Identifier }
+	{ provides: SyncCaller | Actor.Actor }
 >()("causalog/SyncAuthMiddleware", {
 	error: SyncAuthErrorSchema,
 	requiredForClient: true,

@@ -11,7 +11,7 @@ import { NewestQuestions, QuestionThread } from "../src/stages/1-qa/queries.ts"
 
 const at = (iso: string) => DateTime.makeUnsafe(iso)
 
-const run = <A, E>(effect: Effect.Effect<A, E, EventStore | EventStoreReader | Actor.Identifier>) =>
+const run = <A, E>(effect: Effect.Effect<A, E, EventStore | EventStoreReader | Actor.Actor>) =>
 	Effect.runPromise(effect.pipe(Actor.asSystem("import"), Effect.provide(Memory.layer(registryAt(1)))) as Effect.Effect<A, E>)
 
 const setup = Effect.gen(function* () {

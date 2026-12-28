@@ -11,8 +11,8 @@ import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook,
 
 import { Actor, Model, QueryBoundExceeded } from "causalog"
 
-const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
-	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
+const memberFromHeader: Api.RequestContext<Actor.Actor> = ({ headers }) =>
+	Effect.succeed(Context.make(LibraryActor, Actor.test({ app: { name: headers["x-member"] ?? "nobody" } })))
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {

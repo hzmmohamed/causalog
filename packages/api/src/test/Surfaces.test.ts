@@ -16,8 +16,8 @@ import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook,
 
 import type { McpSchema } from "effect/ai"
 
-const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
-	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
+const memberFromHeader: Api.RequestContext<Actor.Actor> = ({ headers }) =>
+	Effect.succeed(Context.make(LibraryActor, Actor.test({ app: { name: headers["x-member"] ?? "nobody" } })))
 
 /** The file's Api: the library's three commands and two queries, its actor read from the `x-member` header. */
 const api = Api.withRequestContext(

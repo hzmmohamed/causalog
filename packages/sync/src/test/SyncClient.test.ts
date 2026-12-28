@@ -440,7 +440,7 @@ const depthOf = (chain: EventChain): number => {
 	return Math.max(0, ...chain.events.map((event) => depth(String(event.id))))
 }
 
-const runner = { actor: Actor.test(undefined, { principals: { account: "device-1" } }) as Actor.Value }
+const runner = { actor: Actor.test({ principals: { account: "device-1" } }) as Actor.Value }
 
 /**
  * A hub in process on its own store, its admission configured with `budgets`

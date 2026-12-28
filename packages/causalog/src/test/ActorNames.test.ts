@@ -63,7 +63,7 @@ const scanned = (path: string): boolean =>
 const OLD_NAME = /\bActor\.(Identifier|Any|key|schema|decode)\b/
 
 describe("#502: the actor's names", () => {
-	it.effect.fails("#502: the host's plumbing of the actor's slot is under Actor.Host", () =>
+	it.effect("#502: the host's plumbing of the actor's slot is under Actor.Host", () =>
 		Effect.gen(function* () {
 			const fromModule = yield* Effect.promise(() => import("../Actor.js"))
 			const fromRoot = (yield* Effect.promise(() => import("../index.js"))).Actor
@@ -73,23 +73,19 @@ describe("#502: the actor's names", () => {
 				for (const moved of ["key", "Any", "schema", "decode"]) expect(keys).not.toContain(moved)
 			}
 
-			// @ts-expect-error #502: not built yet
 			expect(Object.keys(Actor.Host)).toEqual(expect.arrayContaining(["Any", "key", "schema", "decode"]))
-			// @ts-expect-error #502: not built yet
 			expect(Actor.Host.key).toBe("causalog/Actor")
-			// @ts-expect-error #502: not built yet
 			const read = Effect.service(Actor.Host.Any)
 
 			const a = Actor.test()
 			expect(yield* read.pipe(Actor.provide(a))).toBe(a)
 
 			const b = Actor.system("nightly")
-			// @ts-expect-error #502: not built yet
 			expect(yield* read.pipe(Effect.provide(Actor.layer(b)))).toBe(b)
 		})
 	)
 
-	it.fails("#502: no source names the actor's slot by its old name or reaches the host's plumbing at the top of Actor", () => {
+	it("#502: no source names the actor's slot by its old name or reaches the host's plumbing at the top of Actor", () => {
 		const actorSource = readFileSync(join(root, "packages/causalog/src/Actor.ts"), "utf8")
 		expect(actorSource).not.toMatch(/\bIdentifier\b/)
 
@@ -108,7 +104,7 @@ describe("#502: the actor's names", () => {
 		expect(matching).toEqual([])
 	})
 
-	it.effect.fails("#502: the actor's kinds are written in one casing with its methods and strengths", () =>
+	it.effect("#502: the actor's kinds are written in one casing with its methods and strengths", () =>
 		Effect.gen(function* () {
 			expect(Actor.test().kind).toBe("PERSON")
 			expect(Actor.test({ kind: "BREAK_GLASS" }).kind).toBe("BREAK_GLASS")
@@ -121,7 +117,6 @@ describe("#502: the actor's names", () => {
 			for (const literals of [Subject.TransportKind.literals, Actor.Method.literals, Actor.Strength.literals])
 				for (const literal of literals) expect(literal).toMatch(/^[A-Z][A-Z_]*$/)
 
-			// @ts-expect-error #502: not built yet
 			const decode: (input: unknown) => Effect.Effect<Actor.Value, S.SchemaError> = Actor.Host.decode(S.Unknown)
 			expect(yield* decode({ kind: "ANONYMOUS" })).toBe(Actor.anonymous)
 			expect(Exit.isFailure(yield* Effect.exit(decode({ kind: "anonymous" })))).toBe(true)
@@ -137,7 +132,7 @@ describe("#502: the actor's names", () => {
 		})
 	)
 
-	it.fails("#502: Actor.test takes one options object", () => {
+	it("#502: Actor.test takes one options object", () => {
 		const lin = Actor.test({ app: { name: "Lin" }, principals: { account: "courier" } })
 		expect(lin.app).toEqual({ name: "Lin" })
 		expect(lin.principals).toEqual({ account: "courier" })
@@ -152,7 +147,7 @@ describe("#502: the actor's names", () => {
 		expect(ada.authentication.strength).toBe("SINGLE")
 	})
 
-	it.effect.fails("#502: an actor that never authenticated has no authentication time", () =>
+	it.effect("#502: an actor that never authenticated has no authentication time", () =>
 		Effect.gen(function* () {
 			expect(Actor.anonymous.authentication.at).toEqual(Option.none())
 			expect(Actor.system("nightly").authentication.at).toEqual(Option.none())

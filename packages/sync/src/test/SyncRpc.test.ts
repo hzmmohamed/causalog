@@ -445,7 +445,7 @@ describe("EventSyncRpcs — Sync.hub with the application's functions", () => {
 				// Held on the hub, in its quarantine, with the reason.
 				const held = yield* (yield* QuarantineStore).get(results[1]!.verdicts[0]!.eventId)
 				expect(Option.getOrUndefined(held)?.reason).toMatch(/^ParentUnavailable: .*outside the author's standing/)
-				expect(judgedActors).toContain("person:test-user-id")
+				expect(judgedActors).toContain("PERSON:test-user-id")
 			}).pipe(Effect.scoped)
 		)
 

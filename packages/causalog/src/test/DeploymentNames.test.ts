@@ -12,7 +12,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 const PAIR = /^(function\s*\w*\s*)?\(previous, next\)/
 
 describe("#502: the deployment's names", () => {
-	it.fails("#502: the deployed and the wanted side are previous and next everywhere", () => {
+	it("#502: the deployed and the wanted side are previous and next everywhere", () => {
 		// The pattern takes an arrow function's and a function's parameters, and no other pair.
 		expect(PAIR.test("(previous, next) => {")).toBe(true)
 		expect(PAIR.test("function evolution(previous, next) {")).toBe(true)

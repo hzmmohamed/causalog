@@ -103,7 +103,7 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 					() =>
 						// `serviceOption` needs nothing in the environment, so its type
 						// lets a requirement ask; the pipeline removes the slot.
-						Effect.map(Effect.serviceOption(Actor.Any), (actor) => {
+						Effect.map(Effect.serviceOption(Actor.Host.Any), (actor) => {
 							seenByRequirement.push(Option.isSome(actor))
 							return Option.isNone(actor)
 						})
@@ -121,14 +121,14 @@ describe("The command pipeline - services and the Actor (T33)", () => {
 							const actor = yield* AppActor
 							return {
 								chain: chain.add("org", { tag: "Organization", payload: {}, backlinks: {} }),
-								reply: actor.kind === "person" ? actor.app.userId : actor.kind,
+								reply: actor.kind === "PERSON" ? actor.app.userId : actor.kind,
 							}
 						}),
 				})
 
 				const result = yield* cmd
 					.execute({})
-					.pipe(Actor.provide(Actor.test({ userId: "user-123" })))
+					.pipe(Actor.provide(Actor.test({ app: { userId: "user-123" } })))
 				expect(result._tag).toBe("Success")
 				if (result._tag !== "Success") return
 				expect(result.success.reply).toBe("user-123")

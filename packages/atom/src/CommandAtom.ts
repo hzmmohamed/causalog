@@ -32,7 +32,7 @@ import type { Client, ClientError, ClientRuntime, ClientWith } from "./Source.js
 export interface LocalOptions<D extends AnyCommandDefinition, ER> {
 	readonly source: "local"
 	/** The runtime providing the store, the `Actor` and the services the command's `handle` reads. */
-	readonly runtime: Atom.AtomRuntime<EventStore | Actor.Identifier | Commands.ServicesOf<D>, ER>
+	readonly runtime: Atom.AtomRuntime<EventStore | Actor.Actor | Commands.ServicesOf<D>, ER>
 }
 
 /** `source: client`: the client's procedure of the command's name, run in `runtime` when it needs services. */

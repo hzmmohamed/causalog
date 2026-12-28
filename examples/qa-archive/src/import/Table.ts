@@ -20,7 +20,7 @@ export interface Appended {
  */
 export interface CommandCall {
 	/** Runs the commands; succeeds with every event they appended, the row's own last. */
-	readonly run: Effect.Effect<ReadonlyArray<Appended>, unknown, EventStore | EventStoreReader | Actor.Identifier>
+	readonly run: Effect.Effect<ReadonlyArray<Appended>, unknown, EventStore | EventStoreReader | Actor.Actor>
 }
 
 /** A row the import leaves out, counted under `skipped[counted]`. */

@@ -12,14 +12,14 @@ sees the actor.
 
 ## The `Actor` value
 
-An actor is one of four kinds, told apart by `kind`:
+An actor is one of four kinds, told apart by `kind`, written in capitals like its methods and strengths:
 
 | Kind | Who | Built with |
 |---|---|---|
-| `"person"` | someone signed in | `Actor.make({ principals, authentication, app })`, or `Authentication.toActor` from a provider's answer |
-| `"break-glass"` | someone acting under emergency access | `Actor.make({ kind: "break-glass", … })` |
-| `"anonymous"` | no credential, where the `Api` allows it | `Actor.anonymous` |
-| `"system"` | a job, a migration, a scheduled task | `Actor.system(name)`, or `Actor.asSystem(name)` around an effect |
+| `"PERSON"` | someone signed in | `Actor.make({ principals, authentication, app })`, or `Authentication.toActor` from a provider's answer |
+| `"BREAK_GLASS"` | someone acting under emergency access | `Actor.make({ kind: "BREAK_GLASS", … })` |
+| `"ANONYMOUS"` | no credential, where the `Api` allows it | `Actor.anonymous` |
+| `"SYSTEM"` | a job, a migration, a scheduled task | `Actor.system(name)`, or `Actor.asSystem(name)` around an effect |
 
 Every actor has the same fields:
 
@@ -28,7 +28,8 @@ Every actor has the same fields:
   another kind.
 - **`authentication`**: how it was proved: `method` (`PASSWORD`, `PASSKEY`, `EXTERNAL` for a token from an
   identity provider, `SERVICE_KEY`, …), `strength` (`NONE`, `BEARER`, `SINGLE`, `MULTI`, `HARDWARE`, in that order),
-  the time `at` which it happened, and the `session` and `key` it used, when there are any.
+  the time `at` which it happened (an `Option`: `None` for an anonymous or system actor, which never
+  authenticated), and the `session` and `key` it used, when there are any.
 - **`actingFor`**: the principals of whoever this actor acts on behalf of, when it does.
 - **`app`**: the application's own type (a courier's name and depot, say). Only a person or a break-glass actor
   carries one; an anonymous or system actor's `app` is `undefined`, so a handler narrows on `kind` before reading
@@ -36,13 +37,17 @@ Every actor has the same fields:
 
 `Actor.Service<App>()` declares the application's type and gives the key a handler reads the actor with.
 `Actor.atLeast(actor, "MULTI")` and `Actor.within(actor, Duration.minutes(5))` are the helpers for a command that
-wants a stronger or a more recent sign-in (`within` reads the `Clock`).
+wants a stronger or a more recent sign-in (`within` reads the `Clock`, and is false for an actor that never
+authenticated).
 `Actor.isSystem(actor)` is true only for an actor built by `Actor.system`, never for a look-alike decoded from the
 wire.
 
-`Commands.run` requires an actor, so a program that forgets to provide one does not compile; there is no implicit
-anonymous. A test provides `Actor.test(app?, overrides?)` (a person signed in with a password, with the account
-`"test-account"`), and `Actor.provide(actor)` provides any other.
+`Commands.run` requires an actor, so a program that forgets to provide one does not compile: its requirements
+read `EventStore | Actor`, the actor's slot, and there is no implicit anonymous. A test provides
+`Actor.test({ app, principals, … })` (a person signed in with a password, with the account `"test-account"` unless
+`principals` says otherwise; every field is optional), and `Actor.provide(actor)`, or `Actor.layer(actor)` as a layer, provides
+any other. A host that carries an actor across a transport, or reads the slot whatever the application's type,
+finds the slot's plumbing under `Actor.Host` (`key`, `Any`, `schema`, `decode`).
 
 ## The `Authentication` port
 
@@ -94,7 +99,7 @@ const JoinLibrary = Command.make("JoinLibrary", {
 	handle: (_input, chain) =>
 		Effect.map(Effect.service(Member), (actor) => {
 			// `app` is there for a person and for a break-glass member; an anonymous or system actor has none.
-			const name = actor.kind === "person" || actor.kind === "break-glass" ? actor.app.name : actor.kind
+			const name = actor.kind === "PERSON" || actor.kind === "BREAK_GLASS" ? actor.app.name : actor.kind
 			return {
 				chain: chain.add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} }),
 				reply: { name },

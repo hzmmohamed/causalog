@@ -37,7 +37,7 @@ const NOW = DateTime.makeUnsafe("2026-06-01T12:00:00.000Z")
 const at = (offset: Duration.Input) => DateTime.addDuration(NOW, offset)
 const ago = (offset: Duration.Input) => DateTime.subtractDuration(NOW, offset)
 
-const courier = { actor: Actor.test(undefined, { principals: { account: "courier" } }) as Actor.Value }
+const courier = { actor: Actor.test({ principals: { account: "courier" } }) as Actor.Value }
 
 interface WireEvent {
 	readonly tag: string

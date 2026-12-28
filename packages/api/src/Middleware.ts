@@ -13,7 +13,7 @@
  *
  *     const AppActor = Actor.Service<{ readonly userId: string }>()
  *
- *     const fromHeader: RequestContext<Actor.Identifier> = ({ headers }) => {
+ *     const fromHeader: RequestContext<Actor.Actor> = ({ headers }) => {
  *       const userId = headers["x-user"]
  *       return Effect.succeed(Context.make(AppActor, userId === undefined ? Actor.anonymous : Actor.make({
  *         principals: { account: userId },
@@ -116,15 +116,15 @@ export interface AuthenticatedOptions<App> {
 export const authenticated =
 	<App = undefined>(
 		options: AuthenticatedOptions<App> = {}
-	): RequestContext<Actor.Identifier, Authentication.Service> =>
+	): RequestContext<Actor.Actor, Authentication.Service> =>
 	({ headers }) =>
 		Option.match(Authentication.credentialOf(headers, options.credential), {
 			onNone: () =>
 				options.anonymous === true
-					? Effect.succeed(Context.make(Actor.Any, Actor.anonymous))
+					? Effect.succeed(Context.make(Actor.Host.Any, Actor.anonymous))
 					: Effect.fail(new Unauthenticated()),
 			onSome: (credential) =>
 				Effect.map(Authentication.authenticate(credential), (who) =>
-					Context.make(Actor.Any, options.actor?.(who) ?? Authentication.toActor(who))
+					Context.make(Actor.Host.Any, options.actor?.(who) ?? Authentication.toActor(who))
 				),
 		})

@@ -228,9 +228,9 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 		return skewOf(describeRegistry(model.registry), recorded, devices.published)
 	})
 
-/** Each way the registry described by `current` cannot read what `previous` wrote (`Registry.evolution`), as a finding. */
-export const evolutionOf = (previous: RegistryDescription, current: RegistryDescription): ReadonlyArray<RegistryIncompatible> =>
-	evolution(previous, current).map(
+/** Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.evolution`), as a finding. */
+export const evolutionOf = (previous: RegistryDescription, next: RegistryDescription): ReadonlyArray<RegistryIncompatible> =>
+	evolution(previous, next).map(
 		(incompatibility): RegistryIncompatible => ({ _tag: "RegistryIncompatible", incompatibility })
 	)
 

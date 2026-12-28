@@ -129,7 +129,7 @@ const handlers = EventSyncRpcs.toLayer(
 
 		/** The caller's actor, as the authentication middleware provided it; none without one. */
 		const currentCaller = Effect.map(
-			Effect.serviceOption(Actor.Any),
+			Effect.serviceOption(Actor.Host.Any),
 			Option.match({ onNone: (): Caller | undefined => undefined, onSome: (actor): Caller => ({ actor }) })
 		)
 
@@ -169,7 +169,7 @@ const handlers = EventSyncRpcs.toLayer(
 					const version = requestVersion(headers)
 					const bytes = encodedBatchBytes(request.chains)
 					// The batch as the RPC span's attributes: one wide event per sync batch.
-					const caller = Option.flatMap(yield* Effect.serviceOption(Actor.Any), (c) =>
+					const caller = Option.flatMap(yield* Effect.serviceOption(Actor.Host.Any), (c) =>
 						Option.fromUndefinedOr(callerId(c))
 					)
 					yield* Effect.annotateCurrentSpan({

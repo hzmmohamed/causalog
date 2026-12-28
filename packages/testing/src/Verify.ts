@@ -209,9 +209,9 @@ export interface QueryOptions {
  */
 export interface ModelOptions<R = never> {
 	/** Runs on the empty store before every sequence, on every replica (seed events, say), as {@link actor}. */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/** The store command footprints are probed over (default `setup`'s): one holding what every event-id input names. */
-	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Identifier>
+	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/**
 	 * The actor the setups and every checked command run as. Default: the actor the caller provides, else
 	 * the system actor `"causalog/verify"`.
@@ -516,8 +516,8 @@ const settingsOf = (
 const asActor = <A, E, R>(
 	options: ModelOptions<unknown>,
 	run: (setups: Pick<Settings, "setup" | "probeSetup">) => Effect.Effect<A, E, R>
-): Effect.Effect<A, E, Exclude<R, Actor.Identifier>> =>
-	Effect.flatMap(Effect.serviceOption(Actor.Any), (provided) => {
+): Effect.Effect<A, E, Exclude<R, Actor.Actor>> =>
+	Effect.flatMap(Effect.serviceOption(Actor.Host.Any), (provided) => {
 		const provide = Actor.provide(options.actor ?? Option.getOrElse(provided, () => Actor.system("causalog/verify")))
 		return run({
 			setup: options.setup === undefined ? undefined : provide(options.setup),

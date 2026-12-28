@@ -76,7 +76,7 @@ const member = (name: string) => event("MemberRegistered", { name })
 // Hubs
 // ============================================================================
 
-const caller = { actor: Actor.test(undefined, { principals: { account: "phone-owner" } }) as Actor.Value }
+const caller = { actor: Actor.test({ principals: { account: "phone-owner" } }) as Actor.Value }
 
 /** A hub on `hubRegistry` that knows the device's build as published. */
 const hub = (published: ReadonlyArray<Registry.RegistryDescription> = [Registry.describe(deviceRegistry)]) =>

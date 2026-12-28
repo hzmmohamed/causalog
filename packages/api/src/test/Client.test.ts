@@ -16,8 +16,8 @@ import type { EventIdBrand } from "causalog"
 const { Requirement } = Model.kit(libraryRegistry)
 
 /** The actor is the member the request names in `x-member`. */
-const memberFromHeader: Api.RequestContext<Actor.Identifier> = ({ headers }) =>
-	Effect.succeed(Context.make(LibraryActor, Actor.test({ name: headers["x-member"] ?? "nobody" })))
+const memberFromHeader: Api.RequestContext<Actor.Actor> = ({ headers }) =>
+	Effect.succeed(Context.make(LibraryActor, Actor.test({ app: { name: headers["x-member"] ?? "nobody" } })))
 
 const LibraryApi = Api.withRequestContext(
 	Api.make(library, {
@@ -150,7 +150,7 @@ describe("request-context middleware (U01, T33)", () => {
 		Effect.gen(function* () {
 			const bare = Api.make(library, { expose: { commands: [JoinLibrary] } })
 			const client = Api.clientInProcess(bare)
-			const joined = yield* client.JoinLibrary({}).pipe(Actor.provide(Actor.test({ name: "Lin" })))
+			const joined = yield* client.JoinLibrary({}).pipe(Actor.provide(Actor.test({ app: { name: "Lin" } })))
 			expect(joined.reply).toEqual({ name: "Lin" })
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
@@ -161,7 +161,7 @@ describe("request-context middleware (U01, T33)", () => {
 			const outer = Api.withRequestContext(LibraryApi, ({ procedure }) =>
 				Effect.sync(() => {
 					seen.push(procedure)
-					return Context.make(LibraryActor, Actor.test({ name: "outer" }))
+					return Context.make(LibraryActor, Actor.test({ app: { name: "outer" } }))
 				})
 			)
 			const joined = yield* Api.clientInProcess(outer, { headers: { "x-member": "Ada" } }).JoinLibrary({})
@@ -183,7 +183,7 @@ describe("request-context middleware (U01, T33)", () => {
 			}
 		}).pipe(
 			Effect.provide(Memory.layer(libraryRegistry)),
-			Actor.provide(Actor.test({ name: "unused" }))
+			Actor.provide(Actor.test({ app: { name: "unused" } }))
 		)
 	)
 })
