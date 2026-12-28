@@ -24,6 +24,7 @@ import type { Stream } from "effect"
 import { FetchHttpClient, Headers, HttpClient, HttpClientRequest } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 
+import { internalOf } from "./Internal.js"
 import type { Any, Services, RpcsOf } from "./Api.js"
 import type { Scope } from "effect"
 import type { Rpc, RpcClientError, RpcGroup } from "effect/rpc"
@@ -103,8 +104,9 @@ export const clientInProcess = <A extends Any>(
 	options?: { readonly headers?: Headers.Input }
 ): InProcessClient<RpcsOf<A>, Services<A>> => {
 	const headers = Headers.fromInput(options?.headers)
+	const { procedures, watchers } = internalOf(api)
 	return Object.fromEntries(
-		Object.entries({ ...api.procedures, ...api.watchers }).map(([procedure, handler]) => [
+		Object.entries({ ...procedures, ...watchers }).map(([procedure, handler]) => [
 			procedure,
 			(payload: unknown) => handler(payload, { procedure, headers, payload }),
 		])

@@ -145,7 +145,7 @@ describe("Api.make (U01)", () => {
 			expectScenario(yield* scenario(client))
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+			Effect.provide(Api.layerHandlers(LibraryApi).pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 		)
 	)
 
@@ -155,7 +155,7 @@ describe("Api.make (U01)", () => {
 			yield* watchScenario(client)
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+			Effect.provide(Api.layerHandlers(LibraryApi).pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 		)
 	)
 
@@ -170,7 +170,7 @@ describe("Api.make (U01)", () => {
 			expect(open.value).toEqual([loaned.ids.loan])
 		}).pipe(
 			Effect.scoped,
-			Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
+			Effect.provide(Api.layerHandlers(LibraryApi).pipe(Layer.provideMerge(Memory.layer(libraryRegistry))))
 		)
 	)
 
@@ -218,7 +218,7 @@ describe("#506: the Api's own handlers", () => {
 	/** The fields an `Api` no longer shows: its handlers, as a layer and by name. */
 	const hidden = ["handlers", "procedures", "planners", "planRunners", "watchers"]
 
-	it.effect.fails("#506: an Api keeps its handlers to itself, and Api.layerHandlers runs them", () =>
+	it.effect("#506: an Api keeps its handlers to itself, and Api.layerHandlers runs them", () =>
 		Effect.gen(function* () {
 			const noServices: Api.RequestContext<never> = () => Effect.succeed(Context.empty())
 			for (const api of [LibraryApi, Api.withRequestContext(LibraryApi, noServices)]) {
@@ -228,7 +228,6 @@ describe("#506: the Api's own handlers", () => {
 			}
 
 			// The RPC group's handlers, as a layer: the in-process scenario answers the same.
-			// @ts-expect-error #506: not built yet
 			const handlers = Api.layerHandlers(LibraryApi)
 			const result = yield* Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(LibraryApi.group)
@@ -240,7 +239,6 @@ describe("#506: the Api's own handlers", () => {
 			const TitlesApi = Api.make(library, { expose: { queries: [Titles] } })
 			const keys = Object.keys(TitlesApi)
 			for (const name of hidden) expect(keys).not.toContain(name)
-			// @ts-expect-error #506: not built yet
 			const titlesHandlers = Api.layerHandlers(TitlesApi)
 			const answers = yield* Effect.gen(function* () {
 				const client = yield* RpcTest.makeClient(TitlesApi.group)

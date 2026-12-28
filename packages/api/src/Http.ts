@@ -74,6 +74,7 @@ import {
 	watchName,
 } from "./Rpc.js"
 
+import { internalOf } from "./Internal.js"
 import type { Any, Services } from "./Api.js"
 import type { Request as RequestInfo } from "./Middleware.js"
 import type { AnyQuery } from "./Rpc.js"
@@ -293,7 +294,7 @@ const commandHandler =
 	(api: Any, name: string) =>
 	({ request }: RawRequest): Effect.Effect<unknown, unknown, unknown> =>
 		Effect.flatMap(bodyOf(request, { command: name }), (payload) =>
-			api.procedures[name]!(payload, { procedure: name, headers: request.headers, payload } satisfies RequestInfo)
+			internalOf(api).procedures[name]!(payload, { procedure: name, headers: request.headers, payload } satisfies RequestInfo)
 		).pipe(withDebugDefects(api))
 
 /**
@@ -307,7 +308,7 @@ const queryHandler = (api: Any, query: AnyQuery) => {
 			Effect.flatMap(
 				Effect.mapError(decode(body), (error) => InputInvalid.fromSchemaError(error, { query: query.name }, query.params)),
 				(payload) =>
-					api.procedures[query.name]!(payload, {
+					internalOf(api).procedures[query.name]!(payload, {
 						procedure: query.name,
 						headers: request.headers,
 						payload,
@@ -346,7 +347,7 @@ const watchHandler = (api: Any, query: AnyQuery) => {
 				...(after === undefined ? {} : { after }),
 				...(from === undefined || from === "" ? {} : { from }),
 			}
-			return api.watchers[name]!(payload, { procedure: name, headers: request.headers, payload }).pipe(
+			return internalOf(api).watchers[name]!(payload, { procedure: name, headers: request.headers, payload }).pipe(
 				Stream.map((answer) => {
 					const { position } = answer as { readonly position: string }
 					return { id: position, event: "message", data: answer }

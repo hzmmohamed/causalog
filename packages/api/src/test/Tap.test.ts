@@ -56,14 +56,13 @@ const post = (fetch: typeof globalThis.fetch, path: string, body: unknown) =>
 	})
 
 describe("#506: Api.tap", () => {
-	it.effect.fails("#506: Api.tap sees each command's success on RPC, HTTP and MCP, and never a query's", () =>
+	it.effect("#506: Api.tap sees each command's success on RPC, HTTP and MCP, and never a query's", () =>
 		Effect.gen(function* () {
 			const services = yield* memoryStore
 			const store = Layer.succeedContext(services)
 
 			const api = Api.make(library, { expose: { commands: [AddBook, LoanBook], queries: [Titles] } })
 			const record: Array<readonly [string, unknown]> = []
-			// @ts-expect-error #506: not built yet
 			const tapped: typeof api = Api.tap(api, {
 				command: (name: string, success: { readonly position: string }) =>
 					Effect.sync(() => record.push([name, success.position])),
@@ -101,7 +100,6 @@ describe("#506: Api.tap", () => {
 				Api.make(library, { expose: { commands: [AddBook, LoanBook, JoinLibrary], queries: [Titles] } }),
 				memberFromHeader
 			)
-			// @ts-expect-error #506: not built yet
 			const tappedMember: typeof withMember = Api.tap(withMember, {
 				command: (name: string, success: { readonly position: string }) =>
 					Effect.sync(() => joined.push([name, success.position])),

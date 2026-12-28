@@ -35,7 +35,7 @@ const overRpc = (failure: unknown) =>
 	Effect.gen(function* () {
 		const client = yield* RpcTest.makeClient(LibraryApi.group)
 		return yield* Effect.exit(client.AddBook(book))
-	}).pipe(Effect.scoped, Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(failingAppend(failure)))))
+	}).pipe(Effect.scoped, Effect.provide(Api.layerHandlers(LibraryApi).pipe(Layer.provideMerge(failingAppend(failure)))))
 
 /** `AddBook` posted over plain HTTP while append fails with `failure`: the status and the body's text. */
 const overHttp = (failure: unknown) =>

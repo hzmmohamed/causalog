@@ -65,7 +65,7 @@ const querySeen = (api: Api.Any) =>
 				overRpc: defectOf(yield* Effect.exit(procedures.Titles!({}))),
 				watched: defectOf(yield* Effect.exit(Stream.runCollect(Stream.take(watchers["Titles.watch"]!({ params: {} }), 1)))),
 			}
-		}).pipe(Effect.scoped, Effect.provide(api.handlers.pipe(Layer.provideMerge(rejectingReads)) as never))
+		}).pipe(Effect.scoped, Effect.provide(Api.layerHandlers(api).pipe(Layer.provideMerge(rejectingReads)) as never))
 		return { overHttp, overRpc, watched }
 	})
 
@@ -81,7 +81,7 @@ const contextSeen = (api: Api.Any) =>
 		const overRpc = yield* Effect.gen(function* () {
 			const client = (yield* RpcTest.makeClient(api.group)) as unknown as Procedures
 			return defectOf(yield* Effect.exit(client.AddBook!(book)))
-		}).pipe(Effect.scoped, Effect.provide(api.handlers.pipe(Layer.provideMerge(memory)) as never))
+		}).pipe(Effect.scoped, Effect.provide(Api.layerHandlers(api).pipe(Layer.provideMerge(memory)) as never))
 		return { overHttp, overRpc }
 	})
 

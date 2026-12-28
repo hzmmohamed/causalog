@@ -93,13 +93,12 @@ export default class Api extends Cloudflare.Worker<Api>()(
 ) {}
 ```
 
-`serve(api, { store, context })` (L13): the generated surfaces of a `@causalog/api` `Api` on one Worker
+`serve(api, { store })` (L13): the generated surfaces of a `@causalog/api` `Api` on one Worker
 `fetch`: the HTTP endpoints and `/openapi.json`, the RPC group at `/rpc` (what `Api.clientHttp` calls) and the MCP
 tools at `/mcp`; `http`, `rpc` and `mcp` move or turn off each one. The router is built once per isolate; `store`
 (the Layer `layerPostgres` returns) is built per request, and a store that cannot be built answers by its cause: 503 with
-`StorageUnreachable` or `StorageBusy` (retryable), 500 with no body otherwise. `context` is the
-Worker's request-context adapter: per call, it builds the services the commands' handlers read (the `Actor`) from the
-Worker request. A command's response carries its commit token in the `causalog-commit-token` header.
+`StorageUnreachable` or `StorageBusy` (retryable), 500 with no body otherwise. The services the commands' handlers read (the `Actor`) come from the `Api`'s own request
+context (`Api.withRequestContext`), built per call; one that needs the Worker request reads `HttpServerRequest`. A command's response carries its commit token in the `causalog-commit-token` header.
 
 ```ts
 export default class Api extends Cloudflare.Worker<Api>()(
@@ -107,7 +106,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
 	{ main: import.meta.url, compatibility: { flags: ["nodejs_compat"] } },
 	Effect.gen(function* () {
 		const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
-		const api = yield* CausalogCloudflare.serve(CompanyApi, { store, context: courierFromHeader })
+		const api = yield* CausalogCloudflare.serve(Api.withRequestContext(CompanyApi, courierFromHeader), { store })
 		return { fetch: api.fetch }
 	}).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding))
 ) {}

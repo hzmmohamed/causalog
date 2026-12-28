@@ -17,25 +17,28 @@
  *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving all three
  *     Api.withRequestContext(LibraryApi, ctx)   // the services handlers read, built per request
  *     Api.withAuthentication(LibraryApi)        // the `Actor` from the `Authentication` port
+ *     Api.tap(LibraryApi, { command })          // a hook on each command's success, on every surface
+ *     Api.layerHandlers(LibraryApi)             // the RPC group's handlers as a layer, for a host of its own
  *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP (RPC)
  *     Api.clientInProcess(LibraryApi)           // the same client, calling the handlers
  *     Api.confirm(LibraryApi, id)               // append a proposal an agent's tool made (`tools: { confirm }`)
  *
  * `LibraryApi.group` is its RPC group (one procedure per exposed command and
- * query, and a `<name>.watch` stream per exposed query) and
- * `LibraryApi.handlers` the layer that runs them against the store.
+ * query, and a `<name>.watch` stream per exposed query), and
+ * `Api.layerHandlers(LibraryApi)` the layer that runs them against the store.
  *
  * The model is a `Model` (`Model.make`). `access` (authorization)
  * comes later.
  *
  * @module
  */
-import { Data, Layer } from "effect"
+import { Data, Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { RpcGroup, RpcSerialization, RpcServer } from "effect/rpc"
 
 import { layerMcp } from "./Ai.js"
 import { layerHttp } from "./Http.js"
+import { internal, internalOf, makeInternal } from "./Internal.js"
 import { authenticated, provideRequestContext, provideRequestContextStream } from "./Middleware.js"
 import {
 	commandHandler,
@@ -49,13 +52,7 @@ import {
 	watchName,
 } from "./Rpc.js"
 
-import type {
-	AuthenticatedOptions,
-	Handler,
-	Request as RequestInfo,
-	RequestContext,
-	StreamHandler,
-} from "./Middleware.js"
+import type { AuthenticatedOptions, Handler, RequestContext, StreamHandler } from "./Middleware.js"
 import type { CommandName, CommandRpc, CommandServices, QueryRpc, QueryWatchRpc } from "./Rpc.js"
 import type { Cause } from "effect"
 import type { McpOptions, ProposalsOf, ToolkitOptions } from "./Ai.js"
@@ -63,7 +60,8 @@ import type { HttpOptions } from "./Http.js"
 import type { Rpc } from "effect/rpc"
 import type { AnyQuery } from "./Rpc.js"
 import type { Actor, Authentication, EventStore, Model } from "causalog"
-import type { EventStoreReader } from "causalog/store"
+import type { EventStoreReader, Position } from "causalog/store"
+import type { Internal } from "./Internal.js"
 
 /** What an `Api` is made from: any `Model`. */
 export type AnyModel = Model.Model
@@ -126,30 +124,14 @@ export interface Api<
 	/** One procedure per exposed command and query, named as it is. */
 	readonly group: RpcGroup.RpcGroup<Rpcs<M["commands"], M["queries"], CN, QN>>
 	/**
-	 * The handlers of `group`, run against the store, with the services the
+	 * The handlers of `group`, which the `Api` keeps to itself: `layerHandlers`
+	 * gives them as a layer, run against the store, with the services the
 	 * request-context middleware provides built per request.
 	 */
-	readonly handlers: Layer.Layer<
+	readonly [internal]: Internal<
 		Rpc.ToHandler<Rpcs<M["commands"], M["queries"], CN, QN>>,
-		never,
 		Exclude<HandlerServices<M["commands"], CN>, P> | PR
 	>
-	/** Each procedure's handler by name: what `handlers` serves and `clientInProcess` calls. */
-	readonly procedures: { readonly [name: string]: Handler }
-	/**
-	 * Each exposed command's planner, by its name: `CommandDefinition.plan`
-	 * with the same request-context middleware as its procedure. Not served
-	 * over RPC or HTTP; the tools' approval flow (`layerMcp`'s `confirm`) calls it.
-	 */
-	readonly planners: { readonly [name: string]: Handler }
-	/**
-	 * Each exposed command's plan runner, by its name: `CommandDefinition.runPlan`
-	 * (payload `{ input, plan }`) with the same request-context middleware as
-	 * its procedure. Not served over RPC or HTTP; `confirm` calls it.
-	 */
-	readonly planRunners: { readonly [name: string]: Handler }
-	/** Each exposed query's watch handler, by its procedure's name (`<name>.watch`). */
-	readonly watchers: { readonly [name: string]: StreamHandler }
 }
 
 /** Any `Api`. */
@@ -159,11 +141,7 @@ export interface Any {
 	readonly debug: boolean
 	readonly exposed: { readonly commands: ReadonlyArray<string>; readonly queries: ReadonlyArray<string> }
 	readonly group: RpcGroup.RpcGroup<any>
-	readonly handlers: Layer.Layer<any, never, any>
-	readonly procedures: { readonly [name: string]: Handler }
-	readonly planners: { readonly [name: string]: Handler }
-	readonly planRunners: { readonly [name: string]: Handler }
-	readonly watchers: { readonly [name: string]: StreamHandler }
+	readonly [internal]: Internal
 }
 
 /**
@@ -171,8 +149,7 @@ export interface Any {
  * commands' handlers read that its middleware does not provide, with the middleware's own.
  * What `toWebHandler`'s layer provides, and what `clientInProcess`'s calls need.
  */
-export type Services<A extends Any> =
-	A["handlers"] extends Layer.Layer<any, any, infer R> ? R : never
+export type Services<A extends Any> = A[typeof internal] extends Internal<any, infer R> ? R : never
 
 /** What {@link make} found wrong with what it was asked to expose, in words. */
 export class ApiInvalid extends Data.TaggedError("ApiInvalid")<{
@@ -276,29 +253,17 @@ export const make = <
 		debug,
 		exposed: { commands: commandNames as never, queries: queryNames as never },
 		group: group as never,
-		handlers: handlersOf(group, procedures, watchers) as never,
-		procedures,
-		planners,
-		planRunners,
-		watchers,
+		[internal]: makeInternal(group, { procedures, planners, planRunners, watchers }) as never,
 	}
 }
 
-/** The layer serving `procedures` and `watchers` as the handlers of `group`. */
-const handlersOf = (
-	group: RpcGroup.RpcGroup<any>,
-	procedures: Record<string, Handler>,
-	watchers: Record<string, StreamHandler>
-) =>
-	group.toLayer(
-		Object.fromEntries(
-			Object.entries({ ...procedures, ...watchers }).map(([name, handler]) => [
-				name,
-				(payload: unknown, options: { readonly headers: RequestInfo["headers"] }) =>
-					handler(payload, { procedure: name, headers: options.headers, payload }),
-			])
-		) as never
-	)
+/** `api` with its handlers replaced by `of`'s: every other field kept. */
+const withInternal = <A extends Any>(api: A, of: (handlers: Internal) => Omit<Internal, "handlers">): A =>
+	({ ...api, [internal]: makeInternal(api.group, of(internalOf(api))) }) as A
+
+/** Each of `handlers`, by name, through `f`. */
+const mapHandlers = <H>(handlers: { readonly [name: string]: H }, f: (handler: H, name: string) => H) =>
+	Object.fromEntries(Object.entries(handlers).map(([name, handler]) => [name, f(handler, name)]))
 
 /**
  * The `Api` with request-context middleware: `context` builds, per request,
@@ -311,38 +276,16 @@ export const withRequestContext = <A extends Any, P, R = never>(
 	api: A,
 	context: RequestContext<P, R>
 ): WithRequestContext<A, P, R> => {
-	const procedures: Record<string, Handler> = Object.fromEntries(
-		Object.entries(api.procedures).map(([name, handler]) => [
-			name,
-			provideRequestContext(handler, context as RequestContext<unknown, unknown>, api.debug),
-		])
-	)
-	const planners: Record<string, Handler> = Object.fromEntries(
-		Object.entries(api.planners).map(([name, handler]) => [
-			name,
-			provideRequestContext(handler, context as RequestContext<unknown, unknown>, api.debug),
-		])
-	)
-	const planRunners: Record<string, Handler> = Object.fromEntries(
-		Object.entries(api.planRunners).map(([name, handler]) => [
-			name,
-			provideRequestContext(handler, context as RequestContext<unknown, unknown>, api.debug),
-		])
-	)
-	const watchers: Record<string, StreamHandler> = Object.fromEntries(
-		Object.entries(api.watchers).map(([name, handler]) => [
-			name,
-			provideRequestContextStream(handler, context as RequestContext<unknown, unknown>, api.debug),
-		])
-	)
-	return {
-		...api,
-		handlers: handlersOf(api.group as never, procedures, watchers) as never,
-		procedures,
-		planners,
-		planRunners,
-		watchers,
-	} as never
+	const middleware = context as RequestContext<unknown, unknown>
+	const provide = (handler: Handler) => provideRequestContext(handler, middleware, api.debug)
+	return withInternal(api, (handlers) => ({
+		procedures: mapHandlers(handlers.procedures, provide),
+		planners: mapHandlers(handlers.planners, provide),
+		planRunners: mapHandlers(handlers.planRunners, provide),
+		watchers: mapHandlers(handlers.watchers, (handler: StreamHandler) =>
+			provideRequestContextStream(handler, middleware, api.debug)
+		),
+	})) as never
 }
 
 /**
@@ -370,6 +313,60 @@ export const withAuthentication = <A extends Any, App = undefined>(
 	options?: AuthenticatedOptions<App>
 ): WithRequestContext<A, Actor.Actor, Authentication.Service> => withRequestContext(api, authenticated(options))
 
+/** What a command's success holds that every command's has: its commit token. */
+export interface CommandSucceeded {
+	/** The commit token: the store position the command's append left the store at. */
+	readonly position: Position
+}
+
+/** Options of {@link tap}: the hooks a host runs beside the `Api`'s handlers. */
+export interface TapOptions {
+	/**
+	 * Runs after each command's success, with the command's name and its
+	 * success, before the answer leaves: on RPC, HTTP and MCP (a confirmed
+	 * proposal included) and in process. A refused or failed command, and a
+	 * query's answer, run nothing.
+	 */
+	readonly command?: (name: string, success: CommandSucceeded) => Effect.Effect<unknown>
+}
+
+/**
+ * `api` with a host's hooks on its handlers: `command` runs after each
+ * exposed command's success, on every surface `api` is served on. The result
+ * is an `Api` of the same type. A tap of a tapped `Api` runs both hooks, the
+ * earlier first; a request context applied before or after the tap still
+ * runs the command.
+ *
+ *     const audited = Api.tap(LibraryApi, {
+ *       command: (name, success) => Effect.log(`${name} at ${success.position}`),
+ *     })
+ */
+export const tap = <A extends Any>(api: A, options: TapOptions): A => {
+	const command = options.command
+	if (command === undefined) return api
+	const commands = new Set(api.exposed.commands)
+	const after = (handler: Handler, name: string): Handler =>
+		commands.has(name)
+			? (payload, request) =>
+					Effect.tap(handler(payload, request), (success) => command(name, success as CommandSucceeded))
+			: handler
+	return withInternal(api, (handlers) => ({
+		procedures: mapHandlers(handlers.procedures, after),
+		planners: handlers.planners,
+		planRunners: mapHandlers(handlers.planRunners, after),
+		watchers: handlers.watchers,
+	}))
+}
+
+/**
+ * The handlers of `api`'s RPC group (`api.group`) as a layer, run against the
+ * store, with `api`'s request context built per request: what a host serving
+ * the group itself provides (`RpcServer`, `RpcTest.makeClient`).
+ */
+export const layerHandlers = <A extends Any>(
+	api: A
+): Layer.Layer<Rpc.ToHandler<RpcsOf<A>>, never, Services<A>> => internalOf(api).handlers as never
+
 /** Where `layerRpc` serves the RPC group unless told otherwise. */
 export const rpcPath = "/rpc" as const
 
@@ -393,7 +390,9 @@ export const layerRpc = <A extends Any>(
 		group: api.group as unknown as RpcGroup.RpcGroup<Rpc.Any>,
 		path: options?.path ?? rpcPath,
 		protocol: "http",
-	}).pipe(Layer.provide([api.handlers as unknown as Layer.Layer<never>, RpcSerialization.layerNdjson])) as never
+	}).pipe(
+		Layer.provide([internalOf(api).handlers as unknown as Layer.Layer<never>, RpcSerialization.layerNdjson])
+	) as never
 
 /**
  * Which surfaces `layer` and `toWebHandler` serve, each with its own options:

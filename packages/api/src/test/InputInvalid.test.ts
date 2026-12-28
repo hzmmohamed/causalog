@@ -33,7 +33,7 @@ it.effect("#497: a client gets the same InputInvalid as code in process", () =>
 		const exit = yield* Effect.gen(function* () {
 			const client = yield* RpcTest.makeClient(LibraryApi.group)
 			return yield* Effect.exit(client.AddBook(undecodable as never))
-		}).pipe(Effect.scoped, Effect.provide(LibraryApi.handlers.pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))))
+		}).pipe(Effect.scoped, Effect.provide(Api.layerHandlers(LibraryApi).pipe(Layer.provideMerge(Memory.layer(libraryRegistry)))))
 		expect(Exit.isFailure(exit)).toBe(true)
 		if (!Exit.isFailure(exit)) return
 		expect(Cause.hasDies(exit.cause)).toBe(false)
