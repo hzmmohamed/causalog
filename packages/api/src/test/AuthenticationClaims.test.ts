@@ -27,12 +27,10 @@ const join = (web: { readonly fetch: (request: Request) => Promise<Response> }, 
 	})
 
 describe("#538: Api.withAuthentication's provider", () => {
-	it.effect.fails("#538: Api.withAuthentication takes a provider, and its claims reach actor", () =>
+	it.effect("#538: Api.withAuthentication takes a provider, and its claims reach actor", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #538: not built yet
 			const served = Api.withAuthentication(exposed, { provider: Authentication.test({ "token-mary": { subject: "Mary", claims: { email: "mary@library.test" } } }), actor: (a) => Authentication.toActor(a, { app: (x) => ({ name: x.claims.email }) }) })
 			// No Authentication layer: the provider travels with the Api.
-			// @ts-expect-error #538: not built yet
 			const web = Api.toWebHandler(served, Memory.layer(libraryRegistry))
 
 			const mary = yield* join(web, "Bearer token-mary")
@@ -41,9 +39,7 @@ describe("#538: Api.withAuthentication's provider", () => {
 			expect(yield* join(web, "Bearer token-eve")).toEqual({ status: 401, body: { _tag: "Unauthenticated" } })
 			yield* Effect.promise(() => web.dispose())
 
-			// @ts-expect-error #538: not built yet
 			const composed = Api.withAuthentication(exposed, { provider: Authentication.oneOf(Authentication.test({ "token-ada": { subject: "Ada", claims: { email: "ada@library.test" } } }), Authentication.test({ "token-down": "unavailable" })), actor: (a) => Authentication.toActor(a, { app: (x) => ({ name: x.claims.email }) }) })
-			// @ts-expect-error #538: not built yet
 			const web2 = Api.toWebHandler(composed, Memory.layer(libraryRegistry))
 
 			const ada = yield* join(web2, "Bearer token-ada")

@@ -16,7 +16,7 @@
  *     Api.layer(LibraryApi)                     // all three; `{ http: false }` and the like leave one out
  *     Api.toWebHandler(LibraryApi, storeLayer)  // one `fetch` serving all three
  *     Api.withRequestContext(LibraryApi, ctx)   // the services handlers read, built per request
- *     Api.withAuthentication(LibraryApi)        // the `Actor` from the `Authentication` port
+ *     Api.withAuthentication(LibraryApi, { provider })   // the `Actor` from the `Authentication` port
  *     Api.tap(LibraryApi, { command })          // a hook on each command's success, on every surface
  *     Api.layerHandlers(LibraryApi)             // the RPC group's handlers as a layer, for a host of its own
  *     Api.clientHttp(LibraryApi, { baseUrl })   // a typed client over HTTP (RPC)
@@ -298,20 +298,35 @@ export type WithRequestContext<A extends Any, P, R> =
 /**
  * The `Api` with the `Authentication` port as its request context: each
  * request's credential (its headers; a bearer token unless `credential` says
- * otherwise) is authenticated by the provider the host provides
- * (`Authentication.layer(provider)`), and the exposed commands run as the
- * `Actor` built from it (`actor`; `Authentication.toActor` unless given).
- * A missing or refused credential is `Unauthenticated` (HTTP 401) unless
- * `anonymous` lets a request without one run as `Actor.anonymous`; a provider
- * that could not be reached is `AuthenticationUnavailable` (HTTP 503).
+ * otherwise) is authenticated by `provider`, a value that travels with the
+ * Api (without it, by the provider the host provides,
+ * `Authentication.layer(provider)`), and the exposed commands run as the
+ * `Actor` built from it (`actor`, given the provider's claims, typed;
+ * `Authentication.toActor` unless given). A missing or refused credential is
+ * `Unauthenticated` (HTTP 401) unless `anonymous` lets a request without one
+ * run as `Actor.anonymous`; a provider that could not be reached is
+ * `AuthenticationUnavailable` (HTTP 503).
  *
- *     const served = Api.withAuthentication(LibraryApi)
- *     Api.toWebHandler(served, Layer.mergeAll(storeLayer, Authentication.layer(provider)))
+ *     const served = Api.withAuthentication(LibraryApi, {
+ *       provider: Oidc.provider({ issuer, audience, jwks, claims: S.Struct({ email: S.String }) }),
+ *       actor: (a) => Authentication.toActor(a, { app: (x) => ({ email: x.claims.email }) }),
+ *     })
+ *     Api.toWebHandler(served, Layer.mergeAll(storeLayer, FetchHttpClient.layer))
  */
-export const withAuthentication = <A extends Any, App = undefined>(
+export function withAuthentication<A extends Any, Claims, R, App = undefined>(
+	api: A,
+	options: AuthenticatedOptions<App, Claims, R> & { readonly provider: Authentication.Provider<Claims, R> }
+): WithRequestContext<A, Actor.Actor, R>
+export function withAuthentication<A extends Any, App = undefined>(
 	api: A,
 	options?: AuthenticatedOptions<App>
-): WithRequestContext<A, Actor.Actor, Authentication.Service> => withRequestContext(api, authenticated(options))
+): WithRequestContext<A, Actor.Actor, Authentication.Service>
+export function withAuthentication<A extends Any>(
+	api: A,
+	options?: AuthenticatedOptions<unknown, unknown, unknown>
+): WithRequestContext<A, Actor.Actor, unknown> {
+	return withRequestContext(api, authenticated(options as AuthenticatedOptions<unknown>))
+}
 
 /** What a command's success holds that every command's has: its commit token. */
 export interface CommandSucceeded {

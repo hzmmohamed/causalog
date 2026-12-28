@@ -11,7 +11,7 @@
  * of access is `access` (later), and a defect in it reaches the caller as a
  * defect with no detail (500), its cause logged on the server.
  *
- *     const AppActor = Actor.Service<{ readonly userId: string }>()
+ *     class AppActor extends Actor.Service<AppActor>()("AppActor", { app: S.Struct({ userId: S.String }) }) {}
  *
  *     const fromHeader: RequestContext<Actor.Actor> = ({ headers }) => {
  *       const userId = headers["x-user"]
@@ -89,15 +89,25 @@ export const provideRequestContextStream =
 			)
 		)
 
-/** What {@link authenticated} takes. */
-export interface AuthenticatedOptions<App> {
+/**
+ * What {@link authenticated} takes. `Claims` and `R` are those of
+ * `provider`: without one, the claims are `unknown`.
+ */
+export interface AuthenticatedOptions<App, Claims = unknown, R = never> {
+	/**
+	 * The provider that authenticates each request's credential, a value
+	 * (`Oidc.provider(…)`, `Authentication.oneOf(…)`): its claims reach
+	 * `actor` typed, and the middleware needs what it needs. Without it, the
+	 * provider in the environment (`Authentication.layer(provider)`).
+	 */
+	readonly provider?: Authentication.Provider<Claims, R> | undefined
 	/** Where the credential is read from the request's headers (a bearer token unless told otherwise). */
 	readonly credential?: Authentication.CredentialOptions
 	/**
 	 * The request's `Actor`, from what the provider accepted;
 	 * `Authentication.toActor` (the account is the subject's id) unless given.
 	 */
-	readonly actor?: (authenticated: Authentication.Authenticated<unknown>) => Actor.Value<App>
+	readonly actor?: (authenticated: Authentication.Authenticated<Claims>) => Actor.Value<App>
 	/**
 	 * Whether a request that presents no credential runs as `Actor.anonymous`
 	 * (a refused credential is still `Unauthenticated`); `false` by default: it
@@ -108,23 +118,32 @@ export interface AuthenticatedOptions<App> {
 
 /**
  * The request context of the `Authentication` port: the request's
- * credential (from its headers) authenticated by the provider in the
- * environment, and the `Actor` built from it. No credential is
- * `Unauthenticated` (or the anonymous actor, with `anonymous: true`); a
- * provider that could not be reached is `AuthenticationUnavailable`.
+ * credential (from its headers) authenticated by `provider` (by the provider
+ * in the environment without one), and the `Actor` built from it. No
+ * credential is `Unauthenticated` (or the anonymous actor, with
+ * `anonymous: true`); a provider that could not be reached is
+ * `AuthenticationUnavailable`.
  */
-export const authenticated =
-	<App = undefined>(
-		options: AuthenticatedOptions<App> = {}
-	): RequestContext<Actor.Actor, Authentication.Service> =>
-	({ headers }) =>
+export function authenticated<Claims, R, App = undefined>(
+	options: AuthenticatedOptions<App, Claims, R> & { readonly provider: Authentication.Provider<Claims, R> }
+): RequestContext<Actor.Actor, R>
+export function authenticated<App = undefined>(
+	options?: AuthenticatedOptions<App>
+): RequestContext<Actor.Actor, Authentication.Service>
+export function authenticated<App = undefined>(
+	options: AuthenticatedOptions<App, unknown, unknown> = {}
+): RequestContext<Actor.Actor, unknown> {
+	const { provider } = options
+	const authenticate = provider === undefined ? Authentication.authenticate : provider.authenticate
+	return ({ headers }) =>
 		Option.match(Authentication.credentialOf(headers, options.credential), {
 			onNone: () =>
 				options.anonymous === true
 					? Effect.succeed(Context.make(Actor.Host.Any, Actor.anonymous))
 					: Effect.fail(new Unauthenticated()),
 			onSome: (credential) =>
-				Effect.map(Authentication.authenticate(credential), (who) =>
+				Effect.map(authenticate(credential), (who: Authentication.Authenticated<unknown>) =>
 					Context.make(Actor.Host.Any, options.actor?.(who) ?? Authentication.toActor(who))
 				),
 		})
+}

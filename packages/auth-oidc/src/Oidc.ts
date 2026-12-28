@@ -22,6 +22,9 @@
  * `effect/jose` is marked unstable in Effect 4: this package follows the
  * workspace's `effect` (4.2.1).
  *
+ * `Oidc.provider(options)` is the provider, a value; `Oidc.layer(options)` the
+ * `Authentication` service with it.
+ *
  * @example
  * ```ts
  * import { Oidc } from "@causalog/auth-oidc"
@@ -36,8 +39,8 @@
  *
  * @module
  */
-import { DateTime, Effect, Layer, Redacted, Schema as S } from "effect"
-import type { Duration, Scope } from "effect"
+import { DateTime, Deferred, Effect, Layer, Redacted, Schema as S, Scope } from "effect"
+import type { Duration } from "effect"
 import { SecureRandom, Signature } from "effect/crypto"
 import type { HttpClient } from "effect/http"
 import { Jwk, Jwks, Jwt } from "effect/jose"
@@ -64,7 +67,7 @@ export interface TokenClaims {
 	readonly amr?: ReadonlyArray<string> | undefined
 }
 
-/** What {@link bearer} and {@link layer} take. */
+/** What {@link provider} and {@link layer} take. */
 export interface Options<Claims = {}> {
 	/** The issuer, as the tokens' `iss` names it (several when the provider has more than one). */
 	readonly issuer: string | ReadonlyArray<string>
@@ -130,26 +133,83 @@ const refusal = (error: JoseError.JoseError | S.SchemaError): Authentication.Aut
 
 const signatures = Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto))
 
-const provider = <Claims>(options: Options<Claims>, jwks: Jwks.Jwks["Service"]) =>
-	Effect.gen(function* () {
-		const signature = yield* Effect.provide(
-			Effect.gen(function* () {
-				return yield* Signature.Signature
-			}),
-			signatures
-		)
-		const claimsSchema = (options.claims ?? noClaims) as S.Decoder<Claims>
-		const maxTokenLength = options.maxTokenLength ?? defaultMaxTokenLength
-		const strength = options.strength ?? defaultStrength
-		const verifyOptions: Jwt.VerifyWithKeySetOptions = {
-			issuer: options.issuer,
-			audience: options.audience,
-			algorithms: options.algorithms ?? allAlgorithms,
-			requiredClaims: ["iss", "sub", "aud", "exp"],
-			...(options.clockTolerance === undefined ? {} : { clockTolerance: options.clockTolerance }),
-		}
+/** The key set and the signature service a provider verifies with, built once. */
+interface Verifier {
+	readonly jwks: Jwks.Jwks["Service"]
+	readonly signature: Signature.Signature["Service"]
+}
 
-		const verify = (token: Redacted.Redacted<string>) =>
+/**
+ * `build` run at most once, the first time the result is read, however many
+ * fibers read it: every reader gets the first run's result, and what `build`
+ * needs comes from the first reader.
+ */
+const once = <A, R>(build: Effect.Effect<A, never, R>): Effect.Effect<A, never, R> => {
+	let started: Deferred.Deferred<A> | undefined
+	return Effect.suspend(() => {
+		if (started !== undefined) return Deferred.await(started)
+		const deferred = Deferred.makeUnsafe<A>()
+		started = deferred
+		// Uninterruptible, so a reader interrupted while building does not leave the others waiting.
+		return Effect.uninterruptible(
+			Effect.flatMap(Effect.exit(build), (exit) => Effect.andThen(Deferred.done(deferred, exit), exit))
+		)
+	})
+}
+
+/**
+ * A provider that accepts a bearer token (a JWT) signed by one of the
+ * issuer's keys, for the issuer and audience given: a value, built with no
+ * effect. Compose it with `Authentication.oneOf`, give it to
+ * `Api.withAuthentication`'s `provider`, or put it in the environment with
+ * `Authentication.layer` ({@link layer}).
+ *
+ * A remote key set is built on the first `authenticate`, with that call's
+ * `HttpClient`, and lives as long as the provider: it is fetched then, and
+ * cached and refreshed as `remote` says. So the provider's `authenticate`
+ * needs an `HttpClient`. A key set given in place needs nothing.
+ *
+ * Every other credential (a cookie, a service key) is `Unauthenticated`, so
+ * `oneOf` passes it on.
+ */
+export function provider<Claims = {}>(
+	options: Options<Claims> & { readonly jwks: KeySet }
+): Authentication.Provider<Claims>
+export function provider<Claims = {}>(
+	options: Options<Claims>
+): Authentication.Provider<Claims, HttpClient.HttpClient>
+export function provider<Claims = {}>(options: Options<Claims>): Authentication.Provider<Claims, HttpClient.HttpClient> {
+	const jwks = options.jwks
+	const claimsSchema = (options.claims ?? noClaims) as S.Decoder<Claims>
+	const maxTokenLength = options.maxTokenLength ?? defaultMaxTokenLength
+	const strength = options.strength ?? defaultStrength
+	const verifyOptions: Jwt.VerifyWithKeySetOptions = {
+		issuer: options.issuer,
+		audience: options.audience,
+		algorithms: options.algorithms ?? allAlgorithms,
+		requiredClaims: ["iss", "sub", "aud", "exp"],
+		...(options.clockTolerance === undefined ? {} : { clockTolerance: options.clockTolerance }),
+	}
+
+	// The remote set lives as long as the provider: its scope is never closed.
+	const keySet: Effect.Effect<Jwks.Jwks["Service"], JoseError.JoseError, HttpClient.HttpClient> = isRemote(jwks)
+		? Effect.provideService(
+				Jwks.makeRemote({ ...options.remote, url: jwks.toString() }),
+				Scope.Scope,
+				Scope.makeUnsafe()
+			)
+		: Jwks.makeLocal(jwks)
+	// Only options the host got wrong (a URL that is not one, a negative
+	// cooldown) fail here: a programming error, not a request's.
+	const verifier: Effect.Effect<Verifier, never, HttpClient.HttpClient> = once(
+		Effect.all({
+			jwks: Effect.orDie(keySet),
+			signature: Effect.provide(Effect.service(Signature.Signature), signatures),
+		})
+	)
+
+	const verify = (token: Redacted.Redacted<string>) =>
+		Effect.flatMap(verifier, ({ jwks: set, signature }) =>
 			Effect.gen(function* () {
 				const verified = yield* Jwt.verifyWithKeySet(Payload, token, verifyOptions)
 				const registered = yield* S.decodeUnknownEffect(Registered)(verified.claims)
@@ -165,49 +225,23 @@ const provider = <Claims>(options: Options<Claims>, jwks: Jwks.Jwks["Service"]) 
 				}
 				return authenticated
 			}).pipe(
-				Effect.provideService(Jwks.Jwks, jwks),
+				Effect.provideService(Jwks.Jwks, set),
 				Effect.provideService(Signature.Signature, signature),
 				Effect.mapError(refusal)
 			)
-
-		return Authentication.make((credential) =>
-			credential._tag !== "Bearer" || Redacted.value(credential.token).length > maxTokenLength
-				? Effect.fail(new Unauthenticated())
-				: verify(credential.token)
 		)
-	})
 
-/**
- * A provider that accepts a bearer token (a JWT) signed by one of the
- * issuer's keys, for the issuer and audience given. Compose it with
- * `Authentication.oneOf`, or put it in the environment with {@link layer}.
- * A remote key set needs an `HttpClient` and lives as long as the scope; a
- * key set given in place needs neither.
- *
- * Every other credential (a cookie, a service key) is `Unauthenticated`, so
- * `oneOf` passes it on.
- */
-export function bearer<Claims = {}>(
-	options: Options<Claims> & { readonly jwks: KeySet }
-): Effect.Effect<Authentication.Provider>
-export function bearer<Claims = {}>(
-	options: Options<Claims>
-): Effect.Effect<Authentication.Provider, never, HttpClient.HttpClient | Scope.Scope>
-export function bearer<Claims = {}>(
-	options: Options<Claims>
-): Effect.Effect<Authentication.Provider, never, HttpClient.HttpClient | Scope.Scope> {
-	const jwks = options.jwks
-	const keySet = isRemote(jwks)
-		? Jwks.makeRemote({ ...options.remote, url: jwks.toString() })
-		: Jwks.makeLocal(jwks)
-	// Only options the host got wrong (a URL that is not one, a negative
-	// cooldown) fail here: a programming error, not a request's.
-	return Effect.flatMap(Effect.orDie(keySet), (set) => provider(options, set))
+	return Authentication.make((credential) =>
+		credential._tag !== "Bearer" || Redacted.value(credential.token).length > maxTokenLength
+			? Effect.fail(new Unauthenticated())
+			: verify(credential.token)
+	)
 }
 
 /**
- * The `Authentication` service with {@link bearer}'s provider. A remote key
- * set needs an `HttpClient` (`FetchHttpClient.layer`).
+ * The `Authentication` service with {@link provider}'s provider:
+ * `Authentication.layer(Oidc.provider(options))`. A remote key set needs an
+ * `HttpClient` (`FetchHttpClient.layer`).
  */
 export function layer<Claims = {}>(
 	options: Options<Claims> & { readonly jwks: KeySet }
@@ -218,7 +252,7 @@ export function layer<Claims = {}>(
 export function layer<Claims = {}>(
 	options: Options<Claims>
 ): Layer.Layer<Authentication.Service, never, HttpClient.HttpClient> {
-	return Layer.effect(Authentication.Service, bearer(options))
+	return Authentication.layer(provider(options))
 }
 
 // Presets.

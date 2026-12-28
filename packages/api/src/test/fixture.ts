@@ -24,7 +24,7 @@ export const libraryRegistry = Registry.define({
 })
 
 /** Who runs a command of the library: a member, by name. */
-export const LibraryActor = Actor.Service<{ readonly name: string }>()
+export class LibraryActor extends Actor.Service<LibraryActor>()("LibraryActor", { app: S.Struct({ name: S.String }) }) {}
 
 const { Command, Query, Filter, Id, Requirement, refuse } = Model.kit(libraryRegistry)
 

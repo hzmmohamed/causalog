@@ -84,7 +84,7 @@ export const tableName = "company_events"
  * Who scans a package: the courier, from the request (`src/Api.ts` reads it from a header). The actor is the
  * library's value (I02); the company's own type, the courier's name, is its `app` field.
  */
-export const Courier = Actor.Service<{ readonly name: string }>()
+export class Courier extends Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}
 
 /**
  * The courier named `name`, as the request context builds it: a person whose account is the name, signed in on

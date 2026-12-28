@@ -57,6 +57,8 @@ import type {
 	RequirementDescription,
 	RequirementMetadata,
 } from "./CommandRegistry.js"
+import type * as Actor from "./Actor.js"
+import type { CommandDefinition } from "./CommandBuilder.js"
 import type { EventStoreReader } from "./EventStore.js"
 import type { EventId } from "./GraphNode.js"
 import type { AnyRegistry } from "./EventRegistry.js"
@@ -318,6 +320,7 @@ export interface Model<
 	Commands extends AnyCommands = AnyCommands,
 	Queries extends ReadonlyArray<AnyQuery> = ReadonlyArray<AnyQuery>,
 	Rules extends ReadonlyArray<Rule.AnyRule> = ReadonlyArray<Rule.AnyRule>,
+	ActorClass extends Actor.AnyClass | undefined = Actor.AnyClass | undefined,
 > {
 	readonly _tag: "Model"
 	readonly name: Name
@@ -333,7 +336,25 @@ export interface Model<
 	readonly horizonOnly: ReadonlyArray<string>
 	/** What `make` found worth a look, sorted by query then kind. */
 	readonly warnings: ReadonlyArray<ModelWarning>
+	/** The actor class the commands read (`Actor.Service`), given to {@link make} as `actor`; `undefined` unless given. */
+	readonly actor: ActorClass
 }
+
+/** The actor classes a command reads (`Courier.app`, `Courier.actor`), from the services its `handle` needs. */
+type ActorClassesOf<D> =
+	D extends CommandDefinition<any, any, any, any, infer R, any, any, any>
+		? Extract<R, Actor.Instance<string, unknown>>
+		: never
+
+/**
+ * `unknown` when every command reads `actor` or no actor class; otherwise a
+ * type the commands cannot meet, naming the other classes they read.
+ */
+type OneActor<Commands extends ReadonlyArray<AnyCommandDefinition>, ActorClass> = ActorClass extends Actor.AnyClass
+	? [Exclude<ActorClassesOf<Commands[number]>, InstanceType<ActorClass>>] extends [never]
+		? unknown
+		: { readonly "a command reads another actor class than the model's": Exclude<ActorClassesOf<Commands[number]>, InstanceType<ActorClass>> }
+	: unknown
 
 /**
  * Makes a model and checks it. Throws {@link ModelInvalid} when a command
@@ -355,6 +376,9 @@ export interface Model<
  *   (`RuleSourcesUnprobed`).
  * - `horizonOnly`: the tags a copy holds only as stubs; a query that can
  *   select one is warned about (`BeyondHorizon`).
+ * - `actor`: the application's actor class (`Actor.Service`), kept as
+ *   `model.actor`. Given, a command that reads another actor class does not
+ *   compile: one application actor type per model.
  */
 export const make = <
 	const Name extends string,
@@ -362,16 +386,18 @@ export const make = <
 	const Commands extends ReadonlyArray<AnyCommandDefinition>,
 	const Queries extends ReadonlyArray<AnyQuery>,
 	const Rules extends ReadonlyArray<Rule.AnyRule> = readonly [],
+	ActorClass extends Actor.AnyClass | undefined = undefined,
 >(
 	name: Name,
 	definition: {
 		readonly events: Reg
-		readonly commands: Commands
+		readonly commands: Commands & OneActor<Commands, ActorClass>
 		readonly queries: Queries
 		readonly rules?: Rules
 		readonly horizonOnly?: ReadonlyArray<keyof Reg["events"] & string>
+		readonly actor?: ActorClass
 	}
-): Model<Name, Reg, CommandsByName<Commands>, Queries, Rules> => {
+): Model<Name, Reg, CommandsByName<Commands>, Queries, Rules, ActorClass> => {
 	const { events: registry, commands: list, queries } = definition
 	const known = (tag: string) => Object.hasOwn(registry.events, tag)
 	const horizonOnly: ReadonlyArray<string> = [...(definition.horizonOnly ?? [])]
@@ -465,6 +491,7 @@ export const make = <
 		rules: Object.freeze([...(definition.rules ?? [])]) as unknown as Rules,
 		horizonOnly: Object.freeze(horizonOnly),
 		warnings: Object.freeze(warnings.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))),
+		actor: definition.actor as ActorClass,
 	})
 }
 

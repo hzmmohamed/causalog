@@ -112,7 +112,7 @@ describe("Commands.run (AE08)", () => {
 })
 
 /** Who joins: a member, by name (a handler that reads the actor). */
-const Member = Actor.Service<{ readonly name: string }>()
+class Member extends Actor.Service<Member>()("Member", { app: S.Struct({ name: S.String }) }) {}
 
 const Join = Command.make("Join", {
 	description: "Registers the member running it.",

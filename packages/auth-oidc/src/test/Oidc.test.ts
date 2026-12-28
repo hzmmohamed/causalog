@@ -4,7 +4,7 @@
 // `AuthenticationUnavailable`; a token signed by a rotated-in key verifies
 // once the set is fetched again.
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Schema as S } from "effect"
+import { Effect, Schema as S } from "effect"
 import { HttpClient } from "effect/http"
 import { TestClock } from "effect/testing"
 import { Authentication } from "causalog"
@@ -32,32 +32,43 @@ const Claims = S.Struct({ email: S.optional(S.String) })
 
 const options = { issuer, audience, jwks: jwksUrl, claims: Claims }
 
+/** `provider` with the client of the endpoint's key set given to each call. */
+const servedBy = <Claims>(provider: Authentication.Provider<Claims, HttpClient.HttpClient>, served: Endpoint) => {
+	const client = keySetClient(served)
+	return Authentication.make((credential) =>
+		provider.authenticate(credential).pipe(Effect.provideService(HttpClient.HttpClient, client))
+	)
+}
+
 /** The provider over a remote key set the endpoint serves. */
 const remote = (served: Endpoint, extra: Partial<Oidc.Options<typeof Claims.Type>> = {}) =>
-	Oidc.bearer({ ...options, ...extra }).pipe(Effect.provideService(HttpClient.HttpClient, keySetClient(served)))
+	servedBy(Oidc.provider({ ...options, ...extra }), served)
 
-const authenticate = (provider: Authentication.Provider, token: string) =>
-	provider.authenticate(Authentication.bearer(token))
+const authenticate = <Claims>(provider: Authentication.Provider<Claims>, token: string) =>
+	provider.authenticate(Authentication.Credential.bearer(token))
 
-const failure = (provider: Authentication.Provider, token: string) =>
+const failure = <Claims>(provider: Authentication.Provider<Claims>, token: string) =>
 	Effect.map(Effect.flip(authenticate(provider, token)), (error) => error._tag)
 
-const SigningApi = Api.withAuthentication(Api.make(model, { expose: { commands: [WhoAmI], queries: [] } }), {
-	actor: (authenticated) =>
-		Authentication.toActor(authenticated as Authentication.Authenticated<typeof Claims.Type>, {
-			app: (a) => ({ issuer: a.subject.issuer, email: a.claims.email }),
-		}),
-})
+/** The signing model's Api, authenticated by `provider`, whose claims reach the actor typed. */
+const signingApi = (provider: Authentication.Provider<typeof Claims.Type>) =>
+	Api.withAuthentication(Api.make(model, { expose: { commands: [WhoAmI], queries: [] } }), {
+		provider,
+		actor: (authenticated) =>
+			Authentication.toActor(authenticated, {
+				app: (a) => ({ issuer: a.subject.issuer, email: a.claims.email }),
+			}),
+	})
 
-describe("Oidc.bearer (I06)", () => {
+describe("Oidc.provider (I06)", () => {
 	it.live("through the Api in process: a command runs as the token's subject; 401 for a bad token, 503 for a key set that cannot be fetched", () =>
 		Effect.gen(function* () {
 			const key = yield* makeKey("k1")
 			const stranger = yield* makeKey("k-unknown")
 			const served = endpoint([key.publicJwk])
-			const provider = yield* remote(served, { remote: { cooldown: 0 } })
+			const provider = remote(served, { remote: { cooldown: 0 } })
 
-			const web = Api.toWebHandler(SigningApi, Layer.mergeAll(Memory.layer(registry), Authentication.layer(provider)))
+			const web = Api.toWebHandler(signingApi(provider), Memory.layer(registry))
 			yield* Effect.addFinalizer(() => Effect.promise(web.dispose))
 			const whoAmI = (token: string) =>
 				Effect.promise(async () => {
@@ -84,8 +95,8 @@ describe("Oidc.bearer (I06)", () => {
 
 			const down = endpoint([key.publicJwk])
 			down.down = true
-			const unreachable = yield* remote(down)
-			const web503 = Api.toWebHandler(SigningApi, Layer.mergeAll(Memory.layer(registry), Authentication.layer(unreachable)))
+			const unreachable = remote(down)
+			const web503 = Api.toWebHandler(signingApi(unreachable), Memory.layer(registry))
 			yield* Effect.addFinalizer(() => Effect.promise(web503.dispose))
 			const response = yield* Effect.promise(() =>
 				web503.fetch(
@@ -120,7 +131,7 @@ describe("Oidc.bearer (I06)", () => {
 			const old = yield* makeKey("k1")
 			const rotated = yield* makeKey("k2")
 			const served = endpoint([old.publicJwk])
-			const provider = yield* remote(served)
+			const provider = remote(served)
 
 			expect((yield* authenticate(provider, yield* old.sign(yield* claimsFor("mary")))).subject).toEqual({
 				issuer,
@@ -151,7 +162,7 @@ describe("Oidc.bearer (I06)", () => {
 		Effect.gen(function* () {
 			const key = yield* makeKey("k1")
 			const served = endpoint([key.publicJwk])
-			const provider = yield* remote(served)
+			const provider = remote(served)
 			const tokens = yield* Effect.forEach(["a", "b", "c"], (sub) => Effect.flatMap(claimsFor(sub), key.sign))
 
 			const subjects = yield* Effect.forEach(tokens, (token) => authenticate(provider, token), {
@@ -176,7 +187,7 @@ describe("Oidc.bearer (I06)", () => {
 	it.effect("a key set given in place: issuer, not-before, the token-length limit, the claims schema, other credentials", () =>
 		Effect.gen(function* () {
 			const key = yield* makeKey("k1", "EdDSA")
-			const provider = yield* Oidc.bearer({
+			const provider = Oidc.provider({
 				issuer,
 				audience,
 				jwks: { keys: [key.publicJwk] },
@@ -208,7 +219,7 @@ describe("Oidc.bearer (I06)", () => {
 				"Unauthenticated"
 			)
 			expect(yield* failure(provider, "not.a.token")).toBe("Unauthenticated")
-			const cookie = yield* Effect.flip(provider.authenticate(Authentication.cookie(yield* sign("mary"))))
+			const cookie = yield* Effect.flip(provider.authenticate(Authentication.Credential.cookie(yield* sign("mary"))))
 			expect(cookie._tag).toBe("Unauthenticated")
 
 			// `oneOf` passes what the token provider refuses to the next provider.
@@ -229,9 +240,7 @@ describe("Oidc.bearer (I06)", () => {
 
 			const key = yield* makeKey("better", "EdDSA")
 			const served = endpoint([key.publicJwk])
-			const provider = yield* Oidc.bearer(Oidc.betterAuth({ baseURL: "https://app.example.test" })).pipe(
-				Effect.provideService(HttpClient.HttpClient, keySetClient(served))
-			)
+			const provider = servedBy(Oidc.provider(Oidc.betterAuth({ baseURL: "https://app.example.test" })), served)
 			const token = yield* Effect.flatMap(
 				claimsFor("user-1", { iss: "https://app.example.test", aud: "https://app.example.test" }),
 				key.sign
@@ -247,7 +256,7 @@ describe("Oidc.bearer (I06)", () => {
 		Effect.gen(function* () {
 			const key = yield* makeKey("k1")
 			const token = yield* key.sign(yield* claimsFor("mary"))
-			const authenticated = yield* Authentication.authenticate(Authentication.bearer(token)).pipe(
+			const authenticated = yield* Authentication.authenticate(Authentication.Credential.bearer(token)).pipe(
 				Effect.provide(Oidc.layer({ issuer, audience, jwks: { keys: [key.publicJwk] } }))
 			)
 			expect(authenticated.subject.id).toBe("mary")

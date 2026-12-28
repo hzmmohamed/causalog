@@ -29,12 +29,11 @@ const tagOf = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<
 	Effect.map(Effect.flip(effect), (error) => error._tag)
 
 describe("#538: Oidc.provider", () => {
-	it.effect.fails("#538: Oidc.provider is a value whose remote key set is fetched on first use", () =>
+	it.effect("#538: Oidc.provider is a value whose remote key set is fetched on first use", () =>
 		Effect.gen(function* () {
 			const k1 = yield* makeKey("k1")
 			const served = endpoint([k1.publicJwk])
 
-			// @ts-expect-error #538: not built yet
 			const p: Remote<{ readonly email?: string | undefined }> = Oidc.provider({ issuer, audience, jwks: jwksUrl, claims: S.Struct({ email: S.optional(S.String) }) })
 			expect(Effect.isEffect(p)).toBe(false)
 			expect(typeof p.authenticate).toBe("function")
@@ -57,11 +56,10 @@ describe("#538: Oidc.provider", () => {
 		})
 	)
 
-	it.effect.fails("#538: providers compose as values with Authentication.oneOf", () =>
+	it.effect("#538: providers compose as values with Authentication.oneOf", () =>
 		Effect.gen(function* () {
 			const k = yield* makeKey("k-ed", "EdDSA")
 
-			// @ts-expect-error #538: not built yet
 			const both: Authentication.Provider = Authentication.oneOf(Oidc.provider({ issuer, audience, jwks: { keys: [k.publicJwk] }, claims: S.Struct({ groups: S.Array(S.String) }) }), Authentication.test({ "token-svc": { subject: "svc" } }))
 
 			const maryToken = yield* k.sign(yield* claimsFor("mary", { groups: ["staff"] }))
@@ -78,14 +76,13 @@ describe("#538: Oidc.provider", () => {
 		})
 	)
 
-	it.effect.fails("#538: Oidc.provider refuses a token it cannot verify, and answers 503 when the key set is unreachable", () =>
+	it.effect("#538: Oidc.provider refuses a token it cannot verify, and answers 503 when the key set is unreachable", () =>
 		Effect.gen(function* () {
 			const k1 = yield* makeKey("k1")
 			const stranger = yield* makeKey("k-unknown")
 			const served = endpoint([k1.publicJwk])
 			const options = { issuer, audience, jwks: jwksUrl, claims: S.Struct({ email: S.optional(S.String) }) }
 
-			// @ts-expect-error #538: not built yet
 			const p: Remote<{ readonly email?: string | undefined }> = Oidc.provider(options)
 			const authenticate = (token: string) =>
 				p.authenticate(bearer(token)).pipe(Effect.provideService(HttpClient.HttpClient, keySetClient(served)))
@@ -105,7 +102,6 @@ describe("#538: Oidc.provider", () => {
 
 			const down = endpoint([k1.publicJwk])
 			down.down = true
-			// @ts-expect-error #538: not built yet
 			const p2: Remote<{ readonly email?: string | undefined }> = Oidc.provider(options)
 			const unreachable = p2.authenticate(bearer(yield* k1.sign(now))).pipe(Effect.provideService(HttpClient.HttpClient, keySetClient(down)))
 			// The error Api.withAuthentication answers as 503 (I06), not Unauthenticated.

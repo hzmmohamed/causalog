@@ -20,9 +20,9 @@ describe("AU-4: authentication's home", () => {
 	it.effect("a provider's refusal is the root's class", () =>
 		Effect.gen(function* () {
 			const table = Root.Authentication.test({ "token-mary": { subject: "mary" } })
-			const refused = yield* Effect.flip(table.authenticate(Root.Authentication.bearer("token-eve")))
+			const refused = yield* Effect.flip(table.authenticate(Root.Authentication.Credential.bearer("token-eve")))
 			expect(refused).toBeInstanceOf(Root.Unauthenticated)
-			const signedIn: Root.Authentication.SignedIn = (yield* table.authenticate(Root.Authentication.bearer("token-mary"))).subject
+			const signedIn: Root.Authentication.SignedIn = (yield* table.authenticate(Root.Authentication.Credential.bearer("token-mary"))).subject
 			expect(signedIn.id).toBe("mary")
 		})
 	)

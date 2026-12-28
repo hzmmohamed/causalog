@@ -23,7 +23,7 @@ const registry = Registry.define({
 	},
 })
 
-const Courier = Actor.Service<{ readonly name: string }>()
+class Courier extends Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}
 
 const { Command, Query, Filter } = Model.kit(registry)
 

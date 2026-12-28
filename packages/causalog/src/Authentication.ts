@@ -22,12 +22,12 @@
  *
  * const provider = Authentication.oneOf(
  *   Authentication.test({ "token-mary": { subject: "mary" } }),
- *   oidc,                                              // any other provider
+ *   oidc,                                              // any other provider, a value too
  * )
  * const AuthLive = Authentication.layer(provider)
  *
  * const actor = Effect.gen(function* () {
- *   const authenticated = yield* Authentication.authenticate(Authentication.bearer("token-mary"))
+ *   const authenticated = yield* provider.authenticate(Authentication.Credential.bearer("token-mary"))
  *   return Authentication.toActor(authenticated)   // account "mary", method EXTERNAL, strength SINGLE
  * })
  * ```
@@ -63,29 +63,34 @@ export interface ServiceKeyCredential {
 }
 
 /**
- * What a request presents to prove who it is. A signed challenge from a device
- * key joins these with device keys (milestone 0.4).
+ * What a request presents to prove who it is: a {@link CookieCredential}, a
+ * {@link BearerCredential} or a {@link ServiceKeyCredential}. A signed
+ * challenge from a device key joins these with device keys (milestone 0.4).
+ * The functions that take one name its three members.
  */
 export type Credential = CookieCredential | BearerCredential | ServiceKeyCredential
 
-/** A session cookie's value as a {@link Credential}. */
-export const cookie = (value: string | Redacted.Redacted<string>): CookieCredential => ({
-	_tag: "Cookie",
-	value: Redacted.isRedacted(value) ? value : Redacted.make(value),
-})
+const redacted = (value: string | Redacted.Redacted<string>): Redacted.Redacted<string> =>
+	Redacted.isRedacted(value) ? value : Redacted.make(value)
 
-/** A bearer token as a {@link Credential}. */
-export const bearer = (token: string | Redacted.Redacted<string>): BearerCredential => ({
-	_tag: "Bearer",
-	token: Redacted.isRedacted(token) ? token : Redacted.make(token),
-})
-
-/** A service key as a {@link Credential}. */
-export const serviceKey = (id: string, secret: string | Redacted.Redacted<string>): ServiceKeyCredential => ({
-	_tag: "ServiceKey",
-	id,
-	secret: Redacted.isRedacted(secret) ? secret : Redacted.make(secret),
-})
+/**
+ * The credentials, built: `Credential.bearer(token)` (a bearer token),
+ * `Credential.cookie(value)` (a session cookie's value) and
+ * `Credential.serviceKey(id, secret)` (a service key). A secret given as a
+ * `Redacted` is kept as it is.
+ */
+export const Credential = {
+	/** A session cookie's value as a credential. */
+	cookie: (value: string | Redacted.Redacted<string>): CookieCredential => ({ _tag: "Cookie", value: redacted(value) }),
+	/** A bearer token as a credential. */
+	bearer: (token: string | Redacted.Redacted<string>): BearerCredential => ({ _tag: "Bearer", token: redacted(token) }),
+	/** A service key as a credential. */
+	serviceKey: (id: string, secret: string | Redacted.Redacted<string>): ServiceKeyCredential => ({
+		_tag: "ServiceKey",
+		id,
+		secret: redacted(secret),
+	}),
+} as const
 
 /** Where {@link credentialOf} looks for a credential in a request's headers. */
 export interface CredentialOptions {
@@ -118,23 +123,28 @@ const cookieNamed = (header: string, name: string): string | undefined => {
  * names), a session cookie (the cookie `cookie` names). `None` when there is
  * none; a malformed one is still returned, for the provider to refuse.
  */
-export const credentialOf = (headers: Headers, options: CredentialOptions = {}): Option.Option<Credential> => {
+export const credentialOf = (
+	headers: Headers,
+	options: CredentialOptions = {}
+): Option.Option<CookieCredential | BearerCredential | ServiceKeyCredential> => {
 	const authorization = headers["authorization"]
 	if (authorization !== undefined) {
 		const match = /^Bearer\s+(.+)$/i.exec(authorization.trim())
-		if (match !== null) return Option.some(bearer(match[1]!))
+		if (match !== null) return Option.some(Credential.bearer(match[1]!))
 	}
 	if (options.serviceKeyHeader !== undefined) {
 		const value = headers[options.serviceKeyHeader.toLowerCase()]
 		if (value !== undefined) {
 			const at = value.indexOf(":")
-			return Option.some(at < 0 ? serviceKey(value, "") : serviceKey(value.slice(0, at), value.slice(at + 1)))
+			return Option.some(
+				at < 0 ? Credential.serviceKey(value, "") : Credential.serviceKey(value.slice(0, at), value.slice(at + 1))
+			)
 		}
 	}
 	if (options.cookie !== undefined) {
 		const header = headers["cookie"]
 		const value = header === undefined ? undefined : cookieNamed(header, options.cookie)
-		if (value !== undefined) return Option.some(cookie(value))
+		if (value !== undefined) return Option.some(Credential.cookie(value))
 	}
 	return Option.none()
 }
@@ -174,22 +184,48 @@ export interface Authenticated<Claims = {}> {
 /** How authenticating a credential fails. */
 export type AuthenticationError = Unauthenticated | AuthenticationUnavailable
 
-/** An identity provider: what every provider implements. */
-export interface Provider {
-	readonly authenticate: (credential: Credential) => Effect.Effect<Authenticated<unknown>, AuthenticationError>
+/**
+ * An identity provider: what every provider implements. `Claims` is the type
+ * of the claims it delivers; `R`, what its `authenticate` needs (an
+ * `HttpClient` for a provider that fetches a key set, say).
+ */
+export interface Provider<Claims = unknown, R = never> {
+	readonly authenticate: (
+		credential: CookieCredential | BearerCredential | ServiceKeyCredential
+	) => Effect.Effect<Authenticated<Claims>, AuthenticationError, R>
 }
+
+/** The claims a provider delivers. */
+export type ClaimsOf<P> = P extends Provider<infer Claims, any> ? Claims : never
+
+/** What a provider's `authenticate` needs. */
+export type ServicesOf<P> = P extends Provider<any, infer R> ? R : never
 
 /** The `Authentication` service: the host's provider, in an Effect's environment. */
 export class Service extends Context.Service<Service, Provider>()("causalog/Authentication") {}
 
 /** A provider from its `authenticate` function. */
-export const make = (authenticate: Provider["authenticate"]): Provider => ({ authenticate })
+export const make = <Claims = unknown, R = never>(
+	authenticate: Provider<Claims, R>["authenticate"]
+): Provider<Claims, R> => ({ authenticate })
 
-/** The {@link Service} with `provider`: a value, built by the host (nothing read from the environment). */
-export const layer = (provider: Provider): Layer.Layer<Service> => Layer.succeed(Service, provider)
+/**
+ * The {@link Service} with `provider`: a value, built by the host (nothing
+ * read from the environment). What the provider's `authenticate` needs, the
+ * layer needs.
+ */
+export const layer = <Claims, R = never>(provider: Provider<Claims, R>): Layer.Layer<Service, never, R> =>
+	Layer.effect(
+		Service,
+		Effect.map(Effect.context<R>(), (services) =>
+			make((credential) => Effect.provideContext(provider.authenticate(credential), services))
+		)
+	)
 
 /** Authenticates `credential` with the provider in the environment. */
-export const authenticate = (credential: Credential): Effect.Effect<Authenticated<unknown>, AuthenticationError, Service> =>
+export const authenticate = (
+	credential: CookieCredential | BearerCredential | ServiceKeyCredential
+): Effect.Effect<Authenticated<unknown>, AuthenticationError, Service> =>
 	Effect.flatMap(Service, (provider) => provider.authenticate(credential))
 
 /**
@@ -198,11 +234,19 @@ export const authenticate = (credential: Credential): Effect.Effect<Authenticate
  * the next. When none accepts it, the answer is {@link AuthenticationUnavailable}
  * if any provider could not be reached (it might have accepted it), and
  * {@link Unauthenticated} otherwise. With no providers, every credential is
- * refused.
+ * refused. Its claims are the union of its providers' claims, and it needs
+ * what each of them needs.
  */
-export const oneOf = (...providers: ReadonlyArray<Provider>): Provider =>
+export const oneOf = <const Providers extends ReadonlyArray<Provider<any, any>>>(
+	...providers: Providers
+): Provider<ClaimsOf<Providers[number]>, ServicesOf<Providers[number]>> =>
 	make((credential) => {
-		const loop = (index: number, unavailable: boolean): Effect.Effect<Authenticated<unknown>, AuthenticationError> =>
+		type Answer = Effect.Effect<
+			Authenticated<ClaimsOf<Providers[number]>>,
+			AuthenticationError,
+			ServicesOf<Providers[number]>
+		>
+		const loop = (index: number, unavailable: boolean): Answer =>
 			index >= providers.length
 				? Effect.fail(unavailable ? new AuthenticationUnavailable() : new Unauthenticated())
 				: providers[index]!.authenticate(credential).pipe(
@@ -215,7 +259,9 @@ export const oneOf = (...providers: ReadonlyArray<Provider>): Provider =>
 // The test provider.
 
 /** What {@link test} answers for a secret: who it authenticates, every other field defaulted. */
-export interface TestIdentity extends Partial<Omit<Authenticated<unknown>, "subject">> {
+export interface TestIdentity extends Partial<Omit<Authenticated<unknown>, "subject" | "claims">> {
+	/** The claims it delivers; none (`{}`) unless given. */
+	readonly claims?: unknown
 	/** The subject: an id (issuer `"test"`), or the issuer and the id. */
 	readonly subject: string | SignedIn
 }
@@ -225,8 +271,17 @@ export type TestEntry = TestIdentity | "unavailable"
 
 const epoch = DateTime.makeUnsafe(0)
 
+/** The claims {@link test}'s table delivers: each identity's (`{}` for one without), none for `"unavailable"`. */
+export type TestClaims<Table> = {
+	readonly [Secret in keyof Table]: Table[Secret] extends "unavailable"
+		? never
+		: Table[Secret] extends { readonly claims: infer Claims }
+			? Claims
+			: {}
+}[keyof Table]
+
 /** The secret a credential presents: the token, the cookie's value, or the service key as `<id>:<secret>`. */
-const secretOf = (credential: Credential): string => {
+const secretOf = (credential: CookieCredential | BearerCredential | ServiceKeyCredential): string => {
 	switch (credential._tag) {
 		case "Bearer":
 			return Redacted.value(credential.token)
@@ -242,19 +297,23 @@ const secretOf = (credential: Credential): string => {
  * token, a cookie's value, or a service key as `<id>:<secret>`), each value
  * the identity it authenticates (issuer `"test"`, method `EXTERNAL`, strength
  * `SINGLE`, at the epoch, no claims, unless given) or `"unavailable"`. A secret
- * the table does not hold is {@link Unauthenticated}.
+ * the table does not hold is {@link Unauthenticated}. Its claims are the
+ * union of the table's.
  *
  * ```ts
- * Authentication.test({ "token-mary": { subject: "mary" }, "token-down": "unavailable" })
+ * Authentication.test({ "token-mary": { subject: "mary", claims: { email: "mary@example.com" } }, "token-down": "unavailable" })
  * ```
  */
-export const test = (table: { readonly [secret: string]: TestEntry }): Provider =>
+export const test = <Table extends { readonly [secret: string]: TestEntry }>(
+	table: Table
+): Provider<TestClaims<Table>> =>
 	make((credential) => {
 		const secret = secretOf(credential)
 		const entry = Object.hasOwn(table, secret) ? table[secret] : undefined
 		if (entry === undefined) return Effect.fail(new Unauthenticated())
 		if (entry === "unavailable") return Effect.fail(new AuthenticationUnavailable())
 		const { subject, ...rest } = entry
+		// The table's own claims, or `{}`: what `TestClaims` names for this secret.
 		return Effect.succeed({
 			method: "EXTERNAL",
 			strength: "SINGLE",
@@ -262,7 +321,7 @@ export const test = (table: { readonly [secret: string]: TestEntry }): Provider 
 			claims: {},
 			...rest,
 			subject: typeof subject === "string" ? { issuer: "test", id: subject } : subject,
-		})
+		} as Authenticated<TestClaims<Table>>)
 	})
 
 // To the actor.

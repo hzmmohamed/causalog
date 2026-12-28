@@ -128,7 +128,7 @@ Command.make("ReplyUndeclared", {
 
 // T33: a command whose `handle` reads the Actor has it in its environment, so
 // running it without providing the Actor does not compile.
-const AppActor = Actor.Service<{ readonly userId: string }>()
+class AppActor extends Actor.Service<AppActor>()("AppActor", { app: S.Struct({ userId: S.String }) }) {}
 const asActor = Command.make("AsActor", {
 	description: "Opens an organization as the Actor.",
 	offline: true,
