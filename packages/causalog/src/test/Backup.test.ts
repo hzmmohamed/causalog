@@ -44,7 +44,7 @@ const members = (count: number, first = 0) =>
 const every = Filter.tag(libraryRegistry, ...(Object.keys(libraryRegistry.events) as Array<never>))
 
 /** The ids of every event the store holds, in its order. */
-const ids = Effect.flatMap(EventStore, (store) => Effect.flatMap(store.query(every, { decode: false }), Stream.runCollect)).pipe(
+const ids = Effect.flatMap(EventStore, (store) => Stream.runCollect(store.queryEncoded(every))).pipe(
 	Effect.map((nodes) => Array.from(nodes, (node) => String(node.id)))
 )
 

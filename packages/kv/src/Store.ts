@@ -24,6 +24,7 @@ import {
 	descendantsFirst,
 	deviceLedgerOver,
 	followAliases,
+	findByIdOf,
 	getByIdWithTag,
 	ID_FORMAT_VERSION,
 	isPending,
@@ -1226,7 +1227,8 @@ export const make = <Reg extends Registry.Any>(
 					unregisteredTagCounts(eventRegistry, index.byTag.keys(), (tag) => index.byTag.get(tag) ?? [], after, upTo)
 				),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
-			query: queryOf(queryDecoded, queryEncoded),
+			findById: findByIdOf(getByIdWithTag(getById, aliasTable.resolve)),
+			...queryOf(queryDecoded, queryEncoded),
 			count: countMatching,
 			subscribe,
 			captureContext,

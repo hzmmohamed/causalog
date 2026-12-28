@@ -212,7 +212,7 @@ export const evolutionAcrossReplicas = <R>(
 	const held = (where: string) =>
 		Effect.gen(function* () {
 			const store = yield* EventStore
-			const nodes = yield* store.query(everything, { decode: false }).pipe(Effect.flatMap(Stream.runCollect))
+			const nodes = yield* Stream.runCollect(store.queryEncoded(everything))
 			return new Map(
 				Array.from(nodes, (node) => [
 					String(node.id),
@@ -245,11 +245,9 @@ export const evolutionAcrossReplicas = <R>(
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const reports: Array<{ readonly id: string; readonly tag: string; readonly reason: string }> = []
-			const nodes = yield* store
-				.query(everything, {
+			const nodes = yield* Stream.runCollect(store.query(everything, {
 					onUndecodable: (e) => Effect.sync(() => void reports.push({ id: String(e.eventId), tag: e.tag, reason: e.reason })),
-				})
-				.pipe(Effect.flatMap(Stream.runCollect))
+				}))
 			return { decoded: Array.from(nodes, (node) => String(node.id)), reports }
 		}).pipe(Effect.mapError((e) => violation(`${where}: reading failed: ${describeFailure(e)}`)))
 
@@ -455,7 +453,7 @@ export const skewedClocks = <R>(
 	/** The hub's notes, as stored: id, claimed time, writer and index. */
 	const hubNotes = Effect.gen(function* () {
 		const store = yield* EventStore
-		const nodes = (yield* Effect.forEach(notes, (filter) => store.query(filter).pipe(Effect.flatMap(Stream.runCollect)))).flatMap(
+		const nodes = (yield* Effect.forEach(notes, (filter) => Stream.runCollect(store.query(filter)))).flatMap(
 			(chunk) => Array.from(chunk)
 		)
 		return nodes.map((node) => ({

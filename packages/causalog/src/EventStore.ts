@@ -1,4 +1,4 @@
-import { Context, Data, Effect, Layer, Option } from "effect"
+import { Context, Data, Effect, Layer, Option, Stream } from "effect"
 
 import { EventTagMismatched, StoredPayloadUndecodable, StoreRegistryMismatched } from "./StoreErrors.js"
 
@@ -21,7 +21,7 @@ import type {
 	ReadFailure,
 	StorageFailure,
 } from "./StoreErrors.js"
-import type { DateTime, Scope, Stream } from "effect"
+import type { DateTime, Scope } from "effect"
 
 /**
  * Result of appending events to the store.
@@ -124,16 +124,10 @@ export class UndecodableEvent extends Data.TaggedClass("UndecodableEvent")<{
  */
 export type OnUndecodable = (event: UndecodableEvent) => Effect.Effect<void>
 
-/** Options of `query` that decodes (the default): its bounds, and what to do with a row that does not decode. */
+/** Options of `query`: its bounds, and what to do with a row that does not decode. */
 export interface QueryOptions extends QueryBounds {
-	readonly decode?: true
 	/** Report and skip rows that do not decode instead of failing the read. */
 	readonly onUndecodable?: OnUndecodable
-}
-
-/** Options of `query` with `decode: false`: its bounds; nothing is decoded, so nothing is undecodable. */
-export interface EncodedQueryOptions extends QueryBounds {
-	readonly decode: false
 }
 
 /** Read options that carry no bound: the read cannot fail {@link PositionFromAnotherInstance}. */
@@ -143,7 +137,25 @@ export interface Unbounded {
 }
 
 /**
- * A stored event as `query` with `decode: false` returns it: identity, timing,
+ * A read's bounds as its caller passes them: `From` and `UpTo` are inferred
+ * from the call, and stay `undefined` for a bound it leaves out.
+ */
+export interface BoundsOf<From extends Position | undefined, UpTo extends Position | undefined> {
+	readonly from?: From
+	readonly upTo?: UpTo
+}
+
+/**
+ * What a read's bounds add to its failures: {@link PositionFromAnotherInstance}
+ * when it may carry one (`from` or `upTo`), which another store instance may
+ * have issued, and nothing when it carries none.
+ */
+export type BoundsFailure<From, UpTo> = [Exclude<From | UpTo, undefined>] extends [never]
+	? never
+	: PositionFromAnotherInstance
+
+/**
+ * A stored event as `queryEncoded` returns it: identity, timing,
  * the payload and backlinks exactly as stored (never decoded by the registry),
  * its ancestor closure and what the store recorded about holding it.
  *
@@ -213,6 +225,26 @@ export interface GetById<Reg extends AnyRegistry = AnyRegistry> {
 		Resolved<StoredEventSingle<Reg, T>>,
 		EventNotFound | EventTagMismatched | ReadFailure
 	>
+}
+
+/**
+ * `findById` of a store typed by `Reg`: `getById` that answers an id the
+ * store does not hold as `Option.none()` instead of failing. It is a lookup by
+ * id (and in the alias table), never a scan; an id a rewrite replaced answers
+ * the event that replaced it, with `aliasOf` ({@link Resolved}).
+ */
+export interface FindById<Reg extends AnyRegistry = AnyRegistry> {
+	/** The stored event with this id, of any tag, or `Option.none()` when the store holds none. */
+	(id: string): Effect.Effect<Option.Option<Resolved<StoredEvent<Reg>>>, ReadFailure>
+	/**
+	 * The stored event with this id, of tag `tag`, or `Option.none()` when the
+	 * store holds none; fails {@link EventTagMismatched} when the event it holds
+	 * has another tag, as `getById` does.
+	 */
+	<T extends keyof Reg["events"] & string>(
+		id: string,
+		tag: T
+	): Effect.Effect<Option.Option<Resolved<StoredEventSingle<Reg, T>>>, EventTagMismatched | ReadFailure>
 }
 
 /**
@@ -323,6 +355,9 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	/** One stored event by id, optionally of an expected tag ({@link GetById}). */
 	readonly getById: GetById<Reg>
 
+	/** One stored event by id, or `Option.none()` when the store holds none ({@link FindById}). */
+	readonly findById: FindById<Reg>
+
 	/**
 	 * A snapshot for a command: the store's current position (`at`, issued
 	 * by this store) and, per named filter, the matching events up to and
@@ -343,62 +378,49 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	 * The stored events a filter expression matches, in the store's order,
 	 * within the options' bounds when given (after `from`, up to and
 	 * including `upTo`); a bound another store instance issued fails
-	 * {@link PositionFromAnotherInstance}.
+	 * {@link PositionFromAnotherInstance}, which a read without bounds cannot
+	 * fail ({@link BoundsFailure}).
 	 *
-	 * Decoded by the registry by default (added backlinks derived, revised
-	 * payloads upcast): a stored event that does not decode fails the read
-	 * (the defect {@link StoredPayloadUndecodable}) unless `onUndecodable`
-	 * is given, which is told of it instead and the read goes on. With
-	 * `decode: false`, each event as stored ({@link EncodedEventNode}), so
-	 * a caller decodes only the part it needs.
+	 * A `Stream` that reads the store each time it runs: built once, it can
+	 * be run again and then answers what the store holds by then. Decoded by
+	 * the registry (added backlinks derived, revised payloads upcast): a
+	 * stored event that does not decode fails the read (the defect
+	 * {@link StoredPayloadUndecodable}) unless `onUndecodable` is given, which
+	 * is told of it instead and the read goes on. `queryEncoded` reads the
+	 * same events as stored, decoding none.
 	 */
-	readonly query: {
-		/** Every matching event, as stored. */
-		<F extends FilterExpr<Reg>>(
-			filter: F,
-			options: EncodedQueryOptions & Unbounded
-		): Effect.Effect<
-			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure>,
-			StorageFailure
-		>
-		/** The matching events within the bounds, as stored. */
-		<F extends FilterExpr<Reg>>(
-			filter: F,
-			options: EncodedQueryOptions
-		): Effect.Effect<
-			Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure>,
-			StorageFailure | PositionFromAnotherInstance
-		>
-		/** Every matching event, decoded. */
-		<F extends FilterExpr<Reg>>(
-			filter: F,
-			options?: QueryOptions & Unbounded
-		): Effect.Effect<
-			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure>,
-			ReadFailure
-		>
-		/** The matching events within the bounds, decoded. */
-		<F extends FilterExpr<Reg>>(
-			filter: F,
-			options: QueryOptions
-		): Effect.Effect<
-			Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure>,
-			ReadFailure | PositionFromAnotherInstance
-		>
-	}
+	readonly query: <
+		F extends FilterExpr<Reg>,
+		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
+	>(
+		filter: F,
+		options?: QueryOptions & BoundsOf<From, UpTo>
+	) => Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure | BoundsFailure<From, UpTo>>
+
+	/**
+	 * The events `query` would read, each as stored ({@link EncodedEventNode}):
+	 * nothing is decoded, so a caller decodes only the part it needs, and
+	 * nothing is undecodable. A `Stream` that reads the store each time it runs.
+	 */
+	readonly queryEncoded: <
+		F extends FilterExpr<Reg>,
+		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
+	>(
+		filter: F,
+		options?: QueryBounds & BoundsOf<From, UpTo>
+	) => Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure | BoundsFailure<From, UpTo>>
 
 	/**
 	 * How many events `query` would return for the same filter and
 	 * bounds, without reading or decoding them.
 	 */
-	readonly count: {
-		/** Every matching event. */
-		<F extends FilterExpr<Reg>>(filter: F, options?: Unbounded): Effect.Effect<number, StorageFailure>
-		<F extends FilterExpr<Reg>>(
-			filter: F,
-			options: QueryBounds
-		): Effect.Effect<number, StorageFailure | PositionFromAnotherInstance>
-	}
+	readonly count: <
+		F extends FilterExpr<Reg>,
+		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
+	>(
+		filter: F,
+		options?: QueryBounds & BoundsOf<From, UpTo>
+	) => Effect.Effect<number, StorageFailure | BoundsFailure<From, UpTo>>
 }
 
 /** The members of {@link EventStoreShape} a reader sees: reads and subscriptions. */
@@ -473,8 +495,10 @@ const coreMembers = [
 	"append",
 	"subscribe",
 	"getById",
+	"findById",
 	"captureContext",
 	"query",
+	"queryEncoded",
 	"count",
 ] as const satisfies ReadonlyArray<keyof EventStoreShape>
 
@@ -485,8 +509,10 @@ const readerMembers = [
 	"registry",
 	"subscribe",
 	"getById",
+	"findById",
 	"captureContext",
 	"query",
+	"queryEncoded",
 	"count",
 ] as const satisfies ReadonlyArray<keyof EventStoreShape>
 
@@ -596,17 +622,30 @@ export const getByIdWithTag = (
 }
 
 /**
- * @internal. A store's `query` over its decoding read
- * `(filter, bounds, options)` and its stored-form read `(filter, bounds)`:
- * `decode: false` takes the second. TS limitation: an implementation cannot
- * be checked against an overloaded type, so the stores' reads are taken
- * loosely and the result is cast to the member's overloads.
+ * `findById` over a store's `getById`: the same lookup by id (and in the
+ * alias table), with an id the store does not hold answered as
+ * `Option.none()`; a wrong tag fails as `getById` fails.
+ */
+export const findByIdOf = (getById: GetById): FindById =>
+	((id: string, tag?: string) =>
+		(tag === undefined ? getById(id) : getById(id, tag)).pipe(
+			Effect.map(Option.some),
+			Effect.catchTag("EventNotFound", () => Effect.succeed(Option.none()))
+		)) as FindById
+
+/**
+ * @internal. A store's `query` and `queryEncoded` over its decoding read
+ * `(filter, bounds, options)` and its stored-form read `(filter, bounds)`,
+ * each an Effect of a Stream: each member is a `Stream` that runs the read
+ * when it runs, so every run reads the store again. TS limitation: the
+ * stores' reads are taken loosely and the results cast to the members' types.
  */
 export const queryOf = (
-	decoded: (filter: never, bounds?: never, options?: never) => unknown,
-	encoded: (filter: never, bounds?: never) => unknown
-): EventStore["Service"]["query"] =>
-	((filter: never, options?: QueryOptions | EncodedQueryOptions) =>
-		options?.decode === false
-			? encoded(filter, options as never)
-			: decoded(filter, options as never, options as never)) as EventStore["Service"]["query"]
+	decoded: (filter: never, bounds?: never, options?: never) => Effect.Effect<Stream.Stream<unknown, unknown>, unknown>,
+	encoded: (filter: never, bounds?: never) => Effect.Effect<Stream.Stream<unknown, unknown>, unknown>
+): Pick<EventStore["Service"], "query" | "queryEncoded"> => ({
+	query: ((filter: never, options?: QueryOptions) =>
+		Stream.unwrap(decoded(filter, options as never, options as never))) as EventStore["Service"]["query"],
+	queryEncoded: ((filter: never, options?: QueryBounds) =>
+		Stream.unwrap(encoded(filter, options as never))) as EventStore["Service"]["queryEncoded"],
+})

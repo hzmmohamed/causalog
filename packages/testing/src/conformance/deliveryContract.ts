@@ -90,7 +90,7 @@ export const describeDeliveryContract = (subject: ConformanceStore) =>
 							yield* store.append(ping(2)) // sentinel
 							// The numbers the two stored events hold.
 							const assigned = Array.from(
-								yield* store.query(pings, { decode: false }).pipe(Effect.flatMap(Stream.runCollect))
+								yield* Stream.runCollect(store.queryEncoded(pings))
 							).map((e) => sequenceOf(e))
 							// Wait until the sentinel's number has been announced.
 							yield* Effect.sync(() => seen.includes(assigned[1]!)).pipe(
@@ -116,9 +116,7 @@ export const describeDeliveryContract = (subject: ConformanceStore) =>
 						const reader = yield* EventStoreReader
 						const writer = yield* EventStoreWriter
 						yield* writer.append(ping(1))
-						const backlog = yield* reader
-							.query(pings)
-							.pipe(Effect.flatMap(Stream.runCollect))
+						const backlog = yield* Stream.runCollect(reader.query(pings))
 						const stream = yield* reader.subscribe(pings, { from: "now" })
 						yield* writer.append(ping(2))
 						expect({

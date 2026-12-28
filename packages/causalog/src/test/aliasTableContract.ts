@@ -120,11 +120,11 @@ export const aliasTableContract = (name: string, options: AliasTableContractOpti
 						expect((yield* Effect.flip(events.getById("bafkreinotheld")))._tag).toBe("EventNotFound")
 
 						// The old events are gone, the new ones held once.
-						const all = yield* Effect.flatMap(
-							events.query(tagFilter(aliasRegistry, "ProjectOpened", "AuthorJoined", "NoteWritten", "NoteCommented"), {
-								decode: false,
-							}),
-							(stream) => Effect.map(Stream.runCollect(stream), (chunk) => [...chunk].map((e) => e.id as string).sort())
+						const all = yield* Effect.map(
+							Stream.runCollect(
+								events.queryEncoded(tagFilter(aliasRegistry, "ProjectOpened", "AuthorJoined", "NoteWritten", "NoteCommented"))
+							),
+							(chunk) => [...chunk].map((e) => e.id as string).sort()
 						)
 						expect(all).toEqual([ids.project, ids.author, newNote, newComment, ids.n2].sort())
 

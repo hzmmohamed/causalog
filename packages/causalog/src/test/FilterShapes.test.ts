@@ -125,7 +125,7 @@ describe("#500: filter and query shapes", () => {
 			)
 			const ofBook = Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" })
 			for (const leaf of leavesOf(ofBook)) expect(leaf.lineage).toEqual({ BookAdded: { ids: [book], anyRole: true } })
-			const events = Array.from(yield* Stream.runCollect(yield* store.query(ofBook)))
+			const events = Array.from(yield* Stream.runCollect(store.query(ofBook)))
 			expect(events.map((event) => event.id).sort()).toEqual([loan, ids.returned].sort())
 			expect(events.map((event) => event.tag).sort()).toEqual(["BookLoaned", "BookReturned"])
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))

@@ -85,7 +85,7 @@ describe("key-value store options (#504)", () => {
 						const events = yield* EventStore
 						yield* events.append(threeEvents())
 						yield* events.count(parts).pipe(label("parts"))
-						yield* Effect.flatMap(events.query(parts), Stream.runCollect).pipe(label("rows"))
+						yield* Stream.runCollect(events.query(parts)).pipe(label("rows"))
 					}).pipe(Effect.provide(layer))
 					return metrics
 				})

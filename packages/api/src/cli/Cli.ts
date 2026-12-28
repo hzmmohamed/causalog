@@ -515,7 +515,7 @@ const inspectQuery = (
 			)
 			const value = yield* encodeAnswer(query, answer.value)
 			const folded = yield* Stream.runCollect(
-				yield* eventStore.query(query.sources(values as never), { upTo: answer.position })
+				eventStore.query(query.sources(values as never), { upTo: answer.position })
 			)
 			return [
 				pattern,

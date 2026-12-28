@@ -105,15 +105,11 @@ const bothReads = (
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const live = Array.from(
-			yield* store
-				.query(or(...filters), bounds as QueryBounds)
-				.pipe(Effect.flatMap(Stream.runCollect))
+			yield* Stream.runCollect(store.query(or(...filters), bounds as QueryBounds))
 		)
 		const before = decodes.count
 		const encoded = Array.from(
-			yield* store
-				.query(or(...filters), { ...(bounds as QueryBounds), decode: false })
-				.pipe(Effect.flatMap(Stream.runCollect))
+			yield* Stream.runCollect(store.queryEncoded(or(...filters), { ...(bounds as QueryBounds) }))
 		)
 		return { live, encoded, decodesDuringEncodedRead: decodes.count - before }
 	})

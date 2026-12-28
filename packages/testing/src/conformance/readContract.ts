@@ -64,14 +64,12 @@ const describeReadOrder = (subject: ConformanceStore) =>
 							occurredAt: at(T0),
 						}))
 				)
-				const events = yield* store
-					.query(
+				const events = yield* Stream.runCollect(store.query(
 						or(
 							makeLineageEventFilter(libraryRegistry, "BookLoaned"),
 							makeLineageEventFilter(libraryRegistry, "BookAdded")
 						)
-					)
-					.pipe(Effect.flatMap(Stream.runCollect))
+					))
 				expect(Array.from(events).map((e) => e.tag)).toEqual(["BookAdded", "BookLoaned"])
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
@@ -90,9 +88,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					const inbox = yield* SyncInbox
 					const old = stored("Thing", { name: "kept" }, {})
 					yield* inbox.insertReplicatedEvent(old)
-					const events = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"))
-						.pipe(Effect.flatMap(Stream.runCollect))
+					const events = yield* Stream.runCollect(store.query(makeLineageEventFilter(revisedRegistry, "Thing")))
 					const byId = yield* store.getById(old.id)
 					expect([...Array.from(events).map((e) => e.payload), byId.payload]).toEqual([
 						{ name: "kept", area: "unknown" },
@@ -113,11 +109,9 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					yield* inbox.insertReplicatedEvent(bad)
 					yield* inbox.insertReplicatedEvent(good)
 					const reports: Array<UndecodableEvent> = []
-					const events = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
+					const events = yield* Stream.runCollect(store.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
 							onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
-						})
-						.pipe(Effect.flatMap(Stream.runCollect))
+						}))
 					expect({
 						read: Array.from(events).map((e) => e.id),
 						reports: reports.map((r) => [r.eventId, r.reason]),
@@ -162,11 +156,9 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					yield* inbox.insertReplicatedEvent(newer)
 					yield* inbox.insertReplicatedEvent(good)
 					const reports: Array<UndecodableEvent> = []
-					const events = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
+					const events = yield* Stream.runCollect(store.query(makeLineageEventFilter(revisedRegistry, "Thing"), {
 							onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
-						})
-						.pipe(Effect.flatMap(Stream.runCollect))
+						}))
 					expect({
 						read: Array.from(events).map((e) => e.id),
 						reports: reports.map((r) => [r.eventId, r.reason]),
@@ -183,9 +175,7 @@ const describeStoredRows = (subject: ConformanceStore) =>
 					const inbox = yield* SyncInbox
 					const bad = stored("Thing", { name: 42 }, {})
 					yield* inbox.insertReplicatedEvent(bad)
-					const read = yield* store
-						.query(makeLineageEventFilter(revisedRegistry, "Thing"))
-						.pipe(Effect.flatMap(Stream.runCollect), Effect.exit)
+					const read = yield* Stream.runCollect(store.query(makeLineageEventFilter(revisedRegistry, "Thing"))).pipe(Effect.exit)
 					const byId = yield* store.getById(bad.id).pipe(Effect.exit)
 					expect([defectOf(read), defectOf(byId)]).toEqual([
 						"StoredPayloadUndecodable",

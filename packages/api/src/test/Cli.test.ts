@@ -338,13 +338,13 @@ describe("causalog CLI", () => {
 					.add("duneToBob", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.dune, member: ctx.refs.bob } }))
 					.add("emmaToAda", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.emma, member: ctx.refs.ada } }))
 			)
-			const everyEvent = yield* Stream.runCollect(yield* store.query(Filter.tag("BookAdded", "MemberRegistered", "BookLoaned")))
+			const everyEvent = yield* Stream.runCollect(store.query(Filter.tag("BookAdded", "MemberRegistered", "BookLoaned")))
 			expect(everyEvent).toHaveLength(7)
 
 			const sets: Array<ReadonlyArray<string>> = []
 			for (const name of ["dune", "emma"] as const) {
 				const book = seeded.ids[name] as EventId<"BookAdded">
-				const folded = yield* Stream.runCollect(yield* store.query(LoansOf.sources({ book })))
+				const folded = yield* Stream.runCollect(store.query(LoansOf.sources({ book })))
 				expect(folded.length).toBeGreaterThan(0)
 				const listed = yield* cli(["inspect", fixtureModule, "LoansOf", "--params", JSON.stringify({ book })], { store: Layer.succeed(EventStore, store) })
 				expect(listed.code).toBe(0)

@@ -8,7 +8,7 @@
  * defect of the decode, carrying the store's error (a schema decode can only
  * fail with a `SchemaIssue`, which has no place for one).
  */
-import { Effect, SchemaAST, SchemaGetter, SchemaIssue, Schema as S, type Brand } from "effect"
+import { Effect, Option, SchemaAST, SchemaGetter, SchemaIssue, Schema as S, type Brand } from "effect"
 
 import { EventIdString } from "./EventHash.js"
 import { EventStoreReader } from "./EventStore.js"
@@ -19,8 +19,8 @@ import type { StoredEventSingle } from "./Event.js"
 
 /** The stored event `id`, or `undefined` when there is none; storage failures die. */
 const lookUp = (id: string) =>
-	Effect.flatMap(EventStoreReader, (store) => store.getById(id)).pipe(
-		Effect.catchTag("EventNotFound", () => Effect.succeed(undefined)),
+	Effect.flatMap(EventStoreReader, (store) => store.findById(id)).pipe(
+		Effect.map(Option.getOrUndefined),
 		Effect.orDie
 	)
 

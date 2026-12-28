@@ -584,7 +584,7 @@ const checkHistory = <P, A>(query: Query<string, P, A>, plan: History.HistoryPla
 		const indexOf = new Map(ids.map((id, i) => [id, i]))
 		const results: Array<{ readonly stats: Stats; readonly dependent: Effect.Effect<never, FoldOrderDependent> | undefined }> = []
 		for (const params of options.params?.({ plan, ids }) ?? [{} as P]) {
-			const stream = yield* store.query(query.sources(params))
+			const stream = store.query(query.sources(params))
 			const read = Array.from(yield* Stream.runCollect(stream)) as ReadonlyArray<QueryEvent>
 			const events: Array<QueryEvent | undefined> = ids.map(() => undefined)
 			for (const event of read) {

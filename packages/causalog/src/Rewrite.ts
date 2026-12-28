@@ -227,10 +227,7 @@ const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
 /** Every stored event of the registry's tags, as stored, in the store's order. */
 const readAll = (store: EventStoreReader["Service"]) => {
 	const registry = store.registry
-	return Effect.flatMap(
-		store.query(tagFilter(registry, ...Object.keys(registry.events)), { decode: false }),
-		Stream.runCollect
-	)
+	return Stream.runCollect(store.queryEncoded(tagFilter(registry, ...Object.keys(registry.events))))
 }
 
 const sameBacklinks = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean =>
@@ -255,10 +252,7 @@ export const plan = <Reg extends AnyRegistry, Tag extends string>(
 		const nodes = yield* readAll(store)
 		const decoded = new Map<string, StoredEvent<AnyRegistry, string>>()
 		if (rewrite.tags.length > 0) {
-			const events = yield* Effect.flatMap(
-				store.query(tagFilter(registry, ...(rewrite.tags as ReadonlyArray<string>))),
-				Stream.runCollect
-			)
+			const events = yield* Stream.runCollect(store.query(tagFilter(registry, ...(rewrite.tags as ReadonlyArray<string>))))
 			for (const event of events) decoded.set(event.id, event)
 		}
 		const aliases = new Map<string, string>()

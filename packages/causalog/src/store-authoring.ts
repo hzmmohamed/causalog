@@ -16,7 +16,7 @@
 
 // Implementing a store: the shape a store implements, and the layers made from it.
 export { projectLayer, readerOf, writerOf } from "./EventStore.js"
-export type { EncodedEventNode, EncodedQueryOptions, EventStoreShape, GetById, Resolved } from "./EventStore.js"
+export type { EncodedEventNode, EventStoreShape, FindById, GetById, Resolved } from "./EventStore.js"
 export type { AdvisoryRead, CaptureOptions, ReadContext } from "./ReadContext.js"
 export type {
 	RangeItem,

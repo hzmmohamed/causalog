@@ -659,18 +659,16 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 				Option.match({
 					onNone: () => Effect.succeed(Option.none<EncodedEventNode>()),
 					onSome: (tag) =>
-						eventStore
-							.query(
-								makeLineageEventFilter(eventStore.registry, tag as never, { lineage: {}, ids: [id as EventId] }),
-								{ decode: false }
+						Stream.runHead(
+							eventStore.queryEncoded(
+								makeLineageEventFilter(eventStore.registry, tag as never, { lineage: {}, ids: [id as EventId] })
 							)
-							.pipe(
-								Effect.flatMap(Stream.runHead),
-								Effect.map(Option.map((node): EncodedEventNode => node)),
-								Effect.mapError(
-									(e) => storageFailureOf(e, `reading ${id}: ${String(e)}`)
-								)
-							),
+						).pipe(
+							Effect.map(Option.map((node): EncodedEventNode => node)),
+							Effect.mapError(
+								(e) => storageFailureOf(e, `reading ${id}: ${String(e)}`)
+							)
+						),
 				})
 			)
 		)
@@ -695,9 +693,8 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 	 * (`docs/architecture/evolution.md` §2 rule 2), and sync passes it on.
 	 */
 	const heldTag = (id: string): Effect.Effect<Option.Option<string>, StorageFailure> =>
-		eventStore.getById(id).pipe(
-			Effect.map((event): Option.Option<string> => Option.some(event.tag)),
-			Effect.catchTag("EventNotFound", () => Effect.succeed(Option.none<string>())),
+		eventStore.findById(id).pipe(
+			Effect.map(Option.map((event) => event.tag)),
 			// The event itself does not decode here: held all the same, of its stored tag.
 			Effect.catchTag("StoredPayloadUndecodable", (failure) =>
 				failure.eventId === id ? Effect.succeed(Option.some(failure.tag)) : heldButUnmigrated(id, failure)
@@ -1595,23 +1592,21 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 			)
 			// The stored form, which a read event does not carry: the same event,
 			// read by its tag and id without decoding.
-			const node: ServedNode = yield* eventStore
-				.query(
+			const node: ServedNode = yield* Stream.runHead(
+				eventStore.queryEncoded(
 					makeLineageEventFilter(eventStore.registry, tag as never, {
 						lineage: {},
 						ids: [request.eventId],
-					}),
-					{ decode: false }
+					})
 				)
-				.pipe(
-					Effect.flatMap(Stream.runHead),
-					Effect.flatMap(
-						Option.match({
-							onNone: () => Effect.fail(new EventNotFound({ id: request.eventId })),
-							onSome: Effect.succeed,
-						})
-					)
+			).pipe(
+				Effect.flatMap(
+					Option.match({
+						onNone: () => Effect.fail(new EventNotFound({ id: request.eventId })),
+						onSome: Effect.succeed,
+					})
 				)
+			)
 
 			// An event the caller may not read is answered as absent: whether it
 			// exists is not theirs to learn.
@@ -1703,11 +1698,11 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 				)
 
 			// 4. Stream matching events up to limit
-			const stream = yield* eventStore
-				.query(Model.kit(eventStore.registry).Filter.or(...(filters as unknown as AnyLineageFilters)), { ...bounds, decode: false })
+			const stream = eventStore
+				.queryEncoded(Model.kit(eventStore.registry).Filter.or(...(filters as unknown as AnyLineageFilters)), bounds)
 				.pipe(
-					Effect.catch((e) =>
-						Effect.fail(
+					Stream.catch((e) =>
+						Stream.fail(
 							e._tag === "PositionFromAnotherInstance"
 								? e
 								: storageFailureOf(e, `query failed for tags=[${filterTags.join(", ")}]: ${String(e)}`)

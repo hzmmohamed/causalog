@@ -142,10 +142,9 @@ export const run = <E>(
 
 		const tags = Object.keys(reader.registry.events)
 		if (tags.length > 0) {
-			const events = yield* reader
-				.query(Filter.tag(reader.registry, ...tags), { decode: false, upTo: at })
+			const events = reader.queryEncoded(Filter.tag(reader.registry, ...tags), { upTo: at })
 				// The position was this store's own a moment ago.
-				.pipe(Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)))
+				.pipe(Stream.catchTag("PositionFromAnotherInstance", (e) => Stream.die(e)))
 			// One group held back, so the export knows which segment is the last.
 			let held: { readonly from: number; readonly to: number; readonly lines: ReadonlyArray<SegmentLine> } | undefined
 			let previous = 0

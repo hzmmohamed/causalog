@@ -234,7 +234,7 @@ const throughStore = (rules: ReadonlyArray<JsonLogicValue>) =>
 		const answers: Array<ReadonlyArray<string>> = []
 		for (const rule of rules) {
 			const filter = makeLineageEventFilter(registry, "Row", { payload: rule as never })
-			const nodes = yield* store.query(filter).pipe(Effect.flatMap(Stream.runCollect))
+			const nodes = yield* Stream.runCollect(store.query(filter))
 			answers.push(sorted(Array.from(nodes, (node) => labelOf.get(String(node.id))!)))
 		}
 		return answers

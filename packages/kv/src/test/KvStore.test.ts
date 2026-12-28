@@ -154,7 +154,7 @@ describe("key-value store: layout and reopening", () => {
 			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
 			const read = yield* Effect.gen(function* () {
 				const events = yield* EventStore
-				const all = yield* Stream.runCollect(yield* events.query(parts))
+				const all = yield* Stream.runCollect(events.query(parts))
 				const count = yield* events.count(parts, { upTo: first.position })
 				return { names: all.map((e) => e.payload.name), count }
 			}).pipe(Effect.provide(Kv.layer(registry, { backing: store })))
@@ -240,7 +240,7 @@ describe("key-value store: instance id", () => {
 
 			yield* Effect.gen(function* () {
 				const events = yield* EventStore
-				const read = yield* events.query(things, { upTo: issued.appended.position }).pipe(Effect.flip)
+				const read = yield* Stream.runCollect(events.query(things, { upTo: issued.appended.position })).pipe(Effect.flip)
 				expect(read._tag).toBe("PositionFromAnotherInstance")
 				const count = yield* events.count(things, { upTo: issued.appended.position }).pipe(Effect.flip)
 				expect(count._tag).toBe("PositionFromAnotherInstance")
@@ -259,7 +259,7 @@ describe("key-value store: instance id", () => {
 				// A fresh position reads every event, the restored ones included.
 				const filters = { things }
 				const now = yield* events.captureContext(filters)
-				const names = Array.from(yield* Stream.runCollect(yield* events.query(things, { upTo: now.at }))).map(
+				const names = Array.from(yield* Stream.runCollect(events.query(things, { upTo: now.at }))).map(
 					(e) => e.payload.name
 				)
 				expect(names).toEqual(["before", "after"])
@@ -443,7 +443,7 @@ const canonicalJson = (value: unknown): string =>
 /** Every event the store holds, in its read's (position) order: id, tag, stored payload and parents. */
 const readLibrary = Effect.gen(function* () {
 	const store = yield* EventStore
-	const nodes = yield* Effect.flatMap(store.query(everyLibraryTag, { decode: false }), Stream.runCollect)
+	const nodes = yield* Stream.runCollect(store.queryEncoded(everyLibraryTag))
 	return Array.from(nodes, (node) => ({
 		id: String(node.id),
 		tag: node.tag,
@@ -535,7 +535,7 @@ const seedDepots = (depots: number) =>
 /** The ids a filter selects on the store, sorted. */
 const selectedIds = (filter: Parameters<EventStore["Service"]["query"]>[0]) =>
 	Effect.flatMap(EventStore, (store) =>
-		Effect.map(Effect.flatMap(store.query(filter), Stream.runCollect), (nodes) =>
+		Effect.map(Stream.runCollect(store.query(filter)), (nodes) =>
 			Array.from(nodes, (node) => String(node.id)).sort()
 		)
 	)

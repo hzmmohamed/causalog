@@ -115,7 +115,7 @@ describePg("PostgresGraphEventStore Integration Tests", () => {
 				const filter = makeLineageEventFilter(stressRegistry, "Project", {
 					lineage: { Organization: [orgId] },
 				})
-				const stream = yield* store.query(filter)
+				const stream = store.query(filter)
 				const results = yield* stream.pipe(Stream.runCollect)
 				expect(results.length).toBe(1)
 			})
@@ -159,7 +159,7 @@ describePg("reads run their statement once (T05)", () => {
 				const filter = makeLineageEventFilter(stressRegistry, "Project", { lineage: {} })
 
 				const streamed = yield* countingStatements(
-					Effect.flatMap(store.query(filter), Stream.runCollect)
+					Stream.runCollect(store.query(filter))
 				)
 				expect(streamed.result.length).toBe(1)
 				expect(streamed.executed).toHaveLength(1)
@@ -222,7 +222,7 @@ describePg("PostgresGraphEventStore Performance", () => {
 				const filter = makeLineageEventFilter(stressRegistry, "Validation", {
 					lineage: {},
 				})
-				const stream = yield* store.query(filter)
+				const stream = store.query(filter)
 				const allValidations = yield* stream.pipe(Stream.runCollect)
 				expect(allValidations.length).toBe(TOTAL_CHAINS)
 			}))
@@ -367,7 +367,7 @@ describePg("subscribe matches the stored payload", () => {
 				payload: { "==": [{ var: "code" }, "abc"] },
 			})
 			const read = Array.from(
-				yield* store.query(filter).pipe(Effect.flatMap(Stream.runCollect))
+				yield* Stream.runCollect(store.query(filter))
 			).map((e) => e.payload.code)
 			expect(read).toEqual(["ABC"])
 			const stream = yield* store.subscribe(filter)
@@ -990,7 +990,7 @@ const canonicalJson = (value: unknown): string =>
 /** Every event the store holds, in its read's (position) order: id, tag, stored payload and parents. */
 const readLibrary = Effect.gen(function* () {
 	const store = yield* EventStore
-	const nodes = yield* Effect.flatMap(store.query(everyLibraryTag, { decode: false }), Stream.runCollect)
+	const nodes = yield* Stream.runCollect(store.queryEncoded(everyLibraryTag))
 	return Array.from(nodes, (node) => ({
 		id: String(node.id),
 		tag: node.tag,

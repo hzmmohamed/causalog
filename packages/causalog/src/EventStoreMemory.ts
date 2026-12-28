@@ -41,6 +41,7 @@ import {
 } from "./Event.js"
 import {
 	EventStore,
+	findByIdOf,
 	getByIdWithTag,
 	queryOf,
 } from "./EventStore.js"
@@ -1263,7 +1264,8 @@ export const make = <Reg extends AnyRegistry>(
 					)
 				),
 			getById: getByIdWithTag(getById, aliasTable.resolve),
-			query: queryOf(queryDecoded, queryEncoded),
+			findById: findByIdOf(getByIdWithTag(getById, aliasTable.resolve)),
+			...queryOf(queryDecoded, queryEncoded),
 			count: countMatching,
 			subscribe,
 			captureContext,

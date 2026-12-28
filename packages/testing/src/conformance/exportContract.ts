@@ -44,7 +44,7 @@ const everything = Model.kit(registry).Filter.tag("Measured", "Noted")
 
 /** Every event the store holds, as stored, in its read's order. */
 const stored = Effect.flatMap(EventStore, (store) =>
-	Effect.flatMap(store.query(everything, { decode: false }), Stream.runCollect)
+	Stream.runCollect(store.queryEncoded(everything))
 ).pipe(
 	Effect.map((nodes) =>
 		Array.from(nodes, (node) => ({
@@ -60,7 +60,7 @@ const stored = Effect.flatMap(EventStore, (store) =>
 
 /** Every event the store holds, decoded (revised payloads upcast by their recorded `rev`). */
 const decoded = Effect.flatMap(EventStore, (store) =>
-	Effect.flatMap(store.query(everything), Stream.runCollect)
+	Stream.runCollect(store.query(everything))
 ).pipe(Effect.map((events) => Array.from(events, (event) => ({ tag: event.tag, payload: event.payload as unknown }))))
 
 export const describeExportContract = (subject: ConformanceStore) =>

@@ -149,7 +149,7 @@ export const buildStoredEvent = <
 }
 
 /**
- * The stored form of one raw record, for `query` with `decode: false`: no
+ * The stored form of one raw record, for `queryEncoded`: no
  * payload decode and no backlink derivation; `parents` is the record as stored.
  */
 export const buildEncodedEventNode = <Tag extends string>(

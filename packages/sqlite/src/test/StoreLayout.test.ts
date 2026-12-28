@@ -103,7 +103,7 @@ describe("SQLite store: instance id", () => {
 
 			yield* Effect.gen(function* () {
 				const store = yield* EventStore
-				const read = yield* store.query(things, { upTo: before.appended.position }).pipe(Effect.flip)
+				const read = yield* Stream.runCollect(store.query(things, { upTo: before.appended.position })).pipe(Effect.flip)
 				expect(read._tag).toBe("PositionFromAnotherInstance")
 				yield* append("after")
 				const stale = yield* store
@@ -121,7 +121,7 @@ describe("SQLite store: instance id", () => {
 				const filters = { things }
 				const now = yield* store.captureContext(filters)
 				const names = Array.from(
-					yield* Stream.runCollect(yield* store.query(things, { upTo: now.at }))
+					yield* Stream.runCollect(store.query(things, { upTo: now.at }))
 				).map((e) => e.payload.name)
 				expect(names).toEqual(["before", "after"])
 			}).pipe(Effect.provide(store()))

@@ -121,9 +121,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 					)
 					const read = yield* store.getById(ids.onboarded as EventId<"Onboarded">)
 					expect(read.backlinks.device).toBe(ids.device)
-					const encoded = yield* store
-						.query(onboardings, { decode: false })
-						.pipe(Effect.flatMap(Stream.runCollect))
+					const encoded = yield* Stream.runCollect(store.queryEncoded(onboardings))
 					expect(Array.from(encoded).map((e) => e.rev)).toEqual([1])
 				})
 			)
@@ -173,8 +171,7 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 						const inbox = yield* SyncInbox
 						for (const event of [depot, device, oldRev, newWith]) yield* inbox.insertReplicatedEvent(event)
 						const ids = (filter: typeof onboardings) =>
-							store.query(filter).pipe(
-								Effect.flatMap(Stream.runCollect),
+							Stream.runCollect(store.query(filter)).pipe(
 								Effect.map((events) => Array.from(events, (e) => e.id).sort())
 							)
 						expect(yield* ids(onboardings)).toEqual([oldRev.id, newWith.id].sort())
@@ -195,16 +192,12 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							const inbox = yield* SyncInbox
 							for (const event of [depot, device, newWith]) yield* inbox.insertReplicatedEvent(event)
 							const reports: Array<UndecodableEvent> = []
-							const decoded = yield* store
-								.query(Model.kit(before).Filter.tag("Onboarded"), {
+							const decoded = yield* Stream.runCollect(store.query(Model.kit(before).Filter.tag("Onboarded"), {
 									onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
-								})
-								.pipe(Effect.flatMap(Stream.runCollect))
+								}))
 							expect(Array.from(decoded)).toEqual([])
 							expect(reports.map((r) => [r.eventId, r.reason])).toEqual([[newWith.id, "NEWER_REVISION"]])
-							const encoded = yield* store
-								.query(Model.kit(before).Filter.tag("Depot", "Device", "Onboarded"), { decode: false })
-								.pipe(Effect.flatMap(Stream.runCollect))
+							const encoded = yield* Stream.runCollect(store.queryEncoded(Model.kit(before).Filter.tag("Depot", "Device", "Onboarded")))
 							return Array.from(encoded, asSent)
 						})
 					)

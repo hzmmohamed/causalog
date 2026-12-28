@@ -46,7 +46,7 @@ import { EventStore, Model } from "causalog"
 import type { Requirement } from "causalog"
 import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
 import { filterMatcher } from "causalog/store/authoring"
-import { ownPositions, sequenceOf } from "causalog/internal"
+import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
 import type { FilterExpr } from "causalog/store"
@@ -242,7 +242,15 @@ const snapshotStore = (
 				return Effect.map(
 					Effect.all(
 						Object.fromEntries(
-							Object.entries(filters).map(([key, filter]) => [key, ownPositions(store.query(filter, sequenceRange({ upTo: sequence })))])
+							Object.entries(filters).map(([key, filter]) => [
+								key,
+								// Bounded by an instance-less position, which the store reads as its own.
+								Effect.succeed(
+									store
+										.query(filter, sequenceRange({ upTo: sequence }))
+										.pipe(Stream.catchTag("PositionFromAnotherInstance", (e) => Stream.die(e)))
+								),
+							])
 						)
 					),
 					(streams) =>
@@ -352,7 +360,7 @@ const eventsOf = (registry: Registry.Any) =>
 		const store = yield* EventStore
 		const tags = Object.keys(registry.events)
 		const nodes = (yield* Effect.forEach(tags, (tag) =>
-			Effect.orDie(Effect.flatMap(store.query(makeLineageEventFilter(registry, tag, {}), { decode: false }), Stream.runCollect))
+			Effect.orDie(Stream.runCollect(store.queryEncoded(makeLineageEventFilter(registry, tag, {}))))
 		))
 			.flat()
 			.sort((a, b) => sequenceOf(a) - sequenceOf(b))

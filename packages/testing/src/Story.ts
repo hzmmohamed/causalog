@@ -338,7 +338,7 @@ const storedEvents = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const nodes = (yield* Effect.forEach(Object.keys(registry.events), (tag) =>
-			Effect.orDie(Effect.flatMap(store.query(makeLineageEventFilter(registry, tag, {}), { decode: false }), Stream.runCollect))
+			Effect.orDie(Stream.runCollect(store.queryEncoded(makeLineageEventFilter(registry, tag, {}))))
 		))
 			.flat()
 			.sort((a, b) => sequenceOf(a) - sequenceOf(b))

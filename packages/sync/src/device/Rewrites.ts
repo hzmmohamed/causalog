@@ -128,9 +128,8 @@ export const follow = (
 				)
 				const held = new Set(
 					yield* Effect.forEach(rewrite.aliases, ([oldId]) =>
-						reader.getById(oldId).pipe(
-							Effect.map((event) => (event.aliasOf === undefined ? Option.some(oldId) : Option.none())),
-							Effect.catchTag("EventNotFound", () => Effect.succeedNone)
+						reader.findById(oldId).pipe(
+							Effect.map(Option.flatMap((event) => (event.aliasOf === undefined ? Option.some(oldId) : Option.none())))
 						)
 					).pipe(Effect.map((ids) => ids.flatMap((id) => (Option.isSome(id) ? [id.value] : []))))
 				)

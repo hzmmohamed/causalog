@@ -396,7 +396,7 @@ const idPools = (eventRegistry: AnyRegistry, tags: ReadonlyArray<string>) =>
 		const pools = new Map<string, ReadonlyArray<string>>()
 		for (const tag of new Set(tags)) {
 			const nodes = yield* Effect.orDie(
-				Effect.flatMap(store.query(makeLineageEventFilter(eventRegistry, tag, {})), Stream.runCollect)
+				Stream.runCollect(store.query(makeLineageEventFilter(eventRegistry, tag, {})))
 			)
 			pools.set(
 				tag,

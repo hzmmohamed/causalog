@@ -98,7 +98,7 @@ const seed = Effect.gen(function* () {
 const read = (filter: FilterExpr<Reg>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const events = yield* store.query(filter).pipe(Effect.flatMap(Stream.runCollect))
+		const events = yield* Stream.runCollect(store.query(filter))
 		return {
 			names: Array.from(events)
 				.map((e) => (e.payload as { name: string }).name)

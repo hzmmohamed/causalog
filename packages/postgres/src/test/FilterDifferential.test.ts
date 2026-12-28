@@ -331,7 +331,7 @@ const randomExprWithAnyOf = (
 /** The ids a store's `query` selects, sorted, and its `count`. */
 const selected = (store: EventStore["Service"], expr: FilterExpr<Reg>) =>
 	Effect.gen(function* () {
-		const read = Array.from(yield* store.query(expr).pipe(Effect.flatMap(Stream.runCollect)))
+		const read = Array.from(yield* Stream.runCollect(store.query(expr)))
 			.map((e) => String(e.id))
 			.sort()
 		const count = yield* store.count(expr)
@@ -370,7 +370,7 @@ const differential = (layer: () => Layer.Layer<EventStore, unknown>, anyOf?: Any
 					const matches = filterMatcher(expr)
 					const expected = stored.filter((e) => matches(e)).map((e) => e.id).sort()
 					const read = Array.from(
-						yield* store.query(expr).pipe(Effect.flatMap(Stream.runCollect))
+						yield* Stream.runCollect(store.query(expr))
 					)
 						.map((e) => String(e.id))
 						.sort()

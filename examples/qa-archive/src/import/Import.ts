@@ -56,7 +56,7 @@ const lookupOf = (stage: number) =>
 		const lookup = new Map<string, Map<number, string>>()
 		for (const tag of Object.keys(registry.events) as Array<keyof typeof registry.events & string>) {
 			const byId = new Map<number, string>()
-			const events = yield* store.query(Filter.tag(tag))
+			const events = store.query(Filter.tag(tag))
 			yield* Stream.runForEach(events, (event) =>
 				Effect.sync(() => {
 					const seId = (event.payload as { readonly seId?: number }).seId

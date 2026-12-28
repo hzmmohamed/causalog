@@ -52,7 +52,7 @@ describe("In-Memory Graph Event Store", () => {
 				const filter = makeLineageEventFilter(libraryRegistry, "BookLoaned", {
 					lineage: { BookAdded: [ids.book] },
 				})
-				const stream = yield* store.query(filter)
+				const stream = store.query(filter)
 				const results = yield* stream.pipe(Stream.runCollect)
 				expect(results.length).toBe(1)
 			})
@@ -66,9 +66,7 @@ describe("In-Memory Graph Event Store", () => {
 				yield* seedLibrary
 				const store = yield* EventStore
 				const everything = or(makeLineageEventFilter(libraryRegistry, "BookAdded"), and())
-				const tags = yield* store
-					.query(everything)
-					.pipe(Effect.flatMap(Stream.runCollect))
+				const tags = yield* Stream.runCollect(store.query(everything))
 				expect(Array.from(tags).map((e) => e.tag).sort()).toEqual([
 					"BookAdded",
 					"BookLoaned",
@@ -172,7 +170,7 @@ describe("In-Memory Graph Event Store", () => {
 						MemberRegistered: [ids1.ids.member],
 					},
 				})
-				const results = yield* (yield* store.query(filter)).pipe(Stream.runCollect)
+				const results = yield* (store.query(filter)).pipe(Stream.runCollect)
 				expect(results.length).toBe(1)
 				expect(results[0].id).toBe(ids1.ids.loan)
 			})
@@ -375,9 +373,7 @@ describe("In-Memory Graph Event Store: undecodable stored rows", () => {
 		withThings(
 			Effect.gen(function* () {
 				const store = yield* seedThings
-				const read = yield* store
-					.query(things)
-					.pipe(Effect.flatMap(Stream.runCollect), Effect.exit)
+				const read = yield* Stream.runCollect(store.query(things)).pipe(Effect.exit)
 				const byId = yield* store.getById(bad.id).pipe(Effect.exit)
 				const defectTag = (exit: Exit.Exit<unknown, unknown>) =>
 					Exit.isFailure(exit)

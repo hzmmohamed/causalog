@@ -5,7 +5,7 @@
  */
 import * as SqlClient from "effect/sql/SqlClient"
 import { Effect } from "effect"
-import { ensureMetaTable, getByIdWithTag, ID_FORMAT_VERSION, queryOf, runMigrations, seqPositionFor } from "causalog/internal"
+import { ensureMetaTable, findByIdOf, getByIdWithTag, ID_FORMAT_VERSION, queryOf, runMigrations, seqPositionFor } from "causalog/internal"
 import type { StoreInstance } from "causalog/internal"
 import { storageFailureOf } from "causalog/store/authoring"
 import { EventStore, type StorageFailure } from "causalog"
@@ -114,11 +114,11 @@ export const make = <Reg extends Registry.Any>(
 				getPendingChains: sync.getPendingChains,
 				authoredStates: sync.authoredStates,
 				append,
-				// Each read fails with `PositionFromAnotherInstance` only in its position form.
-				query: queryOf(reads.queryDecoded, reads.queryEncoded),
+				...queryOf(reads.queryDecoded, reads.queryEncoded),
 				count: reads.countMatching as Context.Service.Shape<typeof EventStore>["count"],
 				subscribe,
 				getById: getByIdWithTag(reads.lookupById, aliasTable.resolve),
+				findById: findByIdOf(getByIdWithTag(reads.lookupById, aliasTable.resolve)),
 				captureContext,
 				head,
 				unregisteredTagsBetween: reads.unregisteredTagsBetween,

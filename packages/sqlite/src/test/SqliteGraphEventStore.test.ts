@@ -121,9 +121,7 @@ describe("SQLite store", () => {
 			expect(result.appended).toHaveLength(25)
 			expect(yield* sequenced.head.current).toBe(25)
 			const numbers = Array.from(
-				yield* store
-					.query(makeLineageEventFilter(registry, "Thing"), { decode: false })
-					.pipe(Effect.flatMap(Stream.runCollect))
+				yield* Stream.runCollect(store.queryEncoded(makeLineageEventFilter(registry, "Thing")))
 			).map((e) => sequenceOf(e))
 			expect(numbers).toEqual(Array.from({ length: 25 }, (_, i) => i + 1))
 		}).pipe(
@@ -185,9 +183,7 @@ describe("SQLite store", () => {
 				})
 			)
 			const reader = yield* make(registry)
-			const things = yield* reader
-				.query(makeLineageEventFilter(registry, "Thing"))
-				.pipe(Effect.flatMap(Stream.runCollect))
+			const things = yield* Stream.runCollect(reader.query(makeLineageEventFilter(registry, "Thing")))
 			const gone = yield* reader.getById(String(ids[0])).pipe(Effect.exit)
 			const defect = Exit.isFailure(gone) ? Cause.squash(gone.cause) : undefined
 			expect({
@@ -265,7 +261,7 @@ const canonicalJson = (value: unknown): string =>
 /** Every event the store holds, in its read's (position) order: id, tag, stored payload and parents. */
 const readLibrary = Effect.gen(function* () {
 	const store = yield* EventStore
-	const nodes = yield* Effect.flatMap(store.query(everyLibraryTag, { decode: false }), Stream.runCollect)
+	const nodes = yield* Stream.runCollect(store.queryEncoded(everyLibraryTag))
 	return Array.from(nodes, (node) => ({
 		id: String(node.id),
 		tag: node.tag,

@@ -303,7 +303,7 @@ const readHistory = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const nodes = (yield* Effect.forEach(Object.keys(registry.events), (tag) =>
-			Effect.orDie(Effect.flatMap(store.query(makeLineageEventFilter(registry, tag, {})), Stream.runCollect))
+			Effect.orDie(Stream.runCollect(store.query(makeLineageEventFilter(registry, tag, {}))))
 		))
 			.flat()
 			.sort((a, b) => sequenceOf(a) - sequenceOf(b)) as ReadonlyArray<StoredNode>
@@ -347,7 +347,7 @@ const instancesOf = (rule: AnyRule, view: HistoryView) =>
 			Effect.gen(function* () {
 				const params = paramsFor(rule, id)
 				const sources = rule.over.sources(params) as FilterExpr<Registry.Any>
-				const read = Array.from(yield* Effect.orDie(Effect.flatMap(store.query(sources), Stream.runCollect)))
+				const read = Array.from(yield* Effect.orDie(Stream.runCollect(store.query(sources))))
 				const sorted = (read as ReadonlyArray<StoredNode>).slice().sort(byOccurredAtThenId)
 				return { id, params, sources: sorted.map((node) => index.get(node.id as string)!) } satisfies Instance
 			})
@@ -478,7 +478,7 @@ export const answerHere = (rule: AnyRule, params: unknown): Effect.Effect<unknow
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const sources = rule.over.sources(params) as FilterExpr<Registry.Any>
-		const read = Array.from(yield* Effect.orDie(Effect.flatMap(store.query(sources), Stream.runCollect)))
+		const read = Array.from(yield* Effect.orDie(Stream.runCollect(store.query(sources))))
 		return rule.over.fold.run((read as ReadonlyArray<StoredNode>).slice().sort(byOccurredAtThenId))
 	})
 

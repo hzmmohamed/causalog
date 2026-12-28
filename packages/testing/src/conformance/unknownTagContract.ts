@@ -101,13 +101,9 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 		const readsOfLater = Effect.gen(function* () {
 			const store = yield* EventStore
 			const reports: Array<UndecodableEvent> = []
-			const knownRead = yield* store.query(known).pipe(Effect.flatMap(Stream.runCollect))
-			const named = yield* store
-				.query(byTag(narrow, "Later"), { onUndecodable: (e) => Effect.sync(() => void reports.push(e)) })
-				.pipe(Effect.flatMap(Stream.runCollect))
-			const encoded = yield* store
-				.query(byTag(narrow, "Later"), { decode: false })
-				.pipe(Effect.flatMap(Stream.runCollect))
+			const knownRead = yield* Stream.runCollect(store.query(known))
+			const named = yield* Stream.runCollect(store.query(byTag(narrow, "Later"), { onUndecodable: (e) => Effect.sync(() => void reports.push(e)) }))
+			const encoded = yield* Stream.runCollect(store.queryEncoded(byTag(narrow, "Later")))
 			const byId = yield* store.getById(later.id).pipe(Effect.exit)
 			return {
 				knownRead: Array.from(knownRead).map((e) => e.id),
@@ -187,12 +183,8 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 					yield* inbox.insertReplicatedEvent(root)
 					yield* inbox.insertReplicatedEvent(newerRoot)
 					const reports: Array<UndecodableEvent> = []
-					const read = yield* store
-						.query(byTag(narrow, "Root"), { onUndecodable: (e) => Effect.sync(() => void reports.push(e)) })
-						.pipe(Effect.flatMap(Stream.runCollect))
-					const encoded = yield* store
-						.query(byTag(narrow, "Root"), { decode: false })
-						.pipe(Effect.flatMap(Stream.runCollect))
+					const read = yield* Stream.runCollect(store.query(byTag(narrow, "Root"), { onUndecodable: (e) => Effect.sync(() => void reports.push(e)) }))
+					const encoded = yield* Stream.runCollect(store.queryEncoded(byTag(narrow, "Root")))
 					const byId = yield* store.getById(newerRoot.id).pipe(Effect.exit)
 					expect({
 						read: Array.from(read).map((e) => e.id),
@@ -222,9 +214,7 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 					const excess = remoteEvent("Root", { name: "x", area: "north" }, {})
 					yield* inbox.insertReplicatedEvent(excess)
 					const reports: Array<UndecodableEvent> = []
-					const read = yield* store
-						.query(byTag(narrow, "Root"), { onUndecodable: (e) => Effect.sync(() => void reports.push(e)) })
-						.pipe(Effect.flatMap(Stream.runCollect))
+					const read = yield* Stream.runCollect(store.query(byTag(narrow, "Root"), { onUndecodable: (e) => Effect.sync(() => void reports.push(e)) }))
 					expect({
 						read: read.length,
 						reports: reports.map((r) => [r.eventId, r.reason]),
@@ -275,9 +265,7 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 						Effect.gen(function* () {
 							const reader = yield* EventStore
 							const byId = yield* reader.getById(later.id)
-							const all = yield* reader
-								.query(Model.kit(wider).Filter.tag("Root", "Later"))
-								.pipe(Effect.flatMap(Stream.runCollect))
+							const all = yield* Stream.runCollect(reader.query(Model.kit(wider).Filter.tag("Root", "Later")))
 							return { byId: byId.payload, all: Array.from(all).map((e) => e.id) }
 						})
 					)

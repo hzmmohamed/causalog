@@ -145,7 +145,7 @@ export interface Stored {
 /** Every event of the store in context, by id, in store order. */
 export const readAll = Effect.gen(function* () {
 	const store = yield* EventStore
-	const stream = yield* store.query(Filter.tag(...allTags))
+	const stream = store.query(Filter.tag(...allTags))
 	const events = yield* Stream.runCollect(stream)
 	return new Map<string, Stored>(
 		Array.from(events, (event) => [

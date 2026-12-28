@@ -152,9 +152,7 @@ export const describeCanonicalFormContract = (subject: ConformanceStore) =>
 						yield* inbox.insertReplicatedEvent(event)
 						// Read back as stored: rev 3 is newer than this registry
 						// knows, so a decoding read reports it (NEWER_REVISION).
-						const [node] = yield* store
-							.query(makeLineageEventFilter(registry, "Named"), { decode: false })
-							.pipe(Effect.flatMap(Stream.runCollect))
+						const [node] = yield* Stream.runCollect(store.queryEncoded(makeLineageEventFilter(registry, "Named")))
 						expect(node?.rev).toBe(3)
 					})
 				)

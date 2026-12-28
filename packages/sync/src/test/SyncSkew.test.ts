@@ -241,9 +241,7 @@ describe("Registry skew at the hub (EV02)", () => {
 				const inbox = yield* SyncInbox
 				for (const served of page.events) yield* inbox.insertReplicatedEvent(served)
 				const store = yield* EventStore
-				return yield* store
-					.query(makeLineageEventFilter(deviceRegistry, "BookAdded", { lineage: {} }), { decode: false })
-					.pipe(Effect.flatMap(Stream.runCollect))
+				return yield* Stream.runCollect(store.queryEncoded(makeLineageEventFilter(deviceRegistry, "BookAdded", { lineage: {} })))
 			}).pipe(Effect.provide(device))
 			expect(kept.map((n) => n.id).sort()).toEqual([old.id, newer.id].sort())
 			expect(MARY.name).toBe("Mary")

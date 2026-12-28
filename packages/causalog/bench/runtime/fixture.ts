@@ -159,7 +159,7 @@ export const runQuery = (kind: QueryKind, s: Seeded) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		// `any`: filters of several shapes
-		const stream = yield* store.query(Model.kit(registry).Filter.or(...queries[kind](s)) as any)
+		const stream = store.query(Model.kit(registry).Filter.or(...queries[kind](s)) as any)
 		const rows = yield* Stream.runCollect(stream)
 		return rows.length
 	})

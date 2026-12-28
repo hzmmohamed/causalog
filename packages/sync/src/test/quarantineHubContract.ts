@@ -90,10 +90,10 @@ const inLog = (id: string) =>
 			Effect.as(true),
 			Effect.catchTag("EventNotFound", () => Effect.succeed(false))
 		)
-		const queried = yield* Effect.flatMap(store.query(members), Stream.runCollect).pipe(
+		const queried = yield* Stream.runCollect(store.query(members)).pipe(
 			Effect.map((events) => Array.from(events).some((event) => String(event.id) === id))
 		)
-		const queriedLoans = yield* Effect.flatMap(store.query(loans), Stream.runCollect).pipe(
+		const queriedLoans = yield* Stream.runCollect(store.query(loans)).pipe(
 			Effect.map((events) => Array.from(events).some((event) => String(event.id) === id))
 		)
 		const sequenced = yield* Sequenced
@@ -253,7 +253,7 @@ export const quarantineHubContract = (name: string, options: QuarantineHubContra
 
 				// Positions issued before the acceptance do not include it; reads after them do.
 				const after = yield* Effect.flatMap(EventStore, (store) =>
-					Effect.flatMap(store.query(members, { from: sequencePosition(before) }), Stream.runCollect)
+					Stream.runCollect(store.query(members, { from: sequencePosition(before) }))
 				)
 				expect(Array.from(after).map((event) => String(event.id))).toEqual([idOf(suspect)])
 
